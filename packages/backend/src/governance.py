@@ -66,9 +66,17 @@ class Governance:
                 require(known, 422, "所属先に登録されている利用者を選択してください。")
             elif step.startswith("delegate/"):
                 department = self.row("group", step[9:])
-                require(step not in values["steps"] and department["kind"] == "部署", 422, "閲覧承認を委任する部署を選択してください。")
+                require(
+                    step not in values["steps"] and department["kind"] == "部署",
+                    422,
+                    "閲覧承認を委任する部署を選択してください。",
+                )
             else:
-                require(self.row("group", step)["kind"] in BUILTINS, 422, "承認先に部署かプロジェクトを指定してください。")
+                require(
+                    self.row("group", step)["kind"] in BUILTINS,
+                    422,
+                    "承認先に部署かプロジェクトを指定してください。",
+                )
 
     def belongs(self, key, subject):
         group = self.row("group", key)
@@ -77,7 +85,11 @@ class Governance:
     def steps(self, doc, route="steps", applicant=None):
         result = []
         for layer in [self.policy(), *self.scopes(doc), doc]:
-            if route == "access_steps" and applicant and any(self.belongs(key, applicant) for key in layer.get("auto_values", [])):
+            if (
+                route == "access_steps"
+                and applicant
+                and any(self.belongs(key, applicant) for key in layer.get("auto_values", []))
+            ):
                 continue
             for step in layer.get(route, []):
                 if applicant and step.startswith("delegate/"):

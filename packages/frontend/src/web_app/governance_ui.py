@@ -1,6 +1,18 @@
 from puepy import t
 from session import request
-from ui import auto_values, button, choices, draw_progress, field, navigate, route_input, selected, state, value, words
+from ui import (
+    auto_values,
+    button,
+    choices,
+    draw_progress,
+    field,
+    navigate,
+    route_input,
+    selected,
+    state,
+    value,
+    words,
+)
 
 
 async def apply_access(key):

@@ -88,7 +88,8 @@ def route_input(key, title, steps):
     if title == "閲覧承認順":
         options.extend(
             ("delegate/" + g["id"], g["name"] + "の所属者は部署リーダー、その他は所有プロジェクトのリーダー")
-            for g in state["groups"] if g["kind"] == "部署"
+            for g in state["groups"]
+            if g["kind"] == "部署"
         )
     choices(key + "-choice", title + "の担当", options)
 
@@ -116,7 +117,13 @@ def draw_progress(item):
 
 
 def auto_values(settings):
-    choices("auto-values", "この階層の閲覧承認を省略する所属・役職", group_options(), settings.get("auto_values", []), multi=True)
+    choices(
+        "auto-values",
+        "この階層の閲覧承認を省略する所属・役職",
+        group_options(),
+        settings.get("auto_values", []),
+        multi=True,
+    )
 
 
 def group_options(kind=None):
