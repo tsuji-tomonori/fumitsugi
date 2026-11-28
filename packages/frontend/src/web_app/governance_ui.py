@@ -9,7 +9,9 @@ async def apply_access(key):
 
 
 async def vote_access(row, accept):
-    await request("access-requests/" + row["id"] + "/votes", "POST", {"expected": row["generation"], "accept": accept})
+    await request(
+        "access-requests/" + row["id"] + "/votes", "POST", {"expected": row["generation"], "accept": accept}
+    )
     await navigate("閲覧申請")
 
 
@@ -46,7 +48,11 @@ async def save_policy():
     await request(
         "approval-policy",
         "PUT",
-        {"steps": words("publish-order"), "access_steps": words("read-order"), "expected": state["policy"]["generation"]},
+        {
+            "steps": words("publish-order"),
+            "access_steps": words("read-order"),
+            "expected": state["policy"]["generation"],
+        },
     )
     await navigate("メタデータ・承認設定")
 

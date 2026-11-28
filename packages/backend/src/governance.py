@@ -20,7 +20,12 @@ class Governance:
         return fields
 
     def policy(self):
-        return self.db.get("policy", "workflow") or {"id": "workflow", "steps": [], "access_steps": [], "generation": 0}
+        return self.db.get("policy", "workflow") or {
+            "id": "workflow",
+            "steps": [],
+            "access_steps": [],
+            "generation": 0,
+        }
 
     def configure(self, kind, key, values):
         require(self.admin)
@@ -95,11 +100,17 @@ class Governance:
                 status = "再申請が必要"
         stages = []
         for i, step in enumerate(item["steps"]):
-            label = ROLES.get(step) or (step[7:] if step.startswith("person/") else groups.get(step, "指定組織のリーダー"))
+            label = ROLES.get(step) or (
+                step[7:] if step.startswith("person/") else groups.get(step, "指定組織のリーダー")
+            )
             stage = "承認済み" if i < current else status if i == current else "未到達"
             actor = item["votes"][i] if i < current else item.get("rejected_by") if i == current else None
             stages.append({"label": label, "status": stage, "actor": actor})
-        can_vote = status == "承認待ち" and self.me != item["author"] and self.assigned(item["steps"][current], doc, self.me)
+        can_vote = (
+            status == "承認待ち"
+            and self.me != item["author"]
+            and self.assigned(item["steps"][current], doc, self.me)
+        )
         return {"status": status, "stages": stages, "can_vote": can_vote}
 
     def access_id(self, doc):
@@ -107,7 +118,11 @@ class Governance:
 
     def request_access(self, key):
         doc = self.row("doc", key)
-        require(doc.get("request_access") and doc["published"] and self.audience(doc), 404, "申請できる文書がありません。")
+        require(
+            doc.get("request_access") and doc["published"] and self.audience(doc),
+            404,
+            "申請できる文書がありません。",
+        )
         self.fence(doc)
         self.db.put("doc", doc)
         key = self.access_id(doc)

@@ -5,7 +5,20 @@ from js import Uint8Array, document
 from puepy import t
 from pyodide.http import pyfetch
 from session import request, store
-from ui import button, choices, draw_progress, field, group_options, navigate, open_doc, route_input, selected, state, value, words
+from ui import (
+    button,
+    choices,
+    draw_progress,
+    field,
+    group_options,
+    navigate,
+    open_doc,
+    route_input,
+    selected,
+    state,
+    value,
+    words,
+)
 
 
 async def create_doc():
@@ -52,7 +65,13 @@ async def save():
     await request(
         "documents/" + doc["id"] + "/revisions",
         "POST",
-        {"expected": doc["sequence"], "title": value("title"), "sections": sections, "attachments": attachments, "metadata": selected("doc-metadata")},
+        {
+            "expected": doc["sequence"],
+            "title": value("title"),
+            "sections": sections,
+            "attachments": attachments,
+            "metadata": selected("doc-metadata"),
+        },
     )
     await navigate("編集・承認")
     state["message"] = "文書を保存しました。"
@@ -60,7 +79,11 @@ async def save():
 
 async def vote(accept):
     doc = state["view"]
-    await request("documents/" + doc["document"] + "/votes", "POST", {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]})
+    await request(
+        "documents/" + doc["document"] + "/votes",
+        "POST",
+        {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
+    )
     await navigate("編集・承認")
 
 
@@ -115,7 +138,12 @@ def restrictions(doc, document_settings=True):
     route_input("step-order", "公開承認順", doc.get("steps", []))
     route_input("access-order", "閲覧承認順", doc.get("access_steps", []))
     if document_settings:
-        choices("read-mode", "閲覧方法", [("直接閲覧", "直接閲覧"), ("申請制", "申請制")], "申請制" if doc.get("request_access") else "直接閲覧")
+        choices(
+            "read-mode",
+            "閲覧方法",
+            [("直接閲覧", "直接閲覧"), ("申請制", "申請制")],
+            "申請制" if doc.get("request_access") else "直接閲覧",
+        )
 
 
 def edit_page():
@@ -199,7 +227,16 @@ def organizations():
                     button("設定", choose_group, g)
         return
     with t.div(classes="panel"):
-        choices("kind", "組織の種別", [(f["id"], f["label"]) for f in state["fields"] if state["me"]["admin"] or f["id"] in ("部署", "プロジェクト")], group.get("kind"))
+        choices(
+            "kind",
+            "組織の種別",
+            [
+                (f["id"], f["label"])
+                for f in state["fields"]
+                if state["me"]["admin"] or f["id"] in ("部署", "プロジェクト")
+            ],
+            group.get("kind"),
+        )
         field("name", "名称", group.get("name", ""))
         choices("parent", "上位の部署・属性値", group_options(), group.get("parent"), optional=True)
         field(

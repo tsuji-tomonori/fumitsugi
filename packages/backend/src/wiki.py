@@ -196,7 +196,9 @@ class Wiki(Governance):
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
         for group, voter in zip(steps, rev["votes"], strict=False):
             require(
-                group == "admin" or self.assigned(group, doc, voter), 409, "承認者が変更されました。再提出してください。"
+                group == "admin" or self.assigned(group, doc, voter),
+                409,
+                "承認者が変更されました。再提出してください。",
             )
         current = steps[len(rev["votes"])]
         require(self.me != rev["author"] and self.assigned(current, doc, self.me))
@@ -282,7 +284,9 @@ class Wiki(Governance):
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
-            result.update(settings=doc, progress=self.progress(doc, rev, "steps", groups), editable=self.editor(doc))
+            result.update(
+                settings=doc, progress=self.progress(doc, rev, "steps", groups), editable=self.editor(doc)
+            )
         else:
             for field in ("steps", "votes", "rejected_by"):
                 result.pop(field, None)

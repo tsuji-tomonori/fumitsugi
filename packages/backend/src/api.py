@@ -78,7 +78,9 @@ def metadata(w: Wiki = W):
 
 @app.put("/api/metadata/{key}")
 def configure_metadata(
-    key: Annotated[str, Path(pattern=r"^(部署|プロジェクト|[a-z][a-z0-9-]{0,62})$")], body: MetadataField, w: Wiki = W
+    key: Annotated[str, Path(pattern=r"^(部署|プロジェクト|[a-z][a-z0-9-]{0,62})$")],
+    body: MetadataField,
+    w: Wiki = W,
 ):
     return w.configure("field", key, body.model_dump())
 
@@ -132,7 +134,11 @@ def doc_new(body: Document, w: Wiki = W):
 
 @app.put("/api/documents/{key}/settings")
 def doc_settings(key: str, body: Document, w: Wiki = W):
-    return w.document(body.model_dump(exclude_unset=True) | {"viewers": body.viewers, "steps": body.steps, "expected": body.expected}, key)
+    return w.document(
+        body.model_dump(exclude_unset=True)
+        | {"viewers": body.viewers, "steps": body.steps, "expected": body.expected},
+        key,
+    )
 
 
 @app.get("/api/documents")

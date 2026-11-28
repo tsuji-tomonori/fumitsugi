@@ -100,6 +100,7 @@ def test_publication_roles_and_history(wiki):
 
 def test_governance_http(client):  # noqa: F811
     """文書に付けた属性で公開一覧を絞り込み、非公開にした属性は一覧・本文・絞り込みから消える。"""
+
     def login(name, admin=False):
         app.dependency_overrides[principal] = lambda: (name, False, admin)
 
@@ -107,6 +108,7 @@ def test_governance_http(client):  # noqa: F811
     field = {"label": "分類", "visibility": "全員"}
     assert client.put("/api/metadata/category", json=field).status_code == 200
     assert len(client.get("/api/metadata").json()) == 3
+
     def make(kind):
         return client.post("/api/groups", json={"name": kind, "kind": kind, "leaders": ["owner"]}).json()["id"]
 
@@ -115,7 +117,12 @@ def test_governance_http(client):  # noqa: F811
     assert client.put("/api/approval-policy", json={"access_steps": ["admin"]}).status_code == 200
     d = client.post("/api/documents", json={"project": project, "request_access": True}).json()
     url = "/api/documents/" + d["id"]
-    revision = {"expected": d["sequence"], "title": "手順", "sections": [{"heading": "節", "text": "本文"}], "metadata": [tag]}
+    revision = {
+        "expected": d["sequence"],
+        "title": "手順",
+        "sections": [{"heading": "節", "text": "本文"}],
+        "metadata": [tag],
+    }
     assert client.post(url + "/revisions", json={**revision, "metadata": [project]}).status_code == 422
     assert client.post(url + "/revisions", json=revision).status_code == 201
     login("reader")
@@ -124,11 +131,19 @@ def test_governance_http(client):  # noqa: F811
     row = client.post(url + "/access-requests").json()
     assert client.get("/api/access-requests").json()[0]["status"] == "承認待ち"
     login("owner", True)
-    assert client.post("/api/access-requests/" + row["id"] + "/votes", json={"expected": 1, "accept": True}).status_code == 200
+    assert (
+        client.post(
+            "/api/access-requests/" + row["id"] + "/votes", json={"expected": 1, "accept": True}
+        ).status_code
+        == 200
+    )
     login("reader")
     assert client.get("/api/documents", params={"metadata": tag}).json()[0]["metadata"] == {tag: "category"}
     login("owner", True)
-    assert client.put("/api/metadata/category", json={**field, "expected": 1, "visibility": "所属者"}).status_code == 200
+    assert (
+        client.put("/api/metadata/category", json={**field, "expected": 1, "visibility": "所属者"}).status_code
+        == 200
+    )
     login("reader")
     assert not client.get("/api/documents", params={"metadata": tag}).json()
     assert client.get(url).json()["metadata"] == {}
