@@ -1,0 +1,8 @@
+[project]
+name = "fumitsugi-encoder"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = ["boto3", "onnxruntime==1.32.0", "numpy==2.4.0", "tokenizers==0.22.2"]
+
+[tool.uv.workspace]
+members = []
