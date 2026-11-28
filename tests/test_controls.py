@@ -18,8 +18,9 @@ def test_claims(expected_error):
         return principal(req)
 
     for value in ('["auditors"]', "[auditors editors]", ["auditors"]):
-        assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True)
-    assert actor(sub="u", token_use="access") == ("u", False)
+        assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True, False)
+    assert actor(sub="u", token_use="access") == ("u", False, False)
+    assert actor(sub="u", token_use="access", **{"cognito:groups": ["admins"]}) == ("u", False, True)
     with expected_error(Problem):
         actor(sub="u", token_use="id")
 

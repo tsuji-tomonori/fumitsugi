@@ -1,13 +1,14 @@
 import asyncio
 
+from governance_ui import access_page, apply_access, configuration
 from puepy import Page, t
 from pyodide.http import pyfetch
 from review_ui import reviews
 from session import callback, login, logout, request, store
-from ui import app, button, citation, field, navigate, open_doc, perform, render, state, value
+from ui import app, button, choices, citation, field, navigate, open_doc, perform, render, state, value
 from workspace import content, edit_page, organizations
 
-TABS = ("文書", "編集・承認", "質問", "レビュー", "公開通知", "閲覧状況", "組織")
+TABS = ("文書", "編集・承認", "質問", "レビュー", "公開通知", "閲覧状況", "閲覧申請", "組織")
 
 
 async def authenticate():
@@ -16,6 +17,15 @@ async def authenticate():
 
 async def signout():
     logout(state["config"])
+
+
+async def filter_metadata():
+    from urllib.parse import quote
+
+    key = value("metadata-filter")
+    state["metadata_filter"] = key
+    state["result"] = None
+    state["docs"] = await request("documents?metadata=" + quote(key) if key else "documents")
 
 
 async def search():
@@ -73,6 +83,10 @@ def documents(page):
         return
     if page == "文書":
         with t.div(classes="panel"):
+            tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
+            if tags:
+                choices("metadata-filter", "メタデータ", tags, state.get("metadata_filter"), optional=True)
+                button("絞り込む", filter_metadata)
             field("search", "文書名・本文を検索", state["query"])
             button("検索", search)
         if state["result"] is not None:
@@ -86,7 +100,13 @@ def documents(page):
         t.p("閲覧できる公開文書はまだありません。")
     for row in state["docs"]:
         with t.div(classes="entry"):
-            button(row["title"], open_doc, row, style="actionlink")
+            if row.get("requires_request"):
+                t.strong(row["title"])
+                button("閲覧を申請", apply_access, row["id"])
+            else:
+                button(row["title"], open_doc, row, style="actionlink")
+                if row.get("metadata"):
+                    t.span(" · ".join(row["metadata"].values()))
             t.small(f"第{row['sequence']}版")
 
 
@@ -101,7 +121,8 @@ class Portal(Page):
         signed = bool(store.getItem("access") and state["me"])
         if signed:
             with t.nav(aria_label="メインメニュー"):
-                for page in TABS:
+                pages = (*TABS, "メタデータ・承認設定") if state["me"]["admin"] else TABS
+                for page in pages:
                     button(page, navigate, page, style="selected" if page == state["page"] else "")
         with t.article():
             if state["message"]:
@@ -115,6 +136,10 @@ class Portal(Page):
             t.h1(page)
             if page in ("文書", "公開通知"):
                 documents(page)
+            elif page == "メタデータ・承認設定":
+                configuration()
+            elif page == "閲覧申請":
+                access_page()
             elif page == "編集・承認":
                 edit_page()
             elif page == "組織":

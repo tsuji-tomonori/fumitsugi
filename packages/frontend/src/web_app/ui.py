@@ -77,13 +77,68 @@ def choices(key, label, options, current=None, multi=False, optional=False):
             t.option(name, value=val, selected=val in current)
 
 
+def route_input(key, title, steps):
+    options = [
+        ("admin", "管理者"),
+        ("project_leader", "所有プロジェクトのリーダー"),
+        ("department", "上位部署のリーダー"),
+        ("provider", "所有プロジェクトのメンバー"),
+        *((g["id"], g["name"] + "のリーダー") for g in state["groups"] if g["kind"] in ("部署", "プロジェクト")),
+    ]
+    if title == "閲覧承認順":
+        options.extend(
+            ("delegate/" + g["id"], g["name"] + "の所属者は部署リーダー、その他は所有プロジェクトのリーダー")
+            for g in state["groups"]
+            if g["kind"] == "部署"
+        )
+    choices(key + "-choice", title + "の担当", options)
+
+    def append(event):
+        target = document.getElementById(key)
+        target.value = (str(target.value).strip() + "\n" + value(key + "-choice")).strip()
+
+    t.button("担当を末尾に追加", type="button", on_click=append)
+    field(key, title + "（上から順に1行1段。個人は person/利用者ID）", "\n".join(steps), True)
+
+
+def draw_progress(item):
+    t.strong(item["status"])
+    if item["stages"]:
+        with t.table():
+            with t.thead():
+                with t.tr():
+                    for label in ("順番", "承認担当", "状況", "処理者"):
+                        t.th(label)
+            with t.tbody():
+                for i, stage in enumerate(item["stages"], 1):
+                    with t.tr():
+                        for label in (str(i), stage["label"], stage["status"], stage["actor"] or "—"):
+                            t.td(label)
+
+
+def auto_values(settings):
+    choices(
+        "auto-values",
+        "この階層の閲覧承認を省略する所属・役職",
+        group_options(),
+        settings.get("auto_values", []),
+        multi=True,
+    )
+
+
 def group_options(kind=None):
     return [(g["id"], g["name"]) for g in state["groups"] if not kind or g["kind"] == kind]
 
 
 async def navigate(page):
-    state.update(page=page, view=None, result=None, message="", query="")
+    state.update(page=page, view=None, result=None, message="", query="", metadata_filter="")
     state["groups"] = await request("groups")
+    if page in ("組織", "メタデータ・承認設定"):
+        state["fields"] = await request("metadata")
+    if page == "メタデータ・承認設定":
+        state["policy"] = await request("approval-policy")
+    if page == "閲覧申請":
+        state["requests"] = await request("access-requests")
     if page in ("文書", "編集・承認", "閲覧状況"):
         state["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
     if page == "レビュー":

@@ -21,6 +21,9 @@ module publication {
   }
   run twoStagesTest = init.then(save(0)).then(save(2)).then(approve)
     .expect(state.published == 1).then(approve).expect(state.published == 2)
+  run returnedRequestTest = init.then(save(0)).then(save(2)).then(approve).then(reject)
+    .expect(state.draft == 0 and state.published == 1).then(save(2))
+    .expect(state.votes == 0 and state.published == 1)
   run replacesVotesTest = init.then(save(2)).then(approve).then(save(2))
     .expect(state.votes == 0 and state.draft == 2)
 }

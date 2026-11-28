@@ -5,14 +5,28 @@ from js import Uint8Array, document
 from puepy import t
 from pyodide.http import pyfetch
 from session import request, store
-from ui import button, choices, field, group_options, navigate, open_doc, selected, state, value, words
+from ui import (
+    auto_values,
+    button,
+    choices,
+    draw_progress,
+    field,
+    group_options,
+    navigate,
+    open_doc,
+    route_input,
+    selected,
+    state,
+    value,
+    words,
+)
 
 
 async def create_doc():
     obj = await request(
         "documents",
         "POST",
-        {"project": value("project"), "viewers": selected("viewers"), "steps": words("step-order")},
+        {"project": value("project"), **conditions()},
     )
     await navigate("編集・承認")
     state["view"] = {"id": None, "title": "", "sections": [], "attachments": [], "settings": obj}
@@ -26,8 +40,7 @@ async def settings():
         {
             "project": doc["project"],
             "expected": doc["sequence"],
-            "viewers": selected("viewers"),
-            "steps": words("step-order"),
+            **conditions(),
         },
     )
     await navigate("編集・承認")
@@ -53,7 +66,13 @@ async def save():
     await request(
         "documents/" + doc["id"] + "/revisions",
         "POST",
-        {"expected": doc["sequence"], "title": value("title"), "sections": sections, "attachments": attachments},
+        {
+            "expected": doc["sequence"],
+            "title": value("title"),
+            "sections": sections,
+            "attachments": attachments,
+            "metadata": selected("doc-metadata"),
+        },
     )
     await navigate("編集・承認")
     state["message"] = "文書を保存しました。"
@@ -61,7 +80,11 @@ async def save():
 
 async def vote(accept):
     doc = state["view"]
-    await request("documents/" + doc["document"] + "/votes", "POST", {"revision": doc["id"], "accept": accept})
+    await request(
+        "documents/" + doc["document"] + "/votes",
+        "POST",
+        {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
+    )
     await navigate("編集・承認")
 
 
@@ -85,6 +108,8 @@ async def download(key, name, work):
 
 def content(doc, work=False):
     t.h2(doc["title"])
+    if doc.get("metadata"):
+        t.p(" · ".join(doc["metadata"].values()))
     if doc.get("id"):
         t.small(f"第{doc['number']}版 · {doc['created'][:10]}")
     for i, section in enumerate(doc["sections"], 1):
@@ -94,15 +119,37 @@ def content(doc, work=False):
         button("添付 · " + name, download, doc["document"], name, work)
 
 
-def restrictions(doc):
+def conditions():
+    return {
+        "viewers": selected("viewers"),
+        "steps": words("step-order"),
+        "access_steps": words("access-order"),
+        "auto_values": selected("auto-values"),
+        "request_access": value("read-mode") == "申請制",
+    }
+
+
+def restrictions(doc, document_settings=True):
+    options = group_options()
+    listed = {key for key, _ in options}
+    options.extend((key, "設定済みの閲覧先") for key in doc.get("viewers", []) if key not in listed)
     choices(
         "viewers",
         "閲覧できる部署・プロジェクト（未選択は上位設定を継承）",
-        group_options(),
+        options,
         doc.get("viewers", []),
         multi=True,
     )
-    field("step-order", "承認順（グループIDを1行に1件）", "\n".join(doc.get("steps", [])), True)
+    route_input("step-order", "公開承認順", doc.get("steps", []))
+    route_input("access-order", "閲覧承認順", doc.get("access_steps", []))
+    auto_values(doc)
+    if document_settings:
+        choices(
+            "read-mode",
+            "閲覧方法（上位の承認経路は常に適用）",
+            [("直接閲覧", "直接閲覧"), ("申請制", "申請制")],
+            "申請制" if doc.get("request_access") else "直接閲覧",
+        )
 
 
 def edit_page():
@@ -111,11 +158,17 @@ def edit_page():
         settings_doc = doc["settings"]
         with t.div(classes="panel"):
             content(doc, True)
-            if settings_doc.get("draft"):
+            if doc.get("progress"):
+                draw_progress(doc["progress"])
+            if doc.get("progress", {}).get("can_vote"):
                 with t.div(classes="row"):
                     button("この版を承認", vote, True)
                     button("差し戻す", vote, False)
+        if not doc.get("editable", True):
+            return
         with t.div(classes="panel"):
+            tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
+            choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)
             field("title", "文書名", doc["title"])
             field(
                 "body",
@@ -142,7 +195,7 @@ def edit_page():
     for row in state["docs"]:
         with t.div(classes="entry"):
             button(row["title"], open_doc, row, True, style="actionlink")
-            t.small("承認待ち" if row["pending"] else "編集可能")
+            t.small(row.get("progress", {}).get("status", "未執筆"))
 
 
 async def save_group(existing):
@@ -155,6 +208,8 @@ async def save_group(existing):
         "members": words("members"),
         "viewers": selected("viewers"),
         "steps": words("step-order"),
+        "access_steps": words("access-order"),
+        "auto_values": selected("auto-values"),
         "expected": existing.get("generation", 0),
     }
     await request("groups" + ("/" + key if key else ""), "PUT" if key else "POST", payload)
@@ -169,19 +224,36 @@ async def choose_group(group):
 def organizations():
     group = state["view"]
     if group is None:
-        button("部署・プロジェクトを作成", choose_group, {}, style="primary")
+        create_label = "部署・プロジェクト・属性値を作成" if state["me"]["admin"] else "部署・プロジェクトを作成"
+        button(create_label, choose_group, {}, style="primary")
+        labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):
                 with t.div():
                     t.strong(g["name"])
-                    t.p(g["kind"] + " · " + g["id"], classes="muted")
-                if state["me"]["subject"] in g.get("leaders", []):
+                    t.p(labels[g["kind"]] + " · " + g["id"], classes="muted")
+                leads = state["me"]["subject"] in g.get("leaders", [])
+                if state["me"]["admin"] or (leads and g["kind"] in ("部署", "プロジェクト")):
                     button("設定", choose_group, g)
+                elif "members" in g:
+                    with t.details():
+                        t.summary("所属を確認")
+                        t.p("リーダー　" + "、".join(g["leaders"]))
+                        t.p("メンバー　" + ("、".join(g["members"]) or "なし"))
         return
     with t.div(classes="panel"):
-        choices("kind", "組織の種別", [(n, n) for n in ("部署", "プロジェクト")], group.get("kind"))
+        choices(
+            "kind",
+            "組織の種別",
+            [
+                (f["id"], f["label"])
+                for f in state["fields"]
+                if state["me"]["admin"] or f["id"] in ("部署", "プロジェクト")
+            ],
+            group.get("kind"),
+        )
         field("name", "名称", group.get("name", ""))
-        choices("parent", "上位の部署", group_options("部署"), group.get("parent"), optional=True)
+        choices("parent", "上位の部署・属性値", group_options(), group.get("parent"), optional=True)
         field(
             "leaders",
             "リーダーの利用者ID（1行に1人）",
@@ -189,5 +261,5 @@ def organizations():
             True,
         )
         field("members", "メンバーの利用者ID（1行に1人）", "\n".join(group.get("members", [])), True)
-        restrictions(group)
+        restrictions(group, False)
         button("保存", save_group, group, style="primary")

@@ -2,11 +2,22 @@ import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from packages.backend.src.api import app, principal
 
-app.dependency_overrides[principal] = lambda: ("browser-user", True)
+
+def browser_actor(request: Request):
+    accounts = {
+        "Bearer browser-fixture": ("browser-user", True, True),
+        "Bearer review-fixture": ("reviewer", False, True),
+        "Bearer reader-fixture": ("reader", False, False),
+    }
+    return accounts[request.headers["authorization"]]
+
+
+app.dependency_overrides[principal] = browser_actor
 api = TestClient(app)
 
 
@@ -17,7 +28,10 @@ class Portal(SimpleHTTPRequestHandler):
     def forward(self):
         size = int(self.headers.get("Content-Length", 0))
         response = api.request(
-            self.command, self.path, content=self.rfile.read(size), headers={"Content-Type": "application/json"}
+            self.command,
+            self.path,
+            content=self.rfile.read(size),
+            headers={"Content-Type": "application/json", "Authorization": self.headers.get("Authorization", "")},
         )
         self.send_response(response.status_code)
         self.send_header("Content-Type", response.headers.get("content-type", "application/json"))
