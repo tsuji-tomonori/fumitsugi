@@ -55,6 +55,7 @@ async def save_policy():
         },
     )
     await navigate("メタデータ・承認設定")
+    state["message"] = "全体の承認経路を保存しました。"
 
 
 def configuration():

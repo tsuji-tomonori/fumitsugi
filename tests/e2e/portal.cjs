@@ -79,7 +79,7 @@ const assert = require("node:assert/strict");
     await page.locator("#publish-order-choice").selectOption("admin");
     await page.locator("#publish-order-choice + button").click();
     await button("全体の経路を保存").click();
-    await page.locator("#publish-order").waitFor({state:"hidden"});
+    await page.getByText("全体の承認経路を保存しました。",{exact:true}).waitFor();
     await button("編集・承認").click();
     await button("運用手順").click();
     await page.locator("#title").fill("運用手順改訂");
