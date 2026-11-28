@@ -1,5 +1,7 @@
 name: Verify
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 permissions:
@@ -42,7 +44,7 @@ jobs:
       - name: 受入テストと分岐カバレッジを検査
         run: |
           mkdir -p build/evidence
-          uv run --locked --all-groups pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+          uv run --locked --all-groups python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.coverage_gate
           uv run --locked python -m packages.tools.testing.mutation
       - uses: actions/upload-artifact@v4
@@ -78,6 +80,7 @@ jobs:
           lean tests/formal/Decision.lean
           uv run --locked python -m packages.tools.testing.compare_lean
   distribution:
+    needs: acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -105,11 +108,20 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
-      - name: OpenAPI・AWS構成・完成の定義を生成
-        run: uv run --locked python -m packages.tools.verify
+      - uses: actions/download-artifact@v4
+        with:
+          name: acceptance
+          path: build
+      - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
+        run: |
+          uv run --locked python -m packages.tools.ci.requirements
+          uv run --locked python -m packages.tools.testing.evidence
+          uv run --locked python -m tests.architecture.test_item_evidence
+          uv run --locked python -m packages.tools.verify --require-infra
       - uses: actions/upload-artifact@v4
         with:
           name: verification
+          if-no-files-found: error
           path: build/evidence
   test:
     needs: [quality, acceptance, quint, lean, distribution]
@@ -120,3 +132,17 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@v4
+        with:
+          name: verification
+          path: ${{ runner.temp }}/verification
+      - name: 検証済みコミットの設計資料と証跡を保存
+        run: bash packages/tools/ci/publish_evidence.sh

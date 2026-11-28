@@ -29,12 +29,15 @@ def test_revision_limits():
     """添付名の重複と本文・添付のサイズ超過を公開前に弾く。"""
     data = {"title": "題", "expected": 1, "sections": [{"heading": "節", "text": "文"}]}
     item = {"name": "file", "data": "YQ=="}
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as error:
         Revision(**data, attachments=[item, item])
-    with pytest.raises(ValueError):
+    assert "添付名が重複" in error.value.errors()[0]["msg"]
+    with pytest.raises(ValueError) as error:
         Revision(**data, attachments=[{**item, "name": str(i), "data": "YWFh" * 110000} for i in range(4)])
-    with pytest.raises(ValueError):
+    assert "添付の合計" in error.value.errors()[0]["msg"]
+    with pytest.raises(ValueError) as error:
         Revision(**{**data, "sections": [{"heading": "節", "text": "あ" * 8000}] * 3})
+    assert "本文は50 KB以内" in error.value.errors()[0]["msg"]
 
 
 def test_group_controls(wiki):

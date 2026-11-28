@@ -8,10 +8,18 @@ from packages.backend.src.worker import consume, process
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, request):
     monkeypatch.setenv("WIKI_DB", str(tmp_path / "wiki.db"))
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
     with TestClient(app) as c:
+
+        def response_received(response):
+            call = response.request
+            request.node.user_properties.append(
+                ("observation", f"{call.method} {call.url.path} → HTTP {response.status_code}")
+            )
+
+        c.event_hooks["response"].append(response_received)
         yield c
     app.dependency_overrides.clear()
 

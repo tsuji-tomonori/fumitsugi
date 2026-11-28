@@ -1,3 +1,5 @@
+import shlex
+
 import pytest
 
 from packages.backend.src.wiki import Wiki
@@ -13,3 +15,16 @@ def wiki(tmp_path, monkeypatch):
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
     with transaction(write=True) as db:
         yield Wiki(db, Objects(), "owner")
+
+
+@pytest.fixture(autouse=True)
+def evidence_case(request):
+    if request.config.getoption("xmlpath"):
+        command = shlex.join(["python", "-m", "pytest", *map(str, request.config.invocation_params.args)])
+        request.node.user_properties.extend([("nodeid", request.node.nodeid), ("command", command)])
+
+
+def pytest_assertion_pass(item, lineno, orig, expl):
+    if item.config.getoption("xmlpath"):
+        actual = expl.splitlines()[0]
+        item.user_properties.append(("observation", f"L{lineno} {orig} → {actual[:400]}"))
