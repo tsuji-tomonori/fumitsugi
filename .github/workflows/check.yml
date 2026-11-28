@@ -29,7 +29,7 @@ jobs:
       - name: 書式と型を検査
         run: |
           uv run --locked ruff check .
-          uv run --locked ruff format --check .
+          uv run --locked ruff format --diff .
           uv run --locked mypy --strict packages/model/src/decision.py
   acceptance:
     runs-on: ubuntu-latest

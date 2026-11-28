@@ -11,22 +11,31 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class Group(Input):
+class MetadataField(Input):
+    label: Text
+    visibility: Literal["全員", "所属者", "所属者と上長"]
+    expected: int = 0
+
+
+class RouteSettings(Input):
+    steps: Keys = []
+    access_steps: Keys = []
+    expected: int = 0
+
+
+class Group(RouteSettings):
     name: Text
-    kind: Literal["部署", "プロジェクト"]
+    kind: Text
     parent: Text | None = None
     leaders: Annotated[list[Text], Field(min_length=1, max_length=64)]
     members: Annotated[list[Text], Field(max_length=1000)] = []
-    steps: Keys = []
     viewers: Keys = []
-    expected: int = 0
 
 
-class Document(Input):
+class Document(RouteSettings):
+    request_access: bool = False
     project: Text
-    steps: Keys = []
     viewers: Keys = []
-    expected: int = 0
 
 
 class Section(Input):
@@ -40,6 +49,7 @@ class Attachment(Input):
 
 
 class Revision(Input):
+    metadata: Keys | None = None
     title: Text
     expected: int
     sections: Annotated[list[Section], Field(min_length=1, max_length=50)]
@@ -57,8 +67,14 @@ class Revision(Input):
 
 
 class Vote(Input):
+    expected: int | None = None
     revision: Text
     accept: bool
+
+
+class AccessVote(Input):
+    accept: bool
+    expected: int
 
 
 class Query(Input):

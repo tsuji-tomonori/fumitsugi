@@ -1,28 +1,16 @@
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
+
+from packages.backend.src.errors import Problem, now, require
+from packages.backend.src.governance import BUILTINS, ROLES, Governance
 
 from packages.database.src.store import uid
 
 
-class Problem(Exception):
-    def __init__(self, code, message):
-        self.code = code
-        super().__init__(message)
-
-
-def require(condition, code=403, message="この操作を行う権限がありません。"):
-    if not condition:
-        raise Problem(code, message)
-
-
-def now():
-    return datetime.now(UTC).isoformat()
-
-
-class Wiki:
-    def __init__(self, db, objects, subject, auditor=False):
+class Wiki(Governance):
+    def __init__(self, db, objects, subject, auditor=False, admin=False):
+        self.admin = admin
         self.db, self.objects, self.me, self.auditor = db, objects, subject, auditor
 
     def row(self, kind, key):
@@ -33,20 +21,17 @@ class Wiki:
     def member(self, group):
         return self.me in group["members"] or self.me in group["leaders"]
 
-    def groups(self):
-        return [
-            {k: v for k, v in g.items() if k not in {"members", "leaders"} or self.member(g)}
-            for g in self.db.rows("group")
-        ]
-
     def validate_groups(self, ids):
         for key in ids:
             self.row("group", key)
 
     def group(self, values, key=None):
+        kind = values["kind"]
+        require(kind in self.fields(), 422, "登録済みの項目を選択してください。")
+        require(kind in BUILTINS or self.admin)
         if key:
             group = self.row("group", key)
-            require(self.me in group["leaders"])
+            require(self.admin or self.me in group["leaders"])
             require(
                 group["kind"] == values["kind"] and group["parent"] == values["parent"],
                 409,
@@ -58,33 +43,54 @@ class Wiki:
             if values["parent"]:
                 parent = self.row("group", values["parent"])
                 require(
-                    parent["kind"] == "部署" and values["kind"] == "プロジェクト",
+                    parent["kind"] == ("部署" if kind in BUILTINS else kind),
                     422,
-                    "部署配下のプロジェクトを指定してください。",
+                    "親の種別を確認してください。",
                 )
-                require(self.me in parent["leaders"])
-        require(self.me in values["leaders"], 422, "自分をリーダーに含めてください。")
-        self.validate_groups(values["steps"] + values["viewers"])
+                require(self.admin or self.me in parent["leaders"])
+        require(self.admin or self.me in values["leaders"], 422, "自分をリーダーに含めてください。")
+        self.validate_routes(values)
+        self.validate_groups(values["viewers"])
+        if kind == "部署":
+            roster = set(values["members"] + values["leaders"])
+            if self.admin:
+                group["verified"] = sorted(roster)
+            elif values["leaders"] != group.get("leaders"):
+                group["verified"] = []
+            else:
+                group["verified"] = sorted(roster.intersection(group.get("verified", [])))
         group.update({k: v for k, v in values.items() if k != "expected"})
         group["generation"] += 1
         return self.db.put("group", group)
 
     def scopes(self, doc):
         group = self.row("group", doc["project"])
-        return ([self.row("group", group["parent"])] if group["parent"] else []) + [group]
+        layers = [group]
+        while group["parent"]:
+            group = self.row("group", group["parent"])
+            layers.append(group)
+        return list(reversed(layers))
 
-    def visible(self, doc):
+    def audience(self, doc):
         layers = [g["viewers"] for g in self.scopes(doc)] + [doc["viewers"]]
         return all(not layer or any(self.member(self.row("group", key)) for key in layer) for layer in layers)
+
+    def visible(self, doc):
+        if not self.audience(doc):
+            return False
+        if not doc.get("request_access") or self.member(self.row("group", doc["project"])):
+            return True
+        grant = self.db.get("access", self.access_id(doc))
+        return bool(grant and grant["status"] == "承認済み" and self.valid_access(doc, grant))
 
     def editor(self, doc):
         return self.member(self.row("group", doc["project"])) and self.visible(doc)
 
-    def steps(self, doc):
-        return list(dict.fromkeys(step for layer in [*self.scopes(doc), doc] for step in layer["steps"]))
-
     def fence(self, doc):
-        keys = {doc["project"], *doc["viewers"], *self.steps(doc)}
+        self.db.put("policy", self.policy())
+        routes = self.steps(doc) + self.steps(doc, "access_steps")
+        keys = {doc["project"], *doc["viewers"]}
+        keys.update(s for s in routes if s not in ROLES and not s.startswith("person/"))
         for group in self.scopes(doc):
             keys.update([group["id"], *group["viewers"]])
         for key in sorted(keys):
@@ -93,7 +99,8 @@ class Wiki:
     def document(self, values, key=None):
         project = self.row("group", values["project"])
         require(project["kind"] == "プロジェクト" and self.member(project))
-        self.validate_groups(values["steps"] + values["viewers"])
+        self.validate_routes(values)
+        self.validate_groups(values["viewers"])
         if key:
             doc = self.row("doc", key)
             require(self.editor(doc) and (self.me == doc["owner"] or self.me in project["leaders"]))
@@ -111,6 +118,10 @@ class Wiki:
                 "draft": None,
                 "sequence": 0,
             }
+        for name in ("request_access", "access_steps"):
+            if name in values and values[name] != doc.get(name, False if name == "request_access" else []):
+                doc["access_epoch"] = doc.get("access_epoch", 0) + 1
+                doc[name] = values[name]
         doc.update(steps=values["steps"], viewers=values["viewers"])
         require(self.visible(doc))
         self.fence(doc)
@@ -156,17 +167,29 @@ class Wiki:
             "votes": [],
             "number": doc["sequence"],
         }
+        previous = doc["draft"] or doc.get("latest") or doc["published"]
+        existing = self.row("rev", previous).get("metadata", []) if previous else []
+        metadata = values.get("metadata")
+        if metadata is None:
+            metadata = existing
+        else:
+            allowed = {g["id"] for g in self.groups() if g["kind"] not in BUILTINS}
+            require(set(metadata) <= allowed, 422, "表示できるメタデータの値を選択してください。")
+            metadata = [*metadata, *(key for key in existing if key not in allowed)]
+        revision["metadata"] = list(dict.fromkeys(metadata))
+        revision["status"] = "承認待ち" if revision["steps"] else "公開済み"
         self.objects.save(revision["id"], {"sections": values["sections"], "attachments": values["attachments"]})
         self.db.put("rev", revision)
-        doc["draft"] = revision["id"]
+        doc["draft"] = doc["latest"] = revision["id"]
         self.event("保存", doc, revision["id"])
         if not revision["steps"]:
             self.publish(doc, revision)
         return self.db.put("doc", doc)
 
-    def vote(self, key, revision, accept):
+    def vote(self, key, revision, accept, expected=None):
         doc = self.row("doc", key)
-        require(self.visible(doc))
+        require(self.audience(doc))
+        require(expected is None or expected == doc["sequence"], 409, "承認状態が変わりました。")
         require(doc["draft"] == revision, 409, "承認対象の版が更新されています。")
         self.fence(doc)
         rev = self.row("rev", revision)
@@ -174,62 +197,80 @@ class Wiki:
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
         for group, voter in zip(steps, rev["votes"], strict=False):
             require(
-                voter in self.row("group", group)["leaders"], 409, "承認者が変更されました。再提出してください。"
+                group == "admin" or self.assigned(group, doc, voter), 409, "承認者が変更されました。再提出してください。"
             )
         current = steps[len(rev["votes"])]
-        require(self.me != rev["author"] and self.me in self.row("group", current)["leaders"])
+        require(self.me != rev["author"] and self.assigned(current, doc, self.me))
         self.event("承認" if accept else "差戻し", doc, revision, step=current)
         if accept:
             rev["votes"].append(self.me)
-            self.db.put("rev", rev)
             if len(rev["votes"]) == len(steps):
+                rev["status"] = "公開済み"
                 self.publish(doc, rev)
         else:
+            rev.update(status="差戻し", rejected_by=self.me)
             doc["draft"] = None
+        self.db.put("rev", rev)
         doc["sequence"] += 1
         return self.db.put("doc", doc)
 
-    def listing(self, workspace=False):
+    def work_revision(self, doc):
+        latest = doc.get("latest") or doc["draft"] or doc["published"]
+        if latest:
+            rev = self.row("rev", latest)
+            rev.setdefault("status", "承認待ち" if doc["draft"] else "公開済み")
+            if self.editor(doc) or (doc["draft"] and any(self.assigned(s, doc, self.me) for s in rev["steps"])):
+                return rev
+        return None
+
+    def listing(self, workspace=False, metadata=None):
+        groups = {g["id"]: g["name"] for g in self.groups()}
         rows = []
         for doc in self.db.rows("doc"):
-            if not self.visible(doc):
+            if not self.audience(doc):
                 continue
-            privileged = self.editor(doc)
-            rev_id = doc["published"]
-            if workspace and doc["draft"]:
-                draft = self.row("rev", doc["draft"])
-                if privileged or any(self.me in self.row("group", s)["leaders"] for s in self.steps(doc)):
-                    rev_id = draft["id"]
-                    privileged = True
-            if workspace and not privileged:
+            if workspace:
+                rev = self.work_revision(doc)
+                if not rev and not self.editor(doc):
+                    continue
+            elif doc["published"]:
+                rev = self.row("rev", doc["published"])
+            else:
                 continue
-            if rev_id or workspace:
-                rev = self.row("rev", rev_id) if rev_id else {}
-                rows.append(
-                    {
-                        "id": doc["id"],
-                        "title": rev.get("title", "未執筆の文書"),
-                        "revision": rev_id,
-                        **({"settings": doc} if workspace else {}),
-                        "project": doc["project"],
-                        "pending": bool(workspace and doc["draft"]),
-                        "sequence": doc["sequence"] if workspace else rev["number"],
-                    }
-                )
+            rev = rev or {}
+            labels = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
+            locked = not workspace and not self.visible(doc)
+            if metadata and (locked or metadata not in labels):
+                continue
+            row = {
+                "id": doc["id"],
+                "title": rev.get("title", "未執筆の文書"),
+                "revision": None if locked else rev.get("id"),
+                "metadata": {} if locked else labels,
+                "requires_request": locked,
+                "pending": bool(workspace and doc["draft"]),
+                "sequence": doc["sequence"] if workspace else rev["number"],
+            }
+            if doc["project"] in groups:
+                row["project"] = doc["project"]
+            if workspace:
+                row["settings"] = doc
+                if rev:
+                    row["progress"] = self.progress(doc, rev, "steps", groups)
+            rows.append(row)
         return rows
 
     def read(self, key, workspace=False, attachment=None):
         doc = self.row("doc", key)
-        require(self.visible(doc), 404, "文書が見つかりません。")
-        rev_id = doc["published"]
         if workspace:
-            require(
-                self.editor(doc)
-                or (doc["draft"] and any(self.me in self.row("group", s)["leaders"] for s in self.steps(doc)))
-            )
-            rev_id = doc["draft"] or rev_id
-        require(rev_id, 404, "対象の版がありません。")
-        rev = self.row("rev", rev_id)
+            require(self.audience(doc))
+            rev = self.work_revision(doc)
+            require(rev is not None)
+        else:
+            require(self.visible(doc), 404, "文書が見つかりません。")
+            require(doc["published"], 404, "対象の版がありません。")
+            rev = self.row("rev", doc["published"])
+        rev_id = rev["id"]
         body = self.objects.read(rev_id)
         if attachment is not None:
             for item in body["attachments"]:
@@ -239,8 +280,13 @@ class Wiki:
             raise Problem(404, "添付が見つかりません。")
         self.event("作業版閲覧" if workspace else "閲覧", doc, rev_id)
         result = {**rev, "sections": body["sections"], "attachments": [i["name"] for i in body["attachments"]]}
+        groups = {g["id"]: g["name"] for g in self.groups()}
+        result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
-            result["settings"] = doc
+            result.update(settings=doc, progress=self.progress(doc, rev, "steps", groups), editable=self.editor(doc))
+        else:
+            for field in ("steps", "votes", "rejected_by"):
+                result.pop(field, None)
         return result
 
     def evidence_sections(self, scores=None):

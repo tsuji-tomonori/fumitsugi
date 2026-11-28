@@ -186,6 +186,7 @@ class PortalStack(Stack):
                 logout_urls=[url],
             ),
         )
+        cognito.CfnUserPoolGroup(self, "AdminGroup", user_pool_id=pool.user_pool_id, group_name="admins")
         cognito.CfnUserPoolGroup(self, "AuditGroup", user_pool_id=pool.user_pool_id, group_name="auditors")
         api.add_routes(
             path="/api/{proxy+}",

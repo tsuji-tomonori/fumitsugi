@@ -1,0 +1,163 @@
+"""メタデータの閲覧と、公開・閲覧申請の担当を判定する。"""
+
+import hashlib
+
+from packages.backend.src.errors import require
+
+BUILTINS = {"部署": "全員", "プロジェクト": "所属者と上長"}
+ROLES = {
+    "admin": "管理者",
+    "project_leader": "所有プロジェクトのリーダー",
+    "provider": "所有プロジェクトのメンバー",
+    "department": "上位部署のリーダー",
+}
+
+
+class Governance:
+    def fields(self):
+        fields = {k: {"id": k, "label": k, "visibility": v, "generation": 0} for k, v in BUILTINS.items()}
+        fields.update({row["id"]: row for row in self.db.rows("field")})
+        return fields
+
+    def policy(self):
+        return self.db.get("policy", "workflow") or {"id": "workflow", "steps": [], "access_steps": [], "generation": 0}
+
+    def configure(self, kind, key, values):
+        require(self.admin)
+        current = self.db.get(kind, key) or {"generation": 0}
+        require(current["generation"] == values["expected"], 409, "設定が更新されています。")
+        if kind == "policy":
+            self.validate_routes(values)
+        row = {k: v for k, v in values.items() if k != "expected"}
+        return self.db.put(kind, {**row, "id": key, "generation": current["generation"] + 1})
+
+    def groups(self):
+        groups = self.db.rows("group")
+        fields = self.fields()
+        reports = {
+            person
+            for g in groups
+            if g["kind"] == "部署" and self.me in g["leaders"]
+            for person in g.get("verified", [])
+        }
+        result = []
+        for g in groups:
+            if self.admin or self.me in g["leaders"]:
+                result.append({k: v for k, v in g.items() if k != "verified"})
+                continue
+            scope = fields[g["kind"]]["visibility"]
+            manager = scope == "所属者と上長" and reports.intersection(g["members"] + g["leaders"])
+            if self.member(g) or scope == "全員" or manager:
+                result.append({k: g[k] for k in ("id", "kind", "name")})
+        return result
+
+    def validate_routes(self, values):
+        for step in [*values["steps"], *values.get("access_steps", [])]:
+            if step in ROLES:
+                continue
+            if step.startswith("person/"):
+                known = any(step[7:] in g["members"] + g["leaders"] for g in self.db.rows("group"))
+                require(known, 422, "所属先に登録されている利用者を選択してください。")
+            else:
+                self.row("group", step)
+
+    def steps(self, doc, route="steps"):
+        layers = [self.policy(), *self.scopes(doc), doc]
+        return list(dict.fromkeys(step for layer in layers for step in layer.get(route, [])))
+
+    def assigned(self, step, doc, subject):
+        if step == "admin":
+            return subject == self.me and self.admin
+        if step.startswith("person/"):
+            return subject == step[7:]
+        if step == "department":
+            return any(subject in g["leaders"] for g in self.scopes(doc) if g["kind"] == "部署")
+        if step in ("provider", "project_leader"):
+            project = self.row("group", doc["project"])
+            return subject in project["leaders"] or (step == "provider" and subject in project["members"])
+        return subject in self.row("group", step)["leaders"]
+
+    def valid_route(self, doc, item, route):
+        return self.steps(doc, route) == item["steps"] and all(
+            step == "admin" or self.assigned(step, doc, voter)
+            for step, voter in zip(item["steps"], item["votes"], strict=False)
+        )
+
+    def valid_access(self, doc, item):
+        return item["epoch"] == doc.get("access_epoch", 0) and self.valid_route(doc, item, "access_steps")
+
+    def progress(self, doc, item, route, groups):
+        status = item["status"]
+        current = len(item["votes"])
+        if status in ("承認待ち", "承認済み"):
+            valid = self.valid_access(doc, item) if route == "access_steps" else self.valid_route(doc, item, route)
+            if not valid:
+                status = "再申請が必要"
+        stages = []
+        for i, step in enumerate(item["steps"]):
+            label = ROLES.get(step) or (step[7:] if step.startswith("person/") else groups.get(step, "指定組織のリーダー"))
+            stage = "承認済み" if i < current else status if i == current else "未到達"
+            actor = item["votes"][i] if i < current else item.get("rejected_by") if i == current else None
+            stages.append({"label": label, "status": stage, "actor": actor})
+        can_vote = status == "承認待ち" and self.me != item["author"] and self.assigned(item["steps"][current], doc, self.me)
+        return {"status": status, "stages": stages, "can_vote": can_vote}
+
+    def access_id(self, doc):
+        return hashlib.sha256((doc["id"] + "/" + self.me).encode()).hexdigest()
+
+    def request_access(self, key):
+        doc = self.row("doc", key)
+        require(doc.get("request_access") and doc["published"] and self.audience(doc), 404, "申請できる文書がありません。")
+        self.fence(doc)
+        self.db.put("doc", doc)
+        key = self.access_id(doc)
+        old = self.db.get("access", key)
+        if old and old["status"] in ("承認待ち", "承認済み") and self.valid_access(doc, old):
+            return old
+        steps = self.steps(doc, "access_steps")
+        row = {
+            "id": key,
+            "document": doc["id"],
+            "author": self.me,
+            "steps": steps,
+            "votes": [],
+            "epoch": doc.get("access_epoch", 0),
+            "status": "承認待ち" if steps else "承認済み",
+            "generation": (old or {}).get("generation", 0) + 1,
+        }
+        self.event("閲覧申請", doc, doc["published"], status=row["status"])
+        return self.db.put("access", row)
+
+    def access_requests(self):
+        groups = {g["id"]: g["name"] for g in self.groups()}
+        result = []
+        for row in self.db.rows("access"):
+            doc = self.row("doc", row["document"])
+            if not doc.get("request_access") or not self.audience(doc):
+                continue
+            if self.me == row["author"] or any(self.assigned(s, doc, self.me) for s in row["steps"]):
+                rev = self.row("rev", doc["published"])
+                result.append({**row, "title": rev["title"], **self.progress(doc, row, "access_steps", groups)})
+        return result
+
+    def access_vote(self, key, expected, accept):
+        row = self.row("access", key)
+        doc = self.row("doc", row["document"])
+        require(doc.get("request_access") and self.audience(doc))
+        require(
+            row["generation"] == expected and row["status"] == "承認待ち" and self.valid_access(doc, row),
+            409,
+            "申請状態または承認経路が変わりました。",
+        )
+        require(self.me != row["author"] and self.assigned(row["steps"][len(row["votes"])], doc, self.me))
+        self.fence(doc)
+        self.db.put("doc", doc)
+        if accept:
+            row["votes"].append(self.me)
+            if len(row["votes"]) == len(row["steps"]):
+                row["status"] = "承認済み"
+        else:
+            row.update(status="差戻し", rejected_by=self.me)
+        row["generation"] += 1
+        self.event("閲覧承認" if accept else "閲覧差戻し", doc, doc["published"], applicant=row["author"])
+        return self.db.put("access", row)

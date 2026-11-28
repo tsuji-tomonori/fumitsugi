@@ -19,8 +19,9 @@ def test_claims():
         return principal(req)
 
     for value in ('["auditors"]', "[auditors editors]", ["auditors"]):
-        assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True)
-    assert actor(sub="u", token_use="access") == ("u", False)
+        assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True, False)
+    assert actor(sub="u", token_use="access") == ("u", False, False)
+    assert actor(sub="u", token_use="access", **{"cognito:groups": ["admins"]}) == ("u", False, True)
     with pytest.raises(Problem):
         actor(sub="u", token_use="id")
 

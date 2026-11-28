@@ -2,15 +2,27 @@ import base64
 import hmac
 import json
 import os
+from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Path, Request
 from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
 from packages.backend.src.reviews import Reviews
-from packages.backend.src.schemas import Document, Evaluation, Group, Query, Revision, Rule, Vote
+from packages.backend.src.schemas import (
+    AccessVote,
+    Document,
+    Evaluation,
+    Group,
+    MetadataField,
+    Query,
+    Revision,
+    RouteSettings,
+    Rule,
+    Vote,
+)
 from packages.backend.src.wiki import Problem, Wiki
 from packages.database.src.store import Conflict, Objects, transaction
 
@@ -43,7 +55,7 @@ def principal(request: Request):
             raw = json.loads(raw)
         except ValueError:
             raw = raw.strip("[]").replace(",", " ").split()
-    return claims["sub"], "auditors" in raw
+    return claims["sub"], "auditors" in raw, "admins" in raw
 
 
 def session(request: Request, actor=Depends(principal)):
@@ -56,7 +68,46 @@ W = Depends(session, scope="function")
 
 @app.get("/api/me")
 def me(actor=Depends(principal)):
-    return {"subject": actor[0], "auditor": actor[1]}
+    return {"subject": actor[0], "auditor": actor[1], "admin": len(actor) > 2 and actor[2]}
+
+
+@app.get("/api/metadata")
+def metadata(w: Wiki = W):
+    return list(w.fields().values())
+
+
+@app.put("/api/metadata/{key}")
+def configure_metadata(
+    key: Annotated[str, Path(pattern=r"^(部署|プロジェクト|[a-z][a-z0-9-]{0,62})$")], body: MetadataField, w: Wiki = W
+):
+    return w.configure("field", key, body.model_dump())
+
+
+@app.get("/api/approval-policy")
+def approval_policy(w: Wiki = W):
+    if not w.admin:
+        raise Problem(403, "管理者権限が必要です。")
+    return w.policy()
+
+
+@app.put("/api/approval-policy")
+def set_policy(body: RouteSettings, w: Wiki = W):
+    return w.configure("policy", "workflow", body.model_dump())
+
+
+@app.get("/api/access-requests")
+def requests(w: Wiki = W):
+    return w.access_requests()
+
+
+@app.post("/api/documents/{key}/access-requests", status_code=201)
+def request_access(key: str, w: Wiki = W):
+    return w.request_access(key)
+
+
+@app.post("/api/access-requests/{key}/votes")
+def access_vote(key: str, body: AccessVote, w: Wiki = W):
+    return w.access_vote(key, body.expected, body.accept)
 
 
 @app.get("/api/groups")
@@ -81,12 +132,12 @@ def doc_new(body: Document, w: Wiki = W):
 
 @app.put("/api/documents/{key}/settings")
 def doc_settings(key: str, body: Document, w: Wiki = W):
-    return w.document(body.model_dump(), key)
+    return w.document(body.model_dump(exclude_unset=True) | {"viewers": body.viewers, "steps": body.steps, "expected": body.expected}, key)
 
 
 @app.get("/api/documents")
-def documents(workspace: bool = False, w: Wiki = W):
-    return w.listing(workspace)
+def documents(workspace: bool = False, metadata: str | None = None, w: Wiki = W):
+    return w.listing(workspace, metadata)
 
 
 @app.get("/api/documents/{key}")
@@ -111,7 +162,7 @@ def revision(key: str, body: Revision, w: Wiki = W):
 
 @app.post("/api/documents/{key}/votes")
 def vote(key: str, body: Vote, w: Wiki = W):
-    return w.vote(key, body.revision, body.accept)
+    return w.vote(key, body.revision, body.accept, body.expected)
 
 
 @app.get("/api/documents/{key}/metrics")
@@ -145,7 +196,7 @@ def answer(body: Query, w: Wiki = W):
 
 @app.get("/api/notices")
 def notices(w: Wiki = W):
-    visible = {d["revision"]: d for d in w.listing()}
+    visible = {d["revision"]: d for d in w.listing() if d["revision"]}
     return [visible[n["id"]] for n in w.db.rows("notice") if n["id"] in visible]
 
 

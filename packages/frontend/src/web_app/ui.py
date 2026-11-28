@@ -82,8 +82,14 @@ def group_options(kind=None):
 
 
 async def navigate(page):
-    state.update(page=page, view=None, result=None, message="", query="")
+    state.update(page=page, view=None, result=None, message="", query="", metadata_filter="")
     state["groups"] = await request("groups")
+    if page in ("組織", "メタデータ・承認設定"):
+        state["fields"] = await request("metadata")
+    if page == "メタデータ・承認設定":
+        state["policy"] = await request("approval-policy")
+    if page == "閲覧申請":
+        state["requests"] = await request("access-requests")
     if page in ("文書", "編集・承認", "閲覧状況"):
         state["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
     if page == "レビュー":

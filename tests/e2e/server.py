@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from packages.backend.src.api import app, principal
 
-app.dependency_overrides[principal] = lambda: ("browser-user", True)
+app.dependency_overrides[principal] = lambda: ("browser-user", True, True)
 api = TestClient(app)
 
 
