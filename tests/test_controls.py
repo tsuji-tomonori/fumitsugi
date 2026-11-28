@@ -11,47 +11,51 @@ from tests.test_publication import doc, group, update
 
 def test_claims():
     """アクセス用トークンと監査グループの所属をAPI Gatewayのクレームから読む。"""
+
     def actor(**fields):
-        req = Request({"type":"http","aws.event":{"requestContext":{"authorizer":{"jwt":{"claims":fields}}}}})
+        req = Request(
+            {"type": "http", "aws.event": {"requestContext": {"authorizer": {"jwt": {"claims": fields}}}}}
+        )
         return principal(req)
-    for value in ('["auditors"]','[auditors editors]',["auditors"]):
-        assert actor(sub="u",token_use="access",**{"cognito:groups":value}) == ("u",True)
-    assert actor(sub="u",token_use="access") == ("u",False)
+
+    for value in ('["auditors"]', "[auditors editors]", ["auditors"]):
+        assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True)
+    assert actor(sub="u", token_use="access") == ("u", False)
     with pytest.raises(Problem):
-        actor(sub="u",token_use="id")
+        actor(sub="u", token_use="id")
 
 
 def test_revision_limits():
     """添付名の重複と本文・添付のサイズ超過を公開前に弾く。"""
-    data={"title":"題","expected":1,"sections":[{"heading":"節","text":"文"}]}
-    item={"name":"file","data":"YQ=="}
+    data = {"title": "題", "expected": 1, "sections": [{"heading": "節", "text": "文"}]}
+    item = {"name": "file", "data": "YQ=="}
     with pytest.raises(ValueError):
-        Revision(**data,attachments=[item,item])
+        Revision(**data, attachments=[item, item])
     with pytest.raises(ValueError):
-        Revision(**data,attachments=[{**item,"name":str(i),"data":"YWFh"*110000} for i in range(4)])
+        Revision(**data, attachments=[{**item, "name": str(i), "data": "YWFh" * 110000} for i in range(4)])
     with pytest.raises(ValueError):
-        Revision(**{**data,"sections":[{"heading":"節","text":"あ"*8000}]*3})
+        Revision(**{**data, "sections": [{"heading": "節", "text": "あ" * 8000}] * 3})
 
 
 def test_group_controls(wiki):
     """上位部署のリーダーとプロジェクト所属を照合し設定の競合を止める。"""
-    dept = group(wiki,"部署")
-    project = group(wiki,parent=dept["id"])
+    dept = group(wiki, "部署")
+    project = group(wiki, parent=dept["id"])
     with pytest.raises(Problem):
-        wiki.group({**dept,"expected":9},dept["id"])
+        wiki.group({**dept, "expected": 9}, dept["id"])
     with pytest.raises(Problem):
-        wiki.group({**project,"parent":None},project["id"])
+        wiki.group({**project, "parent": None}, project["id"])
     wiki.me = "other"
     with pytest.raises(Problem):
-        group(wiki,parent=dept["id"])
+        group(wiki, parent=dept["id"])
     with pytest.raises(Problem):
-        group(wiki,parent=project["id"])
+        group(wiki, parent=project["id"])
     with pytest.raises(Problem):
-        wiki.group({**dept,"expected":1},dept["id"])
+        wiki.group({**dept, "expected": 1}, dept["id"])
     with pytest.raises(Problem):
-        group(wiki,leaders=["stranger"])
+        group(wiki, leaders=["stranger"])
     with pytest.raises(Problem):
-        doc(wiki,project)
+        doc(wiki, project)
     assert all("leaders" not in g for g in wiki.groups())
 
 
@@ -60,10 +64,12 @@ def test_queue_publication(wiki, monkeypatch):
     import boto3
 
     queue = MagicMock()
-    monkeypatch.setattr(boto3,"client",lambda name: queue)
-    monkeypatch.setenv("QUEUE_URL","queue")
+    monkeypatch.setattr(boto3, "client", lambda name: queue)
+    monkeypatch.setenv("QUEUE_URL", "queue")
     project = group(wiki)
-    published = update(wiki,doc(wiki,project))
-    queue.send_message.assert_called_once_with(QueueUrl="queue",MessageBody=published["published"],DelaySeconds=60)
-    waiting = update(wiki,doc(wiki,project,steps=[project["id"]]))
+    published = update(wiki, doc(wiki, project))
+    queue.send_message.assert_called_once_with(
+        QueueUrl="queue", MessageBody=published["published"], DelaySeconds=60
+    )
+    waiting = update(wiki, doc(wiki, project, steps=[project["id"]]))
     assert waiting["draft"] and queue.send_message.call_count == 1

@@ -243,13 +243,15 @@ class Wiki:
             result["settings"] = doc
         return result
 
-    def evidence_sections(self):
+    def evidence_sections(self, scores=None):
         for doc in self.db.rows("doc"):
             if not doc["published"] or not self.visible(doc):
                 continue
             rev = self.row("rev", doc["published"])
             index = self.db.get("index", rev["id"])
             sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
+            if scores is not None and index:
+                scores.update({(rev['id'],i):v for i,v in enumerate(index.get('embeddings',[]),1)})
             for i, section in enumerate(sections, 1):
                 yield {
                     "document": doc["id"],

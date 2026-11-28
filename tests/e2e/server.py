@@ -11,14 +11,16 @@ api = TestClient(app)
 
 
 class Portal(SimpleHTTPRequestHandler):
-    def __init__(self,*args,**kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, directory="packages/frontend/dist", **kwargs)
 
     def forward(self):
-        size = int(self.headers.get("Content-Length",0))
-        response = api.request(self.command,self.path,content=self.rfile.read(size),headers={"Content-Type":"application/json"})
+        size = int(self.headers.get("Content-Length", 0))
+        response = api.request(
+            self.command, self.path, content=self.rfile.read(size), headers={"Content-Type": "application/json"}
+        )
         self.send_response(response.status_code)
-        self.send_header("Content-Type",response.headers.get("content-type","application/json"))
+        self.send_header("Content-Type", response.headers.get("content-type", "application/json"))
         self.end_headers()
         self.wfile.write(response.content)
 
@@ -32,10 +34,10 @@ class Portal(SimpleHTTPRequestHandler):
         elif path == "/auth.json":
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps({"client":"test","domain":"http://localhost"}).encode())
+            self.wfile.write(json.dumps({"client": "test", "domain": "http://localhost"}).encode())
         else:
             super().do_GET()
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1",8042),Portal).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", 8042), Portal).serve_forever()

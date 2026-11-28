@@ -7,7 +7,8 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from packages.agent.src.retrieval import extract, rank
+from packages.agent.src.embeddings import similar
+from packages.agent.src.retrieval import extract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import Document, Evaluation, Group, Query, Revision, Rule, Vote
 from packages.backend.src.wiki import Problem, Wiki
@@ -123,14 +124,20 @@ def audit(key: str, w: Wiki = W):
     return w.metrics(key, detail=True)
 
 
+def matches(w, query):
+    scores = {}
+    sections = list(w.evidence_sections(scores))
+    return similar(query, sections, scores)
+
+
 @app.post("/api/search")
 def search(body: Query, w: Wiki = W):
-    return rank(body.query, list(w.evidence_sections()))[:20]
+    return matches(w, body.query)[:20]
 
 
 @app.post("/api/answers")
 def answer(body: Query, w: Wiki = W):
-    result = extract(body.query, rank(body.query, list(w.evidence_sections())))
+    result = extract(body.query, matches(w, body.query))
     for hit in result["citations"]:
         w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
     return result

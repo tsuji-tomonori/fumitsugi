@@ -1,5 +1,6 @@
 import os
 
+from packages.agent.src.embeddings import vectors
 from packages.database.src.store import Objects, transaction
 
 
@@ -11,7 +12,8 @@ def process(key):
         doc = db.get("doc", job["document"])
         if doc and doc["published"] == key:
             sections = Objects().read(key)["sections"]
-            db.put("index", {"id": key, "sections": sections})
+            embeddings = vectors([s["heading"] + " " + s["text"] for s in sections],"検索文書: ")
+            db.put("index", {"id": key, "sections": sections, "embeddings":embeddings})
             db.put("notice", {"id": key, "document": doc["id"]})
         db.remove("outbox", key)
 
