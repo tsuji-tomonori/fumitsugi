@@ -27,7 +27,13 @@ async def conflict(_, exc):
 
 
 def principal(request: Request):
-    claims = request.scope.get("aws.event", {}).get("requestContext", {}).get("authorizer", {}).get("jwt", {}).get("claims", {})
+    claims = (
+        request.scope.get("aws.event", {})
+        .get("requestContext", {})
+        .get("authorizer", {})
+        .get("jwt", {})
+        .get("claims", {})
+    )
     if not claims.get("sub") or claims.get("token_use") != "access":
         raise Problem(401, "ログインが必要です。")
     raw = claims.get("cognito:groups", [])
@@ -90,8 +96,11 @@ def doc_read(key: str, workspace: bool = False, w: Wiki = W):
 @app.get("/api/documents/{key}/attachments/{name}")
 def download(key: str, name: str, workspace: bool = False, w: Wiki = W):
     item = w.read(key, workspace, name)
-    return Response(content=base64.b64decode(item["data"]), media_type="application/octet-stream",
-                    headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(item["name"], safe="")})
+    return Response(
+        content=base64.b64decode(item["data"]),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(item["name"], safe="")},
+    )
 
 
 @app.post("/api/documents/{key}/revisions", status_code=201)

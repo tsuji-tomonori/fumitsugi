@@ -8,10 +8,14 @@ from pathlib import Path
 
 DIST = Path("packages/frontend/dist")
 BUNDLES = {
-    "pyscript": ("https://registry.npmjs.org/@pyscript/core/-/core-0.5.7.tgz",
-                 "fc4de6cccd05a17b36a0b02ea4b458c97415d0ce6796574b3a06d169c831bda1"),
-    "pyodide": ("https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz",
-                "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343"),
+    "pyscript": (
+        "https://registry.npmjs.org/@pyscript/core/-/core-0.5.7.tgz",
+        "fc4de6cccd05a17b36a0b02ea4b458c97415d0ce6796574b3a06d169c831bda1",
+    ),
+    "pyodide": (
+        "https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz",
+        "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343",
+    ),
 }
 
 
@@ -30,8 +34,15 @@ def build():
         with tarfile.open(archive) as tar:
             for member in tar:
                 path = Path(member.name)
-                if (member.isfile() and (path.parent == Path("package/dist") if name == "pyscript" else path.parent == Path("package"))
-                        and not path.name.endswith(".map")):
+                if (
+                    member.isfile()
+                    and (
+                        path.parent == Path("package/dist")
+                        if name == "pyscript"
+                        else path.parent == Path("package")
+                    )
+                    and not path.name.endswith(".map")
+                ):
                     with tar.extractfile(member) as src:
                         (dest / path.name).write_bytes(src.read())
     files = {}

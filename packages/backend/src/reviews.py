@@ -33,20 +33,39 @@ class Reviews:
         by_check = {}
         for fact in facts:
             check = fact["check"]
-            require(check in rule["checks"] and check not in by_check, 422, "観点が重複しているか規程に含まれていません。")
+            require(
+                check in rule["checks"] and check not in by_check,
+                422,
+                "観点が重複しているか規程に含まれていません。",
+            )
             doc = self.wiki.row("doc", fact["document"])
-            require(self.wiki.visible(doc) and doc["published"] == fact["revision"], 404, "閲覧可能な公開版を指定してください。")
+            require(
+                self.wiki.visible(doc) and doc["published"] == fact["revision"],
+                404,
+                "閲覧可能な公開版を指定してください。",
+            )
             sections = self.wiki.objects.read(doc["published"])["sections"]
             require(1 <= fact["section"] <= len(sections), 422, "指定の節が存在しません。")
             section = sections[fact["section"] - 1]
-            require(fact["quote"].strip() and fact["quote"] in section["text"], 422, "引用が指定の節と一致しません。")
+            require(
+                fact["quote"].strip() and fact["quote"] in section["text"], 422, "引用が指定の節と一致しません。"
+            )
             self.wiki.fence(doc)
             self.db.put("doc", doc)
             by_check[check] = {**fact, "heading": section["heading"]}
         trace = [{"check": check, "evidence": by_check.get(check)} for check in rule["checks"]]
-        return self.db.put("review", {"id": uid(), "rule": key, "reviewer": self.wiki.me,
-                                      "time": now(), "trace": trace, "project": rule["project"],
-                                      "verdict": decide(rule["checks"], {k: v["holds"] for k, v in by_check.items()})})
+        return self.db.put(
+            "review",
+            {
+                "id": uid(),
+                "rule": key,
+                "reviewer": self.wiki.me,
+                "time": now(),
+                "trace": trace,
+                "project": rule["project"],
+                "verdict": decide(rule["checks"], {k: v["holds"] for k, v in by_check.items()}),
+            },
+        )
 
     def replay(self, key):
         review = self.wiki.row("review", key)
@@ -54,7 +73,9 @@ class Reviews:
         facts = {}
         for entry in review["trace"]:
             if evidence := entry["evidence"]:
-                require(self.wiki.visible(self.wiki.row("doc", evidence["document"])), 404, "根拠を閲覧できません。")
+                require(
+                    self.wiki.visible(self.wiki.row("doc", evidence["document"])), 404, "根拠を閲覧できません。"
+                )
                 facts[entry["check"]] = evidence["holds"]
         rule = self.wiki.row("rule", review["rule"])
         return {**review, "verdict": decide(rule["checks"], facts)}

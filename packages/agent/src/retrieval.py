@@ -15,7 +15,7 @@ def terms(text):
             continue
         words.append(token)
         if len(token) > 2 and not token.isascii():
-            words.extend(token[i:i+2] for i in range(len(token) - 1))
+            words.extend(token[i : i + 2] for i in range(len(token) - 1))
     return Counter(words)
 
 

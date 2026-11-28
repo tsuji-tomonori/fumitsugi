@@ -35,11 +35,17 @@ def connect(admin=False):
 
         client = boto3.client("dsql")
         sign = client.generate_db_connect_admin_auth_token if admin else client.generate_db_connect_auth_token
-        return psycopg.connect(host=host, port=5432, dbname="postgres",
-                               user="admin" if admin else "fumitsugi_app",
-                               password=sign(Hostname=host), sslmode="verify-full",
-                               sslrootcert=certifi.where(), connect_timeout=10)
-    conn = sqlite3.connect(os.environ.get("WIKI_DB", "fumitsugi.db"), timeout=5)
+        return psycopg.connect(
+            host=host,
+            port=5432,
+            dbname="postgres",
+            user="admin" if admin else "fumitsugi_app",
+            password=sign(Hostname=host),
+            sslmode="verify-full",
+            sslrootcert=certifi.where(),
+            connect_timeout=10,
+        )
+    conn = sqlite3.connect(os.environ.get("WIKI_DB", "fumitsugi.db"), timeout=5, check_same_thread=False)
     conn.execute(SCHEMA)
     return conn
 
@@ -73,8 +79,10 @@ class Store:
         if version is None:
             self.sql("INSERT INTO entries(kind,id,version,payload) VALUES(?,?,1,?)", (kind, key, data))
         else:
-            changed = self.sql("UPDATE entries SET version=version+1,payload=? WHERE kind=? AND id=? AND version=?",
-                               (data, kind, key, version))
+            changed = self.sql(
+                "UPDATE entries SET version=version+1,payload=? WHERE kind=? AND id=? AND version=?",
+                (data, kind, key, version),
+            )
             if changed.rowcount != 1:
                 raise Conflict()
         self.versions[kind, key] = (version or 0) + 1
@@ -94,7 +102,9 @@ def transaction(write=False):
         conn.commit()
     except Exception as exc:
         conn.rollback()
-        if getattr(exc, "sqlstate", "") in ("40001", "23505", "OC000", "OC001") or isinstance(exc, sqlite3.IntegrityError):
+        if getattr(exc, "sqlstate", "") in ("40001", "23505", "OC000", "OC001") or isinstance(
+            exc, sqlite3.IntegrityError
+        ):
             raise Conflict() from exc
         raise
     finally:

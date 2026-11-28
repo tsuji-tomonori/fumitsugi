@@ -38,8 +38,15 @@ def login(config):
     store.setItem("verifier", verifier)
     store.setItem("state", state)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    params = {"response_type": "code", "client_id": config["client"], "redirect_uri": origin(),
-              "scope": "openid", "state": state, "code_challenge": challenge, "code_challenge_method": "S256"}
+    params = {
+        "response_type": "code",
+        "client_id": config["client"],
+        "redirect_uri": origin(),
+        "scope": "openid",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
     window.location.assign(config["domain"] + "/oauth2/authorize?" + urlencode(params))
 
 
@@ -53,10 +60,20 @@ async def callback(config):
     store.removeItem("verifier")
     if not verifier or not state or params.get("state") != [state] or not params.get("code"):
         raise ValueError("ログインをやり直してください。")
-    reply = await pyfetch(config["domain"] + "/oauth2/token", method="POST",
-                          headers={"Content-Type": "application/x-www-form-urlencoded"},
-                          body=urlencode({"grant_type": "authorization_code", "client_id": config["client"],
-                                          "redirect_uri": origin(), "code": params["code"][0], "code_verifier": verifier}))
+    reply = await pyfetch(
+        config["domain"] + "/oauth2/token",
+        method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        body=urlencode(
+            {
+                "grant_type": "authorization_code",
+                "client_id": config["client"],
+                "redirect_uri": origin(),
+                "code": params["code"][0],
+                "code_verifier": verifier,
+            }
+        ),
+    )
     if not reply.ok:
         raise ValueError("ログインに失敗しました。")
     store.setItem("access", (await reply.json())["access_token"])

@@ -21,7 +21,7 @@ async def signout():
 async def search():
     state["query"] = value("search")
     if state["query"]:
-        state["result"] = await request("search","POST",{"query":state["query"]})
+        state["result"] = await request("search", "POST", {"query": state["query"]})
     else:
         state["result"] = None
 
@@ -29,13 +29,13 @@ async def search():
 async def ask():
     query = value("question")
     state["query"] = query
-    state["result"] = await request("answers","POST",{"query":query})
+    state["result"] = await request("answers", "POST", {"query": query})
 
 
 async def stats(row, detail):
-    path = "documents/"+row["id"]
-    data = await request(path+("/audit" if detail else "/metrics"))
-    state["result"] = {"title":row["title"],"data":data,"detail":detail}
+    path = "documents/" + row["id"]
+    data = await request(path + ("/audit" if detail else "/metrics"))
+    state["result"] = {"title": row["title"], "data": data, "detail": detail}
 
 
 def dashboard():
@@ -49,32 +49,36 @@ def dashboard():
                     t.p(f"{item['time']}　{item['actor']}　{item['kind']}\n版 {item['revision']}")
             else:
                 with t.div(classes="row"):
-                    for key,label in (("views","閲覧回数"),("readers","閲覧者数"),("citations","回答の引用回数")):
+                    for key, label in (
+                        ("views", "閲覧回数"),
+                        ("readers", "閲覧者数"),
+                        ("citations", "回答の引用回数"),
+                    ):
                         with t.div(classes="panel"):
                             t.small(label)
-                            t.div(str(data[key]),classes="metric")
+                            t.div(str(data[key]), classes="metric")
     for row in state["docs"]:
         with t.div(classes="entry"):
             t.strong(row["title"])
             with t.div(classes="row"):
-                button("集計",stats,row,False)
+                button("集計", stats, row, False)
                 if state["me"]["auditor"]:
-                    button("閲覧明細",stats,row,True)
+                    button("閲覧明細", stats, row, True)
 
 
 def documents(page):
     if view := state["view"]:
         content(view)
-        button("一覧に戻る",navigate,page)
+        button("一覧に戻る", navigate, page)
         return
     if page == "文書":
         with t.div(classes="panel"):
-            field("search","文書名・本文を検索",state["query"])
-            button("検索",search)
+            field("search", "文書名・本文を検索", state["query"])
+            button("検索", search)
         if state["result"] is not None:
             for hit in state["result"]:
                 citation(hit)
-                button("文書を開く",open_doc,{"id":hit["document"],"revision":hit["revision"]})
+                button("文書を開く", open_doc, {"id": hit["document"], "revision": hit["revision"]})
             if not state["result"]:
                 t.p("該当する公開文書がありません。")
             return
@@ -82,7 +86,7 @@ def documents(page):
         t.p("閲覧できる公開文書はまだありません。")
     for row in state["docs"]:
         with t.div(classes="entry"):
-            button(row["title"],open_doc,row,style="actionlink")
+            button(row["title"], open_doc, row, style="actionlink")
             t.small(f"第{row['sequence']}版")
 
 
@@ -93,36 +97,36 @@ class Portal(Page):
             t.strong("文継")
             t.small("社内文書ポータル")
             if store.getItem("access"):
-                button("ログアウト",signout)
+                button("ログアウト", signout)
         signed = bool(store.getItem("access") and state["me"])
         if signed:
             with t.nav(aria_label="メインメニュー"):
                 for page in TABS:
-                    button(page,navigate,page,style="selected" if page == state["page"] else "")
+                    button(page, navigate, page, style="selected" if page == state["page"] else "")
         with t.article():
             if state["message"]:
-                t.div(state["message"],classes="notice error" if state["error"] else "notice",role="status")
+                t.div(state["message"], classes="notice error" if state["error"] else "notice", role="status")
             if not signed:
                 t.h1("文継にログイン")
                 if state["config"]:
-                    button("社内アカウントでログイン",authenticate,style="primary")
+                    button("社内アカウントでログイン", authenticate, style="primary")
                 return
             page = state["page"]
             t.h1(page)
-            if page in ("文書","公開通知"):
+            if page in ("文書", "公開通知"):
                 documents(page)
             elif page == "編集・承認":
                 edit_page()
             elif page == "組織":
-                t.p("自分の利用者ID　"+state["me"]["subject"])
+                t.p("自分の利用者ID　" + state["me"]["subject"])
                 organizations()
             elif page == "レビュー":
                 reviews()
             elif page == "閲覧状況":
                 dashboard()
             else:
-                field("question","公開文書への質問",state["query"],True)
-                button("根拠を調べる",ask,style="primary")
+                field("question", "公開文書への質問", state["query"], True)
+                button("根拠を調べる", ask, style="primary")
                 if result := state["result"]:
                     t.h2("回答")
                     t.p(result["answer"])

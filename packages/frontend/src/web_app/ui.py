@@ -5,8 +5,20 @@ from puepy import Application, t
 from session import request
 
 app = Application()
-state = {"page": "文書", "groups": [], "docs": [], "rules": [], "view": None, "result": None,
-         "busy": False, "message": "", "error": False, "config": {}, "me": {}, "query": ""}
+state = {
+    "page": "文書",
+    "groups": [],
+    "docs": [],
+    "rules": [],
+    "view": None,
+    "result": None,
+    "busy": False,
+    "message": "",
+    "error": False,
+    "config": {},
+    "me": {},
+    "query": "",
+}
 
 
 def render():
@@ -43,6 +55,7 @@ def button(label, fn, *args, style=""):
     def click(event):
         event.preventDefault()
         asyncio.ensure_future(perform(fn, args))
+
     t.button(label, type="button", classes=style, on_click=click)
 
 
@@ -56,7 +69,7 @@ def field(key, label, initial="", multiline=False):
 
 def choices(key, label, options, current=None, multi=False, optional=False):
     t.label(label, for_=key)
-    current = current if isinstance(current,list) else [current]
+    current = current if isinstance(current, list) else [current]
     with t.select(id=key, multiple=multi):
         if optional:
             t.option("指定なし", value="", selected=not any(current))
@@ -71,7 +84,7 @@ def group_options(kind=None):
 async def navigate(page):
     state.update(page=page, view=None, result=None, message="", query="")
     state["groups"] = await request("groups")
-    if page in ("文書","編集・承認","閲覧状況"):
+    if page in ("文書", "編集・承認", "閲覧状況"):
         state["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
     if page == "レビュー":
         state["rules"] = await request("rules")
@@ -81,9 +94,15 @@ async def navigate(page):
 
 async def open_doc(row, workspace=False):
     if not row["revision"]:
-        state["view"] = {"id":None, "title":"", "sections":[], "attachments":[], "settings":row.get("settings",row)}
+        state["view"] = {
+            "id": None,
+            "title": "",
+            "sections": [],
+            "attachments": [],
+            "settings": row.get("settings", row),
+        }
         return
-    state["view"] = await request("documents/"+row["id"]+("?workspace=true" if workspace else ""))
+    state["view"] = await request("documents/" + row["id"] + ("?workspace=true" if workspace else ""))
     state["result"] = None
 
 

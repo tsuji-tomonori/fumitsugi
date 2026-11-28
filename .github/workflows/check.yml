@@ -34,8 +34,9 @@ jobs:
       - name: 受入テストと分岐カバレッジを検査
         run: |
           mkdir -p build/evidence
-          uv run --locked pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+          uv run --locked --all-groups pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.coverage_gate
+          uv run --locked python -m packages.tools.testing.mutation
   quint:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -78,6 +79,16 @@ jobs:
           uv run --locked --all-groups python -m packages.tools.build_frontend
           uv run --locked python -m packages.tools.build_lambda
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
+      - name: ブラウザーで公開・引用・閲覧集計を確認
+        run: |
+          mkdir -p build/evidence
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
       - name: OpenAPI・AWS構成・完成の定義を生成
         run: uv run --locked python -m packages.tools.verify
       - uses: actions/upload-artifact@v4

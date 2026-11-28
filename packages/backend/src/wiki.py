@@ -34,8 +34,10 @@ class Wiki:
         return self.me in group["members"] or self.me in group["leaders"]
 
     def groups(self):
-        return [{k: v for k, v in g.items() if k not in {"members", "leaders"} or self.member(g)}
-                for g in self.db.rows("group")]
+        return [
+            {k: v for k, v in g.items() if k not in {"members", "leaders"} or self.member(g)}
+            for g in self.db.rows("group")
+        ]
 
     def validate_groups(self, ids):
         for key in ids:
@@ -45,14 +47,21 @@ class Wiki:
         if key:
             group = self.row("group", key)
             require(self.me in group["leaders"])
-            require(group["kind"] == values["kind"] and group["parent"] == values["parent"], 409,
-                    "所属部署と種別は作成時に確定します。")
+            require(
+                group["kind"] == values["kind"] and group["parent"] == values["parent"],
+                409,
+                "所属部署と種別は作成時に確定します。",
+            )
             require(values["expected"] == group["generation"], 409, "設定が更新されています。")
         else:
             group = {"id": uid(), "generation": 0}
             if values["parent"]:
                 parent = self.row("group", values["parent"])
-                require(parent["kind"] == "部署" and values["kind"] == "プロジェクト", 422, "部署配下のプロジェクトを指定してください。")
+                require(
+                    parent["kind"] == "部署" and values["kind"] == "プロジェクト",
+                    422,
+                    "部署配下のプロジェクトを指定してください。",
+                )
                 require(self.me in parent["leaders"])
         require(self.me in values["leaders"], 422, "自分をリーダーに含めてください。")
         self.validate_groups(values["steps"] + values["viewers"])
@@ -88,10 +97,20 @@ class Wiki:
         if key:
             doc = self.row("doc", key)
             require(self.editor(doc) and (self.me == doc["owner"] or self.me in project["leaders"]))
-            require(project["id"] == doc["project"] and values["expected"] == doc["sequence"], 409, "文書の設定が更新されています。")
+            require(
+                project["id"] == doc["project"] and values["expected"] == doc["sequence"],
+                409,
+                "文書の設定が更新されています。",
+            )
         else:
-            doc = {"id": uid(), "project": project["id"], "owner": self.me, "published": None,
-                   "draft": None, "sequence": 0}
+            doc = {
+                "id": uid(),
+                "project": project["id"],
+                "owner": self.me,
+                "published": None,
+                "draft": None,
+                "sequence": 0,
+            }
         doc.update(steps=values["steps"], viewers=values["viewers"])
         require(self.visible(doc))
         self.fence(doc)
@@ -99,8 +118,18 @@ class Wiki:
         return self.db.put("doc", doc)
 
     def event(self, kind, doc, rev, **data):
-        return self.db.put("audit", {"id": uid(), "actor": self.me, "time": now(), "kind": kind,
-                                     "document": doc["id"], "revision": rev, **data})
+        return self.db.put(
+            "audit",
+            {
+                "id": uid(),
+                "actor": self.me,
+                "time": now(),
+                "kind": kind,
+                "document": doc["id"],
+                "revision": rev,
+                **data,
+            },
+        )
 
     def publish(self, doc, rev):
         doc["published"], doc["draft"] = rev["id"], None
@@ -117,8 +146,16 @@ class Wiki:
         require(values["expected"] == doc["sequence"], 409, "別の変更を読み込み直してください。")
         self.fence(doc)
         doc["sequence"] += 1
-        revision = {"id": uid(), "document": key, "author": self.me, "title": values["title"],
-                    "created": now(), "steps": self.steps(doc), "votes": [], "number": doc["sequence"]}
+        revision = {
+            "id": uid(),
+            "document": key,
+            "author": self.me,
+            "title": values["title"],
+            "created": now(),
+            "steps": self.steps(doc),
+            "votes": [],
+            "number": doc["sequence"],
+        }
         self.objects.save(revision["id"], {"sections": values["sections"], "attachments": values["attachments"]})
         self.db.put("rev", revision)
         doc["draft"] = revision["id"]
@@ -136,7 +173,9 @@ class Wiki:
         steps = self.steps(doc)
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
         for group, voter in zip(steps, rev["votes"], strict=False):
-            require(voter in self.row("group", group)["leaders"], 409, "承認者が変更されました。再提出してください。")
+            require(
+                voter in self.row("group", group)["leaders"], 409, "承認者が変更されました。再提出してください。"
+            )
         current = steps[len(rev["votes"])]
         require(self.me != rev["author"] and self.me in self.row("group", current)["leaders"])
         self.event("承認" if accept else "差戻し", doc, revision, step=current)
@@ -166,9 +205,17 @@ class Wiki:
                 continue
             if rev_id or workspace:
                 rev = self.row("rev", rev_id) if rev_id else {}
-                rows.append({"id": doc["id"], "title": rev.get("title", "未執筆の文書"), "revision": rev_id,
-                             **({"settings": doc} if workspace else {}), "project": doc["project"], "pending": bool(workspace and doc["draft"]),
-                             "sequence": doc["sequence"] if workspace else rev["number"]})
+                rows.append(
+                    {
+                        "id": doc["id"],
+                        "title": rev.get("title", "未執筆の文書"),
+                        "revision": rev_id,
+                        **({"settings": doc} if workspace else {}),
+                        "project": doc["project"],
+                        "pending": bool(workspace and doc["draft"]),
+                        "sequence": doc["sequence"] if workspace else rev["number"],
+                    }
+                )
         return rows
 
     def read(self, key, workspace=False, attachment=None):
@@ -176,8 +223,10 @@ class Wiki:
         require(self.visible(doc), 404, "文書が見つかりません。")
         rev_id = doc["published"]
         if workspace:
-            require(self.editor(doc) or (doc["draft"] and any(
-                self.me in self.row("group", s)["leaders"] for s in self.steps(doc))))
+            require(
+                self.editor(doc)
+                or (doc["draft"] and any(self.me in self.row("group", s)["leaders"] for s in self.steps(doc)))
+            )
             rev_id = doc["draft"] or rev_id
         require(rev_id, 404, "対象の版がありません。")
         rev = self.row("rev", rev_id)
@@ -202,8 +251,14 @@ class Wiki:
             index = self.db.get("index", rev["id"])
             sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
             for i, section in enumerate(sections, 1):
-                yield {"document": doc["id"], "revision": rev["id"], "number": rev["number"],
-                       "title": rev["title"], "section": i, **section}
+                yield {
+                    "document": doc["id"],
+                    "revision": rev["id"],
+                    "number": rev["number"],
+                    "title": rev["title"],
+                    "section": i,
+                    **section,
+                }
 
     def metrics(self, key, detail=False):
         doc = self.row("doc", key)
@@ -212,5 +267,8 @@ class Wiki:
         if detail:
             return sorted(rows, key=lambda r: (r["time"], r["id"]), reverse=True)
         views = [r for r in rows if r["kind"] == "閲覧"]
-        return {"views": len(views), "readers": len({r["actor"] for r in views}),
-                "citations": sum(r["kind"] == "回答参照" for r in rows)}
+        return {
+            "views": len(views),
+            "readers": len({r["actor"] for r in views}),
+            "citations": sum(r["kind"] == "回答参照" for r in rows),
+        }

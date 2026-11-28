@@ -6,8 +6,19 @@ from packages.backend.src.wiki import Problem
 
 
 def group(w, kind="プロジェクト", **changes):
-    return w.group({"kind": kind, "name": kind, "leaders": [w.me], "members": [],
-                    "parent": None, "viewers": [], "steps": [], "expected": 0, **changes})
+    return w.group(
+        {
+            "kind": kind,
+            "name": kind,
+            "leaders": [w.me],
+            "members": [],
+            "parent": None,
+            "viewers": [],
+            "steps": [],
+            "expected": 0,
+            **changes,
+        }
+    )
 
 
 def doc(w, project, **changes):
@@ -15,9 +26,15 @@ def doc(w, project, **changes):
 
 
 def update(w, document, text="復旧手順を実行します。"):
-    return w.revise(document["id"], {"title": "復旧手順", "expected": document["sequence"],
-                    "sections": [{"heading": "復旧", "text": text}],
-                    "attachments": [{"name": "手順.txt", "data": "YWJj"}]})
+    return w.revise(
+        document["id"],
+        {
+            "title": "復旧手順",
+            "expected": document["sequence"],
+            "sections": [{"heading": "復旧", "text": text}],
+            "attachments": [{"name": "手順.txt", "data": "YWJj"}],
+        },
+    )
 
 
 def test_publication(wiki):
@@ -27,7 +44,9 @@ def test_publication(wiki):
     document = update(wiki, doc(wiki, project))
     old = document["published"]
     wiki.group({**department, "steps": [department["id"]], "expected": 1}, department["id"])
-    document = wiki.document({**document, "steps": [project["id"]], "expected": document["sequence"]}, document["id"])
+    document = wiki.document(
+        {**document, "steps": [project["id"]], "expected": document["sequence"]}, document["id"]
+    )
     draft = update(wiki, document, "新しい復旧手順。")
     assert wiki.read(draft["id"])["id"] == old
     with pytest.raises(Problem, match="権限"):
@@ -64,7 +83,7 @@ def test_revision_conflict(wiki):
     with pytest.raises(Problem, match="承認者"):
         wiki.vote(newer["id"], newer["draft"], True)
     wiki.me = "owner"
-    wiki.group({**project, "leaders": ["owner","lead"], "expected": 2}, project["id"])
+    wiki.group({**project, "leaders": ["owner", "lead"], "expected": 2}, project["id"])
     wiki.me = "extra"
     assert wiki.vote(newer["id"], newer["draft"], False)["draft"] is None
 
@@ -94,7 +113,7 @@ def test_visibility(wiki):
 
 def test_grounded_review(wiki):
     """承認済み規程と版・節の引用から三値を再現し、失効した閲覧権を確認する。"""
-    project = group(wiki, leaders=["owner","lead"])
+    project = group(wiki, leaders=["owner", "lead"])
     document = update(wiki, doc(wiki, project))
     reviews = Reviews(wiki)
     rule = reviews.rule({"project": project["id"], "title": "本番手順", "checks": ["復旧", "責任者"]})
@@ -103,21 +122,27 @@ def test_grounded_review(wiki):
     wiki.me = "lead"
     reviews.approve(rule["id"])
     assert reviews.rules()[0]["approved_by"] == "lead"
-    fact = {"check":"復旧", "document":document["id"], "revision":document["published"],
-            "section":1, "quote":"復旧手順", "holds":True}
+    fact = {
+        "check": "復旧",
+        "document": document["id"],
+        "revision": document["published"],
+        "section": 1,
+        "quote": "復旧手順",
+        "holds": True,
+    }
     with pytest.raises(Problem, match="一致"):
-        reviews.evaluate(rule["id"], [{**fact, "quote":"別文書"}])
+        reviews.evaluate(rule["id"], [{**fact, "quote": "別文書"}])
     with pytest.raises(Problem, match="重複"):
-        reviews.evaluate(rule["id"], [fact,fact])
+        reviews.evaluate(rule["id"], [fact, fact])
     with pytest.raises(Problem, match="存在"):
-        reviews.evaluate(rule["id"], [{**fact, "section":2}])
+        reviews.evaluate(rule["id"], [{**fact, "section": 2}])
     assert reviews.evaluate(rule["id"], [fact])["verdict"] == "根拠不足"
-    passed = reviews.evaluate(rule["id"], [fact, {**fact, "check":"責任者"}])
+    passed = reviews.evaluate(rule["id"], [fact, {**fact, "check": "責任者"}])
     assert passed["verdict"] == reviews.replay(passed["id"])["verdict"] == "OK"
-    assert reviews.evaluate(rule["id"], [{**fact, "holds":False}])["verdict"] == "NG"
+    assert reviews.evaluate(rule["id"], [{**fact, "holds": False}])["verdict"] == "NG"
     wiki.me = "owner"
     restricted = group(wiki)
-    wiki.document({**document, "viewers":[restricted["id"]], "expected":document["sequence"]}, document["id"])
+    wiki.document({**document, "viewers": [restricted["id"]], "expected": document["sequence"]}, document["id"])
     wiki.me = "lead"
     with pytest.raises(Problem):
         reviews.replay(passed["id"])
@@ -128,21 +153,21 @@ def test_answer(wiki):
     update(wiki, doc(wiki, group(wiki)))
     sections = list(wiki.evidence_sections())
     assert extract("復旧手順", rank("復旧手順", sections))["citations"] == sections
-    assert extract("復旧手順", [{**sections[0], "text":"交通費を申請。"}])["citations"] == []
+    assert extract("復旧手順", [{**sections[0], "text": "交通費を申請。"}])["citations"] == []
     assert not rank("食堂", sections)
     assert not rank("？", sections)
 
 
 def test_policy_changes(wiki):
     """上位方針の追加後は旧経路の承認を止め、現在の設定で再提出する。"""
-    dep = group(wiki,"部署")
-    project = group(wiki,parent=dep["id"], leaders=["owner","lead"])
-    draft = update(wiki,doc(wiki,project,steps=[project["id"]]))
-    wiki.group({**dep, "steps":[dep["id"]],"expected":1}, dep["id"])
+    dep = group(wiki, "部署")
+    project = group(wiki, parent=dep["id"], leaders=["owner", "lead"])
+    draft = update(wiki, doc(wiki, project, steps=[project["id"]]))
+    wiki.group({**dep, "steps": [dep["id"]], "expected": 1}, dep["id"])
     wiki.me = "lead"
-    with pytest.raises(Problem,match="経路"):
-        wiki.vote(draft["id"],draft["draft"],True)
+    with pytest.raises(Problem, match="経路"):
+        wiki.vote(draft["id"], draft["draft"], True)
     assert wiki.listing(True)[0]["pending"]
     assert wiki.groups()
     with pytest.raises(Problem):
-        wiki.row("doc","missing")
+        wiki.row("doc", "missing")
