@@ -1,0 +1,112 @@
+"""本番コードの依存方向とブラウザー内の画面分割を検証する。"""
+
+import ast
+from importlib.util import resolve_name
+from pathlib import Path
+
+import pytest
+
+PACKAGES = Path(__file__).resolve().parents[2] / "packages"
+DEPENDENCIES = {
+    "agent": set(),
+    "backend": {"agent", "database", "model"},
+    "database": set(),
+    "frontend": set(),
+    "infra": set(),
+    "model": set(),
+    "tools": {"agent", "backend", "database", "frontend", "infra", "model"},
+}
+FRAMEWORK_OWNERS = {
+    "aws_cdk": {"infra"},
+    "constructs": {"infra"},
+    "fastapi": {"backend"},
+    "starlette": {"backend"},
+    "mangum": {"backend"},
+    "sqlite3": {"database"},
+    "psycopg": {"database"},
+    "puepy": {"frontend"},
+    "pyodide": {"frontend"},
+    "js": {"frontend"},
+    "onnxruntime": {"model"},
+    "tokenizers": {"model"},
+}
+BROWSER = Path("packages/frontend/src/web_app")
+
+
+def imports(source, path):
+    parent = ".".join(path.parent.parts)
+    for node in ast.walk(ast.parse(source, filename=str(path))):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            module = resolve_name("." * node.level + (node.module or ""), parent)
+            for alias in node.names:
+                yield node.lineno, f"{module}.{alias.name}"
+
+
+def violations(path, source, screens):
+    owner = path.parts[1]
+    for line, name in imports(source, path):
+        top, _, tail = name.partition(".")
+        target = tail.split(".")[0]
+        forbidden = (
+            top == "tests"
+            or (top == "packages" and target not in DEPENDENCIES[owner] | {owner})
+            or (top in FRAMEWORK_OWNERS and owner not in FRAMEWORK_OWNERS[top] | {"tools"})
+        )
+        if owner in {"agent", "backend", "database", "model"} and top == "packages":
+            forbidden |= tail.split(".")[1:2] == ["encoder"] or path.parts[2] == "encoder"
+        if owner == "model" and path.parts[2] == "src":
+            forbidden |= top in {"boto3", "botocore", "onnxruntime", "tokenizers", "numpy"}
+        if path.is_relative_to(BROWSER):
+            local = tail.removeprefix("frontend.src.web_app.").split(".")[0] if top == "packages" else top
+            if local in screens and local != path.stem:
+                forbidden |= path.stem != "app" and (
+                    local not in {"ui", "session"} or (path.stem == "session" and local == "ui")
+                )
+        if forbidden:
+            yield f"{path.as_posix()}:{line} → {name}"
+
+
+def test_all_packages_have_dependency_rules():
+    """新しいパッケージを加えるときは依存できる相手を明示する。"""
+    assert {p.name for p in PACKAGES.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))} == set(
+        DEPENDENCIES
+    )
+
+
+@pytest.mark.parametrize("owner", DEPENDENCIES)
+def test_package_dependencies(owner):
+    """各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。"""
+    screens = {p.stem for p in (PACKAGES.parent / BROWSER).glob("*.py")}
+    errors = []
+    for path in sorted((PACKAGES / owner).rglob("*.py")):
+        relative = path.relative_to(PACKAGES.parent)
+        if {"vendor", "dist", ".venv", "tests", "build", "cdk.out"}.intersection(relative.parts[2:]):
+            continue
+        errors.extend(violations(relative, path.read_text(encoding="utf-8"), screens))
+    assert not errors, "\n" + "\n".join(errors)
+
+
+@pytest.mark.parametrize(
+    ("file", "source", "invalid"),
+    [
+        ("agent/src/search.py", "from ...database.src import store", True),
+        ("database/src/store.py", "def read():\n    import fastapi as api", True),
+        ("backend/src/wiki.py", "from packages import agent, frontend", True),
+        ("model/src/decision.py", "import onnxruntime", True),
+        ("backend/src/wiki.py", "from packages.model.encoder import handler", True),
+        ("frontend/src/web_app/ui.py", "from workspace import content", True),
+        ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
+        ("frontend/src/web_app/app.py", "from workspace import content", False),
+        ("backend/src/wiki.py", "from ...database.src.store import uid", False),
+        ("agent/src/retrieval.py", "from . import semantic", False),
+    ],
+)
+def test_dependency_rule_examples(file, source, invalid):
+    """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
+    errors = list(violations(Path("packages") / file, source, {"app", "ui", "workspace", "review_ui"}))
+    assert bool(errors) == invalid
+    if errors:
+        assert errors[0].startswith(f"packages/{file}:")
