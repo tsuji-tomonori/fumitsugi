@@ -1,12 +1,11 @@
 import base64
 from urllib.parse import quote
 
-from governance_ui import draw_progress, route_input
 from js import Uint8Array, document
 from puepy import t
 from pyodide.http import pyfetch
 from session import request, store
-from ui import button, choices, field, group_options, navigate, open_doc, selected, state, value, words
+from ui import button, choices, draw_progress, field, group_options, navigate, open_doc, route_input, selected, state, value, words
 
 
 async def create_doc():

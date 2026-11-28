@@ -1,6 +1,5 @@
 from unittest.mock import MagicMock
 
-import pytest
 from starlette.requests import Request
 
 from packages.backend.src.api import principal
@@ -9,7 +8,7 @@ from packages.backend.src.wiki import Problem
 from tests.test_publication import doc, group, update
 
 
-def test_claims():
+def test_claims(expected_error):
     """アクセス用トークンと監査グループの所属をAPI Gatewayのクレームから読む。"""
 
     def actor(**fields):
@@ -22,40 +21,43 @@ def test_claims():
         assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True, False)
     assert actor(sub="u", token_use="access") == ("u", False, False)
     assert actor(sub="u", token_use="access", **{"cognito:groups": ["admins"]}) == ("u", False, True)
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         actor(sub="u", token_use="id")
 
 
-def test_revision_limits():
+def test_revision_limits(expected_error):
     """添付名の重複と本文・添付のサイズ超過を公開前に弾く。"""
     data = {"title": "題", "expected": 1, "sections": [{"heading": "節", "text": "文"}]}
     item = {"name": "file", "data": "YQ=="}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError) as error:
         Revision(**data, attachments=[item, item])
-    with pytest.raises(ValueError):
+    assert "添付名が重複" in error.value.errors()[0]["msg"]
+    with expected_error(ValueError) as error:
         Revision(**data, attachments=[{**item, "name": str(i), "data": "YWFh" * 110000} for i in range(4)])
-    with pytest.raises(ValueError):
+    assert "添付の合計" in error.value.errors()[0]["msg"]
+    with expected_error(ValueError) as error:
         Revision(**{**data, "sections": [{"heading": "節", "text": "あ" * 8000}] * 3})
+    assert "本文は50 KB以内" in error.value.errors()[0]["msg"]
 
 
-def test_group_controls(wiki):
+def test_group_controls(wiki, expected_error):
     """上位部署のリーダーとプロジェクト所属を照合し設定の競合を止める。"""
     dept = group(wiki, "部署")
     project = group(wiki, parent=dept["id"])
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.group({**dept, "expected": 9}, dept["id"])
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.group({**project, "parent": None}, project["id"])
     wiki.me = "other"
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         group(wiki, parent=dept["id"])
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         group(wiki, parent=project["id"])
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.group({**dept, "expected": 1}, dept["id"])
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         group(wiki, leaders=["stranger"])
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         doc(wiki, project)
     assert all("leaders" not in g for g in wiki.groups())
 

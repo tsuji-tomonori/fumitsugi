@@ -1,4 +1,6 @@
 const { chromium } = require("playwright");
+const fs = require("node:fs");
+const screens = require("./screens.json");
 const assert = require("node:assert/strict");
 
 (async () => {
@@ -10,6 +12,13 @@ const assert = require("node:assert/strict");
     page.on("console", msg => { if (msg.type() === "error") console.log(msg.text()); });
     await page.addInitScript(() => sessionStorage.setItem("access", "browser-fixture"));
     await page.goto("http://127.0.0.1:8042/");
+    const captured = new Set();
+    fs.mkdirSync("build/evidence/screenshots", {recursive: true});
+    async function capture(id) {
+      assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
+      await page.screenshot({path: `build/evidence/screenshots/${id}.png`, fullPage: true});
+      captured.add(id);
+    }
     const button = name => page.getByRole("button", {name, exact:true});
     await button("メタデータ・承認設定").click();
     await button("メタデータ項目を追加").click();
@@ -18,6 +27,7 @@ const assert = require("node:assert/strict");
     await page.locator("#field-scope").selectOption("全員");
     await button("項目を保存").click();
     await button("業務分類を設定").waitFor();
+    await capture("metadata");
     await button("組織").click();
     await button("部署・プロジェクトを作成").click();
     await page.locator("#kind").selectOption("category");
@@ -29,6 +39,8 @@ const assert = require("node:assert/strict");
     await page.locator("#name").fill("開発");
     await button("保存").click();
     await page.getByText("組織の設定を保存しました。").waitFor();
+    await page.getByText("開発", {exact:true}).waitFor();
+    await capture("group");
     await button("編集・承認").click();
     await page.getByText("文書を作成",{exact:true}).click();
     await button("執筆を始める").click();
@@ -42,17 +54,19 @@ const assert = require("node:assert/strict");
     await button("絞り込む").click();
     await button("運用手順").click();
     await page.getByRole("heading",{name:"運用手順"}).waitFor();
-    await page.screenshot({path:"build/evidence/document.png",fullPage:true});
+    await page.getByText("復旧には手順書を使います。", {exact:true}).waitFor();
+    await capture("document");
     await button("質問").click();
     await page.locator("#question").fill("復旧");
     await button("根拠を調べる").click();
     await page.getByRole("heading",{name:"回答"}).waitFor();
     assert.match(await page.locator("article").innerText(), /復旧には手順書を使います。/);
+    await capture("answer");
     await button("閲覧状況").click();
     await button("集計").click();
     await page.locator(".metric").first().waitFor();
     assert.deepEqual(await page.locator(".metric").allTextContents(), ["1","1","1"]);
-    await page.screenshot({path:"build/evidence/metrics.png",fullPage:true});
+    await capture("metrics");
     await button("メタデータ・承認設定").click();
     await page.getByText("全体の承認経路",{exact:true}).click();
     await page.locator("#publish-order-choice").selectOption("admin");
@@ -66,7 +80,8 @@ const assert = require("node:assert/strict");
     await button("運用手順改訂").click();
     await page.getByRole("cell",{name:"承認待ち",exact:true}).waitFor();
     assert.equal(await button("この版を承認").count(),0);
-    await page.screenshot({path:"build/evidence/approval.png",fullPage:true});
+    await capture("approval");
+    assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();
   }

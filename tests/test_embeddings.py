@@ -2,12 +2,11 @@ import io
 import json
 
 import boto3
-import pytest
 
 from packages.agent.src import embeddings
 
 
-def test_encoder(monkeypatch):
+def test_encoder(monkeypatch, expected_error):
     """入力を分割し推論失敗・欠落を検出する。"""
     monkeypatch.setenv("ENCODER", "private")
     calls = []
@@ -22,10 +21,10 @@ def test_encoder(monkeypatch):
     assert len(embeddings.vectors(["本文"] * 25, "検索文書: ")) == 25
     assert calls == [24, 1]
     monkeypatch.setattr(Client, "invoke", lambda *a, **k: {"FunctionError": "Unhandled", "Payload": io.BytesIO()})
-    with pytest.raises(RuntimeError):
+    with expected_error(RuntimeError):
         embeddings.vectors(["本文"], "")
     monkeypatch.setattr(Client, "invoke", lambda *a, **k: {"Payload": io.BytesIO(b"[]")})
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         embeddings.vectors(["本文"], "")
 
 

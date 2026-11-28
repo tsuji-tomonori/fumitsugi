@@ -1,24 +1,22 @@
 import io
 from unittest.mock import MagicMock
 
-import pytest
-
 from packages.backend.src import worker
 from packages.database.src import store
 
 
-def test_store_concurrency(tmp_path, monkeypatch):
+def test_store_concurrency(tmp_path, monkeypatch, expected_error):
     """同時更新や重複登録を拒否し途中の変更をロールバックする。"""
     monkeypatch.setenv("WIKI_DB", str(tmp_path / "db"))
     with store.transaction(True) as db:
         db.put("g", {"id": "one"})
-    with pytest.raises(store.Conflict), store.transaction(True) as db:
+    with expected_error(store.Conflict), store.transaction(True) as db:
         db.put("g", {"id": "one"})
-    with pytest.raises(store.Conflict), store.transaction(True) as db:
+    with expected_error(store.Conflict), store.transaction(True) as db:
         db.get("g", "one")
         db.versions["g", "one"] = 9
         db.put("g", {"id": "one"})
-    with pytest.raises(ValueError), store.transaction(True) as db:
+    with expected_error(ValueError), store.transaction(True) as db:
         db.put("g", {"id": "two"})
         raise ValueError()
     with store.transaction() as db:
@@ -52,12 +50,12 @@ def test_aws_adapters(monkeypatch):
     conn.execute.assert_called_once_with("select x where id=%s", ("x",))
 
 
-def test_migration(monkeypatch):
+def test_migration(monkeypatch, expected_error):
     """移行は許可した実行ロールだけに再実行可能な権限を付ける。"""
     db = MagicMock()
     monkeypatch.setattr(store, "connect", lambda admin: db)
     monkeypatch.setenv("APP_ROLE", "invalid")
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         worker.migrate({}, None)
     monkeypatch.setenv("APP_ROLE", "arn:aws:iam::111111111111:role/Fumitsugi")
     conn = db.__enter__.return_value
