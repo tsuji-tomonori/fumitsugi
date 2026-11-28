@@ -1,0 +1,148 @@
+import pytest
+
+from packages.agent.src.retrieval import extract, rank
+from packages.backend.src.reviews import Reviews
+from packages.backend.src.wiki import Problem
+
+
+def group(w, kind="プロジェクト", **changes):
+    return w.group({"kind": kind, "name": kind, "leaders": [w.me], "members": [],
+                    "parent": None, "viewers": [], "steps": [], "expected": 0, **changes})
+
+
+def doc(w, project, **changes):
+    return w.document({"project": project["id"], "steps": [], "viewers": [], "expected": 0, **changes})
+
+
+def update(w, document, text="復旧手順を実行します。"):
+    return w.revise(document["id"], {"title": "復旧手順", "expected": document["sequence"],
+                    "sections": [{"heading": "復旧", "text": text}],
+                    "attachments": [{"name": "手順.txt", "data": "YWJj"}]})
+
+
+def test_publication(wiki):
+    """自由編集は即時公開し、上位と文書の承認が揃うまで旧版を維持する。"""
+    department = group(wiki, "部署", leaders=["owner", "manager"])
+    project = group(wiki, parent=department["id"], leaders=["owner", "lead"])
+    document = update(wiki, doc(wiki, project))
+    old = document["published"]
+    wiki.group({**department, "steps": [department["id"]], "expected": 1}, department["id"])
+    document = wiki.document({**document, "steps": [project["id"]], "expected": document["sequence"]}, document["id"])
+    draft = update(wiki, document, "新しい復旧手順。")
+    assert wiki.read(draft["id"])["id"] == old
+    with pytest.raises(Problem, match="権限"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me = "lead"
+    with pytest.raises(Problem, match="権限"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me = "manager"
+    wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me = "lead"
+    assert wiki.read(draft["id"], workspace=True)["id"] == draft["draft"]
+    assert wiki.vote(draft["id"], draft["draft"], True)["published"] == draft["draft"]
+    assert wiki.read(draft["id"], attachment="手順.txt")["data"] == "YWJj"
+
+
+def test_revision_conflict(wiki):
+    """改訂・差戻し・承認者変更で以前の署名を再利用できない。"""
+    project = group(wiki, leaders=["owner", "lead"])
+    other = group(wiki, leaders=["owner", "extra"])
+    draft = update(wiki, doc(wiki, project, steps=[project["id"], other["id"]]))
+    wiki.me = "lead"
+    voted = wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me = "owner"
+    newer = update(wiki, voted)
+    with pytest.raises(Problem, match="更新"):
+        wiki.vote(newer["id"], draft["draft"], True)
+    with pytest.raises(Problem, match="再読み込み|読み込み直"):
+        update(wiki, draft)
+    wiki.me = "lead"
+    wiki.vote(newer["id"], newer["draft"], True)
+    wiki.me = "owner"
+    wiki.group({**project, "leaders": ["owner"], "expected": 1}, project["id"])
+    wiki.me = "extra"
+    with pytest.raises(Problem, match="承認者"):
+        wiki.vote(newer["id"], newer["draft"], True)
+    wiki.me = "owner"
+    wiki.group({**project, "leaders": ["owner","lead"], "expected": 2}, project["id"])
+    wiki.me = "extra"
+    assert wiki.vote(newer["id"], newer["draft"], False)["draft"] is None
+
+
+def test_visibility(wiki):
+    """閲覧権の取消が一覧・検索・添付・作業版に反映される。"""
+    readers = group(wiki, "部署", members=["reader"])
+    project = group(wiki, viewers=[readers["id"]])
+    document = update(wiki, doc(wiki, project))
+    wiki.me = "reader"
+    assert wiki.listing()[0]["id"] == document["id"]
+    wiki.read(document["id"])
+    assert len(list(wiki.evidence_sections())) == 1
+    wiki.me = "owner"
+    wiki.group({**readers, "members": [], "expected": 1}, readers["id"])
+    assert wiki.metrics(document["id"])["readers"] == 1
+    wiki.me = "reader"
+    assert wiki.listing() == wiki.listing(workspace=True) == []
+    assert not list(wiki.evidence_sections())
+    with pytest.raises(Problem):
+        wiki.read(document["id"], attachment="手順.txt")
+    with pytest.raises(Problem):
+        wiki.metrics(document["id"])
+    wiki.auditor = True
+    assert any(e["kind"] == "閲覧" for e in wiki.metrics(document["id"], True))
+
+
+def test_grounded_review(wiki):
+    """承認済み規程と版・節の引用から三値を再現し、失効した閲覧権を確認する。"""
+    project = group(wiki, leaders=["owner","lead"])
+    document = update(wiki, doc(wiki, project))
+    reviews = Reviews(wiki)
+    rule = reviews.rule({"project": project["id"], "title": "本番手順", "checks": ["復旧", "責任者"]})
+    with pytest.raises(Problem):
+        reviews.approve(rule["id"])
+    wiki.me = "lead"
+    reviews.approve(rule["id"])
+    assert reviews.rules()[0]["approved_by"] == "lead"
+    fact = {"check":"復旧", "document":document["id"], "revision":document["published"],
+            "section":1, "quote":"復旧手順", "holds":True}
+    with pytest.raises(Problem, match="一致"):
+        reviews.evaluate(rule["id"], [{**fact, "quote":"別文書"}])
+    with pytest.raises(Problem, match="重複"):
+        reviews.evaluate(rule["id"], [fact,fact])
+    with pytest.raises(Problem, match="存在"):
+        reviews.evaluate(rule["id"], [{**fact, "section":2}])
+    assert reviews.evaluate(rule["id"], [fact])["verdict"] == "根拠不足"
+    passed = reviews.evaluate(rule["id"], [fact, {**fact, "check":"責任者"}])
+    assert passed["verdict"] == reviews.replay(passed["id"])["verdict"] == "OK"
+    assert reviews.evaluate(rule["id"], [{**fact, "holds":False}])["verdict"] == "NG"
+    wiki.me = "owner"
+    restricted = group(wiki)
+    wiki.document({**document, "viewers":[restricted["id"]], "expected":document["sequence"]}, document["id"])
+    wiki.me = "lead"
+    with pytest.raises(Problem):
+        reviews.replay(passed["id"])
+
+
+def test_answer(wiki):
+    """本文と質問が対応するときだけ版と節を付けて引用する。"""
+    update(wiki, doc(wiki, group(wiki)))
+    sections = list(wiki.evidence_sections())
+    assert extract("復旧手順", rank("復旧手順", sections))["citations"] == sections
+    assert extract("復旧手順", [{**sections[0], "text":"交通費を申請。"}])["citations"] == []
+    assert not rank("食堂", sections)
+    assert not rank("？", sections)
+
+
+def test_policy_changes(wiki):
+    """上位方針の追加後は旧経路の承認を止め、現在の設定で再提出する。"""
+    dep = group(wiki,"部署")
+    project = group(wiki,parent=dep["id"], leaders=["owner","lead"])
+    draft = update(wiki,doc(wiki,project,steps=[project["id"]]))
+    wiki.group({**dep, "steps":[dep["id"]],"expected":1}, dep["id"])
+    wiki.me = "lead"
+    with pytest.raises(Problem,match="経路"):
+        wiki.vote(draft["id"],draft["draft"],True)
+    assert wiki.listing(True)[0]["pending"]
+    assert wiki.groups()
+    with pytest.raises(Problem):
+        wiki.row("doc","missing")

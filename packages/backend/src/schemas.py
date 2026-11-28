@@ -1,0 +1,90 @@
+import base64
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Keys = Annotated[list[Text], Field(max_length=32)]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Group(Input):
+    name: Text
+    kind: Literal["部署", "プロジェクト"]
+    parent: Text | None = None
+    leaders: Annotated[list[Text], Field(min_length=1, max_length=64)]
+    members: Annotated[list[Text], Field(max_length=1000)] = []
+    steps: Keys = []
+    viewers: Keys = []
+    expected: int = 0
+
+
+class Document(Input):
+    project: Text
+    steps: Keys = []
+    viewers: Keys = []
+    expected: int = 0
+
+
+class Section(Input):
+    heading: Text
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+
+
+class Attachment(Input):
+    name: Annotated[str, StringConstraints(pattern=r"^[^/\\\x00-\x1f]{1,100}$")]
+    data: Annotated[str, Field(max_length=700000)]
+
+
+class Revision(Input):
+    title: Text
+    expected: int
+    sections: Annotated[list[Section], Field(min_length=1, max_length=50)]
+    attachments: Annotated[list[Attachment], Field(max_length=5)] = []
+
+    @model_validator(mode="after")
+    def check_size(self):
+        if sum(len(s.text.encode()) for s in self.sections) > 50000:
+            raise ValueError("本文は50 KB以内にしてください。")
+        if len({a.name for a in self.attachments}) != len(self.attachments):
+            raise ValueError("添付名が重複しています。")
+        if sum(len(base64.b64decode(a.data, validate=True)) for a in self.attachments) > 1000000:
+            raise ValueError("添付の合計は1 MB以内にしてください。")
+        return self
+
+
+class Vote(Input):
+    revision: Text
+    accept: bool
+
+
+class Query(Input):
+    query: Text
+
+
+class Rule(Input):
+    project: Text
+    title: Text
+    checks: Annotated[list[Text], Field(min_length=1, max_length=24)]
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if len(set(self.checks)) != len(self.checks):
+            raise ValueError("観点は一度ずつ指定してください。")
+        return self
+
+
+class Fact(Input):
+    check: Text
+    document: Text
+    revision: Text
+    section: Annotated[int, Field(ge=1)]
+    quote: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+    holds: bool
+
+
+class Evaluation(Input):
+    facts: Annotated[list[Fact], Field(max_length=24)]

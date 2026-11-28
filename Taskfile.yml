@@ -5,6 +5,17 @@ tasks:
     cmds:
       - git config --local core.hooksPath .githooks
       - git config --local commit.template .gitmessage.txt
+      - uv sync --locked --all-groups
   hook:staged:
+    cmds: ['python packages/tools/ci/check_text.py --staged']
+  lint:
+    cmds: ['uv run --locked ruff format --check .', 'uv run --locked ruff check .']
+  verify:
     cmds:
-      - python packages/tools/ci/check_text.py --staged
+      - task: lint
+      - uv run --locked pytest
+      - uv run --locked python -m packages.tools.verify
+  test:mutation:
+    cmds: ['uv run --locked python -m packages.tools.testing.mutation']
+  docs:
+    cmds: ['uv run --locked python -m packages.tools.verify']

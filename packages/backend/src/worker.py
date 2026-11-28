@@ -1,0 +1,45 @@
+import os
+
+from packages.database.src.store import Objects, transaction
+
+
+def process(key):
+    with transaction(write=True) as db:
+        job = db.get("outbox", key)
+        if not job:
+            return
+        doc = db.get("doc", job["document"])
+        if doc and doc["published"] == key:
+            sections = Objects().read(key)["sections"]
+            db.put("index", {"id": key, "sections": sections})
+            db.put("notice", {"id": key, "document": doc["id"]})
+        db.remove("outbox", key)
+
+
+def consume(event, context):
+    failed = []
+    for record in event["Records"]:
+        try:
+            process(record["body"])
+        except Exception:
+            failed.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failed}
+
+
+def migrate(event, context):
+    import re
+
+    from packages.database.src.store import SCHEMA, connect
+
+    role = os.environ["APP_ROLE"]
+    if not re.fullmatch(r"arn:[a-z-]+:iam::[0-9]{12}:role/[A-Za-z0-9/+=,.@_-]+", role):
+        raise ValueError("IAMロールARNが不正です。")
+    with connect(admin=True) as conn:
+        conn.autocommit = True
+        conn.execute(SCHEMA)
+        if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname='fumitsugi_app'").fetchone():
+            conn.execute("CREATE ROLE fumitsugi_app WITH LOGIN")
+        conn.execute(f"AWS IAM GRANT fumitsugi_app TO '{role}'")
+        conn.execute("GRANT USAGE ON SCHEMA public TO fumitsugi_app")
+        conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE entries TO fumitsugi_app")
+    return {"migrated": True}
