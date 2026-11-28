@@ -1,0 +1,94 @@
+import asyncio
+
+from js import document
+from puepy import Application, t
+from session import request
+
+app = Application()
+state = {"page": "文書", "groups": [], "docs": [], "rules": [], "view": None, "result": None,
+         "busy": False, "message": "", "error": False, "config": {}, "me": {}, "query": ""}
+
+
+def render():
+    app.mount("#app")
+
+
+def value(key):
+    return str(document.getElementById(key).value).strip()
+
+
+def selected(key):
+    options = document.getElementById(key).selectedOptions
+    return [str(options.item(i).value) for i in range(options.length)]
+
+
+def words(key):
+    return [line.strip() for line in value(key).splitlines() if line.strip()]
+
+
+async def perform(fn, args):
+    if state["busy"]:
+        return
+    state.update(busy=True, error=False, message="")
+    try:
+        await fn(*args)
+    except Exception as exc:
+        state.update(error=True, message=str(exc))
+    finally:
+        state["busy"] = False
+        render()
+
+
+def button(label, fn, *args, style=""):
+    def click(event):
+        event.preventDefault()
+        asyncio.ensure_future(perform(fn, args))
+    t.button(label, type="button", classes=style, on_click=click)
+
+
+def field(key, label, initial="", multiline=False):
+    t.label(label, for_=key)
+    if multiline:
+        t.textarea(initial, id=key)
+    else:
+        t.input(id=key, value=initial)
+
+
+def choices(key, label, options, current=None, multi=False, optional=False):
+    t.label(label, for_=key)
+    current = current if isinstance(current,list) else [current]
+    with t.select(id=key, multiple=multi):
+        if optional:
+            t.option("指定なし", value="", selected=not any(current))
+        for val, name in options:
+            t.option(name, value=val, selected=val in current)
+
+
+def group_options(kind=None):
+    return [(g["id"], g["name"]) for g in state["groups"] if not kind or g["kind"] == kind]
+
+
+async def navigate(page):
+    state.update(page=page, view=None, result=None, message="", query="")
+    state["groups"] = await request("groups")
+    if page in ("文書","編集・承認","閲覧状況"):
+        state["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
+    if page == "レビュー":
+        state["rules"] = await request("rules")
+    if page == "公開通知":
+        state["docs"] = await request("notices")
+
+
+async def open_doc(row, workspace=False):
+    if not row["revision"]:
+        state["view"] = {"id":None, "title":"", "sections":[], "attachments":[], "settings":row.get("settings",row)}
+        return
+    state["view"] = await request("documents/"+row["id"]+("?workspace=true" if workspace else ""))
+    state["result"] = None
+
+
+def citation(hit):
+    with t.div(classes="panel"):
+        t.strong(hit["title"])
+        t.p(f"第{hit['number']}版 · §{hit['section']} {hit['heading']}", classes="muted")
+        t.p(hit["text"], classes="quote")

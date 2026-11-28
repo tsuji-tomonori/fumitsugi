@@ -1,7 +1,7 @@
 module publication {
   var state: { published: int, draft: int, next: int, votes: int, required: int }
   action init = state' = { published: 0, draft: 0, next: 1, votes: 0, required: 0 }
-  action save(n: int) = state' = {
+  action save(n: int): bool = state' = {
     published: if (n == 0) state.next else state.published,
     draft: if (n == 0) 0 else state.next,
     next: state.next + 1, votes: 0, required: n }

@@ -110,7 +110,7 @@ jobs:
         run: |
           uv run --all-groups --locked python -m packages.tools.build_frontend
           uv run --locked python -m packages.tools.build_lambda
-          npx --yes aws-cdk@2.1100.0 deploy --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
+          npx --yes aws-cdk@2.1149.0 deploy --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
       - name: スキーマとCloudFrontの応答を確認
         if: steps.current.outputs.deploy == 'true'
         run: |

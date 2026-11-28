@@ -167,7 +167,7 @@ class Wiki:
             if rev_id or workspace:
                 rev = self.row("rev", rev_id) if rev_id else {}
                 rows.append({"id": doc["id"], "title": rev.get("title", "未執筆の文書"), "revision": rev_id,
-                             "project": doc["project"], "pending": bool(workspace and doc["draft"]),
+                             **({"settings": doc} if workspace else {}), "project": doc["project"], "pending": bool(workspace and doc["draft"]),
                              "sequence": doc["sequence"] if workspace else rev["number"]})
         return rows
 

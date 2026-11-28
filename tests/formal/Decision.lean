@@ -5,17 +5,17 @@ inductive Verdict where
   deriving DecidableEq, Repr
 
 def decide (xs : List (Option Bool)) : Verdict :=
-  if xs.contains (some false) then .fail
-  else if xs.isEmpty || xs.contains none then .unknown
+  if some false ∈ xs then .fail
+  else if xs = [] ∨ none ∈ xs then .unknown
   else .pass
 
 theorem pass_iff (xs : List (Option Bool)) :
     decide xs = .pass ↔ xs ≠ [] ∧ none ∉ xs ∧ some false ∉ xs := by
-  simp [decide, List.isEmpty_iff, List.contains_iff_mem] <;> grind
+  by_cases h : some false ∈ xs <;> by_cases e : xs = [] <;> by_cases u : none ∈ xs <;> simp_all [decide]
 
 theorem fail_iff (xs : List (Option Bool)) :
     decide xs = .fail ↔ some false ∈ xs := by
-  simp [decide, List.contains_iff_mem] <;> grind
+  by_cases h : some false ∈ xs <;> by_cases e : xs = [] <;> by_cases u : none ∈ xs <;> simp_all [decide]
 
 def main (args : List String) : IO Unit := do
   for arg in args do
