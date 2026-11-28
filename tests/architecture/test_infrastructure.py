@@ -1,10 +1,13 @@
 """合成したCloudFormationで配信経路と業務データの保持を検証する。"""
 
-import pytest
-from aws_cdk import App, Environment
-from aws_cdk.assertions import Template
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
-from packages.infra.app import PortalStack
+import pytest
+from aws_cdk.assertions import Template
 
 
 @pytest.fixture(scope="module")
@@ -14,11 +17,16 @@ def template(tmp_path_factory):
         directory = work / asset
         directory.mkdir(parents=True)
         (directory / "asset.txt").write_text(asset, encoding="utf-8")
-    with pytest.MonkeyPatch.context() as patch:
-        patch.chdir(work)
-        app = App(outdir=str(work / "cdk.out"))
-        stack = PortalStack(app, "PortalTest", env=Environment(account="111111111111", region="ap-northeast-1"))
-        return Template.from_stack(stack)
+    env = {
+        **os.environ,
+        "CDK_OUTDIR": str(work / "cdk.out"),
+        "CDK_DEFAULT_ACCOUNT": "111111111111",
+        "CDK_DEFAULT_REGION": "ap-northeast-1",
+    }
+    script = Path(__file__).resolve().parents[2] / "packages/infra/app.py"
+    subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
+    output = work / "cdk.out/Fumitsugi.template.json"
+    return Template.from_json(json.loads(output.read_text(encoding="utf-8")))
 
 
 def test_portal_origins(template):
