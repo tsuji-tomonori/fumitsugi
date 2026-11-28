@@ -1,0 +1,10 @@
+version: '3'
+
+tasks:
+  setup:
+    cmds:
+      - git config --local core.hooksPath .githooks
+      - git config --local commit.template .gitmessage.txt
+  hook:staged:
+    cmds:
+      - python packages/tools/ci/check_text.py --staged
