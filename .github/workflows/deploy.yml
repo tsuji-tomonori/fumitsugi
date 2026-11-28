@@ -112,15 +112,21 @@ jobs:
           uv run --locked python -m packages.tools.build_lambda
           uv run --locked python -m packages.tools.build_encoder
           npx --yes aws-cdk@2.1149.0 deploy --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
-      - name: スキーマとCloudFrontの応答を確認
+      - name: DB移行を実行
         if: steps.current.outputs.deploy == 'true'
         run: |
           out="$RUNNER_TEMP/outputs.json"
           fn=$(jq -r .Fumitsugi.Migration "$out")
           result=$(aws lambda invoke --function-name "$fn" "$RUNNER_TEMP/migration.json")
-          jq -e 'has("FunctionError") | not' <<< "$result"
+          if jq -e 'has("FunctionError")' <<< "$result" >/dev/null; then
+            jq -c '{errorType, requestId, errorMessage: (.errorMessage | split("\n")[0] | split("X-Amz-")[0]), stackTrace: [.stackTrace[]? | split("\n")[0]]}' "$RUNNER_TEMP/migration.json" >&2
+            exit 1
+          fi
           jq -e '.migrated == true' "$RUNNER_TEMP/migration.json"
-          portal=$(jq -r .Fumitsugi.PortalUrl "$out")
+      - name: CloudFrontの応答を確認
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
           curl -fsS --retry 5 --retry-all-errors "$portal" | grep -F '文継'
           curl -fsS "${portal}auth.json" | jq -e '.domain and .client'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${portal}api/me")" = 401
