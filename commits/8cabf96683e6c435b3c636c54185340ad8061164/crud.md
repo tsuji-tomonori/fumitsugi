@@ -1,0 +1,28 @@
+# レコード種別ごとの読み書き
+
+バックエンドがレコード種別を指定する呼び出し箇所を示す。
+
+| 種別 | 操作 | 呼び出し元 |
+| --- | --- | --- |
+| `audit` | 一覧 | `wiki.metrics` |
+| `audit` | 登録・更新 | `wiki.event` |
+| `doc` | 一覧 | `wiki.evidence_sections`, `wiki.listing` |
+| `doc` | 取得 | `reviews.evaluate`, `reviews.replay`, `wiki.document`, `wiki.metrics`, `wiki.read`, `wiki.revise`, `wiki.vote`, `worker.process` |
+| `doc` | 登録・更新 | `reviews.evaluate`, `wiki.document`, `wiki.revise`, `wiki.vote` |
+| `group` | 一覧 | `wiki.groups` |
+| `group` | 取得 | `reviews.approve`, `reviews.evaluate`, `reviews.replay`, `reviews.rule`, `reviews.rules`, `wiki.document`, `wiki.editor`, `wiki.fence`, `wiki.group`, `wiki.listing`, `wiki.read`, `wiki.scopes`, `wiki.validate_groups`, `wiki.visible`, `wiki.vote` |
+| `group` | 登録・更新 | `reviews.approve`, `reviews.evaluate`, `wiki.fence`, `wiki.group` |
+| `index` | 取得 | `wiki.evidence_sections` |
+| `index` | 登録・更新 | `worker.process` |
+| `notice` | 一覧 | `api.notices` |
+| `notice` | 登録・更新 | `worker.process` |
+| `outbox` | 削除 | `worker.process` |
+| `outbox` | 取得 | `worker.process` |
+| `outbox` | 登録・更新 | `wiki.publish` |
+| `rev` | 取得 | `wiki.evidence_sections`, `wiki.listing`, `wiki.read`, `wiki.vote` |
+| `rev` | 登録・更新 | `wiki.revise`, `wiki.vote` |
+| `review` | 取得 | `reviews.replay` |
+| `review` | 登録・更新 | `reviews.evaluate` |
+| `rule` | 一覧 | `reviews.rules` |
+| `rule` | 取得 | `reviews.approve`, `reviews.evaluate`, `reviews.replay` |
+| `rule` | 登録・更新 | `reviews.approve`, `reviews.rule` |

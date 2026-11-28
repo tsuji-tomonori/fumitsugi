@@ -1,0 +1,25 @@
+# API一覧
+
+| 操作 | 入出力仕様 |
+| --- | --- |
+| `POST /api/answers` | [Answer](apis/answer_api_answers_post.md) |
+| `GET /api/documents` | [Documents](apis/documents_api_documents_get.md) |
+| `POST /api/documents` | [Doc New](apis/doc_new_api_documents_post.md) |
+| `GET /api/documents/{key}` | [Doc Read](apis/doc_read_api_documents__key__get.md) |
+| `GET /api/documents/{key}/attachments/{name}` | [Download](apis/download_api_documents__key__attachments__name__get.md) |
+| `GET /api/documents/{key}/audit` | [Audit](apis/audit_api_documents__key__audit_get.md) |
+| `GET /api/documents/{key}/metrics` | [Metrics](apis/metrics_api_documents__key__metrics_get.md) |
+| `POST /api/documents/{key}/revisions` | [Revision](apis/revision_api_documents__key__revisions_post.md) |
+| `PUT /api/documents/{key}/settings` | [Doc Settings](apis/doc_settings_api_documents__key__settings_put.md) |
+| `POST /api/documents/{key}/votes` | [Vote](apis/vote_api_documents__key__votes_post.md) |
+| `GET /api/groups` | [Groups](apis/groups_api_groups_get.md) |
+| `POST /api/groups` | [Group New](apis/group_new_api_groups_post.md) |
+| `PUT /api/groups/{key}` | [Group Edit](apis/group_edit_api_groups__key__put.md) |
+| `GET /api/me` | [Me](apis/me_api_me_get.md) |
+| `GET /api/notices` | [Notices](apis/notices_api_notices_get.md) |
+| `GET /api/reviews/{key}` | [Replay](apis/replay_api_reviews__key__get.md) |
+| `GET /api/rules` | [Rules](apis/rules_api_rules_get.md) |
+| `POST /api/rules` | [New Rule](apis/new_rule_api_rules_post.md) |
+| `POST /api/rules/{key}/approve` | [Approve Rule](apis/approve_rule_api_rules__key__approve_post.md) |
+| `POST /api/rules/{key}/reviews` | [Evaluate](apis/evaluate_api_rules__key__reviews_post.md) |
+| `POST /api/search` | [Search](apis/search_api_search_post.md) |
