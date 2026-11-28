@@ -64,7 +64,10 @@ def test_migration(monkeypatch):
     conn.execute.return_value.fetchone.side_effect = [None, (1,)]
     assert worker.migrate({}, None)["migrated"]
     assert worker.migrate({}, None)["migrated"]
-    assert sum("CREATE ROLE" in str(call) for call in conn.execute.call_args_list) == 1
+    statements = [call.args[0] for call in conn.execute.call_args_list]
+    assert statements.count("CREATE ROLE fumitsugi_app WITH LOGIN") == 1
+    assert all("ON SCHEMA public" not in sql for sql in statements)
+    assert statements.count("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.entries TO fumitsugi_app") == 2
 
 
 def test_worker_retries(monkeypatch):
