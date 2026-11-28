@@ -1,0 +1,112 @@
+"""FastAPI・永続化コード・CloudFormationから設計資料を生成する。"""
+
+import ast
+import json
+from collections import defaultdict
+from pathlib import Path
+
+from packages.database.src.store import SCHEMA
+
+
+def save(path, lines):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def api_docs(out, spec):
+    rows = ["# API一覧", "", "| 操作 | 入出力仕様 |", "| --- | --- |"]
+    for path, operations in sorted(spec["paths"].items()):
+        for method, operation in sorted(operations.items()):
+            if method not in {"get", "post", "put", "delete", "patch", "head", "options", "trace"}:
+                continue
+            name = operation["operationId"]
+            dest = f"apis/{name}.md"
+            rows.append(f"| `{method.upper()} {path}` | [{operation['summary']}]({dest}) |")
+            details = {
+                k: operation[k] for k in ("parameters", "requestBody", "responses", "security") if k in operation
+            }
+            save(
+                out / dest,
+                [
+                    f"# {method.upper()} {path}",
+                    "",
+                    operation["summary"],
+                    "",
+                    "[入出力スキーマ](../schemas.md)",
+                    "",
+                    "```json",
+                    json.dumps(details, ensure_ascii=False, indent=2),
+                    "```",
+                ],
+            )
+    save(out / "api.md", rows)
+    rows = ["# 入出力スキーマ"]
+    for name, schema in sorted(spec.get("components", {}).get("schemas", {}).items()):
+        rows.extend(["", f"## {name}", "", "```json", json.dumps(schema, ensure_ascii=False, indent=2), "```"])
+    save(out / "schemas.md", rows)
+
+
+def database_docs(out):
+    writes = {"put": "登録・更新", "remove": "削除", "get": "取得", "rows": "一覧", "row": "取得"}
+    usage = defaultdict(set)
+    for path in sorted(Path("packages/backend/src").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for func in ast.walk(tree):
+            if not isinstance(func, ast.FunctionDef):
+                continue
+            for call in ast.walk(func):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not call.args:
+                    continue
+                name = call.func.attr
+                owner = ast.unparse(call.func.value)
+                if name == "row" and owner not in {"self", "self.wiki"}:
+                    continue
+                if name != "row" and owner.split(".")[-1] != "db":
+                    continue
+                key = call.args[0]
+                if name in writes and isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    usage[key.value, writes[name]].add(f"`{path.stem}.{func.name}`")
+    save(
+        out / "database.md",
+        ["# データベース定義", "", "```sql", SCHEMA.strip(), "```", "", "[レコード種別ごとの読み書き](crud.md)"],
+    )
+    rows = [
+        "# レコード種別ごとの読み書き",
+        "",
+        "バックエンドがレコード種別を指定する呼び出し箇所を示す。",
+        "",
+        "| 種別 | 操作 | 呼び出し元 |",
+        "| --- | --- | --- |",
+    ]
+    for (kind, action), callers in sorted(usage.items()):
+        rows.append(f"| `{kind}` | {action} | {', '.join(sorted(callers))} |")
+    save(out / "crud.md", rows)
+
+
+def infra_docs(out, template):
+    rows = ["# AWS構成", "", "| 論理ID | リソース種別 |", "| --- | --- |"]
+    details = []
+    fields = {
+        "Runtime",
+        "Handler",
+        "MemorySize",
+        "Timeout",
+        "Architectures",
+        "ProtocolType",
+        "RouteKey",
+        "AuthorizationType",
+        "VisibilityTimeout",
+        "MessageRetentionPeriod",
+        "BatchSize",
+        "PriceClass",
+        "BillingMode",
+        "DeletionProtectionEnabled",
+    }
+    for key, resource in sorted(template["Resources"].items()):
+        rows.append(f"| `{key}` | `{resource['Type']}` |")
+        settings = {k: v for k, v in sorted(resource.get("Properties", {}).items()) if k in fields}
+        if settings:
+            details.extend(
+                ["", f"### {key}", "", "```json", json.dumps(settings, ensure_ascii=False, indent=2), "```"]
+            )
+    save(out / "infrastructure.md", [*rows, "", "## 主要な設定値", *details])

@@ -12,6 +12,7 @@ frontend = ["puepy"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests", "packages"]
+enable_assertion_pass_hook = true
 addopts = "-ra"
 
 [tool.ruff]
