@@ -3,12 +3,10 @@
 import json
 from xml.etree import ElementTree
 
-import pytest
-
 from packages.tools.testing import evidence
 
 
-def test_item_evidence(tmp_path, monkeypatch):
+def test_item_evidence(tmp_path, monkeypatch, expected_error):
     """レビュー担当者は結果・画像が欠けた項目や別ケースの結果を検出できる。"""
     node = "tests/test_api.py::test_portal_journey"
     (tmp_path / "requirements.json").write_text(json.dumps({node: "API呼出"}), encoding="utf-8")
@@ -22,11 +20,11 @@ def test_item_evidence(tmp_path, monkeypatch):
         ElementTree.SubElement(props, "property", name=key, value=value)
     result = tmp_path / "tests.xml"
     ElementTree.ElementTree(suite).write(result)
-    with pytest.raises(ValueError, match="観測結果"):
+    with expected_error(ValueError, match="観測結果"):
         evidence.report(tmp_path)
     ElementTree.SubElement(props, "property", name="observation", value="GET /api/me → HTTP 401")
     ElementTree.ElementTree(suite).write(result)
-    with pytest.raises(FileNotFoundError):
+    with expected_error(FileNotFoundError):
         evidence.report(tmp_path)
     import base64
 
@@ -44,11 +42,11 @@ def test_item_evidence(tmp_path, monkeypatch):
     assert "GET /api/me → HTTP 401" in body
     for part in ["python -m pytest", "GET /api/me → HTTP 401"]:
         page.write_text(body.replace(part, ""), encoding="utf-8")
-        with pytest.raises(ValueError, match="本文"):
+        with expected_error(ValueError, match="本文"):
             evidence.report(tmp_path, check=True)
     page.write_text(body, encoding="utf-8")
     image.write_bytes(b"invalid")
-    with pytest.raises(ValueError, match="PNG"):
+    with expected_error(ValueError, match="PNG"):
         evidence.report(tmp_path, check=True)
 
 

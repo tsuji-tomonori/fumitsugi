@@ -1,4 +1,5 @@
 import shlex
+from contextlib import contextmanager
 
 import pytest
 
@@ -28,3 +29,16 @@ def pytest_assertion_pass(item, lineno, orig, expl):
     if item.config.getoption("xmlpath"):
         actual = expl.splitlines()[0]
         item.user_properties.append(("observation", f"L{lineno} {orig} → {actual[:400]}"))
+
+
+@pytest.fixture
+def expected_error(request):
+    @contextmanager
+    def check(error_type, **options):
+        with pytest.raises(error_type, **options) as caught:
+            yield caught
+        error = caught.value
+        detail = str(error).partition("\n")[0][:200]
+        request.node.user_properties.append(("observation", f"期待した例外 {caught.typename} → {detail}"))
+
+    return check
