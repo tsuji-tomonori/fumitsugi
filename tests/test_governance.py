@@ -167,3 +167,24 @@ def test_reassigned_reviewer(wiki):
     assert wiki.listing(True) == wiki.access_requests() == []
     with pytest.raises(Problem):
         wiki.read(d["id"], True)
+
+
+def test_inherited_access_policy(wiki):
+    """文書を直接閲覧に設定しても、上位部署で必須にした閲覧承認と所属条件を引き継ぐ。"""
+    readers = group(wiki, members=["reader"])
+    department = group(wiki, "部署", access_steps=["project_leader"], viewers=[readers["id"]])
+    project = group(wiki, parent=department["id"])
+    document = update(wiki, doc(wiki, project))
+    wiki.me = "reader"
+    assert wiki.listing()[0]["requires_request"]
+    req = wiki.request_access(document["id"])
+    wiki.me = "owner"
+    wiki.access_vote(req["id"], req["generation"], True)
+    wiki.me = "reader"
+    assert wiki.read(document["id"])["id"] == document["published"]
+    wiki.me = "owner"
+    wiki.group({**readers, "expected": readers["generation"], "members": []}, readers["id"])
+    wiki.me = "reader"
+    assert wiki.listing() == wiki.access_requests() == []
+    with pytest.raises(Problem):
+        wiki.read(document["id"])

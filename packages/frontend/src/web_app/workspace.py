@@ -140,7 +140,7 @@ def restrictions(doc, document_settings=True):
     if document_settings:
         choices(
             "read-mode",
-            "閲覧方法",
+            "閲覧方法（上位の承認経路は常に適用）",
             [("直接閲覧", "直接閲覧"), ("申請制", "申請制")],
             "申請制" if doc.get("request_access") else "直接閲覧",
         )

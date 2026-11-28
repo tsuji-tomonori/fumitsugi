@@ -77,7 +77,7 @@ class Wiki(Governance):
     def visible(self, doc):
         if not self.audience(doc):
             return False
-        if not doc.get("request_access") or self.member(self.row("group", doc["project"])):
+        if not self.requires_access(doc) or self.member(self.row("group", doc["project"])):
             return True
         grant = self.db.get("access", self.access_id(doc))
         return bool(grant and grant["status"] == "承認済み" and self.valid_access(doc, grant))

@@ -70,6 +70,9 @@ class Governance:
         layers = [self.policy(), *self.scopes(doc), doc]
         return list(dict.fromkeys(step for layer in layers for step in layer.get(route, [])))
 
+    def requires_access(self, doc):
+        return doc.get("request_access", False) or bool(self.steps(doc, "access_steps"))
+
     def assigned(self, step, doc, subject):
         if step == "admin":
             return subject == self.me and self.admin
@@ -123,7 +126,7 @@ class Governance:
     def request_access(self, key):
         doc = self.row("doc", key)
         require(
-            doc.get("request_access") and doc["published"] and self.audience(doc),
+            self.requires_access(doc) and doc["published"] and self.audience(doc),
             404,
             "申請できる文書がありません。",
         )
@@ -152,7 +155,7 @@ class Governance:
         result = []
         for row in self.db.rows("access"):
             doc = self.row("doc", row["document"])
-            if not doc.get("request_access") or not self.audience(doc):
+            if not self.requires_access(doc) or not self.audience(doc):
                 continue
             if self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
                 rev = self.row("rev", doc["published"])
@@ -162,7 +165,7 @@ class Governance:
     def access_vote(self, key, expected, accept):
         row = self.row("access", key)
         doc = self.row("doc", row["document"])
-        require(doc.get("request_access") and self.audience(doc))
+        require(self.requires_access(doc) and self.audience(doc))
         require(
             row["generation"] == expected and row["status"] == "承認待ち" and self.valid_access(doc, row),
             409,
