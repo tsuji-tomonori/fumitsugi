@@ -147,3 +147,23 @@ def test_governance_http(client):  # noqa: F811
     login("reader")
     assert not client.get("/api/documents", params={"metadata": tag}).json()
     assert client.get(url).json()["metadata"] == {}
+
+
+def test_reassigned_reviewer(wiki):
+    """承認担当を変更すると、以前の担当者は作業版と閲覧申請の一覧を参照できなくなる。"""
+    team = group(wiki, members=["owner"])
+    reviewers = group(wiki, leaders=["owner", "reviewer"])
+    d = update(wiki, doc(wiki, team, request_access=True, access_steps=[reviewers["id"]]))
+    wiki.me = "reader"
+    wiki.request_access(d["id"])
+    wiki.me = "owner"
+    d = wiki.document({**d, "expected": d["sequence"], "steps": [reviewers["id"]]}, d["id"])
+    d = update(wiki, d)
+    wiki.me = "reviewer"
+    assert wiki.access_requests() and wiki.read(d["id"], True)["progress"]["can_vote"]
+    wiki.me = "owner"
+    wiki.document({**d, "expected": d["sequence"], "steps": ["admin"], "access_steps": ["admin"]}, d["id"])
+    wiki.me = "reviewer"
+    assert wiki.listing(True) == wiki.access_requests() == []
+    with pytest.raises(Problem):
+        wiki.read(d["id"], True)

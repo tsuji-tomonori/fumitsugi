@@ -220,7 +220,7 @@ class Wiki(Governance):
         if latest:
             rev = self.row("rev", latest)
             rev.setdefault("status", "承認待ち" if doc["draft"] else "公開済み")
-            if self.editor(doc) or (doc["draft"] and any(self.assigned(s, doc, self.me) for s in rev["steps"])):
+            if self.editor(doc) or (doc["draft"] and self.reviews_route(doc, rev, "steps")):
                 return rev
         return None
 

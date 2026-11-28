@@ -82,6 +82,10 @@ class Governance:
             return subject in project["leaders"] or (step == "provider" and subject in project["members"])
         return subject in self.row("group", step)["leaders"]
 
+    def reviews_route(self, doc, item, route):
+        current = set(self.steps(doc, route))
+        return any(step in current and self.assigned(step, doc, self.me) for step in item["steps"])
+
     def valid_route(self, doc, item, route):
         return self.steps(doc, route) == item["steps"] and all(
             step == "admin" or self.assigned(step, doc, voter)
@@ -150,7 +154,7 @@ class Governance:
             doc = self.row("doc", row["document"])
             if not doc.get("request_access") or not self.audience(doc):
                 continue
-            if self.me == row["author"] or any(self.assigned(s, doc, self.me) for s in row["steps"]):
+            if self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
                 rev = self.row("rev", doc["published"])
                 result.append({**row, "title": rev["title"], **self.progress(doc, row, "access_steps", groups)})
         return result
