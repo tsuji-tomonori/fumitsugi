@@ -42,6 +42,5 @@ def migrate(event, context):
         if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname='fumitsugi_app'").fetchone():
             conn.execute("CREATE ROLE fumitsugi_app WITH LOGIN")
         conn.execute(f"AWS IAM GRANT fumitsugi_app TO '{role}'")
-        conn.execute("GRANT USAGE ON SCHEMA public TO fumitsugi_app")
-        conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE entries TO fumitsugi_app")
+        conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.entries TO fumitsugi_app")
     return {"migrated": True}
