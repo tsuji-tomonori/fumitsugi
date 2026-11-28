@@ -1,0 +1,51 @@
+# POST /api/documents/{key}/revisions
+
+Revision
+
+[入出力スキーマ](../schemas.md)
+
+```json
+{
+  "parameters": [
+    {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "title": "Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/Revision"
+        }
+      }
+    }
+  },
+  "responses": {
+    "201": {
+      "description": "Successful Response",
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      }
+    },
+    "422": {
+      "description": "Validation Error",
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      }
+    }
+  }
+}
+```
