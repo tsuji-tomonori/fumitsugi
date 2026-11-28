@@ -7,6 +7,9 @@ import yaml
 
 def generate():
     from packages.backend.src.api import app
+    from packages.tools.ci.requirements import main as requirements
+
+    requirements()
 
     out = Path("build/evidence")
     out.mkdir(parents=True, exist_ok=True)

@@ -251,7 +251,7 @@ class Wiki:
             index = self.db.get("index", rev["id"])
             sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
             if scores is not None and index:
-                scores.update({(rev['id'],i):v for i,v in enumerate(index.get('embeddings',[]),1)})
+                scores.update({(rev["id"], i): v for i, v in enumerate(index.get("embeddings", []), 1)})
             for i, section in enumerate(sections, 1):
                 yield {
                     "document": doc["id"],

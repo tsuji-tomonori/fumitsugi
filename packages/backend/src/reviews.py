@@ -53,7 +53,7 @@ class Reviews:
             self.wiki.fence(doc)
             self.db.put("doc", doc)
             by_check[check] = {**fact, "heading": section["heading"]}
-        trace = [{"check": check, "evidence": by_check.get(check)} for check in rule["checks"]]
+        trace = [{"criterion_id": f"{key}/{i}", "check": check, "evidence": by_check.get(check)} for i, check in enumerate(rule["checks"], 1)]
         return self.db.put(
             "review",
             {

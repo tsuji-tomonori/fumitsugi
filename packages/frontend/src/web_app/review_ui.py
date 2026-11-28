@@ -59,6 +59,7 @@ def verdict(result):
         t.p("レビューID　" + result["id"])
         for row in result["trace"]:
             t.strong(row["check"])
+            t.small("　観点ID " + row["criterion_id"])
             if fact := row["evidence"]:
                 t.p(
                     ("適合" if fact["holds"] else "不適合")

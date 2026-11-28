@@ -91,11 +91,21 @@ class PortalStack(Stack):
             visibility_timeout=Duration.minutes(3),
             dead_letter_queue=sqs.DeadLetterQueue(queue=dead, max_receive_count=5),
         )
-        encoder = fn.Function(self, "JapaneseEncoder", runtime=fn.Runtime.PYTHON_3_14,
-                              code=fn.Code.from_asset("build/encoder"),handler="handler.handler",
-                              memory_size=2048,timeout=Duration.seconds(25))
+        encoder = fn.Function(
+            self,
+            "JapaneseEncoder",
+            runtime=fn.Runtime.PYTHON_3_14,
+            code=fn.Code.from_asset("build/encoder"),
+            handler="handler.handler",
+            memory_size=2048,
+            timeout=Duration.seconds(25),
+        )
         encoder.grant_invoke(role)
-        env = {"ENCODER":encoder.function_name,"DSQL_HOST": cluster.attr_endpoint, "BODY_BUCKET": body.bucket_name}
+        env = {
+            "ENCODER": encoder.function_name,
+            "DSQL_HOST": cluster.attr_endpoint,
+            "BODY_BUCKET": body.bucket_name,
+        }
 
         def function(key, handler, **options):
             return fn.Function(
@@ -119,6 +129,7 @@ class PortalStack(Stack):
         migration = function(
             "Migrate",
             "packages.backend.src.worker.migrate",
+            function_name="Fumitsugi-Migrate",
             environment={"DSQL_HOST": cluster.attr_endpoint, "APP_ROLE": role.role_arn},
         )
         migration.add_to_role_policy(
