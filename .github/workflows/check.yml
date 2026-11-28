@@ -28,9 +28,8 @@ jobs:
           PATH="$PWD/packages/tools/vendor/git-secrets:$PATH" git -c "include.path=$PWD/.githooks/secrets.config" secrets --scan
       - name: 書式と型を検査
         run: |
-          uv run --locked ruff check --fix .
-          uv run --locked ruff format .
-          if ! git diff --quiet; then git diff --binary | gzip -n | base64 -w0; echo; exit 1; fi
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
           uv run --locked mypy --strict packages/model/src/decision.py
   acceptance:
     runs-on: ubuntu-latest
@@ -46,6 +45,12 @@ jobs:
           uv run --locked --all-groups pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.coverage_gate
           uv run --locked python -m packages.tools.testing.mutation
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acceptance
+          path: |
+            build/evidence/tests.xml
+            build/coverage.json
   quint:
     runs-on: ubuntu-latest
     timeout-minutes: 25
