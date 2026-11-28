@@ -1,0 +1,44 @@
+"""マージ条件と生成する仕様の出典を検証する。"""
+
+import json
+from pathlib import Path
+
+import yaml
+
+from packages.backend.src.api import app
+from packages.tools.verify import generate
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_required_verification_jobs():
+    """マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届く。"""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
+    pending = ["test"]
+    required = set()
+    while pending:
+        name = pending.pop()
+        if name not in required:
+            required.add(name)
+            needs = jobs[name].get("needs", [])
+            pending.extend([needs] if isinstance(needs, str) else needs)
+    assert {"quality", "acceptance", "quint", "lean", "distribution"} <= required
+
+
+def test_generated_contracts(tmp_path, monkeypatch):
+    """仕様生成は登録済みAPIの契約とテストに記載した受入条件を出力する。"""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("PR_BASE", raising=False)
+    for relative in ("pyproject.toml", ".github/workflows/check.yml"):
+        path = Path(relative)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((ROOT / path).read_bytes())
+    case = Path("tests/test_generated_example.py")
+    case.parent.mkdir()
+    claim = "追加した受入条件を仕様に反映する。"
+    case.write_text(f'def test_example():\n    """{claim}"""\n    assert 1 + 1 == 2\n', encoding="utf-8")
+    generate()
+    evidence = Path("build/evidence")
+    assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
+    requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
+    assert requirements[f"{case.as_posix()}::test_example"] == claim
