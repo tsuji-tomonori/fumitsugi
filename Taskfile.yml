@@ -13,7 +13,7 @@ tasks:
   verify:
     cmds:
       - task: lint
-      - uv run --locked pytest
+      - uv run --locked --all-groups pytest
       - uv run --locked python -m packages.tools.verify
   test:mutation:
     cmds: ['uv run --locked python -m packages.tools.testing.mutation']
