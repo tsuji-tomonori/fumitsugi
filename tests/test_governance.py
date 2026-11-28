@@ -188,3 +188,32 @@ def test_inherited_access_policy(wiki):
     assert wiki.listing() == wiki.access_requests() == []
     with pytest.raises(Problem):
         wiki.read(document["id"])
+
+
+def test_conditional_approval(wiki):
+    """所属・役職による自動承認と部署への委任を設定し、上位の必須承認と所属変更を反映できる。"""
+    wiki.admin = True
+    wiki.configure("field", "title", {"label": "役職", "visibility": "全員", "expected": 0})
+    title = group(wiki, "title", members=["director"])
+    dept = group(wiki, "部署", members=["staff"], leaders=["owner", "manager"])
+    project = group(wiki, access_steps=["admin"])
+    route = ["delegate/" + dept["id"]]
+    with pytest.raises(Problem):
+        wiki.validate_routes({"steps": route})
+    with pytest.raises(Problem):
+        wiki.validate_routes({"steps": [title["id"]]})
+    d = update(wiki, doc(wiki, project, access_steps=route, auto_values=[title["id"]]))
+    wiki.admin = False
+    wiki.me = "director"
+    req = wiki.request_access(d["id"])
+    assert req["steps"] == ["admin"]
+    wiki.me = "staff"
+    assert wiki.request_access(d["id"])["steps"] == ["admin", dept["id"]]
+    wiki.me = "other"
+    assert wiki.request_access(d["id"])["steps"] == ["admin", "project_leader"]
+    wiki.me, wiki.admin = "owner", True
+    wiki.access_vote(req["id"], 1, True)
+    wiki.group({**title, "members": [], "expected": 1}, title["id"])
+    wiki.me, wiki.admin = "director", False
+    assert wiki.listing()[0]["requires_request"]
+    assert wiki.access_requests()[0]["status"] == "再申請が必要"

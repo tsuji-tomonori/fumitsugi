@@ -6,6 +6,7 @@ from puepy import t
 from pyodide.http import pyfetch
 from session import request, store
 from ui import (
+    auto_values,
     button,
     choices,
     draw_progress,
@@ -123,20 +124,25 @@ def conditions():
         "viewers": selected("viewers"),
         "steps": words("step-order"),
         "access_steps": words("access-order"),
+        "auto_values": selected("auto-values"),
         "request_access": value("read-mode") == "申請制",
     }
 
 
 def restrictions(doc, document_settings=True):
+    options = group_options()
+    listed = {key for key, _ in options}
+    options.extend((key, "設定済みの閲覧先") for key in doc.get("viewers", []) if key not in listed)
     choices(
         "viewers",
         "閲覧できる部署・プロジェクト（未選択は上位設定を継承）",
-        group_options(),
+        options,
         doc.get("viewers", []),
         multi=True,
     )
     route_input("step-order", "公開承認順", doc.get("steps", []))
     route_input("access-order", "閲覧承認順", doc.get("access_steps", []))
+    auto_values(doc)
     if document_settings:
         choices(
             "read-mode",
@@ -203,6 +209,7 @@ async def save_group(existing):
         "viewers": selected("viewers"),
         "steps": words("step-order"),
         "access_steps": words("access-order"),
+        "auto_values": selected("auto-values"),
         "expected": existing.get("generation", 0),
     }
     await request("groups" + ("/" + key if key else ""), "PUT" if key else "POST", payload)

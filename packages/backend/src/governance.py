@@ -57,18 +57,34 @@ class Governance:
         return result
 
     def validate_routes(self, values):
+        self.validate_groups(values.get("auto_values", []))
         for step in [*values["steps"], *values.get("access_steps", [])]:
             if step in ROLES:
                 continue
             if step.startswith("person/"):
                 known = any(step[7:] in g["members"] + g["leaders"] for g in self.db.rows("group"))
                 require(known, 422, "所属先に登録されている利用者を選択してください。")
+            elif step.startswith("delegate/"):
+                department = self.row("group", step[9:])
+                require(step not in values["steps"] and department["kind"] == "部署", 422, "閲覧承認を委任する部署を選択してください。")
             else:
-                self.row("group", step)
+                require(self.row("group", step)["kind"] in BUILTINS, 422, "承認先に部署かプロジェクトを指定してください。")
 
-    def steps(self, doc, route="steps"):
-        layers = [self.policy(), *self.scopes(doc), doc]
-        return list(dict.fromkeys(step for layer in layers for step in layer.get(route, [])))
+    def belongs(self, key, subject):
+        group = self.row("group", key)
+        return subject in group["members"] or subject in group["leaders"]
+
+    def steps(self, doc, route="steps", applicant=None):
+        result = []
+        for layer in [self.policy(), *self.scopes(doc), doc]:
+            if route == "access_steps" and applicant and any(self.belongs(key, applicant) for key in layer.get("auto_values", [])):
+                continue
+            for step in layer.get(route, []):
+                if applicant and step.startswith("delegate/"):
+                    key = step[9:]
+                    step = key if self.belongs(key, applicant) else "project_leader"
+                result.append(step)
+        return list(dict.fromkeys(result))
 
     def requires_access(self, doc):
         return doc.get("request_access", False) or bool(self.steps(doc, "access_steps"))
@@ -86,11 +102,11 @@ class Governance:
         return subject in self.row("group", step)["leaders"]
 
     def reviews_route(self, doc, item, route):
-        current = set(self.steps(doc, route))
+        current = set(self.steps(doc, route, item["author"]))
         return any(step in current and self.assigned(step, doc, self.me) for step in item["steps"])
 
     def valid_route(self, doc, item, route):
-        return self.steps(doc, route) == item["steps"] and all(
+        return self.steps(doc, route, item["author"]) == item["steps"] and all(
             step == "admin" or self.assigned(step, doc, voter)
             for step, voter in zip(item["steps"], item["votes"], strict=False)
         )
@@ -136,7 +152,7 @@ class Governance:
         old = self.db.get("access", key)
         if old and old["status"] in ("承認待ち", "承認済み") and self.valid_access(doc, old):
             return old
-        steps = self.steps(doc, "access_steps")
+        steps = self.steps(doc, "access_steps", self.me)
         row = {
             "id": key,
             "document": doc["id"],

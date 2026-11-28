@@ -89,7 +89,9 @@ class Wiki(Governance):
         self.db.put("policy", self.policy())
         routes = self.steps(doc) + self.steps(doc, "access_steps")
         keys = {doc["project"], *doc["viewers"]}
-        keys.update(s for s in routes if s not in ROLES and not s.startswith("person/"))
+        keys.update(s.removeprefix("delegate/") for s in routes if s not in ROLES and not s.startswith("person/"))
+        for layer in [self.policy(), *self.scopes(doc), doc]:
+            keys.update(layer.get("auto_values", []))
         for group in self.scopes(doc):
             keys.update([group["id"], *group["viewers"]])
         for key in sorted(keys):
@@ -117,7 +119,7 @@ class Wiki(Governance):
                 "draft": None,
                 "sequence": 0,
             }
-        for name in ("request_access", "access_steps"):
+        for name in ("request_access", "access_steps", "auto_values"):
             if name in values and values[name] != doc.get(name, False if name == "request_access" else []):
                 doc["access_epoch"] = doc.get("access_epoch", 0) + 1
                 doc[name] = values[name]

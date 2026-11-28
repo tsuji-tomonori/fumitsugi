@@ -1,6 +1,6 @@
 from puepy import t
 from session import request
-from ui import button, choices, draw_progress, field, navigate, route_input, state, value, words
+from ui import auto_values, button, choices, draw_progress, field, navigate, route_input, selected, state, value, words
 
 
 async def apply_access(key):
@@ -51,6 +51,7 @@ async def save_policy():
         {
             "steps": words("publish-order"),
             "access_steps": words("read-order"),
+            "auto_values": selected("auto-values"),
             "expected": state["policy"]["generation"],
         },
     )
@@ -77,4 +78,5 @@ def configuration():
         t.summary("全体の承認経路")
         route_input("publish-order", "公開承認順", state["policy"]["steps"])
         route_input("read-order", "閲覧承認順", state["policy"]["access_steps"])
+        auto_values(state["policy"])
         button("全体の経路を保存", save_policy)

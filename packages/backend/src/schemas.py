@@ -18,6 +18,7 @@ class MetadataField(Input):
 
 
 class RouteSettings(Input):
+    auto_values: Keys = []
     steps: Keys = []
     access_steps: Keys = []
     expected: int = 0
