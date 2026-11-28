@@ -39,15 +39,25 @@ class Governance:
     def groups(self):
         groups = self.db.rows("group")
         fields = self.fields()
+        by_id = {g["id"]: g for g in groups}
+        leads = {g["id"] for g in groups if self.me in g["leaders"]}
+        supervisors = {g["id"] for g in groups if g["id"] in leads and self.me in g.get("verified", [])}
+
+        def lineage(group):
+            while group:
+                yield group["id"]
+                group = by_id.get(group["parent"])
+
         reports = {
             person
             for g in groups
-            if g["kind"] == "部署" and self.me in g["leaders"]
+            if g["kind"] == "部署" and not supervisors.isdisjoint(lineage(g))
             for person in g.get("verified", [])
         }
         result = []
         for g in groups:
-            if self.admin or self.me in g["leaders"]:
+            manages_values = g["kind"] not in BUILTINS and not leads.isdisjoint(lineage(g))
+            if self.admin or g["id"] in leads or manages_values:
                 result.append({k: v for k, v in g.items() if k != "verified"})
                 continue
             scope = fields[g["kind"]]["visibility"]

@@ -224,14 +224,22 @@ async def choose_group(group):
 def organizations():
     group = state["view"]
     if group is None:
-        button("部署・プロジェクトを作成", choose_group, {}, style="primary")
+        create_label = "部署・プロジェクト・属性値を作成" if state["me"]["admin"] else "部署・プロジェクトを作成"
+        button(create_label, choose_group, {}, style="primary")
+        labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):
                 with t.div():
                     t.strong(g["name"])
-                    t.p(g["kind"] + " · " + g["id"], classes="muted")
-                if state["me"]["admin"] or state["me"]["subject"] in g.get("leaders", []):
+                    t.p(labels[g["kind"]] + " · " + g["id"], classes="muted")
+                leads = state["me"]["subject"] in g.get("leaders", [])
+                if state["me"]["admin"] or (leads and g["kind"] in ("部署", "プロジェクト")):
                     button("設定", choose_group, g)
+                elif "members" in g:
+                    with t.details():
+                        t.summary("所属を確認")
+                        t.p("リーダー　" + "、".join(g["leaders"]))
+                        t.p("メンバー　" + ("、".join(g["members"]) or "なし"))
         return
     with t.div(classes="panel"):
         choices(

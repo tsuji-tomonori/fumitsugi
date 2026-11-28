@@ -217,3 +217,15 @@ def test_conditional_approval(wiki):
     wiki.me, wiki.admin = "director", False
     assert wiki.listing()[0]["requires_request"]
     assert wiki.access_requests()[0]["status"] == "再申請が必要"
+
+
+def test_metadata_descendants(wiki):
+    """上位の属性値のリーダーは配下の所属を確認でき、公開値を参照する一般利用者には名簿を伏せる。"""
+    wiki.admin = True
+    wiki.configure("field", "area", {"label": "地域", "visibility": "全員", "expected": 0})
+    region = group(wiki, "area", leaders=["regional"])
+    child = group(wiki, "area", parent=region["id"], leaders=["local"], members=["reader"])
+    wiki.me, wiki.admin = "regional", False
+    assert next(g for g in wiki.groups() if g["id"] == child["id"])["members"] == ["reader"]
+    wiki.me = "other"
+    assert all("members" not in g for g in wiki.groups())
