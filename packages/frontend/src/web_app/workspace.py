@@ -14,6 +14,7 @@ from ui import (
     group_options,
     navigate,
     open_doc,
+    progress_summary,
     route_input,
     selected,
     state,
@@ -195,7 +196,7 @@ def edit_page():
     for row in state["docs"]:
         with t.div(classes="entry"):
             button(row["title"], open_doc, row, True, style="actionlink")
-            t.small(row.get("progress", {}).get("status", "未執筆"))
+            t.small(progress_summary(row.get("progress")))
 
 
 async def save_group(existing):
