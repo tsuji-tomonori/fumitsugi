@@ -1,0 +1,20 @@
+# 編集者は公開済み・承認待ち・差戻しを区別でき、全体方針と所属部署の承認を順番に受ける。
+
+検査項目 `tests/test_governance.py::test_publication_roles_and_history`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+```text
+L80 wiki.assigned("provider", {"project": project["id"]}, "editor") → True
+L81 not wiki.assigned("person/editor", {}, "other") → not False
+L94 progress["status"] == "差戻し" → '\u5dee\u623b\u3057' == '\u5dee\u623b\u3057'
+L95 [s["actor"] for s in progress["stages"]] == ["admin", "manager"] → ['admin', 'manager'] == ['admin', 'manager']
+L96 not wiki.listing() → not []
+L97 wiki.read(document["id"], True)["progress"] == progress → {'status': '差..._vote': False} == {'status': '差..._vote': False}
+```

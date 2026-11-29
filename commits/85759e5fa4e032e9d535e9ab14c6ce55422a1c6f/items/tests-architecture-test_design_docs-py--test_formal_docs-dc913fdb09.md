@@ -1,0 +1,18 @@
+# レビュー担当者は日本語の対象業務と、Quintの不変条件・Leanの定理を検証対象のソースと照合できる。
+
+検査項目 `tests/architecture/test_design_docs.py::test_formal_docs`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+````text
+L44 f"## {title[3:]}\n" in report → '## 文書の公開・改訂と段階承認\n' in '# 形式仕様の検証条件\n\n## 規程レビューの三値判定\n\nLeanによる証明 · `Decision.lean`\n\n```lean\nimport Std\n\ninductive Verdict where\n  | p...tesTest = init.then(save(2)).then(approve).then(save(2))\n    .expect(state.votes == 0 and state.draft == 2)\n}\n```\n'
+L45 body.rstrip("\n") in report → 'module publication {\n  var state: { published: int, draft: int, next: int, votes: int, required: int }\n  action ini...lacesVotesTest = init.then(save(2)).then(approve).then(save(2))\n    .expect(state.votes == 0 and state.draft == 2)\n}' in '# 形式仕様の検証条件\n\n## 規程レビューの三値判定\n\nLeanによる証明 · `Decision.lean`\n\n```lean\nimport Std\n\ninductive Verdict where\n  | p...tesTest = init.then(save(2)).then(a
+L44 f"## {title[3:]}\n" in report → '## 規程レビューの三値判定\n' in '# 形式仕様の検証条件\n\n## 規程レビューの三値判定\n\nLeanによる証明 · `Decision.lean`\n\n```lean\nimport Std\n\ninductive Verdict where\n  | p...tesTest = init.then(save(2)).then(approve).then(save(2))\n    .expect(state.votes == 0 and state.draft == 2)\n}\n```\n'
+L45 body.rstrip("\n") in report → "import Std\n\ninductive Verdict where\n  | pass | fail | unknown\n  deriving DecidableEq, Repr\n\ndef policyVerdict (... => if c == '1' then some true else if c == '0' then some false else none\n    IO.println (repr (policyVerdict facts))" in '# 形式仕様の検証条件\n\n## 規程レビューの三値判定\n\nLeanによる証明 · `Decision.lean`\n\n```lean\nimport Std\n\ninductive Verdict where\n  | p...tesTest = init.then(save(2)).then(a
+````
