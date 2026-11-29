@@ -1,3 +1,4 @@
+// 文書の公開・改訂と段階承認
 module publication {
   var state: { published: int, draft: int, next: int, votes: int, required: int }
   action init = state' = { published: 0, draft: 0, next: 1, votes: 0, required: 0 }
@@ -14,9 +15,13 @@ module publication {
   action reject = all { state.draft > 0, state' = state.with("draft", 0).with("votes", 0) }
   action step = any { save(0), save(1), save(2), approve, reject }
   val safe = all {
+    // 公開版は次に割り当てる版番号より小さい。
     state.published < state.next,
+    // 審査中の版は公開版より新しい。
     state.draft == 0 or state.draft > state.published,
+    // 審査中の版には未承認の段階が残る。
     state.draft == 0 or state.votes < state.required,
+    // 審査中の版がなければ承認数はゼロに戻る。
     state.draft != 0 or state.votes == 0
   }
   run twoStagesTest = init.then(save(0)).then(save(2)).then(approve)

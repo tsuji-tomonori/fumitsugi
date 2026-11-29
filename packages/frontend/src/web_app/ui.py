@@ -101,8 +101,18 @@ def route_input(key, title, steps):
     field(key, title + "（上から順に1行1段。個人は person/利用者ID）", "\n".join(steps), True)
 
 
+def progress_summary(item):
+    if item is None:
+        return "未執筆"
+    if item["status"] == "承認待ち":
+        for index, stage in enumerate(item["stages"], 1):
+            if stage["status"] == "承認待ち":
+                return f"承認待ち（{index}/{len(item['stages'])}段階・{stage['label']}）"
+    return item["status"]
+
+
 def draw_progress(item):
-    t.strong(item["status"])
+    t.strong(progress_summary(item))
     if item["stages"]:
         with t.table():
             with t.thead():
