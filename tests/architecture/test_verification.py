@@ -42,3 +42,6 @@ def test_generated_contracts(tmp_path, monkeypatch):
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements[f"{case.as_posix()}::test_example"] == claim
+    completion = (evidence / "completion.md").read_text(encoding="utf-8")
+    assert "## distribution" in completion and "先行ジョブ：acceptance" in completion
+    assert "## publish" not in completion

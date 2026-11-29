@@ -1,0 +1,70 @@
+"""OpenAPIの操作ごとに、受入テストで観測したHTTP応答と項目別証跡をまとめる。"""
+
+import argparse
+import json
+from collections import defaultdict
+from xml.etree import ElementTree
+
+from packages.tools.design_docs import save
+from packages.tools.testing.evidence import item_name
+
+
+def response_matrix(spec, junit):
+    observed = defaultdict(lambda: defaultdict(set))
+    for case in ElementTree.parse(junit).iter("testcase"):
+        if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+            continue
+        props = case.findall("./properties/property")
+        node = next((p.get("value") for p in props if p.get("name") == "nodeid"), None)
+        if node:
+            for prop in props:
+                if prop.get("name") == "http_response":
+                    method, path, status = json.loads(prop.attrib["value"])
+                    observed[(method, path)][str(status)].add(node)
+    rows = []
+    missing = []
+    for path, item in sorted(spec["paths"].items()):
+        for method, op in sorted(item.items()):
+            if not isinstance(op, dict) or "operationId" not in op:
+                continue
+            route = (method.upper(), path)
+            required = {code for code in op["responses"] if code.startswith("2")} | {"401"}
+            if "requestBody" in op:
+                required.add("422")
+            codes = observed.get(route, {})
+            for code in sorted(required - codes.keys()):
+                missing.append(f"{route[0]} {path} → {code}")
+            rows.append((route, op["operationId"], required, codes))
+    if not rows or missing:
+        raise ValueError("HTTP契約の観測結果が不足しています。\n" + "\n".join(missing))
+    return rows
+
+
+def contract_docs(out, spec):
+    lines = [
+        "# HTTP契約の検証結果",
+        "",
+        "必須の応答はOpenAPIの成功応答、全操作の401、リクエスト本文を受け付ける操作の422。",
+        "表には受入テストで実際に観測したその他の応答も掲載する。",
+        "",
+        "| API仕様 | HTTP応答 | 必須 | 観測したテストの証跡 |",
+        "| --- | --- | --- | --- |",
+    ]
+    for (method, path), operation, required, codes in response_matrix(spec, out / "tests.xml"):
+        for code, nodes in sorted(codes.items()):
+            links = ", ".join(
+                f"[{node.split('::')[-1].split('[')[0]}](items/{item_name(node)})" for node in sorted(nodes)
+            )
+            lines.append(
+                f"| [{method} `{path}`](apis/{operation}.md) | {code} | {'○' if code in required else ''} | {links} |"
+            )
+    save(out / "http-contracts.md", lines)
+
+
+if __name__ == "__main__":
+    from packages.backend.src.api import app
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("junit")
+    operations = response_matrix(app.openapi(), parser.parse_args().junit)
+    print(f"HTTP契約 {len(operations)} 操作を確認しました。")

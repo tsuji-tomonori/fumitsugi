@@ -26,7 +26,13 @@ from packages.backend.src.schemas import (
 from packages.backend.src.wiki import Problem, Wiki
 from packages.database.src.store import Conflict, Objects, transaction
 
-app = FastAPI(title="文継", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(
+    title="文継",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    responses={401: {"description": "ログインが必要です。"}},
+)
 
 
 @app.exception_handler(Problem)

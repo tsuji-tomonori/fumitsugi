@@ -6,6 +6,8 @@ from pathlib import Path
 import yaml
 
 from packages.tools.design_docs import api_docs, database_docs, infra_docs, save
+from packages.tools.testing.coverage_gate import coverage_report
+from packages.tools.testing.http_contracts import contract_docs
 
 
 def generate(require_infra=False):
@@ -25,10 +27,23 @@ def generate(require_infra=False):
     rows = [
         "# 完成の定義",
         "",
-        *[f"- {step['name']}" for job in jobs.values() for step in job["steps"] if step.get("name")],
         f"- パッケージ別 C0 {limits['line']}％、C1 {limits['branch']}％",
     ]
-    (out / "completion.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    pending = ["test"]
+    required = set()
+    while pending:
+        job = pending.pop()
+        if job not in required:
+            required.add(job)
+            needs = jobs[job].get("needs", [])
+            pending.extend([needs] if isinstance(needs, str) else needs)
+    for name, job in jobs.items():
+        if name in required:
+            needs = job.get("needs", [])
+            dependencies = [needs] if isinstance(needs, str) else needs
+            rows.extend(["", f"## {name}", "", "先行ジョブ：" + ("、".join(dependencies) or "なし"), ""])
+            rows.extend(f"- {step['name']}" for step in job["steps"] if step.get("name"))
+    save(out / "completion.md", rows)
     template = Path("cdk.out/Fumitsugi.template.json")
     links = [
         ("API一覧", "api.md"),
@@ -42,8 +57,18 @@ def generate(require_infra=False):
     if require_infra or template.exists():
         infra_docs(out, json.loads(template.read_text(encoding="utf-8")))
         links.append(("AWS構成・設定値", "infrastructure.md"))
-    if (out / "evidence.md").is_file():
-        links.append(("受入条件別の証跡", "evidence.md"))
+    if require_infra:
+        if not (out / "evidence.md").is_file():
+            raise ValueError("受入条件別の証跡を生成してください。")
+        contract_docs(out, spec)
+        save(out / "coverage.md", coverage_report())
+        links.extend(
+            [
+                ("受入条件別の証跡", "evidence.md"),
+                ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
+                ("パッケージ別カバレッジ実測値", "coverage.md"),
+            ]
+        )
     save(out / "README.md", ["# 文継の設計資料と検証結果", "", *[f"- [{title}]({url})" for title, url in links]])
 
 

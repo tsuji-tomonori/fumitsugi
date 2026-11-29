@@ -13,7 +13,8 @@ tasks:
   verify:
     cmds:
       - task: lint
-      - uv run --locked --all-groups pytest
+      - uv run --locked --all-groups pytest --junitxml=build/tests.xml
+      - uv run --locked python -m packages.tools.testing.http_contracts build/tests.xml
       - uv run --locked python -m packages.tools.verify
   test:mutation:
     cmds: ['uv run --locked python -m packages.tools.testing.mutation']

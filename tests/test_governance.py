@@ -2,7 +2,6 @@ import pytest
 
 from packages.backend.src.api import app, principal
 from packages.backend.src.wiki import Problem
-from tests.test_api import client  # noqa: F401
 from tests.test_publication import doc, group, update
 
 
@@ -98,7 +97,7 @@ def test_publication_roles_and_history(wiki):
     assert wiki.read(document["id"], True)["progress"] == progress
 
 
-def test_governance_http(client):  # noqa: F811
+def test_governance_http(client):
     """文書に付けた属性で公開一覧を絞り込み、非公開にした属性は一覧・本文・絞り込みから消える。"""
 
     def login(name, admin=False):
