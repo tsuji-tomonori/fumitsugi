@@ -1,6 +1,7 @@
 """マージ条件と生成する仕様の出典を検証する。"""
 
 import json
+import shutil
 from pathlib import Path
 
 import yaml
@@ -37,11 +38,13 @@ def test_generated_contracts(tmp_path, monkeypatch):
     case.parent.mkdir()
     claim = "追加した受入条件を仕様に反映する。"
     case.write_text(f'def test_example():\n    """{claim}"""\n    assert 1 + 1 == 2\n', encoding="utf-8")
+    shutil.copytree(ROOT / "tests/formal", "tests/formal")
     generate()
     evidence = Path("build/evidence")
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements[f"{case.as_posix()}::test_example"] == claim
+    assert "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8")
     completion = (evidence / "completion.md").read_text(encoding="utf-8")
     assert "## distribution" in completion and "先行ジョブ：acceptance" in completion
     assert "## publish" not in completion

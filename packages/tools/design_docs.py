@@ -13,6 +13,22 @@ def save(path, lines):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def formal_docs(out, source):
+    rows = ["# 形式仕様の検証条件"]
+    for path in sorted(source.iterdir()):
+        if path.suffix not in {".lean", ".qnt"}:
+            continue
+        lean = path.suffix == ".lean"
+        marker = "-- " if lean else "// "
+        title, _, body = path.read_text(encoding="utf-8").partition("\n")
+        if not title.startswith(marker) or not title.removeprefix(marker).strip():
+            raise ValueError(f"形式仕様の先頭に対象業務を記入してください。{path}")
+        method = "Leanによる証明" if lean else "Quintによる状態遷移の検査"
+        rows.extend(["", f"## {title.removeprefix(marker)}", "", f"{method} · `{path.name}`", ""])
+        rows.extend(["```lean" if lean else "```quint", body.rstrip("\n"), "```"])
+    save(out / "formal.md", rows)
+
+
 def api_docs(out, spec):
     rows = ["# API一覧", "", "| 操作 | 入出力仕様 |", "| --- | --- |"]
     for path, operations in sorted(spec["paths"].items()):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from packages.tools.design_docs import api_docs, database_docs, infra_docs, save
+from packages.tools.design_docs import api_docs, database_docs, formal_docs, infra_docs, save
 from packages.tools.testing.coverage_gate import coverage_report
 from packages.tools.testing.http_contracts import contract_docs
 
@@ -22,6 +22,7 @@ def generate(require_infra=False):
     (out / "openapi.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     api_docs(out, spec)
     database_docs(out)
+    formal_docs(out, Path("tests/formal"))
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     rows = [
@@ -51,6 +52,7 @@ def generate(require_infra=False):
         ("入出力スキーマ", "schemas.md"),
         ("データベース定義", "database.md"),
         ("レコードの読み書き", "crud.md"),
+        ("形式仕様の検証条件", "formal.md"),
         ("受入条件", "requirements.json"),
         ("完成の定義", "completion.md"),
     ]
