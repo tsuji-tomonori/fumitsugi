@@ -1,29 +1,49 @@
 import json
-import sys
 import tomllib
 from pathlib import Path
 
 
-def main():
-    limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
-    files = json.loads(Path("build/coverage.json").read_text())["files"]
+def measurements(files):
+    results = {}
     for package in ("backend", "database", "agent", "model"):
         entries = [
             data["summary"]
             for path, data in files.items()
-            if f"packages/{package}/src/" in path.replace(chr(92), "/")
+            if path.replace(chr(92), "/").startswith(f"packages/{package}/src/")
         ]
         if not entries:
-            sys.exit(f"{package}: 測定値がありません。")
-        for name, numerator, denominator in [
-            ("line", "covered_lines", "num_statements"),
-            ("branch", "covered_branches", "num_branches"),
-        ]:
-            total = sum(r[denominator] for r in entries)
-            percent = 100 * sum(r[numerator] for r in entries) / total if total else 100
-            print(f"{package} {name}: {percent:.1f}%")
-            if percent < limits[name]:
-                sys.exit(1)
+            raise ValueError(f"{package}: 測定値がありません。")
+        results[package] = {
+            name: (sum(row[covered] for row in entries), sum(row[total] for row in entries))
+            for name, covered, total in (
+                ("line", "covered_lines", "num_statements"),
+                ("branch", "covered_branches", "num_branches"),
+            )
+        }
+    return results
+
+
+def coverage_report():
+    limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
+    files = json.loads(Path("build/coverage.json").read_text())["files"]
+    rows = [
+        "# パッケージ別カバレッジ",
+        "",
+        "| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |",
+        "| --- | --- | ---: | ---: | ---: |",
+    ]
+    for package, counts in measurements(files).items():
+        for metric, (covered, total) in counts.items():
+            percent = 100 * covered / total if total else 100
+            if percent < limits[metric]:
+                raise ValueError(f"{package} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+            label = {"line": "C0（行）", "branch": "C1（分岐）"}[metric]
+            rows.append(f"| {package} | {label} | {covered} / {total} | {percent:.2f}％ | {limits[metric]}％ |")
+    return rows
+
+
+def main():
+    print("\n".join(coverage_report()))
 
 
 if __name__ == "__main__":

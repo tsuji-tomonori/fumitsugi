@@ -45,3 +45,6 @@ def test_generated_contracts(tmp_path, monkeypatch):
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements[f"{case.as_posix()}::test_example"] == claim
     assert "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8")
+    completion = (evidence / "completion.md").read_text(encoding="utf-8")
+    assert "## distribution" in completion and "先行ジョブ：acceptance" in completion
+    assert "## publish" not in completion

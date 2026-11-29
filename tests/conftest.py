@@ -1,8 +1,11 @@
+import json
 import shlex
 from contextlib import contextmanager
 
 import pytest
+from fastapi.testclient import TestClient
 
+from packages.backend.src.api import app
 from packages.backend.src.wiki import Wiki
 from packages.database.src.store import Objects, transaction
 
@@ -42,3 +45,30 @@ def expected_error(request):
         request.node.user_properties.append(("observation", f"期待した例外 {caught.typename} → {detail}"))
 
     return check
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch, request):
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "wiki.db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+
+    async def observed(scope, receive, send):
+        async def record(message):
+            if message["type"] == "http.response.start" and (route := scope.get("route")):
+                method, path, status = scope["method"], route.path_format, message["status"]
+                request.node.user_properties.extend(
+                    [
+                        ("http_response", json.dumps([method, path, status])),
+                        ("observation", f"{method} {path} → HTTP {status}"),
+                    ]
+                )
+            await send(message)
+
+        await app(scope, receive, record)
+
+    try:
+        with TestClient(observed) as session:
+            yield session
+    finally:
+        app.dependency_overrides.clear()
