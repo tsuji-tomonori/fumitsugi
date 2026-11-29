@@ -64,13 +64,13 @@ def generate(require_infra=False):
             raise ValueError("受入条件別の証跡を生成してください。")
         contract_docs(out, spec)
         save(out / "coverage.md", coverage_report())
-        links.extend(
-            [
-                ("受入条件別の証跡", "evidence.md"),
-                ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
-                ("パッケージ別カバレッジ実測値", "coverage.md"),
-            ]
-        )
+    for title, filename in (
+        ("受入条件別の証跡", "evidence.md"),
+        ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
+        ("パッケージ別カバレッジ実測値", "coverage.md"),
+    ):
+        if (out / filename).is_file():
+            links.append((title, filename))
     save(out / "README.md", ["# 文継の設計資料と検証結果", "", *[f"- [{title}]({url})" for title, url in links]])
 
 
