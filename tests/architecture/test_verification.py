@@ -48,3 +48,7 @@ def test_generated_contracts(tmp_path, monkeypatch):
     completion = (evidence / "completion.md").read_text(encoding="utf-8")
     assert "## distribution" in completion and "先行ジョブ：acceptance" in completion
     assert "## publish" not in completion
+    assert "(evidence.md)" not in (evidence / "README.md").read_text(encoding="utf-8")
+    (evidence / "evidence.md").write_text("# 実行結果", encoding="utf-8")
+    generate()
+    assert "[受入条件別の証跡](evidence.md)" in (evidence / "README.md").read_text(encoding="utf-8")
