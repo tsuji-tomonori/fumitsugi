@@ -4,6 +4,7 @@ import argparse
 import json
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 from time import perf_counter
 
@@ -11,7 +12,7 @@ from packages.database.src.store import AUDIT_RANGE, LEGACY_AUDIT, SCHEMA, Store
 
 
 def measure(count):
-    with tempfile.TemporaryDirectory() as work, sqlite3.connect(Path(work) / "scale.db") as conn:
+    with tempfile.TemporaryDirectory() as work, closing(sqlite3.connect(Path(work) / "scale.db")) as conn:
         conn.execute(SCHEMA)
         payload = '{"document":"other"}'
         insert = """WITH RECURSIVE seq(n) AS (

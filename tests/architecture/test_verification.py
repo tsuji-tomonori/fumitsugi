@@ -58,6 +58,12 @@ def test_generated_contracts(tmp_path, monkeypatch):
 def test_evidence_fan_in():
     """配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。"""
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
+    assert workflow["env"]["VERIFIED_COMMIT"] == "${{ github.event.pull_request.head.sha || github.sha }}"
+    checkouts = [
+        step for job in jobs.values() for step in job["steps"] if "actions/checkout@" in step.get("uses", "")
+    ]
+    assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
     assert not jobs["distribution"].get("needs")
     assert set(jobs["reports"]["needs"]) == {"distribution", "acceptance", "scale"}
     assert "reports" in jobs["test"]["needs"]

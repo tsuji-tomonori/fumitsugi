@@ -82,7 +82,7 @@ def report(out=OUT, *, check=False):
     items.mkdir(parents=True, exist_ok=True)
     expected = set()
     index = ["# 受入条件別の証跡", ""]
-    sha = os.environ.get("GITHUB_SHA")
+    sha = os.environ.get("VERIFIED_COMMIT") or os.environ.get("GITHUB_SHA")
     if sha:
         repo = os.environ["GITHUB_REPOSITORY"]
         run = os.environ["GITHUB_RUN_ID"]
