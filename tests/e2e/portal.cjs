@@ -6,6 +6,20 @@ const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
+    const loginContext = await browser.newContext();
+    const loginPage = await loginContext.newPage();
+    await loginPage.goto("http://127.0.0.1:8042/");
+    await loginPage.getByRole("button", {name:"社内アカウントでログイン"}).click();
+    await loginPage.getByRole("heading", {name:"文書",exact:true}).waitFor();
+    const signedCookie = (await loginContext.cookies()).find(c => c.name === "__Host-fumitsugi-session");
+    assert.ok(signedCookie && signedCookie.httpOnly && signedCookie.secure);
+    const secondTab = await loginContext.newPage();
+    await secondTab.goto("http://127.0.0.1:8042/");
+    await secondTab.getByRole("heading",{name:"文書",exact:true}).waitFor();
+    await loginPage.getByRole("button",{name:"ログアウト"}).click();
+    await secondTab.getByRole("heading",{name:"文継にログイン"}).waitFor();
+    assert.equal((await loginContext.cookies()).some(c => c.name === "__Host-fumitsugi-session"),false);
+    await loginContext.close();
     const context = await browser.newContext({locale:"ja-JP"});
     const portal = "http://127.0.0.1:8042/";
     let page;

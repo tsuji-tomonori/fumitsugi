@@ -25,7 +25,7 @@ OBJECTIVES = {
     ),
     "OPS": (
         "運用担当者が障害を追跡し、データを維持して配備・復旧できる",
-        "test_api_trace test_error_notification test_store_concurrency test_aws_adapters test_migration test_worker_retries test_document_listing_query_budget test_releases_and_errors test_durable_storage test_lambda_sources test_encoder_assets",
+        "test_individual_rollback test_api_trace test_error_notification test_store_concurrency test_aws_adapters test_migration test_worker_retries test_document_listing_query_budget test_releases_and_errors test_durable_storage test_lambda_sources test_encoder_assets",
     ),
     "QA": (
         "レビュー担当者が要求と設計の根拠を同じコミットの実測結果から確認できる",

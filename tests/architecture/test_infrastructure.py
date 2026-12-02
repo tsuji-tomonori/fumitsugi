@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,9 +11,7 @@ import pytest
 from aws_cdk.assertions import Template
 
 
-@pytest.fixture(scope="module")
-def template(tmp_path_factory):
-    work = tmp_path_factory.mktemp("synth")
+def synthesize(work, pins=None):
     for asset in ("build/lambda", "build/encoder", "packages/frontend/dist"):
         directory = work / asset
         directory.mkdir(parents=True)
@@ -24,9 +23,34 @@ def template(tmp_path_factory):
         "CDK_DEFAULT_REGION": "ap-northeast-1",
     }
     script = Path(__file__).resolve().parents[2] / "packages/infra/app.py"
+    if pins is not None:
+        copied = work / "packages/infra/app.py"
+        copied.parent.mkdir(parents=True)
+        shutil.copyfile(script, copied)
+        (work / "deploy").mkdir()
+        (work / "deploy/rollback.json").write_text(json.dumps(pins), encoding="utf-8")
+        script = copied
     subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
     output = work / "cdk.out/Fumitsugi.template.json"
     return Template.from_json(json.loads(output.read_text(encoding="utf-8")))
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory):
+    return synthesize(tmp_path_factory.mktemp("synth"))
+
+
+def test_individual_rollback(tmp_path):
+    """索引処理を過去の版に固定しても、HTTP APIと推論は各自の最新公開版に追随する。"""
+    template = synthesize(tmp_path, {"Worker": 3})
+    aliases = template.find_resources("AWS::Lambda::Alias")
+    for key, alias in aliases.items():
+        version = alias["Properties"]["FunctionVersion"]
+        if key.startswith("WorkerLive"):
+            assert version == "3"
+        else:
+            assert "Fn::GetAtt" in version
+    assert len(aliases) == 3
 
 
 def test_portal_origins(template):
@@ -49,7 +73,7 @@ def test_portal_origins(template):
 
 
 def test_http_routes_require_jwt(template):
-    """HTTP APIの全経路はJWT認証とopenidスコープを要求する。"""
+    """業務APIの全経路はJWT認証とopenidスコープを要求し、コード交換とログアウトだけを別経路に置く。"""
     routes = template.find_resources("AWS::ApiGatewayV2::Route")
     assert routes
     for route in routes.values():

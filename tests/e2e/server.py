@@ -1,11 +1,19 @@
+import base64
+import hashlib
 import json
+import os
+import secrets
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import Request
 from fastapi.testclient import TestClient
 
+from packages.backend.src import browser_session
 from packages.backend.src.api import app, principal
+
+ORIGIN = "http://127.0.0.1:8042"
+CHALLENGES = {}
 
 
 def browser_actor(request: Request):
@@ -14,6 +22,11 @@ def browser_actor(request: Request):
         "Bearer review-fixture": ("reviewer", False, True),
         "Bearer reader-fixture": ("reader", False, False),
     }
+    if request.headers.get("authorization") == "Bearer login-fixture":
+        request.scope["aws.event"] = {
+            "requestContext": {"authorizer": {"jwt": {"claims": {"sub": "login-reader", "token_use": "access"}}}}
+        }
+        return principal(request)
     return accounts[request.headers["authorization"]]
 
 
@@ -31,27 +44,81 @@ class Portal(SimpleHTTPRequestHandler):
             self.command,
             self.path,
             content=self.rfile.read(size),
-            headers={"Content-Type": "application/json", "Authorization": self.headers.get("Authorization", "")},
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": self.headers.get("Authorization", ""),
+                "Cookie": self.headers.get("Cookie", ""),
+            },
         )
         self.send_response(response.status_code)
         self.send_header("Content-Type", response.headers.get("content-type", "application/json"))
         self.end_headers()
         self.wfile.write(response.content)
 
-    do_POST = forward
+    def browser_login(self):
+        event = {
+            "headers": {
+                "origin": self.headers.get("Origin", ""),
+                "x-fumitsugi-origin": os.environ["ORIGIN_SECRET"],
+            },
+            "body": self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(),
+            "requestContext": {"http": {"method": self.command}},
+        }
+        response = browser_session.handler(event, None)
+        self.send_response(response["statusCode"])
+        for key, value in response["headers"].items():
+            self.send_header(key, value)
+        for cookie in response.get("cookies", []):
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        self.wfile.write(response["body"].encode())
+
+    def do_POST(self):
+        if self.path == "/login/session":
+            return self.browser_login()
+        if self.path == "/fixture/token":
+            form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+            digest = hashlib.sha256(form["code_verifier"][0].encode()).digest()
+            challenge = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+            if CHALLENGES.pop(form["code"][0], None) != challenge:
+                return self.send_error(400)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"access_token":"login-fixture"}')
+            return
+        self.forward()
+
+    do_DELETE = browser_login
     do_PUT = forward
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path.startswith("/api/"):
+        if path == "/fixture/oauth2/authorize":
+            params = parse_qs(urlsplit(self.path).query)
+            code = secrets.token_urlsafe(20)
+            CHALLENGES[code] = params["code_challenge"][0]
+            self.send_response(302)
+            self.send_header("Location", "/?" + urlencode({"code": code, "state": params["state"][0]}))
+            self.end_headers()
+        elif path == "/fixture/logout":
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.end_headers()
+        elif path.startswith("/api/"):
             self.forward()
         elif path == "/auth.json":
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps({"client": "test", "domain": "http://localhost"}).encode())
+            self.wfile.write(json.dumps({"client": "test", "domain": ORIGIN + "/fixture"}).encode())
         else:
             super().do_GET()
 
 
 if __name__ == "__main__":
+    os.environ.update(
+        PORTAL_URL=ORIGIN + "/",
+        BROWSER_CLIENT="test",
+        TOKEN_ENDPOINT=ORIGIN + "/fixture/token",
+        ORIGIN_SECRET="browser-fixture-origin",
+    )
     ThreadingHTTPServer(("127.0.0.1", 8042), Portal).serve_forever()
