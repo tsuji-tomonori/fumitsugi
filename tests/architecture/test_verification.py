@@ -64,6 +64,11 @@ def test_evidence_fan_in():
         step for job in jobs.values() for step in job["steps"] if "actions/checkout@" in step.get("uses", "")
     ]
     assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
+    deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    browser_jobs = [jobs["distribution"], deploy["jobs"]["deploy"]]
+    for job in browser_jobs:
+        assert job["runs-on"] == "ubuntu-24.04"
+        assert any("playwright" in step.get("run", "") for step in job["steps"])
     assert not jobs["distribution"].get("needs")
     assert set(jobs["reports"]["needs"]) == {"distribution", "acceptance", "scale"}
     assert "reports" in jobs["test"]["needs"]
