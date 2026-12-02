@@ -117,6 +117,10 @@ def infra_docs(out, template):
         "PriceClass",
         "BillingMode",
         "DeletionProtectionEnabled",
+        "LoggingConfig",
+        "Tags",
+        "FunctionVersion",
+        "RetentionInDays",
     }
     for key, resource in sorted(template["Resources"].items()):
         rows.append(f"| `{key}` | `{resource['Type']}` |")

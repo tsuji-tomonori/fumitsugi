@@ -36,23 +36,30 @@ async def revoke(row):
 def access_page():
     if not state["requests"]:
         t.p("自分の申請と担当する申請はありません。")
-    for row in state["requests"]:
-        with t.div(classes="panel"):
-            t.h2(row["title"])
-            t.p("申請者　" + row["author"])
-            draw_progress(row)
-            if row.get("can_revoke"):
-                with t.details():
-                    t.summary("閲覧承認の取消")
-                    t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
-                    button("取消を確定", revoke, row, style="primary")
-            if row["can_vote"]:
-                button("閲覧を承認", vote_access, row, True)
-                button("閲覧を差し戻す", vote_access, row, False)
-            elif (
-                row["status"] in ("再申請が必要", "差戻し", "取消済み") and row["author"] == state["me"]["subject"]
-            ):
-                button("再申請", apply_access, row["document"])
+    pending = [row for row in state["requests"] if row["can_vote"]]
+    others = [row for row in state["requests"] if not row["can_vote"]]
+    for label, rows in (("自分の承認待ち", pending), ("申請と処理履歴", others)):
+        if rows:
+            t.h2(f"{label}（{len(rows)}件）")
+        for row in rows:
+            access_card(row)
+
+
+def access_card(row):
+    with t.div(classes="panel"):
+        t.h2(row["title"])
+        t.p("申請者　" + row["author"])
+        draw_progress(row)
+        if row.get("can_revoke"):
+            with t.details():
+                t.summary("閲覧承認の取消")
+                t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
+                button("取消を確定", revoke, row, style="primary")
+        if row["can_vote"]:
+            button("閲覧を承認", vote_access, row, True)
+            button("閲覧を差し戻す", vote_access, row, False)
+        elif row["status"] in ("再申請が必要", "差戻し", "取消済み") and row["author"] == state["me"]["subject"]:
+            button("再申請", apply_access, row["document"])
 
 
 async def choose_field(item):

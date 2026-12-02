@@ -73,3 +73,23 @@ def test_durable_storage(template):
     [cluster] = template.find_resources("AWS::DSQL::Cluster").values()
     assert cluster["DeletionPolicy"] == "Retain"
     assert cluster["Properties"]["DeletionProtectionEnabled"] is True
+
+
+def test_releases_and_errors(template):
+    """API・索引・推論の公開版を個別に保持し、業務関数の障害だけを専用通知先へ転送する。"""
+    aliases = template.find_resources("AWS::Lambda::Alias")
+    versions = template.find_resources("AWS::Lambda::Version")
+    assert len(aliases) == len(versions) == 3
+    assert all(value["DeletionPolicy"] == "Retain" for value in versions.values())
+    assert all(item["Properties"]["Name"] == "live" for item in aliases.values())
+    [mapping] = template.find_resources("AWS::Lambda::EventSourceMapping").values()
+    assert mapping["Properties"]["FunctionName"]["Ref"] in aliases
+    [integration] = template.find_resources("AWS::ApiGatewayV2::Integration").values()
+    assert integration["Properties"]["IntegrationUri"]["Ref"] in aliases
+    [subscription] = template.find_resources("AWS::Logs::SubscriptionFilter").values()
+    group = subscription["Properties"]["LogGroupName"]
+    functions = [item["Properties"] for item in template.find_resources("AWS::Lambda::Function").values()]
+    business = [f for f in functions if f.get("LoggingConfig", {}).get("LogGroup") == group]
+    assert len(business) == 4 and all(f["LoggingConfig"]["LogFormat"] == "JSON" for f in business)
+    assert template.find_resources("AWS::SNS::Topic")
+    assert not any(f["Handler"].endswith(".notify") for f in business)

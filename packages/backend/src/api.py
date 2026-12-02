@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
+from packages.backend.src.operations import api_result
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
     AccessVote,
@@ -249,4 +250,6 @@ def handler(event, context):
     secret = os.environ["ORIGIN_SECRET"]
     if not hmac.compare_digest(event.get("headers", {}).get("x-fumitsugi-origin", ""), secret):
         return {"statusCode": 403, "body": ""}
-    return Mangum(app, lifespan="off")(event, context)
+    result = Mangum(app, lifespan="off")(event, context)
+    api_result(event, context, result["statusCode"])
+    return result

@@ -229,17 +229,24 @@ class Wiki(Governance):
     def listing(self, workspace=False, metadata=None):
         groups = {g["id"]: g["name"] for g in self.groups()}
         rows = []
-        for doc in self.db.rows("doc"):
-            if not self.audience(doc):
+        documents = [doc for doc in self.db.rows("doc") if self.audience(doc)]
+        self.db.prefetch(
+            "rev",
+            (
+                (doc.get("latest") or doc["draft"] or doc["published"]) if workspace else doc["published"]
+                for doc in documents
+            ),
+        )
+        self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
+        for doc in documents:
+            if not workspace and not doc["published"]:
                 continue
             if workspace:
                 rev = self.work_revision(doc)
                 if not rev and not self.editor(doc):
                     continue
-            elif doc["published"]:
-                rev = self.row("rev", doc["published"])
             else:
-                continue
+                rev = self.row("rev", doc["published"])
             rev = rev or {}
             labels = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
             locked = not workspace and not self.visible(doc)

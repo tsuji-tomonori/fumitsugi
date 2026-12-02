@@ -57,6 +57,19 @@ def draft_sections():
     return sections
 
 
+def suggest_metadata(event):
+    text = (value("title") + "\n" + value("body")).casefold()
+    found = []
+    for option in document.getElementById("doc-metadata").options:
+        label = str(option.textContent).strip()
+        if label and label.casefold() in text:
+            option.selected = True
+            found.append(label)
+    document.getElementById("suggestion-result").textContent = (
+        "選択した候補：" + "、".join(found) if found else "登録済みの分類に一致する候補はありません。"
+    )
+
+
 def preview(event):
     target = document.getElementById("preview-content")
     if not target or not target.parentElement.open:
@@ -197,6 +210,9 @@ def edit_page():
         with t.div(classes="panel", on_input=preview):
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
             choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)
+            if tags:
+                t.button("本文から分類候補を選択", type="button", on_click=suggest_metadata)
+                t.p(id="suggestion-result", role="status")
             field("title", "文書名", doc["title"], required=True)
             field(
                 "body",
@@ -257,7 +273,9 @@ def organizations():
     group = state["view"]
     if group is None:
         create_label = "部署・プロジェクト・属性値を作成" if state["me"]["admin"] else "部署・プロジェクトを作成"
-        button(create_label, choose_group, {}, style="primary")
+        with t.div(classes="entry"):
+            t.strong(f"表示できる部署・プロジェクト・属性値　{len(state['groups'])}件")
+            button(create_label, choose_group, {}, style="primary")
         labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):

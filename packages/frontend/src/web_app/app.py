@@ -49,6 +49,12 @@ async def copy_document(view):
     state["message"] = "✓ 文書名とリンクをコピーしました。"
 
 
+def dismiss(event):
+    state.update(message="", error=False)
+    document.getElementById("operation-status").textContent = ""
+    event.currentTarget.hidden = True
+
+
 async def authenticate():
     login(state["config"])
 
@@ -194,6 +200,9 @@ class Portal(Page):
                 id="operation-status",
                 classes="notice error" if state["error"] else "notice",
                 role="status",
+            )
+            t.button(
+                "閉じる", id="dismiss-notice", type="button", hidden=not bool(state["message"]), on_click=dismiss
             )
             if not signed:
                 t.h1("文継にログイン")

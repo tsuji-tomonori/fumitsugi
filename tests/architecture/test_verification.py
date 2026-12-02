@@ -65,3 +65,20 @@ def test_evidence_fan_in():
     ]
     assert {item["name"] for item in downloads} == {"distribution", "acceptance"}
     assert all("run-id" not in item and "repository" not in item for item in downloads)
+
+
+def test_objective_mapping(tmp_path, expected_error):
+    """すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。"""
+    from packages.tools.ci.objectives import trace
+    from packages.tools.ci.requirements import acceptance
+
+    conditions = {}
+    for path in Path("tests").rglob("test_*.py"):
+        conditions.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
+    trace(tmp_path, conditions, verify=True)
+    assert "閲覧承認" in (tmp_path / "objectives.md").read_text(encoding="utf-8")
+    with expected_error(ValueError, match="対応先"):
+        trace(tmp_path, {**conditions, "test_missing": "未対応"}, verify=True)
+    conditions.pop(next(iter(conditions)))
+    with expected_error(ValueError, match="存在"):
+        trace(tmp_path, conditions, verify=True)

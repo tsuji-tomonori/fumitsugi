@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from packages.frontend.src.web_app.guide import GUIDES
+from packages.tools.ci.objectives import trace
 from packages.tools.design_docs import api_docs, database_docs, formal_docs, infra_docs, save
 from packages.tools.testing.coverage_gate import coverage_report
 from packages.tools.testing.http_contracts import contract_docs
@@ -19,6 +20,13 @@ def generate(require_infra=False):
 
     out = Path("build/evidence")
     out.mkdir(parents=True, exist_ok=True)
+    plan = out / "test-plan.json"
+    trace(
+        out,
+        json.loads((out / "requirements.json").read_text(encoding="utf-8")),
+        json.loads(plan.read_text(encoding="utf-8")) if plan.exists() and (out / "evidence.md").exists() else [],
+        verify=require_infra,
+    )
     spec = app.openapi()
     (out / "openapi.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     api_docs(out, spec)
@@ -54,6 +62,7 @@ def generate(require_infra=False):
         ("データベース定義", "database.md"),
         ("レコードの読み書き", "crud.md"),
         ("形式仕様の検証条件", "formal.md"),
+        ("要求と受入条件", "objectives.md"),
         ("受入条件", "requirements.json"),
         ("完成の定義", "completion.md"),
     ]

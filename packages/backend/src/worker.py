@@ -1,3 +1,4 @@
+import logging
 import os
 
 from packages.agent.src.embeddings import vectors
@@ -23,7 +24,10 @@ def consume(event, context):
     for record in event["Records"]:
         try:
             process(record["body"])
-        except Exception:
+        except Exception as exc:
+            logging.getLogger(__name__).error(
+                "索引の作成失敗 messageId=%s type=%s", record["messageId"], type(exc).__name__
+            )
             failed.append({"itemIdentifier": record["messageId"]})
     return {"batchItemFailures": failed}
 

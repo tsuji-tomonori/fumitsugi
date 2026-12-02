@@ -131,3 +131,10 @@ jobs:
           curl -fsS "${portal}auth.json" | jq -e '.domain and .client'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${portal}api/me")" = 401
           echo "[文継を開く]($portal)" >> "$GITHUB_STEP_SUMMARY"
+      - name: 配備した画面からCognitoの認証開始までを確認
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/deployed.cjs "$portal"

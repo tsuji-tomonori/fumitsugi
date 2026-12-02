@@ -53,6 +53,7 @@ async def perform(fn, args):
         if status and store.getItem("access") and document.querySelector("nav") and fn != navigate:
             status.textContent = str(exc)
             status.className = "notice error"
+            document.getElementById("dismiss-notice").hidden = False
             return
     finally:
         state["busy"] = False

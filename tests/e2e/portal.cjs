@@ -6,18 +6,20 @@ const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ locale: "ja-JP" });
-    page.setDefaultTimeout(30000);
-    page.on("pageerror", error => console.log(error.message));
-    page.on("console", msg => { if (msg.type() === "error") console.log(msg.text()); });
-    await page.addInitScript(() => { if (!sessionStorage.getItem("access")) sessionStorage.setItem("access", "browser-fixture"); });
-    async function switchActor(token) {
-      await page.evaluate(value => sessionStorage.setItem("access",value),token);
-      await page.evaluate(() => history.replaceState(null, "", "/"));
-      await page.reload();
+    const context = await browser.newContext({locale:"ja-JP"});
+    const portal = "http://127.0.0.1:8042/";
+    let page;
+    async function switchActor(token, url=portal) {
+      if (page) await page.close();
+      page = await context.newPage();
+      page.setDefaultTimeout(30000);
+      page.on("pageerror", error => console.log(error.message));
+      page.on("console", msg => { if (msg.type() === "error") console.log(msg.text()); });
+      await page.addInitScript(value => sessionStorage.setItem("access",value), token);
+      await page.goto(url);
       await page.getByRole("heading",{name:"文書",exact:true}).waitFor();
     }
-    await page.goto("http://127.0.0.1:8042/");
+    await switchActor("browser-fixture");
     const captured = new Set();
     fs.mkdirSync("build/evidence/screenshots", {recursive: true});
     async function capture(id, target) {
@@ -79,6 +81,10 @@ const assert = require("node:assert/strict");
     assert.ok(await page.locator("#title").evaluate(el => !el.validity.valid));
     await page.locator("#title").fill("運用手順");
     await capture("title", page.locator("#title"));
+    await page.locator("#doc-metadata").selectOption([]);
+    await button("本文から分類候補を選択").click();
+    await page.getByText("選択した候補：運用",{exact:true}).waitFor();
+    assert.deepEqual(await page.locator("#doc-metadata option:checked").allTextContents(), ["運用"]);
     await page.locator("#body").fill("## 復旧\n復旧には手順書を使います。");
     await page.locator("#preview").click();
     await page.locator("#preview-content").getByText("復旧には手順書を使います。").waitFor();
@@ -98,6 +104,8 @@ const assert = require("node:assert/strict");
     await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
     await button("文書名とリンクをコピー").click();
     await page.getByText("✓ 文書名とリンクをコピーしました。").waitFor();
+    await button("閉じる").click();
+    assert.equal(await page.getByText("✓ 文書名とリンクをコピーしました。").count(),0);
     const share = await page.evaluate(() => navigator.clipboard.readText());
     const [title, sharedUrl] = share.split("\n");
     assert.equal(title,"運用手順");
@@ -171,8 +179,7 @@ const assert = require("node:assert/strict");
     await switchActor("reader-fixture");
     await button("閲覧を申請").waitFor();
     assert.equal(await button("運用手順改訂").count(),0);
-    await page.goto(sharedUrl);
-    await page.reload();
+    await switchActor("reader-fixture", sharedUrl);
     await page.getByText("文書が見つかりません。",{exact:true}).waitFor();
     assert.equal(await page.getByText("復旧には手順書を使います。",{exact:true}).count(),0);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
