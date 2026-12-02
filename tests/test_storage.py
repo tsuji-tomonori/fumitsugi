@@ -119,3 +119,11 @@ def test_document_listing_query_budget(wiki):
         ("rev", "r1", "r2"),
     ).fetchall()
     assert any("INDEX" in row[-1] and "kind=? AND id=?" in row[-1] for row in plan)
+
+
+def test_document_audit_scale():
+    """旧形式と現形式の監査履歴を統合し、他文書の新しい履歴を索引で読み飛ばす。"""
+    from packages.tools.testing.audit_scale import measure
+
+    result = measure(2000)
+    assert result["returned"] == 2 and result["vm_steps_under"] <= 600

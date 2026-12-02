@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS entries (
 """
 
 
+AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
+LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
+
+
 class Conflict(Exception):
     pass
 
@@ -94,6 +98,15 @@ class Store:
     def rows(self, kind):
         rows = self.sql("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", (kind,))
         return [self.decode(kind, row) for row in rows]
+
+    def document_audit(self, document):
+        prefix = "z/" + document + "/"
+        for (data,) in self.sql(AUDIT_RANGE, (prefix, prefix[:-1] + "0")):
+            yield json.loads(data)
+        for (data,) in self.sql(LEGACY_AUDIT, ("z/",)):
+            row = json.loads(data)
+            if row["document"] == document:
+                yield row
 
     def put(self, kind, row):
         key = row["id"]

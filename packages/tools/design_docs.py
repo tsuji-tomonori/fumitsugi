@@ -75,6 +75,9 @@ def database_docs(out):
                     continue
                 name = call.func.attr
                 owner = ast.unparse(call.func.value)
+                if name == "document_audit" and owner.split(".")[-1] == "db":
+                    usage["audit", "文書別の索引照会"].add(f"`{path.stem}.{func.name}`")
+                    continue
                 if name == "row" and owner not in {"self", "self.wiki"}:
                     continue
                 if name != "row" and owner.split(".")[-1] != "db":

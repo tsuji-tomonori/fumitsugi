@@ -115,8 +115,23 @@ jobs:
           path: |
             cdk.out/Fumitsugi.template.json
             build/evidence/screenshots
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: 監査履歴2,000万件で索引と照会結果を実測
+        run: |
+          mkdir -p build/evidence
+          uv run --no-project --python 3.14 python -m packages.tools.testing.audit_scale > build/evidence/audit-scale.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scale
+          if-no-files-found: error
+          path: build/evidence/audit-scale.json
   reports:
-    needs: [acceptance, distribution]
+    needs: [acceptance, distribution, scale]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -129,6 +144,10 @@ jobs:
         with:
           name: acceptance
           path: build
+      - uses: actions/download-artifact@v4
+        with:
+          name: scale
+          path: build/evidence
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         run: |
           uv run --locked python -m packages.tools.ci.requirements

@@ -92,6 +92,7 @@ def generate(require_infra=False):
         ("受入条件別の証跡", "evidence.md"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
         ("パッケージ別カバレッジ実測値", "coverage.md"),
+        ("監査照会の実測値とSQLiteの実行計画", "audit-scale.json"),
     ):
         if (out / filename).is_file():
             links.append((title, filename))

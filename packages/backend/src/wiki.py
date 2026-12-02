@@ -141,7 +141,7 @@ class Wiki(Governance):
         return self.db.put(
             "audit",
             {
-                "id": uid(),
+                "id": "z/" + doc["id"] + "/" + uid(),
                 "actor": self.me,
                 "time": now(),
                 "kind": kind,
@@ -337,7 +337,7 @@ class Wiki(Governance):
     def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
         doc = self.row("doc", key)
         require(self.auditor if detail else self.auditor or self.me == doc["owner"])
-        rows = [r for r in self.db.rows("audit") if r["document"] == key]
+        rows = self.db.document_audit(key)
         require(not (start and end and start > end), 422, "開始日は終了日以前にしてください。")
         if start or end:
             local = timezone(timedelta(hours=9))
@@ -349,6 +349,7 @@ class Wiki(Governance):
             rows = [r for r in rows if in_period(r)]
         if detail:
             return sorted(rows, key=lambda r: (r["time"], r["id"]), reverse=True)
+        rows = list(rows)
         views = [r for r in rows if r["kind"] == "閲覧"]
         result = {
             "views": len(views),
