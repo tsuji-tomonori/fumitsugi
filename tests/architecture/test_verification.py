@@ -41,14 +41,51 @@ def test_generated_contracts(tmp_path, monkeypatch):
     shutil.copytree(ROOT / "tests/formal", "tests/formal")
     generate()
     evidence = Path("build/evidence")
+    assert "backend --> database" in (evidence / "architecture.md").read_text(encoding="utf-8")
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements[f"{case.as_posix()}::test_example"] == claim
     assert "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8")
     completion = (evidence / "completion.md").read_text(encoding="utf-8")
-    assert "## distribution" in completion and "先行ジョブ：acceptance" in completion
+    assert "## distribution" in completion and "先行ジョブ：acceptance、distribution" in completion
     assert "## publish" not in completion
     assert "(evidence.md)" not in (evidence / "README.md").read_text(encoding="utf-8")
     (evidence / "evidence.md").write_text("# 実行結果", encoding="utf-8")
     generate()
     assert "[受入条件別の証跡](evidence.md)" in (evidence / "README.md").read_text(encoding="utf-8")
+
+
+def test_evidence_fan_in():
+    """配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。"""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
+    assert workflow["env"]["VERIFIED_COMMIT"] == "${{ github.event.pull_request.head.sha || github.sha }}"
+    checkouts = [
+        step for job in jobs.values() for step in job["steps"] if "actions/checkout@" in step.get("uses", "")
+    ]
+    assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
+    assert not jobs["distribution"].get("needs")
+    assert set(jobs["reports"]["needs"]) == {"distribution", "acceptance", "scale"}
+    assert "reports" in jobs["test"]["needs"]
+    downloads = [
+        step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
+    ]
+    assert {item["name"] for item in downloads} == {"distribution", "acceptance", "scale"}
+    assert all("run-id" not in item and "repository" not in item for item in downloads)
+
+
+def test_objective_mapping(tmp_path, expected_error):
+    """すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。"""
+    from packages.tools.ci.objectives import trace
+    from packages.tools.ci.requirements import acceptance
+
+    conditions = {}
+    for path in Path("tests").rglob("test_*.py"):
+        conditions.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
+    trace(tmp_path, conditions, verify=True)
+    assert "閲覧承認" in (tmp_path / "objectives.md").read_text(encoding="utf-8")
+    with expected_error(ValueError, match="対応先"):
+        trace(tmp_path, {**conditions, "test_missing": "未対応"}, verify=True)
+    conditions.pop(next(iter(conditions)))
+    with expected_error(ValueError, match="存在"):
+        trace(tmp_path, conditions, verify=True)

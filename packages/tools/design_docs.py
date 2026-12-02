@@ -75,6 +75,9 @@ def database_docs(out):
                     continue
                 name = call.func.attr
                 owner = ast.unparse(call.func.value)
+                if name == "document_audit" and owner.split(".")[-1] == "db":
+                    usage["audit", "文書別の索引照会"].add(f"`{path.stem}.{func.name}`")
+                    continue
                 if name == "row" and owner not in {"self", "self.wiki"}:
                     continue
                 if name != "row" and owner.split(".")[-1] != "db":
@@ -117,6 +120,10 @@ def infra_docs(out, template):
         "PriceClass",
         "BillingMode",
         "DeletionProtectionEnabled",
+        "LoggingConfig",
+        "Tags",
+        "FunctionVersion",
+        "RetentionInDays",
     }
     for key, resource in sorted(template["Resources"].items()):
         rows.append(f"| `{key}` | `{resource['Type']}` |")
@@ -126,3 +133,32 @@ def infra_docs(out, template):
                 ["", f"### {key}", "", "```json", json.dumps(settings, ensure_ascii=False, indent=2), "```"]
             )
     save(out / "infrastructure.md", [*rows, "", "## 主要な設定値", *details])
+
+
+def architecture_docs(out):
+    packages = Path(__file__).resolve().parents[1]
+    dependencies = set()
+    for package in packages.iterdir():
+        for module in (package / "src").rglob("*.py"):
+            for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+                names = (
+                    [a.name for a in node.names]
+                    if isinstance(node, ast.Import)
+                    else [node.module or ""]
+                    if isinstance(node, ast.ImportFrom)
+                    else []
+                )
+                for name in names:
+                    bits = name.split(".")
+                    if len(bits) > 1 and bits[0] == "packages" and bits[1] != package.name:
+                        dependencies.add((package.name, bits[1]))
+    rows = [
+        "# 業務パッケージ間の依存",
+        "",
+        "Pythonのインポートから生成した参照関係。",
+        "",
+        "```mermaid",
+        "flowchart TD",
+    ]
+    rows.extend(f"    {owner} --> {target}" for owner, target in sorted(dependencies))
+    save(out / "architecture.md", [*rows, "```"])

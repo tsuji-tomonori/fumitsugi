@@ -73,9 +73,12 @@ class Vote(Input):
     accept: bool
 
 
-class AccessVote(Input):
-    accept: bool
+class ExpectedGeneration(Input):
     expected: int
+
+
+class AccessVote(ExpectedGeneration):
+    accept: bool
 
 
 class Query(Input):

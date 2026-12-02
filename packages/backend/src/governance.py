@@ -188,6 +188,24 @@ class Governance:
         self.event("閲覧申請", doc, doc["published"], status=row["status"])
         return self.db.put("access", row)
 
+    def manages_grant(self, doc):
+        return (
+            self.admin
+            or (doc["owner"] == self.me and self.editor(doc))
+            or any(self.me in group["leaders"] for group in self.scopes(doc))
+        )
+
+    def revoke_access(self, key, expected):
+        row = self.row("access", key)
+        doc = self.row("doc", row["document"])
+        require(self.audience(doc) and self.manages_grant(doc))
+        require(row["generation"] == expected and row["status"] == "承認済み", 409, "申請状態が変わりました。")
+        self.fence(doc)
+        self.db.put("doc", doc)
+        row.update(status="取消済み", generation=expected + 1)
+        self.event("閲覧承認取消", doc, doc["published"], applicant=row["author"])
+        return self.db.put("access", row)
+
     def access_requests(self):
         groups = {g["id"]: g["name"] for g in self.groups()}
         result = []
@@ -195,9 +213,17 @@ class Governance:
             doc = self.row("doc", row["document"])
             if not self.requires_access(doc) or not self.audience(doc):
                 continue
-            if self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
+            can_revoke = row["status"] == "承認済み" and self.manages_grant(doc)
+            if can_revoke or self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
                 rev = self.row("rev", doc["published"])
-                result.append({**row, "title": rev["title"], **self.progress(doc, row, "access_steps", groups)})
+                result.append(
+                    {
+                        **row,
+                        "title": rev["title"],
+                        "can_revoke": can_revoke,
+                        **self.progress(doc, row, "access_steps", groups),
+                    }
+                )
         return result
 
     def access_vote(self, key, expected, accept):

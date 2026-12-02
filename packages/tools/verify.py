@@ -5,7 +5,9 @@ from pathlib import Path
 
 import yaml
 
-from packages.tools.design_docs import api_docs, database_docs, formal_docs, infra_docs, save
+from packages.frontend.src.web_app.guide import GUIDES
+from packages.tools.ci.objectives import trace
+from packages.tools.design_docs import api_docs, architecture_docs, database_docs, formal_docs, infra_docs, save
 from packages.tools.testing.coverage_gate import coverage_report
 from packages.tools.testing.http_contracts import contract_docs
 
@@ -18,10 +20,18 @@ def generate(require_infra=False):
 
     out = Path("build/evidence")
     out.mkdir(parents=True, exist_ok=True)
+    plan = out / "test-plan.json"
+    trace(
+        out,
+        json.loads((out / "requirements.json").read_text(encoding="utf-8")),
+        json.loads(plan.read_text(encoding="utf-8")) if plan.exists() and (out / "evidence.md").exists() else [],
+        verify=require_infra,
+    )
     spec = app.openapi()
     (out / "openapi.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     api_docs(out, spec)
     database_docs(out)
+    architecture_docs(out)
     formal_docs(out, Path("tests/formal"))
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
@@ -47,12 +57,14 @@ def generate(require_infra=False):
     save(out / "completion.md", rows)
     template = Path("cdk.out/Fumitsugi.template.json")
     links = [
+        ("業務パッケージ間の依存", "architecture.md"),
         ("API一覧", "api.md"),
         ("OpenAPI", "openapi.json"),
         ("入出力スキーマ", "schemas.md"),
         ("データベース定義", "database.md"),
         ("レコードの読み書き", "crud.md"),
         ("形式仕様の検証条件", "formal.md"),
+        ("要求と受入条件", "objectives.md"),
         ("受入条件", "requirements.json"),
         ("完成の定義", "completion.md"),
     ]
@@ -64,10 +76,23 @@ def generate(require_infra=False):
             raise ValueError("受入条件別の証跡を生成してください。")
         contract_docs(out, spec)
         save(out / "coverage.md", coverage_report())
+    guide = ["# 役割別クイックスタート"]
+    for role, steps in GUIDES.items():
+        guide.extend(["", f"## {role}"])
+        for number, (page, key, instruction) in enumerate(steps, 1):
+            guide.extend(["", f"### {number}. {page}", "", instruction])
+            picture = f"screenshots/{key}.png"
+            if (out / picture).is_file():
+                guide.extend(["", f"![{page}の操作箇所]({picture})"])
+            elif require_infra:
+                raise ValueError(f"操作案内の画像がありません。{picture}")
+    save(out / "quickstart.md", guide)
+    links.append(("役割別クイックスタート", "quickstart.md"))
     for title, filename in (
         ("受入条件別の証跡", "evidence.md"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
         ("パッケージ別カバレッジ実測値", "coverage.md"),
+        ("監査照会の実測値とSQLiteの実行計画", "audit-scale.json"),
     ):
         if (out / filename).is_file():
             links.append((title, filename))

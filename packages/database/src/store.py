@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS entries (
 """
 
 
+AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
+LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
+
+
 class Conflict(Exception):
     pass
 
@@ -55,6 +59,7 @@ class Store:
         self.conn = conn
         self.sqlite = isinstance(conn, sqlite3.Connection)
         self.versions = {}
+        self.lookup = {}
 
     def sql(self, query, args=()):
         return self.conn.execute(query if self.sqlite else query.replace("?", "%s"), args)
@@ -62,15 +67,46 @@ class Store:
     def decode(self, kind, row):
         key, version, data = row
         self.versions[kind, key] = version
+        if kind in {"group", "policy", "rev", "access"}:
+            self.lookup[kind, key] = data
         return json.loads(data)
 
     def get(self, kind, key):
+        if (kind, key) in self.lookup:
+            data = self.lookup[kind, key]
+            return json.loads(data) if data is not None else None
         row = self.sql("SELECT id,version,payload FROM entries WHERE kind=? AND id=?", (kind, key)).fetchone()
-        return self.decode(kind, row) if row else None
+        if row:
+            return self.decode(kind, row)
+        if kind in {"policy", "access"}:
+            self.lookup[kind, key] = None
+        return None
+
+    def prefetch(self, kind, keys):
+        missing = [key for key in dict.fromkeys(keys) if key and (kind, key) not in self.lookup]
+        for start in range(0, len(missing), 400):
+            batch = missing[start : start + 400]
+            params = ",".join("?" for _ in batch)
+            rows = self.sql(
+                f"SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})", (kind, *batch)
+            )
+            for row in rows:
+                self.decode(kind, row)
+            for key in batch:
+                self.lookup.setdefault((kind, key), None)
 
     def rows(self, kind):
         rows = self.sql("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", (kind,))
         return [self.decode(kind, row) for row in rows]
+
+    def document_audit(self, document):
+        prefix = "z/" + document + "/"
+        for (data,) in self.sql(AUDIT_RANGE, (prefix, prefix[:-1] + "0")):
+            yield json.loads(data)
+        for (data,) in self.sql(LEGACY_AUDIT, ("z/",)):
+            row = json.loads(data)
+            if row["document"] == document:
+                yield row
 
     def put(self, kind, row):
         key = row["id"]
@@ -85,11 +121,14 @@ class Store:
             )
             if changed.rowcount != 1:
                 raise Conflict()
+        self.lookup.pop((kind, key), None)
         self.versions[kind, key] = (version or 0) + 1
         return row
 
     def remove(self, kind, key):
         self.sql("DELETE FROM entries WHERE kind=? AND id=?", (kind, key))
+        self.lookup.pop((kind, key), None)
+        self.versions.pop((kind, key), None)
 
 
 @contextmanager

@@ -1,14 +1,58 @@
 import asyncio
 
 from governance_ui import access_page, apply_access, configuration
+from guide import GUIDES
+from js import document, window
 from puepy import Page, t
+from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from review_ui import reviews
-from session import callback, login, logout, request, store
+from session import callback, login, logout, request, shared_document, store
 from ui import app, button, choices, citation, field, navigate, open_doc, perform, render, state, value
 from workspace import content, edit_page, organizations
 
 TABS = ("文書", "編集・承認", "質問", "レビュー", "公開通知", "閲覧状況", "閲覧申請", "組織")
+
+
+def pages():
+    return (*TABS, *(("メタデータ・承認設定",) if state["me"]["admin"] else ()), "操作ガイド")
+
+
+async def jump():
+    query = value("screen-search")
+    matches = [page for page in pages() if query and query in page]
+    if query in matches:
+        await navigate(query)
+    elif len(matches) == 1:
+        await navigate(matches[0])
+    else:
+        raise ValueError("候補から画面名を選んでください。")
+
+
+def guides():
+    for role, steps in GUIDES.items():
+        if role == "管理者" and not state["me"]["admin"]:
+            continue
+        with t.details(classes="panel"):
+            t.summary(role)
+            with t.ol():
+                for page, _, text in steps:
+                    with t.li():
+                        t.p(text)
+                        button(page + "を開く", navigate, page)
+
+
+async def copy_document(view):
+
+    link = str(window.location.origin) + "/#document/" + view["document"]
+    await window.navigator.clipboard.writeText(view["title"] + "\n" + link)
+    state["message"] = "✓ 文書名とリンクをコピーしました。"
+
+
+def dismiss(event):
+    state.update(message="", error=False)
+    document.getElementById("operation-status").textContent = ""
+    event.currentTarget.hidden = True
 
 
 async def authenticate():
@@ -16,7 +60,7 @@ async def authenticate():
 
 
 async def signout():
-    logout(state["config"])
+    await logout(state["config"])
 
 
 async def filter_metadata():
@@ -44,19 +88,39 @@ async def ask():
 
 async def stats(row, detail):
     path = "documents/" + row["id"]
-    data = await request(path + ("/audit" if detail else "/metrics"))
+    from urllib.parse import urlencode
+
+    period = {key: value("period-" + key) for key in ("start", "end")}
+    query = {key: val for key, val in period.items() if val}
+    if not detail:
+        query["by_group"] = "true"
+    data = await request(path + ("/audit" if detail else "/metrics") + "?" + urlencode(query))
+    state["period"] = period
     state["result"] = {"title": row["title"], "data": data, "detail": detail}
 
 
 def dashboard():
+    with t.div(classes="row"):
+        for key, label in (("start", "開始日"), ("end", "終了日")):
+            with t.div():
+                t.label(label + "（日本時間）", for_="period-" + key)
+                t.input(type="date", id="period-" + key, value=state.get("period", {}).get(key, ""))
     result = state["result"]
     if result:
         with t.div(classes="panel"):
             t.h2(result["title"])
             data = result["data"]
             if result["detail"]:
-                for item in data:
-                    t.p(f"{item['time']}　{item['actor']}　{item['kind']}\n版 {item['revision']}")
+                with t.table(classes="audit"):
+                    with t.thead():
+                        with t.tr():
+                            for title in ("日時", "利用者", "操作", "版"):
+                                t.th(title, scope="col")
+                    with t.tbody():
+                        for item in data:
+                            with t.tr():
+                                for key in ("time", "actor", "kind", "revision"):
+                                    t.td(item[key])
             else:
                 with t.div(classes="row"):
                     for key, label in (
@@ -67,7 +131,23 @@ def dashboard():
                         with t.div(classes="panel"):
                             t.small(label)
                             t.div(str(data[key]), classes="metric")
-    for row in state["docs"]:
+                if groups := data.get("by_group"):
+                    t.h3("所属別の閲覧状況")
+                    t.p("名簿を参照できる現在の所属で集計します。複数所属の利用者は各所属に含まれます。")
+                    with t.table():
+                        with t.thead():
+                            with t.tr():
+                                for label in ("所属", "種別", "閲覧者数", "閲覧回数"):
+                                    t.th(label, scope="col")
+                        with t.tbody():
+                            for group in groups:
+                                with t.tr():
+                                    for key in ("name", "kind", "readers", "views"):
+                                        t.td(str(group[key]))
+    measured = [row for row in state["docs"] if row.get("can_view_metrics", state["me"]["auditor"])]
+    if not measured:
+        t.p("閲覧状況を確認できる文書はありません。")
+    for row in measured:
         with t.div(classes="entry"):
             t.strong(row["title"])
             with t.div(classes="row"):
@@ -79,7 +159,9 @@ def dashboard():
 def documents(page):
     if view := state["view"]:
         content(view)
-        button("一覧に戻る", navigate, page)
+        with t.div(classes="row"):
+            button("文書名とリンクをコピー", copy_document, view)
+            button("一覧に戻る", navigate, page)
         return
     if page == "文書":
         with t.div(classes="panel"):
@@ -121,12 +203,32 @@ class Portal(Page):
         signed = bool(store.getItem("access") and state["me"])
         if signed:
             with t.nav(aria_label="メインメニュー"):
-                pages = (*TABS, "メタデータ・承認設定") if state["me"]["admin"] else TABS
-                for page in pages:
+                for page in pages():
                     button(page, navigate, page, style="selected" if page == state["page"] else "")
+            with t.div(classes="screen-search"):
+                t.label("画面名で移動", for_="screen-search")
+                t.input(
+                    id="screen-search",
+                    list="screen-options",
+                    type="search",
+                    on_keydown=lambda event: (
+                        document.getElementById("screen-go").click() if event.key == "Enter" else None
+                    ),
+                )
+                with t.datalist(id="screen-options"):
+                    for page in pages():
+                        t.option(value=page)
+                button("移動", jump, element_id="screen-go")
         with t.article():
-            if state["message"]:
-                t.div(state["message"], classes="notice error" if state["error"] else "notice", role="status")
+            t.div(
+                state["message"],
+                id="operation-status",
+                classes="notice error" if state["error"] else "notice",
+                role="status",
+            )
+            t.button(
+                "閉じる", id="dismiss-notice", type="button", hidden=not bool(state["message"]), on_click=dismiss
+            )
             if not signed:
                 t.h1("文継にログイン")
                 if state["config"]:
@@ -142,6 +244,8 @@ class Portal(Page):
                 access_page()
             elif page == "編集・承認":
                 edit_page()
+            elif page == "操作ガイド":
+                guides()
             elif page == "組織":
                 t.p("自分の利用者ID　" + state["me"]["subject"])
                 organizations()
@@ -150,7 +254,7 @@ class Portal(Page):
             elif page == "閲覧状況":
                 dashboard()
             else:
-                field("question", "公開文書への質問", state["query"], True)
+                field("question", "公開文書への質問", state["query"], True, required=True)
                 button("根拠を調べる", ask, style="primary")
                 if result := state["result"]:
                     t.h2("回答")
@@ -164,8 +268,17 @@ async def start():
     await callback(state["config"])
     if store.getItem("access"):
         state["me"] = await request("me")
+        key = shared_document()
         await navigate("文書")
+        if key:
+            await open_doc({"id": key, "revision": True})
 
 
+def session_changed(event):
+    if event.key in ("access", None):
+        window.location.reload()
+
+
+window.addEventListener("storage", create_proxy(session_changed))
 render()
 asyncio.ensure_future(perform(start, ()))

@@ -22,6 +22,7 @@ def item_name(key):
 
 
 def cases(out, requirements):
+    planned = json.loads((out / "test-plan.json").read_text(encoding="utf-8"))
     seen = set()
     matched = set()
     for case in ElementTree.parse(out / "tests.xml").iter("testcase"):
@@ -54,6 +55,8 @@ def cases(out, requirements):
                 block("text", "\n".join(observations)),
             ],
         )
+    if len(planned) != len(seen) or set(planned) != seen:
+        raise ValueError(f"収集したケースと実行結果が一致しません。{sorted(set(planned) ^ seen)}")
     if not matched or matched != requirements.keys():
         raise ValueError(f"未実行の受入条件があります。{sorted(requirements.keys() - matched)}")
 
@@ -79,7 +82,7 @@ def report(out=OUT, *, check=False):
     items.mkdir(parents=True, exist_ok=True)
     expected = set()
     index = ["# 受入条件別の証跡", ""]
-    sha = os.environ.get("GITHUB_SHA")
+    sha = os.environ.get("VERIFIED_COMMIT") or os.environ.get("GITHUB_SHA")
     if sha:
         repo = os.environ["GITHUB_REPOSITORY"]
         run = os.environ["GITHUB_RUN_ID"]

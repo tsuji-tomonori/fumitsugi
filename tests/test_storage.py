@@ -78,3 +78,52 @@ def test_worker_retries(monkeypatch):
     monkeypatch.setattr(worker, "process", process)
     response = worker.consume({"Records": [{"messageId": x, "body": x} for x in ["ok", "unavailable"]]}, None)
     assert response["batchItemFailures"] == [{"itemIdentifier": "unavailable"}]
+
+
+def test_document_listing_query_budget(wiki):
+    """800件を超える公開文書と閲覧申請を複数の一括照会で読み、文書数に比例する個別SQLを防ぐ。"""
+    team = {
+        "id": "team",
+        "kind": "プロジェクト",
+        "name": "共有",
+        "parent": None,
+        "leaders": ["owner"],
+        "members": [],
+        "viewers": [],
+        "steps": [],
+    }
+    wiki.db.put("group", team)
+    for i in range(805):
+        doc = {
+            "id": f"d{i}",
+            "project": "team",
+            "owner": "author",
+            "viewers": [],
+            "published": f"r{i}",
+            "draft": None,
+            "steps": [],
+            "request_access": True,
+        }
+        wiki.db.put("doc", doc)
+        wiki.db.put("rev", {"id": f"r{i}", "title": f"手順{i}", "number": 1})
+    wiki.me = "reader"
+    statements = []
+    wiki.db.conn.set_trace_callback(statements.append)
+    rows = wiki.listing()
+    wiki.db.conn.set_trace_callback(None)
+    selects = [sql for sql in statements if sql.startswith("SELECT ")]
+    assert len(rows) == 805 and all(row["requires_request"] for row in rows)
+    assert len(selects) <= 11, len(selects)
+    plan = wiki.db.sql(
+        "EXPLAIN QUERY PLAN SELECT id,version,payload FROM entries WHERE kind=? AND id IN (?,?)",
+        ("rev", "r1", "r2"),
+    ).fetchall()
+    assert any("INDEX" in row[-1] and "kind=? AND id=?" in row[-1] for row in plan)
+
+
+def test_document_audit_scale():
+    """旧形式と現形式の監査履歴を統合し、他文書の新しい履歴を索引で読み飛ばす。"""
+    from packages.tools.testing.audit_scale import measure
+
+    result = measure(2000)
+    assert result["returned"] == 2 and result["vm_steps_under"] <= 600

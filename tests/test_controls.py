@@ -8,15 +8,28 @@ from packages.backend.src.wiki import Problem
 from tests.test_publication import doc, group, update
 
 
-def test_claims(expected_error):
+def test_claims(expected_error, monkeypatch):
     """アクセス用トークンと監査グループの所属をAPI Gatewayのクレームから読む。"""
 
-    def actor(**fields):
+    from packages.backend.src.browser_session import COOKIE, proof
+
+    monkeypatch.setenv("ORIGIN_SECRET", "unit-fixture")
+
+    def actor(cookie=True, **fields):
         req = Request(
-            {"type": "http", "aws.event": {"requestContext": {"authorizer": {"jwt": {"claims": fields}}}}}
+            {
+                "type": "http",
+                "headers": [
+                    (b"authorization", b"Bearer example"),
+                    (b"cookie", (COOKIE + "=" + (proof("example") if cookie else "other")).encode()),
+                ],
+                "aws.event": {"requestContext": {"authorizer": {"jwt": {"claims": fields}}}},
+            }
         )
         return principal(req)
 
+    with expected_error(Problem, match="再度ログイン"):
+        actor(cookie=False, sub="u", token_use="access")
     for value in ('["auditors"]', "[auditors editors]", ["auditors"]):
         assert actor(sub="u", token_use="access", **{"cognito:groups": value}) == ("u", True, False)
     assert actor(sub="u", token_use="access") == ("u", False, False)

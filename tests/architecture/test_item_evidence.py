@@ -13,6 +13,8 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
     screens = tmp_path / "screens.json"
     screens.write_text('{"document":"公開文書"}', encoding="utf-8")
     monkeypatch.setattr(evidence, "SCREENS", screens)
+    plan = tmp_path / "test-plan.json"
+    plan.write_text(json.dumps([node]), encoding="utf-8")
     suite = ElementTree.Element("testsuite")
     case = ElementTree.SubElement(suite, "testcase")
     props = ElementTree.SubElement(case, "properties")
@@ -35,6 +37,10 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1WQAAAAASUVORK5CYII="
         )
     )
+    plan.write_text(json.dumps([node, node + "[別の入力]"]), encoding="utf-8")
+    with expected_error(ValueError, match="収集したケース"):
+        evidence.report(tmp_path)
+    plan.write_text(json.dumps([node]), encoding="utf-8")
     evidence.report(tmp_path)
     evidence.report(tmp_path, check=True)
     page = tmp_path / "items" / evidence.item_name(node)
@@ -52,3 +58,19 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
 
 if __name__ == "__main__":
     evidence.report(check=True)
+
+
+def test_sanitized_observations(tmp_path):
+    """認証値を除いた実測値を証跡に残し、標準出力の原文は公開しない。"""
+    from packages.tools.ci.sanitize_evidence import sanitize
+
+    path = tmp_path / "tests.xml"
+    example = "HTTP 200 Bearer secret-one access_token=secret-two X-Api-Key: secret-three"
+    root = ElementTree.Element("testcase")
+    props = ElementTree.SubElement(root, "properties")
+    ElementTree.SubElement(props, "property", name="observation", value=example)
+    ElementTree.SubElement(root, "system-out").text = "secret-four"
+    ElementTree.ElementTree(root).write(path)
+    sanitize(path)
+    result = path.read_text(encoding="utf-8")
+    assert "HTTP 200" in result and "secret-" not in result and "system-out" not in result

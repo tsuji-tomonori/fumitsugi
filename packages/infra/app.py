@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 
 from aws_cdk import (
     App,
@@ -7,6 +9,7 @@ from aws_cdk import (
     Environment,
     RemovalPolicy,
     Stack,
+    Tags,
 )
 from aws_cdk import (
     aws_apigatewayv2 as gw,
@@ -38,6 +41,8 @@ from aws_cdk import (
 from aws_cdk import (
     aws_lambda_event_sources as events,
 )
+from aws_cdk import aws_logs as logs
+from aws_cdk import aws_logs_destinations as destinations
 from aws_cdk import (
     aws_s3 as s3,
 )
@@ -47,6 +52,7 @@ from aws_cdk import (
 from aws_cdk import (
     aws_secretsmanager as sm,
 )
+from aws_cdk import aws_sns as sns
 from aws_cdk import (
     aws_sqs as sqs,
 )
@@ -67,6 +73,7 @@ class PortalStack(Stack):
             )
             for key in ("Site", "Documents")
         ]
+        Tags.of(self).add("Application", "Fumitsugi")
         cluster = dsql.CfnCluster(self, "Database", deletion_protection_enabled=True)
         cluster.apply_removal_policy(RemovalPolicy.RETAIN)
         code = fn.Code.from_asset("build/lambda")
@@ -91,6 +98,47 @@ class PortalStack(Stack):
             visibility_timeout=Duration.minutes(3),
             dead_letter_queue=sqs.DeadLetterQueue(queue=dead, max_receive_count=5),
         )
+        operations = logs.LogGroup(self, "Operations", retention=logs.RetentionDays.ONE_MONTH)
+        topic = sns.Topic(self, "Failures")
+        reporter = fn.Function(
+            self,
+            "ErrorReporter",
+            code=code,
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="packages.backend.src.operations.notify",
+            environment={"TOPIC_ARN": topic.topic_arn},
+            timeout=Duration.seconds(20),
+        )
+        topic.grant_publish(reporter)
+        operations.add_subscription_filter(
+            "Errors",
+            destination=destinations.LambdaDestination(reporter),
+            filter_pattern=logs.FilterPattern.any(
+                logs.FilterPattern.string_value("$.level", "=", "ERROR"),
+                logs.FilterPattern.string_value("$.record.status", "=", "error"),
+                logs.FilterPattern.string_value("$.record.status", "=", "timeout"),
+            ),
+        )
+
+        def release(function, key):
+            version = function.current_version
+            version.apply_removal_policy(RemovalPolicy.RETAIN)
+            alias = fn.Alias(self, key + "Live", alias_name="live", version=version)
+            if pin := pins.get(key):
+                alias.node.default_child.function_version = str(pin)
+            CfnOutput(self, key + "Version", value=version.version)
+            return alias
+
+        pins = json.loads(
+            (Path(__file__).resolve().parents[2] / "deploy/rollback.json").read_text(encoding="utf-8")
+        )
+        if (
+            not isinstance(pins, dict)
+            or len(pins) > 1
+            or pins.keys() - {"Api", "Worker", "Encoder"}
+            or any(type(v) is not int or v < 1 for v in pins.values())
+        ):
+            raise ValueError("切り戻す関数と公開済みの正の版番号を1組指定してください。")
         encoder = fn.Function(
             self,
             "JapaneseEncoder",
@@ -98,11 +146,14 @@ class PortalStack(Stack):
             code=fn.Code.from_asset("build/encoder"),
             handler="handler.handler",
             memory_size=2048,
+            log_group=operations,
+            logging_format=fn.LoggingFormat.JSON,
             timeout=Duration.seconds(25),
         )
-        encoder.grant_invoke(role)
+        encoder_live = release(encoder, "Encoder")
+        encoder_live.grant_invoke(role)
         env = {
-            "ENCODER": encoder.function_name,
+            "ENCODER": encoder_live.function_arn,
             "DSQL_HOST": cluster.attr_endpoint,
             "BODY_BUCKET": body.bucket_name,
         }
@@ -116,6 +167,8 @@ class PortalStack(Stack):
                 handler=handler,
                 timeout=Duration.seconds(30),
                 memory_size=1024,
+                log_group=operations,
+                logging_format=fn.LoggingFormat.JSON,
                 **options,
             )
 
@@ -138,10 +191,21 @@ class PortalStack(Stack):
         body.grant_read(role)
         body.grant_put(role)
         queue.grant_send_messages(role)
+        backend_live = release(backend, "Api")
+        worker_live = release(worker, "Worker")
         worker.add_event_source(events.SqsEventSource(queue, batch_size=5, report_batch_item_failures=True))
+        [mapping] = [child for child in worker.node.find_all() if isinstance(child, fn.CfnEventSourceMapping)]
+        mapping.function_name = worker_live.function_arn
         api = gw.HttpApi(self, "Api")
         host = f"{api.api_id}.execute-api.{self.region}.{self.url_suffix}"
         secure = cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS
+        api_behavior = cf.BehaviorOptions(
+            origin=origins.HttpOrigin(host, custom_headers={"X-Fumitsugi-Origin": origin_key}),
+            allowed_methods=cf.AllowedMethods.ALLOW_ALL,
+            cache_policy=cf.CachePolicy.CACHING_DISABLED,
+            origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+            viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
+        )
         edge = cf.Distribution(
             self,
             "Portal",
@@ -151,15 +215,7 @@ class PortalStack(Stack):
                 viewer_protocol_policy=secure,
                 response_headers_policy=cf.ResponseHeadersPolicy.SECURITY_HEADERS,
             ),
-            additional_behaviors={
-                "api/*": cf.BehaviorOptions(
-                    origin=origins.HttpOrigin(host, custom_headers={"X-Fumitsugi-Origin": origin_key}),
-                    allowed_methods=cf.AllowedMethods.ALLOW_ALL,
-                    cache_policy=cf.CachePolicy.CACHING_DISABLED,
-                    origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-                    viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
-                )
-            },
+            additional_behaviors={"api/*": api_behavior, "login/session": api_behavior},
         )
         url = f"https://{edge.distribution_domain_name}/"
         pool = cognito.UserPool(
@@ -191,11 +247,26 @@ class PortalStack(Stack):
         api.add_routes(
             path="/api/{proxy+}",
             methods=[gw.HttpMethod.ANY],
-            integration=integrations.HttpLambdaIntegration("Backend", backend),
+            integration=integrations.HttpLambdaIntegration("Backend", backend_live),
             authorizer=auth.HttpJwtAuthorizer(
                 "Identity", pool.user_pool_provider_url, jwt_audience=[client.user_pool_client_id]
             ),
             authorization_scopes=["openid"],
+        )
+        login = function(
+            "BrowserSession",
+            "packages.backend.src.browser_session.handler",
+            environment={
+                "PORTAL_URL": url,
+                "BROWSER_CLIENT": client.user_pool_client_id,
+                "TOKEN_ENDPOINT": domain.base_url() + "/oauth2/token",
+                "ORIGIN_SECRET": origin_key,
+            },
+        )
+        api.add_routes(
+            path="/login/session",
+            methods=[gw.HttpMethod.POST, gw.HttpMethod.DELETE],
+            integration=integrations.HttpLambdaIntegration("LoginSession", login),
         )
         deployment.BucketDeployment(
             self,
@@ -210,6 +281,7 @@ class PortalStack(Stack):
             ],
         )
         for key, value in {
+            "FailureTopic": topic.topic_arn,
             "PortalUrl": url,
             "Migration": migration.function_name,
             "OriginUrl": api.api_endpoint,

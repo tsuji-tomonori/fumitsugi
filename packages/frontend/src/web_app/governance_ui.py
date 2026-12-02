@@ -27,19 +27,39 @@ async def vote_access(row, accept):
     await navigate("閲覧申請")
 
 
+async def revoke(row):
+    await request("access-requests/" + row["id"] + "/revocation", "POST", {"expected": row["generation"]})
+    await navigate("閲覧申請")
+    state["message"] = "閲覧承認を取り消しました。"
+
+
 def access_page():
     if not state["requests"]:
         t.p("自分の申請と担当する申請はありません。")
-    for row in state["requests"]:
-        with t.div(classes="panel"):
-            t.h2(row["title"])
-            t.p("申請者　" + row["author"])
-            draw_progress(row)
-            if row["can_vote"]:
-                button("閲覧を承認", vote_access, row, True)
-                button("閲覧を差し戻す", vote_access, row, False)
-            elif row["status"] in ("再申請が必要", "差戻し") and row["author"] == state["me"]["subject"]:
-                button("再申請", apply_access, row["document"])
+    pending = [row for row in state["requests"] if row["can_vote"]]
+    others = [row for row in state["requests"] if not row["can_vote"]]
+    for label, rows in (("自分の承認待ち", pending), ("申請と処理履歴", others)):
+        if rows:
+            t.h2(f"{label}（{len(rows)}件）")
+        for row in rows:
+            access_card(row)
+
+
+def access_card(row):
+    with t.div(classes="panel"):
+        t.h2(row["title"])
+        t.p("申請者　" + row["author"])
+        draw_progress(row)
+        if row.get("can_revoke"):
+            with t.details():
+                t.summary("閲覧承認の取消")
+                t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
+                button("取消を確定", revoke, row, style="primary")
+        if row["can_vote"]:
+            button("閲覧を承認", vote_access, row, True)
+            button("閲覧を差し戻す", vote_access, row, False)
+        elif row["status"] in ("再申請が必要", "差戻し", "取消済み") and row["author"] == state["me"]["subject"]:
+            button("再申請", apply_access, row["document"])
 
 
 async def choose_field(item):
@@ -75,11 +95,17 @@ def configuration():
     item = state["view"]
     if item is not None:
         if "id" not in item:
-            field("field-key", "項目キー（半角英小文字・数字・ハイフン）")
-        field("field-label", "項目名", item.get("label", ""))
+            field("field-key", "項目キー（半角英小文字・数字・ハイフン）", required=True)
+        field("field-label", "項目名", item.get("label", ""), required=True)
         scopes = ["全員", "所属者", "所属者と上長"]
-        choices("field-scope", "値を表示する相手", [(s, s) for s in scopes], item.get("visibility", "所属者"))
-        button("項目を保存", save_field, item)
+        choices(
+            "field-scope",
+            "値を表示する相手",
+            [(s, s) for s in scopes],
+            item.get("visibility", "所属者"),
+            required=True,
+        )
+        button("項目を保存", save_field, item, style="primary", validate=True)
         return
     button("メタデータ項目を追加", choose_field, {})
     for item in state["fields"]:

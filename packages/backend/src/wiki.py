@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date, datetime, timedelta, timezone
 
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
@@ -129,11 +130,18 @@ class Wiki(Governance):
         doc["sequence"] += 1
         return self.db.put("doc", doc)
 
+    def publication_plan(self, doc):
+        names = {group["id"]: group["name"] for group in self.groups()}
+        return [
+            ROLES.get(step) or (step[7:] if step.startswith("person/") else names.get(step, "指定組織のリーダー"))
+            for step in self.steps(doc)
+        ]
+
     def event(self, kind, doc, rev, **data):
         return self.db.put(
             "audit",
             {
-                "id": uid(),
+                "id": "z/" + doc["id"] + "/" + uid(),
                 "actor": self.me,
                 "time": now(),
                 "kind": kind,
@@ -229,17 +237,24 @@ class Wiki(Governance):
     def listing(self, workspace=False, metadata=None):
         groups = {g["id"]: g["name"] for g in self.groups()}
         rows = []
-        for doc in self.db.rows("doc"):
-            if not self.audience(doc):
+        documents = [doc for doc in self.db.rows("doc") if self.audience(doc)]
+        self.db.prefetch(
+            "rev",
+            (
+                (doc.get("latest") or doc["draft"] or doc["published"]) if workspace else doc["published"]
+                for doc in documents
+            ),
+        )
+        self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
+        for doc in documents:
+            if not workspace and not doc["published"]:
                 continue
             if workspace:
                 rev = self.work_revision(doc)
                 if not rev and not self.editor(doc):
                     continue
-            elif doc["published"]:
-                rev = self.row("rev", doc["published"])
             else:
-                continue
+                rev = self.row("rev", doc["published"])
             rev = rev or {}
             labels = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
             locked = not workspace and not self.visible(doc)
@@ -251,6 +266,7 @@ class Wiki(Governance):
                 "revision": None if locked else rev.get("id"),
                 "metadata": {} if locked else labels,
                 "requires_request": locked,
+                "can_view_metrics": self.auditor or self.me == doc["owner"],
                 "pending": bool(workspace and doc["draft"]),
                 "sequence": doc["sequence"] if workspace else rev["number"],
             }
@@ -258,6 +274,8 @@ class Wiki(Governance):
                 row["project"] = doc["project"]
             if workspace:
                 row["settings"] = doc
+                if not rev:
+                    row["publication_plan"] = self.publication_plan(doc)
                 if rev:
                     row["progress"] = self.progress(doc, rev, "steps", groups)
             rows.append(row)
@@ -287,7 +305,10 @@ class Wiki(Governance):
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
             result.update(
-                settings=doc, progress=self.progress(doc, rev, "steps", groups), editable=self.editor(doc)
+                settings=doc,
+                progress=self.progress(doc, rev, "steps", groups),
+                editable=self.editor(doc),
+                publication_plan=self.publication_plan(doc) if self.editor(doc) else None,
             )
         else:
             for field in ("steps", "votes", "rejected_by"):
@@ -313,15 +334,43 @@ class Wiki(Governance):
                     **section,
                 }
 
-    def metrics(self, key, detail=False):
+    def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
         doc = self.row("doc", key)
         require(self.auditor if detail else self.auditor or self.me == doc["owner"])
-        rows = [r for r in self.db.rows("audit") if r["document"] == key]
+        rows = self.db.document_audit(key)
+        require(not (start and end and start > end), 422, "開始日は終了日以前にしてください。")
+        if start or end:
+            local = timezone(timedelta(hours=9))
+
+            def in_period(row):
+                day = datetime.fromisoformat(row["time"]).astimezone(local).date()
+                return (start is None or start <= day) and (end is None or day <= end)
+
+            rows = [r for r in rows if in_period(r)]
         if detail:
             return sorted(rows, key=lambda r: (r["time"], r["id"]), reverse=True)
+        rows = list(rows)
         views = [r for r in rows if r["kind"] == "閲覧"]
-        return {
+        result = {
             "views": len(views),
             "readers": len({r["actor"] for r in views}),
             "citations": sum(r["kind"] == "回答参照" for r in rows),
         }
+        if by_group:
+            counts = {}
+            for row in views:
+                actor = row["actor"]
+                counts[actor] = counts.get(actor, 0) + 1
+            result["by_group"] = []
+            for group in self.groups():
+                if group["kind"] in BUILTINS and "members" in group:
+                    readers = counts.keys() & set(group["members"] + group["leaders"])
+                    result["by_group"].append(
+                        {
+                            "name": group["name"],
+                            "kind": group["kind"],
+                            "readers": len(readers),
+                            "views": sum(counts[r] for r in readers),
+                        }
+                    )
+        return result

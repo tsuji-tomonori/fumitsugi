@@ -102,14 +102,14 @@ def reviews():
         return
     with t.details(classes="panel"):
         t.summary("レビュー規程を提案")
-        field("rule-title", "規程名")
-        choices("rule-project", "担当プロジェクト", group_options("プロジェクト"))
-        field("checks", "満たすべき観点（1行に1件）", multiline=True)
-        button("承認を依頼", propose)
+        field("rule-title", "規程名", required=True)
+        choices("rule-project", "担当プロジェクト", group_options("プロジェクト"), required=True)
+        field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True)
+        button("承認を依頼", propose, style="primary", validate=True)
     with t.details(classes="panel"):
         t.summary("過去の判定を再現")
-        field("review-id", "レビューID")
-        button("再現する", replay)
+        field("review-id", "レビューID", required=True)
+        button("再現する", replay, validate=True)
     for rule in state["rules"]:
         with t.div(classes="entry"):
             t.strong(rule["title"])

@@ -39,9 +39,31 @@ jobs:
 
           echo "No merged pull request targets main at $GITHUB_SHA. Skipping deployment."
 
+  verify-main:
+    needs: verify-merge
+    if: needs.verify-merge.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+    steps:
+      - name: 同じマージコミットの全検査と証跡公開を確認
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..100}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0] | if .status == "completed" then .conclusion else "waiting" end')
+            case "$state" in
+              success) exit 0 ;;
+              waiting) sleep 15 ;;
+              *) echo "Verify: $state" >&2; exit 1 ;;
+            esac
+          done
+          exit 1
+
   deploy:
     if: needs.verify-merge.outputs.merged == 'true'
-    needs: verify-merge
+    needs: [verify-merge, verify-main]
     outputs:
       deployed: ${{ steps.current.outputs.deploy }}
     environment: main
@@ -131,3 +153,10 @@ jobs:
           curl -fsS "${portal}auth.json" | jq -e '.domain and .client'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${portal}api/me")" = 401
           echo "[文継を開く]($portal)" >> "$GITHUB_STEP_SUMMARY"
+      - name: 配備した画面からCognitoの認証開始までを確認
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/deployed.cjs "$portal"

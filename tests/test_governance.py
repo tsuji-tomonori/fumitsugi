@@ -82,6 +82,7 @@ def test_publication_roles_and_history(wiki):
     with pytest.raises(Problem):
         wiki.validate_routes({"steps": ["person/missing"]})
     document = update(wiki, doc(wiki, project, steps=["department"]))
+    assert wiki.read(document["id"], True)["publication_plan"] == ["管理者", "上位部署のリーダー"]
     wiki.me = "admin"
     first = wiki.vote(document["id"], document["draft"], True)
     wiki.admin = False
@@ -228,3 +229,52 @@ def test_metadata_descendants(wiki):
     assert next(g for g in wiki.groups() if g["id"] == child["id"])["members"] == ["reader"]
     wiki.me = "other"
     assert all("members" not in g for g in wiki.groups())
+
+
+def test_revoke_document_access(client):
+    """部署リーダーが既存の閲覧承認を取り消すと、読者の本文と検索へのアクセスが終了し、再度申請できる。"""
+
+    def actor(name):
+        app.dependency_overrides[principal] = lambda: (name, False, False)
+
+    actor("owner")
+    department = client.post(
+        "/api/groups", json={"kind": "部署", "name": "品質部", "leaders": ["owner", "manager"]}
+    ).json()
+    project = client.post(
+        "/api/groups",
+        json={"kind": "プロジェクト", "name": "品質", "leaders": ["owner"], "parent": department["id"]},
+    ).json()
+    doc = client.post("/api/documents", json={"project": project["id"], "access_steps": ["project_leader"]}).json()
+    url = "/api/documents/" + doc["id"]
+    assert (
+        client.post(
+            url + "/revisions",
+            json={
+                "expected": doc["sequence"],
+                "title": "手順",
+                "sections": [{"heading": "復旧", "text": "確認手順"}],
+            },
+        ).status_code
+        == 201
+    )
+    actor("reader")
+    row = client.post(url + "/access-requests").json()
+    access = "/api/access-requests/" + row["id"]
+    actor("owner")
+    granted = client.post(access + "/votes", json={"accept": True, "expected": row["generation"]}).json()
+    version = {"expected": granted["generation"]}
+    actor("reader")
+    assert client.get(url).status_code == 200
+    actor("outsider")
+    assert not client.get("/api/access-requests").json()
+    assert client.post(access + "/revocation", json=version).status_code == 403
+    actor("manager")
+    assert client.get("/api/access-requests").json()[0]["can_revoke"]
+    assert client.post(access + "/revocation", json={"expected": 1}).status_code == 409
+    assert client.post(access + "/revocation", json=version).json()["status"] == "取消済み"
+    assert client.post(access + "/revocation", json=version).status_code == 409
+    actor("reader")
+    assert client.get(url).status_code in (403, 404)
+    assert not client.post("/api/search", json={"query": "手順"}).json()
+    assert client.post(url + "/access-requests").json()["status"] == "承認待ち"

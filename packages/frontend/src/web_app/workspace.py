@@ -30,7 +30,14 @@ async def create_doc():
         {"project": value("project"), **conditions()},
     )
     await navigate("編集・承認")
-    state["view"] = {"id": None, "title": "", "sections": [], "attachments": [], "settings": obj}
+    state["view"] = {
+        "id": None,
+        "title": "",
+        "sections": [],
+        "attachments": [],
+        "settings": obj,
+        "publication_plan": obj.get("publication_plan"),
+    }
 
 
 async def settings():
@@ -47,14 +54,54 @@ async def settings():
     await navigate("編集・承認")
 
 
-async def save():
-    doc = state["view"]["settings"]
+def draft_sections():
     sections = []
     for block in value("body").split("\n## "):
         heading, _, text = block.removeprefix("## ").partition("\n")
-        if not text.strip():
-            raise ValueError("各見出しの次の行に本文を入力してください。")
+        if not heading.strip() or not text.strip():
+            raise ValueError("各節に見出しと本文を入力してください。")
         sections.append({"heading": heading.strip(), "text": text.strip()})
+    return sections
+
+
+def suggest_metadata(event):
+    text = (value("title") + "\n" + value("body")).casefold()
+    found = []
+    for option in document.getElementById("doc-metadata").options:
+        label = str(option.textContent).strip()
+        if label and label.casefold() in text:
+            option.selected = True
+            found.append(label)
+    document.getElementById("suggestion-result").textContent = (
+        "選択した候補：" + "、".join(found) if found else "登録済みの分類に一致する候補はありません。"
+    )
+
+
+def preview(event):
+    target = document.getElementById("preview-content")
+    if not target or not target.parentElement.open:
+        return
+    target.replaceChildren()
+    try:
+        sections = draft_sections()
+    except ValueError as exc:
+        target.textContent = str(exc)
+        return
+
+    def append(tag, text):
+        node = document.createElement(tag)
+        node.textContent = text
+        target.appendChild(node)
+
+    append("h3", value("title"))
+    for section in sections:
+        append("h4", section["heading"])
+        append("p", section["text"])
+
+
+async def save():
+    doc = state["view"]["settings"]
+    sections = draft_sections()
     files = document.getElementById("files").files
     attachments = []
     for name in selected("keep-files"):
@@ -167,22 +214,37 @@ def edit_page():
                     button("差し戻す", vote, False)
         if not doc.get("editable", True):
             return
-        with t.div(classes="panel"):
+        with t.div(classes="panel", on_input=preview):
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
             choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)
-            field("title", "文書名", doc["title"])
+            if tags:
+                t.button("本文から分類候補を選択", type="button", on_click=suggest_metadata)
+                t.p(id="suggestion-result", role="status")
+            field("title", "文書名", doc["title"], required=True)
             field(
                 "body",
                 "本文（各節を「## 見出し」で開始）",
                 "\n".join("## " + s["heading"] + "\n" + s["text"] for s in doc["sections"]) or "## 概要\n",
                 True,
+                required=True,
             )
+            with t.details(on_toggle=preview):
+                t.summary("保存前のプレビュー", id="preview")
+                t.div(id="preview-content")
+                if (plan := doc.get("publication_plan")) is not None:
+                    t.h4("保存後の公開")
+                    if plan:
+                        with t.ol():
+                            for stage in plan:
+                                t.li(stage)
+                    else:
+                        t.p("保存するとすぐに公開されます。")
             choices(
                 "keep-files", "引き継ぐ添付", [(n, n) for n in doc["attachments"]], doc["attachments"], multi=True
             )
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
-            button("新版を保存", save, style="primary")
+            button("新版を保存", save, style="primary", validate=True)
         with t.details():
             t.summary("文書の公開条件・閲覧範囲")
             restrictions(settings_doc)
@@ -190,9 +252,9 @@ def edit_page():
         return
     with t.details(classes="panel"):
         t.summary("文書を作成")
-        choices("project", "プロジェクト", group_options("プロジェクト"))
+        choices("project", "プロジェクト", group_options("プロジェクト"), required=True)
         restrictions({})
-        button("執筆を始める", create_doc, style="primary")
+        button("執筆を始める", create_doc, style="primary", validate=True)
     for row in state["docs"]:
         with t.div(classes="entry"):
             button(row["title"], open_doc, row, True, style="actionlink")
@@ -226,7 +288,9 @@ def organizations():
     group = state["view"]
     if group is None:
         create_label = "部署・プロジェクト・属性値を作成" if state["me"]["admin"] else "部署・プロジェクトを作成"
-        button(create_label, choose_group, {}, style="primary")
+        with t.div(classes="entry"):
+            t.strong(f"表示できる部署・プロジェクト・属性値　{len(state['groups'])}件")
+            button(create_label, choose_group, {}, style="primary")
         labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):
@@ -252,15 +316,17 @@ def organizations():
                 if state["me"]["admin"] or f["id"] in ("部署", "プロジェクト")
             ],
             group.get("kind"),
+            required=True,
         )
-        field("name", "名称", group.get("name", ""))
+        field("name", "名称", group.get("name", ""), required=True)
         choices("parent", "上位の部署・属性値", group_options(), group.get("parent"), optional=True)
         field(
             "leaders",
             "リーダーの利用者ID（1行に1人）",
             "\n".join(group.get("leaders", [state["me"]["subject"]])),
             True,
+            required=True,
         )
         field("members", "メンバーの利用者ID（1行に1人）", "\n".join(group.get("members", [])), True)
         restrictions(group, False)
-        button("保存", save_group, group, style="primary")
+        button("保存", save_group, group, style="primary", validate=True)
