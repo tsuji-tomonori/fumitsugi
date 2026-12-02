@@ -251,6 +251,7 @@ class Wiki(Governance):
                 "revision": None if locked else rev.get("id"),
                 "metadata": {} if locked else labels,
                 "requires_request": locked,
+                "can_view_metrics": self.auditor or self.me == doc["owner"],
                 "pending": bool(workspace and doc["draft"]),
                 "sequence": doc["sequence"] if workspace else rev["number"],
             }

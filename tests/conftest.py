@@ -1,6 +1,7 @@
 import json
 import shlex
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -72,3 +73,14 @@ def client(tmp_path, monkeypatch, request):
             yield session
     finally:
         app.dependency_overrides.clear()
+
+
+def pytest_addoption(parser):
+    parser.addoption("--write-test-plan", metavar="PATH", help="収集した全ケースのIDを保存する")
+
+
+def pytest_collection_finish(session):
+    if path := session.config.getoption("--write-test-plan"):
+        Path(path).write_text(
+            json.dumps(sorted(item.nodeid for item in session.items), ensure_ascii=False), encoding="utf-8"
+        )

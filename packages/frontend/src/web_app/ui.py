@@ -1,8 +1,8 @@
 import asyncio
 
-from js import document
+from js import document, window
 from puepy import Application, t
-from session import request
+from session import request, store
 
 app = Application()
 state = {
@@ -42,35 +42,56 @@ async def perform(fn, args):
     if state["busy"]:
         return
     state.update(busy=True, error=False, message="")
+    status = document.getElementById("operation-status")
+    if status:
+        status.textContent = "処理中…"
+        status.className = "notice"
     try:
         await fn(*args)
     except Exception as exc:
         state.update(error=True, message=str(exc))
+        if status and store.getItem("access") and document.querySelector("nav") and fn != navigate:
+            status.textContent = str(exc)
+            status.className = "notice error"
+            return
     finally:
         state["busy"] = False
-        render()
+    render()
 
 
-def button(label, fn, *args, style=""):
+def button(label, fn, *args, style="", element_id=None, validate=False):
     def click(event):
         event.preventDefault()
+        if validate:
+            container = event.currentTarget.parentElement
+            for item in container.querySelectorAll("[required]"):
+                if not item.reportValidity():
+                    return
         asyncio.ensure_future(perform(fn, args))
 
-    t.button(label, type="button", classes=style, on_click=click)
+    attrs = {"id": element_id} if element_id else {}
+    t.button(label, type="button", classes=style, on_click=click, **attrs)
 
 
-def field(key, label, initial="", multiline=False):
-    t.label(label, for_=key)
+def input_label(key, label, required):
+    with t.label(for_=key):
+        t.span(label)
+        if required:
+            t.span(" *", classes="required", title="必須", aria_hidden="true")
+
+
+def field(key, label, initial="", multiline=False, *, required=False):
+    input_label(key, label, required)
     if multiline:
-        t.textarea(initial, id=key)
+        t.textarea(initial, id=key, required=required)
     else:
-        t.input(id=key, value=initial)
+        t.input(id=key, value=initial, required=required)
 
 
-def choices(key, label, options, current=None, multi=False, optional=False):
-    t.label(label, for_=key)
+def choices(key, label, options, current=None, multi=False, optional=False, required=False):
+    input_label(key, label, required)
     current = current if isinstance(current, list) else [current]
-    with t.select(id=key, multiple=multi):
+    with t.select(id=key, multiple=multi, required=required):
         if optional:
             t.option("指定なし", value="", selected=not any(current))
         for val, name in options:
@@ -141,20 +162,23 @@ def group_options(kind=None):
 
 
 async def navigate(page):
-    state.update(page=page, view=None, result=None, message="", query="", metadata_filter="")
-    state["groups"] = await request("groups")
+    next_page = dict(page=page, view=None, result=None, message="", query="", metadata_filter="")
+    next_page["groups"] = await request("groups")
     if page in ("組織", "メタデータ・承認設定"):
-        state["fields"] = await request("metadata")
+        next_page["fields"] = await request("metadata")
     if page == "メタデータ・承認設定":
-        state["policy"] = await request("approval-policy")
+        next_page["policy"] = await request("approval-policy")
     if page == "閲覧申請":
-        state["requests"] = await request("access-requests")
+        next_page["requests"] = await request("access-requests")
     if page in ("文書", "編集・承認", "閲覧状況"):
-        state["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
+        next_page["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
     if page == "レビュー":
-        state["rules"] = await request("rules")
+        next_page["rules"] = await request("rules")
     if page == "公開通知":
-        state["docs"] = await request("notices")
+        next_page["docs"] = await request("notices")
+    state.update(next_page)
+    if window.location.hash:
+        window.history.replaceState(None, "", "/")
 
 
 async def open_doc(row, workspace=False):
@@ -169,6 +193,8 @@ async def open_doc(row, workspace=False):
         return
     state["view"] = await request("documents/" + row["id"] + ("?workspace=true" if workspace else ""))
     state["result"] = None
+    if not workspace:
+        window.history.replaceState(None, "", "/#document/" + row["id"])
 
 
 def citation(hit):

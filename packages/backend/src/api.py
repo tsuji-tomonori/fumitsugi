@@ -15,6 +15,7 @@ from packages.backend.src.schemas import (
     AccessVote,
     Document,
     Evaluation,
+    ExpectedGeneration,
     Group,
     MetadataField,
     Query,
@@ -116,6 +117,11 @@ def request_access(key: str, w: Wiki = W):
 @app.post("/api/access-requests/{key}/votes")
 def access_vote(key: str, body: AccessVote, w: Wiki = W):
     return w.access_vote(key, body.expected, body.accept)
+
+
+@app.post("/api/access-requests/{key}/revocation")
+def revoke_access(key: str, body: ExpectedGeneration, w: Wiki = W):
+    return w.revoke_access(key, body.expected)
 
 
 @app.get("/api/groups")

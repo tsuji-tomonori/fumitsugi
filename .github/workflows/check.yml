@@ -44,6 +44,7 @@ jobs:
       - name: 受入テストと分岐カバレッジを検査
         run: |
           mkdir -p build/evidence
+          uv run --locked --all-groups python -m pytest --collect-only -q --write-test-plan=build/evidence/test-plan.json
           uv run --locked --all-groups python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.coverage_gate
           uv run --locked python -m packages.tools.testing.mutation
@@ -51,6 +52,7 @@ jobs:
         with:
           name: acceptance
           path: |
+            build/evidence/test-plan.json
             build/evidence/tests.xml
             build/coverage.json
   quint:
@@ -58,29 +60,24 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - name: ロック済み依存を取得
-        run: uv sync --locked --all-groups
       - name: Quintの公開・承認不変条件を検証
         run: |
-          npx --yes --package @informalsystems/quint@0.29.1 quint test tests/formal/publication.qnt
-          npx --yes --package @informalsystems/quint@0.29.1 quint run tests/formal/publication.qnt --invariant=safe --max-steps=16 --max-samples=1000
+          for model in tests/formal/*.qnt; do
+            npx --yes --package @informalsystems/quint@0.29.1 quint test "$model"
+            npx --yes --package @informalsystems/quint@0.29.1 quint run "$model" --invariant=safe --max-steps=16 --max-samples=1000
+          done
   lean:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - name: ロック済み依存を取得
-        run: uv sync --locked --all-groups
       - name: Leanの規程判定を証明しPythonと照合
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
           export PATH="$HOME/.elan/bin:$PATH"
-          lean tests/formal/Decision.lean
-          uv run --locked python -m packages.tools.testing.compare_lean
+          uv run --no-project --python 3.14 python -m packages.tools.testing.compare_lean
   distribution:
-    needs: acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -108,6 +105,23 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          if-no-files-found: error
+          path: |
+            cdk.out/Fumitsugi.template.json
+            build/evidence/screenshots
+  reports:
+    needs: [acceptance, distribution]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: .
       - uses: actions/download-artifact@v4
         with:
           name: acceptance
@@ -124,7 +138,7 @@ jobs:
           if-no-files-found: error
           path: build/evidence
   test:
-    needs: [quality, acceptance, quint, lean, distribution]
+    needs: [quality, acceptance, quint, lean, distribution, reports]
     if: always()
     runs-on: ubuntu-latest
     steps:

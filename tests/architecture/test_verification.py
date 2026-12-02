@@ -46,9 +46,22 @@ def test_generated_contracts(tmp_path, monkeypatch):
     assert requirements[f"{case.as_posix()}::test_example"] == claim
     assert "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8")
     completion = (evidence / "completion.md").read_text(encoding="utf-8")
-    assert "## distribution" in completion and "先行ジョブ：acceptance" in completion
+    assert "## distribution" in completion and "先行ジョブ：acceptance、distribution" in completion
     assert "## publish" not in completion
     assert "(evidence.md)" not in (evidence / "README.md").read_text(encoding="utf-8")
     (evidence / "evidence.md").write_text("# 実行結果", encoding="utf-8")
     generate()
     assert "[受入条件別の証跡](evidence.md)" in (evidence / "README.md").read_text(encoding="utf-8")
+
+
+def test_evidence_fan_in():
+    """配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。"""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
+    assert not jobs["distribution"].get("needs")
+    assert set(jobs["reports"]["needs"]) == {"distribution", "acceptance"}
+    assert "reports" in jobs["test"]["needs"]
+    downloads = [
+        step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
+    ]
+    assert {item["name"] for item in downloads} == {"distribution", "acceptance"}
+    assert all("run-id" not in item and "repository" not in item for item in downloads)

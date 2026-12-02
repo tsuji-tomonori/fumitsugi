@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import re
 import secrets
 from urllib.parse import parse_qs, urlencode
 
@@ -32,7 +33,13 @@ async def request(path, method="GET", data=None):
     return await response.json()
 
 
+def shared_document():
+    match = re.fullmatch(r"#document/([0-9a-f]{32})", str(window.location.hash))
+    return match[1] if match else None
+
+
 def login(config):
+    store.setItem("return-document", shared_document() or "")
     verifier = secrets.token_urlsafe(48)
     state = secrets.token_urlsafe(24)
     store.setItem("verifier", verifier)
@@ -77,6 +84,10 @@ async def callback(config):
     if not reply.ok:
         raise ValueError("ログインに失敗しました。")
     store.setItem("access", (await reply.json())["access_token"])
+    key = store.getItem("return-document")
+    store.removeItem("return-document")
+    if key and re.fullmatch(r"[0-9a-f]{32}", str(key)):
+        window.history.replaceState(None, "", origin() + "#document/" + str(key))
 
 
 def logout(config):

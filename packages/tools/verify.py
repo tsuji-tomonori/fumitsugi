@@ -5,6 +5,7 @@ from pathlib import Path
 
 import yaml
 
+from packages.frontend.src.web_app.guide import GUIDES
 from packages.tools.design_docs import api_docs, database_docs, formal_docs, infra_docs, save
 from packages.tools.testing.coverage_gate import coverage_report
 from packages.tools.testing.http_contracts import contract_docs
@@ -64,6 +65,18 @@ def generate(require_infra=False):
             raise ValueError("受入条件別の証跡を生成してください。")
         contract_docs(out, spec)
         save(out / "coverage.md", coverage_report())
+    guide = ["# 役割別クイックスタート"]
+    for role, steps in GUIDES.items():
+        guide.extend(["", f"## {role}"])
+        for number, (page, key, instruction) in enumerate(steps, 1):
+            guide.extend(["", f"### {number}. {page}", "", instruction])
+            picture = f"screenshots/{key}.png"
+            if (out / picture).is_file():
+                guide.extend(["", f"![{page}の操作箇所]({picture})"])
+            elif require_infra:
+                raise ValueError(f"操作案内の画像がありません。{picture}")
+    save(out / "quickstart.md", guide)
+    links.append(("役割別クイックスタート", "quickstart.md"))
     for title, filename in (
         ("受入条件別の証跡", "evidence.md"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
