@@ -30,7 +30,14 @@ async def create_doc():
         {"project": value("project"), **conditions()},
     )
     await navigate("編集・承認")
-    state["view"] = {"id": None, "title": "", "sections": [], "attachments": [], "settings": obj}
+    state["view"] = {
+        "id": None,
+        "title": "",
+        "sections": [],
+        "attachments": [],
+        "settings": obj,
+        "publication_plan": obj.get("publication_plan"),
+    }
 
 
 async def settings():
@@ -224,6 +231,14 @@ def edit_page():
             with t.details(on_toggle=preview):
                 t.summary("保存前のプレビュー", id="preview")
                 t.div(id="preview-content")
+                if (plan := doc.get("publication_plan")) is not None:
+                    t.h4("保存後の公開")
+                    if plan:
+                        with t.ol():
+                            for stage in plan:
+                                t.li(stage)
+                    else:
+                        t.p("保存するとすぐに公開されます。")
             choices(
                 "keep-files", "引き継ぐ添付", [(n, n) for n in doc["attachments"]], doc["attachments"], multi=True
             )

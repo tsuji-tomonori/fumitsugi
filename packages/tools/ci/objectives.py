@@ -13,7 +13,7 @@ OBJECTIVES = {
     ),
     "ACCESS": (
         "許可された人だけが文書・添付・組織情報を読める",
-        "test_validation test_visibility test_policy_changes test_claims test_group_controls test_field_visibility test_access_route test_governance_http test_reassigned_reviewer test_inherited_access_policy test_conditional_approval test_metadata_descendants test_revoke_document_access test_login_required test_invalid_body test_api_routes test_http_routes_require_jwt test_portal_origins",
+        "test_browser_session_exchange test_validation test_visibility test_policy_changes test_claims test_group_controls test_field_visibility test_access_route test_governance_http test_reassigned_reviewer test_inherited_access_policy test_conditional_approval test_metadata_descendants test_revoke_document_access test_login_required test_invalid_body test_api_routes test_http_routes_require_jwt test_portal_origins",
     ),
     "KNOW": (
         "利用者が公開文書を探し、引用をもとに判断を再現できる",

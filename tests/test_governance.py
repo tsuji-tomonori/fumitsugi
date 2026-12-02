@@ -82,6 +82,7 @@ def test_publication_roles_and_history(wiki):
     with pytest.raises(Problem):
         wiki.validate_routes({"steps": ["person/missing"]})
     document = update(wiki, doc(wiki, project, steps=["department"]))
+    assert wiki.read(document["id"], True)["publication_plan"] == ["管理者", "上位部署のリーダー"]
     wiki.me = "admin"
     first = wiki.vote(document["id"], document["draft"], True)
     wiki.admin = False

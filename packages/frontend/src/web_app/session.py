@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlencode
 from js import window
 from pyodide.http import pyfetch
 
-store = window.sessionStorage
+store = window.localStorage
+login_state = window.sessionStorage
 
 
 def origin():
@@ -16,13 +17,15 @@ def origin():
 
 
 async def request(path, method="GET", data=None):
-    options = {"method": method, "headers": {"Authorization": "Bearer " + str(store.getItem("access") or "")}}
+    access = store.getItem("access")
+    options = {"method": method, "headers": {"Authorization": "Bearer " + str(access or "")}}
     if data is not None:
         options["headers"]["Content-Type"] = "application/json"
         options["body"] = json.dumps(data)
     response = await pyfetch("/api/" + path, **options)
     if response.status == 401:
-        store.removeItem("access")
+        if store.getItem("access") == access:
+            store.removeItem("access")
         raise ValueError("ログインの有効期限が切れました。再度ログインしてください。")
     if not response.ok:
         try:
@@ -39,11 +42,11 @@ def shared_document():
 
 
 def login(config):
-    store.setItem("return-document", shared_document() or "")
+    login_state.setItem("return-document", shared_document() or "")
     verifier = secrets.token_urlsafe(48)
     state = secrets.token_urlsafe(24)
-    store.setItem("verifier", verifier)
-    store.setItem("state", state)
+    login_state.setItem("verifier", verifier)
+    login_state.setItem("state", state)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     params = {
         "response_type": "code",
@@ -62,35 +65,30 @@ async def callback(config):
     if not params:
         return
     window.history.replaceState(None, "", origin())
-    state, verifier = store.getItem("state"), store.getItem("verifier")
-    store.removeItem("state")
-    store.removeItem("verifier")
+    state, verifier = login_state.getItem("state"), login_state.getItem("verifier")
+    login_state.removeItem("state")
+    login_state.removeItem("verifier")
     if not verifier or not state or params.get("state") != [state] or not params.get("code"):
         raise ValueError("ログインをやり直してください。")
     reply = await pyfetch(
-        config["domain"] + "/oauth2/token",
+        "/login/session",
         method="POST",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        body=urlencode(
-            {
-                "grant_type": "authorization_code",
-                "client_id": config["client"],
-                "redirect_uri": origin(),
-                "code": params["code"][0],
-                "code_verifier": verifier,
-            }
-        ),
+        headers={"Content-Type": "application/json"},
+        body=json.dumps({"code": params["code"][0], "verifier": verifier}),
     )
     if not reply.ok:
         raise ValueError("ログインに失敗しました。")
     store.setItem("access", (await reply.json())["access_token"])
-    key = store.getItem("return-document")
-    store.removeItem("return-document")
+    key = login_state.getItem("return-document")
+    login_state.removeItem("return-document")
     if key and re.fullmatch(r"[0-9a-f]{32}", str(key)):
         window.history.replaceState(None, "", origin() + "#document/" + str(key))
 
 
-def logout(config):
+async def logout(config):
+    result = await pyfetch("/login/session", method="DELETE")
+    if not result.ok:
+        raise ValueError("ログアウトできませんでした。もう一度お試しください。")
     store.removeItem("access")
     params = {"client_id": config["client"], "logout_uri": origin()}
     window.location.assign(config["domain"] + "/logout?" + urlencode(params))

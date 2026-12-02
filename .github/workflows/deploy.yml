@@ -39,9 +39,31 @@ jobs:
 
           echo "No merged pull request targets main at $GITHUB_SHA. Skipping deployment."
 
+  verify-main:
+    needs: verify-merge
+    if: needs.verify-merge.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+    steps:
+      - name: 同じマージコミットの全検査と証跡公開を確認
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..100}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0] | if .status == "completed" then .conclusion else "waiting" end')
+            case "$state" in
+              success) exit 0 ;;
+              waiting) sleep 15 ;;
+              *) echo "Verify: $state" >&2; exit 1 ;;
+            esac
+          done
+          exit 1
+
   deploy:
     if: needs.verify-merge.outputs.merged == 'true'
-    needs: verify-merge
+    needs: [verify-merge, verify-main]
     outputs:
       deployed: ${{ steps.current.outputs.deploy }}
     environment: main

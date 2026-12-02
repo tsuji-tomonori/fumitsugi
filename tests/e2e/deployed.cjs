@@ -14,6 +14,12 @@ const { chromium } = require("playwright");
     const settings = await (await page.request.get(new URL("auth.json", url).href)).json();
     const me = await page.request.get(new URL("api/me", url).href);
     assert.equal(me.status(),401);
+    const handshake = await page.evaluate(async () => {
+      const response = await fetch("/login/session", {method:"POST", headers:{"Content-Type":"application/json"}, body:"{}"});
+      return [response.status, response.headers.get("cache-control")];
+    });
+    assert.equal(handshake[0],400);
+    assert.match(handshake[1], /no-store/);
     const auth = page.waitForRequest(req => new URL(req.url()).pathname === "/oauth2/authorize");
     await login.click();
     const target = new URL((await auth).url());

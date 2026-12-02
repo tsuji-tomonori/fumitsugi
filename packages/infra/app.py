@@ -199,6 +199,13 @@ class PortalStack(Stack):
         api = gw.HttpApi(self, "Api")
         host = f"{api.api_id}.execute-api.{self.region}.{self.url_suffix}"
         secure = cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS
+        api_behavior = cf.BehaviorOptions(
+            origin=origins.HttpOrigin(host, custom_headers={"X-Fumitsugi-Origin": origin_key}),
+            allowed_methods=cf.AllowedMethods.ALLOW_ALL,
+            cache_policy=cf.CachePolicy.CACHING_DISABLED,
+            origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+            viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
+        )
         edge = cf.Distribution(
             self,
             "Portal",
@@ -208,15 +215,7 @@ class PortalStack(Stack):
                 viewer_protocol_policy=secure,
                 response_headers_policy=cf.ResponseHeadersPolicy.SECURITY_HEADERS,
             ),
-            additional_behaviors={
-                "api/*": cf.BehaviorOptions(
-                    origin=origins.HttpOrigin(host, custom_headers={"X-Fumitsugi-Origin": origin_key}),
-                    allowed_methods=cf.AllowedMethods.ALLOW_ALL,
-                    cache_policy=cf.CachePolicy.CACHING_DISABLED,
-                    origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-                    viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
-                )
-            },
+            additional_behaviors={"api/*": api_behavior, "login/session": api_behavior},
         )
         url = f"https://{edge.distribution_domain_name}/"
         pool = cognito.UserPool(
@@ -253,6 +252,21 @@ class PortalStack(Stack):
                 "Identity", pool.user_pool_provider_url, jwt_audience=[client.user_pool_client_id]
             ),
             authorization_scopes=["openid"],
+        )
+        login = function(
+            "BrowserSession",
+            "packages.backend.src.browser_session.handler",
+            environment={
+                "PORTAL_URL": url,
+                "BROWSER_CLIENT": client.user_pool_client_id,
+                "TOKEN_ENDPOINT": domain.base_url() + "/oauth2/token",
+                "ORIGIN_SECRET": origin_key,
+            },
+        )
+        api.add_routes(
+            path="/login/session",
+            methods=[gw.HttpMethod.POST, gw.HttpMethod.DELETE],
+            integration=integrations.HttpLambdaIntegration("LoginSession", login),
         )
         deployment.BucketDeployment(
             self,

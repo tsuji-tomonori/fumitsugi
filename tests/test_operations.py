@@ -54,3 +54,50 @@ def test_error_notification(monkeypatch):
     assert "request-1, second, third" in notice["Message"]
     assert "private-text" not in notice["Message"]
     assert "$2Foperations" in notice["Message"]
+
+
+def test_browser_session_exchange(monkeypatch):
+    """ログイン元でコードを交換したときだけ画面専用Cookieを発行し、更新資格はブラウザーに返さない。"""
+    from io import BytesIO
+    from urllib.error import HTTPError, URLError
+    from urllib.parse import parse_qs
+
+    from packages.backend.src import browser_session as sessions
+
+    for name, value in {
+        "ORIGIN_SECRET": "fixture-origin",
+        "PORTAL_URL": "https://wiki.example/",
+        "TOKEN_ENDPOINT": "https://auth.example/token",
+        "BROWSER_CLIENT": "client",
+    }.items():
+        monkeypatch.setenv(name, value)
+    event = {
+        "requestContext": {"http": {"method": "POST"}},
+        "headers": {"origin": "https://wiki.example", "x-fumitsugi-origin": "fixture-origin"},
+        "body": json.dumps({"code": "one-time", "verifier": "a" * 43}),
+    }
+    response = Mock(return_value=BytesIO(b'{"access_token":"sample","refresh_token":"refresh-example"}'))
+    monkeypatch.setattr(sessions, "urlopen", response)
+    result = sessions.handler(event, None)
+    assert result["statusCode"] == 200 and json.loads(result["body"]) == {"access_token": "sample"}
+    assert (
+        sessions.proof("sample") in result["cookies"][0]
+        and "Secure; HttpOnly; SameSite=Strict" in result["cookies"][0]
+    )
+    assert parse_qs(response.call_args.args[0].data.decode())["redirect_uri"] == ["https://wiki.example/"]
+    assert sessions.handler({**event, "headers": {}}, None)["statusCode"] == 403
+    for body in ("{}", "null", '{"code":"a","verifier":"x"}'):
+        assert sessions.handler({**event, "body": body}, None)["statusCode"] == 400
+    response.return_value = BytesIO(b'{"access_token":""}')
+    assert sessions.handler(event, None)["statusCode"] == 503
+    for error, status in [
+        (HTTPError("", 400, "", None, None), 401),
+        (HTTPError("", 503, "", None, None), 503),
+        (URLError("offline"), 503),
+    ]:
+        response.side_effect = error
+        assert sessions.handler(event, None)["statusCode"] == status
+    event["requestContext"]["http"]["method"] = "DELETE"
+    assert "Max-Age=0" in sessions.handler(event, None)["cookies"][0]
+    event["requestContext"]["http"]["method"] = "GET"
+    assert sessions.handler(event, None)["statusCode"] == 405

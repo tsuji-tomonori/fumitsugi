@@ -190,6 +190,7 @@ async def open_doc(row, workspace=False):
             "sections": [],
             "attachments": [],
             "settings": row.get("settings", row),
+            "publication_plan": row.get("publication_plan"),
         }
         return
     state["view"] = await request("documents/" + row["id"] + ("?workspace=true" if workspace else ""))

@@ -54,6 +54,9 @@ def test_http_routes_require_jwt(template):
     assert routes
     for route in routes.values():
         properties = route["Properties"]
+        if properties["RouteKey"] in {"POST /login/session", "DELETE /login/session"}:
+            assert properties.get("AuthorizationType", "NONE") == "NONE"
+            continue
         assert properties["AuthorizationType"] == "JWT", properties["RouteKey"]
         assert "openid" in properties["AuthorizationScopes"], properties["RouteKey"]
         assert properties["AuthorizerId"]["Ref"] in template.find_resources("AWS::ApiGatewayV2::Authorizer")
@@ -84,12 +87,12 @@ def test_releases_and_errors(template):
     assert all(item["Properties"]["Name"] == "live" for item in aliases.values())
     [mapping] = template.find_resources("AWS::Lambda::EventSourceMapping").values()
     assert mapping["Properties"]["FunctionName"]["Ref"] in aliases
-    [integration] = template.find_resources("AWS::ApiGatewayV2::Integration").values()
-    assert integration["Properties"]["IntegrationUri"]["Ref"] in aliases
+    integrations = template.find_resources("AWS::ApiGatewayV2::Integration").values()
+    assert any(item["Properties"]["IntegrationUri"].get("Ref") in aliases for item in integrations)
     [subscription] = template.find_resources("AWS::Logs::SubscriptionFilter").values()
     group = subscription["Properties"]["LogGroupName"]
     functions = [item["Properties"] for item in template.find_resources("AWS::Lambda::Function").values()]
     business = [f for f in functions if f.get("LoggingConfig", {}).get("LogGroup") == group]
-    assert len(business) == 4 and all(f["LoggingConfig"]["LogFormat"] == "JSON" for f in business)
+    assert len(business) == 5 and all(f["LoggingConfig"]["LogFormat"] == "JSON" for f in business)
     assert template.find_resources("AWS::SNS::Topic")
     assert not any(f["Handler"].endswith(".notify") for f in business)

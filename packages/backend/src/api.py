@@ -2,6 +2,7 @@ import base64
 import hmac
 import json
 import os
+from datetime import date
 from typing import Annotated
 from urllib.parse import quote
 
@@ -10,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
+from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.operations import api_result
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
@@ -57,6 +59,15 @@ def principal(request: Request):
     )
     if not claims.get("sub") or claims.get("token_use") != "access":
         raise Problem(401, "ログインが必要です。")
+    scheme, _, access = request.headers.get("authorization", "").partition(" ")
+    signed = request.cookies.get(COOKIE, "")
+    if (
+        scheme.lower() != "bearer"
+        or not access
+        or not signed
+        or not hmac.compare_digest(signed.encode(), proof(access).encode())
+    ):
+        raise Problem(401, "再度ログインしてください。")
     raw = claims.get("cognito:groups", [])
     if isinstance(raw, str):
         try:
@@ -142,7 +153,8 @@ def group_edit(key: str, body: Group, w: Wiki = W):
 
 @app.post("/api/documents", status_code=201)
 def doc_new(body: Document, w: Wiki = W):
-    return w.document(body.model_dump())
+    doc = w.document(body.model_dump())
+    return {**doc, "publication_plan": w.publication_plan(doc)}
 
 
 @app.put("/api/documents/{key}/settings")
@@ -185,13 +197,13 @@ def vote(key: str, body: Vote, w: Wiki = W):
 
 
 @app.get("/api/documents/{key}/metrics")
-def metrics(key: str, w: Wiki = W):
-    return w.metrics(key)
+def metrics(key: str, start: date | None = None, end: date | None = None, by_group: bool = False, w: Wiki = W):
+    return w.metrics(key, start=start, end=end, by_group=by_group)
 
 
 @app.get("/api/documents/{key}/audit")
-def audit(key: str, w: Wiki = W):
-    return w.metrics(key, detail=True)
+def audit(key: str, start: date | None = None, end: date | None = None, w: Wiki = W):
+    return w.metrics(key, detail=True, start=start, end=end)
 
 
 def matches(w, query):

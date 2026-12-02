@@ -30,6 +30,11 @@ def test_portal_journey(client):
     assert client.post("/api/answers", json={"query": "復旧"}).json()["answer"] == "復旧を実施。"
     assert client.get(path + "/metrics").json() == {"views": 1, "readers": 1, "citations": 1}
     assert len(client.get(path + "/audit").json()) == 5
+    groups = client.get(path + "/metrics?by_group=true").json()["by_group"]
+    assert groups == [{"name": "開発", "kind": "プロジェクト", "readers": 1, "views": 1}]
+    assert client.get(path + "/audit?start=2100-01-01").json() == []
+    assert client.get(path + "/metrics?end=2000-01-01").json()["views"] == 0
+    assert client.get(path + "/metrics?start=2024-02-01&end=2024-01-01").status_code == 422
     process(rev["published"])
     assert consume({"Records": [{"body": rev["published"], "messageId": "retry"}]}, None) == {
         "batchItemFailures": []

@@ -41,6 +41,7 @@ def test_generated_contracts(tmp_path, monkeypatch):
     shutil.copytree(ROOT / "tests/formal", "tests/formal")
     generate()
     evidence = Path("build/evidence")
+    assert "backend --> database" in (evidence / "architecture.md").read_text(encoding="utf-8")
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements[f"{case.as_posix()}::test_example"] == claim

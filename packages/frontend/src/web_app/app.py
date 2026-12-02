@@ -2,8 +2,9 @@ import asyncio
 
 from governance_ui import access_page, apply_access, configuration
 from guide import GUIDES
-from js import document
+from js import document, window
 from puepy import Page, t
+from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from review_ui import reviews
 from session import callback, login, logout, request, shared_document, store
@@ -42,7 +43,6 @@ def guides():
 
 
 async def copy_document(view):
-    from js import window
 
     link = str(window.location.origin) + "/#document/" + view["document"]
     await window.navigator.clipboard.writeText(view["title"] + "\n" + link)
@@ -60,7 +60,7 @@ async def authenticate():
 
 
 async def signout():
-    logout(state["config"])
+    await logout(state["config"])
 
 
 async def filter_metadata():
@@ -88,11 +88,23 @@ async def ask():
 
 async def stats(row, detail):
     path = "documents/" + row["id"]
-    data = await request(path + ("/audit" if detail else "/metrics"))
+    from urllib.parse import urlencode
+
+    period = {key: value("period-" + key) for key in ("start", "end")}
+    query = {key: val for key, val in period.items() if val}
+    if not detail:
+        query["by_group"] = "true"
+    data = await request(path + ("/audit" if detail else "/metrics") + "?" + urlencode(query))
+    state["period"] = period
     state["result"] = {"title": row["title"], "data": data, "detail": detail}
 
 
 def dashboard():
+    with t.div(classes="row"):
+        for key, label in (("start", "開始日"), ("end", "終了日")):
+            with t.div():
+                t.label(label + "（日本時間）", for_="period-" + key)
+                t.input(type="date", id="period-" + key, value=state.get("period", {}).get(key, ""))
     result = state["result"]
     if result:
         with t.div(classes="panel"):
@@ -119,7 +131,20 @@ def dashboard():
                         with t.div(classes="panel"):
                             t.small(label)
                             t.div(str(data[key]), classes="metric")
-    measured = [row for row in state["docs"] if row["can_view_metrics"]]
+                if groups := data.get("by_group"):
+                    t.h3("所属別の閲覧状況")
+                    t.p("名簿を参照できる現在の所属で集計します。複数所属の利用者は各所属に含まれます。")
+                    with t.table():
+                        with t.thead():
+                            with t.tr():
+                                for label in ("所属", "種別", "閲覧者数", "閲覧回数"):
+                                    t.th(label, scope="col")
+                        with t.tbody():
+                            for group in groups:
+                                with t.tr():
+                                    for key in ("name", "kind", "readers", "views"):
+                                        t.td(str(group[key]))
+    measured = [row for row in state["docs"] if row.get("can_view_metrics", state["me"]["auditor"])]
     if not measured:
         t.p("閲覧状況を確認できる文書はありません。")
     for row in measured:
@@ -249,5 +274,11 @@ async def start():
             await open_doc({"id": key, "revision": True})
 
 
+def session_changed(event):
+    if event.key in ("access", None):
+        window.location.reload()
+
+
+window.addEventListener("storage", create_proxy(session_changed))
 render()
 asyncio.ensure_future(perform(start, ()))
