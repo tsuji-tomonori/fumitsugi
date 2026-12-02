@@ -1,0 +1,21 @@
+# 配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。
+
+検査項目 `tests/architecture/test_verification.py::test_evidence_fan_in`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+```text
+L62 workflow["env"]["VERIFIED_COMMIT"] == "${{ github.event.pull_request.head.sha || github.sha }}" → '${{ github.e...github.sha }}' == '${{ github.e...github.sha }}'
+L66 all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts) → True
+L67 not jobs["distribution"].get("needs") → not None
+L68 set(jobs["reports"]["needs"]) == {"distribution", "acceptance", "scale"} → {'acceptance'...ion', 'scale'} == {'acceptance'...ion', 'scale'}
+L69 "reports" in jobs["test"]["needs"] → 'reports' in ['quality', 'acceptance', 'quint', 'lean', 'distribution', 'reports']
+L73 {item["name"] for item in downloads} == {"distribution", "acceptance", "scale"} → {'acceptance'...ion', 'scale'} == {'acceptance'...ion', 'scale'}
+L74 all("run-id" not in item and "repository" not in item for item in downloads) → True
+```
