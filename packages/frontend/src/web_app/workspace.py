@@ -253,6 +253,8 @@ def edit_page():
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
             button("新版を保存", save, style="primary", validate=True)
+        if not doc.get("can_configure"):
+            return
         with t.details(data_edit="true", on_input=update_summary):
             t.summary(condition_summary(settings_doc))
             restrictions(settings_doc)

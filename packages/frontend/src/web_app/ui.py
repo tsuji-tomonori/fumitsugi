@@ -356,6 +356,7 @@ async def visit(href, history=False):
                             sections=[],
                             attachments=[],
                             settings=row["settings"],
+                            can_configure=row.get("can_configure", False),
                             publication_plan=row.get("publication_plan"),
                         )
                     else:

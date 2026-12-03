@@ -20,6 +20,7 @@ def browser_actor(request: Request):
     accounts = {
         "Bearer browser-fixture": ("browser-user", True, True),
         "Bearer review-fixture": ("reviewer", False, True),
+        "Bearer editor-fixture": ("writer", False, False),
         "Bearer reader-fixture": ("reader", False, False),
     }
     if request.headers.get("authorization") == "Bearer login-fixture":
