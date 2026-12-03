@@ -169,3 +169,40 @@ def test_policy_changes(wiki, expected_error):
     assert wiki.groups()
     with expected_error(Problem):
         wiki.row("doc", "missing")
+
+
+def test_model_publication_replay(wiki):
+    """執筆者と承認者の操作列を再生し、公開版・下書き・署名数・公開通知を各段階で照合する。"""
+    import json
+    from pathlib import Path
+
+    cases = json.loads(Path("tests/formal/publication-cases.json").read_text())
+    first = group(wiki, leaders=["owner", "first"])
+    second = group(wiki, leaders=["owner", "second"])
+    for steps in cases.values():
+        wiki.me = "owner"
+        document = doc(wiki, first)
+        revisions = [None]
+        published_events = []
+        for operation, published, draft, votes in steps:
+            if operation.startswith("save"):
+                wiki.me = "owner"
+                route = [first["id"], second["id"]] if operation == "save2" else []
+                document = wiki.document(
+                    {**document, "steps": route, "expected": document["sequence"]}, document["id"]
+                )
+                document = update(wiki, document)
+                revisions.append(document["latest"])
+            else:
+                current = wiki.row("rev", document["draft"])
+                wiki.me = "second" if current["votes"] else "first"
+                document = wiki.vote(document["id"], current["id"], operation == "approve")
+            stored = wiki.row("doc", document["id"])
+            assert stored["draft"] == revisions[draft]
+            assert stored["published"] == revisions[published]
+            assert (len(wiki.row("rev", stored["draft"])["votes"]) if stored["draft"] else 0) == votes
+            if published and revisions[published] not in published_events:
+                published_events.append(revisions[published])
+            assert {e["id"] for e in wiki.db.rows("outbox") if e["document"] == document["id"]} == set(
+                published_events
+            )

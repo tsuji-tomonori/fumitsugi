@@ -71,7 +71,7 @@ def test_evidence_fan_in():
         assert any("playwright" in step.get("run", "") for step in job["steps"])
     assert not jobs["distribution"].get("needs")
     assert set(jobs["reports"]["needs"]) == {"distribution", "acceptance", "scale"}
-    assert "reports" in jobs["test"]["needs"]
+    assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]
     downloads = [
         step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
     ]

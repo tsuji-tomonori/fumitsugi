@@ -17,7 +17,7 @@ def acceptance(source, path):
     return entries
 
 
-def main():
+def main(out=Path("build/evidence")):
     current = {}
     for path in sorted(Path("tests").rglob("test_*.py")):
         current.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
@@ -34,7 +34,6 @@ def main():
                 previous.update(acceptance(source, path))
         if not (set(current.values()) - set(previous.values())):
             raise ValueError("機能追加には新しい受入条件が必要です。")
-    out = Path("build/evidence")
     out.mkdir(parents=True, exist_ok=True)
     (out / "requirements.json").write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
 

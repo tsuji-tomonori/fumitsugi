@@ -1,14 +1,64 @@
 name: Verify
 on:
+  schedule:
+    - cron: '18 17 * * 1'
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     branches: [main]
 permissions:
   contents: read
 env:
+  PR_NUMBER: ${{ github.event.pull_request.number || '' }}
   VERIFIED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 jobs:
+  references:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VERIFIED_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: ロック済み依存を取得
+        run: uv sync --locked --all-groups
+      - name: 固定ID・公開操作・受入変更理由と検査選定を照合
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: uv run --locked python -m packages.tools.ci.gates references
+  architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VERIFIED_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: ロック済み依存を取得
+        run: uv sync --locked --all-groups
+      - name: 全パッケージの配置・依存・生成規約を検査
+        run: uv run --locked pytest -q tests/architecture
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VERIFIED_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - name: ロック済み依存を取得
+        run: uv sync --locked --all-groups
+      - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
+        run: |
+          python -m packages.tools.testing.publication_replay
+          uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -52,17 +102,29 @@ jobs:
         run: |
           mkdir -p build/evidence
           uv run --locked --all-groups python -m pytest --collect-only -q --write-test-plan=build/evidence/test-plan.json
-          uv run --locked --all-groups python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+          status=0
+          uv run --locked --all-groups python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml || status=$?
           uv run --locked python -m packages.tools.ci.sanitize_evidence build/evidence/tests.xml
+          uv run --locked python -m packages.tools.testing.condition_results
+          test "$status" -eq 0
           uv run --locked python -m packages.tools.testing.coverage_gate
           uv run --locked python -m packages.tools.testing.mutation
+          python -m packages.tools.ci.provenance stamp acceptance build
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: condition-failures
+          path: build/evidence/condition-results.json
       - uses: actions/upload-artifact@v4
         with:
           name: acceptance
+          if-no-files-found: error
           path: |
             build/evidence/test-plan.json
             build/evidence/tests.xml
             build/coverage.json
+            build/acceptance.json
+            build/evidence/condition-results.json
   quint:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -119,11 +181,13 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
+          python -m packages.tools.ci.provenance stamp distribution .
       - uses: actions/upload-artifact@v4
         with:
           name: distribution
           if-no-files-found: error
           path: |
+            distribution.json
             cdk.out/Fumitsugi.template.json
             build/evidence/screenshots
   scale:
@@ -138,11 +202,14 @@ jobs:
         run: |
           mkdir -p build/evidence
           uv run --no-project --python 3.14 python -m packages.tools.testing.audit_scale > build/evidence/audit-scale.json
+          python -m packages.tools.ci.provenance stamp scale build/evidence
       - uses: actions/upload-artifact@v4
         with:
           name: scale
           if-no-files-found: error
-          path: build/evidence/audit-scale.json
+          path: |
+            build/evidence/audit-scale.json
+            build/evidence/scale.json
   reports:
     needs: [acceptance, distribution, scale]
     runs-on: ubuntu-latest
@@ -165,30 +232,87 @@ jobs:
           path: build/evidence
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         run: |
+          python -m packages.tools.ci.provenance check distribution .
+          python -m packages.tools.ci.provenance check acceptance build
+          python -m packages.tools.ci.provenance check scale build/evidence
           uv run --locked python -m packages.tools.ci.requirements
+          uv run --locked python -m packages.tools.ci.rollout
           uv run --locked python -m packages.tools.testing.evidence
           uv run --locked python -m tests.architecture.test_item_evidence
           uv run --locked python -m packages.tools.verify --require-infra
+          uv run --locked python -m packages.tools.ci.design_check
+          python -m packages.tools.ci.provenance stamp verification build/evidence
       - uses: actions/upload-artifact@v4
         with:
           name: verification
           if-no-files-found: error
           path: build/evidence
+  G1:
+    needs: [references]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 必須検査の結果を照合
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'length == 1 and all(.[]; .result == "success")' <<< "$RESULTS"
+  G2:
+    needs: [architecture]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 必須検査の結果を照合
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'length == 1 and all(.[]; .result == "success")' <<< "$RESULTS"
+  G3:
+    needs: [quint, lean, replay]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 必須検査の結果を照合
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
+  G4:
+    needs: [quality, acceptance, distribution, scale]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 必須検査の結果を照合
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$RESULTS"
+  G5:
+    needs: [reports]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: 必須検査の結果を照合
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e 'length == 1 and all(.[]; .result == "success")' <<< "$RESULTS"
   test:
-    needs: [quality, acceptance, quint, lean, distribution, reports]
+    needs: [G1, G2, G3, G4, G5]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: 全検査の成功を確認
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+        run: jq -e 'length == 5 and all(.[]; .result == "success")' <<< "$RESULTS"
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -198,4 +322,10 @@ jobs:
           name: verification
           path: ${{ runner.temp }}/verification
       - name: 検証済みコミットの設計資料と証跡を保存
-        run: bash packages/tools/ci/publish_evidence.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m packages.tools.ci.provenance check verification "$RUNNER_TEMP/verification"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" | jq 'add' > "$RUNNER_TEMP/pulls.json"
+          python -m packages.tools.ci.provenance lineage "$RUNNER_TEMP/pulls.json" . > "$RUNNER_TEMP/verification/merge.json"
+          bash packages/tools/ci/publish_evidence.sh

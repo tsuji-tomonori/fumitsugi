@@ -12,13 +12,11 @@ from packages.tools.testing.coverage_gate import coverage_report
 from packages.tools.testing.http_contracts import contract_docs
 
 
-def generate(require_infra=False):
+def generate(require_infra=False, out=Path("build/evidence")):
     from packages.backend.src.api import app
     from packages.tools.ci.requirements import main as requirements
 
-    requirements()
-
-    out = Path("build/evidence")
+    requirements(out)
     out.mkdir(parents=True, exist_ok=True)
     plan = out / "test-plan.json"
     trace(
@@ -90,6 +88,8 @@ def generate(require_infra=False):
     links.append(("役割別クイックスタート", "quickstart.md"))
     for title, filename in (
         ("受入条件別の証跡", "evidence.md"),
+        ("条件ID別の合否・実行元", "condition-results.json"),
+        ("品質ゲートの運用と引き継ぎ", "quality-gates.md"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
         ("パッケージ別カバレッジ実測値", "coverage.md"),
         ("監査照会の実測値とSQLiteの実行計画", "audit-scale.json"),

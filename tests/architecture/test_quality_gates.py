@@ -1,0 +1,175 @@
+"""実行・証跡・配備の正常例と拒否例を同じ検査で対照する。"""
+
+import json
+import subprocess
+from copy import deepcopy
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from xml.etree import ElementTree as ET
+
+import pytest
+import yaml
+
+from packages.backend.src.api import app
+from packages.tools.ci import gates, provenance
+from packages.tools.ci.design_check import compare
+from packages.tools.ci.objectives import catalog
+from packages.tools.ci.release import check, marker
+from packages.tools.ci.rollout import TASKS
+from packages.tools.testing.condition_results import summarize
+
+
+@pytest.mark.parametrize("bad", ["missing", "skipped", "cancelled", "failure"])
+def test_gate_results(bad, expected_error):
+    """レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。"""
+    results = {gate: {"result": "success"} for gate in gates.GATES}
+    gates.passed(gates.GATES, results)
+    if bad == "missing":
+        del results["G5"]
+    else:
+        results["G5"]["result"] = bad
+    with expected_error(ValueError):
+        gates.passed(gates.GATES, results)
+
+
+@pytest.mark.parametrize("change", ["sha", "pr", "run", "repository", "event", "file"])
+def test_evidence_identity(tmp_path, change, expected_error):
+    """異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。"""
+    source = dict(sha="a" * 40, pr="12", run="456", repository="owner/repo", event="pull_request")
+    path = tmp_path / "audit-scale.json"
+    path.write_text("{}")
+    provenance.manifest("scale", tmp_path, source)
+    provenance.manifest("scale", tmp_path, source, check=True)
+    if change == "file":
+        path.write_text("[]")
+    else:
+        source[change] = "other"
+    with expected_error(ValueError, match="不一致"):
+        provenance.manifest("scale", tmp_path, source, check=True)
+
+
+@pytest.mark.parametrize("change", ["手編集", "欠落", "余剰"])
+def test_reproducible_outputs(tmp_path, change, expected_error):
+    """掲載版の手編集・欠落・余剰を、空の出力先から再生成した版との差分で特定する。"""
+    left, right = tmp_path / "published", tmp_path / "rebuilt"
+    for root in (left, right):
+        root.mkdir()
+        (root / "design.md").write_text("仕様")
+    compare(left, right)
+    if change == "手編集":
+        (left / "design.md").write_text(change)
+    elif change == "欠落":
+        (left / "design.md").unlink()
+    else:
+        (left / "orphan.md").touch()
+    with expected_error(ValueError, match="生成物の差分"):
+        compare(left, right)
+
+
+def test_requirement_changes(expected_error):
+    """運用担当者はIDの再利用、公開操作の未対応、理由のない受入変更を検出できる。"""
+    records = catalog()
+    operations = {r.endpoint.__name__ for r in app.routes}
+    gates.validate_registry(records, operations)
+    with expected_error(ValueError, match="公開操作"):
+        gates.validate_registry(records, operations | {"new"})
+    new = deepcopy(records)
+    new["PUB"]["conditions"]["PUB-001"] = "different"
+    with expected_error(ValueError, match="再利用"):
+        gates.validate_registry(new, operations, records)
+    with expected_error(ValueError, match="理由"):
+        gates.reason_changed(records, new, "")
+    gates.reason_changed(records, new, "受入変更理由：再申請の境界を追加")
+
+
+def test_source_placement(expected_error):
+    """未登録のパッケージと規約外の配置をパス付きで拒否し、全追跡ファイルを検査する。"""
+    gates.placement(subprocess.check_output(["git", "ls-files", "packages"], text=True).splitlines())
+    for path in ["packages/unknown/src/start.py", "packages/backend/other/api.py"]:
+        with expected_error(ValueError, match=path):
+            gates.placement([path])
+
+
+def test_release_selection(tmp_path, expected_error):
+    """試験配備の成功、異なる版の公開失敗、直前版への復旧をHTTP応答で確認する。"""
+    previous, current = "a" * 40, "b" * 40
+    path = tmp_path / "release.json"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=tmp_path)) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}"
+            path.write_text(json.dumps(marker(previous)))
+            check(url, previous)
+            path.write_text(json.dumps(marker(current)))
+            check(url, current)
+            with expected_error(ValueError, match="配備SHA"):
+                check(url, previous)
+            path.write_text(json.dumps(marker(previous)))
+            check(url, previous)
+            assert json.loads(path.read_text()) == marker(previous)
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+@pytest.mark.parametrize("path", ["README.md", "uv.lock", "packages/infra/app.py", "tests/test_api.py", "unknown"])
+def test_gate_layout(path):
+    """全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。"""
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    assert set(gates.selection([path])["required"]) == set(jobs["test"]["needs"])
+    for gate, needs in gates.GATES.items():
+        assert jobs[gate]["needs"] == list(needs)
+        assert jobs[gate]["if"] == "always()"
+        step = jobs[gate]["steps"][-1]
+        assert f"length == {len(needs)}" in step["run"] and '.result == "success"' in step["run"]
+
+
+def test_archive_lineage(expected_error):
+    """証跡公開はmain統合SHAに対応する一件のマージ済みPRだけを受け入れる。"""
+    source = dict(repository="owner/repo", pr="", sha="a" * 40, run="4", event="push")
+    pr = dict(
+        merged_at="now",
+        merge_commit_sha=source["sha"],
+        number=5,
+        head={"sha": "b" * 40},
+        base={"ref": "main", "repo": {"full_name": source["repository"]}},
+    )
+    result = provenance.lineage([pr], source)
+    assert result["head"] == pr["head"]["sha"] and result["merged_pr"] == 5
+    for pulls in [[], [pr, pr], [{**pr, "merge_commit_sha": "wrong"}], [{**pr, "merged_at": None}]]:
+        with expected_error(ValueError):
+            provenance.lineage(pulls, source)
+
+
+def test_condition_results(tmp_path):
+    """運用担当者は条件ごとに未実行・部分実行・不合格・対象外・成功を区別できる。"""
+    record = {"QA": {"conditions": {"QA-001": "test_x", "QA-002": None}}}
+    plan = ["tests/test_a.py::test_x[1]", "tests/test_a.py::test_x[2]"]
+    root = ET.Element("testsuite")
+    path = tmp_path / "tests.xml"
+
+    def status():
+        ET.ElementTree(root).write(path)
+        rows = summarize(record, plan, path)
+        assert rows["QA-002"]["status"] == "対象外"
+        return rows["QA-001"]["status"]
+
+    assert status() == "未実行"
+    for index, node in enumerate(plan):
+        case = ET.SubElement(root, "testcase")
+        props = ET.SubElement(case, "properties")
+        ET.SubElement(props, "property", name="nodeid", value=node)
+        assert status() == ("合格" if index else "部分実行")
+    ET.SubElement(case, "failure")
+    assert status() == "不合格"
+
+
+def test_policy_provenance():
+    """引き継ぎ表の17タスクは実在する正本を指し、定期検査と配備確認を追跡できる。"""
+    assert len(TASKS) == 17 and all(Path(path).exists() for _, _, path, _ in TASKS)
+    deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text())["jobs"]
+    assert set(deploy["release"]["needs"]) == {"verify-merge", "verify-main", "deploy"}
+    assert "schedule:" in Path(".github/workflows/check.yml").read_text()

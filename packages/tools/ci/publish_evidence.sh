@@ -14,7 +14,10 @@ for attempt in 1 2 3 4 5; do
     git reset --hard FETCH_HEAD
   fi
   dest="commits/$GITHUB_SHA"
-  if [[ ! -s "$dest/README.md" ]]; then
+  if [[ -s "$dest/README.md" ]]; then
+    jq -e --slurpfile incoming "$source_dir/merge.json" 'del(.run) == ($incoming[0] | del(.run))' "$dest/merge.json" >/dev/null
+    (cd "$dest" && jq -r '.files | to_entries[] | "\(.value)  \(.key)"' verification.json | sha256sum --check --quiet)
+  else
     mkdir -p "$dest"
     cp -R "$source_dir/." "$dest/"
     touch README.md

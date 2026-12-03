@@ -48,6 +48,9 @@ const assert = require("node:assert/strict");
       if (target) {
         await target.evaluate(element => element.style.outline = "3px solid #b42318");
       }
+      const visible = await page.locator("body").innerText();
+      const values = await page.locator("input:visible,textarea:visible").evaluateAll(fields => fields.map(f => f.value));
+      assert.doesNotMatch([visible, ...values].join(" "), /(?:browser|reader|review|login)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
       await page.screenshot({path: `build/evidence/screenshots/${id}.png`, fullPage: true});
       if (target) await target.evaluate(element => element.style.removeProperty("outline"));
       captured.add(id);
