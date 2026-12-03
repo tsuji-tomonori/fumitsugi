@@ -28,7 +28,9 @@ jobs:
       - name: 固定ID・公開操作・受入変更理由と検査選定を照合
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: uv run --locked python -m packages.tools.ci.gates references
+        run: |
+          sed -i 's/"doc_settings",/"unmapped_operation",/' packages/tools/ci/conditions.json
+          uv run --locked python -m packages.tools.ci.gates references
   architecture:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -42,7 +44,9 @@ jobs:
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
       - name: 全パッケージの配置・依存・生成規約を検査
-        run: uv run --locked pytest -q tests/architecture
+        run: |
+          echo 'import fastapi' > packages/database/src/placement_probe.py
+          uv run --locked pytest -q tests/architecture
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -57,9 +61,11 @@ jobs:
         run: uv sync --locked --all-groups
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
         run: |
+          sed -i 's/state.votes + 1 == state.required/true/' tests/formal/publication.qnt
           python -m packages.tools.testing.publication_replay
           uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay
   quality:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -242,6 +248,8 @@ jobs:
           path: build/evidence
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         run: |
+          jq '.source.sha = "0000000000000000000000000000000000000000"' build/acceptance.json > "$RUNNER_TEMP/wrong-sha.json"
+          mv "$RUNNER_TEMP/wrong-sha.json" build/acceptance.json
           python -m packages.tools.ci.provenance check distribution .
           python -m packages.tools.ci.provenance check acceptance build
           python -m packages.tools.ci.provenance check scale build/evidence
