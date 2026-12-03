@@ -1,0 +1,42 @@
+from urllib.parse import parse_qs, urlencode
+
+SECTIONS = {
+    "文書を探す": {"文書": "documents", "質問": "questions", "操作ガイド": "guide"},
+    "編集・公開": {"編集・承認": "workspace", "レビュー": "reviews"},
+    "タスク": {"閲覧申請": "requests", "公開通知": "notices"},
+    "組織・管理": {"組織": "organization", "閲覧状況": "activity", "メタデータ・承認設定": "settings"},
+}
+PATHS = {page: slug for section in SECTIONS.values() for page, slug in section.items()}
+
+
+def menu(me, projects, work, documents):
+    allowed = {
+        "編集・承認": bool(projects or work),
+        "レビュー": bool(projects),
+        "メタデータ・承認設定": me["admin"],
+        "閲覧状況": me["auditor"] or any(row.get("can_view_metrics") for row in documents),
+    }
+    return {
+        group: entries
+        for group, screens in SECTIONS.items()
+        if (entries := [page for page in screens if allowed.get(page, True)])
+    }
+
+
+def address(page, key="", **params):
+    if page == "文書" and key:
+        return "#document/" + key
+    path = "#/" + PATHS[page] + ("/" + key if key else "")
+    query = urlencode({k: v for k, v in params.items() if v})
+    return path + ("?" + query if query else "")
+
+
+def decode(fragment):
+    if not fragment:
+        return "文書", "", {}
+    path, _, query = fragment.partition("?")
+    if path.startswith("#document/"):
+        return "文書", path.removeprefix("#document/"), {}
+    slug, _, key = path.removeprefix("#/").partition("/")
+    page = next((page for page, route in PATHS.items() if slug == route), None)
+    return page, key, {k: values[0] for k, values in parse_qs(query).items()}

@@ -1,6 +1,6 @@
 from puepy import t
 from session import request
-from ui import button, choices, field, group_options, navigate, state, value, words
+from ui import button, choices, field, navigate, state, value, words
 
 
 async def propose():
@@ -46,11 +46,13 @@ async def evaluate(rule):
         )
     state["result"] = await request("rules/" + rule["id"] + "/reviews", "POST", {"facts": facts})
     state["view"] = None
+    state["dirty"] = False
 
 
 async def replay():
     state["result"] = await request("reviews/" + value("review-id"))
     state["view"] = None
+    state["dirty"] = False
 
 
 def verdict(result):
@@ -77,33 +79,39 @@ def reviews():
         verdict(result)
     if rule := state["view"]:
         t.h2(rule["title"])
-        for i, check in enumerate(rule["checks"]):
-            with t.div(classes="panel"):
-                t.h3(check)
-                hits = state["candidates"][check]
-                choices(
-                    f"source-{i}",
-                    "参照する節",
-                    [(str(j), f"{h['title']} · 第{h['number']}版 §{h['section']}") for j, h in enumerate(hits)],
-                    optional=True,
-                )
-                for j, h in enumerate(hits):
-                    with t.details():
-                        t.summary(f"{h['title']} · {h['heading']}")
-                        t.p(h["text"])
-                field(f"quote-{i}", "判断に使う原文の引用")
-                choices(
-                    f"truth-{i}",
-                    "レビュー担当者の確認",
-                    [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
-                    "?",
-                )
-        button("判定を確定", evaluate, rule, style="primary")
+        with t.div(data_edit="true"):
+            for i, check in enumerate(rule["checks"]):
+                with t.div(classes="panel"):
+                    t.h3(check)
+                    hits = state["candidates"][check]
+                    choices(
+                        f"source-{i}",
+                        "参照する節",
+                        [
+                            (str(j), f"{h['title']} · 第{h['number']}版 §{h['section']}")
+                            for j, h in enumerate(hits)
+                        ],
+                        optional=True,
+                    )
+                    for j, h in enumerate(hits):
+                        with t.details():
+                            t.summary(f"{h['title']} · {h['heading']}")
+                            t.p(h["text"])
+                    field(f"quote-{i}", "判断に使う原文の引用")
+                    choices(
+                        f"truth-{i}",
+                        "レビュー担当者の確認",
+                        [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
+                        "?",
+                    )
+            button("判定を確定", evaluate, rule, style="primary")
         return
-    with t.details(classes="panel"):
+    with t.details(classes="panel", data_edit="true"):
         t.summary("レビュー規程を提案")
         field("rule-title", "規程名", required=True)
-        choices("rule-project", "担当プロジェクト", group_options("プロジェクト"), required=True)
+        choices(
+            "rule-project", "担当プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True
+        )
         field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True)
         button("承認を依頼", propose, style="primary", validate=True)
     with t.details(classes="panel"):
@@ -113,7 +121,10 @@ def reviews():
     for rule in state["rules"]:
         with t.div(classes="entry"):
             t.strong(rule["title"])
+            project = next((g for g in state["projects"] if g["id"] == rule["project"]), {})
+            if state["me"]["subject"] not in project.get("leaders", []):
+                continue
             if rule["approved_by"]:
                 button("観点を確認", prepare, rule)
-            else:
-                button("規程を承認", approve, rule["id"])
+            elif rule["author"] != state["me"]["subject"]:
+                button("規程を承認", approve, rule["id"], style="primary")

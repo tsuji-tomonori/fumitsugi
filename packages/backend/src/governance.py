@@ -58,12 +58,12 @@ class Governance:
         for g in groups:
             manages_values = g["kind"] not in BUILTINS and not leads.isdisjoint(lineage(g))
             if self.admin or g["id"] in leads or manages_values:
-                result.append({k: v for k, v in g.items() if k != "verified"})
+                result.append({**{k: v for k, v in g.items() if k != "verified"}, "is_member": self.member(g)})
                 continue
             scope = fields[g["kind"]]["visibility"]
             manager = scope == "所属者と上長" and reports.intersection(g["members"] + g["leaders"])
             if self.member(g) or scope == "全員" or manager:
-                result.append({k: g[k] for k in ("id", "kind", "name")})
+                result.append({**{k: g[k] for k in ("id", "kind", "name")}, "is_member": self.member(g)})
         return result
 
     def validate_routes(self, values):

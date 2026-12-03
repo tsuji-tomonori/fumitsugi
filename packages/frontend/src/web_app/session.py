@@ -6,6 +6,7 @@ import secrets
 from urllib.parse import parse_qs, urlencode
 
 from js import window
+from navigation import decode
 from pyodide.http import pyfetch
 
 store = window.localStorage
@@ -36,13 +37,17 @@ async def request(path, method="GET", data=None):
     return await response.json()
 
 
-def shared_document():
-    match = re.fullmatch(r"#document/([0-9a-f]{32})", str(window.location.hash))
-    return match[1] if match else None
+def return_route(fragment):
+    page, key, _ = decode(fragment)
+    if not fragment.startswith(("#/", "#document/")) or not page:
+        return ""
+    if key and (page not in ("文書", "編集・承認") or not re.fullmatch(r"[0-9a-f]{32}", key)):
+        return ""
+    return fragment
 
 
 def login(config):
-    login_state.setItem("return-document", shared_document() or "")
+    login_state.setItem("return-route", return_route(str(window.location.hash)))
     verifier = secrets.token_urlsafe(48)
     state = secrets.token_urlsafe(24)
     login_state.setItem("verifier", verifier)
@@ -79,10 +84,14 @@ async def callback(config):
     if not reply.ok:
         raise ValueError("ログインに失敗しました。")
     store.setItem("access", (await reply.json())["access_token"])
+    fragment = return_route(str(login_state.getItem("return-route") or ""))
+    login_state.removeItem("return-route")
     key = login_state.getItem("return-document")
     login_state.removeItem("return-document")
-    if key and re.fullmatch(r"[0-9a-f]{32}", str(key)):
-        window.history.replaceState(None, "", origin() + "#document/" + str(key))
+    if not fragment and key and re.fullmatch(r"[0-9a-f]{32}", str(key)):
+        fragment = "#document/" + str(key)
+    if fragment:
+        window.history.replaceState(None, "", origin() + fragment)
 
 
 async def logout(config):

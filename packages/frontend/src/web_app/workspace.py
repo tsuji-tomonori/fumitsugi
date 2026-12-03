@@ -2,6 +2,7 @@ import base64
 from urllib.parse import quote
 
 from js import Uint8Array, document
+from navigation import address
 from puepy import t
 from pyodide.http import pyfetch
 from session import request, store
@@ -12,6 +13,7 @@ from ui import (
     draw_progress,
     field,
     group_options,
+    link,
     navigate,
     open_doc,
     progress_summary,
@@ -29,15 +31,7 @@ async def create_doc():
         "POST",
         {"project": value("project"), **conditions()},
     )
-    await navigate("編集・承認")
-    state["view"] = {
-        "id": None,
-        "title": "",
-        "sections": [],
-        "attachments": [],
-        "settings": obj,
-        "publication_plan": obj.get("publication_plan"),
-    }
+    await open_doc({"id": obj["id"]}, True)
 
 
 async def settings():
@@ -72,6 +66,9 @@ def suggest_metadata(event):
         if label and label.casefold() in text:
             option.selected = True
             found.append(label)
+    if found:
+        state["dirty"] = True
+        event.currentTarget.closest("[data-edit]").setAttribute("data-dirty", "true")
     document.getElementById("suggestion-result").textContent = (
         "選択した候補：" + "、".join(found) if found else "登録済みの分類に一致する候補はありません。"
     )
@@ -155,7 +152,8 @@ async def download(key, name, work):
 
 
 def content(doc, work=False):
-    t.h2(doc["title"])
+    if work and doc["title"]:
+        t.h2(doc["title"])
     if doc.get("metadata"):
         t.p(" · ".join(doc["metadata"].values()))
     if doc.get("id"):
@@ -173,8 +171,17 @@ def conditions():
         "steps": words("step-order"),
         "access_steps": words("access-order"),
         "auto_values": selected("auto-values"),
-        "request_access": value("read-mode") == "申請制",
+        "request_access": bool(document.getElementById("read-mode") and value("read-mode") == "申請制"),
     }
+
+
+def condition_summary(doc):
+    configured = any(doc.get(k) for k in ("viewers", "steps", "access_steps", "auto_values", "request_access"))
+    return "文書の公開条件・閲覧範囲　" + ("設定済み" if configured else "上位設定を継承")
+
+
+def update_summary(event):
+    event.currentTarget.querySelector("summary").textContent = condition_summary(conditions())
 
 
 def restrictions(doc, document_settings=True):
@@ -204,22 +211,18 @@ def edit_page():
     doc = state["view"]
     if doc:
         settings_doc = doc["settings"]
-        with t.div(classes="panel"):
-            content(doc, True)
-            if doc.get("progress"):
-                draw_progress(doc["progress"])
-            if doc.get("progress", {}).get("can_vote"):
-                with t.div(classes="row"):
-                    button("この版を承認", vote, True)
-                    button("差し戻す", vote, False)
+        if doc.get("id"):
+            with t.div(classes="panel"):
+                content(doc, True)
+                if doc.get("progress"):
+                    draw_progress(doc["progress"])
+                if doc.get("progress", {}).get("can_vote"):
+                    with t.div(classes="row"):
+                        button("この版を承認", vote, True, style="primary")
+                        button("差し戻す", vote, False)
         if not doc.get("editable", True):
             return
-        with t.div(classes="panel", on_input=preview):
-            tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
-            choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)
-            if tags:
-                t.button("本文から分類候補を選択", type="button", on_click=suggest_metadata)
-                t.p(id="suggestion-result", role="status")
+        with t.div(classes="panel", on_input=preview, data_edit="true"):
             field("title", "文書名", doc["title"], required=True)
             field(
                 "body",
@@ -228,6 +231,11 @@ def edit_page():
                 True,
                 required=True,
             )
+            tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
+            choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)
+            if tags:
+                t.button("本文から分類候補を選択", type="button", on_click=suggest_metadata)
+                t.p(id="suggestion-result", role="status")
             with t.details(on_toggle=preview):
                 t.summary("保存前のプレビュー", id="preview")
                 t.div(id="preview-content")
@@ -245,20 +253,33 @@ def edit_page():
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
             button("新版を保存", save, style="primary", validate=True)
-        with t.details():
-            t.summary("文書の公開条件・閲覧範囲")
+        if not doc.get("can_configure"):
+            return
+        with t.details(data_edit="true", on_input=update_summary):
+            t.summary(condition_summary(settings_doc))
             restrictions(settings_doc)
             button("条件を更新", settings)
         return
-    with t.details(classes="panel"):
-        t.summary("文書を作成")
-        choices("project", "プロジェクト", group_options("プロジェクト"), required=True)
-        restrictions({})
-        button("執筆を始める", create_doc, style="primary", validate=True)
-    for row in state["docs"]:
-        with t.div(classes="entry"):
-            button(row["title"], open_doc, row, True, style="actionlink")
-            t.small(progress_summary(row.get("progress")))
+    if state["projects"]:
+        with t.details(classes="panel create", data_edit="true"):
+            t.summary("文書を作成")
+            choices("project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True)
+            with t.details(on_input=update_summary):
+                t.summary(condition_summary({}))
+                restrictions({})
+            button("執筆を始める", create_doc, style="primary", validate=True)
+    pending = [row for row in state["docs"] if (row.get("progress") or {}).get("can_vote")]
+    others = [row for row in state["docs"] if row not in pending]
+    for heading, rows in (("自分が担当する公開承認", pending), ("作業版と公開承認の履歴", others)):
+        if rows:
+            t.h2(f"{heading}（{len(rows)}件）")
+        for row in rows:
+            with t.div(classes="entry"):
+                link(row["title"], address("編集・承認", row["id"]), style="actionlink")
+                t.small(progress_summary(row.get("progress")), classes="badge")
+    if not state["docs"]:
+        t.p("担当する作業版はまだありません。")
+        link("執筆の手順を確認", address("操作ガイド", role="執筆する人"))
 
 
 async def save_group(existing):
@@ -306,7 +327,7 @@ def organizations():
                         t.p("リーダー　" + "、".join(g["leaders"]))
                         t.p("メンバー　" + ("、".join(g["members"]) or "なし"))
         return
-    with t.div(classes="panel"):
+    with t.div(classes="panel", data_edit="true"):
         choices(
             "kind",
             "組織の種別",
@@ -328,5 +349,7 @@ def organizations():
             required=True,
         )
         field("members", "メンバーの利用者ID（1行に1人）", "\n".join(group.get("members", [])), True)
-        restrictions(group, False)
+        with t.details(on_input=update_summary):
+            t.summary(condition_summary(group))
+            restrictions(group, False)
         button("保存", save_group, group, style="primary", validate=True)

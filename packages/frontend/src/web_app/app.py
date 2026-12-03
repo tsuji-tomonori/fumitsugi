@@ -3,43 +3,45 @@ import asyncio
 from governance_ui import access_page, apply_access, configuration
 from guide import GUIDES
 from js import document, window
+from navigation import address
 from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from review_ui import reviews
-from session import callback, login, logout, request, shared_document, store
-from ui import app, button, choices, citation, field, navigate, open_doc, perform, render, state, value
+from session import callback, login, logout, request, store
+from shell import banner, close_search, header, location, sidebar
+from ui import (
+    allow_leave,
+    app,
+    button,
+    choices,
+    citation,
+    field,
+    history_index,
+    link,
+    mark_dirty,
+    perform,
+    render,
+    state,
+    value,
+    visit,
+)
 from workspace import content, edit_page, organizations
-
-TABS = ("文書", "編集・承認", "質問", "レビュー", "公開通知", "閲覧状況", "閲覧申請", "組織")
-
-
-def pages():
-    return (*TABS, *(("メタデータ・承認設定",) if state["me"]["admin"] else ()), "操作ガイド")
-
-
-async def jump():
-    query = value("screen-search")
-    matches = [page for page in pages() if query and query in page]
-    if query in matches:
-        await navigate(query)
-    elif len(matches) == 1:
-        await navigate(matches[0])
-    else:
-        raise ValueError("候補から画面名を選んでください。")
 
 
 def guides():
     for role, steps in GUIDES.items():
         if role == "管理者" and not state["me"]["admin"]:
             continue
-        with t.details(classes="panel"):
+        with t.details(classes="panel", open=role == state.get("guide_role")):
             t.summary(role)
             with t.ol():
                 for page, _, text in steps:
+                    if page not in {p for pages in state["sections"].values() for p in pages}:
+                        continue
                     with t.li():
                         t.p(text)
-                        button(page + "を開く", navigate, page)
+                        link(page + "を開く", address(page))
 
 
 async def copy_document(view):
@@ -47,12 +49,6 @@ async def copy_document(view):
     link = str(window.location.origin) + "/#document/" + view["document"]
     await window.navigator.clipboard.writeText(view["title"] + "\n" + link)
     state["message"] = "✓ 文書名とリンクをコピーしました。"
-
-
-def dismiss(event):
-    state.update(message="", error=False)
-    document.getElementById("operation-status").textContent = ""
-    event.currentTarget.hidden = True
 
 
 async def authenticate():
@@ -63,21 +59,9 @@ async def signout():
     await logout(state["config"])
 
 
-async def filter_metadata():
-    from urllib.parse import quote
-
-    key = value("metadata-filter")
-    state["metadata_filter"] = key
-    state["result"] = None
-    state["docs"] = await request("documents?metadata=" + quote(key) if key else "documents")
-
-
-async def search():
-    state["query"] = value("search")
-    if state["query"]:
-        state["result"] = await request("search", "POST", {"query": state["query"]})
-    else:
-        state["result"] = None
+async def filter_documents():
+    tag = value("metadata-filter") if document.getElementById("metadata-filter") else ""
+    await visit(address("文書", tag=tag, q=value("search")))
 
 
 async def ask():
@@ -99,7 +83,25 @@ async def stats(row, detail):
     state["result"] = {"title": row["title"], "data": data, "detail": detail}
 
 
+def audit_time(stamp):
+    from datetime import datetime, timedelta, timezone
+
+    return datetime.fromisoformat(stamp).astimezone(timezone(timedelta(hours=9))).strftime("%Y/%m/%d %H:%M:%S")
+
+
+def period_preset(days):
+    from datetime import datetime, timedelta, timezone
+
+    end = datetime.now(timezone(timedelta(hours=9))).date()
+    for key, date in (("start", end - timedelta(days=days - 1)), ("end", end)):
+        document.getElementById("period-" + key).value = date.isoformat()
+
+
 def dashboard():
+    t.p("期間を指定し、文書ごとの集計または閲覧明細を開きます。")
+    with t.div(classes="row"):
+        for days in (7, 30):
+            t.button(f"直近{days}日", type="button", on_click=lambda _, d=days: period_preset(d))
     with t.div(classes="row"):
         for key, label in (("start", "開始日"), ("end", "終了日")):
             with t.div():
@@ -111,16 +113,17 @@ def dashboard():
             t.h2(result["title"])
             data = result["data"]
             if result["detail"]:
-                with t.table(classes="audit"):
+                t.p(f"閲覧明細　{len(data)}件")
+                with t.div(classes="table-scroll"), t.table(classes="audit"):
                     with t.thead():
                         with t.tr():
-                            for title in ("日時", "利用者", "操作", "版"):
+                            for title in ("日時（日本時間）", "利用者", "操作", "版"):
                                 t.th(title, scope="col")
                     with t.tbody():
                         for item in data:
                             with t.tr():
                                 for key in ("time", "actor", "kind", "revision"):
-                                    t.td(item[key])
+                                    t.td(audit_time(item[key]) if key == "time" else item[key])
             else:
                 with t.div(classes="row"):
                     for key, label in (
@@ -156,37 +159,59 @@ def dashboard():
                     button("閲覧明細", stats, row, True)
 
 
+def list_page(rows):
+    count = len(rows)
+    last = max(1, (count + 9) // 10)
+    number = min(last, max(1, state["number"]))
+    t.p(f"{count}件" + (f"　{number} / {last} ページ" if last > 1 else ""), classes="count")
+    if last > 1:
+        with t.nav(aria_label="ページ送り", classes="row"):
+            for label, target in (("前へ", number - 1), ("次へ", number + 1)):
+                if 1 <= target <= last:
+                    link(label, address("文書", tag=state["metadata_filter"], q=state["query"], p=target))
+    return rows[(number - 1) * 10 : number * 10]
+
+
 def documents(page):
     if view := state["view"]:
-        content(view)
-        with t.div(classes="row"):
+        with t.div(classes="row detail-actions"):
+            link("一覧に戻る", state.get("list_url") or address(page))
             button("文書名とリンクをコピー", copy_document, view)
-            button("一覧に戻る", navigate, page)
+        with t.div(classes="reading"):
+            content(view)
         return
     if page == "文書":
-        with t.div(classes="panel"):
+        with t.div(classes="panel filters"):
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
+            field("search", "文書名・本文を検索", state["query"])
             if tags:
                 choices("metadata-filter", "メタデータ", tags, state.get("metadata_filter"), optional=True)
-                button("絞り込む", filter_metadata)
-            field("search", "文書名・本文を検索", state["query"])
-            button("検索", search)
-        if state["result"] is not None:
-            for hit in state["result"]:
-                citation(hit)
-                button("文書を開く", open_doc, {"id": hit["document"], "revision": hit["revision"]})
-            if not state["result"]:
+            button("検索", filter_documents, style="primary")
+        rows = state["result"] if state["result"] is not None else state["docs"]
+        if not rows:
+            if state["query"] or state["metadata_filter"]:
                 t.p("該当する公開文書がありません。")
+                link("検索条件を解除", address("文書"))
+            else:
+                t.p("閲覧できる公開文書はまだありません。")
+                link("操作ガイドを読む", address("操作ガイド", role="閲覧する人"))
+        if state["result"] is not None:
+            for hit in list_page(rows):
+                citation(hit)
+                link("文書を開く", address("文書", hit["document"]))
             return
-    if not state["docs"]:
-        t.p("閲覧できる公開文書はまだありません。")
-    for row in state["docs"]:
+    else:
+        rows = state["docs"]
+        if not rows:
+            t.p("公開通知はまだありません。")
+            link("文書一覧を開く", address("文書"))
+    for row in list_page(rows) if page == "文書" else rows:
         with t.div(classes="entry"):
             if row.get("requires_request"):
                 t.strong(row["title"])
                 button("閲覧を申請", apply_access, row["id"])
             else:
-                button(row["title"], open_doc, row, style="actionlink")
+                link(row["title"], address("文書", row["id"]), style="actionlink")
                 if row.get("metadata"):
                     t.span(" · ".join(row["metadata"].values()))
             t.small(f"第{row['sequence']}版")
@@ -195,83 +220,96 @@ def documents(page):
 @app.page()
 class Portal(Page):
     def populate(self):
-        with t.header():
-            t.strong("文継")
-            t.small("社内文書ポータル")
-            if store.getItem("access"):
-                button("ログアウト", signout)
-        signed = bool(store.getItem("access") and state["me"])
-        if signed:
-            with t.nav(aria_label="メインメニュー"):
-                for page in pages():
-                    button(page, navigate, page, style="selected" if page == state["page"] else "")
-            with t.div(classes="screen-search"):
-                t.label("画面名で移動", for_="screen-search")
-                t.input(
-                    id="screen-search",
-                    list="screen-options",
-                    type="search",
-                    on_keydown=lambda event: (
-                        document.getElementById("screen-go").click() if event.key == "Enter" else None
-                    ),
-                )
-                with t.datalist(id="screen-options"):
-                    for page in pages():
-                        t.option(value=page)
-                button("移動", jump, element_id="screen-go")
-        with t.article():
-            t.div(
-                state["message"],
-                id="operation-status",
-                classes="notice error" if state["error"] else "notice",
-                role="status",
-            )
-            t.button(
-                "閉じる", id="dismiss-notice", type="button", hidden=not bool(state["message"]), on_click=dismiss
-            )
-            if not signed:
+        signed = bool(store.getItem("access") and state["me"] and "sections" in state)
+        header(signed, GUIDES, signout)
+        if not signed:
+            with t.article(classes="login"):
+                banner()
                 t.h1("文継にログイン")
+                t.p("社内アカウントでログインして、文書の閲覧・編集・承認を行います。")
                 if state["config"]:
                     button("社内アカウントでログイン", authenticate, style="primary")
-                return
-            page = state["page"]
-            t.h1(page)
-            if page in ("文書", "公開通知"):
-                documents(page)
-            elif page == "メタデータ・承認設定":
-                configuration()
-            elif page == "閲覧申請":
-                access_page()
-            elif page == "編集・承認":
-                edit_page()
-            elif page == "操作ガイド":
-                guides()
-            elif page == "組織":
-                t.p("自分の利用者ID　" + state["me"]["subject"])
-                organizations()
-            elif page == "レビュー":
-                reviews()
-            elif page == "閲覧状況":
-                dashboard()
-            else:
-                field("question", "公開文書への質問", state["query"], True, required=True)
-                button("根拠を調べる", ask, style="primary")
-                if result := state["result"]:
-                    t.h2("回答")
-                    t.p(result["answer"])
-                    for hit in result["citations"]:
-                        citation(hit)
+            return
+        with t.div(classes="workspace"):
+            sidebar()
+            with t.div(classes="work-area"):
+                location()
+                with t.article():
+                    banner()
+                    page = state["page"]
+                    view = state["view"]
+                    t.h1(view["title"] if page == "文書" and view else page)
+                    if state.get("denied"):
+                        if not state["message"]:
+                            t.p("この画面を開く権限がないか、画面が見つかりません。")
+                        link("文書一覧を開く", address("文書"))
+                    elif page in ("文書", "公開通知"):
+                        documents(page)
+                    elif page == "メタデータ・承認設定":
+                        configuration()
+                    elif page == "閲覧申請":
+                        access_page()
+                    elif page == "編集・承認":
+                        edit_page()
+                    elif page == "操作ガイド":
+                        guides()
+                    elif page == "組織":
+                        organizations()
+                    elif page == "レビュー":
+                        reviews()
+                    elif page == "閲覧状況":
+                        dashboard()
+                    elif page == "質問":
+                        with t.div(classes="panel"):
+                            field("question", "公開文書への質問", state["query"], True, required=True)
+                            button("根拠を調べる", ask, style="primary", validate=True)
+                        if result := state["result"]:
+                            t.h2("回答")
+                            t.p(result["answer"])
+                            for hit in result["citations"]:
+                                citation(hit)
 
 
 async def start():
+    document.documentElement.setAttribute("data-mode", store.getItem("visual-mode") or "system")
     state["config"] = await (await pyfetch("/auth.json")).json()
     await callback(state["config"])
     if store.getItem("access"):
         state["me"] = await request("me")
-        key = shared_document()
-        await navigate("文書")
-        if key:
-            await open_doc({"id": key, "revision": True})
+        state["index"] = history_index(window.history.state)
+        await visit(str(window.location.hash) or address("文書"))
+
+
+async def restore(href):
+    while state["busy"]:
+        await asyncio.sleep(0.02)
+    if href == str(window.location.hash):
+        await perform(visit, (href, True))
+
+
+def back(event):
+    if not state["me"] or state.get("url") == str(window.location.hash):
+        return
+    if allow_leave():
+        close_search()
+        asyncio.ensure_future(restore(str(window.location.hash)))
+    else:
+        offset = state.get("index", 0) - history_index(event.state)
+        if offset:
+            window.history.go(offset)
+        else:
+            window.history.replaceState(state.get("index", 0), "", state["url"])
+
+
+def unload(event):
+    if state.get("dirty"):
+        event.preventDefault()
+        event.returnValue = ""
+
+
+window.addEventListener("popstate", create_proxy(back))
+window.addEventListener("beforeunload", create_proxy(unload))
+document.addEventListener("input", create_proxy(mark_dirty))
 
 
 def session_changed(event):

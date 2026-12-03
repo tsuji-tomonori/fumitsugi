@@ -43,3 +43,25 @@ def test_guide_steps_have_browser_evidence():
     assert len(keys) == len(set(keys))
     for key in keys:
         assert key in screens and f'capture("{key}",' in script, key
+
+
+def test_purpose_menu_matches_permissions_and_addresses():
+    """利用できる画面だけが目的別メニューに並び、一覧の検索条件と既存の共有URLを復元できる。"""
+    from packages.frontend.src.web_app.navigation import PATHS, address, decode, menu
+
+    reader = {"admin": False, "auditor": False}
+    choices = menu(reader, [], [], [])
+    assert set(choices) == {"文書を探す", "タスク", "組織・管理"}
+    assert choices["組織・管理"] == ["組織"]
+    assert menu(reader, [], [{}], [])["編集・公開"] == ["編集・承認"]
+    assert menu(reader, [{}], [], [])["編集・公開"] == ["編集・承認", "レビュー"]
+    assert "閲覧状況" in menu(reader, [], [], [{"can_view_metrics": True}])["組織・管理"]
+    admin = menu({"admin": True, "auditor": True}, [{}], [], [])
+    assert {page for section in admin.values() for page in section} == set(PATHS)
+    for page in PATHS:
+        assert decode(address(page)) == (page, "", {})
+    params = {"q": "申請 & 部署", "tag": "abc", "p": "2"}
+    assert decode(address("文書", **params)) == ("文書", "", params)
+    key = "a" * 32
+    assert address("文書", key) == "#document/" + key
+    assert decode(address("文書", key)) == ("文書", key, {})

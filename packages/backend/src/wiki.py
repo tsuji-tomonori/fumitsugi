@@ -98,6 +98,11 @@ class Wiki(Governance):
         for key in sorted(keys):
             self.db.put("group", self.row("group", key))
 
+    def manages_document(self, doc):
+        return self.editor(doc) and (
+            self.me == doc["owner"] or self.me in self.row("group", doc["project"])["leaders"]
+        )
+
     def document(self, values, key=None):
         project = self.row("group", values["project"])
         require(project["kind"] == "プロジェクト" and self.member(project))
@@ -105,7 +110,7 @@ class Wiki(Governance):
         self.validate_groups(values["viewers"])
         if key:
             doc = self.row("doc", key)
-            require(self.editor(doc) and (self.me == doc["owner"] or self.me in project["leaders"]))
+            require(self.manages_document(doc))
             require(
                 project["id"] == doc["project"] and values["expected"] == doc["sequence"],
                 409,
@@ -276,6 +281,7 @@ class Wiki(Governance):
                 row["settings"] = doc
                 if not rev:
                     row["publication_plan"] = self.publication_plan(doc)
+                    row["can_configure"] = self.manages_document(doc)
                 if rev:
                     row["progress"] = self.progress(doc, rev, "steps", groups)
             rows.append(row)
@@ -308,6 +314,7 @@ class Wiki(Governance):
                 settings=doc,
                 progress=self.progress(doc, rev, "steps", groups),
                 editable=self.editor(doc),
+                can_configure=self.manages_document(doc),
                 publication_plan=self.publication_plan(doc) if self.editor(doc) else None,
             )
         else:

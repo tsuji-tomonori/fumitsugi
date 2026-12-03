@@ -32,6 +32,7 @@ SUITES = {
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_verification.py": ("CIと要求対応", ("tools",)),
     "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
+    "tests/e2e/comparison.cjs": ("項目別画面比較", ("frontend",)),
     "tests/e2e/deployed.cjs": ("配備後ブラウザーE2E", ("frontend", "infra")),
 }
 

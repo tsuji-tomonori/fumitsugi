@@ -63,7 +63,8 @@ def violations(path, source, screens):
             local = tail.removeprefix("frontend.src.web_app.").split(".")[0] if top == "packages" else top
             if local in screens and local != path.stem:
                 forbidden |= path.stem != "app" and (
-                    local not in {"ui", "session"} or (path.stem == "session" and local == "ui")
+                    local not in {"ui", "session", "navigation"}
+                    or (path.stem in {"session", "navigation"} and local == "ui")
                 )
         if forbidden:
             yield f"{path.as_posix()}:{line} → {name}"

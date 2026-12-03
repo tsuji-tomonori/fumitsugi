@@ -1,6 +1,8 @@
 import asyncio
+import re
 
-from js import document, window
+from js import Event, Object, document, window
+from navigation import address, decode, menu
 from puepy import Application, t
 from session import request, store
 
@@ -38,47 +40,121 @@ def words(key):
     return [line.strip() for line in value(key).splitlines() if line.strip()]
 
 
-async def perform(fn, args):
+def notify(message, error=False):
+    state.update(message=message, error=error)
+    node = document.getElementById("operation-status")
+    if node:
+        node.setAttribute("role", "alert" if error else "status")
+        node.textContent = message
+        node.parentElement.hidden = not message
+        node.parentElement.className = "notice error" if error else "notice"
+
+
+def allow_leave():
+    if state.get("dirty") and not window.confirm("保存していない入力を破棄して移動しますか？"):
+        notify("入力内容を保持しました。編集を続けられます。")
+        return False
+    return True
+
+
+def mark_dirty(event):
+    target = event.target
+    summary = document.getElementById("validation")
+    if summary and not summary.hidden and target.matches("input,textarea,select") and target.checkValidity():
+        for item in summary.querySelectorAll("button"):
+            if item.dataset.field == target.id:
+                item.remove()
+        if not summary.querySelector("button"):
+            summary.hidden = True
+    if target.closest("[data-edit]") and target.matches("input,textarea,select"):
+        state["dirty"] = True
+        target.closest("[data-edit]").setAttribute("data-dirty", "true")
+
+
+async def perform(fn, args, trigger=None):
     if state["busy"]:
         return
-    state.update(busy=True, error=False, message="")
-    status = document.getElementById("operation-status")
-    if status:
-        status.textContent = "処理中…"
-        status.className = "notice"
+    prior_url = state.get("url")
+    state.update(busy=True, error=False)
+    if trigger:
+        trigger.setAttribute("aria-busy", "true")
+        trigger.disabled = True
+    notify("処理中…")
     try:
         await fn(*args)
     except Exception as exc:
-        state.update(error=True, message=str(exc))
-        if status and store.getItem("access") and document.querySelector("nav") and fn != navigate:
-            status.textContent = str(exc)
-            status.className = "notice error"
-            document.getElementById("dismiss-notice").hidden = False
+        if document.querySelector(".workspace") and store.getItem("access"):
+            notify(str(exc), True)
             return
+        state.update(error=True, message=str(exc))
     finally:
         state["busy"] = False
+        if trigger:
+            trigger.disabled = False
+            trigger.removeAttribute("aria-busy")
+    if state["message"] == "処理中…":
+        state["message"] = ""
     render()
+    if state.get("url") != prior_url and (heading := document.querySelector("article h1")):
+        heading.setAttribute("tabindex", "-1")
+        heading.focus()
+
+
+def validation(container):
+    invalid = [item for item in container.querySelectorAll("[required]") if not item.checkValidity()]
+    summary = document.getElementById("validation")
+    summary.replaceChildren()
+    if not invalid:
+        summary.hidden = True
+        return True
+    summary.hidden = False
+    summary.textContent = "次の項目を入力してください。"
+    for item in invalid:
+        link = document.createElement("button")
+        link.type = "button"
+        link.dataset.field = item.id
+        link.textContent = str(item.labels.item(0).textContent).replace("*", "").strip()
+        summary.appendChild(link)
+    invalid[0].focus()
+    return False
 
 
 def button(label, fn, *args, style="", element_id=None, validate=False):
     def click(event):
         event.preventDefault()
-        if validate:
-            container = event.currentTarget.parentElement
-            for item in container.querySelectorAll("[required]"):
-                if not item.reportValidity():
-                    return
-        asyncio.ensure_future(perform(fn, args))
+        scope = event.currentTarget.closest("[data-edit]")
+        dirty = document.querySelectorAll("[data-dirty]")
+        if any(node != scope for node in dirty) and not allow_leave():
+            return
+        if validate and not validation(event.currentTarget.parentElement):
+            return
+        asyncio.ensure_future(perform(fn, args, event.currentTarget))
 
     attrs = {"id": element_id} if element_id else {}
     t.button(label, type="button", classes=style, on_click=click, **attrs)
 
 
+def link(label, href, *, current=False, style="", **attrs):
+    def follow(event):
+        if event.ctrlKey or event.metaKey or event.shiftKey or event.altKey:
+            return
+        event.preventDefault()
+        if state.get("url") == href and state.get("view") is None and not state.get("dirty"):
+            if nav := document.getElementById("purpose"):
+                nav.classList.remove("open")
+                document.getElementById("nav-toggle").setAttribute("aria-expanded", "false")
+            return
+        if allow_leave():
+            asyncio.ensure_future(perform(visit, (href,)))
+
+    t.a(label, href=href, on_click=follow, aria_current="page" if current else "false", classes=style, **attrs)
+
+
 def input_label(key, label, required):
     with t.label(for_=key):
-        t.span(label)
         if required:
-            t.span(" *", classes="required", title="必須", aria_hidden="true")
+            t.span("* ", classes="required", title="必須", aria_hidden="true")
+        t.span(label)
 
 
 def field(key, label, initial="", multiline=False, *, required=False):
@@ -97,6 +173,12 @@ def choices(key, label, options, current=None, multi=False, optional=False, requ
             t.option("指定なし", value="", selected=not any(current))
         for val, name in options:
             t.option(name, value=val, selected=val in current)
+
+
+def bubbles_options():
+    options = Object.new()
+    options.bubbles = True
+    return options
 
 
 def route_input(key, title, steps):
@@ -118,9 +200,25 @@ def route_input(key, title, steps):
     def append(event):
         target = document.getElementById(key)
         target.value = (str(target.value).strip() + "\n" + value(key + "-choice")).strip()
+        state["dirty"] = True
+        target.dispatchEvent(Event.new("input", bubbles_options()))
 
     t.button("担当を末尾に追加", type="button", on_click=append)
-    field(key, title + "（上から順に1行1段。個人は person/利用者ID）", "\n".join(steps), True)
+    labels = dict(options)
+
+    def show_order(event):
+        listing = document.getElementById(key + "-stages")
+        listing.replaceChildren()
+        for stage in words(key):
+            item = document.createElement("li")
+            item.textContent = labels.get(stage, stage)
+            listing.appendChild(item)
+
+    with t.div(on_input=show_order):
+        field(key, title + "（上から順に1行1段。個人は person/利用者ID）", "\n".join(steps), True)
+    with t.ol(id=key + "-stages", classes="stages", aria_label=title):
+        for stage in steps:
+            t.li(labels.get(stage, stage))
 
 
 def progress_summary(item):
@@ -134,9 +232,9 @@ def progress_summary(item):
 
 
 def draw_progress(item):
-    t.strong(progress_summary(item))
+    t.strong(progress_summary(item), classes="badge")
     if item["stages"]:
-        with t.table():
+        with t.div(classes="table-scroll"), t.table():
             with t.thead():
                 with t.tr():
                     for label in ("順番", "承認担当", "状況", "処理者"):
@@ -162,41 +260,119 @@ def group_options(kind=None):
     return [(g["id"], g["name"]) for g in state["groups"] if not kind or g["kind"] == kind]
 
 
-async def navigate(page):
-    next_page = dict(page=page, view=None, result=None, message="", query="", metadata_filter="")
-    next_page["groups"] = await request("groups")
-    if page in ("組織", "メタデータ・承認設定"):
-        next_page["fields"] = await request("metadata")
-    if page == "メタデータ・承認設定":
-        next_page["policy"] = await request("approval-policy")
-    if page == "閲覧申請":
-        next_page["requests"] = await request("access-requests")
-    if page in ("文書", "編集・承認", "閲覧状況"):
-        next_page["docs"] = await request("documents" + ("?workspace=true" if page == "編集・承認" else ""))
-    if page == "レビュー":
-        next_page["rules"] = await request("rules")
-    if page == "公開通知":
+def current_url():
+    return str(window.location.hash)
+
+
+def history_index(entry):
+    return int(getattr(entry, "index", entry) or 0)
+
+
+def record(href, replace=False):
+    if href != current_url() or window.history.state is None:
+        entry = Object.new()
+        entry.index = state.get("index", 0) + (0 if replace else 1)
+        entry.parent = state.get("list_url") or address("文書")
+        method = window.history.replaceState if replace else window.history.pushState
+        method(entry, "", href)
+        state["index"] = int(entry.index)
+    state["url"] = href
+
+
+async def visit(href, history=False):
+    page, key, params = decode(href)
+    groups, documents, work = await asyncio.gather(
+        request("groups"), request("documents"), request("documents?workspace=true")
+    )
+    projects = [g for g in groups if g["kind"] == "プロジェクト" and g["is_member"]]
+    sections = menu(state["me"], projects, work, documents)
+    previous = state.get("url", "")
+    next_page = dict(
+        page=page,
+        view=None,
+        result=None,
+        message="",
+        query="",
+        metadata_filter="",
+        groups=groups,
+        projects=projects,
+        sections=sections,
+        docs=documents,
+        dirty=False,
+        number=1,
+        guide_role=params.get("role", ""),
+        denied=False,
+    )
+    if page not in [p for pages in sections.values() for p in pages]:
+        next_page.update(denied=True, page=page or "画面が見つかりません")
+    elif page == "文書" and not key:
+        tag, query = params.get("tag", ""), params.get("q", "")
+        filtered = [row for row in documents if not tag or tag in row.get("metadata", {})]
+        next_page.update(query=query, metadata_filter=tag, docs=filtered)
+        if query:
+            hits = await request("search", "POST", {"query": query})
+            permitted = {row["id"] for row in filtered}
+            next_page["result"] = [hit for hit in hits if hit["document"] in permitted]
+        number = params.get("p", "1")
+        next_page["number"] = int(number) if number.isdecimal() and len(number) <= 8 else 1
+    elif page == "編集・承認":
+        next_page["docs"] = work
+    elif page == "公開通知":
         next_page["docs"] = await request("notices")
+    elif page == "レビュー":
+        next_page["rules"] = await request("rules")
+    elif page == "閲覧申請":
+        next_page["requests"] = await request("access-requests")
+    elif page in ("組織", "メタデータ・承認設定"):
+        next_page["fields"] = await request("metadata")
+        if page == "メタデータ・承認設定":
+            next_page["policy"] = await request("approval-policy")
     state.update(next_page)
-    if window.location.hash:
-        window.history.replaceState(None, "", "/")
+    if page == "文書" and not key:
+        state["list_url"] = href or address("文書")
+    elif key:
+        parent = getattr(window.history.state, "parent", "") if history or not previous else previous
+        parent_page, parent_key, _ = decode(str(parent or ""))
+        state["list_url"] = (
+            str(parent) if parent and parent_page in ("公開通知", "文書") and not parent_key else address("文書")
+        )
+    if not history:
+        record(href or address("文書"), replace=not previous)
+    else:
+        state.update(url=href, index=history_index(window.history.state))
+    if key and not state["denied"]:
+        if not re.fullmatch("[0-9a-f]{32}", key) or page not in ("文書", "編集・承認"):
+            state["denied"] = True
+        else:
+            try:
+                if page == "編集・承認":
+                    row = next((r for r in work if r["id"] == key), None)
+                    if not row:
+                        raise ValueError("この作業版を開く権限がありません。")
+                    if not row["revision"]:
+                        state["view"] = dict(
+                            id=None,
+                            title="",
+                            sections=[],
+                            attachments=[],
+                            settings=row["settings"],
+                            can_configure=row.get("can_configure", False),
+                            publication_plan=row.get("publication_plan"),
+                        )
+                    else:
+                        state["view"] = await request("documents/" + key + "?workspace=true")
+                else:
+                    state["view"] = await request("documents/" + key)
+            except ValueError as exc:
+                state.update(denied=True, message=str(exc), error=True)
+
+
+async def navigate(page):
+    await visit(address(page))
 
 
 async def open_doc(row, workspace=False):
-    if not row["revision"]:
-        state["view"] = {
-            "id": None,
-            "title": "",
-            "sections": [],
-            "attachments": [],
-            "settings": row.get("settings", row),
-            "publication_plan": row.get("publication_plan"),
-        }
-        return
-    state["view"] = await request("documents/" + row["id"] + ("?workspace=true" if workspace else ""))
-    state["result"] = None
-    if not workspace:
-        window.history.replaceState(None, "", "/#document/" + row["id"])
+    await visit(address("編集・承認" if workspace else "文書", row["id"]))
 
 
 def citation(hit):
