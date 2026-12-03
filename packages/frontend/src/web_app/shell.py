@@ -25,17 +25,21 @@ def show_options(items, message=""):
     listing = document.getElementById("search-options")
     field = document.getElementById("screen-search")
     listing.replaceChildren()
-    state.update(options=items, active=0 if items else -1)
+    active = state.get("active", -1)
+    old = state.get("options", [])
+    selected = old[active] if 0 <= active < len(old) else None
+    active = items.index(selected) if selected in items else (0 if items else -1)
+    state.update(options=items, active=active)
     for index, (kind, title, href) in enumerate(items):
         option = document.createElement("div")
         option.setAttribute("role", "option")
         option.id = f"candidate-{index}"
         option.dataset.index = str(index)
         option.textContent = kind + "　" + title
-        option.setAttribute("aria-selected", "true" if index == 0 else "false")
+        option.setAttribute("aria-selected", "true" if index == active else "false")
         listing.appendChild(option)
     if items:
-        field.setAttribute("aria-activedescendant", "candidate-0")
+        field.setAttribute("aria-activedescendant", f"candidate-{active}")
     else:
         field.removeAttribute("aria-activedescendant")
     document.getElementById("search-status").textContent = message

@@ -51,7 +51,10 @@ def notify(message, error=False):
 
 
 def allow_leave():
-    return not state.get("dirty") or window.confirm("保存していない入力を破棄して移動しますか？")
+    if state.get("dirty") and not window.confirm("保存していない入力を破棄して移動しますか？"):
+        notify("入力内容を保持しました。編集を続けられます。")
+        return False
+    return True
 
 
 def mark_dirty(event):

@@ -66,6 +66,9 @@ def suggest_metadata(event):
         if label and label.casefold() in text:
             option.selected = True
             found.append(label)
+    if found:
+        state["dirty"] = True
+        event.currentTarget.closest("[data-edit]").setAttribute("data-dirty", "true")
     document.getElementById("suggestion-result").textContent = (
         "選択した候補：" + "、".join(found) if found else "登録済みの分類に一致する候補はありません。"
     )
@@ -208,14 +211,15 @@ def edit_page():
     doc = state["view"]
     if doc:
         settings_doc = doc["settings"]
-        with t.div(classes="panel"):
-            content(doc, True)
-            if doc.get("progress"):
-                draw_progress(doc["progress"])
-            if doc.get("progress", {}).get("can_vote"):
-                with t.div(classes="row"):
-                    button("この版を承認", vote, True, style="primary")
-                    button("差し戻す", vote, False)
+        if doc.get("id"):
+            with t.div(classes="panel"):
+                content(doc, True)
+                if doc.get("progress"):
+                    draw_progress(doc["progress"])
+                if doc.get("progress", {}).get("can_vote"):
+                    with t.div(classes="row"):
+                        button("この版を承認", vote, True, style="primary")
+                        button("差し戻す", vote, False)
         if not doc.get("editable", True):
             return
         with t.div(classes="panel", on_input=preview, data_edit="true"):

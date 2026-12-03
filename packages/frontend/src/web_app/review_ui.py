@@ -46,11 +46,13 @@ async def evaluate(rule):
         )
     state["result"] = await request("rules/" + rule["id"] + "/reviews", "POST", {"facts": facts})
     state["view"] = None
+    state["dirty"] = False
 
 
 async def replay():
     state["result"] = await request("reviews/" + value("review-id"))
     state["view"] = None
+    state["dirty"] = False
 
 
 def verdict(result):
@@ -77,28 +79,32 @@ def reviews():
         verdict(result)
     if rule := state["view"]:
         t.h2(rule["title"])
-        for i, check in enumerate(rule["checks"]):
-            with t.div(classes="panel"):
-                t.h3(check)
-                hits = state["candidates"][check]
-                choices(
-                    f"source-{i}",
-                    "参照する節",
-                    [(str(j), f"{h['title']} · 第{h['number']}版 §{h['section']}") for j, h in enumerate(hits)],
-                    optional=True,
-                )
-                for j, h in enumerate(hits):
-                    with t.details():
-                        t.summary(f"{h['title']} · {h['heading']}")
-                        t.p(h["text"])
-                field(f"quote-{i}", "判断に使う原文の引用")
-                choices(
-                    f"truth-{i}",
-                    "レビュー担当者の確認",
-                    [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
-                    "?",
-                )
-        button("判定を確定", evaluate, rule, style="primary")
+        with t.div(data_edit="true"):
+            for i, check in enumerate(rule["checks"]):
+                with t.div(classes="panel"):
+                    t.h3(check)
+                    hits = state["candidates"][check]
+                    choices(
+                        f"source-{i}",
+                        "参照する節",
+                        [
+                            (str(j), f"{h['title']} · 第{h['number']}版 §{h['section']}")
+                            for j, h in enumerate(hits)
+                        ],
+                        optional=True,
+                    )
+                    for j, h in enumerate(hits):
+                        with t.details():
+                            t.summary(f"{h['title']} · {h['heading']}")
+                            t.p(h["text"])
+                    field(f"quote-{i}", "判断に使う原文の引用")
+                    choices(
+                        f"truth-{i}",
+                        "レビュー担当者の確認",
+                        [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
+                        "?",
+                    )
+            button("判定を確定", evaluate, rule, style="primary")
         return
     with t.details(classes="panel", data_edit="true"):
         t.summary("レビュー規程を提案")
