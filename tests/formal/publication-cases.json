@@ -1,0 +1,5 @@
+{
+  "twoStages": [["save0", 1, 0, 0], ["save2", 1, 2, 0], ["approve", 1, 2, 1], ["approve", 2, 0, 0]],
+  "rejectRetry": [["save0", 1, 0, 0], ["save2", 1, 2, 0], ["approve", 1, 2, 1], ["reject", 1, 0, 0], ["save2", 1, 3, 0], ["approve", 1, 3, 1], ["approve", 3, 0, 0]],
+  "replace": [["save2", 0, 1, 0], ["approve", 0, 1, 1], ["save2", 0, 2, 0], ["approve", 0, 2, 1]]
+}

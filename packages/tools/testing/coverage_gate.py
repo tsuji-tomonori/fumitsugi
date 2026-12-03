@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -23,9 +25,9 @@ def measurements(files):
     return results
 
 
-def coverage_report():
+def coverage_report(path="build/coverage.json"):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
-    files = json.loads(Path("build/coverage.json").read_text())["files"]
+    files = json.loads(Path(path).read_text())["files"]
     rows = [
         "# パッケージ別カバレッジ",
         "",
@@ -43,7 +45,25 @@ def coverage_report():
 
 
 def main():
-    print("\n".join(coverage_report()))
+    if "--unit" in sys.argv:
+        scope = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]
+        path = "build/unit-coverage.json"
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                *scope["tests"],
+                *["--cov=" + m for m in scope["modules"]],
+                "--cov-branch",
+                "--cov-report=json:" + path,
+            ],
+            check=True,
+        )
+        print("\n".join(coverage_report(path)))
+    else:
+        print("\n".join(coverage_report()))
 
 
 if __name__ == "__main__":

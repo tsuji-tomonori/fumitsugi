@@ -1,0 +1,142 @@
+{
+  "PUB": {
+    "goal": "執筆者が改訂版を安全に公開できる",
+    "operations": [
+      "doc_new",
+      "doc_settings",
+      "documents",
+      "doc_read",
+      "revision",
+      "vote",
+      "notices"
+    ],
+    "conditions": {
+      "PUB-001": "test_publication",
+      "PUB-002": "test_revision_conflict",
+      "PUB-003": "test_publication_roles_and_history",
+      "PUB-004": "test_revision_limits",
+      "PUB-005": "test_queue_publication",
+      "PUB-006": "test_model_publication_replay"
+    }
+  },
+  "ACCESS": {
+    "goal": "許可された人だけが文書・添付・組織情報を読める",
+    "operations": [
+      "me",
+      "metadata",
+      "configure_metadata",
+      "approval_policy",
+      "set_policy",
+      "requests",
+      "request_access",
+      "access_vote",
+      "revoke_access",
+      "groups",
+      "group_new",
+      "group_edit",
+      "download"
+    ],
+    "conditions": {
+      "ACCESS-001": "test_browser_session_exchange",
+      "ACCESS-002": "test_validation",
+      "ACCESS-003": "test_visibility",
+      "ACCESS-004": "test_policy_changes",
+      "ACCESS-005": "test_claims",
+      "ACCESS-006": "test_group_controls",
+      "ACCESS-007": "test_field_visibility",
+      "ACCESS-008": "test_access_route",
+      "ACCESS-009": "test_governance_http",
+      "ACCESS-010": "test_reassigned_reviewer",
+      "ACCESS-011": "test_inherited_access_policy",
+      "ACCESS-012": "test_conditional_approval",
+      "ACCESS-013": "test_metadata_descendants",
+      "ACCESS-014": "test_revoke_document_access",
+      "ACCESS-015": "test_login_required",
+      "ACCESS-016": "test_invalid_body",
+      "ACCESS-017": "test_api_routes",
+      "ACCESS-018": "test_http_routes_require_jwt",
+      "ACCESS-019": "test_portal_origins"
+    }
+  },
+  "KNOW": {
+    "goal": "利用者が公開文書を探し、引用をもとに判断を再現できる",
+    "operations": [
+      "search",
+      "answer",
+      "rules",
+      "new_rule",
+      "approve_rule",
+      "evaluate",
+      "replay"
+    ],
+    "conditions": {
+      "KNOW-001": "test_encoder",
+      "KNOW-002": "test_semantic_retrieval",
+      "KNOW-003": "test_answer",
+      "KNOW-004": "test_grounded_review",
+      "KNOW-005": "test_approval_and_review_contract",
+      "KNOW-006": "test_portal_journey",
+      "KNOW-007": "test_decision_table"
+    }
+  },
+  "UI": {
+    "goal": "利用者が自分の仕事に必要な画面と操作を見つけられる",
+    "operations": [],
+    "conditions": {
+      "UI-001": "test_required_fields_match_models",
+      "UI-002": "test_guide_steps_have_browser_evidence"
+    }
+  },
+  "OPS": {
+    "goal": "運用担当者が障害を追跡し、データを維持して配備・復旧できる",
+    "operations": [
+      "metrics",
+      "audit"
+    ],
+    "conditions": {
+      "OPS-001": "test_individual_rollback",
+      "OPS-002": "test_api_trace",
+      "OPS-003": "test_error_notification",
+      "OPS-004": "test_store_concurrency",
+      "OPS-005": "test_aws_adapters",
+      "OPS-006": "test_migration",
+      "OPS-007": "test_worker_retries",
+      "OPS-008": "test_document_audit_scale",
+      "OPS-009": "test_document_listing_query_budget",
+      "OPS-010": "test_releases_and_errors",
+      "OPS-011": "test_durable_storage",
+      "OPS-012": "test_lambda_sources",
+      "OPS-013": "test_encoder_assets",
+      "OPS-014": "test_store_records"
+    }
+  },
+  "QA": {
+    "goal": "レビュー担当者が要求と設計の根拠を同じコミットの実測結果から確認できる",
+    "operations": [],
+    "conditions": {
+      "QA-001": "test_all_packages_have_dependency_rules",
+      "QA-002": "test_package_dependencies",
+      "QA-003": "test_dependency_rule_examples",
+      "QA-004": "test_item_evidence",
+      "QA-005": "test_sanitized_observations",
+      "QA-006": "test_generated_design",
+      "QA-007": "test_formal_docs",
+      "QA-008": "test_required_verification_jobs",
+      "QA-009": "test_generated_contracts",
+      "QA-010": "test_evidence_fan_in",
+      "QA-011": "test_contract_evidence",
+      "QA-012": "test_package_coverage_gate",
+      "QA-013": "test_objective_mapping",
+      "QA-014": "test_gate_results",
+      "QA-015": "test_evidence_identity",
+      "QA-016": "test_reproducible_outputs",
+      "QA-017": "test_requirement_changes",
+      "QA-018": "test_source_placement",
+      "QA-019": "test_release_selection",
+      "QA-020": "test_gate_layout",
+      "QA-021": "test_archive_lineage",
+      "QA-022": "test_condition_results",
+      "QA-023": "test_policy_provenance"
+    }
+  }
+}

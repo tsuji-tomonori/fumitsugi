@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 CASES = [
+    ("packages/backend/src/wiki.py", 'len(rev["votes"]) == len(steps)', "True", "test_model_publication_replay"),
     ("packages/backend/src/wiki.py", 'doc["draft"] == revision', "True", "test_revision_conflict"),
     ("packages/model/src/decision.py", "value is False", "value is True", "test_grounded_review"),
     ("packages/backend/src/wiki.py", 'self.me != rev["author"]', "True", "test_publication"),
@@ -24,7 +25,11 @@ def main():
             path.write_text(text.replace(original, mutant), encoding="utf-8")
             test = "tests/test_publication.py::" + case
             run = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", test], cwd=folder, capture_output=True, text=True
+                [sys.executable, "-m", "pytest", "-q", test],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                timeout=90,
             )
             if (
                 run.returncode != 1

@@ -38,3 +38,12 @@ relative_files = true
 [tool.fumitsugi.coverage]
 line = 90
 branch = 85
+
+[tool.fumitsugi.unit]
+modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.database.src.store", "packages.model.src.decision"]
+tests = [
+    "tests/test_operations.py", "tests/test_embeddings.py", "tests/test_controls.py::test_decision_table",
+    "tests/test_storage.py::test_store_records", "tests/test_storage.py::test_store_concurrency",
+    "tests/test_storage.py::test_aws_adapters", "tests/test_storage.py::test_migration",
+    "tests/test_storage.py::test_document_listing_query_budget",
+]

@@ -89,3 +89,18 @@ def test_queue_publication(wiki, monkeypatch):
     )
     waiting = update(wiki, doc(wiki, project, steps=[project["id"]]))
     assert waiting["draft"] and queue.send_message.call_count == 1
+
+
+def test_decision_table():
+    """規程の確認者は根拠の真偽・不足・空の組合せから三値を一意に判断できる。"""
+    from packages.model.src.decision import Verdict, decide
+
+    for facts, expected in [
+        ({}, Verdict.UNKNOWN),
+        ({"A": True}, Verdict.UNKNOWN),
+        ({"A": False}, Verdict.FAIL),
+        ({"A": True, "B": True}, Verdict.PASS),
+        ({"A": True, "B": False}, Verdict.FAIL),
+    ]:
+        assert decide(["A", "B"], facts) == expected
+    assert decide([], {}) == Verdict.UNKNOWN

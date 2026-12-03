@@ -1,0 +1,32 @@
+"""形式対象の条件をモデル・実装観測へ結び、仕様だけの更新を検出する。"""
+
+import ast
+from pathlib import Path
+
+BINDINGS = {
+    "PUB-001": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
+    "PUB-006": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
+    "ACCESS-014": ("tests/formal/access.qnt",),
+    "KNOW-004": ("tests/formal/Decision.lean", "packages/tools/testing/compare_lean.py"),
+    "KNOW-007": ("tests/formal/Decision.lean", "packages/tools/testing/compare_lean.py"),
+}
+
+
+def observation(source, test):
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef) and node.name == test:
+            return ast.dump(ast.Module(body=node.body[1:], type_ignores=[]))
+    raise ValueError(f"形式対象の観測がありません: {test}")
+
+
+def verify(records, current, previous, changed, read_old):
+    by_test = {path.split("::")[-1]: path for path in current}
+    for cid, sources in BINDINGS.items():
+        test = records[cid.split("-")[0]]["conditions"][cid]
+        node = by_test[test]
+        path = Path(node.split("::")[0])
+        if not all(Path(source).is_file() for source in sources):
+            raise ValueError(f"形式対象の参照先がありません: {cid}")
+        if node in previous and current[node] != previous[node] and not changed.intersection(sources):
+            if observation(path.read_text(), test) == observation(read_old(path), test):
+                raise ValueError(f"受入変更に対応するモデル・実装観測の変更がありません: {cid}")

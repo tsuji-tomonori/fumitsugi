@@ -68,9 +68,14 @@ def test_sanitized_observations(tmp_path):
     example = "HTTP 200 Bearer secret-one access_token=secret-two X-Api-Key: secret-three"
     root = ElementTree.Element("testcase")
     props = ElementTree.SubElement(root, "properties")
-    ElementTree.SubElement(props, "property", name="observation", value=example)
+    ElementTree.SubElement(props, "property", name="observation", value=example + " person@example.invalid")
     ElementTree.SubElement(root, "system-out").text = "secret-four"
     ElementTree.ElementTree(root).write(path)
     sanitize(path)
     result = path.read_text(encoding="utf-8")
-    assert "HTTP 200" in result and "secret-" not in result and "system-out" not in result
+    assert (
+        "HTTP 200" in result
+        and "secret-" not in result
+        and "system-out" not in result
+        and "person@example.invalid" not in result
+    )

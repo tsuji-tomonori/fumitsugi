@@ -10,7 +10,11 @@ SECRET = re.compile(
 JWT = re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]+\b")
 
 
+EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
+
+
 def redact(value):
+    value = EMAIL.sub("[非表示]", value)
     value = AUTH.sub(r"\1 [非表示]", value)
     return JWT.sub("[非表示]", SECRET.sub(r"\1[非表示]", value))
 
@@ -21,6 +25,9 @@ def sanitize(path):
         for tag in ("system-out", "system-err"):
             for raw in case.findall(tag):
                 case.remove(raw)
+        for tag in ("error", "failure", "skipped"):
+            for detail in case.findall(tag):
+                detail.clear()
         for prop in case.findall("./properties/property"):
             if prop.get("name") == "observation":
                 prop.set("value", redact(prop.get("value", "")))
