@@ -5,6 +5,7 @@ from pathlib import Path
 
 from packages.tools.ci.gates import GATES, LAYOUT
 from packages.tools.ci.objectives import catalog
+from packages.tools.ci.suite_layout import PACKAGES, SUITES
 from packages.tools.design_docs import save
 
 REPO = "https://github.com/tsuji-tomonori/fumitsugi"
@@ -97,7 +98,12 @@ def handoff(out):
     )
     rows.extend(f"- {gate}　{', '.join(jobs)}" for gate, jobs in GATES.items())
     rows.extend(["- G6　Verifyのpublish、Deploy to AWSのdeploy、releaseの全件成功", "", "## 配置", ""])
-    rows.extend(f"- {name}　{', '.join(paths)}" for name, paths in LAYOUT.items())
+    rows.extend(f"- {name}　{PACKAGES[name]}。配置 {', '.join(paths)}" for name, paths in LAYOUT.items())
+    rows.extend(["", "## テスト層と対象パッケージ", "", "| 検査 | 層 | 対象 |", "|---|---|---|"])
+    rows.extend(
+        f"| [{path}]({REPO}/blob/{version}/{path}) | {layer} | {', '.join(owners)} |"
+        for path, (layer, owners) in SUITES.items()
+    )
     rows.extend(["", "## 公開操作の責務", ""])
     for key, record in catalog().items():
         rows.append(

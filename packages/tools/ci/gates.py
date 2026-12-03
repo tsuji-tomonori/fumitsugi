@@ -66,6 +66,10 @@ def passed(required, results):
             raise ValueError(f"{name}: {job['result']}")
 
 
+def public_operations(routes):
+    return {f"{method} {route.path_format}" for route in routes for method in route.methods}
+
+
 def validate_registry(records, operations, previous=None):
     registered = [op for r in records.values() for op in r["operations"]]
     if set(registered) != operations or len(registered) != len(operations):
@@ -116,7 +120,7 @@ def references():
             previous = json.loads(git("show", f"{base}:{CATALOG.relative_to(Path.cwd())}"))
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         reason_changed((old, previous), (current, catalog()), event["pull_request"]["body"] or "")
-    validate_registry(catalog(), {r.endpoint.__name__ for r in app.routes}, previous)
+    validate_registry(catalog(), public_operations(app.routes), previous)
     paths = git("diff", "--name-only", f"{base}...HEAD").splitlines() if base else ["*"]
     formal_scope.verify(catalog(), current, old, set(paths), lambda path: git("show", f"{base}:{path}"))
     print(json.dumps(selection(paths), ensure_ascii=False))
