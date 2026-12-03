@@ -1,6 +1,6 @@
 from puepy import t
 from session import request
-from ui import button, choices, field, group_options, navigate, state, value, words
+from ui import button, choices, field, navigate, state, value, words
 
 
 async def propose():
@@ -100,10 +100,12 @@ def reviews():
                 )
         button("判定を確定", evaluate, rule, style="primary")
         return
-    with t.details(classes="panel"):
+    with t.details(classes="panel", data_edit="true"):
         t.summary("レビュー規程を提案")
         field("rule-title", "規程名", required=True)
-        choices("rule-project", "担当プロジェクト", group_options("プロジェクト"), required=True)
+        choices(
+            "rule-project", "担当プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True
+        )
         field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True)
         button("承認を依頼", propose, style="primary", validate=True)
     with t.details(classes="panel"):
@@ -113,7 +115,10 @@ def reviews():
     for rule in state["rules"]:
         with t.div(classes="entry"):
             t.strong(rule["title"])
+            project = next((g for g in state["projects"] if g["id"] == rule["project"]), {})
+            if state["me"]["subject"] not in project.get("leaders", []):
+                continue
             if rule["approved_by"]:
                 button("観点を確認", prepare, rule)
-            else:
-                button("規程を承認", approve, rule["id"])
+            elif rule["author"] != state["me"]["subject"]:
+                button("規程を承認", approve, rule["id"], style="primary")

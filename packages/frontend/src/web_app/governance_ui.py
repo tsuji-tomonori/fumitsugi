@@ -56,7 +56,7 @@ def access_card(row):
                 t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
                 button("取消を確定", revoke, row, style="primary")
         if row["can_vote"]:
-            button("閲覧を承認", vote_access, row, True)
+            button("閲覧を承認", vote_access, row, True, style="primary")
             button("閲覧を差し戻す", vote_access, row, False)
         elif row["status"] in ("再申請が必要", "差戻し", "取消済み") and row["author"] == state["me"]["subject"]:
             button("再申請", apply_access, row["document"])
@@ -94,27 +94,28 @@ async def save_policy():
 def configuration():
     item = state["view"]
     if item is not None:
-        if "id" not in item:
-            field("field-key", "項目キー（半角英小文字・数字・ハイフン）", required=True)
-        field("field-label", "項目名", item.get("label", ""), required=True)
-        scopes = ["全員", "所属者", "所属者と上長"]
-        choices(
-            "field-scope",
-            "値を表示する相手",
-            [(s, s) for s in scopes],
-            item.get("visibility", "所属者"),
-            required=True,
-        )
-        button("項目を保存", save_field, item, style="primary", validate=True)
+        with t.div(classes="panel", data_edit="true"):
+            if "id" not in item:
+                field("field-key", "項目キー（半角英小文字・数字・ハイフン）", required=True)
+            field("field-label", "項目名", item.get("label", ""), required=True)
+            scopes = ["全員", "所属者", "所属者と上長"]
+            choices(
+                "field-scope",
+                "値を表示する相手",
+                [(s, s) for s in scopes],
+                item.get("visibility", "所属者"),
+                required=True,
+            )
+            button("項目を保存", save_field, item, style="primary", validate=True)
         return
     button("メタデータ項目を追加", choose_field, {})
     for item in state["fields"]:
         with t.div(classes="entry"):
             t.span(item["label"] + " · " + item["visibility"])
             button(item["label"] + "を設定", choose_field, item)
-    with t.details(classes="panel"):
+    with t.details(classes="panel", data_edit="true"):
         t.summary("全体の承認経路")
         route_input("publish-order", "公開承認順", state["policy"]["steps"])
         route_input("read-order", "閲覧承認順", state["policy"]["access_steps"])
         auto_values(state["policy"])
-        button("全体の経路を保存", save_policy)
+        button("全体の経路を保存", save_policy, style="primary")

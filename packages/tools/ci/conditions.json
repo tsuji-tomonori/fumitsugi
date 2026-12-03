@@ -84,7 +84,8 @@
     "operations": [],
     "conditions": {
       "UI-001": "test_required_fields_match_models",
-      "UI-002": "test_guide_steps_have_browser_evidence"
+      "UI-002": "test_guide_steps_have_browser_evidence",
+      "UI-003": "test_purpose_menu_matches_permissions_and_addresses"
     }
   },
   "OPS": {
