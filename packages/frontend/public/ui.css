@@ -21,7 +21,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; }
 h1, h2, h3, h4, p { overflow-wrap: anywhere; }
-h1 { margin: 0 0 1rem; font-size: clamp(1.55rem, 3vw, 2rem); }
+h1 { width: fit-content; max-width: 100%; margin: 0 0 1rem; font-size: clamp(1.55rem, 3vw, 2rem); }
 h2 { margin: 1.15rem 0 .7rem; font-size: 1.35rem; }
 p { line-height: 1.65; margin: .6rem 0; white-space: pre-wrap; }
 button, select, input, textarea { font: inherit; color: inherit; }

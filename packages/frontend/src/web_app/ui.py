@@ -59,6 +59,13 @@ def allow_leave():
 
 def mark_dirty(event):
     target = event.target
+    summary = document.getElementById("validation")
+    if summary and not summary.hidden and target.matches("input,textarea,select") and target.checkValidity():
+        for item in summary.querySelectorAll("button"):
+            if item.dataset.field == target.id:
+                item.remove()
+        if not summary.querySelector("button"):
+            summary.hidden = True
     if target.closest("[data-edit]") and target.matches("input,textarea,select"):
         state["dirty"] = True
         target.closest("[data-edit]").setAttribute("data-dirty", "true")
