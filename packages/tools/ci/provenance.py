@@ -33,10 +33,18 @@ def files(root, group):
             "evidence/tests.xml",
             "evidence/condition-results.json",
             "coverage.json",
+            "unit-coverage.json",
         ]
     if group == "distribution":
         screens = json.loads(Path("tests/e2e/screens.json").read_text())
-        return ["cdk.out/Fumitsugi.template.json", *(f"build/evidence/screenshots/{k}.png" for k in screens)]
+        images = {p.name for p in (root / "build/evidence/screenshots").iterdir()}
+        if images != {f"{key}.png" for key in screens}:
+            raise ValueError("画像の欠落・余剰があります。")
+        return [
+            "build/evidence/recovery.json",
+            "cdk.out/Fumitsugi.template.json",
+            *(f"build/evidence/screenshots/{k}.png" for k in screens),
+        ]
     if group == "scale":
         return ["audit-scale.json"]
     if group == "verification":

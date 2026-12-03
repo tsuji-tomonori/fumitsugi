@@ -75,7 +75,8 @@
       "KNOW-003": "test_answer",
       "KNOW-004": "test_grounded_review",
       "KNOW-005": "test_approval_and_review_contract",
-      "KNOW-006": "test_portal_journey"
+      "KNOW-006": "test_portal_journey",
+      "KNOW-007": "test_decision_table"
     }
   },
   "UI": {
@@ -105,7 +106,8 @@
       "OPS-010": "test_releases_and_errors",
       "OPS-011": "test_durable_storage",
       "OPS-012": "test_lambda_sources",
-      "OPS-013": "test_encoder_assets"
+      "OPS-013": "test_encoder_assets",
+      "OPS-014": "test_store_records"
     }
   },
   "QA": {

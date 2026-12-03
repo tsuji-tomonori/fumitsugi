@@ -7,6 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from packages.tools.ci import formal_scope
 from packages.tools.ci.objectives import CATALOG, catalog, trace
 from packages.tools.ci.requirements import acceptance
 
@@ -80,7 +81,7 @@ def validate_registry(records, operations, previous=None):
 
 
 def reason_changed(old, new, body):
-    if old != new and not re.search(r"^受入変更理由[：:]\s*\S.+$", body, re.M):
+    if old != new and not re.search(r"^受入変更理由[：:][ \t]*\S[^\n]+$", body, re.M):
         raise ValueError("PR本文に「受入変更理由：」と変更内容の根拠を記載してください。")
 
 
@@ -100,8 +101,8 @@ def references():
     trace(out, current, verify=True)
     base = os.getenv("PR_BASE")
     previous = None
+    old = {}
     if base:
-        old = {}
         originals = git("ls-tree", "-r", "--name-only", base, "--", "tests").splitlines()
         for path in originals:
             if Path(path).match("test_*.py"):
@@ -112,6 +113,7 @@ def references():
         reason_changed((old, previous), (current, catalog()), event["pull_request"]["body"] or "")
     validate_registry(catalog(), {r.endpoint.__name__ for r in app.routes}, previous)
     paths = git("diff", "--name-only", f"{base}...HEAD").splitlines() if base else ["*"]
+    formal_scope.verify(catalog(), current, old, set(paths), lambda path: git("show", f"{base}:{path}"))
     print(json.dumps(selection(paths), ensure_ascii=False))
 
 

@@ -6,6 +6,10 @@ const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
+    const sample = await browser.newPage();
+    await sample.setContent('<p style="font:48px Arial;background:white;color:black">reader@example.com</p>');
+    await sample.locator("p").screenshot({path:"build/privacy-control.png"});
+    await sample.close();
     const loginContext = await browser.newContext();
     const loginPage = await loginContext.newPage();
     await loginPage.goto("http://127.0.0.1:8042/");

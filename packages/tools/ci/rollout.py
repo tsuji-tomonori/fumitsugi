@@ -1,5 +1,6 @@
 """導入基準・検査の責務・再実行の入口を正本から生成する。"""
 
+import os
 from pathlib import Path
 
 from packages.tools.ci.gates import GATES, LAYOUT
@@ -78,9 +79,21 @@ def handoff(out):
         "| タスク | 導入判定 | 正本 | 確認方法 |",
         "|---|---|---|---|",
     ]
+    version = os.environ.get("VERIFIED_COMMIT", "main")
     for i, (name, kind, path, method) in enumerate(TASKS, 1):
-        rows.append(f"| T{i:02} {name} | {kind} | [{path}]({REPO}/blob/main/{path}) | {method} |")
-    rows.extend(["", "## ゲート", ""])
+        rows.append(f"| T{i:02} {name} | {kind} | [{path}]({REPO}/blob/{version}/{path}) | {method} |")
+    rows.extend(
+        [
+            "",
+            f"[導入前の証跡]({REPO}/tree/evidence/commits/{BASE})。"
+            f"[直前の正常PR検査]({REPO}/actions/runs/46905203779)は129秒。"
+            f"[試運転PR]({REPO}/pull/11)・[理由欠落を拒否した実行]({REPO}/actions/runs/47011451877)。"
+            f"[有効なmain保護]({REPO}/rules/28284033)はGitHub Actionsのtestを必須とする。",
+            "",
+            "## ゲート",
+            "",
+        ]
+    )
     rows.extend(f"- {gate}　{', '.join(jobs)}" for gate, jobs in GATES.items())
     rows.extend(["- G6　Verifyのpublish、Deploy to AWSのdeploy、releaseの全件成功", "", "## 配置", ""])
     rows.extend(f"- {name}　{', '.join(paths)}" for name, paths in LAYOUT.items())

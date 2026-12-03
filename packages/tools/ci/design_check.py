@@ -8,7 +8,15 @@ from packages.tools.ci.provenance import digest
 from packages.tools.testing.evidence import report
 from packages.tools.verify import generate
 
-INPUTS = ("test-plan.json", "tests.xml", "condition-results.json", "audit-scale.json", "scale.json", "screenshots")
+INPUTS = (
+    "test-plan.json",
+    "tests.xml",
+    "condition-results.json",
+    "audit-scale.json",
+    "scale.json",
+    "screenshots",
+    "recovery.json",
+)
 
 
 def contents(root):

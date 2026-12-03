@@ -73,7 +73,16 @@ def generate(require_infra=False, out=Path("build/evidence")):
         if not (out / "evidence.md").is_file():
             raise ValueError("受入条件別の証跡を生成してください。")
         contract_docs(out, spec)
-        save(out / "coverage.md", coverage_report())
+        save(
+            out / "coverage.md",
+            [
+                *coverage_report(),
+                "",
+                "## 単体測定の対象モジュール",
+                "",
+                *coverage_report("build/unit-coverage.json")[2:],
+            ],
+        )
     guide = ["# 役割別クイックスタート"]
     for role, steps in GUIDES.items():
         guide.extend(["", f"## {role}"])
@@ -89,6 +98,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
     for title, filename in (
         ("受入条件別の証跡", "evidence.md"),
         ("条件ID別の合否・実行元", "condition-results.json"),
+        ("試験配備の失敗検知と復旧", "recovery.json"),
         ("品質ゲートの運用と引き継ぎ", "quality-gates.md"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
         ("パッケージ別カバレッジ実測値", "coverage.md"),

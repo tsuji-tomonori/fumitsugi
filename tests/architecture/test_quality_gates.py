@@ -81,7 +81,25 @@ def test_requirement_changes(expected_error):
         gates.validate_registry(new, operations, records)
     with expected_error(ValueError, match="理由"):
         gates.reason_changed(records, new, "")
+    with expected_error(ValueError, match="理由"):
+        gates.reason_changed(records, new, "受入変更理由：\n\n## 次の欄")
     gates.reason_changed(records, new, "受入変更理由：再申請の境界を追加")
+    from packages.tools.ci.formal_scope import BINDINGS, verify
+
+    paths = {
+        line.split("::")[-1]: line
+        for line in [
+            "tests/test_publication.py::test_publication",
+            "tests/test_publication.py::test_model_publication_replay",
+            "tests/test_publication.py::test_grounded_review",
+            "tests/test_controls.py::test_decision_table",
+            "tests/test_governance.py::test_revoke_document_access",
+        ]
+    }
+    conditions = {paths[records[c.split("-")[0]]["conditions"][c]]: "新版" for c in BINDINGS}
+    previous = {k: "旧版" for k in conditions}
+    with expected_error(ValueError, match="モデル・実装観測"):
+        verify(records, conditions, previous, set(), lambda path: path.read_text())
 
 
 def test_source_placement(expected_error):

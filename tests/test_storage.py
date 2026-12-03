@@ -127,3 +127,26 @@ def test_document_audit_scale():
 
     result = measure(2000)
     assert result["returned"] == 2 and result["vm_steps_under"] <= 600
+
+
+def test_store_records(tmp_path, monkeypatch):
+    """運用担当者は旧版・新版の監査を文書別に取得でき、削除したレコードのキャッシュを再利用しない。"""
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "store"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
+    with store.transaction(write=True) as db:
+        ids = ["old-1", "old-2", "z/doc/3", "z/other/4"]
+        for key, document in zip(ids, ["doc", "other", "doc", "other"], strict=True):
+            db.put("audit", {"id": key, "document": document})
+        assert {row["id"] for row in db.document_audit("doc")} == {ids[0], ids[2]}
+        for kind in ("policy", "ordinary"):
+            assert db.get(kind, "one") is None
+            db.put(kind, {"id": "one"})
+            db.put(kind, {"id": "one", "edited": True})
+            assert db.get(kind, "one")["edited"]
+            db.remove(kind, "one")
+            assert db.get(kind, "one") is None
+    objects = store.Objects()
+    objects.save("one", {"title": "本文"})
+    assert objects.read("one") == {"title": "本文"}
