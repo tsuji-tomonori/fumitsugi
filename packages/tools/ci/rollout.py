@@ -20,7 +20,7 @@ TASKS = [
         "主要要求",
         "新設",
         "packages/tools/ci/conditions.json",
-        "要求・条件IDは固定。廃止時は値をnullにしてIDを予約",
+        "要求・条件IDは固定。廃止時は値をnullにしてIDを予約し、廃止理由・代替検証を記載",
     ),
     ("PR完了条件", "流用", ".github/pull_request_template.md", "受入変更理由、互換性、配備・切り戻し、実測を記載"),
     ("配置と依存", "流用", "tests/architecture/test_dependencies.py", "配置と依存方向を検査。既存配布単位を維持"),
@@ -88,6 +88,7 @@ def handoff(out):
             f"[導入前の証跡]({REPO}/tree/evidence/commits/{BASE})。"
             f"[直前の正常PR検査]({REPO}/actions/runs/46905203779)は129秒。"
             f"[試運転PR]({REPO}/pull/11)・[理由欠落を拒否した実行]({REPO}/actions/runs/47011451877)。"
+            f"[全ゲートの故障試験]({REPO}/pull/12)。"
             f"[有効なmain保護]({REPO}/rules/28284033)はGitHub Actionsのtestを必須とする。",
             "",
             "## ゲート",

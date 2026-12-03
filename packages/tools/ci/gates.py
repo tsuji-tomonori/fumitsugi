@@ -71,6 +71,11 @@ def validate_registry(records, operations, previous=None):
     if set(registered) != operations or len(registered) != len(operations):
         raise ValueError(f"公開操作の要件対応: {sorted(set(registered) ^ operations)}")
     for key, record in records.items():
+        for cid, test in record["conditions"].items():
+            if test is None:
+                retirement = record.get("retired", {}).get(cid, {})
+                if not retirement.get("reason") or not retirement.get("alternative"):
+                    raise ValueError(f"条件廃止の理由・代替確認がありません: {cid}")
         if any(not re.fullmatch(re.escape(key) + r"-[0-9]{3}", cid) for cid in record["conditions"]):
             raise ValueError(f"条件ID: {key}")
     for key, record in (previous or {}).items():

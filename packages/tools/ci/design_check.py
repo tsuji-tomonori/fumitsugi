@@ -1,6 +1,7 @@
 """実測入力だけを空の出力先に渡し、再生成した全ファイルをバイト比較する。"""
 
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
@@ -50,4 +51,10 @@ def check(out):
 
 
 if __name__ == "__main__":
-    check(Path("build/evidence"))
+    if sys.argv[1:] == ["--design"]:
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            for dest in (first, second):
+                generate(False, Path(dest))
+            compare(Path(first), Path(second))
+    else:
+        check(Path("build/evidence"))

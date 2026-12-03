@@ -79,6 +79,9 @@ def test_requirement_changes(expected_error):
     new["PUB"]["conditions"]["PUB-001"] = "different"
     with expected_error(ValueError, match="再利用"):
         gates.validate_registry(new, operations, records)
+    new["PUB"]["conditions"]["PUB-001"] = None
+    with expected_error(ValueError, match="代替確認"):
+        gates.validate_registry(new, operations, records)
     with expected_error(ValueError, match="理由"):
         gates.reason_changed(records, new, "")
     with expected_error(ValueError, match="理由"):

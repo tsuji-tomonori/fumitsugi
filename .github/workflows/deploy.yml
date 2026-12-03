@@ -178,6 +178,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.sha }}
+          path: verified-source
+          sparse-checkout: packages/tools/ci
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: archive
           ref: evidence
           sparse-checkout: commits/${{ github.sha }}
           persist-credentials: false
@@ -190,6 +197,8 @@ jobs:
         run: |
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
           test "$DEPLOYED" = true
+          cd archive
+          bash ../verified-source/packages/tools/ci/readback.sh
           cd "commits/$GITHUB_SHA"
           jq -er '.files | to_entries[] | "\(.value)  \(.key)"' verification.json > "$RUNNER_TEMP/checksums"
           sha256sum --check --quiet "$RUNNER_TEMP/checksums"

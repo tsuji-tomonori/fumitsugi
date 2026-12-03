@@ -7,6 +7,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches: [main]
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 env:
@@ -42,7 +45,9 @@ jobs:
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
       - name: 全パッケージの配置・依存・生成規約を検査
-        run: uv run --locked pytest -q tests/architecture
+        run: |
+          uv run --locked pytest -q tests/architecture
+          uv run --locked python -m packages.tools.ci.design_check --design
   replay:
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -11,7 +11,15 @@ CATALOG = Path(__file__).with_name("conditions.json")
 
 
 def catalog():
-    return json.loads(CATALOG.read_text(encoding="utf-8"))
+    def unique(pairs):
+        values = {}
+        for key, value in pairs:
+            if key in values:
+                raise ValueError(f"要求・条件IDの重複: {key}")
+            values[key] = value
+        return values
+
+    return json.loads(CATALOG.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
 def trace(out, requirements, nodes=(), *, verify=False):
