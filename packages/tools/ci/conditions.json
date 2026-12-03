@@ -2,13 +2,13 @@
   "PUB": {
     "goal": "執筆者が改訂版を安全に公開できる",
     "operations": [
-      "doc_new",
-      "doc_settings",
-      "documents",
-      "doc_read",
-      "revision",
-      "vote",
-      "notices"
+      "POST /api/documents",
+      "PUT /api/documents/{key}/settings",
+      "GET /api/documents",
+      "GET /api/documents/{key}",
+      "POST /api/documents/{key}/revisions",
+      "POST /api/documents/{key}/votes",
+      "GET /api/notices"
     ],
     "conditions": {
       "PUB-001": "test_publication",
@@ -22,19 +22,19 @@
   "ACCESS": {
     "goal": "許可された人だけが文書・添付・組織情報を読める",
     "operations": [
-      "me",
-      "metadata",
-      "configure_metadata",
-      "approval_policy",
-      "set_policy",
-      "requests",
-      "request_access",
-      "access_vote",
-      "revoke_access",
-      "groups",
-      "group_new",
-      "group_edit",
-      "download"
+      "GET /api/me",
+      "GET /api/metadata",
+      "PUT /api/metadata/{key}",
+      "GET /api/approval-policy",
+      "PUT /api/approval-policy",
+      "GET /api/access-requests",
+      "POST /api/documents/{key}/access-requests",
+      "POST /api/access-requests/{key}/votes",
+      "POST /api/access-requests/{key}/revocation",
+      "GET /api/groups",
+      "POST /api/groups",
+      "PUT /api/groups/{key}",
+      "GET /api/documents/{key}/attachments/{name}"
     ],
     "conditions": {
       "ACCESS-001": "test_browser_session_exchange",
@@ -61,13 +61,13 @@
   "KNOW": {
     "goal": "利用者が公開文書を探し、引用をもとに判断を再現できる",
     "operations": [
-      "search",
-      "answer",
-      "rules",
-      "new_rule",
-      "approve_rule",
-      "evaluate",
-      "replay"
+      "POST /api/search",
+      "POST /api/answers",
+      "GET /api/rules",
+      "POST /api/rules",
+      "POST /api/rules/{key}/approve",
+      "POST /api/rules/{key}/reviews",
+      "GET /api/reviews/{key}"
     ],
     "conditions": {
       "KNOW-001": "test_encoder",
@@ -90,8 +90,8 @@
   "OPS": {
     "goal": "運用担当者が障害を追跡し、データを維持して配備・復旧できる",
     "operations": [
-      "metrics",
-      "audit"
+      "GET /api/documents/{key}/metrics",
+      "GET /api/documents/{key}/audit"
     ],
     "conditions": {
       "OPS-001": "test_individual_rollback",

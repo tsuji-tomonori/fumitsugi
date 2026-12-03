@@ -71,10 +71,14 @@ def test_reproducible_outputs(tmp_path, change, expected_error):
 def test_requirement_changes(expected_error):
     """運用担当者はIDの再利用、公開操作の未対応、理由のない受入変更を検出できる。"""
     records = catalog()
-    operations = {r.endpoint.__name__ for r in app.routes}
+    operations = gates.public_operations(app.routes)
     gates.validate_registry(records, operations)
     with expected_error(ValueError, match="公開操作"):
-        gates.validate_registry(records, operations | {"new"})
+        from fastapi import FastAPI
+
+        extra = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+        extra.add_api_route("/api/alias", app.routes[0].endpoint, methods=["GET"])
+        gates.validate_registry(records, gates.public_operations([*app.routes, *extra.routes]))
     new = deepcopy(records)
     new["PUB"]["conditions"]["PUB-001"] = "different"
     with expected_error(ValueError, match="再利用"):
@@ -107,7 +111,16 @@ def test_requirement_changes(expected_error):
 
 def test_source_placement(expected_error):
     """未登録のパッケージと規約外の配置をパス付きで拒否し、全追跡ファイルを検査する。"""
-    gates.placement(subprocess.check_output(["git", "ls-files", "packages"], text=True).splitlines())
+    from packages.tools.ci.suite_layout import SUITES, validate
+
+    paths = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+    owners = set(gates.LAYOUT)
+    gates.placement(paths)
+    validate(paths, owners, SUITES)
+    with expected_error(ValueError, match="test_misplaced.py"):
+        validate([*paths, "packages/backend/src/test_misplaced.py"], owners, SUITES)
+    with expected_error(ValueError, match="unknown"):
+        validate(paths, owners | {"unknown"}, SUITES)
     for path in ["packages/unknown/src/start.py", "packages/backend/other/api.py"]:
         with expected_error(ValueError, match=path):
             gates.placement([path])

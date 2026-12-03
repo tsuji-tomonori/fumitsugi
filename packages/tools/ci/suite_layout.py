@@ -1,0 +1,49 @@
+"""配布単位ごとの責務と、受入を観測するテストの配置。"""
+
+from pathlib import PurePosixPath
+
+PACKAGES = {
+    "agent": "検索・埋め込み・根拠抽出",
+    "backend": "API・認可・承認・非同期処理",
+    "database": "永続化・移行・排他制御",
+    "frontend": "利用者の画面と操作案内",
+    "infra": "CDK・配備・ロールバック",
+    "model": "規程の判定・推論",
+    "tools": "配布・検査・証跡生成",
+}
+
+SUITES = {
+    "tests/test_api.py": ("HTTP結合", ("backend", "agent", "database")),
+    "tests/test_controls.py": ("単体・認可結合", ("backend", "model")),
+    "tests/test_embeddings.py": ("単体", ("agent",)),
+    "tests/test_governance.py": ("承認・認可結合", ("backend", "database")),
+    "tests/test_http_contracts.py": ("HTTP契約", ("backend",)),
+    "tests/test_operations.py": ("単体", ("backend",)),
+    "tests/test_publication.py": ("状態遷移・実装再生", ("backend", "model", "database")),
+    "tests/test_storage.py": ("単体・DB結合", ("database", "backend")),
+    "tests/architecture/test_api.py": ("公開入口", ("backend",)),
+    "tests/architecture/test_dependencies.py": ("依存境界", ("tools",)),
+    "tests/architecture/test_design_docs.py": ("設計生成", ("tools",)),
+    "tests/architecture/test_distribution.py": ("配布", ("tools", "model")),
+    "tests/architecture/test_http_evidence.py": ("契約証跡", ("backend", "tools")),
+    "tests/architecture/test_infrastructure.py": ("インフラ", ("infra",)),
+    "tests/architecture/test_item_evidence.py": ("受入証跡", ("tools",)),
+    "tests/architecture/test_portal.py": ("画面と手順", ("frontend",)),
+    "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
+    "tests/architecture/test_verification.py": ("CIと要求対応", ("tools",)),
+    "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
+    "tests/e2e/deployed.cjs": ("配備後ブラウザーE2E", ("frontend", "infra")),
+}
+
+
+def validate(paths, packages, suites):
+    tracked = set()
+    for name in paths:
+        path = PurePosixPath(name)
+        if path.match("test_*.py") or path.match("*_test.py") or path.match("tests/e2e/*.cjs"):
+            tracked.add(name)
+    if tracked != suites.keys():
+        raise ValueError(f"テスト配置・登録: {sorted(tracked ^ suites.keys())}")
+    owners = {owner for _, names in suites.values() for owner in names}
+    if owners != packages or set(PACKAGES) != packages:
+        raise ValueError(f"検査担当の未登録パッケージ: {sorted((owners ^ packages) | (set(PACKAGES) ^ packages))}")
