@@ -14,6 +14,8 @@ class Citation(Output):
 
 
 class Answer(Output):
+    request_id: str
+    inquiry_proof: str
     answer: str
     citations: list[Citation]
     status: Literal["引用", "根拠不足"]

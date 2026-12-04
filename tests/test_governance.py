@@ -603,3 +603,26 @@ def test_activity_inquiry_access(client):
     assert not any(
         value in str(saved) + str(event) for value in ("秘密の件名", "非公開の本文", "private-token", "機密の部署")
     )
+
+
+def test_answer_handoff_requires_owner(client):
+    """根拠不足の問い合わせは明示操作時だけ生成され、質問・本文や他人の受付番号を引き継がない。"""
+    from packages.database.src.store import transaction
+
+    actor = ["reader", False, False]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    result = client.post("/api/answers", json={"query": "合成の非公開語句"}).json()
+    assert result["status"] == "根拠不足" and result["citations"] == []
+    trace = result["request_id"]
+    with transaction() as db:
+        assert db.rows("inquiry") == []
+        assert db.rows("answer-receipt") == []
+    path = f"/api/activity/{trace}/inquiries?scope=self"
+    headers = {"X-Fumitsugi-Answer": result["inquiry_proof"]}
+    actor[0] = "other"
+    assert client.post(path, headers=headers).status_code == 404
+    actor[0] = "reader"
+    assert client.post(path, headers=headers, json={"question": "送信しない"}).status_code == 422
+    inquiry = client.post(path, headers=headers).json()
+    assert inquiry == client.post(path, headers=headers).json()
+    assert inquiry.keys() == {"id", "reporter", "trace", "time", "status"}

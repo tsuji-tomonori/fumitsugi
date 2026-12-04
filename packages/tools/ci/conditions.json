@@ -91,6 +91,7 @@
     "conditions": {
       "KNOW-001": "test_encoder",
       "KNOW-002": "test_semantic_retrieval",
+      "KNOW-036": "test_answer_handoff_requires_owner",
       "KNOW-003": "test_answer",
       "KNOW-004": "test_grounded_review",
       "KNOW-005": "test_approval_and_review_contract",

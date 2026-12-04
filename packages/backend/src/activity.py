@@ -1,6 +1,9 @@
 """本人・組織の監査を現在の権限で投影し、問い合わせには要求IDだけを引き渡す。"""
 
 import hashlib
+import hmac
+import os
+from uuid import uuid4
 
 from packages.backend.src.errors import now, require
 
@@ -29,8 +32,25 @@ def history(wiki, scope, trace=None):
     return sorted(result, key=lambda r: (r["time"], r["kind"]), reverse=True)
 
 
-def inquire(wiki, trace, scope):
-    history(wiki, scope, trace)
+def answer_proof(subject, trace):
+    message = ("answer-inquiry\0" + subject + "\0" + trace).encode()
+    return hmac.digest(os.environ["ORIGIN_SECRET"].encode(), message, "sha256").hex()
+
+
+def answer_receipt(wiki):
+    trace = str(uuid4())
+    return {"request_id": trace, "inquiry_proof": answer_proof(wiki.me, trace)}
+
+
+def inquire(wiki, trace, scope, proof=None):
+    if proof is not None:
+        require(
+            scope == "self" and proof.isascii() and hmac.compare_digest(answer_proof(wiki.me, trace), proof),
+            404,
+            "履歴が見つかりません。",
+        )
+    else:
+        history(wiki, scope, trace)
     key = hashlib.sha256((wiki.me + "\0" + trace).encode()).hexdigest()
     existing = wiki.db.get("inquiry", key)
     if existing:

@@ -274,7 +274,7 @@ def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self"
 def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
     if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
         raise Problem(422, "本文は受け付けません。")
-    return activity.inquire(w, str(trace), scope)
+    return activity.inquire(w, str(trace), scope, request.headers.get("x-fumitsugi-answer"))
 
 
 @app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
@@ -298,7 +298,7 @@ def answer(body: Query, w: Wiki = W):
     result = extract(body.query, matches(w, body.query))
     for hit in result["citations"]:
         w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
-    return result
+    return {**result, **activity.answer_receipt(w)}
 
 
 @app.get("/api/notices", response_model=list[docs_out.DocumentSummary])

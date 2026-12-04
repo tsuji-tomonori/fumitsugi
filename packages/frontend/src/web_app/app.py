@@ -73,15 +73,24 @@ async def filter_documents():
 async def ask():
     query = value("question")
     state["query"] = query
-    state["result"] = await request("answers", "POST", {"query": query})
+    state["result"] = None
+    try:
+        state["result"] = await asyncio.wait_for(request("answers", "POST", {"query": query}), timeout=25)
+    except (TimeoutError, ValueError) as exc:
+        render()
+        if isinstance(exc, TimeoutError):
+            raise ValueError("回答が時間内に届きませんでした。再度お試しください。") from exc
+        raise
 
 
 async def show_event(trace):
     state["history_detail"] = await request("activity/" + trace + "?scope=" + state["history_scope"])
 
 
-async def contact_operations(trace):
-    await request("activity/" + trace + "/inquiries?scope=" + state["history_scope"], "POST")
+async def contact_operations(trace, scope=None, proof=None):
+    await request(
+        "activity/" + trace + "/inquiries?scope=" + (scope or state["history_scope"]), "POST", answer_proof=proof
+    )
     state["message"] = "要求IDで問い合わせを受け付けました。"
 
 
@@ -321,10 +330,24 @@ class Portal(Page):
                             field("question", "公開文書への質問", state["query"], True, required=True)
                             button("根拠を調べる", ask, style="primary", validate=True)
                         if result := state["result"]:
-                            t.h2("回答")
+                            t.h2("回答" if result["citations"] else "根拠不足")
                             t.p(result["answer"])
                             for hit in result["citations"]:
                                 citation(hit)
+                                link(
+                                    "引用した版と節を開く",
+                                    address(
+                                        "文書", hit["document"], revision=hit["revision"], section=hit["section"]
+                                    ),
+                                )
+                            t.p("問い合わせでは受付用の要求IDだけを送ります。")
+                            button(
+                                "この回答について運営に問い合わせる",
+                                contact_operations,
+                                result["request_id"],
+                                "self",
+                                result["inquiry_proof"],
+                            )
 
 
 async def start():

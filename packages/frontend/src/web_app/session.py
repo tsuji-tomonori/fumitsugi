@@ -34,9 +34,11 @@ def origin():
     return str(window.location.origin) + "/"
 
 
-async def request(path, method="GET", data=None, *, binary=False):
+async def request(path, method="GET", data=None, *, binary=False, answer_proof=None):
     access = current_access()
     options = {"method": method, "headers": {"Authorization": "Bearer " + str(access or "")}}
+    if answer_proof:
+        options["headers"]["X-Fumitsugi-Answer"] = answer_proof
     if data is not None:
         options["headers"]["Content-Type"] = "application/json"
         options["body"] = json.dumps(data)

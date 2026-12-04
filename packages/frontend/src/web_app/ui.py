@@ -376,7 +376,19 @@ async def visit(href, history=False):
                     else:
                         state["view"] = await request("documents/" + key + "?workspace=true")
                 else:
-                    state["view"] = await request("documents/" + key)
+                    view = await request("documents/" + key)
+                    if "revision" in params or "section" in params:
+                        section = params.get("section", "")
+                        if (
+                            params.get("revision") != view["id"]
+                            or not section.isascii()
+                            or not section.isdecimal()
+                            or len(section) > 6
+                            or not 1 <= int(section) <= len(view["sections"])
+                        ):
+                            raise ValueError("この版の引用箇所を開けません。")
+                        view["sections"] = [view["sections"][int(section) - 1]]
+                    state["view"] = view
             except ValueError as exc:
                 state.update(denied=True, message=str(exc), error=True)
 

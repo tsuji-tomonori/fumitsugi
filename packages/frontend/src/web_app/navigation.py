@@ -24,7 +24,7 @@ def menu(me, projects, work, documents):
 
 
 def address(page, key="", **params):
-    if page == "文書" and key:
+    if page == "文書" and key and not params:
         return "#document/" + key
     path = "#/" + PATHS[page] + ("/" + key if key else "")
     query = urlencode({k: v for k, v in params.items() if v})
