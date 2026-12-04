@@ -201,3 +201,80 @@ def test_smoke_cleanup(monkeypatch, expected_error):
         check(outputs, client)
     create, remove = [json.loads(c.kwargs["Payload"]) for c in client.invoke.call_args_list]
     assert create["action"] == "create" and remove == {"action": "remove", "id": "subject", "run": create["run"]}
+
+
+def test_bucket_protection(template, expected_error):
+    """全バケットで用途・暗号化・TLSを検査し、公開入口・版・配備記録の権限混在を拒否する。"""
+    from copy import deepcopy
+
+    def inspect(resources):
+        buckets = {k: v["Properties"] for k, v in resources.items() if v["Type"] == "AWS::S3::Bucket"}
+        roles = {}
+        for key, props in buckets.items():
+            tags = {tag["Key"]: tag["Value"] for tag in props.get("Tags", [])}
+            purpose = tags.get("FumitsugiPurpose")
+            assert purpose in {"portal", "revisions", "verification"} and purpose not in roles
+            roles[purpose] = key
+            assert all(props["PublicAccessBlockConfiguration"].values())
+            encryption = props["BucketEncryption"]["ServerSideEncryptionConfiguration"]
+            assert encryption[0]["ServerSideEncryptionByDefault"]["SSEAlgorithm"] == "AES256"
+        assert set(roles) == {"portal", "revisions", "verification"}
+        policies = {
+            r["Properties"]["Bucket"]["Ref"]: r["Properties"]["PolicyDocument"]["Statement"]
+            for r in resources.values()
+            if r["Type"] == "AWS::S3::BucketPolicy"
+        }
+        for purpose, key in roles.items():
+            statements = policies[key]
+            assert any(
+                s["Effect"] == "Deny"
+                and s.get("Condition", {}).get("Bool", {}).get("aws:SecureTransport") == "false"
+                and s["Action"] == "s3:*"
+                for s in statements
+            )
+            allowed = [s for s in statements if s["Effect"] == "Allow"]
+            assert all(s["Principal"] not in ("*", {"AWS": "*"}) for s in allowed)
+            edge = [s for s in allowed if s["Principal"] == {"Service": "cloudfront.amazonaws.com"}]
+            assert bool(edge) == (purpose == "portal")
+            if edge:
+                assert all("AWS:SourceArn" in s["Condition"]["StringEquals"] for s in edge)
+            if purpose == "verification":
+                assert len(allowed) == 1 and allowed[0]["Principal"] == {"AWS": {"Ref": "E2EInvoker"}}
+                assert set(allowed[0]["Action"]) == {"s3:GetObject", "s3:PutObject"}
+                assert "/commits/*/production.json" in json.dumps(allowed[0]["Resource"])
+        statements = [
+            statement
+            for resource in resources.values()
+            if resource["Type"] == "AWS::IAM::Policy"
+            and any("ApplicationRole" in str(role) for role in resource["Properties"].get("Roles", []))
+            for statement in resource["Properties"]["PolicyDocument"]["Statement"]
+            if "s3:" in str(statement["Action"])
+        ]
+        assert len(statements) == 1 and set(statements[0]["Action"]) == {"s3:GetObject", "s3:PutObject"}
+        scope = json.dumps(statements[0]["Resource"])
+        assert roles["revisions"] in scope and "/revisions/*" in scope
+        return roles
+
+    resources = template.to_json()["Resources"]
+    roles = inspect(resources)
+    for mutate in ("unclassified", "public", "encryption", "tls"):
+        bad = deepcopy(resources)
+        props = bad[roles["revisions"]]["Properties"]
+        if mutate == "unclassified":
+            props.pop("Tags")
+        elif mutate == "public":
+            props["PublicAccessBlockConfiguration"]["IgnorePublicAcls"] = False
+        elif mutate == "encryption":
+            props["BucketEncryption"]["ServerSideEncryptionConfiguration"][0]["ServerSideEncryptionByDefault"][
+                "SSEAlgorithm"
+            ] = "unknown"
+        else:
+            policy = next(
+                r
+                for r in bad.values()
+                if r["Type"] == "AWS::S3::BucketPolicy"
+                and r["Properties"]["Bucket"] == {"Ref": roles["revisions"]}
+            )
+            policy["Properties"]["PolicyDocument"]["Statement"].clear()
+        with expected_error(AssertionError):
+            inspect(bad)

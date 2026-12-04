@@ -73,7 +73,8 @@
       "ACCESS-029": "test_notification_organizations",
       "ACCESS-030": "test_authorization_decisions",
       "ACCESS-031": "test_authorization_http_replay",
-      "ACCESS-032": "test_model_case_coverage"
+      "ACCESS-032": "test_model_case_coverage",
+      "ACCESS-040": "test_attachment_revocation_window"
     }
   },
   "KNOW": {
@@ -116,6 +117,8 @@
       "OPS-001": "test_individual_rollback",
       "OPS-016": "test_lifecycle_cleanup",
       "OPS-017": "test_lifecycle_verdict",
+      "OPS-040": "test_bucket_protection",
+      "OPS-041": "test_production_receipt",
       "OPS-002": "test_api_trace",
       "OPS-003": "test_error_notification",
       "OPS-004": "test_store_concurrency",

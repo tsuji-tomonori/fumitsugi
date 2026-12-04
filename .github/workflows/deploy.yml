@@ -173,6 +173,10 @@ jobs:
           node tests/e2e/deployed.cjs "$portal"
           uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json"
 
+      - name: 配備・本番検証の結果を非公開バケットへ保存して読み戻す
+        if: steps.current.outputs.deploy == 'true' && steps.smoke.outputs.lifecycle_sha == github.sha
+        run: uv run --all-groups --locked python -m packages.tools.ci.production_receipt "$RUNNER_TEMP/outputs.json" "$GITHUB_SHA"
+
   release:
     name: G6 配備・本番確認・証跡
     needs: [verify-merge, verify-main, deploy]
