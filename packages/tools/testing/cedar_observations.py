@@ -1,0 +1,28 @@
+"""HTTP再生のJUnitから全役割・段階の実測結果を抽出する。"""
+
+import json
+from itertools import product
+from pathlib import Path
+from xml.etree.ElementTree import parse
+
+from packages.tools.testing.authorization_cases import ACTORS, CONDITIONS, STAGES
+
+
+def extract(path):
+    rows = {}
+    for item in parse(path).findall(".//property[@name='observations']"):
+        actor, stage, decisions = json.loads(item.attrib["value"])
+        if (actor, stage) in rows or decisions.keys() != set(CONDITIONS) | {"unknown"}:
+            raise ValueError("HTTP判定の重複または欠落")
+        rows[actor, stage] = decisions
+    if set(rows) != set(product(ACTORS, STAGES)):
+        raise ValueError("役割・段階の欠落")
+    return [
+        {"actor": actor, "stage": stage, "operation": op, "allowed": value}
+        for (actor, stage), decisions in sorted(rows.items())
+        for op, value in sorted(decisions.items())
+    ]
+
+
+if __name__ == "__main__":
+    Path("build/cedar-observations.json").write_text(json.dumps(extract("build/model-http.xml")))

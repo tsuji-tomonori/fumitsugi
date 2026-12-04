@@ -42,6 +42,9 @@ def generate(require_infra=False, out=Path("build/evidence")):
     )
     spec = app.openapi()
     (out / "openapi.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+    from packages.tools.testing.permission_inventory import inventory
+
+    save(out / "api-permissions.md", inventory(spec))
     api_docs(out, spec)
     database_docs(out)
     log_dictionary(out)

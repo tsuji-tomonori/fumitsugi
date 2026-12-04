@@ -1,0 +1,46 @@
+"""OpenAPIに公開する操作ごとの認可条件。"""
+
+PERMISSIONS = {
+    "me": "認証した本人",
+    "metadata": "認証済み利用者",
+    "configure_metadata": "管理者",
+    "approval_policy": "管理者",
+    "set_policy": "管理者",
+    "requests": "申請者または対象の承認担当",
+    "request_access": "公開対象に含まれる閲覧申請者",
+    "access_vote": "現在段の担当者、自己承認不可",
+    "revoke_access": "公開対象内の承認管理者",
+    "groups": "本人に表示可能な所属先",
+    "preview_change": "管理者",
+    "commit_change": "管理者、影響確認の受領票が必要",
+    "invite_member": "管理者",
+    "group_members": "管理者、所属者または所属先の管理担当",
+    "group_new": "設定種別・親所属の作成条件を満たす利用者",
+    "group_edit": "管理者または所属先のリーダー",
+    "doc_new": "プロジェクト所属者",
+    "doc_settings": "文書の管理担当",
+    "documents": "本人が閲覧できる公開版または作業版",
+    "doc_read": "本人が閲覧できる公開版または作業版、節を含む",
+    "download": "添付を含む版の閲覧権限",
+    "revision": "文書の編集担当",
+    "vote": "現在段の担当者、自己承認不可",
+    "metrics": "監査担当または文書の所有者",
+    "audit": "監査担当",
+    "search": "本人が閲覧できる公開版の節",
+    "answer": "本人が閲覧できる公開版の節からの引用",
+    "notices": "本人が閲覧できる公開版",
+    "rules": "規程のプロジェクト所属者",
+    "new_rule": "プロジェクト所属者",
+    "approve_rule": "規程作成者以外のプロジェクトリーダー",
+    "evaluate": "プロジェクトリーダー、承認済みの規程",
+    "replay": "プロジェクト所属者、根拠の閲覧権限",
+}
+
+
+def annotate(spec, routes):
+    operations = {route.name for route in routes}
+    if operations != PERMISSIONS.keys():
+        raise ValueError(f"権限定義とAPIの差分: {sorted(operations ^ PERMISSIONS.keys())}")
+    for route in routes:
+        for method in route.methods:
+            spec["paths"][route.path][method.lower()]["x-fumitsugi-permission"] = PERMISSIONS[route.name]
