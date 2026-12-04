@@ -55,7 +55,10 @@
       "ACCESS-016": "test_invalid_body",
       "ACCESS-017": "test_api_routes",
       "ACCESS-018": "test_http_routes_require_jwt",
-      "ACCESS-019": "test_portal_origins"
+      "ACCESS-019": "test_portal_origins",
+      "ACCESS-020": "test_smoke_identities",
+      "ACCESS-021": "test_smoke_authentication_wait",
+      "ACCESS-022": "test_smoke_cleanup"
     }
   },
   "KNOW": {

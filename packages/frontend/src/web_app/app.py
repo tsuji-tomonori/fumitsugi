@@ -227,6 +227,9 @@ class Portal(Page):
                 banner()
                 t.h1("文継にログイン")
                 t.p("社内アカウントでログインして、文書の閲覧・編集・承認を行います。")
+                t.p(
+                    "初回は招待の仮パスワードを変更し、認証アプリで二次元コードを読み取って確認コードを入力します。"
+                )
                 if state["config"]:
                     button("社内アカウントでログイン", authenticate, style="primary")
             return

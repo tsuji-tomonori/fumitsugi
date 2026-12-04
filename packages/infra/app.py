@@ -5,6 +5,7 @@ from pathlib import Path
 from aws_cdk import (
     App,
     CfnOutput,
+    CfnParameter,
     Duration,
     Environment,
     RemovalPolicy,
@@ -227,6 +228,28 @@ class PortalStack(Stack):
             mfa_second_factor=cognito.MfaSecondFactor(otp=True, sms=False),
             removal_policy=RemovalPolicy.RETAIN,
         )
+        invoker = CfnParameter(
+            self, "E2EInvoker", type="String", allowed_pattern=r"arn:[^:]+:iam::[0-9]{12}:role/.+"
+        )
+        fixture = fn.Function(
+            self,
+            "TestIdentity",
+            code=fn.Code.from_asset(
+                str(Path(__file__).resolve().parents[1] / "tools/ci/cognito"), exclude=["__pycache__", "*.pyc"]
+            ),
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="index.handler",
+            environment={"POOL": pool.user_pool_id},
+            timeout=Duration.seconds(15),
+        )
+        fixture.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"],
+                resources=[pool.user_pool_arn],
+            )
+        )
+        fixture.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
+        CfnOutput(self, "TestIdentityFunction", value=fixture.function_name)
         domain = pool.add_domain(
             "Login",
             cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"fumitsugi-{self.account}-{self.region}"),
