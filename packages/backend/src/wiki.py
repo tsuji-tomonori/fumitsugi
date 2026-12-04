@@ -212,7 +212,7 @@ class Wiki(Governance):
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
         for group, voter in zip(steps, rev["votes"], strict=False):
             require(
-                group == "admin" or self.assigned(group, doc, voter),
+                self.prior_voter(group, doc, voter),
                 409,
                 "承認者が変更されました。再提出してください。",
             )

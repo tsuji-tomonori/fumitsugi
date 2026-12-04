@@ -510,3 +510,18 @@ def test_notification_organizations(client):
     user[:] = ["outside", False, False]
     notice = client.get("/api/notices").json()[0]
     assert notice["organizations"] == ["公開部署"] and "所属者だけの名称" not in str(notice)
+
+
+def test_revoked_publication_approver(wiki, expected_error):
+    """二段階の公開承認で先行管理者を剥奪した場合は、最後の承認と公開を拒否する。"""
+    project = group(wiki, leaders=["owner", "lead"], members=["other"])
+    draft = update(wiki, doc(wiki, project, steps=["admin", "project_leader"]))
+    wiki.me, wiki.admin = "other", True
+    wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me, wiki.admin = "lead", False
+    assert wiki.prior_voter("admin", draft, "other")
+    wiki.db.put("governance", {"id": "administrators", "generation": 1, "roles": {"other": False}})
+    with expected_error(Problem, match="承認者が変更"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    assert wiki.row("doc", draft["id"])["published"] is None
+    assert wiki.row("rev", draft["draft"])["votes"] == ["other"]

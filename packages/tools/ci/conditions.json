@@ -16,7 +16,8 @@
       "PUB-003": "test_publication_roles_and_history",
       "PUB-004": "test_revision_limits",
       "PUB-005": "test_queue_publication",
-      "PUB-006": "test_model_publication_replay"
+      "PUB-006": "test_model_publication_replay",
+      "PUB-007": "test_revoked_publication_approver"
     }
   },
   "ACCESS": {
