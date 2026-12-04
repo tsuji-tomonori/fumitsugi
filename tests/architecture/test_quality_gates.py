@@ -92,16 +92,12 @@ def test_requirement_changes(expected_error):
         gates.reason_changed(records, new, "受入変更理由：\n\n## 次の欄")
     gates.reason_changed(records, new, "受入変更理由：再申請の境界を追加")
     from packages.tools.ci.formal_scope import BINDINGS, verify
+    from packages.tools.ci.requirements import acceptance
 
     paths = {
-        line.split("::")[-1]: line
-        for line in [
-            "tests/test_publication.py::test_publication",
-            "tests/test_publication.py::test_model_publication_replay",
-            "tests/test_publication.py::test_grounded_review",
-            "tests/test_controls.py::test_decision_table",
-            "tests/test_governance.py::test_revoke_document_access",
-        ]
+        node.split("::")[-1]: node
+        for path in Path("tests").rglob("test_*.py")
+        for node in acceptance(path.read_text(), path.as_posix())
     }
     conditions = {paths[records[c.split("-")[0]]["conditions"][c]]: "新版" for c in BINDINGS}
     previous = {k: "旧版" for k in conditions}

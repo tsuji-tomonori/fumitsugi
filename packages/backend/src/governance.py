@@ -3,6 +3,7 @@
 import hashlib
 
 from packages.backend.src.errors import require
+from packages.backend.src.organization_changes import administrators
 
 BUILTINS = {"部署": "全員", "プロジェクト": "所属者と上長"}
 ROLES = {
@@ -56,14 +57,19 @@ class Governance:
         }
         result = []
         for g in groups:
+            membership = {
+                "is_member": self.member(g),
+                "can_list_members": g["kind"] in BUILTINS
+                and (self.admin or self.member(g) or not supervisors.isdisjoint(lineage(g))),
+            }
             manages_values = g["kind"] not in BUILTINS and not leads.isdisjoint(lineage(g))
             if self.admin or g["id"] in leads or manages_values:
-                result.append({**{k: v for k, v in g.items() if k != "verified"}, "is_member": self.member(g)})
+                result.append({**{k: v for k, v in g.items() if k != "verified"}, **membership})
                 continue
             scope = fields[g["kind"]]["visibility"]
             manager = scope == "所属者と上長" and reports.intersection(g["members"] + g["leaders"])
-            if self.member(g) or scope == "全員" or manager:
-                result.append({**{k: g[k] for k in ("id", "kind", "name")}, "is_member": self.member(g)})
+            if self.member(g) or scope == "全員" or manager or membership["can_list_members"]:
+                result.append({**{k: g[k] for k in ("id", "kind", "name")}, **membership})
         return result
 
     def validate_routes(self, values):
@@ -76,17 +82,20 @@ class Governance:
                 require(known, 422, "所属先に登録されている利用者を選択してください。")
             elif step.startswith("delegate/"):
                 department = self.row("group", step[9:])
+                self.db.put("group", department)
                 require(
                     step not in values["steps"] and department["kind"] == "部署",
                     422,
                     "閲覧承認を委任する部署を選択してください。",
                 )
             else:
+                target = self.row("group", step)
                 require(
-                    self.row("group", step)["kind"] in BUILTINS,
+                    target["kind"] in BUILTINS,
                     422,
                     "承認先に部署かプロジェクトを指定してください。",
                 )
+                self.db.put("group", target)
 
     def belongs(self, key, subject):
         group = self.row("group", key)
@@ -127,10 +136,14 @@ class Governance:
         current = set(self.steps(doc, route, item["author"]))
         return any(step in current and self.assigned(step, doc, self.me) for step in item["steps"])
 
+    def prior_voter(self, step, doc, voter):
+        if step == "admin":
+            return administrators(self.db)["roles"].get(voter, True)
+        return self.assigned(step, doc, voter)
+
     def valid_route(self, doc, item, route):
         return self.steps(doc, route, item["author"]) == item["steps"] and all(
-            step == "admin" or self.assigned(step, doc, voter)
-            for step, voter in zip(item["steps"], item["votes"], strict=False)
+            self.prior_voter(step, doc, voter) for step, voter in zip(item["steps"], item["votes"], strict=False)
         )
 
     def valid_access(self, doc, item):

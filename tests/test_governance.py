@@ -279,3 +279,250 @@ def test_revoke_document_access(client):
     assert client.get(url).status_code in (403, 404)
     assert not client.post("/api/search", json={"query": "手順"}).json()
     assert client.post(url + "/access-requests").json()["status"] == "承認待ち"
+
+
+def test_directory_membership(wiki, expected_error):
+    """同名の利用者を別IDで扱い、部署の直接所属・配下の所属と氏名の開示を区別する。"""
+    from packages.backend.src.directory import roster
+
+    wiki.admin = True
+    root = group(wiki, "部署", name="上位部", leaders=["manager"], members=["peer"])
+    child = group(wiki, "部署", name="下位課", parent=root["id"], leaders=["lead"], members=["reader"])
+    team = group(wiki, parent=child["id"], name="開発", members=["engineer"])
+    group(wiki, "部署", name="対象外", members=["outside"])
+    for subject in ("manager", "peer", "lead", "reader", "engineer", "outside"):
+        wiki.db.put(
+            "profile", {"id": subject, "name": "同名", "display_name": subject + "表示", "private": "内部属性"}
+        )
+    admin = roster(wiki, root["id"])
+    assert {r["membership"] for r in admin} == {"直接", "継承"}
+    assert {r["group"] for r in admin} == {root["id"], child["id"], team["id"]}
+    assert {r["subject"] for r in admin if r["name"] == "同名"} == {
+        "manager",
+        "peer",
+        "lead",
+        "reader",
+        "engineer",
+    }
+    assert all("private" not in r for r in admin)
+    wiki.admin, wiki.me = False, "manager"
+    assert roster(wiki, root["id"]) == admin
+    wiki.me = "peer"
+    assert {r["subject"] for r in roster(wiki, root["id"])} == {"manager", "peer"}
+    wiki.me = "outside"
+    with expected_error(Problem, match="所属一覧"):
+        roster(wiki, root["id"])
+    local = group(wiki, members=["engineer"])
+    target = next(r for r in roster(wiki, local["id"]) if r["subject"] == "engineer")
+    assert target["name"] is None and target["display_name"] is None
+
+
+def test_directory_invitation(client, monkeypatch):
+    """招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。"""
+    import io
+    from unittest.mock import Mock
+
+    import boto3
+
+    actor = ["admin", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    function = Mock()
+    monkeypatch.setattr(boto3, "client", lambda service: function)
+    monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
+    body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
+    for missing in body:
+        assert (
+            client.post("/api/invitations", json={k: v for k, v in body.items() if k != missing}).status_code
+            == 422
+        )
+    actor[2] = False
+    assert client.post("/api/invitations", json=body).status_code == 403
+    function.invoke.assert_not_called()
+    actor[2] = True
+    for _ in range(2):
+        function.invoke.return_value = {"Payload": io.BytesIO(b'{"subject":"member"}')}
+        result = client.post("/api/invitations", json=body)
+        assert result.status_code == 201 and result.json() == {
+            "id": "member",
+            "name": "招待氏名",
+            "display_name": "表示名",
+        }
+    function.invoke.return_value = {"Payload": io.BytesIO(b'{"conflict":true}')}
+    assert client.post("/api/invitations", json=body).status_code == 409
+    function.invoke.return_value = {"FunctionError": "Unhandled"}
+    assert client.post("/api/invitations", json=body).status_code == 503
+    group_ = client.post(
+        "/api/groups", json={"kind": "部署", "name": "試験部", "leaders": ["admin"], "members": ["member"]}
+    ).json()
+    url = "/api/groups/" + group_["id"] + "/members"
+    assert any(r["name"] == "招待氏名" for r in client.get(url).json())
+    actor[:] = ["other", False, False]
+    assert client.get(url).status_code == 404
+
+
+def test_cognito_invitation_retry(monkeypatch, expected_error):
+    """招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。"""
+    from unittest.mock import Mock
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src import directory
+
+    client = Mock()
+    monkeypatch.setenv("POOL", "test")
+    monkeypatch.setattr(boto3, "client", lambda service: client)
+    event = {"email": "example@example.invalid", "name": "氏名", "display_name": "表示名"}
+    attrs = [
+        {"Name": k, "Value": v}
+        for k, v in {"email": event["email"], "name": "氏名", "nickname": "表示名", "sub": "123"}.items()
+    ]
+    client.admin_create_user.return_value = {"User": {"Attributes": attrs}}
+    assert directory.provision(event, None) == {"subject": "123"}
+    assert client.admin_create_user.call_args.kwargs["DesiredDeliveryMediums"] == ["EMAIL"]
+    client.admin_create_user.side_effect = ClientError(
+        {"Error": {"Code": "UsernameExistsException"}}, "AdminCreateUser"
+    )
+    client.admin_get_user.return_value = {"UserAttributes": attrs}
+    assert directory.provision(event, None) == {"subject": "123"}
+    assert directory.provision({**event, "name": "別人"}, None) == {"conflict": True}
+    client.admin_create_user.side_effect = ClientError(
+        {"Error": {"Code": "TooManyRequestsException"}}, "AdminCreateUser"
+    )
+    with expected_error(ClientError):
+        directory.provision(event, None)
+
+
+def test_move_and_remove_group(wiki, expected_error):
+    """移管前に配下・文書・参照を確認し、古い承認を失効させ、再送・削除で監査を重複させない。"""
+    from packages.backend.src.organization_changes import apply, preview
+    from packages.backend.src.schemas import OrganizationChange
+
+    old = group(wiki, "部署")
+    new = group(wiki, "部署")
+    third = group(wiki, "部署")
+    project = group(wiki, parent=old["id"])
+    first = doc(wiki, project)
+    command = OrganizationChange(action="移管", target=project["id"], parent=new["id"])
+    with expected_error(Problem):
+        preview(wiki, command)
+    wiki.admin = True
+    initial = preview(wiki, command)
+    assert initial["documents"] == [first["id"]]
+    second = doc(wiki, project)
+    with expected_error(Problem, match="影響範囲"):
+        apply(wiki, command, initial["receipt"])
+    current = preview(wiki, command)
+    alternate = OrganizationChange(action="移管", target=project["id"], parent=third["id"])
+    stale = preview(wiki, alternate)
+    event = apply(wiki, command, current["receipt"])
+    assert apply(wiki, command, current["receipt"]) == event and len(wiki.db.rows("org-audit")) == 1
+    assert wiki.row("group", project["id"])["parent"] == new["id"]
+    assert wiki.row("doc", second["id"])["access_epoch"] == 1
+    assert wiki.row("doc", first["id"])["sequence"] == first["sequence"] + 1
+    with expected_error(Problem, match="影響範囲"):
+        apply(wiki, alternate, stale["receipt"])
+    cycle = OrganizationChange(action="移管", target=new["id"], parent=new["id"])
+    with expected_error(Problem, match="移管先"):
+        preview(wiki, cycle)
+    deletion = OrganizationChange(action="削除", target=new["id"])
+    with expected_error(Problem, match="使用中"):
+        apply(wiki, deletion, preview(wiki, deletion)["receipt"])
+    deletion = OrganizationChange(action="削除", target=old["id"])
+    receipt = preview(wiki, deletion)["receipt"]
+    assert apply(wiki, deletion, receipt) == apply(wiki, deletion, receipt)
+    assert wiki.db.get("group", old["id"]) is None
+
+
+def test_admin_role_change(client):
+    """管理権限の剥奪を次の要求で反映し、自己剥奪、古い確認結果と非権限者による再送を拒否する。"""
+    from packages.database.src.store import transaction
+
+    with transaction(write=True) as db:
+        for key in ("operator", "other"):
+            db.put("profile", {"id": key, "name": "利用者", "display_name": key})
+    user = ["operator", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(user)
+    route = "/api/organization-changes"
+    command = {"action": "付与", "target": "other"}
+
+    def prepare(change):
+        return {"change": change, "receipt": client.post(route + "/preview", json=change).json()["receipt"]}
+
+    payload = prepare(command)
+    assert client.post(route, json=payload).status_code == 200
+    assert client.post(route, json=payload).status_code == 200
+    user[:] = ["other", False, False]
+    assert client.get("/api/me").json()["admin"]
+    stale = prepare({"action": "剥奪", "target": "operator"})
+    assert client.post(route + "/preview", json={"action": "剥奪", "target": "other"}).status_code == 422
+    user[:] = ["operator", False, True]
+    revoked = prepare({"action": "剥奪", "target": "other"})
+    assert client.post(route, json=revoked).status_code == 200
+    assert client.post(route, json=revoked | {"receipt": "0" * 64}).status_code == 409
+    user[:] = ["other", False, True]
+    assert not client.get("/api/me").json()["admin"]
+    assert client.post(route, json=stale).status_code == 403
+    assert client.get("/api/approval-policy").status_code == 403
+
+    user[:] = ["operator", False, True]
+    left = client.post("/api/groups", json={"kind": "部署", "name": "第一部", "leaders": ["operator"]}).json()[
+        "id"
+    ]
+    right = client.post("/api/groups", json={"kind": "部署", "name": "第二部", "leaders": ["operator"]}).json()[
+        "id"
+    ]
+    target = client.post(
+        "/api/groups", json={"kind": "プロジェクト", "name": "移管対象", "leaders": ["operator"]}
+    ).json()["id"]
+    from concurrent.futures import ThreadPoolExecutor
+
+    candidates = [prepare({"action": "移管", "target": target, "parent": key}) for key in (left, right)]
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(workers.map(lambda body: client.post(route, json=body), candidates))
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    with transaction() as db:
+        assert len([e for e in db.rows("org-audit") if e["command"]["target"] == target]) == 1
+
+
+def test_notification_organizations(client):
+    """公開通知には閲覧者が参照できる部署・プロジェクト名だけを表示する。"""
+    from packages.database.src.store import transaction
+
+    user = ["operator", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(user)
+    root = client.post("/api/groups", json={"kind": "部署", "name": "公開部署", "leaders": ["operator"]}).json()
+    project = client.post(
+        "/api/groups",
+        json={"kind": "プロジェクト", "name": "所属者だけの名称", "parent": root["id"], "leaders": ["operator"]},
+    ).json()
+    document = client.post("/api/documents", json={"project": project["id"]}).json()
+    revision = client.post(
+        "/api/documents/" + document["id"] + "/revisions",
+        json={
+            "expected": document["sequence"],
+            "title": "全員向けのお知らせ",
+            "sections": [{"heading": "案内", "text": "本文"}],
+        },
+    ).json()
+    with transaction(write=True) as db:
+        db.put("notice", {"id": revision["published"], "document": document["id"]})
+    assert client.get("/api/notices").json()[0]["organizations"] == ["公開部署", "所属者だけの名称"]
+    user[:] = ["outside", False, False]
+    notice = client.get("/api/notices").json()[0]
+    assert notice["organizations"] == ["公開部署"] and "所属者だけの名称" not in str(notice)
+
+
+def test_revoked_publication_approver(wiki, expected_error):
+    """二段階の公開承認で先行管理者を剥奪した場合は、最後の承認と公開を拒否する。"""
+    project = group(wiki, leaders=["owner", "lead"], members=["other"])
+    draft = update(wiki, doc(wiki, project, steps=["admin", "project_leader"]))
+    wiki.me, wiki.admin = "other", True
+    wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me, wiki.admin = "lead", False
+    assert wiki.prior_voter("admin", draft, "other")
+    wiki.db.put("governance", {"id": "administrators", "generation": 1, "roles": {"other": False}})
+    with expected_error(Problem, match="承認者が変更"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    assert wiki.row("doc", draft["id"])["published"] is None
+    assert wiki.row("rev", draft["draft"])["votes"] == ["other"]

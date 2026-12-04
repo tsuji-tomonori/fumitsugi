@@ -1,0 +1,204 @@
+"""同じQuintケースを業務判定とHTTP・DBの各層で再生する。"""
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+from packages.backend.src.api import app, principal
+from packages.backend.src.wiki import Wiki
+from packages.database.src.store import transaction
+from packages.tools.testing.authorization_cases import ACTORS, CASES, CONDITIONS, STAGES
+
+CASES_DATA = json.loads(CASES.read_text())
+cases = pytest.mark.parametrize("case", CASES_DATA, ids=[r["actor"] + "-" + r["stage"] for r in CASES_DATA])
+
+
+@cases
+def test_authorization_decisions(case):
+    """要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。"""
+    actor, stage = case["actor"], case["stage"]
+    members = ["owner", "approver"] + ([] if stage == "removed" else ["reader"])
+    project = {
+        "id": "team",
+        "kind": "プロジェクト",
+        "parent": None,
+        "leaders": ["owner", "approver"],
+        "members": [],
+        "viewers": ["audience"],
+        "steps": [],
+    }
+    audience = {"id": "audience", "kind": "プロジェクト", "parent": None, "leaders": [], "members": members}
+    published = stage != "draft"
+    doc = {
+        "id": "doc",
+        "project": "team",
+        "viewers": [],
+        "steps": ["project_leader"],
+        "access_steps": ["project_leader"],
+        "published": "rev" if published else None,
+        "draft": None if published else "rev",
+        "latest": "rev",
+    }
+    rev = {
+        "id": "rev",
+        "author": "owner",
+        "steps": ["project_leader"],
+        "votes": ["approver"] if published else [],
+        "status": "公開済み" if published else "承認待ち",
+    }
+    access = {
+        "epoch": 0,
+        "author": "reader",
+        "steps": ["project_leader"],
+        "votes": ["approver"] if stage in ("granted", "removed") else [],
+        "status": {
+            "pending": "承認待ち",
+            "granted": "承認済み",
+            "removed": "承認済み",
+            "revoked": "取消済み",
+            "draft": "未申請",
+        }[stage],
+    }
+    db = Mock()
+    wiki = Wiki(db, None, actor)
+    records = {("group", "team"): project, ("group", "audience"): audience, ("rev", "rev"): rev}
+    if actor == "reader" and published:
+        records["access", wiki.access_id(doc)] = access
+    db.get.side_effect = lambda kind, key: records.get((kind, key))
+    visible = bool(published and wiki.visible(doc))
+    observed = {op: visible for op in ("read", "attachment", "sections", "search", "citation")}
+    observed["workspace"] = bool(wiki.audience(doc) and wiki.work_revision(doc))
+    observed["publish_vote"] = bool(
+        wiki.audience(doc) and doc["draft"] and wiki.progress(doc, rev, "steps", {})["can_vote"]
+    )
+    observed["access_vote"] = bool(
+        published and wiki.audience(doc) and wiki.progress(doc, access, "access_steps", {})["can_vote"]
+    )
+    assert observed == case["permit"]
+
+
+def setup_lifecycle(client, stage, login):
+    login("owner")
+    audience = client.post(
+        "/api/groups",
+        json={"kind": "プロジェクト", "name": "公開先", "leaders": ["owner"], "members": ["reader", "approver"]},
+    ).json()
+    team = client.post(
+        "/api/groups",
+        json={
+            "kind": "プロジェクト",
+            "name": "編集担当",
+            "leaders": ["owner", "approver"],
+            "viewers": [audience["id"]],
+        },
+    ).json()
+    doc = client.post(
+        "/api/documents",
+        json={"project": team["id"], "steps": ["project_leader"], "access_steps": ["project_leader"]},
+    ).json()
+    path = "/api/documents/" + doc["id"]
+    submission = client.post(
+        path + "/revisions",
+        json={
+            "expected": doc["sequence"],
+            "title": "運用手順",
+            "sections": [{"heading": "復旧", "text": "復旧手順を実行。"}],
+            "attachments": [{"name": "manual.txt", "data": "YWJj"}],
+        },
+    ).json()
+    vote = {"expected": submission["sequence"], "revision": submission["draft"], "accept": True}
+    if stage == "draft":
+        return path, vote, "none", 0
+    login("approver")
+    assert client.post(path + "/votes", json=vote).status_code == 200
+    login("reader")
+    grant = client.post(path + "/access-requests").json()
+    if stage != "pending":
+        login("approver")
+        grant = client.post(
+            "/api/access-requests/" + grant["id"] + "/votes",
+            json={"expected": grant["generation"], "accept": True},
+        ).json()
+        if stage == "revoked":
+            grant = client.post(
+                "/api/access-requests/" + grant["id"] + "/revocation", json={"expected": grant["generation"]}
+            ).json()
+        elif stage == "removed":
+            login("owner")
+            assert (
+                client.put(
+                    "/api/groups/" + audience["id"],
+                    json={
+                        "kind": "プロジェクト",
+                        "name": "公開先",
+                        "leaders": ["owner"],
+                        "members": ["approver"],
+                        "expected": audience["generation"],
+                    },
+                ).status_code
+                == 200
+            )
+    return path, vote, grant["id"], grant["generation"]
+
+
+@cases
+def test_authorization_http_replay(client, case, monkeypatch):
+    """同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。"""
+    import os
+
+    import boto3
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, vote, grant, generation = setup_lifecycle(client, case["stage"], login)
+    external = Mock()
+    monkeypatch.setattr(boto3, "client", external)
+    monkeypatch.setenv("QUEUE_URL", "test")
+
+    def snapshot():
+        with transaction() as db:
+            rows = db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+        bodies = sorted((p.name, p.read_bytes()) for p in Path(os.environ["WIKI_OBJECTS"]).glob("*"))
+        return rows, bodies, list(external.mock_calls)
+
+    login(case["actor"])
+    search = {"query": "復旧"}
+    checks = {
+        "read": lambda: client.get(path).status_code == 200,
+        "sections": lambda: any(s["heading"] == "復旧" for s in client.get(path).json().get("sections", [])),
+        "attachment": lambda: client.get(path + "/attachments/manual.txt").content == b"abc",
+        "workspace": lambda: client.get(path + "?workspace=true").status_code == 200,
+        "search": lambda: bool(client.post("/api/search", json=search).json()),
+        "citation": lambda: bool(client.post("/api/answers", json=search).json()["citations"]),
+        "access_vote": lambda: (
+            client.post(
+                "/api/access-requests/" + grant + "/votes", json={"expected": generation, "accept": True}
+            ).status_code
+            == 200
+        ),
+        "publish_vote": lambda: client.post(path + "/votes", json=vote).status_code == 200,
+    }
+    assert set(checks) == set(CONDITIONS)
+    for op, check in checks.items():
+        before = snapshot()
+        allowed = case["permit"][op]
+        assert check() == allowed, (op, case["stage"], case["actor"])
+        if not allowed:
+            assert snapshot() == before, op
+
+
+def test_model_case_coverage():
+    """モデルの全役割・全段階の正負両方を実在する受入条件に対応付け、欠落・重複を検出する。"""
+    from itertools import product
+
+    from packages.tools.ci.objectives import catalog
+
+    ids = {cid for group in catalog().values() for cid in group["conditions"]}
+    assert set(CONDITIONS.values()) <= ids
+    assert {(r["actor"], r["stage"]) for r in CASES_DATA} == set(product(ACTORS, STAGES))
+    assert len(CASES_DATA) == len(ACTORS) * len(STAGES)
+    assert all(r["permit"].keys() == CONDITIONS.keys() for r in CASES_DATA)
+    assert all({r["permit"][op] for r in CASES_DATA} == {True, False} for op in CONDITIONS)

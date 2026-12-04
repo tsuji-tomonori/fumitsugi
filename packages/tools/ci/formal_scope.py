@@ -6,6 +6,9 @@ from pathlib import Path
 BINDINGS = {
     "PUB-001": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
     "PUB-006": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
+    "ACCESS-030": ("tests/formal/document_authorization.qnt", "tests/formal/document-authorization.json"),
+    "ACCESS-031": ("tests/formal/document_authorization.qnt", "tests/formal/document-authorization.json"),
+    "ACCESS-028": ("tests/formal/admin.qnt",),
     "ACCESS-014": ("tests/formal/access.qnt",),
     "KNOW-004": ("tests/formal/Decision.lean", "packages/tools/testing/compare_lean.py"),
     "KNOW-007": ("tests/formal/Decision.lean", "packages/tools/testing/compare_lean.py"),

@@ -11,6 +11,14 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Invitation(Input):
+    email: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    ]
+    name: Text
+    display_name: Text
+
+
 class MetadataField(Input):
     label: Text
     visibility: Literal["全員", "所属者", "所属者と上長"]
@@ -22,6 +30,23 @@ class RouteSettings(Input):
     steps: Keys = []
     access_steps: Keys = []
     expected: int = 0
+
+
+class OrganizationChange(Input):
+    action: Literal["移管", "削除", "付与", "剥奪"]
+    target: Text
+    parent: Text | None = None
+
+    @model_validator(mode="after")
+    def require_destination(self):
+        if (self.action == "移管") != (self.parent is not None):
+            raise ValueError("移管するときだけ移管先を指定してください。")
+        return self
+
+
+class ConfirmChange(Input):
+    change: OrganizationChange
+    receipt: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 class Group(RouteSettings):
