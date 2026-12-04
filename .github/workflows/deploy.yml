@@ -70,6 +70,7 @@ jobs:
     needs: [verify-merge, verify-main]
     outputs:
       deployed: ${{ steps.current.outputs.deploy }}
+      lifecycle_sha: ${{ steps.smoke.outputs.lifecycle_sha }}
     environment: main
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -133,12 +134,14 @@ jobs:
 
       - name: 文継のスタックをデプロイ
         if: steps.current.outputs.deploy == 'true'
+        env:
+          INVOKER: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           uv run --all-groups --locked python -m packages.tools.build_frontend
           uv run --locked python -m packages.tools.ci.release write packages/frontend/dist/release.json "$GITHUB_SHA"
           uv run --locked python -m packages.tools.build_lambda
           uv run --locked python -m packages.tools.build_encoder
-          npx --yes aws-cdk@2.1149.0 deploy --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
+          npx --yes aws-cdk@2.1149.0 deploy --parameters "E2EInvoker=$INVOKER" --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
       - name: DB移行を実行
         if: steps.current.outputs.deploy == 'true'
         run: |
@@ -159,13 +162,16 @@ jobs:
           curl -fsS "${portal}auth.json" | jq -e '.domain and .client'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${portal}api/me")" = 401
           echo "[文継を開く]($portal)" >> "$GITHUB_STEP_SUMMARY"
-      - name: 配備した画面からCognitoの認証開始までを確認
+      - name: 配備した文書を三人で公開・承認し失効後の閲覧拒否まで確認
+        id: smoke
         if: steps.current.outputs.deploy == 'true'
         run: |
-          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1 jsqr@1.4.0
           "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/deployed.cjs "$portal"
+          export NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules"
+          node tests/e2e/deployed.cjs "$portal"
+          uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json"
 
   release:
     name: G6 配備・本番確認・証跡
@@ -193,10 +199,12 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           VERIFY_RUN: ${{ needs.verify-main.outputs.run_id }}
           DEPLOYED: ${{ needs.deploy.outputs.deployed }}
+          LIFECYCLE_SHA: ${{ needs.deploy.outputs.lifecycle_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
           test "$DEPLOYED" = true
+          test "$LIFECYCLE_SHA" = "$GITHUB_SHA"
           cd archive
           bash ../verified-source/packages/tools/ci/readback.sh
           cd "commits/$GITHUB_SHA"
@@ -211,4 +219,4 @@ jobs:
           if [[ "$archived_run" != "$VERIFY_RUN" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$archived_run" | jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .event == "push" and .conclusion == "success"'
           fi
-          echo "統合版 $GITHUB_SHA の配備、認証開始までの本番E2E、evidence履歴を確認しました。" >> "$GITHUB_STEP_SUMMARY"
+          echo "統合版 $GITHUB_SHA の配備、公開・閲覧承認・失効までの本番E2E、evidence履歴を確認しました。" >> "$GITHUB_STEP_SUMMARY"

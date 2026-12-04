@@ -11,6 +11,7 @@ from pathlib import Path
 from aws_cdk import (
     App,
     CfnOutput,
+    CfnParameter,
     Duration,
     Environment,
     RemovalPolicy,
@@ -250,6 +251,63 @@ class PortalStack(Stack):
             mfa_second_factor=cognito.MfaSecondFactor(otp=True, sms=False),
             removal_policy=RemovalPolicy.RETAIN,
         )
+        invoker = CfnParameter(
+            self, "E2EInvoker", type="String", allowed_pattern=r"arn:[^:]+:iam::[0-9]{12}:role/.+"
+        )
+        fixture = fn.Function(
+            self,
+            "TestIdentity",
+            code=fn.Code.from_asset(
+                str(Path(__file__).resolve().parents[1] / "tools/ci/cognito"), exclude=["__pycache__", "*.pyc"]
+            ),
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="index.handler",
+            environment={"POOL": pool.user_pool_id},
+            timeout=Duration.seconds(15),
+        )
+        fixture.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"],
+                resources=[pool.user_pool_arn],
+            )
+        )
+        fixture.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
+        CfnOutput(self, "TestIdentityFunction", value=fixture.function_name)
+        cleanup = fn.Function(
+            self,
+            "TestDataCleanup",
+            code=code,
+            layers=[database_layer],
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="packages.backend.src.verification_cleanup.handler",
+            environment={
+                "POOL": pool.user_pool_id,
+                "BODY_BUCKET": body.bucket_name,
+                "DSQL_HOST": cluster.attr_endpoint,
+            },
+            timeout=Duration.seconds(60),
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(actions=["dsql:DbConnect"], resources=[cluster.attr_resource_arn])
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(actions=["cognito-idp:AdminGetUser"], resources=[pool.user_pool_arn])
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:ListBucketVersions"],
+                resources=[body.bucket_arn],
+                conditions={"StringLike": {"s3:prefix": "revisions/*"}},
+            )
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:DeleteObjectVersion"], resources=[body.arn_for_objects("revisions/*")]
+            )
+        )
+        cleanup.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
+        migration.add_environment("CLEANUP_ROLE", cleanup.role.role_arn)
+        CfnOutput(self, "TestDataCleanupFunction", value=cleanup.function_name)
         domain = pool.add_domain(
             "Login",
             cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"fumitsugi-{self.account}-{self.region}"),

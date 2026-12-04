@@ -144,11 +144,13 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - name: Quintの公開・承認不変条件を検証
+        env:
+          COMPARE: ${{ github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'ci-benchmark') }}
         run: |
-          for model in tests/formal/*.qnt; do
-            npx --yes --package @informalsystems/quint@0.29.1 quint test "$model"
-            npx --yes --package @informalsystems/quint@0.29.1 quint run "$model" --invariant=safe --max-steps=16 --max-samples=1000
-          done
+          npm install --prefix "$RUNNER_TEMP/quint" @informalsystems/quint@0.29.1
+          args=()
+          if [[ "$COMPARE" == true ]]; then args+=(--compare); fi
+          python -m packages.tools.ci.quint_checks "$RUNNER_TEMP/quint/node_modules/.bin/quint" "${args[@]}"
   lean:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -157,6 +159,10 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.elan/toolchains
+          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}
       - name: Leanの規程判定を証明しPythonと照合
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
@@ -192,6 +198,11 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           uv run --locked python -m packages.tools.testing.release_drill
+          WIKI_DB="$RUNNER_TEMP/lifecycle.sqlite" WIKI_OBJECTS="$RUNNER_TEMP/lifecycle-objects" FUMITSUGI_TEST_PORT=8043 .venv/bin/python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-lifecycle-server.log" 2>&1 &
+          lifecycle_server=$!
+          trap 'kill "$server" "$lifecycle_server" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
+          FUMITSUGI_TEST_PORT=8043 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/lifecycle.cjs --local
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png

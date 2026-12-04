@@ -251,3 +251,90 @@ def test_acceptance_verdict(tmp_path, scenario, expected_error):
     else:
         with expected_error(ValueError):
             verdict(tmp_path, source, records, limits)
+
+
+def test_archive_recovery(tmp_path, expected_error):
+    """一時Git履歴への保存・無変更の再実行・欠落だけの復旧を区別し、別版や破損証跡を拒否する。"""
+    from packages.tools.ci.recover_evidence import recover
+
+    archive, artifact = tmp_path / "archive", tmp_path / "artifact"
+    subprocess.run(["git", "init", "-q", str(archive)], check=True)
+    artifact.mkdir()
+    source = dict(sha="c" * 40, run="5", event="push", repository="org/repo", pr="")
+    pull = dict(
+        merged_at="now",
+        merge_commit_sha=source["sha"],
+        number=2,
+        head={"sha": "a" * 40},
+        base={"ref": "main", "repo": {"full_name": source["repository"]}},
+    )
+    (artifact / "condition-results.json").write_text(
+        json.dumps({"source": source, "conditions": {"QA-001": {"status": "合格"}}})
+    )
+    for name in ("README.md", "evidence.md"):
+        (artifact / name).write_text("検証結果")
+    provenance.manifest("verification", artifact, source)
+    assert len(recover(artifact, archive, source, [pull])) == 4
+    subprocess.run(["git", "-C", str(archive), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(archive),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "試験",
+        ],
+        check=True,
+    )
+    assert recover(artifact, archive, source, [pull]) == []
+    report = archive / "commits" / source["sha"] / "evidence.md"
+    report.unlink()
+    assert recover(artifact, archive, source, [pull]) == ["evidence.md"]
+    assert subprocess.check_output(["git", "-C", str(archive), "status", "--porcelain"]) == b""
+    report.write_text("異なる記録")
+    with expected_error(ValueError, match="既存証跡"):
+        recover(artifact, archive, source, [pull])
+    with expected_error(ValueError, match="不一致"):
+        recover(artifact, archive, {**source, "run": "6"}, [pull])
+    with expected_error(ValueError, match="統合版"):
+        recover(artifact, archive, {**source, "sha": "e" * 40}, [pull])
+
+
+def test_evidence_write_permissions():
+    """通常PRは読み取り専用とし、証跡の書き込みを統合版またはmain環境で確認した復旧に限定する。"""
+    writers = []
+    for workflow in sorted(Path(".github/workflows").glob("*.yml")):
+        spec = yaml.safe_load(workflow.read_text())
+        for name, job in spec["jobs"].items():
+            if job.get("permissions", spec.get("permissions", {})).get("contents") == "write":
+                writers.append((workflow.name, name))
+    assert writers == [("check.yml", "publish"), ("recover-evidence.yml", "recover")]
+    recovery = yaml.safe_load(Path(".github/workflows/recover-evidence.yml").read_text())
+    assert set(recovery.get("on", recovery.get(True))) == {"workflow_dispatch"}
+    assert recovery["jobs"]["recover"]["environment"] == "main"
+    assert recovery["jobs"]["recover"]["needs"] == "validate"
+    assert "refs/heads/main" in recovery["jobs"]["validate"]["if"]
+    check = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    assert check["jobs"]["publish"]["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
+
+def test_quint_shard_plan(expected_error):
+    """差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。"""
+    from packages.tools.ci.quint_checks import commands, verify_shards
+    from packages.tools.ci.suite_layout import SUITES
+
+    for path in ("packages/database/src/store.py", "packages/backend/src/api.py", ".github/workflows/check.yml"):
+        plan = gates.selection([path])
+        assert plan["full_suites"] == sorted(SUITES) and plan["required"] == list(gates.GATES)
+        assert "tests/test_api.py" in plan["impacted_suites"]
+    models = list(Path("tests/formal").glob("*.qnt"))
+    results = [{"model": str(m), "commands": commands(m), "exit_codes": [0, 0]} for m in models]
+    verify_shards(models, results)
+    for invalid in (results[1:], results + [results[0]], [{**results[0], "exit_codes": [1]}, *results[1:]]):
+        with expected_error(ValueError):
+            verify_shards(models, invalid)

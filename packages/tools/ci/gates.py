@@ -10,6 +10,8 @@ from pathlib import Path
 from packages.tools.ci import formal_scope
 from packages.tools.ci.objectives import CATALOG, catalog, trace
 from packages.tools.ci.requirements import acceptance
+from packages.tools.ci.suite_layout import PACKAGES, SUITES
+from packages.tools.design_docs import package_dependencies
 
 GATES = {
     "G1": ("references",),
@@ -44,7 +46,15 @@ def placement(paths):
 
 def selection(paths):
     kinds = set()
+    changed_packages = set()
     for path in paths:
+        parts = Path(path).parts
+        if len(parts) > 1 and parts[0] == "packages" and parts[1] in PACKAGES:
+            changed_packages.add(parts[1])
+        elif path in SUITES:
+            changed_packages.update(SUITES[path][1])
+        else:
+            changed_packages.update(PACKAGES)
         if path.startswith(("packages/infra/", "deploy/", ".github/workflows/")):
             kinds.add("配備・CI")
         elif Path(path).name in {"uv.lock", "pyproject.toml"}:
@@ -55,7 +65,17 @@ def selection(paths):
             kinds.add("実装・要件")
         else:
             kinds.add("影響不明")
-    return {"changes": sorted(kinds), "required": list(GATES), "reason": "全要件の受入証跡を同じ版で再取得する"}
+    edges = package_dependencies()
+    while downstream := {owner for owner, target in edges if target in changed_packages} - changed_packages:
+        changed_packages.update(downstream)
+    impacted = sorted(name for name, (_, owners) in SUITES.items() if changed_packages.intersection(owners))
+    return {
+        "changes": sorted(kinds),
+        "impacted_suites": impacted,
+        "full_suites": sorted(SUITES),
+        "required": list(GATES),
+        "reason": "影響先を明示し、全要件の受入証跡を同じ版で再取得する",
+    }
 
 
 def passed(required, results):

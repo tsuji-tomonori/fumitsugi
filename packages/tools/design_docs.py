@@ -136,7 +136,7 @@ def infra_docs(out, template):
     save(out / "infrastructure.md", [*rows, "", "## 主要な設定値", *details])
 
 
-def architecture_docs(out):
+def package_dependencies():
     packages = Path(__file__).resolve().parents[1]
     dependencies = set()
     for package in packages.iterdir():
@@ -153,6 +153,11 @@ def architecture_docs(out):
                     bits = name.split(".")
                     if len(bits) > 1 and bits[0] == "packages" and bits[1] != package.name:
                         dependencies.add((package.name, bits[1]))
+    return dependencies
+
+
+def architecture_docs(out):
+    dependencies = package_dependencies()
     rows = [
         "# 業務パッケージ間の依存",
         "",

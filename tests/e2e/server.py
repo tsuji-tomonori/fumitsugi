@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from packages.backend.src import browser_session
 from packages.backend.src.api import app, principal
 
-ORIGIN = "http://127.0.0.1:8042"
+PORT = int(os.environ.get("FUMITSUGI_TEST_PORT", "8042"))
+ORIGIN = f"http://127.0.0.1:{PORT}"
 CHALLENGES = {}
 
 
@@ -122,4 +123,4 @@ if __name__ == "__main__":
         TOKEN_ENDPOINT=ORIGIN + "/fixture/token",
         ORIGIN_SECRET="browser-fixture-origin",
     )
-    ThreadingHTTPServer(("127.0.0.1", 8042), Portal).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Portal).serve_forever()
