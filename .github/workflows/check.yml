@@ -331,7 +331,6 @@ jobs:
           path: build
       - name: 受入条件と網羅率の実測を最終判定する
         run: |
-          rm build/unit-coverage.json
           python -m packages.tools.ci.acceptance_verdict build > "$RUNNER_TEMP/verdict.json"
           cat "$RUNNER_TEMP/verdict.json" >> "$GITHUB_STEP_SUMMARY"
   publish:
