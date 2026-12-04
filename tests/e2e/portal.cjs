@@ -1,6 +1,7 @@
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const comparison = require("./comparison.cjs")(process.env.UI_COMPARISON_DIR);
+const path = require("node:path");
 const screens = require("./screens.json");
 const assert = require("node:assert/strict");
 
@@ -60,6 +61,11 @@ const assert = require("node:assert/strict");
     await switchActor("browser-fixture");
     const captured = new Set();
     fs.mkdirSync("build/evidence/screenshots", {recursive: true});
+    const guideIds = JSON.parse(require("node:child_process").execFileSync(
+      process.env.VIRTUAL_ENV ? path.join(process.env.VIRTUAL_ENV,"bin/python") : "python",
+      ["-c","import json; from packages.tools.ci.guide_images import IDS; print(json.dumps(IDS))"], {encoding:"utf8"}));
+    const guideDir = "build/evidence/screenshots/guide-images";
+    fs.mkdirSync(guideDir,{recursive:true});
     async function capture(id, target) {
       assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
       const collisions = await page.locator("article button:visible").evaluateAll(buttons => {
@@ -69,12 +75,23 @@ const assert = require("node:assert/strict");
         ).map(([b]) => [a,b]));
       });
       assert.deepEqual(collisions, [], id);
-      if (target) {
-        await target.evaluate(element => element.style.outline = "3px solid #b42318");
-      }
       const visible = await page.locator("body").innerText();
       const values = await page.locator("input:visible,textarea:visible").evaluateAll(fields => fields.map(f => f.value));
       assert.doesNotMatch([visible, ...values].join(" "), /(?:browser|reader|review|login)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
+      if (guideIds.includes(id)) {
+        await target.waitFor({state:"visible"});
+        const previous = await page.locator("html").getAttribute("data-mode");
+        for (const mode of ["light","dark"]) {
+          await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),mode);
+          const prefix = path.join(guideDir,id+"-"+mode);
+          await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
+          await target.evaluate(element => element.style.outline = "3px solid #b42318");
+          await page.screenshot({path:prefix+"-marked.png",fullPage:true,animations:"disabled"});
+          await target.evaluate(element => element.style.removeProperty("outline"));
+        }
+        await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),previous);
+      }
+      if (target) await target.evaluate(element => element.style.outline = "3px solid #b42318");
       await page.screenshot({path: `build/evidence/screenshots/${id}.png`, fullPage: true});
       if (target) await target.evaluate(element => element.style.removeProperty("outline"));
       captured.add(id);
@@ -479,6 +496,30 @@ const assert = require("node:assert/strict");
     await page.locator("#title").waitFor();
     assert.equal(await button("新版を保存").count(),1);
     assert.equal(await button("条件を更新").count(),0);
+    fs.cpSync(guideDir,"packages/frontend/dist/guide-images",{recursive:true});
+    await switchActor("browser-fixture");
+    await go("操作ガイド");
+    for (const id of guideIds) {
+      const step = page.locator('li[data-step="'+id+'"]');
+      await step.evaluate(el => el.closest("details.panel").open = true);
+      assert.ok((await step.locator("p").innerText()).length > 0);
+      for (const mode of ["light","dark"]) {
+        await page.getByLabel("表示モード").selectOption(mode);
+        const shot = step.locator(".guide-shot:visible");
+        const original = shot.getByRole("link");
+        const opened = page.waitForEvent("popup");
+        await original.click();
+        const image = await opened;
+        await image.waitForLoadState();
+        assert.equal(new URL(image.url()).pathname,"/guide-images/"+id+"-"+mode+"-original.png");
+        assert.ok(await image.locator("img").evaluate(img => img.complete && img.naturalWidth > 0));
+        await image.close();
+        const details = shot.locator("details");
+        if (!await details.evaluate(el => el.open)) await details.locator("summary").click();
+        await details.locator("img").evaluate(img => img.decode());
+        assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
+      }
+    }
     comparison.verify();
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {

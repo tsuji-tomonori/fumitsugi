@@ -4,6 +4,8 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.backend.src.schemas import Group, Revision, Rule
 from packages.frontend.src.web_app.guide import GUIDES
 
@@ -43,6 +45,26 @@ def test_guide_steps_have_browser_evidence():
     assert len(keys) == len(set(keys))
     for key in keys:
         assert key in screens and f'capture("{key}",' in script, key
+
+
+def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
+    """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
+    from packages.tools.ci.guide_images import FILES, manifest
+
+    header = bytes.fromhex("89504e470d0a1a0a")
+    for name in FILES:
+        (tmp_path / name).write_bytes(header + bytes(32) + name.encode())
+    assert set(manifest(tmp_path)) == FILES
+    first, second = sorted(tmp_path.iterdir())[:2]
+    first.write_bytes(second.read_bytes())
+    with pytest.raises(ValueError, match="重複"):
+        manifest(tmp_path)
+    first.write_bytes(b"invalid")
+    with pytest.raises(ValueError, match="PNG形式"):
+        manifest(tmp_path)
+    first.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        manifest(tmp_path)
 
 
 def test_purpose_menu_matches_permissions_and_addresses():

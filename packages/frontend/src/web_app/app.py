@@ -43,11 +43,23 @@ def guides():
         with t.details(classes="panel", open=role == state.get("guide_role")):
             t.summary(role)
             with t.ol():
-                for page, _, text in steps:
+                for page, key, text in steps:
                     if page not in {p for pages in state["sections"].values() for p in pages}:
                         continue
-                    with t.li():
+                    with t.li(data_step=key):
                         t.p(text)
+                        for mode in ("light", "dark"):
+                            prefix = f"/guide-images/{key}-{mode}"
+                            with t.div(classes="guide-shot guide-" + mode):
+                                with t.a(href=prefix + "-original.png", target="_blank", rel="noopener"):
+                                    t.img(
+                                        src=prefix + "-original.png",
+                                        alt=page + "の実画面を原寸表示",
+                                        loading="lazy",
+                                    )
+                                with t.details():
+                                    t.summary("赤枠で操作箇所を見る")
+                                    t.img(src=prefix + "-marked.png", alt=page + "の操作箇所", loading="lazy")
                         link(page + "を開く", address(page))
 
 

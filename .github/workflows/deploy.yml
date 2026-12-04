@@ -76,6 +76,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
       id-token: write
     concurrency:
       group: fumitsugi-aws-deploy
@@ -132,12 +133,20 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: gha-fumitsugi-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          name: distribution
+          run-id: ${{ needs.verify-main.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-distribution
       - name: 文継のスタックをデプロイ
         if: steps.current.outputs.deploy == 'true'
         env:
           INVOKER: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           uv run --all-groups --locked python -m packages.tools.build_frontend
+          uv run --locked python -m packages.tools.ci.guide_images "$RUNNER_TEMP/verified-distribution/build/evidence/screenshots/guide-images" --install packages/frontend/dist/guide-images
           uv run --locked python -m packages.tools.ci.release write packages/frontend/dist/release.json "$GITHUB_SHA"
           uv run --locked python -m packages.tools.build_lambda
           uv run --locked python -m packages.tools.build_encoder
@@ -158,6 +167,7 @@ jobs:
         run: |
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
           uv run --locked python -m packages.tools.ci.release check "$portal" "$GITHUB_SHA"
+          uv run --locked python -m packages.tools.ci.guide_images packages/frontend/dist/guide-images --portal "$portal" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/verified-guide-images.json"
           curl -fsS --retry 5 --retry-all-errors "$portal" | grep -F '文継'
           curl -fsS "${portal}auth.json" | jq -e '.domain and .client'
           test "$(curl -s -o /dev/null -w '%{http_code}' "${portal}api/me")" = 401
