@@ -17,6 +17,9 @@ def test_required_fields_match_models():
         Group: {"kind": "kind", "name": "name", "leaders": "leaders"},
         Rule: {"rule-project": "project", "rule-title": "title", "checks": "checks"},
     }
+    from packages.tools.build_frontend import editor_contract
+
+    contract = editor_contract()
     inputs = {}
     for path in FRONT.glob("*.py"):
         for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -27,7 +30,11 @@ def test_required_fields_match_models():
             ):
                 if call.args and isinstance(call.args[0], ast.Constant):
                     inputs[call.args[0].value] = any(
-                        k.arg == "required" and isinstance(k.value, ast.Constant) and k.value.value is True
+                        k.arg == "required"
+                        and (
+                            (isinstance(k.value, ast.Constant) and k.value.value is True)
+                            or (isinstance(k.value, ast.Name) and contract.get(k.value.id) is True)
+                        )
                         for k in call.keywords
                     )
     for model, keys in bindings.items():
@@ -65,3 +72,23 @@ def test_purpose_menu_matches_permissions_and_addresses():
     key = "a" * 32
     assert address("文書", key) == "#document/" + key
     assert decode(address("文書", key)) == ("文書", key, {})
+
+
+def test_editor_preview_contract(expected_error):
+    """保存用の節と表示要素を分離し、見出し・タイトルの入力エラーとプレビューの無害な表示を確かめる。"""
+    from packages.frontend.src.web_app.editor import blocks, sections, validate_title
+    from packages.tools.build_frontend import editor_contract
+
+    limit = editor_contract()["TITLE_MAX"]
+    assert validate_title(" 題名 ", limit) == "題名"
+    for invalid in ("   ", "あ" * (limit + 1)):
+        with expected_error(ValueError, match="文書名"):
+            validate_title(invalid, limit)
+    with expected_error(ValueError, match="見出しと本文"):
+        sections("## 見出し")
+    [old, new] = sections("## 既存\n本文\n## 手順\n- **確認**と`実行`\n<img src=x>")
+    assert blocks(old["text"]) == [("p", [("span", "本文")])]
+    assert blocks(new["text"]) == [
+        ("ul", [[("strong", "確認"), ("span", "と"), ("code", "実行")]]),
+        ("p", [("span", "<img src=x>")]),
+    ]

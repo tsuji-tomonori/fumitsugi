@@ -19,6 +19,17 @@ BUNDLES = {
 }
 
 
+def editor_contract():
+    from packages.backend.src.schemas import Revision
+
+    schema = Revision.model_json_schema()
+    return {
+        "TITLE_MAX": schema["properties"]["title"]["maxLength"],
+        "TITLE_REQUIRED": "title" in schema["required"],
+        "BODY_REQUIRED": "sections" in schema["required"],
+    }
+
+
 def build():
     shutil.copytree("packages/frontend/public", DIST, dirs_exist_ok=True)
     cache = Path("build/vendor")
@@ -58,6 +69,10 @@ def build():
         shutil.copyfile(path, DIST / path.name)
         if path.name != "app.py":
             files["/" + path.name] = "./" + path.name
+    (DIST / "editor_contract.py").write_text(
+        "".join(f"{key} = {value!r}\n" for key, value in editor_contract().items())
+    )
+    files["/editor_contract.py"] = "./editor_contract.py"
     (DIST / "pyscript.json").write_text(json.dumps({"interpreter": "/vendor/pyodide/pyodide.mjs", "files": files}))
 
 

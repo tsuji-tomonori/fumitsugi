@@ -157,12 +157,14 @@ def input_label(key, label, required):
         t.span(label)
 
 
-def field(key, label, initial="", multiline=False, *, required=False):
+def field(key, label, initial="", multiline=False, *, required=False, maxlength=None):
     input_label(key, label, required)
     if multiline:
         t.textarea(initial, id=key, required=required)
     else:
-        t.input(id=key, value=initial, required=required)
+        t.input(
+            id=key, value=initial, required=required, **({"maxlength": maxlength} if maxlength is not None else {})
+        )
 
 
 def choices(key, label, options, current=None, multi=False, optional=False, required=False):

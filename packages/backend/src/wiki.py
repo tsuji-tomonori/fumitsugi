@@ -301,13 +301,17 @@ class Wiki(Governance):
         rev_id = rev["id"]
         body = self.objects.read(rev_id)
         if attachment is not None:
-            for item in body["attachments"]:
+            for item in body.get("attachments", []):
                 if item["name"] == attachment:
                     self.event("添付取得", doc, rev_id)
                     return item
             raise Problem(404, "添付が見つかりません。")
         self.event("作業版閲覧" if workspace else "閲覧", doc, rev_id)
-        result = {**rev, "sections": body["sections"], "attachments": [i["name"] for i in body["attachments"]]}
+        result = {
+            **rev,
+            "sections": body["sections"],
+            "attachments": [i["name"] for i in body.get("attachments", [])],
+        }
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:

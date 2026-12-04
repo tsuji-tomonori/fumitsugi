@@ -11,6 +11,8 @@
       "GET /api/notices"
     ],
     "conditions": {
+      "PUB-033": "test_editor_preview_contract",
+      "PUB-034": "test_editor_old_revision",
       "PUB-001": "test_publication",
       "PUB-002": "test_revision_conflict",
       "PUB-003": "test_publication_roles_and_history",
