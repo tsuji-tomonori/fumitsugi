@@ -322,12 +322,12 @@ def test_directory_invitation(client, monkeypatch):
     import io
     from unittest.mock import Mock
 
-    from packages.backend.src import directory
+    import boto3
 
     actor = ["admin", False, True]
     app.dependency_overrides[principal] = lambda: tuple(actor)
     function = Mock()
-    monkeypatch.setattr(directory.boto3, "client", lambda service: function)
+    monkeypatch.setattr(boto3, "client", lambda service: function)
     monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
     body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
     for missing in body:
@@ -364,13 +364,14 @@ def test_cognito_invitation_retry(monkeypatch, expected_error):
     """招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。"""
     from unittest.mock import Mock
 
+    import boto3
     from botocore.exceptions import ClientError
 
     from packages.backend.src import directory
 
     client = Mock()
     monkeypatch.setenv("POOL", "test")
-    monkeypatch.setattr(directory.boto3, "client", lambda service: client)
+    monkeypatch.setattr(boto3, "client", lambda service: client)
     event = {"email": "example@example.invalid", "name": "氏名", "display_name": "表示名"}
     attrs = [
         {"Name": k, "Value": v}
@@ -510,3 +511,18 @@ def test_notification_organizations(client):
     user[:] = ["outside", False, False]
     notice = client.get("/api/notices").json()[0]
     assert notice["organizations"] == ["公開部署"] and "所属者だけの名称" not in str(notice)
+
+
+def test_revoked_publication_approver(wiki, expected_error):
+    """二段階の公開承認で先行管理者を剥奪した場合は、最後の承認と公開を拒否する。"""
+    project = group(wiki, leaders=["owner", "lead"], members=["other"])
+    draft = update(wiki, doc(wiki, project, steps=["admin", "project_leader"]))
+    wiki.me, wiki.admin = "other", True
+    wiki.vote(draft["id"], draft["draft"], True)
+    wiki.me, wiki.admin = "lead", False
+    assert wiki.prior_voter("admin", draft, "other")
+    wiki.db.put("governance", {"id": "administrators", "generation": 1, "roles": {"other": False}})
+    with expected_error(Problem, match="承認者が変更"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    assert wiki.row("doc", draft["id"])["published"] is None
+    assert wiki.row("rev", draft["draft"])["votes"] == ["other"]

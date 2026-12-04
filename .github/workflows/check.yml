@@ -134,12 +134,12 @@ jobs:
           uv run --locked python -m packages.tools.testing.coverage_gate --unit
           uv run --locked python -m packages.tools.testing.mutation
           python -m packages.tools.ci.provenance stamp acceptance build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: condition-results-${{ github.run_attempt }}
           path: build/evidence/condition-results.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: acceptance
           if-no-files-found: error
@@ -213,11 +213,16 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           uv run --locked python -m packages.tools.testing.release_drill
+          WIKI_DB="$RUNNER_TEMP/lifecycle.sqlite" WIKI_OBJECTS="$RUNNER_TEMP/lifecycle-objects" FUMITSUGI_TEST_PORT=8043 .venv/bin/python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-lifecycle-server.log" 2>&1 &
+          lifecycle_server=$!
+          trap 'kill "$server" "$lifecycle_server" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
+          FUMITSUGI_TEST_PORT=8043 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/lifecycle.cjs --local
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
           python -m packages.tools.ci.provenance stamp distribution .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distribution
           if-no-files-found: error
@@ -239,7 +244,7 @@ jobs:
           mkdir -p build/evidence
           uv run --no-project --python 3.14 python -m packages.tools.testing.audit_scale > build/evidence/audit-scale.json
           python -m packages.tools.ci.provenance stamp scale build/evidence
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scale
           if-no-files-found: error
@@ -254,15 +259,15 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: distribution
           path: .
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: acceptance
           path: build
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scale
           path: build/evidence
@@ -278,7 +283,7 @@ jobs:
           uv run --locked python -m packages.tools.verify --require-infra
           uv run --locked python -m packages.tools.ci.design_check
           python -m packages.tools.ci.provenance stamp verification build/evidence
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verification
           if-no-files-found: error
@@ -346,7 +351,7 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: acceptance
           path: build
@@ -365,7 +370,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: verification
           path: ${{ runner.temp }}/verification

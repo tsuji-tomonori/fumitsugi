@@ -16,7 +16,8 @@
       "PUB-003": "test_publication_roles_and_history",
       "PUB-004": "test_revision_limits",
       "PUB-005": "test_queue_publication",
-      "PUB-006": "test_model_publication_replay"
+      "PUB-006": "test_model_publication_replay",
+      "PUB-007": "test_revoked_publication_approver"
     }
   },
   "ACCESS": {
@@ -63,6 +64,7 @@
       "ACCESS-020": "test_smoke_identities",
       "ACCESS-021": "test_smoke_authentication_wait",
       "ACCESS-022": "test_smoke_cleanup",
+      "ACCESS-023": "test_tab_session_binding",
       "ACCESS-024": "test_directory_membership",
       "ACCESS-025": "test_directory_invitation",
       "ACCESS-026": "test_cognito_invitation_retry",
@@ -113,6 +115,8 @@
     ],
     "conditions": {
       "OPS-001": "test_individual_rollback",
+      "OPS-016": "test_lifecycle_cleanup",
+      "OPS-017": "test_lifecycle_verdict",
       "OPS-002": "test_api_trace",
       "OPS-003": "test_error_notification",
       "OPS-004": "test_store_concurrency",
@@ -161,6 +165,7 @@
       "QA-022": "test_condition_results",
       "QA-023": "test_policy_provenance",
       "QA-024": "test_public_module_descriptions",
+      "QA-031": "test_dependency_artifacts",
       "QA-032": "test_quint_shard_plan"
     }
   }

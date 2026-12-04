@@ -3,13 +3,13 @@
 import json
 import os
 
-import boto3
-from botocore.exceptions import ClientError
-
 from packages.backend.src.errors import Problem, require
 
 
 def provision(event, context):
+    import boto3
+    from botocore.exceptions import ClientError
+
     pool = os.environ["POOL"]
     client = boto3.client("cognito-idp")
     email = event["email"]
@@ -33,6 +33,8 @@ def provision(event, context):
 
 
 def invite(wiki, invitation):
+    import boto3
+
     require(wiki.admin)
     response = boto3.client("lambda").invoke(
         FunctionName=os.environ["INVITE_FUNCTION"],

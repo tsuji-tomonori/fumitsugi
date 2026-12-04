@@ -150,3 +150,44 @@ def test_store_records(tmp_path, monkeypatch):
     objects = store.Objects()
     objects.save("one", {"title": "本文"})
     assert objects.read("one") == {"title": "本文"}
+
+
+def test_lifecycle_cleanup(wiki, expected_error):
+    """後片付けは実行名・所有者・閲覧範囲を検証し、別グループと通常の文書を保持する。"""
+    from packages.backend.src.verification_cleanup import cleanup
+
+    db = wiki.db
+    marker = "FT-" + "a" * 32
+    db.put("group", {"id": "all", "name": marker + "-閲覧", "leaders": ["owner"], "members": ["reader", "lead"]})
+    project = {
+        "id": "project",
+        "name": marker + "-執筆",
+        "leaders": ["owner", "lead"],
+        "members": [],
+        "viewers": ["all"],
+    }
+    db.put("group", project)
+    db.put("group", {"id": "keep", "name": "通常のプロジェクト"})
+    doc = {"id": "doc", "project": "project", "owner": "owner", "viewers": ["all"], "published": "revision"}
+    db.put("doc", doc)
+    db.put("doc", {"id": "keep", "project": "keep"})
+    db.put("rev", {"id": "revision", "document": "doc", "author": "owner", "title": marker})
+    removed = []
+    with expected_error(ValueError):
+        cleanup(db, marker, ["owner", "different", "reader"], removed.append)
+    assert not removed and db.get("doc", "doc") == doc
+    cleanup(db, marker, ["owner", "lead", "reader"], removed.append)
+    assert removed == ["revision"] and db.get("doc", "doc") is None and db.get("rev", "revision") is None
+    assert db.get("group", "all") is None and db.get("group", "keep") and db.get("doc", "keep")
+
+
+def test_lifecycle_verdict(expected_error):
+    """本番のすべての文書操作が同じ統合SHAで完走した場合だけG6を通す。"""
+    from packages.tools.ci.lifecycle import verify
+
+    sha = "a" * 40
+    checks = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
+    assert verify({"sha": sha, "checks": checks}, sha) == sha
+    for changed in ({"sha": "b" * 40, "checks": checks}, {"sha": sha, "checks": checks[:-1]}):
+        with expected_error(ValueError):
+            verify(changed, sha)

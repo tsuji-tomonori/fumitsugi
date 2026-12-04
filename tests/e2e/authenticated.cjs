@@ -46,19 +46,18 @@ async function setupSecret(page) {
   return key.jsonValue();
 }
 
-async function smoke(portal, account) {
-  const { chromium } = require("playwright");
+async function openSession(browser, portal, account) {
   const url = new URL(portal);
   assert.equal(url.protocol, "https:");
   assert.match(account.username, /^fumitsugi-e2e-[0-9]+-[0-9]+-[a-f0-9]{32}@example\.invalid$/);
   assert.ok(account.password);
-  const browser = await chromium.launch();
   let stage = "初期表示";
   try {
     const password = crypto.randomBytes(28).toString("base64url") + "aB2!";
     let secret;
     for (const first of [true, false]) {
       const context = await browser.newContext({locale:"ja-JP"});
+      let keep = false;
       try {
         const page = await context.newPage();
         await page.goto(portal);
@@ -94,19 +93,27 @@ async function smoke(portal, account) {
         if (30000 - Date.now() % 30000 < 3000) await new Promise(resolve => setTimeout(resolve, 3100));
         await code.fill(totp(secret));
         await registered(page, portal, submit);
-        if (first) await new Promise(resolve => setTimeout(resolve, 30100 - Date.now() % 30000));
+        if (!first) { keep = true; return page; }
+        await new Promise(resolve => setTimeout(resolve, 30100 - Date.now() % 30000));
       } finally {
-        await context.close();
+        if (!keep) await context.close();
       }
     }
   } catch {
     throw new Error(stage + "で失敗しました。");
+  }
+}
+
+async function smoke(portal, account) {
+  const browser = await require("playwright").chromium.launch();
+  try {
+    await openSession(browser, portal, account);
   } finally {
     await browser.close();
   }
 }
 
-module.exports = {totp, registered};
+module.exports = {totp, registered, openSession};
 if (require.main === module) {
   let account;
   try { account = JSON.parse(fs.readFileSync(0, "utf8")); } catch {}
