@@ -285,6 +285,14 @@ def record(href, replace=False):
     state["url"] = href
 
 
+async def document_hits(query):
+    hits = await request("search", "POST", {"query": query})
+    grouped = {}
+    for hit in hits:
+        grouped.setdefault(hit["document"], hit)
+    return list(grouped.values())
+
+
 async def visit(href, history=False):
     page, key, params = decode(href)
     me, groups, documents, work = await asyncio.gather(
@@ -319,9 +327,13 @@ async def visit(href, history=False):
         filtered = [row for row in documents if not tag or tag in row.get("metadata", {})]
         next_page.update(query=query, metadata_filter=tag, docs=filtered)
         if query:
-            hits = await request("search", "POST", {"query": query})
-            permitted = {row["id"] for row in filtered}
-            next_page["result"] = [hit for hit in hits if hit["document"] in permitted]
+            hits = await document_hits(query)
+            permitted = {
+                (row["id"], row["revision"])
+                for row in filtered
+                if row["revision"] and not row.get("requires_request")
+            }
+            next_page["result"] = [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
         number = params.get("p", "1")
         next_page["number"] = int(number) if number.isdecimal() and len(number) <= 8 else 1
     elif page == "編集・承認":

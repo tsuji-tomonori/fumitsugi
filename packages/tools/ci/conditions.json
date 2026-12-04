@@ -91,6 +91,7 @@
       "GET /api/reviews/{key}"
     ],
     "conditions": {
+      "KNOW-035": "test_search_revocation_projection",
       "KNOW-001": "test_encoder",
       "KNOW-002": "test_semantic_retrieval",
       "KNOW-003": "test_answer",

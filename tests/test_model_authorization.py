@@ -241,3 +241,42 @@ def test_decision_replay(client, kind, first):
         events = [e for e in db.rows("audit") if e["document"] == document["id"] and e["kind"] in kinds]
         assert len(events) == outcomes["approved" if accepted else "returned"]
         assert events[0]["kind"] == kinds[0 if accepted else 1]
+
+
+def test_search_revocation_projection(client):
+    """同じ検索語が公開・要申請文書にある場合の結果・節・引用・件数と直接取得を権限変更前後で照合する。"""
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    restricted, _, grant, generation = setup_lifecycle(client, "granted", login)
+    login("owner")
+    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "一般", "leaders": ["owner"]}).json()
+    doc = client.post("/api/documents", json={"project": group["id"]}).json()
+    client.post(
+        "/api/documents/" + doc["id"] + "/revisions",
+        json={
+            "expected": doc["sequence"],
+            "title": "一般向け復旧",
+            "sections": [{"heading": "公開節", "text": "復旧の手順はこちら。"}],
+        },
+    ).raise_for_status()
+
+    def search(subject, permitted):
+        login(subject)
+        hits = client.post("/api/search", json={"query": "復旧"}).json()
+        assert {r["document"] for r in hits} == permitted
+        assert all(client.get("/api/documents/" + r["document"]).status_code == 200 for r in hits)
+        return hits
+
+    key = restricted.rsplit("/", 1)[-1]
+    search("reader", {doc["id"], key})
+    before = search("outside", {doc["id"]})
+    assert key not in str(before) and "運用手順" not in str(before)
+    login("approver")
+    client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).raise_for_status()
+    after = search("reader", {doc["id"]})
+    assert key not in str(after) and "運用手順" not in str(after)
+    for route in (restricted, restricted + "/attachments/manual.txt", restricted + "/metrics"):
+        assert client.get(route).status_code in (403, 404)
+    assert key not in client.post("/api/answers", json={"query": "復旧"}).text

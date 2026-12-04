@@ -322,6 +322,19 @@ def session_changed(event):
         window.location.reload()
 
 
+def visibility_changed(_):
+    if document.hidden:
+        close_search()
+        page = state.get("page")
+        if page in ("文書", "質問") and state.get("result"):
+            state["result"] = [] if page == "文書" else None
+            state["refresh_results"] = state.get("url") if page == "文書" else None
+            render()
+    elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
+        asyncio.ensure_future(perform(visit, (href, True)))
+
+
+document.addEventListener("visibilitychange", create_proxy(visibility_changed))
 window.addEventListener("storage", create_proxy(session_changed))
 render()
 asyncio.ensure_future(perform(start, ()))
