@@ -71,7 +71,8 @@
       "ACCESS-029": "test_notification_organizations",
       "ACCESS-030": "test_authorization_decisions",
       "ACCESS-031": "test_authorization_http_replay",
-      "ACCESS-032": "test_model_case_coverage"
+      "ACCESS-032": "test_model_case_coverage",
+      "ACCESS-033": "test_openapi_permission_inventory"
     }
   },
   "KNOW": {

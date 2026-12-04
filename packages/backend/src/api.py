@@ -54,7 +54,7 @@ app = FastAPI(
     responses={401: {"model": ErrorDetail, "description": "ログインが必要です。"}},
 )
 
-app.openapi = session_contract(app.openapi)
+app.openapi = session_contract(app.openapi, app.routes)
 
 
 @app.exception_handler(Problem)
