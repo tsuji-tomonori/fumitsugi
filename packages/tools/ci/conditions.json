@@ -67,7 +67,8 @@
       "ACCESS-025": "test_directory_invitation",
       "ACCESS-026": "test_cognito_invitation_retry",
       "ACCESS-027": "test_move_and_remove_group",
-      "ACCESS-028": "test_admin_role_change"
+      "ACCESS-028": "test_admin_role_change",
+      "ACCESS-029": "test_notification_organizations"
     }
   },
   "KNOW": {

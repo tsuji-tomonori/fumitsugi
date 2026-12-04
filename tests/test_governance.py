@@ -482,3 +482,31 @@ def test_admin_role_change(client):
     assert sorted(r.status_code for r in responses) == [200, 409]
     with transaction() as db:
         assert len([e for e in db.rows("org-audit") if e["command"]["target"] == target]) == 1
+
+
+def test_notification_organizations(client):
+    """公開通知には閲覧者が参照できる部署・プロジェクト名だけを表示する。"""
+    from packages.database.src.store import transaction
+
+    user = ["operator", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(user)
+    root = client.post("/api/groups", json={"kind": "部署", "name": "公開部署", "leaders": ["operator"]}).json()
+    project = client.post(
+        "/api/groups",
+        json={"kind": "プロジェクト", "name": "所属者だけの名称", "parent": root["id"], "leaders": ["operator"]},
+    ).json()
+    document = client.post("/api/documents", json={"project": project["id"]}).json()
+    revision = client.post(
+        "/api/documents/" + document["id"] + "/revisions",
+        json={
+            "expected": document["sequence"],
+            "title": "全員向けのお知らせ",
+            "sections": [{"heading": "案内", "text": "本文"}],
+        },
+    ).json()
+    with transaction(write=True) as db:
+        db.put("notice", {"id": revision["published"], "document": document["id"]})
+    assert client.get("/api/notices").json()[0]["organizations"] == ["公開部署", "所属者だけの名称"]
+    user[:] = ["outside", False, False]
+    notice = client.get("/api/notices").json()[0]
+    assert notice["organizations"] == ["公開部署"] and "所属者だけの名称" not in str(notice)
