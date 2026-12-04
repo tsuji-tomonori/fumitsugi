@@ -150,6 +150,7 @@
       "QA-022": "test_condition_results",
       "QA-023": "test_policy_provenance",
       "QA-024": "test_public_module_descriptions",
+      "QA-031": "test_dependency_artifacts",
       "QA-032": "test_quint_shard_plan"
     }
   }
