@@ -136,14 +136,14 @@ class Governance:
         current = set(self.steps(doc, route, item["author"]))
         return any(step in current and self.assigned(step, doc, self.me) for step in item["steps"])
 
+    def prior_voter(self, step, doc, voter):
+        if step == "admin":
+            return administrators(self.db)["roles"].get(voter, True)
+        return self.assigned(step, doc, voter)
+
     def valid_route(self, doc, item, route):
         return self.steps(doc, route, item["author"]) == item["steps"] and all(
-            (
-                administrators(self.db)["roles"].get(voter, True)
-                if step == "admin"
-                else self.assigned(step, doc, voter)
-            )
-            for step, voter in zip(item["steps"], item["votes"], strict=False)
+            self.prior_voter(step, doc, voter) for step, voter in zip(item["steps"], item["votes"], strict=False)
         )
 
     def valid_access(self, doc, item):

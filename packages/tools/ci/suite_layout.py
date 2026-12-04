@@ -35,6 +35,7 @@ SUITES = {
     "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
     "tests/e2e/comparison.cjs": ("項目別画面比較", ("frontend",)),
     "tests/e2e/authenticated.cjs": ("初回・既登録の配備後認証", ("frontend", "infra")),
+    "tests/e2e/lifecycle.cjs": ("配備後の文書・承認・失効", ("backend", "frontend", "infra")),
     "tests/e2e/deployed.cjs": ("配備後ブラウザーE2E", ("frontend", "infra")),
 }
 

@@ -44,13 +44,15 @@ def migrate(event, context):
     from packages.database.src.store import SCHEMA, connect
 
     role = os.environ["APP_ROLE"]
-    if not re.fullmatch(r"arn:[a-z-]+:iam::[0-9]{12}:role/[A-Za-z0-9/+=,.@_-]+", role):
+    roles = [role, *([os.environ["CLEANUP_ROLE"]] if os.environ.get("CLEANUP_ROLE") else [])]
+    if not all(re.fullmatch(r"arn:[a-z-]+:iam::[0-9]{12}:role/[A-Za-z0-9/+=,.@_-]+", arn) for arn in roles):
         raise ValueError("IAMロールARNが不正です。")
     with connect(admin=True) as conn:
         conn.autocommit = True
         conn.execute(SCHEMA)
         if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname='fumitsugi_app'").fetchone():
             conn.execute("CREATE ROLE fumitsugi_app WITH LOGIN")
-        conn.execute(f"AWS IAM GRANT fumitsugi_app TO '{role}'")
+        for role in roles:
+            conn.execute(f"AWS IAM GRANT fumitsugi_app TO '{role}'")
         conn.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.entries TO fumitsugi_app")
     return {"migrated": True}

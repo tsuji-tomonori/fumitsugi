@@ -14,7 +14,7 @@ from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from review_ui import reviews
-from session import callback, login, logout, request, store
+from session import bind_session, callback, login, logout, request, store
 from shell import banner, close_search, header, location, sidebar
 from ui import (
     allow_leave,
@@ -285,7 +285,7 @@ async def start():
     document.documentElement.setAttribute("data-mode", store.getItem("visual-mode") or "system")
     state["config"] = await (await pyfetch("/auth.json")).json()
     await callback(state["config"])
-    if store.getItem("access"):
+    if bind_session():
         state["me"] = await request("me")
         state["index"] = history_index(window.history.state)
         await visit(str(window.location.hash) or address("文書"))

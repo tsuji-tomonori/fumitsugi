@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import secrets
+from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -12,7 +13,8 @@ from fastapi.testclient import TestClient
 from packages.backend.src import browser_session
 from packages.backend.src.api import app, principal
 
-ORIGIN = "http://127.0.0.1:8042"
+PORT = int(os.environ.get("FUMITSUGI_TEST_PORT", "8042"))
+ORIGIN = f"http://127.0.0.1:{PORT}"
 CHALLENGES = {}
 
 
@@ -23,9 +25,10 @@ def browser_actor(request: Request):
         "Bearer editor-fixture": ("writer", False, False),
         "Bearer reader-fixture": ("reader", False, False),
     }
-    if request.headers.get("authorization") == "Bearer login-fixture":
+    subjects = {"Bearer login-fixture": "reader", "Bearer second-login-fixture": "second-reader"}
+    if subject := subjects.get(request.headers.get("authorization")):
         request.scope["aws.event"] = {
-            "requestContext": {"authorizer": {"jwt": {"claims": {"sub": "reader", "token_use": "access"}}}}
+            "requestContext": {"authorizer": {"jwt": {"claims": {"sub": subject, "token_use": "access"}}}}
         }
         return principal(request)
     return accounts[request.headers["authorization"]]
@@ -81,11 +84,12 @@ class Portal(SimpleHTTPRequestHandler):
             form = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
             digest = hashlib.sha256(form["code_verifier"][0].encode()).digest()
             challenge = base64.urlsafe_b64encode(digest).decode().rstrip("=")
-            if CHALLENGES.pop(form["code"][0], None) != challenge:
+            saved, actor = CHALLENGES.pop(form["code"][0], (None, None))
+            if saved != challenge:
                 return self.send_error(400)
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b'{"access_token":"login-fixture"}')
+            self.wfile.write(json.dumps({"access_token": actor}).encode())
             return
         self.forward()
 
@@ -97,7 +101,9 @@ class Portal(SimpleHTTPRequestHandler):
         if path == "/fixture/oauth2/authorize":
             params = parse_qs(urlsplit(self.path).query)
             code = secrets.token_urlsafe(20)
-            CHALLENGES[code] = params["code_challenge"][0]
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            account = "second-login-fixture" if "fixture_second_account" in cookies else "login-fixture"
+            CHALLENGES[code] = params["code_challenge"][0], account
             self.send_response(302)
             self.send_header("Location", "/?" + urlencode({"code": code, "state": params["state"][0]}))
             self.end_headers()
@@ -127,4 +133,4 @@ if __name__ == "__main__":
     with transaction(write=True) as db:
         if not db.get("profile", "reader"):
             db.put("profile", {"id": "reader", "name": "検証利用者", "display_name": "閲覧担当"})
-    ThreadingHTTPServer(("127.0.0.1", 8042), Portal).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", PORT), Portal).serve_forever()
