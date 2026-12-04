@@ -5,6 +5,12 @@ import tempfile
 from pathlib import Path
 
 CASES = [
+    (
+        "packages/backend/src/event_log.py",
+        "identifier(trace) or request_id",
+        "request_id",
+        "test_publication_log_chain",
+    ),
     ("packages/backend/src/wiki.py", 'len(rev["votes"]) == len(steps)', "True", "test_model_publication_replay"),
     ("packages/backend/src/wiki.py", 'doc["draft"] == revision', "True", "test_revision_conflict"),
     ("packages/model/src/decision.py", "value is False", "value is True", "test_grounded_review"),
@@ -23,7 +29,8 @@ def main():
             text = path.read_text(encoding="utf-8")
             assert text.count(original) == 1
             path.write_text(text.replace(original, mutant), encoding="utf-8")
-            test = "tests/test_publication.py::" + case
+            suite = "test_operations" if case == "test_publication_log_chain" else "test_publication"
+            test = f"tests/{suite}.py::{case}"
             run = subprocess.run(
                 [sys.executable, "-m", "pytest", "-q", test],
                 cwd=folder,

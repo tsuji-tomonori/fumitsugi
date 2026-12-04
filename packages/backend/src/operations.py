@@ -2,25 +2,18 @@
 
 import base64
 import gzip
-import hashlib
 import json
-import logging
 import os
 from urllib.parse import quote
 
-log = logging.getLogger(__name__)
+from packages.backend.src.event_log import Event, Operation, active, emit, identifier, scope, session_id
 
 
 def api_result(event, context, status):
-    claims = event.get("requestContext", {}).get("authorizer", {}).get("jwt", {}).get("claims", {})
-    session = claims.get("origin_jti")
-    message = {
-        "operation": "api",
-        "status": status,
-        "requestId": getattr(context, "aws_request_id", None),
-        "session": hashlib.sha256(session.encode()).hexdigest()[:24] if isinstance(session, str) else None,
-    }
-    log.log(logging.ERROR if status >= 500 else logging.INFO, json.dumps(message))
+    if active.get() is not None:
+        return emit(Operation.API, status)
+    with scope(context, session=session_id(event)):
+        return emit(Operation.API, status)
 
 
 def notify(event, context):
@@ -38,7 +31,14 @@ def notify(event, context):
             record = json.loads(row["message"])
         except ValueError:
             record = {}
-        ids.append(str(record.get("requestId") or row["id"]) if isinstance(record, dict) else row["id"])
+        record = record if isinstance(record, dict) else {}
+        try:
+            event_record = Event.model_validate_json(record.get("message", ""))
+            ids.append(str(event_record.trace))
+        except ValueError, TypeError:
+            key = identifier(record.get("requestId")) or identifier(row["id"])
+            if key or (row["id"].isascii() and row["id"].isdigit() and len(row["id"]) <= 80):
+                ids.append(str(key or row["id"]))
     boto3.client("sns").publish(
         TopicArn=os.environ["TOPIC_ARN"],
         Subject="文継の処理で障害が発生しました",

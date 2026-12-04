@@ -4,6 +4,7 @@ import os
 from datetime import date, datetime, timedelta, timezone
 
 from packages.backend.src.errors import Problem, now, require
+from packages.backend.src.event_log import Operation, emit
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
 from packages.database.src.store import uid
 
@@ -159,11 +160,17 @@ class Wiki(Governance):
 
     def publish(self, doc, rev):
         doc["published"], doc["draft"] = rev["id"], None
-        self.db.put("outbox", {"id": rev["id"], "document": doc["id"]})
+        trace = str(emit(Operation.PUBLICATION, 200).trace)
+        self.db.put("outbox", {"id": rev["id"], "document": doc["id"], "trace": trace})
         if url := os.environ.get("QUEUE_URL"):
             import boto3
 
-            boto3.client("sqs").send_message(QueueUrl=url, MessageBody=rev["id"], DelaySeconds=60)
+            boto3.client("sqs").send_message(
+                QueueUrl=url,
+                MessageBody=rev["id"],
+                DelaySeconds=60,
+                MessageAttributes={"trace": {"DataType": "String", "StringValue": trace}},
+            )
         self.event("公開", doc, rev["id"])
 
     def revise(self, key, values):

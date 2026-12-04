@@ -117,6 +117,8 @@
       "OPS-001": "test_individual_rollback",
       "OPS-016": "test_lifecycle_cleanup",
       "OPS-017": "test_lifecycle_verdict",
+      "OPS-018": "test_publication_log_chain",
+      "OPS-019": "test_log_dictionary_and_writers",
       "OPS-002": "test_api_trace",
       "OPS-003": "test_error_notification",
       "OPS-004": "test_store_concurrency",

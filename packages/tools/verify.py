@@ -20,6 +20,7 @@ from packages.tools.design_docs import (
     database_docs,
     formal_docs,
     infra_docs,
+    log_dictionary,
     save,
 )
 from packages.tools.testing.coverage_gate import coverage_report
@@ -46,6 +47,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
     save(out / "api-permissions.md", inventory(spec))
     api_docs(out, spec)
     database_docs(out)
+    log_dictionary(out)
     from packages.tools.testing.authorization_cases import ACTORS, CONDITIONS, STAGES
 
     save(
@@ -95,6 +97,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("API一覧", "api.md"),
         ("OpenAPI", "openapi.json"),
         ("入出力スキーマ", "schemas.md"),
+        ("業務ログの項目と値", "log-dictionary.md"),
         ("データベース定義", "database.md"),
         ("レコードの読み書き", "crud.md"),
         ("文書認可の検証範囲", "authorization-cases.md"),

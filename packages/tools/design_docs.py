@@ -199,3 +199,13 @@ def boundary_docs(out, packages, modules=PUBLIC_MODULES):
         title, interface, effect = match.groups()
         rows.extend(["", f"## {title}", "", f"`packages/{relative}`", "", interface, "", f"副作用：{effect}"])
     save(out / "boundaries.md", rows)
+
+
+def log_dictionary(out):
+    from packages.backend.src.event_log import Event, Operation
+
+    rows = ["# 業務ログ", "", "| 項目 | 和名 | 内容 |", "| --- | --- | --- |"]
+    for key, field in Event.model_fields.items():
+        description = field.description + ("（" + "・".join(Operation) + "）" if key == "operation" else "")
+        rows.append(f"| `{key}` | {field.title} | {description} |")
+    save(out / "log-dictionary.md", rows)
