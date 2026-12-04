@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from packages.tools.design_docs import api_docs, database_docs, formal_docs, infra_docs
+from packages.tools.design_docs import api_docs, boundary_docs, database_docs, formal_docs, infra_docs
 
 
 def test_generated_design(tmp_path):
@@ -44,3 +44,22 @@ def test_formal_docs(tmp_path):
         title, body = path.read_text(encoding="utf-8").split("\n", 1)
         assert f"## {title[3:]}\n" in report
         assert body.rstrip("\n") in report
+
+
+def test_public_module_descriptions(tmp_path, expected_error):
+    """公開境界の和名・入出力・副作用を生成資料に反映し、内部・第三者・生成ファイルを検査対象から除く。"""
+    source = tmp_path / "public.py"
+    for name in ("internal.py", "vendor/example.py", "generated/example.py"):
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("内部用", encoding="utf-8")
+    out = tmp_path / "docs"
+    source.write_text('"""判定。\n\n入出力：観測から結果を返す。\n副作用：外部に書き込まない。"""')
+    boundary_docs(out, tmp_path, [source.name])
+    report = (out / "boundaries.md").read_text()
+    assert "## 判定" in report and "観測から結果を返す。" in report and "外部に書き込まない。" in report
+    assert "example.py" not in report and "internal.py" not in report
+    for invalid in ("pass", '"""判定。\n\n入出力：観測から結果を返す。"""'):
+        source.write_text(invalid)
+        with expected_error(ValueError, match="public.py"):
+            boundary_docs(out, tmp_path, [source.name])

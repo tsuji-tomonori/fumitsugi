@@ -1,3 +1,9 @@
+"""埋め込み推論。
+
+入出力：入力テキストから検索用のベクトルを返す。
+副作用：初回呼び出し時にモデルを読み込む。
+"""
+
 from functools import cache
 from pathlib import Path
 
