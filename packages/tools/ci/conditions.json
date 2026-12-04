@@ -137,6 +137,7 @@
       "QA-020": "test_gate_layout",
       "QA-021": "test_archive_lineage",
       "QA-026": "test_archive_recovery",
+      "QA-031": "test_dependency_artifacts",
       "QA-027": "test_evidence_write_permissions",
       "QA-025": "test_acceptance_verdict",
       "QA-022": "test_condition_results",
