@@ -144,11 +144,13 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - name: Quintの公開・承認不変条件を検証
+        env:
+          COMPARE: ${{ github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'ci-benchmark') }}
         run: |
-          for model in tests/formal/*.qnt; do
-            npx --yes --package @informalsystems/quint@0.29.1 quint test "$model"
-            npx --yes --package @informalsystems/quint@0.29.1 quint run "$model" --invariant=safe --max-steps=16 --max-samples=1000
-          done
+          npm install --prefix "$RUNNER_TEMP/quint" @informalsystems/quint@0.29.1
+          args=()
+          if [[ "$COMPARE" == true ]]; then args+=(--compare); fi
+          python -m packages.tools.ci.quint_checks "$RUNNER_TEMP/quint/node_modules/.bin/quint" "${args[@]}"
   lean:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -157,6 +159,10 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.elan/toolchains
+          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain') }}
       - name: Leanの規程判定を証明しPythonと照合
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
