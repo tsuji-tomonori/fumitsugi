@@ -138,7 +138,8 @@
       "QA-021": "test_archive_lineage",
       "QA-025": "test_acceptance_verdict",
       "QA-022": "test_condition_results",
-      "QA-023": "test_policy_provenance"
+      "QA-023": "test_policy_provenance",
+      "QA-024": "test_public_module_descriptions"
     }
   }
 }

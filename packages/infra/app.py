@@ -1,3 +1,9 @@
+"""配備構成。
+
+入出力：CDKの設定から文継のCloudFormationテンプレートを生成する。
+副作用：合成した配備資材を出力する。
+"""
+
 import json
 import os
 from pathlib import Path

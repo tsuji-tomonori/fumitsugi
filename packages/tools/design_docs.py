@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -162,3 +163,34 @@ def architecture_docs(out):
     ]
     rows.extend(f"    {owner} --> {target}" for owner, target in sorted(dependencies))
     save(out / "architecture.md", [*rows, "```"])
+
+
+PUBLIC_MODULES = (
+    "agent/src/retrieval.py",
+    "backend/src/api.py",
+    "backend/src/browser_session.py",
+    "backend/src/worker.py",
+    "database/src/store.py",
+    "frontend/src/web_app/app.py",
+    "infra/app.py",
+    "model/encoder/handler.py",
+    "model/src/decision.py",
+    "tools/verify.py",
+)
+
+
+def boundary_docs(out, packages, modules=PUBLIC_MODULES):
+    rows = [
+        "# 公開モジュールの責務",
+        "",
+        "配布・業務の入口と設計生成の出典を掲載する。内部補助・生成物・第三者コードは対象外。",
+    ]
+    for relative in modules:
+        module = ast.parse((packages / relative).read_text(encoding="utf-8"))
+        description = ast.get_docstring(module) or ""
+        match = re.fullmatch(r"([^\n]+)。\n\n入出力：([^\n]+)\n副作用：([^\n]+)", description)
+        if not match or not all(re.search(r"[ぁ-んァ-ヶ一-龯]", part) for part in match.groups()):
+            raise ValueError(f"公開モジュールの和名・入出力・副作用を記入してください。{relative}")
+        title, interface, effect = match.groups()
+        rows.extend(["", f"## {title}", "", f"`packages/{relative}`", "", interface, "", f"副作用：{effect}"])
+    save(out / "boundaries.md", rows)
