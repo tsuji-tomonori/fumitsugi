@@ -15,7 +15,7 @@ from packages.tools.ci.release import marker
 
 
 def verify(observed, sha):
-    required = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効"]
+    required = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
     if observed != {**marker(sha), "checks": required}:
         raise ValueError("本番検証のSHAまたは検査集合が一致しません。")
     return sha

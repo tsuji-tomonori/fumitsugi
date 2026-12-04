@@ -11,22 +11,35 @@ from pyodide.http import pyfetch
 
 store = window.localStorage
 login_state = window.sessionStorage
+bound_access = None
+
+
+def bind_session():
+    global bound_access
+    bound_access = store.getItem("access")
+    return bound_access
+
+
+def current_access():
+    if not bound_access or store.getItem("access") != bound_access:
+        raise ValueError("ログイン状態が変わりました。画面を開き直してください。")
+    return bound_access
 
 
 def origin():
     return str(window.location.origin) + "/"
 
 
-async def request(path, method="GET", data=None):
-    access = store.getItem("access")
+async def request(path, method="GET", data=None, *, binary=False):
+    access = current_access()
     options = {"method": method, "headers": {"Authorization": "Bearer " + str(access or "")}}
     if data is not None:
         options["headers"]["Content-Type"] = "application/json"
         options["body"] = json.dumps(data)
     response = await pyfetch("/api/" + path, **options)
+    current_access()
     if response.status == 401:
-        if store.getItem("access") == access:
-            store.removeItem("access")
+        store.removeItem("access")
         raise ValueError("ログインの有効期限が切れました。再度ログインしてください。")
     if not response.ok:
         try:
@@ -34,7 +47,9 @@ async def request(path, method="GET", data=None):
         except Exception:
             message = f"操作に失敗しました（{response.status}）"
         raise ValueError(str(message))
-    return await response.json()
+    result = await response.bytes() if binary else await response.json()
+    current_access()
+    return result
 
 
 def return_route(fragment):
@@ -95,7 +110,9 @@ async def callback(config):
 
 
 async def logout(config):
+    current_access()
     result = await pyfetch("/login/session", method="DELETE")
+    current_access()
     if not result.ok:
         raise ValueError("ログアウトできませんでした。もう一度お試しください。")
     store.removeItem("access")
