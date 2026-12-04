@@ -58,7 +58,8 @@
       "ACCESS-019": "test_portal_origins",
       "ACCESS-020": "test_smoke_identities",
       "ACCESS-021": "test_smoke_authentication_wait",
-      "ACCESS-022": "test_smoke_cleanup"
+      "ACCESS-022": "test_smoke_cleanup",
+      "ACCESS-023": "test_tab_session_binding"
     }
   },
   "KNOW": {
@@ -99,6 +100,8 @@
     ],
     "conditions": {
       "OPS-001": "test_individual_rollback",
+      "OPS-016": "test_lifecycle_cleanup",
+      "OPS-017": "test_lifecycle_verdict",
       "OPS-002": "test_api_trace",
       "OPS-003": "test_error_notification",
       "OPS-004": "test_store_concurrency",
@@ -130,6 +133,8 @@
       "QA-010": "test_evidence_fan_in",
       "QA-011": "test_contract_evidence",
       "QA-012": "test_package_coverage_gate",
+      "QA-029": "test_concurrent_update_contract",
+      "QA-030": "test_response_schema_contract",
       "QA-013": "test_objective_mapping",
       "QA-014": "test_gate_results",
       "QA-015": "test_evidence_identity",
@@ -145,7 +150,8 @@
       "QA-022": "test_condition_results",
       "QA-023": "test_policy_provenance",
       "QA-024": "test_public_module_descriptions",
-      "QA-031": "test_dependency_artifacts"
+      "QA-031": "test_dependency_artifacts",
+      "QA-032": "test_quint_shard_plan"
     }
   }
 }

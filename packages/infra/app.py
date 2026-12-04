@@ -256,6 +256,40 @@ class PortalStack(Stack):
         )
         fixture.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
         CfnOutput(self, "TestIdentityFunction", value=fixture.function_name)
+        cleanup = fn.Function(
+            self,
+            "TestDataCleanup",
+            code=code,
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="packages.backend.src.verification_cleanup.handler",
+            environment={
+                "POOL": pool.user_pool_id,
+                "BODY_BUCKET": body.bucket_name,
+                "DSQL_HOST": cluster.attr_endpoint,
+            },
+            timeout=Duration.seconds(60),
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(actions=["dsql:DbConnect"], resources=[cluster.attr_resource_arn])
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(actions=["cognito-idp:AdminGetUser"], resources=[pool.user_pool_arn])
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:ListBucketVersions"],
+                resources=[body.bucket_arn],
+                conditions={"StringLike": {"s3:prefix": "revisions/*"}},
+            )
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:DeleteObjectVersion"], resources=[body.arn_for_objects("revisions/*")]
+            )
+        )
+        cleanup.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
+        migration.add_environment("CLEANUP_ROLE", cleanup.role.role_arn)
+        CfnOutput(self, "TestDataCleanupFunction", value=cleanup.function_name)
         domain = pool.add_domain(
             "Login",
             cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"fumitsugi-{self.account}-{self.region}"),

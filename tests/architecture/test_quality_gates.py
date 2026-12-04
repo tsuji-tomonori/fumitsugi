@@ -348,3 +348,20 @@ def test_dependency_artifacts(tmp_path, expected_error):
     xml.unlink()
     with expected_error(ValueError, match="不一致"):
         provenance.manifest("verification", tmp_path, source, check=True)
+
+
+def test_quint_shard_plan(expected_error):
+    """差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。"""
+    from packages.tools.ci.quint_checks import commands, verify_shards
+    from packages.tools.ci.suite_layout import SUITES
+
+    for path in ("packages/database/src/store.py", "packages/backend/src/api.py", ".github/workflows/check.yml"):
+        plan = gates.selection([path])
+        assert plan["full_suites"] == sorted(SUITES) and plan["required"] == list(gates.GATES)
+        assert "tests/test_api.py" in plan["impacted_suites"]
+    models = list(Path("tests/formal").glob("*.qnt"))
+    results = [{"model": str(m), "commands": commands(m), "exit_codes": [0, 0]} for m in models]
+    verify_shards(models, results)
+    for invalid in (results[1:], results + [results[0]], [{**results[0], "exit_codes": [1]}, *results[1:]]):
+        with expected_error(ValueError):
+            verify_shards(models, invalid)

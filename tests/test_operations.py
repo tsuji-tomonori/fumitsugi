@@ -101,3 +101,44 @@ def test_browser_session_exchange(monkeypatch):
     assert "Max-Age=0" in sessions.handler(event, None)["cookies"][0]
     event["requestContext"]["http"]["method"] = "GET"
     assert sessions.handler(event, None)["statusCode"] == 405
+
+
+def test_tab_session_binding(monkeypatch, expected_error):
+    """本人確認時と異なるタブの認証状態で更新せず、以前の応答で新しいログインを消さない。"""
+    import asyncio
+    import sys
+    from importlib.util import module_from_spec, spec_from_file_location
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    values = {"access": "first"}
+    store = SimpleNamespace(getItem=values.get, removeItem=lambda key: values.pop(key, None))
+    window = SimpleNamespace(localStorage=store, sessionStorage={})
+    fetch = AsyncMock()
+    monkeypatch.setitem(sys.modules, "js", SimpleNamespace(window=window))
+    monkeypatch.setitem(sys.modules, "navigation", SimpleNamespace(decode=None))
+    monkeypatch.setitem(sys.modules, "pyodide.http", SimpleNamespace(pyfetch=fetch))
+    spec = spec_from_file_location("browser_tab_test", Path("packages/frontend/src/web_app/session.py"))
+    session = module_from_spec(spec)
+    spec.loader.exec_module(session)
+    assert session.bind_session() == "first"
+    values["access"] = "second"
+    with expected_error(ValueError, match="変わりました"):
+        asyncio.run(session.request("documents", "POST", {}))
+    fetch.assert_not_awaited()
+    assert session.bind_session() == "second"
+
+    async def late(*args, **kwargs):
+        values["access"] = "third"
+        return MagicMock(status=401)
+
+    fetch.side_effect = late
+    with expected_error(ValueError, match="変わりました"):
+        asyncio.run(session.request("me"))
+    assert values["access"] == session.bind_session() == "third"
+    fetch.side_effect = None
+    fetch.return_value.status = 401
+    with expected_error(ValueError, match="有効期限"):
+        asyncio.run(session.request("me"))
+    assert session.bind_session() is None
