@@ -28,7 +28,7 @@ def response_matrix(spec, junit):
             if not isinstance(op, dict) or "operationId" not in op:
                 continue
             route = (method.upper(), path)
-            required = {code for code in op["responses"] if code.startswith("2")} | {"401"}
+            required = {code for code in op["responses"] if code.startswith("2") or code == "409"} | {"401"}
             if "requestBody" in op:
                 required.add("422")
             codes = observed.get(route, {})
@@ -44,7 +44,7 @@ def contract_docs(out, spec):
     lines = [
         "# HTTP契約の検証結果",
         "",
-        "必須の応答はOpenAPIの成功応答、全操作の401、リクエスト本文を受け付ける操作の422。",
+        "必須の応答はOpenAPIの成功応答、全操作の401、更新競合のある操作の409、リクエスト本文を受け付ける操作の422。",
         "表には受入テストで実際に観測したその他の応答も掲載する。",
         "",
         "| API仕様 | HTTP応答 | 必須 | 観測したテストの証跡 |",

@@ -23,3 +23,42 @@ def test_api_routes():
         for method in route.methods:
             operations.append(paths[route.path_format][method.lower()]["operationId"])
     assert len(set(operations)) == len(operations)
+
+
+def test_response_schema_contract(expected_error):
+    """JSON応答と添付のバイナリ契約を登録し、誤った成功応答と未登録の操作を拒否する。"""
+    from fastapi import FastAPI
+    from fastapi.exceptions import ResponseValidationError
+    from fastapi.testclient import TestClient
+
+    from packages.backend.src.browser_session import COOKIE
+    from packages.backend.src.responses.governance import Identity
+    from packages.tools.ci.gates import catalog, public_operations, validate_registry
+
+    spec = app.openapi()
+    assert spec["servers"] == [{"url": "/"}]
+    assert spec["security"] == [{"accessToken": [], "browserSession": []}]
+    assert spec["components"]["securitySchemes"]["browserSession"]["name"] == COOKIE
+    for route in app.routes:
+        for method in route.methods:
+            response = spec["paths"][route.path][method.lower()]["responses"][str(route.status_code or 200)][
+                "content"
+            ]
+            if route.path.endswith("/attachments/{name}"):
+                assert response["application/octet-stream"]["schema"]["format"] == "binary"
+            else:
+                schema = response["application/json"]["schema"]
+                if schema.get("type") == "array":
+                    schema = schema["items"]
+                name = schema["$ref"].rsplit("/", 1)[1]
+                assert spec["components"]["schemas"][name]["required"]
+    fixture = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+
+    @fixture.get("/api/example", response_model=Identity)
+    def invalid():
+        return {"subject": "検証", "admin": "誤った形式", "auditor": False}
+
+    with expected_error(ResponseValidationError):
+        TestClient(fixture).get("/api/example")
+    with expected_error(ValueError, match="公開操作"):
+        validate_registry(catalog(), public_operations([*app.routes, *fixture.routes]))
