@@ -1,0 +1,44 @@
+# POST /api/rules/{key}/approve
+
+Approve Rule
+
+[入出力スキーマ](../schemas.md)
+
+```json
+{
+  "parameters": [
+    {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "title": "Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "description": "Successful Response",
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      }
+    },
+    "401": {
+      "description": "ログインが必要です。"
+    },
+    "422": {
+      "description": "Validation Error",
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      }
+    }
+  }
+}
+```
