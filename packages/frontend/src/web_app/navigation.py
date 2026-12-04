@@ -1,3 +1,4 @@
+import re
 from urllib.parse import parse_qs, urlencode
 
 SECTIONS = {
@@ -40,3 +41,24 @@ def decode(fragment):
     slug, _, key = path.removeprefix("#/").partition("/")
     page = next((page for page, route in PATHS.items() if slug == route), None)
     return page, key, {k: values[0] for k, values in parse_qs(query).items()}
+
+
+def valid_detail(page, key, params):
+    if page == "閲覧申請":
+        return bool(re.fullmatch(r"[0-9a-f]{64}", key))
+    if page not in ("文書", "編集・承認") or not re.fullmatch(r"[0-9a-f]{32}", key):
+        return False
+    return (
+        "revision" not in params
+        or page == "編集・承認"
+        and bool(re.fullmatch(r"[0-9a-f]{32}", params["revision"]))
+    )
+
+
+def share_text(origin, title, page, key, **params):
+    if not valid_detail(page, key, params):
+        raise ValueError("共有先が不正です。")
+    label = {"閲覧申請": "閲覧承認", "編集・承認": "公開承認"}.get(page)
+    title = " ".join(title.split())
+    subject = f"{label}：{title}" if label else title
+    return subject + "\n" + origin.rstrip("/") + "/" + address(page, key, **params)

@@ -1,8 +1,7 @@
 import asyncio
-import re
 
 from js import Event, Object, document, window
-from navigation import address, decode, menu
+from navigation import address, decode, menu, share_text, valid_detail
 from puepy import Application, t
 from session import request, store
 
@@ -351,12 +350,26 @@ async def visit(href, history=False):
     else:
         state.update(url=href, index=history_index(window.history.state))
     if key and not state["denied"]:
-        if not re.fullmatch("[0-9a-f]{32}", key) or page not in ("文書", "編集・承認"):
+        if not valid_detail(page, key, params):
             state["denied"] = True
         else:
             try:
-                if page == "編集・承認":
+                if page == "閲覧申請":
+                    task = next(
+                        (
+                            r
+                            for r in state["requests"]
+                            if r["id"] == key and r["status"] not in ("取消済み", "再申請が必要")
+                        ),
+                        None,
+                    )
+                    state["requests"] = [task] if task else []
+                    if not task:
+                        raise ValueError("この承認タスクを開けません。")
+                elif page == "編集・承認":
                     row = next((r for r in work if r["id"] == key), None)
+                    if params.get("revision") and (not row or row.get("revision") != params["revision"]):
+                        raise ValueError("この承認タスクを開けません。")
                     if not row:
                         raise ValueError("この作業版を開く権限がありません。")
                     if not row["revision"]:
@@ -375,6 +388,15 @@ async def visit(href, history=False):
                     state["view"] = await request("documents/" + key)
             except ValueError as exc:
                 state.update(denied=True, message=str(exc), error=True)
+
+
+async def copy_link(title, page, key, revision=None):
+    params = {"revision": revision} if revision else {}
+    text = share_text(str(window.location.origin), title, page, key, **params)
+    await window.navigator.clipboard.writeText(text)
+    state["message"] = (
+        "✓ 文書名とリンクをコピーしました。" if page == "文書" else "✓ 承認タスクの件名とリンクをコピーしました。"
+    )
 
 
 async def navigate(page):

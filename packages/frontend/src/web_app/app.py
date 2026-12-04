@@ -22,6 +22,7 @@ from ui import (
     button,
     choices,
     citation,
+    copy_link,
     field,
     history_index,
     link,
@@ -48,13 +49,6 @@ def guides():
                     with t.li():
                         t.p(text)
                         link(page + "を開く", address(page))
-
-
-async def copy_document(view):
-
-    link = str(window.location.origin) + "/#document/" + view["document"]
-    await window.navigator.clipboard.writeText(view["title"] + "\n" + link)
-    state["message"] = "✓ 文書名とリンクをコピーしました。"
 
 
 async def authenticate():
@@ -182,7 +176,7 @@ def documents(page):
     if view := state["view"]:
         with t.div(classes="row detail-actions"):
             link("一覧に戻る", state.get("list_url") or address(page))
-            button("文書名とリンクをコピー", copy_document, view)
+            button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
         with t.div(classes="reading"):
             content(view)
         return

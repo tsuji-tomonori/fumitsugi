@@ -9,6 +9,7 @@ from ui import (
     auto_values,
     button,
     choices,
+    copy_link,
     draw_progress,
     field,
     group_options,
@@ -215,6 +216,14 @@ def edit_page():
                 content(doc, True)
                 if doc.get("progress"):
                     draw_progress(doc["progress"])
+                    button(
+                        "公開承認の件名とリンクをコピー",
+                        copy_link,
+                        doc["title"],
+                        "編集・承認",
+                        doc["document"],
+                        doc["id"],
+                    )
                 if doc.get("progress", {}).get("can_vote"):
                     with t.div(classes="row"):
                         button("この版を承認", vote, True, style="primary")

@@ -6,7 +6,7 @@ import secrets
 from urllib.parse import parse_qs, urlencode
 
 from js import window
-from navigation import decode
+from navigation import decode, valid_detail
 from pyodide.http import pyfetch
 
 store = window.localStorage
@@ -59,10 +59,10 @@ async def request(path, method="GET", data=None, *, binary=False):
 
 
 def return_route(fragment):
-    page, key, _ = decode(fragment)
+    page, key, params = decode(fragment)
     if not fragment.startswith(("#/", "#document/")) or not page:
         return ""
-    if key and (page not in ("文書", "編集・承認") or not re.fullmatch(r"[0-9a-f]{32}", key)):
+    if key and not valid_detail(page, key, params):
         return ""
     return fragment
 

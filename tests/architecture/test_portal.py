@@ -65,3 +65,26 @@ def test_purpose_menu_matches_permissions_and_addresses():
     key = "a" * 32
     assert address("文書", key) == "#document/" + key
     assert decode(address("文書", key)) == ("文書", key, {})
+
+
+def test_task_share_routes(expected_error):
+    """公開版・作業版・承認の旧新URLと件名を復元し、種類・長さが不正な識別子を拒否する。"""
+    from packages.frontend.src.web_app.navigation import address, decode, share_text, valid_detail
+
+    doc, revision, grant = "a" * 32, "b" * 32, "c" * 64
+    for page, key, params, subject in (
+        ("文書", doc, {}, "題名"),
+        ("編集・承認", doc, {"revision": revision}, "公開承認：題名"),
+        ("閲覧申請", grant, {}, "閲覧承認：題名"),
+    ):
+        href = address(page, key, **params)
+        assert decode(href) == (page, key, params) and valid_detail(*decode(href))
+        assert (
+            share_text("https://example.invalid/", " 題名 ", page, key, **params)
+            == subject + "\nhttps://example.invalid/" + href
+        )
+    assert decode("#document/" + doc) == decode("#/documents/" + doc)
+    for page, key, params in (("閲覧申請", doc, {}), ("組織", doc, {}), ("編集・承認", doc, {"revision": "bad"})):
+        assert not valid_detail(page, key, params)
+        with expected_error(ValueError, match="共有先"):
+            share_text("https://example.invalid", "題", page, key, **params)
