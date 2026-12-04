@@ -58,7 +58,8 @@
       "ACCESS-019": "test_portal_origins",
       "ACCESS-020": "test_smoke_identities",
       "ACCESS-021": "test_smoke_authentication_wait",
-      "ACCESS-022": "test_smoke_cleanup"
+      "ACCESS-022": "test_smoke_cleanup",
+      "ACCESS-023": "test_tab_session_binding"
     }
   },
   "KNOW": {
