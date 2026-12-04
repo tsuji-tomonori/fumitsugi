@@ -125,7 +125,7 @@ def handoff(out):
             "2. PRのtestから赤いゲートと先行ジョブに進む。CI基盤の一過性失敗は元runで gh run rerun RUN_ID --failed。実装失敗は修正コミットの全ゲートを待つ。",
             "3. mainのVerifyのpublishと evidence/commits/統合SHA/merge.json を確認し、元run・PR先端・統合SHAを照合。",
             "4. Deploy to AWSのreleaseが成功し、サイトのrelease.jsonが統合SHAと一致することを確認。認証後画面の証跡は合成利用者の検証環境で取得。",
-            "5. 配備失敗は失敗ステップを確認。変更の切り戻しはrevert PRを通常のゲートに通し、個別Lambdaはdeploy/rollback.jsonの保持版を指定。回復後に同じスモークを再実行。",
+            "5. 配備失敗は失敗ステップを確認。変更の切り戻しはrevert PRを通常のゲートに通し、個別Lambdaは直前の成功したDeploy to AWSのlive-versions成果物から関数別の版・検証済みSHAを照合し、deploy/rollback.jsonに対象1関数の版を指定。旧アプリ・新DBの承認／添付再生を通してから統合。回復後に同じスモークを再実行。",
             "6. 証跡欠落は元のmain Verifyを再実行。別SHAからのコピーや履歴の強制更新は禁止。既存版の衝突時は元runを照合。",
             "",
             "## 条件の追加例",

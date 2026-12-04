@@ -110,6 +110,7 @@
       "GET /api/documents/{key}/audit"
     ],
     "conditions": {
+      "OPS-039": "test_alias_source_history",
       "OPS-001": "test_individual_rollback",
       "OPS-016": "test_lifecycle_cleanup",
       "OPS-017": "test_lifecycle_verdict",

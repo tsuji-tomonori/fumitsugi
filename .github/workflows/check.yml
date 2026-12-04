@@ -60,6 +60,12 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
+      - name: 前版と新版を同じDBに接続して公開・承認・添付・切戻し後の再改訂を検証
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="${BASE:-$(git rev-parse HEAD^1)}"
+          uv run --locked python -m packages.tools.testing.version_compatibility --base "$base" >> "$GITHUB_STEP_SUMMARY"
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
         run: |
           python -m packages.tools.testing.publication_replay

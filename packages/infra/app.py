@@ -6,6 +6,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 from aws_cdk import (
@@ -128,6 +129,10 @@ class PortalStack(Stack):
         )
 
         def release(function, key):
+            if source := os.environ.get("VERIFIED_COMMIT") or os.environ.get("GITHUB_SHA"):
+                if not re.fullmatch("[0-9a-f]{40}", source):
+                    raise ValueError("関数の配備元SHAが不正です。")
+                function.add_environment("FUMITSUGI_SOURCE_SHA", source)
             version = function.current_version
             version.apply_removal_policy(RemovalPolicy.RETAIN)
             alias = fn.Alias(self, key + "Live", alias_name="live", version=version)

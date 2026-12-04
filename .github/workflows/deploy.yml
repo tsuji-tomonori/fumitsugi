@@ -132,6 +132,9 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: gha-fumitsugi-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: 切戻し対象となる直前の関数版を記録
+        if: steps.current.outputs.deploy == 'true'
+        run: uv run --all-groups --locked python -m packages.tools.ci.alias_history before "$RUNNER_TEMP/aliases"
       - name: 文継のスタックをデプロイ
         if: steps.current.outputs.deploy == 'true'
         env:
@@ -172,6 +175,16 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules"
           node tests/e2e/deployed.cjs "$portal"
           uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json"
+
+      - name: 本番検証済みの関数版と配備元を照合
+        if: steps.current.outputs.deploy == 'true' && steps.smoke.outputs.lifecycle_sha == github.sha
+        run: uv run --all-groups --locked python -m packages.tools.ci.alias_history after "$RUNNER_TEMP/aliases"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          name: live-versions-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aliases/verified.json
+          if-no-files-found: error
 
   release:
     name: G6 配備・本番確認・証跡
