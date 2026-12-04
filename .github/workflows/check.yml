@@ -192,7 +192,11 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           uv run --locked python -m packages.tools.testing.release_drill
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/lifecycle.cjs --local
+          WIKI_DB="$RUNNER_TEMP/lifecycle.sqlite" WIKI_OBJECTS="$RUNNER_TEMP/lifecycle-objects" FUMITSUGI_TEST_PORT=8043 .venv/bin/python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-lifecycle-server.log" 2>&1 &
+          lifecycle_server=$!
+          trap 'kill "$server" "$lifecycle_server" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
+          FUMITSUGI_TEST_PORT=8043 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/lifecycle.cjs --local
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
