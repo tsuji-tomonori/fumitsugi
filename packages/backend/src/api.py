@@ -23,6 +23,7 @@ from packages.backend.src.responses import documents as docs_out
 from packages.backend.src.responses import governance as gov_out
 from packages.backend.src.responses import knowledge as know_out
 from packages.backend.src.responses.common import CONFLICT, ErrorDetail
+from packages.backend.src.responses.security import session_contract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
     AccessVote,
@@ -42,11 +43,14 @@ from packages.database.src.store import Conflict, Objects, transaction
 
 app = FastAPI(
     title="文継",
+    servers=[{"url": "/"}],
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
     responses={401: {"model": ErrorDetail, "description": "ログインが必要です。"}},
 )
+
+app.openapi = session_contract(app.openapi)
 
 
 @app.exception_handler(Problem)

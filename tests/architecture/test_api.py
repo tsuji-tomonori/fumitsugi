@@ -31,10 +31,14 @@ def test_response_schema_contract(expected_error):
     from fastapi.exceptions import ResponseValidationError
     from fastapi.testclient import TestClient
 
+    from packages.backend.src.browser_session import COOKIE
     from packages.backend.src.responses.governance import Identity
     from packages.tools.ci.gates import catalog, public_operations, validate_registry
 
     spec = app.openapi()
+    assert spec["servers"] == [{"url": "/"}]
+    assert spec["security"] == [{"accessToken": [], "browserSession": []}]
+    assert spec["components"]["securitySchemes"]["browserSession"]["name"] == COOKIE
     for route in app.routes:
         for method in route.methods:
             response = spec["paths"][route.path][method.lower()]["responses"][str(route.status_code or 200)][
