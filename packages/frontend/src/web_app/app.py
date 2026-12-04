@@ -22,6 +22,7 @@ from ui import (
     button,
     choices,
     citation,
+    copy_link,
     field,
     history_index,
     link,
@@ -48,13 +49,6 @@ def guides():
                     with t.li():
                         t.p(text)
                         link(page + "を開く", address(page))
-
-
-async def copy_document(view):
-
-    link = str(window.location.origin) + "/#document/" + view["document"]
-    await window.navigator.clipboard.writeText(view["title"] + "\n" + link)
-    state["message"] = "✓ 文書名とリンクをコピーしました。"
 
 
 async def authenticate():
@@ -235,7 +229,7 @@ def documents(page):
     if view := state["view"]:
         with t.div(classes="row detail-actions"):
             link("一覧に戻る", state.get("list_url") or address(page))
-            button("文書名とリンクをコピー", copy_document, view)
+            button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
         with t.div(classes="reading"):
             content(view)
         return
@@ -397,6 +391,19 @@ def session_changed(event):
         window.location.reload()
 
 
+def visibility_changed(_):
+    if document.hidden:
+        close_search()
+        page = state.get("page")
+        if page in ("文書", "質問") and state.get("result"):
+            state["result"] = [] if page == "文書" else None
+            state["refresh_results"] = state.get("url") if page == "文書" else None
+            render()
+    elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
+        asyncio.ensure_future(perform(visit, (href, True)))
+
+
+document.addEventListener("visibilitychange", create_proxy(visibility_changed))
 window.addEventListener("storage", create_proxy(session_changed))
 render()
 asyncio.ensure_future(perform(start, ()))

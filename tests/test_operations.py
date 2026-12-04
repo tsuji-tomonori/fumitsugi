@@ -122,7 +122,9 @@ def test_tab_session_binding(monkeypatch, expected_error):
     window = SimpleNamespace(localStorage=store, sessionStorage={})
     fetch = AsyncMock()
     monkeypatch.setitem(sys.modules, "js", SimpleNamespace(window=window))
-    monkeypatch.setitem(sys.modules, "navigation", SimpleNamespace(decode=None))
+    from packages.frontend.src.web_app import navigation
+
+    monkeypatch.setitem(sys.modules, "navigation", navigation)
     monkeypatch.setitem(sys.modules, "pyodide.http", SimpleNamespace(pyfetch=fetch))
     spec = spec_from_file_location("browser_tab_test", Path("packages/frontend/src/web_app/session.py"))
     session = module_from_spec(spec)

@@ -1,8 +1,7 @@
 import asyncio
-import re
 
 from js import Event, Object, document, window
-from navigation import address, decode, menu
+from navigation import address, decode, menu, share_text, valid_detail
 from puepy import Application, t
 from session import request, store
 
@@ -233,6 +232,13 @@ def progress_summary(item):
 
 def draw_progress(item):
     t.strong(progress_summary(item), classes="badge")
+    if item.get("next_action"):
+        details = [
+            item["task_kind"],
+            *(["現在の担当：" + item["assignee"]] if item["assignee"] else []),
+            item["next_action"],
+        ]
+        t.p(" ／ ".join(details))
     if item["stages"]:
         with t.div(classes="table-scroll"), t.table():
             with t.thead():
@@ -279,6 +285,14 @@ def record(href, replace=False):
     state["url"] = href
 
 
+async def document_hits(query):
+    hits = await request("search", "POST", {"query": query})
+    grouped = {}
+    for hit in hits:
+        grouped.setdefault(hit["document"], hit)
+    return list(grouped.values())
+
+
 async def visit(href, history=False):
     page, key, params = decode(href)
     me, groups, documents, work = await asyncio.gather(
@@ -313,9 +327,13 @@ async def visit(href, history=False):
         filtered = [row for row in documents if not tag or tag in row.get("metadata", {})]
         next_page.update(query=query, metadata_filter=tag, docs=filtered)
         if query:
-            hits = await request("search", "POST", {"query": query})
-            permitted = {row["id"] for row in filtered}
-            next_page["result"] = [hit for hit in hits if hit["document"] in permitted]
+            hits = await document_hits(query)
+            permitted = {
+                (row["id"], row["revision"])
+                for row in filtered
+                if row["revision"] and not row.get("requires_request")
+            }
+            next_page["result"] = [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
         number = params.get("p", "1")
         next_page["number"] = int(number) if number.isdecimal() and len(number) <= 8 else 1
     elif page == "編集・承認":
@@ -355,12 +373,26 @@ async def visit(href, history=False):
     else:
         state.update(url=href, index=history_index(window.history.state))
     if key and not state["denied"]:
-        if not re.fullmatch("[0-9a-f]{32}", key) or page not in ("文書", "編集・承認"):
+        if not valid_detail(page, key, params):
             state["denied"] = True
         else:
             try:
-                if page == "編集・承認":
+                if page == "閲覧申請":
+                    task = next(
+                        (
+                            r
+                            for r in state["requests"]
+                            if r["id"] == key and r["status"] not in ("取消済み", "再申請が必要")
+                        ),
+                        None,
+                    )
+                    state["requests"] = [task] if task else []
+                    if not task:
+                        raise ValueError("この承認タスクを開けません。")
+                elif page == "編集・承認":
                     row = next((r for r in work if r["id"] == key), None)
+                    if params.get("revision") and (not row or row.get("revision") != params["revision"]):
+                        raise ValueError("この承認タスクを開けません。")
                     if not row:
                         raise ValueError("この作業版を開く権限がありません。")
                     if not row["revision"]:
@@ -391,6 +423,15 @@ async def visit(href, history=False):
                     state["view"] = view
             except ValueError as exc:
                 state.update(denied=True, message=str(exc), error=True)
+
+
+async def copy_link(title, page, key, revision=None):
+    params = {"revision": revision} if revision else {}
+    text = share_text(str(window.location.origin), title, page, key, **params)
+    await window.navigator.clipboard.writeText(text)
+    state["message"] = (
+        "✓ 文書名とリンクをコピーしました。" if page == "文書" else "✓ 承認タスクの件名とリンクをコピーしました。"
+    )
 
 
 async def navigate(page):

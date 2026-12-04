@@ -228,6 +228,9 @@ class Wiki(Governance):
                 409,
                 "承認者が変更されました。再提出してください。",
             )
+        require(
+            expected is not None or self.me not in rev["votes"], 409, "同じ担当者の次の段階は再読込してください。"
+        )
         current = steps[len(rev["votes"])]
         require(self.me != rev["author"] and self.assigned(current, doc, self.me))
         self.event("承認" if accept else "差戻し", doc, revision, step=current)

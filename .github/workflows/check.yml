@@ -166,6 +166,7 @@ jobs:
           args=()
           if [[ "$COMPARE" == true ]]; then args+=(--compare); fi
           python -m packages.tools.ci.quint_checks "$RUNNER_TEMP/quint/node_modules/.bin/quint" "${args[@]}"
+          python -m packages.tools.testing.decision_orders "$RUNNER_TEMP/quint/node_modules/.bin/quint"
           python -m packages.tools.testing.authorization_cases "$RUNNER_TEMP/quint/node_modules/.bin/quint" >> "$GITHUB_STEP_SUMMARY"
   lean:
     runs-on: ubuntu-latest

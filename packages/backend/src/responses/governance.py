@@ -72,6 +72,9 @@ class AccessRequest(Output):
 
 
 class AccessTask(AccessRequest):
+    task_kind: str
+    assignee: str | None
+    next_action: str
     title: str
     can_revoke: bool
     can_vote: bool

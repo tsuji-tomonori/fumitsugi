@@ -4,11 +4,12 @@ from urllib.parse import quote
 from js import Uint8Array, document
 from navigation import address
 from puepy import t
-from session import request
+from session import StaleDecision, request
 from ui import (
     auto_values,
     button,
     choices,
+    copy_link,
     draw_progress,
     field,
     group_options,
@@ -124,11 +125,16 @@ async def save():
 
 async def vote(accept):
     doc = state["view"]
-    await request(
-        "documents/" + doc["document"] + "/votes",
-        "POST",
-        {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
-    )
+    try:
+        await request(
+            "documents/" + doc["document"] + "/votes",
+            "POST",
+            {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
+        )
+    except StaleDecision:
+        await navigate("編集・承認")
+        state["message"] = "他の担当者が更新しました。最新の承認状況を表示しました。"
+        return
     await navigate("編集・承認")
 
 
@@ -210,6 +216,14 @@ def edit_page():
                 content(doc, True)
                 if doc.get("progress"):
                     draw_progress(doc["progress"])
+                    button(
+                        "公開承認の件名とリンクをコピー",
+                        copy_link,
+                        doc["title"],
+                        "編集・承認",
+                        doc["document"],
+                        doc["id"],
+                    )
                 if doc.get("progress", {}).get("can_vote"):
                     with t.div(classes="row"):
                         button("この版を承認", vote, True, style="primary")

@@ -17,6 +17,8 @@
       "PUB-004": "test_revision_limits",
       "PUB-005": "test_queue_publication",
       "PUB-006": "test_model_publication_replay",
+      "PUB-032": "test_legacy_vote_replay",
+      "PUB-031": "test_decision_replay",
       "PUB-007": "test_revoked_publication_approver"
     }
   },
@@ -74,7 +76,8 @@
       "ACCESS-030": "test_authorization_decisions",
       "ACCESS-031": "test_authorization_http_replay",
       "ACCESS-032": "test_model_case_coverage",
-      "ACCESS-033": "test_openapi_permission_inventory"
+      "ACCESS-033": "test_openapi_permission_inventory",
+      "ACCESS-035": "test_task_share_routes"
     }
   },
   "KNOW": {
@@ -89,6 +92,7 @@
       "GET /api/reviews/{key}"
     ],
     "conditions": {
+      "KNOW-035": "test_search_revocation_projection",
       "KNOW-001": "test_encoder",
       "KNOW-002": "test_semantic_retrieval",
       "KNOW-036": "test_answer_handoff_requires_owner",
