@@ -323,6 +323,33 @@ def test_evidence_write_permissions():
     assert check["jobs"]["publish"]["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 
 
+def test_dependency_artifacts(tmp_path, expected_error):
+    """依存の通常・セキュリティ更新を区別し、画像・JUnit・受入JSONの欠落や改変を検出する。"""
+    policy = yaml.safe_load(Path(".github/dependabot.yml").read_text())
+    ecosystems = {item["package-ecosystem"]: item for item in policy["updates"]}
+    assert set(ecosystems) == {"uv", "github-actions"}
+    assert set(ecosystems["uv"]["directories"]) == {"/", "/packages/model/encoder"}
+    for item in ecosystems.values():
+        assert item["schedule"]["interval"] == "weekly"
+        assert {g["applies-to"] for g in item["groups"].values()} == {"version-updates", "security-updates"}
+    source = {"sha": "a" * 40, "run": "1"}
+    for name, data in (
+        ("screen.png", b"\x89PNG\r\n\x1a\n"),
+        ("tests.xml", b"<testsuite/>"),
+        ("condition-results.json", b"{}"),
+    ):
+        (tmp_path / name).write_bytes(data)
+    provenance.manifest("verification", tmp_path, source)
+    provenance.manifest("verification", tmp_path, source, check=True)
+    xml = tmp_path / "tests.xml"
+    xml.write_text("<changed/>")
+    with expected_error(ValueError, match="不一致"):
+        provenance.manifest("verification", tmp_path, source, check=True)
+    xml.unlink()
+    with expected_error(ValueError, match="不一致"):
+        provenance.manifest("verification", tmp_path, source, check=True)
+
+
 def test_quint_shard_plan(expected_error):
     """差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。"""
     from packages.tools.ci.quint_checks import commands, verify_shards

@@ -68,3 +68,31 @@ def test_approval_and_review_contract(client):
     reviewed = client.post(rule_url + "/reviews", json={"facts": [fact]}).json()
     assert reviewed["verdict"] == "OK"
     assert client.get("/api/reviews/" + reviewed["id"]).json() == reviewed
+
+
+def test_concurrent_update_contract(client):
+    """世代や承認状態が古い更新は、設定・組織・文書・承認で409と日本語の理由を返す。"""
+    app.dependency_overrides[principal] = lambda: ("owner", False, True)
+    field = {"label": "情報", "visibility": "全員", "expected": 100}
+    policy = {"expected": 100}
+    group = {"kind": "プロジェクト", "name": "品質", "leaders": ["owner", "lead"]}
+    project = client.post("/api/groups", json=group).json()["id"]
+    doc = client.post("/api/documents", json={"project": project, "steps": [project]}).json()
+    url = "/api/documents/" + doc["id"]
+    rule = client.post("/api/rules", json={"project": project, "title": "規程", "checks": ["項目"]}).json()
+    revision = {"expected": doc["sequence"], "title": "題名", "sections": [{"heading": "項目", "text": "本文"}]}
+    saved = client.post(url + "/revisions", json=revision).json()
+    for path, data in [
+        ("/api/metadata/topic", field),
+        ("/api/approval-policy", policy),
+        ("/api/groups/" + project, {**group, "expected": 100}),
+        (url + "/settings", {"project": project, "expected": 100}),
+    ]:
+        response = client.put(path, json=data)
+        assert response.status_code == 409 and response.json()["detail"]
+    app.dependency_overrides[principal] = lambda: ("lead", False, False)
+    approve = f"/api/rules/{rule['id']}/approve"
+    assert client.post(approve).status_code == 200
+    assert client.post(approve).status_code == 409
+    vote = {"revision": saved["draft"], "expected": saved["sequence"] + 1, "accept": True}
+    assert client.post(url + "/votes", json=vote).status_code == 409

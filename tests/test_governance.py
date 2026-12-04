@@ -263,6 +263,7 @@ def test_revoke_document_access(client):
     access = "/api/access-requests/" + row["id"]
     actor("owner")
     granted = client.post(access + "/votes", json={"accept": True, "expected": row["generation"]}).json()
+    assert client.post(access + "/votes", json={"accept": True, "expected": row["generation"]}).status_code == 409
     version = {"expected": granted["generation"]}
     actor("reader")
     assert client.get(url).status_code == 200
