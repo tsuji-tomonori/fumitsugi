@@ -40,3 +40,9 @@ def decode(fragment):
     slug, _, key = path.removeprefix("#/").partition("/")
     page = next((page for page, route in PATHS.items() if slug == route), None)
     return page, key, {k: values[0] for k, values in parse_qs(query).items()}
+
+
+def document_page(rows, requested):
+    last = max(1, (len(rows) + 9) // 10)
+    number = min(last, max(1, requested))
+    return number, last, rows[(number - 1) * 10 : number * 10]

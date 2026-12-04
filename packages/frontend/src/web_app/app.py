@@ -9,7 +9,7 @@ import asyncio
 from governance_ui import access_page, apply_access, configuration
 from guide import GUIDES
 from js import document, window
-from navigation import address
+from navigation import address, document_page
 from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
@@ -167,15 +167,14 @@ def dashboard():
 
 def list_page(rows):
     count = len(rows)
-    last = max(1, (count + 9) // 10)
-    number = min(last, max(1, state["number"]))
+    number, last, visible = document_page(rows, state["number"])
     t.p(f"{count}件" + (f"　{number} / {last} ページ" if last > 1 else ""), classes="count")
     if last > 1:
         with t.nav(aria_label="ページ送り", classes="row"):
             for label, target in (("前へ", number - 1), ("次へ", number + 1)):
                 if 1 <= target <= last:
                     link(label, address("文書", tag=state["metadata_filter"], q=state["query"], p=target))
-    return rows[(number - 1) * 10 : number * 10]
+    return visible
 
 
 def documents(page):

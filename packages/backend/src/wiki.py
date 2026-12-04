@@ -324,9 +324,12 @@ class Wiki(Governance):
         return result
 
     def evidence_sections(self, scores=None):
-        for doc in self.db.rows("doc"):
-            if not doc["published"] or not self.visible(doc):
-                continue
+        published = [doc for doc in self.db.rows("doc") if doc["published"] and self.audience(doc)]
+        self.db.prefetch("access", (self.access_id(doc) for doc in published if self.requires_access(doc)))
+        visible = [doc for doc in published if self.visible(doc)]
+        for kind in ("rev", "index"):
+            self.db.prefetch(kind, (doc["published"] for doc in visible))
+        for doc in visible:
             rev = self.row("rev", doc["published"])
             index = self.db.get("index", rev["id"])
             sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]

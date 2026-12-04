@@ -224,10 +224,12 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - name: 監査履歴2,000万件で索引と照会結果を実測
+      - name: 文書・版・閲覧権・監査件数から検索と深いページを実測
         run: |
           mkdir -p build/evidence
-          uv run --no-project --python 3.14 python -m packages.tools.testing.audit_scale > build/evidence/audit-scale.json
+          mode=()
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then mode=(--scheduled); fi
+          uv run --locked python -m packages.tools.testing.wiki_scale "${mode[@]}" > build/evidence/audit-scale.json
           python -m packages.tools.ci.provenance stamp scale build/evidence
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

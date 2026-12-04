@@ -120,6 +120,7 @@
       "OPS-006": "test_migration",
       "OPS-007": "test_worker_retries",
       "OPS-008": "test_document_audit_scale",
+      "OPS-041": "test_wiki_scale_distribution_and_budget",
       "OPS-009": "test_document_listing_query_budget",
       "OPS-010": "test_releases_and_errors",
       "OPS-011": "test_durable_storage",
