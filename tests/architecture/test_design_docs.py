@@ -63,3 +63,44 @@ def test_public_module_descriptions(tmp_path, expected_error):
         source.write_text(invalid)
         with expected_error(ValueError, match="public.py"):
             boundary_docs(out, tmp_path, [source.name])
+
+
+def test_log_dictionary_and_writers(tmp_path):
+    """業務ログの全項目と列挙値を型から生成し、本番コードのログ出力を共通ロガーに限定する。"""
+    import ast
+
+    from packages.backend.src.event_log import Event, Operation
+    from packages.tools.design_docs import log_dictionary
+
+    log_dictionary(tmp_path)
+    report = (tmp_path / "log-dictionary.md").read_text()
+    assert all(
+        f"`{name}` | {field.title} | {field.description}" in report for name, field in Event.model_fields.items()
+    )
+    assert all(value in report for value in Operation)
+
+    def forbidden(source):
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Import) and any(
+                n.name.split(".")[0] in {"logging", "loguru", "structlog"} for n in node.names
+            ):
+                return True
+            if isinstance(node, ast.ImportFrom) and node.module in {"logging", "loguru", "structlog"}:
+                return True
+            if isinstance(node, ast.Call) and ast.unparse(node.func) in {
+                "print",
+                "sys.stderr.write",
+                "sys.stdout.write",
+                "os.write",
+            }:
+                return True
+        return False
+
+    assert all(
+        forbidden(s)
+        for s in ("import logging as log", "from logging import info", "print('値')", "sys.stderr.write('値')")
+    )
+    for pkg in ("agent", "backend", "database", "model", "frontend"):
+        for path in (Path("packages") / pkg / "src").rglob("*.py"):
+            if path != Path("packages/backend/src/event_log.py"):
+                assert not forbidden(path.read_text()), path

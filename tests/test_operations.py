@@ -14,15 +14,15 @@ from packages.backend.src.operations import api_result, notify
 
 def test_api_trace(caplog):
     """同じ認証セッションの操作を照合でき、ログにはトークンや認証クレーム原文が残らない。"""
-    claims = {"origin_jti": "session-for-test", "email": "private-address"}
+    claims = {"sub": "private-user", "origin_jti": "session-for-test", "email": "private-address"}
     event = {"requestContext": {"authorizer": {"jwt": {"claims": claims}}}}
     with caplog.at_level(logging.INFO):
-        api_result(event, SimpleNamespace(aws_request_id="first"), 200)
-        api_result(event, SimpleNamespace(aws_request_id="second"), 503)
+        api_result(event, SimpleNamespace(aws_request_id="00000000-0000-4000-a000-000000000001"), 200)
+        api_result(event, SimpleNamespace(aws_request_id="00000000-0000-4000-a000-000000000002"), 503)
         api_result({}, None, 401)
     first, second, other = [json.loads(record.message) for record in caplog.records]
     assert first["session"] == second["session"] and len(first["session"]) == 24
-    assert second["requestId"] == "second" and second["status"] == 503
+    assert second["requestId"] == "00000000-0000-4000-a000-000000000002" and second["status"] == 503
     assert other["session"] is None
     assert caplog.records[1].levelno == logging.ERROR
     assert all(value not in caplog.text for value in claims.values())
@@ -44,14 +44,19 @@ def test_error_notification(monkeypatch):
     send("DATA_MESSAGE")
     assert not client.publish.called
     batch["logEvents"] = [
-        {"id": "first", "message": json.dumps({"requestId": "request-1", "message": "private-text"})},
-        {"id": "second", "message": "private-text"},
-        {"id": "third", "message": "null"},
+        {
+            "id": "first",
+            "message": json.dumps(
+                {"requestId": "00000000-0000-4000-a000-000000000001", "message": "private-text"}
+            ),
+        },
+        {"id": "22", "message": "private-text"},
+        {"id": "33", "message": "null"},
     ]
     send("DATA_MESSAGE")
     notice = client.publish.call_args.kwargs
     assert notice["TopicArn"] == "test-topic"
-    assert "request-1, second, third" in notice["Message"]
+    assert "00000000-0000-4000-a000-000000000001, 22, 33" in notice["Message"]
     assert "private-text" not in notice["Message"]
     assert "$2Foperations" in notice["Message"]
 
@@ -142,3 +147,72 @@ def test_tab_session_binding(monkeypatch, expected_error):
     with expected_error(ValueError, match="有効期限"):
         asyncio.run(session.request("me"))
     assert session.bind_session() is None
+
+
+def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
+    """同一要求の公開・索引・障害通知を追跡し、別利用者、本文、添付、認証秘密をログに混ぜない。"""
+    from uuid import uuid4
+
+    from pydantic import ValidationError
+
+    from packages.backend.src import worker
+    from packages.backend.src.event_log import Event, Operation, active, scope, session_id
+    from tests.test_publication import doc, group, update
+
+    request = SimpleNamespace(aws_request_id=str(uuid4()))
+    worker_request = SimpleNamespace(aws_request_id=str(uuid4()))
+    claims = {"sub": "first-person", "origin_jti": "original-secret", "jti": "initial-token"}
+
+    def event(**changed):
+        return {"requestContext": {"authorizer": {"jwt": {"claims": claims | changed}}}}
+
+    session = session_id(event())
+    assert session and session_id(event(jti="renewed-token")) == session
+    assert session_id(event(sub="second-person")) != session
+    assert session_id(event(origin_jti="new-login")) != session
+    queue = Mock()
+    monkeypatch.setenv("QUEUE_URL", "test")
+    monkeypatch.setattr(boto3, "client", lambda service: queue)
+    with caplog.at_level(logging.INFO), scope(request, session=session):
+        published = update(wiki, doc(wiki, group(wiki)), text="private-document")
+        api_result(event(), request, 201)
+    assert active.get() is None
+    sent = queue.send_message.call_args.kwargs
+    trace = sent["MessageAttributes"]["trace"]["StringValue"]
+    assert wiki.db.get("outbox", published["published"])["trace"] == request.aws_request_id
+    monkeypatch.setattr(worker, "process", Mock(side_effect=ValueError("private-attachment")))
+    record = {
+        "body": sent["MessageBody"],
+        "messageId": str(uuid4()),
+        "messageAttributes": {"trace": {"stringValue": trace}},
+    }
+    assert worker.consume({"Records": [record]}, worker_request)["batchItemFailures"]
+    events = [Event.model_validate_json(item.message) for item in caplog.records]
+    assert [e.operation for e in events] == [Operation.PUBLICATION, Operation.API, Operation.INDEX]
+    assert {str(e.trace) for e in events} == {request.aws_request_id}
+    assert str(events[-1].requestId) == worker_request.aws_request_id
+    assert events[-1].session is None and events[-1].status == 500
+    data = {
+        "messageType": "DATA_MESSAGE",
+        "logGroup": "/log",
+        "logStream": "worker",
+        "logEvents": [{"id": "123", "message": json.dumps({"message": events[-1].model_dump_json()})}],
+    }
+    for key, value in {"AWS_REGION": "test", "TOPIC_ARN": "test"}.items():
+        monkeypatch.setenv(key, value)
+    notify({"awslogs": {"data": base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()}}, None)
+    message = queue.publish.call_args.kwargs["Message"]
+    assert trace in message
+    assert not any(
+        s in message + caplog.text
+        for s in [*claims.values(), "private-document", "private-attachment", "手順.txt"]
+    )
+    for bad in (
+        {"secret": "hidden"},
+        {"operation": "free text"},
+        {"status": 999},
+        {"trace": "raw body"},
+        {"session": "token"},
+    ):
+        with expected_error(ValidationError):
+            Event.model_validate(events[0].model_dump() | bad)

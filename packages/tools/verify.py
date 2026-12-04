@@ -20,6 +20,7 @@ from packages.tools.design_docs import (
     database_docs,
     formal_docs,
     infra_docs,
+    log_dictionary,
     save,
 )
 from packages.tools.testing.coverage_gate import coverage_report
@@ -43,6 +44,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
     (out / "openapi.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     api_docs(out, spec)
     database_docs(out)
+    log_dictionary(out)
     architecture_docs(out)
     boundary_docs(out, Path(__file__).resolve().parents[1])
     formal_docs(out, Path("tests/formal"))
@@ -75,6 +77,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("API一覧", "api.md"),
         ("OpenAPI", "openapi.json"),
         ("入出力スキーマ", "schemas.md"),
+        ("業務ログの項目と値", "log-dictionary.md"),
         ("データベース定義", "database.md"),
         ("レコードの読み書き", "crud.md"),
         ("形式仕様の検証条件", "formal.md"),
