@@ -5,23 +5,32 @@ import os
 import secrets
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import boto3
 
 
-def check(outputs, client):
+def invoke(client, function, payload):
+    reply = client.invoke(FunctionName=function, Payload=json.dumps(payload))
+    if reply.get("FunctionError"):
+        raise RuntimeError("検証専用関数の処理に失敗しました。")
+    return json.load(reply["Payload"])
+
+
+@contextmanager
+def identity(outputs, client):
     function = outputs["TestIdentityFunction"]
     run = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}-{secrets.token_hex(16)}"
-
-    def invoke(action, **values):
-        reply = client.invoke(FunctionName=function, Payload=json.dumps({"action": action, "run": run, **values}))
-        if reply.get("FunctionError"):
-            raise RuntimeError(f"検証利用者の操作失敗（{action}）")
-        return json.load(reply["Payload"])
-
-    account = invoke("create")
+    account = invoke(client, function, {"action": "create", "run": run})
     try:
+        yield account
+    finally:
+        invoke(client, function, {"action": "remove", "run": run, "id": account["id"]})
+
+
+def check(outputs, client):
+    with identity(outputs, client) as account:
         subprocess.run(
             ["node", "tests/e2e/authenticated.cjs", outputs["PortalUrl"]],
             input=json.dumps(account),
@@ -29,8 +38,6 @@ def check(outputs, client):
             check=True,
             timeout=240,
         )
-    finally:
-        invoke("remove", id=account["id"])
 
 
 if __name__ == "__main__":
