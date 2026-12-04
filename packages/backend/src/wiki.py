@@ -23,7 +23,7 @@ class Wiki(Governance):
 
     def validate_groups(self, ids):
         for key in ids:
-            self.row("group", key)
+            self.db.put("group", self.row("group", key))
 
     def group(self, values, key=None):
         kind = values["kind"]
@@ -48,10 +48,11 @@ class Wiki(Governance):
                     "親の種別を確認してください。",
                 )
                 require(self.admin or self.me in parent["leaders"])
+                self.db.put("group", parent)
         require(self.admin or self.me in values["leaders"], 422, "自分をリーダーに含めてください。")
         self.validate_routes(values)
         self.validate_groups(values["viewers"])
-        if kind == "部署":
+        if kind in BUILTINS:
             roster = set(values["members"] + values["leaders"])
             if self.admin:
                 group["verified"] = sorted(roster)
@@ -211,7 +212,7 @@ class Wiki(Governance):
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
         for group, voter in zip(steps, rev["votes"], strict=False):
             require(
-                group == "admin" or self.assigned(group, doc, voter),
+                self.prior_voter(group, doc, voter),
                 409,
                 "承認者が変更されました。再提出してください。",
             )

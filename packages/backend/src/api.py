@@ -17,16 +17,25 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
+from packages.backend.src import directory, organization_changes
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.operations import api_result
+from packages.backend.src.responses import documents as docs_out
+from packages.backend.src.responses import governance as gov_out
+from packages.backend.src.responses import knowledge as know_out
+from packages.backend.src.responses.common import CONFLICT, ErrorDetail
+from packages.backend.src.responses.security import session_contract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
     AccessVote,
+    ConfirmChange,
     Document,
     Evaluation,
     ExpectedGeneration,
     Group,
+    Invitation,
     MetadataField,
+    OrganizationChange,
     Query,
     Revision,
     RouteSettings,
@@ -38,11 +47,14 @@ from packages.database.src.store import Conflict, Objects, transaction
 
 app = FastAPI(
     title="文継",
+    servers=[{"url": "/"}],
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
-    responses={401: {"description": "ログインが必要です。"}},
+    responses={401: {"model": ErrorDetail, "description": "ログインが必要です。"}},
 )
+
+app.openapi = session_contract(app.openapi)
 
 
 @app.exception_handler(Problem)
@@ -85,23 +97,25 @@ def principal(request: Request):
 
 def session(request: Request, actor=Depends(principal)):
     with transaction(write=request.method != "GET" or "/documents/" in request.url.path) as db:
-        yield Wiki(db, Objects(), *actor)
+        wiki = Wiki(db, Objects(), *actor)
+        wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, wiki.admin)
+        yield wiki
 
 
 W = Depends(session, scope="function")
 
 
-@app.get("/api/me")
-def me(actor=Depends(principal)):
-    return {"subject": actor[0], "auditor": actor[1], "admin": len(actor) > 2 and actor[2]}
+@app.get("/api/me", response_model=gov_out.Identity)
+def me(w: Wiki = W):
+    return {"subject": w.me, "auditor": w.auditor, "admin": w.admin}
 
 
-@app.get("/api/metadata")
+@app.get("/api/metadata", response_model=list[gov_out.FieldDefinition])
 def metadata(w: Wiki = W):
     return list(w.fields().values())
 
 
-@app.put("/api/metadata/{key}")
+@app.put("/api/metadata/{key}", response_model=gov_out.FieldDefinition, responses=CONFLICT)
 def configure_metadata(
     key: Annotated[str, Path(pattern=r"^(部署|プロジェクト|[a-z][a-z0-9-]{0,62})$")],
     body: MetadataField,
@@ -110,60 +124,80 @@ def configure_metadata(
     return w.configure("field", key, body.model_dump())
 
 
-@app.get("/api/approval-policy")
+@app.get("/api/approval-policy", response_model=gov_out.Policy)
 def approval_policy(w: Wiki = W):
     if not w.admin:
         raise Problem(403, "管理者権限が必要です。")
     return w.policy()
 
 
-@app.put("/api/approval-policy")
+@app.put("/api/approval-policy", response_model=gov_out.Policy, responses=CONFLICT)
 def set_policy(body: RouteSettings, w: Wiki = W):
     return w.configure("policy", "workflow", body.model_dump())
 
 
-@app.get("/api/access-requests")
+@app.get("/api/access-requests", response_model=list[gov_out.AccessTask])
 def requests(w: Wiki = W):
     return w.access_requests()
 
 
-@app.post("/api/documents/{key}/access-requests", status_code=201)
+@app.post("/api/documents/{key}/access-requests", status_code=201, response_model=gov_out.AccessRequest)
 def request_access(key: str, w: Wiki = W):
     return w.request_access(key)
 
 
-@app.post("/api/access-requests/{key}/votes")
+@app.post("/api/access-requests/{key}/votes", response_model=gov_out.AccessRequest, responses=CONFLICT)
 def access_vote(key: str, body: AccessVote, w: Wiki = W):
     return w.access_vote(key, body.expected, body.accept)
 
 
-@app.post("/api/access-requests/{key}/revocation")
+@app.post("/api/access-requests/{key}/revocation", response_model=gov_out.AccessRequest, responses=CONFLICT)
 def revoke_access(key: str, body: ExpectedGeneration, w: Wiki = W):
     return w.revoke_access(key, body.expected)
 
 
-@app.get("/api/groups")
+@app.get("/api/groups", response_model=list[gov_out.VisibleGroup])
 def groups(w: Wiki = W):
     return w.groups()
 
 
-@app.post("/api/groups", status_code=201)
+@app.post("/api/organization-changes/preview", response_model=gov_out.ChangeImpact)
+def preview_change(body: OrganizationChange, w: Wiki = W):
+    return organization_changes.preview(w, body)
+
+
+@app.post("/api/organization-changes", response_model=gov_out.ChangeAudit, responses=CONFLICT)
+def commit_change(body: ConfirmChange, w: Wiki = W):
+    return organization_changes.apply(w, body.change, body.receipt)
+
+
+@app.post("/api/invitations", status_code=201, response_model=gov_out.Profile, responses=CONFLICT)
+def invite_member(body: Invitation, w: Wiki = W):
+    return directory.invite(w, body)
+
+
+@app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership])
+def group_members(key: str, w: Wiki = W):
+    return directory.roster(w, key)
+
+
+@app.post("/api/groups", status_code=201, response_model=gov_out.GroupRecord)
 def group_new(body: Group, w: Wiki = W):
     return w.group(body.model_dump())
 
 
-@app.put("/api/groups/{key}")
+@app.put("/api/groups/{key}", response_model=gov_out.GroupRecord, responses=CONFLICT)
 def group_edit(key: str, body: Group, w: Wiki = W):
     return w.group(body.model_dump(), key)
 
 
-@app.post("/api/documents", status_code=201)
+@app.post("/api/documents", status_code=201, response_model=docs_out.NewDocument)
 def doc_new(body: Document, w: Wiki = W):
     doc = w.document(body.model_dump())
     return {**doc, "publication_plan": w.publication_plan(doc)}
 
 
-@app.put("/api/documents/{key}/settings")
+@app.put("/api/documents/{key}/settings", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def doc_settings(key: str, body: Document, w: Wiki = W):
     return w.document(
         body.model_dump(exclude_unset=True)
@@ -172,17 +206,21 @@ def doc_settings(key: str, body: Document, w: Wiki = W):
     )
 
 
-@app.get("/api/documents")
+@app.get("/api/documents", response_model=list[docs_out.DocumentSummary])
 def documents(workspace: bool = False, metadata: str | None = None, w: Wiki = W):
     return w.listing(workspace, metadata)
 
 
-@app.get("/api/documents/{key}")
+@app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)
 def doc_read(key: str, workspace: bool = False, w: Wiki = W):
     return w.read(key, workspace)
 
 
-@app.get("/api/documents/{key}/attachments/{name}")
+@app.get(
+    "/api/documents/{key}/attachments/{name}",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
+)
 def download(key: str, name: str, workspace: bool = False, w: Wiki = W):
     item = w.read(key, workspace, name)
     return Response(
@@ -192,22 +230,24 @@ def download(key: str, name: str, workspace: bool = False, w: Wiki = W):
     )
 
 
-@app.post("/api/documents/{key}/revisions", status_code=201)
+@app.post(
+    "/api/documents/{key}/revisions", status_code=201, response_model=docs_out.DocumentRecord, responses=CONFLICT
+)
 def revision(key: str, body: Revision, w: Wiki = W):
     return w.revise(key, body.model_dump())
 
 
-@app.post("/api/documents/{key}/votes")
+@app.post("/api/documents/{key}/votes", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def vote(key: str, body: Vote, w: Wiki = W):
     return w.vote(key, body.revision, body.accept, body.expected)
 
 
-@app.get("/api/documents/{key}/metrics")
+@app.get("/api/documents/{key}/metrics", response_model=docs_out.Metrics)
 def metrics(key: str, start: date | None = None, end: date | None = None, by_group: bool = False, w: Wiki = W):
     return w.metrics(key, start=start, end=end, by_group=by_group)
 
 
-@app.get("/api/documents/{key}/audit")
+@app.get("/api/documents/{key}/audit", response_model=list[docs_out.AuditEvent])
 def audit(key: str, start: date | None = None, end: date | None = None, w: Wiki = W):
     return w.metrics(key, detail=True, start=start, end=end)
 
@@ -218,12 +258,12 @@ def matches(w, query):
     return similar(query, sections, scores)
 
 
-@app.post("/api/search")
+@app.post("/api/search", response_model=list[know_out.Citation])
 def search(body: Query, w: Wiki = W):
     return matches(w, body.query)[:20]
 
 
-@app.post("/api/answers")
+@app.post("/api/answers", response_model=know_out.Answer)
 def answer(body: Query, w: Wiki = W):
     result = extract(body.query, matches(w, body.query))
     for hit in result["citations"]:
@@ -231,33 +271,39 @@ def answer(body: Query, w: Wiki = W):
     return result
 
 
-@app.get("/api/notices")
+@app.get("/api/notices", response_model=list[docs_out.DocumentSummary])
 def notices(w: Wiki = W):
     visible = {d["revision"]: d for d in w.listing() if d["revision"]}
-    return [visible[n["id"]] for n in w.db.rows("notice") if n["id"] in visible]
+    groups = {group["id"]: group["name"] for group in w.groups()}
+    result = []
+    for notice in w.db.rows("notice"):
+        if doc := visible.get(notice["id"]):
+            names = [groups[g["id"]] for g in w.scopes(w.row("doc", doc["id"])) if g["id"] in groups]
+            result.append({**doc, "organizations": names})
+    return result
 
 
-@app.get("/api/rules")
+@app.get("/api/rules", response_model=list[know_out.RuleRecord])
 def rules(w: Wiki = W):
     return Reviews(w).rules()
 
 
-@app.post("/api/rules", status_code=201)
+@app.post("/api/rules", status_code=201, response_model=know_out.RuleRecord)
 def new_rule(body: Rule, w: Wiki = W):
     return Reviews(w).rule(body.model_dump())
 
 
-@app.post("/api/rules/{key}/approve")
+@app.post("/api/rules/{key}/approve", response_model=know_out.RuleRecord, responses=CONFLICT)
 def approve_rule(key: str, w: Wiki = W):
     return Reviews(w).approve(key)
 
 
-@app.post("/api/rules/{key}/reviews", status_code=201)
+@app.post("/api/rules/{key}/reviews", status_code=201, response_model=know_out.ReviewRecord)
 def evaluate(key: str, body: Evaluation, w: Wiki = W):
     return Reviews(w).evaluate(key, body.model_dump()["facts"])
 
 
-@app.get("/api/reviews/{key}")
+@app.get("/api/reviews/{key}", response_model=know_out.ReviewRecord)
 def replay(key: str, w: Wiki = W):
     return Reviews(w).replay(key)
 

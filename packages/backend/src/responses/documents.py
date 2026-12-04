@@ -1,0 +1,60 @@
+from packages.backend.src.responses.common import Output
+
+
+class DocumentRecord(Output):
+    id: str
+    project: str
+    owner: str
+    published: str | None
+    draft: str | None
+    sequence: int
+    steps: list[str]
+    viewers: list[str]
+
+
+class NewDocument(DocumentRecord):
+    publication_plan: list[str]
+
+
+class DocumentSummary(Output):
+    id: str
+    title: str
+    revision: str | None
+    metadata: dict[str, str]
+    requires_request: bool
+    can_view_metrics: bool
+    pending: bool
+    sequence: int
+
+
+class SectionContent(Output):
+    heading: str
+    text: str
+
+
+class DocumentVersion(Output):
+    id: str
+    document: str
+    title: str
+    author: str
+    created: str
+    number: int
+    status: str
+    sections: list[SectionContent]
+    attachments: list[str]
+    metadata: dict[str, str]
+
+
+class Metrics(Output):
+    views: int
+    readers: int
+    citations: int
+
+
+class AuditEvent(Output):
+    id: str
+    time: str
+    actor: str
+    kind: str
+    document: str
+    revision: str | None

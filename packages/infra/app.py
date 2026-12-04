@@ -251,6 +251,16 @@ class PortalStack(Stack):
             mfa_second_factor=cognito.MfaSecondFactor(otp=True, sms=False),
             removal_policy=RemovalPolicy.RETAIN,
         )
+        invitation = function(
+            "DirectoryInvite", "packages.backend.src.directory.provision", environment={"POOL": pool.user_pool_id}
+        )
+        invitation.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser"], resources=[pool.user_pool_arn]
+            )
+        )
+        invitation.grant_invoke(role)
+        backend.add_environment("INVITE_FUNCTION", invitation.function_name)
         invoker = CfnParameter(
             self, "E2EInvoker", type="String", allowed_pattern=r"arn:[^:]+:iam::[0-9]{12}:role/.+"
         )

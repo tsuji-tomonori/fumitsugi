@@ -186,7 +186,7 @@ def test_lifecycle_verdict(expected_error):
     from packages.tools.ci.lifecycle import verify
 
     sha = "a" * 40
-    checks = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効"]
+    checks = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
     assert verify({"sha": sha, "checks": checks}, sha) == sha
     for changed in ({"sha": "b" * 40, "checks": checks}, {"sha": sha, "checks": checks[:-1]}):
         with expected_error(ValueError):

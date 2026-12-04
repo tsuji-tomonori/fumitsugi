@@ -129,7 +129,8 @@ def test_releases_and_errors(template):
     group = subscription["Properties"]["LogGroupName"]
     functions = [item["Properties"] for item in template.find_resources("AWS::Lambda::Function").values()]
     business = [f for f in functions if f.get("LoggingConfig", {}).get("LogGroup") == group]
-    assert len(business) == 5 and all(f["LoggingConfig"]["LogFormat"] == "JSON" for f in business)
+    assert any(f["Handler"] == "packages.backend.src.directory.provision" for f in business)
+    assert len(business) == 6 and all(f["LoggingConfig"]["LogFormat"] == "JSON" for f in business)
     assert template.find_resources("AWS::SNS::Topic")
     assert not any(f["Handler"].endswith(".notify") for f in business)
 

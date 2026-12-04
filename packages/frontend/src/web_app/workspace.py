@@ -4,8 +4,7 @@ from urllib.parse import quote
 from js import Uint8Array, document
 from navigation import address
 from puepy import t
-from pyodide.http import pyfetch
-from session import request, store
+from session import request
 from ui import (
     auto_values,
     button,
@@ -134,13 +133,8 @@ async def vote(accept):
 
 
 async def fetch_file(key, name, work):
-    response = await pyfetch(
-        "".join(("/api/documents/", key, "/attachments/", quote(name, safe=""), "?workspace=", str(work).lower())),
-        headers={"Authorization": "Bearer " + str(store.getItem("access"))},
-    )
-    if not response.ok:
-        raise ValueError("添付ファイルを取得できませんでした。")
-    return await response.bytes()
+    path = f"documents/{key}/attachments/{quote(name, safe='')}?workspace={str(work).lower()}"
+    return await request(path, binary=True)
 
 
 async def download(key, name, work):
@@ -305,6 +299,75 @@ async def choose_group(group):
     state["view"] = group
 
 
+async def show_roster(key):
+    state["roster"] = key, await request("groups/" + key + "/members")
+
+
+async def invite_person():
+    body = {key: value("invite-" + key) for key in ("email", "name", "display_name")}
+    await request("invitations", "POST", body)
+    await navigate("組織")
+    state["message"] = "利用者を招待しました。"
+
+
+async def preview_admin_change():
+    action = value("change-action")
+    command = {"action": action, "target": value("change-target")}
+    if action == "移管":
+        command["parent"] = value("change-parent")
+    impact = await request("organization-changes/preview", "POST", command)
+    state.update(change_preview=(command, impact), dirty=False)
+
+
+async def commit_admin_change():
+    command, impact = state["change_preview"]
+    await request("organization-changes", "POST", {"change": command, "receipt": impact["receipt"]})
+    await navigate("組織")
+    state["message"] = "管理変更を記録しました。"
+
+
+def change_controls():
+    if item := state.get("change_preview"):
+        command, impact = item
+        with t.div(classes="panel"):
+            t.h2("管理変更の確認")
+            t.p(f"{command['action']}の対象　{command['target']}")
+            if command.get("parent"):
+                t.p("移管先　" + command["parent"])
+            for field_name, label in (("groups", "配下組織"), ("documents", "文書")):
+                values = impact[field_name]
+                t.p(f"{label} {len(values)}件　" + "、".join(values))
+            t.p(f"設定・規程からの参照 {impact['references']}件")
+            button("変更を確定", commit_admin_change)
+            button("変更を取り消す", navigate, "組織")
+        return
+    with t.details(classes="panel", data_edit="true"):
+        t.summary("組織と管理権限の変更")
+        choices("change-action", "変更内容", [(v, v) for v in ("移管", "削除", "付与", "剥奪")], "移管")
+        field("change-target", "対象の組織IDまたは利用者ID", "", required=True)
+        choices(
+            "change-parent",
+            "移管先部署",
+            [(g["id"], g["name"]) for g in state["groups"] if g["kind"] == "部署"],
+            None,
+            optional=True,
+        )
+        button("影響範囲を確認", preview_admin_change, validate=True)
+
+
+def membership_table(rows):
+    with t.div(classes="table-scroll"), t.table():
+        t.caption("所属一覧")
+        with t.thead(), t.tr():
+            for label in ("所属区分", "所属先", "氏名", "表示名", "利用者ID", "役割"):
+                t.th(label, scope="col")
+        with t.tbody():
+            for row in rows:
+                with t.tr():
+                    for field_name in ("membership", "source", "name", "display_name", "subject", "role"):
+                        t.td(row[field_name] or "未登録")
+
+
 def organizations():
     group = state["view"]
     if group is None:
@@ -312,12 +375,24 @@ def organizations():
         with t.div(classes="entry"):
             t.strong(f"表示できる部署・プロジェクト・属性値　{len(state['groups'])}件")
             button(create_label, choose_group, {}, style="primary")
+        if state["me"]["admin"]:
+            change_controls()
+            with t.details(classes="panel", data_edit="true"):
+                t.summary("利用者を招待")
+                field("invite-email", "メールアドレス", "", required=True)
+                field("invite-name", "氏名", "", required=True)
+                field("invite-display_name", "表示名", "", required=True)
+                button("招待を送る", invite_person, validate=True)
         labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):
                 with t.div():
                     t.strong(g["name"])
                     t.p(labels[g["kind"]] + " · " + g["id"], classes="muted")
+                if g.get("can_list_members"):
+                    button("所属一覧", show_roster, g["id"])
+                    if state.get("roster") and state["roster"][0] == g["id"]:
+                        membership_table(state["roster"][1])
                 leads = state["me"]["subject"] in g.get("leaders", [])
                 if state["me"]["admin"] or (leads and g["kind"] in ("部署", "プロジェクト")):
                     button("設定", choose_group, g)

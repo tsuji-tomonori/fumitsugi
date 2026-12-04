@@ -92,16 +92,12 @@ def test_requirement_changes(expected_error):
         gates.reason_changed(records, new, "受入変更理由：\n\n## 次の欄")
     gates.reason_changed(records, new, "受入変更理由：再申請の境界を追加")
     from packages.tools.ci.formal_scope import BINDINGS, verify
+    from packages.tools.ci.requirements import acceptance
 
     paths = {
-        line.split("::")[-1]: line
-        for line in [
-            "tests/test_publication.py::test_publication",
-            "tests/test_publication.py::test_model_publication_replay",
-            "tests/test_publication.py::test_grounded_review",
-            "tests/test_controls.py::test_decision_table",
-            "tests/test_governance.py::test_revoke_document_access",
-        ]
+        node.split("::")[-1]: node
+        for path in Path("tests").rglob("test_*.py")
+        for node in acceptance(path.read_text(), path.as_posix())
     }
     conditions = {paths[records[c.split("-")[0]]["conditions"][c]]: "新版" for c in BINDINGS}
     previous = {k: "旧版" for k in conditions}
@@ -321,6 +317,33 @@ def test_evidence_write_permissions():
     assert "refs/heads/main" in recovery["jobs"]["validate"]["if"]
     check = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     assert check["jobs"]["publish"]["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
+
+def test_dependency_artifacts(tmp_path, expected_error):
+    """依存の通常・セキュリティ更新を区別し、画像・JUnit・受入JSONの欠落や改変を検出する。"""
+    policy = yaml.safe_load(Path(".github/dependabot.yml").read_text())
+    ecosystems = {item["package-ecosystem"]: item for item in policy["updates"]}
+    assert set(ecosystems) == {"uv", "github-actions"}
+    assert set(ecosystems["uv"]["directories"]) == {"/", "/packages/model/encoder"}
+    for item in ecosystems.values():
+        assert item["schedule"]["interval"] == "weekly"
+        assert {g["applies-to"] for g in item["groups"].values()} == {"version-updates", "security-updates"}
+    source = {"sha": "a" * 40, "run": "1"}
+    for name, data in (
+        ("screen.png", b"\x89PNG\r\n\x1a\n"),
+        ("tests.xml", b"<testsuite/>"),
+        ("condition-results.json", b"{}"),
+    ):
+        (tmp_path / name).write_bytes(data)
+    provenance.manifest("verification", tmp_path, source)
+    provenance.manifest("verification", tmp_path, source, check=True)
+    xml = tmp_path / "tests.xml"
+    xml.write_text("<changed/>")
+    with expected_error(ValueError, match="不一致"):
+        provenance.manifest("verification", tmp_path, source, check=True)
+    xml.unlink()
+    with expected_error(ValueError, match="不一致"):
+        provenance.manifest("verification", tmp_path, source, check=True)
 
 
 def test_quint_shard_plan(expected_error):

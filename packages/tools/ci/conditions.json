@@ -16,7 +16,8 @@
       "PUB-003": "test_publication_roles_and_history",
       "PUB-004": "test_revision_limits",
       "PUB-005": "test_queue_publication",
-      "PUB-006": "test_model_publication_replay"
+      "PUB-006": "test_model_publication_replay",
+      "PUB-007": "test_revoked_publication_approver"
     }
   },
   "ACCESS": {
@@ -31,6 +32,10 @@
       "POST /api/documents/{key}/access-requests",
       "POST /api/access-requests/{key}/votes",
       "POST /api/access-requests/{key}/revocation",
+      "POST /api/organization-changes",
+      "POST /api/organization-changes/preview",
+      "POST /api/invitations",
+      "GET /api/groups/{key}/members",
       "GET /api/groups",
       "POST /api/groups",
       "PUT /api/groups/{key}",
@@ -58,7 +63,14 @@
       "ACCESS-019": "test_portal_origins",
       "ACCESS-020": "test_smoke_identities",
       "ACCESS-021": "test_smoke_authentication_wait",
-      "ACCESS-022": "test_smoke_cleanup"
+      "ACCESS-022": "test_smoke_cleanup",
+      "ACCESS-023": "test_tab_session_binding",
+      "ACCESS-024": "test_directory_membership",
+      "ACCESS-025": "test_directory_invitation",
+      "ACCESS-026": "test_cognito_invitation_retry",
+      "ACCESS-027": "test_move_and_remove_group",
+      "ACCESS-028": "test_admin_role_change",
+      "ACCESS-029": "test_notification_organizations"
     }
   },
   "KNOW": {
@@ -133,6 +145,8 @@
       "QA-010": "test_evidence_fan_in",
       "QA-011": "test_contract_evidence",
       "QA-012": "test_package_coverage_gate",
+      "QA-029": "test_concurrent_update_contract",
+      "QA-030": "test_response_schema_contract",
       "QA-013": "test_objective_mapping",
       "QA-014": "test_gate_results",
       "QA-015": "test_evidence_identity",
@@ -148,6 +162,7 @@
       "QA-022": "test_condition_results",
       "QA-023": "test_policy_provenance",
       "QA-024": "test_public_module_descriptions",
+      "QA-031": "test_dependency_artifacts",
       "QA-032": "test_quint_shard_plan"
     }
   }
