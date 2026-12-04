@@ -21,6 +21,8 @@ def test_lambda_sources(tmp_path, monkeypatch):
     expected = {p for p in Path("packages").rglob("*.py")}
     staged = Path("build/lambda")
     assert {p.relative_to(staged) for p in (staged / "packages").rglob("*.py")} == expected
+    assert (staged / "packages/agent/src/candidates.py").is_file()
+    assert not list(staged.rglob("*.onnx")) and not (staged / "packages/model/encoder").exists()
     for path in expected:
         assert (staged / path).read_bytes() == path.read_bytes(), path
 

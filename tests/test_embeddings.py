@@ -23,6 +23,10 @@ def test_encoder(monkeypatch, expected_error):
     monkeypatch.setattr(Client, "invoke", lambda *a, **k: {"FunctionError": "Unhandled", "Payload": io.BytesIO()})
     with expected_error(RuntimeError):
         embeddings.vectors(["本文"], "")
+    for payload in (b"null", b"[[]]", b"[true]"):
+        monkeypatch.setattr(Client, "invoke", lambda *a, data=payload, **k: {"Payload": io.BytesIO(data)})
+        with expected_error(ValueError, match="形式"):
+            embeddings.vectors(["本文"], "")
     monkeypatch.setattr(Client, "invoke", lambda *a, **k: {"Payload": io.BytesIO(b"[]")})
     with expected_error(ValueError):
         embeddings.vectors(["本文"], "")
@@ -38,3 +42,31 @@ def test_semantic_retrieval(monkeypatch):
     scores = {("0", 1): [0.95, 0.3], ("1", 1): [0.02, 0.98]}
     assert embeddings.similar("復旧", sections, scores) == sections[:1]
     assert embeddings.similar("切り戻し", sections, scores) == sections[:1]
+
+
+def test_model_failure_falls_back(monkeypatch):
+    """固定の公開節で推論障害・件数不一致・不正ベクトル時は語彙検索の根拠だけを使う。"""
+    from unittest.mock import Mock
+
+    from packages.agent.src.candidates import rank_keys
+
+    sections = [
+        {
+            "document": "a",
+            "revision": "one",
+            "section": 1,
+            "title": "復旧",
+            "heading": "手順",
+            "text": "復旧を実行。",
+        }
+    ]
+    scores = {("one", 1): [1, 0]}
+    for error in (RuntimeError(), ValueError(), ConnectionError()):
+        monkeypatch.setattr(embeddings, "vectors", Mock(side_effect=error))
+        assert rank_keys("復旧", sections, scores) == [("a", "one", 1)]
+        assert rank_keys("交通費", sections, scores) == []
+    for bad in ([], [[]], [[None]], [[float("nan")]], [[1, 0, 0]]):
+        monkeypatch.setattr(embeddings, "vectors", lambda *_, value=bad: value)
+        assert rank_keys("交通費", sections, scores) == []
+    monkeypatch.setattr(embeddings, "vectors", lambda *_: [[1, 0]])
+    assert rank_keys("交通費", sections, {("one", 1): ["本文"]}) == []

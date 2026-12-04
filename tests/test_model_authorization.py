@@ -202,3 +202,29 @@ def test_model_case_coverage():
     assert len(CASES_DATA) == len(ACTORS) * len(STAGES)
     assert all(r["permit"].keys() == CONDITIONS.keys() for r in CASES_DATA)
     assert all({r["permit"][op] for r in CASES_DATA} == {True, False} for op in CONDITIONS)
+
+
+def test_answer_candidate_boundary(client, monkeypatch):
+    """候補が未許可の文書・別版を返しても本文を開示せず、権限のある正本だけを回答と監査に使う。"""
+    from packages.backend.src import api
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    setup_lifecycle(client, "granted", login)
+    login("reader")
+    query = {"query": "復旧"}
+    expected = client.post("/api/answers", json=query).json()
+    assert expected["status"] == "引用" and len(expected["citations"]) == 1
+    item = expected["citations"][0]
+    valid = (item["document"], item["revision"], item["section"])
+    invalid = [(item["document"], "other-version", 1), ("other-document", item["revision"], 1)]
+    monkeypatch.setattr(api, "rank_keys", lambda *_: [*invalid, valid, valid])
+    assert client.post("/api/answers", json=query).json() == expected
+    assert client.post("/api/search", json=query).json() == expected["citations"]
+    login("outside")
+    assert client.post("/api/search", json=query).json() == []
+    result = client.post("/api/answers", json=query)
+    assert result.status_code == 200
+    assert result.json()["status"] == "根拠不足" and not result.json()["citations"]
+    assert item["text"] not in result.text

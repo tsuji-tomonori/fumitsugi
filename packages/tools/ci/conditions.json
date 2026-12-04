@@ -88,6 +88,8 @@
       "GET /api/reviews/{key}"
     ],
     "conditions": {
+      "KNOW-037": "test_model_failure_falls_back",
+      "KNOW-038": "test_answer_candidate_boundary",
       "KNOW-001": "test_encoder",
       "KNOW-002": "test_semantic_retrieval",
       "KNOW-003": "test_answer",

@@ -15,7 +15,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Path, Request
 from fastapi.responses import JSONResponse, Response
 
-from packages.agent.src.embeddings import similar
+from packages.agent.src.candidates import rank_keys, section_key
 from packages.agent.src.retrieval import extract
 from packages.backend.src import directory, organization_changes
 from packages.backend.src.browser_session import COOKIE, proof
@@ -255,7 +255,9 @@ def audit(key: str, start: date | None = None, end: date | None = None, w: Wiki 
 def matches(w, query):
     scores = {}
     sections = list(w.evidence_sections(scores))
-    return similar(query, sections, scores)
+    permitted = {section_key(section): section for section in sections}
+    ranked = rank_keys(query, sections, scores)
+    return [permitted[key] for key in dict.fromkeys(ranked) if key in permitted]
 
 
 @app.post("/api/search", response_model=list[know_out.Citation])
