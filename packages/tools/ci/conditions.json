@@ -16,7 +16,8 @@
       "PUB-003": "test_publication_roles_and_history",
       "PUB-004": "test_revision_limits",
       "PUB-005": "test_queue_publication",
-      "PUB-006": "test_model_publication_replay"
+      "PUB-006": "test_model_publication_replay",
+      "PUB-007": "test_revoked_publication_approver"
     }
   },
   "ACCESS": {
@@ -31,6 +32,8 @@
       "POST /api/documents/{key}/access-requests",
       "POST /api/access-requests/{key}/votes",
       "POST /api/access-requests/{key}/revocation",
+      "POST /api/organization-changes",
+      "POST /api/organization-changes/preview",
       "POST /api/invitations",
       "GET /api/groups/{key}/members",
       "GET /api/groups",
@@ -64,7 +67,10 @@
       "ACCESS-023": "test_tab_session_binding",
       "ACCESS-024": "test_directory_membership",
       "ACCESS-025": "test_directory_invitation",
-      "ACCESS-026": "test_cognito_invitation_retry"
+      "ACCESS-026": "test_cognito_invitation_retry",
+      "ACCESS-027": "test_move_and_remove_group",
+      "ACCESS-028": "test_admin_role_change",
+      "ACCESS-029": "test_notification_organizations"
     }
   },
   "KNOW": {

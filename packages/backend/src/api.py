@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
-from packages.backend.src import directory
+from packages.backend.src import directory, organization_changes
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.operations import api_result
 from packages.backend.src.responses import documents as docs_out
@@ -28,12 +28,14 @@ from packages.backend.src.responses.security import session_contract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
     AccessVote,
+    ConfirmChange,
     Document,
     Evaluation,
     ExpectedGeneration,
     Group,
     Invitation,
     MetadataField,
+    OrganizationChange,
     Query,
     Revision,
     RouteSettings,
@@ -95,15 +97,17 @@ def principal(request: Request):
 
 def session(request: Request, actor=Depends(principal)):
     with transaction(write=request.method != "GET" or "/documents/" in request.url.path) as db:
-        yield Wiki(db, Objects(), *actor)
+        wiki = Wiki(db, Objects(), *actor)
+        wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, wiki.admin)
+        yield wiki
 
 
 W = Depends(session, scope="function")
 
 
 @app.get("/api/me", response_model=gov_out.Identity)
-def me(actor=Depends(principal)):
-    return {"subject": actor[0], "auditor": actor[1], "admin": len(actor) > 2 and actor[2]}
+def me(w: Wiki = W):
+    return {"subject": w.me, "auditor": w.auditor, "admin": w.admin}
 
 
 @app.get("/api/metadata", response_model=list[gov_out.FieldDefinition])
@@ -155,6 +159,16 @@ def revoke_access(key: str, body: ExpectedGeneration, w: Wiki = W):
 @app.get("/api/groups", response_model=list[gov_out.VisibleGroup])
 def groups(w: Wiki = W):
     return w.groups()
+
+
+@app.post("/api/organization-changes/preview", response_model=gov_out.ChangeImpact)
+def preview_change(body: OrganizationChange, w: Wiki = W):
+    return organization_changes.preview(w, body)
+
+
+@app.post("/api/organization-changes", response_model=gov_out.ChangeAudit, responses=CONFLICT)
+def commit_change(body: ConfirmChange, w: Wiki = W):
+    return organization_changes.apply(w, body.change, body.receipt)
 
 
 @app.post("/api/invitations", status_code=201, response_model=gov_out.Profile, responses=CONFLICT)
@@ -260,7 +274,13 @@ def answer(body: Query, w: Wiki = W):
 @app.get("/api/notices", response_model=list[docs_out.DocumentSummary])
 def notices(w: Wiki = W):
     visible = {d["revision"]: d for d in w.listing() if d["revision"]}
-    return [visible[n["id"]] for n in w.db.rows("notice") if n["id"] in visible]
+    groups = {group["id"]: group["name"] for group in w.groups()}
+    result = []
+    for notice in w.db.rows("notice"):
+        if doc := visible.get(notice["id"]):
+            names = [groups[g["id"]] for g in w.scopes(w.row("doc", doc["id"])) if g["id"] in groups]
+            result.append({**doc, "organizations": names})
+    return result
 
 
 @app.get("/api/rules", response_model=list[know_out.RuleRecord])

@@ -11,6 +11,7 @@ class Reviews:
     def rule(self, values):
         project = self.wiki.row("group", values["project"])
         require(project["kind"] == "プロジェクト" and self.wiki.member(project))
+        self.db.put("group", project)
         return self.db.put("rule", {"id": uid(), **values, "author": self.wiki.me, "approved_by": None})
 
     def approve(self, key):
