@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, Response
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
 from packages.backend.src.browser_session import COOKIE, proof
-from packages.backend.src.event_log import scope, session_id
+from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
 from packages.backend.src.responses import documents as docs_out
 from packages.backend.src.responses import governance as gov_out
@@ -52,6 +52,12 @@ app = FastAPI(
 )
 
 app.openapi = session_contract(app.openapi)
+
+
+@app.exception_handler(Exception)
+async def unexpected(_, exc):
+    emit(Operation.API, 500, failure_kind(exc))
+    return JSONResponse({"detail": "処理中に障害が発生しました。"}, status_code=500)
 
 
 @app.exception_handler(Problem)

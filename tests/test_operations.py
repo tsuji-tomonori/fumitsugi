@@ -33,7 +33,7 @@ def test_error_notification(monkeypatch):
     client = Mock()
     monkeypatch.setattr(boto3, "client", lambda name: client)
     monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
-    monkeypatch.setenv("TOPIC_ARN", "test-topic")
+    monkeypatch.setenv("DELIVERY_ARN", "test-flow")
     batch = {"logGroup": "/operations", "logStream": "runtime/01", "logEvents": []}
 
     def send(kind):
@@ -42,23 +42,23 @@ def test_error_notification(monkeypatch):
 
     send("CONTROL_MESSAGE")
     send("DATA_MESSAGE")
-    assert not client.publish.called
+    assert not client.start_execution.called
     batch["logEvents"] = [
         {
             "id": "first",
             "message": json.dumps(
-                {"requestId": "00000000-0000-4000-a000-000000000001", "message": "private-text"}
+                {"level": "ERROR", "requestId": "00000000-0000-4000-a000-000000000001", "message": "private-text"}
             ),
         },
         {"id": "22", "message": "private-text"},
         {"id": "33", "message": "null"},
     ]
     send("DATA_MESSAGE")
-    notice = client.publish.call_args.kwargs
-    assert notice["TopicArn"] == "test-topic"
-    assert "00000000-0000-4000-a000-000000000001, 22, 33" in notice["Message"]
-    assert "private-text" not in notice["Message"]
-    assert "$2Foperations" in notice["Message"]
+    notice = client.start_execution.call_args.kwargs
+    assert client.start_execution.call_count == 1 and notice["stateMachineArn"] == "test-flow"
+    message = json.loads(notice["input"])["message"]
+    assert "00000000-0000-4000-a000-000000000001" in message
+    assert "private-text" not in message and "$2Foperations" in message
 
 
 def test_browser_session_exchange(monkeypatch):
@@ -198,10 +198,10 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
         "logStream": "worker",
         "logEvents": [{"id": "123", "message": json.dumps({"message": events[-1].model_dump_json()})}],
     }
-    for key, value in {"AWS_REGION": "test", "TOPIC_ARN": "test"}.items():
+    for key, value in {"AWS_REGION": "test", "DELIVERY_ARN": "test"}.items():
         monkeypatch.setenv(key, value)
     notify({"awslogs": {"data": base64.b64encode(gzip.compress(json.dumps(data).encode())).decode()}}, None)
-    message = queue.publish.call_args.kwargs["Message"]
+    message = json.loads(queue.start_execution.call_args.kwargs["input"])["message"]
     assert trace in message
     assert not any(
         s in message + caplog.text
@@ -216,3 +216,42 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
     ):
         with expected_error(ValidationError):
             Event.model_validate(events[0].model_dump() | bad)
+
+
+def test_failure_categories():
+    """障害を処理・DB・タイムアウト・外部依存・非同期に分け、正常・不正形式と機密値を除外する。"""
+    import sqlite3
+
+    from botocore.exceptions import EndpointConnectionError
+
+    from packages.backend.src.event_log import Failure, failure_kind
+    from packages.backend.src.operations import failure_event
+
+    assert [
+        failure_kind(e)
+        for e in (
+            ValueError(),
+            sqlite3.OperationalError(),
+            TimeoutError(),
+            EndpointConnectionError(endpoint_url="sensitive"),
+        )
+    ] == [Failure.APPLICATION, Failure.DATABASE, Failure.TIMEOUT, Failure.DEPENDENCY]
+    rid = "00000000-0000-4000-a000-000000000001"
+
+    def classify(data):
+        return failure_event({"id": "123", "message": json.dumps(data)})
+
+    for category in Failure:
+        event = {
+            "operation": "index" if category == Failure.ASYNC else "api",
+            "trace": rid,
+            "requestId": rid,
+            "session": None,
+            "status": 500,
+            "failure": category,
+        }
+        assert classify({"message": json.dumps(event)})[:3] == (category, rid, rid)
+        assert classify({"message": json.dumps(event | {"status": 200})}) is None
+    assert classify({"record": {"status": "timeout", "requestId": rid}}) == (Failure.TIMEOUT, rid, rid, [rid])
+    assert classify({"record": "unknown", "level": "INFO"}) is None
+    assert "sensitive" not in str(classify({"level": "ERROR", "requestId": "sensitive"}))

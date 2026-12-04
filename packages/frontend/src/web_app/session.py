@@ -14,6 +14,10 @@ login_state = window.sessionStorage
 bound_access = None
 
 
+class ServiceUnavailable(ValueError):
+    pass
+
+
 def bind_session():
     global bound_access
     bound_access = store.getItem("access")
@@ -46,6 +50,8 @@ async def request(path, method="GET", data=None, *, binary=False):
             message = (await response.json())["detail"]
         except Exception:
             message = f"操作に失敗しました（{response.status}）"
+        if response.status >= 500:
+            raise ServiceUnavailable(str(message))
         raise ValueError(str(message))
     result = await response.bytes() if binary else await response.json()
     current_access()
