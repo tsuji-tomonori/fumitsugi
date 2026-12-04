@@ -1,0 +1,58 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Validate the deployed Fumitsugi error subscription from GitHub Actions.",
+  "Parameters": {
+    "DeployRoleName": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9+=,.@_-]{1,64}"
+    },
+    "OperationsLogGroup": {
+      "Type": "String",
+      "AllowedPattern": "Fumitsugi-Operations[A-Za-z0-9_-]+"
+    }
+  },
+  "Resources": {
+    "VerifyFailureFilter": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": "FumitsugiVerifyFailureFilter",
+        "Roles": [
+          {
+            "Ref": "DeployRoleName"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadOperationsSubscription",
+              "Effect": "Allow",
+              "Action": "logs:DescribeSubscriptionFilters",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${OperationsLogGroup}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${OperationsLogGroup}:*"
+                }
+              ]
+            },
+            {
+              "Sid": "TestSyntheticFilterPattern",
+              "Effect": "Allow",
+              "Action": "logs:TestMetricFilter",
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "aws:RequestedRegion": {
+                    "Ref": "AWS::Region"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
