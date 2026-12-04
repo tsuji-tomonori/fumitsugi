@@ -392,6 +392,7 @@ const assert = require("node:assert/strict");
     await take(10,"#suggestions");
     await page.locator("#screen-search").press("Escape");
     await page.goto(filteredUrl);
+    await page.waitForFunction(() => document.querySelector("#metadata-filter option:checked")?.textContent === "運用");
     await docLink("運用手順改訂").click();
     await page.getByRole("heading",{name:"運用手順改訂",level:1}).waitFor();
     await page.goBack();
