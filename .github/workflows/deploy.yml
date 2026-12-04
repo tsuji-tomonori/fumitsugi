@@ -133,12 +133,14 @@ jobs:
 
       - name: 文継のスタックをデプロイ
         if: steps.current.outputs.deploy == 'true'
+        env:
+          INVOKER: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           uv run --all-groups --locked python -m packages.tools.build_frontend
           uv run --locked python -m packages.tools.ci.release write packages/frontend/dist/release.json "$GITHUB_SHA"
           uv run --locked python -m packages.tools.build_lambda
           uv run --locked python -m packages.tools.build_encoder
-          npx --yes aws-cdk@2.1149.0 deploy --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
+          npx --yes aws-cdk@2.1149.0 deploy --parameters "E2EInvoker=$INVOKER" --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
       - name: DB移行を実行
         if: steps.current.outputs.deploy == 'true'
         run: |
@@ -162,10 +164,12 @@ jobs:
       - name: 配備した画面からCognitoの認証開始までを確認
         if: steps.current.outputs.deploy == 'true'
         run: |
-          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1 jsqr@1.4.0
           "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/deployed.cjs "$portal"
+          export NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules"
+          node tests/e2e/deployed.cjs "$portal"
+          uv run --all-groups --locked python -m packages.tools.ci.auth_smoke "$RUNNER_TEMP/outputs.json"
 
   release:
     name: G6 配備・本番確認・証跡
