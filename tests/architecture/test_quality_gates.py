@@ -321,3 +321,20 @@ def test_evidence_write_permissions():
     assert "refs/heads/main" in recovery["jobs"]["validate"]["if"]
     check = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     assert check["jobs"]["publish"]["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
+
+def test_quint_shard_plan(expected_error):
+    """差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。"""
+    from packages.tools.ci.quint_checks import commands, verify_shards
+    from packages.tools.ci.suite_layout import SUITES
+
+    for path in ("packages/database/src/store.py", "packages/backend/src/api.py", ".github/workflows/check.yml"):
+        plan = gates.selection([path])
+        assert plan["full_suites"] == sorted(SUITES) and plan["required"] == list(gates.GATES)
+        assert "tests/test_api.py" in plan["impacted_suites"]
+    models = list(Path("tests/formal").glob("*.qnt"))
+    results = [{"model": str(m), "commands": commands(m), "exit_codes": [0, 0]} for m in models]
+    verify_shards(models, results)
+    for invalid in (results[1:], results + [results[0]], [{**results[0], "exit_codes": [1]}, *results[1:]]):
+        with expected_error(ValueError):
+            verify_shards(models, invalid)
