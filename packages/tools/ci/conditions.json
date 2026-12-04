@@ -70,7 +70,10 @@
       "ACCESS-026": "test_cognito_invitation_retry",
       "ACCESS-027": "test_move_and_remove_group",
       "ACCESS-028": "test_admin_role_change",
-      "ACCESS-029": "test_notification_organizations"
+      "ACCESS-029": "test_notification_organizations",
+      "ACCESS-030": "test_authorization_decisions",
+      "ACCESS-031": "test_authorization_http_replay",
+      "ACCESS-032": "test_model_case_coverage"
     }
   },
   "KNOW": {

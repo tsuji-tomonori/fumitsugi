@@ -12,6 +12,7 @@ def main():
         keys = [str(i) for i in range(len(sample))]
         facts = {k: value == "1" for k, value in zip(keys, sample, strict=True) if value != "?"}
         assert result == names[decide(keys, facts)], sample
+    print(f"Leanで規程の適合・不適合を証明し、三値判定をPythonと{len(samples)}件照合しました。")
 
 
 if __name__ == "__main__":
