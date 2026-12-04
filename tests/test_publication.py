@@ -206,3 +206,16 @@ def test_model_publication_replay(wiki):
             assert {e["id"] for e in wiki.db.rows("outbox") if e["document"] == document["id"]} == set(
                 published_events
             )
+
+
+def test_legacy_vote_replay(wiki, expected_error):
+    """世代を省略する旧クライアントの再送で同一担当者の二段目を確定させず、最新世代でだけ続行できる。"""
+    project = group(wiki, leaders=["owner", "lead"])
+    draft = update(wiki, doc(wiki, project, steps=["project_leader", "person/lead"]))
+    wiki.me = "lead"
+    first = wiki.vote(draft["id"], draft["draft"], True)
+    with expected_error(Problem, match="再読込"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    assert wiki.row("rev", draft["draft"])["votes"] == ["lead"]
+    result = wiki.vote(draft["id"], draft["draft"], True, first["sequence"])
+    assert result["published"] == draft["draft"]

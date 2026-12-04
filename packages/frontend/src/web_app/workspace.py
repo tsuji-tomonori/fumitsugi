@@ -4,7 +4,7 @@ from urllib.parse import quote
 from js import Uint8Array, document
 from navigation import address
 from puepy import t
-from session import request
+from session import StaleDecision, request
 from ui import (
     auto_values,
     button,
@@ -124,11 +124,16 @@ async def save():
 
 async def vote(accept):
     doc = state["view"]
-    await request(
-        "documents/" + doc["document"] + "/votes",
-        "POST",
-        {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
-    )
+    try:
+        await request(
+            "documents/" + doc["document"] + "/votes",
+            "POST",
+            {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
+        )
+    except StaleDecision:
+        await navigate("編集・承認")
+        state["message"] = "他の担当者が更新しました。最新の承認状況を表示しました。"
+        return
     await navigate("編集・承認")
 
 

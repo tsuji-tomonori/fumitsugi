@@ -202,3 +202,42 @@ def test_model_case_coverage():
     assert len(CASES_DATA) == len(ACTORS) * len(STAGES)
     assert all(r["permit"].keys() == CONDITIONS.keys() for r in CASES_DATA)
     assert all({r["permit"][op] for r in CASES_DATA} == {True, False} for op in CONDITIONS)
+
+
+@pytest.mark.parametrize("kind", ["公開承認", "閲覧承認"])
+@pytest.mark.parametrize("first", [True, False, None])
+def test_decision_replay(client, kind, first):
+    """Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    access = kind == "閲覧承認"
+    path, publication, grant, generation = setup_lifecycle(client, "pending" if access else "draft", login)
+    route = f"/api/access-requests/{grant}/votes" if access else path + "/votes"
+    payload = {"expected": generation} if access else publication
+    login("approver")
+
+    def vote(accept):
+        return client.post(route, json={**payload, "accept": accept}).status_code
+
+    decisions = [True, False] if first is None else [first, not first]
+    if first is None:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            codes = list(pool.map(vote, decisions))
+    else:
+        codes = list(map(vote, decisions))
+    assert sorted(codes) == [200, 409]
+    accepted = decisions[codes.index(200)]
+    assert vote(accepted) == 409
+    outcomes = json.loads(Path("tests/formal/decision-orders.json").read_text())
+    with transaction() as db:
+        document = db.get("doc", path.rsplit("/", 1)[-1])
+        record = db.get("access", grant) if access else db.get("rev", publication["revision"])
+        assert record["status"] == (("承認済み" if access else "公開済み") if accepted else "差戻し")
+        assert (record["generation"] if access else document["sequence"]) == payload["expected"] + 1
+        kinds = ("閲覧承認", "閲覧差戻し") if access else ("承認", "差戻し")
+        events = [e for e in db.rows("audit") if e["document"] == document["id"] and e["kind"] in kinds]
+        assert len(events) == outcomes["approved" if accepted else "returned"]
+        assert events[0]["kind"] == kinds[0 if accepted else 1]

@@ -233,6 +233,13 @@ def progress_summary(item):
 
 def draw_progress(item):
     t.strong(progress_summary(item), classes="badge")
+    if item.get("next_action"):
+        details = [
+            item["task_kind"],
+            *(["現在の担当：" + item["assignee"]] if item["assignee"] else []),
+            item["next_action"],
+        ]
+        t.p(" ／ ".join(details))
     if item["stages"]:
         with t.div(classes="table-scroll"), t.table():
             with t.thead():

@@ -1,5 +1,5 @@
 from puepy import t
-from session import request
+from session import StaleDecision, request
 from ui import (
     auto_values,
     button,
@@ -21,9 +21,14 @@ async def apply_access(key):
 
 
 async def vote_access(row, accept):
-    await request(
-        "access-requests/" + row["id"] + "/votes", "POST", {"expected": row["generation"], "accept": accept}
-    )
+    try:
+        await request(
+            "access-requests/" + row["id"] + "/votes", "POST", {"expected": row["generation"], "accept": accept}
+        )
+    except StaleDecision:
+        await navigate("閲覧申請")
+        state["message"] = "他の担当者が更新しました。最新の承認状況を表示しました。"
+        return
     await navigate("閲覧申請")
 
 

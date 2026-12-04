@@ -330,7 +330,14 @@ const assert = require("node:assert/strict");
     await switchActor("review-fixture");
     await go("編集・承認");
     await docLink("運用手順改訂").click();
+    await page.getByText(/公開承認 .* 現在の担当：管理者 .* 承認または差戻し/).waitFor();
+    await page.route("**/votes", async route => {
+      const competitor = await route.fetch();
+      assert.equal(competitor.status(), 200);
+      await route.continue();
+    }, {times:1});
     await button("この版を承認").click();
+    await page.getByText("他の担当者が更新しました。最新の承認状況を表示しました。",{exact:true}).waitFor();
     await button("この版を承認").waitFor({state:"hidden"});
     await switchActor("reader-fixture");
     await page.getByText("運用手順改訂",{exact:true}).waitFor();
