@@ -316,6 +316,51 @@ async def invite_person():
     state["message"] = "利用者を招待しました。"
 
 
+async def preview_admin_change():
+    action = value("change-action")
+    command = {"action": action, "target": value("change-target")}
+    if action == "移管":
+        command["parent"] = value("change-parent")
+    impact = await request("organization-changes/preview", "POST", command)
+    state.update(change_preview=(command, impact), dirty=False)
+
+
+async def commit_admin_change():
+    command, impact = state["change_preview"]
+    await request("organization-changes", "POST", {"change": command, "receipt": impact["receipt"]})
+    await navigate("組織")
+    state["message"] = "管理変更を記録しました。"
+
+
+def change_controls():
+    if item := state.get("change_preview"):
+        command, impact = item
+        with t.div(classes="panel"):
+            t.h2("管理変更の確認")
+            t.p(f"{command['action']}の対象　{command['target']}")
+            if command.get("parent"):
+                t.p("移管先　" + command["parent"])
+            for field_name, label in (("groups", "配下組織"), ("documents", "文書")):
+                values = impact[field_name]
+                t.p(f"{label} {len(values)}件　" + "、".join(values))
+            t.p(f"設定・規程からの参照 {impact['references']}件")
+            button("変更を確定", commit_admin_change)
+            button("変更を取り消す", navigate, "組織")
+        return
+    with t.details(classes="panel", data_edit="true"):
+        t.summary("組織と管理権限の変更")
+        choices("change-action", "変更内容", [(v, v) for v in ("移管", "削除", "付与", "剥奪")], "移管")
+        field("change-target", "対象の組織IDまたは利用者ID", "", required=True)
+        choices(
+            "change-parent",
+            "移管先部署",
+            [(g["id"], g["name"]) for g in state["groups"] if g["kind"] == "部署"],
+            None,
+            optional=True,
+        )
+        button("影響範囲を確認", preview_admin_change, validate=True)
+
+
 def membership_table(rows):
     with t.div(classes="table-scroll"), t.table():
         t.caption("所属一覧")
@@ -337,6 +382,7 @@ def organizations():
             t.strong(f"表示できる部署・プロジェクト・属性値　{len(state['groups'])}件")
             button(create_label, choose_group, {}, style="primary")
         if state["me"]["admin"]:
+            change_controls()
             with t.details(classes="panel", data_edit="true"):
                 t.summary("利用者を招待")
                 field("invite-email", "メールアドレス", "", required=True)

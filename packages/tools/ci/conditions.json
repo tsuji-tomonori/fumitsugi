@@ -31,6 +31,8 @@
       "POST /api/documents/{key}/access-requests",
       "POST /api/access-requests/{key}/votes",
       "POST /api/access-requests/{key}/revocation",
+      "POST /api/organization-changes",
+      "POST /api/organization-changes/preview",
       "POST /api/invitations",
       "GET /api/groups/{key}/members",
       "GET /api/groups",
@@ -63,7 +65,9 @@
       "ACCESS-022": "test_smoke_cleanup",
       "ACCESS-024": "test_directory_membership",
       "ACCESS-025": "test_directory_invitation",
-      "ACCESS-026": "test_cognito_invitation_retry"
+      "ACCESS-026": "test_cognito_invitation_retry",
+      "ACCESS-027": "test_move_and_remove_group",
+      "ACCESS-028": "test_admin_role_change"
     }
   },
   "KNOW": {

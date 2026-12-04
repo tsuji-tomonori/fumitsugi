@@ -390,3 +390,95 @@ def test_cognito_invitation_retry(monkeypatch, expected_error):
     )
     with expected_error(ClientError):
         directory.provision(event, None)
+
+
+def test_move_and_remove_group(wiki, expected_error):
+    """移管前に配下・文書・参照を確認し、古い承認を失効させ、再送・削除で監査を重複させない。"""
+    from packages.backend.src.organization_changes import apply, preview
+    from packages.backend.src.schemas import OrganizationChange
+
+    old = group(wiki, "部署")
+    new = group(wiki, "部署")
+    third = group(wiki, "部署")
+    project = group(wiki, parent=old["id"])
+    first = doc(wiki, project)
+    command = OrganizationChange(action="移管", target=project["id"], parent=new["id"])
+    with expected_error(Problem):
+        preview(wiki, command)
+    wiki.admin = True
+    initial = preview(wiki, command)
+    assert initial["documents"] == [first["id"]]
+    second = doc(wiki, project)
+    with expected_error(Problem, match="影響範囲"):
+        apply(wiki, command, initial["receipt"])
+    current = preview(wiki, command)
+    alternate = OrganizationChange(action="移管", target=project["id"], parent=third["id"])
+    stale = preview(wiki, alternate)
+    event = apply(wiki, command, current["receipt"])
+    assert apply(wiki, command, current["receipt"]) == event and len(wiki.db.rows("org-audit")) == 1
+    assert wiki.row("group", project["id"])["parent"] == new["id"]
+    assert wiki.row("doc", second["id"])["access_epoch"] == 1
+    assert wiki.row("doc", first["id"])["sequence"] == first["sequence"] + 1
+    with expected_error(Problem, match="影響範囲"):
+        apply(wiki, alternate, stale["receipt"])
+    cycle = OrganizationChange(action="移管", target=new["id"], parent=new["id"])
+    with expected_error(Problem, match="移管先"):
+        preview(wiki, cycle)
+    deletion = OrganizationChange(action="削除", target=new["id"])
+    with expected_error(Problem, match="使用中"):
+        apply(wiki, deletion, preview(wiki, deletion)["receipt"])
+    deletion = OrganizationChange(action="削除", target=old["id"])
+    receipt = preview(wiki, deletion)["receipt"]
+    assert apply(wiki, deletion, receipt) == apply(wiki, deletion, receipt)
+    assert wiki.db.get("group", old["id"]) is None
+
+
+def test_admin_role_change(client):
+    """管理権限の剥奪を次の要求で反映し、自己剥奪、古い確認結果と非権限者による再送を拒否する。"""
+    from packages.database.src.store import transaction
+
+    with transaction(write=True) as db:
+        for key in ("operator", "other"):
+            db.put("profile", {"id": key, "name": "利用者", "display_name": key})
+    user = ["operator", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(user)
+    route = "/api/organization-changes"
+    command = {"action": "付与", "target": "other"}
+
+    def prepare(change):
+        return {"change": change, "receipt": client.post(route + "/preview", json=change).json()["receipt"]}
+
+    payload = prepare(command)
+    assert client.post(route, json=payload).status_code == 200
+    assert client.post(route, json=payload).status_code == 200
+    user[:] = ["other", False, False]
+    assert client.get("/api/me").json()["admin"]
+    stale = prepare({"action": "剥奪", "target": "operator"})
+    assert client.post(route + "/preview", json={"action": "剥奪", "target": "other"}).status_code == 422
+    user[:] = ["operator", False, True]
+    revoked = prepare({"action": "剥奪", "target": "other"})
+    assert client.post(route, json=revoked).status_code == 200
+    assert client.post(route, json=revoked | {"receipt": "0" * 64}).status_code == 409
+    user[:] = ["other", False, True]
+    assert not client.get("/api/me").json()["admin"]
+    assert client.post(route, json=stale).status_code == 403
+    assert client.get("/api/approval-policy").status_code == 403
+
+    user[:] = ["operator", False, True]
+    left = client.post("/api/groups", json={"kind": "部署", "name": "第一部", "leaders": ["operator"]}).json()[
+        "id"
+    ]
+    right = client.post("/api/groups", json={"kind": "部署", "name": "第二部", "leaders": ["operator"]}).json()[
+        "id"
+    ]
+    target = client.post(
+        "/api/groups", json={"kind": "プロジェクト", "name": "移管対象", "leaders": ["operator"]}
+    ).json()["id"]
+    from concurrent.futures import ThreadPoolExecutor
+
+    candidates = [prepare({"action": "移管", "target": target, "parent": key}) for key in (left, right)]
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        responses = list(workers.map(lambda body: client.post(route, json=body), candidates))
+    assert sorted(r.status_code for r in responses) == [200, 409]
+    with transaction() as db:
+        assert len([e for e in db.rows("org-audit") if e["command"]["target"] == target]) == 1

@@ -23,7 +23,7 @@ class Wiki(Governance):
 
     def validate_groups(self, ids):
         for key in ids:
-            self.row("group", key)
+            self.db.put("group", self.row("group", key))
 
     def group(self, values, key=None):
         kind = values["kind"]
@@ -48,6 +48,7 @@ class Wiki(Governance):
                     "親の種別を確認してください。",
                 )
                 require(self.admin or self.me in parent["leaders"])
+                self.db.put("group", parent)
         require(self.admin or self.me in values["leaders"], 422, "自分をリーダーに含めてください。")
         self.validate_routes(values)
         self.validate_groups(values["viewers"])

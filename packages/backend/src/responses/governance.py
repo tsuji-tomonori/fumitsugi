@@ -1,4 +1,5 @@
 from packages.backend.src.responses.common import Output
+from packages.backend.src.schemas import OrganizationChange
 
 
 class Identity(Output):
@@ -75,3 +76,19 @@ class AccessTask(AccessRequest):
     can_revoke: bool
     can_vote: bool
     stages: list[Stage]
+
+
+class ChangeImpact(Output):
+    receipt: str
+    generation: int
+    groups: list[str]
+    documents: list[str]
+    references: int
+
+
+class ChangeAudit(Output):
+    id: str
+    actor: str
+    time: str
+    impact: ChangeImpact
+    command: OrganizationChange

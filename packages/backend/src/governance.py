@@ -3,6 +3,7 @@
 import hashlib
 
 from packages.backend.src.errors import require
+from packages.backend.src.organization_changes import administrators
 
 BUILTINS = {"部署": "全員", "プロジェクト": "所属者と上長"}
 ROLES = {
@@ -81,17 +82,20 @@ class Governance:
                 require(known, 422, "所属先に登録されている利用者を選択してください。")
             elif step.startswith("delegate/"):
                 department = self.row("group", step[9:])
+                self.db.put("group", department)
                 require(
                     step not in values["steps"] and department["kind"] == "部署",
                     422,
                     "閲覧承認を委任する部署を選択してください。",
                 )
             else:
+                target = self.row("group", step)
                 require(
-                    self.row("group", step)["kind"] in BUILTINS,
+                    target["kind"] in BUILTINS,
                     422,
                     "承認先に部署かプロジェクトを指定してください。",
                 )
+                self.db.put("group", target)
 
     def belongs(self, key, subject):
         group = self.row("group", key)
@@ -134,7 +138,11 @@ class Governance:
 
     def valid_route(self, doc, item, route):
         return self.steps(doc, route, item["author"]) == item["steps"] and all(
-            step == "admin" or self.assigned(step, doc, voter)
+            (
+                administrators(self.db)["roles"].get(voter, True)
+                if step == "admin"
+                else self.assigned(step, doc, voter)
+            )
             for step, voter in zip(item["steps"], item["votes"], strict=False)
         )
 

@@ -32,6 +32,23 @@ class RouteSettings(Input):
     expected: int = 0
 
 
+class OrganizationChange(Input):
+    action: Literal["移管", "削除", "付与", "剥奪"]
+    target: Text
+    parent: Text | None = None
+
+    @model_validator(mode="after")
+    def require_destination(self):
+        if (self.action == "移管") != (self.parent is not None):
+            raise ValueError("移管するときだけ移管先を指定してください。")
+        return self
+
+
+class ConfirmChange(Input):
+    change: OrganizationChange
+    receipt: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
 class Group(RouteSettings):
     name: Text
     kind: Text
