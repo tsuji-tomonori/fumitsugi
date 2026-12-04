@@ -342,6 +342,17 @@ async def visit(href, history=False):
         next_page["docs"] = await request("notices")
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
+    elif page == "操作履歴":
+        scope = params.get("scope", "self")
+        if scope not in ("self", "organization") or scope == "organization" and not (me["admin"] or me["auditor"]):
+            next_page.update(denied=True, history_rows=[], history_detail=None)
+        else:
+            next_page.update(
+                history_rows=await request("activity?scope=" + scope),
+                history_scope=scope,
+                history_detail=None,
+                inquiries=None,
+            )
     elif page == "閲覧申請":
         next_page["requests"] = await request("access-requests")
     elif page in ("組織", "メタデータ・承認設定"):

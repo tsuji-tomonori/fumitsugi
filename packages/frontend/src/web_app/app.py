@@ -14,7 +14,7 @@ from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from review_ui import reviews
-from session import bind_session, callback, login, logout, request, store
+from session import ServiceUnavailable, bind_session, callback, login, logout, request, store
 from shell import banner, close_search, header, location, sidebar
 from ui import (
     allow_leave,
@@ -70,6 +70,42 @@ async def ask():
     state["result"] = await request("answers", "POST", {"query": query})
 
 
+async def show_event(trace):
+    state["history_detail"] = await request("activity/" + trace + "?scope=" + state["history_scope"])
+
+
+async def contact_operations(trace):
+    await request("activity/" + trace + "/inquiries?scope=" + state["history_scope"], "POST")
+    state["message"] = "要求IDで問い合わせを受け付けました。"
+
+
+async def show_inquiries():
+    state["inquiries"] = await request("inquiries")
+
+
+def activity_page():
+    link("自分の履歴", address("操作履歴"))
+    if state["me"]["auditor"] or state["me"]["admin"]:
+        link("所属組織の監査", address("操作履歴", scope="organization"))
+    rows = state.get("history_detail")
+    if rows:
+        t.h2("操作の詳細")
+        t.p("要求ID：" + rows[0]["trace"])
+        button("この要求IDで運営に問い合わせる", contact_operations, rows[0]["trace"])
+    for event in rows if rows is not None else state["history_rows"]:
+        with t.div(classes="entry"):
+            t.strong(event["kind"])
+            t.small(audit_time(event["time"]))
+            if event["trace"] and rows is None:
+                button("操作の詳細", show_event, event["trace"])
+    if not state["history_rows"]:
+        t.p("表示できる履歴はありません。")
+    if state["me"]["admin"]:
+        button("問い合わせ受付一覧", show_inquiries)
+        for item in state.get("inquiries") or []:
+            t.p(item["status"] + " ／ " + item["trace"])
+
+
 async def stats(row, detail):
     path = "documents/" + row["id"]
     from urllib.parse import urlencode
@@ -78,7 +114,11 @@ async def stats(row, detail):
     query = {key: val for key, val in period.items() if val}
     if not detail:
         query["by_group"] = "true"
-    data = await request(path + ("/audit" if detail else "/metrics") + "?" + urlencode(query))
+    try:
+        data = await request(path + ("/audit" if detail else "/metrics") + "?" + urlencode(query))
+    except ServiceUnavailable:
+        state["result"] = {"title": row["title"], "unavailable": True}
+        return
     state["period"] = period
     state["result"] = {"title": row["title"], "data": data, "detail": detail}
 
@@ -111,8 +151,10 @@ def dashboard():
     if result:
         with t.div(classes="panel"):
             t.h2(result["title"])
-            data = result["data"]
-            if result["detail"]:
+            data = result.get("data")
+            if result.get("unavailable"):
+                t.p("集計情報を取得できませんでした。もう一度集計できます。")
+            elif result["detail"]:
                 t.p(f"閲覧明細　{len(data)}件")
                 with t.div(classes="table-scroll"), t.table(classes="audit"):
                     with t.thead():
@@ -133,7 +175,9 @@ def dashboard():
                     ):
                         with t.div(classes="panel"):
                             t.small(label)
-                            t.div(str(data[key]), classes="metric")
+                            t.div(
+                                str(data[key]) if data.get(key) is not None else "取得できません", classes="metric"
+                            )
                 if groups := data.get("by_group"):
                     t.h3("所属別の閲覧状況")
                     t.p("名簿を参照できる現在の所属で集計します。複数所属の利用者は各所属に含まれます。")
@@ -262,6 +306,8 @@ class Portal(Page):
                         organizations()
                     elif page == "レビュー":
                         reviews()
+                    elif page == "操作履歴":
+                        activity_page()
                     elif page == "閲覧状況":
                         dashboard()
                     elif page == "質問":

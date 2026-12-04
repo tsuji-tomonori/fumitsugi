@@ -4,10 +4,10 @@
 副作用：処理済みの送信待ちレコードを削除し、移行時にはデータベースを初期化する。
 """
 
-import logging
 import os
 
 from packages.agent.src.embeddings import vectors
+from packages.backend.src.event_log import Failure, Operation, emit, scope
 from packages.database.src.store import Objects, transaction
 
 
@@ -28,13 +28,15 @@ def process(key):
 def consume(event, context):
     failed = []
     for record in event["Records"]:
-        try:
-            process(record["body"])
-        except Exception as exc:
-            logging.getLogger(__name__).error(
-                "索引の作成失敗 messageId=%s type=%s", record["messageId"], type(exc).__name__
-            )
-            failed.append({"itemIdentifier": record["messageId"]})
+        trace = record.get("messageAttributes", {}).get("trace", {}).get("stringValue")
+        with scope(context, trace=trace):
+            try:
+                process(record["body"])
+            except Exception:
+                emit(Operation.INDEX, 500, Failure.ASYNC)
+                failed.append({"itemIdentifier": record["messageId"]})
+            else:
+                emit(Operation.INDEX, 200)
     return {"batchItemFailures": failed}
 
 

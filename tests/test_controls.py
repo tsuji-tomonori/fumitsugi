@@ -84,8 +84,15 @@ def test_queue_publication(wiki, monkeypatch):
     monkeypatch.setenv("QUEUE_URL", "queue")
     project = group(wiki)
     published = update(wiki, doc(wiki, project))
+    from uuid import UUID
+
+    trace = wiki.db.get("outbox", published["published"])["trace"]
+    assert str(UUID(trace)) == trace
     queue.send_message.assert_called_once_with(
-        QueueUrl="queue", MessageBody=published["published"], DelaySeconds=60
+        QueueUrl="queue",
+        MessageBody=published["published"],
+        DelaySeconds=60,
+        MessageAttributes={"trace": {"DataType": "String", "StringValue": trace}},
     )
     waiting = update(wiki, doc(wiki, project, steps=[project["id"]]))
     assert waiting["draft"] and queue.send_message.call_count == 1

@@ -46,7 +46,8 @@ jobs:
         run: uv sync --locked --all-groups
       - name: 全パッケージの配置・依存・生成規約を検査
         run: |
-          uv run --locked pytest -q tests/architecture
+          uv run --locked pytest -q tests/architecture --basetemp="$RUNNER_TEMP/architecture"
+          PYTHONPATH="$PWD" uv run --locked packages/tools/testing/failure_delivery.py "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json"
           uv run --locked python -m packages.tools.ci.design_check --design
   replay:
     runs-on: ubuntu-latest
@@ -66,11 +67,18 @@ jobs:
           uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay
           uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage
           uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay
+      - name: HTTPの実測をCedar候補と照合
+        run: |
+          npm ci --prefix tests/formal/cedar --ignore-scripts
+          python -m packages.tools.testing.cedar_observations
+          NODE_PATH="$PWD/tests/formal/cedar/node_modules" node packages/tools/testing/cedar_comparison.cjs build/cedar-observations.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: model-replay-${{ env.VERIFIED_COMMIT }}
+          name: model-replay-${{ env.VERIFIED_COMMIT }}-${{ github.run_attempt }}
           if-no-files-found: error
-          path: build/model-*.xml
+          path: |
+            build/model-*.xml
+            build/cedar-observations.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25

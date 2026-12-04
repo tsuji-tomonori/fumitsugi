@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlencode
 SECTIONS = {
     "文書を探す": {"文書": "documents", "質問": "questions", "操作ガイド": "guide"},
     "編集・公開": {"編集・承認": "workspace", "レビュー": "reviews"},
-    "タスク": {"閲覧申請": "requests", "公開通知": "notices"},
+    "タスク": {"閲覧申請": "requests", "公開通知": "notices", "操作履歴": "activity-history"},
     "組織・管理": {"組織": "organization", "閲覧状況": "activity", "メタデータ・承認設定": "settings"},
 }
 PATHS = {page: slug for section in SECTIONS.values() for page, slug in section.items()}

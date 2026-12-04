@@ -144,7 +144,7 @@ def setup_lifecycle(client, stage, login):
 
 
 @cases
-def test_authorization_http_replay(client, case, monkeypatch):
+def test_authorization_http_replay(client, case, monkeypatch, request):
     """同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。"""
     import os
 
@@ -182,12 +182,16 @@ def test_authorization_http_replay(client, case, monkeypatch):
         "publish_vote": lambda: client.post(path + "/votes", json=vote).status_code == 200,
     }
     assert set(checks) == set(CONDITIONS)
+    checks["unknown"] = lambda: client.get("/api/unknown-operation").status_code == 200
+    observations = {}
     for op, check in checks.items():
         before = snapshot()
-        allowed = case["permit"][op]
-        assert check() == allowed, (op, case["stage"], case["actor"])
+        allowed = case["permit"].get(op, False)
+        observations[op] = check()
+        assert observations[op] == allowed, (op, case["stage"], case["actor"])
         if not allowed:
             assert snapshot() == before, op
+    request.node.user_properties.append(("observations", json.dumps([case["actor"], case["stage"], observations])))
 
 
 def test_model_case_coverage():
