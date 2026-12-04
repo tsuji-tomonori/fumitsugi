@@ -1,0 +1,77 @@
+name: 過去の証跡を復旧
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 復旧するmain統合SHA
+        required: true
+      run:
+        description: 同じSHAのVerify実行ID
+        required: true
+permissions: {}
+env:
+  TARGET_SHA: ${{ inputs.sha }}
+  SOURCE_RUN: ${{ inputs.run }}
+jobs:
+  validate:
+    if: github.repository == 'tsuji-tomonori/fumitsugi' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: 通常のmain全件検査と成果物の存在を照合
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          gh api "$api" | jq -e --arg sha "$TARGET_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            .event == "push" and .head_branch == "main" and .status == "completed" and
+            .head_sha == $sha and .head_repository.full_name == $repo and .path == ".github/workflows/check.yml"'
+          gh api --paginate --slurp "$api/jobs?filter=latest&per_page=100" | jq -e '
+            [.[].jobs[] | select(.name == "test" or .name == "reports") | [.name, .conclusion]] |
+            sort == [["reports","success"],["test","success"]]'
+          gh api --paginate --slurp "$api/artifacts?per_page=100" | jq -e '
+            [.[].artifacts[] | select(.name == "verification" and (.expired | not))] | length == 1'
+  recover:
+    needs: validate
+    environment: main
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: archive
+          ref: evidence
+          sparse-checkout: commits/${{ inputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: verification
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verification
+      - name: 内容の一致を確認して欠落だけを保存
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$TARGET_SHA/pulls?per_page=100" | jq add > "$RUNNER_TEMP/merged-pulls.json"
+          git -C archive config user.name 'github-actions[bot]'
+          git -C archive config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3 4; do
+            git -C archive fetch origin evidence
+            git -C archive reset --hard FETCH_HEAD
+            python -m packages.tools.ci.recover_evidence
+            git -C archive add -- README.md "commits/$TARGET_SHA"
+            if git -C archive diff --cached --quiet; then exit 0; fi
+            git -C archive commit -m "欠落した統合版の証跡を復旧 $TARGET_SHA"
+            if git -C archive push origin HEAD:evidence; then exit 0; fi
+          done
+          exit 1
