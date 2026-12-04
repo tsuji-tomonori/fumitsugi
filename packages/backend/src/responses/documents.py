@@ -58,3 +58,17 @@ class AuditEvent(Output):
     kind: str
     document: str
     revision: str | None
+
+
+class Activity(Output):
+    time: str
+    kind: str
+    trace: str | None
+
+
+class Inquiry(Output):
+    id: str
+    reporter: str
+    time: str
+    trace: str
+    status: str

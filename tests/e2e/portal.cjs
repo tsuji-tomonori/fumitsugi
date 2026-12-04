@@ -81,7 +81,7 @@ const assert = require("node:assert/strict");
     }
     const take = (id, selector) => comparison.take(page,id,page.locator(selector).first());
     const groups = {"文書":"文書を探す","質問":"文書を探す","操作ガイド":"文書を探す",
-      "メタデータ・承認設定":"組織・管理","組織":"組織・管理","閲覧状況":"組織・管理",
+      "メタデータ・承認設定":"組織・管理","組織":"組織・管理","閲覧状況":"組織・管理","操作履歴":"タスク",
       "編集・承認":"編集・公開","レビュー":"編集・公開","閲覧申請":"タスク","公開通知":"タスク"};
     async function go(name) {
       const section = page.getByRole("navigation",{name:"目的内メニュー"});
@@ -297,11 +297,22 @@ const assert = require("node:assert/strict");
     assert.match(await page.locator("article").innerText(), /復旧には手順書を使います。/);
     await capture("answer");
     await take(33,".quote");
+    await go("操作履歴");
+    await button("操作の詳細").first().click();
+    await page.getByRole("heading",{name:"操作の詳細"}).waitFor();
+    await button("この要求IDで運営に問い合わせる").click();
+    await page.getByText("要求IDで問い合わせを受け付けました。",{exact:true}).waitFor();
     await go("閲覧状況");
+    await page.route("**/metrics?*", route => route.fulfill({status:503,contentType:"application/json",body:"{}"}), {times:1});
     await button("集計").click();
-    await page.locator(".metric").first().waitFor();
-    assert.deepEqual(await page.locator(".metric").allTextContents(), ["1","1","1"]);
+    await page.getByText("集計情報を取得できませんでした。もう一度集計できます。").waitFor();
+    await page.route("**/metrics?*", route => route.fulfill({status:200,contentType:"application/json",body:'{"views":0}'}), {times:1});
+    await button("集計").click();
+    await page.getByText("取得できません",{exact:true}).first().waitFor();
+    assert.deepEqual(await page.locator(".metric").allTextContents(), ["0","取得できません","取得できません"]);
+    await button("集計").click();
     await page.getByRole("heading",{name:"所属別の閲覧状況"}).waitFor();
+    assert.deepEqual(await page.locator(".metric").allTextContents(), ["1","1","1"]);
     await capture("metrics");
     await take(32,"article .metric");
     await button("直近7日").click();

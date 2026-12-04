@@ -9,16 +9,18 @@ import hmac
 import json
 import os
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Path, Request
 from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
-from packages.backend.src import directory, organization_changes
+from packages.backend.src import activity, directory, organization_changes
 from packages.backend.src.browser_session import COOKIE, proof
+from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
 from packages.backend.src.responses import documents as docs_out
 from packages.backend.src.responses import governance as gov_out
@@ -54,7 +56,13 @@ app = FastAPI(
     responses={401: {"model": ErrorDetail, "description": "ログインが必要です。"}},
 )
 
-app.openapi = session_contract(app.openapi)
+app.openapi = session_contract(app.openapi, app.routes)
+
+
+@app.exception_handler(Exception)
+async def unexpected(_, exc):
+    emit(Operation.API, 500, failure_kind(exc))
+    return JSONResponse({"detail": "処理中に障害が発生しました。"}, status_code=500)
 
 
 @app.exception_handler(Problem)
@@ -252,6 +260,28 @@ def audit(key: str, start: date | None = None, end: date | None = None, w: Wiki 
     return w.metrics(key, detail=True, start=start, end=end)
 
 
+@app.get("/api/activity", response_model=list[docs_out.Activity])
+def activity_list(scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    return activity.history(w, scope)
+
+
+@app.get("/api/activity/{trace}", response_model=list[docs_out.Activity])
+def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    return activity.history(w, scope, str(trace))
+
+
+@app.post("/api/activity/{trace}/inquiries", response_model=docs_out.Inquiry)
+def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
+        raise Problem(422, "本文は受け付けません。")
+    return activity.inquire(w, str(trace), scope)
+
+
+@app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
+def operator_inbox(w: Wiki = W):
+    return activity.inbox(w)
+
+
 def matches(w, query):
     scores = {}
     sections = list(w.evidence_sections(scores))
@@ -314,6 +344,11 @@ def handler(event, context):
     secret = os.environ["ORIGIN_SECRET"]
     if not hmac.compare_digest(event.get("headers", {}).get("x-fumitsugi-origin", ""), secret):
         return {"statusCode": 403, "body": ""}
-    result = Mangum(app, lifespan="off")(event, context)
-    api_result(event, context, result["statusCode"])
-    return result
+    with scope(context, session=session_id(event)):
+        try:
+            result = Mangum(app, lifespan="off")(event, context)
+        except Exception:
+            api_result(event, context, 500)
+            raise
+        api_result(event, context, result["statusCode"])
+        return result
