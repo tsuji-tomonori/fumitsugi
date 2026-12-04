@@ -1,0 +1,426 @@
+# 要求と受入条件
+
+## PUB　執筆者が改訂版を安全に公開できる
+
+- **PUB-001** 自由編集は即時公開し、上位と文書の承認が揃うまで旧版を維持する。
+  - 検査：`tests/test_publication.py::test_publication`
+  - [実行結果 `test_publication`](items/tests-test_publication-py--test_publication-87bfdf4804.md)
+
+- **PUB-002** 改訂・差戻し・承認者変更で以前の署名を再利用できない。
+  - 検査：`tests/test_publication.py::test_revision_conflict`
+  - [実行結果 `test_revision_conflict`](items/tests-test_publication-py--test_revision_conflict-8e58e9bfee.md)
+
+- **PUB-003** 編集者は公開済み・承認待ち・差戻しを区別でき、全体方針と所属部署の承認を順番に受ける。
+  - 検査：`tests/test_governance.py::test_publication_roles_and_history`
+  - [実行結果 `test_publication_roles_and_history`](items/tests-test_governance-py--test_publication_roles_and_history-7763b9a8a5.md)
+
+- **PUB-004** 添付名の重複と本文・添付のサイズ超過を公開前に弾く。
+  - 検査：`tests/test_controls.py::test_revision_limits`
+  - [実行結果 `test_revision_limits`](items/tests-test_controls-py--test_revision_limits-12f4ce43c1.md)
+
+- **PUB-005** 公開版に対応する索引メッセージだけを遅延配信する。
+  - 検査：`tests/test_controls.py::test_queue_publication`
+  - [実行結果 `test_queue_publication`](items/tests-test_controls-py--test_queue_publication-780cee260b.md)
+
+- **PUB-006** 執筆者と承認者の操作列を再生し、公開版・下書き・署名数・公開通知を各段階で照合する。
+  - 検査：`tests/test_publication.py::test_model_publication_replay`
+  - [実行結果 `test_model_publication_replay`](items/tests-test_publication-py--test_model_publication_replay-cf92b2d8f8.md)
+
+## ACCESS　許可された人だけが文書・添付・組織情報を読める
+
+- **ACCESS-001** ログイン元でコードを交換したときだけ画面専用Cookieを発行し、更新資格はブラウザーに返さない。
+  - 検査：`tests/test_operations.py::test_browser_session_exchange`
+  - [実行結果 `test_browser_session_exchange`](items/tests-test_operations-py--test_browser_session_exchange-8cabb55e0c.md)
+
+- **ACCESS-002** 接続元の検査と入力の検査は権限を変更しない。
+  - 検査：`tests/test_api.py::test_validation`
+  - [実行結果 `test_validation`](items/tests-test_api-py--test_validation-4436555e95.md)
+
+- **ACCESS-003** 閲覧権の取消が一覧・検索・添付・作業版に反映される。
+  - 検査：`tests/test_publication.py::test_visibility`
+  - [実行結果 `test_visibility`](items/tests-test_publication-py--test_visibility-e0d4cee9b6.md)
+
+- **ACCESS-004** 上位方針の追加後は旧経路の承認を止め、現在の設定で再提出する。
+  - 検査：`tests/test_publication.py::test_policy_changes`
+  - [実行結果 `test_policy_changes`](items/tests-test_publication-py--test_policy_changes-1fb441cfa6.md)
+
+- **ACCESS-005** アクセス用トークンと監査グループの所属をAPI Gatewayのクレームから読む。
+  - 検査：`tests/test_controls.py::test_claims`
+  - [実行結果 `test_claims`](items/tests-test_controls-py--test_claims-23a6ed1d1c.md)
+
+- **ACCESS-006** 上位部署のリーダーとプロジェクト所属を照合し設定の競合を止める。
+  - 検査：`tests/test_controls.py::test_group_controls`
+  - [実行結果 `test_group_controls`](items/tests-test_controls-py--test_group_controls-10437c8a9a.md)
+
+- **ACCESS-007** 管理者が項目ごとに値の表示範囲を選び、上長は所属員のプロジェクトを確認できる。
+  - 検査：`tests/test_governance.py::test_field_visibility`
+  - [実行結果 `test_field_visibility`](items/tests-test_governance-py--test_field_visibility-781734ea48.md)
+
+- **ACCESS-008** 閲覧申請者は進捗と差戻しを確認し、再申請して全段の承認を受けた後に本文と添付を読める。
+  - 検査：`tests/test_governance.py::test_access_route`
+  - [実行結果 `test_access_route`](items/tests-test_governance-py--test_access_route-dc69bf977b.md)
+
+- **ACCESS-009** 文書に付けた属性で公開一覧を絞り込み、非公開にした属性は一覧・本文・絞り込みから消える。
+  - 検査：`tests/test_governance.py::test_governance_http`
+  - [実行結果 `test_governance_http`](items/tests-test_governance-py--test_governance_http-ec2621405f.md)
+
+- **ACCESS-010** 承認担当を変更すると、以前の担当者は作業版と閲覧申請の一覧を参照できなくなる。
+  - 検査：`tests/test_governance.py::test_reassigned_reviewer`
+  - [実行結果 `test_reassigned_reviewer`](items/tests-test_governance-py--test_reassigned_reviewer-5b008dcabf.md)
+
+- **ACCESS-011** 文書を直接閲覧に設定しても、上位部署で必須にした閲覧承認と所属条件を引き継ぐ。
+  - 検査：`tests/test_governance.py::test_inherited_access_policy`
+  - [実行結果 `test_inherited_access_policy`](items/tests-test_governance-py--test_inherited_access_policy-28e2ac0d93.md)
+
+- **ACCESS-012** 所属・役職による自動承認と部署への委任を設定し、上位の必須承認と所属変更を反映できる。
+  - 検査：`tests/test_governance.py::test_conditional_approval`
+  - [実行結果 `test_conditional_approval`](items/tests-test_governance-py--test_conditional_approval-8db0f09da2.md)
+
+- **ACCESS-013** 上位の属性値のリーダーは配下の所属を確認でき、公開値を参照する一般利用者には名簿を伏せる。
+  - 検査：`tests/test_governance.py::test_metadata_descendants`
+  - [実行結果 `test_metadata_descendants`](items/tests-test_governance-py--test_metadata_descendants-24349de3f5.md)
+
+- **ACCESS-014** 部署リーダーが既存の閲覧承認を取り消すと、読者の本文と検索へのアクセスが終了し、再度申請できる。
+  - 検査：`tests/test_governance.py::test_revoke_document_access`
+  - [実行結果 `test_revoke_document_access`](items/tests-test_governance-py--test_revoke_document_access-2a6c864fcf.md)
+
+- **ACCESS-015** 未ログインの利用者には、どのAPI操作でも本人確認を求める。
+  - 検査：`tests/test_http_contracts.py::test_login_required`
+  - [実行結果 `test_login_required[GET-/api/access-requests]`](items/tests-test_http_contracts-py--test_login_required-GET--api-access-requests--19362282fd.md)
+  - [実行結果 `test_login_required[GET-/api/approval-policy]`](items/tests-test_http_contracts-py--test_login_required-GET--api-approval-policy--c4c077dfee.md)
+  - [実行結果 `test_login_required[GET-/api/documents/{key}/attachments/{name}]`](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--attachments--name---c721322a44.md)
+  - [実行結果 `test_login_required[GET-/api/documents/{key}/audit]`](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--audit--38e855209f.md)
+  - [実行結果 `test_login_required[GET-/api/documents/{key}/metrics]`](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--metrics--800809bff5.md)
+  - [実行結果 `test_login_required[GET-/api/documents/{key}]`](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key---13c2905c89.md)
+  - [実行結果 `test_login_required[GET-/api/documents]`](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--d3cf346fc5.md)
+  - [実行結果 `test_login_required[GET-/api/groups]`](items/tests-test_http_contracts-py--test_login_required-GET--api-groups--d7b31ebbbe.md)
+  - [実行結果 `test_login_required[GET-/api/me]`](items/tests-test_http_contracts-py--test_login_required-GET--api-me--c56ae51781.md)
+  - [実行結果 `test_login_required[GET-/api/metadata]`](items/tests-test_http_contracts-py--test_login_required-GET--api-metadata--83ae15b4fc.md)
+  - [実行結果 `test_login_required[GET-/api/notices]`](items/tests-test_http_contracts-py--test_login_required-GET--api-notices--a2863ad563.md)
+  - [実行結果 `test_login_required[GET-/api/reviews/{key}]`](items/tests-test_http_contracts-py--test_login_required-GET--api-reviews--key---1f8edafbe5.md)
+  - [実行結果 `test_login_required[GET-/api/rules]`](items/tests-test_http_contracts-py--test_login_required-GET--api-rules--cd4d0ad040.md)
+  - [実行結果 `test_login_required[POST-/api/access-requests/{key}/revocation]`](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--revocation--2c024e6236.md)
+  - [実行結果 `test_login_required[POST-/api/access-requests/{key}/votes]`](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--votes--8f0e1ddb22.md)
+  - [実行結果 `test_login_required[POST-/api/answers]`](items/tests-test_http_contracts-py--test_login_required-POST--api-answers--98d2bd7cd6.md)
+  - [実行結果 `test_login_required[POST-/api/documents/{key}/access-requests]`](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--access-requests--64e4a83879.md)
+  - [実行結果 `test_login_required[POST-/api/documents/{key}/revisions]`](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--revisions--f225a9e123.md)
+  - [実行結果 `test_login_required[POST-/api/documents/{key}/votes]`](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--votes--c3413a6873.md)
+  - [実行結果 `test_login_required[POST-/api/documents]`](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--b153c23373.md)
+  - [実行結果 `test_login_required[POST-/api/groups]`](items/tests-test_http_contracts-py--test_login_required-POST--api-groups--cc3c5d09b8.md)
+  - [実行結果 `test_login_required[POST-/api/rules/{key}/approve]`](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--key--approve--2430953079.md)
+  - [実行結果 `test_login_required[POST-/api/rules/{key}/reviews]`](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--key--reviews--82e5dad647.md)
+  - [実行結果 `test_login_required[POST-/api/rules]`](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--d2f9c7d526.md)
+  - [実行結果 `test_login_required[POST-/api/search]`](items/tests-test_http_contracts-py--test_login_required-POST--api-search--b4b593c828.md)
+  - [実行結果 `test_login_required[PUT-/api/approval-policy]`](items/tests-test_http_contracts-py--test_login_required-PUT--api-approval-policy--9538d5542a.md)
+  - [実行結果 `test_login_required[PUT-/api/documents/{key}/settings]`](items/tests-test_http_contracts-py--test_login_required-PUT--api-documents--key--settings--9fa9923d3f.md)
+  - [実行結果 `test_login_required[PUT-/api/groups/{key}]`](items/tests-test_http_contracts-py--test_login_required-PUT--api-groups--key---9e95b8fb8a.md)
+  - [実行結果 `test_login_required[PUT-/api/metadata/{key}]`](items/tests-test_http_contracts-py--test_login_required-PUT--api-metadata--key---ca0e91e5e3.md)
+
+- **ACCESS-016** 定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。
+  - 検査：`tests/test_http_contracts.py::test_invalid_body`
+  - [実行結果 `test_invalid_body[POST-/api/access-requests/{key}/revocation]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-access-requests--key--revocation--6b1e3caa01.md)
+  - [実行結果 `test_invalid_body[POST-/api/access-requests/{key}/votes]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-access-requests--key--votes--b8da8ed281.md)
+  - [実行結果 `test_invalid_body[POST-/api/answers]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-answers--9cbf4e79a2.md)
+  - [実行結果 `test_invalid_body[POST-/api/documents/{key}/revisions]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--key--revisions--bc60b25dba.md)
+  - [実行結果 `test_invalid_body[POST-/api/documents/{key}/votes]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--key--votes--321a65146b.md)
+  - [実行結果 `test_invalid_body[POST-/api/documents]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--754ae35268.md)
+  - [実行結果 `test_invalid_body[POST-/api/groups]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-groups--4a75606c90.md)
+  - [実行結果 `test_invalid_body[POST-/api/rules/{key}/reviews]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-rules--key--reviews--cc51bc8147.md)
+  - [実行結果 `test_invalid_body[POST-/api/rules]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-rules--7a89688742.md)
+  - [実行結果 `test_invalid_body[POST-/api/search]`](items/tests-test_http_contracts-py--test_invalid_body-POST--api-search--14a0e41d4f.md)
+  - [実行結果 `test_invalid_body[PUT-/api/approval-policy]`](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-approval-policy--c0dccb5fe7.md)
+  - [実行結果 `test_invalid_body[PUT-/api/documents/{key}/settings]`](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-documents--key--settings--cc7da5b748.md)
+  - [実行結果 `test_invalid_body[PUT-/api/groups/{key}]`](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-groups--key---1277de6f4a.md)
+  - [実行結果 `test_invalid_body[PUT-/api/metadata/{key}]`](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-metadata--key---b9092ccb86.md)
+
+- **ACCESS-017** 登録したすべてのHTTP操作は本人確認を通り、OpenAPIに一意に掲載される。
+  - 検査：`tests/architecture/test_api.py::test_api_routes`
+  - [実行結果 `test_api_routes`](items/tests-architecture-test_api-py--test_api_routes-ae9449f331.md)
+
+- **ACCESS-018** 業務APIの全経路はJWT認証とopenidスコープを要求し、コード交換とログアウトだけを別経路に置く。
+  - 検査：`tests/architecture/test_infrastructure.py::test_http_routes_require_jwt`
+  - [実行結果 `test_http_routes_require_jwt`](items/tests-architecture-test_infrastructure-py--test_http_routes_require_jwt-5c9d4bf1da.md)
+
+- **ACCESS-019** CloudFrontは画面を非公開S3から配信し、APIは専用オリジンにHTTPSで転送する。
+  - 検査：`tests/architecture/test_infrastructure.py::test_portal_origins`
+  - [実行結果 `test_portal_origins`](items/tests-architecture-test_infrastructure-py--test_portal_origins-bb2c32e68f.md)
+
+- **ACCESS-020** 環境に閉じた専用利用者を通知なしで作成し、この実行が作った本人だけを削除する。
+  - 検査：`tests/architecture/test_infrastructure.py::test_smoke_identities`
+  - [実行結果 `test_smoke_identities`](items/tests-architecture-test_infrastructure-py--test_smoke_identities-86c9ed4a74.md)
+
+- **ACCESS-021** 未設定と本人確認失敗を区別し、本人確認成功後も初期描画を待ってから画面操作を許可する。
+  - 検査：`tests/architecture/test_infrastructure.py::test_smoke_authentication_wait`
+  - [実行結果 `test_smoke_authentication_wait`](items/tests-architecture-test_infrastructure-py--test_smoke_authentication_wait-2071f71656.md)
+
+- **ACCESS-022** 認証の失敗時も一時利用者を片付け、実行情報や設定が欠けたときは利用者を作らない。
+  - 検査：`tests/architecture/test_infrastructure.py::test_smoke_cleanup`
+  - [実行結果 `test_smoke_cleanup`](items/tests-architecture-test_infrastructure-py--test_smoke_cleanup-d12d0d8dbe.md)
+
+## KNOW　利用者が公開文書を探し、引用をもとに判断を再現できる
+
+- **KNOW-001** 入力を分割し推論失敗・欠落を検出する。
+  - 検査：`tests/test_embeddings.py::test_encoder`
+  - [実行結果 `test_encoder`](items/tests-test_embeddings-py--test_encoder-900c5959e3.md)
+
+- **KNOW-002** 語の異なる観点でも意味の近い公開節を提案し無関係な節を除く。
+  - 検査：`tests/test_embeddings.py::test_semantic_retrieval`
+  - [実行結果 `test_semantic_retrieval`](items/tests-test_embeddings-py--test_semantic_retrieval-7641c60511.md)
+
+- **KNOW-003** 本文と質問が対応するときだけ版と節を付けて引用する。
+  - 検査：`tests/test_publication.py::test_answer`
+  - [実行結果 `test_answer`](items/tests-test_publication-py--test_answer-b9f4eff7b8.md)
+
+- **KNOW-004** 承認済み規程と版・節の引用から三値を再現し、失効した閲覧権を確認する。
+  - 検査：`tests/test_publication.py::test_grounded_review`
+  - [実行結果 `test_grounded_review`](items/tests-test_publication-py--test_grounded_review-a4b425798c.md)
+
+- **KNOW-005** 担当者が文書を承認し、公開した版の引用を根拠に規程の判定を再現できる。
+  - 検査：`tests/test_http_contracts.py::test_approval_and_review_contract`
+  - [実行結果 `test_approval_and_review_contract`](items/tests-test_http_contracts-py--test_approval_and_review_contract-9c3413c6f1.md)
+
+- **KNOW-006** 通常のHTTP入口から公開・検索・回答・監査・通知を一巡する。
+  - 検査：`tests/test_api.py::test_portal_journey`
+  - [実行結果 `test_portal_journey`](items/tests-test_api-py--test_portal_journey-3a81329485.md)
+
+- **KNOW-007** 規程の確認者は根拠の真偽・不足・空の組合せから三値を一意に判断できる。
+  - 検査：`tests/test_controls.py::test_decision_table`
+  - [実行結果 `test_decision_table`](items/tests-test_controls-py--test_decision_table-1ddedf6192.md)
+
+## UI　利用者が自分の仕事に必要な画面と操作を見つけられる
+
+- **UI-001** 文書・組織・規程の必須入力は、新規作成と更新の共通部品で必須と表示する。
+  - 検査：`tests/architecture/test_portal.py::test_required_fields_match_models`
+  - [実行結果 `test_required_fields_match_models`](items/tests-architecture-test_portal-py--test_required_fields_match_models-ea8ed53e0e.md)
+
+- **UI-002** 各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。
+  - 検査：`tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence`
+  - [実行結果 `test_guide_steps_have_browser_evidence`](items/tests-architecture-test_portal-py--test_guide_steps_have_browser_evidence-0950609b37.md)
+
+- **UI-003** 利用できる画面だけが目的別メニューに並び、一覧の検索条件と既存の共有URLを復元できる。
+  - 検査：`tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses`
+  - [実行結果 `test_purpose_menu_matches_permissions_and_addresses`](items/tests-architecture-test_portal-py--test_purpose_menu_matches_permissions_and_addresses-913357f4eb.md)
+
+## OPS　運用担当者が障害を追跡し、データを維持して配備・復旧できる
+
+- **OPS-001** 索引処理を過去の版に固定しても、HTTP APIと推論は各自の最新公開版に追随する。
+  - 検査：`tests/architecture/test_infrastructure.py::test_individual_rollback`
+  - [実行結果 `test_individual_rollback`](items/tests-architecture-test_infrastructure-py--test_individual_rollback-11f18c47b5.md)
+
+- **OPS-002** 同じ認証セッションの操作を照合でき、ログにはトークンや認証クレーム原文が残らない。
+  - 検査：`tests/test_operations.py::test_api_trace`
+  - [実行結果 `test_api_trace`](items/tests-test_operations-py--test_api_trace-b0fdf09c60.md)
+
+- **OPS-003** 障害通知からログを開ける。通知の対象はエラーの識別子と件数に限定する。
+  - 検査：`tests/test_operations.py::test_error_notification`
+  - [実行結果 `test_error_notification`](items/tests-test_operations-py--test_error_notification-45674f210a.md)
+
+- **OPS-004** 同時更新や重複登録を拒否し途中の変更をロールバックする。
+  - 検査：`tests/test_storage.py::test_store_concurrency`
+  - [実行結果 `test_store_concurrency`](items/tests-test_storage-py--test_store_concurrency-56fb316d6c.md)
+
+- **OPS-005** 本文・版キー・TLS接続・移行用と実行用の資格情報を確認する。
+  - 検査：`tests/test_storage.py::test_aws_adapters`
+  - [実行結果 `test_aws_adapters`](items/tests-test_storage-py--test_aws_adapters-dadf10e953.md)
+
+- **OPS-006** 移行は許可した実行ロールだけに再実行可能な権限を付ける。
+  - 検査：`tests/test_storage.py::test_migration`
+  - [実行結果 `test_migration`](items/tests-test_storage-py--test_migration-fd638ec2a6.md)
+
+- **OPS-007** 索引に失敗したメッセージだけを再配信する。
+  - 検査：`tests/test_storage.py::test_worker_retries`
+  - [実行結果 `test_worker_retries`](items/tests-test_storage-py--test_worker_retries-e628116de4.md)
+
+- **OPS-008** 旧形式と現形式の監査履歴を統合し、他文書の新しい履歴を索引で読み飛ばす。
+  - 検査：`tests/test_storage.py::test_document_audit_scale`
+  - [実行結果 `test_document_audit_scale`](items/tests-test_storage-py--test_document_audit_scale-f92875a940.md)
+
+- **OPS-009** 800件を超える公開文書と閲覧申請を複数の一括照会で読み、文書数に比例する個別SQLを防ぐ。
+  - 検査：`tests/test_storage.py::test_document_listing_query_budget`
+  - [実行結果 `test_document_listing_query_budget`](items/tests-test_storage-py--test_document_listing_query_budget-5abfb04234.md)
+
+- **OPS-010** API・索引・推論の公開版を個別に保持し、業務関数の障害だけを専用通知先へ転送する。
+  - 検査：`tests/architecture/test_infrastructure.py::test_releases_and_errors`
+  - [実行結果 `test_releases_and_errors`](items/tests-architecture-test_infrastructure-py--test_releases_and_errors-ce375cca0a.md)
+
+- **OPS-011** 文書とサイトのバケットを非公開かつ世代管理付きに保ち、削除時もデータを保持する。
+  - 検査：`tests/architecture/test_infrastructure.py::test_durable_storage`
+  - [実行結果 `test_durable_storage`](items/tests-architecture-test_infrastructure-py--test_durable_storage-868a98d643.md)
+
+- **OPS-012** 業務Lambdaは実行する4パッケージの全モジュールを同じ階層で配布する。
+  - 検査：`tests/architecture/test_distribution.py::test_lambda_sources`
+  - [実行結果 `test_lambda_sources`](items/tests-architecture-test_distribution-py--test_lambda_sources-7be4852141.md)
+
+- **OPS-013** エンコーダーは固定したリビジョンのモデルと語彙を配布し、重みのハッシュを照合できる。
+  - 検査：`tests/architecture/test_distribution.py::test_encoder_assets`
+  - [実行結果 `test_encoder_assets`](items/tests-architecture-test_distribution-py--test_encoder_assets-8b132d4fe6.md)
+
+- **OPS-014** 運用担当者は旧版・新版の監査を文書別に取得でき、削除したレコードのキャッシュを再利用しない。
+  - 検査：`tests/test_storage.py::test_store_records`
+  - [実行結果 `test_store_records`](items/tests-test_storage-py--test_store_records-efbd68ab01.md)
+
+- **OPS-016** 後片付けは実行名・所有者・閲覧範囲を検証し、別グループと通常の文書を保持する。
+  - 検査：`tests/test_storage.py::test_lifecycle_cleanup`
+  - [実行結果 `test_lifecycle_cleanup`](items/tests-test_storage-py--test_lifecycle_cleanup-4c6bc84923.md)
+
+- **OPS-017** 本番のすべての文書操作が同じ統合SHAで完走した場合だけG6を通す。
+  - 検査：`tests/test_storage.py::test_lifecycle_verdict`
+  - [実行結果 `test_lifecycle_verdict`](items/tests-test_storage-py--test_lifecycle_verdict-288e6d24b2.md)
+
+## QA　レビュー担当者が要求と設計の根拠を同じコミットの実測結果から確認できる
+
+- **QA-001** 新しいパッケージを加えるときは依存できる相手を明示する。
+  - 検査：`tests/architecture/test_dependencies.py::test_all_packages_have_dependency_rules`
+  - [実行結果 `test_all_packages_have_dependency_rules`](items/tests-architecture-test_dependencies-py--test_all_packages_have_dependency_rules-4a305c8813.md)
+
+- **QA-002** 各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。
+  - 検査：`tests/architecture/test_dependencies.py::test_package_dependencies`
+  - [実行結果 `test_package_dependencies[agent]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-agent--0151809403.md)
+  - [実行結果 `test_package_dependencies[backend]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-backend--4e12b09d33.md)
+  - [実行結果 `test_package_dependencies[database]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-database--7262b67e96.md)
+  - [実行結果 `test_package_dependencies[frontend]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-frontend--922e9dfb5c.md)
+  - [実行結果 `test_package_dependencies[infra]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-infra--b94fe01c86.md)
+  - [実行結果 `test_package_dependencies[model]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-model--522e26482a.md)
+  - [実行結果 `test_package_dependencies[tools]`](items/tests-architecture-test_dependencies-py--test_package_dependencies-tools--d51f62acc1.md)
+
+- **QA-003** 別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。
+  - 検査：`tests/architecture/test_dependencies.py::test_dependency_rule_examples`
+  - [実行結果 `test_dependency_rule_examples[agent/src/retrieval.py-from . import semantic-False]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-agent-src-retrieval-py-from---7073162d50.md)
+  - [実行結果 `test_dependency_rule_examples[agent/src/search.py-from ...database.src import store-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-agent-src-search-py-from----d-468b2e94f2.md)
+  - [実行結果 `test_dependency_rule_examples[backend/src/wiki.py-from ...database.src.store import uid-False]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-backend-src-wiki-py-from----d-9ed6683f4b.md)
+  - [実行結果 `test_dependency_rule_examples[backend/src/wiki.py-from packages import agent, frontend-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-backend-src-wiki-py-from-pack-f6402dd9c5.md)
+  - [実行結果 `test_dependency_rule_examples[backend/src/wiki.py-from packages.model.encoder import handler-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-backend-src-wiki-py-from-pack-a43fe58b90.md)
+  - [実行結果 `test_dependency_rule_examples[database/src/store.py-def read():\n    import fastapi as api-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-database-src-store-py-def-rea-53b7b33ba1.md)
+  - [実行結果 `test_dependency_rule_examples[frontend/src/web_app/app.py-from workspace import content-False]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-app-py-f-7385b4cacc.md)
+  - [実行結果 `test_dependency_rule_examples[frontend/src/web_app/review_ui.py-from .workspace import content-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-review_u-40d9e67f08.md)
+  - [実行結果 `test_dependency_rule_examples[frontend/src/web_app/ui.py-from workspace import content-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-ui-py-fr-ec56978484.md)
+  - [実行結果 `test_dependency_rule_examples[model/src/decision.py-import onnxruntime-True]`](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-model-src-decision-py-import--1b3c6c0fe0.md)
+
+- **QA-004** レビュー担当者は結果・画像が欠けた項目や別ケースの結果を検出できる。
+  - 検査：`tests/architecture/test_item_evidence.py::test_item_evidence`
+  - [実行結果 `test_item_evidence`](items/tests-architecture-test_item_evidence-py--test_item_evidence-ccb186b8a6.md)
+
+- **QA-005** 認証値を除いた実測値を証跡に残し、標準出力の原文は公開しない。
+  - 検査：`tests/architecture/test_item_evidence.py::test_sanitized_observations`
+  - [実行結果 `test_sanitized_observations`](items/tests-architecture-test_item_evidence-py--test_sanitized_observations-0af646c59c.md)
+
+- **QA-006** 仕様の変更がAPI詳細・スキーマ・DB定義・インフラ設定の各資料に反映される。
+  - 検査：`tests/architecture/test_design_docs.py::test_generated_design`
+  - [実行結果 `test_generated_design`](items/tests-architecture-test_design_docs-py--test_generated_design-70ec1ecf77.md)
+
+- **QA-007** レビュー担当者は日本語の対象業務と、Quintの不変条件・Leanの定理を検証対象のソースと照合できる。
+  - 検査：`tests/architecture/test_design_docs.py::test_formal_docs`
+  - [実行結果 `test_formal_docs`](items/tests-architecture-test_design_docs-py--test_formal_docs-dc913fdb09.md)
+
+- **QA-008** マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届く。
+  - 検査：`tests/architecture/test_verification.py::test_required_verification_jobs`
+  - [実行結果 `test_required_verification_jobs`](items/tests-architecture-test_verification-py--test_required_verification_jobs-184ce1e3a3.md)
+
+- **QA-009** 仕様生成は登録済みAPIの契約とテストに記載した受入条件を出力する。
+  - 検査：`tests/architecture/test_verification.py::test_generated_contracts`
+  - [実行結果 `test_generated_contracts`](items/tests-architecture-test_verification-py--test_generated_contracts-5c426bca03.md)
+
+- **QA-010** 配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。
+  - 検査：`tests/architecture/test_verification.py::test_evidence_fan_in`
+  - [実行結果 `test_evidence_fan_in`](items/tests-architecture-test_verification-py--test_evidence_fan_in-4e7a732bc8.md)
+
+- **QA-011** 仕様の成功応答・未認証・入力エラーがそろったときだけ、各テストへ移動できる。
+  - 検査：`tests/architecture/test_http_evidence.py::test_contract_evidence`
+  - [実行結果 `test_contract_evidence`](items/tests-architecture-test_http_evidence-py--test_contract_evidence-b010a11545.md)
+
+- **QA-012** パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。
+  - 検査：`tests/architecture/test_http_evidence.py::test_package_coverage_gate`
+  - [実行結果 `test_package_coverage_gate[covered_branches]`](items/tests-architecture-test_http_evidence-py--test_package_coverage_gate-covered_branches--a5350e5056.md)
+  - [実行結果 `test_package_coverage_gate[covered_lines]`](items/tests-architecture-test_http_evidence-py--test_package_coverage_gate-covered_lines--6f43a29d61.md)
+
+- **QA-013** すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。
+  - 検査：`tests/architecture/test_verification.py::test_objective_mapping`
+  - [実行結果 `test_objective_mapping`](items/tests-architecture-test_verification-py--test_objective_mapping-2dadf19abc.md)
+
+- **QA-014** レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。
+  - 検査：`tests/architecture/test_quality_gates.py::test_gate_results`
+  - [実行結果 `test_gate_results[cancelled]`](items/tests-architecture-test_quality_gates-py--test_gate_results-cancelled--b590f14ace.md)
+  - [実行結果 `test_gate_results[failure]`](items/tests-architecture-test_quality_gates-py--test_gate_results-failure--645ff6950f.md)
+  - [実行結果 `test_gate_results[missing]`](items/tests-architecture-test_quality_gates-py--test_gate_results-missing--dfdeee7508.md)
+  - [実行結果 `test_gate_results[skipped]`](items/tests-architecture-test_quality_gates-py--test_gate_results-skipped--ec596c8d36.md)
+
+- **QA-015** 異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。
+  - 検査：`tests/architecture/test_quality_gates.py::test_evidence_identity`
+  - [実行結果 `test_evidence_identity[event]`](items/tests-architecture-test_quality_gates-py--test_evidence_identity-event--a310e728f8.md)
+  - [実行結果 `test_evidence_identity[file]`](items/tests-architecture-test_quality_gates-py--test_evidence_identity-file--af8b200ce5.md)
+  - [実行結果 `test_evidence_identity[pr]`](items/tests-architecture-test_quality_gates-py--test_evidence_identity-pr--1252cf5263.md)
+  - [実行結果 `test_evidence_identity[repository]`](items/tests-architecture-test_quality_gates-py--test_evidence_identity-repository--69ff5fb5cd.md)
+  - [実行結果 `test_evidence_identity[run]`](items/tests-architecture-test_quality_gates-py--test_evidence_identity-run--623d41a6d8.md)
+  - [実行結果 `test_evidence_identity[sha]`](items/tests-architecture-test_quality_gates-py--test_evidence_identity-sha--b1594b3f96.md)
+
+- **QA-016** 掲載版の手編集・欠落・余剰を、空の出力先から再生成した版との差分で特定する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_reproducible_outputs`
+  - [実行結果 `test_reproducible_outputs[\u4f59\u5270]`](items/tests-architecture-test_quality_gates-py--test_reproducible_outputs--u4f59-u5270--483da71797.md)
+  - [実行結果 `test_reproducible_outputs[\u624b\u7de8\u96c6]`](items/tests-architecture-test_quality_gates-py--test_reproducible_outputs--u624b-u7de8-u96c6--08ae9adcd4.md)
+  - [実行結果 `test_reproducible_outputs[\u6b20\u843d]`](items/tests-architecture-test_quality_gates-py--test_reproducible_outputs--u6b20-u843d--88052e8b92.md)
+
+- **QA-017** 運用担当者はIDの再利用、公開操作の未対応、理由のない受入変更を検出できる。
+  - 検査：`tests/architecture/test_quality_gates.py::test_requirement_changes`
+  - [実行結果 `test_requirement_changes`](items/tests-architecture-test_quality_gates-py--test_requirement_changes-697af22cd7.md)
+
+- **QA-018** 未登録のパッケージと規約外の配置をパス付きで拒否し、全追跡ファイルを検査する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_source_placement`
+  - [実行結果 `test_source_placement`](items/tests-architecture-test_quality_gates-py--test_source_placement-3f2428793a.md)
+
+- **QA-019** 試験配備の成功、異なる版の公開失敗、直前版への復旧をHTTP応答で確認する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_release_selection`
+  - [実行結果 `test_release_selection`](items/tests-architecture-test_quality_gates-py--test_release_selection-b9e16297b4.md)
+
+- **QA-020** 全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_gate_layout`
+  - [実行結果 `test_gate_layout[README.md]`](items/tests-architecture-test_quality_gates-py--test_gate_layout-README-md--e1c9506858.md)
+  - [実行結果 `test_gate_layout[packages/infra/app.py]`](items/tests-architecture-test_quality_gates-py--test_gate_layout-packages-infra-app-py--44d093f62f.md)
+  - [実行結果 `test_gate_layout[tests/test_api.py]`](items/tests-architecture-test_quality_gates-py--test_gate_layout-tests-test_api-py--82d55d74a0.md)
+  - [実行結果 `test_gate_layout[unknown]`](items/tests-architecture-test_quality_gates-py--test_gate_layout-unknown--a561728e9f.md)
+  - [実行結果 `test_gate_layout[uv.lock]`](items/tests-architecture-test_quality_gates-py--test_gate_layout-uv-lock--551d78da2d.md)
+
+- **QA-021** 証跡公開はmain統合SHAに対応する一件のマージ済みPRだけを受け入れる。
+  - 検査：`tests/architecture/test_quality_gates.py::test_archive_lineage`
+  - [実行結果 `test_archive_lineage`](items/tests-architecture-test_quality_gates-py--test_archive_lineage-5f61ee7f68.md)
+
+- **QA-022** 運用担当者は条件ごとに未実行・部分実行・不合格・対象外・成功を区別できる。
+  - 検査：`tests/architecture/test_quality_gates.py::test_condition_results`
+  - [実行結果 `test_condition_results`](items/tests-architecture-test_quality_gates-py--test_condition_results-9d5d669a73.md)
+
+- **QA-023** 引き継ぎ表の17タスクは実在する正本を指し、定期検査と配備確認を追跡できる。
+  - 検査：`tests/architecture/test_quality_gates.py::test_policy_provenance`
+  - [実行結果 `test_policy_provenance`](items/tests-architecture-test_quality_gates-py--test_policy_provenance-a28d18596b.md)
+
+- **QA-024** 公開境界の和名・入出力・副作用を生成資料に反映し、内部・第三者・生成ファイルを検査対象から除く。
+  - 検査：`tests/architecture/test_design_docs.py::test_public_module_descriptions`
+  - [実行結果 `test_public_module_descriptions`](items/tests-architecture-test_design_docs-py--test_public_module_descriptions-d4f18dc568.md)
+
+- **QA-025** 最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_acceptance_verdict`
+  - [実行結果 `test_acceptance_verdict[\u5206\u5c90\u4e0d\u8db3]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u5206-u5c90-u4e0d-u8db3--d9b541cfb3.md)
+  - [実行結果 `test_acceptance_verdict[\u5225SHA]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u5225SHA--b96cf5dc6b.md)
+  - [実行結果 `test_acceptance_verdict[\u672a\u5b9f\u884c]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u672a-u5b9f-u884c--5283172346.md)
+  - [実行結果 `test_acceptance_verdict[\u6761\u4ef6\u6b20\u843d]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u6761-u4ef6-u6b20-u843d--5d8d976976.md)
+  - [実行結果 `test_acceptance_verdict[\u6b63\u5e38]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u6b63-u5e38--aa7a437202.md)
+  - [実行結果 `test_acceptance_verdict[\u884c\u4e0d\u8db3]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u884c-u4e0d-u8db3--26b334aabe.md)
+  - [実行結果 `test_acceptance_verdict[\u90e8\u5206\u5b9f\u884c]`](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u90e8-u5206-u5b9f-u884c--7bdfea34d5.md)
+
+- **QA-026** 一時Git履歴への保存・無変更の再実行・欠落だけの復旧を区別し、別版や破損証跡を拒否する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_archive_recovery`
+  - [実行結果 `test_archive_recovery`](items/tests-architecture-test_quality_gates-py--test_archive_recovery-ab6412e0ba.md)
+
+- **QA-027** 通常PRは読み取り専用とし、証跡の書き込みを統合版またはmain環境で確認した復旧に限定する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_evidence_write_permissions`
+  - [実行結果 `test_evidence_write_permissions`](items/tests-architecture-test_quality_gates-py--test_evidence_write_permissions-e025fb3b32.md)
+
+- **QA-029** 世代や承認状態が古い更新は、設定・組織・文書・承認で409と日本語の理由を返す。
+  - 検査：`tests/test_http_contracts.py::test_concurrent_update_contract`
+  - [実行結果 `test_concurrent_update_contract`](items/tests-test_http_contracts-py--test_concurrent_update_contract-5601aedcfb.md)
+
+- **QA-030** JSON応答と添付のバイナリ契約を登録し、誤った成功応答と未登録の操作を拒否する。
+  - 検査：`tests/architecture/test_api.py::test_response_schema_contract`
+  - [実行結果 `test_response_schema_contract`](items/tests-architecture-test_api-py--test_response_schema_contract-b2da4163e5.md)
+
+- **QA-032** 差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。
+  - 検査：`tests/architecture/test_quality_gates.py::test_quint_shard_plan`
+  - [実行結果 `test_quint_shard_plan`](items/tests-architecture-test_quality_gates-py--test_quint_shard_plan-d468d94aff.md)
