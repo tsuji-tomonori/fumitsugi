@@ -62,3 +62,21 @@ def test_response_schema_contract(expected_error):
         TestClient(fixture).get("/api/example")
     with expected_error(ValueError, match="公開操作"):
         validate_registry(catalog(), public_operations([*app.routes, *fixture.routes]))
+
+
+def test_openapi_permission_inventory(expected_error):
+    """全公開操作に権限を必須とし、順序を変えても同じ一覧を生成し、定義の欠落を検出する。"""
+    from copy import deepcopy
+
+    from packages.backend.src.responses.permissions import annotate
+    from packages.tools.testing.permission_inventory import inventory
+
+    spec = deepcopy(app.openapi())
+    lines = inventory(spec)
+    assert len(lines) == 4 + sum(len(methods) for methods in spec["paths"].values())
+    assert inventory({**spec, "paths": dict(reversed(spec["paths"].items()))}) == lines
+    spec["paths"]["/api/me"]["get"].pop("x-fumitsugi-permission")
+    with expected_error(ValueError, match="権限定義"):
+        inventory(spec)
+    with expected_error(ValueError, match="差分"):
+        annotate(spec, app.routes[:-1])
