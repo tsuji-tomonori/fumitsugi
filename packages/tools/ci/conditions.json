@@ -127,6 +127,8 @@
       "QA-010": "test_evidence_fan_in",
       "QA-011": "test_contract_evidence",
       "QA-012": "test_package_coverage_gate",
+      "QA-029": "test_concurrent_update_contract",
+      "QA-030": "test_response_schema_contract",
       "QA-013": "test_objective_mapping",
       "QA-014": "test_gate_results",
       "QA-015": "test_evidence_identity",
