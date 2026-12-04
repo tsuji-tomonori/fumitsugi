@@ -60,7 +60,14 @@ async function main(config) {
     const direct = await marker.request.get(endpoint.href,{headers:{Authorization:"Bearer "+token},maxRedirects:0});
     assert.equal(direct.status(),403);
     await lifecycle(owner,approver,viewer,config.marker);
-    process.stdout.write(JSON.stringify({sha:config.sha, checks:["入口","公開承認","閲覧承認","実ナビ","失効"]}));
+    const tab = await viewer.context().newPage();
+    await tab.goto(config.portal);
+    await tab.locator(".workspace").waitFor();
+    assert.equal((await api(tab,"me",200)).subject,(await api(viewer,"me",200)).subject);
+    await viewer.getByRole("button",{name:"ログアウト"}).click();
+    await tab.getByRole("heading",{name:"文継にログイン"}).waitFor();
+    assert.ok((await api(approver,"me",200)).subject);
+    process.stdout.write(JSON.stringify({sha:config.sha, checks:["入口","公開承認","閲覧承認","実ナビ","失効","別タブ"]}));
   } finally { await browser.close(); }
 }
 async function local() {
