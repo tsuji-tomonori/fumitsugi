@@ -153,6 +153,9 @@ jobs:
             exit 1
           fi
           jq -e '.migrated == true' "$RUNNER_TEMP/migration.json"
+      - name: 配備した障害フィルターの正負対照を検証
+        if: steps.current.outputs.deploy == 'true'
+        run: uv run --all-groups --locked python -m packages.tools.testing.failure_delivery --aws-filter "$RUNNER_TEMP/outputs.json"
       - name: CloudFrontの応答を確認
         if: steps.current.outputs.deploy == 'true'
         run: |
