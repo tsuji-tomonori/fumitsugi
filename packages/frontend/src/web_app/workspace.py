@@ -305,6 +305,30 @@ async def choose_group(group):
     state["view"] = group
 
 
+async def show_roster(key):
+    state["roster"] = key, await request("groups/" + key + "/members")
+
+
+async def invite_person():
+    body = {key: value("invite-" + key) for key in ("email", "name", "display_name")}
+    await request("invitations", "POST", body)
+    await navigate("組織")
+    state["message"] = "利用者を招待しました。"
+
+
+def membership_table(rows):
+    with t.div(classes="table-scroll"), t.table():
+        t.caption("所属一覧")
+        with t.thead(), t.tr():
+            for label in ("所属区分", "所属先", "氏名", "表示名", "利用者ID", "役割"):
+                t.th(label, scope="col")
+        with t.tbody():
+            for row in rows:
+                with t.tr():
+                    for field_name in ("membership", "source", "name", "display_name", "subject", "role"):
+                        t.td(row[field_name] or "未登録")
+
+
 def organizations():
     group = state["view"]
     if group is None:
@@ -312,12 +336,23 @@ def organizations():
         with t.div(classes="entry"):
             t.strong(f"表示できる部署・プロジェクト・属性値　{len(state['groups'])}件")
             button(create_label, choose_group, {}, style="primary")
+        if state["me"]["admin"]:
+            with t.details(classes="panel", data_edit="true"):
+                t.summary("利用者を招待")
+                field("invite-email", "メールアドレス", "", required=True)
+                field("invite-name", "氏名", "", required=True)
+                field("invite-display_name", "表示名", "", required=True)
+                button("招待を送る", invite_person, validate=True)
         labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):
                 with t.div():
                     t.strong(g["name"])
                     t.p(labels[g["kind"]] + " · " + g["id"], classes="muted")
+                if g.get("can_list_members"):
+                    button("所属一覧", show_roster, g["id"])
+                    if state.get("roster") and state["roster"][0] == g["id"]:
+                        membership_table(state["roster"][1])
                 leads = state["me"]["subject"] in g.get("leaders", [])
                 if state["me"]["admin"] or (leads and g["kind"] in ("部署", "プロジェクト")):
                     button("設定", choose_group, g)

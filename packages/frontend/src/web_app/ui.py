@@ -290,6 +290,7 @@ async def visit(href, history=False):
     next_page = dict(
         page=page,
         view=None,
+        roster=None,
         result=None,
         message="",
         query="",

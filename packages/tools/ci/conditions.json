@@ -31,6 +31,8 @@
       "POST /api/documents/{key}/access-requests",
       "POST /api/access-requests/{key}/votes",
       "POST /api/access-requests/{key}/revocation",
+      "POST /api/invitations",
+      "GET /api/groups/{key}/members",
       "GET /api/groups",
       "POST /api/groups",
       "PUT /api/groups/{key}",
@@ -58,7 +60,10 @@
       "ACCESS-019": "test_portal_origins",
       "ACCESS-020": "test_smoke_identities",
       "ACCESS-021": "test_smoke_authentication_wait",
-      "ACCESS-022": "test_smoke_cleanup"
+      "ACCESS-022": "test_smoke_cleanup",
+      "ACCESS-024": "test_directory_membership",
+      "ACCESS-025": "test_directory_invitation",
+      "ACCESS-026": "test_cognito_invitation_retry"
     }
   },
   "KNOW": {

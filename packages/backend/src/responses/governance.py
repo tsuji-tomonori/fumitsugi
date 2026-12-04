@@ -33,8 +33,25 @@ class GroupRecord(GroupSummary):
     members: list[str]
 
 
+class Profile(Output):
+    id: str
+    name: str
+    display_name: str
+
+
+class Membership(Output):
+    subject: str
+    name: str | None
+    display_name: str | None
+    source: str
+    group: str
+    membership: str
+    role: str
+
+
 class VisibleGroup(GroupSummary):
     is_member: bool
+    can_list_members: bool
 
 
 class Stage(Output):

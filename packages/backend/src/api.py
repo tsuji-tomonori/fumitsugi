@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
+from packages.backend.src import directory
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.operations import api_result
 from packages.backend.src.responses import documents as docs_out
@@ -31,6 +32,7 @@ from packages.backend.src.schemas import (
     Evaluation,
     ExpectedGeneration,
     Group,
+    Invitation,
     MetadataField,
     Query,
     Revision,
@@ -153,6 +155,16 @@ def revoke_access(key: str, body: ExpectedGeneration, w: Wiki = W):
 @app.get("/api/groups", response_model=list[gov_out.VisibleGroup])
 def groups(w: Wiki = W):
     return w.groups()
+
+
+@app.post("/api/invitations", status_code=201, response_model=gov_out.Profile, responses=CONFLICT)
+def invite_member(body: Invitation, w: Wiki = W):
+    return directory.invite(w, body)
+
+
+@app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership])
+def group_members(key: str, w: Wiki = W):
+    return directory.roster(w, key)
 
 
 @app.post("/api/groups", status_code=201, response_model=gov_out.GroupRecord)

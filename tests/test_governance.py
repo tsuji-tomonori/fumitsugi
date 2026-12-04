@@ -279,3 +279,114 @@ def test_revoke_document_access(client):
     assert client.get(url).status_code in (403, 404)
     assert not client.post("/api/search", json={"query": "手順"}).json()
     assert client.post(url + "/access-requests").json()["status"] == "承認待ち"
+
+
+def test_directory_membership(wiki, expected_error):
+    """同名の利用者を別IDで扱い、部署の直接所属・配下の所属と氏名の開示を区別する。"""
+    from packages.backend.src.directory import roster
+
+    wiki.admin = True
+    root = group(wiki, "部署", name="上位部", leaders=["manager"], members=["peer"])
+    child = group(wiki, "部署", name="下位課", parent=root["id"], leaders=["lead"], members=["reader"])
+    team = group(wiki, parent=child["id"], name="開発", members=["engineer"])
+    group(wiki, "部署", name="対象外", members=["outside"])
+    for subject in ("manager", "peer", "lead", "reader", "engineer", "outside"):
+        wiki.db.put(
+            "profile", {"id": subject, "name": "同名", "display_name": subject + "表示", "private": "内部属性"}
+        )
+    admin = roster(wiki, root["id"])
+    assert {r["membership"] for r in admin} == {"直接", "継承"}
+    assert {r["group"] for r in admin} == {root["id"], child["id"], team["id"]}
+    assert {r["subject"] for r in admin if r["name"] == "同名"} == {
+        "manager",
+        "peer",
+        "lead",
+        "reader",
+        "engineer",
+    }
+    assert all("private" not in r for r in admin)
+    wiki.admin, wiki.me = False, "manager"
+    assert roster(wiki, root["id"]) == admin
+    wiki.me = "peer"
+    assert {r["subject"] for r in roster(wiki, root["id"])} == {"manager", "peer"}
+    wiki.me = "outside"
+    with expected_error(Problem, match="所属一覧"):
+        roster(wiki, root["id"])
+    local = group(wiki, members=["engineer"])
+    target = next(r for r in roster(wiki, local["id"]) if r["subject"] == "engineer")
+    assert target["name"] is None and target["display_name"] is None
+
+
+def test_directory_invitation(client, monkeypatch):
+    """招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。"""
+    import io
+    from unittest.mock import Mock
+
+    from packages.backend.src import directory
+
+    actor = ["admin", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    function = Mock()
+    monkeypatch.setattr(directory.boto3, "client", lambda service: function)
+    monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
+    body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
+    for missing in body:
+        assert (
+            client.post("/api/invitations", json={k: v for k, v in body.items() if k != missing}).status_code
+            == 422
+        )
+    actor[2] = False
+    assert client.post("/api/invitations", json=body).status_code == 403
+    function.invoke.assert_not_called()
+    actor[2] = True
+    for _ in range(2):
+        function.invoke.return_value = {"Payload": io.BytesIO(b'{"subject":"member"}')}
+        result = client.post("/api/invitations", json=body)
+        assert result.status_code == 201 and result.json() == {
+            "id": "member",
+            "name": "招待氏名",
+            "display_name": "表示名",
+        }
+    function.invoke.return_value = {"Payload": io.BytesIO(b'{"conflict":true}')}
+    assert client.post("/api/invitations", json=body).status_code == 409
+    function.invoke.return_value = {"FunctionError": "Unhandled"}
+    assert client.post("/api/invitations", json=body).status_code == 503
+    group_ = client.post(
+        "/api/groups", json={"kind": "部署", "name": "試験部", "leaders": ["admin"], "members": ["member"]}
+    ).json()
+    url = "/api/groups/" + group_["id"] + "/members"
+    assert any(r["name"] == "招待氏名" for r in client.get(url).json())
+    actor[:] = ["other", False, False]
+    assert client.get(url).status_code == 404
+
+
+def test_cognito_invitation_retry(monkeypatch, expected_error):
+    """招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。"""
+    from unittest.mock import Mock
+
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src import directory
+
+    client = Mock()
+    monkeypatch.setenv("POOL", "test")
+    monkeypatch.setattr(directory.boto3, "client", lambda service: client)
+    event = {"email": "example@example.invalid", "name": "氏名", "display_name": "表示名"}
+    attrs = [
+        {"Name": k, "Value": v}
+        for k, v in {"email": event["email"], "name": "氏名", "nickname": "表示名", "sub": "123"}.items()
+    ]
+    client.admin_create_user.return_value = {"User": {"Attributes": attrs}}
+    assert directory.provision(event, None) == {"subject": "123"}
+    assert client.admin_create_user.call_args.kwargs["DesiredDeliveryMediums"] == ["EMAIL"]
+    client.admin_create_user.side_effect = ClientError(
+        {"Error": {"Code": "UsernameExistsException"}}, "AdminCreateUser"
+    )
+    client.admin_get_user.return_value = {"UserAttributes": attrs}
+    assert directory.provision(event, None) == {"subject": "123"}
+    assert directory.provision({**event, "name": "別人"}, None) == {"conflict": True}
+    client.admin_create_user.side_effect = ClientError(
+        {"Error": {"Code": "TooManyRequestsException"}}, "AdminCreateUser"
+    )
+    with expected_error(ClientError):
+        directory.provision(event, None)

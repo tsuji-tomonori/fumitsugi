@@ -11,6 +11,14 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Invitation(Input):
+    email: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    ]
+    name: Text
+    display_name: Text
+
+
 class MetadataField(Input):
     label: Text
     visibility: Literal["全員", "所属者", "所属者と上長"]

@@ -1,0 +1,99 @@
+"""招待された利用者の氏名と、閲覧できる組織の直接・継承所属を扱う。"""
+
+import json
+import os
+
+import boto3
+from botocore.exceptions import ClientError
+
+from packages.backend.src.errors import Problem, require
+
+
+def provision(event, context):
+    pool = os.environ["POOL"]
+    client = boto3.client("cognito-idp")
+    email = event["email"]
+    values = {"email": email, "name": event["name"], "nickname": event["display_name"]}
+    try:
+        response = client.admin_create_user(
+            UserPoolId=pool,
+            Username=email,
+            UserAttributes=[{"Name": k, "Value": v} for k, v in values.items()],
+            DesiredDeliveryMediums=["EMAIL"],
+        )["User"]
+        attributes = response["Attributes"]
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "UsernameExistsException":
+            raise
+        attributes = client.admin_get_user(UserPoolId=pool, Username=email)["UserAttributes"]
+    actual = {item["Name"]: item["Value"] for item in attributes}
+    if not all(actual.get(key) == value for key, value in values.items()):
+        return {"conflict": True}
+    return {"subject": actual["sub"]}
+
+
+def invite(wiki, invitation):
+    require(wiki.admin)
+    response = boto3.client("lambda").invoke(
+        FunctionName=os.environ["INVITE_FUNCTION"],
+        Payload=json.dumps(invitation.model_dump()).encode(),
+    )
+    if response.get("FunctionError"):
+        raise Problem(503, "招待の結果を取得できません。同じ内容で再度お試しください。")
+    identity = json.load(response["Payload"])
+    require(not identity.get("conflict"), 409, "登録済みの利用者情報と一致しません。")
+    profile = {"id": identity["subject"], "name": invitation.name, "display_name": invitation.display_name}
+    if wiki.db.get("profile", profile["id"]) == profile:
+        return profile
+    return wiki.db.put("profile", profile)
+
+
+def roster(wiki, key):
+    groups = {row["id"]: row for row in wiki.db.rows("group") if row["kind"] in ("部署", "プロジェクト")}
+    root = groups.get(key)
+    require(root is not None, 404, "所属一覧が見つかりません。")
+
+    def lineage(row):
+        while row:
+            yield row
+            row = groups.get(row.get("parent"))
+
+    def manages(row):
+        return any(wiki.me in dep["leaders"] and wiki.me in dep.get("verified", []) for dep in lineage(row))
+
+    require(wiki.admin or wiki.member(root) or manages(root), 404, "所属一覧が見つかりません。")
+    result = []
+    profile_subjects = set()
+    for group in groups.values():
+        direct = group["id"] == key
+        if not direct and (
+            key not in {g["id"] for g in lineage(group)}
+            or not (wiki.admin or manages(group) or wiki.member(group))
+        ):
+            continue
+        verified = set(group.get("verified", []))
+        for subject in sorted(set(group["leaders"] + group["members"])):
+            visible_profile = (
+                wiki.admin
+                or subject == wiki.me
+                or (subject in verified and (wiki.me in verified or manages(group)))
+            )
+            if not visible_profile and wiki.me not in group["leaders"]:
+                continue
+            if visible_profile:
+                profile_subjects.add(subject)
+            result.append(
+                {
+                    "subject": subject,
+                    "show_profile": visible_profile,
+                    "source": group["name"],
+                    "group": group["id"],
+                    "membership": "直接" if direct else "継承",
+                    "role": "リーダー" if subject in group["leaders"] else "メンバー",
+                }
+            )
+    wiki.db.prefetch("profile", profile_subjects)
+    for person in result:
+        data = (wiki.db.get("profile", person["subject"]) or {}) if person.pop("show_profile") else {}
+        person.update(name=data.get("name"), display_name=data.get("display_name"))
+    return sorted(result, key=lambda r: (r["membership"] != "直接", r["source"], r["group"], r["subject"]))
