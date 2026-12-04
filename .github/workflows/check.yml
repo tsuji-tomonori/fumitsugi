@@ -178,7 +178,7 @@ jobs:
           CDK_DEFAULT_ACCOUNT: '111111111111'
         run: |
           uv run --locked --all-groups python -m packages.tools.build_frontend
-          uv run --locked python -m packages.tools.build_lambda
+          uv run --locked python -m packages.tools.build_lambda --check-rebuild
           uv run --locked python -m packages.tools.build_encoder
           PYTHONPATH=build/encoder .venv/bin/python -c 'from handler import handler; import numpy as np; v=handler({"texts":["検索クエリ: 復旧手順","検索文書: 復旧手順書"]},None); assert len(v)==2 and np.allclose(np.linalg.norm(v,axis=1),1,atol=1e-4)'
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"

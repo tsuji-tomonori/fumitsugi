@@ -108,7 +108,8 @@
       "OPS-011": "test_durable_storage",
       "OPS-012": "test_lambda_sources",
       "OPS-013": "test_encoder_assets",
-      "OPS-014": "test_store_records"
+      "OPS-014": "test_store_records",
+      "OPS-015": "test_dsql_layer"
     }
   },
   "QA": {

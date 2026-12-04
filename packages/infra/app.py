@@ -164,6 +164,15 @@ class PortalStack(Stack):
             "BODY_BUCKET": body.bucket_name,
         }
 
+        database_layer = fn.LayerVersion(
+            self,
+            "DatabaseDependencies",
+            code=fn.Code.from_asset("build/dsql-layer.zip"),
+            compatible_runtimes=[fn.Runtime.PYTHON_3_14],
+            compatible_architectures=[fn.Architecture.X86_64],
+            removal_policy=RemovalPolicy.RETAIN,
+        )
+
         def function(key, handler, **options):
             return fn.Function(
                 self,
@@ -182,13 +191,21 @@ class PortalStack(Stack):
             "ApiHandler",
             "packages.backend.src.api.handler",
             role=role,
+            layers=[database_layer],
             environment={**env, "QUEUE_URL": queue.queue_url, "ORIGIN_SECRET": origin_key},
         )
-        worker = function("IndexHandler", "packages.backend.src.worker.consume", role=role, environment=env)
+        worker = function(
+            "IndexHandler",
+            "packages.backend.src.worker.consume",
+            role=role,
+            layers=[database_layer],
+            environment=env,
+        )
         migration = function(
             "Migrate",
             "packages.backend.src.worker.migrate",
             function_name="Fumitsugi-Migrate",
+            layers=[database_layer],
             environment={"DSQL_HOST": cluster.attr_endpoint, "APP_ROLE": role.role_arn},
         )
         migration.add_to_role_policy(

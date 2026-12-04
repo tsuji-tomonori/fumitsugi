@@ -16,6 +16,7 @@ def synthesize(work, pins=None):
         directory = work / asset
         directory.mkdir(parents=True)
         (directory / "asset.txt").write_text(asset, encoding="utf-8")
+    (work / "build/dsql-layer.zip").write_bytes(b"fixture")
     env = {
         **os.environ,
         "CDK_OUTDIR": str(work / "cdk.out"),
