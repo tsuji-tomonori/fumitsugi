@@ -110,10 +110,15 @@
   "OPS": {
     "goal": "運用担当者が障害を追跡し、データを維持して配備・復旧できる",
     "operations": [
+      "GET /api/activity",
+      "GET /api/activity/{trace}",
+      "POST /api/activity/{trace}/inquiries",
+      "GET /api/inquiries",
       "GET /api/documents/{key}/metrics",
       "GET /api/documents/{key}/audit"
     ],
     "conditions": {
+      "OPS-030": "test_activity_inquiry_access",
       "OPS-001": "test_individual_rollback",
       "OPS-016": "test_lifecycle_cleanup",
       "OPS-017": "test_lifecycle_verdict",

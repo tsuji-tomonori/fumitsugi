@@ -3,8 +3,9 @@ from __future__ import annotations
 import os
 from datetime import date, datetime, timedelta, timezone
 
+from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
-from packages.backend.src.event_log import Operation, emit
+from packages.backend.src.event_log import Operation, active, emit
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
 from packages.database.src.store import uid
 
@@ -145,6 +146,9 @@ class Wiki(Governance):
         ]
 
     def event(self, kind, doc, rev, **data):
+        from uuid import uuid4
+
+        context = active.get()
         return self.db.put(
             "audit",
             {
@@ -152,6 +156,7 @@ class Wiki(Governance):
                 "actor": self.me,
                 "time": now(),
                 "kind": kind,
+                "trace": str(context.trace if context else uuid4()),
                 "document": doc["id"],
                 "revision": rev,
                 **data,
@@ -279,7 +284,7 @@ class Wiki(Governance):
                 "revision": None if locked else rev.get("id"),
                 "metadata": {} if locked else labels,
                 "requires_request": locked,
-                "can_view_metrics": self.auditor or self.me == doc["owner"],
+                "can_view_metrics": organizational(self, doc) or self.me == doc["owner"],
                 "pending": bool(workspace and doc["draft"]),
                 "sequence": doc["sequence"] if workspace else rev["number"],
             }
@@ -351,7 +356,7 @@ class Wiki(Governance):
 
     def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
         doc = self.row("doc", key)
-        require(self.auditor if detail else self.auditor or self.me == doc["owner"])
+        require(organizational(self, doc) if detail else organizational(self, doc) or self.me == doc["owner"])
         rows = self.db.document_audit(key)
         require(not (start and end and start > end), 422, "開始日は終了日以前にしてください。")
         if start or end:

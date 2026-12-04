@@ -9,15 +9,16 @@ import hmac
 import json
 import os
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Path, Request
 from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.embeddings import similar
 from packages.agent.src.retrieval import extract
-from packages.backend.src import directory, organization_changes
+from packages.backend.src import activity, directory, organization_changes
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.event_log import scope, session_id
 from packages.backend.src.operations import api_result
@@ -251,6 +252,28 @@ def metrics(key: str, start: date | None = None, end: date | None = None, by_gro
 @app.get("/api/documents/{key}/audit", response_model=list[docs_out.AuditEvent])
 def audit(key: str, start: date | None = None, end: date | None = None, w: Wiki = W):
     return w.metrics(key, detail=True, start=start, end=end)
+
+
+@app.get("/api/activity", response_model=list[docs_out.Activity])
+def activity_list(scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    return activity.history(w, scope)
+
+
+@app.get("/api/activity/{trace}", response_model=list[docs_out.Activity])
+def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    return activity.history(w, scope, str(trace))
+
+
+@app.post("/api/activity/{trace}/inquiries", response_model=docs_out.Inquiry)
+def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
+        raise Problem(422, "本文は受け付けません。")
+    return activity.inquire(w, str(trace), scope)
+
+
+@app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
+def operator_inbox(w: Wiki = W):
+    return activity.inbox(w)
 
 
 def matches(w, query):

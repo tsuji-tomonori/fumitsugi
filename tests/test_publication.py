@@ -106,6 +106,9 @@ def test_visibility(wiki, expected_error):
     with expected_error(Problem):
         wiki.metrics(document["id"])
     wiki.auditor = True
+    with expected_error(Problem):
+        wiki.metrics(document["id"], True)
+    wiki.me = "owner"
     assert any(e["kind"] == "閲覧" for e in wiki.metrics(document["id"], True))
 
 
