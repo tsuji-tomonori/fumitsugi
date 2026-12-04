@@ -26,6 +26,7 @@ def synthesize(work, pins=None):
     if pins is not None:
         copied = work / "packages/infra/app.py"
         copied.parent.mkdir(parents=True)
+        shutil.copytree(script.parents[1] / "tools/ci/cognito", work / "packages/tools/ci/cognito")
         shutil.copyfile(script, copied)
         (work / "deploy").mkdir()
         (work / "deploy/rollback.json").write_text(json.dumps(pins), encoding="utf-8")
@@ -120,3 +121,82 @@ def test_releases_and_errors(template):
     assert len(business) == 5 and all(f["LoggingConfig"]["LogFormat"] == "JSON" for f in business)
     assert template.find_resources("AWS::SNS::Topic")
     assert not any(f["Handler"].endswith(".notify") for f in business)
+
+
+def test_smoke_identities(monkeypatch, expected_error):
+    """環境に閉じた専用利用者を通知なしで作成し、この実行が作った本人だけを削除する。"""
+    from unittest.mock import Mock
+
+    from packages.tools.ci.cognito import index
+
+    client = Mock()
+    client.admin_create_user.return_value = {"User": {"Username": "subject"}}
+    client.admin_get_user.return_value = {"Username": "subject"}
+    monkeypatch.setenv("POOL", "test-pool")
+    monkeypatch.setattr(index.boto3, "client", lambda _: client)
+    event = {"run": "12-1-" + "a" * 32}
+    result = index.handler({**event, "action": "create"}, None)
+    args = client.admin_create_user.call_args.kwargs
+    assert args["MessageAction"] == "SUPPRESS" and args["UserPoolId"] == "test-pool"
+    assert args["Username"] == result["username"] and args["Username"].endswith("@example.invalid")
+    with expected_error(ValueError):
+        index.handler({**event, "action": "remove", "id": "other"}, None)
+    with expected_error(ValueError):
+        index.handler({"run": "other", "action": "remove"}, None)
+    client.admin_delete_user.assert_not_called()
+    assert index.handler({**event, "action": "remove", "id": result["id"]}, None) == {"removed": True}
+    client.admin_delete_user.assert_called_once_with(UserPoolId="test-pool", Username=result["username"])
+
+
+def test_smoke_authentication_wait():
+    """未設定と本人確認失敗を区別し、本人確認成功後も初期描画を待ってから画面操作を許可する。"""
+    program = """
+    const assert = require("node:assert/strict");
+    const {registered,totp} = require("./tests/e2e/authenticated.cjs");
+    const url = "https://test.invalid/";
+    (async () => {
+      let status = 401, ready;
+      const page = {waitForResponse: async match => {
+        assert.ok(match({url:()=>url+"api/me"})); return {status:()=>status}; },
+        locator: () => ({waitFor: () => new Promise(resolve=>{ready=resolve;})})};
+      await assert.rejects(registered(page,url,async()=>{}), /本人確認/);
+      assert.equal(ready, undefined);
+      status = 200;
+      let done = false;
+      const result = registered(page,url,async()=>{}).then(()=>{ done = true; });
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(done, false);
+      ready(); await result;
+      assert.equal(done,true);
+      assert.equal(totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",59000),"287082");
+    })().catch(e=>{console.error(e);process.exitCode=1;});
+    """
+    assert subprocess.run(["node", "-e", program], check=True).returncode == 0
+    missing = subprocess.run(["node", "tests/e2e/authenticated.cjs"], input="", capture_output=True, text=True)
+    assert missing.returncode == 1 and "設定が不足" in missing.stderr
+
+
+def test_smoke_cleanup(monkeypatch, expected_error):
+    """認証の失敗時も一時利用者を片付け、実行情報や設定が欠けたときは利用者を作らない。"""
+    import io
+    from unittest.mock import Mock
+
+    from packages.tools.ci.auth_smoke import check
+
+    client = Mock()
+    outputs = {"PortalUrl": "https://example.invalid/", "TestIdentityFunction": "fixture"}
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    with expected_error(KeyError):
+        check(outputs, client)
+    client.invoke.assert_not_called()
+    monkeypatch.setenv("GITHUB_RUN_ID", "12")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    client.invoke.side_effect = [
+        {"Payload": io.BytesIO(b'{"id":"subject"}')},
+        {"Payload": io.BytesIO(b'{"removed":true}')},
+    ]
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=subprocess.TimeoutExpired("browser", 240)))
+    with expected_error(subprocess.TimeoutExpired):
+        check(outputs, client)
+    create, remove = [json.loads(c.kwargs["Payload"]) for c in client.invoke.call_args_list]
+    assert create["action"] == "create" and remove == {"action": "remove", "id": "subject", "run": create["run"]}
