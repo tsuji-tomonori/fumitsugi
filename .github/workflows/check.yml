@@ -97,6 +97,7 @@ jobs:
           uv run --locked mypy --strict packages/model/src/decision.py
           uv run --locked pyright packages/model/src/decision.py
           uv run --locked ty check packages/model/src/decision.py
+          uv run --all-groups --locked python -m packages.tools.testing.type_detection
   acceptance:
     runs-on: ubuntu-latest
     timeout-minutes: 25

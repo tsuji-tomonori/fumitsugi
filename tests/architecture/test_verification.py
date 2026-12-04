@@ -94,3 +94,14 @@ def test_objective_mapping(tmp_path, expected_error):
     conditions.pop(next(iter(conditions)))
     with expected_error(ValueError, match="存在"):
         trace(tmp_path, conditions, verify=True)
+
+
+def test_sdk_type_detection(tmp_path):
+    """Lambda呼出しの正常例を通し、SDKの引数・戻り値の誤りを両検査器で検出して比較できる。"""
+    from packages.tools.testing.type_detection import compare
+
+    results = compare(tmp_path)
+    assert results.keys() == {"ty", "Pyright"}
+    for diagnostics in results.values():
+        assert {"typed_argument", "typed_result"} <= set(diagnostics)
+        assert not any("valid" in case for case in diagnostics)
