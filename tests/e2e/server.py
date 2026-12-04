@@ -128,4 +128,9 @@ if __name__ == "__main__":
         TOKEN_ENDPOINT=ORIGIN + "/fixture/token",
         ORIGIN_SECRET="browser-fixture-origin",
     )
+    from packages.database.src.store import transaction
+
+    with transaction(write=True) as db:
+        if not db.get("profile", "reader"):
+            db.put("profile", {"id": "reader", "name": "検証利用者", "display_name": "閲覧担当"})
     ThreadingHTTPServer(("127.0.0.1", PORT), Portal).serve_forever()

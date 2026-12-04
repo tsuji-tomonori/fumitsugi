@@ -1,4 +1,5 @@
 from packages.backend.src.responses.common import Output
+from packages.backend.src.schemas import OrganizationChange
 
 
 class Identity(Output):
@@ -33,8 +34,25 @@ class GroupRecord(GroupSummary):
     members: list[str]
 
 
+class Profile(Output):
+    id: str
+    name: str
+    display_name: str
+
+
+class Membership(Output):
+    subject: str
+    name: str | None
+    display_name: str | None
+    source: str
+    group: str
+    membership: str
+    role: str
+
+
 class VisibleGroup(GroupSummary):
     is_member: bool
+    can_list_members: bool
 
 
 class Stage(Output):
@@ -58,3 +76,19 @@ class AccessTask(AccessRequest):
     can_revoke: bool
     can_vote: bool
     stages: list[Stage]
+
+
+class ChangeImpact(Output):
+    receipt: str
+    generation: int
+    groups: list[str]
+    documents: list[str]
+    references: int
+
+
+class ChangeAudit(Output):
+    id: str
+    actor: str
+    time: str
+    impact: ChangeImpact
+    command: OrganizationChange

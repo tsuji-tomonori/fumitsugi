@@ -228,6 +228,8 @@ def documents(page):
                 link(row["title"], address("文書", row["id"]), style="actionlink")
                 if row.get("metadata"):
                     t.span(" · ".join(row["metadata"].values()))
+            if row.get("organizations"):
+                t.small(" · ".join(row["organizations"]))
             t.small(f"第{row['sequence']}版")
 
 

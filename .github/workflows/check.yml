@@ -65,6 +65,20 @@ jobs:
         run: |
           python -m packages.tools.testing.publication_replay
           uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay
+          uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage
+          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay
+      - name: HTTPの実測をCedar候補と照合
+        run: |
+          npm ci --prefix tests/formal/cedar --ignore-scripts
+          python -m packages.tools.testing.cedar_observations
+          NODE_PATH="$PWD/tests/formal/cedar/node_modules" node packages/tools/testing/cedar_comparison.cjs build/cedar-observations.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: model-replay-${{ env.VERIFIED_COMMIT }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            build/model-*.xml
+            build/cedar-observations.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -152,6 +166,7 @@ jobs:
           args=()
           if [[ "$COMPARE" == true ]]; then args+=(--compare); fi
           python -m packages.tools.ci.quint_checks "$RUNNER_TEMP/quint/node_modules/.bin/quint" "${args[@]}"
+          python -m packages.tools.testing.authorization_cases "$RUNNER_TEMP/quint/node_modules/.bin/quint" >> "$GITHUB_STEP_SUMMARY"
   lean:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -168,7 +183,7 @@ jobs:
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
           export PATH="$HOME/.elan/bin:$PATH"
-          uv run --no-project --python 3.14 python -m packages.tools.testing.compare_lean
+          uv run --no-project --python 3.14 python -m packages.tools.testing.compare_lean >> "$GITHUB_STEP_SUMMARY"
   distribution:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

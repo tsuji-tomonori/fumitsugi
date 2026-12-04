@@ -281,15 +281,18 @@ def record(href, replace=False):
 
 async def visit(href, history=False):
     page, key, params = decode(href)
-    groups, documents, work = await asyncio.gather(
-        request("groups"), request("documents"), request("documents?workspace=true")
+    me, groups, documents, work = await asyncio.gather(
+        request("me"), request("groups"), request("documents"), request("documents?workspace=true")
     )
     projects = [g for g in groups if g["kind"] == "プロジェクト" and g["is_member"]]
-    sections = menu(state["me"], projects, work, documents)
+    state["me"] = me
+    sections = menu(me, projects, work, documents)
     previous = state.get("url", "")
     next_page = dict(
         page=page,
         view=None,
+        roster=None,
+        change_preview=None,
         result=None,
         message="",
         query="",

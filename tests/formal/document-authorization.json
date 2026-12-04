@@ -1,0 +1,282 @@
+[
+  {
+    "actor": "owner",
+    "stage": "draft",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "owner",
+    "stage": "pending",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": true
+    }
+  },
+  {
+    "actor": "owner",
+    "stage": "granted",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "owner",
+    "stage": "revoked",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "owner",
+    "stage": "removed",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "approver",
+    "stage": "draft",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": true,
+      "publish_vote": true,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "approver",
+    "stage": "pending",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": true
+    }
+  },
+  {
+    "actor": "approver",
+    "stage": "granted",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "approver",
+    "stage": "revoked",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "approver",
+    "stage": "removed",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": true,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "reader",
+    "stage": "draft",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "reader",
+    "stage": "pending",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "reader",
+    "stage": "granted",
+    "permit": {
+      "read": true,
+      "attachment": true,
+      "sections": true,
+      "search": true,
+      "citation": true,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "reader",
+    "stage": "revoked",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "reader",
+    "stage": "removed",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "outside",
+    "stage": "draft",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "outside",
+    "stage": "pending",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "outside",
+    "stage": "granted",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "outside",
+    "stage": "revoked",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  },
+  {
+    "actor": "outside",
+    "stage": "removed",
+    "permit": {
+      "read": false,
+      "attachment": false,
+      "sections": false,
+      "search": false,
+      "citation": false,
+      "workspace": false,
+      "publish_vote": false,
+      "access_vote": false
+    }
+  }
+]
