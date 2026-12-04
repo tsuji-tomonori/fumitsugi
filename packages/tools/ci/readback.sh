@@ -3,6 +3,14 @@ set -euo pipefail
 
 revision=$(git rev-parse HEAD)
 dir="commits/${GITHUB_SHA:?}"
+if [[ ! -d "$dir" ]]; then
+  echo "この統合SHAの証跡は未保存です。" >&2
+  exit 1
+fi
+if [[ ! -s "$dir/verification.json" || ! -s "$dir/merge.json" ]]; then
+  echo "保存済みの証跡に検証元の記録が欠けています。" >&2
+  exit 1
+fi
 cd "$dir"
 checks=$(mktemp)
 trap 'rm -f "$checks"' EXIT
