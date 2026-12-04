@@ -75,8 +75,9 @@
       "ACCESS-029": "test_notification_organizations",
       "ACCESS-030": "test_authorization_decisions",
       "ACCESS-031": "test_authorization_http_replay",
-      "ACCESS-035": "test_task_share_routes",
-      "ACCESS-032": "test_model_case_coverage"
+      "ACCESS-032": "test_model_case_coverage",
+      "ACCESS-033": "test_openapi_permission_inventory",
+      "ACCESS-035": "test_task_share_routes"
     }
   },
   "KNOW": {
@@ -112,13 +113,21 @@
   "OPS": {
     "goal": "運用担当者が障害を追跡し、データを維持して配備・復旧できる",
     "operations": [
+      "GET /api/activity",
+      "GET /api/activity/{trace}",
+      "POST /api/activity/{trace}/inquiries",
+      "GET /api/inquiries",
       "GET /api/documents/{key}/metrics",
       "GET /api/documents/{key}/audit"
     ],
     "conditions": {
+      "OPS-030": "test_activity_inquiry_access",
+      "OPS-020": "test_failure_categories",
       "OPS-001": "test_individual_rollback",
       "OPS-016": "test_lifecycle_cleanup",
       "OPS-017": "test_lifecycle_verdict",
+      "OPS-018": "test_publication_log_chain",
+      "OPS-019": "test_log_dictionary_and_writers",
       "OPS-002": "test_api_trace",
       "OPS-003": "test_error_notification",
       "OPS-004": "test_store_concurrency",
