@@ -7,7 +7,7 @@
 import os
 
 from packages.agent.src.embeddings import vectors
-from packages.backend.src.event_log import Operation, emit, scope
+from packages.backend.src.event_log import Failure, Operation, emit, scope
 from packages.database.src.store import Objects, transaction
 
 
@@ -33,7 +33,7 @@ def consume(event, context):
             try:
                 process(record["body"])
             except Exception:
-                emit(Operation.INDEX, 500)
+                emit(Operation.INDEX, 500, Failure.ASYNC)
                 failed.append({"itemIdentifier": record["messageId"]})
             else:
                 emit(Operation.INDEX, 200)

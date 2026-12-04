@@ -18,6 +18,26 @@ class Operation(StrEnum):
     INDEX = "index"
 
 
+class Failure(StrEnum):
+    APPLICATION = "処理"
+    DATABASE = "データベース"
+    TIMEOUT = "タイムアウト"
+    DEPENDENCY = "外部依存"
+    ASYNC = "非同期"
+
+
+def failure_kind(exc):
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    if isinstance(exc, TimeoutError):
+        return Failure.TIMEOUT
+    if type(exc).__module__.split(".")[0] in ("psycopg", "sqlite3"):
+        return Failure.DATABASE
+    if isinstance(exc, (BotoCoreError, ClientError, ConnectionError)):
+        return Failure.DEPENDENCY
+    return Failure.APPLICATION
+
+
 class Event(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     operation: Operation = Field(title="処理", description="API処理・公開・索引の種別")
@@ -26,6 +46,7 @@ class Event(BaseModel):
     session: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{24}$")] | None = Field(
         title="認証セッション", description="同一利用者の同一認証系列だけを結び付けるハッシュ"
     )
+    failure: Failure | None = Field(default=None, title="障害分類", description="通知に使用する障害種別")
     status: int = Field(
         ge=100, le=599, strict=True, title="結果", description="APIまたは処理結果に対応するHTTPステータス"
     )
@@ -66,11 +87,11 @@ def scope(context=None, *, trace=None, session=None):
         active.reset(token)
 
 
-def emit(operation, status):
+def emit(operation, status, failure=None):
     data = active.get()
     if data is None:
         with scope():
-            return emit(operation, status)
-    record = Event(**(data.model_dump() | {"operation": operation, "status": status}))
+            return emit(operation, status, failure)
+    record = Event(**(data.model_dump() | {"operation": operation, "status": status, "failure": failure}))
     logging.getLogger(__name__).log(logging.ERROR if status >= 500 else logging.INFO, record.model_dump_json())
     return record

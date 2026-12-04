@@ -14,7 +14,7 @@ from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from review_ui import reviews
-from session import bind_session, callback, login, logout, request, store
+from session import ServiceUnavailable, bind_session, callback, login, logout, request, store
 from shell import banner, close_search, header, location, sidebar
 from ui import (
     allow_leave,
@@ -120,7 +120,11 @@ async def stats(row, detail):
     query = {key: val for key, val in period.items() if val}
     if not detail:
         query["by_group"] = "true"
-    data = await request(path + ("/audit" if detail else "/metrics") + "?" + urlencode(query))
+    try:
+        data = await request(path + ("/audit" if detail else "/metrics") + "?" + urlencode(query))
+    except ServiceUnavailable:
+        state["result"] = {"title": row["title"], "unavailable": True}
+        return
     state["period"] = period
     state["result"] = {"title": row["title"], "data": data, "detail": detail}
 
@@ -153,8 +157,10 @@ def dashboard():
     if result:
         with t.div(classes="panel"):
             t.h2(result["title"])
-            data = result["data"]
-            if result["detail"]:
+            data = result.get("data")
+            if result.get("unavailable"):
+                t.p("集計情報を取得できませんでした。もう一度集計できます。")
+            elif result["detail"]:
                 t.p(f"閲覧明細　{len(data)}件")
                 with t.div(classes="table-scroll"), t.table(classes="audit"):
                     with t.thead():
@@ -175,7 +181,9 @@ def dashboard():
                     ):
                         with t.div(classes="panel"):
                             t.small(label)
-                            t.div(str(data[key]), classes="metric")
+                            t.div(
+                                str(data[key]) if data.get(key) is not None else "取得できません", classes="metric"
+                            )
                 if groups := data.get("by_group"):
                     t.h3("所属別の閲覧状況")
                     t.p("名簿を参照できる現在の所属で集計します。複数所属の利用者は各所属に含まれます。")

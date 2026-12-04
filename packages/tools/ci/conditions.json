@@ -119,6 +119,7 @@
     ],
     "conditions": {
       "OPS-030": "test_activity_inquiry_access",
+      "OPS-020": "test_failure_categories",
       "OPS-001": "test_individual_rollback",
       "OPS-016": "test_lifecycle_cleanup",
       "OPS-017": "test_lifecycle_verdict",

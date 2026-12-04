@@ -63,6 +63,8 @@ from aws_cdk import aws_sns as sns
 from aws_cdk import (
     aws_sqs as sqs,
 )
+from aws_cdk import aws_stepfunctions as sfn
+from aws_cdk import aws_stepfunctions_tasks as tasks
 
 
 class PortalStack(Stack):
@@ -107,16 +109,29 @@ class PortalStack(Stack):
         )
         operations = logs.LogGroup(self, "Operations", retention=logs.RetentionDays.ONE_MONTH)
         topic = sns.Topic(self, "Failures")
+        delivery = sfn.StateMachine(
+            self,
+            "FailureDelivery",
+            definition_body=sfn.DefinitionBody.from_chainable(
+                tasks.SnsPublish(
+                    self,
+                    "SendFailure",
+                    topic=topic,
+                    subject="文継の処理で障害が発生しました",
+                    message=sfn.TaskInput.from_json_path_at("$.message"),
+                ).add_retry(errors=["SNS.InternalError", "SNS.Throttled"], max_attempts=3)
+            ),
+        )
         reporter = fn.Function(
             self,
             "ErrorReporter",
             code=code,
             runtime=fn.Runtime.PYTHON_3_14,
             handler="packages.backend.src.operations.notify",
-            environment={"TOPIC_ARN": topic.topic_arn},
+            environment={"DELIVERY_ARN": delivery.state_machine_arn},
             timeout=Duration.seconds(20),
         )
-        topic.grant_publish(reporter)
+        delivery.grant_start_execution(reporter)
         operations.add_subscription_filter(
             "Errors",
             destination=destinations.LambdaDestination(reporter),
@@ -355,6 +370,7 @@ class PortalStack(Stack):
         )
         for key, value in {
             "FailureTopic": topic.topic_arn,
+            "FailureLogGroup": operations.log_group_name,
             "PortalUrl": url,
             "Migration": migration.function_name,
             "OriginUrl": api.api_endpoint,

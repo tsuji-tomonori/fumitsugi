@@ -202,10 +202,11 @@ def boundary_docs(out, packages, modules=PUBLIC_MODULES):
 
 
 def log_dictionary(out):
-    from packages.backend.src.event_log import Event, Operation
+    from packages.backend.src.event_log import Event, Failure, Operation
 
     rows = ["# 業務ログ", "", "| 項目 | 和名 | 内容 |", "| --- | --- | --- |"]
+    enums = {"operation": Operation, "failure": Failure}
     for key, field in Event.model_fields.items():
-        description = field.description + ("（" + "・".join(Operation) + "）" if key == "operation" else "")
+        description = field.description + ("（" + "・".join(enums[key]) + "）" if key in enums else "")
         rows.append(f"| `{key}` | {field.title} | {description} |")
     save(out / "log-dictionary.md", rows)

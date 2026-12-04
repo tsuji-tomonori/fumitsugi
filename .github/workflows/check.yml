@@ -46,7 +46,8 @@ jobs:
         run: uv sync --locked --all-groups
       - name: 全パッケージの配置・依存・生成規約を検査
         run: |
-          uv run --locked pytest -q tests/architecture
+          uv run --locked pytest -q tests/architecture --basetemp="$RUNNER_TEMP/architecture"
+          PYTHONPATH="$PWD" uv run --locked packages/tools/testing/failure_delivery.py "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json"
           uv run --locked python -m packages.tools.ci.design_check --design
   replay:
     runs-on: ubuntu-latest
