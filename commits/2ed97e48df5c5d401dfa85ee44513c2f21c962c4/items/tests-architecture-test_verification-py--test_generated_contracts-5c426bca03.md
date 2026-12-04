@@ -1,0 +1,22 @@
+# 仕様生成は登録済みAPIの契約とテストに記載した受入条件を出力する。
+
+検査項目 `tests/architecture/test_verification.py::test_generated_contracts`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+````text
+L44 "backend --> database" in (evidence / "architecture.md").read_text(encoding="utf-8") → 'backend --> database' in '# 業務パッケージ間の依存\n\nPythonのインポートから生成した参照関係。\n\n```mermaid\nflowchart TD\n    backend --> agent\n    backend --> database\n    backend --> model\n```\n'
+L45 json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi() → {'openapi': '..., ...}, ...}}} == {'openapi': '..., ...}, ...}}}
+L47 requirements[f"{case.as_posix()}::test_example"] == claim → '\u8ffd\u52a0...9\u308b\u3002' == '\u8ffd\u52a0...9\u308b\u3002'
+L48 "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8") → '[形式仕様の検証条件](formal.md)' in '# 文継の設計資料と検証結果\n\n- [業務パッケージ間の依存](architecture.md)\n- [公開モジュールの責務](boundaries.md)\n- [API一覧](api.md)\n- [OpenAPI](ope...)\n- [要求と受入条件](objectives.md)\n- [受入条件](requirements.json)\n- [完成の定義](completion.md)\n- [役割別クイックスタート](quickstart.md)\n'
+L50 "## distribution" in completion and "先行ジョブ：acceptance、distribution" in completion → ('## distribution' in '# 完成の定義\n\n- パッケージ別 C0 90％、C1 85％\n\n## references\n\n先行ジョブ：なし\n\n- ロック済み依存を取得\n- 固定ID・公開操作・受入変更理由と検査選定を照合\n\n## arch...on、scale\n\n- 必須検査の結果を照合\n\n## G5\n\n先行ジョブ：reports\n\n- 必須検査の結果を照合\n\n## test\n\n先行ジョブ：G1、G2、G3、G4、G5\n\n- 全検査の成功を確認\n' and '先行ジョブ：acceptance、distribution' in '# 完成の定義\n\n- パッケージ別 C0 90％、C1 85％\n\n## references\n\n先行ジョブ：なし\n\n- ロック済み依存を取得\n- 固定ID・公開操作・受入変更理
+L51 "## publish" not in completion → '## publish' not in '# 完成の定義\n\n... 全検査の成功を確認\n'
+L52 "(evidence.md)" not in (evidence / "README.md").read_text(encoding="utf-8") → '(evidence.md)' not in '# 文継の設計資料と検...kstart.md)\n'
+L55 "[受入条件別の証跡](evidence.md)" in (evidence / "README.md").read_text(encoding="utf-8") → '[受入条件別の証跡](evidence.md)' in '# 文継の設計資料と検証結果\n\n- [業務パッケージ間の依存](architecture.md)\n- [公開モジュールの責務](boundaries.md)\n- [API一覧](api.md)\n- [OpenAPI](ope...d)\n- [受入条件](requirements.json)\n- [完成の定義](completion.md)\n- [役割別クイックスタート](quickstart.md)\n- [受入条件別の証跡](evidence.md)\n'
+````
