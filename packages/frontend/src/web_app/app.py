@@ -1,3 +1,9 @@
+"""ポータル画面。
+
+入出力：利用者の入力とAPI応答から文書・承認画面を描画する。
+副作用：ブラウザーの表示を更新し、業務操作をAPIに送信する。
+"""
+
 import asyncio
 
 from governance_ui import access_page, apply_access, configuration
