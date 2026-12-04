@@ -322,12 +322,12 @@ def test_directory_invitation(client, monkeypatch):
     import io
     from unittest.mock import Mock
 
-    from packages.backend.src import directory
+    import boto3
 
     actor = ["admin", False, True]
     app.dependency_overrides[principal] = lambda: tuple(actor)
     function = Mock()
-    monkeypatch.setattr(directory.boto3, "client", lambda service: function)
+    monkeypatch.setattr(boto3, "client", lambda service: function)
     monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
     body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
     for missing in body:
@@ -364,13 +364,14 @@ def test_cognito_invitation_retry(monkeypatch, expected_error):
     """招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。"""
     from unittest.mock import Mock
 
+    import boto3
     from botocore.exceptions import ClientError
 
     from packages.backend.src import directory
 
     client = Mock()
     monkeypatch.setenv("POOL", "test")
-    monkeypatch.setattr(directory.boto3, "client", lambda service: client)
+    monkeypatch.setattr(boto3, "client", lambda service: client)
     event = {"email": "example@example.invalid", "name": "氏名", "display_name": "表示名"}
     attrs = [
         {"Name": k, "Value": v}

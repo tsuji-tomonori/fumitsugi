@@ -4,8 +4,7 @@ from urllib.parse import quote
 from js import Uint8Array, document
 from navigation import address
 from puepy import t
-from pyodide.http import pyfetch
-from session import request, store
+from session import request
 from ui import (
     auto_values,
     button,
@@ -134,13 +133,8 @@ async def vote(accept):
 
 
 async def fetch_file(key, name, work):
-    response = await pyfetch(
-        "".join(("/api/documents/", key, "/attachments/", quote(name, safe=""), "?workspace=", str(work).lower())),
-        headers={"Authorization": "Bearer " + str(store.getItem("access"))},
-    )
-    if not response.ok:
-        raise ValueError("添付ファイルを取得できませんでした。")
-    return await response.bytes()
+    path = f"documents/{key}/attachments/{quote(name, safe='')}?workspace={str(work).lower()}"
+    return await request(path, binary=True)
 
 
 async def download(key, name, work):
