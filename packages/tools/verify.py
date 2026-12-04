@@ -43,6 +43,23 @@ def generate(require_infra=False, out=Path("build/evidence")):
     (out / "openapi.json").write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
     api_docs(out, spec)
     database_docs(out)
+    from packages.tools.testing.authorization_cases import ACTORS, CONDITIONS, STAGES
+
+    save(
+        out / "authorization-cases.md",
+        [
+            "# 文書認可の検証範囲",
+            "",
+            f"Quintの有限モデルから{len(ACTORS)}役割・{len(STAGES)}段階の判定を生成します。",
+            "",
+            "| 操作 | 要件・受入条件 |",
+            "| --- | --- |",
+            *(f"| {op} | {cid} |" for op, cid in CONDITIONS.items()),
+            "",
+            "単体は業務の認可判定、HTTP・DB結合は保存状態と外部処理回数を照合します。それぞれの実行結果はreplayのJUnitに記録します。",
+            "Leanの証明対象は規程レビューの適合・不適合です。三値判定のPythonとの照合結果をleanジョブに記録します。",
+        ],
+    )
     architecture_docs(out)
     boundary_docs(out, Path(__file__).resolve().parents[1])
     formal_docs(out, Path("tests/formal"))
@@ -77,6 +94,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("入出力スキーマ", "schemas.md"),
         ("データベース定義", "database.md"),
         ("レコードの読み書き", "crud.md"),
+        ("文書認可の検証範囲", "authorization-cases.md"),
         ("形式仕様の検証条件", "formal.md"),
         ("要求と受入条件", "objectives.md"),
         ("受入条件", "requirements.json"),
