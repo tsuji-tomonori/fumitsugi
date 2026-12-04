@@ -121,9 +121,9 @@ jobs:
           uv run --locked python -m packages.tools.testing.mutation
           python -m packages.tools.ci.provenance stamp acceptance build
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: condition-failures
+          name: condition-results-${{ github.run_attempt }}
           path: build/evidence/condition-results.json
       - uses: actions/upload-artifact@v4
         with:
@@ -321,6 +321,19 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'length == 5 and all(.[]; .result == "success")' <<< "$RESULTS"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.VERIFIED_COMMIT }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: acceptance
+          path: build
+      - name: 受入条件と網羅率の実測を最終判定する
+        run: |
+          rm build/unit-coverage.json
+          python -m packages.tools.ci.acceptance_verdict build > "$RUNNER_TEMP/verdict.json"
+          cat "$RUNNER_TEMP/verdict.json" >> "$GITHUB_STEP_SUMMARY"
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test

@@ -1,10 +1,10 @@
 """全条件の計画件数と実行件数を照合し、未実行を成功に含めない。"""
 
 import json
+import os
 from pathlib import Path
 from xml.etree import ElementTree
 
-from packages.tools.ci.objectives import catalog
 from packages.tools.ci.provenance import identity
 from packages.tools.testing.evidence import item_name
 
@@ -55,9 +55,11 @@ def summarize(records, plan, junit):
 
 
 if __name__ == "__main__":
+    from packages.tools.ci.objectives import catalog
+
     out = Path("build/evidence")
     values = summarize(catalog(), json.loads((out / "test-plan.json").read_text()), out / "tests.xml")
-    report = {"source": identity(), "conditions": values}
+    report = {"source": identity(), "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]), "conditions": values}
     (out / "condition-results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     if any(row["status"] not in {"合格", "対象外"} for row in values.values()):
         raise SystemExit("受入条件に未達があります。")

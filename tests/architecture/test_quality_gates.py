@@ -207,3 +207,47 @@ def test_policy_provenance():
     deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text())["jobs"]
     assert set(deploy["release"]["needs"]) == {"verify-merge", "verify-main", "deploy"}
     assert "schedule:" in Path(".github/workflows/check.yml").read_text()
+
+
+@pytest.mark.parametrize("scenario", ["正常", "条件欠落", "未実行", "部分実行", "別SHA", "行不足", "分岐不足"])
+def test_acceptance_verdict(tmp_path, scenario, expected_error):
+    """最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。"""
+    from packages.tools.ci.acceptance_verdict import verdict
+
+    source = {"sha": "a" * 40}
+    records = {"QA": {"conditions": {"QA-001": "test_example", "QA-002": None}}}
+    limits = {"line": 90, "branch": 85}
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    plan = [f"a.py::test_example[{i}]" for i in range(2)]
+    (evidence / "test-plan.json").write_text(json.dumps(plan))
+    suite = ET.Element("testsuite")
+    for node in plan:
+        case = ET.SubElement(suite, "testcase")
+        ET.SubElement(ET.SubElement(case, "properties"), "property", name="nodeid", value=node)
+        if scenario == "未実行" or scenario == "部分実行" and node == plan[1]:
+            ET.SubElement(case, "skipped")
+    xml = evidence / "tests.xml"
+    ET.ElementTree(suite).write(xml)
+    conditions = summarize(records, plan, xml)
+    if scenario == "条件欠落":
+        del conditions["QA-001"]
+    (evidence / "condition-results.json").write_text(json.dumps({"source": source, "conditions": conditions}))
+    counts = dict(
+        num_statements=100,
+        num_branches=100,
+        covered_lines=89 if scenario == "行不足" else 90,
+        covered_branches=84 if scenario == "分岐不足" else 85,
+    )
+    files = {f"packages/{pkg}/src/a.py": {"summary": counts} for pkg in ("agent", "backend", "model", "database")}
+    for filename in ("coverage.json", "unit-coverage.json"):
+        (tmp_path / filename).write_text(json.dumps({"files": files}))
+    provenance.manifest("acceptance", tmp_path, source)
+    if scenario == "別SHA":
+        source["sha"] = "b" * 40
+    if scenario == "正常":
+        result = verdict(tmp_path, source, records, limits)
+        assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
+    else:
+        with expected_error(ValueError):
+            verdict(tmp_path, source, records, limits)
