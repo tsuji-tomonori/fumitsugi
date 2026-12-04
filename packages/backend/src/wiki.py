@@ -51,7 +51,7 @@ class Wiki(Governance):
         require(self.admin or self.me in values["leaders"], 422, "自分をリーダーに含めてください。")
         self.validate_routes(values)
         self.validate_groups(values["viewers"])
-        if kind == "部署":
+        if kind in BUILTINS:
             roster = set(values["members"] + values["leaders"])
             if self.admin:
                 group["verified"] = sorted(roster)
