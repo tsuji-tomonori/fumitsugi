@@ -1,0 +1,17 @@
+# 800件を超える公開文書と閲覧申請を複数の一括照会で読み、文書数に比例する個別SQLを防ぐ。
+
+検査項目 `tests/test_storage.py::test_document_listing_query_budget`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+```text
+L115 len(rows) == 805 and all(row["requires_request"] for row in rows) → (805 == 805 and True)
+L116 len(selects) <= 11 → 9 <= 11
+L121 any("INDEX" in row[-1] and "kind=? AND id=?" in row[-1] for row in plan) → True
+```

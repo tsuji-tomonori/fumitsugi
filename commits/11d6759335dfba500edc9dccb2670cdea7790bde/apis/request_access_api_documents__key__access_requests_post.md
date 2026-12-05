@@ -1,0 +1,53 @@
+# POST /api/documents/{key}/access-requests
+
+Request Access
+
+[入出力スキーマ](../schemas.md)
+
+```json
+{
+  "parameters": [
+    {
+      "name": "key",
+      "in": "path",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "title": "Key"
+      }
+    }
+  ],
+  "responses": {
+    "201": {
+      "description": "Successful Response",
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AccessRequest"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "ログインが必要です。",
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "Validation Error",
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      }
+    }
+  }
+}
+```
