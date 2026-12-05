@@ -1,0 +1,71 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Read the Fumitsugi stack and its released Lambda versions.",
+  "Parameters": {
+    "DeployRoleName": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9+=,.@_-]{1,64}"
+    }
+  },
+  "Resources": {
+    "ReadReleaseVersions": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": "FumitsugiReadReleaseVersions",
+        "Roles": [
+          {
+            "Ref": "DeployRoleName"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "ReadFumitsugiStack",
+              "Effect": "Allow",
+              "Action": [
+                "cloudformation:DescribeStacks",
+                "cloudformation:ListStackResources"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/Fumitsugi/*"
+              }
+            },
+            {
+              "Sid": "ReadLiveAlias",
+              "Effect": "Allow",
+              "Action": "lambda:GetAlias",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:Fumitsugi-ApiHandler*:live"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:Fumitsugi-IndexHandler*:live"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:Fumitsugi-JapaneseEncoder*:live"
+                }
+              ]
+            },
+            {
+              "Sid": "ReadVersionConfiguration",
+              "Effect": "Allow",
+              "Action": "lambda:GetFunctionConfiguration",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:Fumitsugi-ApiHandler*:*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:Fumitsugi-IndexHandler*:*"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:Fumitsugi-JapaneseEncoder*:*"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
