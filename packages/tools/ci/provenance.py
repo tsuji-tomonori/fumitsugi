@@ -8,6 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from packages.tools.ci.guide_images import FILES as GUIDE_IMAGES
+
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -37,13 +39,15 @@ def files(root, group):
         ]
     if group == "distribution":
         screens = json.loads(Path("tests/e2e/screens.json").read_text())
-        images = {p.name for p in (root / "build/evidence/screenshots").iterdir()}
-        if images != {f"{key}.png" for key in screens}:
+        directory = Path("build/evidence/screenshots")
+        expected = {f"{key}.png" for key in screens} | {f"guide-images/{name}" for name in GUIDE_IMAGES}
+        actual = {p.relative_to(root / directory).as_posix() for p in (root / directory).rglob("*")}
+        if actual != expected | {"guide-images"}:
             raise ValueError("画像の欠落・余剰があります。")
         return [
             "build/evidence/recovery.json",
             "cdk.out/Fumitsugi.template.json",
-            *(f"build/evidence/screenshots/{k}.png" for k in screens),
+            *((directory / name).as_posix() for name in sorted(expected)),
         ]
     if group == "scale":
         return ["audit-scale.json"]

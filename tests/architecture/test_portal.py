@@ -57,21 +57,31 @@ def test_guide_steps_have_browser_evidence():
 def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
     from packages.tools.ci.guide_images import FILES, manifest
+    from packages.tools.ci.provenance import files
 
+    screenshots = tmp_path / "build/evidence/screenshots"
+    directory = screenshots / "guide-images"
+    directory.mkdir(parents=True)
+    for key in json.loads(Path("tests/e2e/screens.json").read_text()):
+        (screenshots / f"{key}.png").touch()
     header = bytes.fromhex("89504e470d0a1a0a")
     for name in FILES:
-        (tmp_path / name).write_bytes(header + bytes(32) + name.encode())
-    assert set(manifest(tmp_path)) == FILES
-    first, second = sorted(tmp_path.iterdir())[:2]
+        (directory / name).write_bytes(header + bytes(32) + name.encode())
+    assert set(manifest(directory)) == FILES
+    listed = files(tmp_path, "distribution")
+    assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
+    first, second = sorted(directory.iterdir())[:2]
     first.write_bytes(second.read_bytes())
     with pytest.raises(ValueError, match="重複"):
-        manifest(tmp_path)
+        manifest(directory)
     first.write_bytes(b"invalid")
     with pytest.raises(ValueError, match="PNG形式"):
-        manifest(tmp_path)
+        manifest(directory)
     first.unlink()
     with pytest.raises(ValueError, match="不足"):
-        manifest(tmp_path)
+        manifest(directory)
+    with pytest.raises(ValueError, match="欠落"):
+        files(tmp_path, "distribution")
 
 
 def test_purpose_menu_matches_permissions_and_addresses():
