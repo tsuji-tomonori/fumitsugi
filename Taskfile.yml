@@ -21,4 +21,4 @@ tasks:
   docs:
     cmds: ['uv run --locked python -m packages.tools.verify']
   test:audit-scale:
-    cmds: ['uv run --locked python -m packages.tools.testing.audit_scale']
+    cmds: ['uv run --locked python -m packages.tools.testing.wiki_scale']

@@ -73,7 +73,7 @@ class Store:
     def decode(self, kind, row):
         key, version, data = row
         self.versions[kind, key] = version
-        if kind in {"group", "policy", "rev", "access", "profile"}:
+        if kind in {"group", "policy", "rev", "access", "profile", "index"}:
             self.lookup[kind, key] = data
         return json.loads(data)
 

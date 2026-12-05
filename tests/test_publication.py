@@ -106,6 +106,9 @@ def test_visibility(wiki, expected_error):
     with expected_error(Problem):
         wiki.metrics(document["id"])
     wiki.auditor = True
+    with expected_error(Problem):
+        wiki.metrics(document["id"], True)
+    wiki.me = "owner"
     assert any(e["kind"] == "閲覧" for e in wiki.metrics(document["id"], True))
 
 
@@ -206,3 +209,38 @@ def test_model_publication_replay(wiki):
             assert {e["id"] for e in wiki.db.rows("outbox") if e["document"] == document["id"]} == set(
                 published_events
             )
+
+
+def test_legacy_vote_replay(wiki, expected_error):
+    """世代を省略する旧クライアントの再送で同一担当者の二段目を確定させず、最新世代でだけ続行できる。"""
+    project = group(wiki, leaders=["owner", "lead"])
+    draft = update(wiki, doc(wiki, project, steps=["project_leader", "person/lead"]))
+    wiki.me = "lead"
+    first = wiki.vote(draft["id"], draft["draft"], True)
+    with expected_error(Problem, match="再読込"):
+        wiki.vote(draft["id"], draft["draft"], True)
+    assert wiki.row("rev", draft["draft"])["votes"] == ["lead"]
+    result = wiki.vote(draft["id"], draft["draft"], True, first["sequence"])
+    assert result["published"] == draft["draft"]
+
+
+def test_editor_old_revision(wiki):
+    """添付や分類がなかった既存版を読み、改訂後も旧オブジェクトと版番号の連続性を保持する。"""
+    import json
+    import os
+    from pathlib import Path
+
+    published = update(wiki, doc(wiki, group(wiki)))
+    key = published["published"]
+    stored = Path(os.environ["WIKI_OBJECTS"]) / key
+    legacy = json.dumps({"sections": [{"heading": "旧版", "text": "従来の本文"}]}).encode()
+    stored.write_bytes(legacy)
+    rev = wiki.row("rev", key)
+    rev.pop("metadata", None)
+    wiki.db.put("rev", rev)
+    read = wiki.read(published["id"])
+    assert read["sections"][0]["text"] == "従来の本文" and not read["attachments"] and not read["metadata"]
+    newer = update(wiki, published, "新しい本文")
+    current = wiki.read(newer["id"])
+    assert current["number"] == read["number"] + 1 and current["sections"][0]["text"] == "新しい本文"
+    assert stored.read_bytes() == legacy and wiki.row("rev", key)["number"] == read["number"]

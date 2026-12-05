@@ -4,7 +4,7 @@ from js import document
 from navigation import address
 from puepy import t
 from session import store
-from ui import allow_leave, button, link, notify, perform, state, visit
+from ui import allow_leave, button, document_hits, link, notify, perform, state, visit
 
 search_version = 0
 
@@ -17,6 +17,8 @@ def close_search():
         field.setAttribute("aria-expanded", "false")
         field.removeAttribute("aria-activedescendant")
         document.getElementById("suggestions").hidden = True
+        document.getElementById("search-options").replaceChildren()
+        document.getElementById("search-status").textContent = ""
     state.update(options=[], active=-1)
 
 
@@ -75,8 +77,6 @@ def search_keys(event):
 
 
 def search_input(event, guides):
-    from session import request
-
     close_search()
     term = str(event.target.value).strip().casefold()
     if not term:
@@ -99,16 +99,13 @@ def search_input(event, guides):
         if version != search_version:
             return
         try:
-            rows = await request("documents")
-            found = [
-                ("文書", row["title"], address("文書", row["id"]))
-                for row in rows
-                if row["revision"] and not row.get("requires_request") and term in row["title"].casefold()
-            ]
+            rows = await document_hits(term)
+            found = [("文書", row["title"], address("文書", row["document"])) for row in rows]
             if version == search_version:
-                show_options(
-                    items + found, "" if items or found else "候補がありません。別の語句で検索してください。"
+                message = (
+                    f"文書 {len(found)}件" if items or found else "候補がありません。別の語句で検索してください。"
                 )
+                show_options(items + found, message)
         except Exception:
             if version == search_version:
                 show_options(items, "文書を取得できませんでした。入力し直してください。")

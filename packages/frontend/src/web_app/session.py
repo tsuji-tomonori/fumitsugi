@@ -6,7 +6,7 @@ import secrets
 from urllib.parse import parse_qs, urlencode
 
 from js import window
-from navigation import decode
+from navigation import decode, valid_detail
 from pyodide.http import pyfetch
 
 store = window.localStorage
@@ -15,6 +15,10 @@ bound_access = None
 
 
 class ServiceUnavailable(ValueError):
+    pass
+
+
+class StaleDecision(ValueError):
     pass
 
 
@@ -34,9 +38,11 @@ def origin():
     return str(window.location.origin) + "/"
 
 
-async def request(path, method="GET", data=None, *, binary=False):
+async def request(path, method="GET", data=None, *, binary=False, answer_proof=None):
     access = current_access()
     options = {"method": method, "headers": {"Authorization": "Bearer " + str(access or "")}}
+    if answer_proof:
+        options["headers"]["X-Fumitsugi-Answer"] = answer_proof
     if data is not None:
         options["headers"]["Content-Type"] = "application/json"
         options["body"] = json.dumps(data)
@@ -52,6 +58,8 @@ async def request(path, method="GET", data=None, *, binary=False):
             message = f"操作に失敗しました（{response.status}）"
         if response.status >= 500:
             raise ServiceUnavailable(str(message))
+        if response.status == 409:
+            raise StaleDecision(str(message))
         raise ValueError(str(message))
     result = await response.bytes() if binary else await response.json()
     current_access()
@@ -59,10 +67,10 @@ async def request(path, method="GET", data=None, *, binary=False):
 
 
 def return_route(fragment):
-    page, key, _ = decode(fragment)
+    page, key, params = decode(fragment)
     if not fragment.startswith(("#/", "#document/")) or not page:
         return ""
-    if key and (page not in ("文書", "編集・承認") or not re.fullmatch(r"[0-9a-f]{32}", key)):
+    if key and not valid_detail(page, key, params):
         return ""
     return fragment
 

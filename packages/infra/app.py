@@ -6,6 +6,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 
 from aws_cdk import (
@@ -145,6 +146,10 @@ class PortalStack(Stack):
         )
 
         def release(function, key):
+            if source := os.environ.get("VERIFIED_COMMIT") or os.environ.get("GITHUB_SHA"):
+                if not re.fullmatch("[0-9a-f]{40}", source):
+                    raise ValueError("関数の配備元SHAが不正です。")
+                function.add_environment("FUMITSUGI_SOURCE_SHA", source)
             version = function.current_version
             version.apply_removal_policy(RemovalPolicy.RETAIN)
             alias = fn.Alias(self, key + "Live", alias_name="live", version=version)
@@ -182,6 +187,15 @@ class PortalStack(Stack):
             "BODY_BUCKET": body.bucket_name,
         }
 
+        database_layer = fn.LayerVersion(
+            self,
+            "DatabaseDependencies",
+            code=fn.Code.from_asset("build/dsql-layer.zip"),
+            compatible_runtimes=[fn.Runtime.PYTHON_3_14],
+            compatible_architectures=[fn.Architecture.X86_64],
+            removal_policy=RemovalPolicy.RETAIN,
+        )
+
         def function(key, handler, **options):
             return fn.Function(
                 self,
@@ -200,13 +214,21 @@ class PortalStack(Stack):
             "ApiHandler",
             "packages.backend.src.api.handler",
             role=role,
+            layers=[database_layer],
             environment={**env, "QUEUE_URL": queue.queue_url, "ORIGIN_SECRET": origin_key},
         )
-        worker = function("IndexHandler", "packages.backend.src.worker.consume", role=role, environment=env)
+        worker = function(
+            "IndexHandler",
+            "packages.backend.src.worker.consume",
+            role=role,
+            layers=[database_layer],
+            environment=env,
+        )
         migration = function(
             "Migrate",
             "packages.backend.src.worker.migrate",
             function_name="Fumitsugi-Migrate",
+            layers=[database_layer],
             environment={"DSQL_HOST": cluster.attr_endpoint, "APP_ROLE": role.role_arn},
         )
         migration.add_to_role_policy(
@@ -298,6 +320,7 @@ class PortalStack(Stack):
             self,
             "TestDataCleanup",
             code=code,
+            layers=[database_layer],
             runtime=fn.Runtime.PYTHON_3_14,
             handler="packages.backend.src.verification_cleanup.handler",
             environment={

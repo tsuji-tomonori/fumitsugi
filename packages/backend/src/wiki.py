@@ -3,8 +3,9 @@ from __future__ import annotations
 import os
 from datetime import date, datetime, timedelta, timezone
 
+from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
-from packages.backend.src.event_log import Operation, emit
+from packages.backend.src.event_log import Operation, active, emit
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
 from packages.database.src.store import uid
 
@@ -145,6 +146,9 @@ class Wiki(Governance):
         ]
 
     def event(self, kind, doc, rev, **data):
+        from uuid import uuid4
+
+        context = active.get()
         return self.db.put(
             "audit",
             {
@@ -152,6 +156,7 @@ class Wiki(Governance):
                 "actor": self.me,
                 "time": now(),
                 "kind": kind,
+                "trace": str(context.trace if context else uuid4()),
                 "document": doc["id"],
                 "revision": rev,
                 **data,
@@ -223,6 +228,9 @@ class Wiki(Governance):
                 409,
                 "承認者が変更されました。再提出してください。",
             )
+        require(
+            expected is not None or self.me not in rev["votes"], 409, "同じ担当者の次の段階は再読込してください。"
+        )
         current = steps[len(rev["votes"])]
         require(self.me != rev["author"] and self.assigned(current, doc, self.me))
         self.event("承認" if accept else "差戻し", doc, revision, step=current)
@@ -279,7 +287,7 @@ class Wiki(Governance):
                 "revision": None if locked else rev.get("id"),
                 "metadata": {} if locked else labels,
                 "requires_request": locked,
-                "can_view_metrics": self.auditor or self.me == doc["owner"],
+                "can_view_metrics": organizational(self, doc) or self.me == doc["owner"],
                 "pending": bool(workspace and doc["draft"]),
                 "sequence": doc["sequence"] if workspace else rev["number"],
             }
@@ -308,13 +316,17 @@ class Wiki(Governance):
         rev_id = rev["id"]
         body = self.objects.read(rev_id)
         if attachment is not None:
-            for item in body["attachments"]:
+            for item in body.get("attachments", []):
                 if item["name"] == attachment:
                     self.event("添付取得", doc, rev_id)
                     return item
             raise Problem(404, "添付が見つかりません。")
         self.event("作業版閲覧" if workspace else "閲覧", doc, rev_id)
-        result = {**rev, "sections": body["sections"], "attachments": [i["name"] for i in body["attachments"]]}
+        result = {
+            **rev,
+            "sections": body["sections"],
+            "attachments": [i["name"] for i in body.get("attachments", [])],
+        }
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
@@ -331,9 +343,12 @@ class Wiki(Governance):
         return result
 
     def evidence_sections(self, scores=None):
-        for doc in self.db.rows("doc"):
-            if not doc["published"] or not self.visible(doc):
-                continue
+        published = [doc for doc in self.db.rows("doc") if doc["published"] and self.audience(doc)]
+        self.db.prefetch("access", (self.access_id(doc) for doc in published if self.requires_access(doc)))
+        visible = [doc for doc in published if self.visible(doc)]
+        for kind in ("rev", "index"):
+            self.db.prefetch(kind, (doc["published"] for doc in visible))
+        for doc in visible:
             rev = self.row("rev", doc["published"])
             index = self.db.get("index", rev["id"])
             sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
@@ -351,7 +366,7 @@ class Wiki(Governance):
 
     def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
         doc = self.row("doc", key)
-        require(self.auditor if detail else self.auditor or self.me == doc["owner"])
+        require(organizational(self, doc) if detail else organizational(self, doc) or self.me == doc["owner"])
         rows = self.db.document_audit(key)
         require(not (start and end and start > end), 422, "開始日は終了日以前にしてください。")
         if start or end:

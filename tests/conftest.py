@@ -50,6 +50,7 @@ def expected_error(request):
 
 @pytest.fixture
 def client(tmp_path, monkeypatch, request):
+    monkeypatch.setenv("ORIGIN_SECRET", "synthetic-test-origin")
     monkeypatch.setenv("WIKI_DB", str(tmp_path / "wiki.db"))
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
     monkeypatch.delenv("DSQL_HOST", raising=False)

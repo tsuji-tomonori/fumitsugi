@@ -9,7 +9,7 @@ import asyncio
 from governance_ui import access_page, apply_access, configuration
 from guide import GUIDES
 from js import document, window
-from navigation import address
+from navigation import address, document_page
 from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
@@ -22,6 +22,7 @@ from ui import (
     button,
     choices,
     citation,
+    copy_link,
     field,
     history_index,
     link,
@@ -42,19 +43,24 @@ def guides():
         with t.details(classes="panel", open=role == state.get("guide_role")):
             t.summary(role)
             with t.ol():
-                for page, _, text in steps:
+                for page, key, text in steps:
                     if page not in {p for pages in state["sections"].values() for p in pages}:
                         continue
-                    with t.li():
+                    with t.li(data_step=key):
                         t.p(text)
+                        for mode in ("light", "dark"):
+                            prefix = f"/guide-images/{key}-{mode}"
+                            with t.div(classes="guide-shot guide-" + mode):
+                                with t.a(href=prefix + "-original.png", target="_blank", rel="noopener"):
+                                    t.img(
+                                        src=prefix + "-original.png",
+                                        alt=page + "の実画面を原寸表示",
+                                        loading="lazy",
+                                    )
+                                with t.details():
+                                    t.summary("赤枠で操作箇所を見る")
+                                    t.img(src=prefix + "-marked.png", alt=page + "の操作箇所", loading="lazy")
                         link(page + "を開く", address(page))
-
-
-async def copy_document(view):
-
-    link = str(window.location.origin) + "/#document/" + view["document"]
-    await window.navigator.clipboard.writeText(view["title"] + "\n" + link)
-    state["message"] = "✓ 文書名とリンクをコピーしました。"
 
 
 async def authenticate():
@@ -73,7 +79,52 @@ async def filter_documents():
 async def ask():
     query = value("question")
     state["query"] = query
-    state["result"] = await request("answers", "POST", {"query": query})
+    state["result"] = None
+    try:
+        state["result"] = await asyncio.wait_for(request("answers", "POST", {"query": query}), timeout=25)
+    except (TimeoutError, ValueError) as exc:
+        render()
+        if isinstance(exc, TimeoutError):
+            raise ValueError("回答が時間内に届きませんでした。再度お試しください。") from exc
+        raise
+
+
+async def show_event(trace):
+    state["history_detail"] = await request("activity/" + trace + "?scope=" + state["history_scope"])
+
+
+async def contact_operations(trace, scope=None, proof=None):
+    await request(
+        "activity/" + trace + "/inquiries?scope=" + (scope or state["history_scope"]), "POST", answer_proof=proof
+    )
+    state["message"] = "要求IDで問い合わせを受け付けました。"
+
+
+async def show_inquiries():
+    state["inquiries"] = await request("inquiries")
+
+
+def activity_page():
+    link("自分の履歴", address("操作履歴"))
+    if state["me"]["auditor"] or state["me"]["admin"]:
+        link("所属組織の監査", address("操作履歴", scope="organization"))
+    rows = state.get("history_detail")
+    if rows:
+        t.h2("操作の詳細")
+        t.p("要求ID：" + rows[0]["trace"])
+        button("この要求IDで運営に問い合わせる", contact_operations, rows[0]["trace"])
+    for event in rows if rows is not None else state["history_rows"]:
+        with t.div(classes="entry"):
+            t.strong(event["kind"])
+            t.small(audit_time(event["time"]))
+            if event["trace"] and rows is None:
+                button("操作の詳細", show_event, event["trace"])
+    if not state["history_rows"]:
+        t.p("表示できる履歴はありません。")
+    if state["me"]["admin"]:
+        button("問い合わせ受付一覧", show_inquiries)
+        for item in state.get("inquiries") or []:
+            t.p(item["status"] + " ／ " + item["trace"])
 
 
 async def stats(row, detail):
@@ -175,22 +226,21 @@ def dashboard():
 
 def list_page(rows):
     count = len(rows)
-    last = max(1, (count + 9) // 10)
-    number = min(last, max(1, state["number"]))
+    number, last, visible = document_page(rows, state["number"])
     t.p(f"{count}件" + (f"　{number} / {last} ページ" if last > 1 else ""), classes="count")
     if last > 1:
         with t.nav(aria_label="ページ送り", classes="row"):
             for label, target in (("前へ", number - 1), ("次へ", number + 1)):
                 if 1 <= target <= last:
                     link(label, address("文書", tag=state["metadata_filter"], q=state["query"], p=target))
-    return rows[(number - 1) * 10 : number * 10]
+    return visible
 
 
 def documents(page):
     if view := state["view"]:
         with t.div(classes="row detail-actions"):
             link("一覧に戻る", state.get("list_url") or address(page))
-            button("文書名とリンクをコピー", copy_document, view)
+            button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
         with t.div(classes="reading"):
             content(view)
         return
@@ -276,6 +326,8 @@ class Portal(Page):
                         organizations()
                     elif page == "レビュー":
                         reviews()
+                    elif page == "操作履歴":
+                        activity_page()
                     elif page == "閲覧状況":
                         dashboard()
                     elif page == "質問":
@@ -283,10 +335,24 @@ class Portal(Page):
                             field("question", "公開文書への質問", state["query"], True, required=True)
                             button("根拠を調べる", ask, style="primary", validate=True)
                         if result := state["result"]:
-                            t.h2("回答")
+                            t.h2("回答" if result["citations"] else "根拠不足")
                             t.p(result["answer"])
                             for hit in result["citations"]:
                                 citation(hit)
+                                link(
+                                    "引用した版と節を開く",
+                                    address(
+                                        "文書", hit["document"], revision=hit["revision"], section=hit["section"]
+                                    ),
+                                )
+                            t.p("問い合わせでは受付用の要求IDだけを送ります。")
+                            button(
+                                "この回答について運営に問い合わせる",
+                                contact_operations,
+                                result["request_id"],
+                                "self",
+                                result["inquiry_proof"],
+                            )
 
 
 async def start():
@@ -336,6 +402,19 @@ def session_changed(event):
         window.location.reload()
 
 
+def visibility_changed(_):
+    if document.hidden:
+        close_search()
+        page = state.get("page")
+        if page in ("文書", "質問") and state.get("result"):
+            state["result"] = [] if page == "文書" else None
+            state["refresh_results"] = state.get("url") if page == "文書" else None
+            render()
+    elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
+        asyncio.ensure_future(perform(visit, (href, True)))
+
+
+document.addEventListener("visibilitychange", create_proxy(visibility_changed))
 window.addEventListener("storage", create_proxy(session_changed))
 render()
 asyncio.ensure_future(perform(start, ()))

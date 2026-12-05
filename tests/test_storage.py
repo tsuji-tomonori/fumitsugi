@@ -191,3 +191,18 @@ def test_lifecycle_verdict(expected_error):
     for changed in ({"sha": "b" * 40, "checks": checks}, {"sha": sha, "checks": checks[:-1]}):
         with expected_error(ValueError):
             verify(changed, sha)
+
+
+def test_wiki_scale_distribution_and_budget():
+    """同じ条件で同じ版・権限・監査履歴を生成し、クエリの退行を検出する。"""
+    import pytest
+
+    from packages.tools.testing.wiki_scale import enforce, workload
+
+    first = workload(2, 2)
+    second = workload(2, 2)
+    assert first["dataset_sha256"] == second["dataset_sha256"]
+    assert first["authorized"] == 36 and first["audit_events"] == 576
+    for metric, budget in first["budgets"].items():
+        with pytest.raises(ValueError, match=metric):
+            enforce({**first["search"], metric: budget + 1}, first["budgets"])

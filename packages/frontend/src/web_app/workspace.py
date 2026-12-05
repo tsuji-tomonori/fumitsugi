@@ -1,14 +1,17 @@
 import base64
 from urllib.parse import quote
 
+from editor import blocks, sections, validate_title
+from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
 from js import Uint8Array, document
 from navigation import address
 from puepy import t
-from session import request
+from session import StaleDecision, request
 from ui import (
     auto_values,
     button,
     choices,
+    copy_link,
     draw_progress,
     field,
     group_options,
@@ -47,16 +50,6 @@ async def settings():
     await navigate("編集・承認")
 
 
-def draft_sections():
-    sections = []
-    for block in value("body").split("\n## "):
-        heading, _, text = block.removeprefix("## ").partition("\n")
-        if not heading.strip() or not text.strip():
-            raise ValueError("各節に見出しと本文を入力してください。")
-        sections.append({"heading": heading.strip(), "text": text.strip()})
-    return sections
-
-
 def suggest_metadata(event):
     text = (value("title") + "\n" + value("body")).casefold()
     found = []
@@ -79,7 +72,7 @@ def preview(event):
         return
     target.replaceChildren()
     try:
-        sections = draft_sections()
+        draft = sections(value("body"))
     except ValueError as exc:
         target.textContent = str(exc)
         return
@@ -90,14 +83,24 @@ def preview(event):
         target.appendChild(node)
 
     append("h3", value("title"))
-    for section in sections:
+    for section in draft:
         append("h4", section["heading"])
-        append("p", section["text"])
+        for tag, entries in blocks(section["text"]):
+            node = document.createElement(tag)
+            target.appendChild(node)
+            for pieces in entries if tag == "ul" else [entries]:
+                parent = document.createElement("li") if tag == "ul" else node
+                if parent != node:
+                    node.appendChild(parent)
+                for kind, text in pieces:
+                    item = document.createElement(kind)
+                    item.textContent = text
+                    parent.appendChild(item)
 
 
 async def save():
     doc = state["view"]["settings"]
-    sections = draft_sections()
+    draft = sections(value("body"))
     files = document.getElementById("files").files
     attachments = []
     for name in selected("keep-files"):
@@ -112,8 +115,8 @@ async def save():
         "POST",
         {
             "expected": doc["sequence"],
-            "title": value("title"),
-            "sections": sections,
+            "title": validate_title(value("title"), TITLE_MAX),
+            "sections": draft,
             "attachments": attachments,
             "metadata": selected("doc-metadata"),
         },
@@ -124,11 +127,16 @@ async def save():
 
 async def vote(accept):
     doc = state["view"]
-    await request(
-        "documents/" + doc["document"] + "/votes",
-        "POST",
-        {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
-    )
+    try:
+        await request(
+            "documents/" + doc["document"] + "/votes",
+            "POST",
+            {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
+        )
+    except StaleDecision:
+        await navigate("編集・承認")
+        state["message"] = "他の担当者が更新しました。最新の承認状況を表示しました。"
+        return
     await navigate("編集・承認")
 
 
@@ -154,7 +162,16 @@ def content(doc, work=False):
         t.small(f"第{doc['number']}版 · {doc['created'][:10]}")
     for i, section in enumerate(doc["sections"], 1):
         t.h3(f"§{i} {section['heading']}")
-        t.p(section["text"])
+        for tag, entries in blocks(section["text"]):
+            with getattr(t, tag)():
+                if tag == "ul":
+                    for pieces in entries:
+                        with t.li():
+                            for kind, text in pieces:
+                                getattr(t, kind)(text)
+                else:
+                    for kind, text in entries:
+                        getattr(t, kind)(text)
     for name in doc["attachments"]:
         button("添付 · " + name, download, doc["document"], name, work)
 
@@ -210,6 +227,14 @@ def edit_page():
                 content(doc, True)
                 if doc.get("progress"):
                     draw_progress(doc["progress"])
+                    button(
+                        "公開承認の件名とリンクをコピー",
+                        copy_link,
+                        doc["title"],
+                        "編集・承認",
+                        doc["document"],
+                        doc["id"],
+                    )
                 if doc.get("progress", {}).get("can_vote"):
                     with t.div(classes="row"):
                         button("この版を承認", vote, True, style="primary")
@@ -217,13 +242,13 @@ def edit_page():
         if not doc.get("editable", True):
             return
         with t.div(classes="panel", on_input=preview, data_edit="true"):
-            field("title", "文書名", doc["title"], required=True)
+            field("title", "文書名", doc["title"], required=TITLE_REQUIRED, maxlength=TITLE_MAX)
             field(
                 "body",
                 "本文（各節を「## 見出し」で開始）",
                 "\n".join("## " + s["heading"] + "\n" + s["text"] for s in doc["sections"]) or "## 概要\n",
                 True,
-                required=True,
+                required=BODY_REQUIRED,
             )
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
             choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)

@@ -1,9 +1,10 @@
+import re
 from urllib.parse import parse_qs, urlencode
 
 SECTIONS = {
     "文書を探す": {"文書": "documents", "質問": "questions", "操作ガイド": "guide"},
     "編集・公開": {"編集・承認": "workspace", "レビュー": "reviews"},
-    "タスク": {"閲覧申請": "requests", "公開通知": "notices"},
+    "タスク": {"閲覧申請": "requests", "公開通知": "notices", "操作履歴": "activity-history"},
     "組織・管理": {"組織": "organization", "閲覧状況": "activity", "メタデータ・承認設定": "settings"},
 }
 PATHS = {page: slug for section in SECTIONS.values() for page, slug in section.items()}
@@ -24,7 +25,7 @@ def menu(me, projects, work, documents):
 
 
 def address(page, key="", **params):
-    if page == "文書" and key:
+    if page == "文書" and key and not params:
         return "#document/" + key
     path = "#/" + PATHS[page] + ("/" + key if key else "")
     query = urlencode({k: v for k, v in params.items() if v})
@@ -40,3 +41,35 @@ def decode(fragment):
     slug, _, key = path.removeprefix("#/").partition("/")
     page = next((page for page, route in PATHS.items() if slug == route), None)
     return page, key, {k: values[0] for k, values in parse_qs(query).items()}
+
+
+def document_page(rows, requested):
+    last = max(1, (len(rows) + 9) // 10)
+    number = min(last, max(1, requested))
+    return number, last, rows[(number - 1) * 10 : number * 10]
+
+
+def valid_detail(page, key, params):
+    if page == "閲覧申請":
+        return bool(re.fullmatch(r"[0-9a-f]{64}", key))
+    if page not in ("文書", "編集・承認") or not re.fullmatch(r"[0-9a-f]{32}", key):
+        return False
+    if page == "文書" and ("revision" in params or "section" in params):
+        return bool(
+            re.fullmatch(r"[0-9a-f]{32}", params.get("revision", ""))
+            and re.fullmatch(r"[1-9][0-9]{0,5}", str(params.get("section", "")))
+        )
+    return (
+        "revision" not in params
+        or page == "編集・承認"
+        and bool(re.fullmatch(r"[0-9a-f]{32}", params["revision"]))
+    )
+
+
+def share_text(origin, title, page, key, **params):
+    if not valid_detail(page, key, params):
+        raise ValueError("共有先が不正です。")
+    label = {"閲覧申請": "閲覧承認", "編集・承認": "公開承認"}.get(page)
+    title = " ".join(title.split())
+    subject = f"{label}：{title}" if label else title
+    return subject + "\n" + origin.rstrip("/") + "/" + address(page, key, **params)

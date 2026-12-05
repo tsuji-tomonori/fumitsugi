@@ -16,6 +16,7 @@ def synthesize(work, pins=None):
         directory = work / asset
         directory.mkdir(parents=True)
         (directory / "asset.txt").write_text(asset, encoding="utf-8")
+    (work / "build/dsql-layer.zip").write_bytes(b"fixture")
     env = {
         **os.environ,
         "CDK_OUTDIR": str(work / "cdk.out"),
@@ -101,6 +102,16 @@ def test_durable_storage(template):
     [cluster] = template.find_resources("AWS::DSQL::Cluster").values()
     assert cluster["DeletionPolicy"] == "Retain"
     assert cluster["Properties"]["DeletionProtectionEnabled"] is True
+    [layer] = [
+        key
+        for key, value in template.find_resources("AWS::Lambda::LayerVersion").items()
+        if "python3.14" in value["Properties"].get("CompatibleRuntimes", [])
+        and value.get("DeletionPolicy") == "Retain"
+    ]
+    for fn in template.find_resources("AWS::Lambda::Function").values():
+        props = fn["Properties"]
+        connects = "DSQL_HOST" in props.get("Environment", {}).get("Variables", {})
+        assert ({"Ref": layer} in props.get("Layers", [])) == connects, props["Handler"]
 
 
 def test_releases_and_errors(template):
