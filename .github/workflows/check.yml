@@ -61,6 +61,12 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
+      - name: 前版と新版を同じDBに接続して公開・承認・添付・切戻し後の再改訂を検証
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="${BASE:-$(git rev-parse HEAD^1)}"
+          uv run --locked python -m packages.tools.testing.version_compatibility --base "$base" >> "$GITHUB_STEP_SUMMARY"
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
         run: |
           python -m packages.tools.testing.publication_replay
@@ -112,6 +118,7 @@ jobs:
           uv run --locked mypy --strict packages/model/src/decision.py
           uv run --locked pyright packages/model/src/decision.py
           uv run --locked ty check packages/model/src/decision.py
+          uv run --all-groups --locked python -m packages.tools.testing.type_detection
   acceptance:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -166,6 +173,7 @@ jobs:
           args=()
           if [[ "$COMPARE" == true ]]; then args+=(--compare); fi
           python -m packages.tools.ci.quint_checks "$RUNNER_TEMP/quint/node_modules/.bin/quint" "${args[@]}"
+          python -m packages.tools.testing.decision_orders "$RUNNER_TEMP/quint/node_modules/.bin/quint"
           python -m packages.tools.testing.authorization_cases "$RUNNER_TEMP/quint/node_modules/.bin/quint" >> "$GITHUB_STEP_SUMMARY"
   lean:
     runs-on: ubuntu-latest
@@ -200,7 +208,7 @@ jobs:
           CDK_DEFAULT_ACCOUNT: '111111111111'
         run: |
           uv run --locked --all-groups python -m packages.tools.build_frontend
-          uv run --locked python -m packages.tools.build_lambda
+          uv run --locked python -m packages.tools.build_lambda --check-rebuild
           uv run --locked python -m packages.tools.build_encoder
           PYTHONPATH=build/encoder .venv/bin/python -c 'from handler import handler; import numpy as np; v=handler({"texts":["検索クエリ: 復旧手順","検索文書: 復旧手順書"]},None); assert len(v)==2 and np.allclose(np.linalg.norm(v,axis=1),1,atol=1e-4)'
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
@@ -240,10 +248,12 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
-      - name: 監査履歴2,000万件で索引と照会結果を実測
+      - name: 文書・版・閲覧権・監査件数から検索と深いページを実測
         run: |
           mkdir -p build/evidence
-          uv run --no-project --python 3.14 python -m packages.tools.testing.audit_scale > build/evidence/audit-scale.json
+          mode=()
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then mode=(--scheduled); fi
+          uv run --locked python -m packages.tools.testing.wiki_scale "${mode[@]}" > build/evidence/audit-scale.json
           python -m packages.tools.ci.provenance stamp scale build/evidence
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

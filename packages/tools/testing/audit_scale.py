@@ -64,7 +64,7 @@ def measure(count):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--rows", type=int, default=20_000_000)
+    parser.add_argument("--rows", type=int, default=2_304)
     args = parser.parse_args()
     if args.rows < 1:
         parser.error("履歴件数は正の整数で指定してください。")

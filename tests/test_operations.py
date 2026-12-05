@@ -122,7 +122,9 @@ def test_tab_session_binding(monkeypatch, expected_error):
     window = SimpleNamespace(localStorage=store, sessionStorage={})
     fetch = AsyncMock()
     monkeypatch.setitem(sys.modules, "js", SimpleNamespace(window=window))
-    monkeypatch.setitem(sys.modules, "navigation", SimpleNamespace(decode=None))
+    from packages.frontend.src.web_app import navigation
+
+    monkeypatch.setitem(sys.modules, "navigation", navigation)
     monkeypatch.setitem(sys.modules, "pyodide.http", SimpleNamespace(pyfetch=fetch))
     spec = spec_from_file_location("browser_tab_test", Path("packages/frontend/src/web_app/session.py"))
     session = module_from_spec(spec)
@@ -281,3 +283,41 @@ def test_production_receipt(expected_error):
     persist(client, "private", sha)
     with expected_error(ValueError, match="一致"):
         persist(client, "private", sha)
+
+
+def test_alias_source_history(expected_error):
+    """関数別の保持版と配備元を結び、未知の旧版を区別し、誤った切戻し先・別SHAと機密値を拒否する。"""
+    from packages.tools.ci.alias_history import PREFIXES, collect, verified
+
+    sha = "a" * 40
+    cfn, functions = Mock(), Mock()
+    cfn.get_paginator.return_value.paginate.return_value = [
+        {
+            "StackResourceSummaries": [
+                {
+                    "ResourceType": "AWS::Lambda::Function",
+                    "LogicalResourceId": prefix + "ABC123",
+                    "PhysicalResourceId": name,
+                }
+                for name, prefix in PREFIXES.items()
+            ]
+        }
+    ]
+    functions.get_alias.return_value = {"FunctionVersion": "9"}
+    functions.get_function_configuration.return_value = {
+        "Version": "9",
+        "CodeSha256": "hash",
+        "Environment": {"Variables": {"ORIGIN_SECRET": "private-value"}},
+    }
+    old = collect(cfn, functions, "b" * 40)
+    assert old["functions"]["Api"]["source_sha"] is None
+    functions.get_function_configuration.return_value["Environment"]["Variables"]["FUMITSUGI_SOURCE_SHA"] = sha
+    current = collect(cfn, functions, sha)
+    saved = verified(old, current, sha, {"Api": 9}, "12")
+    assert "private-value" not in json.dumps(saved) and saved["rollback"]["release_sha"] == "b" * 40
+    for expected, pins in ((sha, {"Api": 8}), ("b" * 40, {})):
+        with expected_error(ValueError):
+            verified(old, current, expected, pins, "12")
+    functions.get_alias.return_value["RoutingConfig"] = {"AdditionalVersionWeights": {"8": 0.1}}
+    with expected_error(ValueError, match="一意"):
+        collect(cfn, functions, sha)

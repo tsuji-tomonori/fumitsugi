@@ -52,6 +52,11 @@ class Portal(SimpleHTTPRequestHandler):
                 "Content-Type": "application/json",
                 "Authorization": self.headers.get("Authorization", ""),
                 "Cookie": self.headers.get("Cookie", ""),
+                **(
+                    {"X-Fumitsugi-Answer": self.headers["X-Fumitsugi-Answer"]}
+                    if "X-Fumitsugi-Answer" in self.headers
+                    else {}
+                ),
             },
         )
         self.send_response(response.status_code)

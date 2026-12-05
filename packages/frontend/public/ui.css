@@ -113,3 +113,11 @@ th { color: var(--muted); }
   .entry { gap: .5rem; }
   .login { margin: 2rem .75rem; }
 }
+
+.guide-shot img { max-width: 100%; height: auto; }
+.guide-dark,html[data-mode=dark] .guide-light { display: none; }
+html[data-mode=dark] .guide-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  html[data-mode=system] .guide-light { display: none; }
+  html[data-mode=system] .guide-dark { display: block; }
+}

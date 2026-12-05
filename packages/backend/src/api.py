@@ -9,15 +9,16 @@ import hmac
 import json
 import os
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, Path, Request
 from fastapi.responses import JSONResponse, Response
 
-from packages.agent.src.embeddings import similar
+from packages.agent.src.candidates import rank_keys, section_key
 from packages.agent.src.retrieval import extract
-from packages.backend.src import directory, organization_changes
+from packages.backend.src import activity, directory, organization_changes
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
@@ -263,10 +264,34 @@ def audit(key: str, start: date | None = None, end: date | None = None, w: Wiki 
     return w.metrics(key, detail=True, start=start, end=end)
 
 
+@app.get("/api/activity", response_model=list[docs_out.Activity])
+def activity_list(scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    return activity.history(w, scope)
+
+
+@app.get("/api/activity/{trace}", response_model=list[docs_out.Activity])
+def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    return activity.history(w, scope, str(trace))
+
+
+@app.post("/api/activity/{trace}/inquiries", response_model=docs_out.Inquiry)
+def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+    if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
+        raise Problem(422, "本文は受け付けません。")
+    return activity.inquire(w, str(trace), scope, request.headers.get("x-fumitsugi-answer"))
+
+
+@app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
+def operator_inbox(w: Wiki = W):
+    return activity.inbox(w)
+
+
 def matches(w, query):
     scores = {}
     sections = list(w.evidence_sections(scores))
-    return similar(query, sections, scores)
+    permitted = {section_key(section): section for section in sections}
+    ranked = rank_keys(query, sections, scores)
+    return [permitted[key] for key in dict.fromkeys(ranked) if key in permitted]
 
 
 @app.post("/api/search", response_model=list[know_out.Citation])
@@ -279,7 +304,7 @@ def answer(body: Query, w: Wiki = W):
     result = extract(body.query, matches(w, body.query))
     for hit in result["citations"]:
         w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
-    return result
+    return {**result, **activity.answer_receipt(w)}
 
 
 @app.get("/api/notices", response_model=list[docs_out.DocumentSummary])

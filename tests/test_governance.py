@@ -526,3 +526,103 @@ def test_revoked_publication_approver(wiki, expected_error):
         wiki.vote(draft["id"], draft["draft"], True)
     assert wiki.row("doc", draft["id"])["published"] is None
     assert wiki.row("rev", draft["draft"])["votes"] == ["other"]
+
+
+def test_activity_inquiry_access(client):
+    """本人の履歴・所属監査・運営受付を分け、失効後の詳細と問い合わせを拒否し本文とトークンを保存しない。"""
+    from uuid import UUID, uuid4
+
+    from packages.database.src.store import transaction
+
+    actor = ["owner", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    team = client.post(
+        "/api/groups",
+        json={
+            "kind": "プロジェクト",
+            "name": "機密の部署",
+            "leaders": ["owner"],
+            "members": ["reader", "auditor"],
+        },
+    ).json()
+    doc = client.post("/api/documents", json={"project": team["id"]}).json()
+    path = "/api/documents/" + doc["id"]
+    client.post(
+        path + "/revisions",
+        json={
+            "expected": doc["sequence"],
+            "title": "秘密の件名",
+            "sections": [{"heading": "個人情報", "text": "非公開の本文"}],
+        },
+    ).raise_for_status()
+    actor[:] = ["reader", False, False]
+    client.get(path).raise_for_status()
+    mine = client.get("/api/activity").json()
+    [event] = [r for r in mine if r["kind"] == "閲覧"]
+    trace = event["trace"]
+    UUID(trace)
+    detail = "/api/activity/" + trace
+    assert client.get(detail).json() == [event]
+    assert client.get("/api/activity?scope=organization").status_code == 403
+    assert client.post(detail + "/inquiries", json={"body": "Bearer private-token"}).status_code == 422
+    submitted = client.post(detail + "/inquiries")
+    assert submitted.status_code == 200 and client.post(detail + "/inquiries").json() == submitted.json()
+    assert client.get("/api/inquiries").status_code == 403
+    actor[:] = ["other", True, True]
+    assert client.get(detail).status_code == 404 and client.get(detail + "?scope=organization").status_code == 404
+    assert client.post(detail + "/inquiries?scope=organization").status_code == 404
+    assert client.get(path + "/audit").status_code == 403
+    actor[:] = ["auditor", True, False]
+    assert client.get(detail + "?scope=organization").json() == [event]
+    actor[:] = ["owner", False, True]
+    roster = {
+        "kind": "プロジェクト",
+        "name": "機密の部署",
+        "leaders": ["owner"],
+        "members": ["reader"],
+        "expected": team["generation"],
+    }
+    client.put("/api/groups/" + team["id"], json=roster).raise_for_status()
+    actor[:] = ["auditor", True, False]
+    assert client.get(detail + "?scope=organization").status_code == 404
+    assert client.post(detail + "/inquiries?scope=organization").status_code == 404
+    assert client.get("/api/activity/" + str(uuid4())).status_code == 404
+    actor[:] = ["owner", False, True]
+    assert client.get("/api/inquiries").json() == [submitted.json()]
+    with transaction() as db:
+        [saved] = db.rows("inquiry")
+        [record] = db.rows("inquiry-audit")
+        assert record == {
+            "id": saved["id"],
+            "actor": "reader",
+            "trace": trace,
+            "time": saved["time"],
+            "operation": "受付",
+        }
+    assert set(saved) == {"id", "reporter", "time", "trace", "status"}
+    assert not any(
+        value in str(saved) + str(event) for value in ("秘密の件名", "非公開の本文", "private-token", "機密の部署")
+    )
+
+
+def test_answer_handoff_requires_owner(client):
+    """根拠不足の問い合わせは明示操作時だけ生成され、質問・本文や他人の受付番号を引き継がない。"""
+    from packages.database.src.store import transaction
+
+    actor = ["reader", False, False]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    result = client.post("/api/answers", json={"query": "合成の非公開語句"}).json()
+    assert result["status"] == "根拠不足" and result["citations"] == []
+    trace = result["request_id"]
+    with transaction() as db:
+        assert db.rows("inquiry") == []
+        assert db.rows("answer-receipt") == []
+    path = f"/api/activity/{trace}/inquiries?scope=self"
+    headers = {"X-Fumitsugi-Answer": result["inquiry_proof"]}
+    actor[0] = "other"
+    assert client.post(path, headers=headers).status_code == 404
+    actor[0] = "reader"
+    assert client.post(path, headers=headers, json={"question": "送信しない"}).status_code == 422
+    inquiry = client.post(path, headers=headers).json()
+    assert inquiry == client.post(path, headers=headers).json()
+    assert inquiry.keys() == {"id", "reporter", "trace", "time", "status"}

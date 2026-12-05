@@ -21,6 +21,6 @@ if __name__ == "__main__":
     root, sample = map(Path, sys.argv[1:])
     if not inspect(sample):
         raise ValueError("合成メールの写り込みを検出できません。")
-    for path in sorted(root.glob("*.png")):
+    for path in sorted(root.rglob("*.png")):
         if inspect(path):
             raise ValueError(f"掲載画像に認証値・メールの候補があります: {path.name}")

@@ -4,6 +4,8 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
+
 from packages.backend.src.schemas import Group, Revision, Rule
 from packages.frontend.src.web_app.guide import GUIDES
 
@@ -17,6 +19,9 @@ def test_required_fields_match_models():
         Group: {"kind": "kind", "name": "name", "leaders": "leaders"},
         Rule: {"rule-project": "project", "rule-title": "title", "checks": "checks"},
     }
+    from packages.tools.build_frontend import editor_contract
+
+    contract = editor_contract()
     inputs = {}
     for path in FRONT.glob("*.py"):
         for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -27,7 +32,11 @@ def test_required_fields_match_models():
             ):
                 if call.args and isinstance(call.args[0], ast.Constant):
                     inputs[call.args[0].value] = any(
-                        k.arg == "required" and isinstance(k.value, ast.Constant) and k.value.value is True
+                        k.arg == "required"
+                        and (
+                            (isinstance(k.value, ast.Constant) and k.value.value is True)
+                            or (isinstance(k.value, ast.Name) and contract.get(k.value.id) is True)
+                        )
                         for k in call.keywords
                     )
     for model, keys in bindings.items():
@@ -43,6 +52,36 @@ def test_guide_steps_have_browser_evidence():
     assert len(keys) == len(set(keys))
     for key in keys:
         assert key in screens and f'capture("{key}",' in script, key
+
+
+def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
+    """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
+    from packages.tools.ci.guide_images import FILES, manifest
+    from packages.tools.ci.provenance import files
+
+    screenshots = tmp_path / "build/evidence/screenshots"
+    directory = screenshots / "guide-images"
+    directory.mkdir(parents=True)
+    for key in json.loads(Path("tests/e2e/screens.json").read_text()):
+        (screenshots / f"{key}.png").touch()
+    header = bytes.fromhex("89504e470d0a1a0a")
+    for name in FILES:
+        (directory / name).write_bytes(header + bytes(32) + name.encode())
+    assert set(manifest(directory)) == FILES
+    listed = files(tmp_path, "distribution")
+    assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
+    first, second = sorted(directory.iterdir())[:2]
+    first.write_bytes(second.read_bytes())
+    with pytest.raises(ValueError, match="重複"):
+        manifest(directory)
+    first.write_bytes(b"invalid")
+    with pytest.raises(ValueError, match="PNG形式"):
+        manifest(directory)
+    first.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        manifest(directory)
+    with pytest.raises(ValueError, match="欠落"):
+        files(tmp_path, "distribution")
 
 
 def test_purpose_menu_matches_permissions_and_addresses():
@@ -65,3 +104,46 @@ def test_purpose_menu_matches_permissions_and_addresses():
     key = "a" * 32
     assert address("文書", key) == "#document/" + key
     assert decode(address("文書", key)) == ("文書", key, {})
+
+
+def test_task_share_routes(expected_error):
+    """公開版・作業版・承認の旧新URLと件名を復元し、種類・長さが不正な識別子を拒否する。"""
+    from packages.frontend.src.web_app.navigation import address, decode, share_text, valid_detail
+
+    doc, revision, grant = "a" * 32, "b" * 32, "c" * 64
+    for page, key, params, subject in (
+        ("文書", doc, {}, "題名"),
+        ("編集・承認", doc, {"revision": revision}, "公開承認：題名"),
+        ("閲覧申請", grant, {}, "閲覧承認：題名"),
+    ):
+        href = address(page, key, **params)
+        assert decode(href) == (page, key, params) and valid_detail(*decode(href))
+        assert (
+            share_text("https://example.invalid/", " 題名 ", page, key, **params)
+            == subject + "\nhttps://example.invalid/" + href
+        )
+    assert decode("#document/" + doc) == decode("#/documents/" + doc)
+    for page, key, params in (("閲覧申請", doc, {}), ("組織", doc, {}), ("編集・承認", doc, {"revision": "bad"})):
+        assert not valid_detail(page, key, params)
+        with expected_error(ValueError, match="共有先"):
+            share_text("https://example.invalid", "題", page, key, **params)
+
+
+def test_editor_preview_contract(expected_error):
+    """保存用の節と表示要素を分離し、見出し・タイトルの入力エラーとプレビューの無害な表示を確かめる。"""
+    from packages.frontend.src.web_app.editor import blocks, sections, validate_title
+    from packages.tools.build_frontend import editor_contract
+
+    limit = editor_contract()["TITLE_MAX"]
+    assert validate_title(" 題名 ", limit) == "題名"
+    for invalid in ("   ", "あ" * (limit + 1)):
+        with expected_error(ValueError, match="文書名"):
+            validate_title(invalid, limit)
+    with expected_error(ValueError, match="見出しと本文"):
+        sections("## 見出し")
+    [old, new] = sections("## 既存\n本文\n## 手順\n- **確認**と`実行`\n<img src=x>")
+    assert blocks(old["text"]) == [("p", [("span", "本文")])]
+    assert blocks(new["text"]) == [
+        ("ul", [[("strong", "確認"), ("span", "と"), ("code", "実行")]]),
+        ("p", [("span", "<img src=x>")]),
+    ]

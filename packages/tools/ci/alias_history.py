@@ -1,0 +1,99 @@
+"""公開中の関数版・配備元と本番検証の組を、環境変数の値を公開せずに保存する。"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen
+
+from packages.tools.ci.release import marker
+
+PREFIXES = {"Api": "ApiHandler", "Worker": "IndexHandler", "Encoder": "JapaneseEncoder"}
+
+
+def collect(cfn, functions, site_sha):
+    marker(site_sha)
+    entries = [
+        r
+        for page in cfn.get_paginator("list_stack_resources").paginate(StackName="Fumitsugi")
+        for r in page["StackResourceSummaries"]
+        if r["ResourceType"] == "AWS::Lambda::Function"
+    ]
+    aliases = {}
+    for key, prefix in PREFIXES.items():
+        [name] = [r["PhysicalResourceId"] for r in entries if r["LogicalResourceId"].startswith(prefix)]
+        alias = functions.get_alias(FunctionName=name, Name="live")
+        version = alias["FunctionVersion"]
+        if not version.isdigit() or alias.get("RoutingConfig", {}).get("AdditionalVersionWeights"):
+            raise ValueError("切戻し先の関数版を一意に特定できません。")
+        config = functions.get_function_configuration(FunctionName=name, Qualifier=version)
+        if config["Version"] != version:
+            raise ValueError("公開版が一致しません。")
+        origin = config.get("Environment", {}).get("Variables", {}).get("FUMITSUGI_SOURCE_SHA")
+        if origin is not None:
+            marker(origin)
+        aliases[key] = {"version": version, "source_sha": origin, "code_sha256": config["CodeSha256"]}
+    return {"release_sha": site_sha, "functions": aliases}
+
+
+def verified(before, after, sha, pins, run):
+    if after["release_sha"] != sha or set(after["functions"]) != PREFIXES.keys():
+        raise ValueError("本番で検証した版が一致しません。")
+    for name, fn in after["functions"].items():
+        if name in pins:
+            if str(pins[name]) != fn["version"]:
+                raise ValueError("指定した切戻し版が使われていません。")
+        elif fn["source_sha"] != sha:
+            raise ValueError("関数の配備元が一致しません。")
+    return {"rollback": before, "verified": after, "production_run": run}
+
+
+def snapshot(first=False):
+    import boto3
+    from botocore.exceptions import ClientError
+
+    cfn = boto3.client("cloudformation")
+    try:
+        [stack] = cfn.describe_stacks(StackName="Fumitsugi")["Stacks"]
+    except ClientError as error:
+        info = error.response.get("Error", {})
+        if first and info.get("Code") == "ValidationError" and "does not exist" in info.get("Message", ""):
+            return {"release_sha": None, "functions": {}}
+        raise
+    [url] = [item["OutputValue"] for item in stack["Outputs"] if item["OutputKey"] == "PortalUrl"]
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".cloudfront.net"):
+        raise ValueError("公開入口を確認してください。")
+    with urlopen(url.rstrip("/") + "/release.json?run=" + os.environ["GITHUB_RUN_ID"], timeout=20) as reply:
+        sha = json.load(reply)["sha"]
+    return collect(cfn, boto3.client("lambda"), sha)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("phase", choices=("before", "after"))
+    parser.add_argument("directory", type=Path)
+    args = parser.parse_args()
+    args.directory.mkdir(exist_ok=True, parents=True)
+    previous = args.directory / "previous.json"
+    snapshot_data = snapshot(first=args.phase == "before")
+    if args.phase == "before":
+        previous.write_text(json.dumps(snapshot_data, sort_keys=True))
+    else:
+        result = verified(
+            json.loads(previous.read_text()),
+            snapshot_data,
+            os.environ["GITHUB_SHA"],
+            json.loads(Path("deploy/rollback.json").read_text()),
+            os.environ["GITHUB_RUN_ID"],
+        )
+        (args.directory / "verified.json").write_text(json.dumps(result, sort_keys=True, indent=2))
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            out.write("直前の検証済み配備と関数別の切戻し先\n\n")
+            out.write("| 関数 | 直前の版 | 直前の配備SHA | 現在の版 |\n|---|---:|---|---:|\n")
+            for key, current in result["verified"]["functions"].items():
+                old = result["rollback"]["functions"].get(key, {"version": "初回"})
+                out.write(
+                    f"| {key} | {old['version']} | {result['rollback']['release_sha']} | {current['version']} |\n"
+                )

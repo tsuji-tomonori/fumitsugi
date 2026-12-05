@@ -169,7 +169,16 @@ class Governance:
             and self.me != item["author"]
             and self.assigned(item["steps"][current], doc, self.me)
         )
-        return {"status": status, "stages": stages, "can_vote": can_vote}
+        waiting = status == "承認待ち" and current < len(stages)
+        action = "承認または差戻し" if can_vote else "担当者の決定を待つ" if waiting else "処理結果を確認"
+        return {
+            "status": status,
+            "stages": stages,
+            "can_vote": can_vote,
+            "task_kind": "閲覧承認" if route == "access_steps" else "公開承認",
+            "assignee": stages[current]["label"] if waiting else None,
+            "next_action": action,
+        }
 
     def access_id(self, doc):
         return hashlib.sha256((doc["id"] + "/" + self.me).encode()).hexdigest()

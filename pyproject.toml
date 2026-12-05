@@ -14,6 +14,7 @@ dev = [
     "mypy",
     "ty>=1,<2",
     "pyright>=1.1,<2",
+    "mypy-boto3-lambda>=1.44,<1.45",
 ]
 infra = ["aws-cdk-lib", "constructs", "boto3"]
 frontend = ["puepy"]

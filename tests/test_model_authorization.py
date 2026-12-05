@@ -208,6 +208,84 @@ def test_model_case_coverage():
     assert all({r["permit"][op] for r in CASES_DATA} == {True, False} for op in CONDITIONS)
 
 
+@pytest.mark.parametrize("kind", ["公開承認", "閲覧承認"])
+@pytest.mark.parametrize("first", [True, False, None])
+def test_decision_replay(client, kind, first):
+    """Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    access = kind == "閲覧承認"
+    path, publication, grant, generation = setup_lifecycle(client, "pending" if access else "draft", login)
+    route = f"/api/access-requests/{grant}/votes" if access else path + "/votes"
+    payload = {"expected": generation} if access else publication
+    login("approver")
+
+    def vote(accept):
+        return client.post(route, json={**payload, "accept": accept}).status_code
+
+    decisions = [True, False] if first is None else [first, not first]
+    if first is None:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            codes = list(pool.map(vote, decisions))
+    else:
+        codes = list(map(vote, decisions))
+    assert sorted(codes) == [200, 409]
+    accepted = decisions[codes.index(200)]
+    assert vote(accepted) == 409
+    outcomes = json.loads(Path("tests/formal/decision-orders.json").read_text())
+    with transaction() as db:
+        document = db.get("doc", path.rsplit("/", 1)[-1])
+        record = db.get("access", grant) if access else db.get("rev", publication["revision"])
+        assert record["status"] == (("承認済み" if access else "公開済み") if accepted else "差戻し")
+        assert (record["generation"] if access else document["sequence"]) == payload["expected"] + 1
+        kinds = ("閲覧承認", "閲覧差戻し") if access else ("承認", "差戻し")
+        events = [e for e in db.rows("audit") if e["document"] == document["id"] and e["kind"] in kinds]
+        assert len(events) == outcomes["approved" if accepted else "returned"]
+        assert events[0]["kind"] == kinds[0 if accepted else 1]
+
+
+def test_search_revocation_projection(client):
+    """同じ検索語が公開・要申請文書にある場合の結果・節・引用・件数と直接取得を権限変更前後で照合する。"""
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    restricted, _, grant, generation = setup_lifecycle(client, "granted", login)
+    login("owner")
+    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "一般", "leaders": ["owner"]}).json()
+    doc = client.post("/api/documents", json={"project": group["id"]}).json()
+    client.post(
+        "/api/documents/" + doc["id"] + "/revisions",
+        json={
+            "expected": doc["sequence"],
+            "title": "一般向け復旧",
+            "sections": [{"heading": "公開節", "text": "復旧の手順はこちら。"}],
+        },
+    ).raise_for_status()
+
+    def search(subject, permitted):
+        login(subject)
+        hits = client.post("/api/search", json={"query": "復旧"}).json()
+        assert {r["document"] for r in hits} == permitted
+        assert all(client.get("/api/documents/" + r["document"]).status_code == 200 for r in hits)
+        return hits
+
+    key = restricted.rsplit("/", 1)[-1]
+    search("reader", {doc["id"], key})
+    before = search("outside", {doc["id"]})
+    assert key not in str(before) and "運用手順" not in str(before)
+    login("approver")
+    client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).raise_for_status()
+    after = search("reader", {doc["id"]})
+    assert key not in str(after) and "運用手順" not in str(after)
+    for route in (restricted, restricted + "/attachments/manual.txt", restricted + "/metrics"):
+        assert client.get(route).status_code in (403, 404)
+    assert key not in client.post("/api/answers", json={"query": "復旧"}).text
+
+
 def test_attachment_revocation_window(client, caplog):
     """非公開添付をキャッシュさせず、取消後の最初の取得で拒否し、機密URLを応答・ログに出さない。"""
 
@@ -232,3 +310,32 @@ def test_attachment_revocation_window(client, caplog):
         term in caplog.text + str(response.headers) + denied.text
         for term in ("X-Amz-Signature", "X-Amz-Credential", ".s3.amazonaws.com", "s3://")
     )
+
+
+def test_answer_candidate_boundary(client, monkeypatch):
+    """候補が未許可の文書・別版を返しても本文を開示せず、権限のある正本だけを回答と監査に使う。"""
+    from packages.backend.src import api
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    setup_lifecycle(client, "granted", login)
+    login("reader")
+    query = {"query": "復旧"}
+    expected = client.post("/api/answers", json=query).json()
+    assert expected["status"] == "引用" and len(expected["citations"]) == 1
+    item = expected["citations"][0]
+    valid = (item["document"], item["revision"], item["section"])
+    invalid = [(item["document"], "other-version", 1), ("other-document", item["revision"], 1)]
+    monkeypatch.setattr(api, "rank_keys", lambda *_: [*invalid, valid, valid])
+    actual = client.post("/api/answers", json=query).json()
+    for field in ("request_id", "inquiry_proof"):
+        assert actual.pop(field) != expected.pop(field)
+    assert actual == expected
+    assert client.post("/api/search", json=query).json() == expected["citations"]
+    login("outside")
+    assert client.post("/api/search", json=query).json() == []
+    result = client.post("/api/answers", json=query)
+    assert result.status_code == 200
+    assert result.json()["status"] == "根拠不足" and not result.json()["citations"]
+    assert item["text"] not in result.text
