@@ -255,3 +255,29 @@ def test_failure_categories():
     assert classify({"record": {"status": "timeout", "requestId": rid}}) == (Failure.TIMEOUT, rid, rid, [rid])
     assert classify({"record": "unknown", "level": "INFO"}) is None
     assert "sensitive" not in str(classify({"level": "ERROR", "requestId": "sensitive"}))
+
+
+def test_production_receipt(expected_error):
+    """実配備の最小記録を新規保存・再読込し、同じ版の再送を許しつつ異なる内容を拒否する。"""
+    from io import BytesIO
+
+    from botocore.exceptions import ClientError
+
+    from packages.tools.ci.production_receipt import persist
+
+    client = Mock()
+    sha = "a" * 40
+    data = json.dumps({"sha": sha, "lifecycle": "success"}, sort_keys=True).encode()
+    client.get_object.side_effect = [{"Body": BytesIO(data)}, {"Body": BytesIO(data)}, {"Body": BytesIO(b"{}")}]
+    persist(client, "private", sha)
+    assert client.put_object.call_args.kwargs == {
+        "Bucket": "private",
+        "Key": f"commits/{sha}/production.json",
+        "IfNoneMatch": "*",
+        "Body": data,
+        "ContentType": "application/json",
+    }
+    client.put_object.side_effect = ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
+    persist(client, "private", sha)
+    with expected_error(ValueError, match="一致"):
+        persist(client, "private", sha)

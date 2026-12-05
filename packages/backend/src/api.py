@@ -226,6 +226,7 @@ def doc_read(key: str, workspace: bool = False, w: Wiki = W):
 @app.get(
     "/api/documents/{key}/attachments/{name}",
     response_class=Response,
+    description="取得の都度閲覧権限を確認します。権限取消が確定すると次の取得から拒否します。取得済みのコピーは回収できません。",
     responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
 )
 def download(key: str, name: str, workspace: bool = False, w: Wiki = W):
@@ -233,7 +234,10 @@ def download(key: str, name: str, workspace: bool = False, w: Wiki = W):
     return Response(
         content=base64.b64decode(item["data"]),
         media_type="application/octet-stream",
-        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(item["name"], safe="")},
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(item["name"], safe=""),
+        },
     )
 
 

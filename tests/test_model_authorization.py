@@ -206,3 +206,29 @@ def test_model_case_coverage():
     assert len(CASES_DATA) == len(ACTORS) * len(STAGES)
     assert all(r["permit"].keys() == CONDITIONS.keys() for r in CASES_DATA)
     assert all({r["permit"][op] for r in CASES_DATA} == {True, False} for op in CONDITIONS)
+
+
+def test_attachment_revocation_window(client, caplog):
+    """非公開添付をキャッシュさせず、取消後の最初の取得で拒否し、機密URLを応答・ログに出さない。"""
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    login("reader")
+    attachment = path + "/attachments/manual.txt"
+    response = client.get(attachment, follow_redirects=False)
+    assert response.status_code == 200 and response.content == b"abc"
+    assert response.headers["cache-control"] == "private, no-store" and "location" not in response.headers
+    login("approver")
+    assert (
+        client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).status_code
+        == 200
+    )
+    login("reader")
+    denied = client.get(attachment, follow_redirects=False)
+    assert denied.status_code == 404 and "location" not in denied.headers and b"abc" not in denied.content
+    assert not any(
+        term in caplog.text + str(response.headers) + denied.text
+        for term in ("X-Amz-Signature", "X-Amz-Credential", ".s3.amazonaws.com", "s3://")
+    )

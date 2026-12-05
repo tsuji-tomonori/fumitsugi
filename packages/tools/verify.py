@@ -107,7 +107,12 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("完成の定義", "completion.md"),
     ]
     if require_infra or template.exists():
-        infra_docs(out, json.loads(template.read_text(encoding="utf-8")))
+        from packages.tools.testing.crypto_inventory import generate as crypto_inventory
+
+        infrastructure = json.loads(template.read_text(encoding="utf-8"))
+        infra_docs(out, infrastructure)
+        crypto_inventory(out, infrastructure, Path(__file__).resolve().parents[2])
+        links.append(("暗号技術台帳", "crypto-inventory.md"))
         links.append(("AWS構成・設定値", "infrastructure.md"))
     if require_infra:
         if not (out / "evidence.md").is_file():

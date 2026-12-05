@@ -70,7 +70,7 @@ from aws_cdk import aws_stepfunctions_tasks as tasks
 class PortalStack(Stack):
     def __init__(self, scope, name, **kwargs):
         super().__init__(scope, name, **kwargs)
-        site, body = [
+        site, body, evidence = [
             s3.Bucket(
                 self,
                 key,
@@ -80,8 +80,10 @@ class PortalStack(Stack):
                 versioned=True,
                 removal_policy=RemovalPolicy.RETAIN,
             )
-            for key in ("Site", "Documents")
+            for key in ("Site", "Documents", "Evidence")
         ]
+        for bucket, purpose in ((site, "portal"), (body, "revisions"), (evidence, "verification")):
+            Tags.of(bucket).add("FumitsugiPurpose", purpose)
         Tags.of(self).add("Application", "Fumitsugi")
         cluster = dsql.CfnCluster(self, "Database", deletion_protection_enabled=True)
         cluster.apply_removal_policy(RemovalPolicy.RETAIN)
@@ -210,8 +212,11 @@ class PortalStack(Stack):
         migration.add_to_role_policy(
             iam.PolicyStatement(actions=["dsql:DbConnectAdmin"], resources=[cluster.attr_resource_arn])
         )
-        body.grant_read(role)
-        body.grant_put(role)
+        role.add_to_policy(
+            iam.PolicyStatement(
+                actions=["s3:GetObject", "s3:PutObject"], resources=[body.arn_for_objects("revisions/*")]
+            )
+        )
         queue.grant_send_messages(role)
         backend_live = release(backend, "Api")
         worker_live = release(worker, "Worker")
@@ -262,6 +267,14 @@ class PortalStack(Stack):
         invoker = CfnParameter(
             self, "E2EInvoker", type="String", allowed_pattern=r"arn:[^:]+:iam::[0-9]{12}:role/.+"
         )
+        evidence.add_to_resource_policy(
+            iam.PolicyStatement(
+                principals=[iam.ArnPrincipal(invoker.value_as_string)],
+                actions=["s3:GetObject", "s3:PutObject"],
+                resources=[evidence.arn_for_objects("commits/*/production.json")],
+            )
+        )
+        CfnOutput(self, "VerificationBucket", value=evidence.bucket_name)
         fixture = fn.Function(
             self,
             "TestIdentity",

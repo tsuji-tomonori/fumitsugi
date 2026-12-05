@@ -133,6 +133,32 @@ def infra_docs(out, template):
             details.extend(
                 ["", f"### {key}", "", "```json", json.dumps(settings, ensure_ascii=False, indent=2), "```"]
             )
+    storage = [
+        "# S3の用途と保護条件",
+        "",
+        "添付はAPIで要求ごとに認可します。取消が確定した後の新規取得は拒否します。",
+        "",
+    ]
+    for key, resource in sorted(template["Resources"].items()):
+        if resource["Type"] not in {"AWS::S3::Bucket", "AWS::S3::BucketPolicy"}:
+            continue
+        props = resource.get("Properties", {})
+        selected = {
+            k: v
+            for k, v in props.items()
+            if k in {"Bucket", "BucketEncryption", "PublicAccessBlockConfiguration", "Tags", "PolicyDocument"}
+        }
+        storage.extend(
+            [
+                f"## {key}",
+                "",
+                "```json",
+                json.dumps(selected, ensure_ascii=False, indent=2, sort_keys=True),
+                "```",
+                "",
+            ]
+        )
+    save(out / "storage-protection.md", storage)
     save(out / "infrastructure.md", [*rows, "", "## 主要な設定値", *details])
 
 
