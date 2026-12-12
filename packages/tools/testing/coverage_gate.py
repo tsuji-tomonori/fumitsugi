@@ -9,15 +9,17 @@ METRICS = {
     "line": ("covered_lines", "num_statements"),
     "branch": ("covered_branches", "num_branches"),
 }
+REQUIRED_PACKAGES = {
+    **{name: f"packages/{name}/src/" for name in ("backend", "database", "agent", "model")},
+    "infra": "packages/infra/",
+}
 
 
 def measurements(files):
     results = {}
-    for package in ("backend", "database", "agent", "model"):
+    for package, prefix in REQUIRED_PACKAGES.items():
         entries = [
-            data["summary"]
-            for path, data in files.items()
-            if path.replace(chr(92), "/").startswith(f"packages/{package}/src/")
+            data["summary"] for path, data in files.items() if path.replace(chr(92), "/").startswith(prefix)
         ]
         if not entries:
             raise ValueError(f"{package}: 測定値がありません。")
@@ -73,6 +75,20 @@ def check_assertions(source):
             raise ValueError(f"自己比較: {node.lineno}")
 
 
+def source_files(root):
+    return {
+        path.as_posix()
+        for path in root.rglob("*.py")
+        if not any(
+            part.startswith(".") or part in {"node_modules", "vendor", "dist", "cdk.out"} for part in path.parts
+        )
+    }
+
+
+def source_directory(module):
+    return Path(module.removesuffix(".*").replace(".", "/"))
+
+
 def coverage_report(path="build/coverage.json"):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     report = json.loads(Path(path).read_text())
@@ -80,15 +96,14 @@ def coverage_report(path="build/coverage.json"):
     is_unit = Path(path).name == "unit-coverage.json"
     if is_unit:
         modules = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
-        expected = {name.replace(".", "/") + ".py" for name in modules}
+        expected = set()
+        for name in modules:
+            if name.endswith(".*"):
+                expected.update(source_files(source_directory(name)))
+            else:
+                expected.add(name.replace(".", "/") + ".py")
     else:
-        expected = {
-            p.as_posix()
-            for p in Path("packages").rglob("*.py")
-            if not any(
-                part.startswith(".") or part in {"node_modules", "vendor", "dist", "cdk.out"} for part in p.parts
-            )
-        }
+        expected = source_files(Path("packages"))
     results = verify_measurements(report, limits, expected)
     rows = [
         "# パッケージ別カバレッジ",
@@ -106,7 +121,6 @@ def coverage_report(path="build/coverage.json"):
         for prefix, reason in [
             ("frontend/", "PyScriptの実画面はブラウザーで検証"),
             ("model/encoder/", "ネイティブ依存は専用ビルドで検証"),
-            ("infra/", "CDKの合成で検証"),
             ("tools/", "別プロセスで動く検証器を含む"),
         ]:
             counts = [
@@ -130,7 +144,7 @@ def main():
                 "pytest",
                 "-q",
                 *scope["tests"],
-                *["--cov=" + m for m in scope["modules"]],
+                *[f"--cov={source_directory(m) if m.endswith('.*') else m}" for m in scope["modules"]],
                 "--cov-branch",
                 "--cov-report=json:" + path,
             ],
