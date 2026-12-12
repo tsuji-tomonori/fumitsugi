@@ -66,7 +66,7 @@ def test_guide_steps_have_browser_evidence():
 def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
     from packages.tools.ci.guide_images import FILES, manifest
-    from packages.tools.ci.provenance import files
+    from packages.tools.ci.provenance import DEMO_SHA, demo_inventory, files
 
     screenshots = tmp_path / "build/evidence/screenshots"
     directory = screenshots / "guide-images"
@@ -85,17 +85,15 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
     review = tmp_path / "build/evidence/demo-review"
     review.mkdir()
-    capture = [
-        dict(device=device, file=f"approval-review-{device}.png", condition="PUB-045")
-        for device in ("desktop", "tablet", "phone")
-    ]
-    demo = dict(sha="3adb33d2737547f32dbb112eeb3853663648312a", second=23, file="demo-review.png")
+    refs, expected, names = demo_inventory()
+    capture = [dict(scene=s, device=d, file=f, condition=cond) for s, d, f, cond in sorted(expected)]
+    demo = dict(sha=DEMO_SHA, scenes={key: dict(second=n, file=f) for key, (n, f) in refs.items()})
     (review / "manifest.json").write_text(json.dumps(dict(source="a" * 40, demo=demo, captured=capture)))
-    for name in [demo["file"], *(item["file"] for item in capture)]:
+    for name in names - {"manifest.json"}:
         (review / name).touch()
     intake = tmp_path / "build/evidence/demo-intake"
     intake.mkdir()
-    for device in ("desktop", "mobile"):
+    for device in ("desktop", "tablet", "mobile"):
         (intake / f"145-import-{device}.png").touch()
     listed = files(tmp_path, "distribution")
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)

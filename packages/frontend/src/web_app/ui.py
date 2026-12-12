@@ -356,6 +356,13 @@ async def visit(href, history=False):
         view=None,
         roster=None,
         change_preview=None,
+        feed=None,
+        bulletin=None,
+        profile=None,
+        personal=None,
+        use_personal=False,
+        versions=None,
+        usage=None,
         result=None,
         message="",
         query="",
@@ -401,7 +408,10 @@ async def visit(href, history=False):
     elif page == "編集・承認":
         next_page["docs"] = work
     elif page == "公開通知":
-        next_page["docs"] = await request("notices")
+        from urllib.parse import urlencode
+
+        next_page["cursor"] = params.get("after", "")
+        next_page["docs"] = await request("notices?" + urlencode(dict(after=next_page["cursor"], limit=11)))
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
     elif page == "操作履歴":
@@ -490,15 +500,23 @@ async def visit(href, history=False):
                             settings=row["settings"],
                             can_configure=row.get("can_configure", False),
                             publication_plan=row.get("publication_plan"),
+                            publication_route=row.get("publication_route"),
                         )
                     else:
                         state["view"] = await request("documents/" + key + "?workspace=true")
+                    if state["view"].get("editable", True):
+                        state["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
                 else:
                     suffix = "?revision=" + params["revision"] if "revision" in params else ""
+                    if params.get("source") == "検索":
+                        suffix += ("&" if suffix else "?") + "source=検索"
                     try:
                         view = await request("documents/" + key + suffix)
                     except ResourceUnavailable as exc:
-                        if suffix and str(exc) in ("この版を参照できません。", "対象の版がありません。"):
+                        if "revision" in params and str(exc) in (
+                            "この版を参照できません。",
+                            "対象の版がありません。",
+                        ):
                             raise ValueError("この版の引用箇所を開けません。") from exc
                         raise
                     if "revision" in params or "section" in params:

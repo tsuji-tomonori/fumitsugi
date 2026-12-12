@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { mkdirSync } = require("node:fs");
 const path = require("node:path");
+const {openPublication, submitPublication} = require("./flows/publication145.cjs");
 
 function workbookFixture() {
   const python = process.env.VIRTUAL_ENV ? path.join(process.env.VIRTUAL_ENV, "bin/python") : "python";
@@ -80,6 +81,9 @@ async function markdownIntake(page, portal, screenshots) {
     await page.locator("article").screenshot({ path: path.join(screenshots, name + ".png") });
   };
   await capture("145-import-mobile");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture("145-import-tablet");
   await page.setViewportSize({ width: 1280, height: 800 });
   await capture("145-import-desktop");
   await importButton.click();
@@ -89,12 +93,21 @@ async function markdownIntake(page, portal, screenshots) {
   assert.match(await page.locator("#body").inputValue(), /\[旅費精算書を添付から確認\]\(\.\/旅費精算書.xlsx\)/);
   await page.getByRole("checkbox", { name: /旅費精算書.xlsx/ }).waitFor();
   await page.getByRole("checkbox", { name: /旅費精算書.xlsx/ }).uncheck();
-  await page.getByRole("button", { name: "新版を保存", exact: true }).click();
+  await submitPublication(page);
   await page.getByText("旅費精算書.xlsx：リンク先の添付を追加してください。", { exact: true }).waitFor();
   assert.equal(writes.length, 1);
   await page.getByRole("checkbox", { name: /旅費精算書.xlsx/ }).check();
-  await page.getByRole("button", { name: "新版を保存", exact: true }).click();
-  await page.getByText("文書を保存しました。", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "下書きを保存", exact: true }).click();
+  await page.getByText("下書きを保存しました。", { exact: true }).waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: "自分の作業を読み込む", exact: true }).click();
+  await page.getByRole("option", { name: sheet.name, exact: true }).waitFor();
+  const confirm = await openPublication(page);
+  assert.match(await confirm.innerText(), /承認なしで公開/);
+  await confirm.getByRole("button", {name:"キャンセル",exact:true}).click();
+  assert.equal(writes.length, 1);
+  await submitPublication(page);
+  await page.getByText("公開しました。", { exact: true }).waitFor();
   const listing = await (await api("documents")).json();
   const entry = listing.find(row => row.title === "国内出張ガイド");
   assert.ok(entry);

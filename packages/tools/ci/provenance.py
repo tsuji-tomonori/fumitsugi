@@ -10,6 +10,30 @@ from pathlib import Path
 
 from packages.tools.ci.guide_images import FILES as GUIDE_IMAGES
 
+DEMO_SHA = "3adb33d2737547f32dbb112eeb3853663648312a"
+DEMO_SCENES = {
+    "layout": (27.5, "UI-037"),
+    "intake": (2.3, "UI-052"),
+    "reading": (6, "UI-037"),
+    "editor": (13.5, "UI-053"),
+    "submission": (17.3, "PUB-046"),
+    "approval-review": (23, "PUB-045"),
+    "answer": (33, "UI-054"),
+    "citation": (37.8, "UI-054"),
+    "download": (41.5, "UI-054"),
+}
+
+
+def demo_inventory():
+    refs = {scene: (second, f"reference-{scene}.png") for scene, (second, _) in DEMO_SCENES.items()}
+    captures = {
+        (scene, device, f"{scene}-{device}.png", condition)
+        for scene, (_, condition) in DEMO_SCENES.items()
+        for device in ("desktop", "tablet", "phone")
+    }
+    filenames = {"manifest.json", "index.html", *(ref[1] for ref in refs.values()), *(x[2] for x in captures)}
+    return refs, captures, filenames
+
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -47,27 +71,21 @@ def files(root, group):
             raise ValueError("画像の欠落・余剰があります。")
         review = Path("build/evidence/demo-review")
         manifest = json.loads((root / review / "manifest.json").read_text())
-        devices = ("desktop", "tablet", "phone")
-        expected_review = {(d, f"approval-review-{d}.png", "PUB-045") for d in devices}
-        captured = [(r["device"], r["file"], r["condition"]) for r in manifest["captured"]]
+        refs, expected_review, review_images = demo_inventory()
+        captured = [(r["scene"], r["device"], r["file"], r["condition"]) for r in manifest["captured"]]
+        demo = manifest["demo"]
         if (
             manifest["source"] != json.loads((root / "build/frontend.json").read_text())["sha"]
-            or manifest["demo"]
-            != {
-                "sha": "3adb33d2737547f32dbb112eeb3853663648312a",
-                "second": 23,
-                "file": "demo-review.png",
-            }
-            or len(captured) != len(devices)
+            or demo["sha"] != DEMO_SHA
+            or {scene: (r["second"], r["file"]) for scene, r in demo["scenes"].items()} != refs
+            or len(captured) != len(expected_review)
             or set(captured) != expected_review
         ):
-            raise ValueError("承認画面の証跡が別の版または条件です。")
-        review_images = {"manifest.json", "demo-review.png"}
-        review_images.update(item[1] for item in expected_review)
+            raise ValueError("デモ比較の証跡が別の版または条件です。")
         if {p.name for p in (root / review).iterdir()} != review_images:
-            raise ValueError("承認画面の証跡が不足しています。")
+            raise ValueError("デモ比較の証跡が不足しています。")
         intake = Path("build/evidence/demo-intake")
-        intake_images = {"145-import-desktop.png", "145-import-mobile.png"}
+        intake_images = {"145-import-desktop.png", "145-import-tablet.png", "145-import-mobile.png"}
         if {p.name for p in (root / intake).iterdir()} != intake_images:
             raise ValueError("取り込み画面の証跡が不足しています。")
         site = root / "build/verified-site"

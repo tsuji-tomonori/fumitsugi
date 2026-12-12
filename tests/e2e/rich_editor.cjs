@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const {submitPublication} = require("./flows/publication145.cjs");
 const text = "帰着後5営業日以内に提出してください。\n|区分|種類|\n|:---|---:|\n|交通費|領収書|\n\n```settings\noptions = []\n```\n\n[精算票](<./旅費 精算書.xlsx>)";
 module.exports = async function richEditor(browser, origin, folder="build/evidence/screenshots") {
  origin = origin.replace(/\/$/, "");
@@ -92,17 +93,20 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
    fs.mkdirSync(folder,{recursive:true});
    await page.screenshot({path:folder+"/"+name+".png",fullPage:true,animations:"disabled"});
   };
-  const screenshots = ["demo-rich-edit-pc","demo-rich-edit-mobile"];
+  const screenshots = ["demo-rich-edit-pc","demo-rich-edit-tablet","demo-rich-edit-mobile"];
   await capture(screenshots[0]);
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize({width:820,height:1180});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await capture(screenshots[1]);
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  await capture(screenshots[2]);
   const saving=page.waitForRequest(req=>req.method()==="POST"&&/\/revisions$/.test(new URL(req.url()).pathname));
-  await page.getByRole("button",{name:/^(新版を保存|下書きを保存)$/}).click();
+  await submitPublication(page);
   const payload=(await saving).postDataJSON();
   assert.ok(/(\*\*==3営業日以内==\*\*|==\*\*3営業日以内\*\*==)/.test(payload.sections[0].text));
   assert.ok(payload.sections[0].text.includes("|交通費|請求書|"));
-  await page.getByText(/^(文書|下書き)を保存しました。$/).waitFor();
+  await page.getByText(/^(公開|公開申請)しました。$/).waitFor();
   await page.goto(origin+"/#/workspace/"+doc.id);
   await source.waitFor();
   assert.equal(await source.inputValue(),"## 精算期限\n"+payload.sections[0].text);

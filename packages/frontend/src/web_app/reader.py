@@ -1,5 +1,42 @@
+import asyncio
+from base64 import b64encode
+from urllib.parse import quote
+
 from js import document, window
 from puepy import t
+from session import request
+
+
+async def fill_cover(key, revision, cover):
+    image_id = "reader-cover-" + revision
+    image = document.getElementById(image_id)
+    if not image or image.getAttribute("data-cover-started"):
+        return
+    image.setAttribute("data-cover-started", "true")
+    message = image.parentElement.querySelector("[role=status]")
+    name = quote(cover["name"], safe="")
+    try:
+        raw = await request(f"documents/{key}/attachments/{name}?revision={revision}&purpose=cover", binary=True)
+        if len(raw) != cover["size"] or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("添付の内容が一致しません。")
+    except ValueError:
+        if image.isConnected and image.id == image_id:
+            message.textContent = "カバー画像を表示できません。"
+        return
+    if image.isConnected and image.id == image_id:
+        image.src = "data:image/png;base64," + b64encode(raw).decode("ascii")
+        image.hidden = False
+        message.hidden = True
+
+
+def cover_image(doc):
+    if cover := doc.get("cover"):
+        with t.figure(classes="reader-cover", aria_label="文書のカバー"):
+            t.p("カバー画像を読み込んでいます…", role="status", classes="muted")
+            t.img(
+                id="reader-cover-" + doc["id"], alt="", width=cover["width"], height=cover["height"], hidden=True
+            )
+        asyncio.ensure_future(fill_cover(doc["document"], doc["id"], cover))
 
 
 def headings(panel):
@@ -61,6 +98,7 @@ def reader(doc, draw_content, draw_side):
                         )
             draw_side(doc)
         with t.div(classes="reading reader-card"):
+            cover_image(doc)
             t.h1(doc["title"])
             with t.div(classes="row reader-metadata"):
                 t.span(doc["status"], classes="badge reader-status")

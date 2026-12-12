@@ -6,11 +6,22 @@ const path = require("node:path");
 const {chromium} = require("playwright");
 const {outlinedScreenshot} = require("./comparison.cjs");
 const {questionFlow, attachmentFlow} = require("./flows/reader145.cjs");
+const {openPublication} = require("./flows/publication145.cjs");
 
 const url = "http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8043") + "/";
 const output = process.env.FUMITSUGI_DEMO_REVIEW_DIR || "build/evidence/demo-review";
 const demoSha = "3adb33d2737547f32dbb112eeb3853663648312a";
-const demoSecond = 23;
+const scenes = {
+  layout:[27.5,"共通ナビゲーション","UI-037"],
+  intake:[2.3,"Markdown・添付の取り込み","UI-052"],
+  reading:[6,"文書の閲覧","UI-037"],
+  editor:[13.5,"整形編集","UI-053"],
+  submission:[17.3,"公開申請の確認","PUB-046"],
+  "approval-review":[23,"承認の差分","PUB-045"],
+  answer:[33,"文書を開いたまま質問","UI-054"],
+  citation:[37.8,"版・節を照合した引用","UI-054"],
+  download:[41.5,"表示中の版の添付取得","UI-054"],
+};
 const viewports = {
   desktop:{width:1440, height:900},
   tablet:{width:820, height:1180},
@@ -64,15 +75,32 @@ async function send(context, role, route, status, data, method = data ? "POST" :
 async function run(browser) {
   const captured = [];
   await fs.mkdir(output, {recursive:true});
+  async function capture(scene,device,page,target) {
+    const file = `${scene}-${device}.png`;
+    await outlinedScreenshot(page,target,path.join(output,file));
+    captured.push({scene,device,viewport:page.viewportSize(),file,condition:scenes[scene][2]});
+  }
   const demo = await browser.newPage({viewport:{width:1440,height:810}});
   await demo.setContent('<html lang="ja"><body><canvas width="1920" height="1080"></canvas></body></html>');
   await demo.addScriptTag({content:git("show", demoSha + ":demo/concept.js")});
-  const still = await demo.evaluate(second => {
-    render(second);
-    return canvas.toDataURL("image/png").split(",")[1];
-  }, demoSecond);
-  await fs.writeFile(path.join(output,"demo-review.png"), Buffer.from(still,"base64"));
+  for (const [scene,[second]] of Object.entries(scenes)) {
+    const still = await demo.evaluate(value => {
+      render(value);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }, second);
+    await fs.writeFile(path.join(output,`reference-${scene}.png`), Buffer.from(still,"base64"));
+  }
   await demo.close();
+  for (const [scene,folder,files] of [
+    ["intake","demo-intake",{"desktop":"145-import-desktop","tablet":"145-import-tablet","phone":"145-import-mobile"}],
+    ["editor","screenshots",{"desktop":"demo-rich-edit-pc","tablet":"demo-rich-edit-tablet","phone":"demo-rich-edit-mobile"}],
+  ]) {
+    for (const [device,old] of Object.entries(files)) {
+      const file = `${scene}-${device}.png`;
+      await fs.copyFile(path.join(process.env.FUMITSUGI_CAPTURE_ROOT || "build/evidence",folder,old+".png"),path.join(output,file));
+      captured.push({scene,device,viewport:null,file,condition:scenes[scene][2]});
+    }
+  }
 
   const writer = await actor(browser, "writer");
   const first = await actor(browser, "first");
@@ -89,10 +117,35 @@ async function run(browser) {
       attachments:[{name:"旅費精算書.xlsx",data:fixture(days).toString("base64")}],
     });
     const old = await (await submit(added.sequence,before)).json();
-    const settings = await (await send(writer, "writer", route+"/settings", 200,{
+    await send(writer, "writer", route+"/settings", 200,{
       project:project.id, steps:["person/reviewer","person/browser-user"], expected:old.sequence,
-    },"PUT")).json();
-    const pending = await (await submit(settings.sequence,after)).json();
+    },"PUT");
+    let pending;
+    for (const [device,viewport] of Object.entries(n===1 ? viewports : {desktop:viewports.desktop})) {
+      const editor = await actor(browser,"writer",viewport);
+      const page = await editor.newPage();
+      await page.goto(url+"#/workspace/"+added.id);
+      await page.locator("#body").fill(`## 精算期限\n帰着後${after}営業日以内`);
+      await page.locator("#keep-files").selectOption([]);
+      await page.locator("#files").setInputFiles({
+        name:"旅費精算書.xlsx", mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        buffer:fixture(after),
+      });
+      const dialog = await openPublication(page);
+      assert.equal(await dialog.getByRole("listitem").count(),2);
+      if(n===1) await capture("submission",device,page,dialog.getByRole("heading",{name:"承認経路"}));
+      if(device === (n===1 ? "phone" : "desktop")) {
+        const saved = page.waitForResponse(res => res.url().endsWith("/revisions") && res.request().method()==="POST");
+        await dialog.getByRole("button",{name:"申請する",exact:true}).click();
+        const response = await saved;
+        assert.equal(response.status(),201);
+        pending = await response.json();
+      } else {
+        await dialog.getByRole("button",{name:"キャンセル",exact:true}).click();
+      }
+      await editor.close();
+    }
+    assert.ok(pending?.draft);
     const approver = await first.newPage();
     await approver.goto(url + "#/workspace/" + added.id + "?revision=" + pending.draft);
     const approvals = approver.getByRole("button",{name:"この版を承認",exact:true});
@@ -130,11 +183,7 @@ async function run(browser) {
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       assert.equal(overflow,false,device + " viewport");
-      if(n===1) {
-        const file = `approval-review-${device}.png`;
-        await outlinedScreenshot(page, compare.getByRole("heading",{name:"公開承認の差分"}), path.join(output,file));
-        captured.push({scene:"approval-review",device,viewport,file,condition:"PUB-045",assertion:"版の差分・第一段階の承認・第二段階の操作"});
-      }
+      if(n===1) await capture("approval-review",device,page,compare.getByRole("heading",{name:"公開承認の差分"}));
       if(device === (n===1 ? "phone" : "desktop")) {
         const vote = page.waitForResponse(res => res.url().endsWith("/votes") && res.request().method() === "POST");
         await approve.click();
@@ -149,23 +198,79 @@ async function run(browser) {
     assert.equal(hash(await (await send(reader,"reader",withBook,200)).body()),hash(fixture(after)));
     await send(reader,"reader",route+"?revision="+old.published,404);
     await send(reader,"reader",withBook+"?revision="+old.published,404);
-    const page = await reader.newPage();
-    await page.goto(url + "#document/" + added.id);
-    await questionFlow(page,{
-      question:query, answer:`帰着後${after}営業日以内`, title, version:v2.id, section:1, document:added.id,
-    });
-    await attachmentFlow(page,{name:"旅費精算書.xlsx",contents:fixture(after),revision:v2.id});
-    await page.close();
+    for (const [device,viewport] of Object.entries(n===1 ? viewports : {desktop:viewports.desktop})) {
+      const reading = await actor(browser,"reader",viewport);
+      const page = await reading.newPage();
+      await page.goto(url + "#document/" + added.id);
+      const heading = page.getByRole("heading",{name:title,level:1,exact:true});
+      await heading.waitFor();
+      if(n===1) {
+        const menu=page.locator("#nav-toggle");
+        await capture("layout",device,page,(await menu.isVisible()) ? menu : page.locator("#purpose"));
+        await capture("reading",device,page,heading);
+      }
+      await questionFlow(page,{
+        question:query, answer:`帰着後${after}営業日以内`, title, version:v2.id, section:1, document:added.id,
+        onStage:async scene => {
+          if(n===1) await capture(scene,device,page,
+            scene==="answer" ? page.locator(".reader-ai .reader-turn").last() : page.locator("#read-section-1 mark"));
+        },
+      });
+      await attachmentFlow(page,{name:"旅費精算書.xlsx",contents:fixture(after),revision:v2.id,
+        onStage:async () => {
+          if(n===1) await capture("download",device,page,page.getByRole("button",{name:"添付 · 旅費精算書.xlsx",exact:true}));
+        },
+      });
+      await reading.close();
+    }
+    if(n===1) {
+      const current = () => send(writer,"writer",route+"?workspace=true",200).then(response=>response.json());
+      const publicId = async () => (await (await send(reader,"reader",route,200)).json()).id;
+      const unresolved = await (await submit((await current()).settings.sequence,7)).json();
+      const reviewer = await first.newPage();
+      await reviewer.goto(url + "#/workspace/" + added.id + "?revision=" + unresolved.draft);
+      await reviewer.getByLabel("差戻し理由",{exact:true}).fill("期限の根拠を確認してください。");
+      const reject = reviewer.waitForResponse(res => res.url().endsWith("/votes") && res.request().method()==="POST");
+      await reviewer.getByRole("button",{name:"差し戻す",exact:true}).click();
+      assert.equal((await reject).status(),200);
+      assert.equal(await publicId(),v2.id);
+      assert.equal((await current()).decision.reason,"期限の根拠を確認してください。");
+      await reviewer.close();
+
+      const withdrawn = await (await submit((await current()).settings.sequence,8)).json();
+      const editor = await writer.newPage();
+      await editor.goto(url + "#/workspace/" + added.id + "?revision=" + withdrawn.draft);
+      const action = editor.waitForResponse(res => res.url().endsWith("/withdrawal") && res.request().method()==="POST");
+      await editor.getByRole("button",{name:"公開申請を取り下げる",exact:true}).click();
+      assert.equal((await action).status(),200);
+      assert.equal(await publicId(),v2.id);
+      await editor.close();
+    }
   }
   const head = git("rev-parse","HEAD");
   if(process.env.VERIFIED_COMMIT) assert.equal(process.env.VERIFIED_COMMIT,head);
-  assert.deepEqual(captured.map(row => row.device), Object.keys(viewports));
-  await fs.writeFile(path.join(output,"manifest.json"), JSON.stringify({
+  const evidence = {
     mode:process.env.VERIFIED_COMMIT ? "CIの合成データ" : "ローカルの合成データ",
     source:head,
-    demo:{sha:demoSha,second:demoSecond,file:"demo-review.png"},
+    demo:{sha:demoSha,scenes:Object.fromEntries(Object.entries(scenes).map(([key,[second,label]]) =>
+      [key,{second,label,file:`reference-${key}.png`}]))},
     captured,
-  },null,2));
+  };
+  await fs.writeFile(path.join(output,"manifest.json"), JSON.stringify(evidence,null,2));
+  const cards = Object.entries(evidence.demo.scenes).map(([key,scene]) => {
+    const figures = [
+      [scene.file,`デモ ${scene.second}秒`],
+      ...captured.filter(row=>row.scene===key).map(row=>[row.file,{desktop:"PC",tablet:"タブレット",phone:"スマホ"}[row.device]]),
+    ];
+    return `<section><h2>${scene.label}</h2><div>${figures.map(([file,label])=>
+      `<figure><figcaption>${label}</figcaption><a href="${file}"><img src="${file}" alt="${label}" loading="lazy"></a></figure>`).join("")}</div></section>`;
+  });
+  await fs.writeFile(path.join(output,"index.html"),`<!doctype html><html lang="ja"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>文継のデモと実画面</title>
+    <style>body{font:1rem system-ui;margin:1rem} section>div{display:flex;flex-wrap:wrap;gap:.75rem}
+    figure{margin:0;width:min(21rem,100%)} img{max-width:100%;height:auto;border:1px solid #888} section{margin-block:2rem}</style>
+    <h1>文継のデモと実画面</h1><p>合成データ・Chromiumの画面幅で検証。実機の操作とは区別しています。</p>
+    <p>対象コミット <code>${head}</code></p>${cards.join("")}</html>`);
   await Promise.all([writer.close(),first.close(),reader.close()]);
 }
 

@@ -35,6 +35,7 @@ SUITES = {
     "tests/architecture/test_verification.py": ("CIと要求対応", ("tools",)),
     "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
     "tests/e2e/comparison.cjs": ("項目別画面比較", ("frontend",)),
+    "tests/e2e/cover_reader.cjs": ("カバーの指定・版照合・表示のブラウザーE2E", ("frontend", "backend")),
     "tests/e2e/demo_review.cjs": ("二段階の公開承認・引用・添付を実画面で確認", ("frontend", "backend")),
     "tests/e2e/markdown-intake.cjs": ("原文と添付の取り込みE2E", ("frontend", "backend")),
     "tests/e2e/rich_editor.cjs": ("整形編集・原文・保存のブラウザーE2E", ("frontend", "backend")),
