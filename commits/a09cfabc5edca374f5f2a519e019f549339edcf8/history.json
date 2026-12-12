@@ -1,0 +1,2149 @@
+[
+  {
+    "sha": "9cc210572a68662693392a24c80c1cedfc924e98",
+    "reason": "chore(git): テキストの文字コードと改行を統一",
+    "changes": [],
+    "paths": [],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "62d4bd0df11e535b401ec72d0daf570dcf40ccb2",
+    "reason": "chore(git): 文継の開発手順と安全設定を継承",
+    "changes": [],
+    "paths": [
+      "packages/tools/ci/check_text.py",
+      "packages/tools/vendor/git-secrets/LICENSE.txt",
+      "packages/tools/vendor/git-secrets/NOTICE.txt",
+      "packages/tools/vendor/git-secrets/git-secrets"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "a880055b1f29c7acfacb99aefa448687d11ac367",
+    "reason": "Merge pull request #1 from tsuji-tomonori/feat/document-portal",
+    "changes": [],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/agent/src/embeddings.py",
+      "packages/agent/src/retrieval.py",
+      "packages/agent/src/semantic.py",
+      "packages/backend/src/api.py",
+      "packages/backend/src/reviews.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/backend/src/worker.py",
+      "packages/database/src/store.py",
+      "packages/frontend/public/index.html",
+      "packages/frontend/public/ui.css",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/review_ui.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/infra/app.py",
+      "packages/model/encoder/handler.py",
+      "packages/model/encoder/pyproject.toml",
+      "packages/model/encoder/uv.lock",
+      "packages/model/src/decision.py",
+      "packages/tools/build_encoder.py",
+      "packages/tools/build_frontend.py",
+      "packages/tools/build_lambda.py",
+      "packages/tools/ci/requirements.py",
+      "packages/tools/testing/compare_lean.py",
+      "packages/tools/testing/coverage_gate.py",
+      "packages/tools/testing/mutation.py",
+      "packages/tools/verify.py",
+      "tests/__init__.py",
+      "tests/conftest.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/server.py",
+      "tests/formal/Decision.lean",
+      "tests/formal/publication.qnt",
+      "tests/test_api.py",
+      "tests/test_controls.py",
+      "tests/test_embeddings.py",
+      "tests/test_publication.py",
+      "tests/test_storage.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "4fb775fab0c1d9fd38fbde0a149d96e83f40fc0e",
+    "reason": "Merge pull request #2 from tsuji-tomonori/fix/migration-diagnostics",
+    "changes": [],
+    "paths": [
+      ".github/workflows/deploy.yml"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "8c11403f104b8c24754abeb10e113703438b1c39",
+    "reason": "Merge pull request #3 from tsuji-tomonori/fix/dsql-migration",
+    "changes": [],
+    "paths": [
+      "packages/backend/src/worker.py",
+      "tests/test_storage.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "7e9072beea9c4269dd6c459504e997e02e5f8044",
+    "reason": "Merge pull request #5 from tsuji-tomonori/test/architecture-boundaries",
+    "changes": [],
+    "paths": [
+      "tests/architecture/__init__.py",
+      "tests/architecture/test_api.py",
+      "tests/architecture/test_dependencies.py",
+      "tests/architecture/test_distribution.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/architecture/test_verification.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "8cabf96683e6c435b3c636c54185340ad8061164",
+    "reason": "Merge pull request #4 from tsuji-tomonori/feat/generated-evidence-docs",
+    "changes": [],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/tools/ci/publish_evidence.sh",
+      "packages/tools/design_docs.py",
+      "packages/tools/testing/evidence.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_design_docs.py",
+      "tests/architecture/test_item_evidence.py",
+      "tests/conftest.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/screens.json",
+      "tests/test_api.py",
+      "tests/test_controls.py",
+      "tests/test_embeddings.py",
+      "tests/test_publication.py",
+      "tests/test_storage.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "ef31a4f9f71a0d8409def6254f6f726e49d92728",
+    "reason": "feat: 文書メタデータと公開・閲覧申請の多段承認を追加 (#6)",
+    "changes": [],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/errors.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/governance_ui.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/infra/app.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/screens.json",
+      "tests/e2e/server.py",
+      "tests/formal/publication.qnt",
+      "tests/test_controls.py",
+      "tests/test_governance.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "68066f424b8b90d52aed4d3ec8c1a9cc949586a6",
+    "reason": "Merge pull request #7 from tsuji-tomonori/feat/approval-summary-formal-guide",
+    "changes": [],
+    "paths": [
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/design_docs.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_design_docs.py",
+      "tests/architecture/test_verification.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/screens.json",
+      "tests/formal/Decision.lean",
+      "tests/formal/publication.qnt"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "3fa814d69cb482916a6e0fa27104e8f41d0f2481",
+    "reason": "Merge pull request #8 from tsuji-tomonori/test/http-contracts-verification-reports",
+    "changes": [],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/tools/testing/coverage_gate.py",
+      "packages/tools/testing/http_contracts.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_http_evidence.py",
+      "tests/architecture/test_verification.py",
+      "tests/conftest.py",
+      "tests/test_api.py",
+      "tests/test_governance.py",
+      "tests/test_http_contracts.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "85759e5fa4e032e9d535e9ab14c6ce55422a1c6f",
+    "reason": "Merge pull request #8 from tsuji-tomonori/test/http-contracts-verification-reports",
+    "changes": [],
+    "paths": [
+      "packages/tools/verify.py",
+      "tests/architecture/test_verification.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "7baab0208ccce954e43d2536cef590c90633e4d2",
+    "reason": "Merge pull request #9 from tsuji-tomonori/feat/portal-acceptance",
+    "changes": [],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/backend/src/api.py",
+      "packages/backend/src/browser_session.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/operations.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/backend/src/worker.py",
+      "packages/database/src/store.py",
+      "packages/frontend/public/ui.css",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/governance_ui.py",
+      "packages/frontend/src/web_app/guide.py",
+      "packages/frontend/src/web_app/review_ui.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/infra/app.py",
+      "packages/tools/ci/objectives.py",
+      "packages/tools/ci/sanitize_evidence.py",
+      "packages/tools/design_docs.py",
+      "packages/tools/testing/audit_scale.py",
+      "packages/tools/testing/evidence.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_design_docs.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/architecture/test_item_evidence.py",
+      "tests/architecture/test_portal.py",
+      "tests/architecture/test_verification.py",
+      "tests/conftest.py",
+      "tests/e2e/deployed.cjs",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/screens.json",
+      "tests/e2e/server.py",
+      "tests/formal/access.qnt",
+      "tests/test_api.py",
+      "tests/test_controls.py",
+      "tests/test_governance.py",
+      "tests/test_operations.py",
+      "tests/test_storage.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "9ae3cd0ac3febcce9f6a3563c17fc9761e2e880d",
+    "reason": "Merge pull request #10 from tsuji-tomonori/fix/deploy-browser-runner",
+    "changes": [],
+    "paths": [
+      ".github/workflows/deploy.yml",
+      "tests/architecture/test_verification.py"
+    ],
+    "status": "固定IDの導入前"
+  },
+  {
+    "sha": "626631640e62924d91c645c61602ed9f585d4e32",
+    "reason": "Merge pull request #11 from tsuji-tomonori/feat/quality-gates",
+    "changes": [
+      [
+        "ACCESS-001",
+        "追加",
+        "tests/test_operations.py::test_browser_session_exchange"
+      ],
+      [
+        "ACCESS-002",
+        "追加",
+        "tests/test_api.py::test_validation"
+      ],
+      [
+        "ACCESS-003",
+        "追加",
+        "tests/test_publication.py::test_visibility"
+      ],
+      [
+        "ACCESS-004",
+        "追加",
+        "tests/test_publication.py::test_policy_changes"
+      ],
+      [
+        "ACCESS-005",
+        "追加",
+        "tests/test_controls.py::test_claims"
+      ],
+      [
+        "ACCESS-006",
+        "追加",
+        "tests/test_controls.py::test_group_controls"
+      ],
+      [
+        "ACCESS-007",
+        "追加",
+        "tests/test_governance.py::test_field_visibility"
+      ],
+      [
+        "ACCESS-008",
+        "追加",
+        "tests/test_governance.py::test_access_route"
+      ],
+      [
+        "ACCESS-009",
+        "追加",
+        "tests/test_governance.py::test_governance_http"
+      ],
+      [
+        "ACCESS-010",
+        "追加",
+        "tests/test_governance.py::test_reassigned_reviewer"
+      ],
+      [
+        "ACCESS-011",
+        "追加",
+        "tests/test_governance.py::test_inherited_access_policy"
+      ],
+      [
+        "ACCESS-012",
+        "追加",
+        "tests/test_governance.py::test_conditional_approval"
+      ],
+      [
+        "ACCESS-013",
+        "追加",
+        "tests/test_governance.py::test_metadata_descendants"
+      ],
+      [
+        "ACCESS-014",
+        "追加",
+        "tests/test_governance.py::test_revoke_document_access"
+      ],
+      [
+        "ACCESS-015",
+        "追加",
+        "tests/test_http_contracts.py::test_login_required"
+      ],
+      [
+        "ACCESS-016",
+        "追加",
+        "tests/test_http_contracts.py::test_invalid_body"
+      ],
+      [
+        "ACCESS-017",
+        "追加",
+        "tests/architecture/test_api.py::test_api_routes"
+      ],
+      [
+        "ACCESS-018",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_http_routes_require_jwt"
+      ],
+      [
+        "ACCESS-019",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_portal_origins"
+      ],
+      [
+        "KNOW-001",
+        "追加",
+        "tests/test_embeddings.py::test_encoder"
+      ],
+      [
+        "KNOW-002",
+        "追加",
+        "tests/test_embeddings.py::test_semantic_retrieval"
+      ],
+      [
+        "KNOW-003",
+        "追加",
+        "tests/test_publication.py::test_answer"
+      ],
+      [
+        "KNOW-004",
+        "追加",
+        "tests/test_publication.py::test_grounded_review"
+      ],
+      [
+        "KNOW-005",
+        "追加",
+        "tests/test_http_contracts.py::test_approval_and_review_contract"
+      ],
+      [
+        "KNOW-006",
+        "追加",
+        "tests/test_api.py::test_portal_journey"
+      ],
+      [
+        "KNOW-007",
+        "追加",
+        "tests/test_controls.py::test_decision_table"
+      ],
+      [
+        "OPS-001",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_individual_rollback"
+      ],
+      [
+        "OPS-002",
+        "追加",
+        "tests/test_operations.py::test_api_trace"
+      ],
+      [
+        "OPS-003",
+        "追加",
+        "tests/test_operations.py::test_error_notification"
+      ],
+      [
+        "OPS-004",
+        "追加",
+        "tests/test_storage.py::test_store_concurrency"
+      ],
+      [
+        "OPS-005",
+        "追加",
+        "tests/test_storage.py::test_aws_adapters"
+      ],
+      [
+        "OPS-006",
+        "追加",
+        "tests/test_storage.py::test_migration"
+      ],
+      [
+        "OPS-007",
+        "追加",
+        "tests/test_storage.py::test_worker_retries"
+      ],
+      [
+        "OPS-008",
+        "追加",
+        "tests/test_storage.py::test_document_audit_scale"
+      ],
+      [
+        "OPS-009",
+        "追加",
+        "tests/test_storage.py::test_document_listing_query_budget"
+      ],
+      [
+        "OPS-010",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_releases_and_errors"
+      ],
+      [
+        "OPS-011",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_durable_storage"
+      ],
+      [
+        "OPS-012",
+        "追加",
+        "tests/architecture/test_distribution.py::test_lambda_sources"
+      ],
+      [
+        "OPS-013",
+        "追加",
+        "tests/architecture/test_distribution.py::test_encoder_assets"
+      ],
+      [
+        "OPS-014",
+        "追加",
+        "tests/test_storage.py::test_store_records"
+      ],
+      [
+        "PUB-001",
+        "追加",
+        "tests/test_publication.py::test_publication"
+      ],
+      [
+        "PUB-002",
+        "追加",
+        "tests/test_publication.py::test_revision_conflict"
+      ],
+      [
+        "PUB-003",
+        "追加",
+        "tests/test_governance.py::test_publication_roles_and_history"
+      ],
+      [
+        "PUB-004",
+        "追加",
+        "tests/test_controls.py::test_revision_limits"
+      ],
+      [
+        "PUB-005",
+        "追加",
+        "tests/test_controls.py::test_queue_publication"
+      ],
+      [
+        "PUB-006",
+        "追加",
+        "tests/test_publication.py::test_model_publication_replay"
+      ],
+      [
+        "QA-001",
+        "追加",
+        "tests/architecture/test_dependencies.py::test_all_packages_have_dependency_rules"
+      ],
+      [
+        "QA-002",
+        "追加",
+        "tests/architecture/test_dependencies.py::test_package_dependencies"
+      ],
+      [
+        "QA-003",
+        "追加",
+        "tests/architecture/test_dependencies.py::test_dependency_rule_examples"
+      ],
+      [
+        "QA-004",
+        "追加",
+        "tests/architecture/test_item_evidence.py::test_item_evidence"
+      ],
+      [
+        "QA-005",
+        "追加",
+        "tests/architecture/test_item_evidence.py::test_sanitized_observations"
+      ],
+      [
+        "QA-006",
+        "追加",
+        "tests/architecture/test_design_docs.py::test_generated_design"
+      ],
+      [
+        "QA-007",
+        "追加",
+        "tests/architecture/test_design_docs.py::test_formal_docs"
+      ],
+      [
+        "QA-008",
+        "追加",
+        "tests/architecture/test_verification.py::test_required_verification_jobs"
+      ],
+      [
+        "QA-009",
+        "追加",
+        "tests/architecture/test_verification.py::test_generated_contracts"
+      ],
+      [
+        "QA-010",
+        "追加",
+        "tests/architecture/test_verification.py::test_evidence_fan_in"
+      ],
+      [
+        "QA-011",
+        "追加",
+        "tests/architecture/test_http_evidence.py::test_contract_evidence"
+      ],
+      [
+        "QA-012",
+        "追加",
+        "tests/architecture/test_http_evidence.py::test_package_coverage_gate"
+      ],
+      [
+        "QA-013",
+        "追加",
+        "tests/architecture/test_verification.py::test_objective_mapping"
+      ],
+      [
+        "QA-014",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_gate_results"
+      ],
+      [
+        "QA-015",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_evidence_identity"
+      ],
+      [
+        "QA-016",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_reproducible_outputs"
+      ],
+      [
+        "QA-017",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_requirement_changes"
+      ],
+      [
+        "QA-018",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_source_placement"
+      ],
+      [
+        "QA-019",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_release_selection"
+      ],
+      [
+        "QA-020",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_gate_layout"
+      ],
+      [
+        "QA-021",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_archive_lineage"
+      ],
+      [
+        "QA-022",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_condition_results"
+      ],
+      [
+        "QA-023",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_policy_provenance"
+      ],
+      [
+        "UI-001",
+        "追加",
+        "tests/architecture/test_portal.py::test_required_fields_match_models"
+      ],
+      [
+        "UI-002",
+        "追加",
+        "tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/design_check.py",
+      "packages/tools/ci/formal_scope.py",
+      "packages/tools/ci/gates.py",
+      "packages/tools/ci/objectives.py",
+      "packages/tools/ci/provenance.py",
+      "packages/tools/ci/publish_evidence.sh",
+      "packages/tools/ci/readback.sh",
+      "packages/tools/ci/release.py",
+      "packages/tools/ci/requirements.py",
+      "packages/tools/ci/rollout.py",
+      "packages/tools/ci/sanitize_evidence.py",
+      "packages/tools/ci/screen_privacy.py",
+      "packages/tools/testing/condition_results.py",
+      "packages/tools/testing/coverage_gate.py",
+      "packages/tools/testing/mutation.py",
+      "packages/tools/testing/publication_replay.py",
+      "packages/tools/testing/release_drill.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_item_evidence.py",
+      "tests/architecture/test_quality_gates.py",
+      "tests/architecture/test_verification.py",
+      "tests/e2e/portal.cjs",
+      "tests/formal/publication-cases.json",
+      "tests/test_controls.py",
+      "tests/test_publication.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "2c40aea2c96680e84beabdc95891531ffe7d6db7",
+    "reason": "Merge pull request #13 from tsuji-tomonori/fix/contract-gate-bindings",
+    "changes": [
+      [
+        "QA-017",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_requirement_changes"
+      ],
+      [
+        "QA-018",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_source_placement"
+      ]
+    ],
+    "paths": [
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/gates.py",
+      "packages/tools/ci/rollout.py",
+      "packages/tools/ci/suite_layout.py",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "a11a6509a385cfe13c6dc50714896f9fa51aa71d",
+    "reason": "Merge pull request #14 from tsuji-tomonori/fix/purpose-navigation",
+    "changes": [
+      [
+        "UI-003",
+        "追加",
+        "tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/governance.py",
+      "packages/backend/src/wiki.py",
+      "packages/frontend/public/index.html",
+      "packages/frontend/public/ui.css",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/governance_ui.py",
+      "packages/frontend/src/web_app/navigation.py",
+      "packages/frontend/src/web_app/review_ui.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/frontend/src/web_app/shell.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/suite_layout.py",
+      "tests/architecture/test_dependencies.py",
+      "tests/architecture/test_portal.py",
+      "tests/e2e/comparison.cjs",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/server.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "2ed97e48df5c5d401dfa85ee44513c2f21c962c4",
+    "reason": "Merge pull request #45 from tsuji-tomonori/feat/43-boundary-docstrings",
+    "changes": [
+      [
+        "QA-024",
+        "追加",
+        "tests/architecture/test_design_docs.py::test_public_module_descriptions"
+      ]
+    ],
+    "paths": [
+      "packages/agent/src/retrieval.py",
+      "packages/backend/src/api.py",
+      "packages/backend/src/browser_session.py",
+      "packages/backend/src/worker.py",
+      "packages/database/src/store.py",
+      "packages/frontend/src/web_app/app.py",
+      "packages/infra/app.py",
+      "packages/model/encoder/handler.py",
+      "packages/model/src/decision.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/design_docs.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_design_docs.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "7720a7ae5667f041deaf87ce27288f953b833e2c",
+    "reason": "Merge pull request #46 from tsuji-tomonori/ci/18-acceptance-verdict",
+    "changes": [
+      [
+        "QA-025",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_acceptance_verdict"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/tools/ci/acceptance_verdict.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/testing/condition_results.py",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "c7b90b20eb5d833ccc0c6d76f9377cec5343b50a",
+    "reason": "Merge pull request #47 from tsuji-tomonori/test/16-deployed-login",
+    "changes": [
+      [
+        "ACCESS-020",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_smoke_identities"
+      ],
+      [
+        "ACCESS-021",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_smoke_authentication_wait"
+      ],
+      [
+        "ACCESS-022",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_smoke_cleanup"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/deploy.yml",
+      "packages/frontend/src/web_app/app.py",
+      "packages/infra/app.py",
+      "packages/tools/ci/auth_smoke.py",
+      "packages/tools/ci/cognito/index.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/suite_layout.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/e2e/authenticated.cjs"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "da9b9ba3aa4f227ebc51846252c1bfe06727e8a2",
+    "reason": "Merge pull request #48 from tsuji-tomonori/ci/19-recover-evidence",
+    "changes": [
+      [
+        "QA-026",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_archive_recovery"
+      ],
+      [
+        "QA-027",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_evidence_write_permissions"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/recover-evidence.yml",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/readback.sh",
+      "packages/tools/ci/recover_evidence.py",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "a4ea22b62706e357ebe829c5b41b0b5ce2fca760",
+    "reason": "Merge pull request #52 from tsuji-tomonori/ci/20-full-ci-plan",
+    "changes": [
+      [
+        "QA-032",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_quint_shard_plan"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/gates.py",
+      "packages/tools/ci/quint_checks.py",
+      "packages/tools/design_docs.py",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "32abf466cb724355b0f0de14eabc72c2d62040b6",
+    "reason": "Merge pull request #54 from tsuji-tomonori/feat/17-release-lifecycle",
+    "changes": [
+      [
+        "OPS-016",
+        "追加",
+        "tests/test_storage.py::test_lifecycle_cleanup"
+      ],
+      [
+        "OPS-017",
+        "追加",
+        "tests/test_storage.py::test_lifecycle_verdict"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/backend/src/verification_cleanup.py",
+      "packages/backend/src/worker.py",
+      "packages/infra/app.py",
+      "packages/tools/ci/auth_smoke.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/lifecycle.py",
+      "packages/tools/ci/suite_layout.py",
+      "tests/e2e/authenticated.cjs",
+      "tests/e2e/lifecycle.cjs",
+      "tests/e2e/server.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "4cd474ac07e9056bedbf36a241932acb928cb921",
+    "reason": "Merge pull request #51 from tsuji-tomonori/feat/22-http-contracts",
+    "changes": [
+      [
+        "ACCESS-014",
+        "変更",
+        "tests/test_governance.py::test_revoke_document_access"
+      ],
+      [
+        "QA-029",
+        "追加",
+        "tests/test_http_contracts.py::test_concurrent_update_contract"
+      ],
+      [
+        "QA-030",
+        "追加",
+        "tests/architecture/test_api.py::test_response_schema_contract"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/responses/common.py",
+      "packages/backend/src/responses/documents.py",
+      "packages/backend/src/responses/governance.py",
+      "packages/backend/src/responses/knowledge.py",
+      "packages/backend/src/responses/security.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/testing/http_contracts.py",
+      "tests/architecture/test_api.py",
+      "tests/test_governance.py",
+      "tests/test_http_contracts.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "b2d73e1dd81b74e599c42ba8713373d8b3910e3b",
+    "reason": "Merge pull request #55 from tsuji-tomonori/feat/23-browser-session",
+    "changes": [
+      [
+        "ACCESS-023",
+        "追加",
+        "tests/test_operations.py::test_tab_session_binding"
+      ],
+      [
+        "OPS-017",
+        "変更",
+        "tests/test_storage.py::test_lifecycle_verdict"
+      ]
+    ],
+    "paths": [
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/lifecycle.py",
+      "tests/e2e/lifecycle.cjs",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/server.py",
+      "tests/test_operations.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "70c66edbbf18c2c5f8bd63ed3143dc8bced0851b",
+    "reason": "Merge pull request #53 from tsuji-tomonori/ci/21-dependabot",
+    "changes": [
+      [
+        "QA-031",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_dependency_artifacts"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/recover-evidence.yml",
+      "packages/tools/ci/conditions.json",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "5ac34c1d7ec6a82397dba7446af38fbc515dc572",
+    "reason": "Merge pull request #56 from tsuji-tomonori/feat/24-group-directory",
+    "changes": [
+      [
+        "ACCESS-024",
+        "追加",
+        "tests/test_governance.py::test_directory_membership"
+      ],
+      [
+        "ACCESS-025",
+        "追加",
+        "tests/test_governance.py::test_directory_invitation"
+      ],
+      [
+        "ACCESS-026",
+        "追加",
+        "tests/test_governance.py::test_cognito_invitation_retry"
+      ],
+      [
+        "OPS-010",
+        "変更",
+        "tests/architecture/test_infrastructure.py::test_releases_and_errors"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/directory.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/responses/governance.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/database/src/store.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/infra/app.py",
+      "packages/tools/ci/conditions.json",
+      "tests/architecture/test_infrastructure.py",
+      "tests/e2e/portal.cjs",
+      "tests/test_governance.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "5044e6850dc5672aa53739d3d3f9a3b4a4cf6ba3",
+    "reason": "Merge pull request #58 from tsuji-tomonori/feat/25-governance-changes",
+    "changes": [
+      [
+        "ACCESS-027",
+        "追加",
+        "tests/test_governance.py::test_move_and_remove_group"
+      ],
+      [
+        "ACCESS-028",
+        "追加",
+        "tests/test_governance.py::test_admin_role_change"
+      ],
+      [
+        "ACCESS-029",
+        "追加",
+        "tests/test_governance.py::test_notification_organizations"
+      ],
+      [
+        "PUB-007",
+        "追加",
+        "tests/test_governance.py::test_revoked_publication_approver"
+      ],
+      [
+        "QA-017",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_requirement_changes"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/organization_changes.py",
+      "packages/backend/src/responses/governance.py",
+      "packages/backend/src/reviews.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/formal_scope.py",
+      "tests/architecture/test_quality_gates.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/server.py",
+      "tests/formal/admin.qnt",
+      "tests/test_governance.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "887d30eca23684e28c6811a25c27a451344d9eeb",
+    "reason": "Merge pull request #59 from tsuji-tomonori/test/26-model-authorization",
+    "changes": [
+      [
+        "ACCESS-030",
+        "追加",
+        "tests/test_model_authorization.py::test_authorization_decisions"
+      ],
+      [
+        "ACCESS-031",
+        "追加",
+        "tests/test_model_authorization.py::test_authorization_http_replay"
+      ],
+      [
+        "ACCESS-032",
+        "追加",
+        "tests/test_model_authorization.py::test_model_case_coverage"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/formal_scope.py",
+      "packages/tools/ci/suite_layout.py",
+      "packages/tools/testing/authorization_cases.py",
+      "packages/tools/testing/compare_lean.py",
+      "packages/tools/verify.py",
+      "tests/formal/document-authorization.json",
+      "tests/formal/document_authorization.qnt",
+      "tests/test_model_authorization.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "84d64eb58c21d46661caf0e9ad93187c0bcd1611",
+    "reason": "Merge pull request #60 from tsuji-tomonori/test/27-cedar-comparison",
+    "changes": [
+      [
+        "ACCESS-031",
+        "変更",
+        "tests/test_model_authorization.py::test_authorization_http_replay"
+      ],
+      [
+        "ACCESS-033",
+        "追加",
+        "tests/architecture/test_api.py::test_openapi_permission_inventory"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/backend/src/api.py",
+      "packages/backend/src/responses/permissions.py",
+      "packages/backend/src/responses/security.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/testing/cedar_comparison.cjs",
+      "packages/tools/testing/cedar_observations.py",
+      "packages/tools/testing/permission_inventory.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_api.py",
+      "tests/formal/cedar/package-lock.json",
+      "tests/formal/cedar/package.json",
+      "tests/formal/document.cedar",
+      "tests/test_model_authorization.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "aa94318ec8792f657b5bc676e0deb19fab40325c",
+    "reason": "Merge pull request #57 from tsuji-tomonori/feat/28-structured-logs",
+    "changes": [
+      [
+        "OPS-002",
+        "変更",
+        "tests/test_operations.py::test_api_trace"
+      ],
+      [
+        "OPS-003",
+        "変更",
+        "tests/test_operations.py::test_error_notification"
+      ],
+      [
+        "OPS-018",
+        "追加",
+        "tests/test_operations.py::test_publication_log_chain"
+      ],
+      [
+        "OPS-019",
+        "追加",
+        "tests/architecture/test_design_docs.py::test_log_dictionary_and_writers"
+      ],
+      [
+        "PUB-005",
+        "変更",
+        "tests/test_controls.py::test_queue_publication"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/event_log.py",
+      "packages/backend/src/operations.py",
+      "packages/backend/src/wiki.py",
+      "packages/backend/src/worker.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/design_docs.py",
+      "packages/tools/testing/mutation.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_design_docs.py",
+      "tests/test_controls.py",
+      "tests/test_operations.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "822c1252c197d9a5dbe452a619df1dff53248a4d",
+    "reason": "Merge pull request #63 from tsuji-tomonori/feat/29-failure-delivery",
+    "changes": [
+      [
+        "OPS-003",
+        "変更",
+        "tests/test_operations.py::test_error_notification"
+      ],
+      [
+        "OPS-018",
+        "変更",
+        "tests/test_operations.py::test_publication_log_chain"
+      ],
+      [
+        "OPS-020",
+        "追加",
+        "tests/test_operations.py::test_failure_categories"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/backend/src/api.py",
+      "packages/backend/src/event_log.py",
+      "packages/backend/src/operations.py",
+      "packages/backend/src/worker.py",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/infra/app.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/design_docs.py",
+      "packages/tools/testing/failure_delivery.py",
+      "packages/tools/testing/failure_delivery.py.lock",
+      "tests/e2e/portal.cjs",
+      "tests/test_operations.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "11d6759335dfba500edc9dccb2670cdea7790bde",
+    "reason": "Merge pull request #77 from tsuji-tomonori/integration/remaining-issues",
+    "changes": [
+      [
+        "ACCESS-040",
+        "追加",
+        "tests/test_model_authorization.py::test_attachment_revocation_window"
+      ],
+      [
+        "OPS-040",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_bucket_protection"
+      ],
+      [
+        "OPS-041",
+        "追加",
+        "tests/test_operations.py::test_production_receipt"
+      ],
+      [
+        "OPS-044",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_crypto_inventory"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/deploy.yml",
+      "packages/backend/src/api.py",
+      "packages/infra/app.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/production_receipt.py",
+      "packages/tools/design_docs.py",
+      "packages/tools/testing/crypto_inventory.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/test_model_authorization.py",
+      "tests/test_operations.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "6f2a26e35d3ab9854f20e916fb16dee736006872",
+    "reason": "Merge pull request #78 from tsuji-tomonori/integration/remaining-work",
+    "changes": [
+      [
+        "ACCESS-003",
+        "変更",
+        "tests/test_publication.py::test_visibility"
+      ],
+      [
+        "ACCESS-023",
+        "変更",
+        "tests/test_operations.py::test_tab_session_binding"
+      ],
+      [
+        "ACCESS-035",
+        "追加",
+        "tests/architecture/test_portal.py::test_task_share_routes"
+      ],
+      [
+        "KNOW-001",
+        "変更",
+        "tests/test_embeddings.py::test_encoder"
+      ],
+      [
+        "KNOW-035",
+        "追加",
+        "tests/test_model_authorization.py::test_search_revocation_projection"
+      ],
+      [
+        "KNOW-036",
+        "追加",
+        "tests/test_governance.py::test_answer_handoff_requires_owner"
+      ],
+      [
+        "KNOW-037",
+        "追加",
+        "tests/test_embeddings.py::test_model_failure_falls_back"
+      ],
+      [
+        "KNOW-038",
+        "追加",
+        "tests/test_model_authorization.py::test_answer_candidate_boundary"
+      ],
+      [
+        "OPS-011",
+        "変更",
+        "tests/architecture/test_infrastructure.py::test_durable_storage"
+      ],
+      [
+        "OPS-012",
+        "変更",
+        "tests/architecture/test_distribution.py::test_lambda_sources"
+      ],
+      [
+        "OPS-015",
+        "追加",
+        "tests/architecture/test_distribution.py::test_dsql_layer"
+      ],
+      [
+        "OPS-030",
+        "追加",
+        "tests/test_governance.py::test_activity_inquiry_access"
+      ],
+      [
+        "OPS-039",
+        "追加",
+        "tests/test_operations.py::test_alias_source_history"
+      ],
+      [
+        "OPS-042",
+        "追加",
+        "tests/test_storage.py::test_wiki_scale_distribution_and_budget"
+      ],
+      [
+        "PUB-031",
+        "追加",
+        "tests/test_model_authorization.py::test_decision_replay"
+      ],
+      [
+        "PUB-032",
+        "追加",
+        "tests/test_publication.py::test_legacy_vote_replay"
+      ],
+      [
+        "PUB-033",
+        "追加",
+        "tests/architecture/test_portal.py::test_editor_preview_contract"
+      ],
+      [
+        "PUB-034",
+        "追加",
+        "tests/test_publication.py::test_editor_old_revision"
+      ],
+      [
+        "QA-028",
+        "追加",
+        "tests/architecture/test_verification.py::test_sdk_type_detection"
+      ],
+      [
+        "UI-001",
+        "変更",
+        "tests/architecture/test_portal.py::test_required_fields_match_models"
+      ],
+      [
+        "UI-034",
+        "追加",
+        "tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/agent/src/candidates.py",
+      "packages/agent/src/embeddings.py",
+      "packages/backend/src/activity.py",
+      "packages/backend/src/api.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/responses/documents.py",
+      "packages/backend/src/responses/governance.py",
+      "packages/backend/src/responses/knowledge.py",
+      "packages/backend/src/responses/permissions.py",
+      "packages/backend/src/wiki.py",
+      "packages/database/src/store.py",
+      "packages/frontend/public/ui.css",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/editor.py",
+      "packages/frontend/src/web_app/governance_ui.py",
+      "packages/frontend/src/web_app/navigation.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/frontend/src/web_app/shell.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/infra/app.py",
+      "packages/tools/build_frontend.py",
+      "packages/tools/build_lambda.py",
+      "packages/tools/ci/alias_history.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/guide_images.py",
+      "packages/tools/ci/provenance.py",
+      "packages/tools/ci/rollout.py",
+      "packages/tools/ci/screen_privacy.py",
+      "packages/tools/testing/audit_scale.py",
+      "packages/tools/testing/decision_orders.py",
+      "packages/tools/testing/type_detection.py",
+      "packages/tools/testing/version_compatibility.py",
+      "packages/tools/testing/wiki_scale.py",
+      "tests/architecture/test_dependencies.py",
+      "tests/architecture/test_distribution.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/architecture/test_portal.py",
+      "tests/architecture/test_verification.py",
+      "tests/conftest.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/server.py",
+      "tests/formal/decision-orders.json",
+      "tests/formal/decision_race.qnt",
+      "tests/test_embeddings.py",
+      "tests/test_governance.py",
+      "tests/test_model_authorization.py",
+      "tests/test_operations.py",
+      "tests/test_publication.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "d09a60b4851a02348ad10c2610ba442095f1bb4d",
+    "reason": "Merge pull request #79 from tsuji-tomonori/fix/verify-release-read-policy",
+    "changes": [],
+    "paths": [],
+    "status": "受入テスト定義の変更なし"
+  },
+  {
+    "sha": "a3b74762d4ecd34faebdd5ad30359324cacd618d",
+    "reason": "Merge pull request #80 from tsuji-tomonori/fix/verified-dependency-updates",
+    "changes": [],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      ".github/workflows/recover-evidence.yml",
+      "packages/model/encoder/pyproject.toml",
+      "packages/model/encoder/uv.lock"
+    ],
+    "status": "受入テスト定義の変更なし"
+  },
+  {
+    "sha": "241f750ad662c32e1acf4fadd7f6117ef8371d14",
+    "reason": "Merge pull request #82 from tsuji-tomonori/fix/deployment-version-read",
+    "changes": [],
+    "paths": [],
+    "status": "受入テスト定義の変更なし"
+  },
+  {
+    "sha": "454416c7cfc629d828613d8313adcffd34ed0524",
+    "reason": "Merge pull request #83 from tsuji-tomonori/fix/lifecycle-stage-report",
+    "changes": [],
+    "paths": [
+      "tests/e2e/lifecycle.cjs"
+    ],
+    "status": "受入テスト定義の変更なし"
+  },
+  {
+    "sha": "4d43daa309904300641afaf79bde9e6029202e09",
+    "reason": "Merge pull request #129 from tsuji-tomonori/fix/84-publication-and-access",
+    "changes": [
+      [
+        "ACCESS-040",
+        "変更",
+        "tests/test_model_authorization.py::test_attachment_revocation_window"
+      ],
+      [
+        "ACCESS-041",
+        "追加",
+        "tests/test_model_authorization.py::test_revocation_during_read"
+      ],
+      [
+        "KNOW-004",
+        "変更",
+        "tests/test_publication.py::test_grounded_review"
+      ],
+      [
+        "OPS-004",
+        "変更",
+        "tests/test_storage.py::test_store_concurrency"
+      ],
+      [
+        "OPS-005",
+        "変更",
+        "tests/test_storage.py::test_aws_adapters"
+      ],
+      [
+        "OPS-018",
+        "変更",
+        "tests/test_operations.py::test_publication_log_chain"
+      ],
+      [
+        "PUB-005",
+        "変更",
+        "tests/test_controls.py::test_queue_publication"
+      ],
+      [
+        "PUB-006",
+        "変更",
+        "tests/test_publication.py::test_model_publication_replay"
+      ],
+      [
+        "PUB-035",
+        "追加",
+        "tests/test_storage.py::test_committed_outbox"
+      ],
+      [
+        "PUB-036",
+        "追加",
+        "tests/test_publication.py::test_rejected_vote_state"
+      ],
+      [
+        "QA-025",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_acceptance_verdict"
+      ],
+      [
+        "QA-033",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_mutation_judgement"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/backend/src/api.py",
+      "packages/backend/src/outbox.py",
+      "packages/backend/src/wiki.py",
+      "packages/database/src/store.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/design_check.py",
+      "packages/tools/ci/provenance.py",
+      "packages/tools/testing/mutation.py",
+      "tests/architecture/test_quality_gates.py",
+      "tests/formal/publication.qnt",
+      "tests/test_controls.py",
+      "tests/test_model_authorization.py",
+      "tests/test_operations.py",
+      "tests/test_publication.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "09d0501aa1e2717c609d65696b7fe077c8cc865e",
+    "reason": "Merge pull request #130 from tsuji-tomonori/feat/84-artifact-and-editor",
+    "changes": [
+      [
+        "QA-010",
+        "変更",
+        "tests/architecture/test_verification.py::test_evidence_fan_in"
+      ],
+      [
+        "QA-034",
+        "追加",
+        "tests/architecture/test_dependencies.py::test_source_safety"
+      ],
+      [
+        "QA-035",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_repository_hooks"
+      ],
+      [
+        "QA-036",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_retry_selection"
+      ],
+      [
+        "UI-035",
+        "追加",
+        "tests/architecture/test_portal.py::test_editor_table_contract"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      ".github/workflows/recover-evidence.yml",
+      "packages/frontend/src/web_app/editor.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/artifact_source.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/source_policy.py",
+      "tests/architecture/test_dependencies.py",
+      "tests/architecture/test_portal.py",
+      "tests/architecture/test_quality_gates.py",
+      "tests/architecture/test_verification.py",
+      "tests/e2e/portal.cjs"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "87eda7de8612216e01769d999c932c479afa3a61",
+    "reason": "Merge pull request #131 from tsuji-tomonori/feat/84-replay-and-delivery",
+    "changes": [
+      [
+        "ACCESS-041",
+        "変更",
+        "tests/test_model_authorization.py::test_revocation_during_read"
+      ],
+      [
+        "PUB-037",
+        "追加",
+        "tests/test_storage.py::test_publication_interruptions"
+      ],
+      [
+        "QA-036",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_retry_selection"
+      ],
+      [
+        "QA-037",
+        "追加",
+        "tests/architecture/test_distribution.py::test_offline_inventory"
+      ],
+      [
+        "QA-038",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_regression_control"
+      ],
+      [
+        "QA-039",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_audit_outcomes"
+      ],
+      [
+        "QA-040",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_coverage_inventory"
+      ],
+      [
+        "QA-041",
+        "追加",
+        "tests/architecture/test_http_evidence.py::test_masked_http_trace"
+      ],
+      [
+        "UI-034",
+        "変更",
+        "tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      "packages/backend/src/outbox.py",
+      "packages/tools/build_frontend.py",
+      "packages/tools/ci/artifact_source.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/dependencies.py",
+      "packages/tools/ci/formal_scope.py",
+      "packages/tools/ci/provenance.py",
+      "packages/tools/testing/coverage_gate.py",
+      "packages/tools/testing/evidence.py",
+      "packages/tools/testing/http_trace.py",
+      "packages/tools/testing/interruptions.py",
+      "packages/tools/testing/mutation.py",
+      "packages/tools/testing/publication_replay.py",
+      "packages/tools/testing/regression.py",
+      "tests/architecture/test_distribution.py",
+      "tests/architecture/test_http_evidence.py",
+      "tests/architecture/test_portal.py",
+      "tests/architecture/test_quality_gates.py",
+      "tests/conftest.py",
+      "tests/formal/publication.qnt",
+      "tests/test_model_authorization.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "87094d0511c053ae4a888f19e68e21d49d01262a",
+    "reason": "Merge pull request #132 from tsuji-tomonori/feat/84-work-and-inquiries",
+    "changes": [
+      [
+        "ACCESS-042",
+        "追加",
+        "tests/test_governance.py::test_access_withdrawal"
+      ],
+      [
+        "KNOW-039",
+        "追加",
+        "tests/test_governance.py::test_dictionary_scope"
+      ],
+      [
+        "OPS-045",
+        "追加",
+        "tests/test_governance.py::test_inquiry_thread"
+      ],
+      [
+        "PUB-038",
+        "追加",
+        "tests/test_governance.py::test_publication_withdrawal"
+      ],
+      [
+        "PUB-039",
+        "追加",
+        "tests/test_governance.py::test_personal_shelf"
+      ],
+      [
+        "UI-036",
+        "追加",
+        "tests/architecture/test_portal.py::test_task_board"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/activity.py",
+      "packages/backend/src/api.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/responses/documents.py",
+      "packages/backend/src/responses/permissions.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/editor.py",
+      "packages/frontend/src/web_app/governance_ui.py",
+      "packages/frontend/src/web_app/navigation.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/conditions.json",
+      "tests/architecture/test_portal.py",
+      "tests/e2e/portal.cjs",
+      "tests/formal/access.qnt",
+      "tests/formal/publication.qnt",
+      "tests/test_governance.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "d2aee2cd5b7ee091e9bc651b164aab08e20b0e58",
+    "reason": "Merge pull request #133 from tsuji-tomonori/feat/84-typed-requirements-and-evidence",
+    "changes": [
+      [
+        "PUB-006",
+        "変更",
+        "tests/test_publication.py::test_model_publication_replay"
+      ],
+      [
+        "QA-042",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_requirement_catalog"
+      ],
+      [
+        "QA-043",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_rule_inventory"
+      ],
+      [
+        "QA-044",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_replay_order"
+      ],
+      [
+        "QA-045",
+        "追加",
+        "tests/architecture/test_quality_gates.py::test_requirement_history"
+      ],
+      [
+        "QA-046",
+        "追加",
+        "tests/architecture/test_design_docs.py::test_browser_contract"
+      ],
+      [
+        "QA-047",
+        "追加",
+        "tests/test_http_contracts.py::test_openapi_boundaries"
+      ],
+      [
+        "QA-048",
+        "追加",
+        "tests/test_http_contracts.py::test_openapi_error_shapes"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/backend/src/responses/security.py",
+      "packages/backend/src/schemas.py",
+      "packages/tools/ci/acceptance_verdict.py",
+      "packages/tools/ci/assurance.py",
+      "packages/tools/ci/conditions.json",
+      "packages/tools/ci/design_check.py",
+      "packages/tools/ci/formal_scope.py",
+      "packages/tools/ci/gates.py",
+      "packages/tools/ci/history.py",
+      "packages/tools/ci/objectives.py",
+      "packages/tools/ci/provenance.py",
+      "packages/tools/ci/registry.py",
+      "packages/tools/ci/rollout.py",
+      "packages/tools/testing/authorization_cases.py",
+      "packages/tools/testing/browser_contract.py",
+      "packages/tools/testing/cedar_comparison.cjs",
+      "packages/tools/testing/evidence.py",
+      "packages/tools/testing/mutation.py",
+      "packages/tools/testing/publication_replay.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_design_docs.py",
+      "tests/architecture/test_quality_gates.py",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/server.py",
+      "tests/formal/document-authorization.json",
+      "tests/formal/publication-cases.json",
+      "tests/test_http_contracts.py",
+      "tests/test_model_authorization.py",
+      "tests/test_publication.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "8dc3f750eecf2d614671c442626c299a662dfe27",
+    "reason": "Merge pull request #135 from tsuji-tomonori/feat/84-observability-and-rehearsal",
+    "changes": [
+      [
+        "ACCESS-025",
+        "変更",
+        "tests/test_governance.py::test_directory_invitation"
+      ],
+      [
+        "ACCESS-026",
+        "変更",
+        "tests/test_governance.py::test_cognito_invitation_retry"
+      ],
+      [
+        "KNOW-001",
+        "変更",
+        "tests/test_embeddings.py::test_encoder"
+      ],
+      [
+        "OPS-003",
+        "変更",
+        "tests/test_operations.py::test_error_notification"
+      ],
+      [
+        "OPS-005",
+        "変更",
+        "tests/test_storage.py::test_aws_adapters"
+      ],
+      [
+        "OPS-046",
+        "追加",
+        "tests/test_operations.py::test_incident_tracking"
+      ],
+      [
+        "OPS-047",
+        "追加",
+        "tests/test_embeddings.py::test_inference_budget"
+      ],
+      [
+        "OPS-048",
+        "追加",
+        "tests/test_operations.py::test_monthly_results"
+      ],
+      [
+        "OPS-049",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_stack_capacity"
+      ],
+      [
+        "OPS-050",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_isolated_recovery"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      ".github/workflows/deploy.yml",
+      ".github/workflows/recovery.yml",
+      "packages/agent/src/embeddings.py",
+      "packages/backend/src/directory.py",
+      "packages/backend/src/event_log.py",
+      "packages/backend/src/operations.py",
+      "packages/backend/src/verification_cleanup.py",
+      "packages/database/src/store.py",
+      "packages/tools/build_encoder.py",
+      "packages/tools/ci/capacity.py",
+      "packages/tools/ci/design_check.py",
+      "packages/tools/ci/incident.py",
+      "packages/tools/ci/lifecycle.py",
+      "packages/tools/ci/monthly.py",
+      "packages/tools/ci/registry.py",
+      "packages/tools/design_docs.py",
+      "packages/tools/testing/encoder_probe.py",
+      "packages/tools/testing/recovery.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/e2e/lifecycle.cjs",
+      "tests/test_embeddings.py",
+      "tests/test_governance.py",
+      "tests/test_operations.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "2ab5cf6003234ae1df2dcea548f56a6a45904ad4",
+    "reason": "Merge pull request #137 from tsuji-tomonori/feat/84-portal-flow-and-checks",
+    "changes": [
+      [
+        "QA-049",
+        "追加",
+        "tests/architecture/test_dependencies.py::test_packaged_references"
+      ],
+      [
+        "UI-001",
+        "変更",
+        "tests/architecture/test_portal.py::test_required_fields_match_models"
+      ],
+      [
+        "UI-036",
+        "変更",
+        "tests/architecture/test_portal.py::test_task_board"
+      ]
+    ],
+    "paths": [
+      "packages/frontend/public/ui.css",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/governance_ui.py",
+      "packages/frontend/src/web_app/navigation.py",
+      "packages/frontend/src/web_app/review_ui.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/build_frontend.py",
+      "packages/tools/ci/gates.py",
+      "packages/tools/ci/reachability.py",
+      "packages/tools/ci/registry.py",
+      "tests/architecture/test_dependencies.py",
+      "tests/architecture/test_portal.py",
+      "tests/e2e/portal.cjs"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "c03b6d55dfb5c4626f743c105736920ccd966a94",
+    "reason": "Merge pull request #142 from tsuji-tomonori/chore/concept-video",
+    "changes": [],
+    "paths": [],
+    "status": "受入テスト定義の変更なし"
+  },
+  {
+    "sha": "3adb33d2737547f32dbb112eeb3853663648312a",
+    "reason": "Merge pull request #136 from tsuji-tomonori/fix/84-quality-evidence-integrity",
+    "changes": [
+      [
+        "QA-012",
+        "変更",
+        "tests/architecture/test_http_evidence.py::test_package_coverage_gate"
+      ],
+      [
+        "QA-025",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_acceptance_verdict"
+      ],
+      [
+        "QA-039",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_audit_outcomes"
+      ]
+    ],
+    "paths": [
+      "packages/tools/ci/acceptance_verdict.py",
+      "packages/tools/ci/dependencies.py",
+      "packages/tools/testing/coverage_gate.py",
+      "tests/architecture/test_http_evidence.py",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "7f30106bb830b2e4440ff02e3c88996e1eb18335",
+    "reason": "Merge pull request #143 from tsuji-tomonori/feat/84-infra-unit-coverage",
+    "changes": [
+      [
+        "QA-012",
+        "変更",
+        "tests/architecture/test_http_evidence.py::test_package_coverage_gate"
+      ],
+      [
+        "QA-025",
+        "変更",
+        "tests/architecture/test_quality_gates.py::test_acceptance_verdict"
+      ],
+      [
+        "QA-050",
+        "追加",
+        "tests/architecture/test_infrastructure.py::test_infra_in_process"
+      ]
+    ],
+    "paths": [
+      "packages/infra/app.py",
+      "packages/tools/ci/registry.py",
+      "packages/tools/testing/coverage_gate.py",
+      "tests/architecture/test_http_evidence.py",
+      "tests/architecture/test_infrastructure.py",
+      "tests/architecture/test_quality_gates.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "c871aecb2e2da8d9743502f04fbc01db33ef66a6",
+    "reason": "Merge pull request #139 from tsuji-tomonori/feat/84-inbox-usage-and-windows",
+    "changes": [
+      [
+        "OPS-051",
+        "追加",
+        "tests/test_governance.py::test_usage_and_audit_export"
+      ],
+      [
+        "PUB-040",
+        "追加",
+        "tests/test_governance.py::test_personal_notices"
+      ],
+      [
+        "PUB-041",
+        "追加",
+        "tests/test_storage.py::test_document_windows"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/directory.py",
+      "packages/backend/src/insights.py",
+      "packages/backend/src/messages.py",
+      "packages/backend/src/responses/documents.py",
+      "packages/backend/src/responses/permissions.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/database/src/store.py",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/registry.py",
+      "packages/tools/testing/browser_contract.py",
+      "tests/e2e/portal.cjs",
+      "tests/test_governance.py",
+      "tests/test_storage.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "c12cafc0ae6ce576200cd096e60be9b3ad7c7e86",
+    "reason": "Merge pull request #140 from tsuji-tomonori/feat/84-publication-control-and-identity",
+    "changes": [
+      [
+        "ACCESS-043",
+        "追加",
+        "tests/test_governance.py::test_profile_suspension"
+      ],
+      [
+        "PUB-042",
+        "追加",
+        "tests/test_governance.py::test_publication_control"
+      ]
+    ],
+    "paths": [
+      "packages/backend/src/api.py",
+      "packages/backend/src/directory.py",
+      "packages/backend/src/governance.py",
+      "packages/backend/src/insights.py",
+      "packages/backend/src/organization_changes.py",
+      "packages/backend/src/responses/documents.py",
+      "packages/backend/src/responses/governance.py",
+      "packages/backend/src/responses/permissions.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/database/src/store.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/ci/registry.py",
+      "packages/tools/testing/browser_contract.py",
+      "tests/e2e/portal.cjs",
+      "tests/formal/publication.qnt",
+      "tests/test_governance.py"
+    ],
+    "status": "変更あり"
+  },
+  {
+    "sha": "a09cfabc5edca374f5f2a519e019f549339edcf8",
+    "reason": "Merge pull request #146 from tsuji-tomonori/feat/145-demo-editor-and-reader",
+    "changes": [
+      [
+        "KNOW-040",
+        "追加",
+        "tests/test_embeddings.py::test_deadline_evidence"
+      ],
+      [
+        "PUB-045",
+        "追加",
+        "tests/test_publication.py::test_review_comparison"
+      ],
+      [
+        "PUB-046",
+        "追加",
+        "tests/test_governance.py::test_personal_draft_attachments"
+      ],
+      [
+        "PUB-047",
+        "追加",
+        "tests/test_api.py::test_revision_cover_roundtrip"
+      ],
+      [
+        "QA-003",
+        "変更",
+        "tests/architecture/test_dependencies.py::test_dependency_rule_examples"
+      ],
+      [
+        "UI-034",
+        "変更",
+        "tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images"
+      ],
+      [
+        "UI-037",
+        "追加",
+        "tests/architecture/test_portal.py::test_space_navigation_preserves_visible_scope"
+      ],
+      [
+        "UI-052",
+        "追加",
+        "tests/architecture/test_markdown_intake.py::test_markdown_intake"
+      ],
+      [
+        "UI-053",
+        "追加",
+        "tests/architecture/test_portal.py::test_rich_editor_roundtrip_contract"
+      ],
+      [
+        "UI-054",
+        "追加",
+        "tests/test_api.py::test_reader_citation_scope_and_revision"
+      ]
+    ],
+    "paths": [
+      ".github/workflows/check.yml",
+      "packages/agent/src/retrieval.py",
+      "packages/backend/src/api.py",
+      "packages/backend/src/cover_image.py",
+      "packages/backend/src/publication_review_data.py",
+      "packages/backend/src/responses/documents.py",
+      "packages/backend/src/schemas.py",
+      "packages/backend/src/wiki.py",
+      "packages/frontend/public/ui.css",
+      "packages/frontend/src/web_app/app.py",
+      "packages/frontend/src/web_app/editor.py",
+      "packages/frontend/src/web_app/intake_ui.py",
+      "packages/frontend/src/web_app/markdown_import.py",
+      "packages/frontend/src/web_app/navigation.py",
+      "packages/frontend/src/web_app/publication_review.py",
+      "packages/frontend/src/web_app/reader.py",
+      "packages/frontend/src/web_app/reader_ai.py",
+      "packages/frontend/src/web_app/reader_state.py",
+      "packages/frontend/src/web_app/rich_editor.py",
+      "packages/frontend/src/web_app/session.py",
+      "packages/frontend/src/web_app/shell.py",
+      "packages/frontend/src/web_app/ui.py",
+      "packages/frontend/src/web_app/workspace.py",
+      "packages/tools/build_frontend.py",
+      "packages/tools/ci/design_check.py",
+      "packages/tools/ci/provenance.py",
+      "packages/tools/ci/registry.py",
+      "packages/tools/ci/suite_layout.py",
+      "packages/tools/testing/browser_contract.py",
+      "packages/tools/verify.py",
+      "tests/architecture/test_dependencies.py",
+      "tests/architecture/test_markdown_intake.py",
+      "tests/architecture/test_portal.py",
+      "tests/e2e/comparison.cjs",
+      "tests/e2e/cover_reader.cjs",
+      "tests/e2e/demo_review.cjs",
+      "tests/e2e/flows/publication145.cjs",
+      "tests/e2e/flows/reader145.cjs",
+      "tests/e2e/markdown-intake.cjs",
+      "tests/e2e/portal.cjs",
+      "tests/e2e/rich_editor.cjs",
+      "tests/e2e/screens.json",
+      "tests/test_api.py",
+      "tests/test_embeddings.py",
+      "tests/test_governance.py",
+      "tests/test_publication.py"
+    ],
+    "status": "変更あり"
+  }
+]
