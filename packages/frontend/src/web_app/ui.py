@@ -82,7 +82,7 @@ async def perform(fn, args, trigger=None):
         return
     prior_url = state.get("url")
     prior_height = window.scrollY
-    state.update(busy=True, error=False)
+    state.update(busy=True, error=False, scroll_before_notice=prior_height)
     if trigger:
         trigger.setAttribute("aria-busy", "true")
         trigger.disabled = True
@@ -96,6 +96,7 @@ async def perform(fn, args, trigger=None):
         state.update(error=True, message=str(exc))
     finally:
         state["busy"] = False
+        state.pop("scroll_before_notice", None)
         if trigger:
             trigger.disabled = False
             trigger.removeAttribute("aria-busy")
@@ -121,6 +122,13 @@ async def perform(fn, args, trigger=None):
                 mark.scrollIntoView()
     elif (restore := state.pop("restore_scroll", None)) is not None:
         window.scrollTo(0, restore)
+        if href := state.pop("restore_list_link", None):
+            for target in document.querySelectorAll("article a[href]"):
+                if target.getAttribute("href") == href:
+                    options = Object.new()
+                    options.preventScroll = True
+                    target.focus(options)
+                    break
     elif (
         state.get("url") == prior_url
         and prior_height
@@ -373,7 +381,9 @@ async def visit(href, history=False, *, citation=False):
     positions = state.setdefault("positions", {})
     if not old_key and (old_page == "文書" or old_params.get("board")) and state.get("url"):
         filters = document.querySelector(".filters")
-        positions[state["url"]] = (window.scrollY, bool(filters and filters.open))
+        opened = href if old_page == page == "文書" and key else None
+        top = state.get("scroll_before_notice", window.scrollY) if opened else window.scrollY
+        positions[state["url"]] = (top, bool(filters and filters.open), opened)
         if len(positions) > 25:
             del positions[next(iter(positions))]
     me, groups, documents, work = await asyncio.gather(
@@ -429,6 +439,7 @@ async def visit(href, history=False, *, citation=False):
         denied=False,
         reader_excerpt=None,
         reader_focus=None,
+        restore_list_link=None,
     )
     if page not in [p for pages in sections.values() for p in pages]:
         next_page.update(denied=True, page=page or "画面が見つかりません")
@@ -493,7 +504,7 @@ async def visit(href, history=False, *, citation=False):
         if page == "メタデータ・承認設定":
             next_page["policy"] = await request("approval-policy")
     if not key and (history or old_key) and href in positions and not next_page["denied"]:
-        next_page["restore_scroll"], next_page["filters_open"] = positions[href]
+        next_page["restore_scroll"], next_page["filters_open"], next_page["restore_list_link"] = positions[href]
     else:
         next_page["filters_open"] = True
     next_page["board_return"] = None

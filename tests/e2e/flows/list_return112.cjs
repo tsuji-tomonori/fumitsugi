@@ -1,0 +1,129 @@
+const assert = require("node:assert/strict");
+
+module.exports = async function listReturn(browser, origin) {
+  assert.equal(new URL(origin).hostname,"127.0.0.1");
+  const fixture = await browser.newContext();
+  try {
+    async function api(path, status, method="GET", data) {
+      const result=await fixture.request.fetch(new URL("api/"+path,origin).href,{
+        method,data,headers:{Authorization:"Bearer browser-fixture"},
+      });
+      assert.equal(result.status(),status,path);
+      return result.json();
+    }
+    const audience=await api("groups",201,"POST",{
+      kind:"プロジェクト",name:"一覧復帰の閲覧者",leaders:["browser-user"],members:["reader"],
+    });
+    const scope=await api("groups",201,"POST",{
+      kind:"プロジェクト",name:"一覧復帰の合成スペース",leaders:["browser-user"],members:["reader"],
+      viewers:[audience.id],
+    });
+    const docs=new Map();
+    for(let i=1;i<=20;i++){
+      const fresh=await api("documents",201,"POST",{project:scope.id});
+      const title="工程監査の確認 "+String(i).padStart(2,"0");
+      await api("documents/"+fresh.id+"/revisions",201,"POST",{
+        expected:fresh.sequence,title,
+        sections:[{heading:"工程監査",text:"工程監査の作業記録。"+"検証結果を根拠と照合します。".repeat(24)}],
+      });
+      docs.set(fresh.id,title);
+    }
+
+    for(const width of [1280,390]){
+      const mobile=width===390;
+      const actor=await browser.newContext({locale:"ja-JP",isMobile:mobile,hasTouch:mobile,
+        viewport:{width,height:mobile?844:760}});
+      try{
+        const page=await actor.newPage();
+        await page.addInitScript(()=>{
+          if(!localStorage.getItem("access")) localStorage.setItem("access","reader-fixture");
+        });
+        await page.goto(new URL("#/documents?space="+scope.id,origin).href);
+        const query=page.locator("#search");
+        const filters=page.locator(".filters");
+        const open=page.getByRole("link",{name:"文書を開く",exact:true});
+        await query.fill("工程監査");
+        await filters.getByRole("button",{name:"検索",exact:true}).click();
+        await page.waitForURL(url=>new URLSearchParams(url.hash.split("?")[1]).get("q")==="工程監査");
+        await open.first().waitFor();
+        await page.getByRole("navigation",{name:"ページ送り"}).getByRole("link",{name:"2",exact:true}).press("Enter");
+        const count=page.locator("article .count");
+        await count.filter({hasText:/20件\s*2 \/ 2 ページ/}).waitFor();
+        const listURL=page.url();
+        const params=new URLSearchParams(new URL(listURL).hash.split("?")[1]);
+        assert.deepEqual([params.get("q"),params.get("space"),params.get("p")],["工程監査",scope.id,"2"]);
+        await filters.locator("summary").click();
+        const link=open.nth(7);
+        const href=await link.getAttribute("href");
+        const following=await open.nth(8).getAttribute("href");
+        const key=href.split("?")[0].split("/").at(-1);
+        assert.ok(docs.has(key));
+        async function enter() {
+          await link.evaluate(element=>{
+            element.scrollIntoView({block:"center"});
+            element.focus({preventScroll:true});
+          });
+          assert.equal(await link.evaluate(element=>document.activeElement===element),true);
+          const prior=await page.evaluate(()=>scrollY);
+          assert.ok(prior>200);
+          await page.keyboard.press("Enter");
+          await page.getByRole("heading",{name:docs.get(key),level:1,exact:true}).waitFor();
+          return prior;
+        }
+        for(const method of ["一覧に戻る","ブラウザーの履歴"]){
+          const scroll=await enter();
+          if(method==="一覧に戻る") await page.getByRole("link",{name:method,exact:true}).press("Enter");
+          else await page.goBack();
+          await page.waitForURL(listURL);
+          await count.filter({hasText:/20件\s*2 \/ 2 ページ/}).waitFor();
+          assert.equal(await query.inputValue(),"工程監査");
+          assert.equal(await filters.evaluate(element=>element.open),false);
+          const layout=await page.evaluate(async ()=>{
+            await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+            return {width:innerWidth,content:document.documentElement.scrollWidth,y:scrollY,
+              focus:document.activeElement.getAttribute("href")};
+          });
+          assert.equal(layout.width,width);
+          assert.ok(layout.content<=width);
+          assert.ok(Math.abs(layout.y-scroll)<=2,
+            width+"px: "+method+"でスクロール位置を復元 "+JSON.stringify({scroll,layout}));
+          assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("href")),href,
+            width+"px: "+method+"で開いた文書のリンクに焦点を戻す");
+          await page.keyboard.press("Tab");
+          assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("href")),following);
+          assert.ok(await page.evaluate(()=>scrollY>200));
+        }
+
+        // 掲載停止の後は、以前に記録したリンクの焦点を一覧に復元しない。
+        if(mobile){
+          await enter();
+          const ownerView=await api("documents/"+key+"?workspace=true",200);
+          await api("documents/"+key+"/publication",200,"POST",{action:"掲載停止",expected:ownerView.settings.sequence});
+          await page.getByRole("link",{name:"一覧に戻る",exact:true}).press("Enter");
+          await page.waitForURL(listURL);
+          await count.filter({hasText:/19件\s*2 \/ 2 ページ/}).waitFor();
+          assert.equal(await page.getByText(docs.get(key),{exact:true}).count(),0);
+          assert.equal(await page.locator("article a").evaluateAll((links,route)=>
+            links.some(item=>item.getAttribute("href")===route),href),false);
+          assert.equal(await page.locator("article h1").evaluate(element=>document.activeElement===element),true);
+
+          // 同じタブは別タブからの認証変更で再読込され、以前の題名と件数は残らない。
+          const switcher=await actor.newPage();
+          await switcher.goto(new URL("auth.json",origin).href);
+          const changed=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/me"
+            && response.request().headers()["authorization"]==="Bearer editor-fixture");
+          await switcher.evaluate(()=>localStorage.setItem("access","editor-fixture"));
+          assert.equal((await (await changed).json()).subject,"writer");
+          await page.getByText("該当する公開文書がありません。",{exact:true}).waitFor();
+          assert.equal(await count.innerText(),"0件");
+          assert.equal(await open.count(),0);
+          assert.equal(await page.getByText(/^工程監査の確認 [0-9]{2}$/).count(),0);
+        }
+      } finally {
+        await actor.close();
+      }
+    }
+  } finally {
+    await fixture.close();
+  }
+};
