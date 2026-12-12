@@ -110,6 +110,76 @@ async function mobileEditor(browser, origin, id, folder, screen) {
  } finally {await actor.close();}
 }
 
+async function blankDraft(browser, origin, project, folder, screen) {
+ const actor=await browser.newContext({locale:"ja-JP", viewport:{width:1280,height:960}});
+ try {
+  const page=await actor.newPage();
+  await signIn(page);
+  await page.goto(origin+"/#/workspace");
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.getByText("文書を作成",{exact:true}).click();
+  await page.locator("#project").selectOption(project.id);
+  await button("執筆を始める").click();
+  await page.waitForURL(/#\/workspace\/[0-9a-f]{32}$/);
+  const details=page.url();
+  const title=page.locator("#title");
+  await title.fill("初めての下書き");
+  await button("整形編集").click();
+  const body=page.locator("#rich-body");
+  const heading=body.locator("h2[contenteditable=true]");
+  const para=body.locator("p[contenteditable=true]").first();
+  const source=page.locator("#body");
+  assert.equal(await heading.innerText(),"概要");
+  assert.ok(await heading.evaluate(el=>document.activeElement===el));
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.insertText("精算の方針");
+  await page.keyboard.press("Tab");
+  await para.waitFor({timeout:3000});
+  assert.ok(await para.evaluate(el=>document.activeElement===el));
+  assert.equal(await para.innerText(),"");
+  await page.keyboard.insertText("試し書き");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.press("Backspace");
+  assert.equal(await source.inputValue(),"## 精算の方針\n");
+  await page.keyboard.insertText("下書きの本文を入力しました。");
+  await page.keyboard.press("Home");
+  for(let i=0;i<3;i++) await page.keyboard.press("Shift+ArrowRight");
+  assert.equal(await page.evaluate(()=>getSelection().toString()),"下書き");
+  await button("太字").click();
+  const expected="## 精算の方針\n**下書き**の本文を入力しました。";
+  assert.equal(await source.inputValue(),expected);
+  assert.equal(await source.isVisible(),false);
+
+  const writes=[];
+  page.on("request",req=>{
+   const path=new URL(req.url()).pathname;
+   if(path.startsWith("/api/") && req.method()!=="GET") writes.push([req.method(),path]);
+  });
+  const saved=page.waitForResponse(res=>res.request().method()==="PUT"&&/\/personal-draft$/.test(res.url()));
+  await button("下書きを保存").click();
+  const response=await saved;
+  assert.ok(response.ok());
+  assert.equal(response.request().postDataJSON().text,expected);
+  await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
+  assert.equal(writes.length,1);
+  assert.match(writes[0][1],/\/personal-draft$/);
+
+  await page.reload();
+  assert.equal(page.url(),details);
+  await button("自分の作業を読み込む").click();
+  await button("整形編集").click();
+  assert.equal(await title.inputValue(),"初めての下書き");
+  assert.equal(await heading.innerText(),"精算の方針");
+  assert.equal(await para.locator("strong").innerText(),"下書き");
+  assert.equal(await para.innerText(),"下書きの本文を入力しました。");
+  assert.equal(await source.inputValue(),expected);
+  assert.equal(await source.isVisible(),false);
+  await capture(page,folder,screen);
+ } finally {await actor.close();}
+}
+
 module.exports = async function richEditor(browser, origin, folder="build/evidence/screenshots") {
  origin = origin.replace(/\/$/, "");
  const actor = await browser.newContext({locale:"ja-JP", viewport:{width:1280,height:960}});
@@ -184,7 +254,7 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   await button("Markdown原文").click();
   assert.ok((await source.inputValue()).includes("|交通費|請求書|"));
   await mode.click();
-  const screenshots = ["demo-rich-edit-pc","demo-rich-edit-tablet","demo-rich-edit-mobile"];
+  const screenshots = ["demo-rich-edit-pc","demo-rich-edit-tablet","demo-rich-edit-mobile","demo-rich-edit-empty-draft"];
   await capture(page, folder, screenshots[0]);
   await page.setViewportSize({width:820,height:1180});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
@@ -203,6 +273,7 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
    expected:mobileDoc.sequence,title:"出張ガイドの携帯操作",sections:[{heading:"精算期限",text}],
   });
   await mobileEditor(browser, origin, mobileDoc.id, folder, screenshots[2]);
+  await blankDraft(browser, origin, project, folder, screenshots[3]);
   return screenshots;
  } finally {await actor.close();}
 };

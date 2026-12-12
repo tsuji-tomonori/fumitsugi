@@ -93,8 +93,14 @@ def read_inline(parent):
 
 def read_block(block):
     kind = str(block.dataset.richBlock)
-    if kind in ("raw", "blank"):
+    if kind == "raw":
         return str(block.textContent)
+    if (
+        block.hasAttribute("data-rich-blank")
+        and block.childNodes.length == 1
+        and block.firstChild.nodeName == "BR"
+    ):
+        return ""
     if kind == "table":
         output = []
         for i, row in enumerate(block.querySelectorAll("tr")):
@@ -145,11 +151,13 @@ class RichEditor:
         self.current = []
         self.saved_selection = None
         for kind, raw, content in visual_blocks(source):
-            if kind in ("raw", "blank"):
-                node = add(self.surface, "p" if kind == "blank" else "pre", raw or None, data_rich_block=kind)
-                if kind == "raw":
-                    node.setAttribute("aria-label", "原文の記法を保持")
-                    node.setAttribute("tabindex", "0")
+            if kind == "raw":
+                node = add(
+                    self.surface, "pre", raw, data_rich_block=kind, aria_label="原文の記法を保持", tabindex=0
+                )
+            elif kind == "blank":
+                node = add(self.surface, "p", data_rich_block="p", data_rich_blank="true")
+                editable(node, LABEL)
             elif kind == "table":
                 node = add(self.surface, "div", data_rich_block=kind, data_alignment="|".join(content[0]))
                 table = add(node, "table")

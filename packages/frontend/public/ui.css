@@ -220,7 +220,13 @@ button.danger:focus-visible { outline-color: var(--error); }
   padding-inline-start: .75em;
   white-space: pre-wrap;
 }
-.rich-body [data-rich-block="blank"] {height: .75em; margin: 0;}
+.rich-body [data-rich-blank]:empty:not(:focus) { min-height: .75em; margin: 0; }
+.rich-body h2:first-child + [data-rich-blank]:last-child:empty { min-height: 44px; padding: .4rem 0; }
+.rich-body h2:first-child + [data-rich-blank]:last-child:empty::before {
+  content: "本文を入力";
+  color: var(--muted);
+  pointer-events: none;
+}
 .rich-body p[data-list-kind] {margin-inline-start: 1.5em;}
 .rich-body [data-list-kind="bullet"]::before {content: "• ";}
 .rich-body [data-list-kind="number"]::before {content: attr(data-marker) " ";}

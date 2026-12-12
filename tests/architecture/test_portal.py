@@ -277,7 +277,7 @@ def test_task_board():
 
 
 def test_rich_editor_roundtrip_contract():
-    """見出し・リスト・表・強調を整形し、対応外の記法と相対リンクを原文に残す。"""
+    """空の節から書き始めても、見出し・リスト・表・強調・対応外の記法と相対リンクを原文に残す。"""
     from packages.frontend.src.web_app.editor import blocks, inline, inline_link, visual_blocks, visual_inline
 
     source = (
@@ -285,6 +285,9 @@ def test_rich_editor_roundtrip_contract():
         "### 持ち物\n1. 領収書\n2. 精算票\n\n|項目|内容|\n|:---|---:|\n|旅費|実費|\n"
         "```text\n## 設定の見出し\n-- 保持 --\n```\n> 原文の注記\n[精算票](<./旅費 精算書.xlsx>)"
     )
+    blank = list(visual_blocks("## 概要\n"))
+    assert blank == [("h2", "## 概要", "概要"), ("blank", "", None)]
+    assert blocks("## 概要\n") == [("h3", [("span", "概要")])]
     entries = list(visual_blocks(source))
     assert "\n".join(raw for _, raw, _ in entries) == source
     assert [tag for tag, _, _ in entries] == ["h2", "p", "h3", "list", "list", "blank", "table", "raw", "raw", "p"]
