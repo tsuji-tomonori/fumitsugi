@@ -424,9 +424,9 @@ def audit_export(
     return insights.export(w, start, end, trace, document, operation)
 
 
-@app.get("/api/documents/{key}/personal-draft", response_model=docs_out.SavedDraft | None)
+@app.get("/api/documents/{key}/personal-draft", response_model=docs_out.DraftLookup)
 def draft_read(key: str, w: Wiki = W):
-    return w.personal_draft(key)
+    return dict(draft=w.personal_draft(key))
 
 
 @app.put("/api/documents/{key}/personal-draft", response_model=docs_out.SavedDraft, responses=CONFLICT)

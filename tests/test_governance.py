@@ -950,10 +950,10 @@ def test_publication_control(client):
     content = dict(expected=sequence, generation=0, title="非公開案", text="作成中の文書")
     assert client.put(draft, json=content).json()["generation"] == 1
     assert client.put(draft, json=content).status_code == 409
-    assert client.get(draft).json()["title"] == "非公開案"
+    assert client.get(draft).json()["draft"]["title"] == "非公開案"
     assert "非公開案" not in client.get(history).text
     login("approver")
-    assert client.get(draft).json() is None
+    assert client.get(draft).json()["draft"] is None
     login("reader")
     assert client.get(draft).status_code == 403 and client.get(history).status_code == 403
     assert client.get("/api/notices").json()

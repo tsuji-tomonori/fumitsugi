@@ -484,7 +484,7 @@ async def visit(href, history=False):
                     else:
                         state["view"] = await request("documents/" + key + "?workspace=true")
                     if state["view"].get("editable", True):
-                        state["personal"] = await request("documents/" + key + "/personal-draft")
+                        state["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
                 else:
                     view = await request(
                         "documents/" + key + ("?source=検索" if params.get("source") == "検索" else "")

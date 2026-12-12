@@ -130,6 +130,10 @@ class SavedDraft(Output):
     generation: int
 
 
+class DraftLookup(Output):
+    draft: SavedDraft | None
+
+
 class PublishedVersion(Output):
     id: str
     title: str
