@@ -70,9 +70,10 @@ def test_approval_and_review_contract(client):
     assert client.get("/api/reviews/" + reviewed["id"]).json() == reviewed
 
 
-def test_concurrent_update_contract(client):
+def test_concurrent_update_contract(client, checked_http):
     """世代や承認状態が古い更新は、設定・組織・文書・承認で409と日本語の理由を返す。"""
     app.dependency_overrides[principal] = lambda: ("owner", False, True)
+    checked_http("empty-rules", "/api/rules")
     field = {"label": "情報", "visibility": "全員", "expected": 100}
     policy = {"expected": 100}
     group = {"kind": "プロジェクト", "name": "品質", "leaders": ["owner", "lead"]}
@@ -92,8 +93,8 @@ def test_concurrent_update_contract(client):
         assert response.status_code == 409 and response.json()["detail"]
     app.dependency_overrides[principal] = lambda: ("lead", False, False)
     approve = f"/api/rules/{rule['id']}/approve"
-    assert client.post(approve).status_code == 200
-    assert client.post(approve).status_code == 409
+    checked_http("rule-approve", approve)
+    checked_http("rule-conflict", approve)
     vote = {"revision": saved["draft"], "expected": saved["sequence"] + 1, "accept": True}
     assert client.post(url + "/votes", json=vote).status_code == 409
 
