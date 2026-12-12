@@ -95,3 +95,7 @@ class ChangeAudit(Output):
     time: str
     impact: ChangeImpact
     command: OrganizationChange
+
+
+class OwnProfile(Profile):
+    generation: int

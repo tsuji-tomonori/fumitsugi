@@ -16,7 +16,45 @@ def digest(value):
 
 def impact(wiki, command):
     require(wiki.admin)
+    if command.action == "利用停止":
+        user = command.target
+        require(user != wiki.me, 422, "操作中の管理者を停止できません。")
+        profile = wiki.row("profile", user)
+        require(not profile.get("disabled"), 409, "利用停止済みです。")
+        roles = administrators(wiki.db)
+        groups = wiki.db.rows("group")
+        related = [g for g in groups if user in g["members"] + g["leaders"]]
+        sole = [
+            g["id"]
+            for g in related
+            if user in g["leaders"] and not (set(g["leaders"]) - {user} - set(roles.get("disabled", [])))
+        ]
+        documents = wiki.db.rows("doc")
+        work = [
+            d["id"]
+            for d in documents
+            if d["owner"] == user or (d["draft"] and d["project"] in {g["id"] for g in related})
+        ]
+        tickets = [
+            r["id"] for r in wiki.db.rows("inquiry") if r.get("assignee") == user and r["status"] == "対応中"
+        ]
+        pending = [
+            r["id"]
+            for r in wiki.db.rows("access")
+            if r["status"] == "承認待ち" and (r["author"] == user or "person/" + user in r["steps"])
+        ]
+        return dict(
+            generation=roles["generation"],
+            documents=sorted(work),
+            groups=sorted(g["id"] for g in related),
+            references=len(pending) + len(tickets),
+            sole=sorted(sole),
+            tickets=sorted(tickets),
+            pending=sorted(pending),
+            profile_generation=profile.get("generation", 0),
+        )
     if command.action in ("付与", "剥奪"):
+        require(command.target not in administrators(wiki.db).get("disabled", []), 409, "利用停止済みです。")
         require(command.target != wiki.me, 422, "自分の管理権限は変更できません。")
         require(wiki.db.get("profile", command.target) is not None, 404, "利用者が見つかりません。")
         roles = administrators(wiki.db)
@@ -70,7 +108,16 @@ def apply(wiki, command, receipt):
     wiki.db.put("governance", administrators(wiki.db))
     current = preview(wiki, command)
     require(current["receipt"] == receipt, 409, "影響範囲が変わりました。再確認してください。")
-    if command.action in ("付与", "剥奪"):
+    if command.action == "利用停止":
+        roles = administrators(wiki.db)
+        roles.setdefault("disabled", []).append(command.target)
+        roles["roles"][command.target] = False
+        roles["generation"] += 1
+        wiki.db.put("governance", roles)
+        profile = wiki.row("profile", command.target)
+        profile.update(disabled=True, generation=profile.get("generation", 0) + 1)
+        wiki.db.put("profile", profile)
+    elif command.action in ("付与", "剥奪"):
         roles = administrators(wiki.db)
         roles["roles"][command.target] = command.action == "付与"
         roles["generation"] += 1

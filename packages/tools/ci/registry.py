@@ -36,6 +36,12 @@ REGISTRY = (
             "POST /api/documents/{key}/withdrawal",
             "POST /api/documents/{key}/votes",
             "GET /api/notices",
+            "GET /api/documents/{key}/personal-draft",
+            "PUT /api/documents/{key}/personal-draft",
+            "GET /api/documents/{key}/versions",
+            "POST /api/documents/{key}/publication",
+            "GET /api/profile",
+            "PUT /api/profile",
             "GET /api/usage",
             "POST /api/audit-export",
             "GET /api/messages",
@@ -43,6 +49,7 @@ REGISTRY = (
             "POST /api/bulletins",
         ],
         [
+            ["PUB-042", "test_publication_control"],
             ["PUB-041", "test_document_windows"],
             ["PUB-040", "test_personal_notices"],
             ["PUB-033", "test_editor_preview_contract"],
@@ -91,6 +98,7 @@ REGISTRY = (
             "GET /api/documents/{key}/attachments/{name}",
         ],
         [
+            ["ACCESS-043", "test_profile_suspension"],
             ["ACCESS-001", "test_browser_session_exchange"],
             ["ACCESS-002", "test_validation"],
             ["ACCESS-003", "test_visibility"],

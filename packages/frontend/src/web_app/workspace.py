@@ -137,6 +137,7 @@ async def save():
         {
             "expected": doc["sequence"],
             "title": validate_title(value("title"), TITLE_MAX),
+            "reason": value("revision-reason") or None,
             "sections": draft,
             "attachments": attachments,
             "metadata": selected("doc-metadata"),
@@ -144,6 +145,44 @@ async def save():
     )
     await navigate("編集・承認")
     state["message"] = "文書を保存しました。"
+
+
+async def keep_personal():
+    settings = state["view"]["settings"]
+    if document.getElementById("files").files.length:
+        raise ValueError("添付の選択を解除してください。個人保存は文書名・本文・改訂理由だけを保存します。")
+    body = dict(
+        title=value("title"),
+        text=value("body"),
+        reason=value("revision-reason") or None,
+        generation=(state.get("personal") or {}).get("generation", 0),
+        expected=settings["sequence"],
+    )
+    state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
+    state.update(use_personal=True, dirty=False, message="自分の作業として保存しました。")
+
+
+async def load_personal():
+    from ui import allow_leave
+
+    if allow_leave():
+        state.update(use_personal=True, dirty=True)
+
+
+async def show_versions(key):
+    state["versions"] = await request("documents/" + key + "/versions")
+
+
+async def change_publication(settings, action):
+    from js import window
+
+    if not window.confirm(action + "を確定しますか？"):
+        return
+    await request(
+        "documents/" + settings["id"] + "/publication", "POST", dict(action=action, expected=settings["sequence"])
+    )
+    await navigate("編集・承認")
+    state["message"] = action + "を反映しました。"
 
 
 async def withdraw_submission(doc):
@@ -289,12 +328,44 @@ def edit_page():
                         button("差し戻す", vote, False)
         if not doc.get("editable", True):
             return
+        if settings_doc["published"]:
+            button("公開履歴を確認", show_versions, settings_doc["id"])
+            for version in state.get("versions") or []:
+                t.p(
+                    f"第{version['number']}版　"
+                    + ("現行" if version["current"] else "公開履歴")
+                    + "　"
+                    + version["title"]
+                    + "　"
+                    + (version["reason"] or "改訂理由なし")
+                )
+            if doc.get("can_configure"):
+                t.p("通常の改訂では閲覧権を維持します。掲載停止や閲覧範囲変更後は再承認が必要です。")
+                for action in (
+                    "再公開" if settings_doc.get("paused") else "掲載停止",
+                    "受付再開" if settings_doc.get("closed") else "受付停止",
+                ):
+                    button(
+                        action,
+                        change_publication,
+                        settings_doc,
+                        action,
+                        style="danger" if action.endswith("停止") else "",
+                    )
+        if state.get("personal"):
+            t.p("公開版の更新後は差分を確認してから提出してください。")
+            button("自分の作業を読み込む", load_personal)
+        saved = (state.get("personal") or {}) if state.get("use_personal") else {}
         with t.div(classes="panel", on_input=preview, data_edit="true"):
-            field("title", "文書名", doc["title"], required=TITLE_REQUIRED, maxlength=TITLE_MAX)
+            field(
+                "title", "文書名", saved.get("title", doc["title"]), required=TITLE_REQUIRED, maxlength=TITLE_MAX
+            )
             field(
                 "body",
                 "本文（各節を「## 見出し」で開始）",
-                "\n".join("## " + s["heading"] + "\n" + s["text"] for s in doc["sections"]) or "## 概要\n",
+                saved.get("text")
+                or "\n".join("## " + s["heading"] + "\n" + s["text"] for s in doc["sections"])
+                or "## 概要\n",
                 True,
                 required=BODY_REQUIRED,
             )
@@ -319,6 +390,9 @@ def edit_page():
             )
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
+            field("revision-reason", "改訂理由", saved.get("reason") or "", maxlength=200)
+            t.p("自分の作業には文書名・本文・改訂理由を保存します。分類と添付は新版の提出時に指定してください。")
+            button("自分の作業を保存", keep_personal, validate=True)
             button("新版を保存", save, style="primary", validate=True, cancel=True)
         if not doc.get("can_configure"):
             return
@@ -412,13 +486,20 @@ def change_controls():
             for field_name, label in (("groups", "配下組織"), ("documents", "文書")):
                 values = impact[field_name]
                 t.p(f"{label} {len(values)}件　" + "、".join(values))
-            t.p(f"設定・規程からの参照 {impact['references']}件")
+            if command["action"] == "利用停止":
+                t.p("既存セッションも次の照会から停止します。再招待だけでは解除されません。")
+                t.p(f"引継ぎが必要な単独リーダーの組織 {len(impact['sole'])}件　" + "、".join(impact["sole"]))
+                t.p(f"担当中の問い合わせ {len(impact['tickets'])}件　関連する閲覧申請 {len(impact['pending'])}件")
+            else:
+                t.p(f"設定・規程からの参照 {impact['references']}件")
             button("変更を確定", commit_admin_change)
             button("変更を取り消す", navigate, "組織")
         return
     with t.details(classes="panel", data_edit="true"):
         t.summary("組織と管理権限の変更")
-        choices("change-action", "変更内容", [(v, v) for v in ("移管", "削除", "付与", "剥奪")], "移管")
+        choices(
+            "change-action", "変更内容", [(v, v) for v in ("移管", "削除", "付与", "剥奪", "利用停止")], "移管"
+        )
         field("change-target", "対象の組織IDまたは利用者ID", "", required=True)
         choices(
             "change-parent",
@@ -443,9 +524,29 @@ def membership_table(rows):
                         t.td(row[field_name] or "未登録")
 
 
+async def load_profile():
+    state["profile"] = await request("profile")
+
+
+async def save_profile(profile):
+    await request(
+        "profile",
+        "PUT",
+        dict(expected=profile["generation"], name=value("my-name"), display_name=value("my-display")),
+    )
+    await navigate("組織")
+    state["message"] = "プロフィールを更新しました。"
+
+
 def organizations():
     group = state["view"]
     if group is None:
+        button("自分のプロフィールを確認", load_profile)
+        if profile := state.get("profile"):
+            with t.div(classes="panel", data_edit="true"):
+                field("my-name", "自分の氏名", profile["name"], required=True, maxlength=200)
+                field("my-display", "自分の表示名", profile["display_name"], required=True, maxlength=200)
+                button("プロフィールを保存", save_profile, profile, validate=True, cancel=True, style="primary")
         create_label = "部署・プロジェクト・属性値を作成" if state["me"]["admin"] else "部署・プロジェクトを作成"
         with t.div(classes="entry"):
             t.strong(f"表示できる部署・プロジェクト・属性値　{len(state['groups'])}件")

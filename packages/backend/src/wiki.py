@@ -86,7 +86,7 @@ class Wiki(Governance):
         return all(not layer or any(self.member(self.row("group", key)) for key in layer) for layer in layers)
 
     def visible(self, doc):
-        if not self.audience(doc):
+        if doc.get("paused") or not self.audience(doc):
             return False
         if not self.requires_access(doc) or self.member(self.row("group", doc["project"])):
             return True
@@ -94,7 +94,7 @@ class Wiki(Governance):
         return bool(grant and grant["status"] == "承認済み" and self.valid_access(doc, grant))
 
     def editor(self, doc):
-        return self.member(self.row("group", doc["project"])) and self.visible(doc)
+        return self.member(self.row("group", doc["project"])) and self.audience(doc)
 
     def fence(self, doc):
         self.db.put("policy", self.policy())
@@ -139,8 +139,10 @@ class Wiki(Governance):
             if name in values and values[name] != doc.get(name, False if name == "request_access" else []):
                 doc["access_epoch"] = doc.get("access_epoch", 0) + 1
                 doc[name] = values[name]
+        if key and doc["viewers"] != values["viewers"]:
+            doc["access_epoch"] = doc.get("access_epoch", 0) + 1
         doc.update(steps=values["steps"], viewers=values["viewers"])
-        require(self.visible(doc))
+        require(self.editor(doc))
         self.fence(doc)
         doc["sequence"] += 1
         return self.db.put("doc", doc)
@@ -179,6 +181,63 @@ class Wiki(Governance):
         self.pending.append({"id": rev["id"], "trace": trace})
         self.event("公開", doc, rev["id"])
 
+    def control(self, key, command):
+        doc = self.row("doc", key)
+        require(self.manages_document(doc))
+        require(doc["published"] and doc["sequence"] == command.expected, 409, "公開版を確認してください。")
+        action = command.action
+        flag = "paused" if action in ("掲載停止", "再公開") else "closed"
+        target = action in ("掲載停止", "受付停止")
+        require(doc.get(flag, False) != target, 409, "掲載または受付状態を確認してください。")
+        self.fence(doc)
+        doc[flag] = target
+        if action == "掲載停止":
+            doc["access_epoch"] = doc.get("access_epoch", 0) + 1
+        doc["sequence"] += 1
+        self.event(action, doc, doc["published"])
+        return self.db.put("doc", doc)
+
+    def published_versions(self, key):
+        doc = self.row("doc", key)
+        require(self.editor(doc))
+        events = [row for row in self.db.document_audit(key) if row["kind"] == "公開"]
+        self.db.prefetch("rev", (row["revision"] for row in events))
+        result = []
+        for row in events:
+            rev = self.row("rev", row["revision"])
+            if rev["document"] == key:
+                result.append(
+                    dict(
+                        id=rev["id"],
+                        title=rev["title"],
+                        time=row["time"],
+                        number=rev["number"],
+                        reason=rev.get("reason"),
+                        current=doc["published"] == rev["id"] and not doc.get("paused"),
+                    )
+                )
+        return sorted(result, key=lambda r: r["number"], reverse=True)
+
+    def personal_draft(self, key, body=None):
+        from packages.backend.src.activity import personal_key
+
+        doc = self.row("doc", key)
+        require(self.editor(doc))
+        identity = personal_key(self, key)
+        old = self.db.get("personal-draft", identity)
+        if body:
+            require(
+                doc["sequence"] == body.expected and body.generation == (old["generation"] if old else 0),
+                409,
+                "作業内容または公開版が変わりました。",
+            )
+            self.fence(doc)
+            self.db.put("doc", doc)
+            old = self.db.put(
+                "personal-draft", {**body.model_dump(), "id": identity, "generation": body.generation + 1}
+            )
+        return {k: old[k] for k in ("title", "text", "reason", "expected", "generation")} if old else None
+
     def revise(self, key, values):
         doc = self.row("doc", key)
         require(self.editor(doc))
@@ -195,6 +254,8 @@ class Wiki(Governance):
             "votes": [],
             "number": doc["sequence"],
         }
+        if values.get("reason"):
+            revision["reason"] = values["reason"]
         previous = doc["draft"] or doc.get("latest") or doc["published"]
         existing = self.row("rev", previous).get("metadata", []) if previous else []
         metadata = values.get("metadata")
@@ -308,7 +369,7 @@ class Wiki(Governance):
         )
         self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
         for doc in documents:
-            if not workspace and not doc["published"]:
+            if not workspace and (not doc["published"] or doc.get("paused")):
                 continue
             if workspace:
                 rev = self.work_revision(doc)

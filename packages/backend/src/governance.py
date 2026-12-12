@@ -126,6 +126,8 @@ class Governance:
         return doc.get("request_access", False) or bool(self.steps(doc, "access_steps"))
 
     def assigned(self, step, doc, subject):
+        if subject in administrators(self.db).get("disabled", []):
+            return False
         if step == "admin":
             return subject == self.me and self.admin
         if step.startswith("person/"):
@@ -191,7 +193,7 @@ class Governance:
     def request_access(self, key):
         doc = self.row("doc", key)
         require(
-            self.requires_access(doc) and doc["published"] and self.audience(doc),
+            self.requires_access(doc) and doc["published"] and not doc.get("paused") and self.audience(doc),
             404,
             "申請できる文書がありません。",
         )
@@ -201,6 +203,7 @@ class Governance:
         old = self.db.get("access", key)
         if old and old["status"] in ("承認待ち", "承認済み") and self.valid_access(doc, old):
             return old
+        require(not doc.get("closed"), 409, "現在は新規の閲覧申請を受け付けていません。")
         steps = self.steps(doc, "access_steps", self.me)
         row = {
             "id": key,
@@ -241,7 +244,7 @@ class Governance:
         result = []
         for row in self.db.rows("access"):
             doc = self.row("doc", row["document"])
-            if not self.requires_access(doc) or not self.audience(doc):
+            if doc.get("paused") or not self.requires_access(doc) or not self.audience(doc):
                 continue
             can_revoke = row["status"] == "承認済み" and self.manages_grant(doc)
             if can_revoke or self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
