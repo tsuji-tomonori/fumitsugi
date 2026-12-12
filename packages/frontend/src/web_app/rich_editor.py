@@ -125,6 +125,35 @@ def editable(node, label):
         node.setAttribute("aria-multiline", "true")
 
 
+def range_offset(node, boundary, index):
+    prefix = document.createRange()
+    prefix.selectNodeContents(node)
+    prefix.setEnd(boundary, index)
+    return len(str(prefix.toString()).encode("utf-16-le", "surrogatepass")) // 2
+
+
+def text_boundary(node, offset):
+    walker = document.createTreeWalker(node, window.NodeFilter.SHOW_TEXT)
+    while child := walker.nextNode():
+        if offset <= child.length:
+            return child, offset
+        offset -= child.length
+    return None
+
+
+def format_selection(active, block, span):
+    if span.collapsed:
+        return None
+    cell = list(block.querySelectorAll('[contenteditable="true"]')).index(active) if active != block else None
+    return (
+        active.tagName,
+        str(active.textContent),
+        cell,
+        range_offset(active, span.startContainer, span.startOffset),
+        range_offset(active, span.endContainer, span.endOffset),
+    )
+
+
 class RichEditor:
     def __init__(self):
         self.original = []
@@ -351,16 +380,40 @@ class RichEditor:
             node.focus()
             self.track_selection()
 
+    def restore_format_selection(self, index, saved):
+        tag, text, cell, first, last = saved
+        block = self.surface.children.item(index)
+        if not block:
+            return False
+        nodes = block.querySelectorAll('[contenteditable="true"]')
+        node = self.editable_at(block) if cell is None else nodes.item(cell)
+        if not node or node.tagName != tag or str(node.textContent) != text:
+            return False
+        start, end = text_boundary(node, first), text_boundary(node, last)
+        if not start or not end:
+            return False
+        span = document.createRange()
+        span.setStart(*start)
+        span.setEnd(*end)
+        node.focus()
+        selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(span)
+        self.track_selection()
+        return True
+
     def history_action(self, offset):
         def run(_event):
             target = self.position + offset
             if not self.composing and 0 <= target < len(self.history):
-                block = self.selection()
-                active = block[0].closest("[data-rich-block]") if block else None
-                index = list(self.surface.children).index(active) if active else 0
+                current = self.selection()
+                block = current[0].closest("[data-rich-block]") if current else None
+                index = int(block.dataset.richIndex) if block else 0
+                saved = format_selection(current[0], block, current[1]) if current else None
                 self.position = target
                 self.apply(self.history[target], rebuild=True, remember=False)
-                self.focus_block(index)
+                if not saved or not self.restore_format_selection(index, saved):
+                    self.focus_block(index)
 
         return run
 

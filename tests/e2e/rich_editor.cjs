@@ -326,6 +326,7 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   });
   await mobileEditor(browser, origin, mobileDoc.id, folder, screenshots[2]);
   await blankDraft(browser, origin, project, folder, screenshots[3]);
+  await require("./flows/editor_history145.cjs")(browser,origin);
   return screenshots;
  } finally {await actor.close();}
 };
