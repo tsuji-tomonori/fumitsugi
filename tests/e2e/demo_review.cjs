@@ -20,7 +20,7 @@ const scenes = {
   "approval-review":[23,"承認の差分","PUB-045"],
   answer:[33,"文書を開いたまま質問","UI-054"],
   citation:[37.8,"版・節を照合した引用","UI-054"],
-  download:[41.5,"表示中の版の添付取得","UI-054"],
+  download:[41.5,"表示中の版の添付取得","UI-055"],
 };
 const viewports = {
   desktop:{width:1440, height:900},
@@ -217,6 +217,7 @@ async function run(browser) {
         },
       });
       await attachmentFlow(page,{name:"旅費精算書.xlsx",contents:fixture(after),revision:v2.id,
+        retry:n===1 && device==="desktop",
         onStage:async () => {
           if(n===1) await capture("download",device,page,page.getByRole("button",{name:"添付 · 旅費精算書.xlsx",exact:true}));
         },

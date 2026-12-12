@@ -1,6 +1,6 @@
 import base64
-from urllib.parse import quote
 
+from attachment_download import fetch_attachment, transfer_attachment
 from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
 from intake_ui import draw_attachment_inline, draw_imported_files, file_list, import_form, imported_files
@@ -357,22 +357,18 @@ async def vote(accept):
 
 
 async def fetch_file(key, name, work, revision=None):
-    path = f"documents/{key}/attachments/{quote(name, safe='')}?workspace={str(work).lower()}"
-    if revision:
-        path += "&revision=" + quote(revision, safe="")
-    return await request(path, binary=True)
+    return await fetch_attachment(request, key, name, work, revision)
 
 
-async def download(key, name, work, revision=None):
-    try:
-        data = await fetch_file(key, name, work, revision)
-    except ValueError as exc:
-        raise ValueError(f"添付を取得できませんでした。版と閲覧権限を確かめて再試行できます。{exc}") from exc
+def save_attachment(name, data):
     anchor = document.createElement("a")
     anchor.download = name
     anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
     anchor.click()
-    notify(f"「{name}」のダウンロードを開始しました。")
+
+
+async def download(key, name, work, revision=None):
+    await transfer_attachment(request, notify, save_attachment, key, name, work, revision)
 
 
 def draw_body_pieces(pieces, excerpt, doc, work):
