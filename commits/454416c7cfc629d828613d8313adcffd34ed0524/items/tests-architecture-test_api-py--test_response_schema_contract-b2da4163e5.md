@@ -1,0 +1,95 @@
+# JSON応答と添付のバイナリ契約を登録し、誤った成功応答と未登録の操作を拒否する。
+
+検査項目 `tests/architecture/test_api.py::test_response_schema_contract`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+```text
+L39 spec["servers"] == [{"url": "/"}] → [{'url': '/'}] == [{'url': '/'}]
+L40 spec["security"] == [{"accessToken": [], "browserSession": []}] → [{'accessToke...Session': []}] == [{'accessToke...Session': []}]
+L41 spec["components"]["securitySchemes"]["browserSession"]["name"] == COOKIE → '__Host-fumitsugi-session' == '__Host-fumitsugi-session'
+L54 spec["components"]["schemas"][name]["required"] → ['subject', 'auditor', 'admin']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'label', 'visibility', 'generation']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'label', 'visibility', 'generation']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'steps', 'access_steps', 'generation']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'steps', 'access_steps', 'generation']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'document', 'author', 'steps', 'votes', 'generation', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'document', 'author', 'steps', 'votes', 'generation', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'document', 'author', 'steps', 'votes', 'generation', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'document', 'author', 'steps', 'votes', 'generation', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'kind', 'name', 'is_member', 'can_list_members']
+L54 spec["components"]["schemas"][name]["required"] → ['receipt', 'generation', 'groups', 'documents', 'references']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'actor', 'time', 'impact', 'command']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'name', 'display_name']
+L54 spec["components"]["schemas"][name]["required"] → ['subject', 'name', 'display_name', 'source', 'group', 'membership', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'kind', 'name', 'generation', 'leaders', 'members']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'kind', 'name', 'generation', 'leaders', 'members']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'owner', 'published', 'draft', 'sequence', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'owner', 'published', 'draft', 'sequence', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'title', 'revision', 'metadata', 'requires_request', 'can_view_metrics', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'document', 'title', 'author', 'created', 'number', ...]
+L48 response["application/octet-stream"]["schema"]["format"] == "binary" → 'binary' == 'binary'
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'owner', 'published', 'draft', 'sequence', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'owner', 'published', 'draft', 'sequence', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['views', 'readers', 'citations']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'time', 'actor', 'kind', 'document', 'revision']
+L54 spec["components"]["schemas"][name]["required"] → ['time', 'kind', 'trace']
+L54 spec["components"]["schemas"][name]["required"] → ['time', 'kind', 'trace']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'reporter', 'time', 'trace', 'status']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'reporter', 'time', 'trace', 'status']
+L54 spec["components"]["schemas"][name]["required"] → ['document', 'revision', 'number', 'title', 'section', 'heading', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['request_id', 'inquiry_proof', 'answer', 'citations', 'status']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'title', 'revision', 'metadata', 'requires_request', 'can_view_metrics', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'title', 'checks', 'author', 'approved_by']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'title', 'checks', 'author', 'approved_by']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'project', 'title', 'checks', 'author', 'approved_by']
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'rule', 'reviewer', 'time', 'trace', 'project', ...]
+L54 spec["components"]["schemas"][name]["required"] → ['id', 'rule', 'reviewer', 'time', 'trace', 'project', ...]
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...up()]> cb=[_run_until_complete_cb() at /usr/lib/pyt
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...up()]> cb=[_run_until_complete_cb() at /usr/lib/pyt
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...up()]> cb=[_run_until_complete_cb() at /usr/lib/pyt
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...up()]> cb=[_run_until_complete_cb() at /usr/lib/pyt
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x764f6b43a350> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/
+L477 self._host_task is not None → <Task cancelling name='anyio.from_thread.start_blocking_portal.<locals>.run_portal' coro=<start_blocking_portal.<local...y:2604> cb=[_run_until_complete_cb() at /usr/lib/python3.14/asyncio/base_events.py:181, <1 more>, WorkerThread.stop()]> is not None
+L477 self._host_task is not None → <Task cancelling name='anyio.from_thread.start_blocking_portal.<locals>.run_portal' coro=<start_blocking_portal.<local...y:2604> cb=[_run_until_complete_cb() at /usr/lib/python3.14/asyncio/base_events.py:181, <1 more>, WorkerThread.stop()]> is not None
+期待した例外 ResponseValidationError → 1 validation error:
+期待した例外 ValueError → 公開操作の要件対応: ['GET /api/example']
+```
