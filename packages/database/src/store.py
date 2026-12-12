@@ -70,6 +70,13 @@ class Store:
     def sql(self, query, args=()):
         return self.conn.execute(query if self.sqlite else query.replace("?", "%s"), args)
 
+    def renew_read(self):
+        self.conn.rollback()
+        self.lookup.clear()
+        self.versions.clear()
+        if self.sqlite:
+            self.conn.execute("BEGIN IMMEDIATE")
+
     def decode(self, kind, row):
         key, version, data = row
         self.versions[kind, key] = version

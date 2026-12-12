@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import os
+import time
 from datetime import date, datetime, timedelta, timezone
 
 from packages.backend.src.activity import organizational
@@ -13,6 +13,8 @@ from packages.database.src.store import uid
 class Wiki(Governance):
     def __init__(self, db, objects, subject, auditor=False, admin=False):
         self.admin = admin
+        self.pending = []
+        self.refresh = None
         self.db, self.objects, self.me, self.auditor = db, objects, subject, auditor
 
     def row(self, kind, key):
@@ -166,16 +168,10 @@ class Wiki(Governance):
     def publish(self, doc, rev):
         doc["published"], doc["draft"] = rev["id"], None
         trace = str(emit(Operation.PUBLICATION, 200).trace)
-        self.db.put("outbox", {"id": rev["id"], "document": doc["id"], "trace": trace})
-        if url := os.environ.get("QUEUE_URL"):
-            import boto3
-
-            boto3.client("sqs").send_message(
-                QueueUrl=url,
-                MessageBody=rev["id"],
-                DelaySeconds=60,
-                MessageAttributes={"trace": {"DataType": "String", "StringValue": trace}},
-            )
+        self.db.put(
+            "outbox", {"id": rev["id"], "document": doc["id"], "trace": trace, "retry_at": int(time.time()) + 300}
+        )
+        self.pending.append({"id": rev["id"], "trace": trace})
         self.event("公開", doc, rev["id"])
 
     def revise(self, key, values):
@@ -303,7 +299,7 @@ class Wiki(Governance):
             rows.append(row)
         return rows
 
-    def read(self, key, workspace=False, attachment=None):
+    def readable_revision(self, key, workspace):
         doc = self.row("doc", key)
         if workspace:
             require(self.audience(doc))
@@ -313,8 +309,16 @@ class Wiki(Governance):
             require(self.visible(doc), 404, "文書が見つかりません。")
             require(doc["published"], 404, "対象の版がありません。")
             rev = self.row("rev", doc["published"])
+        return doc, rev
+
+    def read(self, key, workspace=False, attachment=None):
+        doc, rev = self.readable_revision(key, workspace)
         rev_id = rev["id"]
         body = self.objects.read(rev_id)
+        if self.refresh:
+            self.refresh()
+            doc, rev = self.readable_revision(key, workspace)
+            require(rev["id"] == rev_id, 404, "対象の版がありません。")
         if attachment is not None:
             for item in body.get("attachments", []):
                 if item["name"] == attachment:
