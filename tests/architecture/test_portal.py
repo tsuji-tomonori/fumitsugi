@@ -68,6 +68,12 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     for name in FILES:
         (directory / name).write_bytes(header + bytes(32) + name.encode())
     assert set(manifest(directory)) == FILES
+    from packages.tools.build_frontend import inventory
+
+    site = tmp_path / "build/verified-site"
+    site.mkdir()
+    (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
+    (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
     listed = files(tmp_path, "distribution")
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
     first, second = sorted(directory.iterdir())[:2]
