@@ -207,10 +207,25 @@ def test_policy_provenance():
 
 @pytest.mark.parametrize(
     "scenario",
-    ["正常", "条件欠落", "未実行", "部分実行", "別SHA", "行不足", "分岐不足", "単体分岐欠測", "全体分岐欠測"],
+    [
+        "正常",
+        "条件欠落",
+        "未実行",
+        "部分実行",
+        "別SHA",
+        "行不足",
+        "分岐不足",
+        "単体分岐欠測",
+        "全体分岐欠測",
+        "全体ファイル欠落",
+        "単体ファイル欠落",
+        "全体で対象外補填",
+        "単体で対象外補填",
+        "ファイル重複",
+    ],
 )
-def test_acceptance_verdict(tmp_path, scenario, expected_error):
-    """最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。"""
+def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error):
+    """最終判定は部分実行・別版・未達と、測定対象の欠落や対象外による補填を拒否する。"""
     from packages.tools.ci.acceptance_verdict import verdict
 
     source = {"sha": "a" * 40}
@@ -238,13 +253,41 @@ def test_acceptance_verdict(tmp_path, scenario, expected_error):
         covered_lines=89 if scenario == "行不足" else 90,
         covered_branches=84 if scenario == "分岐不足" else 85,
     )
-    files = {f"packages/{pkg}/src/a.py": {"summary": counts} for pkg in ("agent", "backend", "model", "database")}
-    files["packages/infra/app.py"] = {"summary": counts}
-    for filename in ("coverage.json", "unit-coverage.json"):
-        package_files = {name: {"summary": row["summary"].copy()} for name, row in files.items()}
-        if scenario == "単体分岐欠測" and filename == "unit-coverage.json":
-            package_files["packages/agent/src/a.py"]["summary"].update(covered_branches=0, num_branches=0)
-        branch_coverage = scenario != "全体分岐欠測" or filename != "coverage.json"
+    root = Path("pyproject.toml").read_bytes()
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    monkeypatch.chdir(checkout)
+    Path("pyproject.toml").write_bytes(root)
+    infra = "packages/infra/app.py"
+    shared = "packages/infra/other.py"
+    runtime = "packages/backend/src/wiki.py"
+    backend = "packages/backend/src/operations.py"
+    agent = "packages/agent/src/embeddings.py"
+    unit = [infra, shared, backend, agent, "packages/model/src/decision.py", "packages/database/src/store.py"]
+    full = [*unit, runtime]
+    for name in full:
+        file = Path(name)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("value = 1")
+    for filename, scope in (("coverage.json", full), ("unit-coverage.json", unit)):
+        package_files = {name: {"summary": counts.copy()} for name in scope}
+        if scenario == "単体分岐欠測" and scope == unit:
+            package_files[agent]["summary"].update(covered_branches=0, num_branches=0)
+        if scenario == "全体ファイル欠落" and scope == full:
+            del package_files[runtime]
+        if scenario == "単体ファイル欠落" and scope == unit:
+            del package_files[shared]
+        if scenario == "全体で対象外補填" and scope == full:
+            package_files[runtime]["summary"]["covered_branches"] = 80
+            package_files["packages/backend/src/not_in_checkout.py"] = {
+                "summary": counts | {"covered_branches": 100}
+            }
+        if scenario == "単体で対象外補填" and scope == unit:
+            package_files[backend]["summary"]["covered_branches"] = 80
+            package_files[runtime] = {"summary": counts | {"covered_branches": 100}}
+        if scenario == "ファイル重複" and scope == full:
+            package_files[backend.replace("/", chr(92))] = package_files[backend]
+        branch_coverage = scenario != "全体分岐欠測" or scope != full
         report = {"meta": {"branch_coverage": branch_coverage}, "files": package_files}
         (tmp_path / filename).write_text(json.dumps(report))
     (evidence / "mutations.json").write_text("[]")
@@ -255,7 +298,14 @@ def test_acceptance_verdict(tmp_path, scenario, expected_error):
         result = verdict(tmp_path, source, records, limits)
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
     else:
-        with expected_error(ValueError):
+        errors = {
+            "全体ファイル欠落": r"^coverage.json: 網羅率ファイル欠落: .*wiki.py",
+            "単体ファイル欠落": r"^unit-coverage.json: 網羅率ファイル欠落: .*infra/other.py",
+            "全体で対象外補填": r"^coverage.json: 網羅率の対象外ファイル: .*not_in_checkout.py",
+            "単体で対象外補填": r"^unit-coverage.json: 網羅率の対象外ファイル: .*wiki.py",
+            "ファイル重複": r"^coverage.json: 網羅率のファイル名が重複",
+        }
+        with expected_error(ValueError, match=errors.get(scenario)):
             verdict(tmp_path, source, records, limits)
 
 

@@ -30,11 +30,15 @@ def measurements(files):
     return results
 
 
-def inventory(files, expected):
+def inventory(files, expected, *, exact=False):
     observed = {key.replace(chr(92), "/") for key in files}
     missing = expected - observed
     if missing:
         raise ValueError(f"網羅率ファイル欠落: {sorted(missing)}")
+    if exact and (extra := observed - expected):
+        raise ValueError(f"網羅率の対象外ファイル: {sorted(extra)}")
+    if exact and len(observed) != len(files):
+        raise ValueError("網羅率のファイル名が重複しています。")
     for path, data in files.items():
         row = data.get("summary", {})
         for covered, total in METRICS.values():
@@ -43,11 +47,11 @@ def inventory(files, expected):
                 raise ValueError(f"不正な計測値: {path} {covered}")
 
 
-def verify_measurements(report, limits, expected=frozenset()):
+def verify_measurements(report, limits, expected):
     if report.get("meta", {}).get("branch_coverage") is not True:
         raise ValueError("行と分岐の測定結果が必要です。")
     files = report["files"]
-    inventory(files, expected)
+    inventory(files, expected, exact=True)
     results = measurements(files)
     for package, counts in results.items():
         for metric, (covered, total) in counts.items():
@@ -89,22 +93,25 @@ def source_directory(module):
     return Path(module.removesuffix(".*").replace(".", "/"))
 
 
+def coverage_inventory(is_unit):
+    if not is_unit:
+        return source_files(Path("packages"))
+    modules = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
+    expected = set()
+    for name in modules:
+        if name.endswith(".*"):
+            expected.update(source_files(source_directory(name)))
+        else:
+            expected.add(name.replace(".", "/") + ".py")
+    return expected
+
+
 def coverage_report(path="build/coverage.json"):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     report = json.loads(Path(path).read_text())
     files = report["files"]
     is_unit = Path(path).name == "unit-coverage.json"
-    if is_unit:
-        modules = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
-        expected = set()
-        for name in modules:
-            if name.endswith(".*"):
-                expected.update(source_files(source_directory(name)))
-            else:
-                expected.add(name.replace(".", "/") + ".py")
-    else:
-        expected = source_files(Path("packages"))
-    results = verify_measurements(report, limits, expected)
+    results = verify_measurements(report, limits, coverage_inventory(is_unit))
     rows = [
         "# パッケージ別カバレッジ",
         "",

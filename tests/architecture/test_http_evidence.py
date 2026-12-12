@@ -46,14 +46,20 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
     monkeypatch.chdir(tmp_path)
     Path("pyproject.toml").write_bytes((root / "pyproject.toml").read_bytes())
     Path("build").mkdir()
+    modules = {"backend": "operations", "database": "store", "agent": "embeddings", "model": "decision"}
     files = {
-        f"packages/{name}/src/main.py": {
+        f"packages/{name}/src/{module}.py": {
             "summary": {"num_statements": 100, "covered_lines": 100, "num_branches": 100, "covered_branches": 100}
         }
-        for name in ("backend", "database", "agent", "model")
+        for name, module in modules.items()
     }
     infra = "packages/infra/app.py"
-    files[infra] = {"summary": files["packages/backend/src/main.py"]["summary"].copy()}
+    backend = "packages/backend/src/operations.py"
+    files[infra] = {"summary": files[backend]["summary"].copy()}
+    for name in files:
+        source = Path(name)
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("value = 1")
     data = Path("build/coverage.json")
     report = {"meta": {"branch_coverage": True}, "files": files}
 
@@ -63,7 +69,7 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
     write_report()
     assert any("100.00％" in row for row in coverage_report())
     assert any("frontend/ covered_lines 未計測" in row for row in coverage_report())
-    selected = infra if package == "infra" else "packages/backend/src/main.py"
+    selected = infra if package == "infra" else backend
     counts = files[selected]["summary"]
     counts[metric] = 90 if metric == "covered_lines" else 85
     write_report()
@@ -80,11 +86,8 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
     if package != "infra":
         return
     added_file = Path("packages/infra/unmeasured.py")
-    added_file.parent.mkdir(parents=True)
     added_file.write_text("value = 1")
     unit = Path("build/unit-coverage.json")
-    for name in ("agent/src/embeddings", "backend/src/operations", "database/src/store", "model/src/decision"):
-        files[f"packages/{name}.py"] = files[f"packages/{name.split('/')[0]}/src/main.py"]
     unit.write_text(json.dumps(report))
     with expected_error(ValueError, match="infra/unmeasured.py"):
         coverage_report(unit)
