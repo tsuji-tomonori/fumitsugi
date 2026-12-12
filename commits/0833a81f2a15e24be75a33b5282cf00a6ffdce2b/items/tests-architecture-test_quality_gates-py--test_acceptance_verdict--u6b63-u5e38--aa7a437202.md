@@ -1,0 +1,17 @@
+# 最終判定は部分実行・別版・未達と、測定対象の欠落や対象外による補填を拒否する。
+
+検査項目 `tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u6b63\u5e38]`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L299 result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1} → (2 == 2 and {'合格': 1, '対象外': 1} == {'合格': 1, '対象外': 1}
+```
