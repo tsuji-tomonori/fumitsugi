@@ -44,7 +44,7 @@ async function api(page, path, status, method = "GET", body) {
   return result.body;
 }
 
-async function lifecycle(owner, approver, viewer, name) {
+async function lifecycle(owner, approver, viewer, name, localProbe) {
   advance("本人確認");
   const actors = await Promise.all([owner,approver,viewer].map(p => api(p,"me",200)));
   const [author, lead, reader] = actors.map(a => a.subject);
@@ -59,21 +59,27 @@ async function lifecycle(owner, approver, viewer, name) {
     access_steps:["project_leader"],viewers:[audience.id]});
   const path = "documents/" + doc.id;
   advance("下書き作成");
-  const draft = await create(path+"/revisions", {title:name, expected:doc.sequence,sections:[{heading:"検証",text:name}]});
+  const draft = await create(path+"/revisions", {title:name, expected:doc.sequence,
+    sections:[{heading:"検証",text:name}],...localProbe?.revisionData});
   await api(viewer,path,404);
+  if (localProbe) await localProbe.ungrounded(api,viewer,doc.id);
   advance("公開承認");
-  const published = await api(approver,path+"/votes",200,"POST",{revision:draft.draft,accept:true,expected:draft.sequence});
+  const published = localProbe ? await localProbe.approvePublication(approver,doc.id,draft.draft)
+    : await api(approver,path+"/votes",200,"POST",{revision:draft.draft,accept:true,expected:draft.sequence});
   assert.equal(published.published,draft.draft);
   advance("閲覧申請");
-  const request = await api(viewer,path+"/access-requests",201,"POST");
+  const request = localProbe ? await localProbe.requestReading(viewer,doc.id,name)
+    : await api(viewer,path+"/access-requests",201,"POST");
   const access = "access-requests/" + request.id;
   await api(viewer,path,404);
+  if (localProbe) await localProbe.ungrounded(api,viewer,doc.id);
   advance("閲覧承認");
-  const allowed = await api(approver,access+"/votes",200,"POST",{expected:request.generation,accept:true});
+  const allowed = localProbe ? await localProbe.approveReading(approver,request.id)
+    : await api(approver,access+"/votes",200,"POST",{expected:request.generation,accept:true});
   advance("閲覧画面の再読込");
   await viewer.reload();
   const article = viewer.locator("article");
-  const guide = viewer.getByRole("navigation",{name:"目的内メニュー"});
+  const guide = localProbe ? viewer.locator("#purpose") : viewer.getByRole("navigation",{name:"目的内メニュー"});
   advance("文書一覧への移動");
   await guide.getByRole("link",{name:"文書",exact:true}).click();
   advance("文書リンクの選択");
@@ -81,8 +87,16 @@ async function lifecycle(owner, approver, viewer, name) {
   advance("文書表示");
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor();
   assert.equal((await api(viewer,path,200)).document,doc.id);
+  const observeRevocation = localProbe && await localProbe.observeReader({
+    api, owner, viewer, title:name, document:doc.id, revision:published.published,
+  });
   advance("閲覧権限の失効");
-  await api(owner,access+"/revocation",200,"POST",{expected:allowed.generation});
+  const revoked = localProbe ? await localProbe.revokeReading(owner,request.id)
+    : await api(owner,access+"/revocation",200,"POST",{expected:allowed.generation});
+  if (observeRevocation) {
+    assert.equal(revoked.status,"取消済み");
+    await observeRevocation();
+  }
   await api(viewer,path,404);
   await viewer.reload();
   advance("失効後の表示");
@@ -130,7 +144,8 @@ async function local() {
       await page.locator(".workspace").waitFor();
       return page;
     }));
-    await lifecycle(...users,"FT-ローカル検証");
+    await lifecycle(...users,"FT-ローカル検証",require("./flows/revocation145.cjs"));
+    console.log("公開・閲覧承認・同一版のAI引用と添付・閲覧権限取消を実ポータルで確認");
   } finally { await browser.close(); }
 }
 
