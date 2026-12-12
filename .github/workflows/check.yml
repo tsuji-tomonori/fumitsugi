@@ -79,12 +79,14 @@ jobs:
           python -m packages.tools.testing.cedar_observations
           NODE_PATH="$PWD/tests/formal/cedar/node_modules" node packages/tools/testing/cedar_comparison.cjs build/cedar-observations.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
         with:
           name: model-replay-${{ env.VERIFIED_COMMIT }}-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
             build/model-*.xml
             build/cedar-observations.json
+            build/cedar-differences.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -232,7 +234,7 @@ jobs:
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
-          uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
+          RECORD_BROWSER=1 uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
@@ -259,6 +261,7 @@ jobs:
             cdk.out/Fumitsugi.template.json
             build/evidence/screenshots
             build/evidence/recovery.json
+            build/evidence/browser.jsonl
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -296,6 +299,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

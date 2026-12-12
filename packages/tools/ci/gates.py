@@ -137,7 +137,11 @@ def references():
             if Path(path).match("test_*.py"):
                 old.update(acceptance(git("show", f"{base}:{path}"), path))
         if git("ls-tree", base, "--", str(CATALOG.relative_to(Path.cwd()))):
-            previous = json.loads(git("show", f"{base}:{CATALOG.relative_to(Path.cwd())}"))
+            from packages.tools.ci.registry import read_catalog
+
+            previous = read_catalog(git("show", f"{base}:{CATALOG.relative_to(Path.cwd())}"))
+        elif git("ls-tree", base, "--", "packages/tools/ci/conditions.json"):
+            previous = json.loads(git("show", f"{base}:packages/tools/ci/conditions.json"))
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         reason_changed((old, previous), (current, catalog()), event["pull_request"]["body"] or "")
     validate_registry(catalog(), public_operations(app.routes), previous)

@@ -41,7 +41,9 @@ def verdict(root, source, records, limits):
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
-    records = json.loads(Path("packages/tools/ci/conditions.json").read_text())
+    from packages.tools.ci.registry import catalog
+
+    records = catalog()
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     output = verdict(root, identity(), records, limits)
     output["試行"] = int(os.environ["GITHUB_RUN_ATTEMPT"])

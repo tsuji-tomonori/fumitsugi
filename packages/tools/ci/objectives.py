@@ -1,29 +1,19 @@
 """利用者の要求を受入テストの検査項目と結び付ける。"""
 
-import json
 from collections import defaultdict
 from pathlib import Path
 
+from packages.tools.ci.registry import REGISTRY, catalog, distinct
 from packages.tools.design_docs import save
 from packages.tools.testing.evidence import item_name
 
-CATALOG = Path(__file__).with_name("conditions.json")
-
-
-def catalog():
-    def unique(pairs):
-        values = {}
-        for key, value in pairs:
-            if key in values:
-                raise ValueError(f"要求・条件IDの重複: {key}")
-            values[key] = value
-        return values
-
-    return json.loads(CATALOG.read_text(encoding="utf-8"), object_pairs_hook=unique)
+CATALOG = Path(__file__).with_name("registry.py")
 
 
 def trace(out, requirements, nodes=(), *, verify=False):
     objectives = catalog()
+    if verify:
+        distinct(requirements.values())
     by_test = {
         name: (key, condition_id)
         for key, record in objectives.items()
@@ -53,7 +43,20 @@ def trace(out, requirements, nodes=(), *, verify=False):
     lines = ["# 要求と受入条件"]
     for key, record in objectives.items():
         goal = record["goal"]
-        lines.extend(["", f"## {key}　{goal}"])
+        item = next(row for row in REGISTRY if row.key == key)
+        lines.extend(
+            [
+                "",
+                f"## {key}",
+                goal,
+                "",
+                f"利用者　{item.actor}  ",
+                f"前提　{item.prerequisite}  ",
+                f"{item.term}　{item.meaning}",
+                "",
+                *(f"- `{op}`" for op in item.operations),
+            ]
+        )
         for condition_id, path, condition in sorted(grouped[key]):
             lines.extend(["", f"- **{condition_id}** {condition}", f"  - 検査：`{path}`"])
             for node in cases[path]:

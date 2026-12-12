@@ -104,3 +104,28 @@ def test_log_dictionary_and_writers(tmp_path):
         for path in (Path("packages") / pkg / "src").rglob("*.py"):
             if path != Path("packages/backend/src/event_log.py"):
                 assert not forbidden(path.read_text()), path
+
+
+def test_browser_contract(expected_error):
+    """合成画面とSQLの対応では未登録の更新先、認可の欠落と主要な成功通信の欠測を拒否する。"""
+    from packages.backend.src.api import app
+    from packages.tools.testing.browser_contract import matrix, sql_kind
+
+    assert sql_kind("UPDATE entries SET payload=? WHERE kind=?", ("body", "doc")) == "UPDATE doc"
+    for sql in ("DROP TABLE entries", "INSERT INTO entries"):
+        with expected_error(ValueError):
+            sql_kind(sql, ("unknown",))
+    events = [
+        ["documents", "POST", "/api/documents/{key}/revisions", 201, ["INSERT rev"]],
+        ["questions", "POST", "/api/answers", 200, ["SELECT doc"]],
+        ["documents", "GET", "/api/documents/{key}", 200, ["INSERT audit"]],
+    ]
+    spec = app.openapi()
+    rows = matrix(spec, events)
+    assert len(rows) == sum(len(item) for item in spec["paths"].values())
+    with expected_error(ValueError):
+        matrix(spec, events[1:])
+    bad = json.loads(json.dumps(spec))
+    del bad["paths"]["/api/answers"]["post"]["x-fumitsugi-permission"]
+    with expected_error(ValueError):
+        matrix(bad, events)

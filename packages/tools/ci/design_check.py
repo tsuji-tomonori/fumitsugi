@@ -18,6 +18,7 @@ INPUTS = (
     "scale.json",
     "screenshots",
     "recovery.json",
+    "browser.jsonl",
 )
 
 

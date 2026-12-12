@@ -117,6 +117,17 @@ def generate(require_infra=False, out=Path("build/evidence")):
     if require_infra:
         if not (out / "evidence.md").is_file():
             raise ValueError("受入条件別の証跡を生成してください。")
+        from packages.tools.ci.assurance import write
+        from packages.tools.ci.history import history
+
+        write(out)
+        history(out)
+        links.append(("要件変更の第一親履歴", "history.md"))
+        links.append(("開発規則・条件別の追試", "assurance.md"))
+        from packages.tools.testing.browser_contract import report
+
+        report(out, spec)
+        links.append(("画面・操作・権限と実行SQL", "browser-contract.md"))
         contract_docs(out, spec)
         save(
             out / "coverage.md",

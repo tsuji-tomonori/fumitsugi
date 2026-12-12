@@ -96,3 +96,67 @@ def test_concurrent_update_contract(client):
     assert client.post(approve).status_code == 409
     vote = {"revision": saved["draft"], "expected": saved["sequence"] + 1, "accept": True}
     assert client.post(url + "/votes", json=vote).status_code == 409
+
+
+def test_openapi_boundaries(client):
+    """OpenAPIの必須・長さ・添付形式と実際の受付を照合し、不正入力で版や監査を増やさない。"""
+    from packages.database.src.store import transaction
+
+    app.dependency_overrides[principal] = lambda: ("owner", False, False)
+    spec = app.openapi()
+    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "検査", "leaders": ["owner"]}).json()
+    doc = client.post("/api/documents", json={"project": group["id"]}).json()
+    path = "/api/documents/" + doc["id"]
+    schema = spec["components"]["schemas"]["Revision"]
+    assert set(schema["required"]) == {"expected", "title", "sections"}
+    assert schema["additionalProperties"] is False and schema["x-text-max-bytes"] == 50000
+    assert spec["components"]["schemas"]["Attachment"]["properties"]["data"]["contentEncoding"] == "base64"
+    limit = schema["properties"]["title"]["maxLength"]
+    normal = dict(
+        expected=doc["sequence"],
+        title="文" * limit,
+        sections=[{"heading": "題", "text": "本文"}],
+        attachments=[{"name": "a.txt", "data": "YWJj"}],
+    )
+    with transaction() as db:
+        before = db.rows("audit")
+    for invalid in [
+        dict(title=""),
+        dict(title=normal["title"] + "字"),
+        dict(sections=[]),
+        dict(attachments=normal["attachments"] * 2),
+        dict(attachments=[{"name": "a.txt", "data": "!"}]),
+        dict(sections=[{"heading": "節", "text": "文" * 8000}] * 3),
+    ]:
+        result = client.post(path + "/revisions", json={**normal, **invalid})
+        assert result.status_code == 422 and isinstance(result.json()["detail"], list)
+    with transaction() as db:
+        assert db.rows("audit") == before and not db.rows("rev")
+    assert client.post(path + "/revisions", json=normal).status_code == 201
+    file = client.get(path + "/attachments/a.txt")
+    assert file.status_code == 200 and file.content == b"abc"
+    assert file.headers["cache-control"] == "private, no-store" and file.headers["content-disposition"].startswith(
+        "attachment;"
+    )
+
+
+def test_openapi_error_shapes(client):
+    """認証拒否・秘匿・入力拒否・内部障害の形式を検査し、OpenAPIとHTTPの対応漏れを検出する。"""
+    spec = app.openapi()
+    for methods in spec["paths"].values():
+        for op in methods.values():
+            for code in ("401", "403", "404", "500", "503"):
+                assert op["responses"][code]["content"]["application/json"]["schema"]["$ref"].endswith(
+                    "/ErrorDetail"
+                )
+            if "requestBody" in op:
+                assert op["requestBody"]["required"]
+                assert {"$ref": "#/components/schemas/ErrorDetail"} in op["responses"]["422"]["content"][
+                    "application/json"
+                ]["schema"]["anyOf"]
+    assert client.get("/api/me").status_code == 401
+    app.dependency_overrides[principal] = lambda: ("nobody", False, False)
+    for path, code in [("/api/inquiries", 403), ("/api/documents/absent", 404)]:
+        denied = client.get(path)
+        assert denied.status_code == code and set(denied.json()) == {"detail"}
+        assert isinstance(denied.json()["detail"], str)

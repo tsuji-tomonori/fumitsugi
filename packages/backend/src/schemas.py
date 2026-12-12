@@ -74,10 +74,17 @@ class Section(Input):
 
 class Attachment(Input):
     name: Annotated[str, StringConstraints(pattern=r"^[^/\\\x00-\x1f]{1,100}$")]
-    data: Annotated[str, Field(max_length=700000)]
+    data: Annotated[str, Field(max_length=700000, json_schema_extra={"contentEncoding": "base64"})]
 
 
 class Revision(Input):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "x-text-max-bytes": 50000,
+            "x-files-max-bytes": 1000000,
+            "x-unique-attachment-names": True,
+        }
+    )
     metadata: Keys | None = None
     title: Text
     expected: int

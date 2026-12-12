@@ -58,6 +58,7 @@ def files(root, group):
             "build/frontend.json",
             *("build/verified-site/" + name for name in sorted(actual)),
             "build/evidence/recovery.json",
+            "build/evidence/browser.jsonl",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
         ]
