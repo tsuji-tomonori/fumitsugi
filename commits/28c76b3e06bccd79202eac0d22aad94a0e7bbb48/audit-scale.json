@@ -1,0 +1,35 @@
+{
+  "engine": "SQLite",
+  "version": "3.46.1",
+  "environment": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+  "commit": "28c76b3e06bccd79202eac0d22aad94a0e7bbb48",
+  "dataset_sha256": "ad4c5a6d8b9888122823e24630c6db88e6312f0e2c3221593d4e1567a8c8b1d5",
+  "projects": 8,
+  "documents": 192,
+  "revisions": 576,
+  "audit_events": 2304,
+  "requires_approval": 48,
+  "authorized": 144,
+  "samples": 11,
+  "search": {
+    "queries": 13,
+    "decoded_payload_bytes": 64664,
+    "p95_ms": 9.138
+  },
+  "budgets": {
+    "queries": 15,
+    "decoded_payload_bytes": 153600,
+    "p95_ms": 1500
+  },
+  "audit_index": {
+    "engine": "SQLite",
+    "history_rows": 2307,
+    "returned": 2,
+    "elapsed_ms": 0.1,
+    "vm_steps_under": 100,
+    "plans": [
+      "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>? AND id<?)",
+      "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id<?)"
+    ]
+  }
+}
