@@ -104,7 +104,7 @@ def reviews():
                         [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
                         "?",
                     )
-            button("判定を確定", evaluate, rule, style="primary")
+            button("判定を確定", evaluate, rule, style="primary", cancel=True)
         return
     with t.details(classes="panel", data_edit="true"):
         t.summary("レビュー規程を提案")
@@ -113,7 +113,7 @@ def reviews():
             "rule-project", "担当プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True
         )
         field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True)
-        button("承認を依頼", propose, style="primary", validate=True)
+        button("承認を依頼", propose, style="primary", validate=True, cancel=True)
     with t.details(classes="panel"):
         t.summary("過去の判定を再現")
         field("review-id", "レビューID", required=True)

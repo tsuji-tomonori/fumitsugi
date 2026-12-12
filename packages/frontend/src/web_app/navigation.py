@@ -89,3 +89,12 @@ def board_page(threads, work, requests, selection, number):
     filtered = [item for item in cards if selection == "すべて" or item[0] == selection]
     current, last, page = document_page(filtered, number)
     return page, counts, current, last
+
+
+def elapsed(stamp, observed):
+    from datetime import datetime
+
+    minutes = max(0, int((observed - datetime.fromisoformat(stamp)).total_seconds() // 60))
+    days, minutes = divmod(minutes, 1440)
+    hours, minutes = divmod(minutes, 60)
+    return f"経過 {days}日 {hours}時間 {minutes}分"

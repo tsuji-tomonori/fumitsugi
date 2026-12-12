@@ -14,7 +14,13 @@ FRONT = Path("packages/frontend/src/web_app")
 
 def test_required_fields_match_models():
     """文書・組織・規程の必須入力は、新規作成と更新の共通部品で必須と表示する。"""
+    from packages.backend.src.schemas import Invitation, MetadataField, OrganizationChange, Query
+
     bindings = {
+        Invitation: {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"},
+        MetadataField: {"field-label": "label"},
+        OrganizationChange: {"change-target": "target"},
+        Query: {"question": "query"},
         Revision: {"title": "title", "body": "sections"},
         Group: {"kind": "kind", "name": "name", "leaders": "leaders"},
         Rule: {"rule-project": "project", "rule-title": "title", "checks": "checks"},
@@ -41,7 +47,10 @@ def test_required_fields_match_models():
                     )
     for model, keys in bindings.items():
         for key, attr in keys.items():
-            assert inputs[key] == model.model_fields[attr].is_required(), key
+            definition = contract["FORM_FIELDS"][key]
+            assert inputs[key] == model.model_fields[attr].is_required() == definition["required"], key
+            assert definition["maximum"] == model.model_json_schema()["properties"][attr].get("maxLength")
+    assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
 
 
 def test_guide_steps_have_browser_evidence():
@@ -172,8 +181,14 @@ def test_editor_table_contract():
 
 def test_task_board():
     """兼務者の問い合わせ・閲覧承認・公開承認の件数と絞り込んだ最終ページが一致する。"""
-    from packages.frontend.src.web_app.navigation import board_page
+    from datetime import datetime
 
+    from packages.frontend.src.web_app.navigation import board_page, elapsed
+
+    assert (
+        elapsed("2026-01-01T00:00:00Z", datetime.fromisoformat("2026-01-02T10:02:00+09:00"))
+        == "経過 1日 1時間 2分"
+    )
     threads = [{"id": str(i), "reporter": "本人"} for i in range(52)]
     work = [dict(progress={"status": "承認待ち"}, applicant="申請者")]
     page, counts, current, last = board_page(threads, work, [{}], "問い合わせ", 99)
