@@ -10,7 +10,14 @@ import unicodedata
 from collections import Counter
 
 UNKNOWN = "閲覧できる公開文書から回答の根拠を確認できませんでした。"
-DEADLINE_QUESTION = re.compile(r"いつまで|何(?:営業)?日|締切|期限")
+DEADLINE_WHEN = re.compile(r"いつまで|何(?:営業)?日")
+DEADLINE_TOPIC = re.compile(r"締切|期限")
+FILE_QUESTION = re.compile(r"リンク|ダウンロード|(?:ファイル|添付).*(?:入手|取得|どこ)")
+FILE_REQUEST_END = re.compile(
+    r"(?:どの(?:添付)?ファイル|(?:添付|ファイル|リンク)(?:は(?:どこ(?:ですか)?)?|を(?:教えて(?:ください)?|ください)))"
+    r"[?？。\s]*$"
+)
+MARKDOWN_LINK = re.compile(r"\[[^\]\n]+\]\([^\n]+\)")
 DEADLINE = re.compile(r"[0-9]+(?:営業)?日(?:以内|まで)")
 
 
@@ -50,24 +57,45 @@ def rank(query, sections):
     return [s for _, s in hits]
 
 
+def sentence_fragments(hit, *, without_links=False):
+    sentences = (sentence.strip() for sentence in re.split(r"(?<=[。！？])|\n", hit["text"]))
+    return [
+        {**hit, "title": "", "heading": "", "text": sentence}
+        for sentence in sentences
+        if sentence and not (without_links and MARKDOWN_LINK.fullmatch(sentence))
+    ]
+
+
+def deadline_fragments(query, hits):
+    query_terms = terms(query).keys()
+    return [
+        (fragment, hit)
+        for hit in hits
+        if query_terms & terms(hit["title"] + " " + hit["heading"]).keys()
+        for fragment in sentence_fragments(hit, without_links=True)
+        for _ in DEADLINE.finditer(unicodedata.normalize("NFKC", fragment["text"]))
+    ]
+
+
+def citation(fragment, hit):
+    return {"answer": fragment["text"], "citations": [hit], "status": "引用"}
+
+
 def extract(query, hits):
-    for hit in hits:
-        sentences = [s.strip() for s in re.split(r"(?<=[。！？])|\n", hit["text"]) if s.strip()]
-        fragments = [{**hit, "title": "", "heading": "", "text": sentence} for sentence in sentences]
-        matches = rank(query, fragments)
-        if matches:
-            return {"answer": matches[0]["text"], "citations": [hit], "status": "引用"}
-    if DEADLINE_QUESTION.search(query):
-        deadlines = []
-        for hit in hits:
-            topic = terms(hit["title"] + " " + hit["heading"])
-            if set(terms(query)) & topic.keys():
-                deadlines.extend(
-                    (sentence.strip(), hit)
-                    for sentence in re.split(r"(?<=[。！？])|\n", hit["text"])
-                    for _ in DEADLINE.finditer(unicodedata.normalize("NFKC", sentence))
-                )
+    asks_when = not FILE_REQUEST_END.search(query) and bool(
+        DEADLINE_WHEN.search(query) or (DEADLINE_TOPIC.search(query) and not FILE_QUESTION.search(query))
+    )
+    if asks_when and (topic := terms(DEADLINE_TOPIC.sub(" ", DEADLINE_WHEN.sub(" ", query))).keys()):
+        hits = [hit for hit in hits if topic & terms(" ".join((hit["title"], hit["heading"], hit["text"]))).keys()]
+    if asks_when and (deadlines := deadline_fragments(query, hits)):
         if len(deadlines) == 1:
-            answer, hit = deadlines[0]
-            return {"answer": answer, "citations": [hit], "status": "引用"}
+            return citation(*deadlines[0])
+        matched = rank(query, [fragment for fragment, _ in deadlines])
+        if len(matched) == 1:
+            return citation(*next(pair for pair in deadlines if pair[0] is matched[0]))
+    else:
+        for hit in hits:
+            matches = rank(query, sentence_fragments(hit, without_links=asks_when))
+            if matches:
+                return citation(matches[0], hit)
     return {"answer": UNKNOWN, "citations": [], "status": "根拠不足"}
