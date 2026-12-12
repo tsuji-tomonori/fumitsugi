@@ -5,6 +5,10 @@ from urllib.parse import quote
 from js import document, window
 from puepy import t
 from session import request
+from ui import notify
+
+PANELS = {"toc": "目次", "ai": "文継 AI"}
+NARROW = "(max-width: 1119px)"
 
 
 async def fill_cover(key, revision, cover):
@@ -57,22 +61,34 @@ def reading_position(panel):
     return current, items.item(current).getBoundingClientRect().top
 
 
-def switch_mode(is_original):
+def reader_position():
+    preview = document.getElementById("reading-preview")
+    active = document.getElementById("reading-source") if preview.hidden else preview
+    return bool(preview.hidden), reading_position(active), window.scrollY
+
+
+def restore_position(snapshot):
+    is_original, position, scroll = snapshot
     preview = document.getElementById("reading-preview")
     original = document.getElementById("reading-source")
-    before, after = (preview, original) if is_original else (original, preview)
-    if before.hidden:
-        return
-    position = reading_position(before)
-    before.hidden = True
-    after.hidden = False
-    for key, active in (("view-preview", not is_original), ("view-source", is_original)):
-        document.getElementById(key).setAttribute("aria-pressed", str(active).lower())
+    preview.hidden = is_original
+    original.hidden = not is_original
+    active = original if is_original else preview
+    for key, selected in (("view-preview", not is_original), ("view-source", is_original)):
+        document.getElementById(key).setAttribute("aria-pressed", str(selected).lower())
     if position:
         index, top = position
-        heading = headings(after).item(index)
+        heading = headings(active).item(index)
         if heading:
             window.scrollBy(0, heading.getBoundingClientRect().top - top)
+            return
+    window.scrollTo(0, scroll)
+
+
+def switch_mode(is_original):
+    current, position, scroll = reader_position()
+    if current != is_original:
+        restore_position((is_original, position, scroll))
 
 
 def jump_to(index):
@@ -84,17 +100,101 @@ def jump_to(index):
         heading.scrollIntoView()
 
 
-def reader(doc, draw_content, draw_side):
+def resume_reader(state):
+    dialog = document.getElementById("reader-drawer")
+    pending = state.pop("reader_resume", None)
+    data = state.get("reader_drawer")
+    if not data:
+        if dialog and pending and (state.get("view") or {}).get("id") == pending[0]:
+            _, focus, position = pending
+            if focus and (target := document.getElementById(focus)):
+                target.focus()
+            restore_position(position)
+        return
+    if not dialog or (state.get("view") or {}).get("id") != data["revision"]:
+        state.pop("reader_drawer", None)
+        return
+    kind = data["kind"]
+    panel = document.getElementById("reader-panel-" + kind)
+    document.getElementById("reader-open-" + kind).setAttribute("aria-expanded", "true")
+    document.getElementById("reader-drawer-title").textContent = PANELS[kind]
+    dialog.appendChild(panel)
+    panel.open = True
+    dialog.showModal()
+    document.getElementById("reader-drawer-close").focus()
+    restore_position(data["position"])
+    notify(state["message"], state["error"])
+
+
+def open_drawer(state, doc, kind):
+    if state.get("reader_drawer") or not window.matchMedia(NARROW).matches:
+        return
+    panel = document.getElementById("reader-panel-" + kind)
+    state["reader_drawer"] = dict(
+        kind=kind, revision=doc["id"], opened=bool(panel.open), position=reader_position()
+    )
+    resume_reader(state)
+
+
+def close_drawer(state, *, restore=True):
+    if not (data := state.pop("reader_drawer", None)):
+        return
+    kind = data["kind"]
+    panel = document.getElementById("reader-panel-" + kind)
+    side = document.getElementById("reader-side")
+    panel.open = data["opened"]
+    (side.prepend if kind == "toc" else side.appendChild)(panel)
+    status = document.getElementById("reader-drawer-status")
+    status.textContent = ""
+    status.hidden = True
+    document.getElementById("reader-drawer").close()
+    trigger = document.getElementById("reader-open-" + kind)
+    trigger.setAttribute("aria-expanded", "false")
+    if restore:
+        trigger.focus()
+        restore_position(data["position"])
+        if state["busy"]:
+            data["returned"] = (data["revision"], str(trigger.id), reader_position())
+
+
+def close_reader_key(event, state):
+    event.preventDefault()
+    close_drawer(state)
+
+
+def choose_heading(state, index):
+    close_drawer(state, restore=False)
+    jump_to(index)
+
+
+def drawer_controls(state, doc):
+    with t.div(classes="reader-drawer-launchers"):
+        for kind, label in (("toc", "目次"), ("ai", "AI")):
+            t.button(
+                label,
+                id="reader-open-" + kind,
+                type="button",
+                aria_label=label + "を開く",
+                aria_haspopup="dialog",
+                aria_expanded="false",
+                aria_controls="reader-drawer",
+                on_click=lambda _, name=kind: open_drawer(state, doc, name),
+            )
+
+
+def reader(doc, draw_content, draw_side, state):
     with t.div(classes="reading-layout"):
-        with t.aside(classes="reading-side", aria_label="文書の補助情報"):
-            with t.details(classes="reading-toc panel", open=window.matchMedia("(min-width: 1120px)").matches):
+        with t.aside(id="reader-side", classes="reading-side", aria_label="文書の補助情報"):
+            with t.details(
+                id="reader-panel-toc", classes="reading-toc panel", open=not window.matchMedia(NARROW).matches
+            ):
                 t.summary("目次")
                 with t.nav(aria_label="文書の目次"):
                     for index, section in enumerate(doc["sections"]):
                         t.button(
                             section["heading"],
                             type="button",
-                            on_click=lambda _, n=index: jump_to(n),
+                            on_click=lambda _, n=index: choose_heading(state, n),
                         )
             draw_side(doc)
         with t.div(classes="reading reader-card"):
@@ -121,9 +221,17 @@ def reader(doc, draw_content, draw_side):
                     aria_controls="reading-source",
                     on_click=lambda _: switch_mode(True),
                 )
+                drawer_controls(state, doc)
             with t.div(id="reading-preview"):
                 draw_content(doc)
             with t.div(id="reading-source", hidden=True):
                 for index, section in enumerate(doc["sections"]):
                     with t.pre(classes="source-section", data_source_section=index):
                         t.code("## " + section["heading"] + "\n" + section["text"])
+    with t.dialog(
+        id="reader-drawer", aria_labelledby="reader-drawer-title", on_cancel=lambda e: close_reader_key(e, state)
+    ):
+        with t.div(classes="row reader-drawer-heading"):
+            t.h2(id="reader-drawer-title")
+            t.button("本文に戻る", id="reader-drawer-close", type="button", on_click=lambda _: close_drawer(state))
+        t.p(id="reader-drawer-status", role="status", data_operation_status=True, hidden=True)

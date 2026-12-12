@@ -13,7 +13,7 @@ from navigation import address, document_page
 from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
-from reader import reader
+from reader import reader, resume_reader
 from reader_ai import reader_panel
 from reader_state import clear_reader_chat
 from review_ui import reviews
@@ -465,7 +465,7 @@ def documents(page):
             link("一覧に戻る", state.get("list_url") or address(page))
             button("お気に入りに追加", shelf_change, view["document"], view["id"], "追加")
             button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
-        reader(view, lambda data: content(data, show_attachments=False, show_revision=False), reader_side)
+        reader(view, lambda data: content(data, show_attachments=False, show_revision=False), reader_side, state)
         return
     if page == "文書":
         if key := state.get("space"):
@@ -523,6 +523,9 @@ def documents(page):
 
 @app.page()
 class Portal(Page):
+    def on_ready(self):
+        resume_reader(state)
+
     def populate(self):
         signed = bool(store.getItem("access") and state["me"] and "sections" in state)
         header(signed, GUIDES, signout)

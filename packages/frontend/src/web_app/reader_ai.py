@@ -15,6 +15,7 @@ MAX_TURNS = 12
 async def ask_reader(doc):
     question = state.get("reader_question", "").strip()
     previous_scroll = window.scrollY
+    drawer = state.get("reader_drawer")
     data = {"query": question}
     if state.get("reader_scope") != "all":
         data["document"] = doc["document"]
@@ -27,7 +28,11 @@ async def ask_reader(doc):
     scope = doc["title"] if "document" in data else "閲覧できるすべての公開文書"
     rows.append({"question": question, "scope": scope, "result": result})
     del rows[:-MAX_TURNS]
-    state.update(reader_question="", restore_scroll=previous_scroll, reader_latest=True)
+    state.update(reader_question="", reader_latest=True)
+    if not drawer:
+        state["restore_scroll"] = previous_scroll
+    elif not state.get("reader_drawer") and (returned := drawer.get("returned")):
+        state["reader_resume"] = returned
 
 
 async def select_citation(result, hit):
@@ -38,6 +43,7 @@ async def select_citation(result, hit):
                 turn["result"] = None
         state.update(message="引用した版を参照できません。別の版への切り替えは行いません。", error=True)
         return
+    state.pop("reader_drawer", None)
     view = state["view"]
     section = view["sections"][hit["section"] - 1]
     if result["answer"] in section["text"]:
@@ -45,7 +51,8 @@ async def select_citation(result, hit):
 
 
 def panel_toggle(event):
-    state["reader_panel_open"] = bool(event.target.open)
+    if not event.target.closest("#reader-drawer"):
+        state["reader_panel_open"] = bool(event.target.open)
 
 
 def keep_question(event):
@@ -57,7 +64,12 @@ def select_scope(event):
 
 
 def reader_panel(doc):
-    with t.details(classes="panel reader-ai", open=state.get("reader_panel_open", False), on_toggle=panel_toggle):
+    with t.details(
+        id="reader-panel-ai",
+        classes="panel reader-ai",
+        open=state.get("reader_panel_open", False),
+        on_toggle=panel_toggle,
+    ):
         t.summary("文継 AI")
         with t.div(classes="reader-conversation", aria_label="文継 AIの会話", aria_live="polite"):
             for turn in state.get("reader_turns", ()):
