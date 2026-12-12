@@ -271,10 +271,34 @@ class Wiki(Governance):
                 return rev
         return None
 
-    def listing(self, workspace=False, metadata=None):
+    def page(self, limit, after="", workspace=False, metadata=None, notices=False):
+        groups = {g["id"]: g["name"] for g in self.groups()} if notices else {}
+        result = []
+        batch = max(20, limit or 100)
+        while True:
+            docs = self.db.window("doc", after, batch)
+            if not docs:
+                break
+            after = docs[-1]["id"]
+            rows = self.listing(workspace, metadata, docs)
+            if notices:
+                originals = {d["id"]: d for d in docs}
+                self.db.prefetch("notice", (r["revision"] for r in rows))
+                for row in rows:
+                    if row["revision"] and self.db.get("notice", row["revision"]):
+                        scopes = self.scopes(originals[row["id"]])
+                        row["organizations"] = [groups[g["id"]] for g in scopes if g["id"] in groups]
+                        result.append(row)
+            else:
+                result.extend(rows)
+            if len(docs) < batch or (limit and len(result) >= limit):
+                break
+        return result[:limit]
+
+    def listing(self, workspace=False, metadata=None, source=None):
         groups = {g["id"]: g["name"] for g in self.groups()}
         rows = []
-        documents = [doc for doc in self.db.rows("doc") if self.audience(doc)]
+        documents = [doc for doc in (self.db.rows("doc") if source is None else source) if self.audience(doc)]
         self.db.prefetch(
             "rev",
             (
@@ -333,7 +357,7 @@ class Wiki(Governance):
             rev = self.row("rev", doc["published"])
         return doc, rev
 
-    def read(self, key, workspace=False, attachment=None):
+    def read(self, key, workspace=False, attachment=None, *, source=None):
         doc, rev = self.readable_revision(key, workspace)
         rev_id = rev["id"]
         body = self.objects.read(rev_id)
@@ -347,7 +371,12 @@ class Wiki(Governance):
                     self.event("添付取得", doc, rev_id)
                     return item
             raise Problem(404, "添付が見つかりません。")
-        self.event("作業版閲覧" if workspace else "閲覧", doc, rev_id)
+        self.event(
+            "作業版閲覧" if workspace else "閲覧",
+            doc,
+            rev_id,
+            **({"source": "検索"} if source == "検索" and not workspace else {}),
+        )
         result = {
             **rev,
             "sections": body["sections"],

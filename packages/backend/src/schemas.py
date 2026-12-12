@@ -161,3 +161,10 @@ class InquiryAction(ExpectedGeneration):
 class ShelfChange(Input):
     action: Literal["追加", "解除", "履歴から削除"]
     revision: Text
+
+
+class Bulletin(Input):
+    target: Text
+    title: Text
+    nonce: Text
+    receipt: Text | None = None

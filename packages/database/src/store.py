@@ -83,7 +83,7 @@ class Store:
     def decode(self, kind, row):
         key, version, data = row
         self.versions[kind, key] = version
-        if kind in {"group", "policy", "rev", "access", "profile", "index"}:
+        if kind in {"group", "policy", "rev", "access", "profile", "index", "notice"}:
             self.lookup[kind, key] = data
         return json.loads(data)
 
@@ -113,6 +113,13 @@ class Store:
 
     def rows(self, kind):
         rows = self.sql("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", (kind,))
+        return [self.decode(kind, row) for row in rows]
+
+    def window(self, kind, after, limit):
+        rows = self.sql(
+            "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
+            (kind, after, limit),
+        )
         return [self.decode(kind, row) for row in rows]
 
     def document_audit(self, document):

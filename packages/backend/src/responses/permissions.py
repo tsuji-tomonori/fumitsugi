@@ -1,6 +1,11 @@
 """OpenAPIに公開する操作ごとの認可条件。"""
 
 PERMISSIONS = {
+    "usage_summary": "閲覧できる公開文書の所有者または所属の監査担当",
+    "audit_export": "当該組織に現在所属する管理者・監査担当のみ",
+    "messages_list": "現在の所属と要対応状況に応じた本人の通知",
+    "read_message": "本人に現在表示できる通知だけ",
+    "send_bulletin": "管理者、送信時に宛先の再照合が必要",
     "personal_shelf": "本人の履歴・お気に入りのうち現在も閲覧可能な文書",
     "change_shelf": "本人、現在の公開版を閲覧可能な場合のみ",
     "withdraw_access": "現在も閲覧対象である申請者本人、承認待ちの世代のみ",
