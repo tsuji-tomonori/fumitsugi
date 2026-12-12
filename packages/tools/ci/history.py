@@ -18,6 +18,23 @@ MIGRATION_CONDITION = "OPS-006"
 DEPLOYMENT_STACK = "packages/infra/app.py"
 STORAGE_CONDITION = "OPS-011"
 STORAGE_TEST = "tests/architecture/test_infrastructure.py::test_durable_storage"
+SESSION_PATH = "/login/session"
+SESSION_SOURCE = "packages/backend/src/browser_session.py"
+SESSION_HANDLER = "packages.backend.src.browser_session.handler"
+SESSION_TESTS = {
+    "ACCESS-018": "tests/architecture/test_infrastructure.py::test_http_routes_require_jwt",
+    "ACCESS-001": "tests/test_operations.py::test_browser_session_exchange",
+}
+# 8e352f6 の対象検査を目視し、検査本体・直接使うfixture・importを固定する。
+# 未レビューの構文は明示対応にしない。値、比較演算、検査対象を指紋から除かない。
+SESSION_CHECK_SHAPES = {
+    "ACCESS-018": (
+        ("template", "synthesize", "prepare_synthesis"),
+        ("json", "os", "shutil", "subprocess", "sys", "pytest", "Path", "Template"),
+        "270cdd749e7133a01befa169f957dd21926982dce9167d08af5091c62ef45f79",
+    ),
+    "ACCESS-001": ((), ("json", "Mock"), "a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef"),
+}
 STORAGE_FIELDS = {
     "AWS::S3::Bucket": {"PublicAccessBlockConfiguration", "VersioningConfiguration", "DeletionPolicy"},
     "AWS::DSQL::Cluster": {"DeletionProtectionEnabled", "DeletionPolicy"},
@@ -458,6 +475,179 @@ def storage_change(parent, sha, previous, current):
         return result
 
 
+def call_options(call):
+    options = {item.arg: item.value for item in call.keywords}
+    if None in options or len(options) != len(call.keywords):
+        raise ValueError("経路の設定を確定できません。")
+    return options
+
+
+def session_route_shape(source):
+    defs, imports = module(source)
+    stack = defs.get("PortalStack")
+    if not isinstance(stack, ast.ClassDef):
+        raise ValueError("既知の配備入口がありません。")
+    [init] = [node for node in stack.body if isinstance(node, ast.FunctionDef) and node.name == "__init__"]
+    assignments = {
+        node.targets[0].id: node.value
+        for node in init.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+    }
+    [api] = [
+        name
+        for name, node in assignments.items()
+        if isinstance(node, ast.Call) and cdk_name(node.func, imports) == "aws_cdk.aws_apigatewayv2.HttpApi"
+    ]
+    calls = [
+        node
+        for node in ast.walk(init)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "add_routes"
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == api
+    ]
+    routes = [(call, call_options(call)) for call in calls]
+    if any(not isinstance(options.get("path"), ast.Constant) for _, options in routes):
+        raise ValueError("動的な経路定義")
+    matched = [(call, options) for call, options in routes if options["path"].value == SESSION_PATH]
+    if not matched:
+        return None
+    [(call, options)] = matched
+    if call.args or not any(isinstance(node, ast.Expr) and node.value == call for node in init.body):
+        raise ValueError("既知の登録方式と異なります。")
+    if options.keys() - {"path", "methods", "integration", "authorizer", "authorization_scopes"}:
+        raise ValueError("未知の登録設定")
+    methods = options.get("methods")
+    if not isinstance(methods, (ast.Tuple, ast.List)):
+        raise ValueError("動的なHTTPメソッド")
+    names = [cdk_name(node, imports).rpartition(".") for node in methods.elts]
+    if not names or any(namespace != "aws_cdk.aws_apigatewayv2.HttpMethod" for namespace, _, _ in names):
+        raise ValueError("HTTPメソッドを確定できません。")
+    integration = options.get("integration")
+    if (
+        not isinstance(integration, ast.Call)
+        or cdk_name(integration.func, imports) != "aws_cdk.aws_apigatewayv2_integrations.HttpLambdaIntegration"
+        or integration.keywords
+        or len(integration.args) != 2
+        or not isinstance(integration.args[0], ast.Constant)
+        or not isinstance(integration.args[0].value, str)
+        or not isinstance(integration.args[1], ast.Name)
+    ):
+        raise ValueError("経路の接続先を確定できません。")
+    target = assignments.get(integration.args[1].id)
+    if not isinstance(target, ast.Call) or not isinstance(target.func, ast.Name) or len(target.args) != 2:
+        raise ValueError("動的な接続先")
+    [factory] = [node for node in init.body if isinstance(node, ast.FunctionDef) and node.name == target.func.id]
+    [returned] = [node.value for node in factory.body if isinstance(node, ast.Return)]
+    if (
+        len(factory.body) != 1
+        or len(factory.args.args) < 2
+        or not isinstance(returned, ast.Call)
+        or cdk_name(returned.func, imports) != "aws_cdk.aws_lambda.Function"
+    ):
+        raise ValueError("未知の接続先の定義")
+    parameter = next((item.value for item in returned.keywords if item.arg == "handler"), None)
+    if not isinstance(parameter, ast.Name) or parameter.id != factory.args.args[1].arg:
+        raise ValueError("ハンドラの参照を確定できません。")
+    if any(not isinstance(arg, ast.Constant) or not isinstance(arg.value, str) for arg in target.args):
+        raise ValueError("動的なハンドラ参照")
+    # 設定式の値は実行せず、式の比較結果だけを証跡に出す。
+    return {
+        "HTTPメソッド": tuple(sorted({name for _, _, name in names})),
+        "認証設定": ast.dump(options["authorizer"]) if "authorizer" in options else None,
+        "認証範囲": ast.dump(options["authorization_scopes"]) if "authorization_scopes" in options else None,
+        "接続定義": (integration.args[0].value, *(arg.value for arg in target.args)),
+    }
+
+
+def session_check_shape(source, name, fixtures, globals_):
+    defs, imports = module(source)
+    shapes = []
+    for symbol in (name, *fixtures):
+        node = defs.get(symbol)
+        if not isinstance(node, ast.FunctionDef):
+            return None
+        if ast.get_docstring(node) is not None:
+            node.body = node.body[1:]
+        shapes.append(ast.dump(node))
+    if any(alias in defs or alias not in imports for alias in globals_):
+        return None
+    bindings = [imports[alias] for alias in globals_]
+    return hashlib.sha256(json.dumps([shapes, bindings], ensure_ascii=False).encode()).hexdigest()
+
+
+def session_asserts(sha, snapshot, cid, methods):
+    filename, name = SESSION_TESTS[cid].split("::")
+    check = snapshot.get(cid)
+    if not check or check[:2] != (name, SESSION_TESTS[cid]) or not methods or set(methods) - {"POST", "DELETE"}:
+        return False
+    fixtures, globals_, expected = SESSION_CHECK_SHAPES[cid]
+    return session_check_shape(version_text(sha, filename) or "", name, fixtures, globals_) == expected
+
+
+def session_revision(sha):
+    stack = version_text(sha, DEPLOYMENT_STACK)
+    shape = session_route_shape(stack) if stack is not None else None
+    if shape is None:
+        return None
+    if shape["接続定義"][-1] == SESSION_HANDLER:
+        defs, imports = module(version_text(sha, SESSION_SOURCE) or "")
+        if not isinstance(defs.get("handler"), ast.FunctionDef):
+            raise ValueError("参照ハンドラを復元できません。")
+        shape["参照実装"] = implementation_shape("handler", defs, imports)
+    return shape
+
+
+def session_change(parent, sha, previous, current):
+    result = dict(path=SESSION_PATH, status="経路または参照実装を静的に復元できず", aspects={}, links={})
+    try:
+        before, after = session_revision(parent), session_revision(sha)
+        if before is None or after is None:
+            return {
+                **result,
+                "status": (
+                    "既知の非掲載経路の導入前"
+                    if before is None and after is None
+                    else "非掲載経路の導入・廃止で比較不能"
+                ),
+            }
+    except SyntaxError, UnicodeError, ValueError, subprocess.CalledProcessError:
+        return result
+    aspects = {
+        key: "検査との明示対応なし"
+        for key in sorted(before.keys() | after.keys())
+        if before.get(key) != after.get(key)
+    }
+    if not aspects:
+        return {**result, "status": "既知の経路・参照実装の差分なし"}
+    result.update(status="既知の経路・参照実装が変更", aspects=aspects)
+    comparisons = (("認証設定", "ACCESS-018"), ("参照実装", "ACCESS-001"))
+    for aspect, cid in comparisons:
+        if aspect not in aspects:
+            continue
+        if cid == "ACCESS-001" and not all("参照実装" in shape for shape in (before, after)):
+            continue
+        if previous is None or current is None:
+            aspects[aspect] = f"当時の{cid}との対応を確認できず"
+        elif any(cid not in data for data in (previous, current)):
+            aspects[aspect] = f"当時は{cid}未登録"
+        else:
+            try:
+                matched = all(
+                    session_asserts(key, snapshot, cid, shape["HTTPメソッド"])
+                    for key, snapshot, shape in ((parent, previous, before), (sha, current, after))
+                )
+            except SyntaxError, UnicodeError, ValueError, subprocess.CalledProcessError:
+                matched = False
+            if matched:
+                aspects[aspect] = "当時の明示対応"
+                result["links"][cid] = SESSION_TESTS[cid]
+            else:
+                aspects[aspect] = f"当時の{cid}との対応を確認できず"
+    return result
+
+
 def history(out):
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("履歴が不足しています。")
@@ -470,6 +660,7 @@ def history(out):
         "公開モデルの欄は、両版の明示対応から形式検査先の差分を示す。要件の意味が変わったことや検査の実行結果ではない。",
         "DB移行の欄は、migrateと静的に参照するSCHEMA・connectの差分を示す。同じファイルの補助定義を含み、行位置・コメントは比較しない。検査の実行結果ではない。",
         "永続ストレージ配備の欄は、既知のCDK構文からS3の公開遮断・世代管理・保持とDSQLの削除保護・保持だけを比較する。合成結果・実際の配備・検査の実行結果ではない。",
+        "非掲載経路の欄は、既知の /login/session のCDK登録と直接参照するハンドラ定義を比較する。稼働時の認証設定や検査の実行結果ではない。",
         "",
     ]
     head = git("rev-parse", "HEAD").strip()
@@ -540,6 +731,12 @@ def history(out):
             lines.extend(["", f"永続ストレージ配備 `{DEPLOYMENT_STACK}`：{storage['status']}"])
             lines.extend(f"- 対象リソース　`{resource}`" for resource in storage["resources"])
             lines.extend(f"- 当時の明示対応　{cid}　`{node}`" for cid, node in storage["links"].items())
+        if {DEPLOYMENT_STACK, SESSION_SOURCE}.intersection(files):
+            session = session_change(parent, sha, comparison_base, {} if state == "固定IDの導入前" else current)
+            row["session_route"] = session
+            lines.extend(["", f"非掲載経路 `{SESSION_PATH}`：{session['status']}"])
+            lines.extend(f"- 対象定義　{aspect}：{status}" for aspect, status in session["aspects"].items())
+            lines.extend(f"- 当時の明示対応　{cid}　`{node}`" for cid, node in session["links"].items())
         rows.append(row)
         parent = sha
         lines.append("")

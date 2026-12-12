@@ -755,7 +755,7 @@ def test_replay_order(expected_error):
 
 
 def test_requirement_history(expected_error, tmp_path, monkeypatch):
-    """第一親から形式仕様・DB移行・永続ストレージ配備の検査先をたどり、行移動・履歴欠損・IDの使い回しを区別する。"""
+    """第一親から形式仕様・DB移行・永続ストレージ配備・非掲載経路の検査先をたどり、履歴欠損と行移動を区別する。"""
     from packages.tools.ci.history import module, test_fingerprints, transition
 
     old = {"PUB-001": ("test_save", "a.py::test_save", "body")}
@@ -846,6 +846,7 @@ def check_history_fixture(root, monkeypatch, expected_error):
     check_publication_model_history(registry, test, commit, out, history)
     check_deployment_storage_history(registry, command, commit, out, history)
     check_database_migration_history(registry, test, command, commit, out, history)
+    check_hidden_session_history(registry, command, commit, out, history)
 
     command("clone", "-q", "--no-local", "--depth=1", str(working), str(root / "shallow"))
     monkeypatch.chdir(root / "shallow")
@@ -1110,3 +1111,178 @@ def check_database_migration_history(registry, test, command, commit, out, histo
     assert "database_migration" not in rows[parent]
     output = (out / "history.md").read_text()
     assert "移行定義が変更" in output and "当時の明示対応　OPS-006" in output
+
+
+def check_hidden_session_history(registry, command, commit, out, history):
+    stack = Path("packages/infra/app.py")
+    impl = Path("packages/backend/src/browser_session.py")
+    source = """from aws_cdk import Stack
+from aws_cdk import aws_apigatewayv2 as gw, aws_apigatewayv2_integrations as links, aws_lambda as fn
+
+class PortalStack(Stack):
+    def __init__(self, scope, name):
+        def function(key, handler, **options):
+            return fn.Function(self, key, handler=handler, **options)
+        api = gw.HttpApi(self, "Api")
+        api.add_routes(path="/api/other")
+        login = function("BrowserSession", "packages.backend.src.browser_session.handler")
+"""
+    route = """        api.add_routes(
+            path="/login/session", methods=[gw.HttpMethod.POST, gw.HttpMethod.DELETE],
+            integration=links.HttpLambdaIntegration("LoginSession", login),
+        )
+"""
+    handler = "def reply(): return 'first'\n\ndef handler(event, context): return reply()\n"
+    stack.write_text(source)
+    impl.write_text(handler)
+    commit("Add known API with no session route")
+    impl.write_text("# The handler has not been wired\n" + handler)
+    before = commit("Move dormant handler before registration")
+    stack.write_text(source + route)
+    introduction = commit("Register a distinct session endpoint")
+    registered_route = route.replace("path=", "authorizer=first_policy, path=")
+    stack.write_text(source + registered_route)
+    unregistered = commit("Change the route setting before registering fixed checks")
+
+    records = json.loads(registry.read_text())
+    records["ACCESS"] = {
+        "conditions": {"ACCESS-018": "test_http_routes_require_jwt", "ACCESS-001": "test_browser_session_exchange"}
+    }
+    registry.write_text(json.dumps(records))
+    route_test = Path("tests/architecture/test_infrastructure.py")
+    implementation_test = Path("tests/test_operations.py")
+    checkout = Path(__file__).resolve().parents[2]
+    gateway_check = (checkout / route_test).read_text()
+    implementation_check = (checkout / implementation_test).read_text()
+    route_test.write_text("# Formatting does not change the verification\n" + gateway_check)
+    implementation_test.write_text(implementation_check)
+    check_source = commit("Record both already defined checks")
+
+    command("checkout", "-qb", "session-history-change")
+    changed = registered_route.replace("first_policy", "second_policy")
+    changed_impl = handler.replace("'first'", "'second'")
+    stack.write_text(source + changed)
+    impl.write_text(changed_impl)
+    branch = commit("Change only a registration setting and a local helper")
+    command("checkout", "-q", "main")
+    command("merge", "--no-ff", "-qm", "Integrate a change for the known session route", "session-history-change")
+    merged = command("rev-parse", "HEAD")
+    reflowed = changed.replace(
+        "gw.HttpMethod.POST, gw.HttpMethod.DELETE", "gw.HttpMethod.DELETE, gw.HttpMethod.POST"
+    )
+    layout = "\n# Moved line\n" + source.replace("/api/other", "/api/unrelated") + reflowed
+    stack.write_text(layout)
+    impl.write_text('"""Documentation only."""\n\n' + changed_impl)
+    unchanged = commit("Move declarations and revise an unrelated route")
+    methods = layout.replace("gw.HttpMethod.DELETE, gw.HttpMethod.POST", "gw.HttpMethod.POST")
+    stack.write_text(methods)
+    new_method = commit("Change the registered methods alone")
+    stack.write_text(methods.replace("packages.backend.src.browser_session.handler", "example.other.handler"))
+    reroute = commit("Point the route at a different declared implementation")
+    stack.write_text(layout)
+    commit("Restore the known implementation")
+    rejected = {}
+    for i, (label, cid, altered) in enumerate(
+        session_test_misattributions(gateway_check, implementation_check), start=1
+    ):
+        if cid == "ACCESS-018":
+            route_test.write_text(altered)
+        else:
+            implementation_test.write_text(altered)
+        stack.write_text(layout.replace("second_policy", f"layout_policy_{i}"))
+        impl.write_text(changed_impl.replace("'second'", repr(f"variant-{i}")))
+        rejected[commit(label)] = (label, cid)
+        route_test.write_text(gateway_check)
+        implementation_test.write_text(implementation_check)
+        commit("Restore actual tests before the next unrelated test shape")
+    stack.write_text(layout.replace('path="/login/session"', "path=dynamic()"))
+    unknown = commit("Use a route path that cannot be recovered statically")
+    stack.write_text(layout)
+    restored = commit("Restore the known route declaration")
+    impl.write_text("def handler(\n")
+    broken = commit("Historical source is not readable")
+    impl.write_text(changed_impl)
+    recovered = commit("Restore the implementation")
+
+    history(out)
+    rows = {row["sha"]: row for row in json.loads((out / "history.json").read_text())}
+    assert branch not in rows and rows[merged]["first_parent"] == check_source
+    assert "session_route" in rows[merged], "非掲載経路の明示対応"
+    result = rows[merged]["session_route"]
+    assert result == {
+        "path": "/login/session",
+        "status": "既知の経路・参照実装が変更",
+        "aspects": {"参照実装": "当時の明示対応", "認証設定": "当時の明示対応"},
+        "links": {
+            "ACCESS-018": f"{route_test}::test_http_routes_require_jwt",
+            "ACCESS-001": f"{implementation_test}::test_browser_session_exchange",
+        },
+    }, "登録と依存する実装をそれぞれ当時の検査先に結ぶ"
+    assert not rows[merged]["changes"] and "database_migration" not in rows[merged]
+    assert rows[before]["session_route"]["status"] == "既知の非掲載経路の導入前"
+    assert rows[introduction]["session_route"]["status"] == "非掲載経路の導入・廃止で比較不能"
+    assert rows[unregistered]["session_route"]["aspects"] == {"認証設定": "当時はACCESS-018未登録"}
+    assert rows[unchanged]["session_route"]["status"] == "既知の経路・参照実装の差分なし"
+    assert rows[new_method]["session_route"]["aspects"] == {"HTTPメソッド": "検査との明示対応なし"}
+    assert not rows[reroute]["session_route"]["links"], "参照先の切替を既知ハンドラの単体検査に結ばない"
+    for version, (label, cid) in rejected.items():
+        item = rows[version]["session_route"]
+        aspect = "認証設定" if cid == "ACCESS-018" else "参照実装"
+        other = "ACCESS-001" if cid == "ACCESS-018" else "ACCESS-018"
+        assert item["aspects"][aspect] == f"当時の{cid}との対応を確認できず", label
+        assert list(item["links"]) == [other], label
+    for version in (unknown, restored, broken, recovered):
+        item = rows[version]["session_route"]
+        assert item["status"] == "経路または参照実装を静的に復元できず" and not item["links"], (
+            "復元不能な経路・実装を差分なしにしない"
+        )
+    assert "当時の明示対応　ACCESS-018" in (out / "history.md").read_text()
+
+
+def session_test_misattributions(gateway, implementation):
+    def altered(source, old, new):
+        assert source.count(old) == 1, old
+        return source.replace(old, new)
+
+    assertion = 'assert properties.get("AuthorizationType", "NONE") == "NONE"'
+    return (
+        (
+            "反転した比較で明示対応にしない",
+            "ACCESS-018",
+            altered(gateway, assertion, assertion.replace(" == ", " != ")),
+        ),
+        (
+            "反転した経路選択で明示対応にしない",
+            "ACCESS-018",
+            altered(
+                gateway,
+                'properties["RouteKey"] in {"POST /login/session", "DELETE /login/session"}',
+                'properties["RouteKey"] not in {"POST /login/session", "DELETE /login/session"}',
+            ),
+        ),
+        (
+            "別のデータを検査しただけで明示対応にしない",
+            "ACCESS-018",
+            altered(gateway, assertion, 'assert {}.get("AuthorizationType", "NONE") == "NONE"'),
+        ),
+        (
+            "実テンプレートを読まないfixtureで明示対応にしない",
+            "ACCESS-018",
+            altered(
+                gateway,
+                'Template.from_json(json.loads(output.read_text(encoding="utf-8")))',
+                "Template.from_json({})",
+            ),
+        ),
+        (
+            "使用しないメソッドと無関係なassertで明示対応にしない",
+            "ACCESS-001",
+            """def test_browser_session_exchange():
+    from packages.backend.src import browser_session as sessions
+
+    unused = ("POST", "DELETE")
+    sessions.handler({}, None)
+    assert True
+""",
+        ),
+    )
