@@ -798,3 +798,217 @@ def test_personal_shelf(client):
     assert change("追加").status_code == 404
     with transaction() as db:
         assert len([r for r in db.rows("audit") if r["kind"] == "閲覧" and r["actor"] == "reader"]) == 2
+
+
+def test_personal_notices(client):
+    """管理者の送信前確認と所属を照合し、再送・二人の既読・所属変更・未対応の承認を独立に管理する。"""
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject, admin=False):
+        app.dependency_overrides[principal] = lambda: (subject, False, admin)
+
+    def feed():
+        return client.get("/api/messages").json()
+
+    def mark(row):
+        return client.put("/api/messages/" + row["id"] + "/read")
+
+    login("owner", True)
+    group = dict(kind="部署", leaders=["owner"], members=["one", "two"], name="編集部")
+    key = client.post("/api/groups", json=group).json()["id"]
+    body = dict(target=key, title="部署宛の連絡", nonce="n1")
+
+    def send(**options):
+        return client.post("/api/bulletins", json=body | options)
+
+    preview = send().json()
+    assert preview["count"] == 3 and not preview["sent"] and not feed()["items"]
+    assert send(receipt="old").status_code == 409
+    for _ in range(2):
+        assert send(receipt=preview["receipt"]).json()["sent"]
+    login("one")
+    assert send().status_code == 403
+    [first] = feed()["items"]
+    assert mark(first).json()["unread"] == mark(first).json()["unread"] == 0
+    login("two")
+    assert feed()["unread"] == 1 and mark(first).status_code == 404
+    login("owner", True)
+    assert client.put("/api/groups/" + key, json=group | dict(expected=1, members=["one"])).status_code == 200
+    assert send(receipt=preview["receipt"]).status_code == 409
+    login("two")
+    assert feed() == dict(items=[], unread=0, pending=0)
+    setup_lifecycle(client, "draft", login)
+    login("approver")
+    task = next(row for row in feed()["items"] if row["kind"] == "公開承認依頼")
+    assert mark(task).json()["pending"] == 1 and feed()["unread"] == 0
+
+
+def test_usage_and_audit_export(client):
+    """利用者の重複を除いて閲覧・検索経由・引用を集計し、所属監査の出力を要求IDと期間で限定する。"""
+    from packages.database.src.store import transaction
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject, audit=False):
+        app.dependency_overrides[principal] = lambda: (subject, audit, False)
+
+    path, _, key, generation = setup_lifecycle(client, "granted", login)
+    login("reader")
+    assert client.get(path, params={"source": "検索"}).status_code == 200
+    assert client.get(path).status_code == 200
+    assert client.post("/api/answers", json={"query": "復旧"}).json()["citations"]
+    url = "/api/audit-export"
+    assert client.post(url).status_code == 403
+    assert client.get("/api/usage").json() == []
+    login("owner", True)
+
+    def usage():
+        return client.get("/api/usage").json()
+
+    [summary] = usage()
+    assert usage() == [summary] and summary["audience"] == 3 and summary["readers"] == 1
+    assert (summary["views"], summary["arrivals"], summary["citations"]) == (2, 1, 1)
+    assert client.get("/api/usage?start=2100-01-01").json()[0]["views"] == 0
+    output = client.post(url, params={"operation": "閲覧", "document": summary["document"]}).json()
+    assert len(output) == 2 and "復旧手順" not in str(output)
+    assert len({r["id"] for r in output}) == 2
+    assert client.post(url, params={"trace": output[0]["trace"]}).json() == [output[0]]
+    assert client.post(url + "?start=2100-01-01").json() == []
+    assert client.post(url + "?start=2026-02-02&end=2026-01-01").status_code == 422
+    login("stranger", True)
+    assert client.post(url).json() == []
+    with transaction() as db:
+        assert len(db.rows("audit-export")) == 4
+    login("owner", True)
+    assert (
+        client.post("/api/access-requests/" + key + "/revocation", json={"expected": generation}).status_code
+        == 200
+    )
+    assert usage()[0]["readers"] == 0
+
+
+def test_profile_suspension(client):
+    """本人情報の同時更新と権限の混入を防ぎ、利用停止後は既存セッション・同名者・古い確認票を区別する。"""
+
+    def login(subject, admin=False):
+        app.dependency_overrides[principal] = lambda: (subject, False, admin)
+
+    path = "/api/profile"
+    route = "/api/organization-changes"
+    change = dict(action="利用停止", target="person")
+    body = dict(name="同名", display_name="編集", expected=0)
+    for actor in ("person", "second"):
+        login(actor)
+        assert client.get(path).json()["generation"] == 0
+        assert client.put(path, json=body | dict(admin=True)).status_code == 422
+        assert client.put(path, json=body).json()["generation"] == 1
+        assert client.put(path, json=body).status_code == 409
+        assert client.post(route + "/preview", json=change).status_code == 403
+    login("person", True)
+    assert client.post(route + "/preview", json=change).status_code == 422
+    team = client.post("/api/groups", json=dict(kind="プロジェクト", leaders=["person"], name="引継ぎ対象")).json()
+    login("admin", True)
+
+    def prepare():
+        return client.post(route + "/preview", json=change).json()
+
+    preview = prepare()
+    assert preview["sole"] == [team["id"]]
+    login("person")
+    assert client.put(path, json=body | dict(expected=1, display_name="変更")).status_code == 200
+    login("admin", True)
+
+    def commit(data):
+        return client.post(route, json=dict(change=change, receipt=data["receipt"]))
+
+    assert commit(preview).status_code == 409
+    ticket = prepare()
+    stopped = commit(ticket)
+    assert stopped.status_code == 200 and stopped.json() == commit(ticket).json()
+    login("person", True)
+    assert client.get("/api/me").status_code == 403
+    assert client.get(path).status_code == 403
+    login("second")
+    assert client.get(path).json()["display_name"] == "編集"
+    assert not client.get("/api/me").json()["admin"]
+
+
+def test_publication_control(client):
+    """個人の作業保存は公開版と履歴に混ぜず、掲載停止で添付・引用・通知を隠し、再公開時は閲覧承認を取り直す。"""
+    from packages.backend.src.worker import process
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, submission, _, _ = setup_lifecycle(client, "granted", login)
+    process(submission["revision"])
+    login("owner")
+    settings = client.get(path + "?workspace=true").json()["settings"]
+    sequence = settings["sequence"]
+    draft = path + "/personal-draft"
+    history = path + "/versions"
+    content = dict(expected=sequence, generation=0, title="非公開案", text="作成中の文書")
+    assert client.put(draft, json=content).json()["generation"] == 1
+    assert client.put(draft, json=content).status_code == 409
+    assert client.get(draft).json()["draft"]["title"] == "非公開案"
+    assert "非公開案" not in client.get(history).text
+    login("approver")
+    assert client.get(draft).json()["draft"] is None
+    login("reader")
+    assert client.get(draft).status_code == 403 and client.get(history).status_code == 403
+    assert client.get("/api/notices").json()
+    assert client.get(path).json()["title"] == "運用手順"
+
+    def control(action, expected):
+        login("owner")
+        return client.post(path + "/publication", json=dict(action=action, expected=expected))
+
+    stopped = control("掲載停止", sequence).json()
+    assert control("掲載停止", sequence).status_code == 409
+    assert not client.get(history).json()[0]["current"]
+    login("reader")
+    assert client.get(path).status_code == client.get(path + "/attachments/manual.txt").status_code == 404
+    assert client.get("/api/documents").json() == client.get("/api/notices").json() == []
+    assert client.post("/api/answers", json={"query": "復旧"}).json()["citations"] == []
+    resumed = control("再公開", stopped["sequence"]).json()
+    assert client.get(history).json()[0]["current"]
+    closed = control("受付停止", resumed["sequence"]).json()
+    login("reader")
+    assert client.get(path).status_code == 404
+    assert client.post(path + "/access-requests").status_code == 409
+    assert control("受付再開", closed["sequence"]).status_code == 200
+    login("reader")
+    assert client.post(path + "/access-requests").json()["status"] == "承認待ち"
+
+
+def test_personal_draft_attachments(client):
+    """添付を含む個人下書きは本人が再取得でき、公開・他人の下書きからは参照できない。"""
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, _, _, _ = setup_lifecycle(client, "granted", login)
+    login("owner")
+    expected = client.get(path + "?workspace=true").json()["settings"]["sequence"]
+    draft = path + "/personal-draft"
+    attach = {"name": "旅費精算書.xlsx", "data": "YWJj"}
+    record = dict(expected=expected, generation=0, title="非公開案", text="精算票を確認。")
+    assert client.put(draft, json=record | {"attachments": [attach, attach]}).status_code == 422
+    assert client.put(draft, json=record | {"attachments": [attach | {"data": "!"}]}).status_code == 422
+    assert client.put(draft, json=record | {"attachments": [attach]}).json()["attachments"] == [attach]
+    assert client.get(draft).json()["draft"]["attachments"] == [attach]
+    assertion = dict(title="誤った経路", sections=[{"heading": "精算", "text": "公開しない"}], expected=expected)
+    assert (
+        client.post(path + "/revisions", json=assertion | {"expected_route": ["person/other"]}).status_code == 409
+    )
+    assert client.put(draft, json=record | {"attachments": []}).status_code == 409
+    assert client.put(draft, json=record | {"generation": 1}).json()["attachments"] == [attach]
+    login("approver")
+    assert client.get(draft).json()["draft"] is None
+    login("reader")
+    assert client.get(draft).status_code == 403
+    assert "旅費精算書" not in client.get(path).text
+    login("owner")
+    assert client.put(draft, json=record | {"generation": 2, "attachments": []}).json()["attachments"] == []
+    assert not client.get(draft).json()["draft"]["attachments"]

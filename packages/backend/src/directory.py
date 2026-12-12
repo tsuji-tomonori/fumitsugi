@@ -51,12 +51,17 @@ def invite(wiki, invitation):
     identity = json.load(response["Payload"])
     require(not identity.get("conflict"), 409, "登録済みの利用者情報と一致しません。")
     profile = {"id": identity["subject"], "name": invitation.name, "display_name": invitation.display_name}
-    if wiki.db.get("profile", profile["id"]) == profile:
+    if current := wiki.db.get("profile", profile["id"]):
+        require(
+            not current.get("disabled") and all(current[k] == v for k, v in profile.items()),
+            409,
+            "既存の利用者情報を確認してください。",
+        )
         return profile
     return wiki.db.put("profile", profile)
 
 
-def roster(wiki, key):
+def roster(wiki, key, limit=None, offset=0):
     groups = {row["id"]: row for row in wiki.db.rows("group") if row["kind"] in ("部署", "プロジェクト")}
     root = groups.get(key)
     require(root is not None, 404, "所属一覧が見つかりません。")
@@ -71,7 +76,6 @@ def roster(wiki, key):
 
     require(wiki.admin or wiki.member(root) or manages(root), 404, "所属一覧が見つかりません。")
     result = []
-    profile_subjects = set()
     for group in groups.values():
         direct = group["id"] == key
         if not direct and (
@@ -88,8 +92,6 @@ def roster(wiki, key):
             )
             if not visible_profile and wiki.me not in group["leaders"]:
                 continue
-            if visible_profile:
-                profile_subjects.add(subject)
             result.append(
                 {
                     "subject": subject,
@@ -100,8 +102,23 @@ def roster(wiki, key):
                     "role": "リーダー" if subject in group["leaders"] else "メンバー",
                 }
             )
-    wiki.db.prefetch("profile", profile_subjects)
+    result.sort(key=lambda r: (r["membership"] != "直接", r["source"], r["group"], r["subject"]))
+    result = result[offset:][:limit]
+    wiki.db.prefetch("profile", (p["subject"] for p in result if p["show_profile"]))
     for person in result:
         data = (wiki.db.get("profile", person["subject"]) or {}) if person.pop("show_profile") else {}
         person.update(name=data.get("name"), display_name=data.get("display_name"))
-    return sorted(result, key=lambda r: (r["membership"] != "直接", r["source"], r["group"], r["subject"]))
+    return result
+
+
+def own_profile(w, command=None):
+    old = w.db.get("profile", w.me) or {"id": w.me, "name": "", "display_name": ""}
+    current = {k: old[k] for k in ("id", "name", "display_name")}
+    current["generation"] = old.get("generation", 0)
+    if command:
+        require(
+            command.expected == current["generation"], 409, "プロフィールが変更されました。再度確認してください。"
+        )
+        current.update(name=command.name, display_name=command.display_name, generation=command.expected + 1)
+        w.db.put("profile", {**old, **current})
+    return current

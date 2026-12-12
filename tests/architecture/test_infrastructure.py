@@ -11,12 +11,16 @@ import pytest
 from aws_cdk.assertions import Template
 
 
-def synthesize(work, pins=None):
+def prepare_synthesis(work):
     for asset in ("build/lambda", "build/encoder", "packages/frontend/dist"):
         directory = work / asset
         directory.mkdir(parents=True)
         (directory / "asset.txt").write_text(asset, encoding="utf-8")
     (work / "build/dsql-layer.zip").write_bytes(b"fixture")
+
+
+def synthesize(work, pins=None):
+    prepare_synthesis(work)
     env = {
         **os.environ,
         "CDK_OUTDIR": str(work / "cdk.out"),
@@ -35,6 +39,48 @@ def synthesize(work, pins=None):
     subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
     output = work / "cdk.out/Fumitsugi.template.json"
     return Template.from_json(json.loads(output.read_text(encoding="utf-8")))
+
+
+def test_infra_in_process(tmp_path, monkeypatch, expected_error):
+    """合成した実テンプレートから固定版・配備元を確かめ、不正な指定では合成を拒否する。"""
+    from aws_cdk import App, Environment
+
+    from packages.infra.app import PortalStack
+
+    prepare_synthesis(tmp_path)
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    monkeypatch.delenv("VERIFIED_COMMIT", raising=False)
+    scope = Environment(account="111111111111", region="ap-northeast-1")
+    pins = tmp_path / "pins.json"
+    pins.write_text(json.dumps({"Worker": 3}), encoding="utf-8")
+
+    def stack(index, **options):
+        app = App(outdir=str(tmp_path / f"assembly-{index}"))
+        return PortalStack(app, "Fumitsugi", env=scope, asset_root=tmp_path, **options)
+
+    default = Template.from_stack(stack("default"))
+    assert len(default.find_resources("AWS::Lambda::Version")) == 3
+    source = "a" * 40
+    monkeypatch.setenv("VERIFIED_COMMIT", source)
+    template = Template.from_stack(stack("pinned", pins_file=pins))
+    aliases = template.find_resources("AWS::Lambda::Alias")
+    pinned = [alias for name, alias in aliases.items() if name.startswith("WorkerLive")]
+    assert len(pinned) == 1 and pinned[0]["Properties"]["FunctionVersion"] == "3"
+    functions = template.find_resources("AWS::Lambda::Function")
+    sources = [
+        r["Properties"].get("Environment", {}).get("Variables", {}).get("FUMITSUGI_SOURCE_SHA")
+        for r in functions.values()
+    ]
+    assert sources.count(source) == 3
+
+    monkeypatch.setenv("VERIFIED_COMMIT", "invalid")
+    with expected_error(ValueError, match="配備元SHA"):
+        stack("invalid-sha", pins_file=pins)
+    monkeypatch.delenv("VERIFIED_COMMIT")
+    for index, data in enumerate(([], {"Other": 3}, {"Worker": True}, {"Worker": 0}, {"Worker": 1, "Api": 2})):
+        pins.write_text(json.dumps(data), encoding="utf-8")
+        with expected_error(ValueError, match="版番号"):
+            stack(f"invalid-pins-{index}", pins_file=pins)
 
 
 @pytest.fixture(scope="module")

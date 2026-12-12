@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+DocumentKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Keys = Annotated[list[Text], Field(max_length=32)]
 
 
@@ -33,7 +34,7 @@ class RouteSettings(Input):
 
 
 class OrganizationChange(Input):
-    action: Literal["移管", "削除", "付与", "剥奪"]
+    action: Literal["移管", "削除", "付与", "剥奪", "利用停止"]
     target: Text
     parent: Text | None = None
 
@@ -72,12 +73,23 @@ class Section(Input):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
 
 
+AttachmentName = Annotated[str, StringConstraints(pattern=r"^[^/\\\x00-\x1f]{1,100}$")]
+
+
 class Attachment(Input):
-    name: Annotated[str, StringConstraints(pattern=r"^[^/\\\x00-\x1f]{1,100}$")]
+    name: AttachmentName
     data: Annotated[str, Field(max_length=700000, json_schema_extra={"contentEncoding": "base64"})]
 
 
+def check_attachments(files):
+    if len({a.name for a in files}) != len(files):
+        raise ValueError("添付名が重複しています。")
+    if sum(len(base64.b64decode(a.data, validate=True)) for a in files) > 1000000:
+        raise ValueError("添付の合計は1 MB以内にしてください。")
+
+
 class Revision(Input):
+    reason: Text | None = None
     model_config = ConfigDict(
         json_schema_extra={
             "x-text-max-bytes": 50000,
@@ -89,16 +101,17 @@ class Revision(Input):
     title: Text
     expected: int
     sections: Annotated[list[Section], Field(min_length=1, max_length=50)]
+    expected_route: Annotated[list[Text], Field(max_length=320)] | None = None
     attachments: Annotated[list[Attachment], Field(max_length=5)] = []
+    cover_attachment: AttachmentName | None = Field(
+        default=None, description="この版の静止PNG添付のファイル名。指定しない場合はカバーを表示しません。"
+    )
 
     @model_validator(mode="after")
     def check_size(self):
         if sum(len(s.text.encode()) for s in self.sections) > 50000:
             raise ValueError("本文は50 KB以内にしてください。")
-        if len({a.name for a in self.attachments}) != len(self.attachments):
-            raise ValueError("添付名が重複しています。")
-        if sum(len(base64.b64decode(a.data, validate=True)) for a in self.attachments) > 1000000:
-            raise ValueError("添付の合計は1 MB以内にしてください。")
+        check_attachments(self.attachments)
         return self
 
 
@@ -120,6 +133,10 @@ class AccessVote(ExpectedGeneration):
 
 class Query(Input):
     query: Text
+
+
+class AnswerQuery(Query):
+    document: DocumentKey | None = None
 
 
 class Rule(Input):
@@ -161,3 +178,38 @@ class InquiryAction(ExpectedGeneration):
 class ShelfChange(Input):
     action: Literal["追加", "解除", "履歴から削除"]
     revision: Text
+
+
+class Bulletin(Input):
+    target: Text
+    title: Text
+    nonce: Text
+    receipt: Text | None = None
+
+
+class ProfileUpdate(ExpectedGeneration):
+    name: Text
+    display_name: Text
+
+
+class PersonalDraft(Input):
+    title: Text
+    text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
+    reason: Text | None = None
+    expected: int
+    generation: int
+    attachments: Annotated[list[Attachment], Field(max_length=5)] | None = None
+    metadata: Keys | None = None
+    cover_attachment: AttachmentName | None = None
+
+    @model_validator(mode="after")
+    def check_size(self):
+        if len(self.text.encode()) > 50000:
+            raise ValueError("本文は50 KB以内にしてください。")
+        if self.attachments is not None:
+            check_attachments(self.attachments)
+        return self
+
+
+class PublicationControl(ExpectedGeneration):
+    action: Literal["掲載停止", "再公開", "受付停止", "受付再開"]

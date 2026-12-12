@@ -55,11 +55,23 @@ def editor_contract():
                 attribute=attr,
             )
     schema = Revision.model_json_schema()
+    section, attachment = (schema["$defs"][name]["properties"] for name in ("Section", "Attachment"))
     return {
         "FORM_FIELDS": fields,
         "TITLE_MAX": schema["properties"]["title"]["maxLength"],
         "TITLE_REQUIRED": "title" in schema["required"],
         "BODY_REQUIRED": "sections" in schema["required"],
+        "IMPORT_LIMITS": {
+            "attachment_pattern": attachment["name"]["pattern"],
+            "attachment_base64": attachment["data"]["maxLength"],
+            "attachments": schema["properties"]["attachments"]["maxItems"],
+            "attachment_bytes": schema["x-files-max-bytes"],
+            "text_bytes": schema["x-text-max-bytes"],
+            "title": schema["properties"]["title"]["maxLength"],
+            "sections": schema["properties"]["sections"]["maxItems"],
+            "heading": section["heading"]["maxLength"],
+            "section": section["text"]["maxLength"],
+        },
     }
 
 

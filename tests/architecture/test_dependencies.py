@@ -31,6 +31,18 @@ FRAMEWORK_OWNERS = {
     "tokenizers": {"model"},
 }
 BROWSER = Path("packages/frontend/src/web_app")
+BROWSER_EDGES = {
+    ("workspace", "editor"),
+    ("workspace", "intake_ui"),
+    ("workspace", "markdown_import"),
+    ("workspace", "publication_review"),
+    ("workspace", "reader_ai"),
+    ("workspace", "rich_editor"),
+    ("intake_ui", "markdown_import"),
+    ("reader_ai", "editor"),
+    ("rich_editor", "editor"),
+    ("ui", "reader_state"),
+}
 
 
 def imports(source, path):
@@ -63,10 +75,7 @@ def violations(path, source, screens):
             local = tail.removeprefix("frontend.src.web_app.").split(".")[0] if top == "packages" else top
             if local in screens and local != path.stem:
                 forbidden |= path.stem != "app" and (
-                    (
-                        local not in {"ui", "session", "navigation"}
-                        and (path.stem, local) != ("workspace", "editor")
-                    )
+                    (local not in {"ui", "session", "navigation"} and (path.stem, local) not in BROWSER_EDGES)
                     or path.stem == "editor"
                     or (path.stem in {"session", "navigation"} and local == "ui")
                 )
@@ -103,6 +112,10 @@ def test_package_dependencies(owner):
         ("model/src/decision.py", "import onnxruntime", True),
         ("backend/src/wiki.py", "from packages.model.encoder import handler", True),
         ("frontend/src/web_app/ui.py", "from workspace import content", True),
+        ("frontend/src/web_app/workspace.py", "from rich_editor import rich_controls", False),
+        ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
+        ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
+        ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
         ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
         ("frontend/src/web_app/app.py", "from workspace import content", False),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
@@ -111,7 +124,8 @@ def test_package_dependencies(owner):
 )
 def test_dependency_rule_examples(file, source, invalid):
     """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
-    errors = list(violations(Path("packages") / file, source, {"app", "ui", "workspace", "review_ui"}))
+    screens = {"app", "editor", "rich_editor", "ui", "workspace", "review_ui"}
+    errors = list(violations(Path("packages") / file, source, screens))
     assert bool(errors) == invalid
     if errors:
         assert errors[0].startswith(f"packages/{file}:")

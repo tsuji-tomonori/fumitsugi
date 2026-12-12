@@ -239,6 +239,7 @@ def test_acceptance_verdict(tmp_path, scenario, expected_error):
         covered_branches=84 if scenario == "分岐不足" else 85,
     )
     files = {f"packages/{pkg}/src/a.py": {"summary": counts} for pkg in ("agent", "backend", "model", "database")}
+    files["packages/infra/app.py"] = {"summary": counts}
     for filename in ("coverage.json", "unit-coverage.json"):
         package_files = {name: {"summary": row["summary"].copy()} for name, row in files.items()}
         if scenario == "単体分岐欠測" and filename == "unit-coverage.json":

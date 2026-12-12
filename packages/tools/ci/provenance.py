@@ -10,6 +10,30 @@ from pathlib import Path
 
 from packages.tools.ci.guide_images import FILES as GUIDE_IMAGES
 
+DEMO_SHA = "3adb33d2737547f32dbb112eeb3853663648312a"
+DEMO_SCENES = {
+    "layout": (27.5, "UI-037"),
+    "intake": (2.3, "UI-052"),
+    "reading": (6, "UI-037"),
+    "editor": (13.5, "UI-053"),
+    "submission": (17.3, "PUB-046"),
+    "approval-review": (23, "PUB-045"),
+    "answer": (33, "UI-054"),
+    "citation": (37.8, "UI-054"),
+    "download": (41.5, "UI-054"),
+}
+
+
+def demo_inventory():
+    refs = {scene: (second, f"reference-{scene}.png") for scene, (second, _) in DEMO_SCENES.items()}
+    captures = {
+        (scene, device, f"{scene}-{device}.png", condition)
+        for scene, (_, condition) in DEMO_SCENES.items()
+        for device in ("desktop", "tablet", "phone")
+    }
+    filenames = {"manifest.json", "index.html", *(ref[1] for ref in refs.values()), *(x[2] for x in captures)}
+    return refs, captures, filenames
+
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -45,6 +69,25 @@ def files(root, group):
         actual = {p.relative_to(root / directory).as_posix() for p in (root / directory).rglob("*")}
         if actual != expected | {"guide-images"}:
             raise ValueError("画像の欠落・余剰があります。")
+        review = Path("build/evidence/demo-review")
+        manifest = json.loads((root / review / "manifest.json").read_text())
+        refs, expected_review, review_images = demo_inventory()
+        captured = [(r["scene"], r["device"], r["file"], r["condition"]) for r in manifest["captured"]]
+        demo = manifest["demo"]
+        if (
+            manifest["source"] != json.loads((root / "build/frontend.json").read_text())["sha"]
+            or demo["sha"] != DEMO_SHA
+            or {scene: (r["second"], r["file"]) for scene, r in demo["scenes"].items()} != refs
+            or len(captured) != len(expected_review)
+            or set(captured) != expected_review
+        ):
+            raise ValueError("デモ比較の証跡が別の版または条件です。")
+        if {p.name for p in (root / review).iterdir()} != review_images:
+            raise ValueError("デモ比較の証跡が不足しています。")
+        intake = Path("build/evidence/demo-intake")
+        intake_images = {"145-import-desktop.png", "145-import-tablet.png", "145-import-mobile.png"}
+        if {p.name for p in (root / intake).iterdir()} != intake_images:
+            raise ValueError("取り込み画面の証跡が不足しています。")
         site = root / "build/verified-site"
         report = json.loads((root / "build/frontend.json").read_text())
         actual = {p.relative_to(site).as_posix(): digest(p) for p in site.rglob("*") if p.is_file()}
@@ -61,6 +104,8 @@ def files(root, group):
             "build/evidence/browser.jsonl",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
+            *((review / name).as_posix() for name in sorted(review_images)),
+            *((intake / name).as_posix() for name in sorted(intake_images)),
         ]
     if group == "scale":
         return ["audit-scale.json"]

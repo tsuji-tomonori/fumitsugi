@@ -86,6 +86,41 @@ def test_revision_conflict(wiki, expected_error):
     assert wiki.vote(newer["id"], newer["draft"], False)["draft"] is None
 
 
+def test_review_comparison(wiki, expected_error, monkeypatch):
+    """承認者は申請版と許可された現行版の差分を確認し、未承認の版や閲覧できない比較元を公開しない。"""
+    department = group(wiki, "部署", leaders=["owner", "manager"])
+    project = group(wiki, parent=department["id"], leaders=["owner", "lead"])
+    initial = update(wiki, doc(wiki, project), "帰着後5営業日以内")
+    initial_id = initial["published"]
+    wiki.group({**department, "steps": [department["id"]], "expected": 1}, department["id"])
+    routed = wiki.document({**initial, "steps": [project["id"]], "expected": initial["sequence"]}, initial["id"])
+    draft = update(wiki, routed, "帰着後3営業日以内")
+    key = draft["id"]
+    wiki.me = "manager"
+    changed = wiki.read(key, workspace=True)["publication_comparison"]
+    assert changed["base"] == initial_id and changed["proposed"] == draft["draft"]
+    assert changed["changes"] == [{"removed": ["帰着後5営業日以内"], "added": ["帰着後3営業日以内"]}]
+    assert "publication_comparison" not in wiki.read(key)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(wiki, "refresh", lambda: scoped.setattr(wiki, "visible", lambda _: False))
+        assert "publication_comparison" not in wiki.read(key, workspace=True)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(wiki, "visible", lambda _: False)
+        hidden = wiki.read(key, workspace=True)["publication_comparison"]
+        assert hidden["base"] is None and not hidden["changes"]
+        assert "閲覧できない" in hidden["reason"]
+    wiki.vote(key, draft["draft"], True)
+    wiki.me = "reader"
+    assert wiki.read(key)["id"] == initial_id
+    with expected_error(Problem):
+        wiki.read(key, workspace=True)
+    wiki.me = "lead"
+    assert wiki.read(key, workspace=True)["publication_comparison"] == changed
+    final = wiki.vote(key, draft["draft"], True)
+    assert final["published"] == draft["draft"]
+    assert "publication_comparison" not in wiki.read(key, workspace=True)
+
+
 def test_visibility(wiki, expected_error):
     """閲覧権の取消が一覧・検索・添付・作業版に反映される。"""
     readers = group(wiki, "部署", members=["reader"])

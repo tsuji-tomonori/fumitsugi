@@ -1,7 +1,7 @@
 import asyncio
 
 from js import document
-from navigation import address
+from navigation import address, decode
 from puepy import t
 from session import store
 from ui import allow_leave, button, document_hits, link, notify, perform, state, visit
@@ -165,7 +165,8 @@ def header(signed, guides, signout):
                     t.option(title, value=mode, selected=(store.getItem("visual-mode") or "system") == mode)
             link("🔔︎", address("公開通知"), aria_label="公開通知を開く", title="公開通知", style="bell")
             with t.details(classes="account"):
-                t.summary("所属")
+                person = state["me"].get("display_name") or state["me"]["subject"]
+                t.summary(person, classes="account-name", aria_label="利用者・所属")
                 with t.div(classes="account-card"):
                     t.strong(state["me"]["subject"])
                     names = [g["name"] for g in state.get("groups", []) if g["is_member"]]
@@ -178,8 +179,32 @@ def sidebar():
         "メニュー", id="nav-toggle", type="button", aria_controls="purpose", aria_expanded="false", on_click=toggle
     )
     with t.nav(id="purpose", aria_label="目的別ナビ"):
-        for group, pages in state["sections"].items():
-            link(group, address(pages[0]), current=state["page"] in pages)
+        page, _, params = decode(state.get("url") or address("文書"))
+        allowed = {entry for pages in state["sections"].values() for entry in pages}
+        with t.div(classes="primary-nav"):
+            for label, target, options, style in [
+                ("文書", "文書", {}, ""),
+                ("AI に質問", "質問", {}, "nav-ai"),
+                ("編集・承認", "編集・承認", {}, ""),
+                ("承認待ち", "操作履歴", {"board": "公開承認", "pending": "1"}, ""),
+                ("お気に入り", "文書", {"shelf": "お気に入り"}, ""),
+                ("最近見た文書", "文書", {"shelf": "最近"}, ""),
+            ]:
+                if target not in allowed or options.get("board") and "編集・承認" not in allowed:
+                    continue
+                active = page == target and all(params.get(k) == v for k, v in options.items())
+                if label == "文書" and (params.get("shelf") or params.get("space")):
+                    active = False
+                link(label, address(target, **options), current=active, style=style)
+        if spaces := state.get("spaces"):
+            with t.div(classes="space-nav"):
+                t.p("スペース", classes="nav-caption")
+                for key, (label, _) in spaces.items():
+                    link(label, address("文書", space=key), current=page == "文書" and params.get("space") == key)
+        with t.div(classes="utility-nav"):
+            t.p("その他の操作", classes="nav-caption")
+            for group, pages in state["sections"].items():
+                link(group, address(pages[0]))
 
 
 def location():

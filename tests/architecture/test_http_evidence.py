@@ -34,7 +34,8 @@ def test_contract_evidence(tmp_path, expected_error):
 
 
 @pytest.mark.parametrize("metric", ["covered_lines", "covered_branches"])
-def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric):
+@pytest.mark.parametrize("package", ["backend", "infra"])
+def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, package):
     """パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。"""
     import json
     from pathlib import Path
@@ -51,6 +52,8 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric):
         }
         for name in ("backend", "database", "agent", "model")
     }
+    infra = "packages/infra/app.py"
+    files[infra] = {"summary": files["packages/backend/src/main.py"]["summary"].copy()}
     data = Path("build/coverage.json")
     report = {"meta": {"branch_coverage": True}, "files": files}
 
@@ -60,19 +63,31 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric):
     write_report()
     assert any("100.00％" in row for row in coverage_report())
     assert any("frontend/ covered_lines 未計測" in row for row in coverage_report())
-    backend = files["packages/backend/src/main.py"]["summary"]
-    backend[metric] = 90 if metric == "covered_lines" else 85
+    selected = infra if package == "infra" else "packages/backend/src/main.py"
+    counts = files[selected]["summary"]
+    counts[metric] = 90 if metric == "covered_lines" else 85
     write_report()
-    assert any(f"{backend[metric]}.00％" in row for row in coverage_report())
-    backend[metric] -= 1
+    assert any(f"{counts[metric]}.00％" in row for row in coverage_report())
+    counts[metric] -= 1
     write_report()
-    with expected_error(ValueError, match="backend"):
+    with expected_error(ValueError, match=package):
         coverage_report()
-    backend[metric] = 0
-    backend["num_statements" if metric == "covered_lines" else "num_branches"] = 0
+    counts[metric] = 0
+    counts["num_statements" if metric == "covered_lines" else "num_branches"] = 0
     write_report()
-    with expected_error(ValueError, match="backend.*分母"):
+    with expected_error(ValueError, match=f"{package}.*分母"):
         coverage_report()
+    if package != "infra":
+        return
+    added_file = Path("packages/infra/unmeasured.py")
+    added_file.parent.mkdir(parents=True)
+    added_file.write_text("value = 1")
+    unit = Path("build/unit-coverage.json")
+    for name in ("agent/src/embeddings", "backend/src/operations", "database/src/store", "model/src/decision"):
+        files[f"packages/{name}.py"] = files[f"packages/{name.split('/')[0]}/src/main.py"]
+    unit.write_text(json.dumps(report))
+    with expected_error(ValueError, match="infra/unmeasured.py"):
+        coverage_report(unit)
 
 
 def test_masked_http_trace(expected_error):
