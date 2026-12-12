@@ -154,7 +154,7 @@ def preview(event):
 
 
 def cover_candidates(doc, kept, uploads):
-    names = [*kept, *(str(file.name) for file in [*imported_files(doc), *uploads])]
+    names = [*kept, *(file["name"] for file in imported_files(doc)), *(str(file.name) for file in uploads)]
     return list(dict.fromkeys(name for name in names if name.casefold().endswith(".png")))
 
 
@@ -180,7 +180,7 @@ def refresh_cover(event):
 
 def cover_picker(doc, saved):
     retained = [item["name"] for item in saved["attachments"]] if "attachments" in saved else doc["attachments"]
-    carried = [str(file.name) for file in (doc.get("intake") or {}).get("files", [])]
+    carried = [file["name"] for file in (doc.get("intake") or {}).get("files", [])]
     names = list(dict.fromkeys(name for name in [*retained, *carried] if name.casefold().endswith(".png")))
     chosen = (saved.get("cover_attachment") or "") if saved else (doc.get("cover") or {}).get("name", "")
     t.p("この版のPNG添付をカバーにできます（250 KB以内）。", id="cover-guidance", classes="muted")
@@ -193,9 +193,10 @@ def cover_picker(doc, saved):
 async def collect_attachments(*, submitting=False):
     view = state["view"]
     doc = view["settings"]
-    files = imported_files(view) + file_list(document.getElementById("files").files)
+    intake = imported_files(view)
+    files = file_list(document.getElementById("files").files)
     kept = selected("keep-files")
-    names = [*kept, *(str(file.name) for file in files)]
+    names = [*kept, *(file["name"] for file in intake), *(str(file.name) for file in files)]
     seen = set()
     for name in names:
         key = name_key(name)
@@ -214,6 +215,7 @@ async def collect_attachments(*, submitting=False):
         else:
             data = await fetch_file(doc["id"], name, True, view.get("id"))
             attachments.append({"name": name, "data": base64.b64encode(data).decode()})
+    attachments.extend({"name": file["name"], "data": file["data"]} for file in intake)
     for file in files:
         data = Uint8Array.new(await file.arrayBuffer()).to_py().tobytes()
         attachments.append({"name": str(file.name), "data": base64.b64encode(data).decode()})

@@ -1,9 +1,12 @@
 """取り込みの選択内容を編集中の画面だけに保持する。"""
 
+from base64 import b64encode
+
 from editor_contract import IMPORT_LIMITS
 from js import Uint8Array, document
 from markdown_import import attachment_spans, check_files, missing_links, name_key, outline
 from puepy import t
+from pyodide.ffi import JsException
 from ui import button, state, value
 
 
@@ -11,8 +14,27 @@ def file_bytes(buffer):
     return Uint8Array.new(buffer).to_py().tobytes()
 
 
-def describe(files):
-    return [(str(file.name), int(file.size)) for file in files]
+class IntakeFile:
+    def __init__(self, file):
+        self.file = file
+        self.name = str(file.name)
+        self.size = int(file.size)
+        self.data = None
+        self.problem = ""
+
+    async def read(self):
+        if self.data is not None:
+            return
+        try:
+            raw = file_bytes(await self.file.arrayBuffer())
+        except JsException:
+            self.problem = "読み込めません。再試行するか、このファイルを選び直してください。"
+            return
+        if len(raw) != self.size:
+            self.problem = "サイズが選択時と異なります。このファイルを選び直してください。"
+            return
+        self.data = raw
+        self.problem = ""
 
 
 def file_list(value):
@@ -36,20 +58,29 @@ def import_form(start, parse_sections):
     files = []
     pending = {}
 
+    def descriptors():
+        return [(file.name, file.size) for file in files]
+
+    def read_failures():
+        return [(file.name, file.problem) for file in files if file.problem]
+
     def refresh():
         target = document.getElementById("import-queue")
         target.replaceChildren()
-        for index, (name, size) in enumerate(describe(files)):
+        for index, file in enumerate(files):
             row = document.createElement("li")
-            row.append(document.createTextNode(f"{name}（{size:,}バイト） "))
+            caption = f"{file.name}（{file.size:,}バイト）"
+            if file.data is not None:
+                caption += " 読み込み済み"
+            row.append(document.createTextNode(caption + " "))
             action = document.createElement("button")
             action.type = "button"
             action.textContent = "外す"
-            action.setAttribute("aria-label", f"{name}（{index + 1}件目）を外す")
+            action.setAttribute("aria-label", f"{file.name}（{index + 1}件目）を外す")
             action.dataset.intakeRemove = str(index)
             row.appendChild(action)
             target.appendChild(row)
-        draw_failures(check_files(describe(files), IMPORT_LIMITS) if files else [])
+        draw_failures(check_files(descriptors(), IMPORT_LIMITS) + read_failures() if files else [])
         if files:
             state["dirty"] = True
             target.closest("[data-edit]").setAttribute("data-dirty", "true")
@@ -57,7 +88,7 @@ def import_form(start, parse_sections):
     def choose(event):
         field = event.currentTarget
         if not state["busy"]:
-            files.extend(file_list(field.files))
+            files.extend(IntakeFile(file) for file in file_list(field.files))
             refresh()
         field.value = ""
 
@@ -79,7 +110,7 @@ def import_form(start, parse_sections):
         event.preventDefault()
         leave(event)
         if not state["busy"]:
-            files.extend(file_list(event.dataTransfer.files))
+            files.extend(IntakeFile(file) for file in file_list(event.dataTransfer.files))
             refresh()
 
     def refuse(problems):
@@ -92,20 +123,27 @@ def import_form(start, parse_sections):
         if not project:
             document.getElementById("project").focus()
             raise ValueError("取り込み先のプロジェクトを選択してください。")
-        if errors := check_files(describe(files), IMPORT_LIMITS):
+        if errors := check_files(descriptors(), IMPORT_LIMITS):
+            refuse(errors + read_failures())
+        for file in files:
+            await file.read()
+        refresh()
+        if errors := read_failures():
             refuse(errors)
-        source = next(file for file in files if name_key(str(file.name)).endswith(".md"))
-        attachments = [file for file in files if not name_key(str(file.name)).endswith(".md")]
+        source = next(file for file in files if name_key(file.name).endswith(".md"))
+        attachments = [file for file in files if file is not source]
         try:
-            text = file_bytes(await source.arrayBuffer()).decode("utf-8-sig")
-            title, body = outline(text, parse_sections, IMPORT_LIMITS)
+            title, body = outline(source.data.decode("utf-8-sig"), parse_sections, IMPORT_LIMITS)
         except UnicodeDecodeError:
-            refuse([(str(source.name), "UTF-8のMarkdownを選んでください。")])
+            refuse([(source.name, "UTF-8のMarkdownを選んでください。")])
         except ValueError as exc:
-            refuse([(str(source.name), str(exc))])
-        if errors := missing_links(body, [str(file.name) for file in attachments]):
+            refuse([(source.name, str(exc))])
+        if errors := missing_links(body, [file.name for file in attachments]):
             refuse(errors)
-        await start(project, {"title": title, "body": body, "files": attachments}, pending)
+        prepared = [
+            {"name": file.name, "size": file.size, "data": b64encode(file.data).decode()} for file in attachments
+        ]
+        await start(project, {"title": title, "body": body, "files": prepared}, pending)
 
     with t.div(
         id="markdown-import",
@@ -141,7 +179,8 @@ def draw_imported_files(intake):
         return
     with t.fieldset(classes="imported-attachments"):
         t.legend("取り込む添付")
-        for index, (name, size) in enumerate(describe(intake["files"])):
+        for index, file in enumerate(intake["files"]):
+            name, size = file["name"], file["size"]
             with t.label(for_=f"import-file-{index}"):
                 t.input(type="checkbox", id=f"import-file-{index}", checked=True)
                 t.span(f" {name}（{size:,}バイト）")
