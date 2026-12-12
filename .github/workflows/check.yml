@@ -229,6 +229,7 @@ jobs:
           uv run --locked python -m packages.tools.build_lambda --check-rebuild
           uv run --locked python -m packages.tools.build_encoder
           .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
+          uv run --locked python -m packages.tools.testing.encoder_unit
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
       - name: ブラウザーで公開・引用・閲覧集計を確認
         run: |
@@ -270,6 +271,7 @@ jobs:
             build/evidence/recovery.json
             build/evidence/browser.jsonl
             build/evidence/encoder.json
+            build/evidence/encoder-unit-coverage.json
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}

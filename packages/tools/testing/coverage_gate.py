@@ -120,7 +120,6 @@ def coverage_report(path="build/coverage.json"):
         rows.extend(["", "## 追加計測（単体判定の対象外）", ""])
         for prefix, reason in [
             ("frontend/", "PyScriptの実画面はブラウザーで検証"),
-            ("model/encoder/", "ネイティブ依存は専用ビルドで検証"),
             ("tools/", "別プロセスで動く検証器を含む"),
         ]:
             counts = [
