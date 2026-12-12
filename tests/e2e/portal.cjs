@@ -47,11 +47,17 @@ const assert = require("node:assert/strict");
     await loginContext.close();
     const context = await browser.newContext({locale:"ja-JP"});
     const portal = "http://127.0.0.1:8042/";
-    await context.route("**/api/**",async route=>{
-      const request=route.request();
-      const hash=new URL(request.frame().url()).hash;
-      const screen=hash.startsWith("#document/") ? "documents" : (hash.match(/^#\/([a-z-]+)/)||[])[1] || "initial";
-      await route.continue({headers:{...request.headers(),"X-Test-Screen":screen}});
+    await context.addInitScript(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return original(input, init);
+        const hash = location.hash;
+        const screen = hash.startsWith("#document/") ? "documents" : (hash.match(/^#\/([a-z-]+)/)||[])[1] || "initial";
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
+        headers.set("X-Test-Screen", screen);
+        return original(input, {...init,headers});
+      };
     });
     let page;
     async function switchActor(token, url=portal) {
@@ -609,7 +615,10 @@ const assert = require("node:assert/strict");
         await image.close();
         const details = shot.locator("details");
         if (!await details.evaluate(el => el.open)) await details.locator("summary").click();
-        await details.locator("img").evaluate(img => img.decode());
+        await details.locator("img").evaluate(async img => {
+          if (img.complete && !img.naturalWidth) img.src = img.src;
+          await img.decode();
+        });
         assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
       }
     }
