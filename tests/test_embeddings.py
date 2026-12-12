@@ -72,7 +72,7 @@ def test_model_failure_falls_back(monkeypatch):
     assert rank_keys("交通費", sections, {("one", 1): ["本文"]}) == []
 
 
-def test_deadline_evidence():
+def test_deadline_evidence(monkeypatch):
     """期限の質問には関連する見出しで一つに定まる原文を示し、候補が複数なら断定しない。"""
     from packages.agent.src.retrieval import extract, rank
 
@@ -82,6 +82,87 @@ def test_deadline_evidence():
     assert extract(q, [source | {"text": "精算の期限は個別に確認してください。"}])["answer"] != source["text"]
     assert extract(q, [source | {"text": "仮締めは3営業日以内。確定は5営業日以内。"}])["citations"] == []
     assert extract(q, [source | {"title": "福利厚生", "heading": "会場案内"}])["citations"] == []
+
+    for title, heading, question, period, attachment_question, link in (
+        (
+            "設備点検ガイド",
+            "報告期限",
+            "設備点検の報告はいつまで？",
+            "点検後7営業日以内。",
+            "設備点検票のリンクは？",
+            "[設備点検票を添付から確認](./設備点検票.xlsx)",
+        ),
+        (
+            "入館登録の案内",
+            "申請期限",
+            "入館登録はいつまで？",
+            "2027年1月16日まで。",
+            "入館登録の申請期限のリンクは？",
+            "[入館登録の申請期限へのリンク](./申請手順.pdf)",
+        ),
+    ):
+        mixed = source | {"title": title, "heading": heading, "text": f"{period}\n担当は2人、配布は5件。\n{link}"}
+        evidence = rank(question, [mixed])
+        assert extract(question, evidence) == {"answer": period, "citations": [mixed], "status": "引用"}
+        assert extract(attachment_question, [mixed])["answer"] == link
+        no_deadline = mixed | {"text": f"書類は2枚。\n{link}"}
+        assert extract(question, [no_deadline])["status"] == "根拠不足"
+
+    mixed = source | {"text": "速報は1営業日以内。確報は7営業日以内。\n[精算書の様式](./精算書.xlsx)"}
+    assert extract("速報はいつまで？", [mixed])["answer"] == "速報は1営業日以内。"
+    assert extract(q, [mixed])["status"] == "根拠不足"
+
+    link = "[入館登録の手続きを確認する添付のリンク](./申請手順.pdf)"
+    period = "公開から7日以内にダウンロードできます。"
+    registration = source | {
+        "title": "入館登録ガイド",
+        "heading": "手続きと期限",
+        "text": f"{period}\n{link}",
+    }
+    for question, expected in (
+        ("入館登録がいつまでかを確認する添付のリンクは？", link),
+        ("入館登録のリンクはいつまでダウンロードできますか？", period),
+    ):
+        assert extract(question, rank(question, [registration])) == {
+            "answer": expected,
+            "citations": [registration],
+            "status": "引用",
+        }
+
+    from packages.agent.src.candidates import rank_keys
+
+    query = "設備点検の報告期限は？"
+    strong = source | {
+        "document": "inspection",
+        "revision": "approved-inspection",
+        "title": "設備点検ガイド",
+        "heading": "報告期限",
+        "text": "記入欄を確認してください。",
+    }
+    weak = source | {
+        "document": "portrait",
+        "revision": "approved-portrait",
+        "title": "顔写真の登録案内",
+        "heading": "期限",
+        "text": "受付から14日以内。",
+    }
+    monkeypatch.setattr(embeddings, "vectors", lambda *_: [[1, 0]])
+    scores = {(strong["revision"], 1): [0.95, 0], (weak["revision"], 1): [0.84, 0]}
+    assert rank(query, [strong, weak]) == [strong]
+    assert rank_keys(query, [strong, weak], scores) == [
+        ("inspection", "approved-inspection", 1),
+        ("portrait", "approved-portrait", 1),
+    ]
+    # 既存の候補順位を変えず、別文書の期限を回答根拠にしない。
+    for alternate_text in ("受付から14日以内。", "登録方法は担当に確認してください。"):
+        result = extract(query, [strong, weak | {"text": alternate_text}])
+        assert result["status"] == "根拠不足" and result["citations"] == []
+    supported = strong | {"text": "点検後7営業日以内。"}
+    assert extract(query, [supported, weak]) == {
+        "answer": supported["text"],
+        "citations": [supported],
+        "status": "引用",
+    }
 
 
 def test_inference_budget(monkeypatch, expected_error):

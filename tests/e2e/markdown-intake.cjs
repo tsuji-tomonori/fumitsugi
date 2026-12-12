@@ -4,11 +4,23 @@ const { mkdirSync } = require("node:fs");
 const path = require("node:path");
 const {openPublication, submitPublication} = require("./flows/publication145.cjs");
 
-function workbookFixture() {
+const travel = {
+  groupName: "経理部（受入用）", title: "国内出張ガイド", heading: "精算期限",
+  originalDeadline: "帰着後5営業日以内", revisedDeadline: "帰着後3営業日以内",
+  question: "出張の精算はいつまで？", sheet: "旅費精算書.xlsx", link: "旅費精算書を添付から確認", cell: 5,
+};
+const inspection = {
+  groupName: "保全部（受入用）", title: "設備点検ガイド", heading: "報告期限",
+  originalDeadline: "点検後7営業日以内", revisedDeadline: "点検後2営業日以内",
+  question: "設備点検の報告はいつまで？", sheet: "設備点検票.xlsx", link: "設備点検票を添付から確認", cell: 7,
+};
+
+function workbookFixture(cell) {
   const python = process.env.VIRTUAL_ENV ? path.join(process.env.VIRTUAL_ENV, "bin/python") : "python";
   return execFileSync(python, ["-c", [
     "import io, sys, zipfile",
     "out = io.BytesIO()",
+    "cell = int(sys.argv[1])",
     "sheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'",
     "document = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'",
     "package = 'http://schemas.openxmlformats.org/package/2006/relationships'",
@@ -18,16 +30,17 @@ function workbookFixture() {
     "    '_rels/.rels': f'<Relationships xmlns=\"{package}\"><Relationship Id=\"r1\" Type=\"{document}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>',",
     "    'xl/workbook.xml': f'<workbook xmlns=\"{sheet}\" xmlns:r=\"{document}\"><sheets><sheet name=\"旅費精算\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>',",
     "    'xl/_rels/workbook.xml.rels': f'<Relationships xmlns=\"{package}\"><Relationship Id=\"r1\" Type=\"{document}/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>',",
-    "    'xl/worksheets/sheet1.xml': f'<worksheet xmlns=\"{sheet}\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"n\"><v>5</v></c></row></sheetData></worksheet>',",
+    "    'xl/worksheets/sheet1.xml': f'<worksheet xmlns=\"{sheet}\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"n\"><v>{cell}</v></c></row></sheetData></worksheet>',",
     "}",
     "with zipfile.ZipFile(out, 'w') as archive:",
     "    for name, content in files.items():",
     "        archive.writestr(zipfile.ZipInfo(name), content)",
     "sys.stdout.buffer.write(out.getvalue())",
-  ].join("\n")]);
+  ].join("\n"), String(cell)]);
 }
 
-async function markdownIntake(page, portal, screenshots) {
+async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false} = {}) {
+  const {groupName, title, heading, originalDeadline, sheet: filename, link, cell} = scenario;
   const api = async (endpoint, method = "GET", data) => {
     const response = await page.request.fetch(new URL("api/" + endpoint, portal).href, {
       method, headers: { Authorization: "Bearer browser-fixture" }, data,
@@ -36,18 +49,21 @@ async function markdownIntake(page, portal, screenshots) {
     return response;
   };
   const group = await (await api("groups", "POST", {
-    name: "経理部（受入用）", kind: "プロジェクト", leaders: ["browser-user"], members: ["reviewer", "writer"],
+    name: groupName, kind: "プロジェクト", leaders: ["browser-user"], members: ["reviewer", "writer"],
   })).json();
   await page.goto(new URL("#/workspace", portal).href);
   await page.locator(".workspace").waitFor();
   await page.locator("details.create > summary").click();
   await page.locator("#project").selectOption(group.id);
 
-  const markdown = { name: "国内出張ガイド.md", mimeType: "text/markdown", buffer: Buffer.from(
-    "# 国内出張ガイド\n\n## 精算期限\n帰着後5営業日以内。\n|確認|担当|\n|---|---|\n|明細|経理|\n[旅費精算書を添付から確認](./旅費精算書.xlsx)\n"
-  ) };
-  const sheet = { name: "旅費精算書.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    buffer: workbookFixture() };
+  const attachment = `[${link}](./${filename})`;
+  const markdown = {name: title + ".md", mimeType: "text/markdown", buffer: Buffer.from(
+    `# ${title}\n\n## ${heading}\n${originalDeadline}。\n|確認|担当|\n|---|---|\n|明細|経理|\n${attachment}\n`
+  )};
+  const sheet = {name: filename, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: workbookFixture(cell)};
+  const missing = filename + "：リンク先の添付を追加してください。";
+  const selectedAttachment = page.getByRole("checkbox", {name: new RegExp(filename.replace(".", "\\."))});
   const importButton = page.getByRole("button", { name: "取り込んで編集", exact: true });
   const chooser = page.getByLabel("ファイルを選択", { exact: true });
   const queue = page.getByLabel("選択中のファイル");
@@ -58,20 +74,20 @@ async function markdownIntake(page, portal, screenshots) {
   });
   await chooser.setInputFiles(markdown);
   await importButton.click();
-  await fails.getByText("旅費精算書.xlsx：リンク先の添付を追加してください。").waitFor();
+  await fails.getByText(missing,{exact:true}).waitFor();
   assert.deepEqual(writes, []);
   assert.equal(await queue.locator("li").count(), 1);
   await chooser.setInputFiles({ ...sheet, buffer: Buffer.alloc(525001) });
-  await fails.getByText(/旅費精算書.xlsx：添付1件/).waitFor();
-  await queue.getByRole("button", { name: /旅費精算書.xlsx.*を外す/ }).click();
+  await fails.getByText(filename+"：添付1件").waitFor();
+  await queue.getByRole("button", {name:filename+"（2件目）を外す",exact:true}).click();
   await page.locator("#markdown-import").evaluate((target, file) => {
     const transfer = new DataTransfer();
     transfer.items.add(new File([new Uint8Array(file.bytes)], file.name, { type: file.mimeType }));
     target.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
   }, { name: sheet.name, mimeType: sheet.mimeType, bytes: Array.from(sheet.buffer) });
   await chooser.setInputFiles(sheet);
-  await fails.getByText("旅費精算書.xlsx：名前が重複しています。").waitFor();
-  await queue.getByRole("button", { name: /旅費精算書.xlsx（3件目）を外す/ }).click();
+  await fails.getByText(filename+"：名前が重複しています。",{exact:true}).waitFor();
+  await queue.getByRole("button", {name:filename+"（3件目）を外す",exact:true}).click();
   assert.equal(await queue.locator("li").count(), 2);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -81,22 +97,24 @@ async function markdownIntake(page, portal, screenshots) {
     await page.locator("article").screenshot({ path: path.join(screenshots, name + ".png") });
   };
   await capture("145-import-mobile");
-  await page.setViewportSize({ width: 820, height: 1180 });
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await capture("145-import-tablet");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await capture("145-import-desktop");
+  if (!narrow) {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture("145-import-tablet");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await capture("145-import-desktop");
+  }
   await importButton.click();
   await page.locator("#title").waitFor();
   assert.equal(writes.length, 1);
-  assert.equal(await page.locator("#title").inputValue(), "国内出張ガイド");
-  assert.match(await page.locator("#body").inputValue(), /\[旅費精算書を添付から確認\]\(\.\/旅費精算書.xlsx\)/);
-  await page.getByRole("checkbox", { name: /旅費精算書.xlsx/ }).waitFor();
-  await page.getByRole("checkbox", { name: /旅費精算書.xlsx/ }).uncheck();
+  assert.equal(await page.locator("#title").inputValue(),title);
+  assert.ok((await page.locator("#body").inputValue()).includes(attachment));
+  await selectedAttachment.waitFor();
+  await selectedAttachment.uncheck();
   await submitPublication(page);
-  await page.getByText("旅費精算書.xlsx：リンク先の添付を追加してください。", { exact: true }).waitFor();
+  await page.getByText(missing,{exact:true}).waitFor();
   assert.equal(writes.length, 1);
-  await page.getByRole("checkbox", { name: /旅費精算書.xlsx/ }).check();
+  await selectedAttachment.check();
   await page.getByRole("button", { name: "下書きを保存", exact: true }).click();
   await page.getByText("下書きを保存しました。", { exact: true }).waitFor();
   await page.reload();
@@ -109,15 +127,15 @@ async function markdownIntake(page, portal, screenshots) {
   await submitPublication(page);
   await page.getByText("公開しました。", { exact: true }).waitFor();
   const listing = await (await api("documents")).json();
-  const entry = listing.find(row => row.title === "国内出張ガイド");
+  const entry = listing.find(row => row.title === title);
   assert.ok(entry);
   const published = await (await api("documents/" + entry.id)).json();
   assert.deepEqual(published.attachments, [sheet.name]);
-  assert.equal(published.sections[0].heading, "精算期限");
-  assert.match(published.sections[0].text, /帰着後5営業日以内/);
+  assert.equal(published.sections[0].heading,heading);
+  assert.ok(published.sections[0].text.includes(originalDeadline));
   const file = await api(`documents/${entry.id}/attachments/${encodeURIComponent(sheet.name)}`);
   assert.deepEqual(await file.body(), sheet.buffer);
-  return {group:group.id,document:entry.id,title:entry.title,revision:published.id,filename:sheet.name,contents:sheet.buffer};
+  return {group:group.id,document:entry.id,title:entry.title,revision:published.id,filename:sheet.name,contents:sheet.buffer,scenario};
 }
 
 module.exports = { markdownIntake };
@@ -126,13 +144,25 @@ if (require.main === module) {
   (async () => {
     const browser = await chromium.launch();
     try {
-      const page = await browser.newPage({ locale: "ja-JP" });
-      page.on("pageerror", error => console.error(error.message));
-      await page.addInitScript(() => localStorage.setItem("access", "browser-fixture"));
       const portal = `http://127.0.0.1:${process.env.FUMITSUGI_TEST_PORT || "8042"}/`;
-      const imported = await markdownIntake(page,portal,process.env.UI_COMPARISON_DIR);
       const {sameDocumentRevision} = require("./flows/same_document145.cjs");
-      await sameDocumentRevision(browser,page,portal,imported);
+      const narrow = {viewport:{width:390,height:844},isMobile:true,hasTouch:true};
+      async function journey(scenario, browserOptions, screenshots) {
+        const page = await browser.newPage({locale:"ja-JP", ...browserOptions});
+        page.on("pageerror", error => console.error(error.message));
+        try {
+          await page.addInitScript(() => localStorage.setItem("access", "browser-fixture"));
+          const imported = await markdownIntake(page,portal,screenshots,scenario,{narrow:!!browserOptions.isMobile});
+          await sameDocumentRevision(browser,page,portal,imported,browserOptions);
+          return imported;
+        } finally { await page.close(); }
+      }
+      const original = await journey(travel,{},process.env.UI_COMPARISON_DIR);
+      const alternate = await journey(inspection,narrow);
+      assert.notEqual(alternate.document,original.document);
+      assert.notEqual(alternate.title,original.title);
+      assert.notEqual(alternate.filename,original.filename);
+      assert.notDeepEqual(alternate.contents,original.contents);
     } finally { await browser.close(); }
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }
