@@ -1,8 +1,11 @@
 const assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-module.exports = async function editorHistory(browser, origin) {
+async function editorHistory(browser, origin, widths, hooks) {
+  const observations=[];
+  const digest=value=>createHash("sha256").update(value).digest("hex");
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   try {
@@ -21,7 +24,7 @@ module.exports = async function editorHistory(browser, origin) {
     const text=paragraph+"\n\n|項目|期限|\n|:---|---:|\n|交通費|"+cell+"|\n\n"+raw;
     const sourceText="## 精算期限\n"+text;
 
-    for(const width of [1280,820,390]){
+    for(const width of widths){
       const touch=width!==1280;
       const actor=await browser.newContext({locale:"ja-JP",isMobile:touch,hasTouch:touch,
         viewport:{width,height:width===390?844:960}});
@@ -33,6 +36,7 @@ module.exports = async function editorHistory(browser, origin) {
         });
         const page=await actor.newPage();
         await page.addInitScript(()=>localStorage.setItem("access","browser-fixture"));
+        if (hooks) await hooks.prepare(actor,page);
         await page.goto(new URL("#/workspace/"+document.id,origin).href);
         const buttons=name=>page.getByRole("button",{name,exact:true});
         const activate=button=>touch?button.tap():button.click();
@@ -44,7 +48,7 @@ module.exports = async function editorHistory(browser, origin) {
         const source=page.locator("#body");
         const selection=()=>page.evaluate(()=>window.getSelection().toString());
         const capture=async stage=>{
-          const dir=process.env.FUMITSUGI_EDITOR_HISTORY_DIR;
+          const dir=hooks ? undefined : process.env.FUMITSUGI_EDITOR_HISTORY_DIR;
           if(!dir)return;
           await fs.mkdir(dir,{recursive:true});
           await page.screenshot({path:path.join(dir,width+"-"+stage+".png"),fullPage:true,animations:"disabled"});
@@ -95,14 +99,25 @@ module.exports = async function editorHistory(browser, origin) {
         assert.ok(response.ok());
         assert.equal(response.request().postDataJSON().text,formatted);
         await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
+        if (hooks) await hooks.checkpoint("saved",page);
         await page.reload();
         await activate(buttons("自分の作業を読み込む"));
         await activate(buttons("整形編集"));
         assert.equal(await both.innerText(),range);
-        assert.equal(await source.inputValue(),formatted);
+        const restored=await source.inputValue();
+        assert.equal(restored,formatted);
         assert.equal(await body.locator("pre").innerText(),raw);
         await capture("06-reloaded");
+        if (hooks) {
+          await hooks.checkpoint("restored",page);
+          observations.push({viewport:width, status:response.status(),
+            formatted_sha256:digest(formatted), restored_sha256:digest(restored)});
+        }
       }finally{await actor.close();}
     }
+    return observations;
   }finally{await fixture.close();}
-};
+}
+
+module.exports = (browser, origin) => editorHistory(browser,origin,[1280,820,390]);
+module.exports.measureDesktop = (browser, origin, hooks) => editorHistory(browser,origin,[1280],hooks);
