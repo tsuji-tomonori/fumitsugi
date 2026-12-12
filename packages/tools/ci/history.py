@@ -12,6 +12,9 @@ from packages.tools.design_docs import save
 
 PUBLICATION_MODEL = "tests/formal/publication.qnt"
 FORMAL_SCOPE = "packages/tools/ci/formal_scope.py"
+MIGRATION_WORKER = "packages/backend/src/worker.py"
+MIGRATION_STORE = "packages/database/src/store.py"
+MIGRATION_CONDITION = "OPS-006"
 
 
 def git(*args):
@@ -194,6 +197,82 @@ def publication_change(parent, sha, previous, current):
     return dict(path=PUBLICATION_MODEL, binding_source=FORMAL_SCOPE, status=status, links=links)
 
 
+def implementation_shape(entry, definitions, imports, separate=()):
+    found = {}
+    pending = [entry]
+    while pending:
+        name = pending.pop()
+        if name in found:
+            continue
+        node = definitions[name]
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and ast.get_docstring(node):
+            node.body = node.body[1:]
+        used = {
+            expr.id for expr in ast.walk(node) if isinstance(expr, ast.Name) and isinstance(expr.ctx, ast.Load)
+        }
+        found[name] = (ast.dump(node), sorted((alias, imports[alias]) for alias in used & imports.keys()))
+        pending.extend((used & definitions.keys()).difference(separate))
+    return found
+
+
+def migration_version(sha):
+    worker = version_text(sha, MIGRATION_WORKER)
+    store = version_text(sha, MIGRATION_STORE)
+    if worker is None or store is None:
+        return None
+    backend, backend_imports = module(worker)
+    database, database_imports = module(store)
+    migrate, schema, connect = backend.get("migrate"), database.get("SCHEMA"), database.get("connect")
+    if (
+        not isinstance(migrate, ast.FunctionDef)
+        or not isinstance(connect, ast.FunctionDef)
+        or not isinstance(schema, (ast.Assign, ast.AnnAssign))
+        or not isinstance(schema.value, ast.Constant)
+        or not isinstance(schema.value.value, str)
+    ):
+        return None
+    used = {node.id for node in ast.walk(migrate) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    local_imports = {
+        item.asname or item.name: (node.module, item.name)
+        for node in ast.walk(migrate)
+        if isinstance(node, ast.ImportFrom) and node.level == 0
+        for item in node.names
+    }
+    bindings = backend_imports | local_imports
+    store_module = MIGRATION_STORE.removesuffix(".py").replace("/", ".")
+    if {item for alias, (path, item) in bindings.items() if alias in used and path == store_module} != {
+        "SCHEMA",
+        "connect",
+    }:
+        return None
+    return {
+        f"{MIGRATION_WORKER}::migrate": implementation_shape("migrate", backend, backend_imports),
+        f"{MIGRATION_STORE}::SCHEMA": implementation_shape("SCHEMA", database, database_imports),
+        f"{MIGRATION_STORE}::connect": implementation_shape("connect", database, database_imports, ("SCHEMA",)),
+    }
+
+
+def migration_change(parent, sha, previous, current):
+    try:
+        before, after = migration_version(parent), migration_version(sha)
+    except SyntaxError, UnicodeError, subprocess.CalledProcessError:
+        before = after = None
+    result = dict(status="移行定義の追加・廃止または復元不能で比較できず", links={}, symbols=[])
+    if before is None or after is None:
+        return result
+    result["symbols"] = [symbol for symbol in after if before[symbol] != after[symbol]]
+    if not result["symbols"]:
+        result["status"] = "移行定義の差分なし"
+        return result
+    checks = [(snapshot or {}).get(MIGRATION_CONDITION) for snapshot in (previous, current)]
+    if all(check and check[0] == "test_migration" and check[1].startswith("tests/") for check in checks):
+        result["links"] = {MIGRATION_CONDITION: checks[-1][1]}
+        result["status"] = "移行定義が変更"
+    else:
+        result["status"] = "当時のOPS-006を確認できず"
+    return result
+
+
 def history(out):
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("履歴が不足しています。")
@@ -204,6 +283,7 @@ def history(out):
         "要求の目的・利用者・用語・前提・公開操作、およびテストが静的に参照する同モジュールの定義、tests 内のインポート、名前で指定した fixture を含む。",
         "変更ファイルは参照用であり、要件との対応や実際に検証したことを示すものではない。",
         "公開モデルの欄は、両版の明示対応から形式検査先の差分を示す。要件の意味が変わったことや検査の実行結果ではない。",
+        "DB移行の欄は、migrateと静的に参照するSCHEMA・connectの差分を示す。同じファイルの補助定義を含み、行位置・コメントは比較しない。検査の実行結果ではない。",
         "",
     ]
     head = git("rev-parse", "HEAD").strip()
@@ -262,6 +342,12 @@ def history(out):
             row["formal_publication"] = formal
             lines.extend(["", f"公開モデル `{PUBLICATION_MODEL}`：{formal['status']}"])
             lines.extend(f"- 当時の明示対応　{cid}　`{node}`" for cid, node in formal["links"].items())
+        if {MIGRATION_WORKER, MIGRATION_STORE}.intersection(files):
+            migration = migration_change(parent, sha, comparison_base, current)
+            row["database_migration"] = migration
+            lines.extend(["", f"DB移行：{migration['status']}"])
+            lines.extend(f"- 対象定義　`{symbol}`" for symbol in migration["symbols"])
+            lines.extend(f"- 当時の明示対応　{cid}　`{node}`" for cid, node in migration["links"].items())
         rows.append(row)
         parent = sha
         lines.append("")
