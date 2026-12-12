@@ -64,6 +64,111 @@ async function capture(page, name) {
   await page.screenshot({path:join(dir,name+".png"),animations:"disabled"});
 }
 
+async function drawerFlow(page, doc, width, heading, raw, preview) {
+  const dialog = page.locator("#reader-drawer");
+  const ai = page.getByRole("button",{name:"AIを開く",exact:true});
+  const toc = page.getByRole("button",{name:"目次を開く",exact:true});
+  if (width===1440) {
+    assert.equal(await ai.count(),0);
+    assert.equal(await toc.count(),0);
+    assert.equal(await dialog.isVisible(),false);
+    const anchored = await page.locator(".reader-ai").evaluate(node=>
+      node.parentElement.matches(".reading-side") &&
+      node.getBoundingClientRect().left > document.querySelector(".reader-card").getBoundingClientRect().right
+    );
+    assert.ok(anchored,"PCは従来の右側に会話を表示する");
+    return {};
+  }
+  await page.evaluate(()=>window.scrollBy(0,-240));
+  const y = node => node.evaluate(el=>el.getBoundingClientRect().top);
+  const gap = (before,after) => Number(Math.abs(before-after).toFixed(2));
+  const before = await y(heading);
+  assert.ok(before<-100,"見出しより下の節本文で操作する");
+  await clickable(raw,"本文途中で原文に切り替える");
+  await raw.tap();
+  const source = page.locator("[data-source-section='1']");
+  const rawY = await y(source);
+  assert.ok(gap(before,rawY)<=3);
+  const draft = "備品代";
+  const close = dialog.getByRole("button",{name:"本文に戻る",exact:true});
+  const field = dialog.getByRole("textbox",{name:"質問を入力"});
+  const focused = node=>node.evaluate(el=>el===document.activeElement);
+
+  // Do not scroll the floating buttons into view: they must already be at the reading position.
+  assert.equal(await ai.count(),1,`${width}: 本文途中からAIを開く入口がある`);
+  await clickable(ai,"節の途中から会話の入口をタップ");
+  await ai.tap();
+  await dialog.waitFor();
+  assert.equal(await dialog.getAttribute("aria-labelledby"),"reader-drawer-title");
+  assert.equal(await dialog.locator("#reader-drawer-title").innerText(),"文継 AI");
+  assert.ok(await focused(close));
+  assert.equal(await ai.getAttribute("aria-expanded"),"true");
+  await page.keyboard.press("Tab");
+  assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
+  await field.fill(draft);
+  await capture(page,width+"-ai-drawer");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await ai.getAttribute("aria-expanded"),"false");
+  assert.ok(await focused(ai),"会話を閉じると起点にフォーカス");
+  const afterEscape = await y(source);
+  assert.ok(gap(rawY,afterEscape)<=3,`${width}: 会話を閉じて同じ位置 ${rawY} -> ${afterEscape}`);
+
+  await clickable(toc,"節の途中から目次の入口が見える");
+  await toc.press("Enter");
+  await dialog.waitFor();
+  assert.equal(await dialog.locator("#reader-drawer-title").innerText(),"目次");
+  assert.ok(await focused(close));
+  await dialog.getByRole("button",{name:sectionTitle,exact:true}).waitFor();
+  await capture(page,width+"-toc-drawer");
+  await close.tap();
+  await dialog.waitFor({state:"hidden"});
+  assert.ok(await focused(toc),"目次を閉じると起点にフォーカス");
+  const afterToc = await y(source);
+  assert.ok(gap(rawY,afterToc)<=3,`${width}: 目次を閉じて同じ位置 ${rawY} -> ${afterToc}`);
+  await capture(page,width+"-drawer-return");
+
+  await ai.press("Enter");
+  assert.equal(await field.inputValue(),draft,"閉じた会話の書きかけを保持");
+  const ask = dialog.getByRole("button",{name:"質問する",exact:true});
+  await page.route("**/api/answers",route=>route.fulfill({status:504,json:{detail:"テスト用の応答期限切れ"}}),{times:1});
+  await ask.tap();
+  await dialog.getByRole("alert").filter({hasText:/時間内/}).waitFor();
+  assert.equal(await field.inputValue(),draft);
+  const past = await dialog.locator(".reader-turn").count();
+  await ask.tap();
+  await page.waitForFunction(count=>document.querySelectorAll("#reader-drawer .reader-turn").length===count+1,past);
+  assert.equal(await dialog.locator(".reader-turn").last().getByText(deepQuote,{exact:true}).count(),1);
+  assert.equal(await field.inputValue(),"");
+  assert.ok(await focused(close),"回答で再描画してもモーダル内のフォーカスを維持");
+  await close.tap();
+  await dialog.waitFor({state:"hidden"});
+  assert.equal(await raw.getAttribute("aria-pressed"),"true");
+  const afterReply = await y(source);
+  assert.ok(gap(rawY,afterReply)<=3,`${width}: 回答更新後も原文位置 ${rawY} -> ${afterReply}`);
+
+  await ai.tap();
+  const reply = dialog.locator(".reader-turn").last();
+  assert.equal(await reply.getByText(deepQuote,{exact:true}).count(),1);
+  await reply.getByRole("button",{name:"引用した版と節を開く"}).tap();
+  await dialog.waitFor({state:"hidden"});
+  const deep = page.locator("#read-section-2 [data-reader-quote]").getByText(deepQuote,{exact:true});
+  await deep.waitFor();
+  assert.equal(await preview.getAttribute("aria-pressed"),"true");
+  assert.match(new URL(page.url()).hash,new RegExp("revision="+doc.revision+"&section=2$"));
+  const cited = await exposed(deep,"以前の原文位置より引用が優先される");
+  assert.ok(await focused(deep),"引用先の強調にフォーカス");
+  await capture(page,width+"-drawer-citation");
+
+  await toc.tap();
+  await dialog.getByRole("button",{name:"旅程の報告",exact:true}).press("Enter");
+  await dialog.waitFor({state:"hidden"});
+  const next = page.locator("#read-section-3 h3");
+  await exposed(next,"目次で選んだ節を開始位置より優先");
+  assert.ok(await focused(next));
+  return {rawY, afterEscape, afterToc, afterReply, cited};
+}
+
 async function readerAnchorFlow(browser, origin) {
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const doc = await publishLongDocument(browser,origin);
@@ -168,7 +273,8 @@ async function readerAnchorFlow(browser, origin) {
       assert.match(new URL(page.url()).hash,new RegExp("revision="+doc.revision+"&section=2$"));
       assert.ok(await panel.getByText(quote,{exact:true}).isVisible(),"同じ文書で前の回答を保持");
       await capture(page,width+"-deep-citation");
-      positions.push({width,height:850,touch,before,original:originalY,after,mid,rawMid:rawMid.y,citationY,highlightY,deepY});
+      const drawer = await drawerFlow(page,doc,width,heading,raw,preview);
+      positions.push({width,height:850,touch,before,original:originalY,after,mid,rawMid:rawMid.y,citationY,highlightY,deepY,drawer});
     } finally {
       await context.close();
     }

@@ -43,6 +43,11 @@ def words(key):
 
 def notify(message, error=False):
     state.update(message=message, error=error)
+    if status := document.querySelector("dialog[open] [data-operation-status]"):
+        status.setAttribute("role", "alert" if error else "status")
+        status.textContent = message
+        status.hidden = not message
+        return
     node = document.getElementById("operation-status")
     if node:
         node.setAttribute("role", "alert" if error else "status")
