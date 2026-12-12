@@ -13,6 +13,7 @@ INPUTS = (
     "test-plan.json",
     "tests.xml",
     "condition-results.json",
+    "mutations.json",
     "audit-scale.json",
     "scale.json",
     "screenshots",
