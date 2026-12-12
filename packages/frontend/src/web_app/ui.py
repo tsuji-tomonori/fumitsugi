@@ -498,7 +498,7 @@ async def visit(href, history=False):
                     try:
                         view = await request("documents/" + key + suffix)
                     except ResourceUnavailable as exc:
-                        if suffix:
+                        if suffix and str(exc) in ("この版を参照できません。", "対象の版がありません。"):
                             raise ValueError("この版の引用箇所を開けません。") from exc
                         raise
                     if "revision" in params or "section" in params:
