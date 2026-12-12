@@ -1,0 +1,21 @@
+# 分類値の別名・判定語・除外語を表示範囲内で使い、同名の別分類や権限に影響させない。
+
+検査項目 `tests/test_governance.py::test_dictionary_scope`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L750 set(suggestions("ｐｌａｎ", wiki.groups())) == {first["id"], other["id"]} → {'9cbb7e073a7...92f6ed758bcb'} == {'9cbb7e073a7...92f6ed758bcb'}
+L751 suggestions("中止 立案", wiki.groups()) == {} → {} == {}
+L754 suggestions("立案", wiki.groups()) == {first["id"]: "立案"} → {'d139af44b21...758bcb': '立案'} == {'d139af44b21...758bcb': '立案'}
+L755 suggestions("企画", wiki.groups()) == {first["id"]: "企画"} → {'d139af44b21...758bcb': '企画'} == {'d139af44b21...758bcb': '企画'}
+期待した例外 Problem → この操作を行う権限がありません。
+期待した例外 Problem → 辞書は分類値にだけ設定できます。
+L763 not suggestions("立案", wiki.groups()) → not {}
+```

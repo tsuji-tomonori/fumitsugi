@@ -1,0 +1,2305 @@
+# 入出力スキーマ
+
+## AccessRequest
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "document": {
+      "type": "string",
+      "title": "Document"
+    },
+    "author": {
+      "type": "string",
+      "title": "Author"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Steps"
+    },
+    "votes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Votes"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "document",
+    "author",
+    "steps",
+    "votes",
+    "generation",
+    "status"
+  ],
+  "title": "AccessRequest"
+}
+```
+
+## AccessTask
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "document": {
+      "type": "string",
+      "title": "Document"
+    },
+    "author": {
+      "type": "string",
+      "title": "Author"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Steps"
+    },
+    "votes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Votes"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status"
+    },
+    "task_kind": {
+      "type": "string",
+      "title": "Task Kind"
+    },
+    "assignee": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee"
+    },
+    "next_action": {
+      "type": "string",
+      "title": "Next Action"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "can_revoke": {
+      "type": "boolean",
+      "title": "Can Revoke"
+    },
+    "can_vote": {
+      "type": "boolean",
+      "title": "Can Vote"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/components/schemas/Stage"
+      },
+      "type": "array",
+      "title": "Stages"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "document",
+    "author",
+    "steps",
+    "votes",
+    "generation",
+    "status",
+    "task_kind",
+    "assignee",
+    "next_action",
+    "title",
+    "can_revoke",
+    "can_vote",
+    "stages"
+  ],
+  "title": "AccessTask"
+}
+```
+
+## AccessVote
+
+```json
+{
+  "properties": {
+    "expected": {
+      "type": "integer",
+      "title": "Expected"
+    },
+    "accept": {
+      "type": "boolean",
+      "title": "Accept"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "expected",
+    "accept"
+  ],
+  "title": "AccessVote"
+}
+```
+
+## Activity
+
+```json
+{
+  "properties": {
+    "time": {
+      "type": "string",
+      "title": "Time"
+    },
+    "kind": {
+      "type": "string",
+      "title": "Kind"
+    },
+    "trace": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Trace"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "time",
+    "kind",
+    "trace"
+  ],
+  "title": "Activity"
+}
+```
+
+## Answer
+
+```json
+{
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "title": "Request Id"
+    },
+    "inquiry_proof": {
+      "type": "string",
+      "title": "Inquiry Proof"
+    },
+    "answer": {
+      "type": "string",
+      "title": "Answer"
+    },
+    "citations": {
+      "items": {
+        "$ref": "#/components/schemas/Citation"
+      },
+      "type": "array",
+      "title": "Citations"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "引用",
+        "根拠不足"
+      ],
+      "title": "Status"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "request_id",
+    "inquiry_proof",
+    "answer",
+    "citations",
+    "status"
+  ],
+  "title": "Answer"
+}
+```
+
+## Attachment
+
+```json
+{
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[^/\\\\\\x00-\\x1f]{1,100}$",
+      "title": "Name"
+    },
+    "data": {
+      "type": "string",
+      "maxLength": 700000,
+      "title": "Data"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "data"
+  ],
+  "title": "Attachment"
+}
+```
+
+## AuditEvent
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "time": {
+      "type": "string",
+      "title": "Time"
+    },
+    "actor": {
+      "type": "string",
+      "title": "Actor"
+    },
+    "kind": {
+      "type": "string",
+      "title": "Kind"
+    },
+    "document": {
+      "type": "string",
+      "title": "Document"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Revision"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "time",
+    "actor",
+    "kind",
+    "document",
+    "revision"
+  ],
+  "title": "AuditEvent"
+}
+```
+
+## ChangeAudit
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "actor": {
+      "type": "string",
+      "title": "Actor"
+    },
+    "time": {
+      "type": "string",
+      "title": "Time"
+    },
+    "impact": {
+      "$ref": "#/components/schemas/ChangeImpact"
+    },
+    "command": {
+      "$ref": "#/components/schemas/OrganizationChange"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "actor",
+    "time",
+    "impact",
+    "command"
+  ],
+  "title": "ChangeAudit"
+}
+```
+
+## ChangeImpact
+
+```json
+{
+  "properties": {
+    "receipt": {
+      "type": "string",
+      "title": "Receipt"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    },
+    "groups": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Groups"
+    },
+    "documents": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Documents"
+    },
+    "references": {
+      "type": "integer",
+      "title": "References"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "receipt",
+    "generation",
+    "groups",
+    "documents",
+    "references"
+  ],
+  "title": "ChangeImpact"
+}
+```
+
+## Citation
+
+```json
+{
+  "properties": {
+    "document": {
+      "type": "string",
+      "title": "Document"
+    },
+    "revision": {
+      "type": "string",
+      "title": "Revision"
+    },
+    "number": {
+      "type": "integer",
+      "title": "Number"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "section": {
+      "type": "integer",
+      "title": "Section"
+    },
+    "heading": {
+      "type": "string",
+      "title": "Heading"
+    },
+    "text": {
+      "type": "string",
+      "title": "Text"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "document",
+    "revision",
+    "number",
+    "title",
+    "section",
+    "heading",
+    "text"
+  ],
+  "title": "Citation"
+}
+```
+
+## ConfirmChange
+
+```json
+{
+  "properties": {
+    "change": {
+      "$ref": "#/components/schemas/OrganizationChange"
+    },
+    "receipt": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Receipt"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "change",
+    "receipt"
+  ],
+  "title": "ConfirmChange"
+}
+```
+
+## Document
+
+```json
+{
+  "properties": {
+    "auto_values": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Auto Values",
+      "default": []
+    },
+    "steps": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Steps",
+      "default": []
+    },
+    "access_steps": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Access Steps",
+      "default": []
+    },
+    "expected": {
+      "type": "integer",
+      "title": "Expected",
+      "default": 0
+    },
+    "request_access": {
+      "type": "boolean",
+      "title": "Request Access",
+      "default": false
+    },
+    "project": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Project"
+    },
+    "viewers": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Viewers",
+      "default": []
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "project"
+  ],
+  "title": "Document"
+}
+```
+
+## DocumentRecord
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "project": {
+      "type": "string",
+      "title": "Project"
+    },
+    "owner": {
+      "type": "string",
+      "title": "Owner"
+    },
+    "published": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Published"
+    },
+    "draft": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Draft"
+    },
+    "sequence": {
+      "type": "integer",
+      "title": "Sequence"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Steps"
+    },
+    "viewers": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Viewers"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "project",
+    "owner",
+    "published",
+    "draft",
+    "sequence",
+    "steps",
+    "viewers"
+  ],
+  "title": "DocumentRecord"
+}
+```
+
+## DocumentSummary
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Revision"
+    },
+    "metadata": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object",
+      "title": "Metadata"
+    },
+    "requires_request": {
+      "type": "boolean",
+      "title": "Requires Request"
+    },
+    "can_view_metrics": {
+      "type": "boolean",
+      "title": "Can View Metrics"
+    },
+    "pending": {
+      "type": "boolean",
+      "title": "Pending"
+    },
+    "sequence": {
+      "type": "integer",
+      "title": "Sequence"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "revision",
+    "metadata",
+    "requires_request",
+    "can_view_metrics",
+    "pending",
+    "sequence"
+  ],
+  "title": "DocumentSummary"
+}
+```
+
+## DocumentVersion
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "document": {
+      "type": "string",
+      "title": "Document"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "author": {
+      "type": "string",
+      "title": "Author"
+    },
+    "created": {
+      "type": "string",
+      "title": "Created"
+    },
+    "number": {
+      "type": "integer",
+      "title": "Number"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/components/schemas/SectionContent"
+      },
+      "type": "array",
+      "title": "Sections"
+    },
+    "attachments": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Attachments"
+    },
+    "metadata": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": "object",
+      "title": "Metadata"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "document",
+    "title",
+    "author",
+    "created",
+    "number",
+    "status",
+    "sections",
+    "attachments",
+    "metadata"
+  ],
+  "title": "DocumentVersion"
+}
+```
+
+## ErrorDetail
+
+```json
+{
+  "properties": {
+    "detail": {
+      "type": "string",
+      "title": "Detail"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "detail"
+  ],
+  "title": "ErrorDetail"
+}
+```
+
+## Evaluation
+
+```json
+{
+  "properties": {
+    "facts": {
+      "items": {
+        "$ref": "#/components/schemas/Fact"
+      },
+      "type": "array",
+      "maxItems": 24,
+      "title": "Facts"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "facts"
+  ],
+  "title": "Evaluation"
+}
+```
+
+## ExpectedGeneration
+
+```json
+{
+  "properties": {
+    "expected": {
+      "type": "integer",
+      "title": "Expected"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "expected"
+  ],
+  "title": "ExpectedGeneration"
+}
+```
+
+## Fact
+
+```json
+{
+  "properties": {
+    "check": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Check"
+    },
+    "document": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Document"
+    },
+    "revision": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Revision"
+    },
+    "section": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Section"
+    },
+    "quote": {
+      "type": "string",
+      "maxLength": 1500,
+      "minLength": 1,
+      "title": "Quote"
+    },
+    "holds": {
+      "type": "boolean",
+      "title": "Holds"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "check",
+    "document",
+    "revision",
+    "section",
+    "quote",
+    "holds"
+  ],
+  "title": "Fact"
+}
+```
+
+## Favorite
+
+```json
+{
+  "properties": {
+    "favorite": {
+      "type": "boolean",
+      "title": "Favorite"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "favorite"
+  ],
+  "title": "Favorite"
+}
+```
+
+## FieldDefinition
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "label": {
+      "type": "string",
+      "title": "Label"
+    },
+    "visibility": {
+      "type": "string",
+      "title": "Visibility"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "label",
+    "visibility",
+    "generation"
+  ],
+  "title": "FieldDefinition"
+}
+```
+
+## Group
+
+```json
+{
+  "properties": {
+    "auto_values": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Auto Values",
+      "default": []
+    },
+    "steps": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Steps",
+      "default": []
+    },
+    "access_steps": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Access Steps",
+      "default": []
+    },
+    "expected": {
+      "type": "integer",
+      "title": "Expected",
+      "default": 0
+    },
+    "aliases": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Aliases",
+      "default": []
+    },
+    "keywords": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Keywords",
+      "default": []
+    },
+    "exclusions": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Exclusions",
+      "default": []
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name"
+    },
+    "kind": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Kind"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent"
+    },
+    "leaders": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Leaders"
+    },
+    "members": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 1000,
+      "title": "Members",
+      "default": []
+    },
+    "viewers": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Viewers",
+      "default": []
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "name",
+    "kind",
+    "leaders"
+  ],
+  "title": "Group"
+}
+```
+
+## GroupRecord
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "kind": {
+      "type": "string",
+      "title": "Kind"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    },
+    "leaders": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Leaders"
+    },
+    "members": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Members"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "name",
+    "generation",
+    "leaders",
+    "members"
+  ],
+  "title": "GroupRecord"
+}
+```
+
+## HTTPValidationError
+
+```json
+{
+  "properties": {
+    "detail": {
+      "items": {
+        "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+    }
+  },
+  "type": "object",
+  "title": "HTTPValidationError"
+}
+```
+
+## Identity
+
+```json
+{
+  "properties": {
+    "subject": {
+      "type": "string",
+      "title": "Subject"
+    },
+    "auditor": {
+      "type": "boolean",
+      "title": "Auditor"
+    },
+    "admin": {
+      "type": "boolean",
+      "title": "Admin"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "subject",
+    "auditor",
+    "admin"
+  ],
+  "title": "Identity"
+}
+```
+
+## Inquiry
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "reporter": {
+      "type": "string",
+      "title": "Reporter"
+    },
+    "time": {
+      "type": "string",
+      "title": "Time"
+    },
+    "trace": {
+      "type": "string",
+      "title": "Trace"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "reporter",
+    "time",
+    "trace",
+    "status"
+  ],
+  "title": "Inquiry"
+}
+```
+
+## InquiryAction
+
+```json
+{
+  "properties": {
+    "expected": {
+      "type": "integer",
+      "title": "Expected"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "引受",
+        "引継",
+        "回答",
+        "確認"
+      ],
+      "title": "Action"
+    },
+    "answer": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Answer"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "expected",
+    "action"
+  ],
+  "title": "InquiryAction"
+}
+```
+
+## InquiryThread
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "reporter": {
+      "type": "string",
+      "title": "Reporter"
+    },
+    "time": {
+      "type": "string",
+      "title": "Time"
+    },
+    "trace": {
+      "type": "string",
+      "title": "Trace"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    },
+    "assignee": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee"
+    },
+    "answer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Answer"
+    },
+    "history": {
+      "items": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "type": "array",
+      "title": "History"
+    },
+    "actions": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Actions"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "reporter",
+    "time",
+    "trace",
+    "status",
+    "generation",
+    "assignee",
+    "answer",
+    "history",
+    "actions"
+  ],
+  "title": "InquiryThread"
+}
+```
+
+## Invitation
+
+```json
+{
+  "properties": {
+    "email": {
+      "type": "string",
+      "maxLength": 254,
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "title": "Email"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name"
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Display Name"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "email",
+    "name",
+    "display_name"
+  ],
+  "title": "Invitation"
+}
+```
+
+## Membership
+
+```json
+{
+  "properties": {
+    "subject": {
+      "type": "string",
+      "title": "Subject"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "display_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Display Name"
+    },
+    "source": {
+      "type": "string",
+      "title": "Source"
+    },
+    "group": {
+      "type": "string",
+      "title": "Group"
+    },
+    "membership": {
+      "type": "string",
+      "title": "Membership"
+    },
+    "role": {
+      "type": "string",
+      "title": "Role"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "subject",
+    "name",
+    "display_name",
+    "source",
+    "group",
+    "membership",
+    "role"
+  ],
+  "title": "Membership"
+}
+```
+
+## MetadataField
+
+```json
+{
+  "properties": {
+    "label": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Label"
+    },
+    "visibility": {
+      "type": "string",
+      "enum": [
+        "全員",
+        "所属者",
+        "所属者と上長"
+      ],
+      "title": "Visibility"
+    },
+    "expected": {
+      "type": "integer",
+      "title": "Expected",
+      "default": 0
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "label",
+    "visibility"
+  ],
+  "title": "MetadataField"
+}
+```
+
+## Metrics
+
+```json
+{
+  "properties": {
+    "views": {
+      "type": "integer",
+      "title": "Views"
+    },
+    "readers": {
+      "type": "integer",
+      "title": "Readers"
+    },
+    "citations": {
+      "type": "integer",
+      "title": "Citations"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "views",
+    "readers",
+    "citations"
+  ],
+  "title": "Metrics"
+}
+```
+
+## NewDocument
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "project": {
+      "type": "string",
+      "title": "Project"
+    },
+    "owner": {
+      "type": "string",
+      "title": "Owner"
+    },
+    "published": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Published"
+    },
+    "draft": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Draft"
+    },
+    "sequence": {
+      "type": "integer",
+      "title": "Sequence"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Steps"
+    },
+    "viewers": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Viewers"
+    },
+    "publication_plan": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Publication Plan"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "project",
+    "owner",
+    "published",
+    "draft",
+    "sequence",
+    "steps",
+    "viewers",
+    "publication_plan"
+  ],
+  "title": "NewDocument"
+}
+```
+
+## OrganizationChange
+
+```json
+{
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "移管",
+        "削除",
+        "付与",
+        "剥奪"
+      ],
+      "title": "Action"
+    },
+    "target": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Target"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parent"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "action",
+    "target"
+  ],
+  "title": "OrganizationChange"
+}
+```
+
+## Policy
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Steps"
+    },
+    "access_steps": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Access Steps"
+    },
+    "generation": {
+      "type": "integer",
+      "title": "Generation"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "steps",
+    "access_steps",
+    "generation"
+  ],
+  "title": "Policy"
+}
+```
+
+## Profile
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "display_name": {
+      "type": "string",
+      "title": "Display Name"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "display_name"
+  ],
+  "title": "Profile"
+}
+```
+
+## Query
+
+```json
+{
+  "properties": {
+    "query": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Query"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "query"
+  ],
+  "title": "Query"
+}
+```
+
+## ReviewRecord
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "rule": {
+      "type": "string",
+      "title": "Rule"
+    },
+    "reviewer": {
+      "type": "string",
+      "title": "Reviewer"
+    },
+    "time": {
+      "type": "string",
+      "title": "Time"
+    },
+    "trace": {
+      "items": {
+        "$ref": "#/components/schemas/ReviewTrace"
+      },
+      "type": "array",
+      "title": "Trace"
+    },
+    "project": {
+      "type": "string",
+      "title": "Project"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "NG",
+        "根拠不足"
+      ],
+      "title": "Verdict"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "rule",
+    "reviewer",
+    "time",
+    "trace",
+    "project",
+    "verdict"
+  ],
+  "title": "ReviewRecord"
+}
+```
+
+## ReviewTrace
+
+```json
+{
+  "properties": {
+    "criterion_id": {
+      "type": "string",
+      "title": "Criterion Id"
+    },
+    "check": {
+      "type": "string",
+      "title": "Check"
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Evidence"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "criterion_id",
+    "check",
+    "evidence"
+  ],
+  "title": "ReviewTrace"
+}
+```
+
+## Revision
+
+```json
+{
+  "properties": {
+    "metadata": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "type": "array",
+          "maxItems": 32
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Metadata"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title"
+    },
+    "expected": {
+      "type": "integer",
+      "title": "Expected"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/components/schemas/Section"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Sections"
+    },
+    "attachments": {
+      "items": {
+        "$ref": "#/components/schemas/Attachment"
+      },
+      "type": "array",
+      "maxItems": 5,
+      "title": "Attachments",
+      "default": []
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "title",
+    "expected",
+    "sections"
+  ],
+  "title": "Revision"
+}
+```
+
+## RouteSettings
+
+```json
+{
+  "properties": {
+    "auto_values": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Auto Values",
+      "default": []
+    },
+    "steps": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Steps",
+      "default": []
+    },
+    "access_steps": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 32,
+      "title": "Access Steps",
+      "default": []
+    },
+    "expected": {
+      "type": "integer",
+      "title": "Expected",
+      "default": 0
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "title": "RouteSettings"
+}
+```
+
+## Rule
+
+```json
+{
+  "properties": {
+    "project": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Project"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title"
+    },
+    "checks": {
+      "items": {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+      },
+      "type": "array",
+      "maxItems": 24,
+      "minItems": 1,
+      "title": "Checks"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "project",
+    "title",
+    "checks"
+  ],
+  "title": "Rule"
+}
+```
+
+## RuleRecord
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "project": {
+      "type": "string",
+      "title": "Project"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "checks": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Checks"
+    },
+    "author": {
+      "type": "string",
+      "title": "Author"
+    },
+    "approved_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approved By"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "project",
+    "title",
+    "checks",
+    "author",
+    "approved_by"
+  ],
+  "title": "RuleRecord"
+}
+```
+
+## Section
+
+```json
+{
+  "properties": {
+    "heading": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Heading"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "heading",
+    "text"
+  ],
+  "title": "Section"
+}
+```
+
+## SectionContent
+
+```json
+{
+  "properties": {
+    "heading": {
+      "type": "string",
+      "title": "Heading"
+    },
+    "text": {
+      "type": "string",
+      "title": "Text"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "heading",
+    "text"
+  ],
+  "title": "SectionContent"
+}
+```
+
+## ShelfChange
+
+```json
+{
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "追加",
+        "解除",
+        "履歴から削除"
+      ],
+      "title": "Action"
+    },
+    "revision": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Revision"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "action",
+    "revision"
+  ],
+  "title": "ShelfChange"
+}
+```
+
+## Stage
+
+```json
+{
+  "properties": {
+    "label": {
+      "type": "string",
+      "title": "Label"
+    },
+    "status": {
+      "type": "string",
+      "title": "Status"
+    },
+    "actor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actor"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "label",
+    "status",
+    "actor"
+  ],
+  "title": "Stage"
+}
+```
+
+## ValidationError
+
+```json
+{
+  "properties": {
+    "loc": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          }
+        ]
+      },
+      "type": "array",
+      "title": "Location"
+    },
+    "msg": {
+      "type": "string",
+      "title": "Message"
+    },
+    "type": {
+      "type": "string",
+      "title": "Error Type"
+    },
+    "input": {
+      "title": "Input"
+    },
+    "ctx": {
+      "type": "object",
+      "title": "Context"
+    }
+  },
+  "type": "object",
+  "required": [
+    "loc",
+    "msg",
+    "type"
+  ],
+  "title": "ValidationError"
+}
+```
+
+## VisibleGroup
+
+```json
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "kind": {
+      "type": "string",
+      "title": "Kind"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "is_member": {
+      "type": "boolean",
+      "title": "Is Member"
+    },
+    "can_list_members": {
+      "type": "boolean",
+      "title": "Can List Members"
+    }
+  },
+  "additionalProperties": true,
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "name",
+    "is_member",
+    "can_list_members"
+  ],
+  "title": "VisibleGroup"
+}
+```
+
+## Vote
+
+```json
+{
+  "properties": {
+    "expected": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected"
+    },
+    "revision": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Revision"
+    },
+    "accept": {
+      "type": "boolean",
+      "title": "Accept"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "revision",
+    "accept"
+  ],
+  "title": "Vote"
+}
+```

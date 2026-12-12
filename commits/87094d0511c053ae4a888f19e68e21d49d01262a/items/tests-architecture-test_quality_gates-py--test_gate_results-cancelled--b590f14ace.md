@@ -1,0 +1,15 @@
+# レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。
+
+検査項目 `tests/architecture/test_quality_gates.py::test_gate_results[cancelled]`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+期待した例外 ValueError → G5: cancelled
+```
