@@ -201,8 +201,11 @@ jobs:
           echo "[文継を開く]($portal)" >> "$GITHUB_STEP_SUMMARY"
       - name: 配備した文書を三人で公開・承認し失効後の閲覧拒否まで確認
         id: smoke
+        env:
+          DIAGNOSTICS: ${{ runner.temp }}/diagnostics
         if: steps.current.outputs.deploy == 'true'
         run: |
+          mkdir -p "$DIAGNOSTICS"
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1 jsqr@1.4.0
           python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
@@ -210,6 +213,13 @@ jobs:
           node tests/e2e/deployed.cjs "$portal"
           uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json"
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && steps.current.outputs.deploy == 'true'
+        continue-on-error: true
+        with:
+          name: diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/diagnostics/*.json
+          if-no-files-found: warn
       - name: 配備・本番検証の結果を非公開バケットへ保存して読み戻す
         if: steps.current.outputs.deploy == 'true' && steps.smoke.outputs.lifecycle_sha == github.sha
         run: uv run --all-groups --locked python -m packages.tools.ci.production_receipt "$RUNNER_TEMP/outputs.json" "$GITHUB_SHA"
@@ -273,3 +283,20 @@ jobs:
           pr=$(jq -er .merged_pr merge.json)
           echo "PR #$pr → $GITHUB_SHA → [Verify](https://github.com/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN) → [関数版・本番E2E・読み戻し](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> "$GITHUB_STEP_SUMMARY"
           echo "統合版 $GITHUB_SHA の配備、公開・閲覧承認・失効までの本番E2E、evidence履歴を確認しました。" >> "$GITHUB_STEP_SUMMARY"
+
+  incident:
+    needs: [verify-merge, verify-main, deploy, release]
+    if: failure() && github.ref == 'refs/heads/main' && needs.verify-merge.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 同じ実行の未解決・終了済み障害を照合
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m packages.tools.ci.incident

@@ -8,10 +8,13 @@ from packages.backend.src.errors import Problem, require
 
 def provision(event, context):
     import boto3
+    from botocore.config import Config
     from botocore.exceptions import ClientError
 
     pool = os.environ["POOL"]
-    client = boto3.client("cognito-idp")
+    client = boto3.client(
+        "cognito-idp", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+    )
     email = event["email"]
     values = {"email": email, "name": event["name"], "nickname": event["display_name"]}
     try:
@@ -34,9 +37,12 @@ def provision(event, context):
 
 def invite(wiki, invitation):
     import boto3
+    from botocore.config import Config
 
     require(wiki.admin)
-    response = boto3.client("lambda").invoke(
+    response = boto3.client(
+        "lambda", config=Config(connect_timeout=2, read_timeout=14, retries={"total_max_attempts": 1})
+    ).invoke(
         FunctionName=os.environ["INVITE_FUNCTION"],
         Payload=json.dumps(invitation.model_dump()).encode(),
     )

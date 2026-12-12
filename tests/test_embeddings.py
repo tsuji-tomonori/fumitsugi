@@ -17,7 +17,7 @@ def test_encoder(monkeypatch, expected_error):
             calls.append(len(texts))
             return {"Payload": io.BytesIO(json.dumps([[1.0, 0.0]] * len(texts)).encode())}
 
-    monkeypatch.setattr(boto3, "client", lambda name: Client())
+    monkeypatch.setattr(boto3, "client", lambda name, **kwargs: Client())
     assert len(embeddings.vectors(["本文"] * 25, "検索文書: ")) == 25
     assert calls == [24, 1]
     monkeypatch.setattr(Client, "invoke", lambda *a, **k: {"FunctionError": "Unhandled", "Payload": io.BytesIO()})
@@ -70,3 +70,37 @@ def test_model_failure_falls_back(monkeypatch):
         assert rank_keys("交通費", sections, scores) == []
     monkeypatch.setattr(embeddings, "vectors", lambda *_: [[1, 0]])
     assert rank_keys("交通費", sections, {("one", 1): ["本文"]}) == []
+
+
+def test_inference_budget(monkeypatch, expected_error):
+    """モデル呼出しを50節・3バッチに制限し、失敗と縮退を区別して送信文字数だけを記録する。"""
+    from unittest.mock import Mock
+
+    from packages.backend.src.event_log import Operation, emit, scope
+
+    client = Mock()
+    calls = []
+
+    def connect(name, config):
+        calls.append(config)
+        return client
+
+    monkeypatch.setenv("ENCODER", "private")
+    monkeypatch.setattr(boto3, "client", connect)
+    client.invoke.side_effect = lambda **kw: {
+        "ExecutedVersion": "7",
+        "Payload": io.BytesIO(json.dumps([[1.0]] * len(json.loads(kw["Payload"])["texts"])).encode()),
+    }
+    with scope():
+        embeddings.vectors(["内密" * 400] * 50, "前")
+        event = emit(Operation.INDEX, 200)
+        assert event.inference.characters == 561 * 50 and event.inference.batches == 3
+        assert "内密" not in event.model_dump_json() and event.inference.version == "7"
+        assert calls[0].read_timeout == 7 and calls[0].retries["total_max_attempts"] == 1
+        with expected_error(ValueError):
+            embeddings.vectors(["a"] * 51, "")
+        assert emit(Operation.INDEX, 500).inference.outcome == "失敗"
+        client.invoke.side_effect = TimeoutError()
+        assert embeddings.similar("質問", [], {"1": []}) == []
+        assert emit(Operation.API, 200).inference.outcome == "縮退"
+    assert emit(Operation.API, 200).inference is None

@@ -337,3 +337,41 @@ def test_crypto_inventory(template, tmp_path, expected_error):
     fixture.write_text("import hmac\nvalue=hmac.digest(key, data, dynamic_algorithm)\n")
     with expected_error(ValueError, match="未分類"):
         source_algorithms(fixture)
+
+
+def test_stack_capacity(template, expected_error):
+    """合成した全資源の用途と関数をたどり、割当の境界・超過・未取得を区別する。"""
+    from packages.tools.ci.capacity import events, inventory, margin
+
+    data = template.to_json()
+    rows = "\n".join(inventory(data))
+    assert all(key in rows for key in data["Resources"])
+    assert "未判定" in rows
+    report = "\n".join(events(data))
+    assert all(key in report for key in template.find_resources("AWS::Lambda::Function"))
+    assert "GET /api/me" in report and "相関ID" in report
+    for name in ("スタック資源数", "最大関数サイズ（バイト）", "同時実行"):
+        limit = dict(name=name, scope="アカウント", value=10, source="合成", at="2026-01-01T00:00:00+09:00")
+        assert [margin(n, limit) for n in (9, 10, 11)] == [1, 0, -1]
+        assert margin(10, None) is None
+        with expected_error(ValueError):
+            margin(1, limit | {"source": ""})
+
+
+def test_isolated_recovery(template, expected_error):
+    """合成した入口・キュー・保存先を照合し、隔離した復元先で承認・本文・添付・失効と通知再構築を確認する。"""
+    from packages.tools.testing.recovery import drill
+
+    data = template.to_json()
+    with expected_error(ValueError):
+        drill(data, "123456789012")
+    with expected_error(ValueError):
+        drill(data, budget=1)
+    result = drill(data)
+    assert not result["production"] and result["rto_ns"] > 0 and result["rpo_ns"] >= 0
+    assert result["deleted"] >= result["resumed"]
+    for resource in data["Resources"].values():
+        if resource["Type"] == "AWS::IAM::Policy":
+            resource["Properties"]["PolicyDocument"]["Statement"].clear()
+    with expected_error(ValueError, match="許可"):
+        drill(data)

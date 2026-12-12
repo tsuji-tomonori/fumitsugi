@@ -21,11 +21,61 @@ def verify(observed, sha):
     return sha
 
 
+def diagnostic(stage, status, started):
+    import time
+
+    if not (directory := os.environ.get("DIAGNOSTICS")):
+        return
+    try:
+        path = Path(directory) / (stage + ".json")
+        path.write_text(
+            json.dumps(
+                dict(
+                    stage=stage,
+                    status=status,
+                    sha=os.environ.get("GITHUB_SHA"),
+                    run=os.environ.get("GITHUB_RUN_ID"),
+                    attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
+                    ms=round(1000 * (time.monotonic() - started)),
+                ),
+                ensure_ascii=False,
+            )
+        )
+    except OSError:
+        print("工程の保存に失敗しました。", file=sys.stderr)
+
+
 def run(outputs, client, sha):
+    import time
+
+    marker(sha)
+    stack = ExitStack()
+    started = time.monotonic()
+    try:
+        return exercise(outputs, client, sha, stack, started)
+    finally:
+        begin = time.monotonic()
+        failed = sys.exc_info()[0] is not None
+        try:
+            stack.close()
+        except Exception:
+            diagnostic("片付け", "失敗", begin)
+            if not failed:
+                raise
+        else:
+            diagnostic("片付け", "成功", begin)
+
+
+def exercise(outputs, client, sha, stack, started):
     marker(sha)
     label = "FT-" + secrets.token_hex(16)
-    with ExitStack() as stack:
+    try:
         accounts = [stack.enter_context(identity(outputs, client)) for _ in range(3)]
+    except Exception:
+        diagnostic("利用者準備", "失敗", started)
+        raise
+    else:
+        diagnostic("利用者準備", "成功", started)
         config = {
             "marker": label,
             "sha": sha,

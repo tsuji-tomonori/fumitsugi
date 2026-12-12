@@ -227,7 +227,7 @@ jobs:
           uv run --locked --all-groups python -m packages.tools.build_frontend
           uv run --locked python -m packages.tools.build_lambda --check-rebuild
           uv run --locked python -m packages.tools.build_encoder
-          PYTHONPATH=build/encoder .venv/bin/python -c 'from handler import handler; import numpy as np; v=handler({"texts":["検索クエリ: 復旧手順","検索文書: 復旧手順書"]},None); assert len(v)==2 and np.allclose(np.linalg.norm(v,axis=1),1,atol=1e-4)'
+          .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
       - name: ブラウザーで公開・引用・閲覧集計を確認
         run: |
@@ -262,6 +262,7 @@ jobs:
             build/evidence/screenshots
             build/evidence/recovery.json
             build/evidence/browser.jsonl
+            build/evidence/encoder.json
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
