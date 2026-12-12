@@ -138,7 +138,7 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   return {group:group.id,document:entry.id,title:entry.title,revision:published.id,filename:sheet.name,contents:sheet.buffer,scenario};
 }
 
-module.exports = { markdownIntake };
+module.exports = { markdownIntake, workbookFixture };
 if (require.main === module) {
   const { chromium } = require("playwright");
   (async () => {
@@ -163,6 +163,7 @@ if (require.main === module) {
       assert.notEqual(alternate.title,original.title);
       assert.notEqual(alternate.filename,original.filename);
       assert.notDeepEqual(alternate.contents,original.contents);
+      await require("./flows/intake_retry145.cjs")(browser,portal,workbookFixture);
     } finally { await browser.close(); }
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }
