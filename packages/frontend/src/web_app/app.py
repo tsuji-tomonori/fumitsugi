@@ -76,6 +76,10 @@ async def filter_documents():
     await visit(address("文書", tag=tag, q=value("search"), shelf=state.get("shelf")))
 
 
+async def example_question():
+    state.update(query="復旧の手順を教えてください", result=None)
+
+
 async def ask():
     query = value("question")
     state["query"] = query
@@ -120,7 +124,9 @@ async def update_ticket(row, action):
 
 
 def task_board():
-    from navigation import board_page
+    from datetime import datetime, timezone
+
+    from navigation import board_page, elapsed
 
     rows = state["inquiries"]
     if rows is None:
@@ -135,12 +141,13 @@ def task_board():
             link(f"{label}（{count}）", address("操作履歴", board=label))
     if not cards:
         t.p("該当するタスクはありません。")
+    observed = datetime.now(timezone.utc)
     for kind, row in cards:
         with t.div(classes="panel", data_ticket=row["id"]):
             t.h3(kind + " ・ " + row["status"])
             t.p("申請者　" + row["author"] + "　担当　" + (row.get("assignee") or "未割当"))
             if row.get("time"):
-                t.small("受付　" + audit_time(row["time"]))
+                t.small("受付　" + audit_time(row["time"]) + "　" + elapsed(row["time"], observed))
             if kind != "問い合わせ":
                 t.p(row["next_action"])
                 link(row["title"], address("閲覧申請" if kind == "閲覧承認" else "編集・承認", row["id"]))
@@ -338,7 +345,7 @@ def documents(page):
         with t.nav(classes="row", aria_label="文書の表示範囲"):
             for label, select in (("すべての文書", ""), ("最近開いた文書", "最近"), ("お気に入り", "お気に入り")):
                 link(label, address("文書", shelf=select))
-        with t.details(classes="panel filters", open=True):
+        with t.details(classes="panel filters", open=state.get("filters_open", True)):
             t.summary("検索条件")
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
             field("search", "文書名・本文を検索", state["query"])
@@ -405,6 +412,8 @@ class Portal(Page):
                     page = state["page"]
                     view = state["view"]
                     t.h1(view["title"] if page == "文書" and view else page)
+                    if state.get("board_return"):
+                        link("タスク一覧へ戻る", state["board_return"])
                     if state.get("denied"):
                         if not state["message"]:
                             t.p("この画面を開く権限がないか、画面が見つかりません。")
@@ -429,7 +438,10 @@ class Portal(Page):
                         dashboard()
                     elif page == "質問":
                         with t.div(classes="panel"):
-                            field("question", "公開文書への質問", state["query"], True, required=True)
+                            field(
+                                "question", "公開文書への質問", state["query"], True, required=True, maxlength=200
+                            )
+                            button("質問例を入力", example_question)
                             button("根拠を調べる", ask, style="primary", validate=True)
                         if result := state["result"]:
                             t.h2("回答" if result["citations"] else "根拠不足")

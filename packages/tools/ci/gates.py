@@ -132,6 +132,9 @@ def references():
     previous = None
     old = {}
     if base:
+        from packages.tools.ci.reachability import check
+
+        check(base, git)
         originals = git("ls-tree", "-r", "--name-only", base, "--", "tests").splitlines()
         for path in originals:
             if Path(path).match("test_*.py"):

@@ -232,6 +232,7 @@ REGISTRY = (
         "対象のコミットと検査方法を特定できる",
         [],
         [
+            ["QA-049", "test_packaged_references"],
             ["QA-048", "test_openapi_error_shapes"],
             ["QA-047", "test_openapi_boundaries"],
             ["QA-046", "test_browser_contract"],

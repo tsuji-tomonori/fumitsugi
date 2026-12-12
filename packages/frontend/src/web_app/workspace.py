@@ -319,13 +319,13 @@ def edit_page():
             )
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
-            button("新版を保存", save, style="primary", validate=True)
+            button("新版を保存", save, style="primary", validate=True, cancel=True)
         if not doc.get("can_configure"):
             return
         with t.details(data_edit="true", on_input=update_summary):
             t.summary(condition_summary(settings_doc))
             restrictions(settings_doc)
-            button("条件を更新", settings)
+            button("条件を更新", settings, cancel=True)
         return
     if state["projects"]:
         with t.details(classes="panel create", data_edit="true"):
@@ -334,7 +334,7 @@ def edit_page():
             with t.details(on_input=update_summary):
                 t.summary(condition_summary({}))
                 restrictions({})
-            button("執筆を始める", create_doc, style="primary", validate=True)
+            button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)
     pending = [row for row in state["docs"] if (row.get("progress") or {}).get("can_vote")]
     others = [row for row in state["docs"] if row not in pending]
     for heading, rows in (("自分が担当する公開承認", pending), ("作業版と公開承認の履歴", others)):
@@ -427,7 +427,7 @@ def change_controls():
             None,
             optional=True,
         )
-        button("影響範囲を確認", preview_admin_change, validate=True)
+        button("影響範囲を確認", preview_admin_change, validate=True, cancel=True)
 
 
 def membership_table(rows):
@@ -457,7 +457,7 @@ def organizations():
                 field("invite-email", "メールアドレス", "", required=True)
                 field("invite-name", "氏名", "", required=True)
                 field("invite-display_name", "表示名", "", required=True)
-                button("招待を送る", invite_person, validate=True)
+                button("招待を送る", invite_person, validate=True, cancel=True)
         labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:
             with t.div(classes="entry"):
@@ -507,4 +507,4 @@ def organizations():
         with t.details(on_input=update_summary):
             t.summary(condition_summary(group))
             restrictions(group, False)
-        button("保存", save_group, group, style="primary", validate=True)
+        button("保存", save_group, group, style="primary", validate=True, cancel=True)

@@ -77,7 +77,7 @@ def access_card(row):
             with t.details():
                 t.summary("閲覧承認の取消")
                 t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
-                button("取消を確定", revoke, row, style="primary")
+                button("取消を確定", revoke, row, style="danger")
         if row.get("decision"):
             t.p("差戻し理由　" + row["decision"]["reason"])
         if row["status"] == "承認待ち" and row["author"] == state["me"]["subject"]:
@@ -137,7 +137,7 @@ def configuration():
                 item.get("visibility", "所属者"),
                 required=True,
             )
-            button("項目を保存", save_field, item, style="primary", validate=True)
+            button("項目を保存", save_field, item, style="primary", validate=True, cancel=True)
         return
     button("メタデータ項目を追加", choose_field, {})
     for item in state["fields"]:
@@ -149,4 +149,4 @@ def configuration():
         route_input("publish-order", "公開承認順", state["policy"]["steps"])
         route_input("read-order", "閲覧承認順", state["policy"]["access_steps"])
         auto_values(state["policy"])
-        button("全体の経路を保存", save_policy, style="primary")
+        button("全体の経路を保存", save_policy, style="primary", cancel=True)
