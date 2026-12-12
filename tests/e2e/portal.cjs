@@ -95,6 +95,25 @@ const assert = require("node:assert/strict");
         const previous = await page.locator("html").getAttribute("data-mode");
         for (const mode of ["light","dark"]) {
           await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),mode);
+          const issues = await page.locator("article button:visible,article input:visible,article textarea:visible,article select:visible").evaluateAll(nodes => {
+            const luminance = color => {
+              const rgb = color.match(/[0-9.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+              return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+            };
+            const errors=[];
+            for (const element of nodes) {
+              if(element.required && element.labels?.length && !element.labels[0].querySelector(".required")) errors.push([element.id,"必須表示"]);
+              if(element.tagName!=="BUTTON" || element.disabled)continue;
+              if(!element.textContent.trim() && !element.getAttribute("aria-label")) errors.push([element.id,"読上げ名"]);
+              const fg=luminance(getComputedStyle(element).color);
+              let parent=element;
+              while(parent.parentElement && getComputedStyle(parent).backgroundColor==="rgba(0, 0, 0, 0)")parent=parent.parentElement;
+              const bg=luminance(getComputedStyle(parent).backgroundColor);
+              if((Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05)<4.5)errors.push([element.id,"コントラスト"]);
+            }
+            return errors;
+          });
+          assert.deepEqual(issues,[],id+" "+mode);
           const prefix = path.join(guideDir,id+"-"+mode);
           await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
           await target.evaluate(element => element.style.outline = "3px solid #b42318");
@@ -195,6 +214,15 @@ const assert = require("node:assert/strict");
     await page.getByText("閲覧する人", {exact:true}).click();
     await docLink("質問を開く").click();
     await page.locator("#question").waitFor();
+    const sampleRequests=[];
+    const observeSample=req=>{if(new URL(req.url()).pathname==="/api/answers")sampleRequests.push(req.method());};
+    page.on("request",observeSample);
+    await button("質問例を入力").click();
+    await page.waitForFunction(()=>document.querySelector("#question")?.value==="復旧の手順を教えてください");
+    assert.deepEqual(sampleRequests,[]);
+    page.off("request",observeSample);
+    assert.equal(await page.locator("#question").getAttribute("maxlength"),"200");
+    await page.locator("#question").fill("");
 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.setViewportSize({width:1280,height:720});
@@ -272,6 +300,14 @@ const assert = require("node:assert/strict");
     page.once("dialog", dialog => {assert.equal(dialog.type(),"confirm"); return dialog.dismiss();});
     await page.locator("#purpose").getByRole("link",{name:"タスク",exact:true}).click();
     assert.equal(await page.locator("#title").inputValue(),"運用手順");
+    const cancelWrites=[];
+    const recordCancel=req=>{if(req.method()!=="GET" && new URL(req.url()).pathname.startsWith("/api/"))cancelWrites.push(req.method());};
+    page.on("request",recordCancel);
+    page.once("dialog", dialog=>dialog.dismiss());
+    await page.locator("[data-edit]").filter({has:page.locator("#title")}).getByRole("link",{name:"入力を中止"}).click();
+    assert.equal(await page.locator("#title").inputValue(),"運用手順");
+    assert.deepEqual(cancelWrites,[]);
+    page.off("request",recordCancel);
     await take(30,".notice");
     await capture("title", page.locator("#title"));
     await page.locator("#doc-metadata").selectOption([]);
@@ -651,6 +687,11 @@ const assert = require("node:assert/strict");
     await page.getByText("最近開いた文書から削除しました。",{exact:true}).waitFor();
     await docLink("お気に入り").click();
     await docLink("運用手順改訂").waitFor();
+    await page.locator(".filters summary").click();
+    await docLink("運用手順改訂").click();
+    await docLink("一覧に戻る").click();
+    await button("解除").waitFor();
+    assert.equal(await page.locator(".filters").evaluate(node=>node.open),false);
     await button("解除").click();
     await page.getByText("該当する文書はありません。",{exact:true}).waitFor();
     comparison.verify();

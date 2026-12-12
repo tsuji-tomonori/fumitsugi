@@ -19,6 +19,7 @@ def api_result(event, context, status):
 
 def notify(event, context):
     import boto3
+    from botocore.config import Config
     from botocore.exceptions import ClientError
 
     batch = json.loads(gzip.decompress(base64.b64decode(event["awslogs"]["data"])))
@@ -27,14 +28,21 @@ def notify(event, context):
     region = os.environ["AWS_REGION"]
     group, stream = (quote(batch[key], safe="").replace("%", "$") for key in ("logGroup", "logStream"))
     url = f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/log-group/{group}/log-events/{stream}"
-    client = boto3.client("stepfunctions")
+    client = boto3.client(
+        "stepfunctions", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+    )
     for row in batch["logEvents"]:
         incident = failure_event(row)
         if incident is None:
             continue
         category, request_id, trace, key = incident
         name = hashlib.sha256(json.dumps([batch["logGroup"], key]).encode()).hexdigest()
-        message = f"障害分類：{category}\n要求ID：{request_id}\n相関ID：{trace}\n{url}"
+        stamp = row.get("timestamp")
+        if isinstance(stamp, int) and 0 < stamp < 10**14:
+            link = f"{url}$3Fstart$3D{max(0, stamp - 300000)}$26end$3D{stamp + 300000}"
+        else:
+            link = url
+        message = f"障害分類：{category}\n要求ID：{request_id}\n相関ID：{trace}\n{link}"
         try:
             client.start_execution(
                 stateMachineArn=os.environ["DELIVERY_ARN"],

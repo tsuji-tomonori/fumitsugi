@@ -22,10 +22,41 @@ BUNDLES = {
 
 
 def editor_contract():
-    from packages.backend.src.schemas import Revision
+    from packages.backend.src.schemas import (
+        Fact,
+        Group,
+        Invitation,
+        MetadataField,
+        OrganizationChange,
+        Query,
+        Revision,
+        Rule,
+    )
 
+    fields = {}
+    for model, bindings in (
+        (Invitation, {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"}),
+        (Group, {"name": "name", "kind": "kind", "leaders": "leaders", "members": "members"}),
+        (Revision, {"title": "title", "body": "sections"}),
+        (Rule, {"rule-title": "title", "checks": "checks", "rule-project": "project"}),
+        (OrganizationChange, {"change-target": "target"}),
+        (Query, {"question": "query"}),
+        (MetadataField, {"field-label": "label", "visibility": "visibility"}),
+        (Fact, {"quote": "quote"}),
+    ):
+        spec = model.model_json_schema()
+        for field, attr in bindings.items():
+            prop = spec["properties"][attr]
+            fields[field] = dict(
+                required=attr in spec.get("required", []),
+                maximum=prop.get("maxLength"),
+                default=prop.get("default"),
+                model=model.__name__,
+                attribute=attr,
+            )
     schema = Revision.model_json_schema()
     return {
+        "FORM_FIELDS": fields,
         "TITLE_MAX": schema["properties"]["title"]["maxLength"],
         "TITLE_REQUIRED": "title" in schema["required"],
         "BODY_REQUIRED": "sections" in schema["required"],

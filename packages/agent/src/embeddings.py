@@ -1,19 +1,46 @@
 import json
 import math
 import os
+from contextvars import ContextVar
+from time import monotonic
+
+usage = ContextVar("inference_usage", default=None)
 
 
 def vectors(texts, prefix):
+    data = usage.get()
+    stats = dict(outcome="失敗", batches=0, characters=0, elapsed_ms=0, version=None)
+    started = monotonic()
+    try:
+        if len(texts) > 50:
+            raise ValueError("1回の推論は50節以内です。")
+        result = encode(texts, prefix, stats)
+        stats["outcome"] = "成功" if result else "未設定"
+        return result
+    finally:
+        stats["elapsed_ms"] = round((monotonic() - started) * 1000)
+        if data is not None:
+            data.update(stats)
+
+
+def encode(texts, prefix, stats):
     name = os.environ.get("ENCODER")
     if not name or not texts:
         return []
     import boto3
+    from botocore.config import Config
 
-    client = boto3.client("lambda")
+    client = boto3.client(
+        "lambda", config=Config(connect_timeout=2, read_timeout=7, retries={"total_max_attempts": 1})
+    )
     rows = []
     for i in range(0, len(texts), 24):
         payload = {"texts": [prefix + text[:560] for text in texts[i : i + 24]]}
+        stats["batches"] += 1
+        stats["characters"] += sum(map(len, payload["texts"]))
         result = client.invoke(FunctionName=name, Payload=json.dumps(payload).encode())
+        version = result.get("ExecutedVersion", "")
+        stats["version"] = version if version.isdecimal() and len(version) <= 18 else None
         with result["Payload"] as stream:
             if result.get("FunctionError"):
                 raise RuntimeError("埋め込みモデルの推論に失敗しました。")
@@ -40,6 +67,8 @@ def similar(query, sections, scores):
         if not q or not valid_vector(q[0]):
             return lexical
     except RuntimeError, ValueError, BotoCoreError, ClientError, OSError:
+        if (stats := usage.get()) is not None:
+            stats["outcome"] = "縮退"
         return lexical
     results = []
     for s in sections:

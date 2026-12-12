@@ -19,6 +19,7 @@ INPUTS = (
     "screenshots",
     "recovery.json",
     "browser.jsonl",
+    "encoder.json",
 )
 
 

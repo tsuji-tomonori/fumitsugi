@@ -121,3 +121,7 @@ html[data-mode=dark] .guide-dark { display: block; }
   html[data-mode=system] .guide-light { display: none; }
   html[data-mode=system] .guide-dark { display: block; }
 }
+
+a.cancel { display: inline-block; padding: .5rem .9rem; margin-inline: .35rem; color: var(--muted); }
+button.danger { color: var(--error); border-color: currentColor; }
+button.danger:focus-visible { outline-color: var(--error); }

@@ -136,3 +136,26 @@ def test_source_safety():
     parser = Entry()
     parser.feed('<script>run()</script><div onclick="run()"></div>')
     assert len(parser.errors) == 2
+
+
+def test_packaged_references():
+    """画面の短縮名と別名を解決し、移動では増えない孤立・相互再帰・循環・非公開参照を検出する。"""
+    from packages.tools.ci.reachability import regression
+
+    root = "packages/frontend/src/web_app/"
+    entry = root + "app.py"
+    feature = root + "feature.py"
+    before = {
+        entry: "from feature import first as start\nstart()",
+        feature: "def first(): second()\ndef second(): first()",
+    }
+    assert regression(before, before | {feature: "\n\n" + before[feature]}, {"app"}) == [[], [], [], []]
+    changed = {
+        entry: "from feature import _hidden",
+        feature: before[feature] + "\nimport app\ndef _hidden(): pass",
+    }
+    lost, cycles, private, unused = regression(before, changed, {"app"})
+    assert {"feature.first", "feature.second"} <= set(lost)
+    assert ("feature", "app") in cycles and ("app", "feature._hidden") in private
+    assert not unused
+    assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]

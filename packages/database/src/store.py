@@ -42,8 +42,11 @@ def connect(admin=False):
         import boto3
         import certifi
         import psycopg
+        from botocore.config import Config
 
-        client = boto3.client("dsql")
+        client = boto3.client(
+            "dsql", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+        )
         sign = client.generate_db_connect_admin_auth_token if admin else client.generate_db_connect_auth_token
         return psycopg.connect(
             host=host,
@@ -168,8 +171,11 @@ class Objects:
         self.bucket = os.environ.get("BODY_BUCKET")
         if self.bucket:
             import boto3
+            from botocore.config import Config
 
-            self.s3 = boto3.client("s3")
+            self.s3 = boto3.client(
+                "s3", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+            )
 
     def save(self, revision, payload):
         data = json.dumps(payload, ensure_ascii=False).encode()

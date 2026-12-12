@@ -189,6 +189,11 @@ REGISTRY = (
             "GET /api/documents/{key}/audit",
         ],
         [
+            ["OPS-050", "test_isolated_recovery"],
+            ["OPS-049", "test_stack_capacity"],
+            ["OPS-048", "test_monthly_results"],
+            ["OPS-047", "test_inference_budget"],
+            ["OPS-046", "test_incident_tracking"],
             ["OPS-020", "test_failure_categories"],
             ["OPS-001", "test_individual_rollback"],
             ["OPS-016", "test_lifecycle_cleanup"],
@@ -227,6 +232,7 @@ REGISTRY = (
         "対象のコミットと検査方法を特定できる",
         [],
         [
+            ["QA-049", "test_packaged_references"],
             ["QA-048", "test_openapi_error_shapes"],
             ["QA-047", "test_openapi_boundaries"],
             ["QA-046", "test_browser_contract"],
