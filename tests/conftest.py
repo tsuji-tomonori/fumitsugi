@@ -32,6 +32,8 @@ def evidence_case(request):
 def pytest_assertion_pass(item, lineno, orig, expl):
     if item.config.getoption("xmlpath"):
         actual = expl.splitlines()[0]
+        if (executed := getattr(item, "_checked_http_assertions", None)) is not None:
+            executed.append(orig)
         item.user_properties.append(("observation", f"L{lineno} {orig} → {actual[:400]}"))
 
 
@@ -55,48 +57,58 @@ def client(tmp_path, monkeypatch, request):
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
     monkeypatch.delenv("DSQL_HOST", raising=False)
 
-    from packages.tools.testing.http_trace import trace
+    from packages.tools.testing.http_trace import observe
 
-    counter = 0
-
-    async def observed(scope, receive, send):
-        nonlocal counter
-        raw = bytearray()
-        response = bytearray()
-        route_info = None
-        binary = False
-
-        async def incoming():
-            msg = await receive()
-            raw.extend(msg.get("body", b""))
-            return msg
-
-        async def record(message):
-            nonlocal route_info, binary
-            if message["type"] == "http.response.start" and (route := scope.get("route")):
-                method, path, status = scope["method"], route.path_format, message["status"]
-                route_info = [method, path, status]
-                binary = "/attachments/" in path and status == 200
-                request.node.user_properties.extend(
-                    [
-                        ("http_response", json.dumps([method, path, status])),
-                        ("observation", f"{method} {path} → HTTP {status}"),
-                    ]
-                )
-            if message["type"] == "http.response.body":
-                response.extend(message.get("body", b""))
-            await send(message)
-
-        await app(scope, incoming, record)
-        if route_info:
-            counter += 1
-            request.node.user_properties.append(("http_trace", trace(counter, route_info, raw, response, binary)))
-
+    observed = observe(app, request.node.user_properties)
     try:
         with TestClient(observed) as session:
             yield session
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def checked_http(client, request):
+    from packages.tools.testing.http_trace import EXECUTED_ASSERTIONS, OPERATIONS, digest
+
+    def check(key, path):
+        operation = OPERATIONS[key]
+        before = len(request.node.user_properties)
+        response = client.request(operation.route[0], path)
+        (recorded,) = [value for item, value in request.node.user_properties[before:] if item == "http_trace"]
+        record = json.loads(recorded)
+        observed_status = response.status_code
+        assert record["route"] == list(operation.route)
+        body = response.json()
+        if key == "empty-rules":
+            predicate = body == []
+        elif key == "rule-approve":
+            fixture_actor = "lead"
+            predicate = body.get("approved_by") == fixture_actor
+        else:
+            detail = body.get("detail")
+            predicate = isinstance(detail, str) and bool(detail)
+        request.node._checked_http_assertions = executed = []
+        try:
+            assert observed_status == operation.route[2]
+            assert predicate
+        finally:
+            del request.node._checked_http_assertions
+        if not request.config.getoption("xmlpath"):
+            return
+        if tuple(executed) != EXECUTED_ASSERTIONS:
+            raise ValueError("操作別に実行した検査式がありません。")
+        receipt = dict(
+            key=key,
+            number=record["number"],
+            digest=digest(recorded),
+            status=observed_status,
+            predicate=predicate,
+            assertions=executed,
+        )
+        request.node.user_properties.append(("http_assertion", json.dumps(receipt)))
+
+    return check
 
 
 def pytest_addoption(parser):

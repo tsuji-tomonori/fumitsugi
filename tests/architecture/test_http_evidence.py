@@ -136,3 +136,97 @@ def test_masked_http_trace(expected_error):
             render({**values, "http_trace": changed}, observations)
     with expected_error(ValueError):
         render(values, [])
+
+    check_operation_evidence(expected_error)
+    check_concurrent_trace()
+
+
+def check_operation_evidence(expected_error):
+    import hashlib
+    import json
+
+    from packages.tools.testing.http_trace import render, trace
+
+    node = "tests/test_http_contracts.py::test_concurrent_update_contract"
+    approve = "/api/rules/{key}/approve"
+    routes = [["GET", "/api/rules", 200], ["POST", approve, 200], ["POST", approve, 409], ["POST", approve, 409]]
+    bodies = [
+        b"[]",
+        b'{"approved_by":"synthetic-lead"}',
+        b'{"detail":"synthetic-body"}',
+        b'{"detail":"synthetic-body"}',
+    ]
+    traces = [trace(n, route, b"", content, False) for n, (route, content) in enumerate(zip(routes, bodies), 1)]
+    receipts = [
+        dict(
+            key=key,
+            number=n,
+            digest=hashlib.sha256(traces[n - 1].encode()).hexdigest(),
+            status=routes[n - 1][2],
+            predicate=True,
+            assertions=["observed_status == operation.route[2]", "predicate"],
+        )
+        for key, n in [("empty-rules", 1), ("rule-approve", 2), ("rule-conflict", 4)]
+    ]
+    values = {"nodeid": [node], "http_response": list(map(json.dumps, routes)), "http_trace": traces}
+    observations = ["L20 actual == expected → True"]
+    values["http_assertion"] = list(map(json.dumps, receipts))
+    text = "\n".join(render(values, observations))
+    assert text.count("目的：") == 3 and text.count("期待") == 6, "操作と検査の対応"
+    assert "規程がない状態を照会する" in text and "curl -i -X GET" in text and "[]" in text
+    assert text.index("規程を承認する") < text.index("再承認が競合で拒否されることを確認する")
+    assert "synthetic-lead" not in text and "synthetic-body" not in text
+    for invalid in (
+        [],
+        receipts[:-1],
+        [*receipts[:-1], {**receipts[-1], "number": 3}],
+        [*receipts[:-1], {**receipts[-1], "digest": receipts[1]["digest"]}],
+        [*receipts[:-1], {**receipts[-1], "predicate": 1}],
+        [*receipts[:-1], {**receipts[-1], "predicate": False}],
+        [*receipts[:-1], {**receipts[-1], "assertions": ["predicate"]}],
+    ):
+        with expected_error(ValueError, match="操作別"):
+            render({**values, "http_assertion": list(map(json.dumps, invalid))}, observations)
+
+
+def check_concurrent_trace():
+    import asyncio
+    import json
+    from collections import defaultdict
+    from types import SimpleNamespace
+
+    from packages.tools.testing.http_trace import observe, render
+
+    async def parallel():
+        first_started, second_finished = asyncio.Event(), asyncio.Event()
+        properties = []
+
+        async def synthetic(scope, receive, send):
+            status = scope["status"]
+            scope["route"] = SimpleNamespace(path_format="/api/rules/{key}/approve")
+            await send({"type": "http.response.start", "status": status})
+            if status == 200:
+                first_started.set()
+                await second_finished.wait()
+            await send({"type": "http.response.body", "body": b"[]"})
+
+        async def send(_):
+            pass
+
+        observed = observe(synthetic, properties)
+        first = asyncio.create_task(observed({"method": "POST", "status": 200}, None, send))
+        await first_started.wait()
+        await observed({"method": "POST", "status": 409}, None, send)
+        second_finished.set()
+        await first
+        values = defaultdict(list)
+        for key, value in properties:
+            values[key].append(value)
+        return values
+
+    values = asyncio.run(parallel())
+    responses = [json.loads(item)[2] for item in values["http_response"]]
+    traces = [json.loads(item)["route"][2] for item in values["http_trace"]]
+    assert responses == traces == [409, 200], "並行の同一応答"
+    result = "\n".join(render(values, ["L20 actual == expected → True"]))
+    assert result.index("実測 HTTP 409") < result.index("実測 HTTP 200")
