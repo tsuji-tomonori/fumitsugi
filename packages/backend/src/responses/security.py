@@ -13,6 +13,28 @@ def session_contract(build, routes):
         }
         spec["security"] = [{"accessToken": [], "browserSession": []}]
         annotate(spec, routes)
+        error = {"$ref": "#/components/schemas/ErrorDetail"}
+        for methods in spec["paths"].values():
+            for operation in methods.values():
+                responses = operation["responses"]
+                for code, description in (
+                    ("403", "操作権限がありません。"),
+                    ("404", "対象が存在しないか表示できません。"),
+                    ("500", "要求を処理できません。"),
+                    ("503", "依存先を利用できません。"),
+                ):
+                    responses.setdefault(
+                        code, {"description": description, "content": {"application/json": {"schema": error}}}
+                    )
+                if rejection := responses.get("422"):
+                    content = rejection["content"]["application/json"]
+                    if "anyOf" not in content["schema"]:
+                        content["schema"] = {"anyOf": [content["schema"], error]}
+                if "application/octet-stream" in responses.get("200", {}).get("content", {}):
+                    responses["200"]["headers"] = {
+                        "Cache-Control": {"schema": {"const": "private, no-store"}},
+                        "Content-Disposition": {"schema": {"type": "string", "pattern": "^attachment;"}},
+                    }
         return spec
 
     return openapi

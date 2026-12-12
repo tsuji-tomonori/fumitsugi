@@ -35,7 +35,12 @@ def browser_actor(request: Request):
 
 
 app.dependency_overrides[principal] = browser_actor
-api = TestClient(app)
+if PORT == 8042 and os.environ.get("RECORD_BROWSER") == "1":
+    from packages.tools.testing.browser_contract import observe
+
+    api = TestClient(observe(app))
+else:
+    api = TestClient(app)
 
 
 class Portal(SimpleHTTPRequestHandler):
@@ -50,6 +55,7 @@ class Portal(SimpleHTTPRequestHandler):
             content=self.rfile.read(size),
             headers={
                 "Content-Type": "application/json",
+                "X-Test-Screen": self.headers.get("X-Test-Screen", ""),
                 "Authorization": self.headers.get("Authorization", ""),
                 "Cookie": self.headers.get("Cookie", ""),
                 **(

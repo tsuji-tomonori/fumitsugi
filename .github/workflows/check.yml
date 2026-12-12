@@ -234,7 +234,7 @@ jobs:
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
-          uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
+          RECORD_BROWSER=1 uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
@@ -261,6 +261,7 @@ jobs:
             cdk.out/Fumitsugi.template.json
             build/evidence/screenshots
             build/evidence/recovery.json
+            build/evidence/browser.jsonl
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}

@@ -47,6 +47,12 @@ const assert = require("node:assert/strict");
     await loginContext.close();
     const context = await browser.newContext({locale:"ja-JP"});
     const portal = "http://127.0.0.1:8042/";
+    await context.route("**/api/**",async route=>{
+      const request=route.request();
+      const hash=new URL(request.frame().url()).hash;
+      const screen=hash.startsWith("#document/") ? "documents" : (hash.match(/^#\/([a-z-]+)/)||[])[1] || "initial";
+      await route.continue({headers:{...request.headers(),"X-Test-Screen":screen}});
+    });
     let page;
     async function switchActor(token, url=portal) {
       if (page) await page.close();

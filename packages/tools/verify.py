@@ -124,6 +124,10 @@ def generate(require_infra=False, out=Path("build/evidence")):
         history(out)
         links.append(("要件変更の第一親履歴", "history.md"))
         links.append(("開発規則・条件別の追試", "assurance.md"))
+        from packages.tools.testing.browser_contract import report
+
+        report(out, spec)
+        links.append(("画面・操作・権限と実行SQL", "browser-contract.md"))
         contract_docs(out, spec)
         save(
             out / "coverage.md",

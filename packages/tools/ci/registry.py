@@ -227,6 +227,9 @@ REGISTRY = (
         "対象のコミットと検査方法を特定できる",
         [],
         [
+            ["QA-048", "test_openapi_error_shapes"],
+            ["QA-047", "test_openapi_boundaries"],
+            ["QA-046", "test_browser_contract"],
             ["QA-045", "test_requirement_history"],
             ["QA-044", "test_replay_order"],
             ["QA-043", "test_rule_inventory"],
