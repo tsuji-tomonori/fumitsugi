@@ -163,7 +163,7 @@ jobs:
           from pathlib import Path
           from packages.tools.ci.provenance import manifest
           source = dict(repository=os.environ["GITHUB_REPOSITORY"], sha=os.environ["GITHUB_SHA"], run=os.environ["SOURCE_RUN"], pr="", event="push")
-          manifest("distribution", Path(os.environ["RUNNER_TEMP"])/"verified-distribution", source, check=True)
+          manifest("distribution", Path(os.environ["RUNNER_TEMP"])/"verified-distribution", source, check=True, checkout=Path.cwd())
           PY
       - name: 文継のスタックをデプロイ
         if: steps.current.outputs.deploy == 'true'
