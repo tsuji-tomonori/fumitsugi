@@ -979,3 +979,36 @@ def test_publication_control(client):
     assert control("受付再開", closed["sequence"]).status_code == 200
     login("reader")
     assert client.post(path + "/access-requests").json()["status"] == "承認待ち"
+
+
+def test_personal_draft_attachments(client):
+    """添付を含む個人下書きは本人が再取得でき、公開・他人の下書きからは参照できない。"""
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, _, _, _ = setup_lifecycle(client, "granted", login)
+    login("owner")
+    expected = client.get(path + "?workspace=true").json()["settings"]["sequence"]
+    draft = path + "/personal-draft"
+    attach = {"name": "旅費精算書.xlsx", "data": "YWJj"}
+    record = dict(expected=expected, generation=0, title="非公開案", text="精算票を確認。")
+    assert client.put(draft, json=record | {"attachments": [attach, attach]}).status_code == 422
+    assert client.put(draft, json=record | {"attachments": [attach | {"data": "!"}]}).status_code == 422
+    assert client.put(draft, json=record | {"attachments": [attach]}).json()["attachments"] == [attach]
+    assert client.get(draft).json()["draft"]["attachments"] == [attach]
+    assertion = dict(title="誤った経路", sections=[{"heading": "精算", "text": "公開しない"}], expected=expected)
+    assert (
+        client.post(path + "/revisions", json=assertion | {"expected_route": ["person/other"]}).status_code == 409
+    )
+    assert client.put(draft, json=record | {"attachments": []}).status_code == 409
+    assert client.put(draft, json=record | {"generation": 1}).json()["attachments"] == [attach]
+    login("approver")
+    assert client.get(draft).json()["draft"] is None
+    login("reader")
+    assert client.get(draft).status_code == 403
+    assert "旅費精算書" not in client.get(path).text
+    login("owner")
+    assert client.put(draft, json=record | {"generation": 2, "attachments": []}).json()["attachments"] == []
+    assert not client.get(draft).json()["draft"]["attachments"]

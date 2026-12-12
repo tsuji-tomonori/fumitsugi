@@ -162,6 +162,10 @@ def generate(require_infra=False, out=Path("build/evidence")):
     ):
         if (out / filename).is_file():
             links.append((title, filename))
+    if (out / "demo-review/index.html").is_file():
+        links.append(("文継のデモと実画面の比較", "demo-review/index.html"))
+    elif (out / "demo-review/manifest.json").is_file():
+        links.append(("デモの承認場面と実画面", "demo-review/manifest.json"))
     save(out / "README.md", ["# 文継の設計資料と検証結果", "", *[f"- [{title}]({url})" for title, url in links]])
 
 

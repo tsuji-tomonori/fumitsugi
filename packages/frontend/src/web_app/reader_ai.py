@@ -1,0 +1,119 @@
+"""公開文書の閲覧位置を保ったまま使う質問パネル。"""
+
+import asyncio
+
+from editor import inline
+from js import window
+from navigation import address
+from puepy import t
+from session import ResponseDeadline, current_access, request
+from ui import button, field, state, visit
+
+MAX_TURNS = 12
+
+
+async def ask_reader(doc):
+    question = state.get("reader_question", "").strip()
+    previous_scroll = window.scrollY
+    data = {"query": question}
+    if state.get("reader_scope") != "all":
+        data["document"] = doc["document"]
+    try:
+        result = await asyncio.wait_for(request("answers", "POST", data), timeout=25)
+    except (TimeoutError, ResponseDeadline) as exc:
+        raise ValueError("回答が時間内に届きませんでした。質問を残したまま再試行できます。") from exc
+    current_access()
+    rows = state.setdefault("reader_turns", [])
+    scope = doc["title"] if "document" in data else "閲覧できるすべての公開文書"
+    rows.append({"question": question, "scope": scope, "result": result})
+    del rows[:-MAX_TURNS]
+    state.update(reader_question="", restore_scroll=previous_scroll, reader_latest=True)
+
+
+async def select_citation(result, hit):
+    previous = state["url"]
+    target = address("文書", hit["document"], revision=hit["revision"], section=hit["section"])
+    await visit(target)
+    if state.get("denied"):
+        await visit(previous)
+        if state.get("denied"):
+            await visit(address("文書"))
+        state.update(message="引用した版を参照できません。別の版への切り替えは行いません。", error=True)
+        return
+    view = state["view"]
+    section = view["sections"][hit["section"] - 1]
+    if result["answer"] in section["text"]:
+        state["reader_excerpt"] = result["answer"]
+
+
+def panel_toggle(event):
+    state["reader_panel_open"] = bool(event.target.open)
+
+
+def keep_question(event):
+    state["reader_question"] = str(event.target.value)
+
+
+def select_scope(event):
+    state["reader_scope"] = str(event.target.value)
+
+
+def reader_panel(doc):
+    with t.details(classes="panel reader-ai", open=state.get("reader_panel_open", False), on_toggle=panel_toggle):
+        t.summary("文継 AI")
+        with t.div(classes="reader-conversation", aria_label="文継 AIの会話", aria_live="polite"):
+            for turn in state.get("reader_turns", ()):
+                with t.div(classes="reader-turn"):
+                    t.small(turn["scope"])
+                    t.p(turn["question"], classes="reader-question")
+                    if not (result := turn.get("result")):
+                        t.p("引用した版を参照できません。", role="status")
+                        continue
+                    t.h3("回答" if result["citations"] else "根拠不足")
+                    t.p(result["answer"])
+                    for hit in result["citations"]:
+                        t.p(f"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}")
+                        button("引用した版と節を開く", select_citation, result, hit)
+        t.label("検索範囲", for_="reader-scope")
+        with t.select(id="reader-scope", on_change=select_scope):
+            all_documents = state.get("reader_scope") == "all"
+            t.option("この文書 · " + doc["title"], value="document", selected=not all_documents)
+            t.option("閲覧できるすべての公開文書", value="all", selected=all_documents)
+        with t.div(on_input=keep_question):
+            field(
+                "reader-question",
+                "質問を入力",
+                state.get("reader_question", ""),
+                True,
+                required=True,
+                maxlength=200,
+            )
+            button("質問する", ask_reader, doc, style="reader-ask", validate=True)
+
+
+def draw_evidence(pieces, excerpt, render=None):
+    target = "".join(text for _, text in inline(excerpt)) if excerpt else ""
+    start = "".join(text for _, text in pieces).find(target) if target else -1
+    end = start + len(target)
+    position = 0
+    for kind, text in pieces:
+        lead, last = max(0, start - position), min(len(text), end - position)
+        if start < 0 or last <= lead:
+            if render and render(kind, text):
+                pass
+            elif kind == "strong_mark":
+                with t.strong():
+                    t.mark(text)
+            else:
+                getattr(t, kind)(text)
+        elif kind == "strong_mark":
+            with t.strong():
+                t.mark(text)
+        else:
+            with getattr(t, kind)():
+                if lead:
+                    t.span(text[:lead])
+                t.mark(text[lead:last])
+                if last < len(text):
+                    t.span(text[last:])
+        position += len(text)

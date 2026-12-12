@@ -68,6 +68,9 @@ REGISTRY = (
             ["PUB-037", "test_publication_interruptions"],
             ["PUB-038", "test_publication_withdrawal"],
             ["PUB-039", "test_personal_shelf"],
+            ["PUB-045", "test_review_comparison"],
+            ["PUB-046", "test_personal_draft_attachments"],
+            ["PUB-047", "test_revision_cover_roundtrip"],
         ],
     ),
     Requirement(
@@ -167,6 +170,7 @@ REGISTRY = (
             ["KNOW-035", "test_search_revocation_projection"],
             ["KNOW-036", "test_answer_handoff_requires_owner"],
             ["KNOW-039", "test_dictionary_scope"],
+            ["KNOW-040", "test_deadline_evidence"],
         ],
     ),
     Requirement(
@@ -184,6 +188,10 @@ REGISTRY = (
             ["UI-034", "test_guide_assets_reject_missing_or_duplicate_images"],
             ["UI-035", "test_editor_table_contract"],
             ["UI-036", "test_task_board"],
+            ["UI-037", "test_space_navigation_preserves_visible_scope"],
+            ["UI-052", "test_markdown_intake"],
+            ["UI-053", "test_rich_editor_roundtrip_contract"],
+            ["UI-054", "test_reader_citation_scope_and_revision"],
         ],
     ),
     Requirement(

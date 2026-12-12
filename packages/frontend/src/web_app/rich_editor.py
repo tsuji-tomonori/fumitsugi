@@ -1,0 +1,396 @@
+"""文書のMarkdownを失わずにブラウザーの整形済み本文を編集する。"""
+
+from editor import inline_link, visual_blocks, visual_inline
+from js import Event, document, window
+from puepy import t
+from ui import bubbles_options
+
+LABEL = "整形済み本文"
+
+
+def add(parent, tag, content=None, **attrs):
+    node = document.createElement(tag)
+    for key, value in attrs.items():
+        node.setAttribute(key.replace("_", "-"), str(value))
+    if content is not None:
+        node.textContent = content
+    parent.appendChild(node)
+    return node
+
+
+def render_inline(node, text):
+    for kind, content, target in visual_inline(text):
+        if kind == "link":
+            if inline_link(content, target):
+                add(node, "span", content, data_rich_link=target, title=target)
+            else:
+                node.appendChild(document.createTextNode(f"[{content}](<{target}>)"))
+        elif kind == "span":
+            node.appendChild(document.createTextNode(content))
+        elif kind == "strong_mark":
+            add(add(node, "mark"), "strong", content)
+        else:
+            add(node, kind, content)
+
+
+def read_inline(parent):
+    parts = []
+    for node in parent.childNodes:
+        if node.nodeType == 3:
+            parts.append(str(node.data))
+        elif node.nodeType == 1:
+            kind = str(node.tagName).lower()
+            body = read_inline(node)
+            if kind == "br":
+                parts.append("\n")
+                continue
+            if kind in ("div", "p") and parts and not parts[-1].endswith("\n"):
+                parts.append("\n")
+            if kind == "span" and node.hasAttribute("data-rich-link"):
+                target = str(node.getAttribute("data-rich-link"))
+                body = inline_link(body, target) or f"[{body}](<{target}>)"
+            if body and kind == "code":
+                body = "`" + body + "`"
+            if body and (kind in ("b", "strong") or node.style.fontWeight in ("bold", "700")):
+                body = "**" + body + "**"
+            if body and (kind == "mark" or node.style.backgroundColor):
+                body = "==" + body + "=="
+            parts.append(body)
+    return "".join(parts)
+
+
+def read_block(block):
+    kind = str(block.dataset.richBlock)
+    if kind in ("raw", "blank"):
+        return str(block.textContent)
+    if kind == "table":
+        output = []
+        for i, row in enumerate(block.querySelectorAll("tr")):
+            columns = [read_inline(cell).replace("\n", " ").replace("|", r"\|") for cell in row.cells]
+            output.append("|" + "|".join(columns) + "|")
+            if not i:
+                output.append("|" + str(block.dataset.alignment) + "|")
+        return "\n".join(output)
+    text = read_inline(block).removesuffix("\n") if kind != "p" else read_inline(block)
+    if kind == "list":
+        return str(block.dataset.marker) + " " + text
+    if kind.startswith("h"):
+        return "#" * int(kind[1:]) + " " + text
+    return text
+
+
+def editable(node, label):
+    node.setAttribute("contenteditable", "true")
+    node.setAttribute("role", "textbox")
+    node.setAttribute("aria-label", label)
+    if label == LABEL:
+        node.setAttribute("aria-multiline", "true")
+
+
+class RichEditor:
+    def __init__(self):
+        self.original = []
+        self.current = []
+        self.history = []
+        self.position = -1
+        self.saved_selection = None
+        self.composing = False
+
+    @property
+    def source(self):
+        return document.getElementById("body")
+
+    @property
+    def surface(self):
+        return document.getElementById("rich-body")
+
+    def announce(self, text):
+        document.getElementById("rich-status").textContent = text
+
+    def mount(self, source):
+        self.surface.replaceChildren()
+        self.original = []
+        self.current = []
+        self.saved_selection = None
+        for kind, raw, content in visual_blocks(source):
+            if kind in ("raw", "blank"):
+                node = add(self.surface, "p" if kind == "blank" else "pre", raw or None, data_rich_block=kind)
+                if kind == "raw":
+                    node.setAttribute("aria-label", "原文の記法を保持")
+                    node.setAttribute("tabindex", "0")
+            elif kind == "table":
+                node = add(self.surface, "div", data_rich_block=kind, data_alignment="|".join(content[0]))
+                table = add(node, "table")
+                for i, values in enumerate(content[1]):
+                    self.add_cells(add(table, "tr"), values, header=not i)
+            else:
+                node = add(self.surface, "p" if kind == "list" else kind, data_rich_block=kind)
+                editable(node, LABEL)
+                if kind == "list":
+                    node.dataset.marker = content[0]
+                    node.dataset.listKind = "bullet" if content[0] in ("-", "+", "*") else "number"
+                    content = content[1]
+                render_inline(node, content)
+            node.dataset.richIndex = len(self.original)
+            self.original.append((raw, read_block(node)))
+            self.current.append(raw)
+
+    @staticmethod
+    def add_cells(row, values, header=False):
+        for i, value in enumerate(values, 1):
+            cell = add(row, "th" if header else "td")
+            if header:
+                cell.setAttribute("scope", "col")
+            label = "表の見出し" if header else "表のセル"
+            editable(cell, f"{label} {i}")
+            render_inline(cell, value)
+
+    def source_for(self, index, node):
+        raw, previous = self.original[index]
+        value = read_block(node)
+        return raw if value == previous else value
+
+    def apply(self, markdown, *, rebuild=False, remember=True):
+        if remember and (self.position < 0 or markdown != self.history[self.position]):
+            self.history = self.history[: self.position + 1][-79:] + [markdown]
+            self.position = len(self.history) - 1
+        if str(self.source.value) != markdown:
+            self.source.value = markdown
+            self.source.dispatchEvent(Event.new("input", bubbles_options()))
+        if rebuild:
+            self.mount(markdown)
+
+    def toggle(self, event):
+        opening = self.surface.hidden
+        self.surface.hidden = not opening
+        self.source.hidden = opening
+        document.querySelector('label[for="body"]').hidden = opening
+        document.getElementById("rich-tools").hidden = not opening
+        document.getElementById("rich-selection").hidden = True
+        event.currentTarget.textContent = "Markdown原文" if opening else "整形編集"
+        event.currentTarget.setAttribute("aria-pressed", "true" if opening else "false")
+        if opening:
+            markdown = str(self.source.value)
+            self.apply(markdown, rebuild=True)
+            if node := self.surface.querySelector('[contenteditable="true"]'):
+                node.focus()
+        else:
+            self.source.focus()
+        self.announce("整形編集では未対応の記法を変更しません。原文で編集できます。" if opening else "")
+
+    def sync(self, event=None):
+        if self.composing or (event and getattr(event, "isComposing", False)):
+            return
+        active = self.editable_at(event.target) if event else None
+        if active:
+            block = active.closest("[data-rich-block]")
+            index = int(block.dataset.richIndex)
+            self.current[index] = self.source_for(index, block)
+        else:
+            self.current = [self.source_for(i, node) for i, node in enumerate(self.surface.children)]
+        self.apply("\n".join(self.current))
+        self.track_selection()
+
+    def composition_start(self, _event):
+        self.composing = True
+
+    def composition_end(self, event):
+        self.composing = False
+        self.sync(event)
+
+    def track_selection(self, _event=None):
+        selection = window.getSelection()
+        selected = False
+        self.saved_selection = None
+        if selection.rangeCount:
+            span = selection.getRangeAt(0)
+            start = self.editable_at(span.startContainer)
+            finish = self.editable_at(span.endContainer)
+            if start and start == finish:
+                self.saved_selection = span.cloneRange()
+                selected = not selection.isCollapsed
+        document.getElementById("rich-selection").hidden = not selected
+
+    def editable_at(self, node):
+        if node.nodeType == 3:
+            node = node.parentElement
+        if node and self.surface.contains(node):
+            return node.closest('[contenteditable="true"]')
+        return None
+
+    def keep_selection(self, event):
+        event.preventDefault()
+
+    def selection(self):
+        span = self.saved_selection
+        if not span:
+            return None
+        active = self.editable_at(span.startContainer)
+        if not active or active != self.editable_at(span.endContainer):
+            return None
+        active.focus()
+        selection = window.getSelection()
+        selection.removeAllRanges()
+        selection.addRange(span)
+        return active, span
+
+    def format(self, action):
+        def run(_event):
+            if self.composing:
+                return
+            current = self.selection()
+            if not current:
+                self.announce("本文を選んでから操作してください。")
+                return
+            active, span = current
+            if action == "link":
+                self.make_link(span)
+            elif action in ("bold", "hiliteColor"):
+                if span.collapsed:
+                    self.announce("書式を付ける文字を選んでください。")
+                    return
+                document.execCommand(action, False, "#ffeb9f" if action == "hiliteColor" else None)
+            else:
+                self.structure(active, action)
+            self.sync()
+
+        return run
+
+    def make_link(self, span):
+        content = str(span.toString())
+        if not content:
+            self.announce("リンクにする文字を選んでください。")
+            return
+        address = window.prompt("リンク先の https://、http:// または ./添付ファイル名を入力")
+        if address is None:
+            return
+        if not inline_link(content, str(address)):
+            self.announce("リンク先を確認してください。リンクは変更していません。")
+            return
+        node = document.createElement("span")
+        node.setAttribute("data-rich-link", str(address))
+        node.setAttribute("title", str(address))
+        node.appendChild(span.extractContents())
+        span.insertNode(node)
+        span.selectNodeContents(node)
+
+    def structure(self, active, action):
+        block = active.closest("[data-rich-block]")
+        kind = str(block.dataset.richBlock)
+        if kind == "table":
+            if action == "new-row":
+                table = block.querySelector("table")
+                self.add_cells(add(table, "tr"), [""] * table.rows.item(0).cells.length)
+            else:
+                self.announce("表のセルでは文字の書式と行の追加を変更できます。")
+            return
+        rows = list(self.surface.children)
+        index = rows.index(block)
+        source = [self.source_for(i, node) for i, node in enumerate(rows)]
+        if action == "table":
+            source[index + 1 : index + 1] = ["|項目|内容|", "|---|---|", "|入力|入力|"]
+            focus = index + 1
+        elif action == "new-row":
+            self.announce("行を追加する表のセルを選んでください。")
+            return
+        else:
+            marker = {"p": "", "h2": "## ", "h3": "### ", "list": "- ", "number": "1. "}[action]
+            body = read_inline(active)
+            if action != "p" and "\n" in body:
+                self.announce("書式を変える行を一行ずつ選んでください。")
+                return
+            source[index] = marker + body
+            focus = index
+        self.apply("\n".join(source), rebuild=True)
+        self.focus_block(focus)
+
+    def focus_block(self, index):
+        rows = self.surface.children
+        block = rows.item(min(index, rows.length - 1))
+        if block and (node := self.editable_at(block) or block.querySelector('[contenteditable="true"]')):
+            node.focus()
+            self.track_selection()
+
+    def history_action(self, offset):
+        def run(_event):
+            target = self.position + offset
+            if not self.composing and 0 <= target < len(self.history):
+                block = self.selection()
+                active = block[0].closest("[data-rich-block]") if block else None
+                index = list(self.surface.children).index(active) if active else 0
+                self.position = target
+                self.apply(self.history[target], rebuild=True, remember=False)
+                self.focus_block(index)
+
+        return run
+
+    def before_input(self, event):
+        target = self.editable_at(event.target)
+        kind = str(event.inputType)
+        if kind in ("historyUndo", "historyRedo"):
+            event.preventDefault()
+            self.history_action(-1 if kind == "historyUndo" else 1)(event)
+        elif kind in ("insertParagraph", "insertLineBreak") and target and target.tagName not in ("P",):
+            event.preventDefault()
+
+    def keydown(self, event):
+        if self.composing or event.isComposing or not (event.ctrlKey or event.metaKey) or event.altKey:
+            return
+        key = str(event.key).lower()
+        if key in ("z", "y"):
+            event.preventDefault()
+            self.history_action(1 if key == "y" or event.shiftKey else -1)(event)
+
+    def plaintext(self, event):
+        event.preventDefault()
+        data = event.clipboardData
+        if not data or self.composing:
+            return
+        value = str(data.getData("text/plain"))
+        if value:
+            document.execCommand("insertText", False, value)
+
+
+def rich_controls():
+    editor = RichEditor()
+    t.button("整形編集", type="button", aria_controls="rich-body", aria_pressed="false", on_click=editor.toggle)
+    with t.div(id="rich-tools", classes="row rich-tools", aria_label="本文の書式", role="group", hidden=True):
+        for label, action in (
+            ("標準", "p"),
+            ("節見出し", "h2"),
+            ("小見出し", "h3"),
+            ("箇条書き", "list"),
+            ("番号付きリスト", "number"),
+            ("表を挿入", "table"),
+            ("表の行を追加", "new-row"),
+            ("リンク", "link"),
+        ):
+            t.button(label, type="button", on_click=editor.format(action), on_pointerdown=editor.keep_selection)
+        t.button(
+            "元に戻す", type="button", on_click=editor.history_action(-1), on_pointerdown=editor.keep_selection
+        )
+        t.button(
+            "やり直す", type="button", on_click=editor.history_action(1), on_pointerdown=editor.keep_selection
+        )
+    with t.div(
+        id="rich-selection", classes="row rich-tools", aria_label="選択した文字の書式", role="group", hidden=True
+    ):
+        t.button("太字", type="button", on_click=editor.format("bold"), on_pointerdown=editor.keep_selection)
+        t.button(
+            "マーカー", type="button", on_click=editor.format("hiliteColor"), on_pointerdown=editor.keep_selection
+        )
+    t.p(id="rich-status", role="status")
+    t.div(
+        id="rich-body",
+        classes="rich-body",
+        hidden=True,
+        on_input=editor.sync,
+        on_beforeinput=editor.before_input,
+        on_keydown=editor.keydown,
+        on_keyup=editor.track_selection,
+        on_pointerup=editor.track_selection,
+        on_paste=editor.plaintext,
+        on_drop=editor.keep_selection,
+        on_compositionstart=editor.composition_start,
+        on_compositionend=editor.composition_end,
+    )

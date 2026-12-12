@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import time
 from datetime import date, datetime, timedelta, timezone
+from mimetypes import guess_file_type
 
+from packages.backend.src import cover_image, publication_review_data
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
@@ -225,6 +227,7 @@ class Wiki(Governance):
         require(self.editor(doc))
         identity = personal_key(self, key)
         old = self.db.get("personal-draft", identity)
+        slots = old.get("attachment_slots", []) if old else []
         if body:
             require(
                 doc["sequence"] == body.expected and body.generation == (old["generation"] if old else 0),
@@ -233,15 +236,55 @@ class Wiki(Governance):
             )
             self.fence(doc)
             self.db.put("doc", doc)
+            changes = body.model_dump(exclude={"attachments"})
+            if "cover_attachment" not in body.model_fields_set:
+                changes["cover_attachment"] = (old or {}).get("cover_attachment")
+            if changes["cover_attachment"]:
+                files = (
+                    [item.model_dump() for item in body.attachments]
+                    if body.attachments is not None
+                    else [self.row("personal-draft-file", slot) for slot in slots]
+                )
+                cover_image.revision_object(
+                    {"sections": [], "attachments": files, "cover_attachment": changes["cover_attachment"]}
+                )
+            if body.attachments is not None:
+                slots = self.store_personal_attachments(identity, slots, body.attachments)
             old = self.db.put(
-                "personal-draft", {**body.model_dump(), "id": identity, "generation": body.generation + 1}
+                "personal-draft",
+                {**changes, "id": identity, "generation": body.generation + 1, "attachment_slots": slots},
             )
-        return {k: old[k] for k in ("title", "text", "reason", "expected", "generation")} if old else None
+        if not old:
+            return None
+        attachments = [self.row("personal-draft-file", slot) for slot in slots]
+        return {
+            **{k: old[k] for k in ("title", "text", "reason", "expected", "generation")},
+            "attachments": [{k: item[k] for k in ("name", "data")} for item in attachments],
+            "metadata": old.get("metadata"),
+            "cover_attachment": old.get("cover_attachment"),
+        }
+
+    def store_personal_attachments(self, identity, previous, attachments):
+        next_slots = [f"{identity}/{n}" for n in range(len(attachments))]
+        for slot in dict.fromkeys([*previous, *next_slots]):
+            self.db.get("personal-draft-file", slot)
+        for slot, attachment in zip(next_slots, attachments, strict=True):
+            self.db.put("personal-draft-file", {"id": slot, **attachment.model_dump()})
+        for slot in set(previous) - set(next_slots):
+            self.db.put("personal-draft-file", {"id": slot})
+        return next_slots
 
     def revise(self, key, values):
         doc = self.row("doc", key)
         require(self.editor(doc))
         require(values["expected"] == doc["sequence"], 409, "別の変更を読み込み直してください。")
+        route = self.steps(doc)
+        require(
+            values.get("expected_route") is None or values["expected_route"] == route,
+            409,
+            "承認経路が変わりました。最新の経路を確認してください。",
+        )
+        body = cover_image.revision_object(values)
         self.fence(doc)
         doc["sequence"] += 1
         revision = {
@@ -250,9 +293,10 @@ class Wiki(Governance):
             "author": self.me,
             "title": values["title"],
             "created": now(),
-            "steps": self.steps(doc),
+            "steps": route,
             "votes": [],
             "number": doc["sequence"],
+            "comparison_base": doc["published"],
         }
         if values.get("reason"):
             revision["reason"] = values["reason"]
@@ -267,7 +311,7 @@ class Wiki(Governance):
             metadata = [*metadata, *(key for key in existing if key not in allowed)]
         revision["metadata"] = list(dict.fromkeys(metadata))
         revision["status"] = "承認待ち" if revision["steps"] else "公開済み"
-        self.objects.save(revision["id"], {"sections": values["sections"], "attachments": values["attachments"]})
+        self.objects.save(revision["id"], body)
         self.db.put("rev", revision)
         doc["draft"] = doc["latest"] = revision["id"]
         self.event("保存", doc, revision["id"])
@@ -398,6 +442,7 @@ class Wiki(Governance):
                 row["settings"] = doc
                 if not rev:
                     row["publication_plan"] = self.publication_plan(doc)
+                    row["publication_route"] = self.steps(doc)
                     row["can_configure"] = self.manages_document(doc)
                 if rev:
                     row["progress"] = self.progress(doc, rev, "steps", groups)
@@ -418,18 +463,35 @@ class Wiki(Governance):
             rev = self.row("rev", doc["published"])
         return doc, rev
 
-    def read(self, key, workspace=False, attachment=None, *, source=None):
+    def read(self, key, workspace=False, attachment=None, *, revision=None, source=None, purpose="download"):
         doc, rev = self.readable_revision(key, workspace)
         rev_id = rev["id"]
+        require(revision is None or rev_id == revision, 404, "この版を参照できません。")
         body = self.objects.read(rev_id)
+        review = (
+            publication_review_data.comparison(self, doc, rev, body) if workspace and attachment is None else None
+        )
         if self.refresh:
             self.refresh()
             doc, rev = self.readable_revision(key, workspace)
             require(rev["id"] == rev_id, 404, "対象の版がありません。")
+            if (
+                review
+                and review["base_number"] is not None
+                and not publication_review_data.still_visible(self, doc, review)
+            ):
+                review = None
         if attachment is not None:
+            cover = purpose == "cover"
+            if cover:
+                require(
+                    revision and (body.get("cover") or {}).get("name") == attachment,
+                    404,
+                    "カバーが見つかりません。",
+                )
             for item in body.get("attachments", []):
                 if item["name"] == attachment:
-                    self.event("添付取得", doc, rev_id)
+                    self.event("カバー表示" if cover else "添付取得", doc, rev_id)
                     return item
             raise Problem(404, "添付が見つかりません。")
         self.event(
@@ -441,11 +503,23 @@ class Wiki(Governance):
         result = {
             **rev,
             "sections": body["sections"],
+            "cover": body.get("cover"),
             "attachments": [i["name"] for i in body.get("attachments", [])],
+            "attachment_details": [
+                {
+                    "name": item["name"],
+                    "media_type": guess_file_type(item["name"])[0] or "application/octet-stream",
+                    "size": len(item["data"]) * 3 // 4 - (len(item["data"]) - len(item["data"].rstrip("="))),
+                }
+                for item in body.get("attachments", [])
+            ],
         }
+        result.pop("comparison_base", None)
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
+            if review:
+                result["publication_comparison"] = review
             if rev["author"] == self.me and rev["status"] == "差戻し":
                 result["decision"] = self.db.get("decision", "publication/" + rev_id)
             result.update(
@@ -454,14 +528,16 @@ class Wiki(Governance):
                 editable=self.editor(doc),
                 can_configure=self.manages_document(doc),
                 publication_plan=self.publication_plan(doc) if self.editor(doc) else None,
+                publication_route=self.steps(doc) if self.editor(doc) else None,
             )
         else:
             for field in ("steps", "votes", "rejected_by"):
                 result.pop(field, None)
         return result
 
-    def evidence_sections(self, scores=None):
-        published = [doc for doc in self.db.rows("doc") if doc["published"] and self.audience(doc)]
+    def evidence_sections(self, scores=None, document=None):
+        candidates = (self.db.get("doc", document),) if document is not None else self.db.rows("doc")
+        published = [doc for doc in candidates if doc and doc["published"] and self.audience(doc)]
         self.db.prefetch("access", (self.access_id(doc) for doc in published if self.requires_access(doc)))
         visible = [doc for doc in published if self.visible(doc)]
         for kind in ("rev", "index"):

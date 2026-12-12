@@ -1,3 +1,5 @@
+from typing import Literal
+
 from packages.backend.src.responses.common import Output
 
 
@@ -32,6 +34,20 @@ class SectionContent(Output):
     text: str
 
 
+class AttachmentDetails(Output):
+    name: str
+    media_type: str
+    size: int
+
+
+class CoverImage(Output):
+    name: str
+    media_type: Literal["image/png"]
+    size: int
+    width: int
+    height: int
+
+
 class DocumentVersion(Output):
     id: str
     document: str
@@ -42,6 +58,8 @@ class DocumentVersion(Output):
     status: str
     sections: list[SectionContent]
     attachments: list[str]
+    attachment_details: list[AttachmentDetails]
+    cover: CoverImage | None = None
     metadata: dict[str, str]
 
 
@@ -122,12 +140,20 @@ class ExportedEvent(AuditEvent):
     reason_recorded: bool | None = None
 
 
+class DraftAttachment(Output):
+    name: str
+    data: str
+
+
 class SavedDraft(Output):
     title: str
     text: str
     reason: str | None
     expected: int
     generation: int
+    attachments: list[DraftAttachment] = []
+    metadata: list[str] | None = None
+    cover_attachment: str | None = None
 
 
 class DraftLookup(Output):

@@ -3,9 +3,14 @@ from urllib.parse import quote
 
 from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
+from intake_ui import draw_attachment_inline, draw_imported_files, file_list, import_form, imported_files
 from js import Uint8Array, document
+from markdown_import import attachment_spans, missing_links, name_key
 from navigation import address
+from publication_review import render_comparison
 from puepy import t
+from reader_ai import draw_evidence
+from rich_editor import rich_controls
 from session import StaleDecision, request
 from ui import (
     auto_values,
@@ -17,11 +22,13 @@ from ui import (
     group_options,
     link,
     navigate,
+    notify,
     open_doc,
     progress_summary,
     route_input,
     selected,
     state,
+    validation,
     value,
     words,
 )
@@ -34,6 +41,19 @@ async def create_doc():
         {"project": value("project"), **conditions()},
     )
     await open_doc({"id": obj["id"]}, True)
+
+
+async def prepare_import(project, intake, pending):
+    if project not in pending:
+        pending[project] = await request("documents", "POST", {"project": project, **conditions()})
+    obj = pending[project]
+    await open_doc(obj, True)
+    doc = state.get("view")
+    if not doc or doc["settings"]["id"] != obj["id"] or state.get("denied"):
+        raise ValueError("取り込み先の文書を開けませんでした。")
+    doc["intake"] = intake
+    state["dirty"] = True
+    state["message"] = "Markdownと添付を読み込みました。内容を確認して保存してください。"
 
 
 async def settings():
@@ -83,6 +103,24 @@ def preview(event):
         node.textContent = text
         target.appendChild(node)
 
+    doc = state.get("view") or {}
+    names = selected("keep-files") + [str(file.name) for file in imported_files(doc)]
+    names.extend(str(file.name) for file in file_list(document.getElementById("files").files))
+
+    def append_inline(parent, kind, text, allow_links=True):
+        parts = attachment_spans(text, names) if kind == "span" and allow_links else [(kind, text, None)]
+        for tag, label, attachment in parts:
+            child = document.createElement("mark" if tag == "strong_mark" else tag)
+            parent.appendChild(child)
+            if tag == "strong_mark":
+                strong = document.createElement("strong")
+                child.appendChild(strong)
+                child = strong
+            child.textContent = label
+            if attachment:
+                child.setAttribute("class", "attachment-link")
+                child.setAttribute("title", f"添付：{attachment}")
+
     append("h3", value("title"))
     for section in draft:
         append("h4", section["heading"])
@@ -103,34 +141,90 @@ def preview(event):
                             td.scope = "col"
                         tr.appendChild(td)
                         for kind, text in cell:
-                            part = document.createElement(kind)
-                            part.textContent = text
-                            td.appendChild(part)
+                            append_inline(td, kind, text)
                 continue
             node = document.createElement(tag)
             target.appendChild(node)
-            for pieces in entries if tag == "ul" else [entries]:
-                parent = document.createElement("li") if tag == "ul" else node
+            for pieces in entries if tag in ("ul", "ol") else [entries]:
+                parent = document.createElement("li") if tag in ("ul", "ol") else node
                 if parent != node:
                     node.appendChild(parent)
                 for kind, text in pieces:
-                    item = document.createElement(kind)
-                    item.textContent = text
-                    parent.appendChild(item)
+                    append_inline(parent, kind, text, allow_links=tag != "pre")
+
+
+def cover_candidates(doc, kept, uploads):
+    names = [*kept, *(str(file.name) for file in [*imported_files(doc), *uploads])]
+    return list(dict.fromkeys(name for name in names if name.casefold().endswith(".png")))
+
+
+def refresh_cover(event):
+    target = event.target
+    picker = document.getElementById("cover-attachment")
+    if not picker or target.id not in ("keep-files", "files", "cover-attachment"):
+        return
+    doc = state["view"]
+    uploads = file_list(document.getElementById("files").files)
+    chosen = str(picker.value)
+    items = cover_candidates(doc, selected("keep-files"), uploads)
+    picker.replaceChildren()
+    for name in ["", *items, *([chosen] if chosen and chosen not in items else [])]:
+        option = document.createElement("option")
+        option.value = name
+        option.textContent = (
+            name if name in items else (name + "（添付を引き継いでください）" if name else "指定なし")
+        )
+        picker.appendChild(option)
+    picker.value = chosen
+
+
+def cover_picker(doc, saved):
+    retained = [item["name"] for item in saved["attachments"]] if "attachments" in saved else doc["attachments"]
+    carried = [str(file.name) for file in (doc.get("intake") or {}).get("files", [])]
+    names = list(dict.fromkeys(name for name in [*retained, *carried] if name.casefold().endswith(".png")))
+    chosen = (saved.get("cover_attachment") or "") if saved else (doc.get("cover") or {}).get("name", "")
+    t.p("この版のPNG添付をカバーにできます（250 KB以内）。", id="cover-guidance", classes="muted")
+    t.label("カバー画像", for_="cover-attachment")
+    with t.select(id="cover-attachment", aria_describedby="cover-guidance", on_focus=refresh_cover):
+        for name in ["", *names]:
+            t.option(name or "指定なし", value=name, selected=name == chosen)
+
+
+async def collect_attachments(*, submitting=False):
+    view = state["view"]
+    doc = view["settings"]
+    files = imported_files(view) + file_list(document.getElementById("files").files)
+    kept = selected("keep-files")
+    names = [*kept, *(str(file.name) for file in files)]
+    seen = set()
+    for name in names:
+        key = name_key(name)
+        if key in seen:
+            raise ValueError(f"{name}：添付名が重複しています。")
+        seen.add(key)
+    if submitting and (view.get("intake") or state.get("use_personal")):
+        if errors := missing_links(value("body"), names):
+            raise ValueError("　".join(f"{name}：{reason}" for name, reason in errors))
+    saved = (state.get("personal") or {}) if state.get("use_personal") else {}
+    saved_files = {file["name"]: file for file in saved.get("attachments", [])}
+    attachments = []
+    for name in kept:
+        if name in saved_files:
+            attachments.append(saved_files[name])
+        else:
+            data = await fetch_file(doc["id"], name, True, view.get("id"))
+            attachments.append({"name": name, "data": base64.b64encode(data).decode()})
+    for file in files:
+        data = Uint8Array.new(await file.arrayBuffer()).to_py().tobytes()
+        attachments.append({"name": str(file.name), "data": base64.b64encode(data).decode()})
+    return attachments
 
 
 async def save():
-    doc = state["view"]["settings"]
+    view = state["view"]
+    doc = view["settings"]
     draft = sections(value("body"))
-    files = document.getElementById("files").files
-    attachments = []
-    for name in selected("keep-files"):
-        data = await fetch_file(doc["id"], name, True)
-        attachments.append({"name": name, "data": base64.b64encode(data).decode()})
-    for i in range(files.length):
-        file = files.item(i)
-        data = Uint8Array.new(await file.arrayBuffer()).to_py().tobytes()
-        attachments.append({"name": str(file.name), "data": base64.b64encode(data).decode()})
+    attachments = await collect_attachments(submitting=True)
     await request(
         "documents/" + doc["id"] + "/revisions",
         "POST",
@@ -139,27 +233,72 @@ async def save():
             "title": validate_title(value("title"), TITLE_MAX),
             "reason": value("revision-reason") or None,
             "sections": draft,
+            "expected_route": view.get("publication_route"),
             "attachments": attachments,
+            "cover_attachment": str(document.getElementById("cover-attachment").value) or None,
             "metadata": selected("doc-metadata"),
         },
     )
     await navigate("編集・承認")
-    state["message"] = "文書を保存しました。"
+    state["message"] = "公開申請しました。" if view.get("publication_plan") else "公開しました。"
 
 
 async def keep_personal():
     settings = state["view"]["settings"]
-    if document.getElementById("files").files.length:
-        raise ValueError("添付の選択を解除してください。個人保存は文書名・本文・改訂理由だけを保存します。")
+    attachments = await collect_attachments()
     body = dict(
         title=value("title"),
         text=value("body"),
         reason=value("revision-reason") or None,
         generation=(state.get("personal") or {}).get("generation", 0),
         expected=settings["sequence"],
+        attachments=attachments,
+        metadata=selected("doc-metadata"),
+        cover_attachment=str(document.getElementById("cover-attachment").value) or None,
     )
     state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
-    state.update(use_personal=True, dirty=False, message="自分の作業として保存しました。")
+    state["view"].pop("intake", None)
+    state.update(use_personal=True, dirty=False, message="下書きを保存しました。")
+
+
+def open_submission(event):
+    event.preventDefault()
+    if validation(event.currentTarget.closest("[data-edit]")):
+        document.getElementById("submission-title").textContent = value("title")
+        document.getElementById("publication-submit").showModal()
+
+
+def close_submission(_event=None):
+    document.getElementById("publication-submit").close()
+
+
+async def confirm_submission():
+    close_submission()
+    await save()
+
+
+def submission_controls(doc):
+    plan = doc.get("publication_plan")
+    t.button(
+        "公開申請へ" if plan else "公開へ",
+        type="button",
+        classes="primary",
+        on_click=open_submission,
+    )
+    with t.dialog(id="publication-submit", aria_label="公開内容を確認"):
+        t.h2("公開承認の申請" if plan else "即時公開の確認")
+        t.p(id="submission-title")
+        t.p(f"対象：第{doc['settings']['sequence'] + 1}版")
+        if plan:
+            t.h3("承認経路")
+            with t.ol():
+                for stage in plan:
+                    t.li(stage)
+        else:
+            t.p("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。")
+        with t.div(classes="row"):
+            t.button("キャンセル", type="button", on_click=close_submission)
+            button("申請する" if plan else "即時公開する", confirm_submission, style="primary")
 
 
 async def load_personal():
@@ -195,6 +334,10 @@ async def withdraw_submission(doc):
 
 async def vote(accept):
     doc = state["view"]
+    reason = None if accept else value("vote-reason").strip()
+    if not accept and not reason:
+        document.getElementById("vote-reason").focus()
+        raise ValueError("差し戻し理由を入力してください。")
     try:
         await request(
             "documents/" + doc["document"] + "/votes",
@@ -203,7 +346,7 @@ async def vote(accept):
                 "revision": doc["id"],
                 "accept": accept,
                 "expected": doc["settings"]["sequence"],
-                "reason": None if accept else value("vote-reason").strip() or None,
+                "reason": reason,
             },
         )
     except StaleDecision:
@@ -213,49 +356,80 @@ async def vote(accept):
     await navigate("編集・承認")
 
 
-async def fetch_file(key, name, work):
+async def fetch_file(key, name, work, revision=None):
     path = f"documents/{key}/attachments/{quote(name, safe='')}?workspace={str(work).lower()}"
+    if revision:
+        path += "&revision=" + quote(revision, safe="")
     return await request(path, binary=True)
 
 
-async def download(key, name, work):
-    data = await fetch_file(key, name, work)
+async def download(key, name, work, revision=None):
+    try:
+        data = await fetch_file(key, name, work, revision)
+    except ValueError as exc:
+        raise ValueError(f"添付を取得できませんでした。版と閲覧権限を確かめて再試行できます。{exc}") from exc
     anchor = document.createElement("a")
     anchor.download = name
     anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
     anchor.click()
+    notify(f"「{name}」のダウンロードを開始しました。")
 
 
-def content(doc, work=False):
+def draw_body_pieces(pieces, excerpt, doc, work):
+    draw_evidence(
+        pieces, excerpt, render=lambda kind, text: draw_attachment_inline(kind, text, doc, work, download)
+    )
+
+
+def draw_body_section(section, excerpt, doc, work):
+    for tag, entries in blocks(section["text"]):
+        if tag == "table":
+            with t.div(classes="table-scroll", tabindex="0"), t.table():
+                for j, row in enumerate(entries):
+                    with t.tr():
+                        for cell in row:
+                            with t.td() if j else t.th(scope="col"):
+                                draw_body_pieces(cell, excerpt, doc, work)
+            continue
+        with getattr(t, tag)():
+            if tag in ("ol", "ul"):
+                for pieces in entries:
+                    with t.li():
+                        draw_body_pieces(pieces, excerpt, doc, work)
+            elif tag == "pre":
+                draw_evidence(entries, excerpt)
+            else:
+                draw_body_pieces(entries, excerpt, doc, work)
+
+
+def content(doc, work=False, *, show_attachments=True, show_revision=True):
     if work and doc["title"]:
         t.h2(doc["title"])
     if doc.get("metadata"):
         t.p(" · ".join(doc["metadata"].values()))
-    if doc.get("id"):
+    if show_revision and doc.get("id"):
         t.small(f"第{doc['number']}版 · {doc['created'][:10]}")
     for i, section in enumerate(doc["sections"], 1):
-        t.h3(f"§{i} {section['heading']}")
-        for tag, entries in blocks(section["text"]):
-            if tag == "table":
-                with t.div(classes="table-scroll", tabindex="0"), t.table():
-                    for j, row in enumerate(entries):
-                        with t.tr():
-                            for cell in row:
-                                with t.td() if j else t.th(scope="col"):
-                                    for kind, text in cell:
-                                        getattr(t, kind)(text)
-                continue
-            with getattr(t, tag)():
-                if tag == "ul":
-                    for pieces in entries:
-                        with t.li():
-                            for kind, text in pieces:
-                                getattr(t, kind)(text)
-                else:
-                    for kind, text in entries:
-                        getattr(t, kind)(text)
+        targeted = not work and i == doc.get("section_index")
+        attrs = {"id": f"read-section-{i}", "tabindex": "-1"} if not work else {}
+        with t.section(classes="reader-section citation-selected" if targeted else "reader-section", **attrs):
+            t.h3(f"§{i} {section['heading']}")
+            if targeted:
+                t.p("引用した節", classes="badge")
+            draw_body_section(section, state.get("reader_excerpt") if targeted else None, doc, work)
+    if show_attachments:
+        attachment_list(doc, work)
+
+
+def attachment_list(doc, work=False):
+    if doc["attachments"]:
+        t.h3("添付ファイル")
+    details = {item["name"]: item for item in doc.get("attachment_details", [])}
     for name in doc["attachments"]:
-        button("添付 · " + name, download, doc["document"], name, work)
+        with t.div(classes="reader-file"):
+            if item := details.get(name):
+                t.p(f"{item['media_type']} · {item['size']:,} バイト", classes="reader-file-meta muted")
+            button("添付 · " + name, download, doc["document"], name, work, doc.get("id"))
 
 
 def conditions():
@@ -305,27 +479,35 @@ def edit_page():
     if doc:
         settings_doc = doc["settings"]
         if doc.get("id"):
-            with t.div(classes="panel"):
-                content(doc, True)
-                if doc.get("progress"):
-                    draw_progress(doc["progress"])
-                    button(
-                        "公開承認の件名とリンクをコピー",
-                        copy_link,
-                        doc["title"],
-                        "編集・承認",
-                        doc["document"],
-                        doc["id"],
-                    )
-                if doc.get("decision"):
-                    t.p("差戻し理由　" + doc["decision"]["reason"])
-                if doc["author"] == state["me"]["subject"] and doc["status"] == "承認待ち" and doc.get("editable"):
-                    button("公開申請を取り下げる", withdraw_submission, doc)
-                if doc.get("progress", {}).get("can_vote"):
-                    field("vote-reason", "差戻し理由", maxlength=200)
-                    with t.div(classes="row"):
-                        button("この版を承認", vote, True, style="primary")
-                        button("差し戻す", vote, False)
+            with t.div(classes="publication-workspace"):
+                with t.section(classes="panel", aria_label="申請版の内容"):
+                    render_comparison(doc)
+                    content(doc, True)
+                with t.aside(classes="panel", aria_label="承認状況"):
+                    t.h2("承認状況")
+                    if doc.get("progress"):
+                        draw_progress(doc["progress"])
+                        button(
+                            "公開承認の件名とリンクをコピー",
+                            copy_link,
+                            doc["title"],
+                            "編集・承認",
+                            doc["document"],
+                            doc["id"],
+                        )
+                    if doc.get("decision"):
+                        t.p("差戻し理由　" + doc["decision"]["reason"])
+                    if (
+                        doc["author"] == state["me"]["subject"]
+                        and doc["status"] == "承認待ち"
+                        and doc.get("editable")
+                    ):
+                        button("公開申請を取り下げる", withdraw_submission, doc)
+                    if doc.get("progress", {}).get("can_vote"):
+                        field("vote-reason", "差戻し理由", maxlength=200)
+                        with t.div(classes="row"):
+                            button("この版を承認", vote, True, style="primary")
+                            button("差し戻す", vote, False)
         if not doc.get("editable", True):
             return
         if settings_doc["published"]:
@@ -356,21 +538,32 @@ def edit_page():
             t.p("公開版の更新後は差分を確認してから提出してください。")
             button("自分の作業を読み込む", load_personal)
         saved = (state.get("personal") or {}) if state.get("use_personal") else {}
-        with t.div(classes="panel", on_input=preview, data_edit="true"):
+        intake = doc.get("intake", {})
+        editor_attrs = {"data_dirty": "true"} if intake else {}
+        with t.div(classes="panel", on_input=preview, on_change=refresh_cover, data_edit="true", **editor_attrs):
             field(
-                "title", "文書名", saved.get("title", doc["title"]), required=TITLE_REQUIRED, maxlength=TITLE_MAX
+                "title",
+                "文書名",
+                saved.get("title") or intake.get("title", doc["title"]),
+                required=TITLE_REQUIRED,
+                maxlength=TITLE_MAX,
             )
             field(
                 "body",
                 "本文（各節を「## 見出し」で開始）",
                 saved.get("text")
+                or intake.get("body")
                 or "\n".join("## " + s["heading"] + "\n" + s["text"] for s in doc["sections"])
                 or "## 概要\n",
                 True,
                 required=BODY_REQUIRED,
             )
+            rich_controls()
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
-            choices("doc-metadata", "文書のメタデータ", tags, list(doc.get("metadata", {})), multi=True)
+            metadata = (
+                saved.get("metadata") if saved.get("metadata") is not None else list(doc.get("metadata", {}))
+            )
+            choices("doc-metadata", "文書のメタデータ", tags, metadata, multi=True)
             if tags:
                 t.button("本文から分類候補を選択", type="button", on_click=suggest_metadata)
                 t.p(id="suggestion-result", role="status")
@@ -385,15 +578,18 @@ def edit_page():
                                 t.li(stage)
                     else:
                         t.p("保存するとすぐに公開されます。")
-            choices(
-                "keep-files", "引き継ぐ添付", [(n, n) for n in doc["attachments"]], doc["attachments"], multi=True
+            names = (
+                [item["name"] for item in saved["attachments"]] if "attachments" in saved else doc["attachments"]
             )
+            choices("keep-files", "引き継ぐ添付", [(name, name) for name in names], names, multi=True)
+            draw_imported_files(intake)
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
+            cover_picker(doc, saved)
             field("revision-reason", "改訂理由", saved.get("reason") or "", maxlength=200)
-            t.p("自分の作業には文書名・本文・改訂理由を保存します。分類と添付は新版の提出時に指定してください。")
-            button("自分の作業を保存", keep_personal, validate=True)
-            button("新版を保存", save, style="primary", validate=True, cancel=True)
+            t.p("下書きは自分だけに保存され、公開版や承認中の版は変わりません。")
+            button("下書きを保存", keep_personal, validate=True, cancel=True)
+            submission_controls(doc)
         if not doc.get("can_configure"):
             return
         with t.details(data_edit="true", on_input=update_summary):
@@ -409,6 +605,7 @@ def edit_page():
                 t.summary(condition_summary({}))
                 restrictions({})
             button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)
+            import_form(prepare_import, sections)
     pending = [row for row in state["docs"] if (row.get("progress") or {}).get("can_vote")]
     others = [row for row in state["docs"] if row not in pending]
     for heading, rows in (("自分が担当する公開承認", pending), ("作業版と公開承認の履歴", others)):

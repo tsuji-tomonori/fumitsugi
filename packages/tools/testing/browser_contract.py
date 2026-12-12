@@ -11,7 +11,7 @@ from packages.frontend.src.web_app.navigation import PATHS
 from packages.tools.design_docs import save
 
 KINDS = set(
-    "bulletin read-receipt audit-export personal-draft audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
+    "bulletin read-receipt audit-export personal-draft personal-draft-file audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
 )
 current = ContextVar("queries", default=None)
 lock = Lock()
