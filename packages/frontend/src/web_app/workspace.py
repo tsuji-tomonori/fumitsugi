@@ -263,18 +263,35 @@ async def keep_personal():
 
 def open_submission(event):
     event.preventDefault()
-    if validation(event.currentTarget.closest("[data-edit]")):
+    if not state["busy"] and validation(event.currentTarget.closest("[data-edit]")):
         document.getElementById("submission-title").textContent = value("title")
         document.getElementById("publication-submit").showModal()
 
 
 def close_submission(_event=None):
-    document.getElementById("publication-submit").close()
+    if not state["busy"]:
+        document.getElementById("publication-submit").close()
+
+
+def block_submission_cancel(event):
+    if state["busy"]:
+        event.preventDefault()
 
 
 async def confirm_submission():
-    close_submission()
-    await save()
+    dialog = document.getElementById("publication-submit")
+    cancel = document.getElementById("submission-cancel")
+    status = document.getElementById("submission-status")
+    cancel.disabled = True
+    notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")
+    status.focus()
+    try:
+        await save()
+    finally:
+        status.hidden = True
+        status.textContent = ""
+        cancel.disabled = False
+        dialog.close()
 
 
 def submission_controls(doc):
@@ -285,7 +302,7 @@ def submission_controls(doc):
         classes="primary",
         on_click=open_submission,
     )
-    with t.dialog(id="publication-submit", aria_label="公開内容を確認"):
+    with t.dialog(id="publication-submit", aria_label="公開内容を確認", on_cancel=block_submission_cancel):
         t.h2("公開承認の申請" if plan else "即時公開の確認")
         t.p(id="submission-title")
         t.p(f"対象：第{doc['settings']['sequence'] + 1}版")
@@ -296,8 +313,9 @@ def submission_controls(doc):
                     t.li(stage)
         else:
             t.p("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。")
+        t.p(id="submission-status", role="status", tabindex=-1, data_operation_status=True, hidden=True)
         with t.div(classes="row"):
-            t.button("キャンセル", type="button", on_click=close_submission)
+            t.button("キャンセル", id="submission-cancel", type="button", on_click=close_submission)
             button("申請する" if plan else "即時公開する", confirm_submission, style="primary")
 
 
