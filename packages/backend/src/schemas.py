@@ -33,7 +33,7 @@ class RouteSettings(Input):
 
 
 class OrganizationChange(Input):
-    action: Literal["移管", "削除", "付与", "剥奪"]
+    action: Literal["移管", "削除", "付与", "剥奪", "利用停止"]
     target: Text
     parent: Text | None = None
 
@@ -78,6 +78,7 @@ class Attachment(Input):
 
 
 class Revision(Input):
+    reason: Text | None = None
     model_config = ConfigDict(
         json_schema_extra={
             "x-text-max-bytes": 50000,
@@ -168,3 +169,20 @@ class Bulletin(Input):
     title: Text
     nonce: Text
     receipt: Text | None = None
+
+
+class ProfileUpdate(ExpectedGeneration):
+    name: Text
+    display_name: Text
+
+
+class PersonalDraft(Input):
+    title: Text
+    text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
+    reason: Text | None = None
+    expected: int
+    generation: int
+
+
+class PublicationControl(ExpectedGeneration):
+    action: Literal["掲載停止", "再公開", "受付停止", "受付再開"]

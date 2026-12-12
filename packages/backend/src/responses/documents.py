@@ -120,3 +120,24 @@ class Usage(Metrics):
 class ExportedEvent(AuditEvent):
     trace: str | None
     reason_recorded: bool | None = None
+
+
+class SavedDraft(Output):
+    title: str
+    text: str
+    reason: str | None
+    expected: int
+    generation: int
+
+
+class DraftLookup(Output):
+    draft: SavedDraft | None
+
+
+class PublishedVersion(Output):
+    id: str
+    title: str
+    number: int
+    time: str
+    current: bool
+    reason: str | None

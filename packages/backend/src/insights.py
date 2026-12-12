@@ -27,6 +27,9 @@ def report(w, start, end):
         for person in group["members"] + group["leaders"]
     }
     actors.update(r["id"] for r in w.db.rows("profile") if not r.get("disabled"))
+    from packages.backend.src.organization_changes import administrators
+
+    actors.difference_update(administrators(w.db).get("disabled", []))
     totals = {}
     candidates = {p: Wiki(w.db, w.objects, p) for p in actors}
     w.db.prefetch("rev", (d["published"] for d in documents.values()))

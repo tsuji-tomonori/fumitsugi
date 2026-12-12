@@ -41,6 +41,9 @@ from packages.backend.src.schemas import (
     Invitation,
     MetadataField,
     OrganizationChange,
+    PersonalDraft,
+    ProfileUpdate,
+    PublicationControl,
     Query,
     Revision,
     RouteSettings,
@@ -118,7 +121,10 @@ def session(request: Request, actor=Depends(principal)):
         initial_admin = wiki.admin
 
         def reload_role():
-            wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, initial_admin)
+            roles = organization_changes.administrators(db)
+            if wiki.me in roles.get("disabled", []):
+                raise Problem(403, "このアカウントの利用は停止されています。")
+            wiki.admin = roles["roles"].get(wiki.me, initial_admin)
 
         def renew():
             db.renew_read()
@@ -140,6 +146,16 @@ W = Depends(session, scope="function")
 @app.get("/api/me", response_model=gov_out.Identity)
 def me(w: Wiki = W):
     return {"subject": w.me, "auditor": w.auditor, "admin": w.admin}
+
+
+@app.get("/api/profile", response_model=gov_out.OwnProfile)
+def my_profile(w: Wiki = W):
+    return directory.own_profile(w)
+
+
+@app.put("/api/profile", response_model=gov_out.OwnProfile, responses=CONFLICT)
+def save_profile(body: ProfileUpdate, w: Wiki = W):
+    return directory.own_profile(w, body)
 
 
 @app.get("/api/metadata", response_model=list[gov_out.FieldDefinition])
@@ -173,7 +189,12 @@ def requests(w: Wiki = W):
     return w.access_requests()
 
 
-@app.post("/api/documents/{key}/access-requests", status_code=201, response_model=gov_out.AccessRequest)
+@app.post(
+    "/api/documents/{key}/access-requests",
+    status_code=201,
+    response_model=gov_out.AccessRequest,
+    responses=CONFLICT,
+)
 def request_access(key: str, w: Wiki = W):
     return w.request_access(key)
 
@@ -401,6 +422,26 @@ def audit_export(
     w: Wiki = W,
 ):
     return insights.export(w, start, end, trace, document, operation)
+
+
+@app.get("/api/documents/{key}/personal-draft", response_model=docs_out.DraftLookup)
+def draft_read(key: str, w: Wiki = W):
+    return dict(draft=w.personal_draft(key))
+
+
+@app.put("/api/documents/{key}/personal-draft", response_model=docs_out.SavedDraft, responses=CONFLICT)
+def draft_store(key: str, body: PersonalDraft, w: Wiki = W):
+    return w.personal_draft(key, body)
+
+
+@app.get("/api/documents/{key}/versions", response_model=list[docs_out.PublishedVersion])
+def public_history(key: str, w: Wiki = W):
+    return w.published_versions(key)
+
+
+@app.post("/api/documents/{key}/publication", response_model=docs_out.DocumentRecord, responses=CONFLICT)
+def publication_control(key: str, body: PublicationControl, w: Wiki = W):
+    return w.control(key, body)
 
 
 @app.get("/api/messages", response_model=docs_out.Feed)

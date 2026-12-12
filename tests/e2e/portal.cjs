@@ -700,6 +700,15 @@ const assert = require("node:assert/strict");
     await go("公開通知");
     await button("未読と要対応を確認").click();
     await page.getByText(/^未読 [0-9]+件　要対応 [0-9]+件$/).waitFor();
+    await go("組織");
+    await button("自分のプロフィールを確認").click();
+    await page.locator("#my-name").fill("検証者");
+    await page.locator("#my-display").fill("編集担当");
+    await button("プロフィールを保存").click();
+    await page.getByText("プロフィールを更新しました。",{exact:true}).waitFor();
+    await button("自分のプロフィールを確認").click();
+    await page.locator("#my-display").waitFor();
+    assert.equal(await page.locator("#my-display").inputValue(),"編集担当");
     comparison.verify();
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {

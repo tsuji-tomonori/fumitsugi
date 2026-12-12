@@ -51,7 +51,12 @@ def invite(wiki, invitation):
     identity = json.load(response["Payload"])
     require(not identity.get("conflict"), 409, "登録済みの利用者情報と一致しません。")
     profile = {"id": identity["subject"], "name": invitation.name, "display_name": invitation.display_name}
-    if wiki.db.get("profile", profile["id"]) == profile:
+    if current := wiki.db.get("profile", profile["id"]):
+        require(
+            not current.get("disabled") and all(current[k] == v for k, v in profile.items()),
+            409,
+            "既存の利用者情報を確認してください。",
+        )
         return profile
     return wiki.db.put("profile", profile)
 
@@ -104,3 +109,16 @@ def roster(wiki, key, limit=None, offset=0):
         data = (wiki.db.get("profile", person["subject"]) or {}) if person.pop("show_profile") else {}
         person.update(name=data.get("name"), display_name=data.get("display_name"))
     return result
+
+
+def own_profile(w, command=None):
+    old = w.db.get("profile", w.me) or {"id": w.me, "name": "", "display_name": ""}
+    current = {k: old[k] for k in ("id", "name", "display_name")}
+    current["generation"] = old.get("generation", 0)
+    if command:
+        require(
+            command.expected == current["generation"], 409, "プロフィールが変更されました。再度確認してください。"
+        )
+        current.update(name=command.name, display_name=command.display_name, generation=command.expected + 1)
+        w.db.put("profile", {**old, **current})
+    return current
