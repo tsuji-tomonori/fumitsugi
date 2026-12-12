@@ -20,7 +20,7 @@ TASKS = [
     (
         "主要要求",
         "新設",
-        "packages/tools/ci/conditions.json",
+        "packages/tools/ci/registry.py",
         "要求・条件IDは固定。廃止時は値をnullにしてIDを予約し、廃止理由・代替検証を記載",
     ),
     ("PR完了条件", "流用", ".github/pull_request_template.md", "受入変更理由、互換性、配備・切り戻し、実測を記載"),
@@ -114,7 +114,7 @@ def handoff(out):
             "",
             "## 形式化の範囲",
             "",
-            "- PUB-001・PUB-006　publication.qnt→publication-cases.json→Wiki。公開、差戻し、再申請で版・署名・outboxを観測。",
+            "- PUB-001・PUB-006　publication.qnt→publication_replay.py→Wiki。公開、差戻し、再申請で版・署名・outboxを観測。",
             "- ACCESS-014　access.qnt。取消・再申請、本人・世代の境界を対応する受入で観測。",
             "- KNOW-004　Decision.lean。入力列の長さ0〜4をPythonと照合。定理は任意長。",
             "- 外部サービスの可用性、画面表示、通信は純粋な状態モデルの対象外。HTTP・配布E2Eと配備後確認で観測。",
@@ -130,7 +130,7 @@ def handoff(out):
             "",
             "## 条件の追加例",
             "",
-            "conditions.json の対象要求に新しい「要求ID-連番」とテスト名を登録。pytestの日本語docstringに主体・条件・期待結果を書き、観測をassertする。",
+            "registry.py の対象要求に新しい「要求ID-連番」とテスト名を登録。pytestの日本語docstringに主体・条件・期待結果を書き、観測をassertする。",
         ]
     )
     save(out / "quality-gates.md", rows)

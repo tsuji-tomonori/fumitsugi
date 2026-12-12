@@ -8,7 +8,7 @@ const uid = (type, id) => ({type, id});
 const ref = (type, id) => ({__entity: uid(type, id)});
 const group = name => ref("Group", name);
 const user = name => ref("User", name);
-function decide(actor, stage, operation, policy) {
+function decide(actor, stage, operation, policy, inherited=false) {
   const editors = ["owner", "approver"].includes(actor);
   const inAudience = editors || (actor === "reader" && stage !== "removed");
   const principal = uid("User", actor);
@@ -21,7 +21,8 @@ function decide(actor, stage, operation, policy) {
   };
   const result = isAuthorized({principal, resource, action: uid("Action", operation), context: {},
     policies: {staticPolicies: policy}, entities: [
-      {uid: principal, attrs: {}, parents: parents.map(id => uid("Group", id))},
+      {uid: principal, attrs: {}, parents: inherited ? [uid("Group","team")] : parents.map(id => uid("Group", id))},
+      {uid:uid("Group","team"), attrs:{}, parents:parents.map(id=>uid("Group",id))},
       {uid: resource, attrs, parents: []}
     ]});
   assert.equal(result.type, "success", JSON.stringify(result));
@@ -31,6 +32,12 @@ function decide(actor, stage, operation, policy) {
 const differences = policy => observations.filter(({actor, stage, operation, allowed}) =>
   decide(actor, stage, operation, policy) !== allowed);
 const mismatches = differences(policies);
+const inherited = observations.filter(({actor,stage,operation,allowed})=>decide(actor,stage,operation,policies,true)!==allowed);
+const stale = observations.filter(r=>r.actor==="reader" && ["removed","revoked"].includes(r.stage) && decide(r.actor,"granted",r.operation,policies)!==r.allowed);
+const report={sha:process.env.VERIFIED_COMMIT,attempt:process.env.GITHUB_RUN_ATTEMPT,source:"tests/formal/document_authorization.qnt",direct:mismatches[0]??null,inherited:inherited[0]??null,stale:stale[0]??null,widened:differences(policies+'\npermit(principal, action, resource);')[0],narrowed:differences("")[0]};
+fs.writeFileSync("build/cedar-differences.json",JSON.stringify(report,null,2));
+assert.ok(report.stale && report.widened && report.narrowed);
+assert.deepEqual(inherited, []);
 assert.deepEqual(mismatches, []);
 assert.ok(differences("").length > 0);
 assert.ok(differences(policies + '\npermit(principal, action, resource);').length > 0);

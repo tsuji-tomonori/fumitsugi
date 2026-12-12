@@ -51,6 +51,7 @@ def cases(out, requirements):
             requirements[key],
             [
                 f"検査項目 `{node}`",
+                "[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)",
                 "#### 実行コマンド",
                 block("sh", command),
                 *render(values, observations),

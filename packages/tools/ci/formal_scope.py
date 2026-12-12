@@ -4,11 +4,13 @@ import ast
 from pathlib import Path
 
 BINDINGS = {
+    "PUB-038": ("tests/formal/publication.qnt",),
+    "ACCESS-042": ("tests/formal/access.qnt",),
     "PUB-037": ("tests/formal/publication.qnt", "packages/tools/testing/interruptions.py"),
-    "PUB-001": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
-    "PUB-006": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
-    "ACCESS-030": ("tests/formal/document_authorization.qnt", "tests/formal/document-authorization.json"),
-    "ACCESS-031": ("tests/formal/document_authorization.qnt", "tests/formal/document-authorization.json"),
+    "PUB-001": ("tests/formal/publication.qnt", "packages/tools/testing/publication_replay.py"),
+    "PUB-006": ("tests/formal/publication.qnt", "packages/tools/testing/publication_replay.py"),
+    "ACCESS-030": ("tests/formal/document_authorization.qnt", "packages/tools/testing/authorization_cases.py"),
+    "ACCESS-031": ("tests/formal/document_authorization.qnt", "packages/tools/testing/authorization_cases.py"),
     "ACCESS-028": ("tests/formal/admin.qnt",),
     "ACCESS-014": ("tests/formal/access.qnt",),
     "KNOW-004": ("tests/formal/Decision.lean", "packages/tools/testing/compare_lean.py"),

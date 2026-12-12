@@ -11,7 +11,7 @@ from packages.backend.src.wiki import Wiki
 from packages.database.src.store import transaction
 from packages.tools.testing.authorization_cases import ACTORS, CASES, CONDITIONS, STAGES
 
-CASES_DATA = json.loads(CASES.read_text())
+CASES_DATA = CASES
 cases = pytest.mark.parametrize("case", CASES_DATA, ids=[r["actor"] + "-" + r["stage"] for r in CASES_DATA])
 
 

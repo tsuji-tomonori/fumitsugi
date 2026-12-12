@@ -594,3 +594,77 @@ def test_coverage_inventory(expected_error):
     with expected_error(ValueError):
         inventory(sources, {"a.py"})
     assert "b.py" not in sources
+
+
+def test_requirement_catalog(expected_error):
+    """型付き要求から全条件を復元し、重複、複合、空の観測点と理由のない廃止を検出する。"""
+    from packages.tools.ci.objectives import CATALOG
+    from packages.tools.ci.registry import REGISTRY, catalog, distinct, read_catalog
+
+    assert read_catalog(CATALOG.read_text()) == catalog()
+    first = REGISTRY[0]
+    assert all(row.actor and row.term and row.prerequisite for row in REGISTRY)
+    for invalid in [
+        first._replace(conditions=[["PUB-001", ""]]),
+        first._replace(conditions=[["PUB-001", None]]),
+        first._replace(conditions=[["PUB-001", None]], retirements=(("PUB-001", "", "代替"),)),
+    ]:
+        with expected_error(ValueError):
+            catalog([invalid])
+    for texts in [("入力する。", "入力する"), ("保存する。また、編集する。",)]:
+        with expected_error(ValueError):
+            distinct(texts)
+
+
+def test_rule_inventory(expected_error):
+    """開発規則の検査先と実行を確認し、規則番号や理由のない抑止、合格扱いの未実行を拒否する。"""
+    import subprocess
+
+    from packages.tools.ci.assurance import RULES, rules, suppressions
+
+    for name in subprocess.check_output(["git", "ls-files", "packages", "tests"], text=True).splitlines():
+        if name.endswith(".py"):
+            suppressions(Path(name).read_text())
+    suppressions("x=1 # noqa: F401 # 外部に再公開するため")
+    for bad in ["# noqa", "# type: ignore", "# noqa: F401"]:
+        with expected_error(ValueError):
+            suppressions(bad)
+    results = {
+        r.identifier: dict(test=r.test, status="合格", cases=[dict(result="合格", item="item")]) for r in RULES
+    }
+    assert len(list(rules(results))) == len(RULES)
+    results[RULES[0].identifier]["cases"] = []
+    with expected_error(ValueError):
+        list(rules(results))
+    with expected_error(ValueError):
+        list(rules({}))
+
+
+def test_replay_order(expected_error):
+    """各公開操作の中断・逆順・重複と、認可の未知操作、古い所属と権限拡大を検出する。"""
+    from packages.tools.testing.authorization_cases import permitted
+    from packages.tools.testing.publication_replay import CASES, verify_steps
+
+    for name, steps in CASES.items():
+        verify_steps(name, steps)
+        for invalid in (steps[:-1], steps[::-1], steps + steps):
+            with expected_error(ValueError):
+                verify_steps(name, invalid)
+    assert not permitted("owner", "granted", "unknown")
+    assert not permitted("owner", "draft", "publish_vote")
+    assert permitted("reader", "granted", "attachment")
+    assert not permitted("reader", "removed", "attachment")
+
+
+def test_requirement_history(expected_error):
+    """第一親との差分では行移動を除き、検査先の変更と同じIDの使い回しを区別する。"""
+    from packages.tools.ci.history import transition
+
+    old = {"PUB-001": ("test_save", "a.py::test_save", "body")}
+    assert list(transition(old, old)) == []
+    assert list(transition({}, old)) == [("PUB-001", "追加", "a.py::test_save")]
+    assert list(transition(old, {"PUB-001": ("test_save", "b.py::test_save", "body")})) == [
+        ("PUB-001", "変更", "b.py::test_save")
+    ]
+    with expected_error(ValueError):
+        list(transition(old, {"PUB-001": ("test_delete", "b.py::test_delete", "body")}))

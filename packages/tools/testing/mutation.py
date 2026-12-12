@@ -79,7 +79,9 @@ def check(folder, node, reason=""):
 
 
 def main():
-    records = json.loads(Path("packages/tools/ci/conditions.json").read_text(encoding="utf-8"))
+    from packages.tools.ci.registry import catalog
+
+    records = catalog()
     from packages.tools.testing.regression import benchmark, fixed
 
     results = []
@@ -99,6 +101,7 @@ def main():
             )
             target = folder / "packages/tools/testing"
             target.mkdir(parents=True)
+            shutil.copy("packages/tools/testing/publication_replay.py", target)
             shutil.copy("packages/tools/testing/authorization_cases.py", target)
             shutil.copy("packages/tools/testing/http_trace.py", target)
             path = folder / "packages" / filename

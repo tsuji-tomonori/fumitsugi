@@ -176,13 +176,13 @@ def test_policy_changes(wiki, expected_error):
 
 def test_model_publication_replay(wiki):
     """執筆者と承認者の操作列を再生し、公開版・下書き・署名数・公開通知を各段階で照合する。"""
-    import json
-    from pathlib import Path
+    from packages.tools.testing.publication_replay import CASES, Step, verify_steps
 
-    cases = json.loads(Path("tests/formal/publication-cases.json").read_text())
+    cases = CASES
     first = group(wiki, leaders=["owner", "first"])
     second = group(wiki, leaders=["owner", "second"])
-    for steps in cases.values():
+    for scenario, steps in cases.items():
+        observed = []
         wiki.me = "owner"
         document = doc(wiki, first)
         revisions = [None]
@@ -209,6 +209,15 @@ def test_model_publication_replay(wiki):
             assert {e["id"] for e in wiki.db.rows("outbox") if e["document"] == document["id"]} == set(
                 published_events
             )
+            observed.append(
+                Step(
+                    operation,
+                    revisions.index(stored["published"]),
+                    revisions.index(stored["draft"]),
+                    len(wiki.row("rev", stored["draft"])["votes"]) if stored["draft"] else 0,
+                )
+            )
+        verify_steps(scenario, observed)
 
 
 def test_legacy_vote_replay(wiki, expected_error):

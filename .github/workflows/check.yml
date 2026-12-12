@@ -79,12 +79,14 @@ jobs:
           python -m packages.tools.testing.cedar_observations
           NODE_PATH="$PWD/tests/formal/cedar/node_modules" node packages/tools/testing/cedar_comparison.cjs build/cedar-observations.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
         with:
           name: model-replay-${{ env.VERIFIED_COMMIT }}-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
             build/model-*.xml
             build/cedar-observations.json
+            build/cedar-differences.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -296,6 +298,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

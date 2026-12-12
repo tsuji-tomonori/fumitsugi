@@ -1,12 +1,48 @@
 """同じ操作列・期待状態をQuintと実装の双方で再生する。"""
 
-import json
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Literal, NamedTuple
 
 MODEL = Path("tests/formal/publication.qnt")
-CASES = Path("tests/formal/publication-cases.json")
+
+
+class Step(NamedTuple):
+    operation: Literal["save0", "save2", "approve", "reject"]
+    published: int
+    draft: int
+    votes: int
+
+
+CASES = {
+    "twoStages": (
+        Step("save0", 1, 0, 0),
+        Step("save2", 1, 2, 0),
+        Step("approve", 1, 2, 1),
+        Step("approve", 2, 0, 0),
+    ),
+    "rejectRetry": (
+        Step("save0", 1, 0, 0),
+        Step("save2", 1, 2, 0),
+        Step("approve", 1, 2, 1),
+        Step("reject", 1, 0, 0),
+        Step("save2", 1, 3, 0),
+        Step("approve", 1, 3, 1),
+        Step("approve", 3, 0, 0),
+    ),
+    "replace": (
+        Step("save2", 0, 1, 0),
+        Step("approve", 0, 1, 1),
+        Step("save2", 0, 2, 0),
+        Step("approve", 0, 2, 1),
+    ),
+}
+
+
+def verify_steps(name, executed):
+    if tuple(executed) != CASES[name]:
+        raise ValueError("操作順・観測結果の重複または欠落です。")
 
 
 def replay_model(source, scenarios):
@@ -26,7 +62,7 @@ def replay_model(source, scenarios):
 
 
 def main():
-    source = replay_model(MODEL.read_text(), json.loads(CASES.read_text()))
+    source = replay_model(MODEL.read_text(), CASES)
     command = ["npx", "--yes", "--package", "@informalsystems/quint@0.29.1", "quint", "test"]
     with tempfile.TemporaryDirectory() as temp:
         model = Path(temp) / MODEL.name
