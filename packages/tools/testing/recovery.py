@@ -51,8 +51,39 @@ def configuration(template):
     return queue, bucket, mapping["BatchSize"]
 
 
+def group(w, kind="プロジェクト", **changes):
+    return w.group(
+        {
+            "kind": kind,
+            "name": kind,
+            "leaders": [w.me],
+            "members": [],
+            "parent": None,
+            "viewers": [],
+            "steps": [],
+            "expected": 0,
+            **changes,
+        }
+    )
+
+
+def doc(w, project, **changes):
+    return w.document({"project": project["id"], "steps": [], "viewers": [], "expected": 0, **changes})
+
+
+def update(w, document, text="復旧手順を実行します。"):
+    return w.revise(
+        document["id"],
+        {
+            "title": "復旧手順",
+            "expected": document["sequence"],
+            "sections": [{"heading": "復旧", "text": text}],
+            "attachments": [{"name": "手順.txt", "data": "YWJj"}],
+        },
+    )
+
+
 def drill(template, account="111111111111", budget=0):
-    from tests.test_publication import doc, group, update
 
     if (
         account != "111111111111"
@@ -72,7 +103,7 @@ def drill(template, account="111111111111", budget=0):
 
         with target(live), transaction(True) as db:
             w = Wiki(db, Objects(), "owner")
-            readers = group(w, "部署", members=["reader"])
+            readers = group(w, "部署", members=["reader", "lead"])
             project = group(w, leaders=["owner", "lead"], viewers=[readers["id"]])
             item = update(w, doc(w, project, steps=[project["id"]]))
             key = item["id"]
@@ -82,7 +113,7 @@ def drill(template, account="111111111111", budget=0):
             w.me = "reader"
             assert w.read(key)["id"] == version
             w.me = "owner"
-            w.group({**readers, "members": [], "expected": 1}, readers["id"])
+            w.group({**readers, "members": ["lead"], "expected": 1}, readers["id"])
             audit = db.rows("audit")
             assert audit
         point = time_ns()
