@@ -94,19 +94,44 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
 
 
 def test_masked_http_trace(expected_error):
-    """複数のHTTP応答を順序と検査式で照合し、添付・入力・認証情報の漏れと実測欠落を拒否する。"""
+    """複数のHTTP応答を順序と検査式で照合し、拒否応答の本文や認証情報を掲載しない。"""
     import json
 
     from packages.tools.testing.http_trace import render, trace
 
-    routes = [["POST", "/api/search", 409], ["GET", "/api/documents/{key}/attachments/{name}", 200]]
+    routes = [
+        ["POST", "/api/search", 200],
+        ["POST", "/api/search", 409],
+        ["GET", "/api/documents/{key}/attachments/{name}", 200],
+        ["DELETE", "/api/documents/{key}", 204],
+        *(["GET", "/api/documents/{key}", status] for status in (401, 403, 404)),
+    ]
     secret = b'{"title":"secret","cookie":"secret","access_token":"secret","generation":2}'
-    data = [trace(1, routes[0], secret, secret, False), trace(2, routes[1], b"", b"secret", True)]
+    restricted = '{"id":"secret-id","status":"公開済み","total":78421}'.encode()
+    data = [
+        trace(1, routes[0], secret, b'{"count":4}', False),
+        trace(2, routes[1], secret, secret, False),
+        trace(3, routes[2], b"", b"secret", True),
+        trace(4, routes[3], b"", b"", False),
+        *(trace(index, route, b"", restricted, False) for index, route in enumerate(routes[4:], 5)),
+    ]
     values = {"http_response": list(map(json.dumps, routes)), "http_trace": data}
     observations = ["L2 response.status_code == 409 → 409 == 409"]
     body = " ".join(render(values, observations))
-    assert "secret" not in body and "添付 6 bytes" in body and body.count("curl -i") == 2
-    for changed in [data[::-1], data[:1], [data[0].replace("非表示", "secret"), data[1]]]:
+    assert "secret" not in body and "添付 6 bytes" in body and body.count("curl -i") == len(routes)
+    assert "実測 HTTP 200" in body and '"count": 4' in body
+    assert "実測 HTTP 409" in body and '"generation": 2' in body
+    assert "実測 HTTP 204" in body and '"空"' in body
+    assert body.count("応答本文：非掲載") == 3 and "公開済み" not in body and "78421" not in body
+    for index, status in enumerate((401, 403, 404), 4):
+        entry = json.loads(data[index])
+        assert f"実測 HTTP {status}" in body and entry["output"] == "本文非掲載"
+        entry["output"] = {"status": "公開済み", "total": 78421}
+        changed = list(data)
+        changed[index] = json.dumps(entry)
+        with expected_error(ValueError, match="拒否応答の本文"):
+            render({**values, "http_trace": changed}, observations)
+    for changed in [data[::-1], data[:1], [data[0].replace("非表示", "secret"), *data[1:]]]:
         with expected_error(ValueError):
             render({**values, "http_trace": changed}, observations)
     with expected_error(ValueError):

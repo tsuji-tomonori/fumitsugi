@@ -23,6 +23,8 @@ STATES = frozenset(
         "非表示",
     )
 )
+WITHHELD_STATUS = frozenset({401, 403, 404})
+WITHHELD_BODY = "本文非掲載"
 
 
 def safe(value, key=""):
@@ -54,7 +56,10 @@ def payload(raw):
 
 
 def trace(number, route, request, response, binary):
-    body = f"添付 {len(response)} bytes" if binary else payload(response)
+    if route[2] in WITHHELD_STATUS:
+        body = WITHHELD_BODY
+    else:
+        body = f"添付 {len(response)} bytes" if binary else payload(response)
     record = dict(number=number, route=route, input=payload(request), output=body)
     return json.dumps(record, ensure_ascii=False, sort_keys=True)
 
@@ -82,6 +87,10 @@ def render(values, observations):
             raise ValueError("応答と操作の不一致です。")
         for field in ("input", "output"):
             value = data[field]
+            if field == "output" and status in WITHHELD_STATUS:
+                if value != WITHHELD_BODY:
+                    raise ValueError("拒否応答の本文は掲載できません。")
+                continue
             if (
                 safe(value) != value
                 and value not in ("空", "非JSON")
@@ -91,11 +100,16 @@ def render(values, observations):
         command = f'curl -i -X {method} "$BASE_URL{path}"'
         if data["input"] not in ("空", "非JSON"):
             command += " --json " + shlex.quote(json.dumps(data["input"], ensure_ascii=False))
+        output = (
+            "応答本文：非掲載（未認証・権限外・対象を開示しない応答）"
+            if status in WITHHELD_STATUS
+            else "\x60\x60\x60json\n" + json.dumps(data["output"], ensure_ascii=False, indent=2) + "\n\x60\x60\x60"
+        )
         result.extend(
             [
                 f"操作 {n}　{method} {path}　実測 HTTP {status}",
                 "\x60\x60\x60sh\n" + command + "\n\x60\x60\x60",
-                "\x60\x60\x60json\n" + json.dumps(data["output"], ensure_ascii=False, indent=2) + "\n\x60\x60\x60",
+                output,
             ]
         )
     return result
