@@ -21,6 +21,9 @@ def test_store_concurrency(tmp_path, monkeypatch, expected_error):
         raise ValueError()
     with store.transaction() as db:
         assert db.rows("g") == [{"id": "one"}]
+        db.renew_read()
+        assert not db.versions and not db.lookup
+        assert db.get("g", "one") == {"id": "one"}
 
 
 def test_aws_adapters(monkeypatch):
@@ -46,6 +49,8 @@ def test_aws_adapters(monkeypatch):
     cloud.generate_db_connect_auth_token.assert_called_once_with(Hostname="endpoint")
     cloud.generate_db_connect_admin_auth_token.assert_called_once_with(Hostname="endpoint")
     conn = MagicMock()
+    store.Store(conn).renew_read()
+    conn.rollback.assert_called_once()
     store.Store(conn).sql("select x where id=?", ("x",))
     conn.execute.assert_called_once_with("select x where id=%s", ("x",))
 
@@ -251,5 +256,5 @@ def test_committed_outbox(client, monkeypatch, expected_error):
     with store.transaction() as db:
         assert not db.rows("outbox")
         assert [row["id"] for row in db.rows("index")] == [key]
-        assert [row["id"] for row in db.rows("notice")] == [key]
+        assert [row["id"] for row in db.rows("notice")] == [key], "確定版の通知"
         assert [row["revision"] for row in db.rows("audit") if row["kind"] == "公開"] == [key]

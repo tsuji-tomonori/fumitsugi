@@ -137,9 +137,9 @@ def test_grounded_review(wiki, expected_error):
         reviews.evaluate(rule["id"], [fact, fact])
     with expected_error(Problem, match="存在"):
         reviews.evaluate(rule["id"], [{**fact, "section": 2}])
-    assert reviews.evaluate(rule["id"], [fact])["verdict"] == "根拠不足"
+    assert reviews.evaluate(rule["id"], [fact])["verdict"] == "根拠不足", "不足時の判定"
     passed = reviews.evaluate(rule["id"], [fact, {**fact, "check": "責任者"}])
-    assert passed["verdict"] == reviews.replay(passed["id"])["verdict"] == "OK"
+    assert passed["verdict"] == reviews.replay(passed["id"])["verdict"] == "OK", "全条件を満たす規程"
     assert reviews.evaluate(rule["id"], [{**fact, "holds": False}])["verdict"] == "NG"
     wiki.me = "owner"
     restricted = group(wiki)
@@ -201,7 +201,7 @@ def test_model_publication_replay(wiki):
                 wiki.me = "second" if current["votes"] else "first"
                 document = wiki.vote(document["id"], current["id"], operation == "approve")
             stored = wiki.row("doc", document["id"])
-            assert stored["draft"] == revisions[draft]
+            assert stored["draft"] == revisions[draft], "公開前の草稿保持"
             assert stored["published"] == revisions[published]
             assert (len(wiki.row("rev", stored["draft"])["votes"]) if stored["draft"] else 0) == votes
             if published and revisions[published] not in published_events:
@@ -244,3 +244,19 @@ def test_editor_old_revision(wiki):
     current = wiki.read(newer["id"])
     assert current["number"] == read["number"] + 1 and current["sections"][0]["text"] == "新しい本文"
     assert stored.read_bytes() == legacy and wiki.row("rev", key)["number"] == read["number"]
+
+
+def test_rejected_vote_state(wiki):
+    """署名できる担当でも自己承認と置き換わった草稿への判断は確定できない。"""
+    team = group(wiki, leaders=["owner", "lead"])
+    old = update(wiki, doc(wiki, team, steps=["project_leader"]))
+    newer = update(wiki, old)
+    for actor, revision, expected in [("owner", newer["draft"], 403), ("lead", old["draft"], 409)]:
+        wiki.me = actor
+        code = 200
+        try:
+            wiki.vote(newer["id"], revision, True)
+        except Problem as exc:
+            code = exc.code
+        assert code == expected, f"投票拒否-{expected}"
+        assert wiki.row("doc", newer["id"])["draft"] == newer["draft"]

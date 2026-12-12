@@ -154,6 +154,7 @@ jobs:
           path: |
             build/evidence/test-plan.json
             build/evidence/tests.xml
+            build/evidence/mutations.json
             build/coverage.json
             build/unit-coverage.json
             build/acceptance.json

@@ -305,7 +305,9 @@ def test_attachment_revocation_window(client, caplog):
     )
     login("reader")
     denied = client.get(attachment, follow_redirects=False)
-    assert denied.status_code == 404 and "location" not in denied.headers and b"abc" not in denied.content
+    assert denied.status_code == 404 and "location" not in denied.headers and b"abc" not in denied.content, (
+        "取消後の添付拒否"
+    )
     assert not any(
         term in caplog.text + str(response.headers) + denied.text
         for term in ("X-Amz-Signature", "X-Amz-Credential", ".s3.amazonaws.com", "s3://")

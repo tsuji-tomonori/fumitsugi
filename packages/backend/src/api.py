@@ -111,8 +111,10 @@ def session(request: Request, actor=Depends(principal)):
     with transaction(write=not handoff and (request.method != "GET" or "/documents/" in pattern)) as db:
         wiki = Wiki(db, Objects(), *actor)
 
+        initial_admin = wiki.admin
+
         def reload_role():
-            wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, actor[2])
+            wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, initial_admin)
 
         def renew():
             db.renew_read()

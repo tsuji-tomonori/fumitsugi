@@ -193,7 +193,7 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
     assert worker.consume({"Records": [record]}, worker_request)["batchItemFailures"]
     events = [Event.model_validate_json(item.message) for item in caplog.records]
     assert [e.operation for e in events] == [Operation.PUBLICATION, Operation.API, Operation.INDEX]
-    assert {str(e.trace) for e in events} == {request.aws_request_id}
+    assert {str(e.trace) for e in events} == {request.aws_request_id}, "索引まで相関を維持"
     assert str(events[-1].requestId) == worker_request.aws_request_id
     assert events[-1].session is None and events[-1].status == 500
     data = {
