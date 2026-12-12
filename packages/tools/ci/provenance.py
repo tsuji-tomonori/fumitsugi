@@ -24,6 +24,52 @@ DEMO_SCENES = {
 }
 
 
+READER_PANEL_VIEWPORTS = {
+    "two-questions": (1440, 900),
+    "exact-second-section": (1440, 900),
+    "no-evidence": (1440, 900),
+    "deadline-keeps-question": (1440, 900),
+    "unavailable-other-document": (1440, 900),
+    "revoked-current-revision": (390, 844),
+}
+READER_PANEL_FILES = {"manifest.json", *(f"{scene}.png" for scene in READER_PANEL_VIEWPORTS)}
+
+
+def reader_panel_files(directory, source_sha):
+    """AIの引用検証も配布元と撮影画像が一致するときだけ採用する。"""
+    if (
+        not directory.is_dir()
+        or directory.is_symlink()
+        or {path.name for path in directory.iterdir()} != READER_PANEL_FILES
+        or any(not path.is_file() or path.is_symlink() for path in directory.iterdir())
+    ):
+        raise ValueError("AI・引用の証跡が不足しているか、未登録ファイルが含まれます。")
+    report = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    if (
+        report.get("base") != source_sha
+        or report.get("overlaySha256") != hashlib.sha256(b"").hexdigest()
+        or not re.fullmatch(r"Chromium [0-9]+(?:\.[0-9]+)+", report.get("browser", ""))
+    ):
+        raise ValueError("AI・引用の証跡が配布元の版または実ブラウザーと一致しません。")
+    rows = report["evidence"]
+    if len(rows) != len(READER_PANEL_VIEWPORTS) or {row["name"] for row in rows} != set(READER_PANEL_VIEWPORTS):
+        raise ValueError("AI・引用の証跡が登録された場面と一致しません。")
+    for row in rows:
+        width, height = READER_PANEL_VIEWPORTS[row["name"]]
+        name = row["name"] + ".png"
+        image = (directory / name).read_bytes()
+        if (
+            row["image"] != name
+            or row["viewport"] != {"width": width, "height": height}
+            or not image.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+            or int.from_bytes(image[16:20], "big") != width
+            or int.from_bytes(image[20:24], "big") < height
+            or hashlib.sha256(image).hexdigest() != row["sha256"]
+        ):
+            raise ValueError(f"AI・引用の撮影条件または画像が不一致です: {name}")
+    return READER_PANEL_FILES
+
+
 def demo_inventory():
     refs = {scene: (second, f"reference-{scene}.png") for scene, (second, _) in DEMO_SCENES.items()}
     captures = {
@@ -82,8 +128,10 @@ def files(root, group, *, checkout=Path(".")):
             or set(captured) != expected_review
         ):
             raise ValueError("デモ比較の証跡が別の版または条件です。")
-        if {p.name for p in (root / review).iterdir()} != review_images:
+        reader_panel = review / "reader-panel"
+        if {p.name for p in (root / review).iterdir()} != review_images | {reader_panel.name}:
             raise ValueError("デモ比較の証跡が不足しています。")
+        reader_captures = reader_panel_files(root / reader_panel, manifest["source"])
         intake = Path("build/evidence/demo-intake")
         intake_images = {"145-import-desktop.png", "145-import-tablet.png", "145-import-mobile.png"}
         if {p.name for p in (root / intake).iterdir()} != intake_images:
@@ -107,6 +155,7 @@ def files(root, group, *, checkout=Path(".")):
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
             *((review / name).as_posix() for name in sorted(review_images)),
+            *((reader_panel / name).as_posix() for name in sorted(reader_captures)),
             *((intake / name).as_posix() for name in sorted(intake_images)),
         ]
     if group == "scale":

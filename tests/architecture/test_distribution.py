@@ -191,6 +191,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload):
             captured=[dict(scene=s, device=d, file=f, condition=c) for s, d, f, c in sorted(captures)],
         ),
     )
+    from tests.distribution_fixtures import reader_panel_evidence
+
+    reader_panel_evidence(checkout / "build/evidence/demo-review", source["sha"])
     for device in ("desktop", "tablet", "mobile"):
         write(f"build/evidence/demo-intake/145-import-{device}.png", [])
     write("build/verified-site/release.json", {"sha": source["sha"]})
@@ -304,3 +307,46 @@ def test_offline_inventory(tmp_path, expected_error):
     with expected_error(ValueError, match="ハッシュ"):
         build(tmp_path / "copy", tmp_path)
     assert set(clean) == {"index.html"}
+
+
+def test_reader_panel_distribution_provenance(tmp_path):
+    """出典の版・視点が一致し、AIの操作証跡に欠落・混入・差し替えがあれば配布しない。"""
+    import json
+
+    import pytest
+
+    from packages.tools.ci.provenance import reader_panel_files
+    from tests.distribution_fixtures import reader_panel_evidence
+
+    source = "a" * 40
+    directory = reader_panel_evidence(tmp_path, source)
+    assert len(reader_panel_files(directory, source)) == 7
+
+    required = directory / "revoked-current-revision.png"
+    data = required.read_bytes()
+    required.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        reader_panel_files(directory, source)
+    required.write_bytes(data)
+    extra = directory / "other.png"
+    extra.write_bytes(data)
+    with pytest.raises(ValueError, match="未登録"):
+        reader_panel_files(directory, source)
+    extra.unlink()
+    required.write_bytes(data + b"tampered")
+    with pytest.raises(ValueError, match="画像が不一致"):
+        reader_panel_files(directory, source)
+    required.write_bytes(data)
+    with pytest.raises(ValueError, match="配布元の版"):
+        reader_panel_files(directory, "b" * 40)
+    manifest = directory / "manifest.json"
+    original = json.loads(manifest.read_text())
+    for key, changed, message in (
+        ("overlaySha256", "1" * 64, "配布元の版"),
+        ("evidence", original["evidence"][:-1] + original["evidence"][:1], "登録された場面"),
+    ):
+        manifest.write_text(json.dumps(original | {key: changed}))
+        with pytest.raises(ValueError, match=message):
+            reader_panel_files(directory, source)
+    manifest.write_text(json.dumps(original))
+    assert len(reader_panel_files(directory, source)) == 7

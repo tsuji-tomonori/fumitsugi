@@ -4,7 +4,7 @@ from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
 from navigation import address, decode, menu, share_text, space_index, valid_detail
 from puepy import Application, t
-from reader_state import clear_reader_chat, prune_reader_chat
+from reader_state import clear_reader_chat, prune_reader_chat, public_revisions
 from session import ResourceUnavailable, request, store
 
 app = Application()
@@ -330,7 +330,31 @@ async def document_hits(query):
     return list(grouped.values())
 
 
-async def visit(href, history=False):
+async def public_document(key, params):
+    suffix = "?revision=" + params["revision"] if "revision" in params else ""
+    if params.get("source") == "検索":
+        suffix += ("&" if suffix else "?") + "source=検索"
+    try:
+        view = await request("documents/" + key + suffix)
+    except ResourceUnavailable as exc:
+        if "revision" in params and str(exc) in ("この版を参照できません。", "対象の版がありません。"):
+            raise ResourceUnavailable("この版の引用箇所を開けません。") from exc
+        raise
+    if "revision" in params or "section" in params:
+        section = params.get("section", "")
+        if (
+            params.get("revision") != view["id"]
+            or not section.isascii()
+            or not section.isdecimal()
+            or len(section) > 6
+            or not 1 <= int(section) <= len(view["sections"])
+        ):
+            raise ResourceUnavailable("この版の引用箇所を開けません。")
+        view["section_index"] = int(section)
+    return view
+
+
+async def visit(href, history=False, *, citation=False):
     page, key, params = decode(href)
     old_page, old_key, old_params = decode(state.get("url") or address("文書"))
     positions = state.setdefault("positions", {})
@@ -347,6 +371,20 @@ async def visit(href, history=False):
         positions.clear()
         clear_reader_chat(state)
     prune_reader_chat(state, documents)
+    quoted = None
+    if citation:
+        try:
+            if not valid_detail(page, key, params):
+                raise ResourceUnavailable("この版の引用箇所を開けません。")
+            quoted = await public_document(key, params)
+        except ResourceUnavailable:
+            shown = state.get("view") or {}
+            active = (shown.get("document"), shown.get("id"))
+            # 参照失敗を履歴に加えず、開いていた版を最新版へ差し替えない。
+            if active != (key, params.get("revision")) and active in public_revisions(documents):
+                return False
+            href = address("文書")
+            page, key, params = decode(href)
     state["me"] = me
     sections = menu(me, projects, work, documents)
     spaces = space_index(groups, documents)
@@ -507,32 +545,12 @@ async def visit(href, history=False):
                     if state["view"].get("editable", True):
                         state["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
                 else:
-                    suffix = "?revision=" + params["revision"] if "revision" in params else ""
-                    if params.get("source") == "検索":
-                        suffix += ("&" if suffix else "?") + "source=検索"
-                    try:
-                        view = await request("documents/" + key + suffix)
-                    except ResourceUnavailable as exc:
-                        if "revision" in params and str(exc) in (
-                            "この版を参照できません。",
-                            "対象の版がありません。",
-                        ):
-                            raise ValueError("この版の引用箇所を開けません。") from exc
-                        raise
-                    if "revision" in params or "section" in params:
-                        section = params.get("section", "")
-                        if (
-                            params.get("revision") != view["id"]
-                            or not section.isascii()
-                            or not section.isdecimal()
-                            or len(section) > 6
-                            or not 1 <= int(section) <= len(view["sections"])
-                        ):
-                            raise ValueError("この版の引用箇所を開けません。")
-                        view["section_index"] = state["reader_focus"] = int(section)
+                    view = quoted if quoted is not None else await public_document(key, params)
+                    state["reader_focus"] = view.get("section_index")
                     state["view"] = view
             except ValueError as exc:
                 state.update(denied=True, message=str(exc), error=True)
+    return not state["denied"] and (not citation or quoted is not None)
 
 
 async def copy_link(title, page, key, revision=None):
