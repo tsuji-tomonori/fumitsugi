@@ -651,10 +651,27 @@ def test_coverage_inventory(expected_error):
     """配布対象の欠測と定数・自己比較を検出し、実行時の値と期待例外の検査を維持する。"""
     from packages.tools.testing.coverage_gate import check_assertions, inventory
 
-    for source in ["assert True", "assert item.name==item.name"]:
-        with expected_error(ValueError):
+    for source, reason in (
+        ("assert True", "定数の検査"),
+        ("assert x == x", "自己比較"),
+        ("assert item.name==item.name", "自己比較"),
+        ("assert not False", "定数の検査"),
+        ("assert True or observe()", "定数の検査"),
+        ("assert (False and observe()) or True", "定数の検査"),
+        ("assert (0 or not None) and 'enabled'", "定数の検査"),
+    ):
+        with expected_error(ValueError, match=reason):
             check_assertions(source)
-    check_assertions("with pytest.raises(ValueError): parse('bad')")
+    for source in (
+        "with pytest.raises(ValueError): parse('bad')",
+        "with pytest.raises(AssertionError): assert False",
+        "assert observe() or True",
+        "assert observe() == observe()",
+        "assert (not False) and observed",
+        "assert not (observed or False)",
+        "assert True and observed == expected",
+    ):
+        check_assertions(source)
     for path in Path("tests").rglob("test_*.py"):
         check_assertions(path.read_text())
     counts = dict(num_statements=100, num_branches=100, covered_lines=90, covered_branches=85)

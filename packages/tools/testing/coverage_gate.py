@@ -62,12 +62,29 @@ def verify_measurements(report, limits, expected):
     return results
 
 
+def static_truth(expr):
+    """評価が必要な式に達する前に確定する場合だけ、真偽を返す。"""
+    if isinstance(expr, ast.Constant):
+        return bool(expr.value)
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+        value = static_truth(expr.operand)
+        return None if value is None else not value
+    if isinstance(expr, ast.BoolOp):
+        stop = isinstance(expr.op, ast.Or)
+        for operand in expr.values:
+            value = static_truth(operand)
+            if value is None or value is stop:
+                return value
+        return not stop
+    return None
+
+
 def check_assertions(source):
     for node in ast.walk(ast.parse(source)):
         if not isinstance(node, ast.Assert):
             continue
         expr = node.test
-        if isinstance(expr, ast.Constant) and bool(expr.value):
+        if static_truth(expr) is True:
             raise ValueError(f"定数の検査: {node.lineno}")
         if (
             isinstance(expr, ast.Compare)
