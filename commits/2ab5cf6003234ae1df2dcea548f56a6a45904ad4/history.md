@@ -1,0 +1,431 @@
+# 要件変更の履歴
+
+第一親との差分。理由はコミット件名を表示し、当時の検査先が復元できない箇所を区別する。
+
+## 9cc210572a68662693392a24c80c1cedfc924e98
+
+chore(git): テキストの文字コードと改行を統一
+
+固定IDの導入前
+
+## 62d4bd0df11e535b401ec72d0daf570dcf40ccb2
+
+chore(git): 文継の開発手順と安全設定を継承
+
+固定IDの導入前
+
+## a880055b1f29c7acfacb99aefa448687d11ac367
+
+Merge pull request #1 from tsuji-tomonori/feat/document-portal
+
+固定IDの導入前
+
+## 4fb775fab0c1d9fd38fbde0a149d96e83f40fc0e
+
+Merge pull request #2 from tsuji-tomonori/fix/migration-diagnostics
+
+固定IDの導入前
+
+## 8c11403f104b8c24754abeb10e113703438b1c39
+
+Merge pull request #3 from tsuji-tomonori/fix/dsql-migration
+
+固定IDの導入前
+
+## 7e9072beea9c4269dd6c459504e997e02e5f8044
+
+Merge pull request #5 from tsuji-tomonori/test/architecture-boundaries
+
+固定IDの導入前
+
+## 8cabf96683e6c435b3c636c54185340ad8061164
+
+Merge pull request #4 from tsuji-tomonori/feat/generated-evidence-docs
+
+固定IDの導入前
+
+## ef31a4f9f71a0d8409def6254f6f726e49d92728
+
+feat: 文書メタデータと公開・閲覧申請の多段承認を追加 (#6)
+
+固定IDの導入前
+
+## 68066f424b8b90d52aed4d3ec8c1a9cc949586a6
+
+Merge pull request #7 from tsuji-tomonori/feat/approval-summary-formal-guide
+
+固定IDの導入前
+
+## 3fa814d69cb482916a6e0fa27104e8f41d0f2481
+
+Merge pull request #8 from tsuji-tomonori/test/http-contracts-verification-reports
+
+固定IDの導入前
+
+## 85759e5fa4e032e9d535e9ab14c6ce55422a1c6f
+
+Merge pull request #8 from tsuji-tomonori/test/http-contracts-verification-reports
+
+固定IDの導入前
+
+## 7baab0208ccce954e43d2536cef590c90633e4d2
+
+Merge pull request #9 from tsuji-tomonori/feat/portal-acceptance
+
+固定IDの導入前
+
+## 9ae3cd0ac3febcce9f6a3563c17fc9761e2e880d
+
+Merge pull request #10 from tsuji-tomonori/fix/deploy-browser-runner
+
+固定IDの導入前
+
+## 626631640e62924d91c645c61602ed9f585d4e32
+
+Merge pull request #11 from tsuji-tomonori/feat/quality-gates
+
+- 追加　ACCESS-001　`tests/test_operations.py::test_browser_session_exchange`
+- 追加　ACCESS-002　`tests/test_api.py::test_validation`
+- 追加　ACCESS-003　`tests/test_publication.py::test_visibility`
+- 追加　ACCESS-004　`tests/test_publication.py::test_policy_changes`
+- 追加　ACCESS-005　`tests/test_controls.py::test_claims`
+- 追加　ACCESS-006　`tests/test_controls.py::test_group_controls`
+- 追加　ACCESS-007　`tests/test_governance.py::test_field_visibility`
+- 追加　ACCESS-008　`tests/test_governance.py::test_access_route`
+- 追加　ACCESS-009　`tests/test_governance.py::test_governance_http`
+- 追加　ACCESS-010　`tests/test_governance.py::test_reassigned_reviewer`
+- 追加　ACCESS-011　`tests/test_governance.py::test_inherited_access_policy`
+- 追加　ACCESS-012　`tests/test_governance.py::test_conditional_approval`
+- 追加　ACCESS-013　`tests/test_governance.py::test_metadata_descendants`
+- 追加　ACCESS-014　`tests/test_governance.py::test_revoke_document_access`
+- 追加　ACCESS-015　`tests/test_http_contracts.py::test_login_required`
+- 追加　ACCESS-016　`tests/test_http_contracts.py::test_invalid_body`
+- 追加　ACCESS-017　`tests/architecture/test_api.py::test_api_routes`
+- 追加　ACCESS-018　`tests/architecture/test_infrastructure.py::test_http_routes_require_jwt`
+- 追加　ACCESS-019　`tests/architecture/test_infrastructure.py::test_portal_origins`
+- 追加　KNOW-001　`tests/test_embeddings.py::test_encoder`
+- 追加　KNOW-002　`tests/test_embeddings.py::test_semantic_retrieval`
+- 追加　KNOW-003　`tests/test_publication.py::test_answer`
+- 追加　KNOW-004　`tests/test_publication.py::test_grounded_review`
+- 追加　KNOW-005　`tests/test_http_contracts.py::test_approval_and_review_contract`
+- 追加　KNOW-006　`tests/test_api.py::test_portal_journey`
+- 追加　KNOW-007　`tests/test_controls.py::test_decision_table`
+- 追加　OPS-001　`tests/architecture/test_infrastructure.py::test_individual_rollback`
+- 追加　OPS-002　`tests/test_operations.py::test_api_trace`
+- 追加　OPS-003　`tests/test_operations.py::test_error_notification`
+- 追加　OPS-004　`tests/test_storage.py::test_store_concurrency`
+- 追加　OPS-005　`tests/test_storage.py::test_aws_adapters`
+- 追加　OPS-006　`tests/test_storage.py::test_migration`
+- 追加　OPS-007　`tests/test_storage.py::test_worker_retries`
+- 追加　OPS-008　`tests/test_storage.py::test_document_audit_scale`
+- 追加　OPS-009　`tests/test_storage.py::test_document_listing_query_budget`
+- 追加　OPS-010　`tests/architecture/test_infrastructure.py::test_releases_and_errors`
+- 追加　OPS-011　`tests/architecture/test_infrastructure.py::test_durable_storage`
+- 追加　OPS-012　`tests/architecture/test_distribution.py::test_lambda_sources`
+- 追加　OPS-013　`tests/architecture/test_distribution.py::test_encoder_assets`
+- 追加　OPS-014　`tests/test_storage.py::test_store_records`
+- 追加　PUB-001　`tests/test_publication.py::test_publication`
+- 追加　PUB-002　`tests/test_publication.py::test_revision_conflict`
+- 追加　PUB-003　`tests/test_governance.py::test_publication_roles_and_history`
+- 追加　PUB-004　`tests/test_controls.py::test_revision_limits`
+- 追加　PUB-005　`tests/test_controls.py::test_queue_publication`
+- 追加　PUB-006　`tests/test_publication.py::test_model_publication_replay`
+- 追加　QA-001　`tests/architecture/test_dependencies.py::test_all_packages_have_dependency_rules`
+- 追加　QA-002　`tests/architecture/test_dependencies.py::test_package_dependencies`
+- 追加　QA-003　`tests/architecture/test_dependencies.py::test_dependency_rule_examples`
+- 追加　QA-004　`tests/architecture/test_item_evidence.py::test_item_evidence`
+- 追加　QA-005　`tests/architecture/test_item_evidence.py::test_sanitized_observations`
+- 追加　QA-006　`tests/architecture/test_design_docs.py::test_generated_design`
+- 追加　QA-007　`tests/architecture/test_design_docs.py::test_formal_docs`
+- 追加　QA-008　`tests/architecture/test_verification.py::test_required_verification_jobs`
+- 追加　QA-009　`tests/architecture/test_verification.py::test_generated_contracts`
+- 追加　QA-010　`tests/architecture/test_verification.py::test_evidence_fan_in`
+- 追加　QA-011　`tests/architecture/test_http_evidence.py::test_contract_evidence`
+- 追加　QA-012　`tests/architecture/test_http_evidence.py::test_package_coverage_gate`
+- 追加　QA-013　`tests/architecture/test_verification.py::test_objective_mapping`
+- 追加　QA-014　`tests/architecture/test_quality_gates.py::test_gate_results`
+- 追加　QA-015　`tests/architecture/test_quality_gates.py::test_evidence_identity`
+- 追加　QA-016　`tests/architecture/test_quality_gates.py::test_reproducible_outputs`
+- 追加　QA-017　`tests/architecture/test_quality_gates.py::test_requirement_changes`
+- 追加　QA-018　`tests/architecture/test_quality_gates.py::test_source_placement`
+- 追加　QA-019　`tests/architecture/test_quality_gates.py::test_release_selection`
+- 追加　QA-020　`tests/architecture/test_quality_gates.py::test_gate_layout`
+- 追加　QA-021　`tests/architecture/test_quality_gates.py::test_archive_lineage`
+- 追加　QA-022　`tests/architecture/test_quality_gates.py::test_condition_results`
+- 追加　QA-023　`tests/architecture/test_quality_gates.py::test_policy_provenance`
+- 追加　UI-001　`tests/architecture/test_portal.py::test_required_fields_match_models`
+- 追加　UI-002　`tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence`
+
+## 2c40aea2c96680e84beabdc95891531ffe7d6db7
+
+Merge pull request #13 from tsuji-tomonori/fix/contract-gate-bindings
+
+- 変更　QA-017　`tests/architecture/test_quality_gates.py::test_requirement_changes`
+- 変更　QA-018　`tests/architecture/test_quality_gates.py::test_source_placement`
+
+## a11a6509a385cfe13c6dc50714896f9fa51aa71d
+
+Merge pull request #14 from tsuji-tomonori/fix/purpose-navigation
+
+- 追加　UI-003　`tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses`
+
+## 2ed97e48df5c5d401dfa85ee44513c2f21c962c4
+
+Merge pull request #45 from tsuji-tomonori/feat/43-boundary-docstrings
+
+- 追加　QA-024　`tests/architecture/test_design_docs.py::test_public_module_descriptions`
+
+## 7720a7ae5667f041deaf87ce27288f953b833e2c
+
+Merge pull request #46 from tsuji-tomonori/ci/18-acceptance-verdict
+
+- 追加　QA-025　`tests/architecture/test_quality_gates.py::test_acceptance_verdict`
+
+## c7b90b20eb5d833ccc0c6d76f9377cec5343b50a
+
+Merge pull request #47 from tsuji-tomonori/test/16-deployed-login
+
+- 追加　ACCESS-020　`tests/architecture/test_infrastructure.py::test_smoke_identities`
+- 追加　ACCESS-021　`tests/architecture/test_infrastructure.py::test_smoke_authentication_wait`
+- 追加　ACCESS-022　`tests/architecture/test_infrastructure.py::test_smoke_cleanup`
+
+## da9b9ba3aa4f227ebc51846252c1bfe06727e8a2
+
+Merge pull request #48 from tsuji-tomonori/ci/19-recover-evidence
+
+- 追加　QA-026　`tests/architecture/test_quality_gates.py::test_archive_recovery`
+- 追加　QA-027　`tests/architecture/test_quality_gates.py::test_evidence_write_permissions`
+
+## a4ea22b62706e357ebe829c5b41b0b5ce2fca760
+
+Merge pull request #52 from tsuji-tomonori/ci/20-full-ci-plan
+
+- 追加　QA-032　`tests/architecture/test_quality_gates.py::test_quint_shard_plan`
+
+## 32abf466cb724355b0f0de14eabc72c2d62040b6
+
+Merge pull request #54 from tsuji-tomonori/feat/17-release-lifecycle
+
+- 追加　OPS-016　`tests/test_storage.py::test_lifecycle_cleanup`
+- 追加　OPS-017　`tests/test_storage.py::test_lifecycle_verdict`
+
+## 4cd474ac07e9056bedbf36a241932acb928cb921
+
+Merge pull request #51 from tsuji-tomonori/feat/22-http-contracts
+
+- 変更　ACCESS-014　`tests/test_governance.py::test_revoke_document_access`
+- 追加　QA-029　`tests/test_http_contracts.py::test_concurrent_update_contract`
+- 追加　QA-030　`tests/architecture/test_api.py::test_response_schema_contract`
+
+## b2d73e1dd81b74e599c42ba8713373d8b3910e3b
+
+Merge pull request #55 from tsuji-tomonori/feat/23-browser-session
+
+- 追加　ACCESS-023　`tests/test_operations.py::test_tab_session_binding`
+- 変更　OPS-017　`tests/test_storage.py::test_lifecycle_verdict`
+
+## 70c66edbbf18c2c5f8bd63ed3143dc8bced0851b
+
+Merge pull request #53 from tsuji-tomonori/ci/21-dependabot
+
+- 追加　QA-031　`tests/architecture/test_quality_gates.py::test_dependency_artifacts`
+
+## 5ac34c1d7ec6a82397dba7446af38fbc515dc572
+
+Merge pull request #56 from tsuji-tomonori/feat/24-group-directory
+
+- 追加　ACCESS-024　`tests/test_governance.py::test_directory_membership`
+- 追加　ACCESS-025　`tests/test_governance.py::test_directory_invitation`
+- 追加　ACCESS-026　`tests/test_governance.py::test_cognito_invitation_retry`
+- 変更　OPS-010　`tests/architecture/test_infrastructure.py::test_releases_and_errors`
+
+## 5044e6850dc5672aa53739d3d3f9a3b4a4cf6ba3
+
+Merge pull request #58 from tsuji-tomonori/feat/25-governance-changes
+
+- 追加　ACCESS-027　`tests/test_governance.py::test_move_and_remove_group`
+- 追加　ACCESS-028　`tests/test_governance.py::test_admin_role_change`
+- 追加　ACCESS-029　`tests/test_governance.py::test_notification_organizations`
+- 追加　PUB-007　`tests/test_governance.py::test_revoked_publication_approver`
+- 変更　QA-017　`tests/architecture/test_quality_gates.py::test_requirement_changes`
+
+## 887d30eca23684e28c6811a25c27a451344d9eeb
+
+Merge pull request #59 from tsuji-tomonori/test/26-model-authorization
+
+- 追加　ACCESS-030　`tests/test_model_authorization.py::test_authorization_decisions`
+- 追加　ACCESS-031　`tests/test_model_authorization.py::test_authorization_http_replay`
+- 追加　ACCESS-032　`tests/test_model_authorization.py::test_model_case_coverage`
+
+## 84d64eb58c21d46661caf0e9ad93187c0bcd1611
+
+Merge pull request #60 from tsuji-tomonori/test/27-cedar-comparison
+
+- 変更　ACCESS-031　`tests/test_model_authorization.py::test_authorization_http_replay`
+- 追加　ACCESS-033　`tests/architecture/test_api.py::test_openapi_permission_inventory`
+
+## aa94318ec8792f657b5bc676e0deb19fab40325c
+
+Merge pull request #57 from tsuji-tomonori/feat/28-structured-logs
+
+- 変更　OPS-002　`tests/test_operations.py::test_api_trace`
+- 変更　OPS-003　`tests/test_operations.py::test_error_notification`
+- 追加　OPS-018　`tests/test_operations.py::test_publication_log_chain`
+- 追加　OPS-019　`tests/architecture/test_design_docs.py::test_log_dictionary_and_writers`
+- 変更　PUB-005　`tests/test_controls.py::test_queue_publication`
+
+## 822c1252c197d9a5dbe452a619df1dff53248a4d
+
+Merge pull request #63 from tsuji-tomonori/feat/29-failure-delivery
+
+- 変更　OPS-003　`tests/test_operations.py::test_error_notification`
+- 変更　OPS-018　`tests/test_operations.py::test_publication_log_chain`
+- 追加　OPS-020　`tests/test_operations.py::test_failure_categories`
+
+## 11d6759335dfba500edc9dccb2670cdea7790bde
+
+Merge pull request #77 from tsuji-tomonori/integration/remaining-issues
+
+- 追加　ACCESS-040　`tests/test_model_authorization.py::test_attachment_revocation_window`
+- 追加　OPS-040　`tests/architecture/test_infrastructure.py::test_bucket_protection`
+- 追加　OPS-041　`tests/test_operations.py::test_production_receipt`
+- 追加　OPS-044　`tests/architecture/test_infrastructure.py::test_crypto_inventory`
+
+## 6f2a26e35d3ab9854f20e916fb16dee736006872
+
+Merge pull request #78 from tsuji-tomonori/integration/remaining-work
+
+- 変更　ACCESS-003　`tests/test_publication.py::test_visibility`
+- 変更　ACCESS-023　`tests/test_operations.py::test_tab_session_binding`
+- 追加　ACCESS-035　`tests/architecture/test_portal.py::test_task_share_routes`
+- 変更　KNOW-001　`tests/test_embeddings.py::test_encoder`
+- 追加　KNOW-035　`tests/test_model_authorization.py::test_search_revocation_projection`
+- 追加　KNOW-036　`tests/test_governance.py::test_answer_handoff_requires_owner`
+- 追加　KNOW-037　`tests/test_embeddings.py::test_model_failure_falls_back`
+- 追加　KNOW-038　`tests/test_model_authorization.py::test_answer_candidate_boundary`
+- 変更　OPS-011　`tests/architecture/test_infrastructure.py::test_durable_storage`
+- 変更　OPS-012　`tests/architecture/test_distribution.py::test_lambda_sources`
+- 追加　OPS-015　`tests/architecture/test_distribution.py::test_dsql_layer`
+- 追加　OPS-030　`tests/test_governance.py::test_activity_inquiry_access`
+- 追加　OPS-039　`tests/test_operations.py::test_alias_source_history`
+- 追加　OPS-042　`tests/test_storage.py::test_wiki_scale_distribution_and_budget`
+- 追加　PUB-031　`tests/test_model_authorization.py::test_decision_replay`
+- 追加　PUB-032　`tests/test_publication.py::test_legacy_vote_replay`
+- 追加　PUB-033　`tests/architecture/test_portal.py::test_editor_preview_contract`
+- 追加　PUB-034　`tests/test_publication.py::test_editor_old_revision`
+- 追加　QA-028　`tests/architecture/test_verification.py::test_sdk_type_detection`
+- 変更　UI-001　`tests/architecture/test_portal.py::test_required_fields_match_models`
+- 追加　UI-034　`tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images`
+
+## d09a60b4851a02348ad10c2610ba442095f1bb4d
+
+Merge pull request #79 from tsuji-tomonori/fix/verify-release-read-policy
+
+受入テスト定義の変更なし
+
+## a3b74762d4ecd34faebdd5ad30359324cacd618d
+
+Merge pull request #80 from tsuji-tomonori/fix/verified-dependency-updates
+
+受入テスト定義の変更なし
+
+## 241f750ad662c32e1acf4fadd7f6117ef8371d14
+
+Merge pull request #82 from tsuji-tomonori/fix/deployment-version-read
+
+受入テスト定義の変更なし
+
+## 454416c7cfc629d828613d8313adcffd34ed0524
+
+Merge pull request #83 from tsuji-tomonori/fix/lifecycle-stage-report
+
+受入テスト定義の変更なし
+
+## 4d43daa309904300641afaf79bde9e6029202e09
+
+Merge pull request #129 from tsuji-tomonori/fix/84-publication-and-access
+
+- 変更　ACCESS-040　`tests/test_model_authorization.py::test_attachment_revocation_window`
+- 追加　ACCESS-041　`tests/test_model_authorization.py::test_revocation_during_read`
+- 変更　KNOW-004　`tests/test_publication.py::test_grounded_review`
+- 変更　OPS-004　`tests/test_storage.py::test_store_concurrency`
+- 変更　OPS-005　`tests/test_storage.py::test_aws_adapters`
+- 変更　OPS-018　`tests/test_operations.py::test_publication_log_chain`
+- 変更　PUB-005　`tests/test_controls.py::test_queue_publication`
+- 変更　PUB-006　`tests/test_publication.py::test_model_publication_replay`
+- 追加　PUB-035　`tests/test_storage.py::test_committed_outbox`
+- 追加　PUB-036　`tests/test_publication.py::test_rejected_vote_state`
+- 変更　QA-025　`tests/architecture/test_quality_gates.py::test_acceptance_verdict`
+- 追加　QA-033　`tests/architecture/test_quality_gates.py::test_mutation_judgement`
+
+## 09d0501aa1e2717c609d65696b7fe077c8cc865e
+
+Merge pull request #130 from tsuji-tomonori/feat/84-artifact-and-editor
+
+- 変更　QA-010　`tests/architecture/test_verification.py::test_evidence_fan_in`
+- 追加　QA-034　`tests/architecture/test_dependencies.py::test_source_safety`
+- 追加　QA-035　`tests/architecture/test_quality_gates.py::test_repository_hooks`
+- 追加　QA-036　`tests/architecture/test_quality_gates.py::test_retry_selection`
+- 追加　UI-035　`tests/architecture/test_portal.py::test_editor_table_contract`
+
+## 87eda7de8612216e01769d999c932c479afa3a61
+
+Merge pull request #131 from tsuji-tomonori/feat/84-replay-and-delivery
+
+- 変更　ACCESS-041　`tests/test_model_authorization.py::test_revocation_during_read`
+- 追加　PUB-037　`tests/test_storage.py::test_publication_interruptions`
+- 変更　QA-036　`tests/architecture/test_quality_gates.py::test_retry_selection`
+- 追加　QA-037　`tests/architecture/test_distribution.py::test_offline_inventory`
+- 追加　QA-038　`tests/architecture/test_quality_gates.py::test_regression_control`
+- 追加　QA-039　`tests/architecture/test_quality_gates.py::test_audit_outcomes`
+- 追加　QA-040　`tests/architecture/test_quality_gates.py::test_coverage_inventory`
+- 追加　QA-041　`tests/architecture/test_http_evidence.py::test_masked_http_trace`
+- 変更　UI-034　`tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images`
+
+## 87094d0511c053ae4a888f19e68e21d49d01262a
+
+Merge pull request #132 from tsuji-tomonori/feat/84-work-and-inquiries
+
+- 追加　ACCESS-042　`tests/test_governance.py::test_access_withdrawal`
+- 追加　KNOW-039　`tests/test_governance.py::test_dictionary_scope`
+- 追加　OPS-045　`tests/test_governance.py::test_inquiry_thread`
+- 追加　PUB-038　`tests/test_governance.py::test_publication_withdrawal`
+- 追加　PUB-039　`tests/test_governance.py::test_personal_shelf`
+- 追加　UI-036　`tests/architecture/test_portal.py::test_task_board`
+
+## d2aee2cd5b7ee091e9bc651b164aab08e20b0e58
+
+Merge pull request #133 from tsuji-tomonori/feat/84-typed-requirements-and-evidence
+
+- 変更　PUB-006　`tests/test_publication.py::test_model_publication_replay`
+- 追加　QA-042　`tests/architecture/test_quality_gates.py::test_requirement_catalog`
+- 追加　QA-043　`tests/architecture/test_quality_gates.py::test_rule_inventory`
+- 追加　QA-044　`tests/architecture/test_quality_gates.py::test_replay_order`
+- 追加　QA-045　`tests/architecture/test_quality_gates.py::test_requirement_history`
+- 追加　QA-046　`tests/architecture/test_design_docs.py::test_browser_contract`
+- 追加　QA-047　`tests/test_http_contracts.py::test_openapi_boundaries`
+- 追加　QA-048　`tests/test_http_contracts.py::test_openapi_error_shapes`
+
+## 8dc3f750eecf2d614671c442626c299a662dfe27
+
+Merge pull request #135 from tsuji-tomonori/feat/84-observability-and-rehearsal
+
+- 変更　ACCESS-025　`tests/test_governance.py::test_directory_invitation`
+- 変更　ACCESS-026　`tests/test_governance.py::test_cognito_invitation_retry`
+- 変更　KNOW-001　`tests/test_embeddings.py::test_encoder`
+- 変更　OPS-003　`tests/test_operations.py::test_error_notification`
+- 変更　OPS-005　`tests/test_storage.py::test_aws_adapters`
+- 追加　OPS-046　`tests/test_operations.py::test_incident_tracking`
+- 追加　OPS-047　`tests/test_embeddings.py::test_inference_budget`
+- 追加　OPS-048　`tests/test_operations.py::test_monthly_results`
+- 追加　OPS-049　`tests/architecture/test_infrastructure.py::test_stack_capacity`
+- 追加　OPS-050　`tests/architecture/test_infrastructure.py::test_isolated_recovery`
+
+## 2ab5cf6003234ae1df2dcea548f56a6a45904ad4
+
+Merge pull request #137 from tsuji-tomonori/feat/84-portal-flow-and-checks
+
+- 追加　QA-049　`tests/architecture/test_dependencies.py::test_packaged_references`
+- 変更　UI-001　`tests/architecture/test_portal.py::test_required_fields_match_models`
+- 変更　UI-036　`tests/architecture/test_portal.py::test_task_board`
+

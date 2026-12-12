@@ -1,0 +1,102 @@
+# 品質ゲートの運用
+
+基準版 [9ae3cd0ac3febcce9f6a3563c17fc9761e2e880d](https://github.com/tsuji-tomonori/fumitsugi/commit/9ae3cd0ac3febcce9f6a3563c17fc9761e2e880d)。運用責任者 tsuji-tomonori。
+
+| タスク | 導入判定 | 正本 | 確認方法 |
+|---|---|---|---|
+| T01 導入範囲 | 既存 | [.github/workflows/deploy.yml](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/.github/workflows/deploy.yml) | main → 東京リージョンのFumitsugi。運用責任者 tsuji-tomonori |
+| T02 主要要求 | 新設 | [packages/tools/ci/registry.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/ci/registry.py) | 要求・条件IDは固定。廃止時は値をnullにしてIDを予約し、廃止理由・代替検証を記載 |
+| T03 PR完了条件 | 流用 | [.github/pull_request_template.md](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/.github/pull_request_template.md) | 受入変更理由、互換性、配備・切り戻し、実測を記載 |
+| T04 配置と依存 | 流用 | [tests/architecture/test_dependencies.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_dependencies.py) | 配置と依存方向を検査。既存配布単位を維持 |
+| T05 構造規約 | 新設 | [packages/tools/ci/gates.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/ci/gates.py) | 配置・禁止依存・未登録のパッケージを拒否 |
+| T06 双方向参照 | 新設 | [packages/tools/ci/objectives.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/ci/objectives.py) | 要件→条件→検査、公開操作→要件を照合 |
+| T07 形式化 | 流用 | [tests/formal](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/formal) | 公開・閲覧承認は有限の操作列、三値判定はLeanの定理で検証 |
+| T08 モデル再生 | 新設 | [packages/tools/testing/publication_replay.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/testing/publication_replay.py) | QuintとWikiで同一列を再生し、DBと通知の結果も確認 |
+| T09 テスト層 | 流用 | [tests](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests) | 判定・DB結合・HTTP契約・ブラウザーの実測を記録 |
+| T10 品質下限 | 流用 | [pyproject.toml](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/pyproject.toml) | 基準版で4パッケージがC0 90/C1 85を超えたため維持。UIと配備はブラウザー・CDKで観測 |
+| T11 設計書 | 新設 | [packages/tools/ci/design_check.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/ci/design_check.py) | 空の出力先から再生成。項目・本文・余剰ファイルを比較 |
+| T12 PR必須検査 | 新設 | [.github/workflows/check.yml](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/.github/workflows/check.yml) | 全変更種別で完全な受入を要求。失敗・中断・未実行を拒否 |
+| T13 受入証跡 | 新設 | [packages/tools/testing/condition_results.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/testing/condition_results.py) | 条件IDから各観測と元runへ逆引き |
+| T14 履歴保存 | 流用 | [packages/tools/ci/publish_evidence.sh](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/ci/publish_evidence.sh) | mainで全件再取得。push専用ジョブでevidenceに追記し無期限保持 |
+| T15 配備・回復 | 流用 | [.github/workflows/deploy.yml](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/.github/workflows/deploy.yml) | 実サイトのSHA・CloudFront・Cognito認証開始を確認 |
+| T16 必須化 | 流用 | [.github/workflows/check.yml](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/.github/workflows/check.yml) | 既存の保護対象testに集約。試運転の許容時間は既存配備前検証の35分 |
+| T17 引き継ぎ | 新設 | [packages/tools/ci/rollout.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/packages/tools/ci/rollout.py) | 実行者は証跡・配備・復旧を下記の順で読み戻す |
+
+[導入前の証跡](https://github.com/tsuji-tomonori/fumitsugi/tree/evidence/commits/9ae3cd0ac3febcce9f6a3563c17fc9761e2e880d)。[直前の正常PR検査](https://github.com/tsuji-tomonori/fumitsugi/actions/runs/46905203779)は129秒。[試運転PR](https://github.com/tsuji-tomonori/fumitsugi/pull/11)・[理由欠落を拒否した実行](https://github.com/tsuji-tomonori/fumitsugi/actions/runs/47011451877)。[全ゲートの故障試験](https://github.com/tsuji-tomonori/fumitsugi/pull/12)。[有効なmain保護](https://github.com/tsuji-tomonori/fumitsugi/rules/28284033)はGitHub Actionsのtestを必須とする。
+
+## ゲート
+
+- G1　references
+- G2　architecture
+- G3　quint, lean, replay
+- G4　quality, acceptance, distribution, scale
+- G5　reports
+- G6　Verifyのpublish、Deploy to AWSのdeploy、releaseの全件成功
+
+## 配置
+
+- agent　検索・埋め込み・根拠抽出。配置 src
+- backend　API・認可・承認・非同期処理。配置 src
+- database　永続化・移行・排他制御。配置 src
+- frontend　利用者の画面と操作案内。配置 src, public
+- infra　CDK・配備・ロールバック。配置 app.py
+- model　規程の判定・推論。配置 src, encoder
+- tools　配布・検査・証跡生成。配置 ci, testing, vendor
+
+## テスト層と対象パッケージ
+
+| 検査 | 層 | 対象 |
+|---|---|---|
+| [tests/test_api.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_api.py) | HTTP結合 | backend, agent, database |
+| [tests/test_controls.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_controls.py) | 単体・認可結合 | backend, model |
+| [tests/test_embeddings.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_embeddings.py) | 単体 | agent |
+| [tests/test_governance.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_governance.py) | 承認・認可結合 | backend, database |
+| [tests/test_http_contracts.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_http_contracts.py) | HTTP契約 | backend |
+| [tests/test_model_authorization.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_model_authorization.py) | 文書認可のモデル再生 | model, backend, database |
+| [tests/test_operations.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_operations.py) | 単体 | backend |
+| [tests/test_publication.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_publication.py) | 状態遷移・実装再生 | backend, model, database |
+| [tests/test_storage.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/test_storage.py) | 単体・DB結合 | database, backend |
+| [tests/architecture/test_api.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_api.py) | 公開入口 | backend |
+| [tests/architecture/test_dependencies.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_dependencies.py) | 依存境界 | tools |
+| [tests/architecture/test_design_docs.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_design_docs.py) | 設計生成 | tools |
+| [tests/architecture/test_distribution.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_distribution.py) | 配布 | tools, model |
+| [tests/architecture/test_http_evidence.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_http_evidence.py) | 契約証跡 | backend, tools |
+| [tests/architecture/test_infrastructure.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_infrastructure.py) | インフラ | infra |
+| [tests/architecture/test_item_evidence.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_item_evidence.py) | 受入証跡 | tools |
+| [tests/architecture/test_portal.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_portal.py) | 画面と手順 | frontend |
+| [tests/architecture/test_quality_gates.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_quality_gates.py) | 品質ゲート | tools |
+| [tests/architecture/test_verification.py](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/architecture/test_verification.py) | CIと要求対応 | tools |
+| [tests/e2e/portal.cjs](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/e2e/portal.cjs) | 認証後ブラウザーE2E | frontend, backend |
+| [tests/e2e/comparison.cjs](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/e2e/comparison.cjs) | 項目別画面比較 | frontend |
+| [tests/e2e/authenticated.cjs](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/e2e/authenticated.cjs) | 初回・既登録の配備後認証 | frontend, infra |
+| [tests/e2e/lifecycle.cjs](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/e2e/lifecycle.cjs) | 配備後の文書・承認・失効 | backend, frontend, infra |
+| [tests/e2e/deployed.cjs](https://github.com/tsuji-tomonori/fumitsugi/blob/2ab5cf6003234ae1df2dcea548f56a6a45904ad4/tests/e2e/deployed.cjs) | 配備後ブラウザーE2E | frontend, infra |
+
+## 公開操作の責務
+
+- PUB　執筆者が改訂版を安全に公開できる。担当 tsuji-tomonori。対象操作 POST /api/documents, PUT /api/documents/{key}/settings, GET /api/documents, GET /api/shelf, PUT /api/shelf/{key}, GET /api/documents/{key}, POST /api/documents/{key}/revisions, POST /api/documents/{key}/withdrawal, POST /api/documents/{key}/votes, GET /api/notices
+- ACCESS　許可された人だけが文書・添付・組織情報を読める。担当 tsuji-tomonori。対象操作 GET /api/me, GET /api/metadata, PUT /api/metadata/{key}, GET /api/approval-policy, PUT /api/approval-policy, GET /api/access-requests, POST /api/documents/{key}/access-requests, POST /api/access-requests/{key}/withdrawal, POST /api/access-requests/{key}/votes, POST /api/access-requests/{key}/revocation, POST /api/organization-changes, POST /api/organization-changes/preview, POST /api/invitations, GET /api/groups/{key}/members, GET /api/groups, POST /api/groups, PUT /api/groups/{key}, GET /api/documents/{key}/attachments/{name}
+- KNOW　利用者が公開文書を探し、引用をもとに判断を再現できる。担当 tsuji-tomonori。対象操作 POST /api/search, POST /api/answers, GET /api/rules, POST /api/rules, POST /api/rules/{key}/approve, POST /api/rules/{key}/reviews, GET /api/reviews/{key}
+- UI　利用者が自分の仕事に必要な画面と操作を見つけられる。担当 tsuji-tomonori。対象操作 内部検査
+- OPS　運用担当者が障害を追跡し、データを維持して配備・復旧できる。担当 tsuji-tomonori。対象操作 GET /api/activity, GET /api/activity/{trace}, POST /api/activity/{trace}/inquiries, GET /api/inquiry-threads, POST /api/inquiry-threads/{key}, GET /api/inquiries, GET /api/documents/{key}/metrics, GET /api/documents/{key}/audit
+- QA　レビュー担当者が要求と設計の根拠を同じコミットの実測結果から確認できる。担当 tsuji-tomonori。対象操作 内部検査
+
+## 形式化の範囲
+
+- PUB-001・PUB-006　publication.qnt→publication_replay.py→Wiki。公開、差戻し、再申請で版・署名・outboxを観測。
+- ACCESS-014　access.qnt。取消・再申請、本人・世代の境界を対応する受入で観測。
+- KNOW-004　Decision.lean。入力列の長さ0〜4をPythonと照合。定理は任意長。
+- 外部サービスの可用性、画面表示、通信は純粋な状態モデルの対象外。HTTP・配布E2Eと配備後確認で観測。
+
+## 再現と復旧
+
+1. task setup、task verify、task test:mutation。画面はビルド後 python -m tests.e2e.server で起動する。
+2. PRのtestから赤いゲートと先行ジョブに進む。CI基盤の一過性失敗は元runで gh run rerun RUN_ID --failed。実装失敗は修正コミットの全ゲートを待つ。
+3. mainのVerifyのpublishと evidence/commits/統合SHA/merge.json を確認し、元run・PR先端・統合SHAを照合。
+4. Deploy to AWSのreleaseが成功し、サイトのrelease.jsonが統合SHAと一致することを確認。認証後画面の証跡は合成利用者の検証環境で取得。
+5. 配備失敗は失敗ステップを確認。変更の切り戻しはrevert PRを通常のゲートに通し、個別Lambdaは直前の成功したDeploy to AWSのlive-versions成果物から関数別の版・検証済みSHAを照合し、deploy/rollback.jsonに対象1関数の版を指定。旧アプリ・新DBの承認／添付再生を通してから統合。回復後に同じスモークを再実行。
+6. 証跡欠落は元のmain Verifyを再実行。別SHAからのコピーや履歴の強制更新は禁止。既存版の衝突時は元runを照合。
+
+## 条件の追加例
+
+registry.py の対象要求に新しい「要求ID-連番」とテスト名を登録。pytestの日本語docstringに主体・条件・期待結果を書き、観測をassertする。
