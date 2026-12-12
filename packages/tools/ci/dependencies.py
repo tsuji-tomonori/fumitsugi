@@ -38,10 +38,13 @@ def audit(name, lock, requirements):
     receipt = {
         "status": "取得失敗",
         "source": str(lock),
-        "lock": hashlib.sha256(lock.read_bytes()).hexdigest(),
-        "requirements": hashlib.sha256(requirements.read_bytes()).hexdigest(),
+        "lock": None,
+        "requirements": None,
     }
     try:
+        raw.unlink(missing_ok=True)
+        receipt["lock"] = hashlib.sha256(lock.read_bytes()).hexdigest()
+        receipt["requirements"] = hashlib.sha256(requirements.read_bytes()).hexdigest()
         result = subprocess.run(
             [
                 "uvx",
@@ -61,7 +64,10 @@ def audit(name, lock, requirements):
         )
         receipt["exit"] = result.returncode
         if raw.exists():
-            dependencies = json.loads(raw.read_text())["dependencies"]
+            output = json.loads(raw.read_text())
+            dependencies = output.get("dependencies") if isinstance(output, dict) else None
+            if not isinstance(dependencies, list) or not all(isinstance(row, dict) for row in dependencies):
+                raise ValueError("監査の結果形式が一致しません。")
             receipt["count"] = len(dependencies)
             if any(d.get("vulns") for d in dependencies):
                 receipt["status"] = "脆弱性"
@@ -71,6 +77,8 @@ def audit(name, lock, requirements):
                 and all("skip_reason" not in d and "vulns" in d for d in dependencies)
             ):
                 receipt["status"] = "合格"
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        receipt["error"] = type(error).__name__
     finally:
         (dest / (name + "-result.json")).write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
     return receipt["status"] == "合格"
