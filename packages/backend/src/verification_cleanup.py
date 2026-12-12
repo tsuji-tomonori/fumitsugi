@@ -5,6 +5,7 @@ import os
 import re
 
 import boto3
+from botocore.config import Config
 
 from packages.database.src.store import transaction
 
@@ -52,7 +53,9 @@ def handler(event, context):
     marker = event["marker"]
     if not re.fullmatch(r"FT-[a-f0-9]{32}", marker) or len(event["users"]) != 3:
         raise ValueError("検証実行が不正です。")
-    cognito = boto3.client("cognito-idp")
+    cognito = boto3.client(
+        "cognito-idp", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+    )
     actors = []
     for username in event["users"]:
         if not re.fullmatch(r"fumitsugi-e2e-[0-9]+-[0-9]+-[a-f0-9]{32}@example\.invalid", username):
@@ -61,7 +64,9 @@ def handler(event, context):
         actors.append(next(p["Value"] for p in user["UserAttributes"] if p["Name"] == "sub"))
     if len(set(actors)) != 3:
         raise ValueError("独立した検証利用者が必要です。")
-    client = boto3.client("s3")
+    client = boto3.client(
+        "s3", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+    )
     bucket = os.environ["BODY_BUCKET"]
 
     def delete_body(revision):

@@ -205,7 +205,10 @@ def test_policy_provenance():
     assert "schedule:" in Path(".github/workflows/check.yml").read_text()
 
 
-@pytest.mark.parametrize("scenario", ["正常", "条件欠落", "未実行", "部分実行", "別SHA", "行不足", "分岐不足"])
+@pytest.mark.parametrize(
+    "scenario",
+    ["正常", "条件欠落", "未実行", "部分実行", "別SHA", "行不足", "分岐不足", "単体分岐欠測", "全体分岐欠測"],
+)
 def test_acceptance_verdict(tmp_path, scenario, expected_error):
     """最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。"""
     from packages.tools.ci.acceptance_verdict import verdict
@@ -236,8 +239,14 @@ def test_acceptance_verdict(tmp_path, scenario, expected_error):
         covered_branches=84 if scenario == "分岐不足" else 85,
     )
     files = {f"packages/{pkg}/src/a.py": {"summary": counts} for pkg in ("agent", "backend", "model", "database")}
+    files["packages/infra/app.py"] = {"summary": counts}
     for filename in ("coverage.json", "unit-coverage.json"):
-        (tmp_path / filename).write_text(json.dumps({"files": files}))
+        package_files = {name: {"summary": row["summary"].copy()} for name, row in files.items()}
+        if scenario == "単体分岐欠測" and filename == "unit-coverage.json":
+            package_files["packages/agent/src/a.py"]["summary"].update(covered_branches=0, num_branches=0)
+        branch_coverage = scenario != "全体分岐欠測" or filename != "coverage.json"
+        report = {"meta": {"branch_coverage": branch_coverage}, "files": package_files}
+        (tmp_path / filename).write_text(json.dumps(report))
     (evidence / "mutations.json").write_text("[]")
     provenance.manifest("acceptance", tmp_path, source)
     if scenario == "別SHA":
@@ -564,6 +573,19 @@ def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
 
     def status(code, message):
         return subprocess.CompletedProcess([], code, "", message)
+
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: status(0, ""))
+    assert not audit("0", lock, lock)
+    assert not Path("build/dependencies/0.json").exists()
+    assert json.loads(Path("build/dependencies/0-result.json").read_text())["status"] == "取得失敗"
+    assert not audit("missing", lock, tmp_path / "requirements.txt")
+    missing = json.loads(Path("build/dependencies/missing-result.json").read_text())
+    assert missing["status"] == "取得失敗" and missing["lock"] and missing["requirements"] is None
+
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=subprocess.TimeoutExpired(["audit"], 1)))
+    assert not audit("timeout", lock, lock)
+    timed_out = json.loads(Path("build/dependencies/timeout-result.json").read_text())
+    assert timed_out["status"] == "取得失敗" and timed_out["error"] == "TimeoutExpired"
 
     retry = Mock(side_effect=[status(1, "ECONNRESET"), status(0, "")])
     browser([], retry, lambda _: None)

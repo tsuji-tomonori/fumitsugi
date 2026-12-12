@@ -215,6 +215,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: ロック済み依存を取得
@@ -227,7 +228,8 @@ jobs:
           uv run --locked --all-groups python -m packages.tools.build_frontend
           uv run --locked python -m packages.tools.build_lambda --check-rebuild
           uv run --locked python -m packages.tools.build_encoder
-          PYTHONPATH=build/encoder .venv/bin/python -c 'from handler import handler; import numpy as np; v=handler({"texts":["検索クエリ: 復旧手順","検索文書: 復旧手順書"]},None); assert len(v)==2 and np.allclose(np.linalg.norm(v,axis=1),1,atol=1e-4)'
+          .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
+          uv run --locked python -m packages.tools.testing.encoder_unit
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
       - name: ブラウザーで公開・引用・閲覧集計を確認
         run: |
@@ -244,9 +246,13 @@ jobs:
           trap 'kill "$server" "$lifecycle_server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
           FUMITSUGI_TEST_PORT=8043 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/lifecycle.cjs --local
+          FUMITSUGI_TEST_PORT=8043 UI_COMPARISON_DIR=build/evidence/demo-intake NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/markdown-intake.cjs
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
+          FUMITSUGI_TEST_PORT=8043 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/demo_review.cjs
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
+          python -m packages.tools.ci.screen_privacy build/evidence/demo-review build/privacy-control.png
+          python -m packages.tools.ci.screen_privacy build/evidence/demo-intake build/privacy-control.png
           uv run --locked --offline --all-groups python -m packages.tools.build_frontend --reproduce "$VERIFIED_COMMIT"
           python -m packages.tools.ci.provenance stamp distribution .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -260,8 +266,12 @@ jobs:
             build/frontend.json
             cdk.out/Fumitsugi.template.json
             build/evidence/screenshots
+            build/evidence/demo-review
+            build/evidence/demo-intake
             build/evidence/recovery.json
             build/evidence/browser.jsonl
+            build/evidence/encoder.json
+            build/evidence/encoder-unit-coverage.json
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}

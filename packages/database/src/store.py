@@ -42,8 +42,11 @@ def connect(admin=False):
         import boto3
         import certifi
         import psycopg
+        from botocore.config import Config
 
-        client = boto3.client("dsql")
+        client = boto3.client(
+            "dsql", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+        )
         sign = client.generate_db_connect_admin_auth_token if admin else client.generate_db_connect_auth_token
         return psycopg.connect(
             host=host,
@@ -80,7 +83,7 @@ class Store:
     def decode(self, kind, row):
         key, version, data = row
         self.versions[kind, key] = version
-        if kind in {"group", "policy", "rev", "access", "profile", "index"}:
+        if kind in {"group", "policy", "rev", "access", "profile", "index", "notice", "governance"}:
             self.lookup[kind, key] = data
         return json.loads(data)
 
@@ -91,7 +94,7 @@ class Store:
         row = self.sql("SELECT id,version,payload FROM entries WHERE kind=? AND id=?", (kind, key)).fetchone()
         if row:
             return self.decode(kind, row)
-        if kind in {"policy", "access"}:
+        if kind in {"policy", "access", "governance"}:
             self.lookup[kind, key] = None
         return None
 
@@ -110,6 +113,13 @@ class Store:
 
     def rows(self, kind):
         rows = self.sql("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", (kind,))
+        return [self.decode(kind, row) for row in rows]
+
+    def window(self, kind, after, limit):
+        rows = self.sql(
+            "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
+            (kind, after, limit),
+        )
         return [self.decode(kind, row) for row in rows]
 
     def document_audit(self, document):
@@ -168,8 +178,11 @@ class Objects:
         self.bucket = os.environ.get("BODY_BUCKET")
         if self.bucket:
             import boto3
+            from botocore.config import Config
 
-            self.s3 = boto3.client("s3")
+            self.s3 = boto3.client(
+                "s3", config=Config(connect_timeout=2, read_timeout=4, retries={"total_max_attempts": 1})
+            )
 
     def save(self, revision, payload):
         data = json.dumps(payload, ensure_ascii=False).encode()

@@ -17,8 +17,12 @@ INPUTS = (
     "audit-scale.json",
     "scale.json",
     "screenshots",
+    "demo-review",
+    "demo-intake",
     "recovery.json",
     "browser.jsonl",
+    "encoder.json",
+    "encoder-unit-coverage.json",
 )
 
 

@@ -14,7 +14,13 @@ FRONT = Path("packages/frontend/src/web_app")
 
 def test_required_fields_match_models():
     """文書・組織・規程の必須入力は、新規作成と更新の共通部品で必須と表示する。"""
+    from packages.backend.src.schemas import Invitation, MetadataField, OrganizationChange, Query
+
     bindings = {
+        Invitation: {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"},
+        MetadataField: {"field-label": "label"},
+        OrganizationChange: {"change-target": "target"},
+        Query: {"question": "query"},
         Revision: {"title": "title", "body": "sections"},
         Group: {"kind": "kind", "name": "name", "leaders": "leaders"},
         Rule: {"rule-project": "project", "rule-title": "title", "checks": "checks"},
@@ -41,7 +47,10 @@ def test_required_fields_match_models():
                     )
     for model, keys in bindings.items():
         for key, attr in keys.items():
-            assert inputs[key] == model.model_fields[attr].is_required(), key
+            definition = contract["FORM_FIELDS"][key]
+            assert inputs[key] == model.model_fields[attr].is_required() == definition["required"], key
+            assert definition["maximum"] == model.model_json_schema()["properties"][attr].get("maxLength")
+    assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
 
 
 def test_guide_steps_have_browser_evidence():
@@ -57,7 +66,7 @@ def test_guide_steps_have_browser_evidence():
 def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
     from packages.tools.ci.guide_images import FILES, manifest
-    from packages.tools.ci.provenance import files
+    from packages.tools.ci.provenance import DEMO_SHA, demo_inventory, files
 
     screenshots = tmp_path / "build/evidence/screenshots"
     directory = screenshots / "guide-images"
@@ -74,6 +83,18 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     site.mkdir()
     (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
+    review = tmp_path / "build/evidence/demo-review"
+    review.mkdir()
+    refs, expected, names = demo_inventory()
+    capture = [dict(scene=s, device=d, file=f, condition=cond) for s, d, f, cond in sorted(expected)]
+    demo = dict(sha=DEMO_SHA, scenes={key: dict(second=n, file=f) for key, (n, f) in refs.items()})
+    (review / "manifest.json").write_text(json.dumps(dict(source="a" * 40, demo=demo, captured=capture)))
+    for name in names - {"manifest.json"}:
+        (review / name).touch()
+    intake = tmp_path / "build/evidence/demo-intake"
+    intake.mkdir()
+    for device in ("desktop", "tablet", "mobile"):
+        (intake / f"145-import-{device}.png").touch()
     listed = files(tmp_path, "distribution")
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
     first, second = sorted(directory.iterdir())[:2]
@@ -88,6 +109,48 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
         manifest(directory)
     with pytest.raises(ValueError, match="欠落"):
         files(tmp_path, "distribution")
+
+
+def test_attachment_failure_then_retry_uses_same_revision():
+    """添付の取得状況を区別し、失敗しても同じ版から同じ名前のファイルを再取得できる。"""
+    import asyncio
+
+    from packages.frontend.src.web_app.attachment_download import transfer_attachment
+
+    events = []
+    name = "旅費 精算書.xlsx"
+    document, revision = "a" * 32, "1" * 32
+    requests = []
+
+    async def request(path, *, binary):
+        requests.append((path, binary))
+        events.append("request")
+        if len(requests) == 1:
+            raise ValueError("一時的に取得できません。")
+        return b"original attachment"
+
+    def save(filename, data):
+        events.append((filename, data))
+
+    async def attempt():
+        await transfer_attachment(request, events.append, save, document, name, False, revision)
+
+    with pytest.raises(ValueError, match="同じ添付ファイルのボタンから再試行できます"):
+        asyncio.run(attempt())
+    progress = f"「{name}」を取得しています…"
+    assert events == [progress, "request"]
+    asyncio.run(attempt())
+    url = (
+        f"documents/{document}/attachments/%E6%97%85%E8%B2%BB%20%E7%B2%BE%E7%AE%97%E6%9B%B8.xlsx"
+        f"?workspace=false&revision={revision}"
+    )
+    assert requests == [(url, True), (url, True)]
+    assert events[2:] == [
+        progress,
+        "request",
+        (name, b"original attachment"),
+        f"「{name}」を取得し、ブラウザーでダウンロードを開始しました。",
+    ]
 
 
 def test_purpose_menu_matches_permissions_and_addresses():
@@ -135,6 +198,31 @@ def test_task_share_routes(expected_error):
             share_text("https://example.invalid", "題", page, key, **params)
 
 
+def test_space_navigation_preserves_visible_scope():
+    """閲覧可能な一覧の文書だけをスペースで絞り込み、同名の所属や非表示の上位組織と混同しない。"""
+    from packages.frontend.src.web_app.navigation import address, decode, space_index
+
+    groups = [
+        {"id": "department", "kind": "部署", "name": "公開部署"},
+        {"id": "first", "kind": "プロジェクト", "name": "同名", "parent": "department"},
+        {"id": "second", "kind": "プロジェクト", "name": "同名", "parent": "secret"},
+        {"id": "empty", "kind": "部署", "name": "文書なし"},
+    ]
+    documents = [
+        {"id": "a", "project": "first"},
+        {"id": "b", "project": "second"},
+        {"id": "c", "project": "secret"},
+        {"id": "d"},
+    ]
+    assert space_index(groups, documents) == {
+        "department": ("公開部署", {"a"}),
+        "first": ("同名", {"a"}),
+        "second": ("同名", {"b"}),
+    }
+    params = {"space": "second", "p": "2", "q": "申請", "shelf": "最近"}
+    assert decode(address("文書", **params)) == ("文書", "", params)
+
+
 def test_editor_preview_contract(expected_error):
     """保存用の節と表示要素を分離し、見出し・タイトルの入力エラーとプレビューの無害な表示を確かめる。"""
     from packages.frontend.src.web_app.editor import blocks, sections, validate_title
@@ -172,11 +260,44 @@ def test_editor_table_contract():
 
 def test_task_board():
     """兼務者の問い合わせ・閲覧承認・公開承認の件数と絞り込んだ最終ページが一致する。"""
-    from packages.frontend.src.web_app.navigation import board_page
+    from datetime import datetime
 
+    from packages.frontend.src.web_app.navigation import board_page, elapsed
+
+    assert (
+        elapsed("2026-01-01T00:00:00Z", datetime.fromisoformat("2026-01-02T10:02:00+09:00"))
+        == "経過 1日 1時間 2分"
+    )
     threads = [{"id": str(i), "reporter": "本人"} for i in range(52)]
     work = [dict(progress={"status": "承認待ち"}, applicant="申請者")]
     page, counts, current, last = board_page(threads, work, [{}], "問い合わせ", 99)
     assert counts == {"すべて": 54, "問い合わせ": 52, "閲覧承認": 1, "公開承認": 1}
     assert current == last > 1 and page[-1][1]["id"] == "51"
     assert board_page([], [], [], "公開承認", 1)[0] == []
+
+
+def test_rich_editor_roundtrip_contract():
+    """見出し・リスト・表・強調を整形し、対応外の記法と相対リンクを原文に残す。"""
+    from packages.frontend.src.web_app.editor import blocks, inline, inline_link, visual_blocks, visual_inline
+
+    source = (
+        "## 精算期限\n帰着後==**3営業日以内**==に提出する。\n"
+        "### 持ち物\n1. 領収書\n2. 精算票\n\n|項目|内容|\n|:---|---:|\n|旅費|実費|\n"
+        "```text\n## 設定の見出し\n-- 保持 --\n```\n> 原文の注記\n[精算票](<./旅費 精算書.xlsx>)"
+    )
+    entries = list(visual_blocks(source))
+    assert "\n".join(raw for _, raw, _ in entries) == source
+    assert [tag for tag, _, _ in entries] == ["h2", "p", "h3", "list", "list", "blank", "table", "raw", "raw", "p"]
+    assert inline("**==重要==**、==目印==") == [("strong_mark", "重要"), ("span", "、"), ("mark", "目印")]
+    assert [kind for kind, _ in blocks(source)] == ["h3", "p", "h4", "ol", "table", "pre", "p", "p"]
+    link = inline_link("精算票", "./旅費 精算書.xlsx")
+    assert link == "[精算票](<./旅費 精算書.xlsx>)"
+    assert list(visual_inline(link)) == [("link", "精算票", "./旅費 精算書.xlsx")]
+    for label, url in (
+        ("精算票", "../別の文書"),
+        ("不正]ラベル", "./書類"),
+        ("", "./書類"),
+        ("確認", "urn:other"),
+    ):
+        assert inline_link(label, url) is None
+    assert list(visual_inline("[別の文書](../ファイル)")) == [("span", "[別の文書](../ファイル)", None)]

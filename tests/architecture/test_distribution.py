@@ -39,6 +39,90 @@ def test_encoder_assets():
             assert re.fullmatch(r"[0-9a-f]{64}", digest or ""), target
 
 
+def test_encoder_unit_guard(expected_error):
+    """専用ロックの配布版で行・分岐の未達や計測漏れと、本体や順位検証との不一致を拒否する。"""
+    from copy import deepcopy
+
+    import yaml
+
+    from packages.tools.testing.encoder_unit import (
+        CASES,
+        PROBE,
+        REPORT,
+        SOURCE,
+        check_report,
+        locked_versions,
+        sha,
+    )
+
+    versions = locked_versions(ROOT)
+    hashes = {target: digest for _, _, _, target, digest in build_encoder.ASSETS}
+    hashes.update({"handler.py": sha(ROOT / SOURCE / "handler.py"), "lock": sha(ROOT / SOURCE / "uv.lock")})
+    counts = dict(covered_lines=90, num_statements=100, covered_branches=85, num_branches=100)
+    source = {"sha": "a" * 40, "run": "1"}
+    coverage_case = {
+        "summary": counts,
+        "executed_lines": list(range(1, 91)),
+        "missing_lines": list(range(91, 101)),
+        "executed_branches": [[n, n + 1] for n in range(1, 86)],
+        "missing_branches": [[n, n + 1] for n in range(86, 101)],
+    }
+    probe = {"hashes": hashes.copy(), "versions": versions[:]}
+    report = {
+        "source": source.copy(),
+        "hashes": hashes.copy(),
+        "versions": versions[:],
+        "cases": dict.fromkeys(CASES, "合格"),
+        "coverage": {"meta": {"branch_coverage": True}, "files": {"handler.py": coverage_case}},
+    }
+
+    assert check_report(ROOT, report, probe, source) == {"line": (90, 100, 90), "branch": (85, 100, 85)}
+    for metric, value, message in [
+        ("covered_lines", 89, "line"),
+        ("covered_branches", 84, "branch"),
+        ("num_branches", 0, "計測値"),
+    ]:
+        bad = deepcopy(report)
+        detail = bad["coverage"]["files"]["handler.py"]
+        detail["summary"][metric] = value
+        if metric.startswith("covered"):
+            suffix = metric.removeprefix("covered_")
+            detail["missing_" + suffix].insert(0, detail["executed_" + suffix].pop())
+        with expected_error(ValueError, match=message):
+            check_report(ROOT, bad, probe, source)
+    for section, values, message in [
+        ("files", {}, "ファイル欠落"),
+        ("files", {"handler.py": {"summary": counts}, "vendor.py": {"summary": counts}}, "配布元以外"),
+        ("meta", {"branch_coverage": False}, "分岐測定"),
+    ]:
+        with expected_error(ValueError, match=message):
+            check_report(ROOT, report | {"coverage": report["coverage"] | {section: values}}, probe, source)
+    with expected_error(ValueError, match="未実行"):
+        check_report(ROOT, report | {"cases": dict.fromkeys(CASES[1:], "合格")}, probe, source)
+    for other in (
+        report | {"source": source | {"sha": "b" * 40}},
+        report | {"hashes": hashes | {"handler.py": "誤った版"}},
+        report | {"hashes": hashes | {"lock": "誤った版"}},
+        report | {"versions": ["異なるライブラリ"]},
+    ):
+        with expected_error(ValueError, match="ロック"):
+            check_report(ROOT, other, probe, source)
+    with expected_error(ValueError, match="実行版"):
+        check_report(ROOT, report, probe | {"hashes": hashes | {"model.onnx": "旧モデル"}}, source)
+    bad = deepcopy(report)
+    bad["coverage"]["files"]["handler.py"]["executed_lines"].pop()
+    with expected_error(ValueError, match="実行箇所"):
+        check_report(ROOT, bad, probe, source)
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["distribution"]["steps"]
+    script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
+    assert script.index("build_encoder") < script.index("encoder_probe.py") < script.index("encoder_unit")
+    paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
+    assert {REPORT.as_posix(), PROBE.as_posix()} <= set(paths)
+    assert "distribution" in workflow["jobs"]["G4"]["needs"]
+
+
 def test_dsql_layer(tmp_path, expected_error):
     """同じ接続依存から再現可能なLayerを生成し、CAが欠けた配布物を拒否する。"""
     from zipfile import ZipFile

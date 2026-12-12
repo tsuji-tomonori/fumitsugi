@@ -11,12 +11,16 @@ import pytest
 from aws_cdk.assertions import Template
 
 
-def synthesize(work, pins=None):
+def prepare_synthesis(work):
     for asset in ("build/lambda", "build/encoder", "packages/frontend/dist"):
         directory = work / asset
         directory.mkdir(parents=True)
         (directory / "asset.txt").write_text(asset, encoding="utf-8")
     (work / "build/dsql-layer.zip").write_bytes(b"fixture")
+
+
+def synthesize(work, pins=None):
+    prepare_synthesis(work)
     env = {
         **os.environ,
         "CDK_OUTDIR": str(work / "cdk.out"),
@@ -35,6 +39,48 @@ def synthesize(work, pins=None):
     subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
     output = work / "cdk.out/Fumitsugi.template.json"
     return Template.from_json(json.loads(output.read_text(encoding="utf-8")))
+
+
+def test_infra_in_process(tmp_path, monkeypatch, expected_error):
+    """合成した実テンプレートから固定版・配備元を確かめ、不正な指定では合成を拒否する。"""
+    from aws_cdk import App, Environment
+
+    from packages.infra.app import PortalStack
+
+    prepare_synthesis(tmp_path)
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    monkeypatch.delenv("VERIFIED_COMMIT", raising=False)
+    scope = Environment(account="111111111111", region="ap-northeast-1")
+    pins = tmp_path / "pins.json"
+    pins.write_text(json.dumps({"Worker": 3}), encoding="utf-8")
+
+    def stack(index, **options):
+        app = App(outdir=str(tmp_path / f"assembly-{index}"))
+        return PortalStack(app, "Fumitsugi", env=scope, asset_root=tmp_path, **options)
+
+    default = Template.from_stack(stack("default"))
+    assert len(default.find_resources("AWS::Lambda::Version")) == 3
+    source = "a" * 40
+    monkeypatch.setenv("VERIFIED_COMMIT", source)
+    template = Template.from_stack(stack("pinned", pins_file=pins))
+    aliases = template.find_resources("AWS::Lambda::Alias")
+    pinned = [alias for name, alias in aliases.items() if name.startswith("WorkerLive")]
+    assert len(pinned) == 1 and pinned[0]["Properties"]["FunctionVersion"] == "3"
+    functions = template.find_resources("AWS::Lambda::Function")
+    sources = [
+        r["Properties"].get("Environment", {}).get("Variables", {}).get("FUMITSUGI_SOURCE_SHA")
+        for r in functions.values()
+    ]
+    assert sources.count(source) == 3
+
+    monkeypatch.setenv("VERIFIED_COMMIT", "invalid")
+    with expected_error(ValueError, match="配備元SHA"):
+        stack("invalid-sha", pins_file=pins)
+    monkeypatch.delenv("VERIFIED_COMMIT")
+    for index, data in enumerate(([], {"Other": 3}, {"Worker": True}, {"Worker": 0}, {"Worker": 1, "Api": 2})):
+        pins.write_text(json.dumps(data), encoding="utf-8")
+        with expected_error(ValueError, match="版番号"):
+            stack(f"invalid-pins-{index}", pins_file=pins)
 
 
 @pytest.fixture(scope="module")
@@ -337,3 +383,41 @@ def test_crypto_inventory(template, tmp_path, expected_error):
     fixture.write_text("import hmac\nvalue=hmac.digest(key, data, dynamic_algorithm)\n")
     with expected_error(ValueError, match="未分類"):
         source_algorithms(fixture)
+
+
+def test_stack_capacity(template, expected_error):
+    """合成した全資源の用途と関数をたどり、割当の境界・超過・未取得を区別する。"""
+    from packages.tools.ci.capacity import events, inventory, margin
+
+    data = template.to_json()
+    rows = "\n".join(inventory(data))
+    assert all(key in rows for key in data["Resources"])
+    assert "未判定" in rows
+    report = "\n".join(events(data))
+    assert all(key in report for key in template.find_resources("AWS::Lambda::Function"))
+    assert "GET /api/me" in report and "相関ID" in report
+    for name in ("スタック資源数", "最大関数サイズ（バイト）", "同時実行"):
+        limit = dict(name=name, scope="アカウント", value=10, source="合成", at="2026-01-01T00:00:00+09:00")
+        assert [margin(n, limit) for n in (9, 10, 11)] == [1, 0, -1]
+        assert margin(10, None) is None
+        with expected_error(ValueError):
+            margin(1, limit | {"source": ""})
+
+
+def test_isolated_recovery(template, expected_error):
+    """合成した入口・キュー・保存先を照合し、隔離した復元先で承認・本文・添付・失効と通知再構築を確認する。"""
+    from packages.tools.testing.recovery import drill
+
+    data = template.to_json()
+    with expected_error(ValueError):
+        drill(data, "123456789012")
+    with expected_error(ValueError):
+        drill(data, budget=1)
+    result = drill(data)
+    assert not result["production"] and result["rto_ns"] > 0 and result["rpo_ns"] >= 0
+    assert result["deleted"] >= result["resumed"]
+    for resource in data["Resources"].values():
+        if resource["Type"] == "AWS::IAM::Policy":
+            resource["Properties"]["PolicyDocument"]["Statement"].clear()
+    with expected_error(ValueError, match="許可"):
+        drill(data)

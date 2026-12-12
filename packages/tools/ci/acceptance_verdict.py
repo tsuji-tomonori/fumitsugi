@@ -9,7 +9,7 @@ from pathlib import Path
 
 from packages.tools.ci.provenance import identity, manifest
 from packages.tools.testing.condition_results import summarize
-from packages.tools.testing.coverage_gate import measurements
+from packages.tools.testing.coverage_gate import verify_measurements
 
 
 def verdict(root, source, records, limits):
@@ -28,12 +28,11 @@ def verdict(root, source, records, limits):
     totals = Counter(row["status"] for row in conditions.values())
     coverage = {}
     for filename in ("coverage.json", "unit-coverage.json"):
-        results = measurements(json.loads((root / filename).read_text())["files"])
-        for package, metrics in results.items():
-            for metric, (covered, total) in metrics.items():
-                if covered < 0 or covered > total or covered * 100 < limits[metric] * total:
-                    raise ValueError(f"{filename} {package} {metric}: {covered}/{total}")
-        coverage[filename] = results
+        data = json.loads((root / filename).read_text())
+        try:
+            coverage[filename] = verify_measurements(data, limits)
+        except ValueError as exc:
+            raise ValueError(f"{filename}: {exc}") from exc
     if totals.keys() - {"合格", "対象外"}:
         raise ValueError(f"受入条件の未達: {dict(totals)}")
     return {"実行元": source, "受入条件": dict(totals), "実行件数": len(plan), "網羅率の通過数と総数": coverage}

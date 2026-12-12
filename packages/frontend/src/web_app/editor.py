@@ -2,19 +2,106 @@
 
 import re
 
-INLINE = re.compile(r"(\*\*[^*\n]+\*\*|`[^`\n]+`)")
+MARKUP = (
+    ("strong_mark", "**==", "==**"),
+    ("strong_mark", "==**", "**=="),
+    ("strong", "**", "**"),
+    ("mark", "==", "=="),
+    ("code", "`", "`"),
+)
+INLINE = re.compile(
+    r"(?<!\\)(" + "|".join(re.escape(start) + r"[^\n]+?" + re.escape(end) for _, start, end in MARKUP) + r")"
+)
+LINK = re.compile(r"(?<!\\)\[([^\]\n]+)\]\((?:<([^<>\n]+)>|([^()\s]+))\)")
+HEADING = re.compile(r"^(#{2,6}) (\S.*)$")
+ITEM = re.compile(r"^([-+*]|[0-9]+[.)]) (\S.*)$")
+SEPARATOR = re.compile(r":?-{3,}:?")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
 def inline(text):
     result = []
-    for part in INLINE.split(text):
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            result.append(("strong", part[2:-2]))
-        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            result.append(("code", part[1:-1]))
-        elif part:
+    for i, part in enumerate(INLINE.split(text)):
+        if not part:
+            continue
+        if i % 2:
+            for kind, start, end in MARKUP:
+                if part.startswith(start) and part.endswith(end):
+                    result.append((kind, part[len(start) : -len(end)]))
+                    break
+        else:
             result.append(("span", part))
     return result
+
+
+def visual_inline(text):
+    position = 0
+    for link in LINK.finditer(text):
+        yield from ((kind, part, None) for kind, part in inline(text[position : link.start()]))
+        address = link[2] or link[3]
+        if inline_link(link[1], address):
+            yield "link", link[1], address
+        else:
+            yield "span", link[0], None
+        position = link.end()
+    yield from ((kind, part, None) for kind, part in inline(text[position:]))
+
+
+def inline_link(label, target):
+    if not label.strip() or any(c in label for c in "]\n") or not target:
+        return None
+    if any(c in target for c in "\r\n<>\\") or not (
+        re.fullmatch(r"https?://[^\s/?#]+(?:[/?#][^\s]*)?", target) or re.fullmatch(r"\./[^/?#]+", target)
+    ):
+        return None
+    if target in ("./.", "./.."):
+        return None
+    destination = f"<{target}>" if any(c in target for c in " ()") else target
+    return f"[{label}]({destination})"
+
+
+def visual_blocks(source):
+    lines = source.split("\n")
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        if fence := FENCE.match(line):
+            start = i - 1
+            while i < len(lines):
+                closing = FENCE.match(lines[i])
+                i += 1
+                if closing and closing[1][0] == fence[1][0] and len(closing[1]) >= len(fence[1]):
+                    if not lines[i - 1][closing.end() :].strip():
+                        break
+            yield "raw", "\n".join(lines[start:i]), None
+        elif not line:
+            yield "blank", line, None
+        elif heading := HEADING.fullmatch(line):
+            yield "h" + str(len(heading[1])), line, heading[2]
+        elif item := ITEM.fullmatch(line):
+            yield "list", line, [item[1], item[2]]
+        elif "|" in line and i < len(lines) and (head := cells(line)) and all(head):
+            alignment = cells(lines[i])
+            if len(head) != len(alignment) or not all(SEPARATOR.fullmatch(cell) for cell in alignment):
+                yield "raw", line, None
+                continue
+            start = i - 1
+            i += 1
+            rows = [head]
+            while i < len(lines):
+                row = cells(lines[i])
+                if len(row) != len(head):
+                    break
+                rows.append(row)
+                i += 1
+            yield "table", "\n".join(lines[start:i]), [alignment, rows]
+        elif line.startswith((" ", "\t", ">", "#", "<", "![", "[^", "---", "***", "___", "|")) or re.match(
+            r"^\[[^\]]+\]:", line
+        ):
+            yield "raw", line, None
+        else:
+            yield "p", line, line
 
 
 def cells(line):
@@ -25,34 +112,23 @@ def cells(line):
 
 
 def blocks(text):
-    lines = text.splitlines()
     result = []
-    position = 0
-    while position < len(lines):
-        line = lines[position]
-        position += 1
-        headers = cells(line)
-        if headers and all(headers) and position < len(lines):
-            pattern = cells(lines[position])
-            if len(headers) == len(pattern) and all(re.fullmatch(r":?-{3,}:?", part) for part in pattern):
-                position += 1
-                table = [[inline(value) for value in headers]]
-                while position < len(lines):
-                    row = cells(lines[position])
-                    if len(row) != len(headers):
-                        break
-                    table.append([inline(value) for value in row])
-                    position += 1
-                result.append(("table", table))
-                continue
-        if not line.strip():
+    for kind, raw, content in visual_blocks(text):
+        if kind == "blank":
             continue
-        if line.startswith(("- ", "* ")):
-            if not result or result[-1][0] != "ul":
-                result.append(("ul", []))
-            result[-1][1].append(inline(line[2:]))
+        if kind == "table":
+            result.append(("table", [[inline(value) for value in row] for row in content[1]]))
+        elif kind == "list":
+            tag = "ul" if content[0] in ("-", "+", "*") else "ol"
+            if not result or result[-1][0] != tag:
+                result.append((tag, []))
+            result[-1][1].append(inline(content[1]))
+        elif kind.startswith("h"):
+            result.append(("h" + str(min(int(kind[1:]) + 1, 6)), inline(content)))
+        elif kind == "raw" and FENCE.match(raw):
+            result.append(("pre", [("span", raw)]))
         else:
-            result.append(("p", inline(line)))
+            result.append(("p", inline(raw)))
     return result
 
 

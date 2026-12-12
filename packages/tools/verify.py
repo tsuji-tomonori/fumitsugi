@@ -129,6 +129,15 @@ def generate(require_infra=False, out=Path("build/evidence")):
         report(out, spec)
         links.append(("画面・操作・権限と実行SQL", "browser-contract.md"))
         contract_docs(out, spec)
+        from packages.tools.ci.provenance import identity
+        from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
+
+        encoder = check_report(
+            Path.cwd(),
+            json.loads((out / REPORT.name).read_text()),
+            json.loads((out / PROBE.name).read_text()),
+            identity(),
+        )
         save(
             out / "coverage.md",
             [
@@ -137,6 +146,22 @@ def generate(require_infra=False, out=Path("build/evidence")):
                 "## 単体測定の対象モジュール",
                 "",
                 *coverage_report("build/unit-coverage.json")[2:],
+                "",
+                "## 配布したエンコーダーの専用単体計測",
+                "",
+                f"[単体の実測値]({REPORT.name})・[実モデルの順位]({PROBE.name})",
+                "",
+                "専用ロックでビルドした配布物のPythonソースが対象です。ネイティブライブラリ内部や"
+                "AWS上の実行は網羅率に含みません。",
+                "",
+                "| 指標 | 通過数 / 総数 | 実測 | 合格条件 |",
+                "| --- | ---: | ---: | ---: |",
+                *(
+                    f"| {name} | {count} / {total} | {count * 100 / total:.2f}％ | {limit}％ |"
+                    for name, (count, total, limit) in zip(
+                        ("C0（行）", "C1（分岐）"), encoder.values(), strict=True
+                    )
+                ),
             ],
         )
     guide = ["# 役割別クイックスタート"]
@@ -162,6 +187,10 @@ def generate(require_infra=False, out=Path("build/evidence")):
     ):
         if (out / filename).is_file():
             links.append((title, filename))
+    if (out / "demo-review/index.html").is_file():
+        links.append(("文継のデモと実画面の比較", "demo-review/index.html"))
+    elif (out / "demo-review/manifest.json").is_file():
+        links.append(("デモの承認場面と実画面", "demo-review/manifest.json"))
     save(out / "README.md", ["# 文継の設計資料と検証結果", "", *[f"- [{title}]({url})" for title, url in links]])
 
 

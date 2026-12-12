@@ -13,7 +13,13 @@ ASSETS = [
         "model.onnx",
         "bd07545fa4eb8e7765939536944da1138a7e61441d81633adfa1faf218df6bb1",
     ),
-    ("cl-nagoya/ruri-v3-30m", "08c17d3", "tokenizer.json", "tokenizer.json", None),
+    (
+        "cl-nagoya/ruri-v3-30m",
+        "08c17d3",
+        "tokenizer.json",
+        "tokenizer.json",
+        "0a94ac9a0a02c067bdef25b72ae9f4ee33f48f552e55988d444f6d25eeb1d062",
+    ),
 ]
 
 

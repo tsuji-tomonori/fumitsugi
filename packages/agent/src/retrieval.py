@@ -10,6 +10,8 @@ import unicodedata
 from collections import Counter
 
 UNKNOWN = "閲覧できる公開文書から回答の根拠を確認できませんでした。"
+DEADLINE_QUESTION = re.compile(r"いつまで|何(?:営業)?日|締切|期限")
+DEADLINE = re.compile(r"[0-9]+(?:営業)?日(?:以内|まで)")
 
 
 def terms(text):
@@ -55,4 +57,17 @@ def extract(query, hits):
         matches = rank(query, fragments)
         if matches:
             return {"answer": matches[0]["text"], "citations": [hit], "status": "引用"}
+    if DEADLINE_QUESTION.search(query):
+        deadlines = []
+        for hit in hits:
+            topic = terms(hit["title"] + " " + hit["heading"])
+            if set(terms(query)) & topic.keys():
+                deadlines.extend(
+                    (sentence.strip(), hit)
+                    for sentence in re.split(r"(?<=[。！？])|\n", hit["text"])
+                    for _ in DEADLINE.finditer(unicodedata.normalize("NFKC", sentence))
+                )
+        if len(deadlines) == 1:
+            answer, hit = deadlines[0]
+            return {"answer": answer, "citations": [hit], "status": "引用"}
     return {"answer": UNKNOWN, "citations": [], "status": "根拠不足"}

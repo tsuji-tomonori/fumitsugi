@@ -45,8 +45,9 @@ line = 90
 branch = 85
 
 [tool.fumitsugi.unit]
-modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.database.src.store", "packages.model.src.decision"]
+modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.database.src.store", "packages.model.src.decision", "packages.infra.*"]
 tests = [
+    "tests/architecture/test_infrastructure.py::test_infra_in_process",
     "tests/test_operations.py", "tests/test_embeddings.py", "tests/test_controls.py::test_decision_table",
     "tests/test_storage.py::test_store_records", "tests/test_storage.py::test_store_concurrency",
     "tests/test_storage.py::test_aws_adapters", "tests/test_storage.py::test_migration",

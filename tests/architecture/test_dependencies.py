@@ -31,6 +31,19 @@ FRAMEWORK_OWNERS = {
     "tokenizers": {"model"},
 }
 BROWSER = Path("packages/frontend/src/web_app")
+BROWSER_EDGES = {
+    ("workspace", "attachment_download"),
+    ("workspace", "editor"),
+    ("workspace", "intake_ui"),
+    ("workspace", "markdown_import"),
+    ("workspace", "publication_review"),
+    ("workspace", "reader_ai"),
+    ("workspace", "rich_editor"),
+    ("intake_ui", "markdown_import"),
+    ("reader_ai", "editor"),
+    ("rich_editor", "editor"),
+    ("ui", "reader_state"),
+}
 
 
 def imports(source, path):
@@ -63,10 +76,7 @@ def violations(path, source, screens):
             local = tail.removeprefix("frontend.src.web_app.").split(".")[0] if top == "packages" else top
             if local in screens and local != path.stem:
                 forbidden |= path.stem != "app" and (
-                    (
-                        local not in {"ui", "session", "navigation"}
-                        and (path.stem, local) != ("workspace", "editor")
-                    )
+                    (local not in {"ui", "session", "navigation"} and (path.stem, local) not in BROWSER_EDGES)
                     or path.stem == "editor"
                     or (path.stem in {"session", "navigation"} and local == "ui")
                 )
@@ -103,6 +113,12 @@ def test_package_dependencies(owner):
         ("model/src/decision.py", "import onnxruntime", True),
         ("backend/src/wiki.py", "from packages.model.encoder import handler", True),
         ("frontend/src/web_app/ui.py", "from workspace import content", True),
+        ("frontend/src/web_app/workspace.py", "from rich_editor import rich_controls", False),
+        ("frontend/src/web_app/workspace.py", "from attachment_download import transfer_attachment", False),
+        ("frontend/src/web_app/attachment_download.py", "from workspace import download", True),
+        ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
+        ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
+        ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
         ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
         ("frontend/src/web_app/app.py", "from workspace import content", False),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
@@ -111,7 +127,8 @@ def test_package_dependencies(owner):
 )
 def test_dependency_rule_examples(file, source, invalid):
     """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
-    errors = list(violations(Path("packages") / file, source, {"app", "ui", "workspace", "review_ui"}))
+    screens = {"app", "editor", "rich_editor", "ui", "workspace", "review_ui"}
+    errors = list(violations(Path("packages") / file, source, screens))
     assert bool(errors) == invalid
     if errors:
         assert errors[0].startswith(f"packages/{file}:")
@@ -136,3 +153,26 @@ def test_source_safety():
     parser = Entry()
     parser.feed('<script>run()</script><div onclick="run()"></div>')
     assert len(parser.errors) == 2
+
+
+def test_packaged_references():
+    """画面の短縮名と別名を解決し、移動では増えない孤立・相互再帰・循環・非公開参照を検出する。"""
+    from packages.tools.ci.reachability import regression
+
+    root = "packages/frontend/src/web_app/"
+    entry = root + "app.py"
+    feature = root + "feature.py"
+    before = {
+        entry: "from feature import first as start\nstart()",
+        feature: "def first(): second()\ndef second(): first()",
+    }
+    assert regression(before, before | {feature: "\n\n" + before[feature]}, {"app"}) == [[], [], [], []]
+    changed = {
+        entry: "from feature import _hidden",
+        feature: before[feature] + "\nimport app\ndef _hidden(): pass",
+    }
+    lost, cycles, private, unused = regression(before, changed, {"app"})
+    assert {"feature.first", "feature.second"} <= set(lost)
+    assert ("feature", "app") in cycles and ("app", "feature._hidden") in private
+    assert not unused
+    assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]

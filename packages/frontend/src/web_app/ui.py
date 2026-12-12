@@ -1,9 +1,11 @@
 import asyncio
 
+from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
-from navigation import address, decode, menu, share_text, valid_detail
+from navigation import address, decode, menu, share_text, space_index, valid_detail
 from puepy import Application, t
-from session import request, store
+from reader_state import clear_reader_chat, prune_reader_chat
+from session import ResourceUnavailable, request, store
 
 app = Application()
 state = {
@@ -74,6 +76,7 @@ async def perform(fn, args, trigger=None):
     if state["busy"]:
         return
     prior_url = state.get("url")
+    prior_height = window.scrollY
     state.update(busy=True, error=False)
     if trigger:
         trigger.setAttribute("aria-busy", "true")
@@ -94,13 +97,32 @@ async def perform(fn, args, trigger=None):
     if state["message"] == "処理中…":
         state["message"] = ""
     render()
+    if state.pop("reader_latest", None) and (conversation := document.querySelector(".reader-conversation")):
+        conversation.scrollTop = conversation.scrollHeight
     if state.get("url") != prior_url and (heading := document.querySelector("article h1")):
         heading.setAttribute("tabindex", "-1")
         heading.focus()
+    if (section := state.pop("reader_focus", None)) and (
+        target := document.getElementById(f"read-section-{section}")
+    ):
+        target.focus()
+    elif (restore := state.pop("restore_scroll", None)) is not None:
+        window.scrollTo(0, restore)
+    elif (
+        state.get("url") == prior_url
+        and prior_height
+        and state.get("inquiries")
+        and state.get("page") == "操作履歴"
+    ):
+        window.scrollTo(0, prior_height)
 
 
 def validation(container):
-    invalid = [item for item in container.querySelectorAll("[required]") if not item.checkValidity()]
+    invalid = [
+        item
+        for item in container.querySelectorAll("input,textarea,select")
+        if not item.checkValidity() or (item.required and not str(item.value).strip())
+    ]
     summary = document.getElementById("validation")
     summary.replaceChildren()
     if not invalid:
@@ -112,13 +134,15 @@ def validation(container):
         link = document.createElement("button")
         link.type = "button"
         link.dataset.field = item.id
-        link.textContent = str(item.labels.item(0).textContent).replace("*", "").strip()
+        link.textContent = (
+            str(item.labels.item(0).textContent).replace("*", "").strip() if item.labels.length else item.id
+        )
         summary.appendChild(link)
     invalid[0].focus()
     return False
 
 
-def button(label, fn, *args, style="", element_id=None, validate=False):
+def button(label, fn, *args, style="", element_id=None, validate=False, cancel=False):
     def click(event):
         event.preventDefault()
         scope = event.currentTarget.closest("[data-edit]")
@@ -131,6 +155,8 @@ def button(label, fn, *args, style="", element_id=None, validate=False):
 
     attrs = {"id": element_id} if element_id else {}
     t.button(label, type="button", classes=style, on_click=click, **attrs)
+    if cancel:
+        link("入力を中止", state.get("board_return") or address(state["page"]), style="cancel")
 
 
 def link(label, href, *, current=False, style="", **attrs):
@@ -157,9 +183,16 @@ def input_label(key, label, required):
 
 
 def field(key, label, initial="", multiline=False, *, required=False, maxlength=None):
+    spec = FORM_FIELDS.get("quote" if key.startswith("quote-") else key)
+    if spec:
+        maxlength = spec["maximum"] or maxlength
+        if not key.startswith("quote-"):
+            required = spec["required"]
     input_label(key, label, required)
     if multiline:
-        t.textarea(initial, id=key, required=required)
+        t.textarea(
+            initial, id=key, required=required, **({"maxlength": maxlength} if maxlength is not None else {})
+        )
     else:
         t.input(
             id=key, value=initial, required=required, **({"maxlength": maxlength} if maxlength is not None else {})
@@ -167,6 +200,8 @@ def field(key, label, initial="", multiline=False, *, required=False, maxlength=
 
 
 def choices(key, label, options, current=None, multi=False, optional=False, required=False):
+    if key in FORM_FIELDS:
+        required = FORM_FIELDS[key]["required"]
     input_label(key, label, required)
     current = current if isinstance(current, list) else [current]
     with t.select(id=key, multiple=multi, required=required):
@@ -280,7 +315,7 @@ def record(href, replace=False):
     if href != current_url() or window.history.state is None:
         entry = Object.new()
         entry.index = state.get("index", 0) + (0 if replace else 1)
-        entry.parent = state.get("list_url") or address("文書")
+        entry.parent = state.get("board_return") or state.get("list_url") or address("文書")
         method = window.history.replaceState if replace else window.history.pushState
         method(entry, "", href)
         state["index"] = int(entry.index)
@@ -297,18 +332,37 @@ async def document_hits(query):
 
 async def visit(href, history=False):
     page, key, params = decode(href)
+    old_page, old_key, old_params = decode(state.get("url") or address("文書"))
+    positions = state.setdefault("positions", {})
+    if not old_key and (old_page == "文書" or old_params.get("board")) and state.get("url"):
+        filters = document.querySelector(".filters")
+        positions[state["url"]] = (window.scrollY, bool(filters and filters.open))
+        if len(positions) > 25:
+            del positions[next(iter(positions))]
     me, groups, documents, work = await asyncio.gather(
         request("me"), request("groups"), request("documents"), request("documents?workspace=true")
     )
     projects = [g for g in groups if g["kind"] == "プロジェクト" and g["is_member"]]
+    if state.get("me", {}).get("subject") != me.get("subject"):
+        positions.clear()
+        clear_reader_chat(state)
+    prune_reader_chat(state, documents)
     state["me"] = me
     sections = menu(me, projects, work, documents)
+    spaces = space_index(groups, documents)
     previous = state.get("url", "")
     next_page = dict(
         page=page,
         view=None,
         roster=None,
         change_preview=None,
+        feed=None,
+        bulletin=None,
+        profile=None,
+        personal=None,
+        use_personal=False,
+        versions=None,
+        usage=None,
         result=None,
         message="",
         query="",
@@ -316,11 +370,14 @@ async def visit(href, history=False):
         groups=groups,
         projects=projects,
         sections=sections,
+        spaces=spaces,
         docs=documents,
         dirty=False,
         number=1,
         guide_role=params.get("role", ""),
         denied=False,
+        reader_excerpt=None,
+        reader_focus=None,
     )
     if page not in [p for pages in sections.values() for p in pages]:
         next_page.update(denied=True, page=page or "画面が見つかりません")
@@ -329,8 +386,14 @@ async def visit(href, history=False):
         shelf = params.get("shelf", "")
         if shelf in ("お気に入り", "最近"):
             documents = await request("shelf?kind=" + shelf)
-        next_page["shelf"] = shelf
-        filtered = [row for row in documents if not tag or tag in row.get("metadata", {})]
+        space = params.get("space", "")
+        members = spaces.get(space, ("", set()))[1]
+        next_page.update(shelf=shelf, space=space)
+        filtered = [
+            row
+            for row in documents
+            if (not tag or tag in row.get("metadata", {})) and (not space or row["id"] in members)
+        ]
         next_page.update(query=query, metadata_filter=tag, docs=filtered)
         if query:
             hits = await document_hits(query)
@@ -345,7 +408,10 @@ async def visit(href, history=False):
     elif page == "編集・承認":
         next_page["docs"] = work
     elif page == "公開通知":
-        next_page["docs"] = await request("notices")
+        from urllib.parse import urlencode
+
+        next_page["cursor"] = params.get("after", "")
+        next_page["docs"] = await request("notices?" + urlencode(dict(after=next_page["cursor"], limit=11)))
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
     elif page == "操作履歴":
@@ -363,6 +429,7 @@ async def visit(href, history=False):
             number = params.get("p", "1")
             next_page.update(
                 board=params["board"],
+                board_pending=params.get("pending") == "1",
                 inquiries=await request("inquiry-threads"),
                 review_work=work,
                 access_work=await request("access-requests"),
@@ -374,7 +441,21 @@ async def visit(href, history=False):
         next_page["fields"] = await request("metadata")
         if page == "メタデータ・承認設定":
             next_page["policy"] = await request("approval-policy")
+    if not key and (history or old_key) and href in positions and not next_page["denied"]:
+        next_page["restore_scroll"], next_page["filters_open"] = positions[href]
+    else:
+        next_page["filters_open"] = True
+    next_page["board_return"] = None
+    if key and page in ("閲覧申請", "編集・承認"):
+        parent_url = (
+            str(getattr(window.history.state, "parent", "") or "") if history or not previous else previous
+        )
+        parent_page, _, details = decode(parent_url)
+        if parent_page == "操作履歴" and details.get("board"):
+            next_page["board_return"] = parent_url
     state.update(next_page)
+    if params.get("board") and page == "操作履歴":
+        state["list_url"] = href
     if page == "文書" and not key:
         state["list_url"] = href or address("文書")
     elif key:
@@ -419,11 +500,25 @@ async def visit(href, history=False):
                             settings=row["settings"],
                             can_configure=row.get("can_configure", False),
                             publication_plan=row.get("publication_plan"),
+                            publication_route=row.get("publication_route"),
                         )
                     else:
                         state["view"] = await request("documents/" + key + "?workspace=true")
+                    if state["view"].get("editable", True):
+                        state["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
                 else:
-                    view = await request("documents/" + key)
+                    suffix = "?revision=" + params["revision"] if "revision" in params else ""
+                    if params.get("source") == "検索":
+                        suffix += ("&" if suffix else "?") + "source=検索"
+                    try:
+                        view = await request("documents/" + key + suffix)
+                    except ResourceUnavailable as exc:
+                        if "revision" in params and str(exc) in (
+                            "この版を参照できません。",
+                            "対象の版がありません。",
+                        ):
+                            raise ValueError("この版の引用箇所を開けません。") from exc
+                        raise
                     if "revision" in params or "section" in params:
                         section = params.get("section", "")
                         if (
@@ -434,7 +529,7 @@ async def visit(href, history=False):
                             or not 1 <= int(section) <= len(view["sections"])
                         ):
                             raise ValueError("この版の引用箇所を開けません。")
-                        view["sections"] = [view["sections"][int(section) - 1]]
+                        view["section_index"] = state["reader_focus"] = int(section)
                     state["view"] = view
             except ValueError as exc:
                 state.update(denied=True, message=str(exc), error=True)
@@ -450,7 +545,8 @@ async def copy_link(title, page, key, revision=None):
 
 
 async def navigate(page):
-    await visit(address(page))
+    target = state.get("board_return") if page == state.get("page") else None
+    await visit(target or address(page))
 
 
 async def open_doc(row, workspace=False):

@@ -24,6 +24,20 @@ def menu(me, projects, work, documents):
     }
 
 
+def space_index(groups, documents):
+    organizations = {g["id"]: g for g in groups if g["kind"] in ("部署", "プロジェクト")}
+    spaces = {}
+    for row in documents:
+        visited = set()
+        key = row.get("project")
+        while key in organizations and key not in visited:
+            visited.add(key)
+            group = organizations[key]
+            spaces.setdefault(key, (group["name"], set()))[1].add(row["id"])
+            key = group.get("parent")
+    return dict(sorted(spaces.items(), key=lambda item: (item[1][0], item[0])))
+
+
 def address(page, key="", **params):
     if page == "文書" and key and not params:
         return "#document/" + key
@@ -75,7 +89,7 @@ def share_text(origin, title, page, key, **params):
     return subject + "\n" + origin.rstrip("/") + "/" + address(page, key, **params)
 
 
-def board_page(threads, work, requests, selection, number):
+def board_page(threads, work, requests, selection, number, *, pending=False):
     cards = [("問い合わせ", {**item, "author": item["reporter"]}) for item in threads]
     cards.extend(("閲覧承認", row) for row in requests)
     cards.extend(
@@ -83,9 +97,20 @@ def board_page(threads, work, requests, selection, number):
         for row in work
         if row.get("progress") and row.get("applicant")
     )
+    if pending:
+        cards = [item for item in cards if item[1]["status"] == "承認待ち"]
     counts = {"すべて": len(cards)}
     for kind in ("問い合わせ", "閲覧承認", "公開承認"):
         counts[kind] = sum(tag == kind for tag, _ in cards)
     filtered = [item for item in cards if selection == "すべて" or item[0] == selection]
     current, last, page = document_page(filtered, number)
     return page, counts, current, last
+
+
+def elapsed(stamp, observed):
+    from datetime import datetime
+
+    minutes = max(0, int((observed - datetime.fromisoformat(stamp)).total_seconds() // 60))
+    days, minutes = divmod(minutes, 1440)
+    hours, minutes = divmod(minutes, 60)
+    return f"経過 {days}日 {hours}時間 {minutes}分"
