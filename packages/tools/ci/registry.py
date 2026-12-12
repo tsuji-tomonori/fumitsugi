@@ -259,6 +259,7 @@ REGISTRY = (
         [],
         [
             ["QA-052", "test_reader_panel_distribution_provenance"],
+            ["QA-053", "test_published_image_privacy"],
             ["QA-049", "test_packaged_references"],
             ["QA-048", "test_openapi_error_shapes"],
             ["QA-047", "test_openapi_boundaries"],
