@@ -1,0 +1,187 @@
+const assert = require("node:assert/strict");
+const {mkdir} = require("node:fs/promises");
+const {join} = require("node:path");
+
+const title = "表示切替を確認する長い文書";
+const sectionTitle = "出張の精算";
+const quote = "旅費精算は帰着後8営業日以内です。";
+const deepQuote = "代替の備品代は毎月20日までに精算します。";
+const paragraph = "この段落は表示切替の確認に使う合成テキストです。".repeat(2);
+
+async function publishLongDocument(browser, origin) {
+  const context = await browser.newContext();
+  try {
+    const post = async (actor, resource, data) => {
+      const reply = await context.request.post(new URL("api/"+resource,origin).href,{
+        headers:{Authorization:"Bearer "+actor+"-fixture"},data,
+      });
+      assert.ok(reply.ok(), resource+" "+reply.status());
+      return reply.json();
+    };
+    const audience = await post("browser","groups",{
+      kind:"プロジェクト",name:"読み位置の検証（閲覧）",leaders:["writer"],members:["reader"],
+    });
+    const project = await post("browser","groups",{
+      kind:"プロジェクト",name:"読み位置の検証（執筆）",leaders:["writer"],
+    });
+    const doc = await post("editor","documents",{project:project.id,viewers:[audience.id],steps:[]});
+    const sections = ["出発前の準備",sectionTitle,"旅程の報告"].map((heading,i)=>({
+      heading,text:(i===1 ? quote+"\n\n==文書の重要箇所==\n\n" : "")+
+        Array.from({length:31},(_,j)=>paragraph+" "+i+"/"+j).join("\n\n")+(i===1 ? "\n\n"+deepQuote : ""),
+    }));
+    const saved = await post("editor","documents/"+doc.id+"/revisions",{expected:doc.sequence,title,sections});
+    assert.match(saved.published,/^[a-f0-9]{32}$/);
+    return {id:doc.id, revision:saved.published};
+  } finally {
+    await context.close();
+  }
+}
+
+async function clickable(control, description) {
+  const visible = await control.evaluate(node=>{
+    const {top,bottom,left,right} = node.getBoundingClientRect();
+    return top>=0 && bottom<=innerHeight && left>=0 && right<=innerWidth &&
+      node.contains(document.elementFromPoint((left+right)/2,(top+bottom)/2));
+  });
+  assert.ok(visible, description);
+}
+
+async function exposed(heading, description) {
+  const position = await heading.evaluate(node=>{
+    const y = node.getBoundingClientRect().top;
+    return {y, bar:document.querySelector(".view-modes").getBoundingClientRect().bottom, height:innerHeight};
+  });
+  assert.ok(position.y>position.bar+2 && position.y<position.height-40,
+    description+": "+JSON.stringify(position));
+  return position.y;
+}
+
+async function capture(page, name) {
+  const dir = process.env.FUMITSUGI_READER_ANCHOR_EVIDENCE_DIR;
+  if (!dir) return;
+  assert.doesNotMatch(await page.locator("body").innerText(), /[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
+  await mkdir(dir,{recursive:true});
+  await page.screenshot({path:join(dir,name+".png"),animations:"disabled"});
+}
+
+async function readerAnchorFlow(browser, origin) {
+  assert.equal(new URL(origin).hostname,"127.0.0.1");
+  const doc = await publishLongDocument(browser,origin);
+  const positions = [];
+  for (const width of [1440,820,390]) {
+    const touch = width < 1120;
+    const context = await browser.newContext({
+      locale:"ja-JP",viewport:{width,height:850},isMobile:touch,hasTouch:touch,
+    });
+    try {
+      await context.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+      const page = await context.newPage();
+      const activate = node => touch ? node.tap() : node.press("Enter");
+      await page.goto(new URL("#document/"+doc.id,origin).href);
+      const search = page.getByRole("combobox",{name:"画面・文書・ガイドを検索"});
+      await page.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>innerWidth),width);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const toc = page.locator(".reading-toc");
+      if (touch) {
+        const summary = toc.locator("summary");
+        await summary.scrollIntoViewIfNeeded();
+        await clickable(summary,width+": 目次を開く");
+        await activate(summary);
+      }
+      const jump = toc.getByRole("button",{name:sectionTitle,exact:true});
+      await jump.scrollIntoViewIfNeeded();
+      await clickable(jump,width+": 目次の節へ移動");
+      await activate(jump);
+      const section = page.locator("#read-section-2");
+      const heading = section.getByRole("heading",{level:3});
+      assert.ok(await heading.evaluate(node=>node===document.activeElement));
+      assert.ok(await page.evaluate(()=>scrollY)>400);
+      const raw = page.getByRole("button",{name:"原文",exact:true});
+      const preview = page.getByRole("button",{name:"プレビュー",exact:true});
+      const before = await exposed(heading,width+": 切替前の見出し");
+      await clickable(raw,width+": 読んでいる位置で原文に切り替え");
+      await activate(raw);
+      assert.equal(await raw.getAttribute("aria-pressed"),"true");
+      const original = page.locator("[data-source-section='1']");
+      assert.match(await original.innerText(),/^## 出張の精算\n旅費精算は帰着後8営業日以内です。/);
+      const originalY = await exposed(original,width+": 原文で同じ節を表示");
+      assert.ok(Math.abs(before-originalY)<=3,`${width}: preview ${before} -> original ${originalY}`);
+      await capture(page,width+"-source");
+      await clickable(preview,width+": 読んでいる位置でプレビューに戻る");
+      await activate(preview);
+      assert.equal(await preview.getAttribute("aria-pressed"),"true");
+      const after = await exposed(heading,width+": プレビューで同じ節を表示");
+      assert.ok(Math.abs(before-after)<=3,`${width}: preview ${before} -> preview ${after}`);
+      await capture(page,width+"-preview");
+
+      await page.evaluate(()=>window.scrollBy(0,240));
+      const mid = await heading.evaluate(node=>node.getBoundingClientRect().top);
+      assert.ok(mid < -100);
+      await clickable(raw,width+": 節の途中で原文に切り替え");
+      await activate(raw);
+      const rawMid = await original.evaluate(node=>{
+        const rect = node.getBoundingClientRect();
+        return {y:rect.top,bottom:rect.bottom,height:innerHeight};
+      });
+      assert.ok(rawMid.bottom>rawMid.height/2,width+": 原文が同じ長い節の範囲");
+      assert.ok(Math.abs(mid-rawMid.y)<=3,`${width}: mid-section ${mid} -> ${rawMid.y}`);
+      await clickable(preview,width+": 節の途中でプレビューに戻る");
+      await activate(preview);
+      assert.ok(Math.abs(await heading.evaluate(node=>node.getBoundingClientRect().top)-mid)<=3);
+
+      await search.scrollIntoViewIfNeeded();
+      await clickable(search,width+": 全体検索");
+      if (touch) await search.tap();
+      else {
+        await search.focus();
+        assert.ok(await search.evaluate(node=>node.matches(":focus-visible")));
+      }
+      assert.ok(await search.evaluate(node=>node===document.activeElement));
+      await search.press("Escape");
+
+      const panel = page.locator(".reader-ai");
+      if (!(await panel.evaluate(node=>node.open))) await activate(panel.locator("summary"));
+      await panel.getByRole("textbox",{name:"質問を入力"}).fill("旅費精算");
+      await activate(panel.getByRole("button",{name:"質問する",exact:true}));
+      await panel.getByText(quote,{exact:true}).waitFor();
+      await activate(panel.getByRole("button",{name:"引用した版と節を開く"}));
+      await page.waitForURL(url=>url.hash.endsWith("revision="+doc.revision+"&section=2"));
+      const highlight = section.locator("mark").getByText(quote,{exact:true});
+      await highlight.waitFor();
+      const citationY = await exposed(heading,width+": 引用先の見出し");
+      const highlightY = await exposed(highlight,width+": 引用先の強調");
+      assert.ok(await section.evaluate(node=>node.classList.contains("citation-selected")));
+      assert.ok(await panel.getByText(quote,{exact:true}).isVisible());
+      await capture(page,width+"-citation");
+
+      await panel.getByRole("textbox",{name:"質問を入力"}).fill("備品代");
+      await activate(panel.getByRole("button",{name:"質問する",exact:true}));
+      await panel.getByText(deepQuote,{exact:true}).waitFor();
+      await activate(panel.getByRole("button",{name:"引用した版と節を開く"}).last());
+      const deepHighlight = section.locator("mark").getByText(deepQuote,{exact:true});
+      await deepHighlight.waitFor();
+      const deepY = await exposed(deepHighlight,width+": 長い節の末尾を引用したときの強調");
+      assert.ok(await deepHighlight.evaluate(node=>node===document.activeElement));
+      assert.equal(await section.locator("mark").getByText("文書の重要箇所",{exact:true})
+        .getAttribute("data-reader-quote"),null,"文書自体のマーカーを引用に使わない");
+      assert.match(new URL(page.url()).hash,new RegExp("revision="+doc.revision+"&section=2$"));
+      assert.ok(await panel.getByText(quote,{exact:true}).isVisible(),"同じ文書で前の回答を保持");
+      await capture(page,width+"-deep-citation");
+      positions.push({width,height:850,touch,before,original:originalY,after,mid,rawMid:rawMid.y,citationY,highlightY,deepY});
+    } finally {
+      await context.close();
+    }
+  }
+  return positions;
+}
+
+module.exports = readerAnchorFlow;
+if (require.main===module) {
+  (async()=>{
+    const {chromium} = require("playwright");
+    const browser = await chromium.launch();
+    try { console.log(JSON.stringify(await readerAnchorFlow(browser,process.argv[2]))); }
+    finally { await browser.close(); }
+  })().catch(error=>{ console.error(error); process.exitCode=1; });
+}
