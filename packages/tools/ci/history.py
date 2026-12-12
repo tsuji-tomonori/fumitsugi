@@ -15,6 +15,13 @@ FORMAL_SCOPE = "packages/tools/ci/formal_scope.py"
 MIGRATION_WORKER = "packages/backend/src/worker.py"
 MIGRATION_STORE = "packages/database/src/store.py"
 MIGRATION_CONDITION = "OPS-006"
+DEPLOYMENT_STACK = "packages/infra/app.py"
+STORAGE_CONDITION = "OPS-011"
+STORAGE_TEST = "tests/architecture/test_infrastructure.py::test_durable_storage"
+STORAGE_FIELDS = {
+    "AWS::S3::Bucket": {"PublicAccessBlockConfiguration", "VersioningConfiguration", "DeletionPolicy"},
+    "AWS::DSQL::Cluster": {"DeletionProtectionEnabled", "DeletionPolicy"},
+}
 
 
 def git(*args):
@@ -273,6 +280,184 @@ def migration_change(parent, sha, previous, current):
     return result
 
 
+def cdk_name(expr, imports):
+    if isinstance(expr, ast.Name) and expr.id in imports:
+        return ".".join(filter(None, imports[expr.id]))
+    if isinstance(expr, ast.Attribute) and (owner := cdk_name(expr.value, imports)):
+        return f"{owner}.{expr.attr}"
+    return ""
+
+
+def storage_keywords(call, imports, fields):
+    if any(item.arg is None for item in call.keywords):
+        raise ValueError("展開されたCDKの設定")
+    keywords = {item.arg: item.value for item in call.keywords}
+    if len(keywords) != len(call.keywords):
+        raise ValueError("重複したCDKの設定")
+    result = {}
+    for key, kind in fields.items():
+        if (value := keywords.get(key)) is None:
+            result[key] = None
+        elif kind == "bool" and isinstance(value, ast.Constant) and type(value.value) is bool:
+            result[key] = value.value
+        elif kind != "bool" and (name := cdk_name(value, imports)).rpartition(".")[0] == kind:
+            result[key] = name
+        else:
+            raise ValueError("動的なCDKの設定")
+    return result
+
+
+def storage_shape(source):
+    """既知のリソース生成構文だけを正規化する。合成した値は推測しない。"""
+    defs, imports = module(source)
+    stack = defs.get("PortalStack")
+    if not isinstance(stack, ast.ClassDef):
+        raise ValueError("既知の配備入口がありません。")
+    [init] = [node for node in stack.body if isinstance(node, ast.FunctionDef) and node.name == "__init__"]
+    statements = [node for node in init.body if isinstance(node, ast.Assign)]
+    calls = [node for node in ast.walk(stack) if isinstance(node, ast.Call)]
+    [bucket] = [node for node in calls if cdk_name(node.func, imports) == "aws_cdk.aws_s3.Bucket"]
+    [cluster] = [node for node in calls if cdk_name(node.func, imports) == "aws_cdk.aws_dsql.CfnCluster"]
+    [assignment] = [
+        node for node in statements if isinstance(node.value, ast.ListComp) and node.value.elt == bucket
+    ]
+    [group] = assignment.targets
+    [loop] = assignment.value.generators
+    [cluster_var] = [key for node in statements if node.value == cluster for key in node.targets]
+    if (
+        len(bucket.args) != 2
+        or len(cluster.args) != 2
+        or any(not isinstance(call.args[0], ast.Name) or call.args[0].id != "self" for call in (bucket, cluster))
+        or not isinstance(bucket.args[1], ast.Name)
+        or not isinstance(loop.target, ast.Name)
+        or loop.target.id != bucket.args[1].id
+        or loop.ifs
+        or loop.is_async
+        or not isinstance(loop.iter, (ast.Tuple, ast.List))
+        or not isinstance(cluster_var, ast.Name)
+        or not isinstance(group, (ast.Tuple, ast.List))
+        or len(group.elts) != len(loop.iter.elts)
+        or any(not isinstance(item, ast.Name) for item in group.elts)
+    ):
+        raise ValueError("未対応のCDK構文")
+    locals_ = [
+        node.id for node in ast.walk(init) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    ]
+    watched = {cluster_var.id, *(item.id for item in group.elts)}
+    if len(watched) != len(group.elts) + 1 or any(locals_.count(name) != 1 for name in watched):
+        raise ValueError("CDKリソースの再束縛")
+    if any(name in imports and imports[name][0].startswith("aws_cdk") for name in locals_):
+        raise ValueError("CDKの参照名を上書き")
+    if any(
+        isinstance(node, ast.Attribute)
+        and isinstance(node.ctx, (ast.Store, ast.Del))
+        and isinstance(node.value, ast.Name)
+        and node.value.id in watched
+        for node in ast.walk(init)
+    ):
+        raise ValueError("生成後のCDKプロパティ変更")
+    identifiers = [*loop.iter.elts, cluster.args[1]]
+    if any(
+        not isinstance(item, ast.Constant) or not isinstance(item.value, str) or not item.value
+        for item in identifiers
+    ):
+        raise ValueError("動的なCDKのリソースID")
+    bucket_ids = [item.value for item in loop.iter.elts]
+    if not bucket_ids or len(bucket_ids) != len(set(bucket_ids)):
+        raise ValueError("CDKのリソースIDを特定できません。")
+    policies = [
+        call
+        for call in calls
+        if isinstance(call.func, ast.Attribute)
+        and call.func.attr == "apply_removal_policy"
+        and isinstance(call.func.value, ast.Name)
+        and call.func.value.id == cluster_var.id
+    ]
+    policy = None
+    if policies:
+        [call] = policies
+        if (
+            len(call.args) != 1
+            or call.keywords
+            or not any(isinstance(node, ast.Expr) and node.value == call for node in init.body)
+        ):
+            raise ValueError("動的なDSQLの削除ポリシー")
+        policy = cdk_name(call.args[0], imports)
+        if policy.rpartition(".")[0] != "aws_cdk.RemovalPolicy":
+            raise ValueError("動的なDSQLの削除ポリシー")
+    settings = storage_keywords(
+        bucket,
+        imports,
+        {
+            "versioned": "bool",
+            "block_public_access": "aws_cdk.aws_s3.BlockPublicAccess",
+            "removal_policy": "aws_cdk.RemovalPolicy",
+        },
+    )
+    database = storage_keywords(cluster, imports, {"deletion_protection_enabled": "bool"})
+    database["removal_policy"] = policy
+    return {
+        **{f"AWS::S3::Bucket/{key}": settings for key in bucket_ids},
+        f"AWS::DSQL::Cluster/{cluster.args[1].value}": database,
+    }
+
+
+def storage_check(sha, snapshot, kinds):
+    check = snapshot.get(STORAGE_CONDITION)
+    if not check or check[:2] != ("test_durable_storage", STORAGE_TEST):
+        return False
+    filename, name = STORAGE_TEST.split("::")
+    defs, _ = module(version_text(sha, filename) or "")
+    node = defs.get(name)
+    if not isinstance(node, ast.FunctionDef):
+        return False
+    resources = {
+        n.args[0].value
+        for n in ast.walk(node)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "find_resources"
+        and n.args
+        and isinstance(n.args[0], ast.Constant)
+        and isinstance(n.args[0].value, str)
+    }
+    assertions = {
+        part.value
+        for check in ast.walk(node)
+        if isinstance(check, ast.Assert)
+        for part in ast.walk(check.test)
+        if isinstance(part, ast.Constant) and isinstance(part.value, str)
+    }
+    return kinds <= resources and all(STORAGE_FIELDS[kind] <= assertions for kind in kinds)
+
+
+def storage_change(parent, sha, previous, current):
+    result = dict(path=DEPLOYMENT_STACK, status="永続ストレージ配備を静的に復元できず", links={}, resources=[])
+    try:
+        before, after = version_text(parent, DEPLOYMENT_STACK), version_text(sha, DEPLOYMENT_STACK)
+        if before is None or after is None:
+            return {**result, "status": "配備定義の追加・廃止で比較不能"}
+        first, second = storage_shape(before), storage_shape(after)
+        resources = sorted(key for key in first.keys() | second.keys() if first.get(key) != second.get(key))
+        if not resources:
+            return {**result, "status": "既知の永続ストレージ配備定義の差分なし"}
+        result["resources"] = resources
+        if previous is None or current is None:
+            result["status"] = "当時のOPS-011との対応を確認できず"
+        elif any(STORAGE_CONDITION not in version for version in (previous, current)):
+            result["status"] = "当時はOPS-011未登録"
+        else:
+            kinds = {item.split("/", 1)[0] for item in resources}
+            if storage_check(parent, previous, kinds) and storage_check(sha, current, kinds):
+                result["status"] = "永続ストレージ配備定義が変更"
+                result["links"] = {STORAGE_CONDITION: STORAGE_TEST}
+            else:
+                result["status"] = "当時のOPS-011との対応を確認できず"
+        return result
+    except SyntaxError, UnicodeError, ValueError, subprocess.CalledProcessError:
+        return result
+
+
 def history(out):
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("履歴が不足しています。")
@@ -284,6 +469,7 @@ def history(out):
         "変更ファイルは参照用であり、要件との対応や実際に検証したことを示すものではない。",
         "公開モデルの欄は、両版の明示対応から形式検査先の差分を示す。要件の意味が変わったことや検査の実行結果ではない。",
         "DB移行の欄は、migrateと静的に参照するSCHEMA・connectの差分を示す。同じファイルの補助定義を含み、行位置・コメントは比較しない。検査の実行結果ではない。",
+        "永続ストレージ配備の欄は、既知のCDK構文からS3の公開遮断・世代管理・保持とDSQLの削除保護・保持だけを比較する。合成結果・実際の配備・検査の実行結果ではない。",
         "",
     ]
     head = git("rev-parse", "HEAD").strip()
@@ -348,6 +534,12 @@ def history(out):
             lines.extend(["", f"DB移行：{migration['status']}"])
             lines.extend(f"- 対象定義　`{symbol}`" for symbol in migration["symbols"])
             lines.extend(f"- 当時の明示対応　{cid}　`{node}`" for cid, node in migration["links"].items())
+        if DEPLOYMENT_STACK in files:
+            storage = storage_change(parent, sha, comparison_base, {} if state == "固定IDの導入前" else current)
+            row["deployment_storage"] = storage
+            lines.extend(["", f"永続ストレージ配備 `{DEPLOYMENT_STACK}`：{storage['status']}"])
+            lines.extend(f"- 対象リソース　`{resource}`" for resource in storage["resources"])
+            lines.extend(f"- 当時の明示対応　{cid}　`{node}`" for cid, node in storage["links"].items())
         rows.append(row)
         parent = sha
         lines.append("")

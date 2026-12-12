@@ -755,7 +755,7 @@ def test_replay_order(expected_error):
 
 
 def test_requirement_history(expected_error, tmp_path, monkeypatch):
-    """第一親から形式仕様とDB移行の検査先をたどり、行移動・履歴欠損・IDの使い回しを区別する。"""
+    """第一親から形式仕様・DB移行・永続ストレージ配備の検査先をたどり、行移動・履歴欠損・IDの使い回しを区別する。"""
     from packages.tools.ci.history import module, test_fingerprints, transition
 
     old = {"PUB-001": ("test_save", "a.py::test_save", "body")}
@@ -844,6 +844,7 @@ def check_history_fixture(root, monkeypatch, expected_error):
     assert rows[4]["reason"] == "Merge side branch" and rows[4]["reason_source"] == "git_subject"
 
     check_publication_model_history(registry, test, commit, out, history)
+    check_deployment_storage_history(registry, command, commit, out, history)
     check_database_migration_history(registry, test, command, commit, out, history)
 
     command("clone", "-q", "--no-local", "--depth=1", str(working), str(root / "shallow"))
@@ -904,6 +905,137 @@ def check_publication_model_history(registry, test, commit, out, history):
     assert "当時の明示対応" in markdown and "実行結果ではない" in markdown and "PUB-999" not in markdown
 
 
+def check_deployment_storage_history(registry, command, commit, out, history):
+    stack = Path("packages/infra/app.py")
+    stack.parent.mkdir(parents=True)
+    source = """from aws_cdk import Stack, RemovalPolicy
+from aws_cdk import aws_s3 as s3, aws_dsql as dsql
+
+class PortalStack(Stack):
+    def __init__(self, scope, name):
+        site, body = [
+            s3.Bucket(self, key, versioned=True, removal_policy=RemovalPolicy.RETAIN,
+                      block_public_access=s3.BlockPublicAccess.BLOCK_ALL)
+            for key in ("Site", "Documents")
+        ]
+        cluster = dsql.CfnCluster(self, "Database", deletion_protection_enabled=True)
+        cluster.apply_removal_policy(RemovalPolicy.RETAIN)
+
+    def route(self):
+        return "/unrelated"
+"""
+    stack.write_text(source)
+    introduced = commit("Add CDK durable storage")
+    source = source.replace("site, body =", "site, body, evidence =").replace(
+        '"Site", "Documents"', '"Site", "Documents", "Evidence"'
+    )
+    stack.write_text(source)
+    unregistered = commit("Expand bucket census before naming the check")
+    records = json.loads(registry.read_text())
+    records["OPS"] = {"conditions": {"OPS-011": "test_durable_storage"}}
+    registry.write_text(json.dumps(records))
+    test = Path("tests/architecture/test_infrastructure.py")
+    test.parent.mkdir()
+    assertion = """def test_durable_storage(template):
+    buckets = template.find_resources("AWS::S3::Bucket")
+    for r in buckets.values():
+        assert r["DeletionPolicy"] == "Retain"
+        assert r["Properties"]["VersioningConfiguration"]["Status"] == "Enabled"
+        assert r["Properties"]["PublicAccessBlockConfiguration"]
+    cluster, = template.find_resources("AWS::DSQL::Cluster").values()
+    assert cluster["DeletionPolicy"] == "Retain"
+    assert cluster["Properties"]["DeletionProtectionEnabled"] is True
+"""
+    test.write_text(assertion)
+    parent = commit("Register existing synthesis assertions")
+    command("checkout", "-qb", "deployment-adjustment")
+    changed = source.replace("versioned=True", "versioned=False").replace(
+        "cluster.apply_removal_policy(RemovalPolicy.RETAIN)", "cluster.apply_removal_policy(RemovalPolicy.DESTROY)"
+    )
+    stack.write_text(changed)
+    branch = commit("Change versioning and the DSQL removal policy")
+    command("checkout", "-q", "main")
+    command("merge", "--no-ff", "-qm", "Integrate the storage change", "deployment-adjustment")
+    merged = command("rev-parse", "HEAD")
+    layout = (
+        "\n# A comment and a moved line\n" + changed.replace('return "/unrelated"', 'return "/other-route"')
+    ).replace(
+        "versioned=False, removal_policy=RemovalPolicy.RETAIN",
+        "removal_policy=RemovalPolicy.RETAIN, versioned=False",
+    )
+    stack.write_text(layout)
+    unrelated = commit("Only move definitions and change a route")
+    bucket_resources = ["AWS::S3::Bucket/Documents", "AWS::S3::Bucket/Evidence", "AWS::S3::Bucket/Site"]
+    property_changes = {}
+    revised = layout
+    for original, replacement, affected in (
+        ("s3.BlockPublicAccess.BLOCK_ALL", "s3.BlockPublicAccess.BLOCK_ACLS", bucket_resources),
+        ("removal_policy=RemovalPolicy.RETAIN", "removal_policy=RemovalPolicy.DESTROY", bucket_resources),
+        ("deletion_protection_enabled=True", "deletion_protection_enabled=False", ["AWS::DSQL::Cluster/Database"]),
+    ):
+        revised = revised.replace(original, replacement)
+        stack.write_text(revised)
+        property_changes[commit(f"Change {original} alone")] = affected
+    stack.write_text(
+        changed.replace("    def route", "        cluster.deletion_protection_enabled = False\n\n    def route")
+    )
+    override = commit("Keep an unsupported override")
+    stack.write_text(changed.replace("deletion_protection_enabled=True", "deletion_protection_enabled=dynamic()"))
+    unsupported = commit("Use a setting with no static value")
+    stack.write_text("class PortalStack(\n")
+    unreadable = commit("Keep an unreadable CDK definition")
+    stack.write_text(changed)
+    recovered = commit("Restore supported CDK definition")
+    test.write_text(
+        assertion.replace('        assert r["Properties"]["VersioningConfiguration"]["Status"] == "Enabled"\n', "")
+    )
+    commit("Keep the ID but remove the versioning assertion")
+    stack.write_text(changed.replace("versioned=False", "versioned=True"))
+    uncovered = commit("Change bucket versioning without the corresponding check")
+    test.write_text(assertion)
+    commit("Restore versioning assertion")
+
+    history(out)
+    rows = {row["sha"]: row for row in json.loads((out / "history.json").read_text())}
+    assert branch not in rows and rows[merged]["first_parent"] == parent
+    assert "deployment_storage" in rows[merged], "CDK配備の明示対応"
+    result = rows[merged]["deployment_storage"]
+    assert result["status"] == "永続ストレージ配備定義が変更"
+    assert result["resources"] == [
+        "AWS::DSQL::Cluster/Database",
+        "AWS::S3::Bucket/Documents",
+        "AWS::S3::Bucket/Evidence",
+        "AWS::S3::Bucket/Site",
+    ], "バケット設定とDSQL削除ポリシーの差分を検出"
+    assert result["links"] == {"OPS-011": f"{test}::test_durable_storage"}, "CDK永続ストレージをOPS-011だけに結ぶ"
+    assert not rows[merged]["changes"]
+    assert rows[introduced]["deployment_storage"]["status"] == "配備定義の追加・廃止で比較不能"
+    prior = rows[unregistered]["deployment_storage"]
+    assert prior["status"] == "当時はOPS-011未登録" and not prior["links"]
+    assert prior["resources"] == ["AWS::S3::Bucket/Evidence"]
+    noise = rows[unrelated]["deployment_storage"]
+    assert (
+        noise["status"] == "既知の永続ストレージ配備定義の差分なし"
+        and not noise["links"]
+        and not noise["resources"]
+    )
+    for version, affected in property_changes.items():
+        result = rows[version]["deployment_storage"]
+        assert result["resources"] == affected, "公開遮断、削除保持、削除保護の各変更を個別に検出"
+        assert result["links"] == {"OPS-011": f"{test}::test_durable_storage"}
+    for version in (override, unsupported, unreadable, recovered):
+        unknown = rows[version]["deployment_storage"]
+        assert unknown["status"] == "永続ストレージ配備を静的に復元できず" and not unknown["links"], (
+            "非対応の配備定義を差分なしとしない"
+        )
+    insufficient = rows[uncovered]["deployment_storage"]
+    assert insufficient["status"] == "当時のOPS-011との対応を確認できず" and not insufficient["links"], (
+        "名前だけのOPS-011に結ばない"
+    )
+    assert all("database_migration" not in rows[change] for change in (merged, unrelated, uncovered))
+    assert "当時の明示対応　OPS-011" in (out / "history.md").read_text()
+
+
 def check_database_migration_history(registry, test, command, commit, out, history):
     worker = Path("packages/backend/src/worker.py")
     store = Path("packages/database/src/store.py")
@@ -930,7 +1062,7 @@ def check_database_migration_history(registry, test, command, commit, out, histo
     records["OPS"] = {"conditions": {"OPS-006": "test_migration", "OPS-011": "test_durable_storage"}}
     registry.write_text(json.dumps(records))
     with test.open("a", encoding="utf-8") as stream:
-        stream.write("def test_migration(): return True\ndef test_durable_storage(): return True\n")
+        stream.write("def test_migration(): return True\n")
     parent = commit("Register the migration and storage checks")
     command("checkout", "-qb", "database-migration-change")
     worker.write_text(migration.replace("connect(True)", "connect(admin=True)"))
