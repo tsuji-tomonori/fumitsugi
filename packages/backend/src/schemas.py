@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+DocumentKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Keys = Annotated[list[Text], Field(max_length=32)]
 
 
@@ -120,6 +121,10 @@ class AccessVote(ExpectedGeneration):
 
 class Query(Input):
     query: Text
+
+
+class AnswerQuery(Query):
+    document: DocumentKey | None = None
 
 
 class Rule(Input):

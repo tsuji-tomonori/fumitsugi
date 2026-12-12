@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import time
 from datetime import date, datetime, timedelta, timezone
+from mimetypes import guess_file_type
 
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
+from packages.backend.src.publication_review_data import comparison, still_visible
 from packages.database.src.store import uid
 
 
@@ -194,6 +196,7 @@ class Wiki(Governance):
             "steps": self.steps(doc),
             "votes": [],
             "number": doc["sequence"],
+            "comparison_base": doc["published"],
         }
         previous = doc["draft"] or doc.get("latest") or doc["published"]
         existing = self.row("rev", previous).get("metadata", []) if previous else []
@@ -333,14 +336,18 @@ class Wiki(Governance):
             rev = self.row("rev", doc["published"])
         return doc, rev
 
-    def read(self, key, workspace=False, attachment=None):
+    def read(self, key, workspace=False, attachment=None, *, revision=None):
         doc, rev = self.readable_revision(key, workspace)
         rev_id = rev["id"]
+        require(revision is None or rev_id == revision, 404, "この版を参照できません。")
         body = self.objects.read(rev_id)
+        review = comparison(self, doc, rev, body) if workspace and attachment is None else None
         if self.refresh:
             self.refresh()
             doc, rev = self.readable_revision(key, workspace)
             require(rev["id"] == rev_id, 404, "対象の版がありません。")
+            if review and review["base_number"] is not None and not still_visible(self, doc, review):
+                review = None
         if attachment is not None:
             for item in body.get("attachments", []):
                 if item["name"] == attachment:
@@ -352,10 +359,21 @@ class Wiki(Governance):
             **rev,
             "sections": body["sections"],
             "attachments": [i["name"] for i in body.get("attachments", [])],
+            "attachment_details": [
+                {
+                    "name": item["name"],
+                    "media_type": guess_file_type(item["name"])[0] or "application/octet-stream",
+                    "size": len(item["data"]) * 3 // 4 - (len(item["data"]) - len(item["data"].rstrip("="))),
+                }
+                for item in body.get("attachments", [])
+            ],
         }
+        result.pop("comparison_base", None)
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
+            if review:
+                result["publication_comparison"] = review
             if rev["author"] == self.me and rev["status"] == "差戻し":
                 result["decision"] = self.db.get("decision", "publication/" + rev_id)
             result.update(
@@ -370,8 +388,9 @@ class Wiki(Governance):
                 result.pop(field, None)
         return result
 
-    def evidence_sections(self, scores=None):
-        published = [doc for doc in self.db.rows("doc") if doc["published"] and self.audience(doc)]
+    def evidence_sections(self, scores=None, document=None):
+        candidates = (self.db.get("doc", document),) if document is not None else self.db.rows("doc")
+        published = [doc for doc in candidates if doc and doc["published"] and self.audience(doc)]
         self.db.prefetch("access", (self.access_id(doc) for doc in published if self.requires_access(doc)))
         visible = [doc for doc in published if self.visible(doc)]
         for kind in ("rev", "index"):

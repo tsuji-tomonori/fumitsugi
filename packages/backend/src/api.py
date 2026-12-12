@@ -30,8 +30,10 @@ from packages.backend.src.responses.security import session_contract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
     AccessVote,
+    AnswerQuery,
     ConfirmChange,
     Document,
+    DocumentKey,
     Evaluation,
     ExpectedGeneration,
     Group,
@@ -262,8 +264,8 @@ def change_shelf(key: str, body: ShelfChange, w: Wiki = W):
 
 
 @app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)
-def doc_read(key: str, workspace: bool = False, w: Wiki = W):
-    return w.read(key, workspace)
+def doc_read(key: str, workspace: bool = False, revision: DocumentKey | None = None, w: Wiki = W):
+    return w.read(key, workspace, revision=revision)
 
 
 @app.get(
@@ -272,8 +274,8 @@ def doc_read(key: str, workspace: bool = False, w: Wiki = W):
     description="取得の都度閲覧権限を確認します。権限取消が確定すると次の取得から拒否します。取得済みのコピーは回収できません。",
     responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
 )
-def download(key: str, name: str, workspace: bool = False, w: Wiki = W):
-    item = w.read(key, workspace, name)
+def download(key: str, name: str, workspace: bool = False, revision: DocumentKey | None = None, w: Wiki = W):
+    item = w.read(key, workspace, name, revision=revision)
     return Response(
         content=base64.b64decode(item["data"]),
         media_type="application/octet-stream",
@@ -338,9 +340,9 @@ def inquiry_action(key: str, body: InquiryAction, w: Wiki = W):
     return activity.transition(w, key, body)
 
 
-def matches(w, query):
+def matches(w, query, document=None):
     scores = {}
-    sections = list(w.evidence_sections(scores))
+    sections = list(w.evidence_sections(scores, document))
     permitted = {section_key(section): section for section in sections}
     ranked = rank_keys(query, sections, scores)
     return [permitted[key] for key in dict.fromkeys(ranked) if key in permitted]
@@ -364,8 +366,8 @@ def current_hits(w, hits):
 
 
 @app.post("/api/answers", response_model=know_out.Answer)
-def answer(body: Query, w: Wiki = W):
-    result = extract(body.query, matches(w, body.query))
+def answer(body: AnswerQuery, w: Wiki = W):
+    result = extract(body.query, matches(w, body.query, body.document))
     if current_hits(w, result["citations"]) != result["citations"]:
         result = extract(body.query, [])
     for hit in result["citations"]:

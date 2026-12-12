@@ -13,6 +13,9 @@ from navigation import address, document_page
 from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
+from reader import reader
+from reader_ai import reader_panel
+from reader_state import clear_reader_chat
 from review_ui import reviews
 from session import ServiceUnavailable, bind_session, callback, login, logout, request, store
 from shell import banner, close_search, header, location, sidebar
@@ -33,7 +36,7 @@ from ui import (
     value,
     visit,
 )
-from workspace import content, edit_page, organizations
+from workspace import attachment_list, content, edit_page, organizations
 
 
 def guides():
@@ -73,7 +76,7 @@ async def signout():
 
 async def filter_documents():
     tag = value("metadata-filter") if document.getElementById("metadata-filter") else ""
-    await visit(address("文書", tag=tag, q=value("search"), shelf=state.get("shelf")))
+    await visit(address("文書", tag=tag, q=value("search"), shelf=state.get("shelf"), space=state.get("space")))
 
 
 async def example_question():
@@ -132,13 +135,14 @@ def task_board():
     if rows is None:
         return
     selection = state["board"]
+    pending = "1" if state["board_pending"] else ""
     cards, counts, number, last = board_page(
-        rows, state["review_work"], state["access_work"], selection, state["number"]
+        rows, state["review_work"], state["access_work"], selection, state["number"], pending=bool(pending)
     )
-    t.h2("自分のタスク")
+    t.h2("承認待ち" if pending else "自分のタスク")
     with t.nav(classes="row", aria_label="タスクの絞り込み"):
         for label, count in counts.items():
-            link(f"{label}（{count}）", address("操作履歴", board=label))
+            link(f"{label}（{count}）", address("操作履歴", board=label, pending=pending))
     if not cards:
         t.p("該当するタスクはありません。")
     observed = datetime.now(timezone.utc)
@@ -174,7 +178,7 @@ def task_board():
         with t.nav(classes="row", aria_label="タスクのページ"):
             for n in sorted({1, number - 1, number, number + 1, last}):
                 if 1 <= n <= last:
-                    link(str(n), address("操作履歴", board=selection, p=n))
+                    link(str(n), address("操作履歴", board=selection, p=n, pending=pending))
 
 
 def activity_page():
@@ -327,9 +331,17 @@ def list_page(rows):
                             q=state["query"],
                             p=target,
                             shelf=state.get("shelf"),
+                            space=state.get("space"),
                         ),
                     )
     return visible
+
+
+def reader_side(doc):
+    if doc.get("attachments"):
+        with t.div(classes="panel", aria_label="文書の添付"):
+            attachment_list(doc)
+    reader_panel(doc)
 
 
 def documents(page):
@@ -338,13 +350,15 @@ def documents(page):
             link("一覧に戻る", state.get("list_url") or address(page))
             button("お気に入りに追加", shelf_change, view["document"], view["id"], "追加")
             button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
-        with t.div(classes="reading"):
-            content(view)
+        reader(view, lambda data: content(data, show_attachments=False, show_revision=False), reader_side)
         return
     if page == "文書":
+        if key := state.get("space"):
+            label = state["spaces"].get(key, ("閲覧できないスペース", ()))[0]
+            t.p("スペース： " + label, classes="badge space-badge")
         with t.nav(classes="row", aria_label="文書の表示範囲"):
             for label, select in (("すべての文書", ""), ("最近開いた文書", "最近"), ("お気に入り", "お気に入り")):
-                link(label, address("文書", shelf=select))
+                link(label, address("文書", shelf=select, space=state.get("space")))
         with t.details(classes="panel filters", open=state.get("filters_open", True)):
             t.summary("検索条件")
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
@@ -354,7 +368,7 @@ def documents(page):
             button("検索", filter_documents, style="primary")
         rows = state["result"] if state["result"] is not None else state["docs"]
         if not rows:
-            if state["query"] or state["metadata_filter"]:
+            if state["query"] or state["metadata_filter"] or state.get("space"):
                 t.p("該当する公開文書がありません。")
                 link("検索条件を解除", address("文書"))
             else:
@@ -411,7 +425,8 @@ class Portal(Page):
                     banner()
                     page = state["page"]
                     view = state["view"]
-                    t.h1(view["title"] if page == "文書" and view else page)
+                    if page not in ("文書", "公開通知") or not view:
+                        t.h1(page)
                     if state.get("board_return"):
                         link("タスク一覧へ戻る", state["board_return"])
                     if state.get("denied"):
@@ -442,7 +457,7 @@ class Portal(Page):
                                 "question", "公開文書への質問", state["query"], True, required=True, maxlength=200
                             )
                             button("質問例を入力", example_question)
-                            button("根拠を調べる", ask, style="primary", validate=True)
+                            button("根拠を調べる", ask, style="primary ai-primary", validate=True)
                         if result := state["result"]:
                             t.h2("回答" if result["citations"] else "根拠不足")
                             t.p(result["answer"])
@@ -514,7 +529,12 @@ def session_changed(event):
 def visibility_changed(_):
     if document.hidden:
         close_search()
+        keep = bool(state.get("reader_turns") or state.get("reader_question"))
+        clear_reader_chat(state)
         page = state.get("page")
+        if keep:
+            state["refresh_results"] = state.get("url")
+            render()
         if page in ("文書", "質問") and state.get("result"):
             state["result"] = [] if page == "文書" else None
             state["refresh_results"] = state.get("url") if page == "文書" else None

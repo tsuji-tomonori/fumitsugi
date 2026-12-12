@@ -45,6 +45,31 @@ def files(root, group):
         actual = {p.relative_to(root / directory).as_posix() for p in (root / directory).rglob("*")}
         if actual != expected | {"guide-images"}:
             raise ValueError("画像の欠落・余剰があります。")
+        review = Path("build/evidence/demo-review")
+        manifest = json.loads((root / review / "manifest.json").read_text())
+        devices = ("desktop", "tablet", "phone")
+        expected_review = {(d, f"approval-review-{d}.png", "PUB-045") for d in devices}
+        captured = [(r["device"], r["file"], r["condition"]) for r in manifest["captured"]]
+        if (
+            manifest["source"] != json.loads((root / "build/frontend.json").read_text())["sha"]
+            or manifest["demo"]
+            != {
+                "sha": "3adb33d2737547f32dbb112eeb3853663648312a",
+                "second": 23,
+                "file": "demo-review.png",
+            }
+            or len(captured) != len(devices)
+            or set(captured) != expected_review
+        ):
+            raise ValueError("承認画面の証跡が別の版または条件です。")
+        review_images = {"manifest.json", "demo-review.png"}
+        review_images.update(item[1] for item in expected_review)
+        if {p.name for p in (root / review).iterdir()} != review_images:
+            raise ValueError("承認画面の証跡が不足しています。")
+        intake = Path("build/evidence/demo-intake")
+        intake_images = {"145-import-desktop.png", "145-import-mobile.png"}
+        if {p.name for p in (root / intake).iterdir()} != intake_images:
+            raise ValueError("取り込み画面の証跡が不足しています。")
         site = root / "build/verified-site"
         report = json.loads((root / "build/frontend.json").read_text())
         actual = {p.relative_to(site).as_posix(): digest(p) for p in site.rglob("*") if p.is_file()}
@@ -61,6 +86,8 @@ def files(root, group):
             "build/evidence/browser.jsonl",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
+            *((review / name).as_posix() for name in sorted(review_images)),
+            *((intake / name).as_posix() for name in sorted(intake_images)),
         ]
     if group == "scale":
         return ["audit-scale.json"]

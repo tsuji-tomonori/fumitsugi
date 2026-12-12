@@ -2,8 +2,9 @@ import asyncio
 
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
-from navigation import address, decode, menu, share_text, valid_detail
+from navigation import address, decode, menu, share_text, space_index, valid_detail
 from puepy import Application, t
+from reader_state import clear_reader_chat, prune_reader_chat
 from session import request, store
 
 app = Application()
@@ -96,10 +97,16 @@ async def perform(fn, args, trigger=None):
     if state["message"] == "処理中…":
         state["message"] = ""
     render()
+    if state.pop("reader_latest", None) and (conversation := document.querySelector(".reader-conversation")):
+        conversation.scrollTop = conversation.scrollHeight
     if state.get("url") != prior_url and (heading := document.querySelector("article h1")):
         heading.setAttribute("tabindex", "-1")
         heading.focus()
-    if (restore := state.pop("restore_scroll", None)) is not None:
+    if (section := state.pop("reader_focus", None)) and (
+        target := document.getElementById(f"read-section-{section}")
+    ):
+        target.focus()
+    elif (restore := state.pop("restore_scroll", None)) is not None:
         window.scrollTo(0, restore)
     elif (
         state.get("url") == prior_url
@@ -338,8 +345,11 @@ async def visit(href, history=False):
     projects = [g for g in groups if g["kind"] == "プロジェクト" and g["is_member"]]
     if state.get("me", {}).get("subject") != me.get("subject"):
         positions.clear()
+        clear_reader_chat(state)
+    prune_reader_chat(state, documents)
     state["me"] = me
     sections = menu(me, projects, work, documents)
+    spaces = space_index(groups, documents)
     previous = state.get("url", "")
     next_page = dict(
         page=page,
@@ -353,11 +363,14 @@ async def visit(href, history=False):
         groups=groups,
         projects=projects,
         sections=sections,
+        spaces=spaces,
         docs=documents,
         dirty=False,
         number=1,
         guide_role=params.get("role", ""),
         denied=False,
+        reader_excerpt=None,
+        reader_focus=None,
     )
     if page not in [p for pages in sections.values() for p in pages]:
         next_page.update(denied=True, page=page or "画面が見つかりません")
@@ -366,8 +379,14 @@ async def visit(href, history=False):
         shelf = params.get("shelf", "")
         if shelf in ("お気に入り", "最近"):
             documents = await request("shelf?kind=" + shelf)
-        next_page["shelf"] = shelf
-        filtered = [row for row in documents if not tag or tag in row.get("metadata", {})]
+        space = params.get("space", "")
+        members = spaces.get(space, ("", set()))[1]
+        next_page.update(shelf=shelf, space=space)
+        filtered = [
+            row
+            for row in documents
+            if (not tag or tag in row.get("metadata", {})) and (not space or row["id"] in members)
+        ]
         next_page.update(query=query, metadata_filter=tag, docs=filtered)
         if query:
             hits = await document_hits(query)
@@ -400,6 +419,7 @@ async def visit(href, history=False):
             number = params.get("p", "1")
             next_page.update(
                 board=params["board"],
+                board_pending=params.get("pending") == "1",
                 inquiries=await request("inquiry-threads"),
                 review_work=work,
                 access_work=await request("access-requests"),
@@ -474,7 +494,8 @@ async def visit(href, history=False):
                     else:
                         state["view"] = await request("documents/" + key + "?workspace=true")
                 else:
-                    view = await request("documents/" + key)
+                    suffix = "?revision=" + params["revision"] if "revision" in params else ""
+                    view = await request("documents/" + key + suffix)
                     if "revision" in params or "section" in params:
                         section = params.get("section", "")
                         if (
@@ -485,7 +506,7 @@ async def visit(href, history=False):
                             or not 1 <= int(section) <= len(view["sections"])
                         ):
                             raise ValueError("この版の引用箇所を開けません。")
-                        view["sections"] = [view["sections"][int(section) - 1]]
+                        view["section_index"] = state["reader_focus"] = int(section)
                     state["view"] = view
             except ValueError as exc:
                 state.update(denied=True, message=str(exc), error=True)

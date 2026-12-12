@@ -32,6 +32,12 @@ class SectionContent(Output):
     text: str
 
 
+class AttachmentDetails(Output):
+    name: str
+    media_type: str
+    size: int
+
+
 class DocumentVersion(Output):
     id: str
     document: str
@@ -42,6 +48,7 @@ class DocumentVersion(Output):
     status: str
     sections: list[SectionContent]
     attachments: list[str]
+    attachment_details: list[AttachmentDetails]
     metadata: dict[str, str]
 
 

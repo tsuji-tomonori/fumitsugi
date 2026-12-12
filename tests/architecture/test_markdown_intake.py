@@ -1,0 +1,44 @@
+"""Markdownと添付を編集へ引き渡す前の要件を検証する。"""
+
+import pytest
+
+from packages.backend.src.schemas import Revision
+from packages.frontend.src.web_app.editor import sections
+from packages.frontend.src.web_app.markdown_import import attachment_spans, check_files, missing_links, outline
+from packages.tools.build_frontend import editor_contract
+
+
+def test_markdown_intake():
+    """文書名・節・同梱した添付を編集中に確認でき、重複・不足・容量超過の対象が分かる。"""
+    limits = editor_contract()["IMPORT_LIMITS"]
+    source = (
+        "\ufeff\r\n# 国内出張ガイド\r\n\r\n旅費の精算は5営業日以内。\r\n"
+        "## 添付\r\n|手順|担当|\r\n|---|---|\r\n|確認|経理|\r\n"
+        "[取得](<添付/旅費 精算書.xlsx>)と`[扱わない](記事内の例.xlsx)`\r\n"
+        "~~~md\r\n[引用した形式](例.xlsx)\r\n~~~"
+    )
+    title, body = outline(source, sections, limits)
+    assert title == "国内出張ガイド"
+    parsed = sections(body)
+    assert [entry["heading"] for entry in parsed] == ["概要", "添付"]
+    assert "|確認|経理|" in parsed[1]["text"]
+    assert Revision(title=title, sections=parsed, expected=0).title == title
+    name = "旅費 精算書.xlsx"
+    assert missing_links(body, []) == [("添付/" + name, "リンク先の添付を追加してください。")]
+    assert not missing_links(body, [name])
+    assert len(missing_links(body + "\n[別](./別用途/旅費%20精算書.xlsx)", [name])) == 2
+    assert list(attachment_spans("[取得](<./添付/旅費 精算書.xlsx>)", [name])) == [("span", "取得", name)]
+    for text in (
+        "[例](https://example.invalid/旅費%20精算書.xlsx)",
+        "[例](../旅費%20精算書.xlsx)",
+        "`[例](旅費%20精算書.xlsx)`",
+    ):
+        assert list(attachment_spans(text, [name])) == [("span", text, None)]
+    assert check_files([("出張.md", 500), (name, 525000)], limits) == []
+    assert check_files([("出張.md", 500), (name, 525001)], limits)[0][0] == name
+    assert check_files([("出張.md", 500), ("A.xlsx", 500001), ("Ｂ.xlsx", 500000)], limits)[0][0] == "添付"
+    assert check_files([("出張.md", 500), ("A.xlsx", 100), ("a.xlsx", 100)], limits)[0][0] == "a.xlsx"
+    with pytest.raises(ValueError, match="先頭"):
+        outline("## 本文\n内容", sections, limits)
+    with pytest.raises(ValueError, match="本文"):
+        outline("# 文書名\n## 見出し\n" + "あ" * 8001, sections, limits)

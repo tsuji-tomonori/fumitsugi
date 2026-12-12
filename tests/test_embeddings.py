@@ -72,6 +72,18 @@ def test_model_failure_falls_back(monkeypatch):
     assert rank_keys("交通費", sections, {("one", 1): ["本文"]}) == []
 
 
+def test_deadline_evidence():
+    """期限の質問には関連する見出しで一つに定まる原文を示し、候補が複数なら断定しない。"""
+    from packages.agent.src.retrieval import extract, rank
+
+    q = "出張の精算はいつまで？"
+    source = dict(title="国内出張ガイド", heading="精算期限", text="帰着後5営業日以内", document="wiki", section=1)
+    assert extract(q, rank(q, [source])) == {"answer": source["text"], "citations": [source], "status": "引用"}
+    assert extract(q, [source | {"text": "精算の期限は個別に確認してください。"}])["answer"] != source["text"]
+    assert extract(q, [source | {"text": "仮締めは3営業日以内。確定は5営業日以内。"}])["citations"] == []
+    assert extract(q, [source | {"title": "福利厚生", "heading": "会場案内"}])["citations"] == []
+
+
 def test_inference_budget(monkeypatch, expected_error):
     """モデル呼出しを50節・3バッチに制限し、失敗と縮退を区別して送信文字数だけを記録する。"""
     from unittest.mock import Mock

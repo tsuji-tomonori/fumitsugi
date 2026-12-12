@@ -83,6 +83,20 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     site.mkdir()
     (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
+    review = tmp_path / "build/evidence/demo-review"
+    review.mkdir()
+    capture = [
+        dict(device=device, file=f"approval-review-{device}.png", condition="PUB-045")
+        for device in ("desktop", "tablet", "phone")
+    ]
+    demo = dict(sha="3adb33d2737547f32dbb112eeb3853663648312a", second=23, file="demo-review.png")
+    (review / "manifest.json").write_text(json.dumps(dict(source="a" * 40, demo=demo, captured=capture)))
+    for name in [demo["file"], *(item["file"] for item in capture)]:
+        (review / name).touch()
+    intake = tmp_path / "build/evidence/demo-intake"
+    intake.mkdir()
+    for device in ("desktop", "mobile"):
+        (intake / f"145-import-{device}.png").touch()
     listed = files(tmp_path, "distribution")
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
     first, second = sorted(directory.iterdir())[:2]
@@ -144,6 +158,31 @@ def test_task_share_routes(expected_error):
             share_text("https://example.invalid", "題", page, key, **params)
 
 
+def test_space_navigation_preserves_visible_scope():
+    """閲覧可能な一覧の文書だけをスペースで絞り込み、同名の所属や非表示の上位組織と混同しない。"""
+    from packages.frontend.src.web_app.navigation import address, decode, space_index
+
+    groups = [
+        {"id": "department", "kind": "部署", "name": "公開部署"},
+        {"id": "first", "kind": "プロジェクト", "name": "同名", "parent": "department"},
+        {"id": "second", "kind": "プロジェクト", "name": "同名", "parent": "secret"},
+        {"id": "empty", "kind": "部署", "name": "文書なし"},
+    ]
+    documents = [
+        {"id": "a", "project": "first"},
+        {"id": "b", "project": "second"},
+        {"id": "c", "project": "secret"},
+        {"id": "d"},
+    ]
+    assert space_index(groups, documents) == {
+        "department": ("公開部署", {"a"}),
+        "first": ("同名", {"a"}),
+        "second": ("同名", {"b"}),
+    }
+    params = {"space": "second", "p": "2", "q": "申請", "shelf": "最近"}
+    assert decode(address("文書", **params)) == ("文書", "", params)
+
+
 def test_editor_preview_contract(expected_error):
     """保存用の節と表示要素を分離し、見出し・タイトルの入力エラーとプレビューの無害な表示を確かめる。"""
     from packages.frontend.src.web_app.editor import blocks, sections, validate_title
@@ -195,3 +234,30 @@ def test_task_board():
     assert counts == {"すべて": 54, "問い合わせ": 52, "閲覧承認": 1, "公開承認": 1}
     assert current == last > 1 and page[-1][1]["id"] == "51"
     assert board_page([], [], [], "公開承認", 1)[0] == []
+
+
+def test_rich_editor_roundtrip_contract():
+    """見出し・リスト・表・強調を整形し、対応外の記法と相対リンクを原文に残す。"""
+    from packages.frontend.src.web_app.editor import blocks, inline, inline_link, visual_blocks, visual_inline
+
+    source = (
+        "## 精算期限\n帰着後==**3営業日以内**==に提出する。\n"
+        "### 持ち物\n1. 領収書\n2. 精算票\n\n|項目|内容|\n|:---|---:|\n|旅費|実費|\n"
+        "```text\n## 設定の見出し\n-- 保持 --\n```\n> 原文の注記\n[精算票](<./旅費 精算書.xlsx>)"
+    )
+    entries = list(visual_blocks(source))
+    assert "\n".join(raw for _, raw, _ in entries) == source
+    assert [tag for tag, _, _ in entries] == ["h2", "p", "h3", "list", "list", "blank", "table", "raw", "raw", "p"]
+    assert inline("**==重要==**、==目印==") == [("strong_mark", "重要"), ("span", "、"), ("mark", "目印")]
+    assert [kind for kind, _ in blocks(source)] == ["h3", "p", "h4", "ol", "table", "pre", "p", "p"]
+    link = inline_link("精算票", "./旅費 精算書.xlsx")
+    assert link == "[精算票](<./旅費 精算書.xlsx>)"
+    assert list(visual_inline(link)) == [("link", "精算票", "./旅費 精算書.xlsx")]
+    for label, url in (
+        ("精算票", "../別の文書"),
+        ("不正]ラベル", "./書類"),
+        ("", "./書類"),
+        ("確認", "urn:other"),
+    ):
+        assert inline_link(label, url) is None
+    assert list(visual_inline("[別の文書](../ファイル)")) == [("span", "[別の文書](../ファイル)", None)]
