@@ -737,7 +737,7 @@ def test_replay_order(expected_error):
     assert not permitted("reader", "removed", "attachment")
 
 
-def test_requirement_history(expected_error):
+def test_requirement_history(expected_error, tmp_path, monkeypatch):
     """第一親との差分では行移動を除き、間接的な検査の変化と同じIDの使い回しを区別する。"""
     from packages.tools.ci.history import module, test_fingerprints, transition
 
@@ -768,3 +768,119 @@ def test_requirement_history(expected_error):
         "test_save"
     }
     assert not changes("tests/helpers.py", "\n" + files["tests/helpers.py"])
+
+    check_history_fixture(tmp_path, monkeypatch, expected_error)
+
+
+def check_history_fixture(root, monkeypatch, expected_error):
+    from packages.tools.ci.history import history
+
+    def command(*args):
+        return subprocess.check_output(["git", *args], text=True).strip()
+
+    def commit(subject):
+        command("add", ".")
+        command("commit", "-qm", subject)
+        return command("rev-parse", "HEAD")
+
+    working = root / "history"
+    working.mkdir()
+    monkeypatch.chdir(working)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    Path("README.md").write_text("Synthetic root\n", encoding="utf-8")
+    initial = commit("Initial import")
+    registry = Path("packages/tools/ci/conditions.json")
+    registry.parent.mkdir(parents=True)
+    catalog_source = '{"QA": {"conditions": {"QA-001": "test_sample"}}}'
+    registry.write_text(catalog_source, encoding="utf-8")
+    Path("tests").mkdir()
+    test = Path("tests/test_example.py")
+    test.write_text("def test_sample(): return 1\n", encoding="utf-8")
+    introduced = commit("Introduce fixed test ID")
+    registry.write_text("{", encoding="utf-8")
+    gap = commit("Unrecognized historical catalog")
+    registry.write_text(catalog_source, encoding="utf-8")
+    test.write_text("def test_sample(): return 2\n", encoding="utf-8")
+    recovered = commit("Recover catalog")
+    command("checkout", "-qb", "feature")
+    test.write_text("def test_sample(): return 3\n", encoding="utf-8")
+    Path("deploy").mkdir()
+    Path("deploy/rollback.json").write_text("{}\n", encoding="utf-8")
+    branch = commit("Change test on side branch")
+    command("checkout", "-q", "main")
+    command("merge", "--no-ff", "-qm", "Merge side branch", "feature")
+    merged = command("rev-parse", "HEAD")
+    out = root / "checkout-evidence"
+    out.mkdir()
+    history(out)
+    rows = json.loads((out / "history.json").read_text())
+    assert [r["sha"] for r in rows] == [initial, introduced, gap, recovered, merged] and branch != merged
+    assert rows[0]["status"] == "固定IDの導入前"
+    assert rows[1]["changes"] == [["QA-001", "追加", "tests/test_example.py::test_sample"]]
+    assert rows[2]["status"] == "旧形式を復元できず" and rows[2]["changes"] == []
+    assert rows[3]["status"] == "第一親を復元できず比較不能" and rows[3]["changes"] == []
+    assert [r["first_parent"] for r in rows] == [None, initial, introduced, gap, recovered]
+    assert rows[4]["changes"] == [["QA-001", "変更", "tests/test_example.py::test_sample"]]
+    assert rows[4]["paths"] == ["deploy/rollback.json", "tests/test_example.py"]
+    assert rows[4]["reason"] == "Merge side branch" and rows[4]["reason_source"] == "git_subject"
+
+    check_publication_model_history(registry, test, commit, out, history)
+
+    command("clone", "-q", "--no-local", "--depth=1", str(working), str(root / "shallow"))
+    monkeypatch.chdir(root / "shallow")
+    with expected_error(ValueError, match="履歴が不足"):
+        history(out)
+
+
+def check_publication_model_history(registry, test, commit, out, history):
+    catalog_source = json.loads(registry.read_text())
+    catalog_source["PUB"] = {"conditions": {"PUB-001": "test_publication", "PUB-099": "test_absent"}}
+    registry.write_text(json.dumps(catalog_source), encoding="utf-8")
+    with test.open("a", encoding="utf-8") as stream:
+        stream.write("def test_publication(): return True\n")
+    path = Path("tests/formal/publication.qnt")
+    path.parent.mkdir()
+    source = "module publication { val visible = true }\n"
+    path.write_text(source, encoding="utf-8")
+    initial = commit("Add independent formal model")
+    path.write_text(source.replace("true", "false"), encoding="utf-8")
+    unbound = commit("Change model before assigning IDs")
+    scope = registry.with_name("formal_scope.py")
+    scope.write_text(
+        "BINDINGS = { "
+        + ", ".join(f"{cid!r}: ({str(path)!r},)" for cid in ("PUB-001", "PUB-099", "PUB-999", "QA-001"))
+        + " }\n",
+        encoding="utf-8",
+    )
+    only_binding = commit("Add declared formal check bindings")
+    path.write_text(source, encoding="utf-8")
+    bound = commit("Change formal law after assigning IDs")
+    path.write_text("\n" + source, encoding="utf-8")
+    formatting = commit("Add empty line")
+    path.with_name("unrelated.qnt").write_text("module unrelated {}\n", encoding="utf-8")
+    unrelated = commit("Add unrelated formal model")
+    scope.write_text("BINDINGS = unknown()\n", encoding="utf-8")
+    path.write_text(source.replace("true", "false"), encoding="utf-8")
+    uncertain = commit("Change model with unreadable correspondence")
+
+    history(out)
+    rows = {row["sha"]: row for row in json.loads((out / "history.json").read_text())}
+    change = rows[bound].get("formal_publication")
+    assert change and change["links"] == {"PUB-001": "tests/test_example.py::test_publication"}, (
+        "公開モデルの明示対応"
+    )
+    assert rows[bound]["changes"] == [] and rows[bound]["status"] == "受入テスト定義の変更なし"
+    assert change["path"] == str(path) and change["binding_source"] == str(scope)
+    assert change["status"] == "関連する形式検査先が変更"
+    assert rows[initial]["formal_publication"]["status"] == "モデルの追加・廃止で比較不能"
+    assert rows[unbound]["formal_publication"]["status"] == "当時の対応を確認できず"
+    assert rows[formatting]["formal_publication"]["status"] == "空行だけの変更"
+    assert rows[uncertain]["formal_publication"]["status"] == "当時の対応を確認できず"
+    for ref in (initial, unbound, formatting, uncertain):
+        assert rows[ref]["formal_publication"]["links"] == {}
+    for ref in (only_binding, unrelated):
+        assert "formal_publication" not in rows[ref]
+    markdown = (out / "history.md").read_text()
+    assert "当時の明示対応" in markdown and "実行結果ではない" in markdown and "PUB-999" not in markdown
