@@ -219,6 +219,7 @@ REGISTRY = (
             ["OPS-048", "test_monthly_results"],
             ["OPS-047", "test_inference_budget"],
             ["OPS-046", "test_incident_tracking"],
+            ["OPS-052", "test_lifecycle_http_receipt"],
             ["OPS-020", "test_failure_categories"],
             ["OPS-001", "test_individual_rollback"],
             ["OPS-016", "test_lifecycle_cleanup"],

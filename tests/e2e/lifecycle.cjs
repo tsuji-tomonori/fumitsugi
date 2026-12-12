@@ -1,6 +1,5 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium } = require("playwright");
 const {openSession} = require("./authenticated.cjs");
 
 let stage = "配備版確認";
@@ -21,23 +20,28 @@ function advance(next) {
   writeResult("成功");
   since=Date.now(); stage=next; writeResult("実行中");
 }
-writeResult("実行中");
 
 async function api(page, path, status, method = "GET", body) {
-  const result = await page.evaluate(async ({path, method, body}) => {
+  const result = await page.evaluate(async ({path, method, body, expected}) => {
     const response = await fetch("/api/" + path, {method,
       headers:{"Authorization":"Bearer " + localStorage.getItem("access"),"Content-Type":"application/json"},
       body: body ? JSON.stringify(body) : undefined});
-    return [response.status, await response.json()];
-  }, {path, method, body});
-  if (directory && times[stage] && Number.isInteger(result[0])) {
-    times[stage].http.push({expected:status,observed:result[0]});
+    if (response.status !== expected) return {status:response.status};
+    try { return {status:response.status, body:await response.json()}; }
+    catch { return {status:response.status, invalidJson:true}; }
+  }, {path, method, body, expected:status});
+  if (directory && times[stage] && Number.isInteger(result.status)) {
+    times[stage].http.push({expected:status,observed:result.status});
   }
-  if (result[0] !== status) {
-    responseStatus = ` HTTP 期待値 ${status} 実測値 ${result[0]}`;
+  if (result.status !== status) {
+    responseStatus = ` HTTP 期待値 ${status} 実測値 ${result.status}`;
     throw new Error("文書操作のHTTP応答が一致しません。");
   }
-  return result[1];
+  if (result.invalidJson) {
+    responseStatus = ` HTTP ${result.status} 応答がJSON形式ではありません。`;
+    throw new Error("文書操作の応答がJSON形式ではありません。");
+  }
+  return result.body;
 }
 
 async function lifecycle(owner, approver, viewer, name) {
@@ -86,6 +90,7 @@ async function lifecycle(owner, approver, viewer, name) {
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor({state:"hidden"});
 }
 async function main(config) {
+  const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
     const marker = await browser.newPage();
@@ -115,6 +120,7 @@ async function main(config) {
   } finally { await browser.close(); }
 }
 async function local() {
+  const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
     const users = await Promise.all(["editor-fixture","review-fixture","reader-fixture"].map(async token => {
@@ -128,12 +134,16 @@ async function local() {
   } finally { await browser.close(); }
 }
 
-const run = process.argv[2] === "--local" ? local() : main(JSON.parse(fs.readFileSync(0,"utf8")));
-run.then(()=>writeResult("成功")).catch(error => {
+if (require.main === module) {
+  writeResult("実行中");
+  const run = process.argv[2] === "--local" ? local() : main(JSON.parse(fs.readFileSync(0,"utf8")));
+  run.then(()=>writeResult("成功")).catch(error => {
   writeResult("失敗");
   if (process.argv[2] === "--local") console.error(error);
   if (stage === "三人のログイン" && /^(初期表示|初回ログイン|初回パスワード変更|認証アプリ登録|既登録ログイン|登録済み確認コード)で失敗しました。$/.test(error?.message)) {
     stage += "・" + error.message.split("で失敗")[0];
   }
   console.error(`配備後の文書ライフサイクル検証に失敗しました。工程「${stage}」${responseStatus}`); process.exitCode=1;
-});
+  });
+}
+module.exports = {api, writeResult};

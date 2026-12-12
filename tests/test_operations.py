@@ -346,6 +346,55 @@ def test_incident_tracking():
     assert len(issues) == 2
 
 
+def test_lifecycle_http_receipt(tmp_path):
+    """障害時の空応答やHTMLでもHTTP結果を保存し、本文や認証情報は証跡から除く。"""
+    import os
+    import subprocess
+
+    script = """
+    const assert = require("node:assert/strict");
+    const fs = require("node:fs");
+    const {api, writeResult} = require("./tests/e2e/lifecycle.cjs");
+    (async () => {
+      const secret = "fixture-secret-value";
+      const page = {evaluate: (callback, args) => callback(args)};
+      global.localStorage = {getItem: () => secret};
+      const code = (status, content) => {
+        global.fetch = async () => new Response(content, {status});
+      };
+      writeResult("実行中");
+      for (const text of [`<html>${secret}</html>`, null]) {
+        code(503, text);
+        await assert.rejects(api(page, "me", 200), /HTTP応答/);
+      }
+      code(200, "<html>invalid</html>");
+      await assert.rejects(api(page, "me", 200), /JSON形式/);
+      code(200, JSON.stringify({subject: secret}));
+      assert.equal((await api(page, "me", 200)).subject, secret);
+      code(404, '{"detail":"not found"}');
+      assert.equal((await api(page, "missing", 404)).detail, "not found");
+      writeResult("失敗");
+      const receipt = fs.readFileSync(process.env.DIAGNOSTICS + "/browser.json", "utf-8");
+      assert.ok(!receipt.includes(secret));
+      assert.ok(!receipt.includes("invalid"));
+      const [stage, later] = JSON.parse(receipt).events;
+      assert.equal(stage.status, "失敗");
+      assert.deepEqual(stage.http, [
+        {expected:200, observed:503}, {expected:200, observed:503},
+        {expected:200, observed:200}, {expected:200, observed:200},
+        {expected:404, observed:404},
+      ]);
+      assert.equal(later.status, "未到達");
+    })().catch(error => { console.error(error); process.exitCode = 1; });
+    """
+    assert (
+        subprocess.run(
+            ["node", "-e", script], env=os.environ | {"DIAGNOSTICS": str(tmp_path)}, check=True
+        ).returncode
+        == 0
+    )
+
+
 def test_monthly_results(expected_error):
     """入口での応答と円建て請求を対象月別に集計し、欠測・未確定・合成値を実績の合格に含めない。"""
     from datetime import date
