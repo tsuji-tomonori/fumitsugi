@@ -11,23 +11,100 @@ from packages.tools import build_encoder, build_lambda
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_lambda_sources(tmp_path, monkeypatch):
+def test_lambda_sources(tmp_path, monkeypatch, expected_error, capsys):
     """業務Lambdaは実行する4パッケージの全モジュールを同じ階層で配布する。"""
+    import hashlib
+    import runpy
+    import sys
+    from zipfile import ZipFile
+
+    import certifi
+
     packages = ("agent", "backend", "database", "model")
     monkeypatch.chdir(tmp_path)
     for package in packages:
         source = Path("packages") / package / "src"
-        shutil.copytree(ROOT / source, source)
-    monkeypatch.setattr(build_lambda.subprocess, "run", lambda *args, **kwargs: None)
-    monkeypatch.setattr(build_lambda, "database_layer", lambda _root, dest: dest.touch())
-    build_lambda.build()
-    expected = {p for p in Path("packages").rglob("*.py")}
+        shutil.copytree(ROOT / source, source, ignore=shutil.ignore_patterns("__pycache__"))
+
+    install_count = 0
+    drift = False
+    export_receipt = b"synthetic dependency receipt"
+    fixture_source = b"# stable locked fixture\n"
+
+    def fixture_dependencies(args, *, check, stdout=None):
+        nonlocal install_count
+        assert check
+        if args == [
+            "uv",
+            "export",
+            "--locked",
+            "--no-dev",
+            "--no-emit-project",
+            "--output-file",
+            "build/lambda-requirements.txt",
+        ]:
+            Path(args[-1]).write_bytes(export_receipt)
+            return
+        assert args == [
+            "uv",
+            "pip",
+            "install",
+            "--require-hashes",
+            "--only-binary",
+            ":all:",
+            "--python-platform",
+            "x86_64-manylinux_2_34",
+            "--python-version",
+            "3.14",
+            "--target",
+            args[-3],
+            "-r",
+            "build/lambda-requirements.txt",
+        ]
+        assert Path(args[-1]).read_bytes() == export_receipt
+        target = Path(args[-3])
+        assert target.resolve().parent.is_relative_to(Path("build").resolve()) and target.name == "function"
+        assert list(target.iterdir()) == []
+        install_count += 1
+        for name in ("certifi", "psycopg", "psycopg_binary"):
+            package = target / name
+            package.mkdir()
+            value = f"# fixture {install_count}\n".encode() if drift and name == "psycopg" else fixture_source
+            (package / "__init__.py").write_bytes(value)
+        shutil.copyfile(certifi.where(), target / "certifi/cacert.pem")
+
+    def invoke(*options):
+        entry = build_lambda.__file__
+        monkeypatch.setattr(sys, "argv", [entry, *options])
+        runpy.run_path(entry, run_name="__main__")
+
+    monkeypatch.setattr(build_lambda.subprocess, "run", fixture_dependencies)
+    invoke()
+    assert install_count == 1 and "DSQL Layer SHA-256" not in capsys.readouterr().out
     staged = Path("build/lambda")
+    layer = Path("build/dsql-layer.zip")
+    before = layer.read_bytes()
+    with ZipFile(layer) as archive:
+        assert archive.read("python/psycopg/__init__.py") == fixture_source
+        assert "python/certifi/cacert.pem" in archive.namelist()
+
+    stale = staged / "only-in-previous-build.py"
+    stale.write_text("# old fixture", encoding="utf-8")
+    invoke("--check-rebuild")
+    assert install_count == 3 and not stale.exists() and layer.read_bytes() == before
+    assert capsys.readouterr().out.splitlines() == [f"DSQL Layer SHA-256: {hashlib.sha256(before).hexdigest()}"]
+    expected = {p for p in Path("packages").rglob("*.py")}
     assert {p.relative_to(staged) for p in (staged / "packages").rglob("*.py")} == expected
     assert (staged / "packages/agent/src/candidates.py").is_file()
     assert not list(staged.rglob("*.onnx")) and not (staged / "packages/model/encoder").exists()
     for path in expected:
         assert (staged / path).read_bytes() == path.read_bytes(), path
+
+    drift = True
+    with expected_error(SystemExit, match="同じlockから再構築したLayerのSHAが異なります。"):
+        invoke("--check-rebuild")
+    assert install_count == 5 and layer.read_bytes() != before
+    assert "DSQL Layer SHA-256" not in capsys.readouterr().out
 
 
 def test_encoder_assets():
@@ -423,6 +500,18 @@ def test_dsql_layer(tmp_path, expected_error):
         with expected_error(FileNotFoundError):
             build_lambda.database_layer(root, archive)
         shutil.copyfile(certifi.where(), root / "certifi/cacert.pem")
+        for name in ("psycopg", "psycopg_binary", "certifi"):
+            missing = tmp_path / "withheld-dependency"
+            package = root / name
+            package.rename(missing)
+            with expected_error(ValueError, match=f"依存がありません。{name}$"):
+                build_lambda.database_layer(root, archive)
+            assert not archive.exists()
+            missing.rename(package)
+        cache = root / "psycopg" / "__pycache__"
+        cache.mkdir()
+        (cache / "__init__.cpython-314.pyc").touch()
+        (root / "psycopg" / "stale.pyc").touch()
         build_lambda.database_layer(root, archive)
         assert sorted(p.name for p in root.iterdir()) == ["unrelated"]
         with ZipFile(archive) as packed:

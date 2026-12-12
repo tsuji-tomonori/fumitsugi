@@ -91,6 +91,42 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
     unit.write_text(json.dumps(report))
     with expected_error(ValueError, match="infra/unmeasured.py"):
         coverage_report(unit)
+    if metric == "covered_lines":
+        check_lambda_build_measurements(expected_error)
+
+
+def check_lambda_build_measurements(expected_error):
+    from copy import deepcopy
+
+    from packages.tools.testing.lambda_build_coverage import ENTRY, classify
+
+    limits = {"line": 90, "branch": 85}
+    measured = {
+        "summary": {"covered_lines": 8, "num_statements": 10, "covered_branches": 9, "num_branches": 10},
+        "executed_lines": list(range(1, 9)),
+        "missing_lines": [9, 10],
+        "executed_branches": [[n, n + 1] for n in range(1, 10)],
+        "missing_branches": [[10, -1]],
+    }
+    report = {"meta": {"branch_coverage": True}, "files": {ENTRY: measured}}
+    results = classify(report, limits)
+    assert results["line"]["passed"] is False and results["line"]["missing"] == [9, 10]
+    assert results["branch"]["passed"] is True
+    with expected_error(ValueError, match="分岐測定"):
+        classify({**report, "meta": {"branch_coverage": False}}, limits)
+    foreign = deepcopy(measured)
+    foreign["executed_lines"] = list(range(1, 101))
+    foreign["missing_lines"] = []
+    foreign["summary"].update(covered_lines=100, num_statements=100)
+    helper = "packages/backend/src/workflow.py"
+    with expected_error(ValueError, match="範囲|対象外"):
+        classify({**report, "files": {ENTRY: measured, helper: foreign}}, limits)
+    with expected_error(ValueError, match="欠落"):
+        classify({**report, "files": {helper: foreign}}, limits)
+    corrupted = deepcopy(report)
+    corrupted["files"][ENTRY]["missing_branches"] = []
+    with expected_error(ValueError, match="実行箇所"):
+        classify(corrupted, limits)
 
 
 def test_masked_http_trace(expected_error):
