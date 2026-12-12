@@ -1,0 +1,1572 @@
+# 開発規則と検証の範囲
+
+| ID | 範囲 | 目的 | 正負対照 | 実測 |
+|---|---|---|---|---|
+| DEV-001 | API・要求 | 公開操作と要件の対応を保つ | [QA-017](items/tests-architecture-test_quality_gates-py--test_requirement_changes-697af22cd7.md) | 合格 |
+| DEV-002 | 権限・配布 | 文字列の直接実行とテスト用依存の混入を防ぐ | [QA-034](items/tests-architecture-test_dependencies-py--test_source_safety-f863256564.md) | 合格 |
+| DEV-003 | 配備 | 別の試行を配備しない | [QA-036](items/tests-architecture-test_quality_gates-py--test_retry_selection-8554c91615.md) | 合格 |
+| DEV-004 | 受入 | 意図しない失敗を合格にしない | [QA-033](items/tests-architecture-test_quality_gates-py--test_mutation_judgement-be05c1b50a.md) | 合格 |
+| DEV-005 | Git | 共有履歴を保持し機密値を防ぐ | [QA-035](items/tests-architecture-test_quality_gates-py--test_repository_hooks-25f687b5cf.md) | 合格 |
+| DEV-006 | 配布 | 検査した資材と配備する資材をそろえる | [QA-037](items/tests-architecture-test_distribution-py--test_offline_inventory-e427928dbf.md) | 合格 |
+| DEV-007 | 網羅率 | 未計測の配布ソースを見逃さない | [QA-040](items/tests-architecture-test_quality_gates-py--test_coverage_inventory-9968a0b8c4.md) | 合格 |
+| DEV-008 | 障害 | 既存の正常な操作を維持する | [QA-038](items/tests-architecture-test_quality_gates-py--test_regression_control-9949ec2f78.md) | 合格 |
+| DEV-009 | 依存 | 取得失敗を監査成功と区別する | [QA-039](items/tests-architecture-test_quality_gates-py--test_audit_outcomes-b918749ae8.md) | 合格 |
+| DEV-010 | 証跡 | 本文と認証情報の混入を防ぐ | [QA-041](items/tests-architecture-test_http_evidence-py--test_masked_http_trace-a60b8785bb.md) | 合格 |
+| DEV-011 | 開発規則 | 抑止や未実行の理由を追跡する | [QA-043](items/tests-architecture-test_quality_gates-py--test_rule_inventory-2a7c7da4e3.md) | 合格 |
+
+API商品の外部中継やSDK配布は文継の対象外。
+
+## 条件別の追試
+
+### ACCESS-001
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[ログイン元でコードを交換したときだけ画面専用Cookieを発行し、更新資格はブラウザーに返さない。](items/tests-test_operations-py--test_browser_session_exchange-8cabb55e0c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_browser_session_exchange'`
+
+### ACCESS-002
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP結合　[接続元の検査と入力の検査は権限を変更しない。](items/tests-test_api-py--test_validation-4436555e95.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_api.py::test_validation'`
+
+### ACCESS-003
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[閲覧権の取消が一覧・検索・添付・作業版に反映される。](items/tests-test_publication-py--test_visibility-e0d4cee9b6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_visibility'`
+
+### ACCESS-004
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[上位方針の追加後は旧経路の承認を止め、現在の設定で再提出する。](items/tests-test_publication-py--test_policy_changes-1fb441cfa6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_policy_changes'`
+
+### ACCESS-005
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・認可結合　[アクセス用トークンと監査グループの所属をAPI Gatewayのクレームから読む。](items/tests-test_controls-py--test_claims-23a6ed1d1c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_controls.py::test_claims'`
+
+### ACCESS-006
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・認可結合　[上位部署のリーダーとプロジェクト所属を照合し設定の競合を止める。](items/tests-test_controls-py--test_group_controls-10437c8a9a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_controls.py::test_group_controls'`
+
+### ACCESS-007
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[管理者が項目ごとに値の表示範囲を選び、上長は所属員のプロジェクトを確認できる。](items/tests-test_governance-py--test_field_visibility-781734ea48.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_field_visibility'`
+
+### ACCESS-008
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[閲覧申請者は進捗と差戻しを確認し、再申請して全段の承認を受けた後に本文と添付を読める。](items/tests-test_governance-py--test_access_route-dc69bf977b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_access_route'`
+
+### ACCESS-009
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[文書に付けた属性で公開一覧を絞り込み、非公開にした属性は一覧・本文・絞り込みから消える。](items/tests-test_governance-py--test_governance_http-ec2621405f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_governance_http'`
+
+### ACCESS-010
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[承認担当を変更すると、以前の担当者は作業版と閲覧申請の一覧を参照できなくなる。](items/tests-test_governance-py--test_reassigned_reviewer-5b008dcabf.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_reassigned_reviewer'`
+
+### ACCESS-011
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[文書を直接閲覧に設定しても、上位部署で必須にした閲覧承認と所属条件を引き継ぐ。](items/tests-test_governance-py--test_inherited_access_policy-28e2ac0d93.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_inherited_access_policy'`
+
+### ACCESS-012
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[所属・役職による自動承認と部署への委任を設定し、上位の必須承認と所属変更を反映できる。](items/tests-test_governance-py--test_conditional_approval-8db0f09da2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_conditional_approval'`
+
+### ACCESS-013
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[上位の属性値のリーダーは配下の所属を確認でき、公開値を参照する一般利用者には名簿を伏せる。](items/tests-test_governance-py--test_metadata_descendants-24349de3f5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_metadata_descendants'`
+
+### ACCESS-014
+
+[業務目的](objectives.md#access)　合格
+有限モデルと実装再生　tests/formal/access.qnt。対象は列挙した状態と操作に限る。
+- 承認・認可結合　[部署リーダーが既存の閲覧承認を取り消すと、読者の本文と検索へのアクセスが終了し、再度申請できる。](items/tests-test_governance-py--test_revoke_document_access-2a6c864fcf.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_revoke_document_access'`
+
+### ACCESS-015
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-access-requests--19362282fd.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/access-requests]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-activity--trace---4b7b8ce8ac.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/activity/{trace}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-activity--d8abceb2ae.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/activity]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-approval-policy--c4c077dfee.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/approval-policy]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--attachments--name---c721322a44.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents/{key}/attachments/{name}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--audit--38e855209f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents/{key}/audit]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--metrics--800809bff5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents/{key}/metrics]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--personal-draft--aad370879e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents/{key}/personal-draft]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--versions--3e941ae1b8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents/{key}/versions]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key---13c2905c89.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents/{key}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--d3cf346fc5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/documents]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-groups--key--members--5e1d4607c4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/groups/{key}/members]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-groups--d7b31ebbbe.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/groups]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-inquiries--8f89a1d547.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/inquiries]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-inquiry-threads--847927bf75.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/inquiry-threads]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-me--c56ae51781.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/me]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-messages--48392cdc46.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/messages]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-metadata--83ae15b4fc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/metadata]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-notices--a2863ad563.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/notices]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-profile--27aeca479a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/profile]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-reviews--key---1f8edafbe5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/reviews/{key}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-rules--cd4d0ad040.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/rules]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-shelf--77c1af33fd.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/shelf]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-GET--api-usage--be8b5d61d8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[GET-/api/usage]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--revocation--2c024e6236.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/access-requests/{key}/revocation]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--votes--8f0e1ddb22.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/access-requests/{key}/votes]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--withdrawal--933213ab1b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/access-requests/{key}/withdrawal]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-activity--trace--inquiries--0d6937947e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/activity/{trace}/inquiries]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-answers--98d2bd7cd6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/answers]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-audit-export--89ac534eb2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/audit-export]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-bulletins--4d3f1c31f8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/bulletins]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--access-requests--64e4a83879.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/documents/{key}/access-requests]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--publication--cac7496f16.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/documents/{key}/publication]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--revisions--f225a9e123.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/documents/{key}/revisions]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--votes--c3413a6873.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/documents/{key}/votes]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--withdrawal--6be42ccd04.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/documents/{key}/withdrawal]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--b153c23373.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/documents]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-groups--cc3c5d09b8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/groups]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-inquiry-threads--key---89d4089f91.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/inquiry-threads/{key}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-invitations--9a4e52e8ca.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/invitations]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-organization-changes-preview--5953f0275e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/organization-changes/preview]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-organization-changes--806f91b815.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/organization-changes]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--key--approve--2430953079.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/rules/{key}/approve]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--key--reviews--82e5dad647.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/rules/{key}/reviews]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--d2f9c7d526.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/rules]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-POST--api-search--b4b593c828.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[POST-/api/search]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-approval-policy--9538d5542a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/approval-policy]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-documents--key--personal-draft--14bc937347.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/documents/{key}/personal-draft]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-documents--key--settings--9fa9923d3f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/documents/{key}/settings]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-groups--key---9e95b8fb8a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/groups/{key}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-messages--key--read--4a2f1c0ee9.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/messages/{key}/read]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-metadata--key---ca0e91e5e3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/metadata/{key}]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-profile--bccb207894.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/profile]'`
+- HTTP契約　[未ログインの利用者には、どのAPI操作でも本人確認を求める。](items/tests-test_http_contracts-py--test_login_required-PUT--api-shelf--key---0405164bee.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_login_required[PUT-/api/shelf/{key}]'`
+
+### ACCESS-016
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-access-requests--key--revocation--6b1e3caa01.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/access-requests/{key}/revocation]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-access-requests--key--votes--b8da8ed281.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/access-requests/{key}/votes]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-access-requests--key--withdrawal--8f1c838739.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/access-requests/{key}/withdrawal]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-answers--9cbf4e79a2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/answers]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-bulletins--3f5a5a1a49.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/bulletins]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--key--publication--9449e10403.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/documents/{key}/publication]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--key--revisions--bc60b25dba.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/documents/{key}/revisions]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--key--votes--321a65146b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/documents/{key}/votes]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--key--withdrawal--49f69109f7.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/documents/{key}/withdrawal]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-documents--754ae35268.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/documents]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-groups--4a75606c90.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/groups]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-inquiry-threads--key---a1e7d0651d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/inquiry-threads/{key}]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-invitations--b3a3c88352.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/invitations]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-organization-changes-preview--c80ce4f8bc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/organization-changes/preview]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-organization-changes--d54e516ef3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/organization-changes]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-rules--key--reviews--cc51bc8147.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/rules/{key}/reviews]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-rules--7a89688742.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/rules]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-POST--api-search--14a0e41d4f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[POST-/api/search]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-approval-policy--c0dccb5fe7.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/approval-policy]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-documents--key--personal-draft--00d33e0c0b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/documents/{key}/personal-draft]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-documents--key--settings--cc7da5b748.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/documents/{key}/settings]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-groups--key---1277de6f4a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/groups/{key}]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-metadata--key---b9092ccb86.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/metadata/{key}]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-profile--c336604b66.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/profile]'`
+- HTTP契約　[定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。](items/tests-test_http_contracts-py--test_invalid_body-PUT--api-shelf--key---ee86423587.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_invalid_body[PUT-/api/shelf/{key}]'`
+
+### ACCESS-017
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 公開入口　[登録したすべてのHTTP操作は本人確認を通り、OpenAPIに一意に掲載される。](items/tests-architecture-test_api-py--test_api_routes-ae9449f331.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_api.py::test_api_routes'`
+
+### ACCESS-018
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[業務APIの全経路はJWT認証とopenidスコープを要求し、コード交換とログアウトだけを別経路に置く。](items/tests-architecture-test_infrastructure-py--test_http_routes_require_jwt-5c9d4bf1da.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_http_routes_require_jwt'`
+
+### ACCESS-019
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[CloudFrontは画面を非公開S3から配信し、APIは専用オリジンにHTTPSで転送する。](items/tests-architecture-test_infrastructure-py--test_portal_origins-bb2c32e68f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_portal_origins'`
+
+### ACCESS-020
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[環境に閉じた専用利用者を通知なしで作成し、この実行が作った本人だけを削除する。](items/tests-architecture-test_infrastructure-py--test_smoke_identities-86c9ed4a74.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_smoke_identities'`
+
+### ACCESS-021
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[未設定と本人確認失敗を区別し、本人確認成功後も初期描画を待ってから画面操作を許可する。](items/tests-architecture-test_infrastructure-py--test_smoke_authentication_wait-2071f71656.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_smoke_authentication_wait'`
+
+### ACCESS-022
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[認証の失敗時も一時利用者を片付け、実行情報や設定が欠けたときは利用者を作らない。](items/tests-architecture-test_infrastructure-py--test_smoke_cleanup-d12d0d8dbe.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_smoke_cleanup'`
+
+### ACCESS-023
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[本人確認時と異なるタブの認証状態で更新せず、以前の応答で新しいログインを消さない。](items/tests-test_operations-py--test_tab_session_binding-f12fcf2b8b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_tab_session_binding'`
+
+### ACCESS-024
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[同名の利用者を別IDで扱い、部署の直接所属・配下の所属と氏名の開示を区別する。](items/tests-test_governance-py--test_directory_membership-adbfa5969e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_directory_membership'`
+
+### ACCESS-025
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。](items/tests-test_governance-py--test_directory_invitation-4194404dd0.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_directory_invitation'`
+
+### ACCESS-026
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。](items/tests-test_governance-py--test_cognito_invitation_retry-c3021f1c8e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_cognito_invitation_retry'`
+
+### ACCESS-027
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[移管前に配下・文書・参照を確認し、古い承認を失効させ、再送・削除で監査を重複させない。](items/tests-test_governance-py--test_move_and_remove_group-f0da98076b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_move_and_remove_group'`
+
+### ACCESS-028
+
+[業務目的](objectives.md#access)　合格
+有限モデルと実装再生　tests/formal/admin.qnt。対象は列挙した状態と操作に限る。
+- 承認・認可結合　[管理権限の剥奪を次の要求で反映し、自己剥奪、古い確認結果と非権限者による再送を拒否する。](items/tests-test_governance-py--test_admin_role_change-f5796e4993.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_admin_role_change'`
+
+### ACCESS-029
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[公開通知には閲覧者が参照できる部署・プロジェクト名だけを表示する。](items/tests-test_governance-py--test_notification_organizations-cc16b8e81d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_notification_organizations'`
+
+### ACCESS-030
+
+[業務目的](objectives.md#access)　合格
+有限モデルと実装再生　tests/formal/document_authorization.qnt、packages/tools/testing/authorization_cases.py。対象は列挙した状態と操作に限る。
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-approver-draft--55a988ab53.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[approver-draft]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-approver-granted--84f50ffc04.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[approver-granted]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-approver-pending--e1be916188.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[approver-pending]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-approver-removed--45afa7c775.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[approver-removed]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-approver-revoked--17d612a82b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[approver-revoked]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-outside-draft--5566d6a039.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[outside-draft]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-outside-granted--1beaa6db33.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[outside-granted]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-outside-pending--aae29de8dd.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[outside-pending]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-outside-removed--46d0409244.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[outside-removed]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-outside-revoked--98aa2c1a7c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[outside-revoked]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-owner-draft--d88d2b8a86.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[owner-draft]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-owner-granted--77585d62af.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[owner-granted]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-owner-pending--7b60952934.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[owner-pending]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-owner-removed--92f0f16565.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[owner-removed]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-owner-revoked--a032d81422.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[owner-revoked]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-reader-draft--c167eaef6e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[reader-draft]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-reader-granted--8acc803357.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[reader-granted]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-reader-pending--2ea0462712.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[reader-pending]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-reader-removed--938bdad091.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[reader-removed]'`
+- 文書認可のモデル再生　[要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。](items/tests-test_model_authorization-py--test_authorization_decisions-reader-revoked--d822997f1c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_decisions[reader-revoked]'`
+
+### ACCESS-031
+
+[業務目的](objectives.md#access)　合格
+有限モデルと実装再生　tests/formal/document_authorization.qnt、packages/tools/testing/authorization_cases.py。対象は列挙した状態と操作に限る。
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-approver-draft--b7ff8c9199.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[approver-draft]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-approver-granted--a3abf16c3b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[approver-granted]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-approver-pending--23cba9435c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[approver-pending]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-approver-removed--2f395deb6e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[approver-removed]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-approver-revoked--cdc77b7cfa.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[approver-revoked]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-outside-draft--5b795530f4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[outside-draft]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-outside-granted--6a6cd086b1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[outside-granted]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-outside-pending--0064389227.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[outside-pending]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-outside-removed--3e3d2ee04b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[outside-removed]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-outside-revoked--b174f7a771.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[outside-revoked]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-owner-draft--7ac5d164b7.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[owner-draft]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-owner-granted--156ecdc989.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[owner-granted]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-owner-pending--affbbad86b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[owner-pending]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-owner-removed--17a1b62a2f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[owner-removed]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-owner-revoked--da102251fc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[owner-revoked]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-reader-draft--0cf7f64907.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[reader-draft]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-reader-granted--b5cc3c2dda.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[reader-granted]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-reader-pending--1cebd97b5e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[reader-pending]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-reader-removed--47e6ad702d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[reader-removed]'`
+- 文書認可のモデル再生　[同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。](items/tests-test_model_authorization-py--test_authorization_http_replay-reader-revoked--32b738a7fb.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_authorization_http_replay[reader-revoked]'`
+
+### ACCESS-032
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書認可のモデル再生　[モデルの全役割・全段階の正負両方を実在する受入条件に対応付け、欠落・重複を検出する。](items/tests-test_model_authorization-py--test_model_case_coverage-08d4ad70c9.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_model_case_coverage'`
+
+### ACCESS-033
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 公開入口　[全公開操作に権限を必須とし、順序を変えても同じ一覧を生成し、定義の欠落を検出する。](items/tests-architecture-test_api-py--test_openapi_permission_inventory-0546fda187.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_api.py::test_openapi_permission_inventory'`
+
+### ACCESS-035
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[公開版・作業版・承認の旧新URLと件名を復元し、種類・長さが不正な識別子を拒否する。](items/tests-architecture-test_portal-py--test_task_share_routes-13d703f0ee.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_task_share_routes'`
+
+### ACCESS-040
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書認可のモデル再生　[非公開添付をキャッシュさせず、取消後の最初の取得で拒否し、機密URLを応答・ログに出さない。](items/tests-test_model_authorization-py--test_attachment_revocation_window-d650417cfd.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_attachment_revocation_window'`
+
+### ACCESS-041
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-replace-answers--d7e337b110.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[replace-answers]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-replace-attachment--2f118fabcb.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[replace-attachment]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-replace-document--71d693378a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[replace-document]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-replace-search--7416a34527.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[replace-search]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-answers--d4df79ef4a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[revoke-answers]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-attachment--882d02dfa4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[revoke-attachment]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-document--d8d7c55ec2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[revoke-document]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-search--2c1b9ce923.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[revoke-search]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-answers--747fd85317.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[transfer-answers]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-attachment--fe630d7592.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[transfer-attachment]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-document--6335c08e4c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[transfer-document]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-search--88e5b658f1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[transfer-search]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-answers--09f7f8d769.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[unchanged-answers]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-attachment--a699dc7484.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[unchanged-attachment]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-document--f9acfbacd6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[unchanged-document]'`
+- 文書認可のモデル再生　[別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-search--c597ce9f43.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_revocation_during_read[unchanged-search]'`
+
+### ACCESS-042
+
+[業務目的](objectives.md#access)　合格
+有限モデルと実装再生　tests/formal/access.qnt。対象は列挙した状態と操作に限る。
+- 承認・認可結合　[閲覧申請の取下げと差戻しの後に本人だけが理由を読め、前回の決裁を次の申請に使えない。](items/tests-test_governance-py--test_access_withdrawal-b82b69dd45.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_access_withdrawal'`
+
+### ACCESS-043
+
+[業務目的](objectives.md#access)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[本人情報の同時更新と権限の混入を防ぎ、利用停止後は既存セッション・同名者・古い確認票を区別する。](items/tests-test_governance-py--test_profile_suspension-0df5716528.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_profile_suspension'`
+
+### KNOW-001
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[入力を分割し推論失敗・欠落を検出する。](items/tests-test_embeddings-py--test_encoder-900c5959e3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_embeddings.py::test_encoder'`
+
+### KNOW-002
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[語の異なる観点でも意味の近い公開節を提案し無関係な節を除く。](items/tests-test_embeddings-py--test_semantic_retrieval-7641c60511.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_embeddings.py::test_semantic_retrieval'`
+
+### KNOW-003
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[本文と質問が対応するときだけ版と節を付けて引用する。](items/tests-test_publication-py--test_answer-b9f4eff7b8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_answer'`
+
+### KNOW-004
+
+[業務目的](objectives.md#know)　合格
+Leanの規程判定　tests/formal/Decision.lean、packages/tools/testing/compare_lean.py。対象は列挙した状態と操作に限る。
+- 状態遷移・実装再生　[承認済み規程と版・節の引用から三値を再現し、失効した閲覧権を確認する。](items/tests-test_publication-py--test_grounded_review-a4b425798c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_grounded_review'`
+
+### KNOW-005
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP契約　[担当者が文書を承認し、公開した版の引用を根拠に規程の判定を再現できる。](items/tests-test_http_contracts-py--test_approval_and_review_contract-9c3413c6f1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_approval_and_review_contract'`
+
+### KNOW-006
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP結合　[通常のHTTP入口から公開・検索・回答・監査・通知を一巡する。](items/tests-test_api-py--test_portal_journey-3a81329485.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_api.py::test_portal_journey'`
+
+### KNOW-007
+
+[業務目的](objectives.md#know)　合格
+Leanの規程判定　tests/formal/Decision.lean、packages/tools/testing/compare_lean.py。対象は列挙した状態と操作に限る。
+- 単体・認可結合　[規程の確認者は根拠の真偽・不足・空の組合せから三値を一意に判断できる。](items/tests-test_controls-py--test_decision_table-1ddedf6192.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_controls.py::test_decision_table'`
+
+### KNOW-035
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書認可のモデル再生　[同じ検索語が公開・要申請文書にある場合の結果・節・引用・件数と直接取得を権限変更前後で照合する。](items/tests-test_model_authorization-py--test_search_revocation_projection-787c0d7a5b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_search_revocation_projection'`
+
+### KNOW-036
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[根拠不足の問い合わせは明示操作時だけ生成され、質問・本文や他人の受付番号を引き継がない。](items/tests-test_governance-py--test_answer_handoff_requires_owner-db8782cd00.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_answer_handoff_requires_owner'`
+
+### KNOW-037
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[固定の公開節で推論障害・件数不一致・不正ベクトル時は語彙検索の根拠だけを使う。](items/tests-test_embeddings-py--test_model_failure_falls_back-c6325b7b0b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_embeddings.py::test_model_failure_falls_back'`
+
+### KNOW-038
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書認可のモデル再生　[候補が未許可の文書・別版を返しても本文を開示せず、権限のある正本だけを回答と監査に使う。](items/tests-test_model_authorization-py--test_answer_candidate_boundary-7e693a55db.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_answer_candidate_boundary'`
+
+### KNOW-039
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[分類値の別名・判定語・除外語を表示範囲内で使い、同名の別分類や権限に影響させない。](items/tests-test_governance-py--test_dictionary_scope-39d020f30d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_dictionary_scope'`
+
+### KNOW-040
+
+[業務目的](objectives.md#know)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[期限の質問には関連する見出しで一つに定まる原文を示し、候補が複数なら断定しない。](items/tests-test_embeddings-py--test_deadline_evidence-5182d9c117.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_embeddings.py::test_deadline_evidence'`
+
+### OPS-001
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[索引処理を過去の版に固定しても、HTTP APIと推論は各自の最新公開版に追随する。](items/tests-architecture-test_infrastructure-py--test_individual_rollback-11f18c47b5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_individual_rollback'`
+
+### OPS-002
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[同じ認証セッションの操作を照合でき、ログにはトークンや認証クレーム原文が残らない。](items/tests-test_operations-py--test_api_trace-b0fdf09c60.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_api_trace'`
+
+### OPS-003
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[障害通知からログを開ける。通知の対象はエラーの識別子と件数に限定する。](items/tests-test_operations-py--test_error_notification-45674f210a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_error_notification'`
+
+### OPS-004
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[同時更新や重複登録を拒否し途中の変更をロールバックする。](items/tests-test_storage-py--test_store_concurrency-56fb316d6c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_store_concurrency'`
+
+### OPS-005
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[本文・版キー・TLS接続・移行用と実行用の資格情報を確認する。](items/tests-test_storage-py--test_aws_adapters-dadf10e953.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_aws_adapters'`
+
+### OPS-006
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[移行は許可した実行ロールだけに再実行可能な権限を付ける。](items/tests-test_storage-py--test_migration-fd638ec2a6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_migration'`
+
+### OPS-007
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[索引に失敗したメッセージだけを再配信する。](items/tests-test_storage-py--test_worker_retries-e628116de4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_worker_retries'`
+
+### OPS-008
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[旧形式と現形式の監査履歴を統合し、他文書の新しい履歴を索引で読み飛ばす。](items/tests-test_storage-py--test_document_audit_scale-f92875a940.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_document_audit_scale'`
+
+### OPS-009
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[800件を超える公開文書と閲覧申請を複数の一括照会で読み、文書数に比例する個別SQLを防ぐ。](items/tests-test_storage-py--test_document_listing_query_budget-5abfb04234.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_document_listing_query_budget'`
+
+### OPS-010
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[API・索引・推論の公開版を個別に保持し、業務関数の障害だけを専用通知先へ転送する。](items/tests-architecture-test_infrastructure-py--test_releases_and_errors-ce375cca0a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_releases_and_errors'`
+
+### OPS-011
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[文書とサイトのバケットを非公開かつ世代管理付きに保ち、削除時もデータを保持する。](items/tests-architecture-test_infrastructure-py--test_durable_storage-868a98d643.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_durable_storage'`
+
+### OPS-012
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 配布　[業務Lambdaは実行する4パッケージの全モジュールを同じ階層で配布する。](items/tests-architecture-test_distribution-py--test_lambda_sources-7be4852141.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_distribution.py::test_lambda_sources'`
+
+### OPS-013
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 配布　[エンコーダーは固定したリビジョンのモデルと語彙を配布し、重みのハッシュを照合できる。](items/tests-architecture-test_distribution-py--test_encoder_assets-8b132d4fe6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_distribution.py::test_encoder_assets'`
+
+### OPS-014
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[運用担当者は旧版・新版の監査を文書別に取得でき、削除したレコードのキャッシュを再利用しない。](items/tests-test_storage-py--test_store_records-efbd68ab01.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_store_records'`
+
+### OPS-015
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 配布　[同じ接続依存から再現可能なLayerを生成し、CAが欠けた配布物を拒否する。](items/tests-architecture-test_distribution-py--test_dsql_layer-4c4516988f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_distribution.py::test_dsql_layer'`
+
+### OPS-016
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[後片付けは実行名・所有者・閲覧範囲を検証し、別グループと通常の文書を保持する。](items/tests-test_storage-py--test_lifecycle_cleanup-4c6bc84923.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_lifecycle_cleanup'`
+
+### OPS-017
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[本番のすべての文書操作が同じ統合SHAで完走した場合だけG6を通す。](items/tests-test_storage-py--test_lifecycle_verdict-288e6d24b2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_lifecycle_verdict'`
+
+### OPS-018
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[同一要求の公開・索引・障害通知を追跡し、別利用者、本文、添付、認証秘密をログに混ぜない。](items/tests-test_operations-py--test_publication_log_chain-b8cbdf6410.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_publication_log_chain'`
+
+### OPS-019
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 設計生成　[業務ログの全項目と列挙値を型から生成し、本番コードのログ出力を共通ロガーに限定する。](items/tests-architecture-test_design_docs-py--test_log_dictionary_and_writers-fe540b0acc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_design_docs.py::test_log_dictionary_and_writers'`
+
+### OPS-020
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[障害を処理・DB・タイムアウト・外部依存・非同期に分け、正常・不正形式と機密値を除外する。](items/tests-test_operations-py--test_failure_categories-c449641173.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_failure_categories'`
+
+### OPS-030
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[本人の履歴・所属監査・運営受付を分け、失効後の詳細と問い合わせを拒否し本文とトークンを保存しない。](items/tests-test_governance-py--test_activity_inquiry_access-d10a89f9a5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_activity_inquiry_access'`
+
+### OPS-039
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[関数別の保持版と配備元を結び、未知の旧版を区別し、誤った切戻し先・別SHAと機密値を拒否する。](items/tests-test_operations-py--test_alias_source_history-f44a329b5b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_alias_source_history'`
+
+### OPS-040
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[全バケットで用途・暗号化・TLSを検査し、公開入口・版・配備記録の権限混在を拒否する。](items/tests-architecture-test_infrastructure-py--test_bucket_protection-4c38ede33b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_bucket_protection'`
+
+### OPS-041
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[実配備の最小記録を新規保存・再読込し、同じ版の再送を許しつつ異なる内容を拒否する。](items/tests-test_operations-py--test_production_receipt-d875f1c604.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_production_receipt'`
+
+### OPS-042
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[同じ条件で同じ版・権限・監査履歴を生成し、クエリの退行を検出する。](items/tests-test_storage-py--test_wiki_scale_distribution_and_budget-ba002cd9bf.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_wiki_scale_distribution_and_budget'`
+
+### OPS-044
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[合成設定とソースを並べ替えても台帳が一致し、変更した方式を反映し未知の方式と秘密値を除外する。](items/tests-architecture-test_infrastructure-py--test_crypto_inventory-020cf536da.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_crypto_inventory'`
+
+### OPS-045
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[問い合わせの担当交代後は旧担当の回答を拒み、回答の再送・完了の重複でも履歴と通知を増やさない。](items/tests-test_governance-py--test_inquiry_thread-a4535b7471.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_inquiry_thread'`
+
+### OPS-046
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[配備失敗の実行URLを全状態で照合し、再実行では同じ障害を、別の実行では別の障害を追跡する。](items/tests-test_operations-py--test_incident_tracking-92b7a32aeb.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_incident_tracking'`
+
+### OPS-047
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[モデル呼出しを50節・3バッチに制限し、失敗と縮退を区別して送信文字数だけを記録する。](items/tests-test_embeddings-py--test_inference_budget-e598c6f5ec.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_embeddings.py::test_inference_budget'`
+
+### OPS-048
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[入口での応答と円建て請求を対象月別に集計し、欠測・未確定・合成値を実績の合格に含めない。](items/tests-test_operations-py--test_monthly_results-c2fed8cc75.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_monthly_results'`
+
+### OPS-049
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[合成した全資源の用途と関数をたどり、割当の境界・超過・未取得を区別する。](items/tests-architecture-test_infrastructure-py--test_stack_capacity-914d25eeae.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_stack_capacity'`
+
+### OPS-050
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[合成した入口・キュー・保存先を照合し、隔離した復元先で承認・本文・添付・失効と通知再構築を確認する。](items/tests-architecture-test_infrastructure-py--test_isolated_recovery-5c963edacc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_isolated_recovery'`
+
+### OPS-051
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[利用者の重複を除いて閲覧・検索経由・引用を集計し、所属監査の出力を要求IDと期間で限定する。](items/tests-test_governance-py--test_usage_and_audit_export-00d9fcebe0.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_usage_and_audit_export'`
+
+### OPS-052
+
+[業務目的](objectives.md#ops)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体　[障害時の空応答やHTMLでもHTTP結果を保存し、本文や認証情報は証跡から除く。](items/tests-test_operations-py--test_lifecycle_http_receipt-bb41604c40.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_operations.py::test_lifecycle_http_receipt'`
+
+### PUB-001
+
+[業務目的](objectives.md#pub)　合格
+有限モデルと実装再生　tests/formal/publication.qnt、packages/tools/testing/publication_replay.py。対象は列挙した状態と操作に限る。
+- 状態遷移・実装再生　[自由編集は即時公開し、上位と文書の承認が揃うまで旧版を維持する。](items/tests-test_publication-py--test_publication-87bfdf4804.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_publication'`
+
+### PUB-002
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[改訂・差戻し・承認者変更で以前の署名を再利用できない。](items/tests-test_publication-py--test_revision_conflict-8e58e9bfee.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_revision_conflict'`
+
+### PUB-003
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[編集者は公開済み・承認待ち・差戻しを区別でき、全体方針と所属部署の承認を順番に受ける。](items/tests-test_governance-py--test_publication_roles_and_history-7763b9a8a5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_publication_roles_and_history'`
+
+### PUB-004
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・認可結合　[添付名の重複と本文・添付のサイズ超過を公開前に弾く。](items/tests-test_controls-py--test_revision_limits-12f4ce43c1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_controls.py::test_revision_limits'`
+
+### PUB-005
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・認可結合　[公開版に対応する索引メッセージだけを遅延配信する。](items/tests-test_controls-py--test_queue_publication-780cee260b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_controls.py::test_queue_publication'`
+
+### PUB-006
+
+[業務目的](objectives.md#pub)　合格
+有限モデルと実装再生　tests/formal/publication.qnt、packages/tools/testing/publication_replay.py。対象は列挙した状態と操作に限る。
+- 状態遷移・実装再生　[執筆者と承認者の操作列を再生し、公開版・下書き・署名数・公開通知を各段階で照合する。](items/tests-test_publication-py--test_model_publication_replay-cf92b2d8f8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_model_publication_replay'`
+
+### PUB-007
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[二段階の公開承認で先行管理者を剥奪した場合は、最後の承認と公開を拒否する。](items/tests-test_governance-py--test_revoked_publication_approver-e4db2469bc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_revoked_publication_approver'`
+
+### PUB-031
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書認可のモデル再生　[Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。](items/tests-test_model_authorization-py--test_decision_replay-False--u516c-u958b-u627f-u8a8d--a28cf98131.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_decision_replay[False-\u516c\u958b\u627f\u8a8d]'`
+- 文書認可のモデル再生　[Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。](items/tests-test_model_authorization-py--test_decision_replay-False--u95b2-u89a7-u627f-u8a8d--364f3716a9.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_decision_replay[False-\u95b2\u89a7\u627f\u8a8d]'`
+- 文書認可のモデル再生　[Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。](items/tests-test_model_authorization-py--test_decision_replay-None--u516c-u958b-u627f-u8a8d--0eff6c4718.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_decision_replay[None-\u516c\u958b\u627f\u8a8d]'`
+- 文書認可のモデル再生　[Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。](items/tests-test_model_authorization-py--test_decision_replay-None--u95b2-u89a7-u627f-u8a8d--7ee5f2d70f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_decision_replay[None-\u95b2\u89a7\u627f\u8a8d]'`
+- 文書認可のモデル再生　[Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。](items/tests-test_model_authorization-py--test_decision_replay-True--u516c-u958b-u627f-u8a8d--94514cbd88.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_decision_replay[True-\u516c\u958b\u627f\u8a8d]'`
+- 文書認可のモデル再生　[Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。](items/tests-test_model_authorization-py--test_decision_replay-True--u95b2-u89a7-u627f-u8a8d--0bde9f63ba.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_model_authorization.py::test_decision_replay[True-\u95b2\u89a7\u627f\u8a8d]'`
+
+### PUB-032
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[世代を省略する旧クライアントの再送で同一担当者の二段目を確定させず、最新世代でだけ続行できる。](items/tests-test_publication-py--test_legacy_vote_replay-c9fb3106a8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_legacy_vote_replay'`
+
+### PUB-033
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[保存用の節と表示要素を分離し、見出し・タイトルの入力エラーとプレビューの無害な表示を確かめる。](items/tests-architecture-test_portal-py--test_editor_preview_contract-5f9bb5b445.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_editor_preview_contract'`
+
+### PUB-034
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[添付や分類がなかった既存版を読み、改訂後も旧オブジェクトと版番号の連続性を保持する。](items/tests-test_publication-py--test_editor_old_revision-fd846afd8a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_editor_old_revision'`
+
+### PUB-035
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[未確定の本文を公開せず、送信失敗と重複配送の後も公開監査・索引・通知を一度だけ残す。](items/tests-test_storage-py--test_committed_outbox-259b4faff0.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_committed_outbox'`
+
+### PUB-036
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[署名できる担当でも自己承認と置き換わった草稿への判断は確定できない。](items/tests-test_publication-py--test_rejected_vote_state-4150171ee1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_rejected_vote_state'`
+
+### PUB-037
+
+[業務目的](objectives.md#pub)　合格
+有限モデルと実装再生　tests/formal/publication.qnt、packages/tools/testing/interruptions.py。対象は列挙した状態と操作に限る。
+- 単体・DB結合　[本文・版・決裁・送信・索引・通知の各中断後に別接続から確定版とキューを照合する。](items/tests-test_storage-py--test_publication_interruptions-6cab2b1cbe.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_publication_interruptions'`
+
+### PUB-038
+
+[業務目的](objectives.md#pub)　合格
+有限モデルと実装再生　tests/formal/publication.qnt。対象は列挙した状態と操作に限る。
+- 承認・認可結合　[本人の公開取下げ後は古い承認を拒否し、差戻し理由を本人の作業画面だけに表示する。](items/tests-test_governance-py--test_publication_withdrawal-c470cc543e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_publication_withdrawal'`
+
+### PUB-039
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[最近開いた文書とお気に入りを本人ごとに分け、削除後も監査を保持し、失効後は題名を隠す。](items/tests-test_governance-py--test_personal_shelf-d2ddc9154a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_personal_shelf'`
+
+### PUB-040
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[管理者の送信前確認と所属を照合し、再送・二人の既読・所属変更・未対応の承認を独立に管理する。](items/tests-test_governance-py--test_personal_notices-92e7e5f317.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_personal_notices'`
+
+### PUB-041
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 単体・DB結合　[権限外の文書を除いて文書と公開通知をID順に区切り、名簿の取得範囲とページの境界を照合する。](items/tests-test_storage-py--test_document_windows-4a55c21f3a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_storage.py::test_document_windows'`
+
+### PUB-042
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[個人の作業保存は公開版と履歴に混ぜず、掲載停止で添付・引用・通知を隠し、再公開時は閲覧承認を取り直す。](items/tests-test_governance-py--test_publication_control-b3306d9087.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_publication_control'`
+
+### PUB-045
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 状態遷移・実装再生　[承認者は申請版と許可された現行版の差分を確認し、未承認の版や閲覧できない比較元を公開しない。](items/tests-test_publication-py--test_review_comparison-8657d714b9.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_publication.py::test_review_comparison'`
+
+### PUB-046
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 承認・認可結合　[添付を含む個人下書きは本人が再取得でき、公開・他人の下書きからは参照できない。](items/tests-test_governance-py--test_personal_draft_attachments-4065749f39.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_governance.py::test_personal_draft_attachments'`
+
+### PUB-047
+
+[業務目的](objectives.md#pub)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP結合　[文書のカバーは添付した版に固定し、不正なPNG・別版・権限外の読み出しを拒否する。](items/tests-test_api-py--test_revision_cover_roundtrip-91cbd7f46e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_api.py::test_revision_cover_roundtrip'`
+
+### QA-001
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 依存境界　[新しいパッケージを加えるときは依存できる相手を明示する。](items/tests-architecture-test_dependencies-py--test_all_packages_have_dependency_rules-4a305c8813.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_all_packages_have_dependency_rules'`
+
+### QA-002
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-agent--0151809403.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[agent]'`
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-backend--4e12b09d33.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[backend]'`
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-database--7262b67e96.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[database]'`
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-frontend--922e9dfb5c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[frontend]'`
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-infra--b94fe01c86.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[infra]'`
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-model--522e26482a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[model]'`
+- 依存境界　[各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。](items/tests-architecture-test_dependencies-py--test_package_dependencies-tools--d51f62acc1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_package_dependencies[tools]'`
+
+### QA-003
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-agent-src-retrieval-py-from---7073162d50.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[agent/src/retrieval.py-from . import semantic-False]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-agent-src-search-py-from----d-468b2e94f2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[agent/src/search.py-from ...database.src import store-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-backend-src-wiki-py-from----d-9ed6683f4b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[backend/src/wiki.py-from ...database.src.store import uid-False]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-backend-src-wiki-py-from-pack-f6402dd9c5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[backend/src/wiki.py-from packages import agent, frontend-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-backend-src-wiki-py-from-pack-a43fe58b90.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[backend/src/wiki.py-from packages.model.encoder import handler-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-database-src-store-py-def-rea-53b7b33ba1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[database/src/store.py-def read():\n    import fastapi as api-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-app-py-f-7385b4cacc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/app.py-from workspace import content-False]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-attachme-46fb514341.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/attachment_download.py-from workspace import download-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-editor-p-6f831ff77c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/editor.py-from rich_editor import rich_controls-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-review_u-40d9e67f08.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/review_ui.py-from .workspace import content-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-rich_edi-1a8095e7de.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/rich_editor.py-from editor import visual_blocks-False]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-rich_edi-1ea50b9de5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/rich_editor.py-from workspace import content-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-ui-py-fr-ec56978484.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/ui.py-from workspace import content-True]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-workspac-6ab3655c66.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/workspace.py-from attachment_download import transfer_attachment-False]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-frontend-src-web_app-workspac-8c856c5411.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/workspace.py-from rich_editor import rich_controls-False]'`
+- 依存境界　[別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。](items/tests-architecture-test_dependencies-py--test_dependency_rule_examples-model-src-decision-py-import--1b3c6c0fe0.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_dependency_rule_examples[model/src/decision.py-import onnxruntime-True]'`
+
+### QA-004
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 受入証跡　[レビュー担当者は結果・画像が欠けた項目や別ケースの結果を検出できる。](items/tests-architecture-test_item_evidence-py--test_item_evidence-ccb186b8a6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_item_evidence.py::test_item_evidence'`
+
+### QA-005
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 受入証跡　[認証値を除いた実測値を証跡に残し、標準出力の原文は公開しない。](items/tests-architecture-test_item_evidence-py--test_sanitized_observations-0af646c59c.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_item_evidence.py::test_sanitized_observations'`
+
+### QA-006
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 設計生成　[仕様の変更がAPI詳細・スキーマ・DB定義・インフラ設定の各資料に反映される。](items/tests-architecture-test_design_docs-py--test_generated_design-70ec1ecf77.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_design_docs.py::test_generated_design'`
+
+### QA-007
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 設計生成　[レビュー担当者は日本語の対象業務と、Quintの不変条件・Leanの定理を検証対象のソースと照合できる。](items/tests-architecture-test_design_docs-py--test_formal_docs-dc913fdb09.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_design_docs.py::test_formal_docs'`
+
+### QA-008
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- CIと要求対応　[マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届く。](items/tests-architecture-test_verification-py--test_required_verification_jobs-184ce1e3a3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_verification.py::test_required_verification_jobs'`
+
+### QA-009
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- CIと要求対応　[仕様生成は登録済みAPIの契約とテストに記載した受入条件を出力する。](items/tests-architecture-test_verification-py--test_generated_contracts-5c426bca03.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_verification.py::test_generated_contracts'`
+
+### QA-010
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- CIと要求対応　[配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。](items/tests-architecture-test_verification-py--test_evidence_fan_in-4e7a732bc8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_verification.py::test_evidence_fan_in'`
+
+### QA-011
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 契約証跡　[仕様の成功応答・未認証・入力エラーがそろったときだけ、各テストへ移動できる。](items/tests-architecture-test_http_evidence-py--test_contract_evidence-b010a11545.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_http_evidence.py::test_contract_evidence'`
+
+### QA-012
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 契約証跡　[パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。](items/tests-architecture-test_http_evidence-py--test_package_coverage_gate-backend-covered_branches--5c45e1d3f2.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_http_evidence.py::test_package_coverage_gate[backend-covered_branches]'`
+- 契約証跡　[パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。](items/tests-architecture-test_http_evidence-py--test_package_coverage_gate-backend-covered_lines--2ec0d4a061.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_http_evidence.py::test_package_coverage_gate[backend-covered_lines]'`
+- 契約証跡　[パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。](items/tests-architecture-test_http_evidence-py--test_package_coverage_gate-infra-covered_branches--d9fbc1e4d6.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_http_evidence.py::test_package_coverage_gate[infra-covered_branches]'`
+- 契約証跡　[パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。](items/tests-architecture-test_http_evidence-py--test_package_coverage_gate-infra-covered_lines--08a3c39e51.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_http_evidence.py::test_package_coverage_gate[infra-covered_lines]'`
+
+### QA-013
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- CIと要求対応　[すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。](items/tests-architecture-test_verification-py--test_objective_mapping-2dadf19abc.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_verification.py::test_objective_mapping'`
+
+### QA-014
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。](items/tests-architecture-test_quality_gates-py--test_gate_results-cancelled--b590f14ace.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_results[cancelled]'`
+- 品質ゲート　[レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。](items/tests-architecture-test_quality_gates-py--test_gate_results-failure--645ff6950f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_results[failure]'`
+- 品質ゲート　[レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。](items/tests-architecture-test_quality_gates-py--test_gate_results-missing--dfdeee7508.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_results[missing]'`
+- 品質ゲート　[レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。](items/tests-architecture-test_quality_gates-py--test_gate_results-skipped--ec596c8d36.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_results[skipped]'`
+
+### QA-015
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。](items/tests-architecture-test_quality_gates-py--test_evidence_identity-event--a310e728f8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_identity[event]'`
+- 品質ゲート　[異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。](items/tests-architecture-test_quality_gates-py--test_evidence_identity-file--af8b200ce5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_identity[file]'`
+- 品質ゲート　[異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。](items/tests-architecture-test_quality_gates-py--test_evidence_identity-pr--1252cf5263.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_identity[pr]'`
+- 品質ゲート　[異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。](items/tests-architecture-test_quality_gates-py--test_evidence_identity-repository--69ff5fb5cd.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_identity[repository]'`
+- 品質ゲート　[異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。](items/tests-architecture-test_quality_gates-py--test_evidence_identity-run--623d41a6d8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_identity[run]'`
+- 品質ゲート　[異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。](items/tests-architecture-test_quality_gates-py--test_evidence_identity-sha--b1594b3f96.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_identity[sha]'`
+
+### QA-016
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[掲載版の手編集・欠落・余剰を、空の出力先から再生成した版との差分で特定する。](items/tests-architecture-test_quality_gates-py--test_reproducible_outputs--u4f59-u5270--483da71797.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_reproducible_outputs[\u4f59\u5270]'`
+- 品質ゲート　[掲載版の手編集・欠落・余剰を、空の出力先から再生成した版との差分で特定する。](items/tests-architecture-test_quality_gates-py--test_reproducible_outputs--u624b-u7de8-u96c6--08ae9adcd4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_reproducible_outputs[\u624b\u7de8\u96c6]'`
+- 品質ゲート　[掲載版の手編集・欠落・余剰を、空の出力先から再生成した版との差分で特定する。](items/tests-architecture-test_quality_gates-py--test_reproducible_outputs--u6b20-u843d--88052e8b92.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_reproducible_outputs[\u6b20\u843d]'`
+
+### QA-017
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[運用担当者はIDの再利用、公開操作の未対応、理由のない受入変更を検出できる。](items/tests-architecture-test_quality_gates-py--test_requirement_changes-697af22cd7.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_requirement_changes'`
+
+### QA-018
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[未登録のパッケージと規約外の配置をパス付きで拒否し、全追跡ファイルを検査する。](items/tests-architecture-test_quality_gates-py--test_source_placement-3f2428793a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_source_placement'`
+
+### QA-019
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[試験配備の成功、異なる版の公開失敗、直前版への復旧をHTTP応答で確認する。](items/tests-architecture-test_quality_gates-py--test_release_selection-b9e16297b4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_release_selection'`
+
+### QA-020
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。](items/tests-architecture-test_quality_gates-py--test_gate_layout-README-md--e1c9506858.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_layout[README.md]'`
+- 品質ゲート　[全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。](items/tests-architecture-test_quality_gates-py--test_gate_layout-packages-infra-app-py--44d093f62f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_layout[packages/infra/app.py]'`
+- 品質ゲート　[全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。](items/tests-architecture-test_quality_gates-py--test_gate_layout-tests-test_api-py--82d55d74a0.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_layout[tests/test_api.py]'`
+- 品質ゲート　[全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。](items/tests-architecture-test_quality_gates-py--test_gate_layout-unknown--a561728e9f.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_layout[unknown]'`
+- 品質ゲート　[全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。](items/tests-architecture-test_quality_gates-py--test_gate_layout-uv-lock--551d78da2d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_gate_layout[uv.lock]'`
+
+### QA-021
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[証跡公開はmain統合SHAに対応する一件のマージ済みPRだけを受け入れる。](items/tests-architecture-test_quality_gates-py--test_archive_lineage-5f61ee7f68.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_archive_lineage'`
+
+### QA-022
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[運用担当者は条件ごとに未実行・部分実行・不合格・対象外・成功を区別できる。](items/tests-architecture-test_quality_gates-py--test_condition_results-9d5d669a73.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_condition_results'`
+
+### QA-023
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[引き継ぎ表の17タスクは実在する正本を指し、定期検査と配備確認を追跡できる。](items/tests-architecture-test_quality_gates-py--test_policy_provenance-a28d18596b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_policy_provenance'`
+
+### QA-024
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 設計生成　[公開境界の和名・入出力・副作用を生成資料に反映し、内部・第三者・生成ファイルを検査対象から除く。](items/tests-architecture-test_design_docs-py--test_public_module_descriptions-d4f18dc568.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_design_docs.py::test_public_module_descriptions'`
+
+### QA-025
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u5168-u4f53-u5206-u5c90-u6b20-u6e-d90707f78d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u5168\u4f53\u5206\u5c90\u6b20\u6e2c]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u5206-u5c90-u4e0d-u8db3--d9b541cfb3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u5206\u5c90\u4e0d\u8db3]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u5225SHA--b96cf5dc6b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u5225SHA]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u5358-u4f53-u5206-u5c90-u6b20-u6e-32e3b9416d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u5358\u4f53\u5206\u5c90\u6b20\u6e2c]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u672a-u5b9f-u884c--5283172346.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u672a\u5b9f\u884c]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u6761-u4ef6-u6b20-u843d--5d8d976976.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u6761\u4ef6\u6b20\u843d]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u6b63-u5e38--aa7a437202.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u6b63\u5e38]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u884c-u4e0d-u8db3--26b334aabe.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u884c\u4e0d\u8db3]'`
+- 品質ゲート　[最終判定で同じ版の受入と網羅率を照合し、部分実行・別版・未達を拒否する。](items/tests-architecture-test_quality_gates-py--test_acceptance_verdict--u90e8-u5206-u5b9f-u884c--7bdfea34d5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_acceptance_verdict[\u90e8\u5206\u5b9f\u884c]'`
+
+### QA-026
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[一時Git履歴への保存・無変更の再実行・欠落だけの復旧を区別し、別版や破損証跡を拒否する。](items/tests-architecture-test_quality_gates-py--test_archive_recovery-ab6412e0ba.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_archive_recovery'`
+
+### QA-027
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[通常PRは読み取り専用とし、証跡の書き込みを統合版またはmain環境で確認した復旧に限定する。](items/tests-architecture-test_quality_gates-py--test_evidence_write_permissions-e025fb3b32.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_evidence_write_permissions'`
+
+### QA-028
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- CIと要求対応　[Lambda呼出しの正常例を通し、SDKの引数・戻り値の誤りを両検査器で検出して比較できる。](items/tests-architecture-test_verification-py--test_sdk_type_detection-4f7a4e4593.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_verification.py::test_sdk_type_detection'`
+
+### QA-029
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP契約　[世代や承認状態が古い更新は、設定・組織・文書・承認で409と日本語の理由を返す。](items/tests-test_http_contracts-py--test_concurrent_update_contract-5601aedcfb.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_concurrent_update_contract'`
+
+### QA-030
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 公開入口　[JSON応答と添付のバイナリ契約を登録し、誤った成功応答と未登録の操作を拒否する。](items/tests-architecture-test_api-py--test_response_schema_contract-b2da4163e5.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_api.py::test_response_schema_contract'`
+
+### QA-031
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[依存の通常・セキュリティ更新を区別し、画像・JUnit・受入JSONの欠落や改変を検出する。](items/tests-architecture-test_quality_gates-py--test_dependency_artifacts-d8ea946b99.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_dependency_artifacts'`
+
+### QA-032
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。](items/tests-architecture-test_quality_gates-py--test_quint_shard_plan-d468d94aff.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_quint_shard_plan'`
+
+### QA-033
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。](items/tests-architecture-test_quality_gates-py--test_mutation_judgement-be05c1b50a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_mutation_judgement'`
+
+### QA-034
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 依存境界　[配布コードではSQL値を束縛し、未検証のHTML、動的実行とテスト専用の依存を拒否する。](items/tests-architecture-test_dependencies-py--test_source_safety-f863256564.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_source_safety'`
+
+### QA-035
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[通常・浅い取得で部分ステージを検査し、mainの削除と履歴消失を送信前に拒否する。](items/tests-architecture-test_quality_gates-py--test_repository_hooks-25f687b5cf.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_repository_hooks'`
+
+### QA-036
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[失敗分だけを再実行しても各ジョブの成功した試行だけを採用し、失効・別版・重複・失敗を拒否する。](items/tests-architecture-test_quality_gates-py--test_retry_selection-8554c91615.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_retry_selection'`
+
+### QA-037
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 配布　[配布物の不足・旧資材・内容差と準備済み依存の改変をオフラインで検出する。](items/tests-architecture-test_distribution-py--test_offline_inventory-e427928dbf.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_distribution.py::test_offline_inventory'`
+
+### QA-038
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[同じ障害例で修正前後の検査式と既存の正常例を照合し、誤合格・誤不合格・証跡を別々に集計する。](items/tests-architecture-test_quality_gates-py--test_regression_control-9949ec2f78.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_regression_control'`
+
+### QA-039
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[固定依存の脆弱性と取得失敗を区別し、ブラウザーの一時的な取得障害だけを最大3回試す。](items/tests-architecture-test_quality_gates-py--test_audit_outcomes-b918749ae8.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_audit_outcomes'`
+
+### QA-040
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[配布対象の欠測と定数・自己比較を検出し、実行時の値と期待例外の検査を維持する。](items/tests-architecture-test_quality_gates-py--test_coverage_inventory-9968a0b8c4.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_coverage_inventory'`
+
+### QA-041
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 契約証跡　[複数のHTTP応答を順序と検査式で照合し、添付・入力・認証情報の漏れと実測欠落を拒否する。](items/tests-architecture-test_http_evidence-py--test_masked_http_trace-a60b8785bb.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_http_evidence.py::test_masked_http_trace'`
+
+### QA-042
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[型付き要求から全条件を復元し、重複、複合、空の観測点と理由のない廃止を検出する。](items/tests-architecture-test_quality_gates-py--test_requirement_catalog-719ee40eca.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_requirement_catalog'`
+
+### QA-043
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[開発規則の検査先と実行を確認し、規則番号や理由のない抑止、合格扱いの未実行を拒否する。](items/tests-architecture-test_quality_gates-py--test_rule_inventory-2a7c7da4e3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_rule_inventory'`
+
+### QA-044
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[各公開操作の中断・逆順・重複と、認可の未知操作、古い所属と権限拡大を検出する。](items/tests-architecture-test_quality_gates-py--test_replay_order-0b9baf5660.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_replay_order'`
+
+### QA-045
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 品質ゲート　[第一親との差分では行移動を除き、間接的な検査の変化と同じIDの使い回しを区別する。](items/tests-architecture-test_quality_gates-py--test_requirement_history-834b8fcc20.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_quality_gates.py::test_requirement_history'`
+
+### QA-046
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 設計生成　[合成画面とSQLの対応では未登録の更新先、認可の欠落と主要な成功通信の欠測を拒否する。](items/tests-architecture-test_design_docs-py--test_browser_contract-9eba0ba122.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_design_docs.py::test_browser_contract'`
+
+### QA-047
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP契約　[OpenAPIの必須・長さ・添付形式と実際の受付を照合し、不正入力で版や監査を増やさない。](items/tests-test_http_contracts-py--test_openapi_boundaries-ddd9d602a1.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_openapi_boundaries'`
+
+### QA-048
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP契約　[認証拒否・秘匿・入力拒否・内部障害の形式を検査し、OpenAPIとHTTPの対応漏れを検出する。](items/tests-test_http_contracts-py--test_openapi_error_shapes-35c9423e21.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_http_contracts.py::test_openapi_error_shapes'`
+
+### QA-049
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 依存境界　[画面の短縮名と別名を解決し、移動では増えない孤立・相互再帰・循環・非公開参照を検出する。](items/tests-architecture-test_dependencies-py--test_packaged_references-4d5396672b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_dependencies.py::test_packaged_references'`
+
+### QA-050
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- インフラ　[合成した実テンプレートから固定版・配備元を確かめ、不正な指定では合成を拒否する。](items/tests-architecture-test_infrastructure-py--test_infra_in_process-c571a11121.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_infrastructure.py::test_infra_in_process'`
+
+### QA-051
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 配布　[配備と証跡生成は展開後の配布版を照合し、専用計測の未達や版・実行・内容の不一致を拒否する。](items/tests-architecture-test_distribution-py--test_encoder_unit_guard-d0f9b1597a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_distribution.py::test_encoder_unit_guard'`
+
+### QA-052
+
+[業務目的](objectives.md#qa)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 配布　[出典の版・視点が一致し、AIの操作証跡に欠落・混入・差し替えがあれば配布しない。](items/tests-architecture-test_distribution-py--test_reader_panel_distribution_provenance-e7342bba7d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_distribution.py::test_reader_panel_distribution_provenance'`
+
+### UI-001
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[文書・組織・規程の必須入力は、新規作成と更新の共通部品で必須と表示する。](items/tests-architecture-test_portal-py--test_required_fields_match_models-ea8ed53e0e.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_required_fields_match_models'`
+
+### UI-002
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。](items/tests-architecture-test_portal-py--test_guide_steps_have_browser_evidence-0950609b37.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence'`
+
+### UI-003
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[利用できる画面だけが目的別メニューに並び、一覧の検索条件と既存の共有URLを復元できる。](items/tests-architecture-test_portal-py--test_purpose_menu_matches_permissions_and_addresses-913357f4eb.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses'`
+
+### UI-034
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。](items/tests-architecture-test_portal-py--test_guide_assets_reject_missing_or_duplicate_images-10364f033d.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_guide_assets_reject_missing_or_duplicate_images'`
+
+### UI-035
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[表のセルと原文を保ち、不正な区切りや列数のずれ、HTMLは文字として表示する。](items/tests-architecture-test_portal-py--test_editor_table_contract-23f811473b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_editor_table_contract'`
+
+### UI-036
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[兼務者の問い合わせ・閲覧承認・公開承認の件数と絞り込んだ最終ページが一致する。](items/tests-architecture-test_portal-py--test_task_board-69fe6ee60a.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_task_board'`
+
+### UI-037
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[閲覧可能な一覧の文書だけをスペースで絞り込み、同名の所属や非表示の上位組織と混同しない。](items/tests-architecture-test_portal-py--test_space_navigation_preserves_visible_scope-0f50ef55e3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_space_navigation_preserves_visible_scope'`
+
+### UI-052
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 文書取り込みの入力制約　[文書名・節・同梱した添付を編集中に確認でき、重複・不足・容量超過の対象が分かる。](items/tests-architecture-test_markdown_intake-py--test_markdown_intake-ee08f9c289.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_markdown_intake.py::test_markdown_intake'`
+
+### UI-053
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[空の節から書き始めても、見出し・リスト・表・強調・対応外の記法と相対リンクを原文に残す。](items/tests-architecture-test_portal-py--test_rich_editor_roundtrip_contract-72c5c22dbe.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_rich_editor_roundtrip_contract'`
+
+### UI-054
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- HTTP結合　[開いている文書だけを質問でき、引用と添付は別の版へ差し替わらない。](items/tests-test_api-py--test_reader_citation_scope_and_revision-ee615e80b3.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/test_api.py::test_reader_citation_scope_and_revision'`
+
+### UI-055
+
+[業務目的](objectives.md#ui)　合格
+実装検査。対応する独立モデルを登録していないため、形式保証の対象外。
+- 画面と手順　[添付の取得状況を区別し、失敗しても同じ版から同じ名前のファイルを再取得できる。](items/tests-architecture-test_portal-py--test_attachment_failure_then_retry_uses_same_revision-a75a5b006b.md)　合格
+  - `uv run --locked --all-groups pytest -q 'tests/architecture/test_portal.py::test_attachment_failure_then_retry_uses_same_revision'`
+

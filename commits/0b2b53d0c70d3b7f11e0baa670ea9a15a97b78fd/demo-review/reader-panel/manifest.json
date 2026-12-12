@@ -1,0 +1,68 @@
+{
+  "base": "0b2b53d0c70d3b7f11e0baa670ea9a15a97b78fd",
+  "overlaySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "browser": "Chromium 141.0.7390.37",
+  "input": "実SQLite／合成データ",
+  "evidence": [
+    {
+      "name": "two-questions",
+      "image": "two-questions.png",
+      "sha256": "2e2e5634f6484305d475e8748f848d1ad32e08f034e0070103555d172f31598b",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#document/9bd02d3bd38a45d693c6f0e4d24a5e10"
+    },
+    {
+      "name": "exact-second-section",
+      "image": "exact-second-section.png",
+      "sha256": "c63d52f7a446db27afc87db022aee0a651b57eab15b8f5f3e21b072a51ac3889",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/9bd02d3bd38a45d693c6f0e4d24a5e10?revision=12bd0b63c51d4a7eab30bfd9cdb769f9&section=2"
+    },
+    {
+      "name": "no-evidence",
+      "image": "no-evidence.png",
+      "sha256": "0c495540c88c3a867533c584d80499d42ec223ec3ab7331a94dc1e79ea4bd37c",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/9bd02d3bd38a45d693c6f0e4d24a5e10?revision=12bd0b63c51d4a7eab30bfd9cdb769f9&section=2"
+    },
+    {
+      "name": "deadline-keeps-question",
+      "image": "deadline-keeps-question.png",
+      "sha256": "d11abe4cbed558e2f59b9afb2975aa57dd2f9dfdfd22093866f838e163c01183",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/9bd02d3bd38a45d693c6f0e4d24a5e10?revision=12bd0b63c51d4a7eab30bfd9cdb769f9&section=2"
+    },
+    {
+      "name": "unavailable-other-document",
+      "image": "unavailable-other-document.png",
+      "sha256": "a164786e096649dbe717f0af78bdad99bb55f3094da633ab9d88f7fa735d6491",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/9bd02d3bd38a45d693c6f0e4d24a5e10?revision=12bd0b63c51d4a7eab30bfd9cdb769f9&section=2"
+    },
+    {
+      "name": "revoked-current-revision",
+      "image": "revoked-current-revision.png",
+      "sha256": "68f2c8453bf2bdec323af53454922c5882bc51dd1733c05d36c0518d664b85cc",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "#/documents"
+    }
+  ]
+}
