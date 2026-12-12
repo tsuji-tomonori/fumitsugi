@@ -116,3 +116,42 @@ def transition(wiki, key, command):
     row.update(history=[*history, event], generation=generation)
     wiki.db.put("inquiry-audit", {"id": f"{key}/{generation}", "trace": row["trace"], **event})
     return presentation(wiki, wiki.db.put("inquiry", row))
+
+
+def personal_key(wiki, key):
+    return hashlib.sha256((wiki.me + "\0" + key).encode()).hexdigest()
+
+
+def shelf(wiki, kind):
+    if kind == "お気に入り":
+        keys = {r["document"]: r["time"] for r in wiki.db.rows("favorite") if r["owner"] == wiki.me}
+    else:
+        keys = {}
+        for item in wiki.db.rows("audit"):
+            if item["actor"] == wiki.me and item["kind"] == "閲覧":
+                key = item["document"]
+                keys[key] = max(item["time"], keys.get(key, ""))
+        for hidden in wiki.db.rows("hidden-view"):
+            if hidden["owner"] == wiki.me and hidden["time"] >= keys.get(hidden["document"], ""):
+                keys.pop(hidden["document"], None)
+    return sorted(
+        (r for r in wiki.listing() if r["id"] in keys and not r["requires_request"]),
+        key=lambda r: (keys[r["id"]], r["id"]),
+        reverse=True,
+    )
+
+
+def bookmark(wiki, key, command):
+    doc, rev = wiki.readable_revision(key, False)
+    require(command.revision == rev["id"], 409, "公開版が変わりました。")
+    wiki.fence(doc)
+    wiki.db.put("doc", doc)
+    identifier = personal_key(wiki, key)
+    kind = "hidden-view" if command.action == "履歴から削除" else "favorite"
+    old = wiki.db.get(kind, identifier)
+    if command.action == "解除":
+        if old:
+            wiki.db.remove(kind, identifier)
+    elif kind == "hidden-view" or not old:
+        wiki.db.put(kind, {"id": identifier, "owner": wiki.me, "document": key, "time": now()})
+    return {"favorite": bool(wiki.db.get("favorite", identifier))}

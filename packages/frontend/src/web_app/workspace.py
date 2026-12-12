@@ -1,7 +1,7 @@
 import base64
 from urllib.parse import quote
 
-from editor import blocks, sections, validate_title
+from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
 from js import Uint8Array, document
 from navigation import address
@@ -53,11 +53,12 @@ async def settings():
 def suggest_metadata(event):
     text = (value("title") + "\n" + value("body")).casefold()
     found = []
+    matches = suggestions(text, state["groups"])
     for option in document.getElementById("doc-metadata").options:
         label = str(option.textContent).strip()
-        if label and label.casefold() in text:
+        if term := matches.get(str(option.value)):
             option.selected = True
-            found.append(label)
+            found.append(label if term == label else f"{label}（一致語 {term}）")
     if found:
         state["dirty"] = True
         event.currentTarget.closest("[data-edit]").setAttribute("data-dirty", "true")
@@ -362,6 +363,8 @@ async def save_group(existing):
         "auto_values": selected("auto-values"),
         "expected": existing.get("generation", 0),
     }
+    if state["me"]["admin"] and payload["kind"] not in ("部署", "プロジェクト"):
+        payload.update({k: words(k) for k in ("aliases", "keywords", "exclusions")})
     await request("groups" + ("/" + key if key else ""), "PUT" if key else "POST", payload)
     await navigate("組織")
     state["message"] = "組織の設定を保存しました。"
@@ -487,6 +490,11 @@ def organizations():
             required=True,
         )
         field("name", "名称", group.get("name", ""), required=True)
+        if state["me"]["admin"]:
+            with t.details():
+                t.summary("分類候補の辞書（部署・プロジェクトを除く）")
+                for key, label in [("aliases", "別名"), ("keywords", "判定語"), ("exclusions", "除外語")]:
+                    field(key, label + "（1行に1語）", "\n".join(group.get(key, [])), True)
         choices("parent", "上位の部署・属性値", group_options(), group.get("parent"), optional=True)
         field(
             "leaders",

@@ -326,6 +326,10 @@ async def visit(href, history=False):
         next_page.update(denied=True, page=page or "画面が見つかりません")
     elif page == "文書" and not key:
         tag, query = params.get("tag", ""), params.get("q", "")
+        shelf = params.get("shelf", "")
+        if shelf in ("お気に入り", "最近"):
+            documents = await request("shelf?kind=" + shelf)
+        next_page["shelf"] = shelf
         filtered = [row for row in documents if not tag or tag in row.get("metadata", {})]
         next_page.update(query=query, metadata_filter=tag, docs=filtered)
         if query:

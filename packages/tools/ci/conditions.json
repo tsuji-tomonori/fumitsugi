@@ -5,6 +5,8 @@
       "POST /api/documents",
       "PUT /api/documents/{key}/settings",
       "GET /api/documents",
+      "GET /api/shelf",
+      "PUT /api/shelf/{key}",
       "GET /api/documents/{key}",
       "POST /api/documents/{key}/revisions",
       "POST /api/documents/{key}/withdrawal",
@@ -26,7 +28,8 @@
       "PUB-035": "test_committed_outbox",
       "PUB-036": "test_rejected_vote_state",
       "PUB-037": "test_publication_interruptions",
-      "PUB-038": "test_publication_withdrawal"
+      "PUB-038": "test_publication_withdrawal",
+      "PUB-039": "test_personal_shelf"
     }
   },
   "ACCESS": {
@@ -113,7 +116,8 @@
       "KNOW-006": "test_portal_journey",
       "KNOW-007": "test_decision_table",
       "KNOW-035": "test_search_revocation_projection",
-      "KNOW-036": "test_answer_handoff_requires_owner"
+      "KNOW-036": "test_answer_handoff_requires_owner",
+      "KNOW-039": "test_dictionary_scope"
     }
   },
   "UI": {

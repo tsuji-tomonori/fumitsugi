@@ -70,3 +70,23 @@ def validate_title(title, maximum):
     if not title.strip() or len(title.strip()) > maximum:
         raise ValueError(f"文書名は1〜{maximum}文字で入力してください。")
     return title.strip()
+
+
+def suggestions(text, groups):
+    from unicodedata import normalize
+
+    def form(s):
+        return normalize("NFKC", s).casefold().strip()
+
+    source = form(text)
+    matches = {}
+    for row in groups:
+        if row["kind"] in ("部署", "プロジェクト") or any(
+            form(term) in source for term in row.get("exclusions", [])
+        ):
+            continue
+        for term in [row["name"], *row.get("aliases", []), *row.get("keywords", [])]:
+            if form(term) and form(term) in source:
+                matches[row["id"]] = term
+                break
+    return matches

@@ -1,6 +1,8 @@
 """OpenAPIに公開する操作ごとの認可条件。"""
 
 PERMISSIONS = {
+    "personal_shelf": "本人の履歴・お気に入りのうち現在も閲覧可能な文書",
+    "change_shelf": "本人、現在の公開版を閲覧可能な場合のみ",
     "withdraw_access": "現在も閲覧対象である申請者本人、承認待ちの世代のみ",
     "withdraw_publication": "現在も編集権を持つ提出者本人、承認待ちの版のみ",
     "me": "認証した本人",

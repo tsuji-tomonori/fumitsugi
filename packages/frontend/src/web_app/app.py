@@ -73,7 +73,7 @@ async def signout():
 
 async def filter_documents():
     tag = value("metadata-filter") if document.getElementById("metadata-filter") else ""
-    await visit(address("文書", tag=tag, q=value("search")))
+    await visit(address("文書", tag=tag, q=value("search"), shelf=state.get("shelf")))
 
 
 async def ask():
@@ -290,15 +290,38 @@ def dashboard():
                     button("閲覧明細", stats, row, True)
 
 
+async def shelf_change(key, revision, action):
+    await request("shelf/" + key, "PUT", {"revision": revision, "action": action})
+    if action != "追加":
+        await visit(state["url"], history=True)
+    state["message"] = {
+        "追加": "お気に入りに追加しました。",
+        "解除": "お気に入りを解除しました。",
+        "履歴から削除": "最近開いた文書から削除しました。",
+    }[action]
+
+
 def list_page(rows):
     count = len(rows)
     number, last, visible = document_page(rows, state["number"])
     t.p(f"{count}件" + (f"　{number} / {last} ページ" if last > 1 else ""), classes="count")
     if last > 1:
         with t.nav(aria_label="ページ送り", classes="row"):
-            for label, target in (("前へ", number - 1), ("次へ", number + 1)):
+            positions = sorted(
+                {1, last, number - 1, number, number + 1, *range(10, last, max(10, 10 * (last // 100)))}
+            )
+            for label, target in [("前へ", number - 1), *((str(n), n) for n in positions), ("次へ", number + 1)]:
                 if 1 <= target <= last:
-                    link(label, address("文書", tag=state["metadata_filter"], q=state["query"], p=target))
+                    link(
+                        label,
+                        address(
+                            "文書",
+                            tag=state["metadata_filter"],
+                            q=state["query"],
+                            p=target,
+                            shelf=state.get("shelf"),
+                        ),
+                    )
     return visible
 
 
@@ -306,12 +329,17 @@ def documents(page):
     if view := state["view"]:
         with t.div(classes="row detail-actions"):
             link("一覧に戻る", state.get("list_url") or address(page))
+            button("お気に入りに追加", shelf_change, view["document"], view["id"], "追加")
             button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
         with t.div(classes="reading"):
             content(view)
         return
     if page == "文書":
-        with t.div(classes="panel filters"):
+        with t.nav(classes="row", aria_label="文書の表示範囲"):
+            for label, select in (("すべての文書", ""), ("最近開いた文書", "最近"), ("お気に入り", "お気に入り")):
+                link(label, address("文書", shelf=select))
+        with t.details(classes="panel filters", open=True):
+            t.summary("検索条件")
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
             field("search", "文書名・本文を検索", state["query"])
             if tags:
@@ -323,7 +351,7 @@ def documents(page):
                 t.p("該当する公開文書がありません。")
                 link("検索条件を解除", address("文書"))
             else:
-                t.p("閲覧できる公開文書はまだありません。")
+                t.p("該当する文書はありません。" if state.get("shelf") else "閲覧できる公開文書はまだありません。")
                 link("操作ガイドを読む", address("操作ガイド", role="閲覧する人"))
         if state["result"] is not None:
             for hit in list_page(rows):
@@ -342,6 +370,9 @@ def documents(page):
                 button("閲覧を申請", apply_access, row["id"])
             else:
                 link(row["title"], address("文書", row["id"]), style="actionlink")
+                if page == "文書" and state.get("shelf"):
+                    action = "解除" if state["shelf"] == "お気に入り" else "履歴から削除"
+                    button(action, shelf_change, row["id"], row["revision"], action)
                 if row.get("metadata"):
                     t.span(" · ".join(row["metadata"].values()))
             if row.get("organizations"):

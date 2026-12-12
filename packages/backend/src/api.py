@@ -43,6 +43,7 @@ from packages.backend.src.schemas import (
     Revision,
     RouteSettings,
     Rule,
+    ShelfChange,
     Vote,
 )
 from packages.backend.src.wiki import Problem, Wiki
@@ -248,6 +249,16 @@ def doc_settings(key: str, body: Document, w: Wiki = W):
 @app.get("/api/documents", response_model=list[docs_out.DocumentSummary])
 def documents(workspace: bool = False, metadata: str | None = None, w: Wiki = W):
     return w.listing(workspace, metadata)
+
+
+@app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
+def personal_shelf(kind: Literal["最近", "お気に入り"], w: Wiki = W):
+    return activity.shelf(w, kind)
+
+
+@app.put("/api/shelf/{key}", response_model=docs_out.Favorite, responses=CONFLICT)
+def change_shelf(key: str, body: ShelfChange, w: Wiki = W):
+    return activity.bookmark(w, key, body)
 
 
 @app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)

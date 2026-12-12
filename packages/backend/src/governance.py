@@ -69,7 +69,12 @@ class Governance:
             scope = fields[g["kind"]]["visibility"]
             manager = scope == "所属者と上長" and reports.intersection(g["members"] + g["leaders"])
             if self.member(g) or scope == "全員" or manager or membership["can_list_members"]:
-                result.append({**{k: g[k] for k in ("id", "kind", "name")}, **membership})
+                result.append(
+                    {
+                        **{k: g[k] for k in ("id", "kind", "name", "aliases", "keywords", "exclusions") if k in g},
+                        **membership,
+                    }
+                )
         return result
 
     def validate_routes(self, values):

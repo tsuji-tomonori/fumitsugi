@@ -50,6 +50,9 @@ class ConfirmChange(Input):
 
 
 class Group(RouteSettings):
+    aliases: Keys = []
+    keywords: Keys = []
+    exclusions: Keys = []
     name: Text
     kind: Text
     parent: Text | None = None
@@ -146,3 +149,8 @@ class InquiryAction(ExpectedGeneration):
         if (self.action == "回答") != (self.answer is not None):
             raise ValueError("回答時だけ回答本文を指定してください。")
         return self
+
+
+class ShelfChange(Input):
+    action: Literal["追加", "解除", "履歴から削除"]
+    revision: Text

@@ -80,3 +80,7 @@ class InquiryThread(Inquiry):
     answer: str | None
     history: list[dict[str, str]]
     actions: list[str]
+
+
+class Favorite(Output):
+    favorite: bool

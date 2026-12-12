@@ -57,6 +57,11 @@ class Wiki(Governance):
         self.validate_routes(values)
         self.validate_groups(values["viewers"])
         if kind in BUILTINS:
+            require(
+                not any(values.get(k) for k in ("aliases", "keywords", "exclusions")),
+                422,
+                "辞書は分類値にだけ設定できます。",
+            )
             roster = set(values["members"] + values["leaders"])
             if self.admin:
                 group["verified"] = sorted(roster)

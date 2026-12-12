@@ -735,3 +735,66 @@ def test_publication_withdrawal(client):
     assert "確認待ち" not in client.get(path + "?workspace=true").text
     login("owner")
     assert client.get(path + "?workspace=true").json()["decision"]["reason"] == "確認待ち"
+
+
+def test_dictionary_scope(wiki, expected_error):
+    """分類値の別名・判定語・除外語を表示範囲内で使い、同名の別分類や権限に影響させない。"""
+    from packages.frontend.src.web_app.editor import suggestions
+
+    wiki.admin = True
+    wiki.configure("field", "unit", {"label": "分類", "visibility": "所属者", "expected": 0})
+    first = group(
+        wiki, "unit", name="企画", members=["reader"], aliases=["PLAN"], keywords=["立案"], exclusions=["中止"]
+    )
+    other = group(wiki, "unit", name="企画", aliases=["PLAN"])
+    assert set(suggestions("ｐｌａｎ", wiki.groups())) == {first["id"], other["id"]}
+    assert suggestions("中止 立案", wiki.groups()) == {}
+    wiki.me = "reader"
+    wiki.admin = False
+    assert suggestions("立案", wiki.groups()) == {first["id"]: "立案"}
+    assert suggestions("企画", wiki.groups()) == {first["id"]: "企画"}
+    with expected_error(Problem):
+        wiki.group({**first, "expected": 1, "keywords": []}, first["id"])
+    with expected_error(Problem):
+        group(wiki, keywords=["立案"])
+    wiki.me = "owner"
+    wiki.admin = True
+    wiki.group({**first, "expected": 1, "keywords": ["新用語"]}, first["id"])
+    assert not suggestions("立案", wiki.groups())
+
+
+def test_personal_shelf(client):
+    """最近開いた文書とお気に入りを本人ごとに分け、削除後も監査を保持し、失効後は題名を隠す。"""
+    from packages.database.src.store import transaction
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    login("reader")
+    version = client.get(path).json()
+    url = "/api/shelf/" + version["document"]
+
+    def change(action, revision=version["id"]):
+        return client.put(url, json=dict(action=action, revision=revision))
+
+    def entries(kind):
+        return client.get("/api/shelf", params={"kind": kind}).json()
+
+    assert change("追加", "stale").status_code == 409
+    assert change("追加").json()["favorite"]
+    assert len(entries("最近")) == len(entries("お気に入り")) == 1
+    assert change("履歴から削除").json()["favorite"]
+    assert not entries("最近") and len(entries("お気に入り")) == 1
+    client.get(path).raise_for_status()
+    assert not change("解除").json()["favorite"] and len(entries("最近")) == 1
+    change("追加").raise_for_status()
+    login("approver")
+    assert not entries("お気に入り")
+    client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).raise_for_status()
+    login("reader")
+    assert entries("最近") == entries("お気に入り") == []
+    assert change("追加").status_code == 404
+    with transaction() as db:
+        assert len([r for r in db.rows("audit") if r["kind"] == "閲覧" and r["actor"] == "reader"]) == 2
