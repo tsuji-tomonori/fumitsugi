@@ -3,9 +3,41 @@
 from editor import inline_link, visual_blocks, visual_inline
 from js import Event, document, window
 from puepy import t
+from pyodide.ffi import create_proxy
 from ui import bubbles_options
 
 LABEL = "整形済み本文"
+
+
+def reveal_editor_selection(event):
+    viewport = event.currentTarget
+    active = document.activeElement
+    selection = window.getSelection()
+    if (
+        not active
+        or not active.matches('#rich-body [contenteditable="true"]')
+        or not window.matchMedia("(pointer: coarse)").matches
+        or not selection.rangeCount
+        or not active.contains(selection.focusNode)
+    ):
+        return
+    span = selection.getRangeAt(0)
+    bounds = span.getBoundingClientRect()
+    top = viewport.offsetTop + 8
+    bottom = viewport.offsetTop + viewport.height - 8
+    if bounds.height > bottom - top:
+        caret = span.cloneRange()
+        caret.setStart(selection.focusNode, selection.focusOffset)
+        caret.collapse(True)
+        bounds = caret.getBoundingClientRect()
+    if bounds.bottom > bottom:
+        window.scrollBy(0, bounds.bottom - bottom)
+    elif bounds.top < top:
+        window.scrollBy(0, bounds.top - top)
+
+
+if viewport := getattr(window, "visualViewport", None):
+    viewport.addEventListener("resize", create_proxy(reveal_editor_selection))
 
 
 def add(parent, tag, content=None, **attrs):
