@@ -42,3 +42,13 @@ def recover():
         dispatch([job])
     except Exception:
         emit(Operation.PUBLICATION, 503, Failure.ASYNC)
+
+
+def unreferenced(db, revisions):
+    """保存を終えた候補のうち、現時点でDB参照がないものを報告する。削除には使わない。"""
+    candidates = set(revisions)
+    for kind in ("rev", "index", "outbox", "notice"):
+        candidates.difference_update(row["id"] for row in db.rows(kind))
+    for doc in db.rows("doc"):
+        candidates.difference_update(doc.get(key) for key in ("draft", "published", "latest"))
+    return candidates

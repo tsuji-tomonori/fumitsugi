@@ -170,9 +170,8 @@ jobs:
         env:
           INVOKER: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
-          uv run --all-groups --locked python -m packages.tools.build_frontend
-          uv run --locked python -m packages.tools.ci.guide_images "$RUNNER_TEMP/verified-distribution/build/evidence/screenshots/guide-images" --install packages/frontend/dist/guide-images
-          uv run --locked python -m packages.tools.ci.release write packages/frontend/dist/release.json "$GITHUB_SHA"
+          test ! -e packages/frontend/dist
+          cp -R "$RUNNER_TEMP/verified-distribution/build/verified-site" packages/frontend/dist
           uv run --locked python -m packages.tools.build_lambda
           uv run --locked python -m packages.tools.build_encoder
           npx --yes aws-cdk@2.1149.0 deploy --parameters "E2EInvoker=$INVOKER" --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
@@ -205,7 +204,7 @@ jobs:
         if: steps.current.outputs.deploy == 'true'
         run: |
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1 jsqr@1.4.0
-          "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
           export NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules"
           node tests/e2e/deployed.cjs "$portal"

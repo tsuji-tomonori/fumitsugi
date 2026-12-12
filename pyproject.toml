@@ -35,6 +35,10 @@ select = ["E4", "E7", "E9", "F", "I"]
 [tool.coverage.run]
 branch = true
 relative_files = true
+omit = ["*/.venv/*", "*/node_modules/*", "*/vendor/*", "*/dist/*", "*/cdk.out/*"]
+
+[tool.coverage.report]
+include_namespace_packages = true
 
 [tool.fumitsugi.coverage]
 line = 90

@@ -344,8 +344,9 @@ def test_answer_candidate_boundary(client, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["document", "attachment", "search", "answers"])
-def test_revocation_during_read(client, monkeypatch, kind):
-    """本文取得または検索中に別接続で確定した取消を、返却前の新しい読取で反映する。"""
+@pytest.mark.parametrize("change", ["revoke", "transfer", "replace", "unchanged"])
+def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplog):
+    """別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。"""
     from packages.database.src.store import Store, connect
 
     def login(subject):
@@ -361,7 +362,20 @@ def test_revocation_during_read(client, monkeypatch, kind):
 
     def revoke(db):
         with transaction(write=True) as other:
-            Wiki(other, None, "approver").revoke_access(grant, generation)
+            from packages.database.src.store import Objects
+            from tests.test_publication import update
+
+            if change == "revoke":
+                Wiki(other, None, "approver").revoke_access(grant, generation)
+            elif change == "transfer":
+                [audience] = [g for g in other.rows("group") if g["name"] == "公開先"]
+                Wiki(other, None, "owner").group(
+                    {**audience, "members": ["approver"], "expected": audience["generation"]}, audience["id"]
+                )
+            elif change == "replace":
+                original = other.get("doc", path.split("/")[-1])
+                latest = update(Wiki(other, Objects(), "owner"), original, "新しい手順")
+                Wiki(other, None, "approver").vote(latest["id"], latest["draft"], True, latest["sequence"])
         changed.append(grant)
         old(db)
 
@@ -369,10 +383,17 @@ def test_revocation_during_read(client, monkeypatch, kind):
     if kind in ("search", "answers"):
         response = client.post("/api/" + kind, json={"query": "復旧"})
         assert response.status_code == 200
-        assert (response.json() if kind == "search" else response.json()["citations"]) == []
+        hits = response.json() if kind == "search" else response.json()["citations"]
+        assert len(hits) == int(change == "unchanged")
     else:
         response = client.get(path + ("/attachments/manual.txt" if kind == "attachment" else ""))
-        assert response.status_code == 404
-        assert response.content != b"abc" and "location" not in response.headers
+        assert response.status_code == (200 if change == "unchanged" else 404)
+        if change != "unchanged":
+            assert response.content != b"abc" and "location" not in response.headers
     assert changed == [grant]
-    assert "運用手順" not in response.text and "復旧手順を実行" not in response.text
+    captured = capsys.readouterr()
+    outputs = caplog.text + captured.out + captured.err + str(response.headers)
+    if change != "unchanged":
+        outputs += response.text
+    for protected in ("運用手順", "復旧手順を実行", "YWJj"):
+        assert protected not in outputs

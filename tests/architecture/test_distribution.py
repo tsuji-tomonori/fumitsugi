@@ -68,3 +68,22 @@ def test_dsql_layer(tmp_path, expected_error):
             }
         archives.append(archive.read_bytes())
     assert archives[0] == archives[1]
+
+
+def test_offline_inventory(tmp_path, expected_error):
+    """配布物の不足・旧資材・内容差と準備済み依存の改変をオフラインで検出する。"""
+    from packages.tools.build_frontend import build, compare, inventory
+
+    site = tmp_path / "site"
+    site.mkdir()
+    file = site / "index.html"
+    file.write_text("a")
+    clean = inventory(site)
+    compare(clean, inventory(site))
+    for changed in [{}, {**clean, "extra": "b"}, {"index.html": "b"}]:
+        with expected_error(ValueError, match="配布物の差異"):
+            compare(clean, changed)
+    (tmp_path / "pyscript.tgz").write_bytes(b"changed")
+    with expected_error(ValueError, match="ハッシュ"):
+        build(tmp_path / "copy", tmp_path)
+    assert set(clean) == {"index.html"}

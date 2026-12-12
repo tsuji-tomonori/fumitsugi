@@ -70,7 +70,7 @@ jobs:
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
         run: |
           python -m packages.tools.testing.publication_replay
-          uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay
+          uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay tests/test_storage.py::test_publication_interruptions
           uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage
           uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay
       - name: HTTPの実測をCedar候補と照合
@@ -110,15 +110,20 @@ jobs:
       - name: 書式と型を検査
         run: |
           uv export --locked --all-groups --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements.txt" >/dev/null
-          uvx --python 3.14 pip-audit==2.10.0 --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
           uv export --project packages/model/encoder --locked --no-emit-project --no-hashes -o "$RUNNER_TEMP/encoder.txt" >/dev/null
-          uvx --python 3.14 pip-audit==2.10.0 --disable-pip --no-deps -r "$RUNNER_TEMP/encoder.txt"
+          python -m packages.tools.ci.dependencies
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked mypy --strict packages/model/src/decision.py
           uv run --locked pyright packages/model/src/decision.py
           uv run --locked ty check packages/model/src/decision.py
           uv run --all-groups --locked python -m packages.tools.testing.type_detection
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: dependencies-${{ github.run_attempt }}
+          path: build/dependencies
+          if-no-files-found: error
   acceptance:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -138,7 +143,7 @@ jobs:
           mkdir -p build/evidence
           uv run --locked --all-groups python -m pytest --collect-only -q --write-test-plan=build/evidence/test-plan.json
           status=0
-          uv run --locked --all-groups python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml || status=$?
+          uv run --locked --all-groups python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml || status=$?
           uv run --locked python -m packages.tools.ci.sanitize_evidence build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.condition_results
           test "$status" -eq 0
@@ -226,7 +231,7 @@ jobs:
         run: |
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
-          "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
           uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
@@ -240,6 +245,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" node tests/e2e/portal.cjs
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
+          uv run --locked --offline --all-groups python -m packages.tools.build_frontend --reproduce "$VERIFIED_COMMIT"
           python -m packages.tools.ci.provenance stamp distribution .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
@@ -248,6 +254,8 @@ jobs:
           if-no-files-found: error
           path: |
             distribution.json
+            build/verified-site
+            build/frontend.json
             cdk.out/Fumitsugi.template.json
             build/evidence/screenshots
             build/evidence/recovery.json

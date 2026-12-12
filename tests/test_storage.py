@@ -258,3 +258,72 @@ def test_committed_outbox(client, monkeypatch, expected_error):
         assert [row["id"] for row in db.rows("index")] == [key]
         assert [row["id"] for row in db.rows("notice")] == [key], "確定版の通知"
         assert [row["revision"] for row in db.rows("audit") if row["kind"] == "公開"] == [key]
+
+
+def test_publication_interruptions(client, monkeypatch, expected_error):
+    """本文・版・決裁・送信・索引・通知の各中断後に別接続から確定版とキューを照合する。"""
+    from packages.backend.src.outbox import unreferenced
+    from packages.backend.src.wiki import Wiki
+    from packages.tools.testing.interruptions import STEPS
+    from tests.test_publication import doc, group, update
+
+    objects = store.Objects()
+    saved = []
+    save = objects.save
+    put = store.Store.put
+    with store.transaction(True) as db:
+        wiki = Wiki(db, objects, "owner")
+        project = group(wiki, leaders=["owner", "lead"])
+        initial = doc(wiki, project, steps=["project_leader"])
+    key = initial["id"]
+
+    def interrupt_write(db, kind, row):
+        result = put(db, kind, row)
+        if kind == op:
+            raise TimeoutError(kind)
+        return result
+
+    def interrupt_save(revision, payload):
+        save(revision, payload)
+        saved.append(revision)
+        if op == "body":
+            raise TimeoutError(op)
+
+    monkeypatch.setattr(objects, "save", interrupt_save)
+    monkeypatch.setattr(store.Store, "put", interrupt_write)
+    for step in STEPS:
+        op = step.operation
+        if op in ("body", "rev"):
+            with expected_error(TimeoutError, match=op), store.transaction(True) as db:
+                update(Wiki(db, objects, "owner"), initial)
+        elif op == "save":
+            with store.transaction(True) as db:
+                draft = update(Wiki(db, objects, "owner"), initial)["draft"]
+        elif op in ("outbox", "doc"):
+            with expected_error(TimeoutError, match=op), store.transaction(True) as db:
+                Wiki(db, objects, "lead").vote(key, draft, True)
+        elif op == "approve":
+            with store.transaction(True) as db:
+                Wiki(db, objects, "lead").vote(key, draft, True)
+        elif op == "timeout":
+            from packages.backend.src.wiki import Problem
+
+            with expected_error(Problem), store.transaction(True) as db:
+                Wiki(db, objects, "lead").vote(key, draft, True)
+        elif op in ("index", "notice"):
+            with expected_error(TimeoutError, match=op):
+                worker.process(draft)
+        else:
+            assert op in ("deliver", "duplicate")
+            worker.process(draft)
+        with store.transaction() as db:
+            record = db.get("doc", key)
+            assert record["published"] == (saved[-1] if step.published else None)
+            assert record["draft"] == (saved[-1] if step.draft else None)
+            assert len(db.rows("outbox")) == step.queued
+            assert len(db.rows("index")) == len(db.rows("notice")) == step.indexed
+            assert [a["revision"] for a in db.rows("audit") if a["kind"] == "公開"] == (
+                [saved[-1]] if step.published else []
+            )
+            assert unreferenced(db, saved) == set(saved[:2])
+            assert bool(list(Wiki(db, objects, "owner").evidence_sections())) == bool(step.published)

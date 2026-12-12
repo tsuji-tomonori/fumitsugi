@@ -1,6 +1,8 @@
+import argparse
 import json
 import shutil
 import tarfile
+import tempfile
 import urllib.request
 from hashlib import sha256
 from importlib.metadata import distribution
@@ -30,8 +32,7 @@ def editor_contract():
     }
 
 
-def build():
-    shutil.copytree("packages/frontend/public", DIST, dirs_exist_ok=True)
+def prepare():
     cache = Path("build/vendor")
     cache.mkdir(parents=True, exist_ok=True)
     for name, (url, digest) in BUNDLES.items():
@@ -40,7 +41,21 @@ def build():
             urllib.request.urlretrieve(url, archive)
         if sha256(archive.read_bytes()).hexdigest() != digest:
             raise ValueError(f"配布物のハッシュが一致しません。{name}")
-        dest = DIST / "vendor" / name
+    return cache
+
+
+def build(dist, cache):
+    public = Path("packages/frontend/public")
+    if {p.name for p in public.iterdir()} != {"index.html", "ui.css"} or 'href="/ui.css"' not in (
+        public / "index.html"
+    ).read_text():
+        raise ValueError("未参照の公開資材または不足があります。")
+    shutil.copytree(public, dist)
+    for name, (_, digest) in BUNDLES.items():
+        archive = cache / (name + ".tgz")
+        if sha256(archive.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"配布物のハッシュが一致しません。{name}")
+        dest = dist / "vendor" / name
         dest.mkdir(parents=True, exist_ok=True)
         with tarfile.open(archive) as tar:
             for member in tar:
@@ -60,21 +75,76 @@ def build():
     pkg = distribution("puepy")
     for item in pkg.files or []:
         if (item.parts[0] == "puepy" and item.suffix == ".py") or item.name.upper() == "LICENSE":
-            dest = DIST / "vendor" / ("puepy/LICENSE" if item.name.upper() == "LICENSE" else str(item))
+            dest = dist / "vendor" / ("puepy/LICENSE" if item.name.upper() == "LICENSE" else str(item))
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(pkg.locate_file(item), dest)
             if item.suffix == ".py":
-                files["/" + dest.relative_to(DIST).as_posix()] = "./" + item.as_posix()
+                files["/" + dest.relative_to(dist).as_posix()] = "./" + item.as_posix()
     for path in Path("packages/frontend/src/web_app").glob("*.py"):
-        shutil.copyfile(path, DIST / path.name)
+        shutil.copyfile(path, dist / path.name)
         if path.name != "app.py":
             files["/" + path.name] = "./" + path.name
-    (DIST / "editor_contract.py").write_text(
+    (dist / "editor_contract.py").write_text(
         "".join(f"{key} = {value!r}\n" for key, value in editor_contract().items())
     )
     files["/editor_contract.py"] = "./editor_contract.py"
-    (DIST / "pyscript.json").write_text(json.dumps({"interpreter": "/vendor/pyodide/pyodide.mjs", "files": files}))
+    (dist / "pyscript.json").write_text(
+        json.dumps({"interpreter": "/vendor/pyodide/pyodide.mjs", "files": files}, sort_keys=True)
+    )
+
+
+def inventory(directory):
+    paths = sorted(directory.rglob("*"))
+    if not paths or any(p.is_symlink() for p in paths):
+        raise ValueError("配布元が空かリンクが含まれています。")
+    return {p.relative_to(directory).as_posix(): sha256(p.read_bytes()).hexdigest() for p in paths if p.is_file()}
+
+
+def compare(before, after):
+    if before != after:
+        raise ValueError(
+            f"配布物の差異: {sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))}"
+        )
+
+
+def reproduce(cache, sha, images):
+    from packages.tools.ci.guide_images import manifest
+    from packages.tools.ci.release import marker
+
+    manifest(images)
+    browser = inventory(DIST)
+    samples = []
+    with tempfile.TemporaryDirectory() as folder:
+        for n in ("a", "b"):
+            work = Path(folder) / n
+            shutil.copytree(cache, work / "vendor")
+            target = work / "site"
+            build(target, work / "vendor")
+            compare(browser, inventory(target))
+            shutil.copytree(images, target / "guide-images")
+            (target / "release.json").write_text(json.dumps(marker(sha)) + "\n")
+            samples.append(inventory(target))
+        compare(*samples)
+        shutil.copytree(target, Path("build/verified-site"))
+    report = {"sha": sha, "dependencies": BUNDLES, "puepy": distribution("puepy").version, "files": samples[0]}
+    Path("build/frontend.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reproduce")
+    args = parser.parse_args()
+    if args.reproduce:
+        import sys
+
+        def offline(event, args):
+            if event in ("socket.connect", "socket.getaddrinfo", "subprocess.Popen"):
+                raise RuntimeError("オフライン再生成中の外部接続です。")
+
+        sys.addaudithook(offline)
+        reproduce(Path("build/vendor"), args.reproduce, Path("build/evidence/screenshots/guide-images"))
+    else:
+        cache = prepare()
+        if DIST.exists():
+            shutil.rmtree(DIST)
+        build(DIST, cache)

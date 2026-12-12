@@ -508,3 +508,82 @@ def test_retry_selection():
     ]:
         with pytest.raises(ValueError):
             select(sources, files, "distribution", "v", "1")
+
+
+def test_regression_control(expected_error):
+    """同じ障害例で修正前後の検査式と既存の正常例を照合し、誤合格・誤不合格・証跡を別々に集計する。"""
+    from packages.tools.testing.regression import benchmark, fixed
+
+    results = benchmark()
+    assert results["観測点照合"] == dict(evidence=1, correct=4, false_accept=0, false_reject=0)
+    assert results["修正後のみ"]["false_accept"] == 2
+    before = ET.fromstring(
+        '<testsuite><testcase><properties><property name="nodeid" value="a"/></properties><failure message="AssertionError: 公開"/></testcase><testcase><properties><property name="nodeid" value="b"/></properties></testcase></testsuite>'
+    )
+    after = deepcopy(before)
+    after[0].remove(after[0].find("failure"))
+    assert fixed(85, "a", "公開", before, after)["preserved"] == 1
+    ET.SubElement(after[1], "failure", message="別の失敗")
+    with expected_error(ValueError):
+        fixed(85, "a", "公開", before, after)
+    after.remove(after[1])
+    with expected_error(ValueError):
+        fixed(85, "a", "公開", before, after)
+
+
+def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
+    """固定依存の脆弱性と取得失敗を区別し、ブラウザーの一時的な取得障害だけを最大3回試す。"""
+    from unittest.mock import Mock
+
+    from packages.tools.ci.dependencies import audit, browser
+
+    monkeypatch.chdir(tmp_path)
+
+    def run(command, **options):
+        if findings is not None:
+            Path(command[-1]).write_text(
+                json.dumps(dict(dependencies=[dict(name="sample", version="1", vulns=findings)]))
+            )
+        return subprocess.CompletedProcess(command, int(findings != []))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    lock = tmp_path / "lock"
+    lock.write_text("sample==1")
+    for n, (findings, label) in enumerate(
+        [([], "合格"), ([dict(id="example", fix_versions=["2"])], "脆弱性"), (None, "取得失敗")]
+    ):
+        assert audit(str(n), lock, lock) == (n == 0)
+        assert json.loads(Path(f"build/dependencies/{n}-result.json").read_text())["status"] == label
+
+    def status(code, message):
+        return subprocess.CompletedProcess([], code, "", message)
+
+    retry = Mock(side_effect=[status(1, "ECONNRESET"), status(0, "")])
+    browser([], retry, lambda _: None)
+    assert retry.call_count == 2
+    for message, count in [("EAI_AGAIN", 3), ("403 Forbidden", 1), ("AssertionError", 1)]:
+        denied = Mock(return_value=status(1, message))
+        with expected_error(RuntimeError):
+            browser([], denied, lambda _: None)
+        assert denied.call_count == count
+
+
+def test_coverage_inventory(expected_error):
+    """配布対象の欠測と定数・自己比較を検出し、実行時の値と期待例外の検査を維持する。"""
+    from packages.tools.testing.coverage_gate import check_assertions, inventory
+
+    for source in ["assert True", "assert item.name==item.name"]:
+        with expected_error(ValueError):
+            check_assertions(source)
+    check_assertions("with pytest.raises(ValueError): parse('bad')")
+    for path in Path("tests").rglob("test_*.py"):
+        check_assertions(path.read_text())
+    counts = dict(num_statements=100, num_branches=100, covered_lines=90, covered_branches=85)
+    sources = {"a.py": {"summary": counts}}
+    inventory(sources, {"a.py"})
+    with expected_error(ValueError):
+        inventory(sources, {"a.py", "b.py"})
+    counts["covered_branches"] = 101
+    with expected_error(ValueError):
+        inventory(sources, {"a.py"})
+    assert "b.py" not in sources
