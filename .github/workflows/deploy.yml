@@ -137,13 +137,34 @@ jobs:
         if: steps.current.outputs.deploy == 'true'
         run: uv run --all-groups --locked python -m packages.tools.ci.alias_history before "$RUNNER_TEMP/aliases"
 
+      - name: 検証に成功した配布物を特定
+        id: source
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ needs.verify-main.outputs.run_id }}
+          TARGET_SHA: ${{ github.sha }}
+        run: python -m packages.tools.ci.artifact_source distribution >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: steps.current.outputs.deploy == 'true'
         with:
-          name: distribution
+          artifact-ids: ${{ steps.source.outputs.artifact }}
+          merge-multiple: true
           run-id: ${{ needs.verify-main.outputs.run_id }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/verified-distribution
+      - name: 検証時と配布時の内容を照合
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          SOURCE_RUN: ${{ needs.verify-main.outputs.run_id }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from packages.tools.ci.provenance import manifest
+          source = dict(repository=os.environ["GITHUB_REPOSITORY"], sha=os.environ["GITHUB_SHA"], run=os.environ["SOURCE_RUN"], pr="", event="push")
+          manifest("distribution", Path(os.environ["RUNNER_TEMP"])/"verified-distribution", source, check=True)
+          PY
       - name: 文継のスタックをデプロイ
         if: steps.current.outputs.deploy == 'true'
         env:
@@ -250,4 +271,6 @@ jobs:
           if [[ "$archived_run" != "$VERIFY_RUN" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$archived_run" | jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .event == "push" and .conclusion == "success"'
           fi
+          pr=$(jq -er .merged_pr merge.json)
+          echo "PR #$pr → $GITHUB_SHA → [Verify](https://github.com/$GITHUB_REPOSITORY/actions/runs/$VERIFY_RUN) → [関数版・本番E2E・読み戻し](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)" >> "$GITHUB_STEP_SUMMARY"
           echo "統合版 $GITHUB_SHA の配備、公開・閲覧承認・失効までの本番E2E、evidence履歴を確認しました。" >> "$GITHUB_STEP_SUMMARY"

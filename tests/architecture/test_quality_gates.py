@@ -390,3 +390,121 @@ def test_mutation_judgement(expected_error):
     with expected_error(ValueError):
         validate(ET.Element("empty"), "case", 1, "公開")
     assert failure.get("message").startswith("AssertionError: 別の失敗")
+
+
+def test_repository_hooks(tmp_path, monkeypatch):
+    """通常・浅い取得で部分ステージを検査し、mainの削除と履歴消失を送信前に拒否する。"""
+    import os
+    import shutil
+    import subprocess
+
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+
+    def git(folder, *args, ok=True):
+        result = subprocess.run(["git", *args], cwd=folder, capture_output=True)
+        assert (result.returncode == 0) == ok, (args, result.stderr)
+        return result.stdout.strip()
+
+    bare = tmp_path / "local.git"
+    git(tmp_path, "init", "--bare", "-b", "main", str(bare))
+    seed = tmp_path / "seed"
+    git(tmp_path, "init", "-b", "main", str(seed))
+    git(seed, "config", "user.name", "Test")
+    git(seed, "config", "user.email", "test@example.invalid")
+    for n in range(2):
+        git(seed, "commit", "--allow-empty", "-m", f"test: seed {n}")
+    git(seed, "push", bare.as_uri(), "main")
+    for depth in ("full", "shallow"):
+        repo = tmp_path / depth
+        git(tmp_path, "clone", *(["--depth=1"] if depth == "shallow" else []), bare.as_uri(), str(repo))
+        assert git(repo, "rev-parse", "--is-shallow-repository") == (b"true" if depth == "shallow" else b"false")
+        git(repo, "config", "user.name", "Test")
+        git(repo, "config", "user.email", "test@example.invalid")
+        git(repo, "config", "core.autocrlf", "false")
+        git(repo, "config", "core.hooksPath", ".githooks")
+        git(repo, "switch", "-c", "work-" + depth)
+        for folder in (".githooks", "packages/tools/vendor/git-secrets"):
+            shutil.copytree(folder, repo / folder)
+        checker = Path("packages/tools/ci/check_text.py")
+        (repo / checker).parent.mkdir(parents=True)
+        shutil.copy(checker, repo / checker)
+        initial = git(repo, "rev-parse", "HEAD").decode()
+        sample = repo / "example.txt"
+        for raw in [b"bad\r\n", b"AK" + "IA".encode() + b"X" * 16 + b"\n"]:
+            sample.write_bytes(raw)
+            git(repo, "add", "example.txt")
+            git(repo, "commit", "-m", "test: rejected", ok=False)
+            assert git(repo, "rev-parse", "HEAD").decode() == initial
+        sample.write_bytes(depth.encode() + b"\n")
+        git(repo, "add", "example.txt")
+        git(repo, "commit", "-m", "invalid", ok=False)
+        sample.write_bytes(b"unstaged\r\n")
+        git(repo, "commit", "-m", "test: accepted")
+        assert git(repo, "show", "HEAD:example.txt") == depth.encode()
+        git(repo, "push", "origin", "HEAD:refs/heads/work-" + depth)
+        git(repo, "push", "origin", "HEAD:main")
+        current = git(bare, "rev-parse", "main")
+        assert current == git(repo, "rev-parse", "HEAD")
+        if depth == "shallow":
+            missing = git(bare, "rev-parse", "main~2").decode()
+            refusal = subprocess.run(
+                ["sh", ".githooks/pre-push"],
+                cwd=repo,
+                input=f"HEAD {current.decode()} refs/heads/main {missing}\n".encode(),
+                capture_output=True,
+            )
+            assert refusal.returncode != 0 and "履歴が不足".encode() in refusal.stderr
+        git(repo, "push", "origin", ":main", ok=False)
+        git(repo, "push", "--force", "origin", initial + ":main", ok=False)
+        assert git(bare, "rev-parse", "main") == current
+
+
+def test_retry_selection():
+    """失敗分だけを再実行しても各ジョブの成功した試行だけを採用し、失効・別版・重複・失敗を拒否する。"""
+    from packages.tools.ci.artifact_source import producers, select
+
+    jobs = {
+        key: dict(result="success", outputs=dict(artifact=str(i), digest="f" * 64, attempt="1"))
+        for i, key in enumerate(("acceptance", "distribution", "scale"), 1)
+    }
+    assert len(producers(jobs, 1)) == 3
+    jobs["distribution"]["outputs"]["attempt"] = "2"
+    assert producers(jobs, 2)["scale"]["attempt"] == "1"
+    with pytest.raises(ValueError):
+        producers(jobs, 1)
+    for changed in [dict(digest="missing"), dict(artifact="1"), dict(attempt="0")]:
+        bad = deepcopy(jobs)
+        bad["distribution"]["outputs"].update(changed)
+        with pytest.raises(ValueError):
+            producers(bad, 2)
+    job = dict(name="distribution", conclusion="success", head_sha="v", run_attempt=2)
+    item = dict(
+        name="distribution-2",
+        id=2,
+        expired=False,
+        digest="sha256:" + "f" * 64,
+        workflow_run=dict(head_sha="v", id=1),
+    )
+    previous = dict(item, name="distribution-1", id=3)
+    assert select([job], [previous, item], "distribution", "v", "1") == 2
+    for sources, files in [
+        ([job], [previous]),
+        ([job], [item, item]),
+        ([job], [dict(item, expired=True)]),
+        ([dict(job, conclusion="failure")], [item]),
+        ([job], [dict(item, workflow_run=dict(head_sha="other", id=1))]),
+        ([job], [dict(item, workflow_run=dict(head_sha="v", id=2))]),
+    ]:
+        with pytest.raises(ValueError):
+            select(sources, files, "distribution", "v", "1")

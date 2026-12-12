@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
 .githooks/scan-secrets
-exec task hook:staged
+exec python packages/tools/ci/check_text.py --staged
