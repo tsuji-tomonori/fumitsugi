@@ -5,6 +5,11 @@ import sys
 import tomllib
 from pathlib import Path
 
+METRICS = {
+    "line": ("covered_lines", "num_statements"),
+    "branch": ("covered_branches", "num_branches"),
+}
+
 
 def measurements(files):
     results = {}
@@ -18,10 +23,7 @@ def measurements(files):
             raise ValueError(f"{package}: 測定値がありません。")
         results[package] = {
             name: (sum(row[covered] for row in entries), sum(row[total] for row in entries))
-            for name, covered, total in (
-                ("line", "covered_lines", "num_statements"),
-                ("branch", "covered_branches", "num_branches"),
-            )
+            for name, (covered, total) in METRICS.items()
         }
     return results
 
@@ -32,10 +34,26 @@ def inventory(files, expected):
     if missing:
         raise ValueError(f"網羅率ファイル欠落: {sorted(missing)}")
     for path, data in files.items():
-        row = data["summary"]
-        for key, total in (("covered_lines", "num_statements"), ("covered_branches", "num_branches")):
-            if not 0 <= row[key] <= row[total]:
-                raise ValueError(f"不正な計測値: {path}")
+        row = data.get("summary", {})
+        for covered, total in METRICS.values():
+            count, denominator = row.get(covered), row.get(total)
+            if type(count) is not int or type(denominator) is not int or not 0 <= count <= denominator:
+                raise ValueError(f"不正な計測値: {path} {covered}")
+
+
+def verify_measurements(report, limits, expected=frozenset()):
+    if report.get("meta", {}).get("branch_coverage") is not True:
+        raise ValueError("行と分岐の測定結果が必要です。")
+    files = report["files"]
+    inventory(files, expected)
+    results = measurements(files)
+    for package, counts in results.items():
+        for metric, (covered, total) in counts.items():
+            if not total:
+                raise ValueError(f"{package} {metric}: 測定の分母がありません。")
+            if covered * 100 < limits[metric] * total:
+                raise ValueError(f"{package} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+    return results
 
 
 def check_assertions(source):
@@ -57,7 +75,8 @@ def check_assertions(source):
 
 def coverage_report(path="build/coverage.json"):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
-    files = json.loads(Path(path).read_text())["files"]
+    report = json.loads(Path(path).read_text())
+    files = report["files"]
     is_unit = Path(path).name == "unit-coverage.json"
     if is_unit:
         modules = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
@@ -70,18 +89,16 @@ def coverage_report(path="build/coverage.json"):
                 part.startswith(".") or part in {"node_modules", "vendor", "dist", "cdk.out"} for part in p.parts
             )
         }
-    inventory(files, expected)
+    results = verify_measurements(report, limits, expected)
     rows = [
         "# パッケージ別カバレッジ",
         "",
         "| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |",
         "| --- | --- | ---: | ---: | ---: |",
     ]
-    for package, counts in measurements(files).items():
+    for package, counts in results.items():
         for metric, (covered, total) in counts.items():
-            percent = 100 * covered / total if total else 100
-            if percent < limits[metric]:
-                raise ValueError(f"{package} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+            percent = 100 * covered / total
             label = {"line": "C0（行）", "branch": "C1（分岐）"}[metric]
             rows.append(f"| {package} | {label} | {covered} / {total} | {percent:.2f}％ | {limits[metric]}％ |")
     if not is_unit:
@@ -95,10 +112,10 @@ def coverage_report(path="build/coverage.json"):
             counts = [
                 d["summary"] for k, d in files.items() if k.replace(chr(92), "/").startswith("packages/" + prefix)
             ]
-            for key, total in (("covered_lines", "num_statements"), ("covered_branches", "num_branches")):
-                rows.append(
-                    f"- {prefix} {key} {sum(c[key] for c in counts)} / {sum(c[total] for c in counts)} （{reason}）"
-                )
+            for key, total in METRICS.values():
+                denominator = sum(c[total] for c in counts)
+                value = f"{sum(c[key] for c in counts)} / {denominator}" if denominator else "未計測"
+                rows.append(f"- {prefix} {key} {value} （{reason}）")
     return rows
 
 

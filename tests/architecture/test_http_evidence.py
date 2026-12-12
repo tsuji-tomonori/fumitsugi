@@ -52,11 +52,26 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric):
         for name in ("backend", "database", "agent", "model")
     }
     data = Path("build/coverage.json")
-    data.write_text(json.dumps({"files": files}))
+    report = {"meta": {"branch_coverage": True}, "files": files}
+
+    def write_report():
+        data.write_text(json.dumps(report))
+
+    write_report()
     assert any("100.00％" in row for row in coverage_report())
-    files["packages/backend/src/main.py"]["summary"][metric] = 1
-    data.write_text(json.dumps({"files": files}))
+    assert any("frontend/ covered_lines 未計測" in row for row in coverage_report())
+    backend = files["packages/backend/src/main.py"]["summary"]
+    backend[metric] = 90 if metric == "covered_lines" else 85
+    write_report()
+    assert any(f"{backend[metric]}.00％" in row for row in coverage_report())
+    backend[metric] -= 1
+    write_report()
     with expected_error(ValueError, match="backend"):
+        coverage_report()
+    backend[metric] = 0
+    backend["num_statements" if metric == "covered_lines" else "num_branches"] = 0
+    write_report()
+    with expected_error(ValueError, match="backend.*分母"):
         coverage_report()
 
 
