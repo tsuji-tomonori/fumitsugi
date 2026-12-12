@@ -169,7 +169,11 @@ def check_operation_evidence(expected_error):
         for key, n in [("empty-rules", 1), ("rule-approve", 2), ("rule-conflict", 4)]
     ]
     values = {"nodeid": [node], "http_response": list(map(json.dumps, routes)), "http_trace": traces}
-    observations = ["L20 actual == expected → True"]
+    observations = [
+        f"L{20 + index} {expression} → true [HTTP {receipt['number']}]"
+        for receipt in receipts
+        for index, expression in enumerate(receipt["assertions"])
+    ]
     values["http_assertion"] = list(map(json.dumps, receipts))
     text = "\n".join(render(values, observations))
     assert text.count("目的：") == 3 and text.count("期待") == 6, "操作と検査の対応"
@@ -180,6 +184,7 @@ def check_operation_evidence(expected_error):
         [],
         receipts[:-1],
         [*receipts[:-1], {**receipts[-1], "number": 3}],
+        [*receipts[:-1], {**receipts[-1], "number": 3, "digest": hashlib.sha256(traces[2].encode()).hexdigest()}],
         [*receipts[:-1], {**receipts[-1], "digest": receipts[1]["digest"]}],
         [*receipts[:-1], {**receipts[-1], "predicate": 1}],
         [*receipts[:-1], {**receipts[-1], "predicate": False}],
@@ -187,6 +192,16 @@ def check_operation_evidence(expected_error):
     ):
         with expected_error(ValueError, match="操作別"):
             render({**values, "http_assertion": list(map(json.dumps, invalid))}, observations)
+
+    for invalid_observations in (
+        observations[:-1],
+        [*observations, observations[-1]],
+        [*observations, "L30 predicate → true [HTTP 3]"],
+    ):
+        with expected_error(ValueError, match="操作別"):
+            render(values, invalid_observations)
+    with expected_error(ValueError, match="別ケース"):
+        render({**values, "nodeid": ["tests/test_demo.py::test_other"], "http_assertion": []}, observations)
 
 
 def check_concurrent_trace():

@@ -31,10 +31,13 @@ def evidence_case(request):
 
 def pytest_assertion_pass(item, lineno, orig, expl):
     if item.config.getoption("xmlpath"):
-        actual = expl.splitlines()[0]
-        if (executed := getattr(item, "_checked_http_assertions", None)) is not None:
+        if context := getattr(item, "_checked_http_assertions", None):
+            number, executed = context
             executed.append(orig)
-        item.user_properties.append(("observation", f"L{lineno} {orig} → {actual[:400]}"))
+            actual = f"true [HTTP {number}]"
+        else:
+            actual = expl.splitlines()[0][:400]
+        item.user_properties.append(("observation", f"L{lineno} {orig} → {actual}"))
 
 
 @pytest.fixture
@@ -69,44 +72,48 @@ def client(tmp_path, monkeypatch, request):
 
 @pytest.fixture
 def checked_http(client, request):
-    from packages.tools.testing.http_trace import EXECUTED_ASSERTIONS, OPERATIONS, digest
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, digest
 
-    def check(key, path):
-        operation = OPERATIONS[key]
+    def check(key, path, verify=None, **options):
+        operation = CASE_OPERATIONS[request.node.nodeid][key]
         before = len(request.node.user_properties)
-        response = client.request(operation.route[0], path)
+        response = client.request(operation.route[0], path, **options)
         (recorded,) = [value for item, value in request.node.user_properties[before:] if item == "http_trace"]
         record = json.loads(recorded)
         observed_status = response.status_code
         assert record["route"] == list(operation.route)
-        body = response.json()
-        if key == "empty-rules":
-            predicate = body == []
-        elif key == "rule-approve":
-            fixture_actor = "lead"
-            predicate = body.get("approved_by") == fixture_actor
-        else:
-            detail = body.get("detail")
-            predicate = isinstance(detail, str) and bool(detail)
-        request.node._checked_http_assertions = executed = []
+        executed = []
+        request.node._checked_http_assertions = record["number"], executed
         try:
             assert observed_status == operation.route[2]
-            assert predicate
+            if verify is not None:
+                verify(response)
+            else:
+                body = response.json()
+                if key == "empty-rules":
+                    predicate = body == []
+                elif key == "rule-approve":
+                    fixture_actor = "lead"
+                    predicate = body.get("approved_by") == fixture_actor
+                else:
+                    detail = body.get("detail")
+                    predicate = isinstance(detail, str) and bool(detail)
+                assert predicate
         finally:
             del request.node._checked_http_assertions
-        if not request.config.getoption("xmlpath"):
-            return
-        if tuple(executed) != EXECUTED_ASSERTIONS:
-            raise ValueError("操作別に実行した検査式がありません。")
-        receipt = dict(
-            key=key,
-            number=record["number"],
-            digest=digest(recorded),
-            status=observed_status,
-            predicate=predicate,
-            assertions=executed,
-        )
-        request.node.user_properties.append(("http_assertion", json.dumps(receipt)))
+        if request.config.getoption("xmlpath"):
+            if tuple(executed) != operation.assertions:
+                raise ValueError("操作別に実行した検査式がありません。")
+            receipt = dict(
+                key=key,
+                number=record["number"],
+                digest=digest(recorded),
+                status=observed_status,
+                predicate=True,
+                assertions=executed,
+            )
+            request.node.user_properties.append(("http_assertion", json.dumps(receipt)))
+        return response
 
     return check
 
