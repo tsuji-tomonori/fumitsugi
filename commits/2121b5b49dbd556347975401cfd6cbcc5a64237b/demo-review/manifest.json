@@ -1,0 +1,308 @@
+{
+  "mode": "CIの合成データ",
+  "source": "2121b5b49dbd556347975401cfd6cbcc5a64237b",
+  "demo": {
+    "sha": "3adb33d2737547f32dbb112eeb3853663648312a",
+    "scenes": {
+      "layout": {
+        "second": 27.5,
+        "label": "共通ナビゲーション",
+        "file": "reference-layout.png"
+      },
+      "intake": {
+        "second": 2.3,
+        "label": "Markdown・添付の取り込み",
+        "file": "reference-intake.png"
+      },
+      "reading": {
+        "second": 6,
+        "label": "文書の閲覧",
+        "file": "reference-reading.png"
+      },
+      "editor": {
+        "second": 13.5,
+        "label": "整形編集",
+        "file": "reference-editor.png"
+      },
+      "submission": {
+        "second": 17.3,
+        "label": "公開申請の確認",
+        "file": "reference-submission.png"
+      },
+      "approval-review": {
+        "second": 23,
+        "label": "承認の差分",
+        "file": "reference-approval-review.png"
+      },
+      "answer": {
+        "second": 33,
+        "label": "文書を開いたまま質問",
+        "file": "reference-answer.png"
+      },
+      "citation": {
+        "second": 37.8,
+        "label": "版・節を照合した引用",
+        "file": "reference-citation.png"
+      },
+      "download": {
+        "second": 41.5,
+        "label": "表示中の版の添付取得",
+        "file": "reference-download.png"
+      }
+    }
+  },
+  "captured": [
+    {
+      "scene": "intake",
+      "device": "desktop",
+      "viewport": null,
+      "file": "intake-desktop.png",
+      "condition": "UI-052"
+    },
+    {
+      "scene": "intake",
+      "device": "tablet",
+      "viewport": null,
+      "file": "intake-tablet.png",
+      "condition": "UI-052"
+    },
+    {
+      "scene": "intake",
+      "device": "phone",
+      "viewport": null,
+      "file": "intake-phone.png",
+      "condition": "UI-052"
+    },
+    {
+      "scene": "editor",
+      "device": "desktop",
+      "viewport": null,
+      "file": "editor-desktop.png",
+      "condition": "UI-053"
+    },
+    {
+      "scene": "editor",
+      "device": "tablet",
+      "viewport": null,
+      "file": "editor-tablet.png",
+      "condition": "UI-053"
+    },
+    {
+      "scene": "editor",
+      "device": "phone",
+      "viewport": null,
+      "file": "editor-phone.png",
+      "condition": "UI-053"
+    },
+    {
+      "scene": "submission",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "submission-desktop.png",
+      "condition": "PUB-046"
+    },
+    {
+      "scene": "submission",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "submission-tablet.png",
+      "condition": "PUB-046"
+    },
+    {
+      "scene": "submission",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "submission-phone.png",
+      "condition": "PUB-046"
+    },
+    {
+      "scene": "approval-review",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "approval-review-desktop.png",
+      "condition": "PUB-045"
+    },
+    {
+      "scene": "approval-review",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "approval-review-tablet.png",
+      "condition": "PUB-045"
+    },
+    {
+      "scene": "approval-review",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "approval-review-phone.png",
+      "condition": "PUB-045"
+    },
+    {
+      "scene": "layout",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "layout-desktop.png",
+      "condition": "UI-037"
+    },
+    {
+      "scene": "reading",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "reading-desktop.png",
+      "condition": "UI-037"
+    },
+    {
+      "scene": "answer",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "answer-desktop.png",
+      "condition": "UI-054"
+    },
+    {
+      "scene": "citation",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "citation-desktop.png",
+      "condition": "UI-054"
+    },
+    {
+      "scene": "download",
+      "device": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "file": "download-desktop.png",
+      "condition": "UI-055"
+    },
+    {
+      "scene": "layout",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "layout-tablet.png",
+      "condition": "UI-037"
+    },
+    {
+      "scene": "reading",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "reading-tablet.png",
+      "condition": "UI-037"
+    },
+    {
+      "scene": "answer",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "answer-tablet.png",
+      "condition": "UI-054"
+    },
+    {
+      "scene": "citation",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "citation-tablet.png",
+      "condition": "UI-054"
+    },
+    {
+      "scene": "download",
+      "device": "tablet",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "file": "download-tablet.png",
+      "condition": "UI-055"
+    },
+    {
+      "scene": "layout",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "layout-phone.png",
+      "condition": "UI-037"
+    },
+    {
+      "scene": "reading",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "reading-phone.png",
+      "condition": "UI-037"
+    },
+    {
+      "scene": "answer",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "answer-phone.png",
+      "condition": "UI-054"
+    },
+    {
+      "scene": "citation",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "citation-phone.png",
+      "condition": "UI-054"
+    },
+    {
+      "scene": "download",
+      "device": "phone",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "file": "download-phone.png",
+      "condition": "UI-055"
+    }
+  ]
+}
