@@ -1,0 +1,164 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const {attachmentFlow} = require("./reader145.cjs");
+const {openPublication} = require("./publication145.cjs");
+
+const longDeadline = "帰着後5営業日以内";
+const shortDeadline = "帰着後3営業日以内";
+const question = "出張の精算はいつまで？";
+const styled = /(?:\*\*==帰着後3営業日以内==\*\*|==\*\*帰着後3営業日以内\*\*==)。/;
+
+async function screenshot(page, name) {
+  const folder = process.env.FUMITSUGI_VERTICAL_EVIDENCE_DIR;
+  if (!folder) return;
+  await fs.mkdir(folder,{recursive:true});
+  await page.screenshot({path:path.join(folder,name+".png"),fullPage:true,animations:"disabled"});
+}
+
+async function send(page, portal, token, resource, status, method="GET", data) {
+  const reply = await page.request.fetch(new URL("api/"+resource,portal).href,{
+    method,headers:{Authorization:"Bearer "+token},data,
+  });
+  assert.equal(reply.status(),status,resource);
+  return reply.json();
+}
+
+async function respond(page, suffix, button, status, method="POST") {
+  const received = page.waitForResponse(r => r.request().method()===method && new URL(r.url()).pathname===suffix);
+  await button.click();
+  const reply = await received;
+  assert.equal(reply.status(),status,suffix);
+  return reply.json();
+}
+
+async function asActor(browser, token) {
+  const context = await browser.newContext({locale:"ja-JP",viewport:{width:1440,height:900}});
+  await context.addInitScript(value=>localStorage.setItem("access",value),token);
+  return context;
+}
+
+async function editFormat(writer, button) {
+  await button("整形編集").click();
+  const paragraph = writer.locator("#rich-body p[data-rich-block=p]").first();
+  assert.equal(await paragraph.innerText(),longDeadline+"。");
+  await paragraph.click();
+  await writer.keyboard.press("Home");
+  await writer.keyboard.press("Shift+End");
+  await writer.keyboard.insertText(shortDeadline+"。");
+  await writer.waitForFunction(text=>document.querySelector("#rich-body p[data-rich-block=p]").innerText===text,shortDeadline+"。");
+  async function select(){
+    await writer.keyboard.press("Home");
+    for (const _character of shortDeadline) await writer.keyboard.press("Shift+ArrowRight");
+    assert.equal(await writer.evaluate(()=>window.getSelection().toString()),shortDeadline);
+  }
+  await select();
+  await button("太字").click();
+  await select();
+  await button("マーカー").click();
+  await writer.waitForFunction(pattern=>new RegExp(pattern).test(document.querySelector("#body").value),styled.source);
+  return writer.locator("#body").inputValue();
+}
+
+async function sameDocumentRevision(browser, writer, portal, imported) {
+  assert.equal(new URL(portal).hostname,"127.0.0.1");
+  const {group, document, title, revision, filename, contents} = imported;
+  const resource = "documents/"+document;
+  const owner = (endpoint,status,method,data)=>send(writer,portal,"browser-fixture",endpoint,status,method,data);
+  const work = await owner(resource+"?workspace=true",200);
+  await owner(resource+"/settings",200,"PUT",{
+    expected:work.settings.sequence,project:group,steps:["person/reviewer","person/writer"],
+  });
+  const button = name=>writer.getByRole("button",{name,exact:true});
+  const edit = new URL("#/workspace/"+document,portal).href;
+  await writer.goto(edit);
+  const written = await editFormat(writer,button);
+  assert.match(written,styled);
+  assert.ok(written.includes("|明細|経理|") && written.includes("./"+filename));
+  await respond(writer,"/api/"+resource+"/personal-draft",button("下書きを保存"),200,"PUT");
+  await writer.getByText("下書きを保存しました。",{exact:true}).waitFor();
+  assert.equal((await owner(resource+"/personal-draft",200)).draft.text,written);
+  await writer.reload();
+  await button("自分の作業を読み込む").click();
+  await writer.waitForFunction(text=>document.querySelector("#body")?.value===text,written);
+  const confirmation = await openPublication(writer);
+  assert.deepEqual((await confirmation.getByRole("listitem").allTextContents()).map(s=>s.trim()),["reviewer","writer"]);
+  await confirmation.getByRole("button",{name:"キャンセル",exact:true}).click();
+  assert.equal((await owner(resource+"/personal-draft",200)).draft.text,written);
+  await screenshot(writer,"same-document-personal-draft");
+  const sending = await openPublication(writer);
+  const pending = await respond(writer,"/api/"+resource+"/revisions",sending.getByRole("button",{name:"申請する",exact:true}),201);
+  assert.ok(pending.draft && pending.draft!==revision);
+
+  const reader = await asActor(browser,"reader-fixture");
+  const first = await asActor(browser,"review-fixture");
+  const second = await asActor(browser,"editor-fixture");
+  try {
+    const read = await reader.newPage();
+    const readerApi = (endpoint,status,method,data)=>send(read,portal,"reader-fixture",endpoint,status,method,data);
+    async function published(expected, deadline) {
+      const current = await readerApi(resource,200);
+      assert.equal(current.id,expected);
+      assert.ok(current.sections[0].text.includes(deadline));
+      const reply = await readerApi("answers",200,"POST",{query:question,document});
+      assert.ok(reply.answer.includes(deadline));
+      assert.deepEqual(reply.citations.map(hit=>[hit.document,hit.revision,hit.section]),[[document,expected,1]]);
+    }
+    await published(revision,longDeadline);
+    const approveRoute = new URL("#/workspace/"+document+"?revision="+pending.draft,portal).href;
+    const review1 = await first.newPage();
+    await review1.goto(approveRoute);
+    await respond(review1,"/api/"+resource+"/votes",review1.getByRole("button",{name:"この版を承認",exact:true}),200);
+    await published(revision,longDeadline);
+
+    const review2 = await second.newPage();
+    await review2.goto(approveRoute);
+    const diff = review2.getByRole("region",{name:"公開承認の差分"});
+    await diff.waitFor();
+    assert.ok((await diff.innerText()).includes(longDeadline));
+    assert.ok((await diff.innerText()).includes(shortDeadline));
+    await review2.getByRole("cell",{name:"承認済み",exact:true}).waitFor();
+    await screenshot(review2,"same-document-final-review");
+    await respond(review2,"/api/"+resource+"/votes",review2.getByRole("button",{name:"この版を承認",exact:true}),200);
+    await published(pending.draft,shortDeadline);
+
+    await read.goto(new URL("#document/"+document,portal).href);
+    await read.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+    const pane = read.locator(".reader-ai");
+    await pane.locator("summary").click();
+    await pane.getByRole("textbox",{name:"質問を入力"}).fill(question);
+    const ai = await respond(read,"/api/answers",pane.getByRole("button",{name:"質問する",exact:true}),200);
+    assert.match(ai.answer,styled);
+    assert.deepEqual(ai.citations.map(hit=>[hit.document,hit.revision,hit.section]),[[document,pending.draft,1]]);
+    const shown = pane.locator(".reader-turn h3 + p");
+    await shown.waitFor();
+    assert.equal(await shown.innerText(),shortDeadline+"。","添付と同じ版の整形済み根拠はMarkdown記号を読み手に露出しない");
+    await pane.getByRole("button",{name:"引用した版と節を開く",exact:true}).click();
+    await read.waitForURL(new RegExp("revision="+pending.draft+"&section=1$"));
+    const section = read.locator("#read-section-1.citation-selected");
+    await section.locator("strong mark").getByText(shortDeadline,{exact:true}).waitFor();
+    assert.equal(await shown.innerText(),shortDeadline+"。");
+    await attachmentFlow(read,{name:filename,contents,revision:pending.draft});
+    await screenshot(read,"same-document-published-citation");
+
+    const exact = resource+"?revision="+pending.draft;
+    const stored = await readerApi(exact,200);
+    assert.match(stored.sections[0].text,styled);
+    const literal = '<span data-answer-probe="literal">合成の文字列</span>';
+    await read.route("**/api/answers",route=>route.fulfill({status:200,json:{...ai,answer:literal}}),{times:1});
+    await pane.getByRole("textbox",{name:"質問を入力"}).fill("回答をそのまま文字で表示");
+    await respond(read,"/api/answers",pane.getByRole("button",{name:"質問する",exact:true}),200);
+    const probe = pane.locator(".reader-turn h3 + p").last();
+    await probe.getByText(literal,{exact:true}).waitFor();
+    assert.equal(await probe.innerText(),literal);
+    assert.equal(await read.locator("[data-answer-probe]").count(),0);
+    const retained = await readerApi(exact,200);
+    assert.equal(retained.id,stored.id);
+    assert.deepEqual(retained.sections,stored.sections);
+    assert.deepEqual(retained.attachment_details,stored.attachment_details);
+  } finally {
+    await Promise.all([reader.close(),first.close(),second.close()]);
+  }
+}
+
+module.exports = {sameDocumentRevision};

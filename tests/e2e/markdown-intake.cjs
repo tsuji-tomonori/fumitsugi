@@ -36,7 +36,7 @@ async function markdownIntake(page, portal, screenshots) {
     return response;
   };
   const group = await (await api("groups", "POST", {
-    name: "経理部（受入用）", kind: "プロジェクト", leaders: ["browser-user"],
+    name: "経理部（受入用）", kind: "プロジェクト", leaders: ["browser-user"], members: ["reviewer", "writer"],
   })).json();
   await page.goto(new URL("#/workspace", portal).href);
   await page.locator(".workspace").waitFor();
@@ -117,6 +117,7 @@ async function markdownIntake(page, portal, screenshots) {
   assert.match(published.sections[0].text, /帰着後5営業日以内/);
   const file = await api(`documents/${entry.id}/attachments/${encodeURIComponent(sheet.name)}`);
   assert.deepEqual(await file.body(), sheet.buffer);
+  return {group:group.id,document:entry.id,title:entry.title,revision:published.id,filename:sheet.name,contents:sheet.buffer};
 }
 
 module.exports = { markdownIntake };
@@ -128,7 +129,10 @@ if (require.main === module) {
       const page = await browser.newPage({ locale: "ja-JP" });
       page.on("pageerror", error => console.error(error.message));
       await page.addInitScript(() => localStorage.setItem("access", "browser-fixture"));
-      await markdownIntake(page, `http://127.0.0.1:${process.env.FUMITSUGI_TEST_PORT || "8042"}/`, process.env.UI_COMPARISON_DIR);
+      const portal = `http://127.0.0.1:${process.env.FUMITSUGI_TEST_PORT || "8042"}/`;
+      const imported = await markdownIntake(page,portal,process.env.UI_COMPARISON_DIR);
+      const {sameDocumentRevision} = require("./flows/same_document145.cjs");
+      await sameDocumentRevision(browser,page,portal,imported);
     } finally { await browser.close(); }
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

@@ -68,7 +68,11 @@ def reader_panel(doc):
                         t.p("引用した版を参照できません。", role="status")
                         continue
                     t.h3("回答" if result["citations"] else "根拠不足")
-                    t.p(result["answer"])
+                    if result["citations"]:
+                        with t.p():
+                            draw_evidence(inline(result["answer"]), None)
+                    else:
+                        t.p(result["answer"])
                     for hit in result["citations"]:
                         t.p(f"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}")
                         button("引用した版と節を開く", select_citation, result, hit)
