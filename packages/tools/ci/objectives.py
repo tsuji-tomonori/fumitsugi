@@ -3,7 +3,7 @@
 from collections import defaultdict
 from pathlib import Path
 
-from packages.tools.ci.registry import REGISTRY, catalog, distinct
+from packages.tools.ci.registry import catalog, distinct
 from packages.tools.design_docs import save
 from packages.tools.testing.evidence import item_name
 
@@ -43,18 +43,17 @@ def trace(out, requirements, nodes=(), *, verify=False):
     lines = ["# 要求と受入条件"]
     for key, record in objectives.items():
         goal = record["goal"]
-        item = next(row for row in REGISTRY if row.key == key)
         lines.extend(
             [
                 "",
                 f"## {key}",
                 goal,
                 "",
-                f"利用者　{item.actor}  ",
-                f"前提　{item.prerequisite}  ",
-                f"{item.term}　{item.meaning}",
+                f"利用者　{record['actor']}  ",
+                f"前提　{record['prerequisite']}  ",
+                f"{record['term']}　{record['meaning']}",
                 "",
-                *(f"- `{op}`" for op in item.operations),
+                *(f"- `{op}`" for op in record["operations"]),
             ]
         )
         for condition_id, path, condition in sorted(grouped[key]):
