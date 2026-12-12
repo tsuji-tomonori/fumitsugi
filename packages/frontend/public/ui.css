@@ -51,6 +51,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .publication-change > div { padding: 0 .75rem; border-inline-start: 4px solid var(--edge); background: var(--hover); }
 .publication-change > div:first-child { border-inline-start-color: var(--error); }
 .publication-change p { white-space: pre-wrap; }
+.publication-change del { color: var(--error); text-decoration-line: line-through; }
+.publication-change ins { color: var(--brand-ink); text-decoration-line: underline; text-underline-offset: .15em; }
 @media (max-width: 50rem) {
   .publication-change, .publication-workspace { grid-template-columns: minmax(0,1fr); }
 }

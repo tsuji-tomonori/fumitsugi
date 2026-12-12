@@ -754,6 +754,7 @@ const {submitPublication} = require("./flows/publication145.cjs");
     assert.deepEqual(captured, new Set(Object.keys(screens)));
     await require("./flows/reader_anchor145.cjs")(browser, portal);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
+    await require("./flows/review_diff145.cjs")(browser, portal);
     await require("./flows/list_return112.cjs")(browser, portal);
   } finally {
     await browser.close();
