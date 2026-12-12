@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 const cp = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const [wheels, output] = process.argv.slice(2);
+const [wheels, output, mode="reader"] = process.argv.slice(2);
 const base = "http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8043");
 const git = (...args) => cp.execFileSync("git",args);
 const sha = git("rev-parse","HEAD").toString().trim();
@@ -73,7 +73,10 @@ function distributionFingerprint() {
   return digest(hashes.sort().join("\n"));
 }
 
-function checkedReport(report, plan) {
+const readerRequired = ["app.py","reader.py","reader_ai.py","reader_state.py","navigation.py","session.py","ui.py"];
+const editorRequired = ["app.py","rich_editor.py","workspace.py","session.py","ui.py"];
+
+function checkedReport(report, plan, required=readerRequired) {
   assert.deepEqual(report.source_hashes,Object.fromEntries(Object.entries(plan).map(([name,entry])=>[name,entry.sha256])),"ブラウザー実配布のSHA不一致");
   assert.ok(report.measured_before_touch.length>0);
   assert.equal(new Set(report.measured_before_touch).size,report.measured_before_touch.length);
@@ -101,21 +104,33 @@ function checkedReport(report, plan) {
       assert.ok(data[key].every(pair=>pair.length===2 && pair.every(Number.isInteger)));
     }
   }
-  for (const source of ["app.py","reader.py","reader_ai.py","reader_state.py","navigation.py","session.py","ui.py"]) {
+  for (const source of required) {
     assert.ok(report.measured_before_touch.includes(source),source+" runtime trace");
     assert.ok(report.coverage.files[source].summary.covered_lines>0);
     assert.ok(report.coverage.files[source].summary.covered_branches>0);
   }
 }
 
-function verifyFlowTrace(plan, report) {
-  const steps = {
+const readerSteps = {
     "reader.py": [['t.span(doc["status"],',"公開ラベル"],['t.small(f"第{doc[',"版の表示"],
       ["preview.hidden = is_original","原文とプレビューの切替"]],
     "reader_ai.py": [['await asyncio.wait_for(request("answers",',"質問のJSON送信"],
       ["if not await visit(target, citation=True):","引用した版と節への移動"],
       ["t.mark(text[lead:last],","引用の強調表示"]],
-  };
+};
+const editorSteps = {
+  saved:{
+    "rich_editor.py":[["document.execCommand(action, False,", "太字・マーカー"],
+      ["self.apply(self.history[target], rebuild=True, remember=False)", "元に戻す・やり直す"]],
+    "workspace.py":[[' + "/personal-draft", "PUT", body)',"下書きの保存"]],
+  },
+  restored:{
+    "workspace.py":[["state.update(use_personal=True, dirty=True)", "自分の作業を読み込む"]],
+    "rich_editor.py":[["self.apply(markdown, rebuild=True)", "復元後の整形編集"]],
+  },
+};
+
+function verifyFlowTrace(plan, report, steps) {
   return Object.fromEntries(Object.entries(steps).flatMap(([name,expressions])=>{
     const lines=git("show",sha+":"+plan[name].source).toString().split("\n");
     return expressions.map(([fragment,label])=>{
@@ -127,32 +142,66 @@ function verifyFlowTrace(plan, report) {
   }));
 }
 
+async function isolate(context, measured, external) {
+  await context.route("**/*", route=>{
+    const url = new URL(route.request().url());
+    if (url.origin!==base) { external.push(url.origin); return route.abort(); }
+    if (measured && url.pathname==="/") {
+      return route.fulfill({contentType:"text/html; charset=utf-8",body:replace(index,'src="/app.py"','src="/_coverage_boot.py"')});
+    }
+    if (measured && url.pathname==="/pyscript.json") {
+      return route.fulfill({json:{...config,packages:["coverage"],files:{...config.files,
+        "/app.py":"./app.py","/_coverage_sources.json":"./_coverage_sources.json",
+      }}});
+    }
+    if (measured && url.pathname==="/_coverage_sources.json") return route.fulfill({json:files});
+    if (measured && url.pathname==="/_coverage_boot.py") return route.fulfill({contentType:"text/plain; charset=utf-8",body:fs.readFileSync(path.join(__dirname,"frontend_coverage_boot.py"),"utf8")});
+    const name=path.basename(url.pathname);
+    if (measured && pkgs.has(name)) {
+      const data=fs.readFileSync(path.join(wheels,name));
+      assert.equal(digest(data),pkgs.get(name));
+      return route.fulfill({contentType:"application/octet-stream",body:data});
+    }
+    return route.continue();
+  });
+}
+
+async function editorFlow(browser, measured) {
+  const {measureDesktop}=require("../../../tests/e2e/flows/editor_history145.cjs");
+  const reports={};
+  const external=[], errors=[];
+  const observations=await measureDesktop(browser,base+"/",{
+    prepare:async (context,page)=>{
+      await isolate(context,measured,external);
+      page.on("pageerror",()=>errors.push("pageerror"));
+    },
+    checkpoint:async (phase,page)=>{
+      if (measured) {
+        assert.ok(!Object.hasOwn(reports,phase),"同じ局面の重複計測");
+        reports[phase]=JSON.parse(await page.evaluate(()=>window.fumiCoverageReport()));
+      }
+    },
+  });
+  assert.deepEqual(external,[],"外部のブラウザー通信を検出");
+  assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
+  assert.equal(observations.length,1,"計測する編集導線の件数が不一致");
+  return {observations,reports};
+}
+
+function verifyEditorReports(reports, plan) {
+  assert.deepEqual(Object.keys(reports),["saved","restored"],"保存・復元局面の計測が不足または重複");
+  for (const [phase,report] of Object.entries(reports)) {
+    checkedReport(report,plan,editorRequired);
+    verifyFlowTrace(plan,report,editorSteps[phase]);
+  }
+}
+
 async function flow(browser, measured) {
   const context = await browser.newContext({locale:"ja-JP", viewport:{width:1440,height:900}});
   const external = [];
   const warnings = [];
   try {
-    await context.route("**/*", route=>{
-      const url = new URL(route.request().url());
-      if (url.origin!==base) { external.push(url.origin); return route.abort(); }
-      if (measured && url.pathname==="/") {
-        return route.fulfill({contentType:"text/html; charset=utf-8",body:replace(index,'src="/app.py"','src="/_coverage_boot.py"')});
-      }
-      if (measured && url.pathname==="/pyscript.json") {
-        return route.fulfill({json:{...config,packages:["coverage"],files:{...config.files,
-          "/app.py":"./app.py","/_coverage_sources.json":"./_coverage_sources.json",
-        }}});
-      }
-      if (measured && url.pathname==="/_coverage_sources.json") return route.fulfill({json:files});
-      if (measured && url.pathname==="/_coverage_boot.py") return route.fulfill({contentType:"text/plain; charset=utf-8",body:fs.readFileSync(path.join(__dirname,"frontend_coverage_boot.py"),"utf8")});
-      const name=path.basename(url.pathname);
-      if (measured && pkgs.has(name)) {
-        const data=fs.readFileSync(path.join(wheels,name));
-        assert.equal(digest(data),pkgs.get(name));
-        return route.fulfill({contentType:"application/octet-stream",body:data});
-      }
-      return route.continue();
-    });
+    await isolate(context,measured,external);
 
     const headers = {Authorization:"Bearer editor-fixture"};
     async function post(route, data) {
@@ -210,52 +259,90 @@ async function flow(browser, measured) {
   }
 }
 
+function checkRejectedReports(report, plan, required, source) {
+  const controls=[
+    ["missing-file",r=>delete r.coverage.files[source]],
+    ["extra-file",r=>r.coverage.files["untracked.py"]=r.coverage.files[source]],
+    ["missing-line-count",r=>delete r.coverage.files[source].summary.covered_lines],
+    ["missing-branch-count",r=>delete r.coverage.files[source].summary.covered_branches],
+    ["without-arcs",r=>r.coverage.meta.branch_coverage=false],
+    ["different-source",r=>r.source_hashes[source]="0".repeat(64)],
+    ["no-trace",r=>r.measured_before_touch=[]],
+  ];
+  for (const [label,corrupt] of controls) {
+    const invalid=structuredClone(report);
+    corrupt(invalid);
+    assert.throws(()=>checkedReport(invalid,plan,required),assert.AssertionError,label);
+  }
+  return controls.map(([label])=>label);
+}
+
+function traceReceipt(report, plan, steps) {
+  const {files,totals}=report.coverage;
+  const totalsByFiles=Object.fromEntries(["num_statements","num_branches","covered_lines","covered_branches"].map(
+    metric=>[metric,Object.values(files).reduce((sum,row)=>sum+row.summary[metric],0)]
+  ));
+  for (const [key,total] of Object.entries(totalsByFiles)) assert.equal(total,totals[key]);
+  return {
+    runtime:report.runtime, platform:report.platform, coverage_version:report.coverage_version, trace_core:report.trace_core,
+    totals:totalsByFiles, measured:report.measured_before_touch,
+    flow_trace:verifyFlowTrace(plan,report,steps),
+    files:Object.fromEntries(Object.entries(files).sort().map(([name,row])=>[name,{
+      covered_lines:row.summary.covered_lines, num_statements:row.summary.num_statements,
+      covered_branches:row.summary.covered_branches, num_branches:row.summary.num_branches,
+      executed_lines:row.executed_lines,
+    }])),
+  };
+}
+
 (async()=>{
-  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json>");
+  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history]");
+  assert.ok(["reader","editor-history"].includes(mode),"計測する導線が不明");
   assert.ok(!fs.existsSync(output),"計測結果の保存先は新規ファイルを指定してください。");
   const plan=distributionPlan();
   const distribution=distributionFingerprint();
   const {chromium}=require("playwright");
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
   try {
-    await flow(browser,false);
-    const report=await flow(browser,true);
-    checkedReport(report,plan);
-    assert.equal(distributionFingerprint(),distribution,"計測後に通常配布が変わりました。");
-    for (const [label, corrupt] of [
-      ["missing-file",r=>delete r.coverage.files["reader_ai.py"]],
-      ["extra-file",r=>r.coverage.files["untracked.py"]=r.coverage.files["reader_ai.py"]],
-      ["missing-line-count",r=>delete r.coverage.files["reader_ai.py"].summary.covered_lines],
-      ["missing-branch-count",r=>delete r.coverage.files["reader_ai.py"].summary.covered_branches],
-      ["without-arcs",r=>r.coverage.meta.branch_coverage=false],
-      ["different-source",r=>r.source_hashes["reader_ai.py"]="0".repeat(64)],
-      ["no-trace",r=>r.measured_before_touch=[]],
-    ]) {
-      const invalid=structuredClone(report);
-      corrupt(invalid);
-      assert.throws(()=>checkedReport(invalid,plan),assert.AssertionError,label);
-    }
-    const {files,totals}=report.coverage;
-    const totalsByFiles=Object.fromEntries(["num_statements","num_branches","covered_lines","covered_branches"].map(
-      metric=>[metric,Object.values(files).reduce((sum,row)=>sum+row.summary[metric],0)]
-    ));
-    for (const [key,total] of Object.entries(totalsByFiles)) assert.equal(total,totals[key]);
-    const evidence={
-      sha, distribution, browser:browser.version(), runtime:report.runtime, platform:report.platform,
-      coverage_version:report.coverage_version, trace_core:report.trace_core,
-      scope:"local synthetic / reader / public badge and current edition / source and preview / exact citation",
+    const common={
+      sha, distribution, browser:browser.version(),
       production_gate:"not evaluated", standard_build_unchanged:true, external_browser_requests:0,
-      source_inventory:plan, excluded, totals:totalsByFiles, measured:report.measured_before_touch,
-      flow_trace:verifyFlowTrace(plan,report),
-      files:Object.fromEntries(Object.entries(files).sort().map(([name,row])=>[name,{
-        covered_lines:row.summary.covered_lines, num_statements:row.summary.num_statements,
-        covered_branches:row.summary.covered_branches, num_branches:row.summary.num_branches,
-        executed_lines:row.executed_lines,
-      }])),
-      rejected:["missing-file","extra-file","missing-line-count","missing-branch-count","without-arcs","different-source","no-trace"],
+      source_inventory:plan, excluded,
     };
+    let evidence;
+    if (mode==="editor-history") {
+      const baseline=await editorFlow(browser,false);
+      const measured=await editorFlow(browser,true);
+      assert.deepEqual(baseline.observations,measured.observations,"通常版と測定版で実測結果が不一致");
+      verifyEditorReports(measured.reports,plan);
+      for (const phase of ["saved","restored"]) {
+        const incomplete={...measured.reports};
+        delete incomplete[phase];
+        assert.throws(()=>verifyEditorReports(incomplete,plan),/保存・復元局面の計測/);
+      }
+      evidence={
+        ...common, scope:"local synthetic / desktop editor history / save and reload",
+        observations:measured.observations, aggregation:"none / separate browser lifetimes",
+        phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>[phase,{
+          ...traceReceipt(report,plan,editorSteps[phase]),
+          rejected:checkRejectedReports(report,plan,editorRequired,"rich_editor.py"),
+        }])),
+        rejected:["missing-saved","missing-restored"],
+      };
+      console.log(sha, Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));
+    } else {
+      await flow(browser,false);
+      const report=await flow(browser,true);
+      checkedReport(report,plan);
+      evidence={
+        ...common, scope:"local synthetic / reader / public badge and current edition / source and preview / exact citation",
+        ...traceReceipt(report,plan,readerSteps),
+        rejected:checkRejectedReports(report,plan,readerRequired,"reader_ai.py"),
+      };
+      console.log(sha, report.runtime, report.coverage_version, evidence.totals);
+    }
+    assert.equal(distributionFingerprint(),distribution,"計測後に通常配布が変わりました。");
     fs.writeFileSync(output,JSON.stringify(evidence,null,2)+"\n",{flag:"wx"});
-    console.log(sha, report.runtime, report.coverage_version, totalsByFiles);
   } finally {
     await browser.close();
   }
