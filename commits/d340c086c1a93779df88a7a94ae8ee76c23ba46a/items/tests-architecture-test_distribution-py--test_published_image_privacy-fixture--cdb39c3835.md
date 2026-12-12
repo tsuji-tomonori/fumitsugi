@@ -1,0 +1,25 @@
+# 対照を認識し、公開用PNGにメールや認証値が写る場合、または文字認識が失敗した場合は配布前に止める。
+
+検査項目 `tests/architecture/test_distribution.py::test_published_image_privacy[fixture]`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L78 args == ["tesseract", str(image), "stdout", "-l", "eng"] → ['tesseract',..., '-l', 'eng'] == ['tesseract',..., '-l', 'eng']
+L79 capture_output and text and check and timeout == 60 → (True and True and True and 60 == 60)
+L78 args == ["tesseract", str(image), "stdout", "-l", "eng"] → ['tesseract',..., '-l', 'eng'] == ['tesseract',..., '-l', 'eng']
+L79 capture_output and text and check and timeout == 60 → (True and True and True and 60 == 60)
+L78 args == ["tesseract", str(image), "stdout", "-l", "eng"] → ['tesseract',..., '-l', 'eng'] == ['tesseract',..., '-l', 'eng']
+L79 capture_output and text and check and timeout == 60 → (True and True and True and 60 == 60)
+期待した例外 ValueError → 掲載画像に認証値・メールの候補があります: 02-approve.png
+L109 screenshot.name in message and observation not in message → ('02-approve.png' in '掲載画像に認証値・メールの候補があります: 02-approve.png' and 'reader-fixture' not in '掲載画像に認証値・メー...-approve.png'
+L110 observed == [control, overview, screenshot] → [PosixPath('/...approve.png')] == [PosixPath('/...approve.png')]
+```
