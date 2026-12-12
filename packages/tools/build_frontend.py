@@ -120,8 +120,8 @@ def reproduce(cache, sha, images):
             shutil.copytree(cache, work / "vendor")
             target = work / "site"
             build(target, work / "vendor")
-            compare(browser, inventory(target))
             shutil.copytree(images, target / "guide-images")
+            compare(browser, inventory(target))
             (target / "release.json").write_text(json.dumps(marker(sha)) + "\n")
             samples.append(inventory(target))
         compare(*samples)
