@@ -72,3 +72,11 @@ class Inquiry(Output):
     time: str
     trace: str
     status: str
+
+
+class InquiryThread(Inquiry):
+    generation: int
+    assignee: str | None
+    answer: str | None
+    history: list[dict[str, str]]
+    actions: list[str]

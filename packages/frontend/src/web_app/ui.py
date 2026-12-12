@@ -355,6 +355,15 @@ async def visit(href, history=False):
                 history_detail=None,
                 inquiries=None,
             )
+        if params.get("board") and not next_page["denied"]:
+            number = params.get("p", "1")
+            next_page.update(
+                board=params["board"],
+                inquiries=await request("inquiry-threads"),
+                review_work=work,
+                access_work=await request("access-requests"),
+                number=int(number) if number.isdecimal() and len(number) < 8 else 1,
+            )
     elif page == "閲覧申請":
         next_page["requests"] = await request("access-requests")
     elif page in ("組織", "メタデータ・承認設定"):

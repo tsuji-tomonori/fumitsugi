@@ -145,13 +145,26 @@ async def save():
     state["message"] = "文書を保存しました。"
 
 
+async def withdraw_submission(doc):
+    await request(
+        "documents/" + doc["document"] + "/withdrawal", "POST", {"expected": doc["settings"]["sequence"]}
+    )
+    await navigate("編集・承認")
+    state["message"] = "公開申請を取り下げました。"
+
+
 async def vote(accept):
     doc = state["view"]
     try:
         await request(
             "documents/" + doc["document"] + "/votes",
             "POST",
-            {"revision": doc["id"], "accept": accept, "expected": doc["settings"]["sequence"]},
+            {
+                "revision": doc["id"],
+                "accept": accept,
+                "expected": doc["settings"]["sequence"],
+                "reason": None if accept else value("vote-reason").strip() or None,
+            },
         )
     except StaleDecision:
         await navigate("編集・承認")
@@ -264,7 +277,12 @@ def edit_page():
                         doc["document"],
                         doc["id"],
                     )
+                if doc.get("decision"):
+                    t.p("差戻し理由　" + doc["decision"]["reason"])
+                if doc["author"] == state["me"]["subject"] and doc["status"] == "承認待ち" and doc.get("editable"):
+                    button("公開申請を取り下げる", withdraw_submission, doc)
                 if doc.get("progress", {}).get("can_vote"):
+                    field("vote-reason", "差戻し理由", maxlength=200)
                     with t.div(classes="row"):
                         button("この版を承認", vote, True, style="primary")
                         button("差し戻す", vote, False)

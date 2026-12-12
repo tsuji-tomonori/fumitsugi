@@ -7,6 +7,7 @@
       "GET /api/documents",
       "GET /api/documents/{key}",
       "POST /api/documents/{key}/revisions",
+      "POST /api/documents/{key}/withdrawal",
       "POST /api/documents/{key}/votes",
       "GET /api/notices"
     ],
@@ -24,7 +25,8 @@
       "PUB-007": "test_revoked_publication_approver",
       "PUB-035": "test_committed_outbox",
       "PUB-036": "test_rejected_vote_state",
-      "PUB-037": "test_publication_interruptions"
+      "PUB-037": "test_publication_interruptions",
+      "PUB-038": "test_publication_withdrawal"
     }
   },
   "ACCESS": {
@@ -37,6 +39,7 @@
       "PUT /api/approval-policy",
       "GET /api/access-requests",
       "POST /api/documents/{key}/access-requests",
+      "POST /api/access-requests/{key}/withdrawal",
       "POST /api/access-requests/{key}/votes",
       "POST /api/access-requests/{key}/revocation",
       "POST /api/organization-changes",
@@ -84,7 +87,8 @@
       "ACCESS-033": "test_openapi_permission_inventory",
       "ACCESS-040": "test_attachment_revocation_window",
       "ACCESS-035": "test_task_share_routes",
-      "ACCESS-041": "test_revocation_during_read"
+      "ACCESS-041": "test_revocation_during_read",
+      "ACCESS-042": "test_access_withdrawal"
     }
   },
   "KNOW": {
@@ -120,7 +124,8 @@
       "UI-002": "test_guide_steps_have_browser_evidence",
       "UI-003": "test_purpose_menu_matches_permissions_and_addresses",
       "UI-034": "test_guide_assets_reject_missing_or_duplicate_images",
-      "UI-035": "test_editor_table_contract"
+      "UI-035": "test_editor_table_contract",
+      "UI-036": "test_task_board"
     }
   },
   "OPS": {
@@ -129,6 +134,8 @@
       "GET /api/activity",
       "GET /api/activity/{trace}",
       "POST /api/activity/{trace}/inquiries",
+      "GET /api/inquiry-threads",
+      "POST /api/inquiry-threads/{key}",
       "GET /api/inquiries",
       "GET /api/documents/{key}/metrics",
       "GET /api/documents/{key}/audit"
@@ -159,7 +166,8 @@
       "OPS-014": "test_store_records",
       "OPS-015": "test_dsql_layer",
       "OPS-039": "test_alias_source_history",
-      "OPS-030": "test_activity_inquiry_access"
+      "OPS-030": "test_activity_inquiry_access",
+      "OPS-045": "test_inquiry_thread"
     }
   },
   "QA": {

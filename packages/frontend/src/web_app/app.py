@@ -101,10 +101,78 @@ async def contact_operations(trace, scope=None, proof=None):
 
 
 async def show_inquiries():
-    state["inquiries"] = await request("inquiries")
+    await visit(address("操作履歴", board="すべて"))
+
+
+async def update_ticket(row, action):
+    command = {"action": action, "expected": row["generation"]}
+    if action == "回答":
+        command["answer"] = value("reply-" + row["id"]).strip()
+        if not command["answer"]:
+            raise ValueError("回答を入力してください。")
+    try:
+        await request("inquiry-threads/" + row["id"], "POST", command)
+    finally:
+        state["inquiries"] = []
+        render()
+        state["inquiries"] = await request("inquiry-threads")
+        render()
+
+
+def task_board():
+    from navigation import board_page
+
+    rows = state["inquiries"]
+    if rows is None:
+        return
+    selection = state["board"]
+    cards, counts, number, last = board_page(
+        rows, state["review_work"], state["access_work"], selection, state["number"]
+    )
+    t.h2("自分のタスク")
+    with t.nav(classes="row", aria_label="タスクの絞り込み"):
+        for label, count in counts.items():
+            link(f"{label}（{count}）", address("操作履歴", board=label))
+    if not cards:
+        t.p("該当するタスクはありません。")
+    for kind, row in cards:
+        with t.div(classes="panel", data_ticket=row["id"]):
+            t.h3(kind + " ・ " + row["status"])
+            t.p("申請者　" + row["author"] + "　担当　" + (row.get("assignee") or "未割当"))
+            if row.get("time"):
+                t.small("受付　" + audit_time(row["time"]))
+            if kind != "問い合わせ":
+                t.p(row["next_action"])
+                link(row["title"], address("閲覧申請" if kind == "閲覧承認" else "編集・承認", row["id"]))
+                continue
+            t.small("要求ID　" + row["trace"])
+            if row["answer"]:
+                t.p(row["answer"])
+            if row["history"]:
+                with t.details():
+                    t.summary("対応履歴")
+                    for item in row["history"]:
+                        t.p(audit_time(item["time"]) + "　" + item["actor"] + "　" + item["operation"])
+            for action in row["actions"]:
+                if action == "回答":
+                    field("reply-" + row["id"], "回答", required=True, maxlength=200)
+                label = {
+                    "引受": "担当する",
+                    "引継": "担当を引き継ぐ",
+                    "回答": "回答を送る",
+                    "確認": "回答を確認して完了",
+                }[action]
+                button(label, update_ticket, row, action)
+    if last > 1:
+        with t.nav(classes="row", aria_label="タスクのページ"):
+            for n in sorted({1, number - 1, number, number + 1, last}):
+                if 1 <= n <= last:
+                    link(str(n), address("操作履歴", board=selection, p=n))
 
 
 def activity_page():
+    button("自分のタスクを開く", show_inquiries)
+    task_board()
     link("自分の履歴", address("操作履歴"))
     if state["me"]["auditor"] or state["me"]["admin"]:
         link("所属組織の監査", address("操作履歴", scope="organization"))
@@ -123,8 +191,6 @@ def activity_page():
         t.p("表示できる履歴はありません。")
     if state["me"]["admin"]:
         button("問い合わせ受付一覧", show_inquiries)
-        for item in state.get("inquiries") or []:
-            t.p(item["status"] + " ／ " + item["trace"])
 
 
 async def stats(row, detail):

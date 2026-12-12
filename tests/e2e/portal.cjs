@@ -436,6 +436,10 @@ const assert = require("node:assert/strict");
     await button("閲覧を申請").click();
     await page.getByRole("cell",{name:"承認待ち",exact:true}).waitFor();
     await page.getByText("承認待ち（1/2段階・管理者）",{exact:true}).waitFor();
+    await button("閲覧申請を取り下げる").click();
+    await page.getByText("閲覧申請を取り下げました。",{exact:true}).waitFor();
+    await button("再申請").click();
+    await page.getByText("承認待ち（1/2段階・管理者）",{exact:true}).waitFor();
     await capture("access-pending", page.getByRole("cell",{name:"承認待ち",exact:true}));
     await button("閲覧承認の件名とリンクをコピー").click();
     await page.getByText("✓ 承認タスクの件名とリンクをコピーしました。",{exact:true}).waitFor();
@@ -599,6 +603,25 @@ const assert = require("node:assert/strict");
         assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
       }
     }
+    await switchActor("review-fixture");
+    await go("操作履歴");
+    await button("自分のタスクを開く").click();
+    const ticket=page.locator("[data-ticket]").filter({has:button("担当する")}).first();
+    await ticket.waitFor();
+    const ticketId=await ticket.getAttribute("data-ticket");
+    const target=()=>page.locator('[data-ticket="'+ticketId+'"]');
+    await ticket.getByRole("button",{name:"担当する",exact:true}).click();
+    await page.locator("#reply-"+ticketId).fill("対応を確認しました");
+    await target().getByRole("button",{name:"回答を送る"}).click();
+    await target().getByText("対応を確認しました").waitFor();
+    await switchActor("browser-fixture");
+    await go("操作履歴");
+    await button("自分のタスクを開く").click();
+    await target().getByRole("button",{name:"回答を確認して完了"}).click();
+    await target().getByRole("heading",{name:"問い合わせ ・ 完了"}).waitFor();
+    await page.reload();
+    await target().getByRole("heading",{name:"問い合わせ ・ 完了"}).waitFor();
+    assert.equal(await target().getByRole("button",{name:"回答を確認して完了"}).count(),0);
     comparison.verify();
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {

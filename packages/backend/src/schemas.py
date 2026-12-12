@@ -96,6 +96,7 @@ class Vote(Input):
     expected: int | None = None
     revision: Text
     accept: bool
+    reason: Text | None = None
 
 
 class ExpectedGeneration(Input):
@@ -104,6 +105,7 @@ class ExpectedGeneration(Input):
 
 class AccessVote(ExpectedGeneration):
     accept: bool
+    reason: Text | None = None
 
 
 class Query(Input):
@@ -133,3 +135,14 @@ class Fact(Input):
 
 class Evaluation(Input):
     facts: Annotated[list[Fact], Field(max_length=24)]
+
+
+class InquiryAction(ExpectedGeneration):
+    action: Literal["引受", "引継", "回答", "確認"]
+    answer: Text | None = None
+
+    @model_validator(mode="after")
+    def fields(self):
+        if (self.action == "回答") != (self.answer is not None):
+            raise ValueError("回答時だけ回答本文を指定してください。")
+        return self

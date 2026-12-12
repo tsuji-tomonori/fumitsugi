@@ -168,3 +168,15 @@ def test_editor_table_contract():
     assert table[1][2][0] == [("span", "<b>")]
     assert other == ("p", [("span", "|余分|な|列|")])
     assert all(tag == "p" for tag, _ in blocks("|列|\n|--|\n|値|"))
+
+
+def test_task_board():
+    """兼務者の問い合わせ・閲覧承認・公開承認の件数と絞り込んだ最終ページが一致する。"""
+    from packages.frontend.src.web_app.navigation import board_page
+
+    threads = [{"id": str(i), "reporter": "本人"} for i in range(52)]
+    work = [dict(progress={"status": "承認待ち"}, applicant="申請者")]
+    page, counts, current, last = board_page(threads, work, [{}], "問い合わせ", 99)
+    assert counts == {"すべて": 54, "問い合わせ": 52, "閲覧承認": 1, "公開承認": 1}
+    assert current == last > 1 and page[-1][1]["id"] == "51"
+    assert board_page([], [], [], "公開承認", 1)[0] == []
