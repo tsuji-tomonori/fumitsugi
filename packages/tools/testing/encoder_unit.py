@@ -36,8 +36,11 @@ def check_report(root, report, probe, source):
         for path in (root / SOURCE).rglob("*.py")
         if not any(part.startswith(".") for part in path.relative_to(root / SOURCE).parts)
     }
-    hashes = {path: sha(root / SOURCE / path) for path in sources | {"uv.lock"}}
-    hashes["lock"] = hashes.pop("uv.lock")
+    lock = root / SOURCE / "uv.lock"
+    if not lock.is_file():
+        raise ValueError("検証するチェックアウトにエンコーダーの固定ロックがありません。")
+    hashes = {path: sha(root / SOURCE / path) for path in sources}
+    hashes["lock"] = sha(lock)
     hashes.update({target: digest for _, _, _, target, digest in ASSETS})
     if (
         report.get("source") != source
