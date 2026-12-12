@@ -5,7 +5,7 @@ from js import Event, Object, document, window
 from navigation import address, decode, menu, share_text, space_index, valid_detail
 from puepy import Application, t
 from reader_state import clear_reader_chat, prune_reader_chat
-from session import request, store
+from session import ResourceUnavailable, request, store
 
 app = Application()
 state = {
@@ -495,7 +495,12 @@ async def visit(href, history=False):
                         state["view"] = await request("documents/" + key + "?workspace=true")
                 else:
                     suffix = "?revision=" + params["revision"] if "revision" in params else ""
-                    view = await request("documents/" + key + suffix)
+                    try:
+                        view = await request("documents/" + key + suffix)
+                    except ResourceUnavailable as exc:
+                        if suffix:
+                            raise ValueError("この版の引用箇所を開けません。") from exc
+                        raise
                     if "revision" in params or "section" in params:
                         section = params.get("section", "")
                         if (

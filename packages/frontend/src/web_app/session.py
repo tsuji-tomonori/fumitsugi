@@ -22,6 +22,10 @@ class ResponseDeadline(ServiceUnavailable):
     pass
 
 
+class ResourceUnavailable(ValueError):
+    pass
+
+
 class StaleDecision(ValueError):
     pass
 
@@ -66,6 +70,8 @@ async def request(path, method="GET", data=None, *, binary=False, answer_proof=N
             raise ServiceUnavailable(str(message))
         if response.status == 409:
             raise StaleDecision(str(message))
+        if response.status in (403, 404):
+            raise ResourceUnavailable(str(message))
         raise ValueError(str(message))
     result = await response.bytes() if binary else await response.json()
     current_access()
