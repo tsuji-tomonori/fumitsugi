@@ -6,8 +6,12 @@ def clear_reader_chat(state):
         state.pop(key, None)
 
 
+def public_revisions(documents):
+    return {(row["id"], row["revision"]) for row in documents if not row.get("requires_request")}
+
+
 def prune_reader_chat(state, documents):
-    permitted = {(row["id"], row["revision"]) for row in documents if not row.get("requires_request")}
+    permitted = public_revisions(documents)
     for turn in state.get("reader_turns", ()):
         result = turn.get("result")
         if result and any((hit["document"], hit["revision"]) not in permitted for hit in result["citations"]):

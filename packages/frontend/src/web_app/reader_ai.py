@@ -31,13 +31,11 @@ async def ask_reader(doc):
 
 
 async def select_citation(result, hit):
-    previous = state["url"]
     target = address("文書", hit["document"], revision=hit["revision"], section=hit["section"])
-    await visit(target)
-    if state.get("denied"):
-        await visit(previous)
-        if state.get("denied"):
-            await visit(address("文書"))
+    if not await visit(target, citation=True):
+        for turn in state.get("reader_turns", ()):
+            if turn["result"] is result:
+                turn["result"] = None
         state.update(message="引用した版を参照できません。別の版への切り替えは行いません。", error=True)
         return
     view = state["view"]

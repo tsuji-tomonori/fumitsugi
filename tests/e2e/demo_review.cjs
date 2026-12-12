@@ -6,6 +6,7 @@ const path = require("node:path");
 const {chromium} = require("playwright");
 const {outlinedScreenshot} = require("./comparison.cjs");
 const {questionFlow, attachmentFlow} = require("./flows/reader145.cjs");
+const {readerPanelFlow} = require("./flows/reader_panel.cjs");
 const {openPublication} = require("./flows/publication145.cjs");
 
 const url = "http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8043") + "/";
@@ -248,6 +249,7 @@ async function run(browser) {
       await editor.close();
     }
   }
+  await readerPanelFlow(browser,path.join(output,"reader-panel"));
   const head = git("rev-parse","HEAD");
   if(process.env.VERIFIED_COMMIT) assert.equal(process.env.VERIFIED_COMMIT,head);
   const evidence = {
