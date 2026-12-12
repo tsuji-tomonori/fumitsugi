@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.candidates import rank_keys, section_key
 from packages.agent.src.retrieval import extract
-from packages.backend.src import activity, directory, organization_changes
+from packages.backend.src import activity, directory, organization_changes, outbox
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
@@ -104,10 +104,30 @@ def principal(request: Request):
 
 
 def session(request: Request, actor=Depends(principal)):
-    with transaction(write=request.method != "GET" or "/documents/" in request.url.path) as db:
+    pattern = request.scope["route"].path_format
+    handoff = pattern in {"/api/search", "/api/answers"} or (
+        request.method == "GET" and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}"}
+    )
+    with transaction(write=not handoff and (request.method != "GET" or "/documents/" in pattern)) as db:
         wiki = Wiki(db, Objects(), *actor)
-        wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, wiki.admin)
+
+        initial_admin = wiki.admin
+
+        def reload_role():
+            wiki.admin = organization_changes.administrators(db)["roles"].get(wiki.me, initial_admin)
+
+        def renew():
+            db.renew_read()
+            reload_role()
+
+        reload_role()
+        if handoff:
+            wiki.refresh = renew
         yield wiki
+    if wiki.pending:
+        outbox.dispatch(wiki.pending)
+    elif pattern == "/api/me":
+        outbox.recover()
 
 
 W = Depends(session, scope="function")
@@ -296,12 +316,26 @@ def matches(w, query):
 
 @app.post("/api/search", response_model=list[know_out.Citation])
 def search(body: Query, w: Wiki = W):
-    return matches(w, body.query)[:20]
+    hits = matches(w, body.query)[:20]
+    return current_hits(w, hits)
+
+
+def current_hits(w, hits):
+    if w.refresh:
+        w.refresh()
+    permitted = set()
+    for key in dict.fromkeys(hit["document"] for hit in hits):
+        doc = w.db.get("doc", key)
+        if doc and w.visible(doc):
+            permitted.add((key, doc["published"]))
+    return [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
 
 
 @app.post("/api/answers", response_model=know_out.Answer)
 def answer(body: Query, w: Wiki = W):
     result = extract(body.query, matches(w, body.query))
+    if current_hits(w, result["citations"]) != result["citations"]:
+        result = extract(body.query, [])
     for hit in result["citations"]:
         w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
     return {**result, **activity.answer_receipt(w)}

@@ -13,7 +13,11 @@ module publication {
     else state.with("votes", state.votes + 1)
   }
   action reject = all { state.draft > 0, state' = state.with("draft", 0).with("votes", 0) }
-  action step = any { save(0), save(1), save(2), approve, reject }
+  action interrupt = state' = state
+  action step = any { save(0), save(1), save(2), approve, reject, interrupt }
+  run interruptionTest = init.then(save(0)).then(save(1)).then(interrupt)
+    .expect(state.published == 1 and state.draft == 2)
+    .then(approve).then(interrupt).expect(state.published == 2 and state.draft == 0)
   val safe = all {
     // 公開版は次に割り当てる版番号より小さい。
     state.published < state.next,

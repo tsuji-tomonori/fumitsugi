@@ -34,6 +34,7 @@ def files(root, group):
             "evidence/test-plan.json",
             "evidence/tests.xml",
             "evidence/condition-results.json",
+            "evidence/mutations.json",
             "coverage.json",
             "unit-coverage.json",
         ]

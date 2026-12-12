@@ -80,7 +80,7 @@ def test_queue_publication(wiki, monkeypatch):
     import boto3
 
     queue = MagicMock()
-    monkeypatch.setattr(boto3, "client", lambda name: queue)
+    monkeypatch.setattr(boto3, "client", lambda name, **kwargs: queue)
     monkeypatch.setenv("QUEUE_URL", "queue")
     project = group(wiki)
     published = update(wiki, doc(wiki, project))
@@ -88,6 +88,10 @@ def test_queue_publication(wiki, monkeypatch):
 
     trace = wiki.db.get("outbox", published["published"])["trace"]
     assert str(UUID(trace)) == trace
+    from packages.backend.src import outbox
+
+    assert not queue.send_message.called
+    outbox.dispatch(wiki.pending)
     queue.send_message.assert_called_once_with(
         QueueUrl="queue",
         MessageBody=published["published"],

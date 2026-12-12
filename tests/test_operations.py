@@ -157,7 +157,7 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
 
     from pydantic import ValidationError
 
-    from packages.backend.src import worker
+    from packages.backend.src import outbox, worker
     from packages.backend.src.event_log import Event, Operation, active, scope, session_id
     from tests.test_publication import doc, group, update
 
@@ -174,11 +174,13 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
     assert session_id(event(origin_jti="new-login")) != session
     queue = Mock()
     monkeypatch.setenv("QUEUE_URL", "test")
-    monkeypatch.setattr(boto3, "client", lambda service: queue)
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: queue)
     with caplog.at_level(logging.INFO), scope(request, session=session):
         published = update(wiki, doc(wiki, group(wiki)), text="private-document")
         api_result(event(), request, 201)
     assert active.get() is None
+    assert not queue.send_message.called
+    outbox.dispatch(wiki.pending)
     sent = queue.send_message.call_args.kwargs
     trace = sent["MessageAttributes"]["trace"]["StringValue"]
     assert wiki.db.get("outbox", published["published"])["trace"] == request.aws_request_id
@@ -191,7 +193,7 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
     assert worker.consume({"Records": [record]}, worker_request)["batchItemFailures"]
     events = [Event.model_validate_json(item.message) for item in caplog.records]
     assert [e.operation for e in events] == [Operation.PUBLICATION, Operation.API, Operation.INDEX]
-    assert {str(e.trace) for e in events} == {request.aws_request_id}
+    assert {str(e.trace) for e in events} == {request.aws_request_id}, "索引まで相関を維持"
     assert str(events[-1].requestId) == worker_request.aws_request_id
     assert events[-1].session is None and events[-1].status == 500
     data = {

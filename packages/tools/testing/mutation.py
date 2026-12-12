@@ -1,51 +1,113 @@
+"""変更前の成功と、変異が壊した受入条件の検査式を照合する。"""
+
+import json
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 CASES = [
     (
-        "packages/backend/src/event_log.py",
+        "OPS-018",
+        "backend/src/event_log.py",
         "identifier(trace) or request_id",
         "request_id",
-        "test_publication_log_chain",
+        "operations",
+        "索引まで相関を維持",
     ),
-    ("packages/backend/src/wiki.py", 'len(rev["votes"]) == len(steps)', "True", "test_model_publication_replay"),
-    ("packages/backend/src/wiki.py", 'doc["draft"] == revision', "True", "test_revision_conflict"),
-    ("packages/model/src/decision.py", "value is False", "value is True", "test_grounded_review"),
-    ("packages/backend/src/wiki.py", 'self.me != rev["author"]', "True", "test_publication"),
+    (
+        "PUB-006",
+        "backend/src/wiki.py",
+        'len(rev["votes"]) == len(steps)',
+        "True",
+        "publication",
+        "公開前の草稿保持",
+    ),
+    ("PUB-036", "backend/src/wiki.py", 'doc["draft"] == revision', "True", "publication", "投票拒否-409"),
+    ("KNOW-004", "model/src/decision.py", "value is False", "value is True", "publication", "不足時の判定"),
+    ("PUB-036", "backend/src/wiki.py", 'self.me != rev["author"]', "True", "publication", "投票拒否-403"),
+    (
+        "ACCESS-040",
+        "backend/src/wiki.py",
+        'grant["status"] == "承認済み"',
+        "True",
+        "model_authorization",
+        "取消後の添付拒否",
+    ),
+    ("PUB-035", "backend/src/worker.py", 'db.put("notice",', 'db.put("missed",', "storage", "確定版の通知"),
 ]
 
 
+def validate(root, node, code, reason):
+    cases = list(root.iter("testcase"))
+    if len(cases) != 1:
+        raise ValueError("実行件数")
+    case = cases[0]
+    ids = [p.get("value") for p in case.findall("./properties/property") if p.get("name") == "nodeid"]
+    if ids != [node] or case.findall("error") + case.findall("skipped"):
+        raise ValueError("受入テストの不一致または未完了")
+    failures = case.findall("failure")
+    if not reason:
+        if code != 0 or failures:
+            raise ValueError("変更前の検査に失敗")
+    elif (
+        code != 1
+        or len(failures) != 1
+        or failures[0].get("message", "").split("\n")[0] != "AssertionError: " + reason
+    ):
+        raise ValueError("期待した検査式の失敗ではない")
+
+
+def check(folder, node, reason=""):
+    result = folder / "result.xml"
+    result.unlink(missing_ok=True)
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "--junitxml=result.xml", node],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    try:
+        validate(ElementTree.parse(result).getroot(), node, run.returncode, reason)
+    except (OSError, ElementTree.ParseError, ValueError) as exc:
+        raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
+
+
 def main():
-    for filename, original, mutant, case in CASES:
+    records = json.loads(Path("packages/tools/ci/conditions.json").read_text(encoding="utf-8"))
+    results = []
+    for cid, filename, original, mutant, suite, reason in CASES:
+        test = records[cid.split("-")[0]]["conditions"][cid]
+        node = f"tests/test_{suite}.py::{test}"
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             for package in ("backend", "model", "agent", "database"):
-                shutil.copytree(Path("packages") / package / "src", folder / "packages" / package / "src")
-            shutil.copytree("tests", folder / "tests")
-            path = folder / filename
-            text = path.read_text(encoding="utf-8")
-            assert text.count(original) == 1
-            path.write_text(text.replace(original, mutant), encoding="utf-8")
-            suite = "test_operations" if case == "test_publication_log_chain" else "test_publication"
-            test = f"tests/{suite}.py::{case}"
-            run = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", test],
-                cwd=folder,
-                capture_output=True,
-                text=True,
-                timeout=90,
+                shutil.copytree(
+                    Path("packages") / package / "src",
+                    folder / "packages" / package / "src",
+                    ignore=shutil.ignore_patterns("__pycache__"),
+                )
+            shutil.copytree(
+                "tests", folder / "tests", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
             )
-            if (
-                run.returncode != 1
-                or "1 failed" not in run.stdout
-                or "AssertionError" not in run.stdout
-                and "DID NOT RAISE" not in run.stdout
-            ):
-                raise RuntimeError(f"変異が期待した失敗になりませんでした。{case}\n{run.stdout}")
-            print(f"検出 {case}")
+            target = folder / "packages/tools/testing"
+            target.mkdir(parents=True)
+            shutil.copy("packages/tools/testing/authorization_cases.py", target)
+            path = folder / "packages" / filename
+            text = path.read_text(encoding="utf-8")
+            if text.count(original) != 1:
+                raise ValueError(f"変異対象が一意ではありません。{filename}")
+            check(folder, node)
+            path.write_text(text.replace(original, mutant), encoding="utf-8")
+            check(folder, node, reason)
+            results.append(dict(condition=cid, node=node, observation=reason, baseline="成功", mutation="検出"))
+            print(f"検出 {cid} {test} {reason}")
+    report = Path("build/evidence/mutations.json")
+    report.parent.mkdir(exist_ok=True, parents=True)
+    report.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

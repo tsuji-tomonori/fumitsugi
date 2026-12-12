@@ -238,6 +238,7 @@ def test_acceptance_verdict(tmp_path, scenario, expected_error):
     files = {f"packages/{pkg}/src/a.py": {"summary": counts} for pkg in ("agent", "backend", "model", "database")}
     for filename in ("coverage.json", "unit-coverage.json"):
         (tmp_path / filename).write_text(json.dumps({"files": files}))
+    (evidence / "mutations.json").write_text("[]")
     provenance.manifest("acceptance", tmp_path, source)
     if scenario == "別SHA":
         source["sha"] = "b" * 40
@@ -361,3 +362,31 @@ def test_quint_shard_plan(expected_error):
     for invalid in (results[1:], results + [results[0]], [{**results[0], "exit_codes": [1]}, *results[1:]]):
         with expected_error(ValueError):
             verify_shards(models, invalid)
+
+
+def test_mutation_judgement(expected_error):
+    """変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。"""
+    from xml.etree import ElementTree as ET
+
+    from packages.tools.testing.mutation import validate
+
+    case = ET.fromstring('<testcase><properties><property name="nodeid" value="case"/></properties></testcase>')
+    validate(case, "case", 0, "")
+    with expected_error(ValueError):
+        validate(case, "case", 0, "公開")
+    failure = ET.SubElement(case, "failure", message="AssertionError: 公開\nassert 0 == 1")
+    validate(case, "case", 1, "公開")
+    for node, code, reason in [("other", 1, "公開"), ("case", 1, "権限"), ("case", 1, ""), ("case", 2, "公開")]:
+        with expected_error(ValueError):
+            validate(case, node, code, reason)
+    failure.set("message", "AssertionError: 別の失敗\n公開")
+    with expected_error(ValueError):
+        validate(case, "case", 1, "公開")
+    for tag in ["skipped", "error"]:
+        entry = ET.SubElement(case, tag)
+        with expected_error(ValueError):
+            validate(case, "case", 1, "公開")
+        case.remove(entry)
+    with expected_error(ValueError):
+        validate(ET.Element("empty"), "case", 1, "公開")
+    assert failure.get("message").startswith("AssertionError: 別の失敗")

@@ -305,7 +305,9 @@ def test_attachment_revocation_window(client, caplog):
     )
     login("reader")
     denied = client.get(attachment, follow_redirects=False)
-    assert denied.status_code == 404 and "location" not in denied.headers and b"abc" not in denied.content
+    assert denied.status_code == 404 and "location" not in denied.headers and b"abc" not in denied.content, (
+        "取消後の添付拒否"
+    )
     assert not any(
         term in caplog.text + str(response.headers) + denied.text
         for term in ("X-Amz-Signature", "X-Amz-Credential", ".s3.amazonaws.com", "s3://")
@@ -339,3 +341,38 @@ def test_answer_candidate_boundary(client, monkeypatch):
     assert result.status_code == 200
     assert result.json()["status"] == "根拠不足" and not result.json()["citations"]
     assert item["text"] not in result.text
+
+
+@pytest.mark.parametrize("kind", ["document", "attachment", "search", "answers"])
+def test_revocation_during_read(client, monkeypatch, kind):
+    """本文取得または検索中に別接続で確定した取消を、返却前の新しい読取で反映する。"""
+    from packages.database.src.store import Store, connect
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    conn = connect()
+    assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+    conn.close()
+    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    login("reader")
+    old = Store.renew_read
+    changed = []
+
+    def revoke(db):
+        with transaction(write=True) as other:
+            Wiki(other, None, "approver").revoke_access(grant, generation)
+        changed.append(grant)
+        old(db)
+
+    monkeypatch.setattr(Store, "renew_read", revoke)
+    if kind in ("search", "answers"):
+        response = client.post("/api/" + kind, json={"query": "復旧"})
+        assert response.status_code == 200
+        assert (response.json() if kind == "search" else response.json()["citations"]) == []
+    else:
+        response = client.get(path + ("/attachments/manual.txt" if kind == "attachment" else ""))
+        assert response.status_code == 404
+        assert response.content != b"abc" and "location" not in response.headers
+    assert changed == [grant]
+    assert "運用手順" not in response.text and "復旧手順を実行" not in response.text
