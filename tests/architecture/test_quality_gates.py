@@ -446,12 +446,12 @@ def test_repository_hooks(tmp_path, monkeypatch):
             git(repo, "add", "example.txt")
             git(repo, "commit", "-m", "test: rejected", ok=False)
             assert git(repo, "rev-parse", "HEAD").decode() == initial
-        sample.write_bytes(b"safe\n")
+        sample.write_bytes(depth.encode() + b"\n")
         git(repo, "add", "example.txt")
         git(repo, "commit", "-m", "invalid", ok=False)
         sample.write_bytes(b"unstaged\r\n")
         git(repo, "commit", "-m", "test: accepted")
-        assert git(repo, "show", "HEAD:example.txt") == b"safe"
+        assert git(repo, "show", "HEAD:example.txt") == depth.encode()
         git(repo, "push", "origin", "HEAD:refs/heads/work-" + depth)
         git(repo, "push", "origin", "HEAD:main")
         current = git(bare, "rev-parse", "main")
