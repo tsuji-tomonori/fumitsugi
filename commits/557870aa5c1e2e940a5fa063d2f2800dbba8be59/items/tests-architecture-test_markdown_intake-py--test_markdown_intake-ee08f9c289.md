@@ -1,0 +1,31 @@
+# 文書名・節・同梱した添付を編集中に確認でき、重複・不足・容量超過の対象が分かる。
+
+検査項目 `tests/architecture/test_markdown_intake.py::test_markdown_intake`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L21 title == "国内出張ガイド" → '\u56fd\u5185...c\u30a4\u30c9' == '\u56fd\u5185...c\u30a4\u30c9'
+L23 [entry["heading"] for entry in parsed] == ["概要", "添付"] → ['概要', '添付'] == ['概要', '添付']
+L24 "|確認|経理|" in parsed[1]["text"] → '|確認|経理|' in '|手順|担当|\n|---|---|\n|確認|経理|\n[取得](<添付/旅費 精算書.xlsx>)と`[扱わない](記事内の例.xlsx)`\n~~~md\n[引用した形式](例.xlsx)\n~~~'
+L25 Revision(title=title, sections=parsed, expected=0).title == title → '\u56fd\u5185...c\u30a4\u30c9' == '\u56fd\u5185...c\u30a4\u30c9'
+L27 missing_links(body, []) == [("添付/" + name, "リンク先の添付を追加してください。")] → [('添付/旅費 精算書....付を追加してください。')] == [('添付/旅費 精算書....付を追加してください。')]
+L28 not missing_links(body, [name]) → not []
+L29 len(missing_links(body + "\n[別](./別用途/旅費%20精算書.xlsx)", [name])) == 2 → 2 == 2
+L30 list(attachment_spans("[取得](<./添付/旅費 精算書.xlsx>)", [name])) == [("span", "取得", name)] → [('span', '取得...旅費 精算書.xlsx')] == [('span', '取得...旅費 精算書.xlsx')]
+L36 list(attachment_spans(text, [name])) == [("span", text, None)] → [('span', '[例...xlsx)', None)] == [('span', '[例...xlsx)', None)]
+L36 list(attachment_spans(text, [name])) == [("span", text, None)] → [('span', '[例...xlsx)', None)] == [('span', '[例...xlsx)', None)]
+L36 list(attachment_spans(text, [name])) == [("span", text, None)] → [('span', '`[...lsx)`', None)] == [('span', '`[...lsx)`', None)]
+L37 check_files([("出張.md", 500), (name, 525000)], limits) == [] → [] == []
+L38 check_files([("出張.md", 500), (name, 525001)], limits)[0][0] == name → '\u65c5\u8cbb...97\u66f8.xlsx' == '\u65c5\u8cbb...97\u66f8.xlsx'
+L39 check_files([("出張.md", 500), ("A.xlsx", 500001), ("Ｂ.xlsx", 500000)], limits)[0][0] == "添付" → '\u6dfb\u4ed8' == '\u6dfb\u4ed8'
+L40 check_files([("出張.md", 500), ("A.xlsx", 100), ("a.xlsx", 100)], limits)[0][0] == "a.xlsx" → 'a.xlsx' == 'a.xlsx'
+```
