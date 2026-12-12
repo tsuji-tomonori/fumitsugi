@@ -364,15 +364,18 @@ async def fetch_file(key, name, work, revision=None):
 
 
 async def download(key, name, work, revision=None):
+    notify(f"「{name}」を取得しています…")
     try:
         data = await fetch_file(key, name, work, revision)
     except ValueError as exc:
-        raise ValueError(f"添付を取得できませんでした。版と閲覧権限を確かめて再試行できます。{exc}") from exc
+        raise ValueError(
+            f"「{name}」を取得できませんでした。同じ添付ファイルのボタンから再試行できます。{exc}"
+        ) from exc
     anchor = document.createElement("a")
     anchor.download = name
     anchor.href = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
     anchor.click()
-    notify(f"「{name}」のダウンロードを開始しました。")
+    notify(f"「{name}」を取得し、ブラウザーでダウンロードを開始しました。")
 
 
 def draw_body_pieces(pieces, excerpt, doc, work):

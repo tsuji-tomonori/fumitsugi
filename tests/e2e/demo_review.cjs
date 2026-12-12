@@ -217,6 +217,7 @@ async function run(browser) {
         },
       });
       await attachmentFlow(page,{name:"旅費精算書.xlsx",contents:fixture(after),revision:v2.id,
+        retry:n===1 && device==="desktop",
         onStage:async () => {
           if(n===1) await capture("download",device,page,page.getByRole("button",{name:"添付 · 旅費精算書.xlsx",exact:true}));
         },
