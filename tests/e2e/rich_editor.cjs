@@ -24,6 +24,18 @@ async function capture(page, folder, name) {
  await page.screenshot({path:folder+"/"+name+".png",fullPage:true,animations:"disabled"});
 }
 
+function waitForVisibleEditorSelection(page) {
+ return page.waitForFunction(()=>{
+  const selection=getSelection();
+  if(!selection.rangeCount) return false;
+  const rect=selection.getRangeAt(0).getBoundingClientRect();
+  const viewport=window.visualViewport;
+  const point=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+  return rect.height>0 && point && document.activeElement.contains(point) &&
+    rect.top>=viewport.offsetTop && rect.bottom<=viewport.offsetTop+viewport.height;
+ },null,{timeout:3000});
+}
+
 async function mobileEditor(browser, origin, id, folder, screen) {
  const actor=await browser.newContext({locale:"ja-JP", isMobile:true, hasTouch:true, viewport:{width:390,height:844}});
  try {
@@ -59,14 +71,54 @@ async function mobileEditor(browser, origin, id, folder, screen) {
   assert.equal(await selection(),"帰着後");
   assert.ok(await para.evaluate(el=>document.activeElement===el));
   assert.equal(await source.inputValue(), original);
-  await page.waitForFunction(()=>{
-   const rect=getSelection().getRangeAt(0).getBoundingClientRect();
-   const viewport=window.visualViewport;
-   const point=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
-   return rect.height>0 && point && document.activeElement.contains(point) &&
-     rect.top>=viewport.offsetTop && rect.bottom<=viewport.offsetTop+viewport.height;
-  },null,{timeout:3000});
+  await waitForVisibleEditorSelection(page);
   assert.equal(await selection(),"帰着後");
+
+  const writes=[];
+  const watchWrites=req=>{
+   if(req.method()!=="GET" && new URL(req.url()).pathname.startsWith("/api/")) writes.push(req.method());
+  };
+  page.on("request",watchWrites);
+  await page.evaluate(()=>{
+   window.observedComposition=[];
+   document.addEventListener("compositionupdate",event=>{
+    if(event.isTrusted && event.target.closest("#rich-body")) window.observedComposition.push(event.data);
+   },{capture:true});
+  });
+  const composition=await actor.newCDPSession(page);
+  const reading="きしゃご";
+  const converted="帰社後";
+  const convertedSource=original.replace("帰着後",converted);
+  await composition.send("Input.imeSetComposition",{text:reading,selectionStart:reading.length,selectionEnd:reading.length});
+  assert.equal(await source.inputValue(),original,"変換中のかなを原文に反映しない");
+  assert.ok((await para.innerText()).startsWith(reading));
+  await page.setViewportSize({width:390,height:306});
+  await composition.send("Input.imeSetComposition",{text:converted,selectionStart:converted.length,selectionEnd:converted.length});
+  assert.equal(await source.inputValue(),original,"変換候補を確定前に原文に反映しない");
+  assert.ok((await para.innerText()).startsWith(converted));
+  assert.ok(await page.evaluate(()=>visualViewport.height<=306 && document.documentElement.scrollWidth<=innerWidth));
+  await waitForVisibleEditorSelection(page);
+  await composition.send("Input.insertText",{text:converted});
+  await page.waitForFunction(value=>document.querySelector("#body").value===value, convertedSource);
+  const observations=await page.evaluate(()=>window.observedComposition);
+  assert.ok(observations.includes(reading) && observations.includes(converted));
+  await waitForVisibleEditorSelection(page);
+  await button("元に戻す").tap();
+  assert.equal(await source.inputValue(),original);
+  await waitForVisibleEditorSelection(page);
+  await button("やり直す").tap();
+  assert.equal(await source.inputValue(),convertedSource);
+  await waitForVisibleEditorSelection(page);
+  assert.equal(await page.locator('#rich-body pre[aria-label="原文の記法を保持"]').innerText(),"```settings\noptions = []\n```");
+  await button("元に戻す").tap();
+  assert.equal(await source.inputValue(),original);
+  assert.ok(await para.evaluate(el=>document.activeElement===el));
+  assert.deepEqual(writes,[]);
+  page.off("request",watchWrites);
+  await page.keyboard.press("Home");
+  for(let i=0;i<3;i++) await page.keyboard.press("Shift+ArrowRight");
+  assert.equal(await selection(),"帰着後");
+  await page.setViewportSize({width:390,height:328});
   await button("太字").tap();
   const changed=original.replace("帰着後","**帰着後**");
   await page.waitForFunction(value=>document.querySelector("#body").value===value, changed);
@@ -106,7 +158,7 @@ async function mobileEditor(browser, origin, id, folder, screen) {
   await page.goto(origin+"/#/workspace/"+id);
   await source.waitFor();
   assert.equal(await source.inputValue(),changed);
-  assert.ok(touches.includes("太字") && touches.includes(action));
+  assert.ok(["元に戻す","やり直す","太字",action].every(name=>touches.includes(name)));
  } finally {await actor.close();}
 }
 
