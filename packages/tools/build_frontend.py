@@ -121,8 +121,8 @@ def reproduce(cache, sha, images):
             target = work / "site"
             build(target, work / "vendor")
             shutil.copytree(images, target / "guide-images")
+            (target / "release.json").write_text(json.dumps(marker(sha)))
             compare(browser, inventory(target))
-            (target / "release.json").write_text(json.dumps(marker(sha)) + "\n")
             samples.append(inventory(target))
         compare(*samples)
         shutil.copytree(target, Path("build/verified-site"))
