@@ -1,0 +1,51 @@
+[
+  {
+    "condition": "OPS-018",
+    "node": "tests/test_operations.py::test_publication_log_chain",
+    "observation": "索引まで相関を維持",
+    "baseline": "成功",
+    "mutation": "検出"
+  },
+  {
+    "condition": "PUB-006",
+    "node": "tests/test_publication.py::test_model_publication_replay",
+    "observation": "公開前の草稿保持",
+    "baseline": "成功",
+    "mutation": "検出"
+  },
+  {
+    "condition": "PUB-036",
+    "node": "tests/test_publication.py::test_rejected_vote_state",
+    "observation": "投票拒否-409",
+    "baseline": "成功",
+    "mutation": "検出"
+  },
+  {
+    "condition": "KNOW-004",
+    "node": "tests/test_publication.py::test_grounded_review",
+    "observation": "不足時の判定",
+    "baseline": "成功",
+    "mutation": "検出"
+  },
+  {
+    "condition": "PUB-036",
+    "node": "tests/test_publication.py::test_rejected_vote_state",
+    "observation": "投票拒否-403",
+    "baseline": "成功",
+    "mutation": "検出"
+  },
+  {
+    "condition": "ACCESS-040",
+    "node": "tests/test_model_authorization.py::test_attachment_revocation_window",
+    "observation": "取消後の添付拒否",
+    "baseline": "成功",
+    "mutation": "検出"
+  },
+  {
+    "condition": "PUB-035",
+    "node": "tests/test_storage.py::test_committed_outbox",
+    "observation": "確定版の通知",
+    "baseline": "成功",
+    "mutation": "検出"
+  }
+]
