@@ -755,7 +755,7 @@ def test_replay_order(expected_error):
 
 
 def test_requirement_history(expected_error, tmp_path, monkeypatch):
-    """第一親との差分では行移動を除き、間接的な検査の変化と同じIDの使い回しを区別する。"""
+    """第一親から形式仕様とDB移行の検査先をたどり、行移動・履歴欠損・IDの使い回しを区別する。"""
     from packages.tools.ci.history import module, test_fingerprints, transition
 
     old = {"PUB-001": ("test_save", "a.py::test_save", "body")}
@@ -844,6 +844,7 @@ def check_history_fixture(root, monkeypatch, expected_error):
     assert rows[4]["reason"] == "Merge side branch" and rows[4]["reason_source"] == "git_subject"
 
     check_publication_model_history(registry, test, commit, out, history)
+    check_database_migration_history(registry, test, command, commit, out, history)
 
     command("clone", "-q", "--no-local", "--depth=1", str(working), str(root / "shallow"))
     monkeypatch.chdir(root / "shallow")
@@ -901,3 +902,79 @@ def check_publication_model_history(registry, test, commit, out, history):
         assert "formal_publication" not in rows[ref]
     markdown = (out / "history.md").read_text()
     assert "当時の明示対応" in markdown and "実行結果ではない" in markdown and "PUB-999" not in markdown
+
+
+def check_database_migration_history(registry, test, command, commit, out, history):
+    worker = Path("packages/backend/src/worker.py")
+    store = Path("packages/database/src/store.py")
+    for path in (worker, store):
+        path.parent.mkdir(parents=True)
+    migration = (
+        "def migrate(event, context):\n"
+        "    from packages.database.src.store import SCHEMA, connect\n"
+        "    return connect(True).execute(SCHEMA)\n"
+    )
+    storage = (
+        'SCHEMA = "CREATE TABLE sample (value INTEGER)"\n\n'
+        "def connect(admin=False): return open_connection(admin)\n"
+        "def open_connection(admin): return admin\n"
+        "def browse(): return 1\n"
+    )
+    worker.write_text(migration)
+    store.write_text(storage)
+    introduced = commit("Add a migration implementation")
+    changed_schema = storage.replace("INTEGER", "TEXT")
+    store.write_text(changed_schema)
+    unregistered = commit("Change SQL before introducing the condition")
+    records = json.loads(registry.read_text())
+    records["OPS"] = {"conditions": {"OPS-006": "test_migration", "OPS-011": "test_durable_storage"}}
+    registry.write_text(json.dumps(records))
+    with test.open("a", encoding="utf-8") as stream:
+        stream.write("def test_migration(): return True\ndef test_durable_storage(): return True\n")
+    parent = commit("Register the migration and storage checks")
+    command("checkout", "-qb", "database-migration-change")
+    worker.write_text(migration.replace("connect(True)", "connect(admin=True)"))
+    semantics = changed_schema.replace("TEXT", "BLOB").replace("return admin", "return not admin")
+    store.write_text(semantics)
+    side = commit("Change SQL and the administrative connection")
+    command("checkout", "-q", "main")
+    command("merge", "--no-ff", "-qm", "Integrate migration", "database-migration-change")
+    merged = command("rev-parse", "HEAD")
+    store.write_text("\n# Layout only\n" + semantics.replace("def browse(): return 1", "def browse(): return 2"))
+    worker.write_text("# Comment only\n\n" + worker.read_text())
+    unrelated = commit("Move definitions and revise an unrelated reader")
+    store.write_text("SCHEMA = (\n")
+    missing = commit("Keep an unreadable snapshot in history")
+    store.write_text(semantics)
+    recovered = commit("Restore the migration")
+    store.write_text(semantics.replace("BLOB", "NUMERIC"))
+    changed_again = commit("Change the schema after both versions are readable")
+    history(out)
+    rows = {row["sha"]: row for row in json.loads((out / "history.json").read_text())}
+    assert side not in rows and rows[merged]["first_parent"] == parent
+    assert "database_migration" in rows[merged], "DB移行の明示対応"
+    migration_evidence = rows[merged]["database_migration"]
+    assert migration_evidence["status"] == "移行定義が変更"
+    assert migration_evidence["symbols"] == [
+        f"{worker}::migrate",
+        f"{store}::SCHEMA",
+        f"{store}::connect",
+    ], "移行コード・SQL・接続補助定義をすべて検出"
+    assert migration_evidence["links"] == {"OPS-006": f"{test}::test_migration"}, "移行定義をOPS-006だけに結ぶ"
+    assert not rows[merged]["changes"]
+    assert rows[unregistered]["database_migration"] == {
+        "status": "当時のOPS-006を確認できず",
+        "links": {},
+        "symbols": [f"{store}::SCHEMA"],
+    }
+    assert rows[unrelated]["database_migration"] == {"status": "移行定義の差分なし", "links": {}, "symbols": []}
+    for version in (introduced, missing, recovered):
+        assert rows[version]["database_migration"] == {
+            "status": "移行定義の追加・廃止または復元不能で比較できず",
+            "links": {},
+            "symbols": [],
+        }, "復元できない移行を差分なしとしない"
+    assert rows[changed_again]["database_migration"]["links"] == {"OPS-006": f"{test}::test_migration"}
+    assert "database_migration" not in rows[parent]
+    output = (out / "history.md").read_text()
+    assert "移行定義が変更" in output and "当時の明示対応　OPS-006" in output
