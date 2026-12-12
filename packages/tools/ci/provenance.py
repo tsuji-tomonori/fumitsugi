@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -191,6 +192,27 @@ def manifest(group, root, source, check=False, *, checkout=None):
             raise ValueError(f"版・実行元・内容の不一致: {group}")
     else:
         path.write_text(json.dumps(content, sort_keys=True, ensure_ascii=False, indent=2) + "\n")
+    return content["files"]
+
+
+def stage_report_inputs(root, checkout, source):
+    if root.resolve().is_relative_to(checkout.resolve()) or checkout.resolve().is_relative_to(root.resolve()):
+        raise ValueError("配布物はチェックアウトと別の展開先が必要です。")
+    verified = manifest("distribution", root, source, check=True, checkout=checkout)
+    inputs = [
+        Path(name)
+        for name in verified
+        if name.startswith("build/evidence/") or name == "cdk.out/Fumitsugi.template.json"
+    ]
+    for path in inputs:
+        target = checkout / path
+        if target.exists() or any((checkout / p).is_symlink() for p in (path, *path.parents)):
+            raise ValueError(f"既存の証跡入力を上書きしません: {path}")
+    for path in inputs:
+        target = checkout / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with (root / path).open("rb") as src, target.open("xb") as dest:
+            shutil.copyfileobj(src, dest)
 
 
 def lineage(pulls, source):
@@ -212,12 +234,16 @@ def lineage(pulls, source):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["stamp", "check", "lineage"])
+    parser.add_argument("action", choices=["stamp", "check", "lineage", "stage-reports"])
     parser.add_argument("group")
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     source = identity()
     if args.action == "lineage":
         print(json.dumps(lineage(json.loads(Path(args.group).read_text()), source), indent=2))
+    elif args.action == "stage-reports":
+        if args.group != "distribution":
+            parser.error("stage-reports は distribution 専用です。")
+        stage_report_inputs(args.root, Path.cwd(), source)
     else:
         manifest(args.group, args.root, source, check=args.action == "check")

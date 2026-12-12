@@ -40,7 +40,7 @@ def test_encoder_assets():
 
 
 def test_encoder_unit_guard(tmp_path, expected_error):
-    """専用ロックの配布版を展開後も照合し、行・分岐の未達や版、計測の不一致を拒否する。"""
+    """配備と証跡生成は展開後の配布版を照合し、専用計測の未達や版・実行・内容の不一致を拒否する。"""
     from copy import deepcopy
 
     import yaml
@@ -121,10 +121,10 @@ def test_encoder_unit_guard(tmp_path, expected_error):
     paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
     assert {REPORT.as_posix(), PROBE.as_posix()} <= set(paths)
     assert "distribution" in workflow["jobs"]["G4"]["needs"]
-    check_extracted_distribution(tmp_path, report, probe, paths)
+    check_extracted_distribution(tmp_path, report, probe, paths, workflow["jobs"]["reports"]["steps"])
 
 
-def check_extracted_distribution(tmp_path, report, probe, upload):
+def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import json
     import os
     import subprocess
@@ -221,16 +221,19 @@ def check_extracted_distribution(tmp_path, report, probe, upload):
     producer = [sys.executable, "-m", "packages.tools.ci.provenance"]
     subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env, check=True)
     subprocess.run([*producer, "check", "distribution", "."], cwd=checkout, env=env, check=True)
-    archive = tmp_path / "distribution.zip"
-    with ZipFile(archive, "w") as bundle:
-        for path in map(checkout.joinpath, upload):
-            for file in (p for p in path.rglob("*") if p.is_file()) if path.is_dir() else (path,):
-                bundle.write(file, file.relative_to(checkout).as_posix())
+
+    def extract(archive, destination):
+        with ZipFile(archive, "w") as bundle:
+            for path in map(checkout.joinpath, upload):
+                for file in (p for p in path.rglob("*") if p.is_file()) if path.is_dir() else (path,):
+                    bundle.write(file, file.relative_to(checkout).as_posix())
+        with ZipFile(archive) as bundle:
+            bundle.extractall(destination)
+        assert not (destination / SOURCE).exists() and not (destination / "pyproject.toml").exists()
+
+    assert not (run / "verified-distribution").exists()
     extracted = run / "verified-distribution"
-    extracted.mkdir(parents=True)
-    with ZipFile(archive) as bundle:
-        bundle.extractall(extracted)
-    assert not (extracted / SOURCE).exists() and not (extracted / "pyproject.toml").exists()
+    extract(tmp_path / "distribution.zip", extracted)
 
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     script = next(
@@ -257,6 +260,79 @@ def check_extracted_distribution(tmp_path, report, probe, upload):
     verify()
     git("commit", "--allow-empty", "-qm", "test: wrong checkout revision")
     verify("チェックアウトが配布元SHAと一致しません")
+    git("checkout", "-q", "--detach", source["sha"])
+
+    reports = tmp_path / "reports"
+    subprocess.run(["git", "clone", "-q", "--local", checkout, reports], check=True, capture_output=True)
+    prepare = next(i for i, step in enumerate(report_steps) if step.get("name") == "配布物の展開先を準備")
+    downloads = [step["with"] for step in report_steps if step.get("with", {}).get("artifact-ids")]
+    [download] = [step for step in downloads if "needs.distribution.outputs.artifact" in step["artifact-ids"]]
+    assert report_steps[prepare + 1]["with"] == download
+    assert download["path"] == "${{ runner.temp }}/verified-distribution"
+    assert download["digest-mismatch"] == "error"
+    stage = report_steps[prepare + 2]["run"]
+
+    def run_reports(overrides=None, message=None):
+        result = subprocess.run(
+            ["bash", "-eu", "-c", stage],
+            cwd=reports,
+            env=env | (overrides or {}),
+            capture_output=True,
+            text=True,
+        )
+        if message:
+            assert result.returncode != 0 and message in result.stderr, result.stderr
+        else:
+            assert result.returncode == 0, result.stderr
+
+    source_files = {name: (reports / name).read_bytes() for name in git("ls-files").splitlines()}
+    run_reports({"GITHUB_RUN_ID": "18"}, "配布元・ロック・実行版が一致しません")
+    run_reports({"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9"}, "配布元・ロック・実行版が一致しません")
+    (reports / SOURCE / "uv.lock").unlink()
+    run_reports(message="固定ロックがありません")
+    (reports / SOURCE / "uv.lock").write_bytes(before)
+    file = extracted / "build/evidence/browser.jsonl"
+    original = file.read_bytes()
+    file.write_bytes(original + b"\n")
+    run_reports(message="版・実行元・内容の不一致")
+    file.write_bytes(original)
+    assert not (reports / "build").exists() and not (reports / "cdk.out").exists()
+
+    run_reports()
+    source_records = json.loads((extracted / "distribution.json").read_text())["files"]
+    expected = {
+        path
+        for path in source_records
+        if path.startswith("build/evidence/") or path == "cdk.out/Fumitsugi.template.json"
+    }
+    for directory in ("build", "cdk.out"):
+        assert {f.relative_to(reports).as_posix() for f in (reports / directory).rglob("*") if f.is_file()} == {
+            p for p in expected if p.startswith(directory + "/")
+        }
+    for path in expected:
+        assert (reports / path).read_bytes() == (extracted / path).read_bytes(), path
+    assert {name: (reports / name).read_bytes() for name in source_files} == source_files
+    assert not (reports / "distribution.json").exists()
+    run_reports(message="上書きしません")
+    for name in ("build", "cdk.out"):
+        shutil.rmtree(reports / name)
+
+    pr_env = {"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9", "GITHUB_SHA": "0" * 40}
+    write(REPORT, report | {"source": source | {"event": "pull_request", "pr": "9"}})
+    subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
+    pr_run = tmp_path / "pr-run"
+    pr_run.mkdir()
+    subprocess.run(
+        ["bash", "-eu", "-c", report_steps[prepare]["run"]],
+        cwd=reports,
+        env=env | {"RUNNER_TEMP": str(pr_run)},
+        check=True,
+    )
+    extract(tmp_path / "pr-distribution.zip", pr_run / "verified-distribution")
+    pr_env["RUNNER_TEMP"] = str(pr_run)
+    run_reports(pr_env | {"PR_NUMBER": "10"}, "配布元・ロック・実行版が一致しません")
+    run_reports(pr_env)
+    assert json.loads((reports / REPORT).read_text())["source"]["pr"] == "9"
 
 
 def test_dsql_layer(tmp_path, expected_error):

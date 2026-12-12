@@ -312,11 +312,16 @@ jobs:
           fetch-depth: 0
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: 配布物の展開先を準備
+        run: mkdir "$RUNNER_TEMP/verified-distribution"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.distribution.outputs.artifact }}
           merge-multiple: true
-          path: .
+          path: ${{ runner.temp }}/verified-distribution
+          digest-mismatch: error
+      - name: 配布と同じ展開先の契約を照合し、証跡の入力を配置
+        run: python -m packages.tools.ci.provenance stage-reports distribution "$RUNNER_TEMP/verified-distribution"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.acceptance.outputs.artifact }}
@@ -331,7 +336,6 @@ jobs:
         env:
           PRODUCERS: ${{ toJSON(needs) }}
         run: |
-          python -m packages.tools.ci.provenance check distribution .
           python -m packages.tools.ci.provenance check acceptance build
           python -m packages.tools.ci.provenance check scale build/evidence
           uv run --locked python -m packages.tools.ci.requirements
