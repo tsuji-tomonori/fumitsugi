@@ -374,8 +374,8 @@ async def choose_group(group):
     state["view"] = group
 
 
-async def show_roster(key):
-    state["roster"] = key, await request("groups/" + key + "/members")
+async def show_roster(key, offset=0):
+    state["roster"] = key, await request("groups/" + key + f"/members?offset={offset}&limit=21"), offset
 
 
 async def invite_person():
@@ -467,7 +467,12 @@ def organizations():
                 if g.get("can_list_members"):
                     button("所属一覧", show_roster, g["id"])
                     if state.get("roster") and state["roster"][0] == g["id"]:
-                        membership_table(state["roster"][1])
+                        _, people, offset = state["roster"]
+                        membership_table(people[:20])
+                        if offset:
+                            button("名簿の前へ", show_roster, g["id"], offset - 20)
+                        if len(people) > 20:
+                            button("名簿の次へ", show_roster, g["id"], offset + 20)
                 leads = state["me"]["subject"] in g.get("leaders", [])
                 if state["me"]["admin"] or (leads and g["kind"] in ("部署", "プロジェクト")):
                     button("設定", choose_group, g)

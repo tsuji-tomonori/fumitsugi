@@ -346,6 +346,9 @@ async def visit(href, history=False):
         view=None,
         roster=None,
         change_preview=None,
+        feed=None,
+        bulletin=None,
+        usage=None,
         result=None,
         message="",
         query="",
@@ -382,7 +385,10 @@ async def visit(href, history=False):
     elif page == "編集・承認":
         next_page["docs"] = work
     elif page == "公開通知":
-        next_page["docs"] = await request("notices")
+        from urllib.parse import urlencode
+
+        next_page["cursor"] = params.get("after", "")
+        next_page["docs"] = await request("notices?" + urlencode(dict(after=next_page["cursor"], limit=11)))
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
     elif page == "操作履歴":
@@ -474,7 +480,9 @@ async def visit(href, history=False):
                     else:
                         state["view"] = await request("documents/" + key + "?workspace=true")
                 else:
-                    view = await request("documents/" + key)
+                    view = await request(
+                        "documents/" + key + ("?source=検索" if params.get("source") == "検索" else "")
+                    )
                     if "revision" in params or "section" in params:
                         section = params.get("section", "")
                         if (

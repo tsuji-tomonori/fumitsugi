@@ -231,6 +231,36 @@ def period_preset(days):
         document.getElementById("period-" + key).value = date.isoformat()
 
 
+async def summarize(download=False):
+    import base64
+    import json
+    from urllib.parse import urlencode
+
+    period = {key: value("period-" + key) for key in ("start", "end")}
+    state["period"] = period
+    params = {k: v for k, v in period.items() if v}
+    if download:
+        for key in ("operation", "trace", "document"):
+            if selected := value("audit-" + key):
+                params[key] = selected
+        rows = await request("audit-export?" + urlencode(params), "POST")
+        anchor = document.createElement("a")
+        anchor.download = "audit.json"
+        anchor.href = (
+            "data:application/json;base64,"
+            + base64.b64encode(json.dumps(rows, ensure_ascii=False).encode()).decode()
+        )
+        anchor.click()
+        state["message"] = f"監査記録を{len(rows)}件出力しました。"
+    else:
+        state["usage"] = None
+        try:
+            state["usage"] = await request("usage?" + urlencode(params))
+        except ValueError:
+            render()
+            raise
+
+
 def dashboard():
     t.p("期間を指定し、文書ごとの集計または閲覧明細を開きます。")
     with t.div(classes="row"):
@@ -241,6 +271,29 @@ def dashboard():
             with t.div():
                 t.label(label + "（日本時間）", for_="period-" + key)
                 t.input(type="date", id="period-" + key, value=state.get("period", {}).get(key, ""))
+    button("文書横断で集計", summarize)
+    if state["me"]["auditor"] or state["me"]["admin"]:
+        with t.details(classes="panel"):
+            t.summary("所属組織の監査を出力")
+            t.p("開始日の午前0時から終了日の翌日午前0時未満（日本時間）。空欄は指定なし。")
+            for key, label in (("trace", "要求ID"), ("document", "文書ID"), ("operation", "操作名")):
+                field("audit-" + key, label)
+            button("監査記録を出力", summarize, True)
+    if state.get("usage") is not None:
+        t.h2("文書別の利用状況")
+        t.p("現在の名簿・所属から閲覧可能な人を対象に集計します。検索経由は検索結果から開いた回数です。")
+        if not state["usage"]:
+            t.p("集計できる公開文書はありません。")
+        else:
+            with t.div(classes="table-scroll"), t.table():
+                with t.thead(), t.tr():
+                    for header in ("文書", "対象者", "閲覧者", "閲覧", "検索経由", "回答引用"):
+                        t.th(header, scope="col")
+                with t.tbody():
+                    for row in state["usage"]:
+                        with t.tr():
+                            for k in ("title", "audience", "readers", "views", "arrivals", "citations"):
+                                t.td(str(row[k]))
     result = state["result"]
     if result:
         with t.div(classes="panel"):
@@ -332,6 +385,68 @@ def list_page(rows):
     return visible
 
 
+async def open_messages():
+    state["feed"] = await request("messages")
+
+
+async def read_notice(key):
+    state["feed"] = await request("messages/" + key + "/read", "PUT")
+
+
+async def preview_message():
+    body = dict(target=value("audience-id"), title=value("bulletin-title"), nonce=str(window.crypto.randomUUID()))
+    preview = await request("bulletins", "POST", body)
+    state.update(bulletin=(body, preview), dirty=False)
+
+
+async def publish_message(body, preview):
+    await request("bulletins", "POST", {**body, "receipt": preview["receipt"]})
+    state["bulletin"] = None
+    state["message"] = "対象者へ周知しました。"
+    await open_messages()
+
+
+def notifications():
+    button("未読と要対応を確認", open_messages)
+    if feed := state.get("feed"):
+        t.p(f"未読 {feed['unread']}件　要対応 {feed['pending']}件")
+        for row in feed["items"]:
+            with t.div(classes="entry"):
+                t.strong(row["kind"] + "　" + row["title"])
+                if row["action"]:
+                    link("対応する", address("操作履歴", board="すべて"))
+                elif row["kind"] == "公開":
+                    link("公開版へ", address("文書", row["target"]))
+                if not row["read"]:
+                    button("既読にする", read_notice, row["id"])
+                else:
+                    t.small("既読")
+    if not state["me"]["admin"]:
+        return
+    if proposal := state.get("bulletin"):
+        body, preview = proposal
+        with t.div(classes="panel"):
+            t.p(f"{preview['kind']}「{preview['target']}」の{preview['count']}人に周知します。")
+            t.p(body["title"])
+            button("この対象へ送信", publish_message, body, preview, style="primary")
+            button("送信せず戻る", visit, address("公開通知"))
+    else:
+        with t.details(classes="panel", data_edit="true"):
+            t.summary("部署・プロジェクトへ周知")
+            choices(
+                "audience-id",
+                "対象",
+                [
+                    (g["id"], g["kind"] + " ・ " + g["name"])
+                    for g in state["groups"]
+                    if g["kind"] in ("部署", "プロジェクト")
+                ],
+                required=True,
+            )
+            field("bulletin-title", "周知内容", required=True, maxlength=200)
+            button("対象と内容を確認", preview_message, validate=True, cancel=True)
+
+
 def documents(page):
     if view := state["view"]:
         with t.div(classes="row detail-actions"):
@@ -363,10 +478,15 @@ def documents(page):
         if state["result"] is not None:
             for hit in list_page(rows):
                 citation(hit)
-                link("文書を開く", address("文書", hit["document"]))
+                link("文書を開く", address("文書", hit["document"], source="検索"))
             return
     else:
-        rows = state["docs"]
+        notifications()
+        rows = state["docs"][:10]
+        if state["cursor"]:
+            link("最新の一覧を開く", address("公開通知"))
+        if len(state["docs"]) > 10:
+            link("次の通知へ", address("公開通知", after=rows[-1]["id"]))
         if not rows:
             t.p("公開通知はまだありません。")
             link("文書一覧を開く", address("文書"))
@@ -514,11 +634,16 @@ def session_changed(event):
 def visibility_changed(_):
     if document.hidden:
         close_search()
+        if state.get("feed"):
+            state.update(feed=None, refresh_feed=True)
+            render()
         page = state.get("page")
         if page in ("文書", "質問") and state.get("result"):
             state["result"] = [] if page == "文書" else None
             state["refresh_results"] = state.get("url") if page == "文書" else None
             render()
+    elif state.pop("refresh_feed", False) and state.get("page") == "公開通知":
+        asyncio.ensure_future(perform(open_messages, ()))
     elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
         asyncio.ensure_future(perform(visit, (href, True)))
 

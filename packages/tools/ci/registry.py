@@ -36,8 +36,15 @@ REGISTRY = (
             "POST /api/documents/{key}/withdrawal",
             "POST /api/documents/{key}/votes",
             "GET /api/notices",
+            "GET /api/usage",
+            "POST /api/audit-export",
+            "GET /api/messages",
+            "PUT /api/messages/{key}/read",
+            "POST /api/bulletins",
         ],
         [
+            ["PUB-041", "test_document_windows"],
+            ["PUB-040", "test_personal_notices"],
             ["PUB-033", "test_editor_preview_contract"],
             ["PUB-034", "test_editor_old_revision"],
             ["PUB-001", "test_publication"],
@@ -189,6 +196,7 @@ REGISTRY = (
             "GET /api/documents/{key}/audit",
         ],
         [
+            ["OPS-051", "test_usage_and_audit_export"],
             ["OPS-050", "test_isolated_recovery"],
             ["OPS-049", "test_stack_capacity"],
             ["OPS-048", "test_monthly_results"],

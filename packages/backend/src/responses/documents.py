@@ -84,3 +84,39 @@ class InquiryThread(Inquiry):
 
 class Favorite(Output):
     favorite: bool
+
+
+class BulletinPreview(Output):
+    target: str
+    kind: str
+    count: int
+    title: str
+    receipt: str
+    sent: bool
+
+
+class Message(Output):
+    id: str
+    kind: str
+    title: str
+    action: bool
+    target: str | None
+    read: bool
+
+
+class Feed(Output):
+    items: list[Message]
+    unread: int
+    pending: int
+
+
+class Usage(Metrics):
+    document: str
+    title: str
+    audience: int
+    arrivals: int
+
+
+class ExportedEvent(AuditEvent):
+    trace: str | None
+    reason_recorded: bool | None = None

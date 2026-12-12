@@ -14,11 +14,12 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Path, Request
+from fastapi import Query as Parameter
 from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.candidates import rank_keys, section_key
 from packages.agent.src.retrieval import extract
-from packages.backend.src import activity, directory, organization_changes, outbox
+from packages.backend.src import activity, directory, insights, messages, organization_changes, outbox
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
@@ -30,6 +31,7 @@ from packages.backend.src.responses.security import session_contract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
     AccessVote,
+    Bulletin,
     ConfirmChange,
     Document,
     Evaluation,
@@ -217,8 +219,13 @@ def invite_member(body: Invitation, w: Wiki = W):
 
 
 @app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership])
-def group_members(key: str, w: Wiki = W):
-    return directory.roster(w, key)
+def group_members(
+    key: str,
+    w: Wiki = W,
+    limit: Annotated[int | None, Parameter(ge=1, le=100)] = None,
+    offset: Annotated[int, Parameter(ge=0)] = 0,
+):
+    return directory.roster(w, key, limit, offset)
 
 
 @app.post("/api/groups", status_code=201, response_model=gov_out.GroupRecord)
@@ -247,8 +254,14 @@ def doc_settings(key: str, body: Document, w: Wiki = W):
 
 
 @app.get("/api/documents", response_model=list[docs_out.DocumentSummary])
-def documents(workspace: bool = False, metadata: str | None = None, w: Wiki = W):
-    return w.listing(workspace, metadata)
+def documents(
+    workspace: bool = False,
+    metadata: str | None = None,
+    w: Wiki = W,
+    limit: Annotated[int | None, Parameter(ge=1, le=100)] = None,
+    after: str = "",
+):
+    return w.page(limit, after, workspace, metadata) if limit or after else w.listing(workspace, metadata)
 
 
 @app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
@@ -262,8 +275,8 @@ def change_shelf(key: str, body: ShelfChange, w: Wiki = W):
 
 
 @app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)
-def doc_read(key: str, workspace: bool = False, w: Wiki = W):
-    return w.read(key, workspace)
+def doc_read(key: str, workspace: bool = False, source: Literal["検索"] | None = None, w: Wiki = W):
+    return w.read(key, workspace, source=source)
 
 
 @app.get(
@@ -373,16 +386,41 @@ def answer(body: Query, w: Wiki = W):
     return {**result, **activity.answer_receipt(w)}
 
 
+@app.get("/api/usage", response_model=list[docs_out.Usage])
+def usage_summary(start: date | None = None, end: date | None = None, w: Wiki = W):
+    return insights.report(w, start, end)
+
+
+@app.post("/api/audit-export", response_model=list[docs_out.ExportedEvent])
+def audit_export(
+    start: date | None = None,
+    end: date | None = None,
+    trace: UUID | None = None,
+    document: str | None = None,
+    operation: str | None = None,
+    w: Wiki = W,
+):
+    return insights.export(w, start, end, trace, document, operation)
+
+
+@app.get("/api/messages", response_model=docs_out.Feed)
+def messages_list(w: Wiki = W):
+    return messages.feed(w)
+
+
+@app.put("/api/messages/{key}/read", response_model=docs_out.Feed)
+def read_message(key: str, w: Wiki = W):
+    return messages.feed(w, key)
+
+
+@app.post("/api/bulletins", response_model=docs_out.BulletinPreview, responses=CONFLICT)
+def send_bulletin(body: Bulletin, w: Wiki = W):
+    return messages.bulletin(w, body)
+
+
 @app.get("/api/notices", response_model=list[docs_out.DocumentSummary])
-def notices(w: Wiki = W):
-    visible = {d["revision"]: d for d in w.listing() if d["revision"]}
-    groups = {group["id"]: group["name"] for group in w.groups()}
-    result = []
-    for notice in w.db.rows("notice"):
-        if doc := visible.get(notice["id"]):
-            names = [groups[g["id"]] for g in w.scopes(w.row("doc", doc["id"])) if g["id"] in groups]
-            result.append({**doc, "organizations": names})
-    return result
+def notices(w: Wiki = W, limit: Annotated[int | None, Parameter(ge=1, le=100)] = None, after: str = ""):
+    return w.page(limit, after, notices=True)
 
 
 @app.get("/api/rules", response_model=list[know_out.RuleRecord])
