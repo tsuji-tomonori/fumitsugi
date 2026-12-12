@@ -111,6 +111,48 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
         files(tmp_path, "distribution")
 
 
+def test_attachment_failure_then_retry_uses_same_revision():
+    """添付の取得状況を区別し、失敗しても同じ版から同じ名前のファイルを再取得できる。"""
+    import asyncio
+
+    from packages.frontend.src.web_app.attachment_download import transfer_attachment
+
+    events = []
+    name = "旅費 精算書.xlsx"
+    document, revision = "a" * 32, "1" * 32
+    requests = []
+
+    async def request(path, *, binary):
+        requests.append((path, binary))
+        events.append("request")
+        if len(requests) == 1:
+            raise ValueError("一時的に取得できません。")
+        return b"original attachment"
+
+    def save(filename, data):
+        events.append((filename, data))
+
+    async def attempt():
+        await transfer_attachment(request, events.append, save, document, name, False, revision)
+
+    with pytest.raises(ValueError, match="同じ添付ファイルのボタンから再試行できます"):
+        asyncio.run(attempt())
+    progress = f"「{name}」を取得しています…"
+    assert events == [progress, "request"]
+    asyncio.run(attempt())
+    url = (
+        f"documents/{document}/attachments/%E6%97%85%E8%B2%BB%20%E7%B2%BE%E7%AE%97%E6%9B%B8.xlsx"
+        f"?workspace=false&revision={revision}"
+    )
+    assert requests == [(url, True), (url, True)]
+    assert events[2:] == [
+        progress,
+        "request",
+        (name, b"original attachment"),
+        f"「{name}」を取得し、ブラウザーでダウンロードを開始しました。",
+    ]
+
+
 def test_purpose_menu_matches_permissions_and_addresses():
     """利用できる画面だけが目的別メニューに並び、一覧の検索条件と既存の共有URLを復元できる。"""
     from packages.frontend.src.web_app.navigation import PATHS, address, decode, menu
