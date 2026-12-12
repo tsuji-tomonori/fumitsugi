@@ -30,47 +30,122 @@ WITHHELD_STATUS = frozenset({401, 403, 404})
 WITHHELD_BODY = "本文非掲載"
 
 
+STATUS_ASSERTION = "observed_status == operation.route[2]"
+
+
 class Operation(NamedTuple):
     purpose: str
     route: tuple[str, str, int]
     predicate: str
+    assertion: str | None = None
+
+    @property
+    def assertions(self):
+        return (STATUS_ASSERTION, self.assertion or self.predicate)
 
 
-EXECUTED_ASSERTIONS = ("observed_status == operation.route[2]", "predicate")
-BOUND_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract"
 APPROVE = "/api/rules/{key}/approve"
-OPERATIONS = {
-    "empty-rules": Operation("規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []"),
-    "rule-approve": Operation(
-        "現在の規程を承認する", ("POST", APPROVE, 200), 'body.get("approved_by") == fixture_actor'
-    ),
-    "rule-conflict": Operation(
-        "同じ規程の再承認が競合で拒否されることを確認する",
-        ("POST", APPROVE, 409),
-        "isinstance(detail, str) and bool(detail)",
-    ),
+DOCUMENT = "/api/documents/{key}"
+ATTACHMENT = DOCUMENT + "/attachments/{name}"
+ACCESS_REQUEST = DOCUMENT + "/access-requests"
+REVOKE = "/api/access-requests/{key}/revocation"
+CASE_OPERATIONS = {
+    "tests/test_http_contracts.py::test_concurrent_update_contract": {
+        "empty-rules": Operation(
+            "規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []", "predicate"
+        ),
+        "rule-approve": Operation(
+            "現在の規程を承認する", ("POST", APPROVE, 200), 'body.get("approved_by") == fixture_actor', "predicate"
+        ),
+        "rule-conflict": Operation(
+            "同じ規程の再承認が競合で拒否されることを確認する",
+            ("POST", APPROVE, 409),
+            "isinstance(detail, str) and bool(detail)",
+            "predicate",
+        ),
+    },
+    "tests/test_governance.py::test_revoke_document_access": {
+        "access-request": Operation(
+            "読者が初めて閲覧を申請する",
+            ("POST", ACCESS_REQUEST, 201),
+            '(body.get("status"), body.get("generation")) == ("承認待ち", 1)',
+        ),
+        "access-grant": Operation(
+            "承認者が読者の閲覧を許可する",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            '(body.get("status"), body.get("generation")) == ("承認済み", row["generation"] + 1)',
+        ),
+        "access-read": Operation(
+            "承認された読者が対象の文書を開く",
+            ("GET", DOCUMENT, 200),
+            'response.json().get("title") == fixture_title',
+        ),
+        "access-download": Operation(
+            "承認された読者が対象の添付の元のバイト列を取得する",
+            ("GET", ATTACHMENT, 200),
+            "response.content == fixture_attachment",
+        ),
+        "access-outsider": Operation(
+            "権限外の利用者による取消を拒否する",
+            ("POST", REVOKE, 403),
+            'set(response.json()) == {"detail"}',
+        ),
+        "access-revoke": Operation(
+            "部署リーダーが現在の世代の閲覧承認を取り消す",
+            ("POST", REVOKE, 200),
+            '(body.get("status"), body.get("generation")) == ("取消済み", granted["generation"] + 1)',
+        ),
+        "access-read-denied": Operation(
+            "取消後は同じ読者が同じ文書を開けない",
+            ("GET", DOCUMENT, 404),
+            'set(response.json()) == {"detail"}',
+        ),
+        "access-download-denied": Operation(
+            "取消後は同じ読者が同じ添付を取得できない",
+            ("GET", ATTACHMENT, 404),
+            'set(response.json()) == {"detail"}',
+        ),
+        "access-search-empty": Operation(
+            "取消後は対象の文書が同じ読者の検索結果にない",
+            ("POST", "/api/search", 200),
+            "response.json() == []",
+        ),
+        "access-reapply": Operation(
+            "読者が新しい世代で閲覧を再申請する",
+            ("POST", ACCESS_REQUEST, 201),
+            '(body.get("status"), body.get("generation")) == ("承認待ち", revoked["generation"] + 1)',
+        ),
+    },
 }
+HTTP_ASSERTION = re.compile(r"L[0-9]+ (.+) → true \[HTTP ([1-9][0-9]*)\]")
 
 
 def digest(trace_text):
     return hashlib.sha256(trace_text.encode()).hexdigest()
 
 
-def operation_assertions(values, traces):
+def operation_assertions(values, traces, observations):
     receipts = [json.loads(value) for value in values.get("http_assertion", [])]
-    if values.get("nodeid") != [BOUND_CASE]:
-        if receipts:
+    executed = {}
+    for line in observations:
+        if match := HTTP_ASSERTION.fullmatch(line):
+            expression, number = match.groups()
+            executed.setdefault(int(number), []).append(expression)
+    (node,) = values.get("nodeid", []) or (None,)
+    if node not in CASE_OPERATIONS:
+        if receipts or executed:
             raise ValueError("操作別の検査を別ケースに掲載できません。")
         return {}
+    operations = CASE_OPERATIONS[node]
     if not all(
         isinstance(item, dict) and set(item) == {"key", "number", "digest", "status", "predicate", "assertions"}
         for item in receipts
-    ) or [item["key"] for item in receipts] != list(OPERATIONS):
+    ) or [item["key"] for item in receipts] != list(operations):
         raise ValueError("操作別に実行した検査式が不足または重複しています。")
     matched = {}
     previous = 0
     for item in receipts:
-        operation = OPERATIONS[item["key"]]
+        operation = operations[item["key"]]
         number = item["number"]
         if (
             type(number) is not int
@@ -80,11 +155,14 @@ def operation_assertions(values, traces):
             or type(item["status"]) is not int
             or item["status"] != operation.route[2]
             or item["predicate"] is not True
-            or item["assertions"] != list(EXECUTED_ASSERTIONS)
+            or item["assertions"] != list(operation.assertions)
+            or executed.get(number) != item["assertions"]
         ):
             raise ValueError("操作別の検査式と実測応答が一致しません。")
         previous = number
         matched[number] = (operation, item)
+    if executed.keys() != matched.keys():
+        raise ValueError("操作別に実行した検査式と応答の数が一致しません。")
     return matched
 
 
@@ -168,7 +246,7 @@ def observe(app, properties):
 def render(values, observations):
     requests = values.get("http_response", [])
     traces = values.get("http_trace", [])
-    matched = operation_assertions(values, traces)
+    matched = operation_assertions(values, traces, observations)
     if not requests and not traces:
         return []
     if len(requests) != len(traces) or not any(re.match(r"L\d+ .+ → ", line) for line in observations):
@@ -223,7 +301,9 @@ def render(values, observations):
             result.extend(
                 [
                     f"- 検査式 `assert observed_status == operation.route[2]`（`response.status_code == {operation.route[2]}`）：期待 {operation.route[2]} ／ 実測 {item['status']}",
-                    f"- 検査式 `assert predicate`（`{operation.predicate}`）：期待 true ／ 実測 {str(item['predicate']).lower()}",
+                    f"- 検査式 `assert {operation.assertions[1]}`"
+                    + (f"（`{operation.predicate}`）" if operation.assertion else "")
+                    + f"：期待 true ／ 実測 {str(item['predicate']).lower()}",
                 ]
             )
     return result

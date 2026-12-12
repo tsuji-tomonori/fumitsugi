@@ -231,8 +231,12 @@ def test_metadata_descendants(wiki):
     assert all("members" not in g for g in wiki.groups())
 
 
-def test_revoke_document_access(client):
-    """部署リーダーが既存の閲覧承認を取り消すと、読者の本文と検索へのアクセスが終了し、再度申請できる。"""
+def test_revoke_document_access(client, checked_http):
+    """部署リーダーが既存の閲覧承認を取り消すと、本文・添付・検索へのアクセスが終了し、再度申請できる。"""
+    from base64 import b64encode
+
+    fixture_title = "手順"
+    fixture_attachment = b"synthetic attachment for ACCESS-014"
 
     def actor(name):
         app.dependency_overrides[principal] = lambda: (name, False, False)
@@ -247,38 +251,70 @@ def test_revoke_document_access(client):
     ).json()
     doc = client.post("/api/documents", json={"project": project["id"], "access_steps": ["project_leader"]}).json()
     url = "/api/documents/" + doc["id"]
-    assert (
-        client.post(
-            url + "/revisions",
-            json={
-                "expected": doc["sequence"],
-                "title": "手順",
-                "sections": [{"heading": "復旧", "text": "確認手順"}],
-            },
-        ).status_code
-        == 201
+    file_url = url + "/attachments/checklist.txt"
+    published = client.post(
+        url + "/revisions",
+        json={
+            "expected": doc["sequence"],
+            "title": fixture_title,
+            "sections": [{"heading": "復旧", "text": "確認手順"}],
+            "attachments": [{"name": "checklist.txt", "data": b64encode(fixture_attachment).decode()}],
+        },
     )
+    assert published.status_code == 201
+
+    def requested(response):
+        body = response.json()
+        assert (body.get("status"), body.get("generation")) == ("承認待ち", 1)
+
+    def approved(response):
+        body = response.json()
+        assert (body.get("status"), body.get("generation")) == ("承認済み", row["generation"] + 1)
+
+    def readable(response):
+        assert response.json().get("title") == fixture_title
+
+    def downloadable(response):
+        assert response.content == fixture_attachment
+
+    def denied(response):
+        assert set(response.json()) == {"detail"}
+
+    def cancelled(response):
+        body = response.json()
+        assert (body.get("status"), body.get("generation")) == ("取消済み", granted["generation"] + 1)
+
+    def no_matches(response):
+        assert response.json() == []
+
+    def reapplied(response):
+        body = response.json()
+        assert (body.get("status"), body.get("generation")) == ("承認待ち", revoked["generation"] + 1)
+
     actor("reader")
-    row = client.post(url + "/access-requests").json()
+    row = checked_http("access-request", url + "/access-requests", requested).json()
     access = "/api/access-requests/" + row["id"]
     actor("owner")
-    granted = client.post(access + "/votes", json={"accept": True, "expected": row["generation"]}).json()
-    assert client.post(access + "/votes", json={"accept": True, "expected": row["generation"]}).status_code == 409
+    payload = {"accept": True, "expected": row["generation"]}
+    granted = checked_http("access-grant", access + "/votes", approved, json=payload).json()
+    assert client.post(access + "/votes", json=payload).status_code == 409
     version = {"expected": granted["generation"]}
     actor("reader")
-    assert client.get(url).status_code == 200
+    checked_http("access-read", url, readable)
+    checked_http("access-download", file_url, downloadable)
     actor("outsider")
     assert not client.get("/api/access-requests").json()
-    assert client.post(access + "/revocation", json=version).status_code == 403
+    checked_http("access-outsider", access + "/revocation", denied, json=version)
     actor("manager")
     assert client.get("/api/access-requests").json()[0]["can_revoke"]
     assert client.post(access + "/revocation", json={"expected": 1}).status_code == 409
-    assert client.post(access + "/revocation", json=version).json()["status"] == "取消済み"
+    revoked = checked_http("access-revoke", access + "/revocation", cancelled, json=version).json()
     assert client.post(access + "/revocation", json=version).status_code == 409
     actor("reader")
-    assert client.get(url).status_code in (403, 404)
-    assert not client.post("/api/search", json={"query": "手順"}).json()
-    assert client.post(url + "/access-requests").json()["status"] == "承認待ち"
+    checked_http("access-read-denied", url, denied)
+    checked_http("access-download-denied", file_url, denied)
+    checked_http("access-search-empty", "/api/search", no_matches, json={"query": fixture_title})
+    checked_http("access-reapply", url + "/access-requests", reapplied)
 
 
 def test_directory_membership(wiki, expected_error):
