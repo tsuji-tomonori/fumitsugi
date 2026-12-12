@@ -5,23 +5,27 @@ import sys
 import tomllib
 from pathlib import Path
 
+METRICS = {
+    "line": ("covered_lines", "num_statements"),
+    "branch": ("covered_branches", "num_branches"),
+}
+REQUIRED_PACKAGES = {
+    **{name: f"packages/{name}/src/" for name in ("backend", "database", "agent", "model")},
+    "infra": "packages/infra/",
+}
+
 
 def measurements(files):
     results = {}
-    for package in ("backend", "database", "agent", "model"):
+    for package, prefix in REQUIRED_PACKAGES.items():
         entries = [
-            data["summary"]
-            for path, data in files.items()
-            if path.replace(chr(92), "/").startswith(f"packages/{package}/src/")
+            data["summary"] for path, data in files.items() if path.replace(chr(92), "/").startswith(prefix)
         ]
         if not entries:
             raise ValueError(f"{package}: 測定値がありません。")
         results[package] = {
             name: (sum(row[covered] for row in entries), sum(row[total] for row in entries))
-            for name, covered, total in (
-                ("line", "covered_lines", "num_statements"),
-                ("branch", "covered_branches", "num_branches"),
-            )
+            for name, (covered, total) in METRICS.items()
         }
     return results
 
@@ -32,10 +36,26 @@ def inventory(files, expected):
     if missing:
         raise ValueError(f"網羅率ファイル欠落: {sorted(missing)}")
     for path, data in files.items():
-        row = data["summary"]
-        for key, total in (("covered_lines", "num_statements"), ("covered_branches", "num_branches")):
-            if not 0 <= row[key] <= row[total]:
-                raise ValueError(f"不正な計測値: {path}")
+        row = data.get("summary", {})
+        for covered, total in METRICS.values():
+            count, denominator = row.get(covered), row.get(total)
+            if type(count) is not int or type(denominator) is not int or not 0 <= count <= denominator:
+                raise ValueError(f"不正な計測値: {path} {covered}")
+
+
+def verify_measurements(report, limits, expected=frozenset()):
+    if report.get("meta", {}).get("branch_coverage") is not True:
+        raise ValueError("行と分岐の測定結果が必要です。")
+    files = report["files"]
+    inventory(files, expected)
+    results = measurements(files)
+    for package, counts in results.items():
+        for metric, (covered, total) in counts.items():
+            if not total:
+                raise ValueError(f"{package} {metric}: 測定の分母がありません。")
+            if covered * 100 < limits[metric] * total:
+                raise ValueError(f"{package} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+    return results
 
 
 def check_assertions(source):
@@ -55,33 +75,45 @@ def check_assertions(source):
             raise ValueError(f"自己比較: {node.lineno}")
 
 
+def source_files(root):
+    return {
+        path.as_posix()
+        for path in root.rglob("*.py")
+        if not any(
+            part.startswith(".") or part in {"node_modules", "vendor", "dist", "cdk.out"} for part in path.parts
+        )
+    }
+
+
+def source_directory(module):
+    return Path(module.removesuffix(".*").replace(".", "/"))
+
+
 def coverage_report(path="build/coverage.json"):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
-    files = json.loads(Path(path).read_text())["files"]
+    report = json.loads(Path(path).read_text())
+    files = report["files"]
     is_unit = Path(path).name == "unit-coverage.json"
     if is_unit:
         modules = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
-        expected = {name.replace(".", "/") + ".py" for name in modules}
+        expected = set()
+        for name in modules:
+            if name.endswith(".*"):
+                expected.update(source_files(source_directory(name)))
+            else:
+                expected.add(name.replace(".", "/") + ".py")
     else:
-        expected = {
-            p.as_posix()
-            for p in Path("packages").rglob("*.py")
-            if not any(
-                part.startswith(".") or part in {"node_modules", "vendor", "dist", "cdk.out"} for part in p.parts
-            )
-        }
-    inventory(files, expected)
+        expected = source_files(Path("packages"))
+    results = verify_measurements(report, limits, expected)
     rows = [
         "# パッケージ別カバレッジ",
         "",
         "| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |",
         "| --- | --- | ---: | ---: | ---: |",
     ]
-    for package, counts in measurements(files).items():
+    for package, counts in results.items():
         for metric, (covered, total) in counts.items():
-            percent = 100 * covered / total if total else 100
-            if percent < limits[metric]:
-                raise ValueError(f"{package} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+            percent = 100 * covered / total
             label = {"line": "C0（行）", "branch": "C1（分岐）"}[metric]
             rows.append(f"| {package} | {label} | {covered} / {total} | {percent:.2f}％ | {limits[metric]}％ |")
     if not is_unit:
@@ -89,16 +121,15 @@ def coverage_report(path="build/coverage.json"):
         for prefix, reason in [
             ("frontend/", "PyScriptの実画面はブラウザーで検証"),
             ("model/encoder/", "ネイティブ依存は専用ビルドで検証"),
-            ("infra/", "CDKの合成で検証"),
             ("tools/", "別プロセスで動く検証器を含む"),
         ]:
             counts = [
                 d["summary"] for k, d in files.items() if k.replace(chr(92), "/").startswith("packages/" + prefix)
             ]
-            for key, total in (("covered_lines", "num_statements"), ("covered_branches", "num_branches")):
-                rows.append(
-                    f"- {prefix} {key} {sum(c[key] for c in counts)} / {sum(c[total] for c in counts)} （{reason}）"
-                )
+            for key, total in METRICS.values():
+                denominator = sum(c[total] for c in counts)
+                value = f"{sum(c[key] for c in counts)} / {denominator}" if denominator else "未計測"
+                rows.append(f"- {prefix} {key} {value} （{reason}）")
     return rows
 
 
@@ -113,7 +144,7 @@ def main():
                 "pytest",
                 "-q",
                 *scope["tests"],
-                *["--cov=" + m for m in scope["modules"]],
+                *[f"--cov={source_directory(m) if m.endswith('.*') else m}" for m in scope["modules"]],
                 "--cov-branch",
                 "--cov-report=json:" + path,
             ],

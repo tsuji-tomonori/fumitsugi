@@ -288,6 +288,7 @@ REGISTRY = (
             ["QA-038", "test_regression_control"],
             ["QA-039", "test_audit_outcomes"],
             ["QA-040", "test_coverage_inventory"],
+            ["QA-050", "test_infra_in_process"],
             ["QA-041", "test_masked_http_trace"],
         ],
     ),
