@@ -69,7 +69,7 @@ from aws_cdk import aws_stepfunctions_tasks as tasks
 
 
 class PortalStack(Stack):
-    def __init__(self, scope, name, **kwargs):
+    def __init__(self, scope, name, *, asset_root=Path("."), pins_file=None, **kwargs):
         super().__init__(scope, name, **kwargs)
         site, body, evidence = [
             s3.Bucket(
@@ -88,7 +88,7 @@ class PortalStack(Stack):
         Tags.of(self).add("Application", "Fumitsugi")
         cluster = dsql.CfnCluster(self, "Database", deletion_protection_enabled=True)
         cluster.apply_removal_policy(RemovalPolicy.RETAIN)
-        code = fn.Code.from_asset("build/lambda")
+        code = fn.Code.from_asset(str(asset_root / "build/lambda"))
         role = iam.Role(
             self,
             "ApplicationRole",
@@ -158,9 +158,10 @@ class PortalStack(Stack):
             CfnOutput(self, key + "Version", value=version.version)
             return alias
 
-        pins = json.loads(
-            (Path(__file__).resolve().parents[2] / "deploy/rollback.json").read_text(encoding="utf-8")
+        pins_file = (
+            pins_file if pins_file is not None else Path(__file__).resolve().parents[2] / "deploy/rollback.json"
         )
+        pins = json.loads(pins_file.read_text(encoding="utf-8"))
         if (
             not isinstance(pins, dict)
             or len(pins) > 1
@@ -172,7 +173,7 @@ class PortalStack(Stack):
             self,
             "JapaneseEncoder",
             runtime=fn.Runtime.PYTHON_3_14,
-            code=fn.Code.from_asset("build/encoder"),
+            code=fn.Code.from_asset(str(asset_root / "build/encoder")),
             handler="handler.handler",
             memory_size=2048,
             log_group=operations,
@@ -190,7 +191,7 @@ class PortalStack(Stack):
         database_layer = fn.LayerVersion(
             self,
             "DatabaseDependencies",
-            code=fn.Code.from_asset("build/dsql-layer.zip"),
+            code=fn.Code.from_asset(str(asset_root / "build/dsql-layer.zip")),
             compatible_runtimes=[fn.Runtime.PYTHON_3_14],
             compatible_architectures=[fn.Architecture.X86_64],
             removal_policy=RemovalPolicy.RETAIN,
@@ -398,7 +399,7 @@ class PortalStack(Stack):
             destination_bucket=site,
             distribution=edge,
             sources=[
-                deployment.Source.asset("packages/frontend/dist"),
+                deployment.Source.asset(str(asset_root / "packages/frontend/dist")),
                 deployment.Source.json_data(
                     "auth.json", {"domain": domain.base_url(), "client": client.user_pool_client_id}
                 ),
