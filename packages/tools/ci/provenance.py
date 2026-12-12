@@ -20,7 +20,7 @@ DEMO_SCENES = {
     "approval-review": (23, "PUB-045"),
     "answer": (33, "UI-054"),
     "citation": (37.8, "UI-054"),
-    "download": (41.5, "UI-054"),
+    "download": (41.5, "UI-055"),
 }
 
 

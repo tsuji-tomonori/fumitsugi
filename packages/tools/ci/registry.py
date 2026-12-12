@@ -192,6 +192,7 @@ REGISTRY = (
             ["UI-052", "test_markdown_intake"],
             ["UI-053", "test_rich_editor_roundtrip_contract"],
             ["UI-054", "test_reader_citation_scope_and_revision"],
+            ["UI-055", "test_attachment_failure_then_retry_uses_same_revision"],
         ],
     ),
     Requirement(

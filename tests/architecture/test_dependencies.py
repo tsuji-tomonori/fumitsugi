@@ -32,6 +32,7 @@ FRAMEWORK_OWNERS = {
 }
 BROWSER = Path("packages/frontend/src/web_app")
 BROWSER_EDGES = {
+    ("workspace", "attachment_download"),
     ("workspace", "editor"),
     ("workspace", "intake_ui"),
     ("workspace", "markdown_import"),
@@ -113,6 +114,8 @@ def test_package_dependencies(owner):
         ("backend/src/wiki.py", "from packages.model.encoder import handler", True),
         ("frontend/src/web_app/ui.py", "from workspace import content", True),
         ("frontend/src/web_app/workspace.py", "from rich_editor import rich_controls", False),
+        ("frontend/src/web_app/workspace.py", "from attachment_download import transfer_attachment", False),
+        ("frontend/src/web_app/attachment_download.py", "from workspace import download", True),
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
