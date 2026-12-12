@@ -1,3 +1,4 @@
+import asyncio
 import base64
 
 from attachment_download import fetch_attachment, transfer_attachment
@@ -24,6 +25,7 @@ from ui import (
     navigate,
     notify,
     open_doc,
+    perform,
     progress_summary,
     route_input,
     selected,
@@ -437,6 +439,31 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True):
         attachment_list(doc, work)
 
 
+def reader_attachment_button(name, doc):
+    def click(event):
+        event.preventDefault()
+        trigger = event.currentTarget
+        feedback = trigger.nextElementSibling
+        asyncio.ensure_future(perform(fetch_and_show, (feedback,), trigger, keep_view=True))
+
+    async def fetch_and_show(feedback):
+        def show(phase, message):
+            feedback.dataset.fileTransfer = phase
+            feedback.textContent = message
+            feedback.hidden = False
+
+        show("loading", "取得中…")
+        try:
+            await download(doc["document"], name, False, doc["id"])
+        except Exception:
+            show("failed", "取得できませんでした。ボタンから再試行できます。")
+            raise
+        show("started", "ダウンロードを開始しました。")
+
+    t.button("添付 · " + name, type="button", on_click=click)
+    t.small(classes="reader-file-status", data_file_transfer="idle", hidden=True, aria_hidden="true")
+
+
 def attachment_list(doc, work=False):
     if doc["attachments"]:
         t.h3("添付ファイル")
@@ -445,7 +472,10 @@ def attachment_list(doc, work=False):
         with t.div(classes="reader-file"):
             if item := details.get(name):
                 t.p(f"{item['media_type']} · {item['size']:,} バイト", classes="reader-file-meta muted")
-            button("添付 · " + name, download, doc["document"], name, work, doc.get("id"))
+            if work:
+                button("添付 · " + name, download, doc["document"], name, work, doc.get("id"))
+            else:
+                reader_attachment_button(name, doc)
 
 
 def conditions():

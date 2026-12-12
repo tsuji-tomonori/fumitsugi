@@ -77,11 +77,12 @@ def mark_dirty(event):
         target.closest("[data-edit]").setAttribute("data-dirty", "true")
 
 
-async def perform(fn, args, trigger=None):
+async def perform(fn, args, trigger=None, *, keep_view=False):
     if state["busy"]:
         return
     prior_url = state.get("url")
     prior_height = window.scrollY
+    restore_focus = keep_view and trigger and document.activeElement == trigger
     state.update(busy=True, error=False, scroll_before_notice=prior_height)
     if trigger:
         trigger.setAttribute("aria-busy", "true")
@@ -100,6 +101,12 @@ async def perform(fn, args, trigger=None):
         if trigger:
             trigger.disabled = False
             trigger.removeAttribute("aria-busy")
+            if restore_focus and trigger.isConnected and document.activeElement in (trigger, document.body):
+                options = Object.new()
+                options.preventScroll = True
+                trigger.focus(options)
+    if keep_view and state.get("url") == prior_url and store.getItem("access"):
+        return
     if state["message"] == "処理中…":
         state["message"] = ""
     render()

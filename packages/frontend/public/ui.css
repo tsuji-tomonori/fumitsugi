@@ -227,6 +227,9 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reader-section.citation-selected { border-inline-start: .25rem solid var(--focus); padding-inline-start: .75rem; }
 .reader-section mark { background: light-dark(#ffedb8, #554011); color: var(--ink); }
 .reader-file-meta { overflow-wrap: anywhere; }
+.reader-file-status:not([hidden]) { display: block; margin-block: .25rem .5rem; color: var(--muted); }
+.reader-file-status[data-file-transfer="failed"] { color: var(--error); }
+.reader-file-status[data-file-transfer="started"] { color: var(--brand-ink); }
 
 .rich-body:not([hidden]) {
   padding: clamp(.75rem, 3vw, 2.5rem);
