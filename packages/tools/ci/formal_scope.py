@@ -4,6 +4,7 @@ import ast
 from pathlib import Path
 
 BINDINGS = {
+    "PUB-037": ("tests/formal/publication.qnt", "packages/tools/testing/interruptions.py"),
     "PUB-001": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
     "PUB-006": ("tests/formal/publication.qnt", "tests/formal/publication-cases.json"),
     "ACCESS-030": ("tests/formal/document_authorization.qnt", "tests/formal/document-authorization.json"),

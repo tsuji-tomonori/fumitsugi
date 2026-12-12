@@ -58,3 +58,23 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric):
     data.write_text(json.dumps({"files": files}))
     with expected_error(ValueError, match="backend"):
         coverage_report()
+
+
+def test_masked_http_trace(expected_error):
+    """複数のHTTP応答を順序と検査式で照合し、添付・入力・認証情報の漏れと実測欠落を拒否する。"""
+    import json
+
+    from packages.tools.testing.http_trace import render, trace
+
+    routes = [["POST", "/api/search", 409], ["GET", "/api/documents/{key}/attachments/{name}", 200]]
+    secret = b'{"title":"secret","cookie":"secret","access_token":"secret","generation":2}'
+    data = [trace(1, routes[0], secret, secret, False), trace(2, routes[1], b"", b"secret", True)]
+    values = {"http_response": list(map(json.dumps, routes)), "http_trace": data}
+    observations = ["L2 response.status_code == 409 → 409 == 409"]
+    body = " ".join(render(values, observations))
+    assert "secret" not in body and "添付 6 bytes" in body and body.count("curl -i") == 2
+    for changed in [data[::-1], data[:1], [data[0].replace("非表示", "secret"), data[1]]]:
+        with expected_error(ValueError):
+            render({**values, "http_trace": changed}, observations)
+    with expected_error(ValueError):
+        render(values, [])

@@ -55,19 +55,42 @@ def client(tmp_path, monkeypatch, request):
     monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
     monkeypatch.delenv("DSQL_HOST", raising=False)
 
+    from packages.tools.testing.http_trace import trace
+
+    counter = 0
+
     async def observed(scope, receive, send):
+        nonlocal counter
+        raw = bytearray()
+        response = bytearray()
+        route_info = None
+        binary = False
+
+        async def incoming():
+            msg = await receive()
+            raw.extend(msg.get("body", b""))
+            return msg
+
         async def record(message):
+            nonlocal route_info, binary
             if message["type"] == "http.response.start" and (route := scope.get("route")):
                 method, path, status = scope["method"], route.path_format, message["status"]
+                route_info = [method, path, status]
+                binary = "/attachments/" in path and status == 200
                 request.node.user_properties.extend(
                     [
                         ("http_response", json.dumps([method, path, status])),
                         ("observation", f"{method} {path} → HTTP {status}"),
                     ]
                 )
+            if message["type"] == "http.response.body":
+                response.extend(message.get("body", b""))
             await send(message)
 
-        await app(scope, receive, record)
+        await app(scope, incoming, record)
+        if route_info:
+            counter += 1
+            request.node.user_properties.append(("http_trace", trace(counter, route_info, raw, response, binary)))
 
     try:
         with TestClient(observed) as session:

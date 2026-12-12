@@ -10,7 +10,9 @@ CASES = Path("tests/formal/publication-cases.json")
 
 
 def replay_model(source, scenarios):
-    runs = []
+    from packages.tools.testing.interruptions import trace
+
+    runs = [trace()]
     for name, steps in scenarios.items():
         run = f"run {name}ReplayTest = init"
         for op, published, draft, votes in steps:

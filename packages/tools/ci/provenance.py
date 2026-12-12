@@ -45,7 +45,18 @@ def files(root, group):
         actual = {p.relative_to(root / directory).as_posix() for p in (root / directory).rglob("*")}
         if actual != expected | {"guide-images"}:
             raise ValueError("画像の欠落・余剰があります。")
+        site = root / "build/verified-site"
+        report = json.loads((root / "build/frontend.json").read_text())
+        actual = {p.relative_to(site).as_posix(): digest(p) for p in site.rglob("*") if p.is_file()}
+        if (
+            actual != report["files"]
+            or not actual
+            or json.loads((site / "release.json").read_text()) != {"sha": report["sha"]}
+        ):
+            raise ValueError("配布物と再生成結果が一致しません。")
         return [
+            "build/frontend.json",
+            *("build/verified-site/" + name for name in sorted(actual)),
             "build/evidence/recovery.json",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
@@ -61,6 +72,8 @@ def files(root, group):
 
 def manifest(group, root, source, check=False):
     path = root / (group + ".json")
+    if group == "distribution" and json.loads((root / "build/frontend.json").read_text())["sha"] != source["sha"]:
+        raise ValueError("配布物が別の版です。")
     content = {"source": source, "files": {key: digest(root / key) for key in files(root, group)}}
     if check:
         if json.loads(path.read_text()) != content:

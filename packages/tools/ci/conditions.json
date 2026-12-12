@@ -23,7 +23,8 @@
       "PUB-031": "test_decision_replay",
       "PUB-007": "test_revoked_publication_approver",
       "PUB-035": "test_committed_outbox",
-      "PUB-036": "test_rejected_vote_state"
+      "PUB-036": "test_rejected_vote_state",
+      "PUB-037": "test_publication_interruptions"
     }
   },
   "ACCESS": {
@@ -200,7 +201,12 @@
       "QA-033": "test_mutation_judgement",
       "QA-034": "test_source_safety",
       "QA-035": "test_repository_hooks",
-      "QA-036": "test_retry_selection"
+      "QA-036": "test_retry_selection",
+      "QA-037": "test_offline_inventory",
+      "QA-038": "test_regression_control",
+      "QA-039": "test_audit_outcomes",
+      "QA-040": "test_coverage_inventory",
+      "QA-041": "test_masked_http_trace"
     }
   }
 }

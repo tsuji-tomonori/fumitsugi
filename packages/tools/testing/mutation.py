@@ -71,13 +71,17 @@ def check(folder, node, reason=""):
         timeout=90,
     )
     try:
-        validate(ElementTree.parse(result).getroot(), node, run.returncode, reason)
+        root = ElementTree.parse(result).getroot()
+        validate(root, node, run.returncode, reason)
+        return root
     except (OSError, ElementTree.ParseError, ValueError) as exc:
         raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
 
 
 def main():
     records = json.loads(Path("packages/tools/ci/conditions.json").read_text(encoding="utf-8"))
+    from packages.tools.testing.regression import benchmark, fixed
+
     results = []
     for cid, filename, original, mutant, suite, reason in CASES:
         test = records[cid.split("-")[0]]["conditions"][cid]
@@ -96,14 +100,27 @@ def main():
             target = folder / "packages/tools/testing"
             target.mkdir(parents=True)
             shutil.copy("packages/tools/testing/authorization_cases.py", target)
+            shutil.copy("packages/tools/testing/http_trace.py", target)
             path = folder / "packages" / filename
             text = path.read_text(encoding="utf-8")
             if text.count(original) != 1:
                 raise ValueError(f"変異対象が一意ではありません。{filename}")
-            check(folder, node)
+            clean = check(folder, node)
             path.write_text(text.replace(original, mutant), encoding="utf-8")
-            check(folder, node, reason)
-            results.append(dict(condition=cid, node=node, observation=reason, baseline="成功", mutation="検出"))
+            broken = check(folder, node, reason)
+            issue = {"PUB-035": 85, "ACCESS-040": 86}.get(cid, 87)
+            proof = fixed(issue, node, reason, broken, clean)
+            results.append(
+                dict(
+                    condition=cid,
+                    node=node,
+                    observation=reason,
+                    baseline="成功",
+                    mutation="検出",
+                    comparison=proof,
+                    fixture_scores=benchmark(),
+                )
+            )
             print(f"検出 {cid} {test} {reason}")
     report = Path("build/evidence/mutations.json")
     report.parent.mkdir(exist_ok=True, parents=True)

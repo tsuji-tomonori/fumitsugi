@@ -22,6 +22,8 @@ def item_name(key):
 
 
 def cases(out, requirements):
+    from packages.tools.testing.http_trace import render
+
     planned = json.loads((out / "test-plan.json").read_text(encoding="utf-8"))
     seen = set()
     matched = set()
@@ -51,7 +53,8 @@ def cases(out, requirements):
                 f"検査項目 `{node}`",
                 "#### 実行コマンド",
                 block("sh", command),
-                "#### 観測結果",
+                *render(values, observations),
+                "#### 実行した検査式・期待値と観測結果",
                 block("text", "\n".join(observations)),
             ],
         )

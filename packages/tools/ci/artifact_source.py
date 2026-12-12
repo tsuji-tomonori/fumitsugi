@@ -46,6 +46,18 @@ def select(jobs, artifacts, name, sha, run):
     return file["id"]
 
 
+def archived(data, name, artifact):
+    jobs = {key: {"result": "success", "outputs": out} for key, out in data["jobs"].items()}
+    expected = producers(jobs, data["attempt"])[name]
+    if (
+        str(artifact["id"]) != expected["artifact"]
+        or artifact["digest"].removeprefix("sha256:") != expected["digest"].removeprefix("sha256:")
+        or artifact["name"] != f"{name}-{expected['attempt']}"
+    ):
+        raise ValueError("集約した配布物と一致しません。")
+    return artifact["id"]
+
+
 def lookup(name):
     run = os.environ["SOURCE_RUN"]
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -68,14 +80,8 @@ def lookup(name):
         )
         if data["source"] != dict(repository=repo, sha=sha, run=run, pr="", event="push"):
             raise ValueError("別の検証結果です。")
-        expected = producers(data["jobs"], data["attempt"])[name]
         [artifact] = [a for a in artifacts if a["id"] == result]
-        if (
-            str(result) != expected["artifact"]
-            or artifact["digest"].removeprefix("sha256:") != expected["digest"].removeprefix("sha256:")
-            or artifact["name"] != f"{name}-{expected['attempt']}"
-        ):
-            raise ValueError("集約した配布物と一致しません。")
+        return archived(data, name, artifact)
     return result
 
 
