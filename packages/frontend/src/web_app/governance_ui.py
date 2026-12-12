@@ -23,10 +23,22 @@ async def apply_access(key):
     await navigate("閲覧申請")
 
 
+async def withdraw_access(row):
+    await request("access-requests/" + row["id"] + "/withdrawal", "POST", {"expected": row["generation"]})
+    await navigate("閲覧申請")
+    state["message"] = "閲覧申請を取り下げました。"
+
+
 async def vote_access(row, accept):
     try:
         await request(
-            "access-requests/" + row["id"] + "/votes", "POST", {"expected": row["generation"], "accept": accept}
+            "access-requests/" + row["id"] + "/votes",
+            "POST",
+            {
+                "expected": row["generation"],
+                "accept": accept,
+                "reason": None if accept else value("reason-" + row["id"]).strip() or None,
+            },
         )
     except StaleDecision:
         await navigate("閲覧申請")
@@ -66,10 +78,18 @@ def access_card(row):
                 t.summary("閲覧承認の取消")
                 t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
                 button("取消を確定", revoke, row, style="primary")
+        if row.get("decision"):
+            t.p("差戻し理由　" + row["decision"]["reason"])
+        if row["status"] == "承認待ち" and row["author"] == state["me"]["subject"]:
+            button("閲覧申請を取り下げる", withdraw_access, row)
         if row["can_vote"]:
+            field("reason-" + row["id"], "差戻し理由", maxlength=200)
             button("閲覧を承認", vote_access, row, True, style="primary")
             button("閲覧を差し戻す", vote_access, row, False)
-        elif row["status"] in ("再申請が必要", "差戻し", "取消済み") and row["author"] == state["me"]["subject"]:
+        elif (
+            row["status"] in ("再申請が必要", "差戻し", "取消済み", "取下げ")
+            and row["author"] == state["me"]["subject"]
+        ):
             button("再申請", apply_access, row["document"])
 
 

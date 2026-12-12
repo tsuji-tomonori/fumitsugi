@@ -1,6 +1,10 @@
 """OpenAPIに公開する操作ごとの認可条件。"""
 
 PERMISSIONS = {
+    "personal_shelf": "本人の履歴・お気に入りのうち現在も閲覧可能な文書",
+    "change_shelf": "本人、現在の公開版を閲覧可能な場合のみ",
+    "withdraw_access": "現在も閲覧対象である申請者本人、承認待ちの世代のみ",
+    "withdraw_publication": "現在も編集権を持つ提出者本人、承認待ちの版のみ",
     "me": "認証した本人",
     "metadata": "認証済み利用者",
     "configure_metadata": "管理者",
@@ -27,6 +31,8 @@ PERMISSIONS = {
     "activity_list": "本人または所属内の監査担当・管理者",
     "activity_detail": "現在も参照できる本人または組織の履歴",
     "submit_inquiry": "現在も参照できる要求IDの問い合わせ",
+    "inquiry_threads": "本人・運営担当者。回答と経緯は本人または現在の担当者のみ",
+    "inquiry_action": "本人の完了確認と、運営管理者の引受・引継・担当中の回答",
     "operator_inbox": "運営管理者、本文を含まない受付一覧",
     "metrics": "所属内の監査担当・管理者または文書の所有者",
     "audit": "所属内の監査担当・管理者",

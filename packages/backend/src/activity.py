@@ -54,7 +54,7 @@ def inquire(wiki, trace, scope, proof=None):
     key = hashlib.sha256((wiki.me + "\0" + trace).encode()).hexdigest()
     existing = wiki.db.get("inquiry", key)
     if existing:
-        return existing
+        return summary(existing)
     saved = wiki.db.put(
         "inquiry", {"id": key, "reporter": wiki.me, "trace": trace, "time": now(), "status": "受付"}
     )
@@ -66,4 +66,92 @@ def inquire(wiki, trace, scope, proof=None):
 
 def inbox(wiki):
     require(wiki.admin)
-    return sorted(wiki.db.rows("inquiry"), key=lambda r: (r["time"], r["id"]), reverse=True)
+    return sorted((summary(r) for r in wiki.db.rows("inquiry")), key=lambda r: (r["time"], r["id"]), reverse=True)
+
+
+def summary(row):
+    return {name: row[name] for name in ("id", "reporter", "time", "trace", "status")}
+
+
+def presentation(wiki, row):
+    own = row["reporter"] == wiki.me
+    assigned = wiki.admin and row.get("assignee") == wiki.me
+    actions = []
+    if own and row["status"] == "回答済み":
+        actions = ["確認"]
+    if wiki.admin and not own and row["status"] in ("受付", "対応中"):
+        actions = ["引受"] if not row.get("assignee") else ["回答"] if assigned else ["引継"]
+    private = own or assigned
+    return {
+        **row,
+        "generation": row.get("generation", 0),
+        "assignee": row.get("assignee"),
+        "answer": row.get("answer") if private else None,
+        "history": row.get("history", []) if private else [],
+        "actions": actions,
+    }
+
+
+def threads(wiki):
+    rows = [presentation(wiki, r) for r in wiki.db.rows("inquiry") if wiki.admin or r["reporter"] == wiki.me]
+    return sorted(rows, key=lambda row: (row["time"], row["id"]), reverse=True)
+
+
+def transition(wiki, key, command):
+    row = wiki.row("inquiry", key)
+    require(wiki.admin or row["reporter"] == wiki.me, 404, "受付がありません。")
+    current = presentation(wiki, row)
+    require(command.expected == current["generation"], 409, "別の操作が確定しました。一覧を更新してください。")
+    require(command.action in current["actions"])
+    generation = command.expected + 1
+    if command.action in ("引受", "引継"):
+        row.update(assignee=wiki.me, status="対応中")
+    elif command.action == "回答":
+        row.update(answer=command.answer, status="回答済み")
+        wiki.db.put("inquiry-notice", {"id": key, "recipient": row["reporter"], "time": now()})
+    else:
+        row["status"] = "完了"
+    event = {"actor": wiki.me, "operation": command.action, "time": now()}
+    history = row.get("history", [{"actor": row["reporter"], "operation": "受付", "time": row["time"]}])
+    row.update(history=[*history, event], generation=generation)
+    wiki.db.put("inquiry-audit", {"id": f"{key}/{generation}", "trace": row["trace"], **event})
+    return presentation(wiki, wiki.db.put("inquiry", row))
+
+
+def personal_key(wiki, key):
+    return hashlib.sha256((wiki.me + "\0" + key).encode()).hexdigest()
+
+
+def shelf(wiki, kind):
+    if kind == "お気に入り":
+        keys = {r["document"]: r["time"] for r in wiki.db.rows("favorite") if r["owner"] == wiki.me}
+    else:
+        keys = {}
+        for item in wiki.db.rows("audit"):
+            if item["actor"] == wiki.me and item["kind"] == "閲覧":
+                key = item["document"]
+                keys[key] = max(item["time"], keys.get(key, ""))
+        for hidden in wiki.db.rows("hidden-view"):
+            if hidden["owner"] == wiki.me and hidden["time"] >= keys.get(hidden["document"], ""):
+                keys.pop(hidden["document"], None)
+    return sorted(
+        (r for r in wiki.listing() if r["id"] in keys and not r["requires_request"]),
+        key=lambda r: (keys[r["id"]], r["id"]),
+        reverse=True,
+    )
+
+
+def bookmark(wiki, key, command):
+    doc, rev = wiki.readable_revision(key, False)
+    require(command.revision == rev["id"], 409, "公開版が変わりました。")
+    wiki.fence(doc)
+    wiki.db.put("doc", doc)
+    identifier = personal_key(wiki, key)
+    kind = "hidden-view" if command.action == "履歴から削除" else "favorite"
+    old = wiki.db.get(kind, identifier)
+    if command.action == "解除":
+        if old:
+            wiki.db.remove(kind, identifier)
+    elif kind == "hidden-view" or not old:
+        wiki.db.put(kind, {"id": identifier, "owner": wiki.me, "document": key, "time": now()})
+    return {"favorite": bool(wiki.db.get("favorite", identifier))}

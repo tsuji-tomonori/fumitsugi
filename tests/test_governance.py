@@ -626,3 +626,175 @@ def test_answer_handoff_requires_owner(client):
     inquiry = client.post(path, headers=headers).json()
     assert inquiry == client.post(path, headers=headers).json()
     assert inquiry.keys() == {"id", "reporter", "trace", "time", "status"}
+
+
+def test_inquiry_thread(client):
+    """問い合わせの担当交代後は旧担当の回答を拒み、回答の再送・完了の重複でも履歴と通知を増やさない。"""
+    from packages.database.src.store import transaction
+
+    actor = ["reporter", False, False]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    answer = client.post("/api/answers", json={"query": "個人の質問"}).json()
+    submit = "/api/activity/" + answer["request_id"] + "/inquiries"
+    receipt = client.post(submit, headers={"X-Fumitsugi-Answer": answer["inquiry_proof"]}).json()
+    path = "/api/inquiry-threads"
+
+    def send(action, generation, **options):
+        return client.post(path + "/" + receipt["id"], json=dict(action=action, expected=generation, **options))
+
+    actor[0] = "other"
+    assert client.get(path).json() == []
+    assert send("引受", 0).status_code == 404
+    actor[:] = ["one", False, True]
+    assert send("引受", 0).json()["assignee"] == "one"
+    actor[0] = "two"
+    assert send("引継", 1).json()["generation"] == 2
+    actor[0] = "one"
+    assert send("回答", 1, answer="旧回答").status_code == 409
+    assert send("回答", 2, answer="旧回答").status_code == 403
+    actor[0] = "two"
+    assert send("回答", 2, answer="処理しました").json()["status"] == "回答済み"
+    assert send("回答", 2, answer="処理しました").status_code == 409
+    actor[0] = "one"
+    assert client.get(path).json()[0]["answer"] is None
+    assert "処理しました" not in client.get("/api/inquiries").text
+    actor[:] = ["reporter", False, False]
+    assert client.get(path).json()[0]["answer"] == "処理しました"
+    assert send("確認", 3).json()["status"] == "完了"
+    assert send("確認", 3).status_code == 409
+    with transaction() as db:
+        assert len(db.rows("inquiry-notice")) == 1
+        assert len(db.rows("inquiry-audit")) == 5
+        assert "個人の質問" not in str(db.rows("inquiry"))
+
+
+def test_access_withdrawal(client):
+    """閲覧申請の取下げと差戻しの後に本人だけが理由を読め、前回の決裁を次の申請に使えない。"""
+    from packages.database.src.store import transaction
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, _, key, generation = setup_lifecycle(client, "pending", login)
+    route = "/api/access-requests/" + key
+    submit = path + "/access-requests"
+    assert client.post(submit).json()["generation"] == generation
+    login("approver")
+    assert client.post(route + "/withdrawal", json={"expected": generation}).status_code == 403
+    login("reader")
+    assert client.post(route + "/withdrawal", json={"expected": generation}).json()["status"] == "取下げ"
+    assert client.post(route + "/withdrawal", json={"expected": generation}).status_code == 409
+    next_request = client.post(submit).json()
+    login("approver")
+    assert client.post(route + "/votes", json={"expected": generation, "accept": True}).status_code == 409
+    assert (
+        client.post(
+            route + "/votes",
+            json={"expected": next_request["generation"], "accept": False, "reason": "所属を再確認"},
+        ).status_code
+        == 200
+    )
+    assert "所属を再確認" not in client.get("/api/access-requests").text
+    login("reader")
+    assert client.get("/api/access-requests").json()[0]["decision"]["reason"] == "所属を再確認"
+    assert client.post(submit).json()["votes"] == []
+    with transaction() as db:
+        assert {r["status"] for r in db.rows("access-history")} == {"差戻し", "取下げ"}
+
+
+def test_publication_withdrawal(client):
+    """本人の公開取下げ後は古い承認を拒否し、差戻し理由を本人の作業画面だけに表示する。"""
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, vote, _, _ = setup_lifecycle(client, "draft", login)
+    withdraw = path + "/withdrawal"
+    version = {"expected": vote["expected"]}
+    login("approver")
+    assert client.post(withdraw, json=version).status_code == 403
+    login("owner")
+    record = client.post(withdraw, json=version).json()
+    assert record["draft"] is None and record["published"] is None
+    assert client.post(withdraw, json=version).status_code == 409
+    new = client.post(
+        path + "/revisions",
+        json={
+            "expected": record["sequence"],
+            "title": "再提出",
+            "sections": [{"heading": "案内", "text": "確認"}],
+        },
+    ).json()
+    assert new["draft"] != vote["revision"]
+    login("approver")
+    assert client.post(path + "/votes", json=vote).status_code == 409
+    reject = dict(expected=new["sequence"], revision=new["draft"], accept=False, reason="確認待ち")
+    assert client.post(path + "/votes", json=reject).status_code == 200
+    assert "確認待ち" not in client.get(path + "?workspace=true").text
+    login("owner")
+    assert client.get(path + "?workspace=true").json()["decision"]["reason"] == "確認待ち"
+
+
+def test_dictionary_scope(wiki, expected_error):
+    """分類値の別名・判定語・除外語を表示範囲内で使い、同名の別分類や権限に影響させない。"""
+    from packages.frontend.src.web_app.editor import suggestions
+
+    wiki.admin = True
+    wiki.configure("field", "unit", {"label": "分類", "visibility": "所属者", "expected": 0})
+    first = group(
+        wiki, "unit", name="企画", members=["reader"], aliases=["PLAN"], keywords=["立案"], exclusions=["中止"]
+    )
+    other = group(wiki, "unit", name="企画", aliases=["PLAN"])
+    assert set(suggestions("ｐｌａｎ", wiki.groups())) == {first["id"], other["id"]}
+    assert suggestions("中止 立案", wiki.groups()) == {}
+    wiki.me = "reader"
+    wiki.admin = False
+    assert suggestions("立案", wiki.groups()) == {first["id"]: "立案"}
+    assert suggestions("企画", wiki.groups()) == {first["id"]: "企画"}
+    with expected_error(Problem):
+        wiki.group({**first, "expected": 1, "keywords": []}, first["id"])
+    with expected_error(Problem):
+        group(wiki, keywords=["立案"])
+    wiki.me = "owner"
+    wiki.admin = True
+    wiki.group({**first, "expected": 1, "keywords": ["新用語"]}, first["id"])
+    assert not suggestions("立案", wiki.groups())
+
+
+def test_personal_shelf(client):
+    """最近開いた文書とお気に入りを本人ごとに分け、削除後も監査を保持し、失効後は題名を隠す。"""
+    from packages.database.src.store import transaction
+    from tests.test_model_authorization import setup_lifecycle
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    login("reader")
+    version = client.get(path).json()
+    url = "/api/shelf/" + version["document"]
+
+    def change(action, revision=version["id"]):
+        return client.put(url, json=dict(action=action, revision=revision))
+
+    def entries(kind):
+        return client.get("/api/shelf", params={"kind": kind}).json()
+
+    assert change("追加", "stale").status_code == 409
+    assert change("追加").json()["favorite"]
+    assert len(entries("最近")) == len(entries("お気に入り")) == 1
+    assert change("履歴から削除").json()["favorite"]
+    assert not entries("最近") and len(entries("お気に入り")) == 1
+    client.get(path).raise_for_status()
+    assert not change("解除").json()["favorite"] and len(entries("最近")) == 1
+    change("追加").raise_for_status()
+    login("approver")
+    assert not entries("お気に入り")
+    client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).raise_for_status()
+    login("reader")
+    assert entries("最近") == entries("お気に入り") == []
+    assert change("追加").status_code == 404
+    with transaction() as db:
+        assert len([r for r in db.rows("audit") if r["kind"] == "閲覧" and r["actor"] == "reader"]) == 2

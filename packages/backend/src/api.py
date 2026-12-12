@@ -35,6 +35,7 @@ from packages.backend.src.schemas import (
     Evaluation,
     ExpectedGeneration,
     Group,
+    InquiryAction,
     Invitation,
     MetadataField,
     OrganizationChange,
@@ -42,6 +43,7 @@ from packages.backend.src.schemas import (
     Revision,
     RouteSettings,
     Rule,
+    ShelfChange,
     Vote,
 )
 from packages.backend.src.wiki import Problem, Wiki
@@ -176,7 +178,17 @@ def request_access(key: str, w: Wiki = W):
 
 @app.post("/api/access-requests/{key}/votes", response_model=gov_out.AccessRequest, responses=CONFLICT)
 def access_vote(key: str, body: AccessVote, w: Wiki = W):
-    return w.access_vote(key, body.expected, body.accept)
+    return w.access_vote(key, body.expected, body.accept, body.reason)
+
+
+@app.post("/api/access-requests/{key}/withdrawal", response_model=gov_out.AccessRequest, responses=CONFLICT)
+def withdraw_access(key: str, body: ExpectedGeneration, w: Wiki = W):
+    return w.withdraw_access(key, body.expected)
+
+
+@app.post("/api/documents/{key}/withdrawal", response_model=docs_out.DocumentRecord, responses=CONFLICT)
+def withdraw_publication(key: str, body: ExpectedGeneration, w: Wiki = W):
+    return w.withdraw_publication(key, body.expected)
 
 
 @app.post("/api/access-requests/{key}/revocation", response_model=gov_out.AccessRequest, responses=CONFLICT)
@@ -239,6 +251,16 @@ def documents(workspace: bool = False, metadata: str | None = None, w: Wiki = W)
     return w.listing(workspace, metadata)
 
 
+@app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
+def personal_shelf(kind: Literal["最近", "お気に入り"], w: Wiki = W):
+    return activity.shelf(w, kind)
+
+
+@app.put("/api/shelf/{key}", response_model=docs_out.Favorite, responses=CONFLICT)
+def change_shelf(key: str, body: ShelfChange, w: Wiki = W):
+    return activity.bookmark(w, key, body)
+
+
 @app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)
 def doc_read(key: str, workspace: bool = False, w: Wiki = W):
     return w.read(key, workspace)
@@ -271,7 +293,7 @@ def revision(key: str, body: Revision, w: Wiki = W):
 
 @app.post("/api/documents/{key}/votes", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def vote(key: str, body: Vote, w: Wiki = W):
-    return w.vote(key, body.revision, body.accept, body.expected)
+    return w.vote(key, body.revision, body.accept, body.expected, body.reason)
 
 
 @app.get("/api/documents/{key}/metrics", response_model=docs_out.Metrics)
@@ -304,6 +326,16 @@ def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organi
 @app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
 def operator_inbox(w: Wiki = W):
     return activity.inbox(w)
+
+
+@app.get("/api/inquiry-threads", response_model=list[docs_out.InquiryThread])
+def inquiry_threads(w: Wiki = W):
+    return activity.threads(w)
+
+
+@app.post("/api/inquiry-threads/{key}", response_model=docs_out.InquiryThread, responses=CONFLICT)
+def inquiry_action(key: str, body: InquiryAction, w: Wiki = W):
+    return activity.transition(w, key, body)
 
 
 def matches(w, query):

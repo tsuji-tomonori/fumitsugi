@@ -2,7 +2,7 @@
 
 import hashlib
 
-from packages.backend.src.errors import require
+from packages.backend.src.errors import now, require
 from packages.backend.src.organization_changes import administrators
 
 BUILTINS = {"部署": "全員", "プロジェクト": "所属者と上長"}
@@ -69,7 +69,12 @@ class Governance:
             scope = fields[g["kind"]]["visibility"]
             manager = scope == "所属者と上長" and reports.intersection(g["members"] + g["leaders"])
             if self.member(g) or scope == "全員" or manager or membership["can_list_members"]:
-                result.append({**{k: g[k] for k in ("id", "kind", "name")}, **membership})
+                result.append(
+                    {
+                        **{k: g[k] for k in ("id", "kind", "name", "aliases", "keywords", "exclusions") if k in g},
+                        **membership,
+                    }
+                )
         return result
 
     def validate_routes(self, values):
@@ -201,12 +206,15 @@ class Governance:
             "id": key,
             "document": doc["id"],
             "author": self.me,
+            "time": now(),
             "steps": steps,
             "votes": [],
             "epoch": doc.get("access_epoch", 0),
             "status": "承認待ち" if steps else "承認済み",
             "generation": (old or {}).get("generation", 0) + 1,
         }
+        if old:
+            self.db.put("access-history", {**old, "id": old["id"] + "/" + str(old["generation"])})
         self.event("閲覧申請", doc, doc["published"], status=row["status"])
         return self.db.put("access", row)
 
@@ -238,6 +246,11 @@ class Governance:
             can_revoke = row["status"] == "承認済み" and self.manages_grant(doc)
             if can_revoke or self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
                 rev = self.row("rev", doc["published"])
+                if row["author"] == self.me and row["status"] == "差戻し":
+                    row = {
+                        **row,
+                        "decision": self.db.get("decision", "access/" + row["id"] + "/" + str(row["generation"])),
+                    }
                 result.append(
                     {
                         **row,
@@ -248,7 +261,34 @@ class Governance:
                 )
         return result
 
-    def access_vote(self, key, expected, accept):
+    def decision(self, key, item, reason):
+        self.db.put(
+            "decision",
+            {
+                "id": key,
+                "author": item["author"],
+                "actor": self.me,
+                "time": now(),
+                "reason": reason or "理由の記入なし",
+            },
+        )
+
+    def withdraw_access(self, key, expected):
+        row = self.row("access", key)
+        doc = self.row("doc", row["document"])
+        require(self.me == row["author"] and self.audience(doc))
+        require(
+            row["generation"] == expected and row["status"] == "承認待ち" and self.valid_access(doc, row),
+            409,
+            "申請状態が変わりました。",
+        )
+        self.fence(doc)
+        self.db.put("doc", doc)
+        row.update(status="取下げ", generation=expected + 1)
+        self.event("閲覧申請取下げ", doc, doc["published"], applicant=self.me)
+        return self.db.put("access", row)
+
+    def access_vote(self, key, expected, accept, reason=None):
         row = self.row("access", key)
         doc = self.row("doc", row["document"])
         require(self.requires_access(doc) and self.audience(doc))
@@ -265,6 +305,7 @@ class Governance:
             if len(row["votes"]) == len(row["steps"]):
                 row["status"] = "承認済み"
         else:
+            self.decision("access/" + key + "/" + str(expected + 1), row, reason)
             row.update(status="差戻し", rejected_by=self.me)
         row["generation"] += 1
         self.event("閲覧承認" if accept else "閲覧差戻し", doc, doc["published"], applicant=row["author"])

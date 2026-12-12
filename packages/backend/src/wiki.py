@@ -57,6 +57,11 @@ class Wiki(Governance):
         self.validate_routes(values)
         self.validate_groups(values["viewers"])
         if kind in BUILTINS:
+            require(
+                not any(values.get(k) for k in ("aliases", "keywords", "exclusions")),
+                422,
+                "辞書は分類値にだけ設定できます。",
+            )
             roster = set(values["members"] + values["leaders"])
             if self.admin:
                 group["verified"] = sorted(roster)
@@ -209,7 +214,21 @@ class Wiki(Governance):
             self.publish(doc, revision)
         return self.db.put("doc", doc)
 
-    def vote(self, key, revision, accept, expected=None):
+    def withdraw_publication(self, key, expected):
+        doc = self.row("doc", key)
+        require(self.editor(doc))
+        require(expected == doc["sequence"] and doc["draft"], 409, "承認状態が変わりました。")
+        rev = self.row("rev", doc["draft"])
+        require(rev["author"] == self.me)
+        require(rev["status"] == "承認待ち", 409, "承認状態が変わりました。")
+        self.fence(doc)
+        rev["status"] = "取下げ"
+        self.db.put("rev", rev)
+        self.event("公開取下げ", doc, rev["id"])
+        doc.update(draft=None, sequence=expected + 1)
+        return self.db.put("doc", doc)
+
+    def vote(self, key, revision, accept, expected=None, reason=None):
         doc = self.row("doc", key)
         require(self.audience(doc))
         require(expected is None or expected == doc["sequence"], 409, "承認状態が変わりました。")
@@ -236,6 +255,7 @@ class Wiki(Governance):
                 rev["status"] = "公開済み"
                 self.publish(doc, rev)
         else:
+            self.decision("publication/" + revision, rev, reason)
             rev.update(status="差戻し", rejected_by=self.me)
             doc["draft"] = None
         self.db.put("rev", rev)
@@ -296,6 +316,8 @@ class Wiki(Governance):
                     row["can_configure"] = self.manages_document(doc)
                 if rev:
                     row["progress"] = self.progress(doc, rev, "steps", groups)
+                    row["applicant"] = rev["author"]
+                    row["time"] = rev["created"]
             rows.append(row)
         return rows
 
@@ -334,6 +356,8 @@ class Wiki(Governance):
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:
+            if rev["author"] == self.me and rev["status"] == "差戻し":
+                result["decision"] = self.db.get("decision", "publication/" + rev_id)
             result.update(
                 settings=doc,
                 progress=self.progress(doc, rev, "steps", groups),

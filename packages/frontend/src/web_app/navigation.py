@@ -73,3 +73,19 @@ def share_text(origin, title, page, key, **params):
     title = " ".join(title.split())
     subject = f"{label}：{title}" if label else title
     return subject + "\n" + origin.rstrip("/") + "/" + address(page, key, **params)
+
+
+def board_page(threads, work, requests, selection, number):
+    cards = [("問い合わせ", {**item, "author": item["reporter"]}) for item in threads]
+    cards.extend(("閲覧承認", row) for row in requests)
+    cards.extend(
+        ("公開承認", {**row, **row["progress"], "author": row["applicant"]})
+        for row in work
+        if row.get("progress") and row.get("applicant")
+    )
+    counts = {"すべて": len(cards)}
+    for kind in ("問い合わせ", "閲覧承認", "公開承認"):
+        counts[kind] = sum(tag == kind for tag, _ in cards)
+    filtered = [item for item in cards if selection == "すべて" or item[0] == selection]
+    current, last, page = document_page(filtered, number)
+    return page, counts, current, last
