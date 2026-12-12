@@ -6,10 +6,13 @@ import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from enum import StrEnum
-from typing import Annotated
+from time import monotonic
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from packages.agent.src.embeddings import usage
 
 
 class Operation(StrEnum):
@@ -38,8 +41,23 @@ def failure_kind(exc):
     return Failure.APPLICATION
 
 
+class Inference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    outcome: Literal["成功", "失敗", "縮退", "未設定"]
+    batches: int = Field(ge=0, le=3)
+    characters: int = Field(ge=0, le=30000)
+    elapsed_ms: int = Field(ge=0)
+    version: str | None = Field(pattern=r"^[0-9]{1,18}$")
+
+
 class Event(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+    inference: Inference | None = Field(
+        default=None,
+        title="推論量",
+        description="実行版・時間・バッチ数と接頭辞を含む送信文字数。課金トークン数ではない",
+    )
+    elapsed_ms: int | None = Field(default=None, ge=0, title="経過時間", description="要求を受けてからのミリ秒")
     operation: Operation = Field(title="処理", description="API処理・公開・索引の種別")
     trace: UUID = Field(title="要求相関ID", description="要求から公開と索引まで引き継ぐランダム識別子")
     requestId: UUID | None = Field(title="実行ID", description="このLambdaのAWSリクエストID")
@@ -52,6 +70,7 @@ class Event(BaseModel):
     )
 
 
+began = ContextVar("began", default=None)
 active = ContextVar("request_trace", default=None)
 
 
@@ -81,10 +100,14 @@ def scope(context=None, *, trace=None, session=None):
         status=200,
     )
     token = active.set(data)
+    meter = usage.set({})
+    start = began.set(monotonic())
     try:
         yield data
     finally:
         active.reset(token)
+        began.reset(start)
+        usage.reset(meter)
 
 
 def emit(operation, status, failure=None):
@@ -92,6 +115,19 @@ def emit(operation, status, failure=None):
     if data is None:
         with scope():
             return emit(operation, status, failure)
-    record = Event(**(data.model_dump() | {"operation": operation, "status": status, "failure": failure}))
+    start = began.get()
+    elapsed = round((monotonic() - start) * 1000) if start is not None else None
+    record = Event(
+        **(
+            data.model_dump()
+            | {
+                "operation": operation,
+                "status": status,
+                "failure": failure,
+                "elapsed_ms": elapsed,
+                "inference": usage.get() or None,
+            }
+        )
+    )
     logging.getLogger(__name__).log(logging.ERROR if status >= 500 else logging.INFO, record.model_dump_json())
     return record

@@ -32,7 +32,7 @@ def test_aws_adapters(monkeypatch):
     import psycopg
 
     cloud = MagicMock()
-    monkeypatch.setattr(boto3, "client", lambda service: cloud)
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: cloud)
     monkeypatch.setenv("BODY_BUCKET", "documents")
     repo = store.Objects()
     repo.save("version", {"body": "本文"})

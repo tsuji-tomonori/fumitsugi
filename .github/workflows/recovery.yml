@@ -1,0 +1,31 @@
+name: 隔離復旧演習
+on:
+  workflow_dispatch:
+    inputs:
+      account:
+        description: 合成アカウント
+        required: true
+        default: "111111111111"
+      budget:
+        description: 外部利用額（円）
+        required: true
+        default: "0"
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: 模擬復元と削除を確認
+        env:
+          TARGET: ${{ inputs.account }}
+          BUDGET: ${{ inputs.budget }}
+        run: |
+          uv sync --locked --all-groups
+          uv run --locked pytest -q tests/architecture/test_infrastructure.py::test_isolated_recovery --basetemp="$RUNNER_TEMP/recovery"
+          uv run --locked python -m packages.tools.testing.recovery "$RUNNER_TEMP/recovery/synth0/cdk.out/Fumitsugi.template.json" "$TARGET" "$BUDGET" >> "$GITHUB_STEP_SUMMARY"

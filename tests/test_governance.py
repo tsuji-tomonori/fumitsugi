@@ -327,7 +327,7 @@ def test_directory_invitation(client, monkeypatch):
     actor = ["admin", False, True]
     app.dependency_overrides[principal] = lambda: tuple(actor)
     function = Mock()
-    monkeypatch.setattr(boto3, "client", lambda service: function)
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: function)
     monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
     body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
     for missing in body:
@@ -371,7 +371,7 @@ def test_cognito_invitation_retry(monkeypatch, expected_error):
 
     client = Mock()
     monkeypatch.setenv("POOL", "test")
-    monkeypatch.setattr(boto3, "client", lambda service: client)
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: client)
     event = {"email": "example@example.invalid", "name": "氏名", "display_name": "表示名"}
     attrs = [
         {"Name": k, "Value": v}

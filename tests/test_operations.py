@@ -31,7 +31,7 @@ def test_api_trace(caplog):
 def test_error_notification(monkeypatch):
     """障害通知からログを開ける。通知の対象はエラーの識別子と件数に限定する。"""
     client = Mock()
-    monkeypatch.setattr(boto3, "client", lambda name: client)
+    monkeypatch.setattr(boto3, "client", lambda name, **kwargs: client)
     monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
     monkeypatch.setenv("DELIVERY_ARN", "test-flow")
     batch = {"logGroup": "/operations", "logStream": "runtime/01", "logEvents": []}
@@ -46,6 +46,7 @@ def test_error_notification(monkeypatch):
     batch["logEvents"] = [
         {
             "id": "first",
+            "timestamp": 1000000,
             "message": json.dumps(
                 {"level": "ERROR", "requestId": "00000000-0000-4000-a000-000000000001", "message": "private-text"}
             ),
@@ -59,6 +60,7 @@ def test_error_notification(monkeypatch):
     message = json.loads(notice["input"])["message"]
     assert "00000000-0000-4000-a000-000000000001" in message
     assert "private-text" not in message and "$2Foperations" in message
+    assert "start$3D700000$26end$3D1300000" in message
 
 
 def test_browser_session_exchange(monkeypatch):
@@ -323,3 +325,61 @@ def test_alias_source_history(expected_error):
     functions.get_alias.return_value["RoutingConfig"] = {"AdditionalVersionWeights": {"8": 0.1}}
     with expected_error(ValueError, match="一意"):
         collect(cfn, functions, sha)
+
+
+def test_incident_tracking():
+    """配備失敗の実行URLを全状態で照合し、再実行では同じ障害を、別の実行では別の障害を追跡する。"""
+    from packages.tools.ci.incident import report
+
+    issues = []
+
+    def create(title, body):
+        issues.append(dict(number=len(issues) + 1, title=title, body=body, state="open"))
+        return len(issues)
+
+    def run(number):
+        return report("test/sample", str(number), "f" * 40, issues, create)
+
+    assert run(11) == run(11) == 1
+    issues[0]["state"] = "closed"
+    assert run(11) == 1 and run(112) == 2
+    assert len(issues) == 2
+
+
+def test_monthly_results(expected_error):
+    """入口での応答と円建て請求を対象月別に集計し、欠測・未確定・合成値を実績の合格に含めない。"""
+    from datetime import date
+
+    from packages.tools.ci.monthly import evaluate
+
+    month = "2026-01"
+
+    def sample(i):
+        return dict(id=i, month=month, synthetic=False, route="閲覧", result="成功", ms=i * 100)
+
+    rows = [sample(i) for i in range(1, 21)]
+    invoice = dict(
+        month=month, synthetic=False, confirmed=True, yen={"固定": 30, "従量": 400, "税": 45, "共有": 25}
+    )
+
+    def report(day="2026-02-01"):
+        return evaluate(month, date.fromisoformat(day), rows, {"閲覧": 20}, invoice)
+
+    rows.extend([sample(1), sample(21) | {"synthetic": True}, sample(22) | {"month": "2025-12"}])
+    assert report()["routes"]["閲覧"]["p95_ms"] == 1900
+    assert report()["routes"]["閲覧"]["passed"] and report()["within_budget"]
+    assert report()["routes"]["検索"]["passed"] is None
+    assert report("2026-01-18")["within_budget"] is None
+    assert report("2026-01-18")["routes"]["閲覧"]["passed"] is None
+    rows[5]["result"] = "失敗"
+    rows[6]["result"] = "期限超過"
+    assert report()["routes"]["閲覧"]["passed"] is False
+    assert report()["routes"]["閲覧"]["timeout"] == 1
+    rows[6]["ms"] = None
+    invoice["yen"]["税"] = 46
+    assert report()["within_budget"] is False and report()["routes"]["閲覧"]["passed"] is None
+    invoice["confirmed"] = False
+    assert report()["within_budget"] is None
+    rows.append(sample(1) | {"ms": 20})
+    with expected_error(ValueError):
+        report()

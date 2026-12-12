@@ -159,7 +159,12 @@ def infra_docs(out, template):
             ]
         )
     save(out / "storage-protection.md", storage)
-    save(out / "infrastructure.md", [*rows, "", "## 主要な設定値", *details])
+    from packages.tools.ci.capacity import events, inventory
+
+    save(
+        out / "infrastructure.md",
+        [*rows, *inventory(template), *events(template), "", "## 主要な設定値", *details],
+    )
 
 
 def package_dependencies():
