@@ -496,6 +496,13 @@ def test_retry_selection():
         digest="sha256:" + "f" * 64,
         workflow_run=dict(head_sha="v", id=1),
     )
+    from packages.tools.ci.artifact_source import archived
+
+    archive = {"jobs": producers(jobs, 2), "attempt": 2}
+    assert archived(archive, "distribution", item) == 2
+    for mismatch in [dict(id=3), dict(name="distribution-1"), dict(digest="sha256:" + "0" * 64)]:
+        with pytest.raises(ValueError):
+            archived(archive, "distribution", dict(item, **mismatch))
     previous = dict(item, name="distribution-1", id=3)
     assert select([job], [previous, item], "distribution", "v", "1") == 2
     for sources, files in [
