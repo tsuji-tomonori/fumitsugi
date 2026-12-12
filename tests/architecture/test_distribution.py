@@ -39,8 +39,8 @@ def test_encoder_assets():
             assert re.fullmatch(r"[0-9a-f]{64}", digest or ""), target
 
 
-def test_encoder_unit_guard(expected_error):
-    """専用ロックの配布版で行・分岐の未達や計測漏れと、本体や順位検証との不一致を拒否する。"""
+def test_encoder_unit_guard(tmp_path, expected_error):
+    """専用ロックの配布版を展開後も照合し、行・分岐の未達や版、計測の不一致を拒否する。"""
     from copy import deepcopy
 
     import yaml
@@ -121,6 +121,139 @@ def test_encoder_unit_guard(expected_error):
     paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
     assert {REPORT.as_posix(), PROBE.as_posix()} <= set(paths)
     assert "distribution" in workflow["jobs"]["G4"]["needs"]
+    check_extracted_distribution(tmp_path, report, probe, paths)
+
+
+def check_extracted_distribution(tmp_path, report, probe, upload):
+    import json
+    import os
+    import subprocess
+    import sys
+    from zipfile import ZipFile
+
+    import yaml
+
+    from packages.tools.build_frontend import inventory
+    from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.provenance import DEMO_SHA, demo_inventory
+    from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
+
+    checkout, run = tmp_path / "checkout", tmp_path / "runner"
+
+    def write(path, value):
+        file = checkout / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(value), encoding="utf-8")
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+                *args,
+            ],
+            cwd=checkout,
+            text=True,
+        ).strip()
+
+    for path in (
+        SOURCE / "handler.py",
+        SOURCE / "uv.lock",
+        Path("pyproject.toml"),
+        Path("tests/e2e/screens.json"),
+    ):
+        output = checkout / path
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, output)
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "test: distribution reference")
+    source = dict(repository="fixture/distribution", sha=git("rev-parse", "HEAD"), run="17", pr="", event="push")
+    write(REPORT, report | {"source": source})
+    write(PROBE, probe)
+    for name in json.loads((ROOT / "tests/e2e/screens.json").read_text()):
+        write(f"build/evidence/screenshots/{name}.png", [])
+    for name in FILES:
+        write(f"build/evidence/screenshots/guide-images/{name}", [])
+    refs, captures, names = demo_inventory()
+    for name in names - {"manifest.json"}:
+        write(f"build/evidence/demo-review/{name}", [])
+    write(
+        "build/evidence/demo-review/manifest.json",
+        dict(
+            source=source["sha"],
+            demo=dict(sha=DEMO_SHA, scenes={scene: dict(second=n, file=f) for scene, (n, f) in refs.items()}),
+            captured=[dict(scene=s, device=d, file=f, condition=c) for s, d, f, c in sorted(captures)],
+        ),
+    )
+    for device in ("desktop", "tablet", "mobile"):
+        write(f"build/evidence/demo-intake/145-import-{device}.png", [])
+    write("build/verified-site/release.json", {"sha": source["sha"]})
+    write("build/frontend.json", {"sha": source["sha"], "files": inventory(checkout / "build/verified-site")})
+    for name in (
+        "build/evidence/recovery.json",
+        "build/evidence/browser.jsonl",
+        "cdk.out/Fumitsugi.template.json",
+    ):
+        write(name, {})
+
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(ROOT),
+        "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
+        "VERIFIED_COMMIT": source["sha"],
+        "GITHUB_SHA": source["sha"],
+        "GITHUB_REPOSITORY": source["repository"],
+        "GITHUB_RUN_ID": source["run"],
+        "SOURCE_RUN": source["run"],
+        "GITHUB_EVENT_NAME": "push",
+        "PR_NUMBER": "",
+        "RUNNER_TEMP": str(run),
+    }
+    producer = [sys.executable, "-m", "packages.tools.ci.provenance"]
+    subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env, check=True)
+    subprocess.run([*producer, "check", "distribution", "."], cwd=checkout, env=env, check=True)
+    archive = tmp_path / "distribution.zip"
+    with ZipFile(archive, "w") as bundle:
+        for path in map(checkout.joinpath, upload):
+            for file in (p for p in path.rglob("*") if p.is_file()) if path.is_dir() else (path,):
+                bundle.write(file, file.relative_to(checkout).as_posix())
+    extracted = run / "verified-distribution"
+    extracted.mkdir(parents=True)
+    with ZipFile(archive) as bundle:
+        bundle.extractall(extracted)
+    assert not (extracted / SOURCE).exists() and not (extracted / "pyproject.toml").exists()
+
+    deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    script = next(
+        s["run"] for s in deploy["jobs"]["deploy"]["steps"] if s.get("name") == "検証時と配布時の内容を照合"
+    )
+
+    def verify(message=None):
+        result = subprocess.run(
+            ["bash", "-eu", "-c", script], cwd=checkout, env=env, capture_output=True, text=True
+        )
+        if message is None:
+            assert result.returncode == 0, result.stderr
+        else:
+            assert result.returncode != 0 and message in result.stderr, result.stderr
+
+    verify()
+    lock = checkout / SOURCE / "uv.lock"
+    before = lock.read_bytes()
+    lock.unlink()
+    verify("固定ロックがありません")
+    lock.write_bytes(before + b"\n")
+    verify("配布元・ロック・実行版が一致しません")
+    lock.write_bytes(before)
+    verify()
+    git("commit", "--allow-empty", "-qm", "test: wrong checkout revision")
+    verify("チェックアウトが配布元SHAと一致しません")
 
 
 def test_dsql_layer(tmp_path, expected_error):

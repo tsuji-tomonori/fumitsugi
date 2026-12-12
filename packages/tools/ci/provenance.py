@@ -52,7 +52,7 @@ def identity():
     }
 
 
-def files(root, group):
+def files(root, group, *, checkout=Path(".")):
     if group == "acceptance":
         return [
             "evidence/test-plan.json",
@@ -63,7 +63,7 @@ def files(root, group):
             "unit-coverage.json",
         ]
     if group == "distribution":
-        screens = json.loads(Path("tests/e2e/screens.json").read_text())
+        screens = json.loads((checkout / "tests/e2e/screens.json").read_text())
         directory = Path("build/evidence/screenshots")
         expected = {f"{key}.png" for key in screens} | {f"guide-images/{name}" for name in GUIDE_IMAGES}
         actual = {p.relative_to(root / directory).as_posix() for p in (root / directory).rglob("*")}
@@ -118,15 +118,25 @@ def files(root, group):
     raise ValueError(group)
 
 
-def manifest(group, root, source, check=False):
+def manifest(group, root, source, check=False, *, checkout=None):
     path = root / (group + ".json")
     if group == "distribution":
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
 
         if json.loads((root / "build/frontend.json").read_text())["sha"] != source["sha"]:
             raise ValueError("配布物が別の版です。")
-        check_report(root, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source)
-    content = {"source": source, "files": {key: digest(root / key) for key in files(root, group)}}
+        if checkout is not None:
+            sha = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
+            if sha != source["sha"]:
+                raise ValueError("照合するチェックアウトが配布元SHAと一致しません。")
+        checkout = root if checkout is None else checkout
+        check_report(
+            checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
+        )
+    content = {
+        "source": source,
+        "files": {key: digest(root / key) for key in files(root, group, checkout=checkout or Path("."))},
+    }
     if check:
         if json.loads(path.read_text()) != content:
             raise ValueError(f"版・実行元・内容の不一致: {group}")
