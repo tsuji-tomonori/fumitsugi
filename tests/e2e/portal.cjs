@@ -341,7 +341,7 @@ const {submitPublication} = require("./flows/publication145.cjs");
     await page.locator("#preview-content table td strong").waitFor();
     assert.deepEqual(await page.locator("#preview-content th").allTextContents(),["作業","担当"]);
     await page.locator("#preview-content").getByText("復旧には手順書を使います。").waitFor();
-    await page.getByText("保存するとすぐに公開されます。",{exact:true}).waitFor();
+    await page.getByText("「公開へ」から確定すると、承認なしですぐに公開されます。下書き保存では公開されません。",{exact:true}).waitFor();
     await take(27,"#preview-content");
     await page.locator("#files").setInputFiles({name:"手順.txt",mimeType:"text/plain",buffer:Buffer.from("復旧手順")});
     await capture("preview", page.locator("#preview"));
@@ -757,6 +757,7 @@ const {submitPublication} = require("./flows/publication145.cjs");
     await require("./flows/review_diff145.cjs")(browser, portal);
     await require("./flows/list_return112.cjs")(browser, portal);
     await require("./flows/attachment_feedback145.cjs")(browser, portal);
+    await require("./flows/draft_feedback145.cjs")(browser, portal);
   } finally {
     await browser.close();
   }

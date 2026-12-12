@@ -12,7 +12,7 @@ from publication_review import render_comparison
 from puepy import t
 from reader_ai import draw_evidence
 from rich_editor import rich_controls
-from session import StaleDecision, request
+from session import ServiceUnavailable, StaleDecision, request
 from ui import (
     auto_values,
     button,
@@ -248,19 +248,23 @@ async def save():
 
 
 async def keep_personal():
-    settings = state["view"]["settings"]
-    attachments = await collect_attachments()
-    body = dict(
-        title=value("title"),
-        text=value("body"),
-        reason=value("revision-reason") or None,
-        generation=(state.get("personal") or {}).get("generation", 0),
-        expected=settings["sequence"],
-        attachments=attachments,
-        metadata=selected("doc-metadata"),
-        cover_attachment=str(document.getElementById("cover-attachment").value) or None,
-    )
-    state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
+    notify("下書きを保存中…")
+    try:
+        settings = state["view"]["settings"]
+        attachments = await collect_attachments()
+        body = dict(
+            title=value("title"),
+            text=value("body"),
+            reason=value("revision-reason") or None,
+            generation=(state.get("personal") or {}).get("generation", 0),
+            expected=settings["sequence"],
+            attachments=attachments,
+            metadata=selected("doc-metadata"),
+            cover_attachment=str(document.getElementById("cover-attachment").value) or None,
+        )
+        state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
+    except ServiceUnavailable as exc:
+        raise ValueError(f"下書きの保存を確認できませんでした。入力内容はこの画面に残っています。{exc}") from exc
     state["view"].pop("intake", None)
     state.update(use_personal=True, dirty=False, message="下書きを保存しました。")
 
@@ -617,13 +621,15 @@ def edit_page():
                 t.summary("保存前のプレビュー", id="preview")
                 t.div(id="preview-content")
                 if (plan := doc.get("publication_plan")) is not None:
-                    t.h4("保存後の公開")
+                    t.h4("公開申請の承認経路" if plan else "公開方法")
                     if plan:
                         with t.ol():
                             for stage in plan:
                                 t.li(stage)
                     else:
-                        t.p("保存するとすぐに公開されます。")
+                        t.p(
+                            "「公開へ」から確定すると、承認なしですぐに公開されます。下書き保存では公開されません。"
+                        )
             names = (
                 [item["name"] for item in saved["attachments"]] if "attachments" in saved else doc["attachments"]
             )
