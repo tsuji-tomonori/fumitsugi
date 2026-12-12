@@ -106,6 +106,14 @@ async def perform(fn, args, trigger=None):
         target := document.getElementById(f"read-section-{section}")
     ):
         target.focus()
+        target.scrollIntoView()
+        if (mark := target.querySelector("[data-reader-quote]")) and (
+            toolbar := document.querySelector(".view-modes")
+        ):
+            area = mark.getBoundingClientRect()
+            if area.top < toolbar.getBoundingClientRect().bottom or area.bottom > window.innerHeight:
+                mark.focus()
+                mark.scrollIntoView()
     elif (restore := state.pop("restore_scroll", None)) is not None:
         window.scrollTo(0, restore)
     elif (

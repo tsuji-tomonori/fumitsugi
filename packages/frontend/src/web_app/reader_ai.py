@@ -110,12 +110,12 @@ def draw_evidence(pieces, excerpt, render=None):
                 getattr(t, kind)(text)
         elif kind == "strong_mark":
             with t.strong():
-                t.mark(text)
+                t.mark(text, data_reader_quote=True, tabindex="-1")
         else:
             with getattr(t, kind)():
                 if lead:
                     t.span(text[:lead])
-                t.mark(text[lead:last])
+                t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
                 if last < len(text):
                     t.span(text[last:])
         position += len(text)

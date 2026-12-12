@@ -169,13 +169,18 @@ button.danger:focus-visible { outline-color: var(--error); }
   gap: var(--space); align-items: start;
 }
 .reading-side { grid-area: side; min-width: 0; }
-.reader-card { grid-area: body; width: 100%; max-width: none; min-width: 0; padding: clamp(14px, 3vw, 40px); border-radius: 12px; }
+.reader-card { --reader-mode-clearance: 4.75rem; grid-area: body; width: 100%; max-width: none; min-width: 0; padding: clamp(14px, 3vw, 40px); border-radius: 12px; }
 .reader-card h1 { margin-bottom: .5rem; }
 .reader-cover { margin: 0 0 1rem; min-width: 0; }
 .reader-cover img { display: block; width: 100%; height: auto; max-height: 300px; object-fit: contain; border-radius: 8px; }
-.reader-card h3, .source-section { scroll-margin-top: 1rem; }
+.reader-card h3, .source-section, .reader-card .reader-section, .reader-card [data-reader-quote] {
+  scroll-margin-block-start: var(--reader-mode-clearance);
+}
 .reader-card .reading-content { max-width: 77ch; }
-.view-modes { margin: 1.2rem 0; border-block-end: 1px solid var(--line); padding-bottom: .5rem; }
+.view-modes {
+  position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface);
+  margin: 1.2rem 0; border-block-end: 1px solid var(--line); padding-bottom: .5rem;
+}
 .view-modes button, .reading-toc button { min-height: 44px; }
 .view-modes button[aria-pressed="true"] { background: var(--brand-wash); color: var(--brand-ink); border-color: var(--brand-ink); }
 .reader-status, .space-badge { background: var(--brand-wash); color: var(--brand-ink); }
