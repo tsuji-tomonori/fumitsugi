@@ -4,11 +4,11 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
+from packages.backend.src import publication_review_data
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
 from packages.backend.src.governance import BUILTINS, ROLES, Governance
-from packages.backend.src.publication_review_data import comparison, still_visible
 from packages.database.src.store import uid
 
 
@@ -341,12 +341,18 @@ class Wiki(Governance):
         rev_id = rev["id"]
         require(revision is None or rev_id == revision, 404, "この版を参照できません。")
         body = self.objects.read(rev_id)
-        review = comparison(self, doc, rev, body) if workspace and attachment is None else None
+        review = (
+            publication_review_data.comparison(self, doc, rev, body) if workspace and attachment is None else None
+        )
         if self.refresh:
             self.refresh()
             doc, rev = self.readable_revision(key, workspace)
             require(rev["id"] == rev_id, 404, "対象の版がありません。")
-            if review and review["base_number"] is not None and not still_visible(self, doc, review):
+            if (
+                review
+                and review["base_number"] is not None
+                and not publication_review_data.still_visible(self, doc, review)
+            ):
                 review = None
         if attachment is not None:
             for item in body.get("attachments", []):
