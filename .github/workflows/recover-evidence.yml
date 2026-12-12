@@ -32,8 +32,17 @@ jobs:
           gh api --paginate --slurp "$api/jobs?filter=latest&per_page=100" | jq -e '
             [.[].jobs[] | select(.name == "test" or .name == "reports") | [.name, .conclusion]] |
             sort == [["reports","success"],["test","success"]]'
-          gh api --paginate --slurp "$api/artifacts?per_page=100" | jq -e '
-            [.[].artifacts[] | select(.name == "verification" and (.expired | not))] | length == 1'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: 証跡を生成した試行を照合
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m packages.tools.ci.artifact_source verification >> "$GITHUB_OUTPUT"
+    outputs:
+      artifact: ${{ steps.source.outputs.artifact }}
   recover:
     needs: validate
     environment: main
@@ -54,7 +63,8 @@ jobs:
           sparse-checkout: commits/${{ inputs.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: verification
+          artifact-ids: ${{ needs.validate.outputs.artifact }}
+          merge-multiple: true
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/verification

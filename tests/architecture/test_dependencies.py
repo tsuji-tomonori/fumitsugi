@@ -115,3 +115,24 @@ def test_dependency_rule_examples(file, source, invalid):
     assert bool(errors) == invalid
     if errors:
         assert errors[0].startswith(f"packages/{file}:")
+
+
+def test_source_safety():
+    """配布コードではSQL値を束縛し、未検証のHTML、動的実行とテスト専用の依存を拒否する。"""
+    from packages.tools.ci.source_policy import Entry, inspect_sources, violations
+
+    assert inspect_sources() == []
+    for bad in [
+        "cursor.execute(f'SELECT id FROM items WHERE key={key}')",
+        "db.sql('SELECT * FROM items')",
+        "from builtins import eval as run; run(text)",
+        "node.innerHTML=value",
+        "import unittest as unit; unit.mock.Mock()",
+        "from faker import Faker",
+    ]:
+        assert list(violations(bad, "example.py")), bad
+    for valid in ["cursor.execute('SELECT id FROM items WHERE key=?',(key,))", "node.textContent = value"]:
+        assert list(violations(valid, "example.py")) == []
+    parser = Entry()
+    parser.feed('<script>run()</script><div onclick="run()"></div>')
+    assert len(parser.errors) == 2

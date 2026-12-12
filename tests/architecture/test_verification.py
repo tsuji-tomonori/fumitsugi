@@ -75,7 +75,13 @@ def test_evidence_fan_in():
     downloads = [
         step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
     ]
-    assert {item["name"] for item in downloads} == {"distribution", "acceptance", "scale"}
+    assert {item["artifact-ids"] for item in downloads} == {
+        "${{ needs." + name + ".outputs.artifact }}" for name in ("distribution", "acceptance", "scale")
+    }
+    for name in ("distribution", "acceptance", "scale", "reports"):
+        assert jobs[name]["outputs"]["artifact"] == "${{ steps.upload.outputs.artifact-id }}"
+        [upload] = [step for step in jobs[name]["steps"] if step.get("id") == "upload"]
+        assert upload["with"]["name"].endswith("-${{ github.run_attempt }}")
     assert all("run-id" not in item and "repository" not in item for item in downloads)
 
 

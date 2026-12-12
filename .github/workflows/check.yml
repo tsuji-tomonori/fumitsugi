@@ -120,6 +120,10 @@ jobs:
           uv run --locked ty check packages/model/src/decision.py
           uv run --all-groups --locked python -m packages.tools.testing.type_detection
   acceptance:
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -148,8 +152,9 @@ jobs:
           name: condition-results-${{ github.run_attempt }}
           path: build/evidence/condition-results.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
-          name: acceptance
+          name: acceptance-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
             build/evidence/test-plan.json
@@ -194,6 +199,10 @@ jobs:
           export PATH="$HOME/.elan/bin:$PATH"
           uv run --no-project --python 3.14 python -m packages.tools.testing.compare_lean >> "$GITHUB_STEP_SUMMARY"
   distribution:
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -233,8 +242,9 @@ jobs:
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
           python -m packages.tools.ci.provenance stamp distribution .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
-          name: distribution
+          name: distribution-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
             distribution.json
@@ -242,6 +252,10 @@ jobs:
             build/evidence/screenshots
             build/evidence/recovery.json
   scale:
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -257,13 +271,18 @@ jobs:
           uv run --locked python -m packages.tools.testing.wiki_scale "${mode[@]}" > build/evidence/audit-scale.json
           python -m packages.tools.ci.provenance stamp scale build/evidence
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
-          name: scale
+          name: scale-${{ github.run_attempt }}
           if-no-files-found: error
           path: |
             build/evidence/audit-scale.json
             build/evidence/scale.json
   reports:
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     needs: [acceptance, distribution, scale]
     runs-on: ubuntu-latest
     steps:
@@ -273,17 +292,22 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: distribution
+          artifact-ids: ${{ needs.distribution.outputs.artifact }}
+          merge-multiple: true
           path: .
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: acceptance
+          artifact-ids: ${{ needs.acceptance.outputs.artifact }}
+          merge-multiple: true
           path: build
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: scale
+          artifact-ids: ${{ needs.scale.outputs.artifact }}
+          merge-multiple: true
           path: build/evidence
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
+        env:
+          PRODUCERS: ${{ toJSON(needs) }}
         run: |
           python -m packages.tools.ci.provenance check distribution .
           python -m packages.tools.ci.provenance check acceptance build
@@ -294,10 +318,12 @@ jobs:
           uv run --locked python -m tests.architecture.test_item_evidence
           uv run --locked python -m packages.tools.verify --require-infra
           uv run --locked python -m packages.tools.ci.design_check
+          python -m packages.tools.ci.artifact_source
           python -m packages.tools.ci.provenance stamp verification build/evidence
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
-          name: verification
+          name: verification-${{ github.run_attempt }}
           if-no-files-found: error
           path: build/evidence
   G1:
@@ -331,6 +357,8 @@ jobs:
         run: |
           jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
   G4:
+    outputs:
+      accepted: ${{ needs.acceptance.outputs.artifact }}
     needs: [quality, acceptance, distribution, scale]
     if: always()
     runs-on: ubuntu-latest
@@ -341,6 +369,8 @@ jobs:
         run: |
           jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$RESULTS"
   G5:
+    outputs:
+      verified: ${{ needs.reports.outputs.artifact }}
     needs: [reports]
     if: always()
     runs-on: ubuntu-latest
@@ -351,6 +381,8 @@ jobs:
         run: |
           jq -e 'length == 1 and all(.[]; .result == "success")' <<< "$RESULTS"
   test:
+    outputs:
+      verified: ${{ needs.G5.outputs.verified }}
     needs: [G1, G2, G3, G4, G5]
     if: always()
     runs-on: ubuntu-latest
@@ -365,7 +397,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: acceptance
+          artifact-ids: ${{ needs.G4.outputs.accepted }}
+          merge-multiple: true
           path: build
       - name: 受入条件と網羅率の実測を最終判定する
         run: |
@@ -384,7 +417,8 @@ jobs:
           ref: ${{ env.VERIFIED_COMMIT }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: verification
+          artifact-ids: ${{ needs.test.outputs.verified }}
+          merge-multiple: true
           path: ${{ runner.temp }}/verification
       - name: 検証済みコミットの設計資料と証跡を保存
         env:

@@ -17,9 +17,34 @@ def inline(text):
     return result
 
 
+def cells(line):
+    stripped = line.strip()
+    if not stripped.startswith("|") or not stripped.endswith("|"):
+        return []
+    return [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", stripped[1:-1])]
+
+
 def blocks(text):
+    lines = text.splitlines()
     result = []
-    for line in text.splitlines():
+    position = 0
+    while position < len(lines):
+        line = lines[position]
+        position += 1
+        headers = cells(line)
+        if headers and all(headers) and position < len(lines):
+            pattern = cells(lines[position])
+            if len(headers) == len(pattern) and all(re.fullmatch(r":?-{3,}:?", part) for part in pattern):
+                position += 1
+                table = [[inline(value) for value in headers]]
+                while position < len(lines):
+                    row = cells(lines[position])
+                    if len(row) != len(headers):
+                        break
+                    table.append([inline(value) for value in row])
+                    position += 1
+                result.append(("table", table))
+                continue
         if not line.strip():
             continue
         if line.startswith(("- ", "* ")):

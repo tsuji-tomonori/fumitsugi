@@ -86,6 +86,26 @@ def preview(event):
     for section in draft:
         append("h4", section["heading"])
         for tag, entries in blocks(section["text"]):
+            if tag == "table":
+                wrapper = document.createElement("div")
+                wrapper.className = "table-scroll"
+                wrapper.tabIndex = 0
+                table = document.createElement("table")
+                wrapper.appendChild(table)
+                target.appendChild(wrapper)
+                for i, row in enumerate(entries):
+                    tr = document.createElement("tr")
+                    table.appendChild(tr)
+                    for cell in row:
+                        td = document.createElement("td" if i else "th")
+                        if not i:
+                            td.scope = "col"
+                        tr.appendChild(td)
+                        for kind, text in cell:
+                            part = document.createElement(kind)
+                            part.textContent = text
+                            td.appendChild(part)
+                continue
             node = document.createElement(tag)
             target.appendChild(node)
             for pieces in entries if tag == "ul" else [entries]:
@@ -163,6 +183,15 @@ def content(doc, work=False):
     for i, section in enumerate(doc["sections"], 1):
         t.h3(f"§{i} {section['heading']}")
         for tag, entries in blocks(section["text"]):
+            if tag == "table":
+                with t.div(classes="table-scroll", tabindex="0"), t.table():
+                    for j, row in enumerate(entries):
+                        with t.tr():
+                            for cell in row:
+                                with t.td() if j else t.th(scope="col"):
+                                    for kind, text in cell:
+                                        getattr(t, kind)(text)
+                continue
             with getattr(t, tag)():
                 if tag == "ul":
                     for pieces in entries:

@@ -147,3 +147,18 @@ def test_editor_preview_contract(expected_error):
         ("ul", [[("strong", "確認"), ("span", "と"), ("code", "実行")]]),
         ("p", [("span", "<img src=x>")]),
     ]
+
+
+def test_editor_table_contract():
+    """表のセルと原文を保ち、不正な区切りや列数のずれ、HTMLは文字として表示する。"""
+    from packages.frontend.src.web_app.editor import blocks, sections
+
+    source = "## 案内\n|項目|値|\n|:---|---:|\n|**確認**|A\\|B|\n|<b>|記録|\n|余分|な|列|"
+    section = sections(source)[0]
+    assert "## " + section["heading"] + "\n" + section["text"] == source
+    table, other = blocks(section["text"])
+    assert table[0] == "table" and len(table[1]) == 3
+    assert table[1][1] == [[("strong", "確認")], [("span", "A|B")]]
+    assert table[1][2][0] == [("span", "<b>")]
+    assert other == ("p", [("span", "|余分|な|列|")])
+    assert all(tag == "p" for tag, _ in blocks("|列|\n|--|\n|値|"))
