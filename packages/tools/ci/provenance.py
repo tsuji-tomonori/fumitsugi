@@ -102,6 +102,8 @@ def files(root, group):
             *("build/verified-site/" + name for name in sorted(actual)),
             "build/evidence/recovery.json",
             "build/evidence/browser.jsonl",
+            "build/evidence/encoder.json",
+            "build/evidence/encoder-unit-coverage.json",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
             *((review / name).as_posix() for name in sorted(review_images)),
@@ -118,8 +120,12 @@ def files(root, group):
 
 def manifest(group, root, source, check=False):
     path = root / (group + ".json")
-    if group == "distribution" and json.loads((root / "build/frontend.json").read_text())["sha"] != source["sha"]:
-        raise ValueError("配布物が別の版です。")
+    if group == "distribution":
+        from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
+
+        if json.loads((root / "build/frontend.json").read_text())["sha"] != source["sha"]:
+            raise ValueError("配布物が別の版です。")
+        check_report(root, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source)
     content = {"source": source, "files": {key: digest(root / key) for key in files(root, group)}}
     if check:
         if json.loads(path.read_text()) != content:

@@ -22,6 +22,7 @@ INPUTS = (
     "recovery.json",
     "browser.jsonl",
     "encoder.json",
+    "encoder-unit-coverage.json",
 )
 
 
