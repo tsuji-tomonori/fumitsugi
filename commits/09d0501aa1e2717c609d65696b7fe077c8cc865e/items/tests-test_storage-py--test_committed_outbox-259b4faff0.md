@@ -1,0 +1,47 @@
+# 未確定の本文を公開せず、送信失敗と重複配送の後も公開監査・索引・通知を一度だけ残す。
+
+検査項目 `tests/test_storage.py::test_committed_outbox`
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages.backend.src --cov=packages.database.src --cov=packages.agent.src --cov=packages.model.src --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 観測結果
+
+```text
+L2371 coro is not None → <coroutine object TaskHandle._run_coro at 0x747daba34f40> is not None
+L2371 coro is not None → <coroutine object TaskHandle._run_coro at 0x747daba34340> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L2371 coro is not None → <coroutine object TaskHandle._run_coro at 0x747daba34f40> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x747dab75ee90> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+期待した例外 ValueError → 確定前の中断
+L237 not queue.send_message.called → not False
+L239 db.get("rev", lost) is None and db.rows("outbox") == [] → (None is None and [] == []
+L241 not w.listing() → not []
+L248 job["id"] == key → '0f987c8e8294...62ef0a96cc2b9' == '0f987c8e8294...62ef0a96cc2b9'
+L252 queue.send_message.call_count == 2 → 2 == 2
+L253 queue.send_message.call_args.kwargs["MessageBody"] == key → '0f987c8e8294...62ef0a96cc2b9' == '0f987c8e8294...62ef0a96cc2b9'
+L257 not db.rows("outbox") → not []
+L258 [row["id"] for row in db.rows("index")] == [key] → ['0f987c8e829...2ef0a96cc2b9'] == ['0f987c8e829...2ef0a96cc2b9']
+L259 [row["id"] for row in db.rows("notice")] == [key] → ['0f987c8e829...2ef0a96cc2b9'] == ['0f987c8e829...2ef0a96cc2b9']
+L260 [row["revision"] for row in db.rows("audit") if row["kind"] == "公開"] == [key] → ['0f987c8e829...2ef0a96cc2b9'] == ['0f987c8e829...2ef0a96cc2b9']
+L2371 coro is not None → <coroutine object TaskHandle._run_coro at 0x747dab047c40> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x747dab75ee90> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x747dab75ee90> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home...ture pending cb=[Task.task_wakeup()]> cb=[_run_unti
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() running at /home/runner/...sk_done() at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_backends/_asyncio.py:894]> is not None
+L901 task_state.cancel_scope is not None → <anyio._backends._asyncio.CancelScope object at 0x747dab75ee90> is not None
+L902 _task in task_state.cancel_scope._tasks → <Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/site-packages/anyio/_core/_tasks.py:322> result=None> in {<Task finished name='anyio.from_thread.BlockingPortal._call_func' coro=<TaskHandle._run_coro() done, defined at /home/runner/work/fumitsugi/fumitsugi/.venv/lib/python3.14/
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.start_blocking_portal.<locals>.run_portal' coro=<start_blocking_portal.<locals>....ages/anyio/_backends/_asyncio.py:2604> cb=[_run_until_complete_cb() at /usr/lib/python3.14/asyncio/base_events.py:181]> is not None
+L477 self._host_task is not None → <Task pending name='anyio.from_thread.start_blocking_portal.<locals>.run_portal' coro=<start_blocking_portal.<locals>....ages/anyio/_backends/_asyncio.py:2604> cb=[_run_until_complete_cb() at /usr/lib/python3.14/asyncio/base_events.py:181]> is not None
+```
