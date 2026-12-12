@@ -626,6 +626,15 @@ def test_requirement_catalog(expected_error):
     assert read_catalog(CATALOG.read_text()) == catalog()
     first = REGISTRY[0]
     assert all(row.actor and row.term and row.prerequisite for row in REGISTRY)
+    from packages.tools.ci.gates import reason_changed
+
+    old = catalog([first])
+    for field in ("actor", "term", "meaning", "prerequisite"):
+        updated = catalog([first._replace(**{field: "変更した定義"})])
+        assert updated[first.key][field] == "変更した定義"
+        with expected_error(ValueError, match="受入変更理由"):
+            reason_changed(old, updated, "")
+        reason_changed(old, updated, "受入変更理由：役割や業務前提の変更を受入検査に反映する。")
     for invalid in [
         first._replace(conditions=[["PUB-001", ""]]),
         first._replace(conditions=[["PUB-001", None]]),
@@ -679,8 +688,8 @@ def test_replay_order(expected_error):
 
 
 def test_requirement_history(expected_error):
-    """第一親との差分では行移動を除き、検査先の変更と同じIDの使い回しを区別する。"""
-    from packages.tools.ci.history import transition
+    """第一親との差分では行移動を除き、間接的な検査の変化と同じIDの使い回しを区別する。"""
+    from packages.tools.ci.history import module, test_fingerprints, transition
 
     old = {"PUB-001": ("test_save", "a.py::test_save", "body")}
     assert list(transition(old, old)) == []
@@ -690,3 +699,22 @@ def test_requirement_history(expected_error):
     ]
     with expected_error(ValueError):
         list(transition(old, {"PUB-001": ("test_delete", "b.py::test_delete", "body")}))
+
+    files = {
+        "tests/test_sample.py": "from tests.helpers import helper as call\ndef test_save(store): return call(store)\n"
+        "def test_other(): return 1",
+        "tests/helpers.py": "def helper(x): return nested(x)\ndef nested(x): return x * 2",
+        "tests/conftest.py": "import pytest\n@pytest.fixture\ndef store(): return 1",
+    }
+
+    def changes(path, source):
+        modified = {**files, path: source}
+        old_hash = test_fingerprints(files, load=module)
+        new_hash = test_fingerprints(modified, load=module)
+        return {name for name in old_hash if old_hash[name] != new_hash[name]}
+
+    assert changes("tests/helpers.py", files["tests/helpers.py"].replace("* 2", "* 3")) == {"test_save"}
+    assert changes("tests/conftest.py", files["tests/conftest.py"].replace("return 1", "return 2")) == {
+        "test_save"
+    }
+    assert not changes("tests/helpers.py", "\n" + files["tests/helpers.py"])

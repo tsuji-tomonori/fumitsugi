@@ -330,7 +330,15 @@ def catalog(items=REGISTRY):
             for k, v in retired.items()
         ):
             raise ValueError("廃止理由と代替条件が必要です。")
-        record = dict(goal=item.goal, operations=item.operations, conditions=conditions)
+        record = dict(
+            goal=item.goal,
+            actor=item.actor,
+            term=item.term,
+            meaning=item.meaning,
+            prerequisite=item.prerequisite,
+            operations=item.operations,
+            conditions=conditions,
+        )
         if retired:
             record["retired"] = retired
         result[item.key] = record
