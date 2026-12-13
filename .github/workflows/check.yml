@@ -242,12 +242,12 @@ jobs:
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
-          RECORD_BROWSER=1 uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
+          TRACE_BROWSER=1 RECORD_BROWSER=1 uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
           uv run --locked python -m packages.tools.testing.release_drill
-          WIKI_DB="$RUNNER_TEMP/lifecycle.sqlite" WIKI_OBJECTS="$RUNNER_TEMP/lifecycle-objects" FUMITSUGI_TEST_PORT=8043 .venv/bin/python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-lifecycle-server.log" 2>&1 &
+          TRACE_BROWSER=1 WIKI_DB="$RUNNER_TEMP/lifecycle.sqlite" WIKI_OBJECTS="$RUNNER_TEMP/lifecycle-objects" FUMITSUGI_TEST_PORT=8043 .venv/bin/python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-lifecycle-server.log" 2>&1 &
           lifecycle_server=$!
           trap 'kill "$server" "$lifecycle_server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null

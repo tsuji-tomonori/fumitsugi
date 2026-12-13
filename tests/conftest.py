@@ -41,6 +41,26 @@ def pytest_assertion_pass(item, lineno, orig, expl):
 
 
 @pytest.fixture
+def coverage_samples():
+    """合成の測定件数を、Coverage.pyが出す実行箇所と同じ形にする。"""
+
+    def file(summary):
+        lines = list(range(1, summary["num_statements"] + 1))
+        branches = [[line, line + 1] for line in range(1, summary["num_branches"] + 1)]
+        n, b = summary["covered_lines"], summary["covered_branches"]
+        return {
+            "summary": dict(summary),
+            "executed_lines": lines[:n],
+            "missing_lines": lines[n:],
+            "excluded_lines": [],
+            "executed_branches": branches[:b],
+            "missing_branches": branches[b:],
+        }
+
+    return file
+
+
+@pytest.fixture
 def expected_error(request):
     @contextmanager
     def check(error_type, **options):

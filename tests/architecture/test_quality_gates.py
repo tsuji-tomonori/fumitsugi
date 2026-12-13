@@ -222,10 +222,13 @@ def test_policy_provenance():
         "全体で対象外補填",
         "単体で対象外補填",
         "ファイル重複",
+        "全体の詳細欠落",
+        "全体の行詳細不一致",
+        "単体の分岐詳細重複",
     ],
 )
-def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error):
-    """最終判定は部分実行・別版・未達と、測定対象の欠落や対象外による補填を拒否する。"""
+def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, coverage_samples):
+    """最終判定は部分実行・別版・未達と、測定対象の欠落や実行明細と集計値の不一致を拒否する。"""
     from packages.tools.ci.acceptance_verdict import verdict
 
     source = {"sha": "a" * 40}
@@ -288,7 +291,14 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error):
         if scenario == "ファイル重複" and scope == full:
             package_files[backend.replace("/", chr(92))] = package_files[backend]
         branch_coverage = scenario != "全体分岐欠測" or scope != full
-        report = {"meta": {"branch_coverage": branch_coverage}, "files": package_files}
+        rows = {name: coverage_samples(row["summary"]) for name, row in package_files.items()}
+        if scope == full and scenario == "全体の詳細欠落":
+            del rows[backend]["missing_lines"]
+        if scope == full and scenario == "全体の行詳細不一致":
+            rows[backend]["summary"]["covered_lines"] = 96
+        if scope == unit and scenario == "単体の分岐詳細重複":
+            rows[backend]["executed_branches"].append(rows[backend]["executed_branches"][0])
+        report = {"meta": {"branch_coverage": branch_coverage}, "files": rows}
         (tmp_path / filename).write_text(json.dumps(report))
     (evidence / "mutations.json").write_text("[]")
     provenance.manifest("acceptance", tmp_path, source)
@@ -304,6 +314,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error):
             "全体で対象外補填": r"^coverage.json: 網羅率の対象外ファイル: .*not_in_checkout.py",
             "単体で対象外補填": r"^unit-coverage.json: 網羅率の対象外ファイル: .*wiki.py",
             "ファイル重複": r"^coverage.json: 網羅率のファイル名が重複",
+            "全体の詳細欠落": r"^coverage.json: .*missing_lines",
+            "全体の行詳細不一致": r"^coverage.json: .*covered_lines",
+            "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
         }
         with expected_error(ValueError, match=errors.get(scenario)):
             verdict(tmp_path, source, records, limits)

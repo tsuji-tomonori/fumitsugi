@@ -20,6 +20,21 @@ def inventory(checkout=Path(".")):
     return files
 
 
+def traced_app(expected):
+    """テストサーバーだけで、照合したapp.pyに観測を前置する。"""
+    raw = Path("packages/frontend/dist/app.py").read_bytes()
+    files = inventory()
+    if hashlib.sha256(raw).hexdigest() != expected or files["app.py"]["sha256"] != expected:
+        raise ValueError("ブラウザーPythonの入口と正本のハッシュが異なります。")
+    script = Path("tests/e2e/browser_trace.py").read_text()
+    names = json.dumps(list(files))
+    return (
+        script
+        + f"\ntrace_start({names})\n"
+        + f"exec(compile({raw.decode('utf-8')!r}, 'app.py', 'exec'), globals())\n"
+    ).encode("utf-8")
+
+
 def checked_stage(row, stage, port, source, expected):
     if (
         set(row) != {"source", "stage", "port", "injections", "errors", "versions", "arcs"}

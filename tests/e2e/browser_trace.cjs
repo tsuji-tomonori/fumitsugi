@@ -1,12 +1,10 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const {createHash} = require("node:crypto");
 const {chromium} = require("playwright");
 
 const {source, stage, port, inventory, output} = JSON.parse(process.env.FUMITSUGI_E2E_TRACE);
 const origin = "http://127.0.0.1:" + port;
 const prefix = "fumitsugi-e2e-trace:";
-const bootstrap = fs.readFileSync(require("node:path").join(__dirname, "browser_trace.py"), "utf8");
 const paths = new Set(Object.keys(inventory));
 const observations = new Map();
 const versions = new Set();
@@ -41,22 +39,18 @@ chromium.launch = async (...args) => {
   const browser = await launch(...args);
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (...options) => {
-    const context = await newContext(...options);
+    const [settings = {}] = options;
+    const header = "x-test-python-trace";
+    const expected = inventory["app.py"].sha256;
+    const context = await newContext({
+      ...settings,
+      extraHTTPHeaders: {...settings.extraHTTPHeaders, [header]: expected},
+    });
     context.on("page", page => page.on("console", collect));
-    await context.route(origin + "/app.py", async route => {
-      try {
-        const response = await route.fetch({maxRedirects: 0});
-        const raw = await response.body();
-        assert.equal(response.status(), 200);
-        assert.equal(createHash("sha256").update(raw).digest("hex"), inventory["app.py"].sha256);
-        const program = bootstrap + "\ntrace_start(" + JSON.stringify([...paths]) + ")\n"
-          + "exec(compile(" + JSON.stringify(raw.toString("utf8")) + ", 'app.py', 'exec'), globals())\n";
-        injections++;
-        await route.fulfill({status: 200, contentType: "text/x-python; charset=utf-8", body: program});
-      } catch {
-        errors++;
-        await route.abort();
-      }
+    context.on("response", response => {
+      if (response.url() !== origin + "/app.py") return;
+      if (response.status() === 200 && response.headers()[header] === expected) injections++;
+      else errors++;
     });
     return context;
   };

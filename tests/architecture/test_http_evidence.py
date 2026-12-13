@@ -35,8 +35,8 @@ def test_contract_evidence(tmp_path, expected_error):
 
 @pytest.mark.parametrize("metric", ["covered_lines", "covered_branches"])
 @pytest.mark.parametrize("package", ["backend", "infra"])
-def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, package):
-    """パッケージの行または分岐が基準未満なら、他のパッケージの成績で相殺されない。"""
+def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_samples, metric, package):
+    """基準未満のパッケージを他で相殺せず、ファイル別に実行0件と分岐なしを区別する。"""
     import json
     from pathlib import Path
 
@@ -64,7 +64,9 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
     report = {"meta": {"branch_coverage": True}, "files": files}
 
     def write_report():
-        data.write_text(json.dumps(report))
+        data.write_text(
+            json.dumps(report | {"files": {name: coverage_samples(row["summary"]) for name, row in files.items()}})
+        )
 
     write_report()
     assert any("100.00％" in row for row in coverage_report())
@@ -88,11 +90,26 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, metric, pa
     added_file = Path("packages/infra/unmeasured.py")
     added_file.write_text("value = 1")
     unit = Path("build/unit-coverage.json")
-    unit.write_text(json.dumps(report))
+    unit.write_bytes(data.read_bytes())
     with expected_error(ValueError, match="infra/unmeasured.py"):
         coverage_report(unit)
+    added_file.unlink()
     if metric == "covered_lines":
         check_lambda_build_measurements(expected_error)
+        tool = "packages/tools/unexecuted.py"
+        frontend = "packages/frontend/not_browser.py"
+        for filename in (tool, frontend):
+            source = Path(filename)
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text("value = 1")
+        files[tool] = {"summary": dict(num_statements=1, covered_lines=0, num_branches=0, covered_branches=0)}
+        files[frontend] = {"summary": dict(num_statements=1, covered_lines=1, num_branches=0, covered_branches=0)}
+        counts.update(files[backend]["summary"])
+        write_report()
+        rows = coverage_report()
+        assert f"| `{tool}` | 0 / 1 | 分岐なし |" in rows
+        assert f"| `{frontend}` | 1 / 1 | 分岐なし |" in rows
+        assert any("ブラウザー実測を含まない" in row for row in rows)
 
 
 def check_lambda_build_measurements(expected_error):

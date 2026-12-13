@@ -3,7 +3,7 @@ import json
 import pytest
 
 from packages.tools.ci.browser_runs import PORTS
-from packages.tools.ci.browser_trace import SOURCE, BrowserTrace, check_report, inventory, summary
+from packages.tools.ci.browser_trace import SOURCE, BrowserTrace, check_report, inventory, summary, traced_app
 
 
 @pytest.fixture
@@ -73,6 +73,17 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     for name in report["inventory"]:
         (dist / name).write_bytes((root / SOURCE / name).read_bytes())
     (dist / "editor_contract.py").write_text("GENERATED = True\n")
+    bootstrap = root / "tests/e2e/browser_trace.py"
+    bootstrap.parent.mkdir(parents=True)
+    bootstrap.write_text("def trace_start(names):\n    assert names == ['app.py', 'workspace.py']\n")
+    original = (dist / "app.py").read_bytes()
+    expected = report["inventory"]["app.py"]["sha256"]
+    compiled = traced_app(expected)
+    namespace = {}
+    exec(compile(compiled, "test-fixture-browser-trace", "exec"), namespace)
+    assert namespace["start"]() == 1 and (dist / "app.py").read_bytes() == original
+    with pytest.raises(ValueError, match="入口と正本"):
+        traced_app("0" * 64)
     raw = root / "raw"
     raw.mkdir()
     recorder = BrowserTrace(raw, source, PORTS)

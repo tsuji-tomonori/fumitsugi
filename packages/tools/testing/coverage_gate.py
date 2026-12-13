@@ -47,11 +47,51 @@ def inventory(files, expected, *, exact=False):
                 raise ValueError(f"不正な計測値: {path} {covered}")
 
 
+def coverage_points(data, key, path):
+    """Coverage.pyの行番号または分岐の対を、重複なく読み取る。"""
+    rows = data.get(key)
+    points = set()
+    if isinstance(rows, list):
+        for row in rows:
+            if key.endswith("_branches"):
+                if not isinstance(row, list) or len(row) != 2 or any(type(line) is not int for line in row):
+                    break
+                point = tuple(row)
+            elif type(row) is int and row > 0:
+                point = row
+            else:
+                break
+            if point in points:
+                break
+            points.add(point)
+        else:
+            return points
+    raise ValueError(f"計測明細の欠落または重複: {path} {key}")
+
+
+def verify_file_details(path, data):
+    """集計値だけで合格せず、実行済み・未実行・除外の明細から件数を確かめる。"""
+    summary = data["summary"]
+    excluded = coverage_points(data, "excluded_lines", path)
+    for metric, (covered, total) in METRICS.items():
+        suffix = "lines" if metric == "line" else "branches"
+        ran = coverage_points(data, "executed_" + suffix, path)
+        missing = coverage_points(data, "missing_" + suffix, path)
+        if metric == "line":
+            if excluded & missing:
+                raise ValueError(f"除外行が未実行明細と重複: {path} missing_lines")
+            ran -= excluded
+        if ran & missing or len(ran) != summary[covered] or len(ran | missing) != summary[total]:
+            raise ValueError(f"計測明細と件数が不一致: {path} {covered} / {total}")
+
+
 def verify_measurements(report, limits, expected):
     if report.get("meta", {}).get("branch_coverage") is not True:
         raise ValueError("行と分岐の測定結果が必要です。")
     files = report["files"]
     inventory(files, expected, exact=True)
+    for path, data in files.items():
+        verify_file_details(path, data)
     results = measurements(files)
     for package, counts in results.items():
         for metric, (covered, total) in counts.items():
@@ -172,6 +212,27 @@ def coverage_report(path="build/coverage.json"):
                 denominator = sum(c[total] for c in counts)
                 value = f"{sum(c[key] for c in counts)} / {denominator}" if denominator else "未計測"
                 rows.append(f"- {prefix} {key} {value} （{reason}）")
+    rows.extend(
+        [
+            "",
+            "## ファイル別の観測値",
+            "",
+            "Pythonのテスト実行で観測した値。ブラウザー実測を含まない。別プロセスの専用計測とは区別する。",
+            "",
+            "| ファイル | C0（行） | C1（分岐） |",
+            "| --- | ---: | ---: |",
+        ]
+    )
+    for key, data in sorted(files.items()):
+        path = key.replace(chr(92), "/")
+        measured = data["summary"]
+        columns = []
+        for metric, (covered, total) in METRICS.items():
+            if measured[total]:
+                columns.append(f"{measured[covered]} / {measured[total]}")
+            else:
+                columns.append("実行対象行なし" if metric == "line" else "分岐なし")
+        rows.append(f"| `{path}` | {columns[0]} | {columns[1]} |")
     return rows
 
 
