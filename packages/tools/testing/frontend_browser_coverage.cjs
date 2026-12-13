@@ -162,6 +162,20 @@ const lifecycleSteps = {
   returned:{},
 };
 
+const ruleReviewSteps = {
+  proposed:{"review_ui.py":[["await request(","規程を提案する","async def propose():"]]},
+  approved:{"review_ui.py":[['await request("rules/" + key + "/approve"', "別の役割で規程を承認する"]]},
+  evaluated:{"review_ui.py":[
+    ['await request("search", "POST", {"query": check})',"判定の根拠を検索する"],
+    ['await request("rules/" + rule["id"] + "/reviews"', "文書版と節を含む事実で判定する"],
+    ['t.small(f"文書 {fact', "判定で用いた文書と版を表示する"],
+  ]},
+  replayed:{
+    "review_ui.py":[['await request("reviews/" + value("review-id"))',"同じレビューIDを読み直す"]],
+    "ui.py":[["await visit(target or address(page))","レビューから文書に移動し、レビューへ戻る"]],
+  },
+};
+
 function verifyFlowTrace(plan, report, steps) {
   return Object.fromEntries(Object.entries(steps).flatMap(([name,expressions])=>{
     const lines=git("show",sha+":"+plan[name].source).toString().split("\n");
@@ -245,6 +259,60 @@ async function lifecycleFlow(browser, measured) {
   assert.deepEqual(external,[],"外部のブラウザー通信を検出");
   assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
   return {observations,reports};
+}
+
+async function ruleReviewFlow(browser, measured) {
+  const runReview = require("../../../tests/e2e/flows/rule_review.cjs");
+  const reports={}, external=[], errors=[];
+  const context=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});
+  let page;
+  try {
+    await isolate(context,measured,external);
+    const qualifier=measured?"計測":"基準";
+    const projectName="合成・規程レビュー（"+qualifier+"）";
+    const documentTitle="設備校閲のガイド（"+qualifier+"）";
+    async function post(route,data,token="editor-fixture") {
+      const response=await context.request.post(base+"/api/"+route,{data,headers:{Authorization:"Bearer "+token}});
+      assert.equal(response.status(),201,route);
+      return response.json();
+    }
+    const project=await post("groups",{
+      kind:"プロジェクト",name:projectName,leaders:["browser-user","reviewer"],members:["writer"],
+    },"browser-fixture");
+    const draft=await post("documents",{project:project.id,steps:[]});
+    const quote="校閲は作業完了から3営業日以内に実施します。";
+    await post("documents/"+draft.id+"/revisions",{
+      title:documentTitle, expected:draft.sequence, sections:[{heading:"校閲の期日",text:quote}],
+    });
+    async function switchActor(token) {
+      if (page) await page.close();
+      page=await context.newPage();
+      page.on("pageerror",()=>errors.push("pageerror"));
+      await page.addInitScript(value=>localStorage.setItem("access",value),token);
+      await page.goto(base+"/");
+      await page.getByRole("heading",{level:1,name:"文書",exact:true}).waitFor();
+    }
+    async function go(name) {
+      const nav=page.getByRole("navigation",{name:"目的内メニュー"});
+      const item=nav.getByRole("link",{name,exact:true});
+      if (!await item.isVisible()) {
+        const purpose=name==="レビュー"?"編集・公開":"文書を探す";
+        await page.locator("#purpose").getByRole("link",{name:purpose,exact:true}).click();
+      }
+      await item.click();
+      await page.getByRole("heading",{level:1,name,exact:true}).waitFor();
+    }
+    const observations=await runReview({
+      switchActor, go, currentPage:()=>page, projectName, documentTitle,
+      ruleTitle:"設備のレビュー条件（"+qualifier+"）", query:"校閲", quote,
+      checkpoint:(phase,active)=>recordPhase(reports,measured,phase,active),
+    });
+    assert.deepEqual(external,[],"外部のブラウザー通信を検出");
+    assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
+    return {observations,reports};
+  } finally {
+    await context.close();
+  }
 }
 
 async function editorFlow(browser, measured) {
@@ -376,8 +444,8 @@ function traceReceipt(report, plan, steps) {
 }
 
 (async()=>{
-  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle]");
-  assert.ok(["reader","editor-history","markdown-intake","lifecycle"].includes(mode),"計測する導線が不明");
+  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle|rule-review]");
+  assert.ok(["reader","editor-history","markdown-intake","lifecycle","rule-review"].includes(mode),"計測する導線が不明");
   assert.ok(!fs.existsSync(output),"計測結果の保存先は新規ファイルを指定してください。");
   const plan=distributionPlan();
   const distribution=distributionFingerprint();
@@ -390,7 +458,25 @@ function traceReceipt(report, plan, steps) {
       source_inventory:plan, excluded,
     };
     let evidence;
-    if (mode==="lifecycle") {
+    if (mode==="rule-review") {
+      const baseline=await ruleReviewFlow(browser,false);
+      const measured=await ruleReviewFlow(browser,true);
+      assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で規程の判定が不一致");
+      assert.deepEqual(Object.keys(measured.reports),Object.keys(ruleReviewSteps),"規程の提案・承認・判定・再現の計測が不足");
+      const necessary=["app.py","session.py","ui.py","review_ui.py"];
+      evidence={
+        ...common, workflow:"rule-review", scope:"local synthetic / review rule, decision and replay",
+        observations:measured.observations, aggregation:"none / cumulative reviewer checkpoints",
+        phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
+          checkedReport(report,plan,necessary);
+          return [phase,{
+            ...traceReceipt(report,plan,ruleReviewSteps[phase]),
+            rejected:checkRejectedReports(report,plan,necessary,"review_ui.py"),
+          }];
+        })),
+      };
+      console.log(sha,Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));
+    } else if (mode==="lifecycle") {
       const baseline=await lifecycleFlow(browser,false);
       const measured=await lifecycleFlow(browser,true);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で承認結果が不一致");
