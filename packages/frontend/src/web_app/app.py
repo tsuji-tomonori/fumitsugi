@@ -142,7 +142,11 @@ def task_board():
     t.h2("承認待ち" if pending else "自分のタスク")
     with t.nav(classes="row", aria_label="タスクの絞り込み"):
         for label, count in counts.items():
-            link(f"{label}（{count}）", address("操作履歴", board=label, pending=pending))
+            link(
+                f"{label}（{count}）",
+                address("操作履歴", board=label, pending=pending),
+                current=label == selection,
+            )
     if not cards:
         t.p("該当するタスクはありません。")
     observed = datetime.now(timezone.utc)
@@ -178,7 +182,7 @@ def task_board():
         with t.nav(classes="row", aria_label="タスクのページ"):
             for n in sorted({1, number - 1, number, number + 1, last}):
                 if 1 <= n <= last:
-                    link(str(n), address("操作履歴", board=selection, p=n, pending=pending))
+                    link(str(n), address("操作履歴", board=selection, p=n, pending=pending), current=n == number)
 
 
 def activity_page():

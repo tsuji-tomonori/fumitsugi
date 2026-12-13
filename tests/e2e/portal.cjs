@@ -761,6 +761,11 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/reader_anchor145.cjs")(browser, portal);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
     await require("./flows/review_diff145.cjs")(browser, portal);
+    const boardScreens = await require("./flows/task_board_return108.cjs")(browser, portal, "build/evidence/screenshots");
+    for (const id of boardScreens) {
+      assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
+      captured.add(id);
+    }
     await require("./flows/list_return112.cjs")(browser, portal);
     const files = await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined, "build/evidence/screenshots");
     for (const scene of files.screenshots) {
