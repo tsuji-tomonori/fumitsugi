@@ -129,6 +129,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
         report(out, spec)
         links.append(("画面・操作・権限と実行SQL", "browser-contract.md"))
         contract_docs(out, spec)
+        from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
+        from packages.tools.ci.browser_coverage import markdown as browser_coverage_summary
         from packages.tools.ci.provenance import identity
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
@@ -169,6 +171,10 @@ def generate(require_infra=False, out=Path("build/evidence")):
                 ),
                 "",
                 *lambda_coverage_summary(lambda_coverage),
+                "",
+                "## ブラウザー専用の行・分岐計測",
+                "",
+                *browser_coverage_summary(json.loads((out / BROWSER_COVERAGE.name).read_text())["report"]),
             ],
         )
     guide = ["# 役割別クイックスタート"]

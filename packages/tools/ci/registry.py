@@ -303,6 +303,8 @@ REGISTRY = (
             ["QA-062", "test_browser_coverage_report_cli_keeps_existing_result"],
             ["QA-063", "test_browser_coverage_report_checks_committed_inventory"],
             ["QA-064", "test_browser_coverage_rule_review_counts_distinct_stages"],
+            ["QA-065", "test_browser_coverage_archive_binds_workflows_to_distribution"],
+            ["QA-066", "test_browser_coverage_wheels_are_pinned"],
             ["QA-023", "test_policy_provenance"],
             ["QA-024", "test_public_module_descriptions"],
             ["QA-031", "test_dependency_artifacts"],

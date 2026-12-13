@@ -5,6 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
 from packages.tools.ci.browser_runs import RUN_RECEIPT
 from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
 from packages.tools.ci.provenance import digest
@@ -26,6 +27,7 @@ INPUTS = (
     "browser.jsonl",
     RUN_RECEIPT.name,
     BROWSER_TRACE.name,
+    BROWSER_COVERAGE.name,
     "encoder.json",
     "encoder-unit-coverage.json",
     LAMBDA_REPORT.name,

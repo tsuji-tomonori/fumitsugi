@@ -153,6 +153,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser.jsonl",
             "build/evidence/browser-run.json",
             "build/evidence/browser-python-trace.json",
+            "build/evidence/browser-coverage.json",
             "build/evidence/encoder.json",
             "build/evidence/encoder-unit-coverage.json",
             "build/evidence/lambda-build-coverage.json",
@@ -174,6 +175,8 @@ def files(root, group, *, checkout=Path(".")):
 def manifest(group, root, source, check=False, *, checkout=None):
     path = root / (group + ".json")
     if group == "distribution":
+        from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
+        from packages.tools.ci.browser_coverage import check_report as check_browser_coverage
         from packages.tools.ci.browser_runs import PORTS, RUN_RECEIPT, check_receipt
         from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
         from packages.tools.ci.browser_trace import check_report as check_trace
@@ -195,6 +198,9 @@ def manifest(group, root, source, check=False, *, checkout=None):
         verify_checkout_receipt(checkout, json.loads((root / LAMBDA_REPORT).read_text()), source["sha"])
         check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source)
         check_trace(json.loads((root / BROWSER_TRACE).read_text()), source, checkout, frontend["files"], PORTS)
+        check_browser_coverage(
+            json.loads((root / BROWSER_COVERAGE).read_text()), source["sha"], frontend["files"], checkout
+        )
     content = {
         "source": source,
         "files": {key: digest(root / key) for key in files(root, group, checkout=checkout or Path("."))},

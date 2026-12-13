@@ -154,11 +154,12 @@ def combine(receipts):
     }
 
 
-def verify_checkout(result):
+def verify_checkout(result, checkout=None):
     """全計測で同じファイルを欠かしていても、確定コミットの在庫との照合で拒む。"""
     commit = result["sha"]
+    git = ["git"] if checkout is None else ["git", "-C", str(checkout)]
     tracked = subprocess.check_output(
-        ["git", "ls-tree", "-r", "-z", "--name-only", commit, "--", "packages/frontend/src/web_app"]
+        [*git, "ls-tree", "-r", "-z", "--name-only", commit, "--", "packages/frontend/src/web_app"]
     )
     actual = {path for path in tracked.decode().split("\0") if path.endswith(".py")}
     inventory = result["source_inventory"]
@@ -167,7 +168,7 @@ def verify_checkout(result):
         raise ValueError("計測対象が確定コミットの配布Pythonと一致しません。")
     for entry in inventory.values():
         path = entry["source"]
-        content = subprocess.check_output(["git", "cat-file", "blob", commit + ":" + path])
+        content = subprocess.check_output([*git, "cat-file", "blob", commit + ":" + path])
         if hashlib.sha256(content).hexdigest() != entry["sha256"]:
             raise ValueError(f"確定コミットと計測対象のハッシュが不一致です: {path}")
 
