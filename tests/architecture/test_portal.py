@@ -162,7 +162,7 @@ def test_attachment_failure_then_retry_uses_same_revision():
 
 
 def test_purpose_menu_matches_permissions_and_addresses():
-    """利用できる画面だけを表示し、一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。"""
+    """利用できる画面だけを表示し、一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索条件を解除しても表示範囲は変えない。"""
     from packages.frontend.src.web_app.navigation import PATHS, address, decode, menu
 
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
