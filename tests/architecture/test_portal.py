@@ -13,7 +13,7 @@ FRONT = Path("packages/frontend/src/web_app")
 
 
 def test_required_fields_match_models():
-    """文書・組織・規程の必須入力は、新規作成と更新の共通部品で必須と表示する。"""
+    """文書・組織・規程の必須入力を共通部品に表示し、文書名が空白だけなら修正案内を残し、修正後の確定は一度だけ保存する。"""
     from packages.backend.src.schemas import Invitation, MetadataField, OrganizationChange, Query
 
     bindings = {

@@ -63,10 +63,15 @@ def allow_leave():
     return True
 
 
+def invalid_field(item):
+    """必須欄の空白だけの入力を、保存前と修正中のどちらでも未入力とする。"""
+    return not item.checkValidity() or (item.required and not str(item.value).strip())
+
+
 def mark_dirty(event):
     target = event.target
     summary = document.getElementById("validation")
-    if summary and not summary.hidden and target.matches("input,textarea,select") and target.checkValidity():
+    if summary and not summary.hidden and target.matches("input,textarea,select") and not invalid_field(target):
         for item in summary.querySelectorAll("button"):
             if item.dataset.field == target.id:
                 item.remove()
@@ -146,11 +151,7 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
 
 
 def validation(container):
-    invalid = [
-        item
-        for item in container.querySelectorAll("input,textarea,select")
-        if not item.checkValidity() or (item.required and not str(item.value).strip())
-    ]
+    invalid = [item for item in container.querySelectorAll("input,textarea,select") if invalid_field(item)]
     summary = document.getElementById("validation")
     summary.replaceChildren()
     if not invalid:

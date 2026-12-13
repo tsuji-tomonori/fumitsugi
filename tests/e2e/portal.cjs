@@ -4,7 +4,7 @@ const comparison = require("./comparison.cjs")(process.env.UI_COMPARISON_DIR);
 const path = require("node:path");
 const screens = require("./screens.json");
 const assert = require("node:assert/strict");
-const {submitPublication} = require("./flows/publication145.cjs");
+const {openPublication, submitPublication} = require("./flows/publication145.cjs");
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
@@ -297,6 +297,11 @@ const {submitPublication} = require("./flows/publication145.cjs");
     await take(21,"#validation");
     await page.locator("#validation button").click();
     assert.equal(await page.locator(":focus").getAttribute("id"),"title");
+    await page.locator("#title").fill("　 ");
+    assert.equal(await page.locator("#validation").isVisible(),true,
+      "[blank-title-remains-invalid] 空白だけでは未入力の案内を消さない");
+    assert.equal(await page.locator("#validation button[data-field=title]").count(),1);
+    assert.equal(await page.getByRole("dialog",{name:"公開内容を確認"}).count(),0);
     await page.locator("#title").fill("運用手順");
     assert.equal(await page.locator("#validation").isVisible(),false);
     page.once("dialog", dialog => {assert.equal(dialog.type(),"confirm"); return dialog.dismiss();});
@@ -351,8 +356,20 @@ const {submitPublication} = require("./flows/publication145.cjs");
     assert.equal(await page.locator("#title").inputValue(),"運用手順");
     assert.equal(await page.locator("#body").inputValue(),authored);
     assert.equal(await page.locator("#files").evaluate(el => el.files.length),1);
-    await submitPublication(page);
+    const publicationWrites=[];
+    const recordPublication=req=>{
+      if(req.method()==="POST" && /^\/api\/documents\/[^/]+\/revisions$/.test(new URL(req.url()).pathname))
+        publicationWrites.push(req.url());
+    };
+    page.on("request",recordPublication);
+    const confirm=await openPublication(page);
+    const saved=page.waitForResponse(response=>response.request().method()==="POST"
+      && /^\/api\/documents\/[^/]+\/revisions$/.test(new URL(response.url()).pathname));
+    await confirm.getByRole("button",{name:"即時公開する",exact:true}).evaluate(node=>{node.click();node.click();});
+    assert.equal((await saved).status(),201);
     await page.getByText("公開しました。").waitFor();
+    assert.equal(publicationWrites.length,1,"[publish-once] 確定を連打しても成功する公開は1回だけ");
+    page.off("request",recordPublication);
     await take(22,".notice");
     await go("公開通知");
     await page.getByRole("heading", {name:"公開通知",exact:true}).waitFor();
