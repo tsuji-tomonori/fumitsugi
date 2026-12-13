@@ -226,9 +226,15 @@ def location():
 
 
 def banner():
+    def dismiss(_):
+        notify("")
+        if heading := document.querySelector("article h1, .login h1"):
+            heading.tabIndex = -1
+            heading.focus()
+
     with t.div(classes="notice error" if state["error"] else "notice", hidden=not state["message"]):
         t.span(state["message"], id="operation-status", role="alert" if state["error"] else "status")
-        t.button("閉じる", type="button", on_click=lambda _: notify(""))
+        t.button("閉じる", type="button", classes="notice-close", on_click=dismiss)
 
     def focus_field(e):
         key = e.target.getAttribute("data-field")
