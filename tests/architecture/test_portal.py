@@ -81,6 +81,21 @@ def test_guide_steps_have_browser_evidence():
         assert key in screens and f'capture("{key}",' in script, key
 
 
+def test_guide_followups_match_registered_steps_and_conditions():
+    """役割ごとの案内を対応する画面・受入条件と照合し、案内を削除しても検査対象から外さない。"""
+    from packages.frontend.src.web_app.navigation import address
+    from packages.tools.ci.registry import catalog
+
+    followups = json.loads(Path("tests/e2e/guide_followups.json").read_text(encoding="utf-8"))
+    active = {key for req in catalog().values() for key, test in req["conditions"].items() if test}
+    actual = {key: (role, page) for role, steps in GUIDES.items() for page, key, _ in steps}
+    assert actual.keys() == followups.keys()
+    for key, (role, page, route, condition) in followups.items():
+        assert actual[key] == (role, page), key
+        assert address(page) == route, key
+        assert condition in active, key
+
+
 def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
     from packages.tools.ci.guide_images import FILES, manifest
