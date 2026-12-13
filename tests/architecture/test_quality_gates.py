@@ -601,41 +601,12 @@ def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
     """固定依存の脆弱性と取得失敗を区別し、ブラウザーの一時的な取得障害だけを最大3回試す。"""
     from unittest.mock import Mock
 
-    from packages.tools.ci.dependencies import audit, browser
+    from packages.tools.ci.dependencies import browser
 
-    monkeypatch.chdir(tmp_path)
-
-    def run(command, **options):
-        if findings is not None:
-            Path(command[-1]).write_text(
-                json.dumps(dict(dependencies=[dict(name="sample", version="1", vulns=findings)]))
-            )
-        return subprocess.CompletedProcess(command, int(findings != []))
-
-    monkeypatch.setattr(subprocess, "run", run)
-    lock = tmp_path / "lock"
-    lock.write_text("sample==1")
-    for n, (findings, label) in enumerate(
-        [([], "合格"), ([dict(id="example", fix_versions=["2"])], "脆弱性"), (None, "取得失敗")]
-    ):
-        assert audit(str(n), lock, lock) == (n == 0)
-        assert json.loads(Path(f"build/dependencies/{n}-result.json").read_text())["status"] == label
+    check_audit_receipts(tmp_path, monkeypatch, expected_error)
 
     def status(code, message):
         return subprocess.CompletedProcess([], code, "", message)
-
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: status(0, ""))
-    assert not audit("0", lock, lock)
-    assert not Path("build/dependencies/0.json").exists()
-    assert json.loads(Path("build/dependencies/0-result.json").read_text())["status"] == "取得失敗"
-    assert not audit("missing", lock, tmp_path / "requirements.txt")
-    missing = json.loads(Path("build/dependencies/missing-result.json").read_text())
-    assert missing["status"] == "取得失敗" and missing["lock"] and missing["requirements"] is None
-
-    monkeypatch.setattr(subprocess, "run", Mock(side_effect=subprocess.TimeoutExpired(["audit"], 1)))
-    assert not audit("timeout", lock, lock)
-    timed_out = json.loads(Path("build/dependencies/timeout-result.json").read_text())
-    assert timed_out["status"] == "取得失敗" and timed_out["error"] == "TimeoutExpired"
 
     retry = Mock(side_effect=[status(1, "ECONNRESET"), status(0, "")])
     browser([], retry, lambda _: None)
@@ -645,6 +616,197 @@ def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
         with expected_error(RuntimeError):
             browser([], denied, lambda _: None)
         assert denied.call_count == count
+
+
+def check_audit_receipts(tmp_path, monkeypatch, expected_error):
+    import hashlib
+    import runpy
+    import sys
+    import tomllib
+
+    from packages.tools.ci import dependencies
+
+    root = tmp_path
+    monkeypatch.chdir(root)
+    original_run = subprocess.run
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    version_by_commit = {}
+    for version in ("1", "2"):
+        for name, project, _ in dependencies.PROJECTS:
+            (root / project).mkdir(parents=True, exist_ok=True)
+            (root / project / "pyproject.toml").write_text(
+                f'[project]\nname = "{name}-fixture"\nversion = "{version}"\n', encoding="utf-8"
+            )
+            (root / project / "uv.lock").write_text(
+                f'[[package]]\nname = "{name}_sample"\nversion = "{version}"\n'
+                '[[package]]\nname = "disabled"\nversion = "9"\n',
+                encoding="utf-8",
+            )
+        git("add", ".")
+        git("commit", "-qm", version)
+        version_by_commit[version] = git("rev-parse", "HEAD")
+    base, head = version_by_commit["1"], version_by_commit["2"]
+    monkeypatch.setenv("VERIFIED_COMMIT", head)
+    monkeypatch.setenv("AUDIT_BASE", base)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.setattr(sys, "argv", [dependencies.__file__])
+
+    calls = []
+
+    def run(args, **kwargs):
+        if args[0] == "git":
+            return original_run(args, **kwargs)
+        if args[:2] == ["uv", "export"]:
+            work, project = kwargs["cwd"], Path(args[args.index("--project") + 1])
+            lock = tomllib.loads((work / project / "uv.lock").read_text())["package"]
+            package, version = lock[0]["name"], lock[0]["version"]
+            label = "head" if work == root else "base"
+            calls.append((label, package, version))
+            assert "--locked" in args and "--no-header" in args
+            if outcome == "export-failure" and work == root and project == Path("."):
+                raise subprocess.CalledProcessError(3, args)
+            if outcome == "export-mismatch" and work == root and project == Path("."):
+                package = "not-in-lock"
+            Path(args[-1]).write_text(f"{package}=={version}\ndisabled==9 ; sys_platform == 'fixture-disabled'\n")
+            return subprocess.CompletedProcess(args, 0)
+        assert args[:4] == ["uvx", "--python", sys.executable, "pip-audit==2.10.0"]
+        assert "--no-deps" in args and "--disable-pip" in args and kwargs["timeout"] == 300
+        package, version = Path(args[args.index("-r") + 1]).read_text().splitlines()[0].split("==")
+        calls.append(("audit", package, version))
+        row = {"name": package, "version": version, "vulns": []}
+        records = [row]
+        status = 0
+        if package == "requirements_sample":
+            if outcome == "timeout":
+                raise subprocess.TimeoutExpired(args, 300)
+            if outcome == "missing":
+                return subprocess.CompletedProcess(args, 0)
+            if outcome in {"vulnerability", "without-fix"}:
+                row["vulns"] = [
+                    dict(
+                        id="FIXTURE-001",
+                        fix_versions=["3"] if outcome == "vulnerability" else [],
+                        description="DO_NOT_PUBLISH",
+                    )
+                ]
+                status = 1
+            if outcome == "malformed":
+                row["vulns"] = None
+            if outcome == "bad-fixes":
+                row["vulns"] = [dict(id="FIXTURE-001", fix_versions="3")]
+            if outcome == "different-version":
+                row["version"] = "9"
+            if outcome == "omitted":
+                records = []
+            if outcome == "duplicated":
+                records.append(dict(row))
+            if outcome == "skipped":
+                row["skip_reason"] = "DO_NOT_PUBLISH"
+        Path(args[-1]).write_text(json.dumps({"dependencies": records, "extra": "DO_NOT_PUBLISH"}))
+        return subprocess.CompletedProcess(args, status)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    dest = root / "build/dependencies"
+
+    def step():
+        runpy.run_path(dependencies.__file__, run_name="__main__")
+
+    outcomes = {
+        "clean": "合格",
+        "vulnerability": "脆弱性",
+        "without-fix": "脆弱性",
+        "missing": "取得失敗",
+        "timeout": "取得失敗",
+        "malformed": "取得失敗",
+        "bad-fixes": "取得失敗",
+        "different-version": "取得失敗",
+        "omitted": "取得失敗",
+        "duplicated": "取得失敗",
+        "skipped": "取得失敗",
+        "export-failure": "取得失敗",
+        "export-mismatch": "取得失敗",
+    }
+    for outcome, expected in outcomes.items():
+        calls.clear()
+        if expected == "合格":
+            step()
+        else:
+            with expected_error(SystemExit, match="固定依存の監査"):
+                step()
+        candidate = json.loads((dest / "requirements-result.json").read_text())
+        comparison = json.loads((dest / "comparison-result.json").read_text())
+        encoder = json.loads((dest / "encoder-result.json").read_text())
+        assert candidate["status"] == expected and candidate["commit"] == head
+        assert encoder["status"] == "合格" and encoder["packages"] == {"encoder-sample": "2"}
+        assert comparison["status"] == "復元" and comparison["commit"] == base
+        for name, project, _ in dependencies.PROJECTS:
+            old = comparison["projects"][name]
+            old_hash = hashlib.sha256(
+                subprocess.check_output(["git", "show", f"{base}:{(project / 'uv.lock').as_posix()}"])
+            ).hexdigest()
+            assert old["lock"] == old_hash and old["requirements"]
+            assert old["packages"] == {f"{name}-sample": "1"}
+        assert ("audit", "encoder_sample", "2") in calls and ("audit", "encoder_sample", "1") not in calls
+        assert candidate["lock"] == hashlib.sha256((root / "uv.lock").read_bytes()).hexdigest()
+        assert len([call for call in calls if call[0] == "audit" and call[1] == "requirements_sample"]) == (
+            0 if outcome.startswith("export-") else 1
+        )
+        artifacts = dest / "requirements.json"
+        assert artifacts.exists() == (expected != "取得失敗")
+        assert all("DO_NOT_PUBLISH" not in f.read_text() for f in dest.glob("*.json"))
+        if expected == "脆弱性":
+            audited = json.loads(artifacts.read_text())["dependencies"][0]
+            assert audited["name"] == "requirements-sample" and audited["version"] == "2"
+            assert audited["vulns"] == [
+                dict(id="FIXTURE-001", fix_versions=["3"] if outcome == "vulnerability" else [])
+            ]
+        elif outcome == "export-failure":
+            assert (
+                candidate["stage"] == "固定一覧出力"
+                and candidate["requirements"] is None
+                and candidate["exit"] == 3
+            )
+        elif outcome in {"missing", "timeout"}:
+            assert candidate["error"] == ("TimeoutExpired" if outcome == "timeout" else "FileNotFoundError")
+
+    outcome = "clean"
+    monkeypatch.setenv("AUDIT_BASE", "0" * 40)
+    with expected_error(SystemExit, match="固定依存の監査"):
+        step()
+    assert json.loads((dest / "comparison-result.json").read_text())["status"] == "取得失敗"
+    monkeypatch.delenv("AUDIT_BASE")
+    with expected_error(SystemExit, match="固定依存の監査"):
+        step()
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    step()
+    assert json.loads((dest / "comparison-result.json").read_text())["status"] == "対象外"
+    monkeypatch.setenv("AUDIT_BASE", base)
+    monkeypatch.setenv("AUDIT_PREREQUISITES", "false")
+    calls.clear()
+    with expected_error(SystemExit, match="固定依存の監査"):
+        step()
+    assert not calls
+    for name in ("requirements", "encoder"):
+        blocked = json.loads((dest / f"{name}-result.json").read_text())
+        assert blocked["status"] == "取得失敗" and blocked["stage"] == "前提条件"
+        assert blocked["lock"] and blocked["requirements"] is None
+        assert not (dest / f"{name}.json").exists()
+    blocked_base = json.loads((dest / "comparison-result.json").read_text())
+    assert blocked_base["status"] == "取得失敗" and blocked_base["projects"]["encoder"]["lock"]
+    monkeypatch.setenv("AUDIT_PREREQUISITES", "true")
+    current_lock = root / "uv.lock"
+    current_lock.write_text(current_lock.read_text() + "# Changed outside the audited commit.\n")
+    with expected_error(SystemExit, match="固定依存の監査"):
+        step()
+    failed = json.loads((dest / "requirements-result.json").read_text())
+    assert failed["status"] == "取得失敗" and failed["stage"] == "チェックアウト照合"
+    assert failed["commit"] == head and failed["lock"] and failed["requirements"] is None
 
 
 def test_coverage_inventory(expected_error):
