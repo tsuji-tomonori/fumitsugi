@@ -483,9 +483,11 @@ def documents(page):
             button("検索", filter_documents, style="primary")
         rows = state["result"] if state["result"] is not None else state["docs"]
         if not rows:
-            if state["query"] or state["metadata_filter"] or state.get("space"):
+            has_filters = bool(state["query"] or state["metadata_filter"])
+            if has_filters or state.get("space"):
                 t.p("該当する公開文書がありません。")
-                link("検索条件を解除", address("文書"))
+                if has_filters:
+                    link("検索条件を解除", address("文書", shelf=state.get("shelf"), space=state.get("space")))
             else:
                 t.p("該当する文書はありません。" if state.get("shelf") else "閲覧できる公開文書はまだありません。")
                 link("操作ガイドを読む", address("操作ガイド", role="閲覧する人"))

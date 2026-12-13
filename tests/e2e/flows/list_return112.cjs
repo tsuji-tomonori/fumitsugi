@@ -29,6 +29,35 @@ module.exports = async function listReturn(browser, origin) {
       docs.set(fresh.id,title);
     }
 
+    const narrow=await browser.newContext({locale:"ja-JP",isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+    try{
+      const page=await narrow.newPage();
+      await page.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+      const [saved,title]=docs.entries().next().value;
+      await page.goto(new URL("#document/"+saved,origin).href);
+      await page.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+      await page.getByRole("button",{name:"お気に入りに追加",exact:true}).click();
+      await page.getByText("お気に入りに追加しました。",{exact:true}).waitFor();
+      const noMatch=new URLSearchParams({shelf:"お気に入り",space:scope.id,q:"zzzzunknownfixture",p:"2"});
+      await page.goto(new URL("#/documents?"+noMatch,origin).href);
+      await page.getByText("該当する公開文書がありません。",{exact:true}).waitFor();
+      const clear=page.getByRole("link",{name:"検索条件を解除",exact:true});
+      const clearRoute=new URL(await clear.getAttribute("href"),origin);
+      const remaining=new URLSearchParams(clearRoute.hash.split("?")[1]);
+      assert.deepEqual([...remaining].sort(),[["shelf","お気に入り"],["space",scope.id]],
+        "検索条件の解除でお気に入り・スペースを維持し、語句とページだけを外す");
+      await clear.tap();
+      await page.waitForURL(clearRoute.href);
+      await page.getByRole("link",{name:title,exact:true}).waitFor();
+      assert.equal(await page.locator("article .count").innerText(),"1件");
+      assert.equal(await page.locator("#search").inputValue(),"");
+      await page.getByRole("button",{name:"解除",exact:true}).click();
+      await page.getByText("該当する公開文書がありません。",{exact:true}).waitFor();
+      assert.equal(await clear.count(),0,"検索していない空のスペースに解除を表示しない");
+    }finally{
+      await narrow.close();
+    }
+
     for(const width of [1280,390]){
       const mobile=width===390;
       const actor=await browser.newContext({locale:"ja-JP",isMobile:mobile,hasTouch:mobile,
