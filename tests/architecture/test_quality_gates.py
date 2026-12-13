@@ -427,7 +427,8 @@ def test_browser_run_inventory(tmp_path, expected_error):
     """ブラウザー試験は分割しても全工程を一度ずつ行い、画像の親工程を待ち、欠落・重複・別の実行を拒否する。"""
     from threading import Event
 
-    from packages.tools.ci.browser_runs import COMMANDS, check_receipt, run
+    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT, check_receipt, run
+    from packages.tools.ci.design_check import INPUTS, copy_inputs
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution"]["steps"])
@@ -460,6 +461,18 @@ def test_browser_run_inventory(tmp_path, expected_error):
         check_receipt(receipt, source)
     assert inventories[0] == inventories[1]
     assert tuple(row["id"] for row in inventories[0]) == tuple(COMMANDS)
+
+    captured, rebuilt = tmp_path / "captured", tmp_path / "rebuilt"
+    captured.mkdir()
+    rebuilt.mkdir()
+    for name in INPUTS:
+        (captured / name).write_text("{}", encoding="utf-8")
+    (captured / RUN_RECEIPT.name).write_bytes(report.read_bytes())
+    copy_inputs(captured, rebuilt)
+    compare(captured, rebuilt)
+    (rebuilt / RUN_RECEIPT.name).write_text("{}", encoding="utf-8")
+    with expected_error(ValueError, match=RUN_RECEIPT.name):
+        compare(captured, rebuilt)
 
     first, *rest = receipt["stages"]
     for stages in (rest, [first, first, *rest], [first | {"result": "失敗"}, *rest]):

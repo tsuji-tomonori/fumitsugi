@@ -5,6 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from packages.tools.ci.browser_runs import RUN_RECEIPT
 from packages.tools.ci.provenance import digest
 from packages.tools.testing.evidence import report
 from packages.tools.verify import generate
@@ -21,6 +22,7 @@ INPUTS = (
     "demo-intake",
     "recovery.json",
     "browser.jsonl",
+    RUN_RECEIPT.name,
     "encoder.json",
     "encoder-unit-coverage.json",
 )
@@ -37,18 +39,23 @@ def compare(actual, rebuilt):
         raise ValueError(f"生成物の差分: {changed}")
 
 
+def copy_inputs(out, dest):
+    """配布証跡の実測入力を、再生成前に変更せず複製する。"""
+    for name in INPUTS:
+        path = out / name
+        if path.is_dir():
+            shutil.copytree(path, dest / name)
+        else:
+            shutil.copyfile(path, dest / name)
+
+
 def check(out):
     from packages.tools.ci.requirements import main as requirements
     from packages.tools.ci.rollout import handoff
 
     with tempfile.TemporaryDirectory() as tmp:
         dest = Path(tmp)
-        for name in INPUTS:
-            path = out / name
-            if path.is_dir():
-                shutil.copytree(path, dest / name)
-            else:
-                shutil.copyfile(path, dest / name)
+        copy_inputs(out, dest)
         requirements(dest)
         report(dest)
         handoff(dest)
