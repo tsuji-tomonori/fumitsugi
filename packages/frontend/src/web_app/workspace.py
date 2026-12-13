@@ -4,7 +4,7 @@ import base64
 from attachment_download import fetch_attachment, transfer_attachment
 from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
-from intake_ui import draw_attachment_inline, draw_imported_files, file_list, import_form, imported_files
+from intake_ui import draw_imported_files, file_list, import_form, imported_files
 from js import Uint8Array, document
 from markdown_import import attachment_spans, missing_links, name_key
 from navigation import address
@@ -397,10 +397,22 @@ async def download(key, name, work, revision=None):
     await transfer_attachment(request, notify, save_attachment, key, name, work, revision)
 
 
+def draw_attachment_inline(kind, text, doc, work):
+    parts = list(attachment_spans(text, doc["attachments"])) if kind == "span" else []
+    if not any(name for _, _, name in parts):
+        return False
+    for tag, label, name in parts:
+        if not name:
+            getattr(t, tag)(label)
+        elif work:
+            button(label, download, doc["document"], name, work, doc.get("id"), style="attachment-link")
+        else:
+            reader_attachment_button(name, doc, inline_label=label)
+    return True
+
+
 def draw_body_pieces(pieces, excerpt, doc, work):
-    draw_evidence(
-        pieces, excerpt, render=lambda kind, text: draw_attachment_inline(kind, text, doc, work, download)
-    )
+    draw_evidence(pieces, excerpt, render=lambda kind, text: draw_attachment_inline(kind, text, doc, work))
 
 
 def draw_body_section(section, excerpt, doc, work):
@@ -443,18 +455,31 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True):
         attachment_list(doc, work)
 
 
-def reader_attachment_button(name, doc):
+def reader_attachment_button(name, doc, *, inline_label=None):
     def click(event):
         event.preventDefault()
         trigger = event.currentTarget
-        feedback = trigger.nextElementSibling
-        asyncio.ensure_future(perform(fetch_and_show, (feedback,), trigger, keep_view=True))
+        scope = trigger.closest(".reading-layout")
+        feedback = [
+            item
+            for item in scope.querySelectorAll("[data-reader-attachment]")
+            if str(item.dataset.readerAttachment) == name
+        ]
+        asyncio.ensure_future(perform(fetch_and_show, (trigger, feedback), trigger, keep_view=True))
 
-    async def fetch_and_show(feedback):
+    async def fetch_and_show(trigger, feedback):
         def show(phase, message):
-            feedback.dataset.fileTransfer = phase
-            feedback.textContent = message
-            feedback.hidden = False
+            for item in feedback:
+                item.dataset.fileTransfer = phase
+                item.textContent = message
+                item.hidden = False
+                alias = item.previousElementSibling
+                if alias != trigger:
+                    alias.disabled = phase == "loading"
+                    if phase == "loading":
+                        alias.setAttribute("aria-busy", "true")
+                    else:
+                        alias.removeAttribute("aria-busy")
 
         show("loading", "取得中…")
         try:
@@ -464,8 +489,19 @@ def reader_attachment_button(name, doc):
             raise
         show("started", "ダウンロードを開始しました。")
 
-    t.button("添付 · " + name, type="button", on_click=click)
-    t.small(classes="reader-file-status", data_file_transfer="idle", hidden=True, aria_hidden="true")
+    t.button(
+        inline_label or "添付 · " + name,
+        type="button",
+        classes="attachment-link" if inline_label else "",
+        on_click=click,
+    )
+    t.small(
+        classes="reader-file-status",
+        data_reader_attachment=name,
+        data_file_transfer="idle",
+        hidden=True,
+        aria_hidden="true",
+    )
 
 
 def attachment_list(doc, work=False):

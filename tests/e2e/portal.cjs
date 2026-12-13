@@ -757,6 +757,7 @@ const {submitPublication} = require("./flows/publication145.cjs");
     await require("./flows/review_diff145.cjs")(browser, portal);
     await require("./flows/list_return112.cjs")(browser, portal);
     await require("./flows/attachment_feedback145.cjs")(browser, portal);
+    await require("./flows/inline_attachment145.cjs")(browser, portal);
     await require("./flows/draft_feedback145.cjs")(browser, portal);
   } finally {
     await browser.close();
