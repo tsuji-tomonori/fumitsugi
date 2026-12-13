@@ -1,0 +1,12 @@
+{
+  "tests/test_governance.py::test_revoke_document_access": [
+    "108-access-revoked-board"
+  ],
+  "tests/test_governance.py::test_usage_and_audit_export": [
+    "usage-counts",
+    "usage-scope"
+  ],
+  "tests/test_governance.py::test_usage_after_membership_move": [
+    "usage-scope"
+  ]
+}

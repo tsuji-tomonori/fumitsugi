@@ -119,20 +119,58 @@ def client(tmp_path, monkeypatch, request):
 
 
 @pytest.fixture
-def checked_http(client, request):
-    from packages.tools.testing.http_trace import CASE_OPERATIONS, digest
+def http_assertions(request):
+    from packages.tools.testing.http_trace import digest
+
+    @contextmanager
+    def capture(key, operation, recorded):
+        record = json.loads(recorded)
+        assert record["route"] == list(operation.route)
+        executed = []
+        request.node._checked_http_assertions = record["number"], executed
+        try:
+            yield
+        finally:
+            del request.node._checked_http_assertions
+        if request.config.getoption("xmlpath"):
+            if tuple(executed) != operation.assertions:
+                raise ValueError("操作別に実行した検査式がありません。")
+            receipt = dict(
+                key=key,
+                number=record["number"],
+                digest=digest(recorded),
+                status=record["route"][2],
+                predicate=True,
+                assertions=executed,
+            )
+            request.node.user_properties.append(("http_assertion", json.dumps(receipt)))
+
+    return capture
+
+
+@pytest.fixture
+def boundary_http_assertions(request, http_assertions):
+    from packages.tools.testing.http_trace import boundary_operations
+
+    def capture():
+        operation = boundary_operations(request.node.nodeid)["boundary"]
+        (recorded,) = [value for key, value in request.node.user_properties if key == "http_trace"]
+        return http_assertions("boundary", operation, recorded)
+
+    return capture
+
+
+@pytest.fixture
+def checked_http(client, request, http_assertions):
+    from packages.tools.testing.http_trace import CASE_OPERATIONS
 
     def check(key, path, verify=None, **options):
         operation = CASE_OPERATIONS[request.node.nodeid][key]
         before = len(request.node.user_properties)
         response = client.request(operation.route[0], path, **options)
         (recorded,) = [value for item, value in request.node.user_properties[before:] if item == "http_trace"]
-        record = json.loads(recorded)
         observed_status = response.status_code
-        assert record["route"] == list(operation.route)
-        executed = []
-        request.node._checked_http_assertions = record["number"], executed
-        try:
+        with http_assertions(key, operation, recorded):
             assert observed_status == operation.route[2]
             if verify is not None:
                 verify(response)
@@ -147,20 +185,6 @@ def checked_http(client, request):
                     detail = body.get("detail")
                     predicate = isinstance(detail, str) and bool(detail)
                 assert predicate
-        finally:
-            del request.node._checked_http_assertions
-        if request.config.getoption("xmlpath"):
-            if tuple(executed) != operation.assertions:
-                raise ValueError("操作別に実行した検査式がありません。")
-            receipt = dict(
-                key=key,
-                number=record["number"],
-                digest=digest(recorded),
-                status=observed_status,
-                predicate=True,
-                assertions=executed,
-            )
-            request.node.user_properties.append(("http_assertion", json.dumps(receipt)))
         return response
 
     return check

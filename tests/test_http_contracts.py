@@ -19,22 +19,24 @@ def example_path(path):
 
 
 @pytest.mark.parametrize(("method", "path"), [(method, path) for method, path, _ in OPERATIONS])
-def test_login_required(client, method, path):
+def test_login_required(client, method, path, boundary_http_assertions):
     """未ログインの利用者には、どのAPI操作でも本人確認を求める。"""
     response = client.request(method, example_path(path))
-    assert response.status_code == 401
-    assert response.json()["detail"] == "ログインが必要です。"
+    with boundary_http_assertions():
+        assert response.status_code == 401
+        assert response.json()["detail"] == "ログインが必要です。"
 
 
 @pytest.mark.parametrize(
     ("method", "path"), [(method, path) for method, path, op in OPERATIONS if "requestBody" in op]
 )
-def test_invalid_body(client, method, path):
+def test_invalid_body(client, method, path, boundary_http_assertions):
     """定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。"""
     app.dependency_overrides[principal] = lambda: ("staff", False, False)
     response = client.request(method, example_path(path), json={"unexpected": True})
-    assert response.status_code == 422
-    assert any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])
+    with boundary_http_assertions():
+        assert response.status_code == 422
+        assert any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])
 
 
 def test_approval_and_review_contract(client, checked_http):

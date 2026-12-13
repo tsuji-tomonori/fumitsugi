@@ -1,10 +1,12 @@
 """成功した実行だけをHTTP契約の証跡として採用する。"""
 
+import json
 from xml.etree import ElementTree
 
 import pytest
 
 from packages.tools.testing.http_contracts import contract_docs
+from packages.tools.testing.http_trace import boundary_operations, digest, render, trace
 
 
 def test_contract_evidence(tmp_path, expected_error):
@@ -15,11 +17,19 @@ def test_contract_evidence(tmp_path, expected_error):
         }
     }
     suite = ElementTree.Element("testsuite")
-    for status in (201, 401, 422):
+    names = {201: "test_publish", 401: "test_login_required", 422: "test_invalid_body"}
+    for status, name in names.items():
         case = ElementTree.SubElement(suite, "testcase")
         props = ElementTree.SubElement(case, "properties")
-        ElementTree.SubElement(props, "property", name="nodeid", value=f"tests/test_demo.py::test_{status}")
-        ElementTree.SubElement(props, "property", name="http_response", value=f'["POST", "/api/demo", {status}]')
+        node = f"tests/test_http_contracts.py::{name}[POST-/api/demo]"
+        route = ("POST", "/api/demo", status)
+        ElementTree.SubElement(props, "property", name="nodeid", value=node)
+        ElementTree.SubElement(props, "property", name="http_response", value=json.dumps(route))
+        if operations := boundary_operations(node):
+            for key, vals in boundary_sample(node, route, operations["boundary"]).items():
+                if key not in {"nodeid", "http_response"}:
+                    for value in vals:
+                        ElementTree.SubElement(props, "property", name=key, value=value)
     failed = ElementTree.SubElement(case, "failure")
     junit = tmp_path / "tests.xml"
     ElementTree.ElementTree(suite).write(junit)
@@ -30,7 +40,62 @@ def test_contract_evidence(tmp_path, expected_error):
     contract_docs(tmp_path, spec)
     report = (tmp_path / "http-contracts.md").read_text(encoding="utf-8")
     assert "(apis/demo.md)" in report
-    assert all(f"[test_{status}](items/" in report for status in (201, 401, 422))
+    assert all(f"[{name}](items/" in report for name in names.values())
+
+    # The same HTTP result from any other passing scenario is not a boundary receipt.
+    node_prop = case.find('./properties/property[@name="nodeid"]')
+    node_prop.set("value", "tests/test_demo.py::test_observed_only")
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="POST /api/demo → 422: 操作別"):
+        contract_docs(tmp_path, spec)
+    node_prop.set("value", "tests/test_http_contracts.py::test_invalid_body[POST-/api/demo]")
+    receipt = case.find('./properties/property[@name="http_assertion"]')
+    case.find("properties").remove(receipt)
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="操作別"):
+        contract_docs(tmp_path, spec)
+
+
+def boundary_sample(node, route, operation):
+    recorded = trace(1, route, b'{"unexpected": true}', b'{"detail":"synthetic-sensitive"}', False)
+    receipt = dict(
+        key="boundary",
+        number=1,
+        digest=digest(recorded),
+        status=route[2],
+        predicate=True,
+        assertions=operation.assertions,
+    )
+    return {
+        "nodeid": [node],
+        "http_response": [json.dumps(route)],
+        "http_trace": [recorded],
+        "http_assertion": [json.dumps(receipt)],
+        "observation": [f"L{n} {expr} → true [HTTP 1]" for n, expr in enumerate(operation.assertions, 18)],
+    }
+
+
+@pytest.mark.parametrize("name, status", [("test_login_required", 401), ("test_invalid_body", 422)])
+def test_boundary_receipt_requires_same_response(name, status, expected_error):
+    """境界検査の拒否内容は掲載せず、実行した式と経路が違う応答を拒否する。"""
+    node = f"tests/test_http_contracts.py::{name}[POST-/api/demo]"
+    route = ("POST", "/api/demo", status)
+    ops = boundary_operations(node)
+    values = boundary_sample(node, route, ops["boundary"])
+    evidence = "\n".join(render(values, values["observation"]))
+    assert f"実測 HTTP {status}" in evidence and f"assert response.status_code == {status}" in evidence
+    assert evidence.count("期待") == 2 and "synthetic-sensitive" not in evidence
+    assert ("応答本文：非掲載" in evidence) == (status == 401)
+    assert ("掲載用にマスク済み" in evidence) == (status == 422)
+    wrong = boundary_sample(node, ("POST", "/api/other", status), ops["boundary"])
+    with expected_error(ValueError, match="実測応答"):
+        render(wrong, wrong["observation"])
+    with expected_error(ValueError, match="操作別"):
+        render(values, values["observation"][:-1])
+    with expected_error(ValueError, match="実測応答が一つ"):
+        render({**values, "http_trace": values["http_trace"] * 2}, values["observation"])
+    with expected_error(ValueError, match="別ケース"):
+        render({**values, "nodeid": [node.replace("POST-", "ANY-")]}, values["observation"])
 
 
 @pytest.mark.parametrize("metric", ["covered_lines", "covered_branches"])

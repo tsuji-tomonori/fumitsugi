@@ -43,10 +43,11 @@ class Operation(NamedTuple):
     route: tuple[str, str, int]
     predicate: str
     assertion: str | None = None
+    status_assertion: str = STATUS_ASSERTION
 
     @property
     def assertions(self):
-        return (STATUS_ASSERTION, self.assertion or self.predicate)
+        return (self.status_assertion, self.assertion or self.predicate)
 
 
 APPROVE = "/api/rules/{key}/approve"
@@ -157,7 +158,35 @@ CASE_OPERATIONS = {
         ),
     },
 }
+BOUNDARY_CASES = {
+    "test_login_required": (
+        401,
+        "ログインしていない利用者に本人確認を求める",
+        'response.json()["detail"] == "ログインが必要です。"',
+    ),
+    "test_invalid_body": (
+        422,
+        "定義外の合成入力を拒否し、本文のどの項目に問題があるかを示す",
+        'any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])',
+    ),
+}
+BOUNDARY_NODE = re.compile(
+    r"tests/test_http_contracts\.py::(?P<case>test_login_required|test_invalid_body)"
+    r"\[(?P<method>GET|POST|PUT|DELETE|PATCH)-(?P<path>/api/[a-zA-Z0-9_/{}/.-]+)\]"
+)
 HTTP_ASSERTION = re.compile(r"L[0-9]+ (.+) → true \[HTTP ([1-9][0-9]*)\]")
+
+
+def boundary_operations(node):
+    if not (match := BOUNDARY_NODE.fullmatch(node or "")):
+        return {}
+    status, purpose, predicate = BOUNDARY_CASES[match["case"]]
+    route = match["method"], match["path"], status
+    return {"boundary": Operation(purpose, route, predicate, status_assertion=f"response.status_code == {status}")}
+
+
+def case_operations(node):
+    return CASE_OPERATIONS.get(node) or boundary_operations(node)
 
 
 def digest(trace_text):
@@ -172,11 +201,13 @@ def operation_assertions(values, traces, observations):
             expression, number = match.groups()
             executed.setdefault(int(number), []).append(expression)
     (node,) = values.get("nodeid", []) or (None,)
-    if node not in CASE_OPERATIONS:
+    operations = case_operations(node)
+    if not operations:
         if receipts or executed:
             raise ValueError("操作別の検査を別ケースに掲載できません。")
         return {}
-    operations = CASE_OPERATIONS[node]
+    if "boundary" in operations and len(traces) != 1:
+        raise ValueError("操作別の境界検査には実測応答が一つ必要です。")
     if not all(
         isinstance(item, dict) and set(item) == {"key", "number", "digest", "status", "predicate", "assertions"}
         for item in receipts
@@ -369,6 +400,8 @@ def render(values, observations):
         if n in matched:
             operation, item = matched[n]
             result.append(f"目的：{operation.purpose}")
+            if item["key"] == "boundary" and status == 422:
+                result.append("コマンドの本文は掲載用にマスク済み。元の合成入力は検査ソースを参照。")
         elif matched:
             result.append("操作別検査は未設定（準備または従来の検査）。")
         result.extend(
@@ -380,7 +413,13 @@ def render(values, observations):
         if n in matched:
             result.extend(
                 [
-                    f"- 検査式 `assert observed_status == operation.route[2]`（`response.status_code == {operation.route[2]}`）：期待 {operation.route[2]} ／ 実測 {item['status']}",
+                    f"- 検査式 `assert {operation.assertions[0]}`"
+                    + (
+                        f"（`response.status_code == {operation.route[2]}`）"
+                        if operation.status_assertion == STATUS_ASSERTION
+                        else ""
+                    )
+                    + f"：期待 {operation.route[2]} ／ 実測 {item['status']}",
                     f"- 検査式 `assert {operation.assertions[1]}`"
                     + (f"（`{operation.predicate}`）" if operation.assertion else "")
                     + f"：期待 true ／ 実測 {str(item['predicate']).lower()}",
