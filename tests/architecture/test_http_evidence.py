@@ -122,6 +122,7 @@ def check_lambda_build_measurements(expected_error):
         "summary": {"covered_lines": 8, "num_statements": 10, "covered_branches": 9, "num_branches": 10},
         "executed_lines": list(range(1, 9)),
         "missing_lines": [9, 10],
+        "excluded_lines": [],
         "executed_branches": [[n, n + 1] for n in range(1, 10)],
         "missing_branches": [[10, -1]],
     }
@@ -142,7 +143,7 @@ def check_lambda_build_measurements(expected_error):
         classify({**report, "files": {helper: foreign}}, limits)
     corrupted = deepcopy(report)
     corrupted["files"][ENTRY]["missing_branches"] = []
-    with expected_error(ValueError, match="実行箇所"):
+    with expected_error(ValueError, match="計測明細と件数"):
         classify(corrupted, limits)
 
 
