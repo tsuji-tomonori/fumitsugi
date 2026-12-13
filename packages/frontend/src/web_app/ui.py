@@ -2,7 +2,17 @@ import asyncio
 
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
-from navigation import address, board_page, decode, document_page, menu, share_text, space_index, valid_detail
+from navigation import (
+    access_detail_available,
+    address,
+    board_page,
+    decode,
+    document_page,
+    menu,
+    share_text,
+    space_index,
+    valid_detail,
+)
 from puepy import Application, t
 from reader_state import clear_reader_chat, prune_reader_chat, public_revisions
 from session import ResourceUnavailable, request, store
@@ -587,11 +597,7 @@ async def visit(href, history=False, *, citation=False):
             try:
                 if page == "閲覧申請":
                     task = next(
-                        (
-                            r
-                            for r in state["requests"]
-                            if r["id"] == key and r["status"] not in ("取消済み", "再申請が必要")
-                        ),
+                        (r for r in state["requests"] if r["id"] == key and access_detail_available(r["status"])),
                         None,
                     )
                     state["requests"] = [task] if task else []

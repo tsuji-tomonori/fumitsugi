@@ -1,4 +1,4 @@
-from navigation import address
+from navigation import access_detail_available, address
 from puepy import t
 from session import StaleDecision, request
 from ui import (
@@ -68,7 +68,7 @@ def access_page():
 def access_card(row):
     with t.div(classes="panel"):
         t.h2(row["title"])
-        if row["status"] not in ("取消済み", "再申請が必要"):
+        if access_detail_available(row["status"]):
             link("この閲覧承認を開く", address("閲覧申請", row["id"]))
             button("閲覧承認の件名とリンクをコピー", copy_link, row["title"], "閲覧申請", row["id"])
         t.p("申請者　" + row["author"])

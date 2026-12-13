@@ -9,7 +9,7 @@ import asyncio
 from governance_ui import access_page, apply_access, configuration
 from guide import GUIDES
 from js import document, window
-from navigation import address, document_page
+from navigation import access_detail_available, address, document_page
 from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
@@ -212,6 +212,9 @@ def task_board():
             t.p("申請者　" + row["author"] + "　担当　" + (row.get("assignee") or "未割当"))
             if row.get("time"):
                 t.small("受付　" + audit_time(row["time"]) + "　" + elapsed(row["time"], observed))
+            if kind == "閲覧承認" and not access_detail_available(row["status"]):
+                t.p(row["title"])
+                continue
             if kind != "問い合わせ":
                 t.p(row["next_action"])
                 link(row["title"], address("閲覧申請" if kind == "閲覧承認" else "編集・承認", row["id"]))
