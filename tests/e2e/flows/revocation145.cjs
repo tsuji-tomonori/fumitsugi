@@ -36,6 +36,26 @@ async function ungrounded(api, viewer, document) {
   noGrounding(await api(viewer,"answers",200,"POST",{query:question,document}));
 }
 
+async function checkShelves(page, origin, title, visible) {
+  for (const shelf of ["お気に入り","最近"]) {
+    const queried = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/shelf" && url.searchParams.get("kind") === shelf;
+    });
+    const url = new URL("/#/documents?"+new URLSearchParams({shelf}),origin);
+    await page.goto(url.href);
+    const response = await queried;
+    assert.equal(response.status(),200);
+    const rows = await response.json();
+    assert.equal(rows.some(row=>row.title===title),visible,"[shelf-access-current] 棚は現在閲覧できる文書だけを返す");
+    const count = page.locator("article .count");
+    await count.filter({hasText:visible ? /^1件$/ : /^0件$/}).waitFor();
+    const documentLink = page.locator("article").getByRole("link",{name:title,exact:true});
+    assert.equal(await documentLink.count(),visible ? 1 : 0);
+    if (!visible) assert.equal(await page.locator("article").getByText(title,{exact:true}).count(),0);
+  }
+}
+
 async function observeReader({api, owner, viewer, title, document, revision}) {
   assertLocal(owner);
   assertLocal(viewer);
@@ -44,6 +64,11 @@ async function observeReader({api, owner, viewer, title, document, revision}) {
   const pin = response => assert.equal(new URL(response.url()).searchParams.get("revision"),revision);
   const panel = viewer.locator(".reader-ai");
 
+  await viewer.getByRole("button",{name:"お気に入りに追加",exact:true}).click();
+  await viewer.getByText("お気に入りに追加しました。",{exact:true}).waitFor();
+  const shelfPage = await viewer.context().newPage();
+  const origin = new URL(viewer.url()).origin;
+  await checkShelves(shelfPage,origin,title,true);
   await questionFlow(viewer,{question,answer,title,version:revision,section:1,document});
   await attachmentFlow(viewer,{name,contents,revision});
   const pinnedLocation = viewer.url();
@@ -56,6 +81,8 @@ async function observeReader({api, owner, viewer, title, document, revision}) {
     const count = () => downloads++;
     viewer.on("download",count);
     try {
+      await checkShelves(shelfPage,origin,title,false);
+      console.log("UI-003: 同じ利用者の棚を再取得し、閲覧失効でお気に入りと最近の閲覧が各1件→0件。");
       const deniedAttachment = viewer.waitForResponse(value=>isAttachment(value.url()));
       await viewer.getByRole("button",{name:"添付 · "+name,exact:true}).click();
       const reply = await deniedAttachment;
@@ -104,6 +131,7 @@ async function observeReader({api, owner, viewer, title, document, revision}) {
       assert.deepEqual(ownerAnswer.citations.map(hit=>[hit.document,hit.revision,hit.section]),[[document,revision,1]]);
     } finally {
       viewer.off("download",count);
+      await shelfPage.close();
     }
   };
 }

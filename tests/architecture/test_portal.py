@@ -162,11 +162,13 @@ def test_attachment_failure_then_retry_uses_same_revision():
 
 
 def test_purpose_menu_matches_permissions_and_addresses():
-    """利用できる画面だけを表示し、一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索条件を解除しても表示範囲は変えない。最終ページがなくなった場合は検索条件を保ち、新しい最終ページへ戻る。"""
+    """許可された画面だけを表示し、一覧の先頭・近傍・節目・最後に移動できる。一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索解除で表示範囲を変えない。最後のページが消えたら条件を保って戻る。閲覧失効後に棚を再取得すると古い題名や件数を残さない。"""
     from packages.frontend.src.web_app.navigation import PATHS, address, decode, menu
 
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'await require("./flows/list_return112.cjs")(browser, portal)' in script
+    lifecycle = Path("tests/e2e/lifecycle.cjs").read_text(encoding="utf-8")
+    assert 'await lifecycle(...users,"FT-ローカル検証",require("./flows/revocation145.cjs"))' in lifecycle
 
     reader = {"admin": False, "auditor": False}
     choices = menu(reader, [], [], [])

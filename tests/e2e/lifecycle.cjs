@@ -138,7 +138,8 @@ async function local() {
   const browser = await chromium.launch();
   try {
     const users = await Promise.all(["editor-fixture","review-fixture","reader-fixture"].map(async token => {
-      const page = await browser.newPage();
+      const context = await browser.newContext();
+      const page = await context.newPage();
       await page.addInitScript(t => localStorage.setItem("access",t),token);
       await page.goto("http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8042") + "/");
       await page.locator(".workspace").waitFor();
