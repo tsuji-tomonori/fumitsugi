@@ -214,6 +214,7 @@ REGISTRY = (
         ],
         [
             ["OPS-051", "test_usage_and_audit_export"],
+            ["OPS-053", "test_usage_after_membership_move"],
             ["OPS-050", "test_isolated_recovery"],
             ["OPS-049", "test_stack_capacity"],
             ["OPS-048", "test_monthly_results"],
@@ -295,6 +296,7 @@ REGISTRY = (
             ["QA-027", "test_evidence_write_permissions"],
             ["QA-025", "test_acceptance_verdict"],
             ["QA-022", "test_condition_results"],
+            ["QA-058", "test_assertion_execution"],
             ["QA-023", "test_policy_provenance"],
             ["QA-024", "test_public_module_descriptions"],
             ["QA-031", "test_dependency_artifacts"],

@@ -37,7 +37,7 @@ def test_invalid_body(client, method, path):
     assert any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])
 
 
-def test_approval_and_review_contract(client):
+def test_approval_and_review_contract(client, checked_http):
     """担当者が文書を承認し、公開した版の引用を根拠に規程の判定を再現できる。"""
     app.dependency_overrides[principal] = lambda: ("owner", False, False)
     group = {"kind": "プロジェクト", "name": "品質", "leaders": ["owner"]}
@@ -53,10 +53,19 @@ def test_approval_and_review_contract(client):
     draft = client.post(url + "/revisions", json=rev).json()
     rule = client.post("/api/rules", json={"project": key, "title": "手順", "checks": ["復旧"]}).json()
     app.dependency_overrides[principal] = lambda: ("lead", False, False)
-    voted = client.post(url + "/votes", json={"revision": draft["draft"], "accept": True}).json()
-    assert voted["published"] == draft["draft"]
+
+    def verify_vote(response):
+        assert response.json()["published"] == draft["draft"]
+
+    voted = checked_http(
+        "publish-vote", url + "/votes", verify_vote, json={"revision": draft["draft"], "accept": True}
+    ).json()
     rule_url = "/api/rules/" + rule["id"]
-    assert client.post(rule_url + "/approve").json()["approved_by"] == "lead"
+
+    def verify_approval(response):
+        assert response.json()["approved_by"] == "lead"
+
+    checked_http("approve-review-rule", rule_url + "/approve", verify_approval)
     fact = {
         "check": "復旧",
         "document": doc["id"],
@@ -65,9 +74,21 @@ def test_approval_and_review_contract(client):
         "quote": "再開する",
         "holds": True,
     }
-    reviewed = client.post(rule_url + "/reviews", json={"facts": [fact]}).json()
-    assert reviewed["verdict"] == "OK"
-    assert client.get("/api/reviews/" + reviewed["id"]).json() == reviewed
+
+    def verify_creation(response):
+        body = response.json()
+        evidence = body["trace"][0]["evidence"]
+        seen = body["verdict"], evidence["document"], evidence["revision"], evidence["section"]
+        assert seen == ("OK", doc["id"], draft["draft"], 1)
+
+    reviewed = checked_http(
+        "create-grounded-review", rule_url + "/reviews", verify_creation, json={"facts": [fact]}
+    ).json()
+
+    def verify_replay(response):
+        assert response.json() == reviewed
+
+    checked_http("read-grounded-review", "/api/reviews/" + reviewed["id"], verify_replay)
 
 
 def test_concurrent_update_contract(client, checked_http):
