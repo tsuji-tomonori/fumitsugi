@@ -214,6 +214,7 @@ REGISTRY = (
         ],
         [
             ["OPS-051", "test_usage_and_audit_export"],
+            ["OPS-053", "test_usage_after_membership_move"],
             ["OPS-050", "test_isolated_recovery"],
             ["OPS-049", "test_stack_capacity"],
             ["OPS-048", "test_monthly_results"],
