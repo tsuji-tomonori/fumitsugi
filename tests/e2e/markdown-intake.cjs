@@ -39,7 +39,7 @@ function workbookFixture(cell) {
   ].join("\n"), String(cell)]);
 }
 
-async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false} = {}) {
+async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false, checkpoint} = {}) {
   const {groupName, title, heading, originalDeadline, sheet: filename, link, cell} = scenario;
   const api = async (endpoint, method = "GET", data) => {
     const response = await page.request.fetch(new URL("api/" + endpoint, portal).href, {
@@ -117,6 +117,7 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   await selectedAttachment.check();
   await page.getByRole("button", { name: "下書きを保存", exact: true }).click();
   await page.getByText("下書きを保存しました。", { exact: true }).waitFor();
+  await checkpoint?.("saved", page);
   await page.reload();
   await page.getByRole("button", { name: "自分の作業を読み込む", exact: true }).click();
   await page.getByRole("option", { name: sheet.name, exact: true }).waitFor();
@@ -135,10 +136,11 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   assert.ok(published.sections[0].text.includes(originalDeadline));
   const file = await api(`documents/${entry.id}/attachments/${encodeURIComponent(sheet.name)}`);
   assert.deepEqual(await file.body(), sheet.buffer);
+  await checkpoint?.("restored", page);
   return {group:group.id,document:entry.id,title:entry.title,revision:published.id,filename:sheet.name,contents:sheet.buffer,scenario};
 }
 
-module.exports = { markdownIntake, workbookFixture };
+module.exports = { markdownIntake, workbookFixture, travel };
 if (require.main === module) {
   const { chromium } = require("playwright");
   (async () => {

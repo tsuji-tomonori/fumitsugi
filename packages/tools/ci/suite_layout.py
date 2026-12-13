@@ -27,6 +27,7 @@ SUITES = {
     "tests/architecture/test_design_docs.py": ("設計生成", ("tools",)),
     "tests/architecture/test_browser_python_trace.py": ("画面Pythonの計測証跡", ("frontend", "tools")),
     "tests/architecture/test_distribution.py": ("配布", ("tools", "model")),
+    "tests/architecture/test_frontend_coverage_report.py": ("画面の行・分岐の集約", ("frontend", "tools")),
     "tests/architecture/test_http_evidence.py": ("契約証跡", ("backend", "tools")),
     "tests/architecture/test_infrastructure.py": ("インフラ", ("infra",)),
     "tests/architecture/test_item_evidence.py": ("受入証跡", ("tools",)),

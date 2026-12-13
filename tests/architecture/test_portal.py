@@ -185,7 +185,8 @@ def test_purpose_menu_matches_permissions_and_addresses():
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'await require("./flows/list_return112.cjs")(browser, portal)' in script
     lifecycle = Path("tests/e2e/lifecycle.cjs").read_text(encoding="utf-8")
-    assert 'await lifecycle(...users,"FT-ローカル検証",require("./flows/revocation145.cjs"))' in lifecycle
+    assert 'await localLifecycle(browser,"http://127.0.0.1:"' in lifecycle
+    assert 'await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint)' in lifecycle
 
     reader = {"admin": False, "auditor": False}
     choices = menu(reader, [], [], [])
