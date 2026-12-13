@@ -30,6 +30,15 @@ const viewports = {
 };
 const git = (...args) => execFileSync("git", args, {encoding:"utf8"}).trim();
 const hash = value => createHash("sha256").update(value).digest("hex");
+const captureViewport = (scene, device) => device === "desktop" && scene === "intake"
+  ? {width:1280,height:800}
+  : device === "desktop" && scene === "editor" ? {width:1280,height:960} : viewports[device];
+
+async function imageReceipt(file, viewport, capture) {
+  const png = await fs.readFile(path.join(output,file));
+  return {file, viewport, capture, sha256:hash(png)};
+}
+
 const roles = {
   writer:"editor-fixture", first:"review-fixture", second:"browser-fixture", reader:"reader-fixture",
 };
@@ -79,17 +88,20 @@ async function run(browser) {
   async function capture(scene,device,page,target) {
     const file = `${scene}-${device}.png`;
     await outlinedScreenshot(page,target,path.join(output,file));
-    captured.push({scene,device,viewport:page.viewportSize(),file,condition:scenes[scene][2]});
+    captured.push({scene,device,condition:scenes[scene][2],...await imageReceipt(file,page.viewportSize(),"viewport")});
   }
+  const references = {};
   const demo = await browser.newPage({viewport:{width:1440,height:810}});
   await demo.setContent('<html lang="ja"><body><canvas width="1920" height="1080"></canvas></body></html>');
   await demo.addScriptTag({content:git("show", demoSha + ":demo/concept.js")});
-  for (const [scene,[second]] of Object.entries(scenes)) {
+  for (const [scene,[second,label]] of Object.entries(scenes)) {
     const still = await demo.evaluate(value => {
       render(value);
       return canvas.toDataURL("image/png").split(",")[1];
     }, second);
-    await fs.writeFile(path.join(output,`reference-${scene}.png`), Buffer.from(still,"base64"));
+    const file = `reference-${scene}.png`;
+    await fs.writeFile(path.join(output,file), Buffer.from(still,"base64"));
+    references[scene] = {second,label,...await imageReceipt(file,{width:1920,height:1080},"video-frame")};
   }
   await demo.close();
   for (const [scene,folder,files] of [
@@ -99,7 +111,8 @@ async function run(browser) {
     for (const [device,old] of Object.entries(files)) {
       const file = `${scene}-${device}.png`;
       await fs.copyFile(path.join(process.env.FUMITSUGI_CAPTURE_ROOT || "build/evidence",folder,old+".png"),path.join(output,file));
-      captured.push({scene,device,viewport:null,file,condition:scenes[scene][2]});
+      const receipt = await imageReceipt(file,captureViewport(scene,device),scene==="editor" ? "full-page" : "viewport");
+      captured.push({scene,device,condition:scenes[scene][2],...receipt});
     }
   }
 
@@ -255,15 +268,18 @@ async function run(browser) {
   const evidence = {
     mode:process.env.VERIFIED_COMMIT ? "CIの合成データ" : "ローカルの合成データ",
     source:head,
-    demo:{sha:demoSha,scenes:Object.fromEntries(Object.entries(scenes).map(([key,[second,label]]) =>
-      [key,{second,label,file:`reference-${key}.png`}]))},
+    demo:{sha:demoSha,scenes:references},
     captured,
   };
   await fs.writeFile(path.join(output,"manifest.json"), JSON.stringify(evidence,null,2));
   const cards = Object.entries(evidence.demo.scenes).map(([key,scene]) => {
     const figures = [
       [scene.file,`デモ ${scene.second}秒`],
-      ...captured.filter(row=>row.scene===key).map(row=>[row.file,{desktop:"PC",tablet:"タブレット",phone:"スマホ"}[row.device]]),
+      ...captured.filter(row=>row.scene===key).map(row=>{
+        const device = {desktop:"PC",tablet:"タブレット",phone:"スマホ"}[row.device];
+        const {width,height} = row.viewport;
+        return [row.file,`${device} ${width}×${height}${row.capture==="full-page" ? "（ページ全体）" : ""}`];
+      }),
     ];
     return `<section><h2>${scene.label}</h2><div>${figures.map(([file,label])=>
       `<figure><figcaption>${label}</figcaption><a href="${file}"><img src="${file}" alt="${label}" loading="lazy"></a></figure>`).join("")}</div></section>`;

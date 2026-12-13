@@ -82,6 +82,62 @@ def demo_inventory():
     return refs, captures, filenames
 
 
+def demo_viewport(scene, device):
+    """動画比較で使う実ブラウザーの画面幅と高さを定義する。"""
+    if device == "desktop":
+        return (1280, 800) if scene == "intake" else (1280, 960) if scene == "editor" else (1440, 900)
+    return {"tablet": (820, 1180), "phone": (390, 844)}[device]
+
+
+def demo_png(directory, row, dimensions, capture):
+    """比較用のPNGが所定の画面寸法と採取時のハッシュに一致することを確認する。"""
+    width, height = dimensions
+    image = (directory / row["file"]).read_bytes()
+    actual_height = int.from_bytes(image[20:24], "big")
+    if (
+        row.get("capture") != capture
+        or row.get("viewport") != {"width": width, "height": height}
+        or not image.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+        or not image.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")
+        or int.from_bytes(image[16:20], "big") != width
+        or actual_height < height
+        or capture != "full-page"
+        and actual_height != height
+        or hashlib.sha256(image).hexdigest() != row.get("sha256")
+    ):
+        raise ValueError(f"デモ比較の撮影条件または画像が不一致です: {row['file']}")
+
+
+def demo_files(directory, source_sha):
+    """対象版の9場面とデモ基準、3画面幅の全27画像を確認する。"""
+    refs, expected, names = demo_inventory()
+    if (
+        not directory.is_dir()
+        or directory.is_symlink()
+        or {p.name for p in directory.iterdir()} != names | {"reader-panel"}
+        or any(not (directory / name).is_file() or (directory / name).is_symlink() for name in names)
+    ):
+        raise ValueError("デモ比較の証跡が不足しています。")
+    manifest = (directory / "manifest.json").read_text(encoding="utf-8")
+    report = json.loads(manifest)
+    demo = report["demo"]
+    captured = [(r["scene"], r["device"], r["file"], r["condition"]) for r in report["captured"]]
+    if (
+        report["source"] != source_sha
+        or demo["sha"] != DEMO_SHA
+        or {scene: (r["second"], r["file"]) for scene, r in demo["scenes"].items()} != refs
+        or len(captured) != len(expected)
+        or set(captured) != expected
+    ):
+        raise ValueError("デモ比較の証跡が別の版または条件です。")
+    for row in demo["scenes"].values():
+        demo_png(directory, row, (1920, 1080), "video-frame")
+    for row in report["captured"]:
+        scene, device = row["scene"], row["device"]
+        demo_png(directory, row, demo_viewport(scene, device), "full-page" if scene == "editor" else "viewport")
+    return names
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -117,22 +173,10 @@ def files(root, group, *, checkout=Path(".")):
         if actual != expected | {"guide-images"}:
             raise ValueError("画像の欠落・余剰があります。")
         review = Path("build/evidence/demo-review")
-        manifest = json.loads((root / review / "manifest.json").read_text())
-        refs, expected_review, review_images = demo_inventory()
-        captured = [(r["scene"], r["device"], r["file"], r["condition"]) for r in manifest["captured"]]
-        demo = manifest["demo"]
-        if (
-            manifest["source"] != json.loads((root / "build/frontend.json").read_text())["sha"]
-            or demo["sha"] != DEMO_SHA
-            or {scene: (r["second"], r["file"]) for scene, r in demo["scenes"].items()} != refs
-            or len(captured) != len(expected_review)
-            or set(captured) != expected_review
-        ):
-            raise ValueError("デモ比較の証跡が別の版または条件です。")
+        source_sha = json.loads((root / "build/frontend.json").read_text())["sha"]
+        review_images = demo_files(root / review, source_sha)
         reader_panel = review / "reader-panel"
-        if {p.name for p in (root / review).iterdir()} != review_images | {reader_panel.name}:
-            raise ValueError("デモ比較の証跡が不足しています。")
-        reader_captures = reader_panel_files(root / reader_panel, manifest["source"])
+        reader_captures = reader_panel_files(root / reader_panel, source_sha)
         intake = Path("build/evidence/demo-intake")
         intake_images = {"145-import-desktop.png", "145-import-tablet.png", "145-import-mobile.png"}
         if {p.name for p in (root / intake).iterdir()} != intake_images:

@@ -55,3 +55,38 @@ def reader_panel_evidence(review: Path, source: str):
         encoding="utf-8",
     )
     return directory
+
+
+def demo_review_evidence(directory: Path, source: str):
+    from packages.tools.ci.provenance import DEMO_SHA, demo_inventory, demo_viewport
+
+    directory.mkdir(parents=True, exist_ok=True)
+    refs, captures, _ = demo_inventory()
+
+    def image(file, width, height, capture):
+        data = _png(width, height + 12 if capture == "full-page" else height)
+        (directory / file).write_bytes(data)
+        return dict(
+            file=file,
+            viewport=dict(width=width, height=height),
+            capture=capture,
+            sha256=hashlib.sha256(data).hexdigest(),
+        )
+
+    scenes = {key: dict(second=n, **image(file, 1920, 1080, "video-frame")) for key, (n, file) in refs.items()}
+    rows = [
+        dict(
+            scene=scene,
+            device=device,
+            condition=condition,
+            **image(file, *demo_viewport(scene, device), "full-page" if scene == "editor" else "viewport"),
+        )
+        for scene, device, file, condition in sorted(captures)
+    ]
+    (directory / "index.html").write_text("<!doctype html>画面比較", encoding="utf-8")
+    (directory / "manifest.json").write_text(
+        json.dumps(dict(source=source, demo=dict(sha=DEMO_SHA, scenes=scenes), captured=rows)),
+        encoding="utf-8",
+    )
+    reader_panel_evidence(directory, source)
+    return directory

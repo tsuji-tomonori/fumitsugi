@@ -407,7 +407,6 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
-    from packages.tools.ci.provenance import DEMO_SHA, demo_inventory
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
     from packages.tools.testing.lambda_build_coverage import ENTRY, RUNTIME, inputs
     from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
@@ -495,20 +494,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         write(f"build/evidence/screenshots/{name}.png", [])
     for name in FILES:
         write(f"build/evidence/screenshots/guide-images/{name}", [])
-    refs, captures, names = demo_inventory()
-    for name in names - {"manifest.json"}:
-        write(f"build/evidence/demo-review/{name}", [])
-    write(
-        "build/evidence/demo-review/manifest.json",
-        dict(
-            source=source["sha"],
-            demo=dict(sha=DEMO_SHA, scenes={scene: dict(second=n, file=f) for scene, (n, f) in refs.items()}),
-            captured=[dict(scene=s, device=d, file=f, condition=c) for s, d, f, c in sorted(captures)],
-        ),
-    )
-    from tests.distribution_fixtures import reader_panel_evidence
+    from tests.distribution_fixtures import demo_review_evidence
 
-    reader_panel_evidence(checkout / "build/evidence/demo-review", source["sha"])
+    demo_review_evidence(checkout / "build/evidence/demo-review", source["sha"])
     for device in ("desktop", "tablet", "mobile"):
         write(f"build/evidence/demo-intake/145-import-{device}.png", [])
     write("build/verified-site/release.json", {"sha": source["sha"]})
@@ -809,3 +797,62 @@ def test_reader_panel_distribution_provenance(tmp_path):
             reader_panel_files(directory, source)
     manifest.write_text(json.dumps(original))
     assert len(reader_panel_files(directory, source)) == 7
+
+
+def test_demo_distribution_requires_viewport_and_image(tmp_path, expected_error):
+    """デモの9場面を3つの幅で比べ、切り抜きや誤った版・差し替え画像を証跡に載せない。"""
+    import hashlib
+    import json
+    import struct
+    import zlib
+
+    from packages.tools.ci.provenance import demo_files
+    from tests.distribution_fixtures import _png, demo_review_evidence
+
+    source = "a" * 40
+    directory = demo_review_evidence(tmp_path / "review", source)
+    manifest = directory / "manifest.json"
+    original = json.loads(manifest.read_text())
+    assert len(demo_files(directory, source)) == 38
+
+    with expected_error(ValueError, match="別の版"):
+        demo_files(directory, "b" * 40)
+    row = next(r for r in original["captured"] if r["file"] == "intake-phone.png")
+    image = directory / row["file"]
+    data = image.read_bytes()
+    image.unlink()
+    with expected_error(ValueError, match="不足"):
+        demo_files(directory, source)
+    image.write_bytes(data + b"tampered")
+    with expected_error(ValueError, match="画像が不一致"):
+        demo_files(directory, source)
+
+    chunk = b"tEXtLabel\0synthetic"
+    alternate = (
+        data[:-12] + struct.pack(">I", len(chunk) - 4) + chunk + struct.pack(">I", zlib.crc32(chunk)) + data[-12:]
+    )
+    image.write_bytes(alternate)
+    with expected_error(ValueError, match="intake-phone.png"):
+        demo_files(directory, source)
+
+    for dimensions in ((358, 844), (390, 843), (390, 900)):
+        cropped = _png(*dimensions)
+        image.write_bytes(cropped)
+        row["sha256"] = hashlib.sha256(cropped).hexdigest()
+        manifest.write_text(json.dumps(original))
+        with expected_error(ValueError, match="intake-phone.png"):
+            demo_files(directory, source)
+    image.write_bytes(data)
+    row["sha256"] = hashlib.sha256(data).hexdigest()
+    row["viewport"] = {"width": 390, "height": 812}
+    manifest.write_text(json.dumps(original))
+    with expected_error(ValueError, match="intake-phone.png"):
+        demo_files(directory, source)
+    row["viewport"] = {"width": 390, "height": 844}
+    manifest.write_text(json.dumps(original))
+    assert "intake-phone.png" in demo_files(directory, source)
+    copy = tmp_path / "same-manifest.json"
+    manifest.rename(copy)
+    manifest.symlink_to(copy)
+    with expected_error(ValueError, match="不足"):
+        demo_files(directory, source)

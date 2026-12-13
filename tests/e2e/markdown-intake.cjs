@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { mkdirSync } = require("node:fs");
 const path = require("node:path");
+const {outlinedScreenshot} = require("./comparison.cjs");
 const {openPublication, submitPublication} = require("./flows/publication145.cjs");
 
 const travel = {
@@ -93,12 +94,22 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
     "同じ名前で後から選んだ添付だけを示す");
   await queue.getByRole("button", {name:filename+"（3件目）を外す",exact:true}).click();
   assert.equal(await queue.locator("li").count(), 2);
+  if (screenshots) {
+    const dismiss = page.locator("#operation-status").getByRole("button",{name:"閉じる",exact:true});
+    if (await dismiss.isVisible()) await dismiss.click();
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const capture = async (name) => {
     if (!screenshots) return;
     mkdirSync(screenshots, { recursive: true });
-    await page.locator("article").screenshot({ path: path.join(screenshots, name + ".png") });
+    await importButton.scrollIntoViewIfNeeded();
+    const selected = await queue.boundingBox();
+    const action = await importButton.boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(selected && action && selected.y >= 0 && action.y + action.height <= viewport.height,
+      "ファイル名と取り込み操作を同じ画面に記録する");
+    await outlinedScreenshot(page, importButton, path.join(screenshots, name + ".png"));
   };
   await capture("145-import-mobile");
   if (!narrow) {
