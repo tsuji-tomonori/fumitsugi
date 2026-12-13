@@ -290,10 +290,10 @@ def test_editor_table_contract():
 
 
 def test_task_board():
-    """兼務者の問い合わせ・閲覧承認・公開承認の件数と絞り込んだ最終ページが一致する。"""
+    """兼務者のタスク件数と最終ページが一致し、失効した閲覧承認に操作画面を出さない。"""
     from datetime import datetime
 
-    from packages.frontend.src.web_app.navigation import board_page, elapsed
+    from packages.frontend.src.web_app.navigation import access_detail_available, board_page, elapsed
 
     assert (
         elapsed("2026-01-01T00:00:00Z", datetime.fromisoformat("2026-01-02T10:02:00+09:00"))
@@ -305,6 +305,10 @@ def test_task_board():
     assert counts == {"すべて": 54, "問い合わせ": 52, "閲覧承認": 1, "公開承認": 1}
     assert current == last > 1 and page[-1][1]["id"] == "51"
     assert board_page([], [], [], "公開承認", 1)[0] == []
+    assert not access_detail_available("取消済み")
+    assert not access_detail_available("再申請が必要")
+    assert access_detail_available("承認待ち")
+    assert access_detail_available("承認済み")
 
 
 def test_rich_editor_roundtrip_contract():

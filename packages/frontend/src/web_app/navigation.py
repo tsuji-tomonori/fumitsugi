@@ -63,6 +63,11 @@ def document_page(rows, requested):
     return number, last, rows[(number - 1) * 10 : number * 10]
 
 
+def access_detail_available(status):
+    """取消済み・再申請が必要な閲覧承認には操作画面を出さない。"""
+    return status not in ("取消済み", "再申請が必要")
+
+
 def valid_detail(page, key, params):
     if page == "閲覧申請":
         return bool(re.fullmatch(r"[0-9a-f]{64}", key))
