@@ -116,13 +116,13 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
 
 
 def test_attachment_failure_then_retry_uses_same_revision():
-    """本文と添付欄で取得状況を共有し、焦点と版を保って同じファイルを再取得できる。"""
+    """本文と添付欄で結果を共有する。一時障害は同じ版で再試行し、権限失効や古い版では一覧を開き直す。"""
     import asyncio
 
     from packages.frontend.src.web_app.attachment_download import transfer_attachment
 
     portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
-    assert 'await require("./flows/attachment_feedback145.cjs")(browser, portal)' in portal
+    assert 'await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined,' in portal
     assert 'await require("./flows/inline_attachment145.cjs")(browser, portal)' in portal
 
     events = []
@@ -159,6 +159,23 @@ def test_attachment_failure_then_retry_uses_same_revision():
         (name, b"original attachment"),
         f"「{name}」を取得し、ブラウザーでダウンロードを開始しました。",
     ]
+
+    class Unavailable(ValueError):
+        pass
+
+    async def unavailable(path, *, binary):
+        assert (path, binary) == (url, True)
+        raise Unavailable("文書を取得できません。")
+
+    async def try_unavailable():
+        await transfer_attachment(
+            unavailable, events.append, save, document, name, False, revision, unavailable=Unavailable
+        )
+
+    before = len(events)
+    with pytest.raises(Unavailable, match="文書を取得できません"):
+        asyncio.run(try_unavailable())
+    assert events[before:] == [progress], "再試行や取得成功を通知しない"
 
 
 def test_purpose_menu_matches_permissions_and_addresses():

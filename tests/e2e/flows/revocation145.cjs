@@ -90,7 +90,10 @@ async function observeReader({api, owner, viewer, title, document, revision}) {
       pin(reply);
       assert.equal(new URL(reply.url()).searchParams.get("workspace"),"false");
       assert.ok(!(await reply.body()).includes(contents));
-      await viewer.locator("#operation-status[role=alert]").filter({hasText:"を取得できませんでした"}).waitFor();
+      const unavailable = "この添付を取得できません。文書一覧から開き直してください。";
+      const alert = viewer.locator("#operation-status[role=alert]");
+      await alert.getByText(unavailable,{exact:true}).waitFor();
+      assert.equal(await alert.textContent(),unavailable,"[revoked-attachment-guidance] 再試行を促さず、取得拒否の詳細は表示しない");
       assert.equal(downloads,0);
       await snapshot(viewer,"denied-same-attachment");
 

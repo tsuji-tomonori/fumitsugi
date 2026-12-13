@@ -1,7 +1,7 @@
 import asyncio
 import base64
 
-from attachment_download import fetch_attachment, transfer_attachment
+from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
 from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
@@ -12,7 +12,7 @@ from publication_review import render_comparison
 from puepy import t
 from reader_ai import draw_evidence
 from rich_editor import rich_controls
-from session import ServiceUnavailable, StaleDecision, request
+from session import ResourceUnavailable, ServiceUnavailable, StaleDecision, request
 from ui import (
     auto_values,
     button,
@@ -394,7 +394,12 @@ def save_attachment(name, data):
 
 
 async def download(key, name, work, revision=None):
-    await transfer_attachment(request, notify, save_attachment, key, name, work, revision)
+    try:
+        await transfer_attachment(
+            request, notify, save_attachment, key, name, work, revision, unavailable=ResourceUnavailable
+        )
+    except ResourceUnavailable as exc:
+        raise ResourceUnavailable(UNAVAILABLE) from exc
 
 
 def draw_attachment_inline(kind, text, doc, work):
@@ -484,6 +489,9 @@ def reader_attachment_button(name, doc, *, inline_label=None):
         show("loading", "取得中…")
         try:
             await download(doc["document"], name, False, doc["id"])
+        except ResourceUnavailable:
+            show("unavailable", UNAVAILABLE)
+            raise
         except Exception:
             show("failed", "取得できませんでした。ボタンから再試行できます。")
             raise
