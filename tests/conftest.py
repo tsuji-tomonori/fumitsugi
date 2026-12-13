@@ -1,6 +1,7 @@
 import json
 import shlex
 from contextlib import contextmanager
+from inspect import currentframe
 from pathlib import Path
 
 import pytest
@@ -29,8 +30,23 @@ def evidence_case(request):
         request.node.user_properties.extend([("nodeid", request.node.nodeid), ("command", command)])
 
 
+def direct_assertion(item):
+    code = getattr(getattr(item, "function", None), "__code__", None)
+    frame = currentframe()
+    try:
+        while frame is not None:
+            if frame.f_globals.get("__name__") == "_pytest.assertion.rewrite":
+                return frame.f_back is not None and frame.f_back.f_code is code
+            frame = frame.f_back
+        return False
+    finally:
+        del frame
+
+
 def pytest_assertion_pass(item, lineno, orig, expl):
     if item.config.getoption("xmlpath"):
+        if direct_assertion(item):
+            item.user_properties.append(("assertion_line", str(lineno)))
         if context := getattr(item, "_checked_http_assertions", None):
             number, executed = context
             executed.append(orig)
