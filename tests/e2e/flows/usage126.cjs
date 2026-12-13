@@ -17,6 +17,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
   const fixtures = await browser.newContext();
   const contexts = [];
   const screenshots = [];
+  const unpublishedTitle = "集計に出さない未公開の手順書";
   async function capture(page,id) {
     if (!evidence) return;
     const visible = await page.locator("body").innerText();
@@ -31,7 +32,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
         method:data === undefined ? "GET" : "POST", data,
         headers:{Authorization:"Bearer " + actor},
       });
-      assert.equal(result.status(),status,route);
+      assert.equal(result.status(),status,route+(result.status()===status ? "" : ": "+await result.text()));
       return result.json();
     }
     const group = (kind,name,members) => api(admin,"groups",201,{kind,name,leaders:["writer"],members});
@@ -52,7 +53,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
         });
       }
       assert.match(version.published,/^[a-f0-9]{32}$/);
-      return {id:doc.id, title, resource};
+      return {id:doc.id, title, resource, sequence:version.sequence};
     }
     const a = await publish(projectA,[audience.id,overlap.id],titleA,"梱包照合番号は倉庫の帳票に記載します。");
     const b = await publish(projectB,[narrow.id],titleB,"報告は月末に集約します。");
@@ -88,7 +89,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     const visibleRow = (page,title)=>resultTable(page).getByRole("row").filter({
       has:page.getByRole("cell",{name:title,exact:true}),
     });
-    async function collect(page, start, end, status=200) {
+    async function collect(page, start, end, status=200, empty=false) {
       await page.locator("#period-start").fill(start);
       await page.locator("#period-end").fill(end);
       const received = page.waitForResponse(response=>{
@@ -104,7 +105,12 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
       ));
       if (status!==200) return;
       await page.getByRole("heading",{name:summaryTitle,exact:true}).waitFor();
-      await resultTable(page).waitFor();
+      if (empty) {
+        await page.getByText("集計できる公開文書はありません。",{exact:true}).waitFor();
+        assert.equal(await resultTable(page).count(),0);
+      } else {
+        await resultTable(page).waitFor();
+      }
       return response.json();
     }
     const start = "2000-01-01";
@@ -181,6 +187,26 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.equal(operations.filter(name=>name==="回答参照").length,1);
     assert.equal(await audit.getByText(term,{exact:true}).count(),0);
     await checkpoint?.("auditor-detail",auditorPage);
+
+    const unsubmitted = await api(editor,"documents",201,{
+      project:projectA.id,viewers:[audience.id],steps:["admin"],
+    });
+    const submitted = await api(editor,"documents/"+unsubmitted.id+"/revisions",201,{
+      expected:unsubmitted.sequence,title:unpublishedTitle,sections:[{heading:"確認",text:"集計の合成試験。"}],
+    });
+    assert.ok(submitted.draft && !submitted.published);
+    for (const page of [ownerPage,auditorPage]) {
+      const limited = await collect(page,start,end);
+      assert.ok(limited.every(row=>row.document!==unsubmitted.id),"[usage-no-unpublished]");
+      assert.equal(await visibleRow(page,unpublishedTitle).count(),0);
+    }
+    const paused = await api(editor,a.resource+"/publication",200,{action:"掲載停止",expected:a.sequence});
+    const stillVisible = rowsFor(await collect(ownerPage,start,end),[a,b]);
+    assert.deepEqual(stillVisible.map(cells),[expectedB],"[usage-no-paused] 作成者の集計にも掲載停止中の文書を表示しない");
+    assert.equal(await visibleRow(ownerPage,titleA).count(),0);
+    assert.deepEqual(await collect(auditorPage,start,end,200,true),[]);
+    await api(editor,a.resource+"/publication",200,{action:"再公開",expected:paused.sequence});
+    assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[expectedA]);
     return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),metrics:metricsValues,
       operations:operations.toSorted(),retry:true,screenshots};
   } finally {
