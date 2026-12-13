@@ -67,7 +67,7 @@ def measure():
                     "source_hashes": {
                         name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names
                     },
-                    "measured_before_touch": [Path(name).name for name in measured],
+                    "measured_before_touch": [Path(name).relative_to(root).as_posix() for name in measured],
                     "runtime": sys.version.split()[0],
                     "platform": sys.platform,
                     "coverage_version": __version__,

@@ -105,3 +105,104 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     (dist / "app.py").write_text("different = True\n")
     with pytest.raises(ValueError, match="テスト配布物が正本と一致しません"):
         BrowserTrace(raw, source, PORTS)
+
+
+def test_browser_python_sources_keep_distinct_relative_paths(trace, expected_error):
+    """同名の画面モジュールも配布・実行観測・網羅率で別々の相対パスを使う。"""
+    from pathlib import Path
+    from shutil import copyfile
+    from subprocess import run
+
+    from packages.tools.build_frontend import DIST, copy_python_sources
+    from packages.tools.ci.browser_coverage import HARNESS, LOCK, WHEEL_NAMES
+    from packages.tools.testing.frontend_coverage_report import valid_source
+
+    root, source, _, report = trace
+    paths = ("reader/parts.py", "editor/parts.py")
+    for value, name in enumerate(paths, start=2):
+        path = root / SOURCE / name
+        path.parent.mkdir()
+        path.write_text(f"def step():\n    return {value}\n")
+    dest = root / DIST
+    files = copy_python_sources(dest, root)
+    assert files == {
+        "/workspace.py": "./workspace.py",
+        "/reader/parts.py": "./reader/parts.py",
+        "/editor/parts.py": "./editor/parts.py",
+    }
+    assert not (dest / "parts.py").exists()
+    names = inventory(root)
+    assert set(names) == {"app.py", "workspace.py", *paths}
+    assert names[paths[0]]["sha256"] != names[paths[1]]["sha256"]
+    hashes = {name: row["sha256"] for name, row in names.items()}
+    report["inventory"] = names
+    report["stages"]["portal"]["arcs"].update({name: [[-1, 2], [2, -1]] for name in paths})
+    check_report(report, source, root, hashes, PORTS)
+    flattened_hashes = hashes.copy()
+    flattened_hashes["parts.py"] = flattened_hashes.pop(paths[1])
+    with expected_error(ValueError, match="配布元の正本"):
+        check_report(report, source, root, flattened_hashes, PORTS)
+    measurement = {
+        "trace_schema": 2,
+        "standard_build_unchanged": True,
+        "external_browser_requests": 0,
+        "sha": source["sha"],
+        "distribution": "b" * 64,
+        "browser": "Chromium",
+        "source_inventory": {
+            name: {"source": (SOURCE / name).as_posix(), "sha256": hashes[name]} for name in paths
+        },
+        "excluded": {},
+    }
+    assert source["sha"] == valid_source(measurement)["sha"]
+    row = measurement["source_inventory"].pop(paths[1])
+    measurement["source_inventory"]["parts.py"] = row
+    with expected_error(ValueError, match="計測対象のパス"):
+        valid_source(measurement)
+
+    public = root / "packages/frontend/public"
+    public.mkdir(parents=True)
+    for name in ("index.html", "ui.css"):
+        (public / name).write_text(name)
+        copyfile(public / name, dest / name)
+    (dest / "vendor/puepy").mkdir(parents=True)
+    lock = dest / LOCK
+    lock.parent.mkdir(parents=True)
+    lock.write_text(
+        json.dumps({"packages": {name: {"file_name": name + ".whl", "sha256": "c" * 64} for name in WHEEL_NAMES}})
+    )
+    (dest / "editor_contract.py").write_text("GENERATED = True\n")
+    (dest / "pyscript.json").write_text(
+        json.dumps(
+            {
+                "interpreter": "/vendor/pyodide/pyodide.mjs",
+                "files": files | {"/editor_contract.py": "./editor_contract.py"},
+            }
+        )
+    )
+    for command in (
+        ("init", "-q"),
+        ("add", "packages/frontend/src", "packages/frontend/public"),
+        (
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "fixture",
+        ),
+    ):
+        run(["git", *command], cwd=root, check=True, capture_output=True)
+    script = Path(HARNESS).resolve()
+    arguments = ["node", str(script), "--check-inventory"]
+    ready = run(arguments, cwd=root, check=True, capture_output=True, text=True)
+    listed = json.loads(ready.stdout)
+    assert listed == {
+        name: {"source": (SOURCE / name).as_posix(), "sha256": digest} for name, digest in hashes.items()
+    }
+    (dest / paths[1]).unlink()
+    missing = run(arguments, cwd=root, check=False, capture_output=True, text=True)
+    assert missing.returncode == 1 and "配布Python在庫の不一致" in missing.stderr

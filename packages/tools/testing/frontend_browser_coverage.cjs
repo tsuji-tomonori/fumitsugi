@@ -9,9 +9,10 @@ const git = (...args) => cp.execFileSync("git",args);
 const sha = git("rev-parse","HEAD").toString().trim();
 const dist = "packages/frontend/dist";
 const sourceRoot = "packages/frontend/src/web_app";
-const sources = git("ls-tree","-r","--name-only",sha,"--",sourceRoot)
-  .toString().trim().split("\n").filter(file => file.endsWith(".py"));
-const files = sources.map(file => path.basename(file)).sort();
+const sources = git("ls-tree","-r","-z","--name-only",sha,"--",sourceRoot)
+  .toString().split("\0").filter(file => file.endsWith(".py"));
+const sourcePath = source => path.posix.relative(sourceRoot,source);
+const files = sources.map(sourcePath).sort();
 const index = fs.readFileSync(dist+"/index.html","utf8");
 const config = JSON.parse(fs.readFileSync(dist+"/pyscript.json","utf8"));
 const lock = JSON.parse(fs.readFileSync(dist+"/vendor/pyodide/pyodide-lock.json","utf8"));
@@ -31,10 +32,19 @@ const quotation = "精算は帰着後3営業日以内です。";
 const digest = value => crypto.createHash("sha256").update(value).digest("hex");
 const replace = (text, from, to) => { assert.equal(text.split(from).length,2); return text.replace(from,to); };
 
+function applicationFiles(folder, prefix="") {
+  return fs.readdirSync(folder,{withFileTypes:true}).flatMap(entry=>{
+    const name=prefix+entry.name;
+    if (name==="vendor") return [];
+    if (entry.isDirectory()) return applicationFiles(path.join(folder,entry.name),name+"/");
+    if (entry.isFile() && name.endsWith(".py")) return [name];
+    return [];
+  });
+}
+
 function distributionPlan() {
   assert.ok(files.length > 0 && new Set(files).size === files.length);
-  const rootPython = fs.readdirSync(dist).filter(name => name.endsWith(".py")).sort();
-  assert.deepEqual(rootPython, [...files,"editor_contract.py"].sort(),"配布Python在庫の不一致");
+  assert.deepEqual(applicationFiles(dist).sort(),[...files,"editor_contract.py"].sort(),"配布Python在庫の不一致");
   const puepy = path.join(dist,"vendor/puepy");
   const runtime = fs.readdirSync(puepy).filter(name => name.endsWith(".py")).sort();
   const filesInConfig = Object.fromEntries([
@@ -48,7 +58,7 @@ function distributionPlan() {
     assert.equal(digest(git("show",sha+":packages/frontend/public/"+name)),digest(fs.readFileSync(dist+"/"+name)));
   }
   return Object.fromEntries(sources.map(source=>{
-    const name=path.basename(source);
+    const name=sourcePath(source);
     const expected=digest(git("show",sha+":"+source));
     assert.equal(expected,digest(fs.readFileSync(source)),"作業木と確定SHAの不一致: "+source);
     assert.equal(expected,digest(fs.readFileSync(dist+"/"+name)),"配布モジュールのSHA不一致: "+name);
@@ -459,6 +469,10 @@ function traceReceipt(report, plan, steps) {
 }
 
 (async()=>{
+  if (wheels==="--check-inventory" && !output) {
+    console.log(JSON.stringify(distributionPlan()));
+    return;
+  }
   assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle|rule-review|usage]");
   assert.ok(["reader","editor-history","markdown-intake","lifecycle","rule-review","usage"].includes(mode),"計測する導線が不明");
   assert.ok(!fs.existsSync(output),"計測結果の保存先は新規ファイルを指定してください。");
