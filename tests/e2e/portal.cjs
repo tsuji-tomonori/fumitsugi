@@ -262,6 +262,62 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByText("利用者を招待",{exact:true}).click();
     await page.locator(".entry").filter({hasText:"開発"}).getByRole("button",{name:"所属一覧"}).click();
     await page.getByRole("table",{name:"所属一覧"}).getByRole("row").filter({hasText:"writer"}).waitFor();
+    await button("部署・プロジェクト・属性値を作成").click();
+    await page.locator("#kind").selectOption("部署");
+    await page.locator("#name").fill("移管先部署（検証）");
+    await page.locator("#leaders").fill("browser-user");
+    await button("保存").click();
+    await page.getByText("組織の設定を保存しました。").waitFor();
+    const orgGroups = () => page.evaluate(async () => {
+      const res = await fetch("/api/groups", {headers:{Authorization:"Bearer " + localStorage.getItem("access")}});
+      if(!res.ok) throw new Error("組織の読み戻しに失敗しました。");
+      return res.json();
+    });
+    const orgBaseline = await orgGroups();
+    const project = orgBaseline.find(group => group.name==="開発").id;
+    const destination = orgBaseline.find(group => group.name==="移管先部署（検証）").id;
+    const observedChanges = [];
+    const observeChange = req => {
+      const url = new URL(req.url());
+      if(req.method()==="POST" && url.pathname.startsWith("/api/organization-changes")){
+        observedChanges.push([url.pathname,req.postDataJSON()]);
+      }
+    };
+    page.on("request", observeChange);
+    const changePanel = page.getByText("組織と管理権限の変更",{exact:true});
+    const destinationField = page.locator("#change-parent");
+    await page.setViewportSize({width:390,height:780});
+    await changePanel.click();
+    await page.locator("#change-target").fill(project);
+    assert.equal(await destinationField.evaluate(field => field.required && !!field.labels[0].querySelector(".required")),true,"[org-transfer-required]");
+    await button("影響範囲を確認").click();
+    await page.locator("#validation-for-change-parent").waitFor();
+    assert.deepEqual(observedChanges,[]);
+    assert.equal(await destinationField.getAttribute("aria-describedby"),"validation-for-change-parent");
+    assert.equal(await destinationField.evaluate(field => document.activeElement===field),true);
+    await page.locator("#change-action").selectOption("削除");
+    await destinationField.waitFor({state:"hidden"});
+    assert.equal(await destinationField.isDisabled(),true);
+    assert.equal(await destinationField.getAttribute("aria-describedby"),null);
+    assert.equal(await page.locator("#validation-for-change-parent").count(),0);
+    await button("影響範囲を確認").click();
+    await page.getByRole("heading",{name:"管理変更の確認"}).waitFor();
+    await button("変更を取り消す").click();
+    await changePanel.waitFor();
+    await changePanel.click();
+    await page.locator("#change-target").fill(project);
+    await destinationField.selectOption(destination);
+    await button("影響範囲を確認").click();
+    await page.getByText("移管先　"+destination,{exact:true}).waitFor();
+    await button("変更を取り消す").click();
+    await changePanel.waitFor();
+    assert.deepEqual(observedChanges,[
+      ["/api/organization-changes/preview",{action:"削除",target:project}],
+      ["/api/organization-changes/preview",{action:"移管",target:project,parent:destination}],
+    ],"[org-transfer-no-mutation]");
+    assert.deepEqual(await orgGroups(),orgBaseline);
+    page.off("request", observeChange);
+    await page.setViewportSize({width:1280,height:720});
     const rolePreview = async action => {
       await page.getByText("組織と管理権限の変更",{exact:true}).click();
       await page.locator("#change-action").selectOption(action);

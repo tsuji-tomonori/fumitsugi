@@ -71,6 +71,25 @@ def test_field_validation_accessible_description():
     assert 'getAttribute("aria-describedby"),"test-title-guide validation-for-title"' in route
 
 
+def test_admin_move_destination_follows_action():
+    """移管先は移管のときだけ必須とし、未入力と中止では組織を変えない。"""
+    source = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    definitions = {
+        node.name: ast.get_source_segment(source, node)
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    assert "on_change=change_destination" in definitions["change_controls"]
+    assert "field.required = moving" in definitions["change_destination"]
+    assert "field.disabled = not moving" in definitions["change_destination"]
+    assert "field.parentElement.hidden = not moving" in definitions["change_destination"]
+    preview = definitions["preview_admin_change"]
+    assert 'if action == "移管":' in preview and 'command["parent"] = value("change-parent")' in preview
+    script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert script.count("[org-transfer-required]") == 1
+    assert script.count("[org-transfer-no-mutation]") == 1
+
+
 def test_guide_steps_have_browser_evidence():
     """各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。"""
     screens = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
