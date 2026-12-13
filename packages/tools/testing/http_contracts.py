@@ -7,24 +7,32 @@ from xml.etree import ElementTree
 
 from packages.tools.design_docs import save
 from packages.tools.testing.evidence import item_name
-from packages.tools.testing.http_trace import boundary_operations, render
+from packages.tools.testing.http_trace import CONCURRENT_CASE, boundary_operations, case_operations, render
 
 
 def response_matrix(spec, junit):
     observed = defaultdict(lambda: defaultdict(set))
     checked_boundaries = set()
+    checked_conflicts = set()
+    conflict_routes = {
+        operation.route for operation in case_operations(CONCURRENT_CASE).values() if operation.route[2] == 409
+    }
     for case in ElementTree.parse(junit).iter("testcase"):
         if any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
             continue
         props = case.findall("./properties/property")
         node = next((p.get("value") for p in props if p.get("name") == "nodeid"), None)
         if node:
-            if boundary := boundary_operations(node):
+            boundary = boundary_operations(node)
+            if boundary or node == CONCURRENT_CASE:
                 values = defaultdict(list)
                 for prop in props:
                     values[prop.attrib["name"]].append(prop.attrib["value"])
                 render(values, values["observation"])
-                checked_boundaries.add(boundary["boundary"].route)
+                if boundary:
+                    checked_boundaries.add(boundary["boundary"].route)
+                else:
+                    checked_conflicts.update(conflict_routes)
             for prop in props:
                 if prop.get("name") == "http_response":
                     method, path, status = json.loads(prop.attrib["value"])
@@ -45,6 +53,8 @@ def response_matrix(spec, junit):
             for code in sorted(required & {"401", "422"} & codes.keys()):
                 if (*route, int(code)) not in checked_boundaries:
                     missing.append(f"{route[0]} {path} → {code}: 操作別の境界検査が未実行")
+            if "409" in required and (*route, 409) in conflict_routes - checked_conflicts:
+                missing.append(f"{route[0]} {path} → 409: 操作別の競合検査が未実行")
             rows.append((route, op["operationId"], required, codes))
     if not rows or missing:
         raise ValueError("HTTP契約の観測結果が不足しています。\n" + "\n".join(missing))
@@ -57,7 +67,7 @@ def contract_docs(out, spec):
         "",
         "必須の応答はOpenAPIの成功応答、全操作の401、更新競合のある操作の409、リクエスト本文を受け付ける操作の422。",
         "表には受入テストで実際に観測したその他の応答も掲載する。",
-        "必須の401・422は、その経路を対象にした合成境界検査の実測と検査式も照合する。",
+        "必須の401・422と、設定・組織・文書・承認の6経路の409は、操作別の実測と検査式も照合する。",
         "",
         "| API仕様 | HTTP応答 | 必須 | 観測したテストの証跡 |",
         "| --- | --- | --- | --- |",

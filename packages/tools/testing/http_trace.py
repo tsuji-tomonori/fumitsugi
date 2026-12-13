@@ -55,6 +55,8 @@ DOCUMENT = "/api/documents/{key}"
 ATTACHMENT = DOCUMENT + "/attachments/{name}"
 ACCESS_REQUEST = DOCUMENT + "/access-requests"
 REVOKE = "/api/access-requests/{key}/revocation"
+CONCURRENT_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract"
+STALE_SETTING = 'response.json() == {"detail": "設定が更新されています。"}'
 CASE_OPERATIONS = {
     "tests/test_http_contracts.py::test_approval_and_review_contract": {
         "publish-vote": Operation(
@@ -79,9 +81,21 @@ CASE_OPERATIONS = {
             "response.json() == reviewed",
         ),
     },
-    "tests/test_http_contracts.py::test_concurrent_update_contract": {
+    CONCURRENT_CASE: {
         "empty-rules": Operation(
             "規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []", "predicate"
+        ),
+        "metadata-conflict": Operation(
+            "古い世代のメタデータ設定を拒む", ("PUT", "/api/metadata/{key}", 409), STALE_SETTING
+        ),
+        "policy-conflict": Operation(
+            "古い世代の承認経路の設定を拒む", ("PUT", "/api/approval-policy", 409), STALE_SETTING
+        ),
+        "group-conflict": Operation("古い世代の組織変更を拒む", ("PUT", "/api/groups/{key}", 409), STALE_SETTING),
+        "document-conflict": Operation(
+            "古い世代の文書設定を拒む",
+            ("PUT", DOCUMENT + "/settings", 409),
+            'response.json() == {"detail": "文書の設定が更新されています。"}',
         ),
         "rule-approve": Operation(
             "現在の規程を承認する", ("POST", APPROVE, 200), 'body.get("approved_by") == fixture_actor', "predicate"
@@ -89,8 +103,12 @@ CASE_OPERATIONS = {
         "rule-conflict": Operation(
             "同じ規程の再承認が競合で拒否されることを確認する",
             ("POST", APPROVE, 409),
-            "isinstance(detail, str) and bool(detail)",
-            "predicate",
+            'response.json() == {"detail": "この規程は承認済みです。"}',
+        ),
+        "vote-conflict": Operation(
+            "古い承認状態に基づく投票を拒む",
+            ("POST", DOCUMENT + "/votes", 409),
+            'response.json() == {"detail": "承認状態が変わりました。"}',
         ),
     },
     "tests/test_http_contracts.py::test_openapi_boundaries": {

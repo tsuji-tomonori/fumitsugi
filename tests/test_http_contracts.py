@@ -94,7 +94,25 @@ def test_approval_and_review_contract(client, checked_http):
 
 
 def test_concurrent_update_contract(client, checked_http):
-    """世代や承認状態が古い更新は、設定・組織・文書・承認で409と日本語の理由を返す。"""
+    """設定・組織・文書・承認の競合理由を操作ごとに応答と照合し、対象や監査を変えない。"""
+    from packages.database.src.store import transaction
+
+    def snapshot():
+        with transaction() as db:
+            return {kind: db.rows(kind) for kind in ("field", "policy", "group", "doc", "rev", "rule", "audit")}
+
+    def verify_settings(response):
+        assert response.json() == {"detail": "設定が更新されています。"}
+
+    def verify_document(response):
+        assert response.json() == {"detail": "文書の設定が更新されています。"}
+
+    def verify_rule(response):
+        assert response.json() == {"detail": "この規程は承認済みです。"}
+
+    def verify_vote(response):
+        assert response.json() == {"detail": "承認状態が変わりました。"}
+
     app.dependency_overrides[principal] = lambda: ("owner", False, True)
     checked_http("empty-rules", "/api/rules")
     field = {"label": "情報", "visibility": "全員", "expected": 100}
@@ -106,20 +124,23 @@ def test_concurrent_update_contract(client, checked_http):
     rule = client.post("/api/rules", json={"project": project, "title": "規程", "checks": ["項目"]}).json()
     revision = {"expected": doc["sequence"], "title": "題名", "sections": [{"heading": "項目", "text": "本文"}]}
     saved = client.post(url + "/revisions", json=revision).json()
-    for path, data in [
-        ("/api/metadata/topic", field),
-        ("/api/approval-policy", policy),
-        ("/api/groups/" + project, {**group, "expected": 100}),
-        (url + "/settings", {"project": project, "expected": 100}),
-    ]:
-        response = client.put(path, json=data)
-        assert response.status_code == 409 and response.json()["detail"]
+    before = snapshot()
+    checked_http("metadata-conflict", "/api/metadata/topic", verify_settings, json=field)
+    checked_http("policy-conflict", "/api/approval-policy", verify_settings, json=policy)
+    checked_http("group-conflict", "/api/groups/" + project, verify_settings, json={**group, "expected": 100})
+    checked_http(
+        "document-conflict", url + "/settings", verify_document, json={"project": project, "expected": 100}
+    )
+    assert snapshot() == before
+
     app.dependency_overrides[principal] = lambda: ("lead", False, False)
     approve = f"/api/rules/{rule['id']}/approve"
     checked_http("rule-approve", approve)
-    checked_http("rule-conflict", approve)
+    before = snapshot()
+    checked_http("rule-conflict", approve, verify_rule)
     vote = {"revision": saved["draft"], "expected": saved["sequence"] + 1, "accept": True}
-    assert client.post(url + "/votes", json=vote).status_code == 409
+    checked_http("vote-conflict", url + "/votes", verify_vote, json=vote)
+    assert snapshot() == before
 
 
 def test_openapi_boundaries(client, checked_http):
