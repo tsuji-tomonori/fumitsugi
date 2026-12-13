@@ -4,8 +4,10 @@ import hashlib
 import json
 import re
 import shlex
+from datetime import date
 from threading import Lock
 from typing import NamedTuple
+from urllib.parse import parse_qsl, urlencode
 
 FIELDS = frozenset(
     "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict".split()
@@ -29,6 +31,8 @@ STATES = frozenset(
 WITHHELD_STATUS = frozenset({401, 403, 404})
 WITHHELD_BODY = "本文非掲載"
 VERDICTS = frozenset({"OK", "NG", "根拠不足"})
+PERIOD_ROUTES = frozenset({("GET", "/api/usage"), ("POST", "/api/audit-export")})
+PERIOD_KEYS = frozenset({"start", "end"})
 
 
 STATUS_ASSERTION = "observed_status == operation.route[2]"
@@ -232,12 +236,35 @@ def payload(raw):
         return "非JSON"
 
 
-def trace(number, route, request, response, binary):
+def is_day(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def period_query(route, raw):
+    """合成試験の期間指定だけを残し、検索語・識別子・任意の入力は記録しない。"""
+    if tuple(route[:2]) not in PERIOD_ROUTES or route[2] in WITHHELD_STATUS or not raw:
+        return {}
+    try:
+        fields = dict(parse_qsl(raw.decode("ascii"), keep_blank_values=True, max_num_fields=64))
+    except ValueError:
+        return {}
+    return {key: value for key, value in fields.items() if key in PERIOD_KEYS and is_day(value)}
+
+
+def trace(number, route, request, response, binary, *, query=b""):
     if route[2] in WITHHELD_STATUS:
         body = WITHHELD_BODY
     else:
         body = f"添付 {len(response)} bytes" if binary else payload(response)
     record = dict(number=number, route=route, input=payload(request), output=body)
+    if period := period_query(route, query):
+        record["period"] = period
     return json.dumps(record, ensure_ascii=False, sort_keys=True)
 
 
@@ -274,7 +301,10 @@ def observe(app, properties):
                     [
                         ("http_response", json.dumps(info)),
                         ("observation", f"{method} {path} → HTTP {status}"),
-                        ("http_trace", trace(completed, info, raw, response, binary)),
+                        (
+                            "http_trace",
+                            trace(completed, info, raw, response, binary, query=scope.get("query_string", b"")),
+                        ),
                     ]
                 )
 
@@ -292,6 +322,7 @@ def render(values, observations):
     result = [
         "#### 通信記録",
         "合成試験の応答完了順に記載。認証は試験環境で設定し、波括弧のIDと非表示の値は合成データに置き換える。",
+        "クエリは利用集計・監査明細の日付だけを掲載する。他の条件が必要な操作には合成値を補う。",
     ]
     for n, (request, item) in enumerate(zip(requests, traces, strict=True), 1):
         method, path, status = json.loads(request)
@@ -315,7 +346,18 @@ def render(values, observations):
                 and not (field == "output" and re.fullmatch("添付 [0-9]+ bytes", str(value)))
             ):
                 raise ValueError("許可していない内容です。")
-        command = f'curl -i -X {method} "$BASE_URL{path}"'
+        period = data.get("period", {})
+        if "period" in data and (
+            (method, path) not in PERIOD_ROUTES
+            or status in WITHHELD_STATUS
+            or not isinstance(period, dict)
+            or not period
+            or not period.keys() <= PERIOD_KEYS
+            or not all(is_day(value) for value in period.values())
+        ):
+            raise ValueError("HTTP証跡には許可した操作の期間だけを掲載できます。")
+        query = "?" + urlencode(sorted(period.items())) if period else ""
+        command = f'curl -i -X {method} "$BASE_URL{path}{query}"'
         if data["input"] not in ("空", "非JSON"):
             command += " --json " + shlex.quote(json.dumps(data["input"], ensure_ascii=False))
         output = (
