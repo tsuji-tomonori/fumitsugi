@@ -116,13 +116,14 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
 
 
 def test_attachment_failure_then_retry_uses_same_revision():
-    """添付のそばで取得状況を確認し、焦点と版を保って同じファイルを再取得できる。"""
+    """本文と添付欄で取得状況を共有し、焦点と版を保って同じファイルを再取得できる。"""
     import asyncio
 
     from packages.frontend.src.web_app.attachment_download import transfer_attachment
 
     portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'await require("./flows/attachment_feedback145.cjs")(browser, portal)' in portal
+    assert 'await require("./flows/inline_attachment145.cjs")(browser, portal)' in portal
 
     events = []
     name = "旅費 精算書.xlsx"

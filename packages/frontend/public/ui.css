@@ -230,6 +230,7 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reader-file-status:not([hidden]) { display: block; margin-block: .25rem .5rem; color: var(--muted); }
 .reader-file-status[data-file-transfer="failed"] { color: var(--error); }
 .reader-file-status[data-file-transfer="started"] { color: var(--brand-ink); }
+.attachment-link + .reader-file-status:not([hidden]) { display: inline; margin: 0 .35rem; }
 
 .rich-body:not([hidden]) {
   padding: clamp(.75rem, 3vw, 2.5rem);

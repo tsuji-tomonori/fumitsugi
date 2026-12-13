@@ -4,7 +4,7 @@ from base64 import b64encode
 
 from editor_contract import IMPORT_LIMITS
 from js import Uint8Array, document
-from markdown_import import attachment_spans, check_files, missing_links, name_key, outline
+from markdown_import import check_files, missing_links, name_key, outline
 from puepy import t
 from pyodide.ffi import JsException
 from ui import button, state, value
@@ -184,15 +184,3 @@ def draw_imported_files(intake):
             with t.label(for_=f"import-file-{index}"):
                 t.input(type="checkbox", id=f"import-file-{index}", checked=True)
                 t.span(f" {name}（{size:,}バイト）")
-
-
-def draw_attachment_inline(kind, text, doc, work, download):
-    parts = list(attachment_spans(text, doc["attachments"])) if kind == "span" else []
-    if not any(target for _, _, target in parts):
-        return False
-    for tag, label, target in parts:
-        if target:
-            button(label, download, doc["document"], target, work, doc.get("id"), style="attachment-link")
-        else:
-            getattr(t, tag)(label)
-    return True
