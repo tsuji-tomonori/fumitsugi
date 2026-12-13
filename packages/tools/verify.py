@@ -131,6 +131,9 @@ def generate(require_infra=False, out=Path("build/evidence")):
         contract_docs(out, spec)
         from packages.tools.ci.provenance import identity
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
+        from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
+        from packages.tools.testing.lambda_build_coverage import summary as lambda_coverage_summary
+        from packages.tools.testing.lambda_build_coverage import verify_checkout_receipt
 
         encoder = check_report(
             Path.cwd(),
@@ -138,6 +141,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
             json.loads((out / PROBE.name).read_text()),
             identity(),
         )
+        lambda_coverage = json.loads((out / LAMBDA_REPORT.name).read_text())
+        verify_checkout_receipt(Path.cwd(), lambda_coverage, identity()["sha"])
         save(
             out / "coverage.md",
             [
@@ -162,6 +167,8 @@ def generate(require_infra=False, out=Path("build/evidence")):
                         ("C0（行）", "C1（分岐）"), encoder.values(), strict=True
                     )
                 ),
+                "",
+                *lambda_coverage_summary(lambda_coverage),
             ],
         )
     guide = ["# 役割別クイックスタート"]

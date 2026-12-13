@@ -272,6 +272,114 @@ def test_encoder_unit_guard(tmp_path, expected_error):
     check_extracted_distribution(tmp_path, report, probe, paths, workflow["jobs"]["reports"]["steps"])
 
 
+def lambda_receipt(revision, source, limits):
+    from copy import deepcopy
+
+    from packages.tools.testing.lambda_build_coverage import CASES, ENTRY, RUNTIME, classify
+
+    details = {
+        "meta": {"branch_coverage": True},
+        "files": {
+            ENTRY: {
+                "summary": {
+                    "covered_lines": 90,
+                    "num_statements": 100,
+                    "covered_branches": 85,
+                    "num_branches": 100,
+                },
+                "executed_lines": list(range(1, 91)),
+                "missing_lines": list(range(91, 101)),
+                "excluded_lines": [],
+                "executed_branches": [[line, line + 1] for line in range(1, 86)],
+                "missing_branches": [[line, line + 1] for line in range(86, 101)],
+            },
+        },
+    }
+    coverage = classify(details, limits)
+    return {
+        "source": revision,
+        "inputs": source,
+        "unit": {"cases": list(CASES), "details": details, "coverage": coverage},
+        "build": {
+            "entries": [
+                "python -m packages.tools.build_lambda",
+                "python -m packages.tools.build_lambda --check-rebuild",
+            ],
+            "details": deepcopy(details),
+            "coverage": deepcopy(coverage),
+        },
+        "outputs": {
+            "layer_sha256": "b" * 64,
+            "layer_members": 10,
+            "modules": sum(name.startswith(tuple(root + "/" for root in RUNTIME)) for name in source),
+        },
+    }
+
+
+def test_lambda_build_coverage_keeps_runtime_and_unit_separate(tmp_path, expected_error):
+    """Lambda配布生成は単体と固定ロックからの実ビルドを別々に判定し、未達・欠測・別の版を拒否する。"""
+    from copy import deepcopy
+
+    import yaml
+
+    from packages.tools.testing.lambda_build_coverage import (
+        ENTRY,
+        REPORT,
+        classify,
+        install_build,
+        sha,
+        summary,
+        verify_receipt,
+    )
+
+    limits = {"line": 90, "branch": 85}
+    source = {ENTRY: {"sha256": "a" * 64}, "uv.lock": {"sha256": "b" * 64}}
+    revision = "c" * 40
+    receipt = lambda_receipt(revision, source, limits)
+    verify_receipt(receipt, source, revision, limits)
+    rows = summary(receipt)
+    assert "| 単体 | C0（行） | 90 / 100 | 90.00％ | 90％ |" in rows
+    assert "| 実ビルド | C1（分岐） | 85 / 100 | 85.00％ | 85％ |" in rows
+    for stage in ("unit", "build"):
+        below = deepcopy(receipt)
+        detail = below[stage]["details"]["files"][ENTRY]
+        detail["missing_branches"].insert(0, detail["executed_branches"].pop())
+        detail["summary"]["covered_branches"] = 84
+        below[stage]["coverage"] = classify(below[stage]["details"], limits)
+        with expected_error(ValueError, match=stage + ".*閾値に未達"):
+            verify_receipt(below, source, revision, limits)
+        omitted = deepcopy(receipt)
+        omitted[stage]["details"]["files"].clear()
+        with expected_error(ValueError, match="ファイル欠落"):
+            verify_receipt(omitted, source, revision, limits)
+        invented = deepcopy(receipt)
+        invented[stage]["coverage"]["line"]["covered"] = 96
+        with expected_error(ValueError, match=stage + ".*測定明細が不一致"):
+            verify_receipt(invented, source, revision, limits)
+    for other in (
+        receipt | {"source": "d" * 40},
+        receipt | {"inputs": source | {"uv.lock": {"sha256": "d" * 64}}},
+    ):
+        with expected_error(ValueError, match="別のソースまたは依存ロック"):
+            verify_receipt(other, source, revision, limits)
+    stage, checkout = tmp_path / "stage", tmp_path / "checkout"
+    payload = stage / "build/lambda"
+    payload.mkdir(parents=True)
+    (payload / "app.py").write_text("fixture = True\n", encoding="utf-8")
+    (stage / "build/dsql-layer.zip").write_bytes(b"fixture layer")
+    checkout.mkdir()
+    install_build(stage, checkout, {"layer_sha256": sha(b"fixture layer")})
+    assert (checkout / "build/lambda/app.py").read_bytes() == (payload / "app.py").read_bytes()
+    assert (checkout / "build/dsql-layer.zip").read_bytes() == b"fixture layer"
+    with expected_error(ValueError, match="上書きしません"):
+        install_build(stage, checkout, {"layer_sha256": sha(b"fixture layer")})
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution"]["steps"]
+    run = next(row["run"] for row in steps if "npx --yes aws-cdk" in row.get("run", ""))
+    assert run.index("lambda_build_coverage --install-build") < run.index("aws-cdk")
+    upload = next(row["with"]["path"].splitlines() for row in steps if row.get("id") == "upload")
+    assert REPORT.as_posix() in upload
+
+
 def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import json
     import os
@@ -289,6 +397,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from packages.tools.ci.guide_images import FILES
     from packages.tools.ci.provenance import DEMO_SHA, demo_inventory
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
+    from packages.tools.testing.lambda_build_coverage import ENTRY, RUNTIME, inputs
+    from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
 
     checkout, run = tmp_path / "checkout", tmp_path / "runner"
 
@@ -317,6 +427,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         SOURCE / "handler.py",
         SOURCE / "uv.lock",
         Path("pyproject.toml"),
+        Path("uv.lock"),
+        Path(ENTRY),
+        *(next((ROOT / pkg).glob("*.py")).relative_to(ROOT) for pkg in RUNTIME),
         Path("tests/e2e/screens.json"),
         BROWSER_SOURCE / "app.py",
         BROWSER_SOURCE / "workspace.py",
@@ -361,6 +474,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         )
 
     trace_receipt(source)
+    revision, input_inventory = inputs(checkout)
+    lambda_measurement = lambda_receipt(revision, input_inventory, {"line": 90, "branch": 85})
+    write(LAMBDA_REPORT, lambda_measurement)
     write(REPORT, report | {"source": source})
     write(PROBE, probe)
     for name in json.loads((ROOT / "tests/e2e/screens.json").read_text()):
@@ -499,6 +615,11 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     browser_trace.write_text(json.dumps(incomplete))
     run_reports(message="ブラウザーPythonの正本に対する実行観測が不足しています")
     browser_trace.write_bytes(original_trace)
+    lambda_trace = extracted / LAMBDA_REPORT
+    original_build = lambda_trace.read_bytes()
+    lambda_trace.write_text(json.dumps(lambda_measurement | {"source": "0" * 40}))
+    run_reports(message="配布生成の測定が別のソース")
+    lambda_trace.write_bytes(original_build)
     assert not (reports / "build").exists() and not (reports / "cdk.out").exists()
 
     run_reports()

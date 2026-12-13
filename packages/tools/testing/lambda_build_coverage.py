@@ -5,6 +5,8 @@ import ast
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,8 +15,9 @@ from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from packages.tools.testing.coverage_gate import METRICS, inventory
+from packages.tools.testing.coverage_gate import METRICS, inventory, verify_file_details
 
+REPORT = Path("build/evidence/lambda-build-coverage.json")
 ENTRY = "packages/tools/build_lambda.py"
 RUNTIME = tuple(f"packages/{name}/src" for name in ("agent", "backend", "database", "model"))
 CONFIG = ("pyproject.toml", "uv.lock")
@@ -69,33 +72,75 @@ def classify(report, limits):
     files = report["files"]
     inventory(files, {ENTRY}, exact=True)
     data = files[ENTRY]
+    verify_file_details(ENTRY, data)
     counts = {}
     for metric, (covered, total) in METRICS.items():
-        ran = data["executed_lines" if metric == "line" else "executed_branches"]
-        missed = data["missing_lines" if metric == "line" else "missing_branches"]
         n, denominator = data["summary"][covered], data["summary"][total]
-
-        def normalize(rows):
-            return {tuple(i) if isinstance(i, list) else i for i in rows}
-
-        reached, unreachable = normalize(ran), normalize(missed)
-        if (
-            not denominator
-            or len(reached) != len(ran)
-            or len(unreachable) != len(missed)
-            or reached & unreachable
-            or len(ran) != n
-            or len(ran) + len(missed) != denominator
-        ):
-            raise ValueError(f"{metric}: 実行箇所が測定値と一致しません。")
+        if denominator == 0:
+            raise ValueError(f"配布生成 {metric}: 測定の分母がありません。")
         counts[metric] = {
             "covered": n,
             "total": denominator,
             "minimum": limits[metric],
             "passed": n * 100 >= limits[metric] * denominator,
-            "missing": missed,
+            "missing": data["missing_lines" if metric == "line" else "missing_branches"],
         }
     return counts
+
+
+def verify_receipt(report, source, revision, limits):
+    """配布生成の同一版・単体・実ビルドの二つの明細を検証する。"""
+    if report.get("source") != revision or report.get("inputs") != source:
+        raise ValueError("配布生成の測定が別のソースまたは依存ロックです。")
+    if report["unit"]["cases"] != list(CASES) or report["build"]["entries"] != [
+        "python -m packages.tools.build_lambda",
+        "python -m packages.tools.build_lambda --check-rebuild",
+    ]:
+        raise ValueError("配布生成の測定手順が不足しています。")
+    for stage in ("unit", "build"):
+        measured = classify(report[stage]["details"], limits)
+        if measured != report[stage]["coverage"] or not all(row["passed"] for row in measured.values()):
+            raise ValueError(f"配布生成 {stage}: 測定明細が不一致または閾値に未達です。")
+    outputs = report["outputs"]
+    if (
+        not re.fullmatch(r"[a-f0-9]{64}", outputs.get("layer_sha256", ""))
+        or type(outputs.get("layer_members")) is not int
+        or outputs["layer_members"] < 1
+        or outputs.get("modules") != sum(name.startswith(tuple(root + "/" for root in RUNTIME)) for name in source)
+    ):
+        raise ValueError("配布生成の出力識別子が不足しています。")
+
+
+def verify_checkout_receipt(checkout, report, expected_sha):
+    """展開された証跡を同じソースと現在の既存閾値に照合する。"""
+    revision, source = inputs(checkout)
+    if revision != expected_sha:
+        raise ValueError("配布生成の検証対象が同じSHAではありません。")
+    limits = tomllib.loads((checkout / "pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
+    verify_receipt(report, source, revision, limits)
+
+
+def summary(report):
+    """専用の二つの測定を、他のパッケージと合算せず掲載する。"""
+    rows = [
+        "## Lambda・DSQL Layer生成の専用計測",
+        "",
+        f"[同じ版の実行明細]({REPORT.name})",
+        "",
+        "配布物を作るPythonだけを対象にし、単体テストと固定ロックからの実ビルドを別に判定します。",
+        "他のパッケージやAWS上の実行とは合算しません。",
+        "",
+        "| 領域 | 指標 | 実行数 / 総数 | 実測 | 合格条件 |",
+        "| --- | --- | ---: | ---: | ---: |",
+    ]
+    for stage, stage_name in (("unit", "単体"), ("build", "実ビルド")):
+        for metric, label in (("line", "C0（行）"), ("branch", "C1（分岐）")):
+            measured = report[stage]["coverage"][metric]
+            count, total, limit = (measured[key] for key in ("covered", "total", "minimum"))
+            rows.append(
+                f"| {stage_name} | {label} | {count} / {total} | {count * 100 / total:.2f}％ | {limit}％ |"
+            )
+    return rows
 
 
 def unit(root, work):
@@ -181,9 +226,24 @@ def actual(stage, work, source):
     return json.loads(summary.read_text()), outputs
 
 
+def install_build(stage, root, outputs):
+    """単体と実ビルドの基準を満たした成果物だけをCDK合成へ渡す。"""
+    target = root / "build"
+    target.mkdir(exist_ok=True)
+    paths = ("lambda", "dsql-layer.zip")
+    if any((target / name).exists() or (target / name).is_symlink() for name in paths):
+        raise ValueError("配布検証済みの既存ビルドを上書きしません。")
+    shutil.copytree(stage / "build/lambda", target / "lambda")
+    layer = target / "dsql-layer.zip"
+    shutil.copyfile(stage / "build/dsql-layer.zip", layer)
+    if sha(layer.read_bytes()) != outputs["layer_sha256"]:
+        raise ValueError("CDKの入力Layerと計測済みのLayerが一致しません。")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", nargs="?", type=Path, default=REPORT)
+    parser.add_argument("--install-build", action="store_true")
     args = parser.parse_args()
     root = Path.cwd()
     output = args.output.resolve()
@@ -192,35 +252,41 @@ def main():
         work = Path(tmp)
         stage = work / "source"
         revision, source = inputs(root, stage)
-        unit_counts = classify(unit(root, work), limits)
+        unit_report = unit(root, work)
+        unit_counts = classify(unit_report, limits)
         build_report, outputs = actual(stage, work, source)
         build_counts = classify(build_report, limits)
-    report = {
-        "source": revision,
-        "inputs": source,
-        "exclusions": {
-            "runtime": "同梱する業務コードは各パッケージの測定範囲。生成コードの分母に混ぜない。",
-            "config": "TOMLとロックはGit・配布版を照合する入力。実行されるPython行ではない。",
-            "dependency": "外部wheel・ネイティブライブラリ・CAは固定ロックで取得する依存物。Gitの自筆Pythonではない。",
-            "other": "別のCDK、エンコーダー、ブラウザー、AWS本番はこの配布生成と別の測定範囲。",
-        },
-        "unit": {"cases": CASES, "coverage": unit_counts},
-        "build": {
-            "entries": [
-                "python -m packages.tools.build_lambda",
-                "python -m packages.tools.build_lambda --check-rebuild",
-            ],
-            "coverage": build_counts,
-        },
-        "outputs": outputs,
-    }
-    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    for role, metrics in [("unit", unit_counts), ("build", build_counts)]:
-        for metric, data in metrics.items():
-            print(
-                f"{role} {metric}: {data['covered']}/{data['total']} / {data['minimum']}％ （{'達成' if data['passed'] else '未達'}）"
-            )
-    return not all(row["passed"] for stage in (unit_counts, build_counts) for row in stage.values())
+        report = {
+            "source": revision,
+            "inputs": source,
+            "exclusions": {
+                "runtime": "同梱する業務コードは各パッケージの測定範囲。生成コードの分母に混ぜない。",
+                "config": "TOMLとロックはGit・配布版を照合する入力。実行されるPython行ではない。",
+                "dependency": "外部wheel・ネイティブライブラリ・CAは固定ロックで取得する依存物。Gitの自筆Pythonではない。",
+                "other": "別のCDK、エンコーダー、ブラウザー、AWS本番はこの配布生成と別の測定範囲。",
+            },
+            "unit": {"cases": list(CASES), "coverage": unit_counts, "details": unit_report},
+            "build": {
+                "entries": [
+                    "python -m packages.tools.build_lambda",
+                    "python -m packages.tools.build_lambda --check-rebuild",
+                ],
+                "coverage": build_counts,
+                "details": build_report,
+            },
+            "outputs": outputs,
+        }
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        for role, metrics in [("unit", unit_counts), ("build", build_counts)]:
+            for metric, data in metrics.items():
+                print(
+                    f"{role} {metric}: {data['covered']}/{data['total']} / {data['minimum']}％ （{'達成' if data['passed'] else '未達'}）"
+                )
+        verify_receipt(report, source, revision, limits)
+        if args.install_build:
+            install_build(stage, root, outputs)
+    return 0
 
 
 if __name__ == "__main__":

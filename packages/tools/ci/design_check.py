@@ -9,6 +9,7 @@ from packages.tools.ci.browser_runs import RUN_RECEIPT
 from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
 from packages.tools.ci.provenance import digest
 from packages.tools.testing.evidence import report
+from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
 from packages.tools.verify import generate
 
 INPUTS = (
@@ -27,6 +28,7 @@ INPUTS = (
     BROWSER_TRACE.name,
     "encoder.json",
     "encoder-unit-coverage.json",
+    LAMBDA_REPORT.name,
 )
 
 
