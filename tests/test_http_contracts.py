@@ -216,3 +216,97 @@ def test_openapi_error_shapes(client):
         denied = client.get(path)
         assert denied.status_code == code and set(denied.json()) == {"detail"}
         assert isinstance(denied.json()["detail"], str)
+
+
+def test_openapi_conditional_inputs(client):
+    """移管先と回答本文を必要な操作だけで受け付け、組合せの契約と実際の応答を一致させる。"""
+    from packages.database.src.store import transaction
+
+    spec = app.openapi()
+    schemas = spec["components"]["schemas"]
+    preview = "/api/organization-changes/preview"
+    commit = "/api/organization-changes"
+    inquiry = "/api/inquiry-threads/{key}"
+
+    def input_ref(path):
+        return spec["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+
+    for path, schema, action, field in (
+        (preview, "OrganizationChange", "移管", "parent"),
+        (inquiry, "InquiryAction", "回答", "answer"),
+    ):
+        assert input_ref(path) == f"#/components/schemas/{schema}"
+        assert schemas[schema]["if"] == {"properties": {"action": {"const": action}}, "required": ["action"]}
+        assert schemas[schema]["then"] == {"properties": {field: {"type": "string"}}, "required": [field]}
+        assert schemas[schema]["else"] == {"properties": {field: {"type": "null"}}}
+        assert field not in schemas[schema]["required"]
+    assert input_ref(commit) == "#/components/schemas/ConfirmChange"
+    assert schemas["ConfirmChange"]["properties"]["change"]["$ref"] == input_ref(preview)
+
+    def snapshot(*kinds):
+        with transaction() as db:
+            return tuple(db.rows(kind) for kind in kinds)
+
+    def reject(path, body, loc, reason):
+        response = client.post(path, json=body)
+        assert response.status_code == 422
+        errors = response.json()["detail"]
+        assert [(row["loc"], row["type"], reason in row["msg"]) for row in errors] == [(loc, "value_error", True)]
+
+    user = ["manager", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(user)
+
+    def group(kind, name):
+        return client.post("/api/groups", json={"kind": kind, "name": name, "leaders": ["manager"]}).json()["id"]
+
+    destination, project = group("部署", "移管先"), group("プロジェクト", "移管する文書の所属")
+    move = {"action": "移管", "target": project, "parent": destination}
+    remove = {"action": "削除", "target": project}
+    receipt = client.post(preview, json=move).raise_for_status().json()["receipt"]
+    reason = "移管するときだけ移管先を指定してください。"
+    kinds = ("group", "governance", "org-audit")
+    before = snapshot(*kinds)
+    for rejected in (
+        {"action": "移管", "target": project},
+        move | {"parent": None},
+        remove | {"parent": destination},
+    ):
+        reject(preview, rejected, ["body"], reason)
+        reject(commit, {"change": rejected, "receipt": receipt}, ["body", "change"], reason)
+        assert snapshot(*kinds) == before
+    assert (
+        client.post(preview, json=remove).raise_for_status().json()
+        == client.post(preview, json=remove | {"parent": None}).raise_for_status().json()
+    )
+    accepted_move = client.post(commit, json={"change": move, "receipt": receipt}).raise_for_status().json()
+    assert accepted_move["command"]["parent"] == destination
+
+    user[:] = ["reader", False, False]
+    answer = client.post("/api/answers", json={"query": "問い合わせ例"}).raise_for_status().json()
+    submit = f"/api/activity/{answer['request_id']}/inquiries"
+    receipt = (
+        client.post(submit, headers={"X-Fumitsugi-Answer": answer["inquiry_proof"]}).raise_for_status().json()
+    )
+    path = inquiry.format(key=receipt["id"])
+    user[:] = ["manager", False, True]
+    kinds = ("inquiry", "inquiry-audit", "inquiry-notice")
+    before = snapshot(*kinds)
+    reason = "回答時だけ回答本文を指定してください。"
+    reject(path, {"action": "引受", "expected": 0, "answer": "回答ではない"}, ["body"], reason)
+    assert snapshot(*kinds) == before
+    accepted = client.post(path, json={"action": "引受", "expected": 0}).raise_for_status().json()
+    assert accepted["generation"] == 1 and accepted["assignee"] == "manager"
+    before = snapshot(*kinds)
+    reply = {"action": "回答", "expected": 1}
+    for rejected in (reply, reply | {"answer": None}):
+        reject(path, rejected, ["body"], reason)
+        assert snapshot(*kinds) == before
+    responded = client.post(path, json=reply | {"answer": "対応しました"}).raise_for_status().json()
+    assert responded["generation"] == 2 and responded["answer"] == "対応しました"
+    user[:] = ["reader", False, False]
+    assert (
+        client.post(path, json={"action": "確認", "expected": 2, "answer": None})
+        .raise_for_status()
+        .json()["status"]
+        == "完了"
+    )
