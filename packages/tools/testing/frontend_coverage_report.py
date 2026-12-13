@@ -7,6 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from packages.tools.build_frontend import SOURCE
 from packages.tools.testing.coverage_gate import METRICS, coverage_points, inventory, verify_file_details
 
 SOURCE_FIELDS = ("sha", "distribution", "browser", "source_inventory", "excluded")
@@ -34,10 +35,10 @@ def valid_source(receipt):
     for name, entry in source["source_inventory"].items():
         path = Path(entry["source"])
         if (
-            path.name != name
-            or path.suffix != ".py"
-            or not path.is_relative_to("packages/frontend/src/web_app")
+            not path.is_relative_to(SOURCE)
             or ".." in path.parts
+            or path.relative_to(SOURCE).as_posix() != name
+            or path.suffix != ".py"
             or not re.fullmatch("[0-9a-f]{64}", entry["sha256"])
         ):
             raise ValueError("計測対象のパスまたはハッシュが不正です。")
@@ -165,7 +166,7 @@ def verify_checkout(result, checkout=None):
     commit = result["sha"]
     git = ["git"] if checkout is None else ["git", "-C", str(checkout)]
     tracked = subprocess.check_output(
-        [*git, "ls-tree", "-r", "-z", "--name-only", commit, "--", "packages/frontend/src/web_app"]
+        [*git, "ls-tree", "-r", "-z", "--name-only", commit, "--", SOURCE.as_posix()]
     )
     actual = {path for path in tracked.decode().split("\0") if path.endswith(".py")}
     inventory = result["source_inventory"]

@@ -5,18 +5,18 @@ import json
 import re
 from pathlib import Path
 
+from packages.tools.build_frontend import SOURCE as SOURCE
+from packages.tools.build_frontend import python_sources
+
 REPORT = Path("build/evidence/browser-python-trace.json")
-SOURCE = Path("packages/frontend/src/web_app")
 PRELOAD = Path("tests/e2e/browser_trace.cjs").resolve()
 
 
 def inventory(checkout=Path(".")):
     files = {}
-    for path in sorted((checkout / SOURCE).glob("*.py")):
+    for name, path in python_sources(checkout).items():
         source = path.read_bytes()
-        files[path.name] = {"sha256": hashlib.sha256(source).hexdigest(), "lines": len(source.splitlines())}
-    if "app.py" not in files or len(files) < 2:
-        raise ValueError("画面Pythonの正本が不足しています。")
+        files[name] = {"sha256": hashlib.sha256(source).hexdigest(), "lines": len(source.splitlines())}
     return files
 
 

@@ -9,6 +9,7 @@ from importlib.metadata import distribution
 from pathlib import Path
 
 DIST = Path("packages/frontend/dist")
+SOURCE = Path("packages/frontend/src/web_app")
 BUNDLES = {
     "pyscript": (
         "https://registry.npmjs.org/@pyscript/core/-/core-0.5.7.tgz",
@@ -87,6 +88,33 @@ def prepare():
     return cache
 
 
+def python_sources(checkout=Path(".")):
+    """配置した階層を保って、配布対象のPython正本を列挙する。"""
+    root = checkout / SOURCE
+    paths = sorted(root.rglob("*"))
+    if root.is_symlink() or any(path.is_symlink() for path in paths):
+        raise ValueError("画面Pythonの正本にリンクを含められません。")
+    files = {path.relative_to(root).as_posix(): path for path in paths if path.is_file() and path.suffix == ".py"}
+    if "app.py" not in files or len(files) < 2:
+        raise ValueError("画面Pythonの正本が不足しています。")
+    reserved = {"vendor", "guide-images", "editor_contract.py", "_coverage_boot.py"}
+    if any(name.split("/", 1)[0] in reserved for name in files):
+        raise ValueError("画面Pythonの正本が生成物または依存資材と重複しています。")
+    return files
+
+
+def copy_python_sources(dist, checkout=Path(".")):
+    """同名ファイルでも相対パスを保ち、ブラウザーが読み込む位置に写す。"""
+    files = {}
+    for name, path in python_sources(checkout).items():
+        target = dist / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        if name != "app.py":
+            files["/" + name] = "./" + name
+    return files
+
+
 def build(dist, cache):
     public = Path("packages/frontend/public")
     if {p.name for p in public.iterdir()} != {"index.html", "ui.css"} or 'href="/ui.css"' not in (
@@ -123,10 +151,7 @@ def build(dist, cache):
             shutil.copyfile(pkg.locate_file(item), dest)
             if item.suffix == ".py":
                 files["/" + dest.relative_to(dist).as_posix()] = "./" + item.as_posix()
-    for path in Path("packages/frontend/src/web_app").glob("*.py"):
-        shutil.copyfile(path, dist / path.name)
-        if path.name != "app.py":
-            files["/" + path.name] = "./" + path.name
+    files.update(copy_python_sources(dist))
     (dist / "editor_contract.py").write_text(
         "".join(f"{key} = {value!r}\n" for key, value in editor_contract().items())
     )
