@@ -210,8 +210,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     releaseSlow();
     await slowResponse;
     assert.equal(await page.getByRole("option",{name:/古い候補/}).count(),0);
-    await page.locator("#screen-search").fill("操作ガイド");
-    await page.locator("#screen-search").press("Enter");
+    await require("./flows/header_search_ime145.cjs")(page,
+      field => capture("145-header-search-ime", field));
     await page.getByText("閲覧する人", {exact:true}).click();
     await docLink("質問を開く").click();
     await page.locator("#question").waitFor();

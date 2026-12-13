@@ -115,6 +115,29 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
         files(tmp_path, "distribution")
 
 
+def test_header_search_uses_committed_text():
+    """日本語確定前のキーで画面遷移せず、確定した語だけで横断検索してから通常のEnterで選ぶ。"""
+    source = ast.parse((FRONT / "shell.py").read_text(encoding="utf-8"))
+    (combobox,) = [
+        call
+        for call in ast.walk(source)
+        if isinstance(call, ast.Call)
+        and any(
+            keyword.arg == "id"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value == "screen-search"
+            for keyword in call.keywords
+        )
+    ]
+    handlers = {keyword.arg for keyword in combobox.keywords}
+    assert {"on_input", "on_keydown", "on_compositionstart", "on_compositionend"} <= handlers
+    portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert 'await require("./flows/header_search_ime145.cjs")(page,' in portal
+    screenshots = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
+    assert screenshots["145-header-search-ime"].startswith("UI-056：")
+    assert 'capture("145-header-search-ime", field)' in portal
+
+
 def test_attachment_failure_then_retry_uses_same_revision():
     """本文と添付欄で結果を共有する。一時障害は同じ版で再試行し、権限失効や古い版では一覧を開き直す。"""
     import asyncio

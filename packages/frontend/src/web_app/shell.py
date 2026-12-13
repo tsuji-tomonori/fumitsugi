@@ -57,7 +57,24 @@ def choose(index):
         asyncio.ensure_future(perform(visit, (href,)))
 
 
+def composing_search(event):
+    return getattr(event, "isComposing", False) or event.target.hasAttribute("data-search-composing")
+
+
+def start_search_composition(event):
+    event.target.setAttribute("data-search-composing", "")
+    close_search()
+
+
+def finish_search_composition(event, guides):
+    event.target.removeAttribute("data-search-composing")
+    if document.activeElement == event.target:
+        search_input(event, guides)
+
+
 def search_keys(event):
+    if composing_search(event) or event.keyCode == 229:
+        return
     key = str(event.key)
     if key == "Escape":
         close_search()
@@ -77,6 +94,8 @@ def search_keys(event):
 
 
 def search_input(event, guides):
+    if composing_search(event):
+        return
     close_search()
     term = str(event.target.value).strip().casefold()
     if not term:
@@ -148,6 +167,8 @@ def header(signed, guides, signout):
                 aria_autocomplete="list",
                 on_input=lambda e: search_input(e, guides),
                 on_keydown=search_keys,
+                on_compositionstart=start_search_composition,
+                on_compositionend=lambda e: finish_search_composition(e, guides),
             )
             with t.div(id="suggestions", hidden=True):
 
