@@ -291,9 +291,23 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("執筆を始める").click();
     await page.locator("#doc-metadata").selectOption({label:"運用"});
     assert.equal(await page.locator("#title").evaluate(el => el.required), true);
+    const titleField = page.locator("#title");
+    await titleField.evaluate(el => {
+      const guide=document.createElement("span");
+      guide.id="test-title-guide"; guide.hidden=true;
+      guide.textContent="既存の入力案内";
+      el.after(guide); el.setAttribute("aria-describedby",guide.id);
+    });
+    const invalidWrites=[];
+    const invalidRequest=req=>{if(req.method()!=="GET" && new URL(req.url()).pathname.startsWith("/api/"))invalidWrites.push(req.url());};
+    page.on("request",invalidRequest);
     await page.getByRole("button",{name:/^(公開申請へ|公開へ)$/}).click();
     assert.equal(await page.getByRole("dialog",{name:"公開内容を確認"}).count(),0);
-    assert.ok(await page.locator("#title").evaluate(el => !el.validity.valid));
+    assert.ok(await titleField.evaluate(el => !el.validity.valid));
+    assert.equal(await titleField.getAttribute("aria-invalid"),"true",
+      "[field-validation-a11y] 入力欄を読み上げたとき未入力の状態を伝える");
+    assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide validation-for-title");
+    assert.equal(await page.locator("#validation-for-title").textContent(),"必須項目です。入力してください。");
     await take(21,"#validation");
     await page.locator("#validation button").click();
     assert.equal(await page.locator(":focus").getAttribute("id"),"title");
@@ -301,9 +315,19 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await page.locator("#validation").isVisible(),true,
       "[blank-title-remains-invalid] 空白だけでは未入力の案内を消さない");
     assert.equal(await page.locator("#validation button[data-field=title]").count(),1);
+    assert.equal(await titleField.getAttribute("aria-invalid"),"true");
+    await page.getByRole("button",{name:/^(公開申請へ|公開へ)$/}).click();
+    assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide validation-for-title");
     assert.equal(await page.getByRole("dialog",{name:"公開内容を確認"}).count(),0);
-    await page.locator("#title").fill("運用手順");
+    assert.deepEqual(invalidWrites,[]);
+    page.off("request",invalidRequest);
+    await titleField.fill("運用手順");
     assert.equal(await page.locator("#validation").isVisible(),false);
+    assert.equal(await titleField.getAttribute("aria-invalid"),null);
+    assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide");
+    await titleField.evaluate(el => {
+      el.removeAttribute("aria-describedby"); document.getElementById("test-title-guide").remove();
+    });
     page.once("dialog", dialog => {assert.equal(dialog.type(),"confirm"); return dialog.dismiss();});
     await page.locator("#purpose").getByRole("link",{name:"タスク",exact:true}).click();
     assert.equal(await page.locator("#title").inputValue(),"運用手順");

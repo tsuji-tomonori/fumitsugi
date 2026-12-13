@@ -53,6 +53,24 @@ def test_required_fields_match_models():
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
 
 
+def test_field_validation_accessible_description():
+    """共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。"""
+    sources = (FRONT / "ui.py").read_text(encoding="utf-8")
+    names = {
+        node.name: ast.get_source_segment(sources, node)
+        for node in ast.parse(sources).body
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert 'setAttribute("aria-invalid", "true")' in names["field_description"]
+    assert 'removeAttribute("aria-invalid")' in names["field_description"]
+    assert 'getAttribute("aria-describedby")' in names["field_description"]
+    assert "field_description(item, invalid=True)" in names["validation"]
+    assert "field_description(target, invalid=False)" in names["mark_dirty"]
+    route = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert route.count("[field-validation-a11y]") == 1
+    assert 'getAttribute("aria-describedby"),"test-title-guide validation-for-title"' in route
+
+
 def test_guide_steps_have_browser_evidence():
     """各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。"""
     screens = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
