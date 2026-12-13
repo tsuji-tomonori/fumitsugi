@@ -88,6 +88,18 @@ CASE_OPERATIONS = {
             "predicate",
         ),
     },
+    "tests/test_http_contracts.py::test_openapi_boundaries": {
+        "publish-valid-revision": Operation(
+            "上限内の題名と合成添付を含む版を保存し、版番号が進むことを確認する",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'body["sequence"] == doc["sequence"] + 1 and bool(body["published"])',
+        ),
+        "download-original-attachment": Operation(
+            "保存した合成添付を受け取り、元の内容とキャッシュ・ダウンロード指定を照合する",
+            ("GET", ATTACHMENT, 200),
+            "seen == expected_attachment",
+        ),
+    },
     "tests/test_governance.py::test_revoke_document_access": {
         "access-request": Operation(
             "読者が初めて閲覧を申請する",

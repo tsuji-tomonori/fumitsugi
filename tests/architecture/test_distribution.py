@@ -128,11 +128,13 @@ def test_encoder_assets():
         ("JWT形式", "eyJfixture.sample.invalid"),
         ("対照未検出", "Publication guide, step 1"),
         ("OCR失敗", "Publication guide, step 1"),
+        ("画像なし", ""),
+        ("出力先なし", ""),
     ],
-    ids=("clean", "email", "authorization", "fixture", "jwt", "control", "ocr-error"),
+    ids=("clean", "email", "authorization", "fixture", "jwt", "control", "ocr-error", "no-images", "no-directory"),
 )
 def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, observation):
-    """対照を認識し、公開用PNGにメールや認証値が写る場合、または文字認識が失敗した場合は配布前に止める。"""
+    """掲載画像がない場合や、対照の未検出、認証値やメールの写り込み、文字認識の失敗で配布前の検査を止める。"""
     import runpy
     import subprocess
     import sys
@@ -168,7 +170,15 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
 
     monkeypatch.setattr(subprocess, "run", tesseract)
     monkeypatch.setattr(sys, "argv", ["screen_privacy", str(dest), str(control)])
-    if case == "対照未検出":
+    if case in ("画像なし", "出力先なし"):
+        overview.unlink()
+        screenshot.unlink()
+        if case == "出力先なし":
+            dest.rename(tmp_path / "elsewhere")
+        with expected_error(ValueError, match="掲載画像がありません"):
+            run()
+        assert observed == [control]
+    elif case == "対照未検出":
         with expected_error(ValueError, match="合成メールの写り込みを検出できません"):
             run()
         assert observed == [control]
