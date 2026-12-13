@@ -299,6 +299,7 @@ REGISTRY = (
             ["QA-024", "test_public_module_descriptions"],
             ["QA-031", "test_dependency_artifacts"],
             ["QA-032", "test_quint_shard_plan"],
+            ["QA-054", "test_browser_run_inventory"],
             ["QA-028", "test_sdk_type_detection"],
             ["QA-033", "test_mutation_judgement"],
             ["QA-034", "test_source_safety"],

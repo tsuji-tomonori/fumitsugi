@@ -282,6 +282,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import yaml
 
     from packages.tools.build_frontend import inventory
+    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT
     from packages.tools.ci.guide_images import FILES
     from packages.tools.ci.provenance import DEMO_SHA, demo_inventory
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
@@ -322,6 +323,14 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     git("add", ".")
     git("commit", "-qm", "test: distribution reference")
     source = dict(repository="fixture/distribution", sha=git("rev-parse", "HEAD"), run="17", pr="", event="push")
+
+    def receipt(origin):
+        write(
+            RUN_RECEIPT,
+            dict(source=origin, workers=2, stages=[dict(id=key, result="成功", elapsed_ms=0) for key in COMMANDS]),
+        )
+
+    receipt(source)
     write(REPORT, report | {"source": source})
     write(PROBE, probe)
     for name in json.loads((ROOT / "tests/e2e/screens.json").read_text()):
@@ -444,6 +453,13 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     file.write_bytes(original + b"\n")
     run_reports(message="版・実行元・内容の不一致")
     file.write_bytes(original)
+    run_receipt = extracted / RUN_RECEIPT
+    original_receipt = run_receipt.read_bytes()
+    incomplete = json.loads(original_receipt)
+    incomplete["stages"].pop()
+    run_receipt.write_text(json.dumps(incomplete))
+    run_reports(message="ブラウザー試験の工程に欠落または重複があります")
+    run_receipt.write_bytes(original_receipt)
     assert not (reports / "build").exists() and not (reports / "cdk.out").exists()
 
     run_reports()
@@ -467,6 +483,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
 
     pr_env = {"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9", "GITHUB_SHA": "0" * 40}
     write(REPORT, report | {"source": source | {"event": "pull_request", "pr": "9"}})
+    receipt(source | {"event": "pull_request", "pr": "9"})
     subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
     pr_run = tmp_path / "pr-run"
     pr_run.mkdir()
