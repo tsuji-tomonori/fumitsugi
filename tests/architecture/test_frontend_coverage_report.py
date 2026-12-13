@@ -239,3 +239,91 @@ def test_browser_coverage_report_checks_committed_inventory(monkeypatch, options
     tracked_sources(monkeypatch, doc, **options)
     with expected_error(ValueError, match=message):
         verify_checkout(combine([doc]))
+
+
+def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, expected_error):
+    """閉じた証跡に5導線と実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
+    from copy import deepcopy
+
+    from packages.tools.ci.browser_coverage import WORKFLOWS, check_report, summarize
+
+    files = {A: "c" * 64, B: "c" * 64}
+    digest = hashlib.sha256("\n".join(f"{name} {value}" for name, value in sorted(files.items())).encode())
+    sha = "a" * 40
+    receipts = {}
+    for mode, phases in WORKFLOWS.items():
+        row = receipt(mode, {1, 2}, {(2, 3)}) | {
+            "workflow": mode,
+            "distribution": digest.hexdigest(),
+            "production_gate": "not evaluated",
+        }
+        receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
+    verified = []
+    monkeypatch.setattr(
+        "packages.tools.ci.browser_coverage.verify_checkout",
+        lambda value, *, checkout: verified.append((value["sha"], checkout)),
+    )
+    root = Path("checkout-fixture")
+    report = summarize(receipts, sha, files, root)
+    bundle = {"receipts": receipts, "report": report}
+    assert check_report(bundle, sha, files, root) == report
+    assert verified == [(sha, root), (sha, root)]
+    assert len(report["stages"]) == 15
+
+    missing = deepcopy(bundle)
+    del missing["receipts"]["rule-review"]
+    with expected_error(ValueError, match="導線が不足"):
+        check_report(missing, sha, files, root)
+    missing = deepcopy(bundle)
+    del missing["receipts"]["rule-review"]["phases"]["replayed"]
+    with expected_error(ValueError, match="再現の計測に不足"):
+        check_report(missing, sha, files, root)
+    foreign = deepcopy(bundle)
+    foreign["receipts"]["reader"]["workflow"] = "editor-history"
+    with expected_error(ValueError, match="導線・局面・用途"):
+        check_report(foreign, sha, files, root)
+    with expected_error(ValueError, match="対象の配布物と一致しません"):
+        check_report(bundle, sha, files | {"index.html": "d" * 64}, root)
+    wrong_source = deepcopy(bundle)
+    wrong_source["receipts"]["reader"]["sha"] = "e" * 40
+    with expected_error(ValueError, match="異なる版"):
+        check_report(wrong_source, sha, files, root)
+    inflated = deepcopy(bundle)
+    inflated["report"]["totals"]["line"]["covered"] += 1
+    with expected_error(ValueError, match="集計が実行位置と一致"):
+        check_report(inflated, sha, files, root)
+
+
+def test_browser_coverage_wheels_are_pinned(tmp_path, expected_error):
+    """計測に必要な資材だけを固定URL・ハッシュで取得し、内容やパスが異なる資材を拒む。"""
+    from io import BytesIO
+
+    from packages.tools.ci.browser_coverage import WHEEL_NAMES, prepare_wheels
+
+    data = b"locked fixture"
+    package = {
+        name: {"file_name": name + ".whl", "sha256": hashlib.sha256(data).hexdigest()} for name in WHEEL_NAMES
+    }
+    lock = {"info": {"version": "0.27.7"}, "packages": package}
+    urls = []
+
+    def fetch(url, timeout):
+        urls.append((url, timeout))
+        return BytesIO(data)
+
+    prepare_wheels(tmp_path, lock, fetch=fetch)
+    assert urls == [(f"https://cdn.jsdelivr.net/pyodide/v0.27.7/full/{name}.whl", 30) for name in WHEEL_NAMES]
+    assert {p.name for p in tmp_path.iterdir()} == {name + ".whl" for name in WHEEL_NAMES}
+    for path in tmp_path.iterdir():
+        assert path.read_bytes() == data
+    prepare_wheels(tmp_path, lock, fetch=fetch)
+    assert len(urls) == len(WHEEL_NAMES)
+
+    (tmp_path / "coverage.whl").write_bytes(b"wrong")
+    with expected_error(ValueError, match="固定版と一致しません"):
+        prepare_wheels(tmp_path, lock, fetch=fetch)
+    assert len(urls) == len(WHEEL_NAMES)
+    package["coverage"]["file_name"] = "../coverage.whl"
+    with expected_error(ValueError, match="名前またはハッシュ"):
+        prepare_wheels(tmp_path, lock, fetch=fetch)
+    assert not (tmp_path.parent / "coverage.whl").exists()

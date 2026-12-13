@@ -258,6 +258,13 @@ jobs:
           python -m packages.tools.ci.screen_privacy build/evidence/demo-review build/privacy-control.png
           python -m packages.tools.ci.screen_privacy build/evidence/demo-intake build/privacy-control.png
           uv run --locked --offline --all-groups python -m packages.tools.build_frontend --reproduce "$VERIFIED_COMMIT"
+      - name: 独立した合成データで画面の行と分岐を計測
+        env:
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
+        run: |
+          .venv/bin/python -m packages.tools.ci.browser_coverage \
+            "$RUNNER_TEMP/pyodide-coverage-wheels" build/evidence/browser-coverage.json \
+            --download-wheels >> "$GITHUB_STEP_SUMMARY"
           python -m packages.tools.ci.provenance stamp distribution .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
@@ -276,6 +283,7 @@ jobs:
             build/evidence/browser.jsonl
             build/evidence/browser-run.json
             build/evidence/browser-python-trace.json
+            build/evidence/browser-coverage.json
             build/evidence/encoder.json
             build/evidence/encoder-unit-coverage.json
             build/evidence/lambda-build-coverage.json

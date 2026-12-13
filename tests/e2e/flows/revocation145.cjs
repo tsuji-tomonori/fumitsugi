@@ -163,7 +163,12 @@ async function requestReading(viewer, document, title) {
   await viewer.reload();
   const row = viewer.locator(".entry").filter({has:viewer.getByText(title,{exact:true})});
   const button = row.getByRole("button",{name:"閲覧を申請",exact:true});
-  return submitFromScreen(viewer,button,"documents/"+document+"/access-requests",201);
+  const request=await submitFromScreen(viewer,button,"documents/"+document+"/access-requests",201);
+  const pending=viewer.locator("article .panel").filter({has:viewer.getByRole("heading",{name:title,exact:true})});
+  await pending.getByRole("button",{name:"閲覧申請を取り下げる",exact:true}).waitFor();
+  const task=pending.getByRole("link",{name:"この閲覧承認を開く",exact:true});
+  assert.equal(await task.getAttribute("href"),"#/requests/"+request.id);
+  return request;
 }
 
 async function approveReading(approver, id) {

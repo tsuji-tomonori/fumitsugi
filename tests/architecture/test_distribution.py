@@ -390,6 +390,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import yaml
 
     from packages.tools.build_frontend import inventory
+    from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
+    from packages.tools.ci.browser_coverage import WORKFLOWS, summarize
     from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
     from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
@@ -502,7 +504,31 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
         shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
-    write("build/frontend.json", {"sha": source["sha"], "files": inventory(checkout / "build/verified-site")})
+    site_files = inventory(checkout / "build/verified-site")
+    write("build/frontend.json", {"sha": source["sha"], "files": site_files})
+    from hashlib import sha256
+
+    from tests.architecture.test_frontend_coverage_report import file_row
+    from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
+
+    fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
+    raw = {}
+    for mode, phases in WORKFLOWS.items():
+        row = coverage_receipt(mode, {1, 2}, {(2, 3)}) | {
+            "sha": source["sha"],
+            "workflow": mode,
+            "production_gate": "not evaluated",
+            "distribution": fingerprint.hexdigest(),
+            "source_inventory": {
+                name: {"source": (BROWSER_SOURCE / name).as_posix(), "sha256": data["sha256"]}
+                for name, data in browser_files.items()
+            },
+            "measured": list(browser_files),
+            "files": {name: file_row({1, 2}, {1}, {(1, 2), (1, -1)}, {(1, 2)}) for name in browser_files},
+            "totals": {"num_statements": 4, "covered_lines": 2, "num_branches": 4, "covered_branches": 2},
+        }
+        raw[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
+    write(BROWSER_COVERAGE, {"receipts": raw, "report": summarize(raw, source["sha"], site_files, checkout)})
     for name in (
         "build/evidence/recovery.json",
         "build/evidence/browser.jsonl",
@@ -608,6 +634,13 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     run_receipt.write_text(json.dumps(incomplete))
     run_reports(message="ブラウザー試験の工程に欠落または重複があります")
     run_receipt.write_bytes(original_receipt)
+    coverage_report = extracted / BROWSER_COVERAGE
+    before_coverage = coverage_report.read_bytes()
+    incomplete = json.loads(before_coverage)
+    incomplete["report"]["totals"]["branch"]["covered"] += 1
+    coverage_report.write_text(json.dumps(incomplete))
+    run_reports(message="集計が実行位置と一致しません")
+    coverage_report.write_bytes(before_coverage)
     browser_trace = extracted / BROWSER_TRACE
     original_trace = browser_trace.read_bytes()
     incomplete = json.loads(original_trace)

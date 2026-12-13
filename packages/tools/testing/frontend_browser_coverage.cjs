@@ -453,7 +453,7 @@ function traceReceipt(report, plan, steps) {
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
   try {
     const common={
-      trace_schema:2, sha, distribution, browser:browser.version(),
+      trace_schema:2, sha, distribution, workflow:mode, browser:browser.version(),
       production_gate:"not evaluated", standard_build_unchanged:true, external_browser_requests:0,
       source_inventory:plan, excluded,
     };
@@ -465,7 +465,7 @@ function traceReceipt(report, plan, steps) {
       assert.deepEqual(Object.keys(measured.reports),Object.keys(ruleReviewSteps),"規程の提案・承認・判定・再現の計測が不足");
       const necessary=["app.py","session.py","ui.py","review_ui.py"];
       evidence={
-        ...common, workflow:"rule-review", scope:"local synthetic / review rule, decision and replay",
+        ...common, scope:"local synthetic / review rule, decision and replay",
         observations:measured.observations, aggregation:"none / cumulative reviewer checkpoints",
         phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
           checkedReport(report,plan,necessary);
@@ -483,7 +483,7 @@ function traceReceipt(report, plan, steps) {
       assert.deepEqual(Object.keys(measured.reports),Object.keys(lifecycleSteps),"承認・取消の計測局面が不足");
       const essential=["app.py","session.py","ui.py"];
       evidence={
-        ...common, workflow:"lifecycle", scope:"local synthetic / publication, reading access and revocation",
+        ...common, scope:"local synthetic / publication, reading access and revocation",
         observations:measured.observations, aggregation:"none / separate role snapshots; same-page counts are cumulative",
         phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
           checkedReport(report,plan,essential);
