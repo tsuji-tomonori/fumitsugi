@@ -181,6 +181,50 @@ module.exports = async function listReturn(browser, origin) {
         await actor.close();
       }
     }
+
+    // 先頭・近傍・節目・末尾を表示するだけでなく、キーボードで実際に移動する。
+    const deepScope=await api("groups",201,"POST",{
+      kind:"プロジェクト",name:"遠いページの合成スペース",leaders:["browser-user"],members:["reader"],
+      viewers:[audience.id],
+    });
+    for(let i=1;i<=111;i++){
+      const fresh=await api("documents",201,"POST",{project:deepScope.id});
+      await api("documents/"+fresh.id+"/revisions",201,"POST",{
+        expected:fresh.sequence,title:"ページ送り検証 "+String(i).padStart(3,"0"),
+        sections:[{heading:"一覧の資料",text:"ページ位置を確認する合成文書です。"}],
+      });
+    }
+    const deep=await browser.newContext({locale:"ja-JP",isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+    try{
+      const page=await deep.newPage();
+      await page.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+      const available=page.waitForResponse(value=>new URL(value.url()).pathname==="/api/documents"
+        && !new URL(value.url()).search);
+      await page.goto(new URL("#/documents?space="+deepScope.id,origin).href);
+      assert.equal((await (await available).json()).filter(row=>row.project===deepScope.id).length,111);
+      const count=page.locator("article .count");
+      const pager=page.getByRole("navigation",{name:"ページ送り",exact:true});
+      await count.filter({hasText:/111件\s*1 \/ 12 ページ/}).waitFor();
+      assert.equal(await pager.getByRole("link",{name:"10",exact:true}).count(),1,
+        "[far-page-milestone] 先頭から節目の10ページへ直接移動できる");
+      async function move(to, rows=10){
+        await pager.getByRole("link",{name:String(to),exact:true}).press("Enter");
+        await count.filter({hasText:new RegExp("111件\\s*"+to+" / 12 ページ")}).waitFor();
+        const params=new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
+        assert.deepEqual([params.get("space"),params.get("p")],[deepScope.id,String(to)]);
+        assert.equal(await page.locator("article .entry").count(),rows);
+      }
+      await move(10); // 節目
+      await move(11); // 近傍
+      await move(12,1); // 最後
+      assert.equal(await pager.getByRole("link",{name:"次へ",exact:true}).count(),0);
+      await move(1); // 先頭
+      assert.equal(await pager.getByRole("link",{name:"前へ",exact:true}).count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      console.log("UI-003: 390pxの111件で先頭→節目10→近傍11→最後12→先頭をキーボードで確認。");
+    }finally{
+      await deep.close();
+    }
   } finally {
     await fixture.close();
   }
