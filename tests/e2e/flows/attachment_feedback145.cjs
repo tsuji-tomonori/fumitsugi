@@ -2,12 +2,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-module.exports = async function attachmentFeedback(browser, portal, widths = [390, 820, 1440]) {
+module.exports = async function attachmentFeedback(browser, portal, widths = [390, 820, 1440], screenshotsDir) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const seed = await browser.newContext();
   const evidence = process.env.FUMITSUGI_ATTACHMENT_FEEDBACK_DIR;
   if (evidence) await fs.mkdir(evidence,{recursive:true});
   const observations = [];
+  const screenshots = [];
   try {
     async function api(resource, status, method, data, actor = "browser-fixture") {
       const reply = await seed.request.fetch(new URL("api/" + resource, portal).href, {
@@ -16,9 +17,6 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
       assert.equal(reply.status(),status,resource);
       return reply.json();
     }
-    const project = await api("groups",201,"POST",{
-      kind:"プロジェクト",name:"設備台帳の合成データ",leaders:["browser-user"],members:["reader"],
-    });
     const title = "点検写真の引き渡し手順（試験用）";
     const name = "点検記録 05.txt";
     const oldBytes = Buffer.from("LOCAL-FIXTURE-ORIGINAL-REVISION");
@@ -31,11 +29,13 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
     }
     async function publish(document, expected, bytes, version) {
       return api(document+"/revisions",201,"POST",{expected,title,attachments:data(bytes),
-        sections:[{heading:"保管期間",text:("第"+version+"版の設備点検記録を保全部門に提出します。\n\n").repeat(15)}],
+        sections:[{heading:"保管期間",text:("手順"+version+"の設備点検記録を保全部門に提出します。\n\n").repeat(15)}],
       });
     }
     for (const width of widths) {
-      const created = await api("documents",201,"POST",{project:project.id});
+      const group = {kind:"プロジェクト",name:"設備台帳の合成データ "+width,leaders:["browser-user"],members:["reader"]};
+      const project = await api("groups",201,"POST",group);
+      const created = await api("documents",201,"POST",{project:project.id,request_access:true});
       const document = "documents/" + created.id;
       const old = await publish(document,created.sequence,oldBytes,1);
       const original = await api(document+"?revision="+old.published,200,"GET",undefined,"reader-fixture");
@@ -141,8 +141,10 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
           const denied = await stale;
           assert.equal(denied.status(),404);
           assert.ok(!(await denied.body()).includes(newBytes));
-          await page.locator("#operation-status[role=alert]").filter({hasText:"を取得できませんでした"}).waitFor();
-          assert.equal(await feedback.getAttribute("data-file-transfer"),"failed");
+          await page.locator("#operation-status[role=alert]").filter({hasText:"文書一覧から開き直してください"}).waitFor();
+          assert.equal(await feedback.getAttribute("data-file-transfer"),"unavailable",
+            "[attachment-unavailable] 再試行できる一時障害と開き直しが必要な場合を区別する");
+          assert.match(await feedback.textContent(),/文書一覧から開き直してください/);
           assert.equal(page.url(),pinned);
           assert.equal(downloads,1);
           assert.deepEqual(requests,Array.from({length:3},()=>["GET",old.published,"false"]));
@@ -153,6 +155,29 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
           await number.filter({hasText:new RegExp("^第"+current.number+"版 · ")}).waitFor();
           assert.ok(current.number>original.number);
           assert.equal(await feedback.isVisible(),false,"旧版のダウンロード結果を新版へ持ち込まない");
+
+          // 現行版のまま所属だけを解除し、保有していた表示から添付を取得できないことを確認する。
+          await api("groups/"+project.id,200,"PUT",{...group,expected:project.generation,members:[]});
+          const revoked = page.waitForResponse(reply=>attachment(new URL(reply.url())));
+          await target.press("Enter");
+          const deniedAfterRevocation = await revoked;
+          assert.equal(deniedAfterRevocation.status(),404);
+          assert.ok(!(await deniedAfterRevocation.body()).includes(newBytes));
+          await feedback.filter({hasText:"文書一覧から開き直してください"}).waitFor();
+          assert.equal(await feedback.getAttribute("data-file-transfer"),"unavailable");
+          assert.equal(downloads,1);
+          assert.deepEqual(requests.at(-1),["GET",newer.published,"false"]);
+          assert.equal((await api(document,200,"GET")).id,newer.published,"権限を失っても公開版は変更しない");
+          observations.at(-1).revokedStatus = deniedAfterRevocation.status();
+          await screenshot("04-unavailable");
+          if (screenshotsDir && width===390) {
+            const id = "145-attachment-unavailable";
+            await feedback.scrollIntoViewIfNeeded();
+            await feedback.evaluate(item=>item.style.outline="3px solid #b42318");
+            await page.screenshot({path:path.join(screenshotsDir,id+".png"),animations:"disabled"});
+            await feedback.evaluate(item=>item.style.removeProperty("outline"));
+            screenshots.push(id);
+          }
         } finally {
           unblock();
         }
@@ -160,7 +185,7 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
         await context.close();
       }
     }
-    return observations;
+    return {observations,screenshots};
   } finally {
     await seed.close();
   }

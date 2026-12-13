@@ -228,7 +228,7 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reader-section mark { background: light-dark(#ffedb8, #554011); color: var(--ink); }
 .reader-file-meta { overflow-wrap: anywhere; }
 .reader-file-status:not([hidden]) { display: block; margin-block: .25rem .5rem; color: var(--muted); }
-.reader-file-status[data-file-transfer="failed"] { color: var(--error); }
+.reader-file-status:is([data-file-transfer="failed"], [data-file-transfer="unavailable"]) { color: var(--error); }
 .reader-file-status[data-file-transfer="started"] { color: var(--brand-ink); }
 .attachment-link + .reader-file-status:not([hidden]) { display: inline; margin: 0 .35rem; }
 

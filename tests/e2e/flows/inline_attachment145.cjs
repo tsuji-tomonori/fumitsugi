@@ -201,8 +201,8 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
             const refused = await denied;
             assert.equal(refused.status(),404);
             assert.ok(!(await refused.body()).includes(replacement));
-            await page.locator("#operation-status[role=alert]").filter({hasText:"を取得できませんでした"}).waitFor();
-            await state("failed","取得できませんでした。ボタンから再試行できます。");
+            await page.locator("#operation-status[role=alert]").filter({hasText:"文書一覧から開き直してください"}).waitFor();
+            await state("unavailable","この添付を取得できません。文書一覧から開き直してください。");
             assert.equal(page.url(),initial);
             assert.equal(downloads,1);
             assert.deepEqual(requests,[expected,expected,expected]);
