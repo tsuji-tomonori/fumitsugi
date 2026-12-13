@@ -83,6 +83,30 @@ def test_browser_coverage_union_across_reload():
     }
 
 
+def test_browser_coverage_rule_review_counts_distinct_stages(expected_error):
+    """規程の提案・承認・判定・再現がそろうときだけ、実行位置の和集合を集計する。"""
+    owner = receipt("規程レビュー", {1, 2}, {(2, 3)})
+    reviewer = receipt("規程レビュー", {2, 4}, {(2, 3), (2, 4)})
+    replayed = receipt("規程レビュー", {1, 4}, {(4, -1)})
+    run = owner | {
+        "workflow": "rule-review",
+        "phases": {
+            "proposed": owner,
+            "approved": reviewer,
+            "evaluated": reviewer,
+            "replayed": replayed,
+        },
+    }
+    result = combine([run])
+    assert {phase for _, phase in result["stages"]} == {"proposed", "approved", "evaluated", "replayed"}
+    assert result["totals"]["line"] == {"covered": 3, "total": 5}
+    assert result["totals"]["branch"] == {"covered": 3, "total": 5}
+    for missing in run["phases"]:
+        incomplete = run | {"phases": {phase: snap for phase, snap in run["phases"].items() if phase != missing}}
+        with expected_error(ValueError, match="規程レビューの.*計測に不足"):
+            combine([incomplete])
+
+
 @pytest.mark.parametrize(
     "variant, message",
     [
