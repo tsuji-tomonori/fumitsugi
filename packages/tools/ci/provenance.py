@@ -151,6 +151,7 @@ def files(root, group, *, checkout=Path(".")):
             *("build/verified-site/" + name for name in sorted(actual)),
             "build/evidence/recovery.json",
             "build/evidence/browser.jsonl",
+            "build/evidence/browser-run.json",
             "build/evidence/encoder.json",
             "build/evidence/encoder-unit-coverage.json",
             "cdk.out/Fumitsugi.template.json",
@@ -171,6 +172,7 @@ def files(root, group, *, checkout=Path(".")):
 def manifest(group, root, source, check=False, *, checkout=None):
     path = root / (group + ".json")
     if group == "distribution":
+        from packages.tools.ci.browser_runs import RUN_RECEIPT, check_receipt
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
 
         if json.loads((root / "build/frontend.json").read_text())["sha"] != source["sha"]:
@@ -183,6 +185,7 @@ def manifest(group, root, source, check=False, *, checkout=None):
         check_report(
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
         )
+        check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source)
     content = {
         "source": source,
         "files": {key: digest(root / key) for key in files(root, group, checkout=checkout or Path("."))},

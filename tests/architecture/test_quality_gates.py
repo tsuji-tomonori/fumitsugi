@@ -423,6 +423,65 @@ def test_quint_shard_plan(expected_error):
             verify_shards(models, invalid)
 
 
+def test_browser_run_inventory(tmp_path, expected_error):
+    """ブラウザー試験は分割しても全工程を一度ずつ行い、画像の親工程を待ち、欠落・重複・別の実行を拒否する。"""
+    from threading import Event
+
+    from packages.tools.ci.browser_runs import COMMANDS, check_receipt, run
+
+    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution"]["steps"])
+    assert script.count("-m packages.tools.ci.browser_runs") == 1
+    assert not any(command[0] in script for command in COMMANDS.values())
+
+    source = {"sha": "a" * 40, "run": "11"}
+    report = tmp_path / "browser-run.json"
+    inventories = []
+    for workers in (1, 2):
+        seen = set()
+        portal_started = Event()
+
+        def stage(name):
+            if name == "portal":
+                portal_started.set()
+            if name == "lifecycle" and workers == 2:
+                assert portal_started.wait(timeout=3), "独立したDBの工程を待ち合わせていない"
+            if name == "intake":
+                assert "lifecycle" in seen
+            if name == "demo":
+                assert seen == {"lifecycle", "intake", "portal"}
+            seen.add(name)
+            return 0
+
+        run(source, workers, report, stage)
+        receipt = json.loads(report.read_text())
+        assert receipt["workers"] == workers
+        inventories.append(receipt["stages"])
+        check_receipt(receipt, source)
+    assert inventories[0] == inventories[1]
+    assert tuple(row["id"] for row in inventories[0]) == tuple(COMMANDS)
+
+    first, *rest = receipt["stages"]
+    for stages in (rest, [first, first, *rest], [first | {"result": "失敗"}, *rest]):
+        with expected_error(ValueError, match="ブラウザー試験"):
+            check_receipt(receipt | {"stages": stages}, source)
+    with expected_error(ValueError, match="実行元"):
+        check_receipt(receipt, source | {"run": "12"})
+
+    for failed_stage in ("intake", "portal"):
+        report.write_text(json.dumps(receipt))
+
+        def failed(name):
+            if name == failed_stage:
+                raise RuntimeError("撮影失敗")
+            assert name != "demo", "入力画像の生成失敗後にデモ比較を実行した"
+            return 0
+
+        with expected_error(RuntimeError, match="撮影失敗"):
+            run(source, 2, report, failed)
+        assert not report.exists()
+
+
 def test_mutation_judgement(expected_error):
     """変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。"""
     from xml.etree import ElementTree as ET
