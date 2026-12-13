@@ -120,7 +120,7 @@ def test_concurrent_update_contract(client, checked_http):
     assert client.post(url + "/votes", json=vote).status_code == 409
 
 
-def test_openapi_boundaries(client):
+def test_openapi_boundaries(client, checked_http):
     """OpenAPIの必須・長さ・添付形式と実際の受付を照合し、不正入力で版や監査を増やさない。"""
     from packages.database.src.store import transaction
 
@@ -154,12 +154,23 @@ def test_openapi_boundaries(client):
         assert result.status_code == 422 and isinstance(result.json()["detail"], list)
     with transaction() as db:
         assert db.rows("audit") == before and not db.rows("rev")
-    assert client.post(path + "/revisions", json=normal).status_code == 201
-    file = client.get(path + "/attachments/a.txt")
-    assert file.status_code == 200 and file.content == b"abc"
-    assert file.headers["cache-control"] == "private, no-store" and file.headers["content-disposition"].startswith(
-        "attachment;"
-    )
+
+    def verify_published(response):
+        body = response.json()
+        assert body["sequence"] == doc["sequence"] + 1 and bool(body["published"])
+
+    expected_attachment = (b"abc", "private, no-store", True)
+
+    def verify_attachment(response):
+        seen = (
+            response.content,
+            response.headers["cache-control"],
+            response.headers["content-disposition"].startswith("attachment;"),
+        )
+        assert seen == expected_attachment
+
+    checked_http("publish-valid-revision", path + "/revisions", verify_published, json=normal)
+    checked_http("download-original-attachment", path + "/attachments/a.txt", verify_attachment)
 
 
 def test_openapi_error_shapes(client):
