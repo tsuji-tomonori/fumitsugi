@@ -300,6 +300,8 @@ REGISTRY = (
             ["QA-031", "test_dependency_artifacts"],
             ["QA-032", "test_quint_shard_plan"],
             ["QA-054", "test_browser_run_inventory"],
+            ["QA-055", "test_browser_python_trace_rejects_stale_or_incomplete_measurements"],
+            ["QA-056", "test_browser_python_trace_keeps_source_and_runtime_separate"],
             ["QA-028", "test_sdk_type_detection"],
             ["QA-033", "test_mutation_judgement"],
             ["QA-034", "test_source_safety"],

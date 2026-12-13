@@ -251,7 +251,8 @@ jobs:
           lifecycle_server=$!
           trap 'kill "$server" "$lifecycle_server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace
+          python -m packages.tools.ci.browser_trace >> "$GITHUB_STEP_SUMMARY"
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
           python -m packages.tools.ci.screen_privacy build/evidence/demo-review build/privacy-control.png
@@ -274,6 +275,7 @@ jobs:
             build/evidence/recovery.json
             build/evidence/browser.jsonl
             build/evidence/browser-run.json
+            build/evidence/browser-python-trace.json
             build/evidence/encoder.json
             build/evidence/encoder-unit-coverage.json
   scale:

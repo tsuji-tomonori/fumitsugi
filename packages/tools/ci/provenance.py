@@ -152,6 +152,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/recovery.json",
             "build/evidence/browser.jsonl",
             "build/evidence/browser-run.json",
+            "build/evidence/browser-python-trace.json",
             "build/evidence/encoder.json",
             "build/evidence/encoder-unit-coverage.json",
             "cdk.out/Fumitsugi.template.json",
@@ -172,10 +173,13 @@ def files(root, group, *, checkout=Path(".")):
 def manifest(group, root, source, check=False, *, checkout=None):
     path = root / (group + ".json")
     if group == "distribution":
-        from packages.tools.ci.browser_runs import RUN_RECEIPT, check_receipt
+        from packages.tools.ci.browser_runs import PORTS, RUN_RECEIPT, check_receipt
+        from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
+        from packages.tools.ci.browser_trace import check_report as check_trace
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
 
-        if json.loads((root / "build/frontend.json").read_text())["sha"] != source["sha"]:
+        frontend = json.loads((root / "build/frontend.json").read_text())
+        if frontend["sha"] != source["sha"]:
             raise ValueError("配布物が別の版です。")
         if checkout is not None:
             sha = subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
@@ -186,6 +190,7 @@ def manifest(group, root, source, check=False, *, checkout=None):
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
         )
         check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source)
+        check_trace(json.loads((root / BROWSER_TRACE).read_text()), source, checkout, frontend["files"], PORTS)
     content = {
         "source": source,
         "files": {key: digest(root / key) for key in files(root, group, checkout=checkout or Path("."))},

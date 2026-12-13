@@ -282,7 +282,10 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import yaml
 
     from packages.tools.build_frontend import inventory
-    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT
+    from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
+    from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
+    from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
+    from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
     from packages.tools.ci.provenance import DEMO_SHA, demo_inventory
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
@@ -315,6 +318,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         SOURCE / "uv.lock",
         Path("pyproject.toml"),
         Path("tests/e2e/screens.json"),
+        BROWSER_SOURCE / "app.py",
+        BROWSER_SOURCE / "workspace.py",
     ):
         output = checkout / path
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -331,6 +336,31 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         )
 
     receipt(source)
+    browser_files = browser_inventory(checkout)
+
+    def trace_receipt(origin):
+        write(
+            BROWSER_TRACE,
+            dict(
+                format="chromium-pyodide-line-transitions-v1",
+                source=origin,
+                inventory=browser_files,
+                stages={
+                    stage: dict(
+                        source=origin,
+                        stage=stage,
+                        port=port,
+                        injections=1,
+                        errors=0,
+                        versions=["3.12.7"],
+                        arcs={name: [[-1, 1], [1, -1]] for name in browser_files},
+                    )
+                    for stage, port in PORTS.items()
+                },
+            ),
+        )
+
+    trace_receipt(source)
     write(REPORT, report | {"source": source})
     write(PROBE, probe)
     for name in json.loads((ROOT / "tests/e2e/screens.json").read_text()):
@@ -354,6 +384,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     for device in ("desktop", "tablet", "mobile"):
         write(f"build/evidence/demo-intake/145-import-{device}.png", [])
     write("build/verified-site/release.json", {"sha": source["sha"]})
+    for name in browser_files:
+        shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
     write("build/frontend.json", {"sha": source["sha"], "files": inventory(checkout / "build/verified-site")})
     for name in (
         "build/evidence/recovery.json",
@@ -460,6 +492,13 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     run_receipt.write_text(json.dumps(incomplete))
     run_reports(message="ブラウザー試験の工程に欠落または重複があります")
     run_receipt.write_bytes(original_receipt)
+    browser_trace = extracted / BROWSER_TRACE
+    original_trace = browser_trace.read_bytes()
+    incomplete = json.loads(original_trace)
+    incomplete["stages"]["intake"]["arcs"].clear()
+    browser_trace.write_text(json.dumps(incomplete))
+    run_reports(message="ブラウザーPythonの正本に対する実行観測が不足しています")
+    browser_trace.write_bytes(original_trace)
     assert not (reports / "build").exists() and not (reports / "cdk.out").exists()
 
     run_reports()
@@ -484,6 +523,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     pr_env = {"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9", "GITHUB_SHA": "0" * 40}
     write(REPORT, report | {"source": source | {"event": "pull_request", "pr": "9"}})
     receipt(source | {"event": "pull_request", "pr": "9"})
+    trace_receipt(source | {"event": "pull_request", "pr": "9"})
     subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
     pr_run = tmp_path / "pr-run"
     pr_run.mkdir()
