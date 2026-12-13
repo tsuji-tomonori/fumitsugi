@@ -34,8 +34,8 @@ module.exports = async function taskBoardReturn(browser, portal, evidence) {
     for (const width of [390, 1280]) {
       const context = await browser.newContext({locale:"ja-JP",viewport:{width,height:width===390?844:900}});
       try {
+        await context.addInitScript(token=>localStorage.setItem("access",token),"browser-fixture");
         const page = await context.newPage();
-        await page.addInitScript(token=>localStorage.setItem("access",token),"browser-fixture");
         const query = new URLSearchParams({board:"公開承認",pending:"1",p:"2"});
         const board = new URL("#/activity-history?"+query,portal).href;
         await page.goto(board);
@@ -91,6 +91,19 @@ module.exports = async function taskBoardReturn(browser, portal, evidence) {
           const {top,bottom}=node.getBoundingClientRect();
           return document.activeElement===node && top>=0 && bottom<=innerHeight;
         }), "[board-return-heading] 消えたカードの代わりに画面内の見出しを読む");
+
+        const last = await pagination.getByRole("link").last().innerText();
+        const next = new URLSearchParams(query);
+        next.set("p", "99");
+        const reopened = await context.newPage();
+        await reopened.goto(new URL("#/activity-history?"+next,portal).href);
+        next.set("p", last);
+        const pages = reopened.getByRole("navigation",{name:"タスクのページ"});
+        const current = pages.getByRole("link",{name:last,exact:true});
+        await current.and(pages.locator('[aria-current="page"]')).waitFor();
+        assert.equal(reopened.url(),new URL("#/activity-history?"+next,portal).href,
+          "[board-page-url] 表示中の最終ページがURLと読み上げで一致する");
+        await reopened.close();
       } finally {
         await context.close();
       }

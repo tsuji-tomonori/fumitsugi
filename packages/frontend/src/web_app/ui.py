@@ -2,7 +2,7 @@ import asyncio
 
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
-from navigation import address, decode, document_page, menu, share_text, space_index, valid_detail
+from navigation import address, board_page, decode, document_page, menu, share_text, space_index, valid_detail
 from puepy import Application, t
 from reader_state import clear_reader_chat, prune_reader_chat, public_revisions
 from session import ResourceUnavailable, request, store
@@ -507,15 +507,29 @@ async def visit(href, history=False, *, citation=False):
                 inquiries=None,
             )
         if params.get("board") and not next_page["denied"]:
-            number = params.get("p", "1")
+            raw_number = params.get("p", "1")
+            requested = int(raw_number) if raw_number.isdecimal() and len(raw_number) < 8 else 1
+            selection, pending = params["board"], params.get("pending") == "1"
+            inquiries = await request("inquiry-threads")
+            access_work = await request("access-requests")
+            _, _, number, _ = board_page(inquiries, work, access_work, selection, requested, pending=pending)
             next_page.update(
-                board=params["board"],
-                board_pending=params.get("pending") == "1",
-                inquiries=await request("inquiry-threads"),
+                board=selection,
+                board_pending=pending,
+                inquiries=inquiries,
                 review_work=work,
-                access_work=await request("access-requests"),
-                number=int(number) if number.isdecimal() and len(number) < 8 else 1,
+                access_work=access_work,
+                number=number,
             )
+            if number != requested:
+                page_before_clamp = href
+                href = address(
+                    "操作履歴",
+                    board=selection,
+                    pending="1" if pending else None,
+                    p=number if number > 1 else None,
+                    scope=params.get("scope"),
+                )
     elif page == "閲覧申請":
         next_page["requests"] = await request("access-requests")
     elif page in ("組織", "メタデータ・承認設定"):
