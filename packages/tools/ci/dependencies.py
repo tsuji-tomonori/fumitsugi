@@ -6,32 +6,11 @@ import os
 import re
 import subprocess
 import sys
-import time
 import tomllib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-
-def transient(message):
-    return bool(
-        re.search(
-            r"(?i)\b(?:ECONNRESET|ETIMEDOUT|EAI_AGAIN|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b",
-            message,
-        )
-    )
-
-
-def browser(command, run=subprocess.run, wait=time.sleep):
-    for attempt in range(3):
-        result = run(command, capture_output=True, text=True)
-        output = result.stdout + result.stderr
-        print(output)
-        if result.returncode == 0:
-            return
-        if attempt == 2 or not transient(output):
-            raise RuntimeError("ブラウザー取得に失敗しました。")
-        wait(2**attempt)
-
+from packages.tools.ci.browser_download import browser
 
 PROJECTS = (
     ("requirements", Path("."), ("--all-groups",)),

@@ -599,10 +599,6 @@ def test_regression_control(expected_error):
 
 def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
     """固定依存の脆弱性と取得失敗を区別し、ブラウザーの一時的な取得障害だけを最大3回試す。"""
-    from unittest.mock import Mock
-
-    from packages.tools.ci.dependencies import browser
-
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     (audit_step,) = (
         step for step in workflow["jobs"]["quality"]["steps"] if "AUDIT_PREREQUISITES" in step.get("env", {})
@@ -610,19 +606,151 @@ def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
     assert audit_step["if"] == "${{ !cancelled() }}"
     assert audit_step["env"]["AUDIT_PREREQUISITES"] == "${{ job.status == 'success' }}"
 
+    check_browser_retries(tmp_path, expected_error)
     check_audit_receipts(tmp_path, monkeypatch, expected_error)
 
-    def status(code, message):
-        return subprocess.CompletedProcess([], code, "", message)
 
-    retry = Mock(side_effect=[status(1, "ECONNRESET"), status(0, "")])
-    browser([], retry, lambda _: None)
-    assert retry.call_count == 2
-    for message, count in [("EAI_AGAIN", 3), ("403 Forbidden", 1), ("AssertionError", 1)]:
-        denied = Mock(return_value=status(1, message))
-        with expected_error(RuntimeError):
-            browser([], denied, lambda _: None)
-        assert denied.call_count == count
+def check_browser_retries(tmp_path, expected_error):
+    from unittest.mock import Mock, call
+
+    from packages.tools.ci.dependencies import browser
+
+    expected = (
+        'python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright"'
+        " install chromium --with-deps"
+    )
+    for name, job in (("check", "distribution"), ("deploy", "deploy")):
+        workflow = yaml.safe_load(Path(f".github/workflows/{name}.yml").read_text())
+        assert (
+            sum(
+                expected in map(str.strip, step.get("run", "").splitlines())
+                for step in workflow["jobs"][job]["steps"]
+            )
+            == 1
+        )
+
+    tool = str(tmp_path / "node_modules/.bin/playwright")
+    command = [tool, "install", "chromium", "--with-deps"]
+    label = "Chromium 141.0.7390.37 (playwright build v1194)"
+    path = "/dbazure/download/playwright/builds/chromium/1194/chromium-linux.zip"
+    first = "https://cdn.playwright.dev" + path
+    second = "https://playwright.download.prss.microsoft.com" + path
+
+    def opening(url):
+        return f"Downloading {label} from {url}\n"
+
+    def http(url, code, reason):
+        return f"Error: Download failed: server returned code {code} body '{reason}'. URL: {url}\n"
+
+    stack = (
+        "    at IncomingMessage.handleError (/tmp/node_modules/playwright-core/lib/server/registry/"
+        "oopDownloadBrowserMain.js:57:23)\n"
+        "    at IncomingMessage.emit (node:events:518:28)\n"
+    )
+    recap = (
+        f"Failed to install browsers\nError: Failed to download {label}, caused by\n"
+        "Error: Download failure, code=1\n"
+        "    at ChildProcess.<anonymous> (/tmp/node_modules/playwright-core/lib/server/registry/browserFetcher.js:94:32)\n"
+    )
+    temporary = (
+        opening(first)
+        + "|    |  0% of 141.5 MiB\n"
+        + http(first, 502, "Bad Gateway")
+        + stack
+        + opening(second)
+        + http(second, 503, "Service Unavailable")
+        + stack
+        + recap
+    )
+    setup = call([tool, "install-deps", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    get = call([tool, "install", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def result(code=0, text=""):
+        return subprocess.CompletedProcess([], code, text)
+
+    good = result()
+    wait = Mock()
+    run = Mock(side_effect=[good, good])
+    browser(command, run, wait)
+    assert run.call_args_list == [setup, get] and not wait.called
+
+    alternative = (
+        "Downloading FFMPEG playwright build v1011 from https://cdn.playwright.dev/builds/ffmpeg/1011/ffmpeg-linux.zip\n"
+        "FFMPEG playwright build v1011 downloaded to /tmp/cache/ffmpeg-1011\n"
+    )
+    for retryable in (
+        temporary,
+        alternative + temporary,
+        opening(first) + http(first, 504, "Gateway Timeout") + recap,
+        opening(first) + f"Error: Request to {first} timed out after 30000ms\n" + recap,
+        opening(first) + "Error: getaddrinfo EAI_AGAIN cdn.playwright.dev\n" + recap,
+        opening(first) + "Error: read ECONNRESET\n" + recap,
+        opening(first) + "Error: connect ETIMEDOUT 192.0.2.10:443\n" + recap,
+    ):
+        wait = Mock()
+        run = Mock(side_effect=[good, result(1, retryable), good])
+        browser(command, run, wait)
+        assert run.call_args_list == [setup, get, get] and wait.call_args_list == [call(1)]
+
+    wait = Mock()
+    run = Mock(side_effect=[good, *[result(1, temporary)] * 3])
+    with expected_error(RuntimeError, match="配布物の取得"):
+        browser(command, run, wait)
+    assert run.call_args_list == [setup, get, get, get] and wait.call_args_list == [call(1), call(2)]
+
+    for denied in (
+        "EAI_AGAIN",
+        opening(first) + http(first, 502, "Bad Gateway"),
+        temporary.replace(http(first, 502, "Bad Gateway"), http(first, 403, "Forbidden")),
+        temporary.replace(http(second, 503, "Service Unavailable"), http(second, 404, "Not Found")),
+        temporary.replace("Bad Gateway", "Forbidden and Gateway Timeout"),
+        temporary.replace("Bad Gateway", "Bad Gateway\nERROR: audit violation"),
+        temporary.replace(first, "https://example.invalid" + path),
+        temporary.replace("/1194/", "/9999/"),
+        temporary.replace("chromium-linux.zip", "other-artifact-linux.zip"),
+        opening(first) + "Error: connect ETIMEDOUT 999.0.0.1:443\n" + recap,
+        temporary.replace(http(first, 502, "Bad Gateway"), http(second, 502, "Bad Gateway")),
+        temporary + "\nAssertionError: browser test failed after ECONNRESET",
+        temporary + "\nERROR: checksum mismatch",
+        temporary + "\nError: self-signed certificate",
+        temporary + "\nE: package manager error (503 Service Unavailable)",
+        temporary.replace(recap, recap.replace("code=1", "code=2")),
+    ):
+        wait = Mock()
+        run = Mock(side_effect=[good, result(1, denied), good])
+        with expected_error(RuntimeError, match="配布物の取得"):
+            browser(command, run, wait)
+        assert run.call_args_list == [setup, get] and not wait.called
+
+    wait = Mock()
+    permanent = opening(first) + http(first, 403, "Forbidden") + recap
+    run = Mock(side_effect=[good, result(1, temporary), result(1, permanent), good])
+    with expected_error(RuntimeError, match="配布物の取得"):
+        browser(command, run, wait)
+    assert run.call_args_list == [setup, get, get] and wait.call_args_list == [call(1)]
+
+    run, wait = Mock(side_effect=[good, result(0, temporary)]), Mock()
+    with expected_error(RuntimeError, match="終了コード"):
+        browser(command, run, wait)
+    assert run.call_args_list == [setup, get] and not wait.called
+
+    for message in (temporary, "E: temporary failure resolving package source: EAI_AGAIN"):
+        wait = Mock()
+        run = Mock(return_value=result(1, message))
+        with expected_error(RuntimeError, match="OS依存"):
+            browser(command, run, wait)
+        assert run.call_args_list == [setup] and not wait.called
+
+    for unsupported in (
+        [tool, "test", "chromium", "--with-deps"],
+        [tool, "install", "firefox", "--with-deps"],
+        [tool, "install", "chromium"],
+        [str(tmp_path / "playwright"), *command[1:]],
+    ):
+        wait, run = Mock(), Mock()
+        with expected_error(ValueError, match="取得コマンド"):
+            browser(unsupported, run, wait)
+        assert not run.called and not wait.called
 
 
 def check_audit_receipts(tmp_path, monkeypatch, expected_error):
