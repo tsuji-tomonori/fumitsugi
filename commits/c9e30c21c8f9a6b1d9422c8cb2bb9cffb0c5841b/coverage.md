@@ -1,0 +1,183 @@
+# パッケージ別カバレッジ
+
+| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |
+| --- | --- | ---: | ---: | ---: |
+| backend | C0（行） | 1842 / 1919 | 95.99％ | 90％ |
+| backend | C1（分岐） | 495 / 564 | 87.77％ | 85％ |
+| database | C0（行） | 134 / 134 | 100.00％ | 90％ |
+| database | C1（分岐） | 37 / 38 | 97.37％ | 85％ |
+| agent | C0（行） | 157 / 158 | 99.37％ | 90％ |
+| agent | C1（分岐） | 55 / 56 | 98.21％ | 85％ |
+| model | C0（行） | 12 / 12 | 100.00％ | 90％ |
+| model | C1（分岐） | 4 / 4 | 100.00％ | 85％ |
+| infra | C0（行） | 117 / 120 | 97.50％ | 90％ |
+| infra | C1（分岐） | 13 / 14 | 92.86％ | 85％ |
+
+## 追加計測（単体判定の対象外）
+
+- frontend/ covered_lines 356 / 3148 （PyScriptの実画面はブラウザーで検証）
+- frontend/ covered_branches 156 / 1258 （PyScriptの実画面はブラウザーで検証）
+- tools/ covered_lines 3066 / 4407 （別プロセスで動く検証器を含む）
+- tools/ covered_branches 1248 / 1788 （別プロセスで動く検証器を含む）
+
+## ファイル別の観測値
+
+Pythonのテスト実行で観測した値。ブラウザー実測を含まない。別プロセスの専用計測とは区別する。
+
+| ファイル | C0（行） | C1（分岐） |
+| --- | ---: | ---: |
+| `packages/agent/src/candidates.py` | 5 / 5 | 分岐なし |
+| `packages/agent/src/embeddings.py` | 72 / 72 | 24 / 24 |
+| `packages/agent/src/retrieval.py` | 64 / 65 | 23 / 24 |
+| `packages/agent/src/semantic.py` | 16 / 16 | 8 / 8 |
+| `packages/backend/src/activity.py` | 105 / 105 | 40 / 42 |
+| `packages/backend/src/api.py` | 267 / 278 | 28 / 30 |
+| `packages/backend/src/browser_session.py` | 44 / 44 | 12 / 12 |
+| `packages/backend/src/cover_image.py` | 68 / 77 | 27 / 36 |
+| `packages/backend/src/directory.py` | 73 / 74 | 21 / 22 |
+| `packages/backend/src/errors.py` | 10 / 10 | 2 / 2 |
+| `packages/backend/src/event_log.py` | 81 / 81 | 10 / 10 |
+| `packages/backend/src/governance.py` | 187 / 188 | 59 / 60 |
+| `packages/backend/src/insights.py` | 50 / 52 | 18 / 20 |
+| `packages/backend/src/messages.py` | 45 / 54 | 20 / 32 |
+| `packages/backend/src/operations.py` | 64 / 67 | 18 / 20 |
+| `packages/backend/src/organization_changes.py` | 87 / 87 | 21 / 22 |
+| `packages/backend/src/outbox.py` | 34 / 36 | 12 / 12 |
+| `packages/backend/src/publication_review_data.py` | 25 / 25 | 12 / 12 |
+| `packages/backend/src/responses/common.py` | 5 / 5 | 分岐なし |
+| `packages/backend/src/responses/documents.py` | 29 / 29 | 分岐なし |
+| `packages/backend/src/responses/governance.py` | 16 / 16 | 分岐なし |
+| `packages/backend/src/responses/knowledge.py` | 7 / 7 | 分岐なし |
+| `packages/backend/src/responses/permissions.py` | 8 / 8 | 6 / 6 |
+| `packages/backend/src/responses/security.py` | 22 / 22 | 12 / 12 |
+| `packages/backend/src/reviews.py` | 52 / 52 | 5 / 6 |
+| `packages/backend/src/schemas.py` | 93 / 96 | 13 / 16 |
+| `packages/backend/src/verification_cleanup.py` | 34 / 64 | 18 / 40 |
+| `packages/backend/src/wiki.py` | 392 / 398 | 130 / 140 |
+| `packages/backend/src/worker.py` | 44 / 44 | 11 / 12 |
+| `packages/database/src/store.py` | 134 / 134 | 37 / 38 |
+| `packages/frontend/src/web_app/app.py` | 0 / 506 | 0 / 236 |
+| `packages/frontend/src/web_app/attachment_download.py` | 14 / 14 | 1 / 2 |
+| `packages/frontend/src/web_app/editor.py` | 126 / 127 | 71 / 76 |
+| `packages/frontend/src/web_app/governance_ui.py` | 0 / 88 | 0 / 26 |
+| `packages/frontend/src/web_app/guide.py` | 1 / 1 | 分岐なし |
+| `packages/frontend/src/web_app/intake_ui.py` | 0 / 141 | 0 / 34 |
+| `packages/frontend/src/web_app/markdown_import.py` | 105 / 118 | 60 / 72 |
+| `packages/frontend/src/web_app/navigation.py` | 68 / 71 | 19 / 22 |
+| `packages/frontend/src/web_app/publication_review.py` | 0 / 49 | 0 / 24 |
+| `packages/frontend/src/web_app/reader.py` | 0 / 170 | 0 / 50 |
+| `packages/frontend/src/web_app/reader_ai.py` | 0 / 100 | 0 / 38 |
+| `packages/frontend/src/web_app/reader_state.py` | 0 / 11 | 0 / 6 |
+| `packages/frontend/src/web_app/review_ui.py` | 0 / 82 | 0 / 28 |
+| `packages/frontend/src/web_app/rich_editor.py` | 0 / 380 | 0 / 158 |
+| `packages/frontend/src/web_app/session.py` | 42 / 106 | 5 / 34 |
+| `packages/frontend/src/web_app/shell.py` | 0 / 174 | 0 / 48 |
+| `packages/frontend/src/web_app/ui.py` | 0 / 415 | 0 / 194 |
+| `packages/frontend/src/web_app/workspace.py` | 0 / 595 | 0 / 210 |
+| `packages/infra/app.py` | 117 / 120 | 13 / 14 |
+| `packages/model/encoder/handler.py` | 0 / 29 | 0 / 4 |
+| `packages/model/src/decision.py` | 12 / 12 | 4 / 4 |
+| `packages/tools/build_encoder.py` | 9 / 22 | 1 / 8 |
+| `packages/tools/build_frontend.py` | 40 / 108 | 11 / 44 |
+| `packages/tools/build_lambda.py` | 55 / 55 | 22 / 22 |
+| `packages/tools/ci/acceptance_verdict.py` | 32 / 42 | 9 / 12 |
+| `packages/tools/ci/alias_history.py` | 36 / 72 | 17 / 28 |
+| `packages/tools/ci/artifact_source.py` | 42 / 71 | 19 / 30 |
+| `packages/tools/ci/assurance.py` | 30 / 51 | 12 / 20 |
+| `packages/tools/ci/auth_smoke.py` | 24 / 26 | 2 / 4 |
+| `packages/tools/ci/browser_download.py` | 84 / 85 | 42 / 44 |
+| `packages/tools/ci/browser_runs.py` | 40 / 64 | 10 / 18 |
+| `packages/tools/ci/browser_trace.py` | 73 / 77 | 28 / 32 |
+| `packages/tools/ci/capacity.py` | 56 / 58 | 32 / 34 |
+| `packages/tools/ci/check_text.py` | 0 / 48 | 0 / 24 |
+| `packages/tools/ci/cognito/index.py` | 21 / 22 | 7 / 8 |
+| `packages/tools/ci/dependencies.py` | 173 / 185 | 63 / 74 |
+| `packages/tools/ci/design_check.py` | 24 / 41 | 6 / 12 |
+| `packages/tools/ci/formal_scope.py` | 17 / 19 | 7 / 12 |
+| `packages/tools/ci/gates.py` | 77 / 114 | 48 / 66 |
+| `packages/tools/ci/guide_images.py` | 24 / 44 | 9 / 14 |
+| `packages/tools/ci/history.py` | 439 / 482 | 185 / 228 |
+| `packages/tools/ci/incident.py` | 14 / 23 | 5 / 6 |
+| `packages/tools/ci/lifecycle.py` | 19 / 57 | 3 / 6 |
+| `packages/tools/ci/monthly.py` | 38 / 44 | 13 / 18 |
+| `packages/tools/ci/objectives.py` | 36 / 40 | 18 / 22 |
+| `packages/tools/ci/production_receipt.py` | 18 / 22 | 4 / 6 |
+| `packages/tools/ci/provenance.py` | 86 / 137 | 32 / 62 |
+| `packages/tools/ci/quint_checks.py` | 18 / 47 | 7 / 16 |
+| `packages/tools/ci/reachability.py` | 62 / 76 | 28 / 38 |
+| `packages/tools/ci/recover_evidence.py` | 43 / 55 | 19 / 28 |
+| `packages/tools/ci/registry.py` | 32 / 34 | 14 / 16 |
+| `packages/tools/ci/release.py` | 14 / 30 | 4 / 12 |
+| `packages/tools/ci/requirements.py` | 23 / 33 | 9 / 18 |
+| `packages/tools/ci/rollout.py` | 11 / 27 | 1 / 6 |
+| `packages/tools/ci/sanitize_evidence.py` | 23 / 26 | 13 / 16 |
+| `packages/tools/ci/screen_privacy.py` | 16 / 16 | 7 / 8 |
+| `packages/tools/ci/source_policy.py` | 77 / 79 | 48 / 52 |
+| `packages/tools/ci/suite_layout.py` | 14 / 14 | 8 / 8 |
+| `packages/tools/design_docs.py` | 118 / 123 | 54 / 58 |
+| `packages/tools/testing/audit_scale.py` | 28 / 37 | 4 / 8 |
+| `packages/tools/testing/authorization_cases.py` | 24 / 39 | 10 / 16 |
+| `packages/tools/testing/browser_contract.py` | 40 / 96 | 16 / 36 |
+| `packages/tools/testing/cedar_observations.py` | 0 / 17 | 0 / 8 |
+| `packages/tools/testing/compare_lean.py` | 0 / 14 | 0 / 4 |
+| `packages/tools/testing/condition_results.py` | 31 / 42 | 17 / 24 |
+| `packages/tools/testing/coverage_gate.py` | 158 / 169 | 98 / 106 |
+| `packages/tools/testing/crypto_inventory.py` | 97 / 100 | 36 / 40 |
+| `packages/tools/testing/decision_orders.py` | 0 / 13 | 0 / 4 |
+| `packages/tools/testing/encoder_probe.py` | 0 / 44 | 0 / 10 |
+| `packages/tools/testing/encoder_unit.py` | 60 / 147 | 20 / 38 |
+| `packages/tools/testing/evidence.py` | 77 / 84 | 28 / 36 |
+| `packages/tools/testing/failure_delivery.py` | 0 / 73 | 0 / 12 |
+| `packages/tools/testing/frontend_coverage_boot.py` | 0 / 33 | 0 / 6 |
+| `packages/tools/testing/http_contracts.py` | 42 / 48 | 24 / 28 |
+| `packages/tools/testing/http_trace.py` | 136 / 138 | 60 / 60 |
+| `packages/tools/testing/interruptions.py` | 4 / 9 | 0 / 2 |
+| `packages/tools/testing/lambda_build_coverage.py` | 43 / 129 | 7 / 40 |
+| `packages/tools/testing/mutation.py` | 25 / 66 | 11 / 18 |
+| `packages/tools/testing/permission_inventory.py` | 9 / 9 | 6 / 6 |
+| `packages/tools/testing/publication_replay.py` | 13 / 40 | 3 / 14 |
+| `packages/tools/testing/recovery.py` | 93 / 98 | 14 / 18 |
+| `packages/tools/testing/regression.py` | 45 / 47 | 18 / 20 |
+| `packages/tools/testing/release_drill.py` | 0 / 24 | 0 / 4 |
+| `packages/tools/testing/type_detection.py` | 37 / 55 | 15 / 26 |
+| `packages/tools/testing/version_compatibility.py` | 0 / 83 | 0 / 16 |
+| `packages/tools/testing/wiki_scale.py` | 78 / 87 | 21 / 26 |
+| `packages/tools/verify.py` | 68 / 97 | 23 / 32 |
+
+## 単体測定の対象モジュール
+
+| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |
+| --- | --- | ---: | ---: | ---: |
+| backend | C0（行） | 64 / 67 | 95.52％ | 90％ |
+| backend | C1（分岐） | 18 / 20 | 90.00％ | 85％ |
+| database | C0（行） | 132 / 134 | 98.51％ | 90％ |
+| database | C1（分岐） | 37 / 38 | 97.37％ | 85％ |
+| agent | C0（行） | 70 / 72 | 97.22％ | 90％ |
+| agent | C1（分岐） | 22 / 24 | 91.67％ | 85％ |
+| model | C0（行） | 12 / 12 | 100.00％ | 90％ |
+| model | C1（分岐） | 4 / 4 | 100.00％ | 85％ |
+| infra | C0（行） | 117 / 120 | 97.50％ | 90％ |
+| infra | C1（分岐） | 13 / 14 | 92.86％ | 85％ |
+
+## ファイル別の観測値
+
+Pythonのテスト実行で観測した値。ブラウザー実測を含まない。別プロセスの専用計測とは区別する。
+
+| ファイル | C0（行） | C1（分岐） |
+| --- | ---: | ---: |
+| `packages/agent/src/embeddings.py` | 70 / 72 | 22 / 24 |
+| `packages/backend/src/operations.py` | 64 / 67 | 18 / 20 |
+| `packages/database/src/store.py` | 132 / 134 | 37 / 38 |
+| `packages/infra/app.py` | 117 / 120 | 13 / 14 |
+| `packages/model/src/decision.py` | 12 / 12 | 4 / 4 |
+
+## 配布したエンコーダーの専用単体計測
+
+[単体の実測値](encoder-unit-coverage.json)・[実モデルの順位](encoder.json)
+
+専用ロックでビルドした配布物のPythonソースが対象です。ネイティブライブラリ内部やAWS上の実行は網羅率に含みません。
+
+| 指標 | 通過数 / 総数 | 実測 | 合格条件 |
+| --- | ---: | ---: | ---: |
+| C0（行） | 29 / 29 | 100.00％ | 90％ |
+| C1（分岐） | 4 / 4 | 100.00％ | 85％ |
