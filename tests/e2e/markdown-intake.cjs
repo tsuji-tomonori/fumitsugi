@@ -87,6 +87,10 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   }, { name: sheet.name, mimeType: sheet.mimeType, bytes: Array.from(sheet.buffer) });
   await chooser.setInputFiles(sheet);
   await fails.getByText(filename+"：名前が重複しています。",{exact:true}).waitFor();
+  assert.equal(await queue.locator("li").nth(1).getByText("要確認",{exact:true}).count(),0,
+    "同じ名前で先に選んだ添付は重複エラーにしない");
+  assert.equal(await queue.locator("li").nth(2).getByText("要確認",{exact:true}).count(),1,
+    "同じ名前で後から選んだ添付だけを示す");
   await queue.getByRole("button", {name:filename+"（3件目）を外す",exact:true}).click();
   assert.equal(await queue.locator("li").count(), 2);
   await page.setViewportSize({ width: 390, height: 844 });

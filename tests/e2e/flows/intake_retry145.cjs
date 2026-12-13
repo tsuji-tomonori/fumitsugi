@@ -82,7 +82,7 @@ async function intakeRetry(browser, origin, workbook) {
     });
 
     await chooser.setInputFiles([source,...uploads]);
-    await button.tap();
+    await button.press("Enter");
     await page.waitForFunction(()=>document.getElementById("title") ||
       document.querySelector("#import-errors li"));
     if (await page.locator("#title").isVisible()) {
@@ -94,6 +94,21 @@ async function intakeRetry(browser, origin, workbook) {
     await panel.getByText(failure,{exact:true}).waitFor();
     await panel.getByText(truncated,{exact:true}).waitFor();
     assert.equal(await panel.getByRole("listitem").count(),2);
+    const items = queue.getByRole("listitem");
+    const focused = await page.evaluate(()=>document.activeElement?.id);
+    assert.equal(focused,"import-queue-item-2","[intake-error-row-focus] 最初に直す添付の行へ戻る");
+    for (const [index, message] of [[2,failure],[3,truncated]]) {
+      const row=items.nth(index);
+      const description=await row.getAttribute("aria-describedby");
+      assert.ok(description,"添付の行にエラーの説明がある");
+      assert.equal(await page.locator("#"+description).innerText(),message);
+      assert.equal(await row.getByRole("button").getAttribute("aria-describedby"),description);
+      assert.equal(await row.getByText("要確認",{exact:true}).count(),1);
+    }
+    for (const index of [0,1]) {
+      assert.equal(await items.nth(index).getAttribute("aria-describedby"),null);
+      assert.equal(await items.nth(index).getByText("要確認",{exact:true}).count(),0);
+    }
     assert.deepEqual(writes,[],"ファイル読取失敗で書込みや部分アップロードを行わない");
     assert.deepEqual(await page.evaluate(()=>window.intakeReads),{
       [sourceName]:1,[stable]:1,[transient]:1,[replaced]:1,
@@ -107,6 +122,8 @@ async function intakeRetry(browser, origin, workbook) {
     await chooser.setInputFiles(xlsx(replaced,expected.get(replaced)));
     await panel.getByText(failure,{exact:true}).waitFor();
     assert.equal(await panel.getByText(truncated,{exact:true}).count(),0,"差し替えた対象の失敗だけが解消");
+    assert.equal(await items.nth(3).getAttribute("aria-describedby"),null);
+    assert.equal(await items.nth(3).getByText("要確認",{exact:true}).count(),0);
     assert.equal(await queue.getByRole("listitem").count(),4);
 
     const opening = url=>/^\/api\/documents\/[a-f0-9]{32}\/personal-draft$/.test(url.pathname);
