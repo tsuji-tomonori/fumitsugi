@@ -1,5 +1,6 @@
 import ast
 import json
+import operator
 import subprocess
 import sys
 import tomllib
@@ -102,10 +103,39 @@ def verify_measurements(report, limits, expected):
     return results
 
 
+LITERAL_COMPARISONS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+}
+
+
+def literal_comparison(expr):
+    """実行しなくても比較できるリテラルだけを判定する。"""
+    terms = (expr.left, *expr.comparators)
+    if not all(isinstance(term, ast.Constant) for term in terms):
+        return None
+    for op, left, right in zip(expr.ops, terms[:-1], terms[1:], strict=True):
+        compare = LITERAL_COMPARISONS.get(type(op))
+        if compare is None:
+            return None
+        try:
+            if not compare(left.value, right.value):
+                return False
+        except TypeError:
+            return None
+    return True
+
+
 def static_truth(expr):
     """評価が必要な式に達する前に確定する場合だけ、真偽を返す。"""
     if isinstance(expr, ast.Constant):
         return bool(expr.value)
+    if isinstance(expr, ast.Compare):
+        return literal_comparison(expr)
     if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
         value = static_truth(expr.operand)
         return None if value is None else not value
