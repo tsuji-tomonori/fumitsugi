@@ -7,12 +7,17 @@ from packages.tools.testing import evidence
 
 
 def test_item_evidence(tmp_path, monkeypatch, expected_error):
-    """レビュー担当者は結果・画像が欠けた項目や別ケースの結果を検出できる。"""
+    """レビュー担当者はHTTP検査と関連画面を往復でき、結果・画像・対応の欠落を検出できる。"""
+    from packages.tools.testing.http_trace import trace
+
     node = "tests/test_api.py::test_portal_journey"
     (tmp_path / "requirements.json").write_text(json.dumps({node: "API呼出"}), encoding="utf-8")
     screens = tmp_path / "screens.json"
     screens.write_text('{"document":"公開文書"}', encoding="utf-8")
     monkeypatch.setattr(evidence, "SCREENS", screens)
+    links = tmp_path / "evidence-links.json"
+    links.write_text(json.dumps({node: ["document"]}), encoding="utf-8")
+    monkeypatch.setattr(evidence, "LINKS", links)
     plan = tmp_path / "test-plan.json"
     plan.write_text(json.dumps([node]), encoding="utf-8")
     suite = ElementTree.Element("testsuite")
@@ -25,6 +30,16 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
     with expected_error(ValueError, match="観測結果"):
         evidence.report(tmp_path)
     ElementTree.SubElement(props, "property", name="observation", value="GET /api/me → HTTP 401")
+    ElementTree.ElementTree(suite).write(result)
+    with expected_error(ValueError, match="HTTP実測"):
+        evidence.report(tmp_path)
+    route = ["GET", "/api/me", 401]
+    for key, value in [
+        ("observation", "L2 response.status_code == 401 → 401 == 401"),
+        ("http_response", json.dumps(route)),
+        ("http_trace", trace(1, route, b"", b"", False)),
+    ]:
+        ElementTree.SubElement(props, "property", name=key, value=value)
     ElementTree.ElementTree(suite).write(result)
     with expected_error(FileNotFoundError):
         evidence.report(tmp_path)
@@ -45,12 +60,31 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
     evidence.report(tmp_path, check=True)
     page = tmp_path / "items" / evidence.item_name(node)
     body = page.read_text(encoding="utf-8")
+    shot = evidence.item_name("browser-document")
+    shot_page = page.with_name(shot)
+    shot_body = shot_page.read_text(encoding="utf-8")
+    assert f"[公開文書]({shot})" in body and "別の合成データ" in body
+    assert f"]({page.name})" in shot_body
     assert "GET /api/me → HTTP 401" in body
     for part in ["python -m pytest", "GET /api/me → HTTP 401"]:
         page.write_text(body.replace(part, ""), encoding="utf-8")
         with expected_error(ValueError, match="本文"):
             evidence.report(tmp_path, check=True)
     page.write_text(body, encoding="utf-8")
+    shot_page.write_text(shot_body.replace(page.name, "unrelated.md"), encoding="utf-8")
+    with expected_error(ValueError, match="本文"):
+        evidence.report(tmp_path, check=True)
+    shot_page.write_text(shot_body, encoding="utf-8")
+    links.write_text(json.dumps({node: ["document", "document"]}), encoding="utf-8")
+    with expected_error(ValueError, match="未登録か重複"):
+        evidence.report(tmp_path, check=True)
+    links.write_text(json.dumps({node: ["missing"]}), encoding="utf-8")
+    with expected_error(ValueError, match="未登録か重複"):
+        evidence.report(tmp_path, check=True)
+    links.write_text('{"node":["document"],"node":["document"]}', encoding="utf-8")
+    with expected_error(ValueError, match="受入テストの重複"):
+        evidence.report(tmp_path, check=True)
+    links.write_text(json.dumps({node: ["document"]}), encoding="utf-8")
     image.write_bytes(b"invalid")
     with expected_error(ValueError, match="PNG"):
         evidence.report(tmp_path, check=True)

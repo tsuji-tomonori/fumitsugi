@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 OUT = Path("build/evidence")
 SCREENS = Path("tests/e2e/screens.json")
+LINKS = Path("tests/e2e/evidence-links.json")
 
 
 def block(language, content):
@@ -21,7 +22,7 @@ def item_name(key):
     return re.sub(r"[^A-Za-z0-9_-]", "-", key)[:100] + "-" + hashlib.sha256(key.encode()).hexdigest()[:10] + ".md"
 
 
-def cases(out, requirements):
+def cases(out, requirements, linked=()):
     from packages.tools.testing.http_trace import render
 
     planned = json.loads((out / "test-plan.json").read_text(encoding="utf-8"))
@@ -46,6 +47,9 @@ def cases(out, requirements):
         observations = [value for value in values.get("observation", []) if value.strip()]
         if not command.strip() or not observations:
             raise ValueError(f"コマンドまたは観測結果がありません。{node}")
+        exchanges = render(values, observations)
+        if key in linked and not exchanges:
+            raise ValueError(f"画面と結び付けたケースのHTTP実測がありません。{node}")
         yield (
             node,
             requirements[key],
@@ -54,7 +58,7 @@ def cases(out, requirements):
                 "[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)",
                 "#### 実行コマンド",
                 block("sh", command),
-                *render(values, observations),
+                *exchanges,
                 "#### 実行した検査式・期待値と観測結果",
                 block("text", "\n".join(observations)),
             ],
@@ -65,8 +69,41 @@ def cases(out, requirements):
         raise ValueError(f"未実行の受入条件があります。{sorted(requirements.keys() - matched)}")
 
 
+def screen_links(requirements, screens):
+    """受入テストと画面の双方に存在する対応だけを採用する。"""
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("操作と画面の対応に受入テストの重複があります。")
+        return result
+
+    links = json.loads(LINKS.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    if not isinstance(links, dict) or not links:
+        raise ValueError("操作と画面の対応がありません。")
+    for node, shots in links.items():
+        if (
+            node not in requirements
+            or not isinstance(shots, list)
+            or not shots
+            or any(not isinstance(shot, str) or shot not in screens for shot in shots)
+            or len(shots) != len(set(shots))
+        ):
+            raise ValueError(f"操作と画面の対応に未登録か重複があります。{node}")
+    return links
+
+
 def pages(out, requirements, screens):
-    yield from cases(out, requirements)
+    links = screen_links(requirements, screens)
+    observed = {}
+    for node, claim, proof in cases(out, requirements, links):
+        related = links.get(node.partition("[")[0], ())
+        if related:
+            proof.append("#### 関連する実ブラウザーの画面（別の合成データ）")
+            for shot in related:
+                proof.append(f"- [{screens[shot]}]({item_name('browser-' + shot)})")
+                observed.setdefault(shot, []).append((node, claim))
+        yield node, claim, proof
     if not screens:
         raise ValueError("画面の検査項目がありません。")
     for key, claim in screens.items():
@@ -76,7 +113,14 @@ def pages(out, requirements, screens):
         data = path.read_bytes()
         if not (data.startswith(b"\x89PNG\r\n\x1a\n") and b"IHDR" in data[:16] and data[-8:-4] == b"IEND"):
             raise ValueError(f"操作後のPNG画像が不正です。{path}")
-        yield "browser-" + key, claim, [f"![{claim}](../screenshots/{key}.png)"]
+        proof = [f"![{claim}](../screenshots/{key}.png)"]
+        if related := observed.get(key):
+            proof.append("#### 関連するHTTP検査（別の合成データ）")
+            proof.extend(
+                f"- [{description}：`{node.split('::')[-1]}`]({item_name(node)})"
+                for node, description in sorted(related)
+            )
+        yield "browser-" + key, claim, proof
 
 
 def report(out=OUT, *, check=False):
