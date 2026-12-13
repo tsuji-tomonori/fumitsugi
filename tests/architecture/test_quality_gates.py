@@ -603,6 +603,13 @@ def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
 
     from packages.tools.ci.dependencies import browser
 
+    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    (audit_step,) = (
+        step for step in workflow["jobs"]["quality"]["steps"] if "AUDIT_PREREQUISITES" in step.get("env", {})
+    )
+    assert audit_step["if"] == "${{ !cancelled() }}"
+    assert audit_step["env"]["AUDIT_PREREQUISITES"] == "${{ job.status == 'success' }}"
+
     check_audit_receipts(tmp_path, monkeypatch, expected_error)
 
     def status(code, message):

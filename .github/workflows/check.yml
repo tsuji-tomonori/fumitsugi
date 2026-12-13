@@ -113,7 +113,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           AUDIT_BASE: ${{ github.event.pull_request.base.sha }}
-          AUDIT_PREREQUISITES: ${{ success() }}
+          AUDIT_PREREQUISITES: ${{ job.status == 'success' }}
         run: |
           interpreter=python
           if [[ -x .venv/bin/python ]]; then interpreter=.venv/bin/python; fi
