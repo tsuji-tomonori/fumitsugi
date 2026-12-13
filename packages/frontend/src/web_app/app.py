@@ -164,7 +164,7 @@ async def update_ticket(row, action):
                 and fresh["assignee"] == state["me"]["subject"]
                 and fresh["answer"] == command["answer"]
             ):
-                state["message"] = "一覧で回答の登録を確認しました。"
+                state.update(message="一覧で回答の登録を確認しました。", inquiry_result_focus=key)
                 return
             render()
         restore_ticket_draft(field_id, draft)
@@ -178,6 +178,7 @@ async def update_ticket(row, action):
     else:
         if draft:
             state["message"] = "回答を登録しました。"
+    state["inquiry_result_focus"] = key
 
 
 def task_board():
@@ -193,7 +194,7 @@ def task_board():
     cards, counts, number, last = board_page(
         rows, state["review_work"], state["access_work"], selection, state["number"], pending=bool(pending)
     )
-    t.h2("承認待ち" if pending else "自分のタスク")
+    t.h2("承認待ち" if pending else "自分のタスク", id="task-board-heading", tabindex="-1")
     with t.nav(classes="row", aria_label="タスクの絞り込み"):
         for label, count in counts.items():
             link(
@@ -206,7 +207,8 @@ def task_board():
     observed = datetime.now(timezone.utc)
     for kind, row in cards:
         with t.div(classes="panel", data_ticket=row["id"]):
-            t.h3(kind + " ・ " + row["status"])
+            heading = {"id": "inquiry-outcome-" + row["id"], "tabindex": "-1"} if kind == "問い合わせ" else {}
+            t.h3(kind + " ・ " + row["status"], **heading)
             t.p("申請者　" + row["author"] + "　担当　" + (row.get("assignee") or "未割当"))
             if row.get("time"):
                 t.small("受付　" + audit_time(row["time"]) + "　" + elapsed(row["time"], observed))
@@ -231,7 +233,7 @@ def task_board():
                     "回答": "回答を送る",
                     "確認": "回答を確認して完了",
                 }[action]
-                button(label, update_ticket, row, action)
+                button(label, update_ticket, row, action, element_id="inquiry-action-" + row["id"] + "-" + action)
     if last > 1:
         with t.nav(classes="row", aria_label="タスクのページ"):
             for n in sorted({1, number - 1, number, number + 1, last}):
@@ -242,7 +244,7 @@ def task_board():
 def activity_page():
     button("自分のタスクを開く", show_inquiries)
     task_board()
-    link("自分の履歴", address("操作履歴"))
+    link("自分の履歴", address("操作履歴"), id="activity-history-link")
     if state["me"]["auditor"] or state["me"]["admin"]:
         link("所属組織の監査", address("操作履歴", scope="organization"))
     rows = state.get("history_detail")

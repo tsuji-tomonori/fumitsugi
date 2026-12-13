@@ -29,6 +29,8 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     const [lostKey,lost]=await ticket("合成・回答後の応答途絶");
     const [handoffKey,handoff]=await ticket("合成・担当交代後の表示");
     const [readKey,read]=await ticket("合成・受付後の一覧取得障害");
+    const [laterKey,later]=await ticket("合成・処理中に別の操作へ移動");
+    const [goneKey]=await ticket("合成・再取得時に対象が一覧から消える");
     const page=await context.newPage();
     const captures=[];
     async function capture(id) {
@@ -42,6 +44,14 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     const box=key=>page.locator("#reply-"+key);
     const send=key=>row(key).getByRole("button",{name:"回答を送る",exact:true});
     const network=path=>"**/api/"+path;
+    async function focusedOutcome(key, label) {
+      const heading=row(key).getByRole("heading",{name:"問い合わせ ・ 回答済み",exact:true});
+      await heading.waitFor();
+      assert.ok(await heading.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        return document.activeElement===el && box.top>=0 && box.bottom<=innerHeight;
+      }),"[inquiry-result-focus] "+label);
+    }
     async function savedOnce(key,body) {
       const rows=await call("inquiry-threads",reporter);
       const saved=rows.find(value=>value.id===key);
@@ -61,6 +71,7 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     await capture("108-inquiry-reply-kept");
     await send(retryKey).press("Enter");
     await row(retryKey).getByText(draft.trim(),{exact:true}).waitFor();
+    await focusedOutcome(retryKey,"スマートフォン幅で確定した回答の状態に戻る");
     await savedOnce(retryKey,draft.trim());
 
     const confirmed="合成・応答が切れても登録済みです。";
@@ -73,6 +84,7 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     await send(lostKey).press("Enter");
     await page.getByRole("status").filter({hasText:"一覧で回答の登録を確認しました。"}).waitFor();
     assert.equal(await send(lostKey).count(),0);
+    await focusedOutcome(lostKey,"一覧で受付を確認した回答の状態に戻る");
     await capture("108-inquiry-acknowledged");
     await savedOnce(lostKey,confirmed);
 
@@ -86,6 +98,7 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     assert.equal(await send(handoffKey).count(),0);
     assert.equal(await row(handoffKey).getByRole("button",{name:"担当を引き継ぐ",exact:true}).count(),1);
 
+    await page.setViewportSize({width:1280,height:900});
     const acknowledged="合成・一覧を再取得できなくても受け付けました。";
     await box(readKey).fill(acknowledged);
     await page.route(network("inquiry-threads"),route=>route.fulfill({
@@ -100,7 +113,49 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     await row(readKey).getByText(acknowledged,{exact:true}).waitFor();
     assert.equal(await send(readKey).count(),0);
     assert.equal(requests,1);
+    await focusedOutcome(readKey,"PC幅で一覧の取得に失敗しても確定した回答の状態に戻る");
+    await capture("108-inquiry-result-focus-desktop");
     await savedOnce(readKey,acknowledged);
+
+    const laterAnswer="合成・送信中に別の操作を選びました。";
+    await box(laterKey).fill(laterAnswer);
+    let requestSeen, releaseResponse;
+    const arrived=new Promise(resolve=>{requestSeen=resolve;});
+    const waiting=new Promise(resolve=>{releaseResponse=resolve;});
+    await page.route(network(later),async route=>{
+      requestSeen();
+      await waiting;
+      await route.continue();
+    },{times:1});
+    await send(laterKey).press("Enter");
+    await arrived;
+    const history=page.getByRole("link",{name:"自分の履歴",exact:true});
+    try {
+      await history.focus();
+      assert.ok(await history.evaluate(el=>document.activeElement===el));
+    } finally {
+      releaseResponse();
+    }
+    await row(laterKey).getByText(laterAnswer,{exact:true}).waitFor();
+    assert.ok(await history.evaluate(el=>document.activeElement===el),
+      "[inquiry-no-focus-steal] 応答を待つ間に移動したフォーカスは奪わない");
+    await savedOnce(laterKey,laterAnswer);
+
+    const goneAnswer="合成・受付後に表示対象が変わりました。";
+    await box(goneKey).fill(goneAnswer);
+    await page.route(network("inquiry-threads"),async route=>{
+      const response=await route.fetch();
+      assert.equal(response.status(),200);
+      const rows=await response.json();
+      assert.equal(rows.find(value=>value.id===goneKey).answer,goneAnswer);
+      await route.fulfill({response,json:rows.filter(value=>value.id!==goneKey)});
+    },{times:1});
+    await send(goneKey).press("Enter");
+    await row(goneKey).waitFor({state:"detached"});
+    const board=page.getByRole("heading",{name:"自分のタスク",exact:true});
+    assert.ok(await board.evaluate(el=>document.activeElement===el),
+      "[inquiry-visible-fallback] 対象が消えたらタスク一覧の見出しへ戻る");
+    await savedOnce(goneKey,goneAnswer);
     return captures;
   } finally {
     await context.close();
