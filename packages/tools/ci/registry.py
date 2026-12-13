@@ -296,6 +296,7 @@ REGISTRY = (
             ["QA-027", "test_evidence_write_permissions"],
             ["QA-025", "test_acceptance_verdict"],
             ["QA-022", "test_condition_results"],
+            ["QA-058", "test_assertion_execution"],
             ["QA-023", "test_policy_provenance"],
             ["QA-024", "test_public_module_descriptions"],
             ["QA-031", "test_dependency_artifacts"],
