@@ -166,9 +166,11 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
           await feedback.filter({hasText:"文書一覧から開き直してください"}).waitFor();
           assert.equal(await feedback.getAttribute("data-file-transfer"),"unavailable");
           assert.equal(downloads,1);
-          assert.deepEqual(requests.at(-1),["GET",newer.published,"false"]);
+          assert.deepEqual(requests,[...Array.from({length:3},()=>["GET",old.published,"false"]),
+            ["GET",newer.published,"false"]],"失効後は現行版の取得を一度だけ試み、別の取得を行わない");
           assert.equal((await api(document,200,"GET")).id,newer.published,"権限を失っても公開版は変更しない");
           observations.at(-1).revokedStatus = deniedAfterRevocation.status();
+          observations.at(-1).requests = requests.length;
           await screenshot("04-unavailable");
           if (screenshotsDir && width===390) {
             const id = "145-attachment-unavailable";
