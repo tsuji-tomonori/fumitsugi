@@ -5,8 +5,15 @@ from xml.etree import ElementTree
 
 import pytest
 
-from packages.tools.testing.http_contracts import contract_docs
-from packages.tools.testing.http_trace import boundary_operations, digest, render, trace
+from packages.tools.testing.http_contracts import contract_docs, response_matrix
+from packages.tools.testing.http_trace import (
+    CONCURRENT_CASE,
+    boundary_operations,
+    case_operations,
+    digest,
+    render,
+    trace,
+)
 
 
 def test_contract_evidence(tmp_path, expected_error):
@@ -96,6 +103,73 @@ def test_boundary_receipt_requires_same_response(name, status, expected_error):
         render({**values, "http_trace": values["http_trace"] * 2}, values["observation"])
     with expected_error(ValueError, match="別ケース"):
         render({**values, "nodeid": [node.replace("POST-", "ANY-")]}, values["observation"])
+
+
+def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
+    """同じ409を観測しただけでは合格にせず、同じ見た目の別経路と実行していない検査式を拒む。"""
+    path = "/api/groups/{key}"
+    spec = {"paths": {path: {"put": {"operationId": "edit_group", "responses": {"200": {}, "409": {}}}}}}
+    suite = ElementTree.Element("testsuite")
+    junit = tmp_path / "test.xml"
+
+    def add(values):
+        case = ElementTree.SubElement(suite, "testcase")
+        props = ElementTree.SubElement(case, "properties")
+        for name, entries in values.items():
+            for value in entries:
+                ElementTree.SubElement(props, "property", name=name, value=value)
+        return case
+
+    login = f"tests/test_http_contracts.py::test_login_required[PUT-{path}]"
+    add(boundary_sample(login, ("PUT", path, 401), boundary_operations(login)["boundary"]))
+    add(
+        {
+            "nodeid": ["tests/test_demo.py::test_other_scenario"],
+            "http_response": [json.dumps(("PUT", path, status)) for status in (200, 409)],
+        }
+    )
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="409: 操作別の競合検査が未実行"):
+        response_matrix(spec, junit)
+
+    def scenario(*, swap=False, missing=False):
+        values = {key: [] for key in ("http_response", "http_trace", "http_assertion", "observation")}
+        values["nodeid"] = [CONCURRENT_CASE]
+        for number, (key, operation) in enumerate(case_operations(CONCURRENT_CASE).items(), 1):
+            route = ("PUT", "/api/metadata/{key}", 409) if swap and key == "group-conflict" else operation.route
+            response = trace(number, route, b"{}", b'{"detail":"synthetic-private"}', False)
+            values["http_response"].append(json.dumps(route))
+            values["http_trace"].append(response)
+            values["http_assertion"].append(
+                json.dumps(
+                    dict(
+                        key=key,
+                        number=number,
+                        digest=digest(response),
+                        status=route[2],
+                        predicate=True,
+                        assertions=operation.assertions,
+                    )
+                )
+            )
+            checks = operation.assertions[:1] if missing and key == "group-conflict" else operation.assertions
+            values["observation"].extend(f"L9 {expr} → true [HTTP {number}]" for expr in checks)
+        return values
+
+    actual = scenario()
+    full = add(actual)
+    ElementTree.ElementTree(suite).write(junit)
+    assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
+    shown = "\n".join(render(actual, actual["observation"]))
+    assert "古い世代の組織変更を拒む" in shown
+    assert "synthetic-private" not in shown
+    suite.remove(full)
+    for change in ({"swap": True}, {"missing": True}):
+        invalid = add(scenario(**change))
+        ElementTree.ElementTree(suite).write(junit)
+        with expected_error(ValueError, match="操作別の検査式と実測応答"):
+            response_matrix(spec, junit)
+        suite.remove(invalid)
 
 
 @pytest.mark.parametrize("metric", ["covered_lines", "covered_branches"])
@@ -301,31 +375,26 @@ def check_period_evidence(expected_error):
 
 
 def check_operation_evidence(expected_error):
-    import hashlib
-    import json
-
-    from packages.tools.testing.http_trace import render, trace
-
-    node = "tests/test_http_contracts.py::test_concurrent_update_contract"
-    approve = "/api/rules/{key}/approve"
-    routes = [["GET", "/api/rules", 200], ["POST", approve, 200], ["POST", approve, 409], ["POST", approve, 409]]
+    node = CONCURRENT_CASE
+    registered = case_operations(node)
+    keys = list(registered)
+    final = keys[-1]
+    routes = [registered[key].route for key in [*keys[:-1], final, final]]
+    early = len(routes) - 1
     bodies = [
-        b"[]",
-        b'{"approved_by":"synthetic-lead"}',
-        b'{"detail":"synthetic-body"}',
-        b'{"detail":"synthetic-body"}',
+        b"[]" if route == registered["empty-rules"].route else b'{"detail":"synthetic-body"}' for route in routes
     ]
     traces = [trace(n, route, b"", content, False) for n, (route, content) in enumerate(zip(routes, bodies), 1)]
     receipts = [
         dict(
             key=key,
             number=n,
-            digest=hashlib.sha256(traces[n - 1].encode()).hexdigest(),
+            digest=digest(traces[n - 1]),
             status=routes[n - 1][2],
             predicate=True,
-            assertions=["observed_status == operation.route[2]", "predicate"],
+            assertions=registered[key].assertions,
         )
-        for key, n in [("empty-rules", 1), ("rule-approve", 2), ("rule-conflict", 4)]
+        for key, n in zip(keys, [*range(1, early), early + 1], strict=True)
     ]
     values = {"nodeid": [node], "http_response": list(map(json.dumps, routes)), "http_trace": traces}
     observations = [
@@ -335,15 +404,15 @@ def check_operation_evidence(expected_error):
     ]
     values["http_assertion"] = list(map(json.dumps, receipts))
     text = "\n".join(render(values, observations))
-    assert text.count("目的：") == 3 and text.count("期待") == 6, "操作と検査の対応"
+    assert text.count("目的：") == len(keys) and text.count("期待") == 2 * len(keys), "操作と検査の対応"
     assert "規程がない状態を照会する" in text and "curl -i -X GET" in text and "[]" in text
     assert text.index("規程を承認する") < text.index("再承認が競合で拒否されることを確認する")
-    assert "synthetic-lead" not in text and "synthetic-body" not in text
+    assert "synthetic-body" not in text
     for invalid in (
         [],
         receipts[:-1],
-        [*receipts[:-1], {**receipts[-1], "number": 3}],
-        [*receipts[:-1], {**receipts[-1], "number": 3, "digest": hashlib.sha256(traces[2].encode()).hexdigest()}],
+        [*receipts[:-1], {**receipts[-1], "number": early}],
+        [*receipts[:-1], {**receipts[-1], "number": early, "digest": digest(traces[early - 1])}],
         [*receipts[:-1], {**receipts[-1], "digest": receipts[1]["digest"]}],
         [*receipts[:-1], {**receipts[-1], "predicate": 1}],
         [*receipts[:-1], {**receipts[-1], "predicate": False}],
@@ -355,7 +424,7 @@ def check_operation_evidence(expected_error):
     for invalid_observations in (
         observations[:-1],
         [*observations, observations[-1]],
-        [*observations, "L30 predicate → true [HTTP 3]"],
+        [*observations, f"L30 predicate → true [HTTP {early}]"],
     ):
         with expected_error(ValueError, match="操作別"):
             render(values, invalid_observations)

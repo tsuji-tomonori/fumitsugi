@@ -284,6 +284,7 @@ REGISTRY = (
             ["QA-011", "test_contract_evidence"],
             ["QA-068", "test_boundary_receipt_requires_same_response"],
             ["QA-069", "test_demo_distribution_requires_viewport_and_image"],
+            ["QA-070", "test_conflict_receipts_require_each_operation"],
             ["QA-012", "test_package_coverage_gate"],
             ["QA-029", "test_concurrent_update_contract"],
             ["QA-030", "test_response_schema_contract"],
