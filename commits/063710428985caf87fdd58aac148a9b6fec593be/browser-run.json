@@ -1,0 +1,32 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "063710428985caf87fdd58aac148a9b6fec593be",
+    "run": "49075333648",
+    "pr": "",
+    "event": "push"
+  },
+  "workers": 2,
+  "stages": [
+    {
+      "id": "lifecycle",
+      "result": "成功",
+      "elapsed_ms": 14159
+    },
+    {
+      "id": "intake",
+      "result": "成功",
+      "elapsed_ms": 32045
+    },
+    {
+      "id": "portal",
+      "result": "成功",
+      "elapsed_ms": 173060
+    },
+    {
+      "id": "demo",
+      "result": "成功",
+      "elapsed_ms": 36108
+    }
+  ]
+}
