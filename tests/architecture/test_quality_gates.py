@@ -223,9 +223,14 @@ def test_assertion_execution(tmp_path, monkeypatch, numbers, missing):
         "        assert number < 2\n"
         "    elif number == 2:\n"
         "        assert number > 1\n"
-        "def test_expected(expected_error):\n"
-        "    with expected_error(ValueError, match='synthetic'):\n"
-        "        int('synthetic')\n"
+        f"@pytest.mark.parametrize('number', {numbers!r})\n"
+        "def test_expected(expected_error, number):\n"
+        "    for _ in range(2):\n"
+        "        with expected_error(ValueError, match='synthetic'):\n"
+        "            int('synthetic')\n"
+        "    if number == 2:\n"
+        "        with expected_error(TypeError):\n"
+        "            int(None)\n"
     )
     report = tmp_path / "tests.xml"
     subprocess.run(
@@ -237,7 +242,7 @@ def test_assertion_execution(tmp_path, monkeypatch, numbers, missing):
         timeout=30,
     )
     cases = list(ET.parse(report).iter("testcase"))
-    assert len(cases) == 3 and all(case.find("failure") is None for case in cases)
+    assert len(cases) == 4 and all(case.find("failure") is None for case in cases)
     helper = './properties/property[@name="observation"]'
     assert all(
         any(prop.get("value", "").startswith("L10 number > 0") for prop in c.findall(helper)) for c in cases[:2]
@@ -251,7 +256,14 @@ def test_assertion_execution(tmp_path, monkeypatch, numbers, missing):
     assert rows["branch"]["assertions"] == [
         {"test": "test_fixture.py::test_branch", "expected": [8, 10], "missing": missing}
     ]
-    assert rows["expected"]["status"] == "合格" and not rows["expected"]["assertions"][0]["expected"]
+    assert rows["expected"]["status"] == ("検査式未実行" if missing else "合格")
+    assert not rows["expected"]["assertions"][0]["expected"]
+    assert rows["expected"]["expected_errors"] == [
+        {"test": "test_fixture.py::test_expected", "expected": [14, 17], "missing": [17] if missing else []}
+    ]
+    assert [
+        prop.get("value") for prop in cases[2].findall('./properties/property[@name="expected_error_line"]')
+    ] == ["14", "14"]
 
 
 def test_policy_provenance():

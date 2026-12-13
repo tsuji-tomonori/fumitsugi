@@ -10,25 +10,38 @@ from xml.etree import ElementTree
 from packages.tools.ci.provenance import identity
 from packages.tools.testing.evidence import item_name
 
+CHECKS = {"assertions": "assertion_line", "expected_errors": "expected_error_line"}
 
-def direct_assertions(node):
+
+def direct_checks(node):
     pending = list(node.body)
+    parameters = (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
+    has_error_fixture = any(arg.arg == "expected_error" for arg in parameters)
     while pending:
         child = pending.pop()
         if isinstance(child, ast.Assert):
-            yield child.lineno
+            yield "assertions", child.lineno
         elif not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if has_error_fixture and isinstance(child, ast.With):
+                for item in child.items:
+                    call = item.context_expr
+                    if (
+                        isinstance(call, ast.Call)
+                        and isinstance(call.func, ast.Name)
+                        and call.func.id == "expected_error"
+                    ):
+                        yield "expected_errors", call.lineno
             pending.extend(ast.iter_child_nodes(child))
 
 
-def assertion_inventory(key, sources):
+def check_inventory(key, sources):
     file, name = key.split("::", 1)
     path = Path(file)
     if path.is_absolute() or ".." in path.parts or path.suffix != ".py":
         raise ValueError(f"検査式の参照元が不正です: {key}")
     if path not in sources:
         sources[path] = {
-            node.name: list(direct_assertions(node))
+            node.name: list(direct_checks(node))
             for node in ast.parse(path.read_text(encoding="utf-8")).body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
         }
@@ -37,12 +50,12 @@ def assertion_inventory(key, sources):
     points = sources[path][name]
     if len(points) != len(set(points)):
         raise ValueError(f"一行に複数の検査式があります: {key}")
-    return set(points)
+    return {kind: {line for label, line in points if label == kind} for kind in CHECKS}
 
 
 def summarize(records, plan, junit):
     observed = {}
-    assertions = defaultdict(set)
+    receipts = {kind: defaultdict(set) for kind in CHECKS}
     for case in ElementTree.parse(junit).iter("testcase"):
         node = case.find('./properties/property[@name="nodeid"]')
         if node is None:
@@ -60,9 +73,11 @@ def summarize(records, plan, junit):
             else "合格"
         )
         if observed[key] == "合格":
-            assertions[key].update(
-                int(prop.attrib["value"]) for prop in case.findall('./properties/property[@name="assertion_line"]')
-            )
+            for kind, prop_name in CHECKS.items():
+                receipts[kind][key].update(
+                    int(prop.attrib["value"])
+                    for prop in case.findall(f'./properties/property[@name="{prop_name}"]')
+                )
     result = {}
     sources = {}
     for goal, record in records.items():
@@ -79,14 +94,17 @@ def summarize(records, plan, junit):
                 status = "部分実行"
             else:
                 status = "未実行"
-            checks = []
+            checks = {kind: [] for kind in CHECKS}
             for key in sorted({n.partition("[")[0] for n in nodes}):
-                expected = assertion_inventory(key, sources)
-                ran = set().union(*(assertions[n] for n in nodes if n.partition("[")[0] == key))
-                if ran - expected:
-                    raise ValueError(f"検査元と実行行が一致しません: {key} {sorted(ran - expected)}")
-                checks.append({"test": key, "expected": sorted(expected), "missing": sorted(expected - ran)})
-            if status == "合格" and any(check["missing"] for check in checks):
+                inventory = check_inventory(key, sources)
+                for kind, expected in inventory.items():
+                    ran = set().union(*(receipts[kind][n] for n in nodes if n.partition("[")[0] == key))
+                    if ran - expected:
+                        raise ValueError(f"検査元と実行行が一致しません: {key} {kind} {sorted(ran - expected)}")
+                    checks[kind].append(
+                        {"test": key, "expected": sorted(expected), "missing": sorted(expected - ran)}
+                    )
+            if status == "合格" and any(check["missing"] for rows in checks.values() for check in rows):
                 status = "検査式未実行"
             result[cid] = {
                 "objective": goal,
@@ -96,7 +114,7 @@ def summarize(records, plan, junit):
                     {"node": n, "result": observed.get(n, "未実行"), "item": "items/" + item_name(n)}
                     for n in nodes
                 ],
-                "assertions": checks,
+                **checks,
             }
     return result
 
@@ -109,8 +127,10 @@ if __name__ == "__main__":
     report = {"source": identity(), "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]), "conditions": values}
     (out / "condition-results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     for cid, row in values.items():
-        for check in row["assertions"]:
-            if check["missing"]:
-                print(f"{cid} {check['test']}: 検査式未実行 {check['missing']}")
+        for kind in CHECKS:
+            for check in row[kind]:
+                if check["missing"]:
+                    name = "例外検査" if kind == "expected_errors" else "検査式"
+                    print(f"{cid} {check['test']}: {name}未実行 {check['missing']}")
     if any(row["status"] not in {"合格", "対象外"} for row in values.values()):
         raise SystemExit("受入条件に未達があります。")
