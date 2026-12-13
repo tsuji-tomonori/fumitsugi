@@ -79,8 +79,27 @@ def static_truth(expr):
     return None
 
 
+def check_reachable_assertions(tree):
+    """真偽が確定する分岐と無条件の制御移動の後にある検査式を拒む。"""
+    for node in ast.walk(tree):
+        condition = static_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
+        for field, statements in ast.iter_fields(node):
+            if not isinstance(statements, list) or not all(isinstance(stmt, ast.stmt) for stmt in statements):
+                continue
+            unreachable = field == "body" and condition is False or field == "orelse" and condition is True
+            for stmt in statements:
+                if unreachable:
+                    missed = next((part for part in ast.walk(stmt) if isinstance(part, ast.Assert)), None)
+                    if missed is not None:
+                        raise ValueError(f"到達しない検査式: {missed.lineno}")
+                elif isinstance(stmt, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                    unreachable = True
+
+
 def check_assertions(source):
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    check_reachable_assertions(tree)
+    for node in ast.walk(tree):
         if not isinstance(node, ast.Assert):
             continue
         expr = node.test
