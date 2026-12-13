@@ -4,8 +4,10 @@ import argparse
 import json
 import os
 import subprocess
+import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from time import monotonic
 
@@ -30,12 +32,14 @@ def check_receipt(receipt, source):
         raise ValueError("完了していないブラウザー試験があります。")
 
 
-def execute(stage):
+def execute(stage, *, trace=None):
     """既存の合成データ用ブラウザー試験を実行し、成功した時だけ所要時間を返す。"""
     env = os.environ | {"FUMITSUGI_TEST_PORT": PORTS[stage]}
     env.pop("UI_COMPARISON_DIR", None)
     if stage == "intake":
         env["UI_COMPARISON_DIR"] = "build/evidence/demo-intake"
+    if trace is not None:
+        env = trace.environment(stage, env)
     started = monotonic()
     subprocess.run(["node", *COMMANDS[stage]], env=env, check=True)
     return round((monotonic() - started) * 1000)
@@ -69,6 +73,17 @@ if __name__ == "__main__":
     from packages.tools.ci.provenance import identity
 
     parser = argparse.ArgumentParser()
+    parser.add_argument("--trace", action="store_true")
     parser.add_argument("--workers", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
-    run(identity(), args.workers)
+    source = identity()
+    if args.trace:
+        from packages.tools.ci.browser_trace import REPORT, BrowserTrace
+
+        REPORT.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(prefix="fumitsugi-browser-trace-") as directory:
+            trace = BrowserTrace(Path(directory), source, PORTS)
+            run(source, args.workers, runner=partial(execute, trace=trace))
+            trace.write()
+    else:
+        run(source, args.workers)

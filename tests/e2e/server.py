@@ -107,8 +107,29 @@ class Portal(SimpleHTTPRequestHandler):
     do_DELETE = browser_login
     do_PUT = forward
 
+    def traced_app(self, expected):
+        from packages.tools.ci.browser_trace import traced_app
+
+        try:
+            body = traced_app(expected)
+        except ValueError:
+            self.send_error(409)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/x-python; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Vary", "X-Test-Python-Trace")
+        self.send_header("X-Test-Python-Trace", expected)
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/app.py" and os.getenv("TRACE_BROWSER") == "1":
+            if expected := self.headers.get("X-Test-Python-Trace"):
+                self.traced_app(expected)
+                return
         if path == "/fixture/oauth2/authorize":
             params = parse_qs(urlsplit(self.path).query)
             code = secrets.token_urlsafe(20)

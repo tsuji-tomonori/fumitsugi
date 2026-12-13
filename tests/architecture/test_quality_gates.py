@@ -441,6 +441,7 @@ def test_browser_run_inventory(tmp_path, expected_error):
     from threading import Event
 
     from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT, check_receipt, run
+    from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
     from packages.tools.ci.design_check import INPUTS, copy_inputs
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
@@ -481,6 +482,7 @@ def test_browser_run_inventory(tmp_path, expected_error):
     for name in INPUTS:
         (captured / name).write_text("{}", encoding="utf-8")
     (captured / RUN_RECEIPT.name).write_bytes(report.read_bytes())
+    (captured / BROWSER_TRACE.name).write_text('{"stages":{"portal":{"arcs":2}}}', encoding="utf-8")
     copy_inputs(captured, rebuilt)
     compare(captured, rebuilt)
     (rebuilt / RUN_RECEIPT.name).write_text("{}", encoding="utf-8")
