@@ -79,12 +79,24 @@ def coverage_samples():
 @pytest.fixture
 def expected_error(request):
     @contextmanager
-    def check(error_type, **options):
+    def observe(line, error_type, options):
         with pytest.raises(error_type, **options) as caught:
             yield caught
+        if line is not None and request.config.getoption("xmlpath"):
+            request.node.user_properties.append(("expected_error_line", str(line)))
         error = caught.value
         detail = str(error).partition("\n")[0][:200]
         request.node.user_properties.append(("observation", f"期待した例外 {caught.typename} → {detail}"))
+
+    def check(error_type, **options):
+        code = getattr(getattr(request.node, "function", None), "__code__", None)
+        frame = currentframe()
+        try:
+            caller = frame.f_back if frame is not None else None
+            line = caller.f_lineno if caller is not None and caller.f_code is code else None
+        finally:
+            del frame
+        return observe(line, error_type, options)
 
     return check
 
