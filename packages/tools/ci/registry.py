@@ -267,6 +267,7 @@ REGISTRY = (
             ["QA-049", "test_packaged_references"],
             ["QA-048", "test_openapi_error_shapes"],
             ["QA-047", "test_openapi_boundaries"],
+            ["QA-072", "test_openapi_conditional_inputs"],
             ["QA-046", "test_browser_contract"],
             ["QA-045", "test_requirement_history"],
             ["QA-044", "test_replay_order"],

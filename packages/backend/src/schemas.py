@@ -33,7 +33,16 @@ class RouteSettings(Input):
     expected: int = 0
 
 
+def _text_for_action(action, field):
+    return {
+        "if": {"properties": {"action": {"const": action}}, "required": ["action"]},
+        "then": {"properties": {field: {"type": "string"}}, "required": [field]},
+        "else": {"properties": {field: {"type": "null"}}},
+    }
+
+
 class OrganizationChange(Input):
+    model_config = ConfigDict(json_schema_extra=_text_for_action("移管", "parent"))
     action: Literal["移管", "削除", "付与", "剥奪", "利用停止"]
     target: Text
     parent: Text | None = None
@@ -165,6 +174,7 @@ class Evaluation(Input):
 
 
 class InquiryAction(ExpectedGeneration):
+    model_config = ConfigDict(json_schema_extra=_text_for_action("回答", "answer"))
     action: Literal["引受", "引継", "回答", "確認"]
     answer: Text | None = None
 
