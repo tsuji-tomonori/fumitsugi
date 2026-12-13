@@ -527,6 +527,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
             "files": {name: file_row({1, 2}, {1}, {(1, 2), (1, -1)}, {(1, 2)}) for name in browser_files},
             "totals": {"num_statements": 4, "covered_lines": 2, "num_branches": 4, "covered_branches": 2},
         }
+        if mode == "usage":
+            row["baseline_matched"] = True
         raw[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     write(BROWSER_COVERAGE, {"receipts": raw, "report": summarize(raw, source["sha"], site_files, checkout)})
     for name in (

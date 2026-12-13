@@ -192,10 +192,10 @@ function verifyFlowTrace(plan, report, steps) {
   }));
 }
 
-async function isolate(context, measured, external) {
+async function isolate(context, measured, external, origin=base) {
   await context.route("**/*", route=>{
     const url = new URL(route.request().url());
-    if (url.origin!==base) { external.push(url.origin); return route.abort(); }
+    if (url.origin!==origin) { external.push(url.origin); return route.abort(); }
     if (measured && url.pathname==="/") {
       return route.fulfill({contentType:"text/html; charset=utf-8",body:replace(index,'src="/app.py"','src="/_coverage_boot.py"')});
     }
@@ -313,6 +313,21 @@ async function ruleReviewFlow(browser, measured) {
   } finally {
     await context.close();
   }
+}
+
+async function usageFlow(browser, measured, origin) {
+  const usageOverview=require("../../../tests/e2e/flows/usage126.cjs");
+  const reports={}, external=[], errors=[];
+  const observations=await usageOverview(browser,origin+"/",undefined,{
+    prepare:async(context,page)=>{
+      await isolate(context,measured,external,origin);
+      page.on("pageerror",()=>errors.push("pageerror"));
+    },
+    checkpoint:(phase,page)=>recordPhase(reports,measured,phase,page),
+  });
+  assert.deepEqual(external,[]);
+  assert.deepEqual(errors,[]);
+  return {reports,observations};
 }
 
 async function editorFlow(browser, measured) {
@@ -444,8 +459,8 @@ function traceReceipt(report, plan, steps) {
 }
 
 (async()=>{
-  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle|rule-review]");
-  assert.ok(["reader","editor-history","markdown-intake","lifecycle","rule-review"].includes(mode),"計測する導線が不明");
+  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle|rule-review|usage]");
+  assert.ok(["reader","editor-history","markdown-intake","lifecycle","rule-review","usage"].includes(mode),"計測する導線が不明");
   assert.ok(!fs.existsSync(output),"計測結果の保存先は新規ファイルを指定してください。");
   const plan=distributionPlan();
   const distribution=distributionFingerprint();
@@ -458,7 +473,37 @@ function traceReceipt(report, plan, steps) {
       source_inventory:plan, excluded,
     };
     let evidence;
-    if (mode==="rule-review") {
+    if (mode==="usage") {
+      const port=Number(process.env.FUMITSUGI_USAGE_BASELINE_PORT);
+      assert.ok(Number.isInteger(port) && port>=1024 && port<=65535,"通常版の合成データ用ポートが不明");
+      const baselineOrigin="http://127.0.0.1:"+port;
+      assert.notEqual(base,baselineOrigin,"通常版と計測版の合成データを分離する");
+      const baseline=await usageFlow(browser,false,baselineOrigin);
+      const measured=await usageFlow(browser,true,base);
+      assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で利用集計・閲覧明細が不一致");
+      const required=["app.py","session.py","ui.py"];
+      const stages={
+        "owner-metrics":{"app.py":[
+          ['await request("usage?" + urlencode(params))',"文書横断の利用状況を読む"],
+          ['if groups := data.get("by_group"):',"文書別の所属集計を表示する"],
+        ]},
+        "auditor-detail":{"app.py":[
+          ['data = await request(path + ("/audit" if detail else "/metrics")',"文書の期間付き閲覧明細を読む"],
+          ['t.p(f"閲覧明細', "承認された範囲の閲覧明細を表示する"],
+        ]},
+      };
+      assert.deepEqual(Object.keys(measured.reports),Object.keys(stages));
+      evidence={
+        ...common, scope:"local synthetic / owner metrics and authorized audit detail",
+        baseline_matched:true, aggregation:"none / separate role snapshots and fixture stores",
+        observations:measured.observations,
+        phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
+          checkedReport(report,plan,required);
+          return [phase,traceReceipt(report,plan,stages[phase])];
+        })),
+      };
+      console.log(sha,Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));
+    } else if (mode==="rule-review") {
       const baseline=await ruleReviewFlow(browser,false);
       const measured=await ruleReviewFlow(browser,true);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で規程の判定が不一致");
