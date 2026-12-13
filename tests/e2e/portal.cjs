@@ -491,9 +491,21 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("直近7日").click();
     assert.ok(await page.locator("#period-start").inputValue());
     await take(26,"#period-start");
+    const period = {start:await page.locator("#period-start").inputValue(),end:await page.locator("#period-end").inputValue()};
+    const matchPeriod = (response, endpoint) => {
+      const url = new URL(response.url());
+      return response.request().method() === "GET" && endpoint.test(url.pathname) &&
+        url.searchParams.get("start") === period.start && url.searchParams.get("end") === period.end;
+    };
+    const audit = page.waitForResponse(response => matchPeriod(response,/^\/api\/documents\/[^/]+\/audit$/));
     await button("閲覧明細").click();
+    assert.ok((await audit).ok(),"表示期間の閲覧明細を取得する");
+    // 比較用の画像を撮らないCIでも、描画前に次の操作を送らない。
+    await page.locator("table.audit").waitFor();
     await take(24,".audit");
+    const usage = page.waitForResponse(response => matchPeriod(response,/^\/api\/usage$/));
     await button("文書横断で集計").click();
+    assert.ok((await usage).ok(),"明細の表示後に同じ期間を横断集計する");
     await page.getByRole("heading",{name:"文書別の利用状況"}).waitFor();
     await page.getByRole("columnheader",{name:"検索経由"}).waitFor();
     await page.getByRole("columnheader",{name:"日時（日本時間）"}).waitFor();
