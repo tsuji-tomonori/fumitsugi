@@ -155,6 +155,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser-python-trace.json",
             "build/evidence/encoder.json",
             "build/evidence/encoder-unit-coverage.json",
+            "build/evidence/lambda-build-coverage.json",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
             *((review / name).as_posix() for name in sorted(review_images)),
@@ -177,6 +178,8 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
         from packages.tools.ci.browser_trace import check_report as check_trace
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
+        from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
+        from packages.tools.testing.lambda_build_coverage import verify_checkout_receipt
 
         frontend = json.loads((root / "build/frontend.json").read_text())
         if frontend["sha"] != source["sha"]:
@@ -189,6 +192,7 @@ def manifest(group, root, source, check=False, *, checkout=None):
         check_report(
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
         )
+        verify_checkout_receipt(checkout, json.loads((root / LAMBDA_REPORT).read_text()), source["sha"])
         check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source)
         check_trace(json.loads((root / BROWSER_TRACE).read_text()), source, checkout, frontend["files"], PORTS)
     content = {
