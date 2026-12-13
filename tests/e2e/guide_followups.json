@@ -1,0 +1,68 @@
+{
+  "search": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "KNOW-006"
+  ],
+  "question": [
+    "閲覧する人",
+    "質問",
+    "#/questions",
+    "KNOW-003"
+  ],
+  "access-pending": [
+    "閲覧する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-008"
+  ],
+  "inquiry": [
+    "閲覧する人",
+    "操作履歴",
+    "#/activity-history",
+    "OPS-030"
+  ],
+  "title": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-001"
+  ],
+  "preview": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-033"
+  ],
+  "notices": [
+    "執筆する人",
+    "公開通知",
+    "#/notices",
+    "PUB-040"
+  ],
+  "approval": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-003"
+  ],
+  "access-vote": [
+    "承認する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-008"
+  ],
+  "metadata": [
+    "管理者",
+    "メタデータ・承認設定",
+    "#/settings",
+    "ACCESS-004"
+  ],
+  "group": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "ACCESS-006"
+  ]
+}

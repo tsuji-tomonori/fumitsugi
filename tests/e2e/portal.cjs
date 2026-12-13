@@ -627,6 +627,11 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await switchActor("reader-fixture");
     await docLink("運用手順改訂").click();
     await page.getByText("復旧には手順書を使います。",{exact:true}).waitFor();
+    await go("操作履歴");
+    await button("操作の詳細").first().click();
+    await page.getByRole("heading",{level:2,name:"操作の詳細",exact:true}).waitFor();
+    assert.equal(await docLink("所属組織の監査").count(),0);
+    await capture("inquiry", button("この要求IDで運営に問い合わせる"));
     await page.locator("#screen-search").fill("メタデータ・承認設定");
     await page.getByText("候補がありません。別の語句で検索してください。").waitFor();
     assert.equal(await page.getByRole("option",{name:/メタデータ・承認設定/}).count(),0);
@@ -701,8 +706,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     fs.cpSync(guideDir,"packages/frontend/dist/guide-images",{recursive:true});
     await switchActor("browser-fixture");
     await go("操作ガイド");
+    const guideFollowups = require("./guide_followups.json");
+    assert.deepEqual(new Set(Object.keys(guideFollowups)),new Set(guideIds));
     for (const id of guideIds) {
+      const [role, heading, route] = guideFollowups[id];
       const step = page.locator('li[data-step="'+id+'"]');
+      assert.equal(await step.locator("xpath=ancestor::details[1]/summary").innerText(),role,id);
       await step.evaluate(el => el.closest("details.panel").open = true);
       assert.ok((await step.locator("p").innerText()).length > 0);
       for (const mode of ["light","dark"]) {
@@ -724,7 +733,21 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
         });
         assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
       }
+      const destination = step.getByRole("link",{name:heading+"を開く",exact:true});
+      assert.equal(await destination.getAttribute("href"),route,id);
+      await destination.click();
+      await page.waitForURL(portal+route);
+      await page.getByRole("heading",{level:1,name:heading,exact:true}).waitFor();
+      await go("操作ガイド");
     }
+    await switchActor("reader-fixture");
+    await go("操作ガイド");
+    assert.equal(await page.locator('li[data-step="metadata"],li[data-step="group"]').count(),0);
+    const readerGuide = page.locator('li[data-step="inquiry"]');
+    await readerGuide.evaluate(el => el.closest("details.panel").open = true);
+    await readerGuide.getByRole("link",{name:"操作履歴を開く",exact:true}).click();
+    await page.waitForURL(portal+guideFollowups.inquiry[2]);
+    await page.getByRole("heading",{level:1,name:"操作履歴",exact:true}).waitFor();
     await switchActor("review-fixture");
     await go("操作履歴");
     await button("自分のタスクを開く").click();
