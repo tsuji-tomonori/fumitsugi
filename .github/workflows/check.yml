@@ -109,11 +109,17 @@ jobs:
         run: |
           python packages/tools/ci/check_text.py
           PATH="$PWD/packages/tools/vendor/git-secrets:$PATH" git -c "include.path=$PWD/.githooks/secrets.config" secrets --scan
+      - name: 固定依存を監査して比較元の依存を復元
+        if: ${{ !cancelled() }}
+        env:
+          AUDIT_BASE: ${{ github.event.pull_request.base.sha }}
+          AUDIT_PREREQUISITES: ${{ job.status == 'success' }}
+        run: |
+          interpreter=python
+          if [[ -x .venv/bin/python ]]; then interpreter=.venv/bin/python; fi
+          "$interpreter" -m packages.tools.ci.dependencies
       - name: 書式と型を検査
         run: |
-          uv export --locked --all-groups --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements.txt" >/dev/null
-          uv export --project packages/model/encoder --locked --no-emit-project --no-hashes -o "$RUNNER_TEMP/encoder.txt" >/dev/null
-          python -m packages.tools.ci.dependencies
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked mypy --strict packages/model/src/decision.py
