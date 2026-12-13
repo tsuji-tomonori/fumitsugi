@@ -174,8 +174,11 @@ def test_archive_lineage(expected_error):
             provenance.lineage(pulls, source)
 
 
-def test_condition_results(tmp_path):
-    """運用担当者は条件ごとに未実行・部分実行・不合格・対象外・成功を区別できる。"""
+def test_condition_results(tmp_path, monkeypatch):
+    """運用担当者は条件ごとに未実行・部分実行・検査式未実行・不合格・対象外・成功を区別できる。"""
+    monkeypatch.chdir(tmp_path)
+    Path("tests").mkdir()
+    Path("tests/test_a.py").write_text("def test_x(case):\n    assert case in {1, 2}\n")
     record = {"QA": {"conditions": {"QA-001": "test_x", "QA-002": None}}}
     plan = ["tests/test_a.py::test_x[1]", "tests/test_a.py::test_x[2]"]
     root = ET.Element("testsuite")
@@ -192,9 +195,63 @@ def test_condition_results(tmp_path):
         case = ET.SubElement(root, "testcase")
         props = ET.SubElement(case, "properties")
         ET.SubElement(props, "property", name="nodeid", value=node)
-        assert status() == ("合格" if index else "部分実行")
+        assert status() == ("検査式未実行" if index else "部分実行")
+    ET.SubElement(props, "property", name="assertion_line", value="2")
+    assert status() == "合格"
     ET.SubElement(case, "failure")
     assert status() == "不合格"
+
+
+@pytest.mark.parametrize("numbers, missing", [([1, 2], []), ([1, 1], [10])])
+def test_assertion_execution(tmp_path, monkeypatch, numbers, missing):
+    """実pytestで未到達の直接検査を拒み、補助関数の同じ行や期待例外を混同しない。"""
+    import os
+    import sys
+
+    project = Path.cwd()
+    (tmp_path / "conftest.py").write_bytes((project / "tests/conftest.py").read_bytes())
+    (tmp_path / "pytest.ini").write_text("[pytest]\nenable_assertion_pass_hook = true\n")
+    (tmp_path / "side.py").write_text("\n" * 8 + "def verify(number):\n    assert number > 0\n")
+    (tmp_path / "test_fixture.py").write_text(
+        "import pytest\n"
+        "pytest.register_assert_rewrite('side')\n"
+        "from side import verify\n"
+        f"@pytest.mark.parametrize('number', {numbers!r})\n"
+        "def test_branch(number):\n"
+        "    verify(number)\n"
+        "    if number == 1:\n"
+        "        assert number < 2\n"
+        "    elif number == 2:\n"
+        "        assert number > 1\n"
+        "def test_expected(expected_error):\n"
+        "    with expected_error(ValueError, match='synthetic'):\n"
+        "        int('synthetic')\n"
+    )
+    report = tmp_path / "tests.xml"
+    subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "--junitxml", str(report), "test_fixture.py"],
+        check=True,
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(project)},
+        capture_output=True,
+        timeout=30,
+    )
+    cases = list(ET.parse(report).iter("testcase"))
+    assert len(cases) == 3 and all(case.find("failure") is None for case in cases)
+    helper = './properties/property[@name="observation"]'
+    assert all(
+        any(prop.get("value", "").startswith("L10 number > 0") for prop in c.findall(helper)) for c in cases[:2]
+    )
+    assert any("期待した例外" in prop.get("value", "") for prop in cases[2].findall(helper))
+    plan = [case.find('./properties/property[@name="nodeid"]').get("value") for case in cases]
+    monkeypatch.chdir(tmp_path)
+    spec = {"QA": {"conditions": {"branch": "test_branch", "expected": "test_expected"}}}
+    rows = summarize(spec, plan, report)
+    assert rows["branch"]["status"] == ("検査式未実行" if missing else "合格")
+    assert rows["branch"]["assertions"] == [
+        {"test": "test_fixture.py::test_branch", "expected": [8, 10], "missing": missing}
+    ]
+    assert rows["expected"]["status"] == "合格" and not rows["expected"]["assertions"][0]["expected"]
 
 
 def test_policy_provenance():
@@ -212,6 +269,7 @@ def test_policy_provenance():
         "条件欠落",
         "未実行",
         "部分実行",
+        "検査式未実行",
         "別SHA",
         "行不足",
         "分岐不足",
@@ -236,12 +294,21 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     limits = {"line": 90, "branch": 85}
     evidence = tmp_path / "evidence"
     evidence.mkdir()
+    root = Path("pyproject.toml").read_bytes()
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    monkeypatch.chdir(checkout)
+    Path("pyproject.toml").write_bytes(root)
+    Path("a.py").write_text("def test_example(number):\n    assert number >= 0\n")
     plan = [f"a.py::test_example[{i}]" for i in range(2)]
     (evidence / "test-plan.json").write_text(json.dumps(plan))
     suite = ET.Element("testsuite")
     for node in plan:
         case = ET.SubElement(suite, "testcase")
-        ET.SubElement(ET.SubElement(case, "properties"), "property", name="nodeid", value=node)
+        props = ET.SubElement(case, "properties")
+        ET.SubElement(props, "property", name="nodeid", value=node)
+        if scenario != "検査式未実行":
+            ET.SubElement(props, "property", name="assertion_line", value="2")
         if scenario == "未実行" or scenario == "部分実行" and node == plan[1]:
             ET.SubElement(case, "skipped")
     xml = evidence / "tests.xml"
@@ -256,11 +323,6 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         covered_lines=89 if scenario == "行不足" else 90,
         covered_branches=84 if scenario == "分岐不足" else 85,
     )
-    root = Path("pyproject.toml").read_bytes()
-    checkout = tmp_path / "checkout"
-    checkout.mkdir()
-    monkeypatch.chdir(checkout)
-    Path("pyproject.toml").write_bytes(root)
     infra = "packages/infra/app.py"
     shared = "packages/infra/other.py"
     runtime = "packages/backend/src/wiki.py"
@@ -309,6 +371,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
     else:
         errors = {
+            "検査式未実行": "受入条件の未達: .*検査式未実行",
             "全体ファイル欠落": r"^coverage.json: 網羅率ファイル欠落: .*wiki.py",
             "単体ファイル欠落": r"^unit-coverage.json: 網羅率ファイル欠落: .*infra/other.py",
             "全体で対象外補填": r"^coverage.json: 網羅率の対象外ファイル: .*not_in_checkout.py",
