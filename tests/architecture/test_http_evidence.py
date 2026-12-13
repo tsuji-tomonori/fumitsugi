@@ -201,8 +201,38 @@ def test_masked_http_trace(expected_error):
     with expected_error(ValueError, match="許可していない内容"):
         render({**review_values, "http_trace": [record.replace('"OK"', '"secret-verdict"')]}, observations)
 
+    check_period_evidence(expected_error)
     check_operation_evidence(expected_error)
     check_concurrent_trace()
+
+
+def check_period_evidence(expected_error):
+    import json
+
+    from packages.tools.testing.http_trace import render, trace
+
+    start, end = "2026-12-01", "2026-12-14"
+    usage = ["GET", "/api/usage", 200]
+    audit = ["POST", "/api/audit-export", 200]
+    denied = ["GET", "/api/usage", 403]
+    search = ["GET", "/api/documents", 200]
+    routes = usage, audit, denied, search, usage
+    query = b"start=2026%2D12%2D01&end=2026-12-14&trace=trace-secret&query=search-secret"
+    requests = [trace(i, route, b"", b"[]", False, query=query) for i, route in enumerate(routes[:4], 1)]
+    requests.append(trace(5, usage, b"", b"[]", False, query=b"start=2026-02-31&end=token-secret"))
+    values = {"http_response": list(map(json.dumps, routes)), "http_trace": requests}
+    observations = ["L2 observed_status == 200 → 200 == 200"]
+    body = "\n".join(render(values, observations))
+    suffix = f"?end={end}&start={start}"
+    assert f'curl -i -X GET "$BASE_URL/api/usage{suffix}"' in body
+    assert f'curl -i -X POST "$BASE_URL/api/audit-export{suffix}"' in body
+    assert body.count(suffix) == 2 and body.count('curl -i -X GET "$BASE_URL/api/usage"') == 2
+    assert "secret" not in body and all("secret" not in row for row in requests)
+    for index, period in [(0, {"start": "token-secret"}), (0, {"trace": start}), (2, {"start": start})]:
+        altered = requests.copy()
+        altered[index] = json.dumps(json.loads(altered[index]) | {"period": period})
+        with expected_error(ValueError, match="期間だけ"):
+            render({**values, "http_trace": altered}, observations)
 
 
 def check_operation_evidence(expected_error):
