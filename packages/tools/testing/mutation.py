@@ -37,6 +37,22 @@ CASES = [
         "取消後の添付拒否",
     ),
     ("PUB-035", "backend/src/worker.py", 'db.put("notice",', 'db.put("missed",', "storage", "確定版の通知"),
+    (
+        "OPS-051",
+        "backend/src/insights.py",
+        'd["published"] and w.visible(d)',
+        'd["published"] and w.visible(d | {"paused": False})',
+        "governance",
+        "[usage-no-paused] 掲載停止中の文書を集計候補に残さない",
+    ),
+    (
+        "OPS-053",
+        "backend/src/insights.py",
+        'if row["actor"] not in eligible:',
+        'if row["actor"] not in actors:',
+        "governance",
+        "[usage-current-membership] 異動後は対象外の閲覧・検索・引用を表示しない",
+    ),
 ]
 
 
@@ -111,7 +127,7 @@ def main():
             clean = check(folder, node)
             path.write_text(text.replace(original, mutant), encoding="utf-8")
             broken = check(folder, node, reason)
-            issue = {"PUB-035": 85, "ACCESS-040": 86}.get(cid, 87)
+            issue = {"PUB-035": 85, "ACCESS-040": 86, "OPS-051": 126, "OPS-053": 126}.get(cid, 87)
             proof = fixed(issue, node, reason, broken, clean)
             results.append(
                 dict(

@@ -880,7 +880,7 @@ def test_personal_notices(client):
 
 
 def test_usage_and_audit_export(client):
-    """利用者の重複を除いて閲覧・検索経由・引用を集計し、所属監査の出力を要求IDと期間で限定する。"""
+    """利用者と公開状態で集計範囲を絞り、所属監査の出力を要求IDと期間で限定する。"""
     from packages.database.src.store import transaction
     from tests.test_model_authorization import setup_lifecycle
 
@@ -920,6 +920,61 @@ def test_usage_and_audit_export(client):
         == 200
     )
     assert usage()[0]["readers"] == 0
+
+    # 集計から外す対象と、監査のために保持する履歴を区別する。
+    published = client.get(path, params={"workspace": True}).raise_for_status().json()
+    project = published["settings"]["project"]
+    draft = client.post("/api/documents", json={"project": project, "steps": ["project_leader"]})
+    assert draft.status_code == 201
+    draft = draft.json()
+    candidate = (
+        client.post(
+            f"/api/documents/{draft['id']}/revisions",
+            json={
+                "expected": draft["sequence"],
+                "title": "集計に表示しない未公開資料",
+                "sections": [{"heading": "手順", "text": "承認前に公開情報として集計しない。"}],
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert candidate["draft"] and not candidate["published"]
+    assert [row["document"] for row in usage()] == [summary["document"]], "[usage-no-unpublished]"
+    current = next(
+        r
+        for r in client.get("/api/documents?workspace=true").raise_for_status().json()
+        if r["id"] == summary["document"]
+    )
+    paused = (
+        client.post(path + "/publication", json={"action": "掲載停止", "expected": current["sequence"]})
+        .raise_for_status()
+        .json()
+    )
+    assert usage() == [], "[usage-no-paused] 掲載停止中の文書を集計候補に残さない"
+    assert [
+        entry["trace"]
+        for entry in client.post(
+            url,
+            params={
+                "operation": "閲覧",
+                "document": summary["document"],
+            },
+        )
+        .raise_for_status()
+        .json()
+    ] == [row["trace"] for row in output]
+    client.post(
+        path + "/publication", json={"action": "再公開", "expected": paused["sequence"]}
+    ).raise_for_status()
+    restored = usage()
+    assert [row["document"] for row in restored] == [summary["document"]]
+    assert (restored[0]["readers"], restored[0]["views"], restored[0]["arrivals"], restored[0]["citations"]) == (
+        0,
+        0,
+        0,
+        0,
+    ), "[usage-republished-stays-revoked] 再公開で失効した閲覧実績を対象に戻さない"
 
 
 def test_usage_after_membership_move(client):
