@@ -17,7 +17,18 @@ from reader import reader, resume_reader
 from reader_ai import reader_panel
 from reader_state import clear_reader_chat
 from review_ui import reviews
-from session import ServiceUnavailable, bind_session, callback, login, logout, request, store
+from session import (
+    ResourceUnavailable,
+    ServiceUnavailable,
+    StaleDecision,
+    bind_session,
+    callback,
+    current_access,
+    login,
+    logout,
+    request,
+    store,
+)
 from shell import banner, close_search, header, location, sidebar
 from ui import (
     allow_leave,
@@ -111,19 +122,62 @@ async def show_inquiries():
     await visit(address("操作履歴", board="すべて"))
 
 
+def restore_ticket_draft(field_id, draft):
+    """再取得後も回答できる場合に限り、同じ欄に入力とフォーカスを戻す。"""
+    if draft and (reply := document.getElementById(field_id)):
+        reply.value = draft
+        reply.focus()
+
+
 async def update_ticket(row, action):
+    """問い合わせを更新し、失敗時は再取得できた状態と未送信の入力を保つ。"""
+    key = row["id"]
+    field_id = "reply-" + key
+    draft = str(document.getElementById(field_id).value) if action == "回答" else ""
     command = {"action": action, "expected": row["generation"]}
     if action == "回答":
-        command["answer"] = value("reply-" + row["id"]).strip()
+        command["answer"] = draft.strip()
         if not command["answer"]:
             raise ValueError("回答を入力してください。")
     try:
-        await request("inquiry-threads/" + row["id"], "POST", command)
-    finally:
-        state["inquiries"] = []
-        render()
+        accepted = await request("inquiry-threads/" + key, "POST", command)
+    except Exception as failure:
+        try:
+            state["inquiries"] = await request("inquiry-threads")
+        except Exception:
+            current_access()
+            if isinstance(failure, ResourceUnavailable):
+                state["inquiries"] = [item for item in state["inquiries"] if item["id"] != key]
+                render()
+            elif isinstance(failure, StaleDecision):
+                state["inquiries"] = [
+                    {**item, "actions": []} if item["id"] == key else item for item in state["inquiries"]
+                ]
+                render()
+        else:
+            fresh = next((item for item in state["inquiries"] if item["id"] == key), None)
+            if (
+                draft
+                and fresh
+                and fresh["generation"] == row["generation"] + 1
+                and fresh["status"] == "回答済み"
+                and fresh["assignee"] == state["me"]["subject"]
+                and fresh["answer"] == command["answer"]
+            ):
+                state["message"] = "一覧で回答の登録を確認しました。"
+                return
+            render()
+        restore_ticket_draft(field_id, draft)
+        raise
+    try:
         state["inquiries"] = await request("inquiry-threads")
-        render()
+    except Exception:
+        current_access()
+        state["inquiries"] = [accepted if item["id"] == key else item for item in state["inquiries"]]
+        state["message"] = "操作は受け付けました。一覧全体の再取得に失敗しました。"
+    else:
+        if draft:
+            state["message"] = "回答を登録しました。"
 
 
 def task_board():

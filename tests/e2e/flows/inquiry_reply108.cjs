@@ -1,0 +1,108 @@
+const assert = require("node:assert/strict");
+const { mkdir } = require("node:fs/promises");
+const { join } = require("node:path");
+
+module.exports = async function inquiryReplyRecovery(browser, portal, evidence) {
+  assert.equal(new URL(portal).hostname, "127.0.0.1");
+  const reporter="reader-fixture", reviewer="review-fixture", successor="browser-fixture";
+  const context=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
+  try {
+    await context.addInitScript(token=>localStorage.setItem("access",token),reviewer);
+    async function call(route,token,{method="GET",data,headers={}}={}) {
+      const result=await context.request.fetch(new URL("api/"+route,portal).href,{
+        method, data, headers:{...headers,Authorization:"Bearer "+token},
+      });
+      assert.ok(result.ok(),method+" "+route);
+      return result.json();
+    }
+    async function ticket(query) {
+      const receipt=await call("answers",reporter,{method:"POST",data:{query}});
+      const row=await call("activity/"+receipt.request_id+"/inquiries",reporter,{
+        method:"POST",headers:{"X-Fumitsugi-Answer":receipt.inquiry_proof},
+      });
+      const path="inquiry-threads/"+row.id;
+      const taken=await call(path,reviewer,{method:"POST",data:{action:"引受",expected:0}});
+      assert.equal(taken.generation,1);
+      return [row.id,path];
+    }
+    const [retryKey,retry]=await ticket("合成・問い合わせの回答再試行");
+    const [lostKey,lost]=await ticket("合成・回答後の応答途絶");
+    const [handoffKey,handoff]=await ticket("合成・担当交代後の表示");
+    const [readKey,read]=await ticket("合成・受付後の一覧取得障害");
+    const page=await context.newPage();
+    const captures=[];
+    async function capture(id) {
+      if (!evidence) return;
+      await mkdir(evidence,{recursive:true});
+      await page.screenshot({path:join(evidence,id+".png"),animations:"disabled"});
+      captures.push(id);
+    }
+    await page.goto(new URL("#/activity-history?"+new URLSearchParams({board:"問い合わせ"}),portal).href);
+    const row=key=>page.locator('[data-ticket="'+key+'"]');
+    const box=key=>page.locator("#reply-"+key);
+    const send=key=>row(key).getByRole("button",{name:"回答を送る",exact:true});
+    const network=path=>"**/api/"+path;
+    async function savedOnce(key,body) {
+      const rows=await call("inquiry-threads",reporter);
+      const saved=rows.find(value=>value.id===key);
+      assert.equal(saved.answer,body);
+      assert.equal(saved.generation,2);
+      assert.equal(saved.history.filter(event=>event.operation==="回答").length,1);
+    }
+    const draft="  合成・案内を確認しました。  ";
+    await box(retryKey).fill(draft);
+    await page.route(network(retry),route=>route.fulfill({
+      status:503,json:{detail:"合成の一時的な障害です。"},
+    }),{times:1});
+    await send(retryKey).press("Enter");
+    await page.getByRole("alert").filter({hasText:"合成の一時的な障害です。"}).waitFor();
+    assert.equal(await box(retryKey).inputValue(),draft,"[ticket-draft-on-retry] 送信できなかった回答を保持する");
+    assert.ok(await box(retryKey).evaluate(el=>document.activeElement===el),"入力欄へ戻る");
+    await capture("108-inquiry-reply-kept");
+    await send(retryKey).press("Enter");
+    await row(retryKey).getByText(draft.trim(),{exact:true}).waitFor();
+    await savedOnce(retryKey,draft.trim());
+
+    const confirmed="合成・応答が切れても登録済みです。";
+    await box(lostKey).fill(confirmed);
+    await page.route(network(lost),async route=>{
+      const response=await route.fetch();
+      assert.equal(response.status(),200);
+      await route.fulfill({status:504,json:{detail:"合成の通信途絶です。"}});
+    },{times:1});
+    await send(lostKey).press("Enter");
+    await page.getByRole("status").filter({hasText:"一覧で回答の登録を確認しました。"}).waitFor();
+    assert.equal(await send(lostKey).count(),0);
+    await capture("108-inquiry-acknowledged");
+    await savedOnce(lostKey,confirmed);
+
+    const previous="合成・交代前に入力したままの回答";
+    await box(handoffKey).fill(previous);
+    const taken=await call(handoff,successor,{method:"POST",data:{action:"引継",expected:1}});
+    assert.equal(taken.generation,2);
+    await send(handoffKey).press("Enter");
+    await page.getByRole("alert").filter({hasText:"別の操作が確定しました"}).waitFor();
+    assert.equal(await box(handoffKey).count(),0,"最新の一覧では旧担当に入力欄を残さない");
+    assert.equal(await send(handoffKey).count(),0);
+    assert.equal(await row(handoffKey).getByRole("button",{name:"担当を引き継ぐ",exact:true}).count(),1);
+
+    const acknowledged="合成・一覧を再取得できなくても受け付けました。";
+    await box(readKey).fill(acknowledged);
+    await page.route(network("inquiry-threads"),route=>route.fulfill({
+      status:503,json:{detail:"合成の一覧取得障害です。"},
+    }),{times:1});
+    let requests=0;
+    page.on("request",req=>{
+      if(req.method()==="POST" && new URL(req.url()).pathname==="/api/"+read) requests++;
+    });
+    await send(readKey).press("Enter");
+    await page.getByRole("status").filter({hasText:"操作は受け付けました。一覧全体の再取得に失敗しました。"}).waitFor();
+    await row(readKey).getByText(acknowledged,{exact:true}).waitFor();
+    assert.equal(await send(readKey).count(),0);
+    assert.equal(requests,1);
+    await savedOnce(readKey,acknowledged);
+    return captures;
+  } finally {
+    await context.close();
+  }
+};
