@@ -141,6 +141,9 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
                     options.preventScroll = True
                     target.focus(options)
                     break
+            else:
+                if state["page"] == "操作履歴":
+                    window.scrollTo(0, 0)
     elif (
         state.get("url") == prior_url
         and prior_height
@@ -390,7 +393,8 @@ async def visit(href, history=False, *, citation=False):
     positions = state.setdefault("positions", {})
     if not old_key and (old_page == "文書" or old_params.get("board")) and state.get("url"):
         filters = document.querySelector(".filters")
-        opened = href if old_page == page == "文書" and key else None
+        board_detail = old_page == "操作履歴" and old_params.get("board") and page in ("編集・承認", "閲覧申請")
+        opened = href if key and (old_page == page == "文書" or board_detail) else None
         top = state.get("scroll_before_notice", window.scrollY) if opened else window.scrollY
         positions[state["url"]] = (top, bool(filters and filters.open), opened)
         if len(positions) > 25:
