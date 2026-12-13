@@ -1017,7 +1017,7 @@ def check_audit_receipts(tmp_path, monkeypatch, expected_error):
 
 
 def test_coverage_inventory(expected_error):
-    """配布対象の欠測と定数・自己比較を検出し、実行時の値と期待例外の検査を維持する。"""
+    """配布対象の欠測と定数・自己比較・明らかに到達しない検査式を拒み、期待例外を区別する。"""
     from packages.tools.testing.coverage_gate import check_assertions, inventory
 
     for source, reason in (
@@ -1028,6 +1028,13 @@ def test_coverage_inventory(expected_error):
         ("assert True or observe()", "定数の検査"),
         ("assert (False and observe()) or True", "定数の検査"),
         ("assert (0 or not None) and 'enabled'", "定数の検査"),
+        ("if False:\n    assert observed == expected", "到達しない検査式: 2"),
+        ("if True:\n    observe()\nelse:\n    assert observed", "到達しない検査式: 4"),
+        ("while False:\n    assert observed", "到達しない検査式: 2"),
+        ("while True:\n    break\nelse:\n    assert observed", "到達しない検査式: 4"),
+        ("def test_route():\n    return\n    assert observed", "到達しない検査式: 3"),
+        ("for row in rows:\n    continue\n    if row:\n        assert row.valid", "到達しない検査式: 4"),
+        ("def test_error():\n    raise ValueError()\n    assert observed", "到達しない検査式: 3"),
     ):
         with expected_error(ValueError, match=reason):
             check_assertions(source)
@@ -1039,10 +1046,18 @@ def test_coverage_inventory(expected_error):
         "assert (not False) and observed",
         "assert not (observed or False)",
         "assert True and observed == expected",
+        "if enabled:\n    assert observed\nelse:\n    assert fallback",
+        "while False:\n    observe()\nelse:\n    assert fallback",
+        "def test_scope():\n    if disabled:\n        return\n    assert observed",
+        "def test_finally():\n    try:\n        return\n    finally:\n        assert observed",
+        "with expected_error(ValueError):\n    raise ValueError()\nassert observed",
     ):
         check_assertions(source)
-    for path in Path("tests").rglob("test_*.py"):
-        check_assertions(path.read_text())
+    for path in sorted(Path("tests").rglob("test_*.py")):
+        try:
+            check_assertions(path.read_text())
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
     counts = dict(num_statements=100, num_branches=100, covered_lines=90, covered_branches=85)
     sources = {"a.py": {"summary": counts}}
     inventory(sources, {"a.py"})
