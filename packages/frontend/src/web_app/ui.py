@@ -2,7 +2,7 @@ import asyncio
 
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
-from navigation import address, decode, menu, share_text, space_index, valid_detail
+from navigation import address, decode, document_page, menu, share_text, space_index, valid_detail
 from puepy import Application, t
 from reader_state import clear_reader_chat, prune_reader_chat, public_revisions
 from session import ResourceUnavailable, request, store
@@ -384,6 +384,7 @@ async def public_document(key, params):
 
 async def visit(href, history=False, *, citation=False):
     page, key, params = decode(href)
+    page_before_clamp = None
     old_page, old_key, old_params = decode(state.get("url") or address("文書"))
     positions = state.setdefault("positions", {})
     if not old_key and (old_page == "文書" or old_params.get("board")) and state.get("url"):
@@ -473,7 +474,13 @@ async def visit(href, history=False, *, citation=False):
             }
             next_page["result"] = [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
         number = params.get("p", "1")
-        next_page["number"] = int(number) if number.isdecimal() and len(number) <= 8 else 1
+        requested = int(number) if number.isdecimal() and len(number) <= 8 else 1
+        rows = filtered if next_page["result"] is None else next_page["result"]
+        number, _, _ = document_page(rows, requested)
+        next_page["number"] = number
+        if number < requested:
+            page_before_clamp = href
+            href = address("文書", tag=tag, q=query, p=number if number > 1 else None, shelf=shelf, space=space)
     elif page == "編集・承認":
         next_page["docs"] = work
     elif page == "公開通知":
@@ -510,7 +517,10 @@ async def visit(href, history=False, *, citation=False):
         next_page["fields"] = await request("metadata")
         if page == "メタデータ・承認設定":
             next_page["policy"] = await request("approval-policy")
-    if not key and (history or old_key) and href in positions and not next_page["denied"]:
+    if page_before_clamp is not None:
+        position = positions.pop(page_before_clamp, None)
+        next_page.update(restore_scroll=0, filters_open=position[1] if position else True)
+    elif not key and (history or old_key) and href in positions and not next_page["denied"]:
         next_page["restore_scroll"], next_page["filters_open"], next_page["restore_list_link"] = positions[href]
     else:
         next_page["filters_open"] = True
@@ -533,10 +543,12 @@ async def visit(href, history=False, *, citation=False):
         state["list_url"] = (
             str(parent) if parent and parent_page in ("公開通知", "文書") and not parent_key else address("文書")
         )
-    if not history:
-        record(href or address("文書"), replace=not previous)
-    else:
+    if history:
+        if page_before_clamp is not None:
+            window.history.replaceState(window.history.state, "", href)
         state.update(url=href, index=history_index(window.history.state))
+    else:
+        record(href or address("文書"), replace=not previous or page_before_clamp == previous)
     if key and not state["denied"]:
         if not valid_detail(page, key, params):
             state["denied"] = True

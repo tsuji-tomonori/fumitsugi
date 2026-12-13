@@ -136,6 +136,35 @@ module.exports = async function listReturn(browser, origin) {
             links.some(item=>item.getAttribute("href")===route),href),false);
           assert.equal(await page.locator("article h1").evaluate(element=>document.activeElement===element),true);
 
+          // 2ページ目を見ている間に最後のページがなくなっても、過去のURLや題名は残さない。
+          const disappearing=await open.first().getAttribute("href");
+          const disappearingKey=disappearing.split("?")[0].split("/").at(-1);
+          assert.ok(disappearingKey!==key && docs.has(disappearingKey));
+          await open.first().press("Enter");
+          await page.getByRole("heading",{name:docs.get(disappearingKey),level:1,exact:true}).waitFor();
+          const historyLength=await page.evaluate(()=>history.length);
+          const stopped=[disappearingKey,...[...docs.keys()].filter(id=>id!==key && id!==disappearingKey).slice(0,9)];
+          for(const id of stopped){
+            const owner=await api("documents/"+id+"?workspace=true",200);
+            await api("documents/"+id+"/publication",200,"POST",{action:"掲載停止",expected:owner.settings.sequence});
+          }
+          await page.goBack();
+          await count.filter({hasText:/^9件$/}).waitFor();
+          const corrected=new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
+          assert.deepEqual([...corrected].sort(),[["q","工程監査"],["space",scope.id]],
+            "最後のページが消えたら、検索語とスペースを保った実在するページのURLへ戻る");
+          assert.equal(await page.evaluate(()=>history.length),historyLength,"補正で履歴を追加しない");
+          assert.equal(await page.getByRole("navigation",{name:"ページ送り"}).count(),0);
+          assert.equal(await query.inputValue(),"工程監査");
+          assert.equal(await filters.evaluate(element=>element.open),false);
+          assert.equal(await open.count(),9);
+          for(const id of stopped) assert.equal(await page.getByText(docs.get(id),{exact:true}).count(),0);
+          assert.equal(await page.evaluate(()=>scrollY),0);
+          assert.equal(await page.locator("article h1").evaluate(element=>document.activeElement===element),true);
+          await page.keyboard.press("Tab");
+          assert.equal(await page.evaluate(()=>document.activeElement.closest("article")!==null),true);
+          console.log("UI-003: 390pxでブラウザーの戻る操作後、2/2から1/1へ復帰。9件。検索語・スペースを維持し、履歴増加・掲載停止文書・旧位置なし。");
+
           // 同じタブは別タブからの認証変更で再読込され、以前の題名と件数は残らない。
           const switcher=await actor.newPage();
           await switcher.goto(new URL("auth.json",origin).href);
