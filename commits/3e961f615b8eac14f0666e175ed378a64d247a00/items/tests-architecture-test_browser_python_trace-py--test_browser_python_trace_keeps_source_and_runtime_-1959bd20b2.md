@@ -1,0 +1,32 @@
+# 4工程の計測を独立に記録し、生成物や空の計測を合格に混ぜない。
+
+検査項目 `tests/architecture/test_browser_python_trace.py::test_browser_python_trace_keeps_source_and_runtime_separate`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L84 namespace["start"]() == 1 and (dist / "app.py").read_bytes() == original → (1 == 1 and b'def start()...   return 1\n' == b'def start()...   return 1\n'
+L93 spec["stage"] == stage and spec["source"] == source and spec["port"] == PORTS[stage] → ('lifecycle' == 'lifecycle'
+L94 env["NODE_OPTIONS"].startswith("--no-warnings --require=") → True
+L95 "editor_contract.py" not in spec["inventory"] → 'editor_contract.py' not in {'app.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}, 'workspace.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}}
+L93 spec["stage"] == stage and spec["source"] == source and spec["port"] == PORTS[stage] → ('intake' == 'intake'
+L94 env["NODE_OPTIONS"].startswith("--no-warnings --require=") → True
+L95 "editor_contract.py" not in spec["inventory"] → 'editor_contract.py' not in {'app.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}, 'workspace.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}}
+L93 spec["stage"] == stage and spec["source"] == source and spec["port"] == PORTS[stage] → ('portal' == 'portal'
+L94 env["NODE_OPTIONS"].startswith("--no-warnings --require=") → True
+L95 "editor_contract.py" not in spec["inventory"] → 'editor_contract.py' not in {'app.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}, 'workspace.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}}
+L93 spec["stage"] == stage and spec["source"] == source and spec["port"] == PORTS[stage] → ('demo' == 'demo'
+L94 env["NODE_OPTIONS"].startswith("--no-warnings --require=") → True
+L95 "editor_contract.py" not in spec["inventory"] → 'editor_contract.py' not in {'app.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}, 'workspace.py': {'sha256': '0de7db9f9e7deb8260405669cdf84467d30d728319cf18b6fe2dbbecfbb5f373', 'lines': 2}}
+L99 json.loads(target.read_text()) == report → {'format': 'c...'8042', ...}}} == {'format': 'c...ns': 2, ...}}}
+L100 "| portal | 3.12.7 | 2/2 | 4 |" in summary(report) → '| portal | 3.12.7 | 2/2 | 4 |' in '### Chromium内のPython実行観測\n\n行間遷移の観測数です。通常のPythonのC0/C1や全行の網羅率とは別です。\n\n| 工程 | PyodideのPython | 観測ファイル | 重複を除いた遷移 |\n|...o | 3.12.7 | 2/2 | 4 |\n| intake | 3.12.7 | 2/2 | 4 |\n| lifecycle | 3.12.7 | 2/2 | 4 |\n| portal | 3.12.7 | 2/2 | 4 |'
+L101 "C0/C1" in summary(report) → 'C0/C1' in '### Chromium内のPython実行観測\n\n行間遷移の観測数です。通常のPythonのC0/C1や全行の網羅率とは別です。\n\n| 工程 | PyodideのPython | 観測ファイル | 重複を除いた遷移 |\n|...o | 3.12.7 | 2/2 | 4 |\n| intake | 3.12.7 | 2/2 | 4 |\n| lifecycle | 3.12.7 | 2/2 | 4 |\n| portal | 3.12.7 | 2/2 | 4 |'
+```

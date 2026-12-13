@@ -1,0 +1,17 @@
+# 別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。
+
+検査項目 `tests/architecture/test_dependencies.py::test_dependency_rule_examples[frontend/src/web_app/workspace.py-from rich_editor import rich_controls-False]`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L132 bool(errors) == invalid → False == False
+```
