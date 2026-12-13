@@ -191,6 +191,16 @@ def test_masked_http_trace(expected_error):
     with expected_error(ValueError):
         render(values, [])
 
+    review_route = ["POST", "/api/rules/{key}/reviews", 201]
+    review = b'{"verdict":"OK","trace":[{"evidence":{"revision":"secret-id","section":1,"quote":"secret-text"}}]}'
+    record = trace(1, review_route, b"", review, False)
+    review_values = {"http_response": [json.dumps(review_route)], "http_trace": [record]}
+    review_report = "\n".join(render(review_values, observations))
+    assert '"verdict": "OK"' in review_report and '"section": 1' in review_report
+    assert "secret-id" not in review_report and "secret-text" not in review_report
+    with expected_error(ValueError, match="許可していない内容"):
+        render({**review_values, "http_trace": [record.replace('"OK"', '"secret-verdict"')]}, observations)
+
     check_operation_evidence(expected_error)
     check_concurrent_trace()
 

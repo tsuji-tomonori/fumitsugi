@@ -8,7 +8,7 @@ from threading import Lock
 from typing import NamedTuple
 
 FIELDS = frozenset(
-    "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code".split()
+    "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict".split()
 )
 STATES = frozenset(
     (
@@ -28,6 +28,7 @@ STATES = frozenset(
 )
 WITHHELD_STATUS = frozenset({401, 403, 404})
 WITHHELD_BODY = "本文非掲載"
+VERDICTS = frozenset({"OK", "NG", "根拠不足"})
 
 
 STATUS_ASSERTION = "observed_status == operation.route[2]"
@@ -50,6 +51,29 @@ ATTACHMENT = DOCUMENT + "/attachments/{name}"
 ACCESS_REQUEST = DOCUMENT + "/access-requests"
 REVOKE = "/api/access-requests/{key}/revocation"
 CASE_OPERATIONS = {
+    "tests/test_http_contracts.py::test_approval_and_review_contract": {
+        "publish-vote": Operation(
+            "担当者が申請した版を公開する",
+            ("POST", DOCUMENT + "/votes", 200),
+            'response.json()["published"] == draft["draft"]',
+        ),
+        "approve-review-rule": Operation(
+            "担当者が引用判定に使う規程を承認する",
+            ("POST", APPROVE, 200),
+            'response.json()["approved_by"] == "lead"',
+        ),
+        "create-grounded-review": Operation(
+            "公開した版の節を根拠に、規程の確認結果を保存する",
+            ("POST", "/api/rules/{key}/reviews", 201),
+            '(body["verdict"], evidence["document"], evidence["revision"], evidence["section"]) == ("OK", doc["id"], draft["draft"], 1)',
+            'seen == ("OK", doc["id"], draft["draft"], 1)',
+        ),
+        "read-grounded-review": Operation(
+            "保存した判定と引用の出典を読み直し、作成した結果と一致することを確認する",
+            ("GET", "/api/reviews/{key}", 200),
+            "response.json() == reviewed",
+        ),
+    },
     "tests/test_http_contracts.py::test_concurrent_update_contract": {
         "empty-rules": Operation(
             "規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []", "predicate"
@@ -181,6 +205,8 @@ def safe(value, key=""):
     ):
         return value
     if key == "status" and isinstance(value, str) and value in STATES:
+        return value
+    if key == "verdict" and isinstance(value, str) and value in VERDICTS:
         return value
     return "非表示"
 
