@@ -5,6 +5,8 @@ const {join} = require("node:path");
 const reader = "reader-fixture";
 const editor = "editor-fixture";
 const admin = "browser-fixture";
+const auditor = "reader-fixture-auditor";
+const auditorSubject = "usage-auditor";
 const titleA = "運搬記録の利用集計";
 const titleB = "報告書の利用集計";
 const summaryTitle = "文書別の利用状況";
@@ -33,9 +35,9 @@ module.exports = async function usageOverview(browser, origin, evidence) {
       return result.json();
     }
     const group = (kind,name,members) => api(admin,"groups",201,{kind,name,leaders:["writer"],members});
-    const projectA = await group("プロジェクト","集計試験・運搬",["browser-user"]);
+    const projectA = await group("プロジェクト","集計試験・運搬",[auditorSubject]);
     const projectB = await group("プロジェクト","集計試験・報告",[]);
-    const audience = await group("部署","集計試験・閲覧",["browser-user","reader"]);
+    const audience = await group("部署","集計試験・閲覧",[auditorSubject,"reader"]);
     const overlap = await group("部署","集計試験・兼務",["reader"]);
     const narrow = await group("部署","集計試験・本人のみ",[]);
     async function publish(project, viewers, title, text) {
@@ -135,19 +137,21 @@ module.exports = async function usageOverview(browser, origin, evidence) {
     await capture(ownerPage,"usage-retry");
     assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first);
 
-    const auditorPage = await open(admin,1280);
-    const scoped = rowsFor(await collect(auditorPage,start,end),[a,b]);
+    const auditorPage = await open(auditor,1280);
+    const scoped = await collect(auditorPage,start,end);
+    assert.deepEqual(scoped.map(row=>row.document),[a.id],"所属外の合成文書も集計に含めない");
     assert.deepEqual(scoped.map(cells),[expectedA]);
     assert.equal(await visibleRow(auditorPage,titleB).count(),0);
     const selector = auditorPage.locator(".entry").filter({hasText:titleA});
     await selector.getByRole("button",{name:"閲覧明細",exact:true}).waitFor();
+    assert.equal(await auditorPage.getByRole("button",{name:"閲覧明細",exact:true}).count(),1);
     assert.equal(await auditorPage.locator(".entry").filter({hasText:titleB}).count(),0);
-    const entries = await api(admin,a.resource+"/audit",200);
+    const entries = await api(auditor,a.resource+"/audit",200);
     assert.equal(entries.filter(row=>row.kind==="閲覧").length,2);
     assert.equal(entries.filter(row=>row.source==="検索").length,1);
     assert.equal(entries.filter(row=>row.kind==="回答参照").length,1);
     assert.ok(!JSON.stringify(entries).includes(term));
-    await api(admin,b.resource+"/audit",403);
+    await api(auditor,b.resource+"/audit",403);
     await capture(auditorPage,"usage-scope");
     return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),retry:true,screenshots};
   } finally {

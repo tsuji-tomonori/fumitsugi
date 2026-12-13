@@ -24,6 +24,7 @@ def browser_actor(request: Request):
         "Bearer review-fixture": ("reviewer", False, True),
         "Bearer editor-fixture": ("writer", False, False),
         "Bearer reader-fixture": ("reader", False, False),
+        "Bearer reader-fixture-auditor": ("usage-auditor", True, False),
     }
     subjects = {"Bearer login-fixture": "reader", "Bearer second-login-fixture": "second-reader"}
     if subject := subjects.get(request.headers.get("authorization")):
