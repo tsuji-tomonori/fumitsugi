@@ -1,0 +1,157 @@
+const assert = require("node:assert/strict");
+const {mkdir} = require("node:fs/promises");
+const {join} = require("node:path");
+
+const reader = "reader-fixture";
+const editor = "editor-fixture";
+const admin = "browser-fixture";
+const titleA = "運搬記録の利用集計";
+const titleB = "報告書の利用集計";
+const summaryTitle = "文書別の利用状況";
+const term = "梱包照合番号";
+
+module.exports = async function usageOverview(browser, origin, evidence) {
+  assert.equal(new URL(origin).hostname, "127.0.0.1");
+  const fixtures = await browser.newContext();
+  const contexts = [];
+  const screenshots = [];
+  async function capture(page,id) {
+    if (!evidence) return;
+    const visible = await page.locator("body").innerText();
+    assert.doesNotMatch(visible, /(?:editor|browser|reader)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
+    await mkdir(evidence,{recursive:true});
+    await page.screenshot({path:join(evidence,id+".png"),fullPage:true,animations:"disabled"});
+    screenshots.push(id);
+  }
+  try {
+    async function api(actor, route, status, data) {
+      const result = await fixtures.request.fetch(new URL("api/" + route, origin).href, {
+        method:data === undefined ? "GET" : "POST", data,
+        headers:{Authorization:"Bearer " + actor},
+      });
+      assert.equal(result.status(),status,route);
+      return result.json();
+    }
+    const group = (kind,name,members) => api(admin,"groups",201,{kind,name,leaders:["writer"],members});
+    const projectA = await group("プロジェクト","集計試験・運搬",["browser-user"]);
+    const projectB = await group("プロジェクト","集計試験・報告",[]);
+    const audience = await group("部署","集計試験・閲覧",["browser-user","reader"]);
+    const overlap = await group("部署","集計試験・兼務",["reader"]);
+    const narrow = await group("部署","集計試験・本人のみ",[]);
+    async function publish(project, viewers, title, text) {
+      const doc = await api(editor,"documents",201,{project:project.id,viewers});
+      const resource = "documents/" + doc.id;
+      let version = await api(editor,resource+"/revisions",201,{
+        expected:doc.sequence,title,sections:[{heading:"手順",text}],
+      });
+      if (!version.published) {
+        version = await api(admin,resource+"/votes",200,{
+          expected:version.sequence,revision:version.draft,accept:true,reason:"合成文書の確認",
+        });
+      }
+      assert.match(version.published,/^[a-f0-9]{32}$/);
+      return {id:doc.id, title, resource};
+    }
+    const a = await publish(projectA,[audience.id,overlap.id],titleA,"梱包照合番号は倉庫の帳票に記載します。");
+    const b = await publish(projectB,[narrow.id],titleB,"報告は月末に集約します。");
+    await api(reader,a.resource+"?source="+encodeURIComponent("検索"),200);
+    await api(reader,a.resource,200);
+    await api(reader,b.resource,404);
+    await api(editor,b.resource,200);
+    const answered = await api(reader,"answers",200,{query:term});
+    assert.deepEqual(answered.citations.map(c=>c.document),[a.id]);
+    const rowsFor = (all, documents) => all.filter(row=>documents.some(doc=>doc.id===row.document))
+      .sort((left,right)=>left.document.localeCompare(right.document));
+    const cells = row=>[row.title,row.audience,row.readers,row.views,row.arrivals,row.citations].map(String);
+    const expectedA = [titleA,"3","1","2","1","1"];
+    const expectedB = [titleB,"1","1","1","0","0"];
+    assert.deepEqual(rowsFor(await api(reader,"usage",200),[a,b]),[]);
+
+    async function open(actor,width) {
+      const context = await browser.newContext({
+        locale:"ja-JP",viewport:{width,height:900},extraHTTPHeaders:{"X-Test-Screen":"activity"},
+      });
+      contexts.push(context);
+      const page = await context.newPage();
+      await page.addInitScript(token=>localStorage.setItem("access",token),actor);
+      await page.goto(new URL("#/activity",origin).href);
+      await page.getByRole("heading",{name:"閲覧状況",exact:true}).waitFor();
+      return page;
+    }
+    const query = page=>page.getByRole("button",{name:"文書横断で集計",exact:true});
+    const resultTable = page=>page.getByRole("table").filter({
+      has:page.getByRole("columnheader",{name:"検索経由",exact:true}),
+    });
+    const visibleRow = (page,title)=>resultTable(page).getByRole("row").filter({
+      has:page.getByRole("cell",{name:title,exact:true}),
+    });
+    async function collect(page, start, end, status=200) {
+      await page.locator("#period-start").fill(start);
+      await page.locator("#period-end").fill(end);
+      const received = page.waitForResponse(response=>{
+        const url = new URL(response.url());
+        return url.pathname==="/api/usage" && url.searchParams.get("start")===start &&
+          url.searchParams.get("end")===end && response.request().method()==="GET";
+      });
+      await query(page).press("Enter");
+      const response = await received;
+      assert.equal(response.status(),status);
+      await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(button=>
+        button.textContent.trim()==="文書横断で集計" && !button.disabled && button.getAttribute("aria-busy")!=="true"
+      ));
+      if (status!==200) return;
+      await page.getByRole("heading",{name:summaryTitle,exact:true}).waitFor();
+      await resultTable(page).waitFor();
+      return response.json();
+    }
+    const start = "2000-01-01";
+    const end = "2099-12-31";
+    const ownerPage = await open(editor,390);
+    const first = rowsFor(await collect(ownerPage,start,end),[a,b]);
+    assert.equal(first.length,2);
+    for (const [doc,expected] of [[a,expectedA],[b,expectedB]]) {
+      const row = visibleRow(ownerPage,doc.title);
+      await row.waitFor();
+      assert.deepEqual(await row.getByRole("cell").allTextContents(),expected);
+      assert.deepEqual(cells(first.find(value=>value.document===doc.id)),expected);
+    }
+    assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first,"再集計で実績を増やさない");
+    assert.equal(await ownerPage.getByRole("button",{name:"閲覧明細",exact:true}).count(),0);
+    await capture(ownerPage,"usage-counts");
+
+    const zero = rowsFor(await collect(ownerPage,"2100-01-01","2100-01-01"),[a,b]);
+    assert.deepEqual(zero.map(cells),first.map(row=>[row.title,String(row.audience),"0","0","0","0"]));
+    assert.deepEqual(await visibleRow(ownerPage,titleA).getByRole("cell").allTextContents(),[titleA,"3","0","0","0","0"]);
+
+    await ownerPage.route("**/api/usage?*",route=>route.fulfill({
+      status:503,json:{detail:"集計サービスの一時的な障害です。"},
+    }),{times:1});
+    await collect(ownerPage,start,end,503);
+    await ownerPage.getByText("集計サービスの一時的な障害です。",{exact:true}).waitFor();
+    assert.equal(await resultTable(ownerPage).count(),0,"取得失敗を0件または古い表で見せない");
+    assert.equal(await ownerPage.getByText("集計できる公開文書はありません。",{exact:true}).count(),0);
+    assert.equal(await ownerPage.locator("#period-start").inputValue(),start);
+    assert.equal(await ownerPage.locator("#period-end").inputValue(),end);
+    await capture(ownerPage,"usage-retry");
+    assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first);
+
+    const auditorPage = await open(admin,1280);
+    const scoped = rowsFor(await collect(auditorPage,start,end),[a,b]);
+    assert.deepEqual(scoped.map(cells),[expectedA]);
+    assert.equal(await visibleRow(auditorPage,titleB).count(),0);
+    const selector = auditorPage.locator(".entry").filter({hasText:titleA});
+    await selector.getByRole("button",{name:"閲覧明細",exact:true}).waitFor();
+    assert.equal(await auditorPage.locator(".entry").filter({hasText:titleB}).count(),0);
+    const entries = await api(admin,a.resource+"/audit",200);
+    assert.equal(entries.filter(row=>row.kind==="閲覧").length,2);
+    assert.equal(entries.filter(row=>row.source==="検索").length,1);
+    assert.equal(entries.filter(row=>row.kind==="回答参照").length,1);
+    assert.ok(!JSON.stringify(entries).includes(term));
+    await api(admin,b.resource+"/audit",403);
+    await capture(auditorPage,"usage-scope");
+    return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),retry:true,screenshots};
+  } finally {
+    await Promise.all(contexts.map(context=>context.close()));
+    await fixtures.close();
+  }
+};

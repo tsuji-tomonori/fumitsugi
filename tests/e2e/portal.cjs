@@ -780,7 +780,6 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       captured.add(scene);
     }
     comparison.verify();
-    assert.deepEqual(captured, new Set(Object.keys(screens)));
     await require("./flows/reader_anchor145.cjs")(browser, portal);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
     await require("./flows/review_diff145.cjs")(browser, portal);
@@ -788,6 +787,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/attachment_feedback145.cjs")(browser, portal);
     await require("./flows/inline_attachment145.cjs")(browser, portal);
     await require("./flows/draft_feedback145.cjs")(browser, portal);
+    const overview = await require("./flows/usage126.cjs")(browser, portal, "build/evidence/screenshots");
+    for (const scene of overview.screenshots) {
+      assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
+      captured.add(scene);
+    }
+    assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();
   }
