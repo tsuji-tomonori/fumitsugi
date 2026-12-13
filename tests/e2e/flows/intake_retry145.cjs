@@ -117,6 +117,23 @@ async function intakeRetry(browser, origin, workbook) {
     assert.equal(await queue.getByText(/旅費精算書.*読み込み済み/).count(),1);
     assert.equal(await page.locator("#project").inputValue(),project);
     await capture(page,"after-item-errors");
+    const dismiss = status.locator("..").getByRole("button",{name:"閉じる",exact:true});
+    assert.ok(await dismiss.evaluate(button=>{
+      const range=document.createRange();
+      range.selectNodeContents(button);
+      const glyphs=[...range.getClientRects()];
+      return glyphs.length && Math.max(...glyphs.map(box=>box.top)) < Math.min(...glyphs.map(box=>box.bottom));
+    }),"[notice-close-one-line] スマートフォン幅でも閉じるを一行で読む");
+    assert.ok(await dismiss.evaluate(button=>button.getBoundingClientRect().height>=44),
+      "[notice-close-target] 通知を閉じるボタンの高さは44px以上");
+    await dismiss.press("Enter");
+    await status.waitFor({state:"hidden"});
+    const titleHeading=page.getByRole("heading",{name:"編集・承認",level:1,exact:true});
+    assert.ok(await titleHeading.evaluate(el=>document.activeElement===el),"[notice-close-focus]");
+    assert.equal(await queue.getByRole("listitem").count(),4);
+    assert.equal(await page.locator("#project").inputValue(),project);
+    assert.deepEqual(writes,[],"通知を閉じる操作で編集内容を送らない");
+    await capture(page,"after-notice-dismiss");
 
     await queue.getByRole("button",{name:replaced+"（4件目）を外す",exact:true}).tap();
     await chooser.setInputFiles(xlsx(replaced,expected.get(replaced)));

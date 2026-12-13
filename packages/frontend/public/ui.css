@@ -107,6 +107,8 @@ article { margin: var(--space) 0; min-width: 0; }
 .required, #validation, .error { color: var(--error); }
 .notice { display: flex; justify-content: space-between; align-items: center; gap: .5rem; border-inline-start: 4px solid currentColor; }
 .notice button, #validation button { font-size: .875rem; }
+.notice-close { flex: none; min-block-size: 44px; white-space: nowrap; }
+#operation-status { min-inline-size: 0; overflow-wrap: anywhere; }
 #validation button { margin: .25rem; }
 label { display: block; margin: .8rem 0 .25rem; font-weight: 600; }
 input, select, textarea { width: 100%; max-width: 100%; padding: .55rem .7rem; color: var(--ink); border: 1px solid var(--edge); border-radius: 4px; background: var(--surface); }
