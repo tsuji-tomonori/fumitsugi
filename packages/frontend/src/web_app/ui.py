@@ -78,13 +78,33 @@ def invalid_field(item):
     return not item.checkValidity() or (item.required and not str(item.value).strip())
 
 
+def field_error_id(item):
+    return f"validation-for-{item.id}"
+
+
+def field_description(item, *, invalid):
+    """修正案内だけを付け外しし、既存の入力ガイドは残す。"""
+    key = field_error_id(item)
+    hints = [hint for hint in str(item.getAttribute("aria-describedby") or "").split() if hint != key]
+    if invalid:
+        item.setAttribute("aria-invalid", "true")
+        hints.append(key)
+    else:
+        item.removeAttribute("aria-invalid")
+    if hints:
+        item.setAttribute("aria-describedby", " ".join(hints))
+    else:
+        item.removeAttribute("aria-describedby")
+
+
 def mark_dirty(event):
     target = event.target
     summary = document.getElementById("validation")
     if summary and not summary.hidden and target.matches("input,textarea,select") and not invalid_field(target):
         for item in summary.querySelectorAll("button"):
             if item.dataset.field == target.id:
-                item.remove()
+                field_description(target, invalid=False)
+                item.parentElement.remove()
         if not summary.querySelector("button"):
             summary.hidden = True
     if target.closest("[data-edit]") and target.matches("input,textarea,select"):
@@ -178,20 +198,34 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
 def validation(container):
     invalid = [item for item in container.querySelectorAll("input,textarea,select") if invalid_field(item)]
     summary = document.getElementById("validation")
+    for previous in summary.querySelectorAll("button[data-field]"):
+        if item := document.getElementById(previous.dataset.field):
+            field_description(item, invalid=False)
     summary.replaceChildren()
     if not invalid:
         summary.hidden = True
         return True
     summary.hidden = False
-    summary.textContent = "次の項目を入力してください。"
+    summary.textContent = "次の項目を確認してください。"
     for item in invalid:
+        row = document.createElement("div")
         link = document.createElement("button")
         link.type = "button"
         link.dataset.field = item.id
         link.textContent = (
             str(item.labels.item(0).textContent).replace("*", "").strip() if item.labels.length else item.id
         )
-        summary.appendChild(link)
+        hint = document.createElement("span")
+        hint.id = field_error_id(item)
+        hint.textContent = (
+            "必須項目です。入力してください。"
+            if item.required and not str(item.value).strip()
+            else "入力内容を確認してください。"
+        )
+        row.appendChild(link)
+        row.appendChild(hint)
+        summary.appendChild(row)
+        field_description(item, invalid=True)
     invalid[0].focus()
     return False
 

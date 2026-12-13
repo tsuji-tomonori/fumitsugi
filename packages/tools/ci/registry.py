@@ -194,6 +194,7 @@ REGISTRY = (
             ["UI-054", "test_reader_citation_scope_and_revision"],
             ["UI-055", "test_attachment_failure_then_retry_uses_same_revision"],
             ["UI-056", "test_header_search_uses_committed_text"],
+            ["UI-057", "test_field_validation_accessible_description"],
         ],
     ),
     Requirement(
