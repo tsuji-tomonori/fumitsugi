@@ -922,6 +922,97 @@ def test_usage_and_audit_export(client):
     assert usage()[0]["readers"] == 0
 
 
+def test_usage_after_membership_move(client):
+    """兼務は一人として集計し、異動で閲覧権がなくなった後も所属監査の履歴は保持する。"""
+
+    def login(subject, *, audit=False, admin=False):
+        app.dependency_overrides[principal] = lambda: (subject, audit, admin)
+
+    def new_group(name, members, kind="部署"):
+        body = {"name": name, "kind": kind, "leaders": ["writer"], "members": members}
+        saved = client.post("/api/groups", json=body).raise_for_status().json()
+        return "/api/groups/" + saved["id"], body
+
+    def members(group, subjects):
+        path, body = group
+        return client.put(path, json={**body, "members": subjects, "expected": 1}).raise_for_status()
+
+    login("operations", admin=True)
+    team = new_group("文書の管理", ["auditor"], "プロジェクト")
+    first = new_group("第一担当", ["auditor", "reader"])
+    second = new_group("兼務先", ["reader"])
+    destination = new_group("異動先", [])
+    login("writer")
+    doc = (
+        client.post(
+            "/api/documents",
+            json={"project": team[0].split("/")[-1], "viewers": [g[0].split("/")[-1] for g in (first, second)]},
+        )
+        .raise_for_status()
+        .json()
+    )
+    path = "/api/documents/" + doc["id"]
+    revision = (
+        client.post(
+            path + "/revisions",
+            json={
+                "expected": doc["sequence"],
+                "title": "工数の照合手順",
+                "sections": [{"heading": "照合", "text": "工数照合番号は台帳に記載します。"}],
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert revision["published"] and not revision["draft"]
+    login("reader")
+    assert client.get(path, params={"source": "検索"}).status_code == 200
+    assert client.get(path).status_code == 200
+    answer = client.post("/api/answers", json={"query": "工数照合番号"}).raise_for_status().json()
+    assert [row["document"] for row in answer["citations"]] == [doc["id"]]
+    assert client.get("/api/usage").json() == []
+
+    def usage():
+        return (
+            client.get("/api/usage", params={"start": "2000-01-01", "end": "2099-12-31"}).raise_for_status().json()
+        )
+
+    login("auditor", audit=True)
+    before = usage()
+    assert before == [
+        {
+            "document": doc["id"],
+            "title": "工数の照合手順",
+            "audience": 3,
+            "readers": 1,
+            "views": 2,
+            "arrivals": 1,
+            "citations": 1,
+        }
+    ]
+    audit = client.get(path + "/audit").raise_for_status().json()
+    assert sum(row["kind"] == "閲覧" and row["actor"] == "reader" for row in audit) == 2
+    assert sum(row["kind"] == "回答参照" and row["actor"] == "reader" for row in audit) == 1
+
+    login("operations", admin=True)
+    members(first, ["auditor"])
+    login("auditor", audit=True)
+    assert usage() == before
+
+    login("operations", admin=True)
+    members(second, [])
+    members(destination, ["reader"])
+    login("reader", audit=True)
+    assert client.get(path).status_code == 404
+    assert client.get(path + "/audit").status_code == 403
+    assert usage() == []
+    login("auditor", audit=True)
+    assert usage() == [before[0] | dict(audience=2, readers=0, views=0, arrivals=0, citations=0)], (
+        "[usage-current-membership] 異動後は対象外の閲覧・検索・引用を表示しない"
+    )
+    assert client.get(path + "/audit").json() == audit
+
+
 def test_profile_suspension(client):
     """本人情報の同時更新と権限の混入を防ぎ、利用停止後は既存セッション・同名者・古い確認票を区別する。"""
 
