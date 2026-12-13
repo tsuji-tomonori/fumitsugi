@@ -1,6 +1,7 @@
 """取り込むファイルを保存前に照合し、同梱したファイルへのリンクだけを拾う。"""
 
 import re
+from typing import NamedTuple
 from unicodedata import normalize
 from urllib.parse import unquote, urlsplit
 
@@ -87,34 +88,42 @@ def missing_links(text, names):
     return problems
 
 
+class FileProblem(NamedTuple):
+    """選んだ順番で対象ファイルを特定する。全体に関わる問題には番号を付けない。"""
+
+    name: str
+    message: str
+    index: int | None = None
+
+
 def check_files(files, limits):
     markdown, errors, seen, total = [], [], set(), 0
     limit = limits["text_bytes"] + 4 * (limits["title"] + 8 + limits["sections"] * (limits["heading"] + 8))
     count = 0
-    for name, size in files:
+    for index, (name, size) in enumerate(files):
         key = name_key(name)
         if key in seen:
-            errors.append((name, "名前が重複しています。"))
+            errors.append(FileProblem(name, "名前が重複しています。", index))
         seen.add(key)
         if not re.fullmatch(limits["attachment_pattern"], name) or name in (".", ".."):
-            errors.append((name, "ファイル名を変更してください。"))
+            errors.append(FileProblem(name, "ファイル名を変更してください。", index))
         if key.endswith(".md"):
-            markdown.append(name)
+            markdown.append((name, index))
             if size > limit:
-                errors.append((name, f"Markdownが大きすぎます（{limit:,}バイトまで）。"))
+                errors.append(FileProblem(name, f"Markdownが大きすぎます（{limit:,}バイトまで）。", index))
         else:
             count += 1
             total += size
             if count > limits["attachments"]:
-                errors.append((name, f"添付は{limits['attachments']}件以内です。"))
+                errors.append(FileProblem(name, f"添付は{limits['attachments']}件以内です。", index))
             if 4 * ((size + 2) // 3) > limits["attachment_base64"]:
                 size_limit = 3 * (limits["attachment_base64"] // 4)
-                errors.append((name, f"添付1件は{size_limit:,}バイト以内です。"))
+                errors.append(FileProblem(name, f"添付1件は{size_limit:,}バイト以内です。", index))
     if len(markdown) != 1:
-        for name in markdown or ["Markdown"]:
-            errors.append((name, ".mdファイルを1件だけ選んでください。"))
+        for name, index in markdown or [("Markdown", None)]:
+            errors.append(FileProblem(name, ".mdファイルを1件だけ選んでください。", index))
     if total > limits["attachment_bytes"]:
-        errors.append(("添付", f"添付の合計は{limits['attachment_bytes']:,}バイト以内です。"))
+        errors.append(FileProblem("添付", f"添付の合計は{limits['attachment_bytes']:,}バイト以内です。"))
     return errors
 
 

@@ -4,7 +4,7 @@ from base64 import b64encode
 
 from editor_contract import IMPORT_LIMITS
 from js import Uint8Array, document
-from markdown_import import check_files, missing_links, name_key, outline
+from markdown_import import FileProblem, check_files, missing_links, name_key, outline
 from puepy import t
 from pyodide.ffi import JsException
 from ui import button, state, value
@@ -42,16 +42,41 @@ def file_list(value):
 
 
 def draw_failures(problems):
+    """取り込みエラーを対象行と関連付け、最初の該当行を返す。"""
     target = document.getElementById("import-errors")
+    queue = document.getElementById("import-queue")
+    for warning in queue.querySelectorAll("[data-import-warning]"):
+        row = warning.parentElement
+        row.removeAttribute("tabindex")
+        row.removeAttribute("aria-describedby")
+        row.querySelector("button").removeAttribute("aria-describedby")
+        warning.remove()
     target.replaceChildren()
     if not problems:
-        return
+        return None
     listing = document.createElement("ul")
-    for name, error in problems:
+    descriptions = {}
+    for number, problem in enumerate(problems):
         item = document.createElement("li")
-        item.textContent = f"{name}：{error}"
+        item.id = f"import-problem-{number}"
+        item.textContent = f"{problem.name}：{problem.message}"
         listing.appendChild(item)
+        if problem.index is not None:
+            descriptions.setdefault(problem.index, []).append(str(item.id))
     target.appendChild(listing)
+    first = None
+    for index, ids in descriptions.items():
+        row = document.getElementById(f"import-queue-item-{index}")
+        row.tabIndex = -1
+        row.setAttribute("aria-describedby", " ".join(ids))
+        row.querySelector("button").setAttribute("aria-describedby", " ".join(ids))
+        warning = document.createElement("strong")
+        warning.setAttribute("data-import-warning", "")
+        warning.textContent = "要確認"
+        row.prepend(warning)
+        if first is None:
+            first = row
+    return first
 
 
 def import_form(start, parse_sections):
@@ -62,13 +87,14 @@ def import_form(start, parse_sections):
         return [(file.name, file.size) for file in files]
 
     def read_failures():
-        return [(file.name, file.problem) for file in files if file.problem]
+        return [FileProblem(file.name, file.problem, index) for index, file in enumerate(files) if file.problem]
 
     def refresh():
         target = document.getElementById("import-queue")
         target.replaceChildren()
         for index, file in enumerate(files):
             row = document.createElement("li")
+            row.id = f"import-queue-item-{index}"
             caption = f"{file.name}（{file.size:,}バイト）"
             if file.data is not None:
                 caption += " 読み込み済み"
@@ -114,8 +140,8 @@ def import_form(start, parse_sections):
             refresh()
 
     def refuse(problems):
-        draw_failures(problems)
-        document.getElementById("import-errors").focus()
+        target = draw_failures(problems) or document.getElementById("import-errors")
+        target.focus()
         raise ValueError("取り込み内容を確認してください。選択したファイルは保持しています。")
 
     async def apply():
@@ -130,16 +156,17 @@ def import_form(start, parse_sections):
         refresh()
         if errors := read_failures():
             refuse(errors)
-        source = next(file for file in files if name_key(file.name).endswith(".md"))
+        source_index = next(index for index, file in enumerate(files) if name_key(file.name).endswith(".md"))
+        source = files[source_index]
         attachments = [file for file in files if file is not source]
         try:
             title, body = outline(source.data.decode("utf-8-sig"), parse_sections, IMPORT_LIMITS)
         except UnicodeDecodeError:
-            refuse([(source.name, "UTF-8のMarkdownを選んでください。")])
+            refuse([FileProblem(source.name, "UTF-8のMarkdownを選んでください。", source_index)])
         except ValueError as exc:
-            refuse([(source.name, str(exc))])
+            refuse([FileProblem(source.name, str(exc), source_index)])
         if errors := missing_links(body, [file.name for file in attachments]):
-            refuse(errors)
+            refuse([FileProblem(*error) for error in errors])
         prepared = [
             {"name": file.name, "size": file.size, "data": b64encode(file.data).decode()} for file in attachments
         ]

@@ -123,7 +123,8 @@ details details { margin: .75rem 0; }
 .import-zone { border-style: dashed; overflow-wrap: anywhere; }
 .import-zone[data-drop-active="true"] { border-color: var(--focus); background: var(--hover); }
 #import-queue { padding-inline-start: 1.4rem; }
-#import-errors { color: var(--error); }
+#import-errors, #import-queue [data-import-warning] { color: var(--error); }
+#import-queue [data-import-warning] { margin-inline-end: .4rem; }
 .imported-attachments input[type="checkbox"] { width: auto; }
 .attachment-link { text-decoration: underline; text-underline-offset: .2em; }
 .table-scroll { max-width: 100%; overflow-x: auto; }

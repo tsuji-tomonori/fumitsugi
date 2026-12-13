@@ -9,7 +9,7 @@ from packages.tools.build_frontend import editor_contract
 
 
 def test_markdown_intake():
-    """文書名・節・同梱した添付を編集中に確認でき、重複・不足・容量超過の対象が分かる。"""
+    """文書名・節・同梱した添付を編集中に確認でき、同名を含む選択対象ごとにエラーが分かる。"""
     limits = editor_contract()["IMPORT_LIMITS"]
     source = (
         "\ufeff\r\n# 国内出張ガイド\r\n\r\n旅費の精算は5営業日以内。\r\n"
@@ -35,9 +35,12 @@ def test_markdown_intake():
     ):
         assert list(attachment_spans(text, [name])) == [("span", text, None)]
     assert check_files([("出張.md", 500), (name, 525000)], limits) == []
-    assert check_files([("出張.md", 500), (name, 525001)], limits)[0][0] == name
-    assert check_files([("出張.md", 500), ("A.xlsx", 500001), ("Ｂ.xlsx", 500000)], limits)[0][0] == "添付"
-    assert check_files([("出張.md", 500), ("A.xlsx", 100), ("a.xlsx", 100)], limits)[0][0] == "a.xlsx"
+    oversized = check_files([("出張.md", 500), (name, 525001)], limits)
+    assert [(problem.name, problem.index) for problem in oversized] == [(name, 1)]
+    total = check_files([("出張.md", 500), ("A.xlsx", 500001), ("Ｂ.xlsx", 500000)], limits)
+    assert [(problem.name, problem.index) for problem in total] == [("添付", None)]
+    duplicates = check_files([("出張.md", 500), ("A.xlsx", 100), ("A.xlsx", 100), ("a.xlsx", 100)], limits)
+    assert [(problem.name, problem.index) for problem in duplicates] == [("A.xlsx", 2), ("a.xlsx", 3)]
     with pytest.raises(ValueError, match="先頭"):
         outline("## 本文\n内容", sections, limits)
     with pytest.raises(ValueError, match="本文"):
