@@ -44,7 +44,7 @@ async function api(page, path, status, method = "GET", body) {
   return result.body;
 }
 
-async function lifecycle(owner, approver, viewer, name, localProbe) {
+async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint) {
   advance("本人確認");
   const actors = await Promise.all([owner,approver,viewer].map(p => api(p,"me",200)));
   const [author, lead, reader] = actors.map(a => a.subject);
@@ -67,15 +67,18 @@ async function lifecycle(owner, approver, viewer, name, localProbe) {
   const published = localProbe ? await localProbe.approvePublication(approver,doc.id,draft.draft)
     : await api(approver,path+"/votes",200,"POST",{revision:draft.draft,accept:true,expected:draft.sequence});
   assert.equal(published.published,draft.draft);
+  await checkpoint?.("publication", approver);
   advance("閲覧申請");
   const request = localProbe ? await localProbe.requestReading(viewer,doc.id,name)
     : await api(viewer,path+"/access-requests",201,"POST");
   const access = "access-requests/" + request.id;
   await api(viewer,path,404);
   if (localProbe) await localProbe.ungrounded(api,viewer,doc.id);
+  await checkpoint?.("request", viewer);
   advance("閲覧承認");
   const allowed = localProbe ? await localProbe.approveReading(approver,request.id)
     : await api(approver,access+"/votes",200,"POST",{expected:request.generation,accept:true});
+  await checkpoint?.("approval", approver);
   advance("閲覧画面の再読込");
   await viewer.reload();
   const article = viewer.locator("article");
@@ -98,10 +101,14 @@ async function lifecycle(owner, approver, viewer, name, localProbe) {
     await observeRevocation();
   }
   await api(viewer,path,404);
+  await checkpoint?.("revocation-owner", owner);
+  await checkpoint?.("revocation-viewer", viewer);
   await viewer.reload();
   advance("失効後の表示");
   await viewer.locator(".workspace").waitFor();
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor({state:"hidden"});
+  await checkpoint?.("returned", viewer);
+  return {approved:allowed.status, revoked:revoked.status};
 }
 async function main(config) {
   const { chromium } = require("playwright");
@@ -133,19 +140,29 @@ async function main(config) {
     process.stdout.write(JSON.stringify({sha:config.sha, checks:["入口","公開承認","閲覧承認","実ナビ","失効","別タブ"]}));
   } finally { await browser.close(); }
 }
+async function localLifecycle(browser, origin, {name="FT-ローカル検証",prepare,checkpoint} = {}) {
+  assert.match(origin,/^http:\/\/127\.0\.0\.1:[0-9]+$/);
+  const contexts = [];
+  try {
+    const users = await Promise.all(["editor-fixture","review-fixture","reader-fixture"].map(async token => {
+      const context = await browser.newContext();
+      contexts.push(context);
+      const page = await context.newPage();
+      await prepare?.(context,page);
+      await page.addInitScript(t => localStorage.setItem("access",t),token);
+      await page.goto(origin+"/");
+      await page.locator(".workspace").waitFor();
+      return page;
+    }));
+    return await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint);
+  } finally { await Promise.all(contexts.map(context=>context.close())); }
+}
+
 async function local() {
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
-    const users = await Promise.all(["editor-fixture","review-fixture","reader-fixture"].map(async token => {
-      const context = await browser.newContext();
-      const page = await context.newPage();
-      await page.addInitScript(t => localStorage.setItem("access",t),token);
-      await page.goto("http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8042") + "/");
-      await page.locator(".workspace").waitFor();
-      return page;
-    }));
-    await lifecycle(...users,"FT-ローカル検証",require("./flows/revocation145.cjs"));
+    await localLifecycle(browser,"http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8042"));
     console.log("公開・閲覧承認・同一版のAI引用と添付・閲覧権限取消を実ポータルで確認");
   } finally { await browser.close(); }
 }
@@ -162,4 +179,4 @@ if (require.main === module) {
   console.error(`配備後の文書ライフサイクル検証に失敗しました。工程「${stage}」${responseStatus}`); process.exitCode=1;
   });
 }
-module.exports = {api, writeResult};
+module.exports = {api, writeResult, localLifecycle};

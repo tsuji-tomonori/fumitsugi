@@ -1,0 +1,178 @@
+"""同じ配布物を使ったブラウザー計測を、行と分岐の実行位置の和集合で集計する。"""
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from packages.tools.testing.coverage_gate import METRICS, coverage_points, inventory, verify_file_details
+
+SOURCE_FIELDS = ("sha", "distribution", "browser", "source_inventory", "excluded")
+RUNTIME_FIELDS = ("runtime", "platform", "coverage_version", "trace_core")
+DETAILS = ("executed_lines", "missing_lines", "excluded_lines", "executed_branches", "missing_branches")
+LIFECYCLE_PHASES = {"publication", "request", "approval", "revocation-owner", "revocation-viewer", "returned"}
+
+
+def valid_source(receipt):
+    """版・配布物・計測対象と、計測中に配布ファイルを変えていないことを確認する。"""
+    source = {key: receipt[key] for key in SOURCE_FIELDS}
+    if (
+        receipt.get("trace_schema") != 2
+        or receipt.get("standard_build_unchanged") is not True
+        or type(receipt.get("external_browser_requests")) is not int
+        or receipt["external_browser_requests"] != 0
+        or not re.fullmatch("[0-9a-f]{40}", source["sha"])
+        or not re.fullmatch("[0-9a-f]{64}", source["distribution"])
+        or not source["browser"]
+        or not source["source_inventory"]
+    ):
+        raise ValueError("ブラウザー計測元または配布ファイルが不正です。")
+    for name, entry in source["source_inventory"].items():
+        path = Path(entry["source"])
+        if (
+            path.name != name
+            or path.suffix != ".py"
+            or not path.is_relative_to("packages/frontend/src/web_app")
+            or ".." in path.parts
+            or not re.fullmatch("[0-9a-f]{64}", entry["sha256"])
+        ):
+            raise ValueError("計測対象のパスまたはハッシュが不正です。")
+    return source
+
+
+def snapshots(receipt):
+    """ページの再読込をまたぐ保存・復元と、単一ページの記録を分ける。"""
+    scope = receipt.get("scope")
+    if not isinstance(scope, str) or not scope:
+        raise ValueError("計測導線の識別名がありません。")
+    if receipt.get("workflow") == "lifecycle":
+        phases = receipt.get("phases", {})
+        if set(phases) != LIFECYCLE_PHASES:
+            raise ValueError("公開・閲覧承認と取消の役割別計測に不足があります。")
+        return {(scope, phase): data for phase, data in phases.items()}
+    if "phases" in receipt:
+        if set(receipt["phases"]) != {"saved", "restored"}:
+            raise ValueError("保存・復元のどちらかの計測がありません。")
+        return {(scope, phase): data for phase, data in receipt["phases"].items()}
+    return {(scope, "single"): receipt}
+
+
+def measured_files(snap, source_names):
+    """集計値と実行・未実行の位置が一致し、ファイルに欠落や余剰がないことを確認する。"""
+    rows = {
+        name: {
+            "summary": {metric: row.get(metric) for pair in METRICS.values() for metric in pair},
+            **{key: row.get(key) for key in DETAILS},
+        }
+        for name, row in snap["files"].items()
+    }
+    inventory(rows, source_names, exact=True)
+    measured = snap["measured"]
+    if not measured or len(measured) != len(set(measured)) or not set(measured) <= source_names:
+        raise ValueError("実行されたファイルの明細が不正です。")
+    for name, row in rows.items():
+        verify_file_details(name, row)
+        if name not in measured and any(row["summary"][key] for key, _ in METRICS.values()):
+            raise ValueError(f"未計測ファイルに実行位置があります: {name}")
+    totals = {key: sum(row["summary"][key] for row in rows.values()) for pair in METRICS.values() for key in pair}
+    if totals != snap["totals"]:
+        raise ValueError("ブラウザー計測の合計と明細が一致しません。")
+    return rows
+
+
+def accumulate(aggregate, files):
+    """分母の位置が同じ記録だけを重ね、同じ位置の実行を複数回数えない。"""
+    for name, data in files.items():
+        excluded = coverage_points(data, "excluded_lines", name)
+        for metric, suffix in (("line", "lines"), ("branch", "branches")):
+            ran = coverage_points(data, "executed_" + suffix, name)
+            if metric == "line":
+                ran -= excluded
+            universe = ran | coverage_points(data, "missing_" + suffix, name)
+            known, omitted, observed = aggregate.setdefault((name, metric), (universe, excluded, set()))
+            if (known, omitted) != (universe, excluded):
+                raise ValueError(f"計測する位置や除外が一致しません: {name} {metric}")
+            observed.update(ran)
+
+
+def combine(receipts):
+    """ブラウザー専用の実測値を算出する。本番ゲートや単体測定の代用にはしない。"""
+    if not receipts:
+        raise ValueError("ブラウザー計測結果が必要です。")
+    source = valid_source(receipts[0])
+    combined = {}
+    observed = set()
+    runtime = None
+    for receipt in receipts:
+        if valid_source(receipt) != source:
+            raise ValueError("異なる版・配布物・ブラウザー・計測対象を混ぜられません。")
+        for identity, snap in snapshots(receipt).items():
+            if identity in observed:
+                raise ValueError("同じ導線・局面の計測が重複しています。")
+            observed.add(identity)
+            current = {key: snap[key] for key in RUNTIME_FIELDS}
+            if (
+                current["platform"] != "emscripten"
+                or current["trace_core"] != "pytrace"
+                or not current["runtime"]
+                or not current["coverage_version"]
+                or runtime is not None
+                and runtime != current
+            ):
+                raise ValueError("ブラウザーPythonの計測環境が一致しません。")
+            runtime = current
+            accumulate(combined, measured_files(snap, set(source["source_inventory"])))
+    files = {
+        name: {
+            metric: {"covered": len(combined[name, metric][2]), "total": len(combined[name, metric][0])}
+            for metric in METRICS
+        }
+        for name in sorted(source["source_inventory"])
+    }
+    totals = {
+        metric: {key: sum(counts[metric][key] for counts in files.values()) for key in ("covered", "total")}
+        for metric in METRICS
+    }
+    if any(not value["total"] for value in totals.values()):
+        raise ValueError("ブラウザー計測の分母がありません。")
+    return {
+        **source,
+        "runtime": runtime,
+        "production_gate": "not evaluated",
+        "scope": "browser synthetic / union of executed positions, not unit coverage",
+        "stages": [list(identity) for identity in sorted(observed)],
+        "files": files,
+        "totals": totals,
+    }
+
+
+def verify_checkout(result):
+    """全計測で同じファイルを欠かしていても、確定コミットの在庫との照合で拒む。"""
+    commit = result["sha"]
+    tracked = subprocess.check_output(
+        ["git", "ls-tree", "-r", "-z", "--name-only", commit, "--", "packages/frontend/src/web_app"]
+    )
+    actual = {path for path in tracked.decode().split("\0") if path.endswith(".py")}
+    inventory = result["source_inventory"]
+    sources = {entry["source"] for entry in inventory.values()}
+    if not actual or actual != sources:
+        raise ValueError("計測対象が確定コミットの配布Pythonと一致しません。")
+    for entry in inventory.values():
+        path = entry["source"]
+        content = subprocess.check_output(["git", "cat-file", "blob", commit + ":" + path])
+        if hashlib.sha256(content).hexdigest() != entry["sha256"]:
+            raise ValueError(f"確定コミットと計測対象のハッシュが不一致です: {path}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("receipts", type=Path, nargs="+")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    result = combine([json.loads(path.read_text(encoding="utf-8")) for path in args.receipts])
+    verify_checkout(result)
+    with args.output.open("x", encoding="utf-8") as report:
+        json.dump(result, report, ensure_ascii=False, indent=2)
+        report.write("\n")

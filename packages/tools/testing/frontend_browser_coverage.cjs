@@ -75,6 +75,11 @@ function distributionFingerprint() {
 
 const readerRequired = ["app.py","reader.py","reader_ai.py","reader_state.py","navigation.py","session.py","ui.py"];
 const editorRequired = ["app.py","rich_editor.py","workspace.py","session.py","ui.py"];
+const intakeRequired = {
+  saved:["app.py","intake_ui.py","markdown_import.py","workspace.py","session.py","ui.py"],
+  restored:editorRequired,
+};
+
 
 function checkedReport(report, plan, required=readerRequired) {
   assert.deepEqual(report.source_hashes,Object.fromEntries(Object.entries(plan).map(([name,entry])=>[name,entry.sha256])),"ブラウザー実配布のSHA不一致");
@@ -130,11 +135,42 @@ const editorSteps = {
   },
 };
 
+const intakeSteps = {
+  saved:{
+    "intake_ui.py":[
+      ["await file.read()", "選択ファイルを読み込む"],
+      ["if errors := missing_links(body", "取り込み前に添付リンクを照合"],
+      ["await start(project,", "正しい添付だけで編集を開始"],
+    ],
+    "markdown_import.py":[
+      ["if len(paths) > 1 or not matched.get(key):", "参照先がない添付を拒否"],
+      ['match = TITLE.fullmatch(lines[start])', "Markdownから見出しを抽出"],
+    ],
+    "workspace.py":editorSteps.saved["workspace.py"],
+  },
+  restored:{
+    "workspace.py":editorSteps.restored["workspace.py"],
+  },
+};
+
+const lifecycleSteps = {
+  publication:{"workspace.py":[["await request(","画面から公開を承認する","async def vote(accept):"]]},
+  request:{"governance_ui.py":[['await request("documents/" + key + "/access-requests",',"画面から閲覧を申請する"]]},
+  approval:{"governance_ui.py":[["await request(","画面から閲覧を承認する","async def vote_access(row, accept):"]]},
+  "revocation-owner":{"governance_ui.py":[['await request("access-requests/" + row["id"] + "/revocation",',"画面から閲覧承認を取り消す"]]},
+  "revocation-viewer":{"workspace.py":[["raise ResourceUnavailable(UNAVAILABLE) from exc","失効した添付の再試行を促さない"]]},
+  returned:{},
+};
+
 function verifyFlowTrace(plan, report, steps) {
   return Object.fromEntries(Object.entries(steps).flatMap(([name,expressions])=>{
     const lines=git("show",sha+":"+plan[name].source).toString().split("\n");
-    return expressions.map(([fragment,label])=>{
-      const matches=lines.flatMap((text,index)=>text.includes(fragment)?[index+1]:[]);
+    return expressions.map(([fragment,label,definition])=>{
+      const start=definition ? lines.indexOf(definition) : -1;
+      if (definition) assert.ok(start>=0 && lines.lastIndexOf(definition)===start,label+" の関数が不明");
+      const next=definition ? lines.findIndex((text,index)=>index>start && /^(?:async )?(?:def|class) /.test(text)) : -1;
+      const end=next<0 ? lines.length : next;
+      const matches=lines.flatMap((text,index)=>index>start && index<end && text.includes(fragment)?[index+1]:[]);
       assert.equal(matches.length,1,label+" のソース位置が一意ではない");
       assert.ok(report.coverage.files[name].executed_lines.includes(matches[0]),label+" の計測がない");
       return [label,{source:plan[name].source,line:matches[0]}];
@@ -166,6 +202,51 @@ async function isolate(context, measured, external) {
   });
 }
 
+async function recordPhase(reports, measured, phase, page) {
+  if (!measured) return;
+  assert.ok(!Object.hasOwn(reports,phase),"同じ局面の重複計測");
+  reports[phase]=JSON.parse(await page.evaluate(()=>window.fumiCoverageReport()));
+}
+
+async function intakeFlow(browser, measured) {
+  const {markdownIntake,travel}=require("../../../tests/e2e/markdown-intake.cjs");
+  const reports={}, external=[], errors=[];
+  const context=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try {
+    await isolate(context,measured,external);
+    await context.addInitScript(()=>localStorage.setItem("access","browser-fixture"));
+    const page=await context.newPage();
+    page.on("pageerror",()=>errors.push("pageerror"));
+    const qualifier=measured?"計測":"基準";
+    const scenario={...travel, groupName:travel.groupName+qualifier, title:travel.title+"（"+qualifier+"）"};
+    const saved=await markdownIntake(page,base+"/",undefined,scenario,{
+      narrow:true, checkpoint:(phase,p)=>recordPhase(reports,measured,phase,p),
+    });
+    assert.equal(saved.title,scenario.title);
+    assert.deepEqual(external,[],"外部のブラウザー通信を検出");
+    assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
+    return {observations:{filename:saved.filename,attachmentSha256:digest(saved.contents)},reports};
+  } finally {
+    await context.close();
+  }
+}
+
+async function lifecycleFlow(browser, measured) {
+  const {localLifecycle}=require("../../../tests/e2e/lifecycle.cjs");
+  const reports={}, external=[], errors=[];
+  const observations=await localLifecycle(browser,base,{
+    name:"承認のブラウザー計測（"+(measured?"計測":"基準")+"）",
+    prepare:async (context,page)=>{
+      await isolate(context,measured,external);
+      page.on("pageerror",()=>errors.push("pageerror"));
+    },
+    checkpoint:(phase,page)=>recordPhase(reports,measured,phase,page),
+  });
+  assert.deepEqual(external,[],"外部のブラウザー通信を検出");
+  assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
+  return {observations,reports};
+}
+
 async function editorFlow(browser, measured) {
   const {measureDesktop}=require("../../../tests/e2e/flows/editor_history145.cjs");
   const reports={};
@@ -175,12 +256,7 @@ async function editorFlow(browser, measured) {
       await isolate(context,measured,external);
       page.on("pageerror",()=>errors.push("pageerror"));
     },
-    checkpoint:async (phase,page)=>{
-      if (measured) {
-        assert.ok(!Object.hasOwn(reports,phase),"同じ局面の重複計測");
-        reports[phase]=JSON.parse(await page.evaluate(()=>window.fumiCoverageReport()));
-      }
-    },
+    checkpoint:(phase,page)=>recordPhase(reports,measured,phase,page),
   });
   assert.deepEqual(external,[],"外部のブラウザー通信を検出");
   assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
@@ -291,13 +367,17 @@ function traceReceipt(report, plan, steps) {
       covered_lines:row.summary.covered_lines, num_statements:row.summary.num_statements,
       covered_branches:row.summary.covered_branches, num_branches:row.summary.num_branches,
       executed_lines:row.executed_lines,
+      missing_lines:row.missing_lines,
+      excluded_lines:row.excluded_lines,
+      executed_branches:row.executed_branches,
+      missing_branches:row.missing_branches,
     }])),
   };
 }
 
 (async()=>{
-  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history]");
-  assert.ok(["reader","editor-history"].includes(mode),"計測する導線が不明");
+  assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle]");
+  assert.ok(["reader","editor-history","markdown-intake","lifecycle"].includes(mode),"計測する導線が不明");
   assert.ok(!fs.existsSync(output),"計測結果の保存先は新規ファイルを指定してください。");
   const plan=distributionPlan();
   const distribution=distributionFingerprint();
@@ -305,12 +385,47 @@ function traceReceipt(report, plan, steps) {
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
   try {
     const common={
-      sha, distribution, browser:browser.version(),
+      trace_schema:2, sha, distribution, browser:browser.version(),
       production_gate:"not evaluated", standard_build_unchanged:true, external_browser_requests:0,
       source_inventory:plan, excluded,
     };
     let evidence;
-    if (mode==="editor-history") {
+    if (mode==="lifecycle") {
+      const baseline=await lifecycleFlow(browser,false);
+      const measured=await lifecycleFlow(browser,true);
+      assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で承認結果が不一致");
+      assert.deepEqual(Object.keys(measured.reports),Object.keys(lifecycleSteps),"承認・取消の計測局面が不足");
+      const essential=["app.py","session.py","ui.py"];
+      evidence={
+        ...common, workflow:"lifecycle", scope:"local synthetic / publication, reading access and revocation",
+        observations:measured.observations, aggregation:"none / separate role snapshots; same-page counts are cumulative",
+        phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
+          checkedReport(report,plan,essential);
+          return [phase,{
+            ...traceReceipt(report,plan,lifecycleSteps[phase]),
+            rejected:checkRejectedReports(report,plan,essential,"app.py"),
+          }];
+        })),
+      };
+      console.log(sha,Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));
+    } else if (mode==="markdown-intake") {
+      const baseline=await intakeFlow(browser,false);
+      const measured=await intakeFlow(browser,true);
+      assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で添付の検証結果が不一致");
+      assert.deepEqual(Object.keys(measured.reports),["saved","restored"],"取り込みの保存・復元計測が不足");
+      evidence={
+        ...common, scope:"local synthetic / mobile markdown intake / invalid input, draft and published attachment",
+        observations:measured.observations, aggregation:"none / separate browser lifetimes",
+        phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
+          checkedReport(report,plan,intakeRequired[phase]);
+          return [phase,{
+            ...traceReceipt(report,plan,intakeSteps[phase]),
+            rejected:checkRejectedReports(report,plan,intakeRequired[phase],phase==="saved"?"intake_ui.py":"workspace.py"),
+          }];
+        })),
+      };
+      console.log(sha,Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));
+    } else if (mode==="editor-history") {
       const baseline=await editorFlow(browser,false);
       const measured=await editorFlow(browser,true);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と測定版で実測結果が不一致");

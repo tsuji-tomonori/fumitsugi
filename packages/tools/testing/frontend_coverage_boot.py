@@ -10,6 +10,34 @@ from js import window
 from pyodide.ffi import create_proxy
 
 
+def normalize_points(recorder, root, report):
+    """Wasmの旧coverageが報告する余分なイベントを、実行可能な位置に限定する。"""
+    for name, row in report["files"].items():
+        # 7.4.4で固定した解析器を使う。JSONのexecutedだけでは分母外の呼出・文書文字列を含む。
+        analysis = recorder._analyze(str(root / name))
+        statements = set(analysis.statements)
+        covered = statements & set(row["executed_lines"])
+        excluded = set(analysis.excluded)
+        exits = analysis.branch_stats()
+        possible = {
+            (start, end) for start, end in analysis.arc_possibilities() if start in exits and end not in excluded
+        }
+        taken = possible & {tuple(pair) for pair in row["executed_branches"]}
+        left = possible - taken
+        if (
+            len(statements) != row["summary"]["num_statements"]
+            or len(covered) != row["summary"]["covered_lines"]
+            or statements - covered != set(row["missing_lines"])
+            or len(possible) != row["summary"]["num_branches"]
+            or len(taken) != row["summary"]["covered_branches"]
+            or left != {tuple(pair) for pair in row["missing_branches"]}
+        ):
+            raise RuntimeError(f"coverage positions did not match summary: {name}")
+        row["executed_lines"] = sorted(covered)
+        row["executed_branches"] = sorted(taken)
+    return report
+
+
 def measure():
     os.environ["COVERAGE_CORE"] = "pytrace"
     from coverage import Coverage, __version__
@@ -23,26 +51,31 @@ def measure():
 
     def response():
         recorder.stop()
-        data = recorder.get_data()
-        measured = sorted(data.measured_files())
-        if not measured or not data.has_arcs():
-            raise RuntimeError("missing browser measurement or arcs")
-        if not set(measured) <= set(sources):
-            raise RuntimeError("trace escaped source inventory")
-        data.touch_files(sources)
-        filename = "_poc_browser_coverage.json"
-        recorder.json_report(outfile=filename)
-        return json.dumps(
-            {
-                "coverage": json.loads(Path(filename).read_text()),
-                "source_hashes": {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names},
-                "measured_before_touch": [Path(name).name for name in measured],
-                "runtime": sys.version.split()[0],
-                "platform": sys.platform,
-                "coverage_version": __version__,
-                "trace_core": os.environ["COVERAGE_CORE"],
-            }
-        )
+        try:
+            data = recorder.get_data()
+            measured = sorted(name for name in data.measured_files() if data.arcs(name))
+            if not measured or not data.has_arcs():
+                raise RuntimeError("missing browser measurement or arcs")
+            if not set(measured) <= set(sources):
+                raise RuntimeError("trace escaped source inventory")
+            data.touch_files(sources)
+            filename = "_poc_browser_coverage.json"
+            recorder.json_report(outfile=filename)
+            return json.dumps(
+                {
+                    "coverage": normalize_points(recorder, root, json.loads(Path(filename).read_text())),
+                    "source_hashes": {
+                        name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names
+                    },
+                    "measured_before_touch": [Path(name).name for name in measured],
+                    "runtime": sys.version.split()[0],
+                    "platform": sys.platform,
+                    "coverage_version": __version__,
+                    "trace_core": os.environ["COVERAGE_CORE"],
+                }
+            )
+        finally:
+            recorder.start()
 
     window.fumiCoverageReport = create_proxy(response)
     entry = root / "app.py"
