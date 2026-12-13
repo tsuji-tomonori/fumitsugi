@@ -232,7 +232,7 @@ jobs:
           CDK_DEFAULT_ACCOUNT: '111111111111'
         run: |
           uv run --locked --all-groups python -m packages.tools.build_frontend
-          uv run --locked python -m packages.tools.build_lambda --check-rebuild
+          uv run --locked python -m packages.tools.testing.lambda_build_coverage --install-build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.build_encoder
           .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
           uv run --locked python -m packages.tools.testing.encoder_unit
@@ -278,6 +278,7 @@ jobs:
             build/evidence/browser-python-trace.json
             build/evidence/encoder.json
             build/evidence/encoder-unit-coverage.json
+            build/evidence/lambda-build-coverage.json
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
