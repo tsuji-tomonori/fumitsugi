@@ -14,6 +14,7 @@ RUNTIME_FIELDS = ("runtime", "platform", "coverage_version", "trace_core")
 DETAILS = ("executed_lines", "missing_lines", "excluded_lines", "executed_branches", "missing_branches")
 LIFECYCLE_PHASES = {"publication", "request", "approval", "revocation-owner", "revocation-viewer", "returned"}
 RULE_REVIEW_PHASES = {"proposed", "approved", "evaluated", "replayed"}
+USAGE_PHASES = {"owner-metrics", "auditor-detail"}
 
 
 def valid_source(receipt):
@@ -57,6 +58,11 @@ def snapshots(receipt):
         phases = receipt.get("phases", {})
         if set(phases) != RULE_REVIEW_PHASES:
             raise ValueError("規程レビューの提案・承認・判定・再現の計測に不足があります。")
+        return {(scope, phase): data for phase, data in phases.items()}
+    if receipt.get("workflow") == "usage":
+        phases = receipt.get("phases", {})
+        if set(phases) != USAGE_PHASES or receipt.get("baseline_matched") is not True:
+            raise ValueError("利用集計・閲覧明細の役割別計測または通常版との比較が不足しています。")
         return {(scope, phase): data for phase, data in phases.items()}
     if "phases" in receipt:
         if set(receipt["phases"]) != {"saved", "restored"}:

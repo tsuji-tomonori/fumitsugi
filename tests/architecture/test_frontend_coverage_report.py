@@ -5,6 +5,7 @@ import json
 import runpy
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -242,7 +243,7 @@ def test_browser_coverage_report_checks_committed_inventory(monkeypatch, options
 
 
 def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, expected_error):
-    """閉じた証跡に5導線と実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
+    """閉じた証跡に6導線と実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
     from copy import deepcopy
 
     from packages.tools.ci.browser_coverage import WORKFLOWS, check_report, summarize
@@ -257,6 +258,8 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
             "distribution": digest.hexdigest(),
             "production_gate": "not evaluated",
         }
+        if mode == "usage":
+            row["baseline_matched"] = True
         receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     verified = []
     monkeypatch.setattr(
@@ -268,7 +271,8 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     bundle = {"receipts": receipts, "report": report}
     assert check_report(bundle, sha, files, root) == report
     assert verified == [(sha, root), (sha, root)]
-    assert len(report["stages"]) == 15
+    assert len(report["stages"]) == 17
+    assert {phase for scope, phase in report["stages"] if scope == "usage"} == {"owner-metrics", "auditor-detail"}
 
     missing = deepcopy(bundle)
     del missing["receipts"]["rule-review"]
@@ -278,6 +282,15 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     del missing["receipts"]["rule-review"]["phases"]["replayed"]
     with expected_error(ValueError, match="再現の計測に不足"):
         check_report(missing, sha, files, root)
+    for missing_input in ("owner-metrics", "auditor-detail", "baseline_matched"):
+        missing = deepcopy(bundle)
+        row = missing["receipts"]["usage"]
+        if missing_input == "baseline_matched":
+            row[missing_input] = False
+        else:
+            del row["phases"][missing_input]
+        with expected_error(ValueError, match="利用集計・閲覧明細の役割別計測"):
+            check_report(missing, sha, files, root)
     foreign = deepcopy(bundle)
     foreign["receipts"]["reader"]["workflow"] = "editor-history"
     with expected_error(ValueError, match="導線・局面・用途"):
@@ -292,6 +305,31 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     inflated["report"]["totals"]["line"]["covered"] += 1
     with expected_error(ValueError, match="集計が実行位置と一致"):
         check_report(inflated, sha, files, root)
+
+
+def test_browser_coverage_usage_has_independent_fixtures(tmp_path):
+    """通常版・計測版の利用集計は別々のDBとポートで走り、終了時に両方停止する。"""
+    from packages.tools.ci.browser_coverage import scenario_environment
+
+    calls = []
+
+    @contextmanager
+    def server(root, port):
+        assert root.is_dir()
+        calls.append(("start", root.name, port))
+        try:
+            yield {"FUMITSUGI_TEST_PORT": str(port), "WIKI_DB": str(root / "fixture.sqlite")}
+        finally:
+            calls.append(("stop", root.name, port))
+
+    with scenario_environment(server, tmp_path, 8044, "usage") as env:
+        assert env == {
+            "FUMITSUGI_TEST_PORT": "8044",
+            "FUMITSUGI_USAGE_BASELINE_PORT": "8045",
+            "WIKI_DB": str(tmp_path / "measured" / "fixture.sqlite"),
+        }
+        assert calls == [("start", "baseline", 8045), ("start", "measured", 8044)]
+    assert calls[-2:] == [("stop", "measured", 8044), ("stop", "baseline", 8045)]
 
 
 def test_browser_coverage_wheels_are_pinned(tmp_path, expected_error):

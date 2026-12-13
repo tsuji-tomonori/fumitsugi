@@ -18,6 +18,7 @@ from packages.tools.build_frontend import DIST, inventory
 from packages.tools.testing.frontend_coverage_report import (
     LIFECYCLE_PHASES,
     RULE_REVIEW_PHASES,
+    USAGE_PHASES,
     combine,
     snapshots,
     verify_checkout,
@@ -31,6 +32,7 @@ WORKFLOWS = {
     "markdown-intake": {"saved", "restored"},
     "lifecycle": LIFECYCLE_PHASES,
     "rule-review": RULE_REVIEW_PHASES,
+    "usage": USAGE_PHASES,
 }
 WHEEL_NAMES = ("coverage", "sqlite3", "micropip", "packaging")
 MAX_WHEEL_BYTES = 16 * 1024 * 1024
@@ -160,6 +162,22 @@ def markdown(report):
     return rows
 
 
+@contextmanager
+def scenario_environment(server, scenario, port, mode):
+    """利用集計は通常版と計測版に別の合成データを使い、監査範囲を混ぜない。"""
+    if mode != "usage":
+        with server(scenario, port) as env:
+            yield env
+        return
+    baseline = scenario / "baseline"
+    measured = scenario / "measured"
+    baseline.mkdir()
+    measured.mkdir()
+    baseline_port = port + 1 if port < 65535 else port - 1
+    with server(baseline, baseline_port), server(measured, port) as env:
+        yield env | {"FUMITSUGI_USAGE_BASELINE_PORT": str(baseline_port)}
+
+
 def measure(wheels, destination, port, *, download=False, server=fixture):
     """各導線の正常版と計測版を比較し、全局面がそろった結果だけを保存する。"""
     if destination.exists():
@@ -177,7 +195,7 @@ def measure(wheels, destination, port, *, download=False, server=fixture):
             scenario = root / mode
             scenario.mkdir()
             output = scenario / "receipt.json"
-            with server(scenario, port) as env:
+            with scenario_environment(server, scenario, port, mode) as env:
                 subprocess.run(["node", HARNESS, str(wheels), str(output), mode], env=env, check=True, timeout=180)
             receipts[mode] = json.loads(output.read_text(encoding="utf-8"))
         report = summarize(receipts, source, files, Path.cwd())

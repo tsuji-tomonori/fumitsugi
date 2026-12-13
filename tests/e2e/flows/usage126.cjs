@@ -12,7 +12,7 @@ const titleB = "報告書の利用集計";
 const summaryTitle = "文書別の利用状況";
 const term = "梱包照合番号";
 
-module.exports = async function usageOverview(browser, origin, evidence) {
+module.exports = async function usageOverview(browser, origin, evidence, {prepare,checkpoint} = {}) {
   assert.equal(new URL(origin).hostname, "127.0.0.1");
   const fixtures = await browser.newContext();
   const contexts = [];
@@ -63,7 +63,7 @@ module.exports = async function usageOverview(browser, origin, evidence) {
     const answered = await api(reader,"answers",200,{query:term});
     assert.deepEqual(answered.citations.map(c=>c.document),[a.id]);
     const rowsFor = (all, documents) => all.filter(row=>documents.some(doc=>doc.id===row.document))
-      .sort((left,right)=>left.document.localeCompare(right.document));
+      .sort((left,right)=>documents.findIndex(doc=>doc.id===left.document)-documents.findIndex(doc=>doc.id===right.document));
     const cells = row=>[row.title,row.audience,row.readers,row.views,row.arrivals,row.citations].map(String);
     const expectedA = [titleA,"3","1","2","1","1"];
     const expectedB = [titleB,"1","1","1","0","0"];
@@ -75,6 +75,7 @@ module.exports = async function usageOverview(browser, origin, evidence) {
       });
       contexts.push(context);
       const page = await context.newPage();
+      await prepare?.(context,page);
       await page.addInitScript(token=>localStorage.setItem("access",token),actor);
       await page.goto(new URL("#/activity",origin).href);
       await page.getByRole("heading",{name:"閲覧状況",exact:true}).waitFor();
@@ -136,6 +137,19 @@ module.exports = async function usageOverview(browser, origin, evidence) {
     assert.equal(await ownerPage.locator("#period-end").inputValue(),end);
     await capture(ownerPage,"usage-retry");
     assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first);
+    const ownerChoice = ownerPage.locator(".entry").filter({has:ownerPage.getByText(titleA,{exact:true})});
+    const metricResponse = ownerPage.waitForResponse(response=>{
+      const url = new URL(response.url());
+      return url.pathname==="/api/"+a.resource+"/metrics" && url.searchParams.get("by_group")==="true" &&
+        url.searchParams.get("start")===start && url.searchParams.get("end")===end;
+    });
+    await ownerChoice.getByRole("button",{name:"集計",exact:true}).press("Enter");
+    assert.equal((await metricResponse).status(),200);
+    const metrics = ownerPage.locator("article .panel").filter({has:ownerPage.getByRole("heading",{name:titleA,exact:true})});
+    await metrics.locator("small").filter({hasText:/^閲覧回数$/}).waitFor();
+    const metricsValues = await metrics.locator(".metric").allTextContents();
+    assert.deepEqual(metricsValues, ["2","1","1"]);
+    await checkpoint?.("owner-metrics",ownerPage);
 
     const auditorPage = await open(auditor,1280);
     const scoped = await collect(auditorPage,start,end);
@@ -153,7 +167,22 @@ module.exports = async function usageOverview(browser, origin, evidence) {
     assert.ok(!JSON.stringify(entries).includes(term));
     await api(auditor,b.resource+"/audit",403);
     await capture(auditorPage,"usage-scope");
-    return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),retry:true,screenshots};
+    const detailResponse = auditorPage.waitForResponse(response=>{
+      const url = new URL(response.url());
+      return url.pathname==="/api/"+a.resource+"/audit" &&
+        url.searchParams.get("start")===start && url.searchParams.get("end")===end;
+    });
+    await selector.getByRole("button",{name:"閲覧明細",exact:true}).press("Enter");
+    assert.equal((await detailResponse).status(),200);
+    const audit = auditorPage.locator("table.audit");
+    await audit.getByRole("columnheader",{name:"日時（日本時間）",exact:true}).waitFor();
+    const operations = await audit.getByRole("row").locator("td:nth-child(3)").allTextContents();
+    assert.equal(operations.filter(name=>name==="閲覧").length,2);
+    assert.equal(operations.filter(name=>name==="回答参照").length,1);
+    assert.equal(await audit.getByText(term,{exact:true}).count(),0);
+    await checkpoint?.("auditor-detail",auditorPage);
+    return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),metrics:metricsValues,
+      operations:operations.toSorted(),retry:true,screenshots};
   } finally {
     await Promise.all(contexts.map(context=>context.close()));
     await fixtures.close();
