@@ -3,13 +3,21 @@
 import asyncio
 
 from editor import inline
-from js import window
+from js import document, window
 from navigation import address
 from puepy import t
 from session import ResponseDeadline, current_access, request
 from ui import button, field, state, visit
 
 MAX_TURNS = 12
+DEADLINE = "回答が時間内に届きませんでした。質問を残したまま再試行できます。"
+
+
+def desktop_feedback(text, *, error=False):
+    notice = document.querySelector("#reader-side [data-reader-answer-feedback]")
+    if notice:
+        notice.textContent = text
+        notice.setAttribute("data-answer-error", str(error).lower())
 
 
 async def ask_reader(doc):
@@ -19,11 +27,17 @@ async def ask_reader(doc):
     data = {"query": question}
     if state.get("reader_scope") != "all":
         data["document"] = doc["document"]
+    desktop_feedback("回答を待っています…")
     try:
         result = await asyncio.wait_for(request("answers", "POST", data), timeout=25)
+        current_access()
     except (TimeoutError, ResponseDeadline) as exc:
-        raise ValueError("回答が時間内に届きませんでした。質問を残したまま再試行できます。") from exc
-    current_access()
+        desktop_feedback(DEADLINE, error=True)
+        raise ValueError(DEADLINE) from exc
+    except Exception:
+        desktop_feedback("")
+        raise
+    desktop_feedback("")
     rows = state.setdefault("reader_turns", [])
     scope = doc["title"] if "document" in data else "閲覧できるすべての公開文書"
     rows.append({"question": question, "scope": scope, "result": result})
@@ -103,6 +117,7 @@ def reader_panel(doc):
                 maxlength=200,
             )
             button("質問する", ask_reader, doc, style="reader-ask", validate=True)
+            t.p(classes="reader-answer-feedback", data_reader_answer_feedback=True, aria_hidden="true")
 
 
 def draw_evidence(pieces, excerpt, render=None):

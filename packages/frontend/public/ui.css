@@ -226,6 +226,9 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reader-question { background: var(--reader-ai-soft); padding: .5rem; border-radius: .4rem; }
 .reader-ai textarea { min-height: 3rem; }
 .reader-ai .reader-ask { color: var(--reader-ai-accent); border-color: currentColor; }
+.reader-answer-feedback:empty { display: none; }
+.reader-answer-feedback { color: var(--muted); margin-block: .35rem 0; }
+.reader-answer-feedback[data-answer-error="true"] { color: var(--error); }
 .reader-section { scroll-margin-block-start: 1rem; }
 .reader-section.citation-selected { border-inline-start: .25rem solid var(--focus); padding-inline-start: .75rem; }
 .reader-section mark { background: light-dark(#ffedb8, #554011); color: var(--ink); }

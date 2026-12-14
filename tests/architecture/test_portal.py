@@ -70,6 +70,19 @@ def test_invitation_input_contract():
     assert 'require("./flows/invitation115.cjs")' in Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
 
 
+def test_reader_deadline_feedback():
+    """文書の質問で回答待ちと時間切れが操作位置から見え、同じ入力を保って再試行できる。"""
+    from packages.tools.ci.provenance import READER_PANEL_VIEWPORTS
+
+    script = Path("tests/e2e/flows/reader_panel.cjs").read_text(encoding="utf-8")
+    markers = ("reader-deadline-pending", "reader-deadline-inline", "reader-deadline-cleared")
+    assert all(script.count(f"[{key}]") == 1 for key in markers)
+    assert 'await readerPanelFlow(browser,path.join(output,"reader-panel"))' in Path(
+        "tests/e2e/demo_review.cjs"
+    ).read_text(encoding="utf-8")
+    assert READER_PANEL_VIEWPORTS["deadline-keeps-question"] == (1440, 600)
+
+
 def test_field_validation_accessible_description():
     """共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。"""
     sources = (FRONT / "ui.py").read_text(encoding="utf-8")

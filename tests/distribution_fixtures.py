@@ -27,7 +27,7 @@ def reader_panel_evidence(review: Path, source: str):
         ("two-questions", 1440, 900),
         ("exact-second-section", 1440, 900),
         ("no-evidence", 1440, 900),
-        ("deadline-keeps-question", 1440, 900),
+        ("deadline-keeps-question", 1440, 600),
         ("unavailable-other-document", 1440, 900),
         ("revoked-current-revision", 390, 844),
     ):
