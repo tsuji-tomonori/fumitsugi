@@ -1,4 +1,7 @@
 {
+  "tests/test_governance.py::test_directory_invitation": [
+    "115-invite-invalid"
+  ],
   "tests/test_governance.py::test_publication_control": [
     "110-publication-controls"
   ],

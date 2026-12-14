@@ -51,6 +51,7 @@ def editor_contract():
             fields[field] = dict(
                 required=attr in spec.get("required", []),
                 maximum=prop.get("maxLength"),
+                pattern=prop.get("pattern"),
                 default=prop.get("default"),
                 model=model.__name__,
                 attribute=attr,

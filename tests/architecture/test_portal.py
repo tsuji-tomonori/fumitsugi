@@ -49,8 +49,25 @@ def test_required_fields_match_models():
         for key, attr in keys.items():
             definition = contract["FORM_FIELDS"][key]
             assert inputs[key] == model.model_fields[attr].is_required() == definition["required"], key
-            assert definition["maximum"] == model.model_json_schema()["properties"][attr].get("maxLength")
+            property_schema = model.model_json_schema()["properties"][attr]
+            assert definition["maximum"] == property_schema.get("maxLength")
+            assert definition["pattern"] == property_schema.get("pattern")
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
+
+
+def test_invitation_input_contract():
+    """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
+    from packages.backend.src.schemas import Invitation
+    from packages.tools.build_frontend import editor_contract
+
+    compiled = editor_contract()["FORM_FIELDS"]["invite-email"]
+    fields = Invitation.model_json_schema()["properties"]["email"]
+    assert compiled["pattern"] == fields["pattern"] and compiled["maximum"] == fields["maxLength"]
+    assert "data_input_pattern" in (FRONT / "ui.py").read_text(encoding="utf-8")
+    assert 'input_mode="email"' in (FRONT / "workspace.py").read_text(encoding="utf-8")
+    script = Path("tests/e2e/flows/invitation115.cjs").read_text(encoding="utf-8")
+    assert all(script.count(f"[{key}]") == 1 for key in ("invite-format", "invite-no-mutation", "invite-once"))
+    assert 'require("./flows/invitation115.cjs")' in Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
 
 
 def test_field_validation_accessible_description():

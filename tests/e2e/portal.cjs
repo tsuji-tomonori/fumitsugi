@@ -257,9 +257,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(20,".entry");
     await take(31,"article");
     await capture("group", page.getByText("開発", {exact:true}));
-    await page.getByText("利用者を招待",{exact:true}).click();
-    assert.equal(await page.locator("[id^=invite-]:required").count(),3);
-    await page.getByText("利用者を招待",{exact:true}).click();
+    await require("./flows/invitation115.cjs")(page, capture);
     await page.locator(".entry").filter({hasText:"開発"}).getByRole("button",{name:"所属一覧"}).click();
     await page.getByRole("table",{name:"所属一覧"}).getByRole("row").filter({hasText:"writer"}).waitFor();
     await button("部署・プロジェクト・属性値を作成").click();
