@@ -1,3 +1,4 @@
+from js import window
 from navigation import access_detail_available, address
 from puepy import t
 from session import StaleDecision, request
@@ -65,6 +66,20 @@ def access_page():
             access_card(row)
 
 
+def reveal_revocation_focus(event):
+    # Tab 移動で scroll-margin を考慮しない環境でも、枠が欠ける分だけスクロールする。
+    target = event.target
+    if not target.matches(":focus-visible"):
+        return
+    rect = target.getBoundingClientRect()
+    style = window.getComputedStyle(target)
+    margin = window.parseFloat(style.outlineWidth) + window.parseFloat(style.outlineOffset) + 1
+    if rect.bottom + margin > window.innerHeight:
+        window.scrollBy(0, rect.bottom + margin - window.innerHeight)
+    elif rect.top < margin:
+        window.scrollBy(0, rect.top - margin)
+
+
 def access_card(row):
     with t.div(classes="panel"):
         t.h2(row["title"])
@@ -74,7 +89,7 @@ def access_card(row):
         t.p("申請者　" + row["author"])
         draw_progress(row, access_title=row["title"])
         if row.get("can_revoke"):
-            with t.details(classes="access-revocation"):
+            with t.details(classes="access-revocation", on_focusin=reveal_revocation_focus):
                 t.summary("閲覧承認の取消")
                 t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
                 button("取消を確定", revoke, row, style="danger")
