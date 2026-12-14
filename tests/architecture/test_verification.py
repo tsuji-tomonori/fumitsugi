@@ -85,6 +85,26 @@ def test_evidence_fan_in():
     assert all("run-id" not in item and "repository" not in item for item in downloads)
 
 
+def test_deploy_browser_preflight():
+    """本番の確認に使うChromiumをAWS認証前に起動し、準備失敗時は配備を始めない。"""
+    deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    steps = deploy["jobs"]["deploy"]["steps"]
+    [prepare] = [step for step in steps if "install chromium --with-deps" in step.get("run", "")]
+    [auth] = [step for step in steps if "aws-actions/configure-aws-credentials@" in step.get("uses", "")]
+    [deploy_app] = [step for step in steps if "aws-cdk@" in step.get("run", "")]
+    [smoke] = [step for step in steps if step.get("id") == "smoke"]
+    assert steps.index(prepare) < steps.index(auth) < steps.index(deploy_app) < steps.index(smoke)
+    assert prepare["if"] == deploy_app["if"] == smoke["if"] == "steps.current.outputs.deploy == 'true'"
+    assert not prepare.get("continue-on-error") and not deploy["jobs"]["deploy"].get("continue-on-error")
+    assert prepare["env"]["NODE_PATH"] == smoke["env"]["NODE_PATH"]
+    assert "await chromium.launch()" in prepare["run"]
+    assert "await page.goto('about:blank')" in prepare["run"]
+    assert "process.exitCode = 1" in prepare["run"]
+    assert "node tests/e2e/deployed.cjs" in smoke["run"]
+    assert "packages.tools.ci.lifecycle" in smoke["run"]
+    assert "npm install" not in smoke["run"]
+
+
 def test_objective_mapping(tmp_path, expected_error):
     """すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。"""
     from packages.tools.ci.objectives import trace

@@ -125,6 +125,26 @@ jobs:
           uv python install 3.14
           uv sync --locked --all-groups
 
+      - name: 本番確認に使うChromiumを配備前に起動確認
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1 jsqr@1.4.0
+          python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          node <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch();
+            try {
+              const page = await browser.newPage();
+              await page.goto('about:blank');
+            } finally {
+              await browser.close();
+            }
+          })().catch((error) => { console.error(error); process.exitCode = 1; });
+          JS
+
       - name: Authenticate to AWS using OIDC
         if: steps.current.outputs.deploy == 'true'
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
@@ -203,13 +223,11 @@ jobs:
         id: smoke
         env:
           DIAGNOSTICS: ${{ runner.temp }}/diagnostics
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
         if: steps.current.outputs.deploy == 'true'
         run: |
           mkdir -p "$DIAGNOSTICS"
-          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1 jsqr@1.4.0
-          python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
-          export NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules"
           node tests/e2e/deployed.cjs "$portal"
           uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json"
 
