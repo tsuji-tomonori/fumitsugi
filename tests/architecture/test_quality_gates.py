@@ -1166,6 +1166,46 @@ def check_audit_receipts(tmp_path, monkeypatch, expected_error):
     assert failed["commit"] == head and failed["lock"] and failed["requirements"] is None
 
 
+def test_provenance_coverage_gate(tmp_path, expected_error, coverage_samples):
+    """配布・公開証跡の照合だけを測り、同じ下限で行・分岐の未達と測定漏れを拒否する。"""
+    from packages.tools.testing.provenance_coverage import TARGET, evaluate
+
+    limits = {"line": 90, "branch": 85}
+    counts = {"num_statements": 100, "covered_lines": 90, "num_branches": 100, "covered_branches": 85}
+    report = {"meta": {"branch_coverage": True}, "files": {TARGET: coverage_samples(counts)}}
+    assert evaluate(report, limits, tmp_path) == {
+        "line": {"covered": 90, "total": 100, "minimum_percent": 90},
+        "branch": {"covered": 85, "total": 100, "minimum_percent": 85},
+    }
+    for info, reason in (
+        ({**report, "meta": {}}, "行と分岐"),
+        ({**report, "files": {}}, "一意"),
+        ({**report, "files": {"packages/tools/ci/other.py": coverage_samples(counts)}}, "照合ソース"),
+        ({**report, "files": {**report["files"], str(tmp_path / TARGET): coverage_samples(counts)}}, "一意"),
+    ):
+        with expected_error(ValueError, match=reason):
+            evaluate(info, limits, tmp_path)
+    for change, reason in (
+        ({"covered_lines": 89}, "line: 89/100"),
+        ({"covered_branches": 84}, "branch: 84/100"),
+        ({"num_branches": 0, "covered_branches": 0}, "branch: 0/0"),
+    ):
+        invalid = {**report, "files": {TARGET: coverage_samples(counts | change)}}
+        with expected_error(ValueError, match=reason):
+            evaluate(invalid, limits, tmp_path)
+    wrong = deepcopy(report)
+    wrong["files"][TARGET]["executed_lines"].pop()
+    with expected_error(ValueError, match="計測明細と件数"):
+        evaluate(wrong, limits, tmp_path)
+
+    architecture = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]["architecture"]
+    check = next(step["run"] for step in architecture["steps"] if "coverage run" in step.get("run", ""))
+    assert "coverage run --rcfile" in check and "pytest -q tests/architecture" in check
+    assert "python -m packages.tools.testing.provenance_coverage" in check
+    config = Path("packages/tools/ci/provenance_coverage.ini").read_text()
+    assert "branch = True" in config and "subprocess" in config
+
+
 def test_coverage_inventory(expected_error):
     """配布対象の欠測と定数・自己比較・明らかに到達しない検査式を拒み、期待例外を区別する。"""
     from packages.tools.testing.coverage_gate import check_assertions, inventory
