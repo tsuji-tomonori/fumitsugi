@@ -13,11 +13,19 @@ MAX_TURNS = 12
 DEADLINE = "回答が時間内に届きませんでした。質問を残したまま再試行できます。"
 
 
-def desktop_feedback(text, *, error=False):
-    notice = document.querySelector("#reader-side [data-reader-answer-feedback]")
-    if notice:
-        notice.textContent = text
-        notice.setAttribute("data-answer-error", str(error).lower())
+def reader_feedback(text, *, error=False):
+    """質問のそばに案内し、必要なときだけ開いている質問パネルの中を移動する。"""
+    notice = document.querySelector("#reader-panel-ai [data-reader-answer-feedback]")
+    if not notice:
+        return
+    notice.textContent = text
+    notice.setAttribute("data-answer-error", str(error).lower())
+    if text and (drawer := notice.closest("dialog[open]")):
+        bounds = drawer.getBoundingClientRect()
+        ask = notice.parentElement.querySelector(".reader-ask").getBoundingClientRect()
+        overflow = notice.getBoundingClientRect().bottom - bounds.bottom + 8
+        if ask.top < bounds.bottom and ask.bottom > bounds.top and overflow > 0:
+            drawer.scrollTop += overflow
 
 
 async def ask_reader(doc):
@@ -27,17 +35,17 @@ async def ask_reader(doc):
     data = {"query": question}
     if state.get("reader_scope") != "all":
         data["document"] = doc["document"]
-    desktop_feedback("回答を待っています…")
+    reader_feedback("回答を待っています…")
     try:
         result = await asyncio.wait_for(request("answers", "POST", data), timeout=25)
         current_access()
     except (TimeoutError, ResponseDeadline) as exc:
-        desktop_feedback(DEADLINE, error=True)
+        reader_feedback(DEADLINE, error=True)
         raise ValueError(DEADLINE) from exc
     except Exception:
-        desktop_feedback("")
+        reader_feedback("")
         raise
-    desktop_feedback("")
+    reader_feedback("")
     rows = state.setdefault("reader_turns", [])
     scope = doc["title"] if "document" in data else "閲覧できるすべての公開文書"
     rows.append({"question": question, "scope": scope, "result": result})
