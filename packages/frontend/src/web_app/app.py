@@ -347,12 +347,12 @@ def dashboard():
                 field("audit-" + key, label)
             button("監査記録を出力", summarize, True)
     if state.get("usage") is not None:
-        t.h2("文書別の利用状況")
+        t.h2("文書別の利用状況", id="usage-title")
         t.p("現在の名簿・所属から閲覧可能な人を対象に集計します。検索経由は検索結果から開いた回数です。")
         if not state["usage"]:
             t.p("集計できる公開文書はありません。")
         else:
-            with t.div(classes="table-scroll"), t.table():
+            with t.div(classes="table-scroll"), t.table(aria_labelledby="usage-title"):
                 with t.thead(), t.tr():
                     for header in ("文書", "対象者", "閲覧者", "閲覧", "検索経由", "回答引用"):
                         t.th(header, scope="col")
@@ -370,7 +370,7 @@ def dashboard():
                 t.p("集計情報を取得できませんでした。もう一度集計できます。")
             elif result["detail"]:
                 t.p(f"閲覧明細　{len(data)}件")
-                with t.div(classes="table-scroll"), t.table(classes="audit"):
+                with t.div(classes="table-scroll"), t.table(classes="audit", aria_label="閲覧明細"):
                     with t.thead():
                         with t.tr():
                             for title in ("日時（日本時間）", "利用者", "操作", "版"):
@@ -393,9 +393,9 @@ def dashboard():
                                 str(data[key]) if data.get(key) is not None else "取得できません", classes="metric"
                             )
                 if groups := data.get("by_group"):
-                    t.h3("所属別の閲覧状況")
+                    t.h3("所属別の閲覧状況", id="group-metrics-title")
                     t.p("名簿を参照できる現在の所属で集計します。複数所属の利用者は各所属に含まれます。")
-                    with t.table():
+                    with t.table(aria_labelledby="group-metrics-title"):
                         with t.thead():
                             with t.tr():
                                 for label in ("所属", "種別", "閲覧者数", "閲覧回数"):

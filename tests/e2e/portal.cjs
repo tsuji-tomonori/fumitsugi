@@ -571,6 +571,13 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByRole("heading",{name:"操作の詳細"}).waitFor();
     await button("この要求IDで運営に問い合わせる").click();
     await page.getByText("要求IDで問い合わせを受け付けました。",{exact:true}).waitFor();
+    async function checkMetricsTable(name,columns) {
+      const table = page.getByRole("table",{name,exact:true});
+      assert.equal(await table.count(),1,"[metrics-table-name] "+name);
+      const headers = table.getByRole("columnheader");
+      assert.deepEqual(await headers.allTextContents(),columns,"[metrics-table-columns] "+name);
+      assert.ok(await headers.evaluateAll(cells=>cells.every(cell=>cell.scope==="col")),name);
+    }
     await go("閲覧状況");
     await page.route("**/metrics?*", route => route.fulfill({status:503,contentType:"application/json",body:"{}"}), {times:1});
     await button("集計").click();
@@ -582,6 +589,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("集計").click();
     await page.getByRole("heading",{name:"所属別の閲覧状況"}).waitFor();
     assert.deepEqual(await page.locator(".metric").allTextContents(), ["2","1","1"]);
+    await checkMetricsTable("所属別の閲覧状況",["所属","種別","閲覧者数","閲覧回数"]);
     await capture("metrics");
     await take(32,"article .metric");
     await button("直近7日").click();
@@ -605,6 +613,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByRole("heading",{name:"文書別の利用状況"}).waitFor();
     await page.getByRole("columnheader",{name:"検索経由"}).waitFor();
     await page.getByRole("columnheader",{name:"日時（日本時間）"}).waitFor();
+    await checkMetricsTable("文書別の利用状況",["文書","対象者","閲覧者","閲覧","検索経由","回答引用"]);
+    await checkMetricsTable("閲覧明細",["日時（日本時間）","利用者","操作","版"]);
     await go("メタデータ・承認設定");
     await page.getByText("全体の承認経路",{exact:true}).click();
     await page.locator("#publish-order-choice").selectOption("admin");
