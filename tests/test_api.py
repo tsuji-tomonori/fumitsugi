@@ -6,13 +6,15 @@ from packages.backend.src.api import app, handler, principal
 from packages.backend.src.worker import consume, process
 
 
-def test_portal_journey(client):
+def test_portal_journey(client, checked_response):
     """通常のHTTP入口から公開・検索・回答・監査・通知を一巡する。"""
     assert client.get("/api/me").status_code == 401
     app.dependency_overrides[principal] = lambda: ("staff", True)
-    assert client.get("/api/me").json()["auditor"]
+    with checked_response("auditor", "/api/me") as response:
+        assert response.json()["auditor"] is True
     g = client.post("/api/groups", json={"name": "開発", "kind": "プロジェクト", "leaders": ["staff"]}).json()
-    assert client.get("/api/groups").json()[0]["id"] == g["id"]
+    with checked_response("my-groups", "/api/groups") as response:
+        assert response.json()[0]["id"] == g["id"]
     d = client.post("/api/documents", json={"project": g["id"]}).json()
     path = "/api/documents/" + d["id"]
     assert client.get(path).status_code == 404
@@ -24,14 +26,17 @@ def test_portal_journey(client):
     }
     rev = client.post(path + "/revisions", json=data).json()
     assert client.post(path + "/revisions", json=data).status_code == 409
-    assert client.get("/api/documents").json()[0]["id"] == d["id"]
+    with checked_response("published-documents", "/api/documents") as response:
+        assert response.json()[0]["id"] == d["id"]
     assert client.get(path).json()["title"] == "復旧"
     assert client.get(path + "/attachments/資料.txt").content == b"sample"
     assert client.get(path + "/attachments/不存在").status_code == 404
     assert client.post("/api/search", json={"query": "復旧"}).json()[0]["revision"] == rev["published"]
     assert client.post("/api/answers", json={"query": "復旧"}).json()["answer"] == "復旧を実施。"
-    assert client.get(path + "/metrics").json() == {"views": 1, "readers": 1, "citations": 1}
-    assert len(client.get(path + "/audit").json()) == 5
+    with checked_response("document-metrics", path + "/metrics") as response:
+        assert response.json() == {"views": 1, "readers": 1, "citations": 1}
+    with checked_response("document-audit", path + "/audit") as response:
+        assert len(response.json()) == 5
     groups = client.get(path + "/metrics?by_group=true").json()["by_group"]
     assert groups == [{"name": "開発", "kind": "プロジェクト", "readers": 1, "views": 1}]
     assert client.get(path + "/audit?start=2100-01-01").json() == []
@@ -41,7 +46,8 @@ def test_portal_journey(client):
     assert consume({"Records": [{"body": rev["published"], "messageId": "retry"}]}, None) == {
         "batchItemFailures": []
     }
-    assert client.get("/api/notices").json()[0]["revision"] == rev["published"]
+    with checked_response("published-notices", "/api/notices") as response:
+        assert response.json()[0]["revision"] == rev["published"]
     assert client.get("/api/rules").json() == []
     assert client.post("/api/search", json={"query": "復旧"}).json()
 

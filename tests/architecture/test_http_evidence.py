@@ -17,7 +17,7 @@ from packages.tools.testing.http_trace import (
 
 
 def test_contract_evidence(tmp_path, expected_error):
-    """仕様の成功応答・未認証・入力エラーがそろったときだけ、各テストへ移動できる。"""
+    """仕様の成功応答・未認証・入力エラーを照合し、本人の閲覧履歴は識別子を載せず件数と検査式を確認できる。"""
     spec = {
         "paths": {
             "/api/demo": {"post": {"operationId": "demo", "requestBody": {}, "responses": {"201": {}, "422": {}}}}
@@ -61,6 +61,69 @@ def test_contract_evidence(tmp_path, expected_error):
     ElementTree.ElementTree(suite).write(junit)
     with expected_error(ValueError, match="操作別"):
         contract_docs(tmp_path, spec)
+
+    activity = "tests/test_governance.py::test_activity_inquiry_access"
+    event = {"kind": "閲覧", "trace": "synthetic-activity"}
+    outputs = {
+        "personal-activity": [event],
+        "activity-detail": [event],
+        "received-inquiry": [{"id": "synthetic-ref"}],
+    }
+    sample = operation_sample(activity, outputs=outputs)
+    proof = "\n".join(render(sample, sample["observation"]))
+    assert "本人の履歴：期待 1 件 ／ 実測 1 件" in proof and "synthetic-activity" not in proof
+    assert 'curl -i -X GET "$BASE_URL/api/activity"' in proof and 'body[0]["kind"] == "閲覧"' in proof
+    with expected_error(ValueError, match="操作別"):
+        render(sample, sample["observation"][:-1])
+    for rows in ([], [event, event], [{"kind": "閲覧"}]):
+        wrong = operation_sample(activity, outputs=outputs | {"personal-activity": rows})
+        with expected_error(ValueError, match="本人の操作履歴"):
+            render(wrong, wrong["observation"])
+
+    path = "/api/activity"
+    spec = {"paths": {path: {"get": {"operationId": "activity", "responses": {"200": {}}}}}}
+    suite = ElementTree.Element("testsuite")
+    login = f"tests/test_http_contracts.py::test_login_required[GET-{path}]"
+    add_case(suite, boundary_sample(login, ("GET", path, 401), boundary_operations(login)["boundary"]))
+    add_case(
+        suite,
+        {"nodeid": ["tests/test_demo.py::test_observed_only"], "http_response": [json.dumps(("GET", path, 200))]},
+    )
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="200: 操作別の照会検査が未実行"):
+        response_matrix(spec, junit)
+    add_case(suite, sample)
+    ElementTree.ElementTree(suite).write(junit)
+    assert activity in response_matrix(spec, junit)[0][3]["200"]
+
+    # 掲載上限が 4 件でも、監査の測定値は元の応答で照合する。
+    portal = "tests/test_api.py::test_portal_journey"
+    reads = portal_responses()
+    normal = operation_sample(portal, outputs=reads)
+    assert "件数：期待 5 ／ 実測 5" in "\n".join(render(normal, normal["observation"]))
+    for change in (
+        {"document-audit": [event] * 4},
+        {"auditor": {"auditor": 1}},
+        {"document-metrics": {"views": 2}},
+    ):
+        wrong = operation_sample(portal, outputs=reads | change)
+        with expected_error(ValueError, match="照会結果"):
+            render(wrong, wrong["observation"])
+    shelf = "tests/test_governance.py::test_personal_shelf"
+    missing_kind = operation_sample(shelf, outputs={"favorites": [{"id": "example"}]})
+    with expected_error(ValueError, match="お気に入りの照会条件"):
+        render(missing_kind, missing_kind["observation"])
+
+
+def portal_responses():
+    return {
+        "auditor": {"auditor": True},
+        "my-groups": [{"id": "example"}],
+        "published-documents": [{"id": "example"}],
+        "document-metrics": {"views": 1, "readers": 1, "citations": 1},
+        "document-audit": [{"kind": "閲覧", "trace": "synthetic-activity"}] * 5,
+        "published-notices": [{"revision": "example"}],
+    }
 
 
 def boundary_sample(node, route, operation):
@@ -111,7 +174,8 @@ def operation_sample(node, *, routes=None, outputs=None, missing=None):
     for number, (key, operation) in enumerate(case_operations(node).items(), 1):
         route = (routes or {}).get(key, operation.route)
         body = (outputs or {}).get(key, {"detail": "synthetic-private"})
-        response = trace(number, route, b"{}", json.dumps(body).encode(), False)
+        binary = isinstance(body, bytes)
+        response = trace(number, route, b"{}", body if binary else json.dumps(body).encode(), binary)
         values["http_response"].append(json.dumps(route))
         values["http_trace"].append(response)
         values["http_assertion"].append(
@@ -137,6 +201,8 @@ ACCESS_OUTPUTS = {
     "access-grant": {"status": "承認済み", "generation": 2},
     "access-revoke": {"status": "取消済み", "generation": 3},
     "access-reapply": {"status": "承認待ち", "generation": 4},
+    "access-download": b"x" * 35,
+    "access-search-empty": [],
 }
 
 
@@ -153,6 +219,8 @@ def check_access_evidence(expected_error, junit):
     values = operation_sample(ACCESS_CASE, outputs=ACCESS_OUTPUTS)
     proof = "\n".join(render(values, values["observation"]))
     for output in ACCESS_OUTPUTS.values():
+        if not isinstance(output, dict):
+            continue
         state = f"{output['status']}（世代 {output['generation']}）"
         assert f"状態と世代：期待 {state} ／ 実測 {state}" in proof
     assert proof.count("応答本文：非掲載") == 3
@@ -203,7 +271,7 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
     with expected_error(ValueError, match="409: 操作別の競合検査が未実行"):
         response_matrix(spec, junit)
 
-    actual = operation_sample(CONCURRENT_CASE)
+    actual = operation_sample(CONCURRENT_CASE, outputs={"empty-rules": []})
     full = add_case(suite, actual)
     ElementTree.ElementTree(suite).write(junit)
     assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
@@ -337,7 +405,7 @@ def check_lambda_build_measurements(expected_error):
 
 
 def test_masked_http_trace(expected_error, tmp_path):
-    """複数のHTTP応答を順序と検査式で照合し、拒否応答の本文や認証情報を掲載しない。"""
+    """複数のHTTP応答を順序と検査式で照合し、添付のサイズと空の一覧と本文なしを区別する。拒否応答の本文や認証情報を掲載しない。"""
     import json
 
     from packages.tools.testing.http_trace import render, trace
@@ -366,6 +434,15 @@ def test_masked_http_trace(expected_error, tmp_path):
     assert "実測 HTTP 409" in body and '"generation": 2' in body
     assert "実測 HTTP 204" in body and '"空"' in body
     assert body.count("応答本文：非掲載") == 3 and "公開済み" not in body and "78421" not in body
+    for index, replacement, reason in (
+        (0, "添付 6 bytes", "添付の要約"),
+        (2, [], "添付の要約"),
+        (3, [], "本文なし"),
+    ):
+        changed = list(data)
+        changed[index] = json.dumps({**json.loads(data[index]), "output": replacement})
+        with expected_error(ValueError, match=reason):
+            render({**values, "http_trace": changed}, observations)
     for index, status in enumerate((401, 403, 404), 4):
         entry = json.loads(data[index])
         assert f"実測 HTTP {status}" in body and entry["output"] == "本文非掲載"
@@ -394,6 +471,34 @@ def test_masked_http_trace(expected_error, tmp_path):
     check_operation_evidence(expected_error)
     check_access_evidence(expected_error, tmp_path / "access.xml")
     check_concurrent_trace()
+
+    junit = tmp_path / "summaries.xml"
+    # 操作とダイジェストがそろっても、別の合成添付や空でない一覧の要約では合格にしない。
+    original = "tests/test_http_contracts.py::test_openapi_boundaries"
+    for node, outputs, key, other, expected, reason in (
+        (
+            original,
+            {"download-original-attachment": b"abc"},
+            "download-original-attachment",
+            b"x" * 35,
+            "添付 3 bytes",
+            "添付サイズ",
+        ),
+        (ACCESS_CASE, ACCESS_OUTPUTS, "access-download", b"abc", "添付 35 bytes", "添付サイズ"),
+        (ACCESS_CASE, ACCESS_OUTPUTS, "access-search-empty", None, "0 件", "空の一覧"),
+        (CONCURRENT_CASE, {"empty-rules": []}, "empty-rules", [{}], "0 件", "空の一覧"),
+    ):
+        correct = operation_sample(node, outputs=outputs)
+        proof = "\n".join(render(correct, correct["observation"]))
+        assert f"期待 {expected} ／ 実測 {expected}" in proof
+        wrong = operation_sample(node, outputs=outputs | {key: other})
+        with expected_error(ValueError, match=reason):
+            render(wrong, wrong["observation"])
+        suite = ElementTree.Element("testsuite")
+        add_case(suite, wrong)
+        ElementTree.ElementTree(suite).write(junit)
+        with expected_error(ValueError, match=reason):
+            response_matrix({"paths": {}}, junit)
 
 
 def check_period_evidence(expected_error):
@@ -455,7 +560,9 @@ def check_operation_evidence(expected_error):
     ]
     values["http_assertion"] = list(map(json.dumps, receipts))
     text = "\n".join(render(values, observations))
-    assert text.count("目的：") == len(keys) and text.count("期待") == 2 * len(keys), "操作と検査の対応"
+    lines = [line for line in text.splitlines() if line.startswith("- 検査式 ")]
+    assert text.count("目的：") == len(keys) and len(lines) == 2 * len(keys), "操作と検査の対応"
+    assert all("期待" in line and "実測" in line for line in lines)
     assert "規程がない状態を照会する" in text and "curl -i -X GET" in text and "[]" in text
     assert text.index("規程を承認する") < text.index("再承認が競合で拒否されることを確認する")
     assert "synthetic-body" not in text

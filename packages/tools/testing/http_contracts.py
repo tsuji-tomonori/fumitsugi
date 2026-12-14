@@ -14,6 +14,7 @@ def response_matrix(spec, junit):
     observed = defaultdict(lambda: defaultdict(set))
     checked_boundaries = set()
     checked_conflicts = set()
+    checked_reads = set()
     conflict_routes = {
         operation.route for operation in case_operations(CONCURRENT_CASE).values() if operation.route[2] == 409
     }
@@ -28,6 +29,9 @@ def response_matrix(spec, junit):
                 for prop in props:
                     values[prop.attrib["name"]].append(prop.attrib["value"])
                 render(values, values["observation"])
+                checked_reads.update(
+                    op.route for op in operations.values() if op.route[0] == "GET" and op.route[2] == 200
+                )
                 if "boundary" in operations:
                     checked_boundaries.add(operations["boundary"].route)
                 elif node == CONCURRENT_CASE:
@@ -49,6 +53,8 @@ def response_matrix(spec, junit):
             codes = observed.get(route, {})
             for code in sorted(required - codes.keys()):
                 missing.append(f"{route[0]} {path} → {code}")
+            if method.upper() == "GET" and "200" in required and (*route, 200) not in checked_reads:
+                missing.append(f"GET {path} → 200: 操作別の照会検査が未実行")
             for code in sorted(required & {"401", "422"} & codes.keys()):
                 if (*route, int(code)) not in checked_boundaries:
                     missing.append(f"{route[0]} {path} → {code}: 操作別の境界検査が未実行")
@@ -66,7 +72,7 @@ def contract_docs(out, spec):
         "",
         "必須の応答はOpenAPIの成功応答、全操作の401、更新競合のある操作の409、リクエスト本文を受け付ける操作の422。",
         "表には受入テストで実際に観測したその他の応答も掲載する。",
-        "必須の401・422と、設定・組織・文書・承認の6経路の409は、操作別の実測と検査式も照合する。",
+        "GET の成功応答（200）、必須の401・422と、設定・組織・文書・承認の6経路の409は、操作別の実測と検査式も照合する。",
         "",
         "| API仕様 | HTTP応答 | 必須 | 観測したテストの証跡 |",
         "| --- | --- | --- | --- |",
