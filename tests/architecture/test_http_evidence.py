@@ -120,10 +120,45 @@ def test_contract_evidence(tmp_path, expected_error):
         wrong = operation_sample(portal, outputs=reads | change)
         with expected_error(ValueError, match="照会結果"):
             render(wrong, wrong["observation"])
+    check_api_receipts(expected_error)
     shelf = "tests/test_governance.py::test_personal_shelf"
     missing_kind = operation_sample(shelf, outputs={"favorites": [{"id": "example"}]})
     with expected_error(ValueError, match="お気に入りの照会条件"):
         render(missing_kind, missing_kind["observation"])
+
+
+def check_api_receipts(expected_error):
+    # 操作数は公開導線、入力検査、版指定の引用、表紙（10 種の入力不備と各直後の未公開を含む）。
+    portal = "tests/test_api.py::test_portal_journey"
+    for test, count in (
+        ("portal_journey", 23),
+        ("validation", 2),
+        ("reader_citation_scope_and_revision", 17),
+        ("revision_cover_roundtrip", 35),
+    ):
+        node = f"tests/test_api.py::test_{test}"
+        assert len(case_operations(node)) == count
+    for key in ("publish", "stale-save", "download", "search-after-retry"):
+        missing = operation_sample(portal, outputs=portal_responses(), missing=key)
+        with expected_error(ValueError, match="操作別"):
+            render(missing, missing["observation"])
+    shorter = operation_sample(portal, outputs=portal_responses() | {"download": b"short"})
+    with expected_error(ValueError, match="添付サイズ"):
+        render(shorter, shorter["observation"])
+    reader = "tests/test_api.py::test_reader_citation_scope_and_revision"
+    sample = operation_sample(
+        reader,
+        outputs={"writer-project": {"generation": 1}, "first-download": b"a" * 11, "current-download": b"b" * 11},
+    )
+    proof = "\n".join(render(sample, sample["observation"]))
+    assert proof.count("添付サイズ：期待 添付 11 bytes ／ 実測 添付 11 bytes") == 2
+    assert "response.content == old_file" in proof and "response.content == new_file" in proof
+    receipts = sample["http_assertion"]
+    keys = [json.loads(row)["key"] for row in receipts]
+    first, current = keys.index("first-download"), keys.index("current-download")
+    receipts[first], receipts[current] = receipts[current], receipts[first]
+    with expected_error(ValueError, match="操作別"):
+        render(sample, sample["observation"])
 
 
 def portal_responses():
@@ -134,6 +169,12 @@ def portal_responses():
         "cited-answer": {"answer": "synthetic-answer", "status": "引用", "citations": [{"section": 1}]},
         "my-groups": [{"id": "example"}],
         "published-documents": [{"id": "example"}],
+        "download": b"sample",
+        "search": [{"section": 1}],
+        "group-metrics": {"views": 1},
+        "future-audit": [],
+        "past-metrics": {"views": 0},
+        "search-after-retry": [{"section": 1}],
         "document-metrics": {"views": 1, "readers": 1, "citations": 1},
         "document-audit": [{"kind": "閲覧", "trace": "synthetic-activity"}] * 5,
         "published-notices": [{"revision": "example"}],
@@ -232,6 +273,88 @@ def add_case(suite, values):
     return case
 
 
+def lifecycle_sample(node, *, missing=None, retry=None, substitute=None):
+    from packages.tools.testing.http_trace import DECISIONS, MODEL_CASES, MODEL_ENDPOINTS, WINDOW_CASES
+
+    outputs = {
+        "setup-publish": {"sequence": 3, "draft": None, "published": "example"},
+        "setup-request": {"status": "承認待ち", "generation": 1},
+        "setup-grant": {"status": "承認済み", "generation": 2},
+        "setup-revoke": {"status": "取消済み", "generation": 3},
+        "setup-remove": {"members": ["example"], "generation": 2},
+    }
+    inputs = {}
+    if node in DECISIONS:
+        first, access = DECISIONS[node]
+        accepted = first is not False
+        outputs["decision-commit"] = (
+            {"status": "承認済み" if accepted else "差戻し", "generation": 2}
+            if access
+            else {"draft": None, "published": "example" if accepted else None, "sequence": 3}
+        )
+        for key, choice in (
+            ("decision-commit", accepted),
+            ("decision-conflict", not accepted),
+            ("decision-retry", accepted if retry is None else retry),
+        ):
+            inputs[key] = {"expected": 1 if access else 2, "accept": choice}
+    if node in MODEL_CASES:
+        case = MODEL_CASES[node]
+        actor, stage = case["actor"], case["stage"]
+        if case["permit"]["attachment"]:
+            outputs[f"{actor}:{stage}:attachment"] = b"abc"
+    if node in WINDOW_CASES:
+        doc = {"id": "r", "document": "d", "number": 2, "status": "公開済み"}
+        hit = {"document": "d", "revision": "r", "number": 2, "section": 1}
+        answer = {"status": "引用", "citations": [hit]}
+        insufficient = {"status": "根拠不足", "citations": []}
+        outputs.update(
+            {
+                "public-group": {"leaders": ["owner"], "members": [], "generation": 1},
+                "public-doc": {"sequence": 1, "draft": None, "published": None, "steps": []},
+                "public-publish": {"sequence": 2, "draft": None, "published": "r", "steps": []},
+                "before": [hit, hit | {"document": "other"}],
+                "before-1": doc,
+                "before-2": doc | {"document": "other"},
+                "outside": [hit],
+                "outside-1": doc,
+                "after": [hit],
+                "after-1": doc,
+                "window-revoke": outputs["setup-revoke"],
+                "before-download": b"abc",
+                "remaining-answer": answer,
+                "baseline-answer": answer,
+                "filtered-answer": answer,
+                "filtered-search": [hit],
+                "empty-search": [],
+                "empty-answer": insufficient,
+            }
+        )
+        if "window-read" in WINDOW_CASES[node]:
+            if "[unchanged-" in node:
+                choice = {"document": doc, "attachment": b"abc", "search": [hit], "answers": answer}
+            else:
+                choice = {"document": {}, "attachment": {}, "search": [], "answers": insufficient}
+            outputs["window-read"] = choice[node.rsplit("-", 1)[-1].removesuffix("]")]
+        if substitute:
+            outputs.update(substitute)
+
+    result = operation_sample(node, outputs=outputs, inputs=inputs, missing=missing)
+    if node in MODEL_CASES:
+        vector = {k: case["permit"][k] for k in MODEL_ENDPOINTS}
+        result["observations"] = [json.dumps([actor, stage, vector | {"unknown": False}])]
+    return result
+
+
+def include_model_cases(suite, operation):
+    from packages.tools.testing.http_trace import LIFECYCLE_NODES
+
+    nodes = {node for node in LIFECYCLE_NODES if operation in case_operations(node)}
+    for node in sorted(nodes):
+        add_case(suite, lifecycle_sample(node))
+    return nodes
+
+
 def check_access_evidence(expected_error, junit):
     values = operation_sample(ACCESS_CASE, outputs=ACCESS_OUTPUTS)
     proof = "\n".join(render(values, values["observation"]))
@@ -246,9 +369,10 @@ def check_access_evidence(expected_error, junit):
     spec = {"paths": {path: {"post": {"operationId": "request_access", "responses": {"201": {}}}}}}
     suite = ElementTree.Element("testsuite")
     add_case(suite, boundary_sample(login, ("POST", path, 401), boundary_operations(login)["boundary"]))
+    targets = include_model_cases(suite, "setup-request")
     valid = add_case(suite, values)
     ElementTree.ElementTree(suite).write(junit)
-    assert response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE}
+    assert response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE} | targets
     suite.remove(valid)
     # 同じPOST・201で検査式と応答ダイジェストが揃っても、初回と再申請の結果は交換できない。
     for change in (
@@ -301,6 +425,7 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
         },
     )
     add_case(suite, success)
+    include_model_cases(suite, "setup-remove")
     ElementTree.ElementTree(suite).write(junit)
     assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
     shown = "\n".join(render(actual, actual["observation"]))
@@ -505,11 +630,12 @@ def test_masked_http_trace(expected_error, tmp_path):
 
     junit = tmp_path / "summaries.xml"
     # 操作とダイジェストがそろっても、別の合成添付や空でない一覧の要約では合格にしない。
+    check_contract_samples(expected_error)
     original = "tests/test_http_contracts.py::test_openapi_boundaries"
     for node, outputs, key, other, expected, reason in (
         (
             original,
-            {"download-original-attachment": b"abc"},
+            contract_revision_example(),
             "download-original-attachment",
             b"x" * 35,
             "添付 3 bytes",
@@ -532,14 +658,86 @@ def test_masked_http_trace(expected_error, tmp_path):
             response_matrix({"paths": {}}, junit)
 
 
+def contract_revision_example():
+    return {
+        "revision-group": {"leaders": ["owner"], "members": [], "generation": 1},
+        "revision-document": {"draft": None, "published": None, "sequence": 1},
+        **{
+            key: {"detail": [{"type": "example"}]}
+            for key in ("title-empty", "title-long", "sections-empty", "duplicate-name", "encoding", "text-limit")
+        },
+        "publish-valid-revision": {"sequence": 2, "published": "example", "draft": None},
+        "download-original-attachment": b"abc",
+    }
+
+
+def check_contract_samples(expected_error):
+    from packages.tools.testing.http_trace import INPUT_CONTRACT, REVISION_CONTRACT, SHAPE_CONTRACT
+
+    group = {"leaders": ["manager"], "members": [], "generation": 1}
+    preview = {"generation": 1, "groups": []}
+    thread = {"id": "record", "trace": "number", "status": "受付"}
+    valid = {
+        "destination-group": group,
+        "transfer-group": group,
+        "preview-transfer": preview,
+        "preview-delete": preview,
+        "preview-null": preview,
+        "move-project": {"id": "move"},
+        "question": {"answer": "none", "citations": [], "status": "根拠不足", "request_id": "number"},
+        "open-thread": thread,
+        "contract-take": thread | {"answer": None, "generation": 1},
+        "contract-answer": thread | {"answer": "text", "generation": 2},
+        "contract-confirm": thread | {"answer": "text", "generation": 3},
+    }
+    for key, operation in case_operations(INPUT_CONTRACT).items():
+        if operation.route[2] == 422:
+            valid[key] = {"detail": [{}]}
+    inputs = {
+        key: {"expected": n} for n, key in enumerate(("contract-take", "contract-answer", "contract-confirm"))
+    }
+    for node, expected, size in (
+        (REVISION_CONTRACT, contract_revision_example(), 10),
+        (SHAPE_CONTRACT, {}, 3),
+        (INPUT_CONTRACT, valid, 20),
+    ):
+        data = operation_sample(node, outputs=expected, inputs=inputs)
+        assert len(data["http_trace"]) == size
+        render(data, data["observation"])
+        for key in case_operations(node):
+            missing = operation_sample(node, outputs=expected, inputs=inputs, missing=key)
+            with expected_error(ValueError, match="操作別"):
+                render(missing, missing["observation"])
+    for change in (
+        {"preview-transfer": {"generation": True, "groups": []}},
+        {"null-parent-commit": {"detail": []}},
+        {"question": valid["question"] | {"citations": [{}]}},
+        {"contract-confirm": valid["contract-answer"]},
+    ):
+        mismatch = operation_sample(INPUT_CONTRACT, outputs=valid | change, inputs=inputs)
+        with expected_error(ValueError, match="応答要約"):
+            render(mismatch, mismatch["observation"])
+
+
 def check_model_setup(expected_error):
     node = "tests/test_model_authorization.py::test_attachment_revocation_window"
-    data = operation_sample(node)
+    data = lifecycle_sample(node)
     keys = [json.loads(text)["key"] for text in data["http_assertion"]]
-    assert keys == ["setup-audience", "setup-editors", "setup-document", "setup-draft"]
+    assert keys == [
+        "setup-audience",
+        "setup-editors",
+        "setup-document",
+        "setup-draft",
+        "setup-publish",
+        "setup-request",
+        "setup-grant",
+        "before-download",
+        "window-revoke",
+        "after-download",
+    ]
     assert len(render(data, data["observation"])) > 0
     for key in keys:
-        missing = operation_sample(node, missing=key)
+        missing = lifecycle_sample(node, missing=key)
         with expected_error(ValueError, match="操作別"):
             render(missing, missing["observation"])
     # 公開先と編集組織の作成は同一経路・同一ステータスでも交換できない。
@@ -547,6 +745,73 @@ def check_model_setup(expected_error):
     for changed in (receipts[1:], [receipts[0], *receipts], [receipts[1], receipts[0], *receipts[2:]]):
         with expected_error(ValueError, match="操作別"):
             render(data | {"http_assertion": changed}, data["observation"])
+
+    # ダイジェストだけを再計算しても、別の準備状態は成功にしない。
+    wrong = lifecycle_sample(node)
+    idx = 4
+    actual = json.loads(wrong["http_trace"][idx])
+    actual["output"]["sequence"] = 4
+    changed = json.dumps(actual)
+    wrong["http_trace"][idx] = changed
+    receipt = json.loads(wrong["http_assertion"][idx])
+    wrong["http_assertion"][idx] = json.dumps(receipt | {"digest": digest(changed)})
+    with expected_error(ValueError, match="準備操作の結果"):
+        render(wrong, wrong["observation"])
+
+    from packages.tools.testing.http_trace import MODEL_SUITE, WINDOW_CASES
+
+    assert len(WINDOW_CASES) == 19 and sum(map(len, WINDOW_CASES.values())) == 39
+    for target, operations in WINDOW_CASES.items():
+        sample = lifecycle_sample(target)
+        render(sample, sample["observation"])
+        for key in operations:
+            incomplete = lifecycle_sample(target, missing=key)
+            with expected_error(ValueError, match="操作別"):
+                render(incomplete, incomplete["observation"])
+    # 受領証と要約のダイジェストが一致しても、世代・件数・版・節の取り違えは認めない。
+    for test, substitute in (
+        (
+            "search_revocation_projection",
+            {"public-doc": {"sequence": True, "draft": None, "published": None, "steps": []}},
+        ),
+        (
+            "search_revocation_projection",
+            {"before": [{"document": "d", "revision": "r", "number": 2, "section": 1}]},
+        ),
+        (
+            "search_revocation_projection",
+            {"after-1": {"id": "r", "document": "d", "status": "公開済み", "number": 1}},
+        ),
+        ("attachment_revocation_window", {"before-download": b"xx"}),
+        ("attachment_revocation_window", {"window-revoke": {"status": "承認済み", "generation": 2}}),
+        (
+            "answer_candidate_boundary",
+            {
+                "filtered-answer": {
+                    "status": "引用",
+                    "citations": [{"document": "d", "revision": "r", "number": 2, "section": True}],
+                }
+            },
+        ),
+        ("revocation_during_read[transfer-answers]", {"window-read": {"status": "引用", "citations": []}}),
+        ("revocation_during_read[unchanged-search]", {"window-read": []}),
+    ):
+        wrong = lifecycle_sample(MODEL_SUITE + test, substitute=substitute)
+        with expected_error(ValueError, match="閲覧操作|引用の状態"):
+            render(wrong, wrong["observation"])
+
+    from packages.tools.testing.http_trace import DECISIONS
+
+    for node, (first, _) in DECISIONS.items():
+        data = lifecycle_sample(node)
+        render(data, data["observation"])
+        wrong = lifecycle_sample(node, retry=first is False)
+        with expected_error(ValueError, match="再送"):
+            render(wrong, wrong["observation"])
+        for key in ("decision-commit", "decision-conflict", "decision-retry"):
+            missing = lifecycle_sample(node, missing=key)
+            with expected_error(ValueError, match="操作別"):
+                render(missing, missing["observation"])
 
 
 def check_business_posts(expected_error, junit):

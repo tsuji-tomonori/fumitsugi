@@ -329,7 +329,7 @@ def test_publication_interruptions(client, monkeypatch, expected_error):
             assert bool(list(Wiki(db, objects, "owner").evidence_sections())) == bool(step.published)
 
 
-def test_document_windows(client):
+def test_document_windows(checked_response):
     """権限外の文書を除いて文書と公開通知をID順に区切り、名簿の取得範囲とページの境界を照合する。"""
     from packages.backend.src.api import app, principal
     from packages.backend.src.wiki import Wiki
@@ -339,25 +339,52 @@ def test_document_windows(client):
         w = Wiki(db, store.Objects(), "owner")
         scope = group(w, "部署")
         project = group(w, leaders=["owner", "lead"], members=["reader"])
+        expected = []
         for i in range(43):
             item = update(w, doc(w, project, viewers=[scope["id"]] if i % 3 == 0 else []))
             db.put("notice", dict(id=item["published"], document=item["id"]))
+            if i % 3:
+                expected.append((item["id"], item["published"]))
+        expected.sort()
+        assert len(expected) == 28
         plan = db.conn.execute(
             "EXPLAIN QUERY PLAN SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
             ("doc", "", 20),
         ).fetchall()
         assert "INDEX" in str(plan)
     app.dependency_overrides[principal] = lambda: ("reader", False, False)
-    for path in ("/api/documents", "/api/notices"):
-        baseline = [r["id"] for r in client.get(path).json()]
-        assert len(baseline) == 28
+    for name in ("documents", "notices"):
+        path = "/api/" + name
+        with checked_response(name + "-all", path) as response:
+            rows = [(row["id"], row["revision"]) for row in response.json()]
+            assert rows == expected
         visited = []
-        for size in (10, 10, 8, 0):
-            window = client.get(path, params={"limit": 10, "after": visited[-1] if visited else ""})
-            assert window.status_code == 200 and len(window.json()) == size
-            visited.extend(r["id"] for r in window.json())
-        assert visited == sorted(set(baseline))
-        assert client.get(path + "?limit=101").status_code == 422
+        for page in range(4):
+            params = {"limit": 10, "after": visited[-1] if visited else ""}
+            with checked_response(f"{name}-page-{page + 1}", path, params=params) as response:
+                rows = [(row["id"], row["revision"]) for row in response.json()]
+                assert rows == expected[page * 10 : (page + 1) * 10]
+                visited.extend(key for key, _ in rows)
+        assert len(visited) == len(set(visited)) == 28
+        with checked_response(name + "-limit", path, params={"limit": 101}) as response:
+            [error] = response.json()["detail"]
+            seen = error["loc"], error["type"], error["ctx"]["le"]
+            assert seen == (["query", "limit"], "less_than_equal", 100)
     app.dependency_overrides[principal] = lambda: ("owner", False, True)
     path = "/api/groups/" + project["id"] + "/members"
-    assert client.get(path + "?offset=1&limit=1").json() == client.get(path).json()[1:2]
+    roster = [
+        {
+            "subject": subject,
+            "role": role,
+            "group": project["id"],
+            "source": "プロジェクト",
+            "membership": "直接",
+            "name": None,
+            "display_name": None,
+        }
+        for subject, role in (("lead", "リーダー"), ("owner", "リーダー"), ("reader", "メンバー"))
+    ]
+    with checked_response("members-second", path, params={"offset": 1, "limit": 1}) as response:
+        assert response.json() == [roster[1]]
+    with checked_response("members-all", path) as response:
+        assert response.json() == roster
