@@ -65,7 +65,9 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       await newcomerPage.getByRole("button",{name:"社内アカウントでログイン",exact:true}).click();
       await newcomerPage.getByRole("heading",{name:"文書",exact:true}).waitFor();
       assert.equal((await api("me",stranger,200)).subject,"second-reader");
-      await context.addInitScript(token=>localStorage.setItem("access",token),writer);
+      await context.addInitScript(({origin,token})=>{
+        if(location.origin===origin) localStorage.setItem("access",token);
+      },{origin:new URL(portal).origin,token:writer});
       const page=await context.newPage();
       const button=name=>page.getByRole("button",{name,exact:true});
       const writes=[];
@@ -100,12 +102,24 @@ module.exports = async function publicationControl(browser, portal, evidence) {
           await page.getByText(action+"を反映しました。",{exact:true}).waitFor();
         }
       }
+      async function checkHistory(paused) {
+        const badge=page.getByRole("complementary",{name:"承認状況"}).locator(".badge");
+        const expected=paused?"公開済み（掲載停止中）":"公開済み";
+        assert.equal(await badge.innerText(),expected,"[publication-paused-badge] 承認結果と現在の掲載状態を区別する");
+        await button("公開履歴を確認").press("Enter");
+        const entries=page.locator("article p").filter({hasText:/^第\d+版/});
+        await entries.nth(1).waitFor();
+        const rows=await entries.allInnerTexts();
+        assert.equal(rows.length,2);
+        assert.match(rows[0],paused ? /掲載停止中.*合成・承認済みの文書.*最新版の記録/
+          : /現行.*合成・承認済みの文書.*最新版の記録/,"[publication-history-state] 再公開対象と現行版の違い");
+        assert.match(rows[1],/公開履歴.*合成・公開前の基準.*初版の記録/);
+        assert.doesNotMatch(rows[1],/掲載停止中|現行/);
+        assert.equal(await page.locator("article").getByText(privateTitle,{exact:false}).count(),0);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
       await opened();
-      await button("公開履歴を確認").press("Enter");
-      await page.getByText(/現行.*合成・承認済みの文書.*最新版の記録/).waitFor();
-      await page.getByText(/公開履歴.*合成・公開前の基準.*初版の記録/).waitFor();
-      assert.equal(await page.locator("article").getByText(privateTitle,{exact:false}).count(),0);
-      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await checkHistory(false);
       if(evidence&&width===390) {
         await mkdir(evidence,{recursive:true});
         await page.screenshot({path:join(evidence,"110-publication-controls.png"),fullPage:true,animations:"disabled"});
@@ -120,17 +134,86 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       await api(resource+"/access-requests",stranger,409,"POST");
       await opened();
       await button("受付再開").waitFor();
+      await checkHistory(false);
       await control("掲載停止");
       await api(resource,reader,404);
       await opened();
       await button("受付再開").waitFor();
+      await checkHistory(true);
+      if(evidence&&width===390) {
+        await page.screenshot({path:join(evidence,"110-publication-paused.png"),fullPage:true,animations:"disabled"});
+        captures.push("110-publication-paused");
+      }
       await control("再公開");
       await api(resource,reader,404);
       await api(resource+"/access-requests",stranger,409,"POST");
       await opened();
+      await checkHistory(false);
       await control("受付再開");
-      assert.equal((await api(resource+"/access-requests",reader,201,"POST")).status,"承認待ち");
+      const renewed=await api(resource+"/access-requests",reader,201,"POST");
+      assert.equal(renewed.status,"承認待ち");
       assert.deepEqual(writes,["受付停止","掲載停止","再公開","受付再開"]);
+      const approve=async request=>api("access-requests/"+request.id+"/votes","review-fixture",200,"POST",{
+        expected:request.generation,accept:true,
+      });
+      await approve(renewed);
+      const narrow=await api("groups","browser-fixture",201,"POST",{
+        kind:"プロジェクト",name:"合成・文書の閲覧班 "+width,leaders:["writer"],members:["reader","reviewer"],
+      });
+      await page.goto(edit);
+      await page.reload();
+      const title="合成・受付手順の改訂 "+width;
+      const reason="受付時刻の変更";
+      await page.locator("#title").fill(title);
+      await page.locator("#body").fill("## 手順\n合成・午前の受付。");
+      await page.locator("#revision-reason").fill(reason);
+      await button("下書きを保存").click();
+      await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
+      assert.equal((await api(resource+"/personal-draft",writer,200)).draft.reason,reason);
+      assert.equal((await api(resource,reader,200)).id,versions[1]);
+      assert.deepEqual((await api(resource+"/versions",writer,200)).map(row=>row.id),[versions[1],versions[0]]);
+      await button("公開へ").click();
+      const dialog=page.getByRole("dialog",{name:"公開内容を確認",exact:true});
+      await dialog.getByText("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。",{exact:true}).waitFor();
+      const revision=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/revisions"&&
+        r.request().method()==="POST");
+      await dialog.getByRole("button",{name:"即時公開する",exact:true}).click();
+      const released=await revision;
+      assert.equal(released.status(),201);
+      const current=await released.json();
+      assert.ok(current.published && !versions.includes(current.published) && !current.draft);
+      assert.equal((await api(resource,reader,200)).id,current.published,
+        "[revision-keeps-grant] 通常の改訂で承認済みの閲覧が継続する");
+      await page.getByText("公開しました。",{exact:true}).waitFor();
+      await opened();
+      await button("公開履歴を確認").press("Enter");
+      await page.getByText(/現行.*合成・受付手順の改訂.*受付時刻の変更/).waitFor();
+      await page.getByText(/公開履歴.*合成・承認済みの文書.*最新版の記録/).waitFor();
+      await page.getByText(/通常の改訂では閲覧権を維持.*閲覧範囲変更後は再承認/).waitFor();
+      if(evidence&&width===390) {
+        await page.screenshot({path:join(evidence,"110-revision-grant.png"),fullPage:true,animations:"disabled"});
+        captures.push("110-revision-grant");
+      }
+      await page.locator("summary").filter({hasText:"文書の公開条件・閲覧範囲"}).click();
+      await page.locator("#viewers").selectOption([narrow.id]);
+      const settings=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+"/settings"&&
+        r.request().method()==="PUT");
+      await button("条件を更新").click();
+      const update=await settings;
+      assert.equal(update.status(),200);
+      const configured=(await api(resource+"?workspace=true",writer,200)).settings;
+      assert.deepEqual(configured.viewers,[narrow.id]);
+      assert.equal(configured.published,current.published);
+      assert.deepEqual(configured.access_steps,["project_leader"]);
+      assert.deepEqual(configured.steps,[]);
+      await api(resource,reader,404);
+      const again=await api(resource+"/access-requests",reader,201,"POST");
+      assert.equal(again.status,"承認待ち",
+        "[scope-needs-approval] 変更後も範囲内の読者が改めて承認を受ける");
+      assert.ok(again.generation>renewed.generation);
+      await api(resource,reader,404);
+      await approve(again);
+      assert.equal((await api(resource,reader,200)).id,current.published);
     } finally {
       await Promise.all([context.close(),newcomer.close()]);
     }
