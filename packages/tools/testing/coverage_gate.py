@@ -149,6 +149,18 @@ def static_truth(expr):
     return None
 
 
+def exits_block(stmt):
+    """条件分岐の全経路で制御が移る場合だけ、後続へ進まないと判定する。"""
+    if isinstance(stmt, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+        return True
+    if not isinstance(stmt, ast.If):
+        return False
+    known = static_truth(stmt.test)
+    if known is not None:
+        return any(exits_block(part) for part in (stmt.body if known else stmt.orelse))
+    return any(exits_block(part) for part in stmt.body) and any(exits_block(part) for part in stmt.orelse)
+
+
 def check_reachable_assertions(tree):
     """真偽が確定する分岐と無条件の制御移動の後にある検査式を拒む。"""
     for node in ast.walk(tree):
@@ -162,7 +174,7 @@ def check_reachable_assertions(tree):
                     missed = next((part for part in ast.walk(stmt) if isinstance(part, ast.Assert)), None)
                     if missed is not None:
                         raise ValueError(f"到達しない検査式: {missed.lineno}")
-                elif isinstance(stmt, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                elif exits_block(stmt):
                     unreachable = True
 
 
