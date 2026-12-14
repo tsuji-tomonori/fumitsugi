@@ -1,8 +1,11 @@
 import json
 import shlex
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from inspect import currentframe
 from pathlib import Path
+from threading import Thread, current_thread
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +13,18 @@ from fastapi.testclient import TestClient
 from packages.backend.src.api import app
 from packages.backend.src.wiki import Wiki
 from packages.database.src.store import Objects, transaction
+
+
+@dataclass
+class _HttpAssertionScope:
+    item: pytest.Item
+    thread: Thread
+    number: int
+    executed: list[str]
+    active: bool = True
+
+
+_HTTP_ASSERTION_SCOPE = ContextVar[_HttpAssertionScope | None]("http_assertion_scope", default=None)
 
 
 @pytest.fixture
@@ -47,10 +62,10 @@ def pytest_assertion_pass(item, lineno, orig, expl):
     if item.config.getoption("xmlpath"):
         if direct_assertion(item):
             item.user_properties.append(("assertion_line", str(lineno)))
-        if context := getattr(item, "_checked_http_assertions", None):
-            number, executed = context
-            executed.append(orig)
-            actual = f"true [HTTP {number}]"
+        scope = _HTTP_ASSERTION_SCOPE.get()
+        if scope is not None and scope.active and scope.item is item and scope.thread is current_thread():
+            scope.executed.append(orig)
+            actual = f"true [HTTP {scope.number}]"
         else:
             actual = expl.splitlines()[0][:400]
         item.user_properties.append(("observation", f"L{lineno} {orig} → {actual}"))
@@ -127,11 +142,14 @@ def http_assertions(request):
         record = json.loads(recorded)
         assert record["route"] == list(operation.route)
         executed = []
-        request.node._checked_http_assertions = record["number"], executed
+        # pytest の項目はスレッド間で共有され、ContextVar も別スレッドにコピーできる。
+        scope = _HttpAssertionScope(request.node, current_thread(), record["number"], executed)
+        token = _HTTP_ASSERTION_SCOPE.set(scope)
         try:
             yield
         finally:
-            del request.node._checked_http_assertions
+            scope.active = False
+            _HTTP_ASSERTION_SCOPE.reset(token)
         if request.config.getoption("xmlpath"):
             if tuple(executed) != operation.assertions:
                 raise ValueError("操作別に実行した検査式がありません。")

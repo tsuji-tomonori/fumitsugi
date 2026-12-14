@@ -3,7 +3,8 @@
     "110-reader-current"
   ],
   "tests/test_governance.py::test_directory_invitation": [
-    "115-invite-invalid"
+    "115-invite-invalid",
+    "94-invite-accepted"
   ],
   "tests/test_governance.py::test_publication_control": [
     "110-publication-controls",
@@ -22,5 +23,73 @@
   ],
   "tests/test_governance.py::test_usage_after_membership_move": [
     "usage-scope"
+  ],
+  "tests/test_api.py::test_portal_journey": [
+    "group",
+    "answer",
+    "metrics"
+  ],
+  "tests/test_governance.py::test_governance_http": [
+    "metadata",
+    "access-pending"
+  ],
+  "tests/test_governance.py::test_activity_inquiry_access": [
+    "inquiry"
+  ],
+  "tests/test_governance.py::test_inquiry_thread": [
+    "108-inquiry-acknowledged"
+  ],
+  "tests/test_governance.py::test_access_withdrawal": [
+    "94-access-withdrawn"
+  ],
+  "tests/test_governance.py::test_personal_shelf": [
+    "94-favorites"
+  ],
+  "tests/test_governance.py::test_profile_suspension": [
+    "94-profile-saved"
+  ],
+  "tests/test_http_contracts.py::test_approval_and_review_contract": [
+    "94-rule-approved",
+    "94-rule-evaluated",
+    "94-rule-replayed"
+  ],
+  "tests/test_governance.py::test_publication_withdrawal": [
+    "94-first-withdrawn"
+  ],
+  "tests/test_http_contracts.py::test_openapi_conditional_inputs": [
+    "94-transfer-saved"
+  ],
+  "tests/test_http_contracts.py::test_concurrent_update_contract": [
+    "94-leader-conflict"
+  ],
+  "tests/test_http_contracts.py::test_openapi_boundaries": [
+    "94-owner-published",
+    "94-owner-downloaded"
+  ],
+  "tests/test_api.py::test_revision_cover_roundtrip": [
+    "145-cover-desktop",
+    "145-cover-mobile"
+  ],
+  "tests/test_api.py::test_reader_citation_scope_and_revision": [
+    "94-current-citation"
+  ],
+  "tests/test_model_authorization.py::test_attachment_revocation_window": [
+    "94-reader-revoked"
+  ],
+  "tests/test_model_authorization.py::test_search_revocation_projection": [
+    "94-after-revocation"
+  ],
+  "tests/test_governance.py::test_personal_draft_attachments": [
+    "94-personal-files"
+  ],
+  "tests/test_governance.py::test_admin_role_change": [
+    "94-role-revoked"
+  ],
+  "tests/test_governance.py::test_answer_handoff_requires_owner": [
+    "94-answer-ticket"
+  ],
+  "tests/test_governance.py::test_notification_organizations": [
+    "94-notice-member",
+    "94-notice-outsider"
   ]
 }

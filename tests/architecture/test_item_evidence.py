@@ -8,8 +8,61 @@ from packages.tools.testing import evidence
 
 def test_item_evidence(tmp_path, monkeypatch, expected_error):
     """レビュー担当者はHTTP検査と関連画面を往復でき、結果・画像・対応の欠落を検出できる。"""
-    from packages.tools.testing.http_trace import trace
+    from packages.tools.testing.http_trace import case_operations, trace
     from tests.architecture.test_http_evidence import operation_sample, portal_responses
+
+    # 同じ画面集合にある別画面への付け替えや、リンク定義自体の欠落も検出する。
+    required = {
+        "tests/test_governance.py::test_admin_role_change": {"role-after-revoke": "94-role-revoked"},
+        "tests/test_governance.py::test_answer_handoff_requires_owner": {"handoff-owner": "94-answer-ticket"},
+        "tests/test_governance.py::test_notification_organizations": {
+            "notice-for-member": "94-notice-member",
+            "notice-for-outsider": "94-notice-outsider",
+        },
+        "tests/test_governance.py::test_personal_draft_attachments": {"read-files": "94-personal-files"},
+        "tests/test_model_authorization.py::test_search_revocation_projection": {"after": "94-after-revocation"},
+        "tests/test_model_authorization.py::test_attachment_revocation_window": {
+            "after-download": "94-reader-revoked"
+        },
+        "tests/test_api.py::test_reader_citation_scope_and_revision": {"current-answer": "94-current-citation"},
+        "tests/test_governance.py::test_reader_current_publication": {"reader-current": "110-reader-current"},
+        "tests/test_http_contracts.py::test_concurrent_update_contract": {"vote-conflict": "94-leader-conflict"},
+        "tests/test_http_contracts.py::test_openapi_boundaries": {
+            "publish-valid-revision": "94-owner-published",
+            "download-original-attachment": "94-owner-downloaded",
+        },
+        "tests/test_http_contracts.py::test_approval_and_review_contract": {
+            "approve-review-rule": "94-rule-approved",
+            "create-grounded-review": "94-rule-evaluated",
+            "read-grounded-review": "94-rule-replayed",
+        },
+        "tests/test_governance.py::test_publication_withdrawal": {"withdraw-publication": "94-first-withdrawn"},
+        "tests/test_http_contracts.py::test_openapi_conditional_inputs": {"move-project": "94-transfer-saved"},
+        "tests/test_governance.py::test_access_withdrawal": {"withdraw-access": "94-access-withdrawn"},
+        "tests/test_governance.py::test_personal_shelf": {"favorites": "94-favorites"},
+        "tests/test_governance.py::test_profile_suspension": {"update-first-profile": "94-profile-saved"},
+        "tests/test_api.py::test_portal_journey": {
+            "create-project": "group",
+            "cited-answer": "answer",
+            "document-metrics": "metrics",
+        },
+        "tests/test_governance.py::test_governance_http": {
+            "set-category": "metadata",
+            "pending-access": "access-pending",
+        },
+        "tests/test_governance.py::test_activity_inquiry_access": {"activity-detail": "inquiry"},
+        "tests/test_governance.py::test_inquiry_thread": {"answer-inquiry": "108-inquiry-acknowledged"},
+    }
+    links = json.loads(evidence.LINKS.read_text(encoding="utf-8"))
+    cover = "tests/test_api.py::test_revision_cover_roundtrip"
+    assert "cover-bytes" in case_operations(cover)
+    assert links[cover] == ["145-cover-desktop", "145-cover-mobile"]
+    invitation = "tests/test_governance.py::test_directory_invitation"
+    assert {"invite", "repeat-invite"} <= case_operations(invitation).keys()
+    assert links[invitation] == ["115-invite-invalid", "94-invite-accepted"]
+    for case, pairs in required.items():
+        assert pairs.keys() <= case_operations(case).keys()
+        assert list(pairs.values()) == links.get(case)
 
     node = "tests/test_api.py::test_portal_journey"
     (tmp_path / "requirements.json").write_text(json.dumps({node: "API呼出"}), encoding="utf-8")

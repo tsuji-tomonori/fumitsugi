@@ -148,6 +148,29 @@ def check_contract_receipts(operations, traces):
             raise ValueError("契約の応答要約が操作と一致しません。")
 
 
+PERSONAL_DRAFT = DOCUMENT + "/personal-draft"
+PUBLISHED_WORKSPACE = Operation(
+    "作者の作業画面は承認した版を示し、審査中の版はない",
+    ("GET", DOCUMENT, 200),
+    '(sequence, settings["published"], settings["draft"]) == (3, submission["revision"], None)',
+)
+STALE_PERSONAL_DRAFT = Operation(
+    "古い世代では個人の下書きを上書きできない",
+    ("PUT", PERSONAL_DRAFT, 409),
+    'response.json() == {"detail": "作業内容または公開版が変わりました。"}',
+)
+APPROVER_DRAFT = Operation(
+    "承認者の下書きに作者の作業は現れない",
+    ("GET", PERSONAL_DRAFT, 200),
+    'response.json()["draft"] is None',
+)
+EDITOR_ONLY = 'response.json() == {"detail": "この操作を行う権限がありません。"}'
+READER_DRAFT = Operation("閲覧者には作業中の下書きを返さない", ("GET", PERSONAL_DRAFT, 403), EDITOR_ONLY)
+HIDDEN_DOCUMENT = 'response.json() == {"detail": "文書が見つかりません。"}'
+FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["body"], "value_error", True)'
+
+
+ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
     "tests/test_storage.py::test_document_windows": {
         **{
@@ -201,6 +224,16 @@ CASE_OPERATIONS = {
             "len(response.json()) == 3",
             readout=("件数", 3),
         ),
+        "metadata-tag": Operation(
+            "分類の値を作成し種類、名前、リーダーと初期世代を確認する",
+            ("POST", "/api/groups", 201),
+            'seen == (kind, kind, ["owner"], 1)',
+        ),
+        "metadata-project": Operation(
+            "同じ管理者が別に文書の所属プロジェクトを作る",
+            ("POST", "/api/groups", 201),
+            'seen == (kind, kind, ["owner"], 1)',
+        ),
         "initial-policy": Operation(
             "変更前の承認経路が初期世代である",
             ("GET", "/api/approval-policy", 200),
@@ -214,11 +247,72 @@ CASE_OPERATIONS = {
             assertion="response.json() == expected_route",
             readout=("世代", 1),
         ),
+        "metadata-document": Operation(
+            "指定したプロジェクトに要申請で未公開の文書を作成する",
+            ("POST", "/api/documents", 201),
+            "state == (project, True, 1, None, None)",
+        ),
+        "invalid-tag": Operation(
+            "プロジェクトを分類の値として指定した場合は修正を求める",
+            ("POST", DOCUMENT + "/revisions", 422),
+            'response.json() == {"detail": "表示できるメタデータの値を選択してください。"}',
+        ),
+        "publish-tag": Operation(
+            "分類を付けた初版が同じ文書に公開されて更新番号が進む",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (d["id"], d["sequence"] + 1, None, True)',
+        ),
+        "policy-private": Operation(
+            "一般の読者には承認経路の管理画面用設定を返さない",
+            ("GET", "/api/approval-policy", 403),
+            'response.json() == {"detail": "管理者権限が必要です。"}',
+        ),
+        "before-permit": Operation(
+            "閲覧承認前は分類で絞り込んでも対象文書は表示されない",
+            ("GET", "/api/documents", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "apply-tag": Operation(
+            "該当文書に管理者承認待ちの未投票の申請を作る",
+            ("POST", ACCESS_REQUEST, 201),
+            'seen == (d["id"], "承認待ち", ["admin"], 1, [])',
+            expected_state=("承認待ち", 1),
+        ),
         "pending-access": Operation(
             "申請者が新たに送った申請は承認待ちである",
             ("GET", "/api/access-requests", 200),
             'response.json()[0]["status"] == "承認待ち"',
             readout=("件数", 1),
+        ),
+        "grant-tag": Operation(
+            "管理者が同じ申請を承認すると投票者と次の世代が記録される",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'seen == (row["id"], "承認済み", row["generation"] + 1, ["owner"])',
+            expected_state=("承認済み", 2),
+        ),
+        "visible-tag": Operation(
+            "承認後の分類検索で文書とその分類名が一致する",
+            ("GET", "/api/documents", 200),
+            '(result["id"], result["metadata"]) == (d["id"], {tag: "category"})',
+            readout=("件数", 1),
+        ),
+        "hide-tag": Operation(
+            "分類名を維持して表示対象を所属者だけに変更し世代を進める",
+            ("PUT", "/api/metadata/{key}", 200),
+            'response.json() == dict(id="category", label=field["label"], visibility="所属者", generation=2)',
+            readout=("世代", 2),
+        ),
+        "hidden-filter": Operation(
+            "所属者以外は同じ分類で検索しても結果を得られない",
+            ("GET", "/api/documents", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "hidden-detail": Operation(
+            "本文は同じ版を読めるが非公開の分類は含まれない",
+            ("GET", DOCUMENT, 200),
+            '(result["id"], result["metadata"]) == (published["published"], {})',
         ),
     },
     "tests/test_api.py::test_portal_journey": {
@@ -608,22 +702,51 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_governance.py::test_publication_control": {
+        "published-workspace": PUBLISHED_WORKSPACE,
         "save-own-draft": Operation(
             "自分の下書きの表題と本文を保存し、初回の世代が 1 になる",
             ("PUT", "/api/documents/{key}/personal-draft", 200),
             '(saved["generation"], saved["title"], saved["text"]) == (1, content["title"], content["text"])',
             readout=("世代", 1),
         ),
+        "stale-own-draft": STALE_PERSONAL_DRAFT,
         "own-draft": Operation(
             "本人だけが保存した下書きの表題を読み戻せる",
             ("GET", "/api/documents/{key}/personal-draft", 200),
             'response.json()["draft"]["title"] == content["title"]',
             readout=("下書き世代", 1),
         ),
+        "public-history": Operation(
+            "履歴に公開した版だけが残り、作成中の題名は含まれない",
+            ("GET", DOCUMENT + "/versions", 200),
+            'versions == [submission["revision"]] and content["title"] not in response.text',
+            readout=("現行版か", True),
+        ),
+        "approver-draft": APPROVER_DRAFT,
+        "reader-draft": READER_DRAFT,
+        "reader-history": Operation(
+            "閲覧者には編集用の公開履歴を返さない", ("GET", DOCUMENT + "/versions", 403), EDITOR_ONLY
+        ),
+        "visible-notice": Operation(
+            "停止前の通知は承認した版の一件だけである",
+            ("GET", "/api/notices", 200),
+            '[row["revision"] for row in response.json()] == [submission["revision"]]',
+            readout=("件数", 1),
+        ),
+        "visible-document": Operation(
+            "閲覧者に下書きではなく公開版の題名を返す",
+            ("GET", DOCUMENT, 200),
+            '(article["id"], article["title"]) == (submission["revision"], "運用手順")',
+        ),
         "pause-publication": Operation(
             "版を維持して掲載だけを停止し、更新番号を一つ進める",
             ("POST", DOCUMENT + "/publication", 200),
             PUBLICATION_ASSERT,
+        ),
+        "stale-pause": Operation(
+            "古い更新番号で掲載を止め直すと公開版の確認を求める",
+            ("POST", DOCUMENT + "/publication", 409),
+            'response.json() == {"detail": "公開版を確認してください。"}',
         ),
         "paused-versions": Operation(
             "掲載停止した文書に現行の公開版がない",
@@ -631,23 +754,232 @@ CASE_OPERATIONS = {
             'response.json()[0]["current"] is False',
             readout=("現行版か", False),
         ),
+        "paused-document": Operation("掲載停止中は本文を返さない", ("GET", DOCUMENT, 404), HIDDEN_DOCUMENT),
+        "paused-attachment": Operation("掲載停止中は添付を返さない", ("GET", ATTACHMENT, 404), HIDDEN_DOCUMENT),
+        "paused-list": Operation(
+            "掲載停止中の文書は一覧に現れない",
+            ("GET", "/api/documents", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "paused-notices": Operation(
+            "掲載停止中の公開通知は現れない",
+            ("GET", "/api/notices", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "paused-answer": Operation(
+            "掲載停止中の文書を根拠に回答せず、引用も返さない",
+            ("POST", "/api/answers", 200),
+            '(answer["status"], answer["citations"]) == ("根拠不足", [])',
+        ),
         "resume-publication": Operation(
             "同じ版の掲載を再開し、更新番号を一つ進める",
             ("POST", DOCUMENT + "/publication", 200),
             PUBLICATION_ASSERT,
+        ),
+        "resumed-history": Operation(
+            "再公開後は停止前と同じ版が再び現行版になる",
+            ("GET", DOCUMENT + "/versions", 200),
+            'current["id"] == submission["revision"] and current["current"] is True',
+            readout=("現行版か", True),
         ),
         "close-intake": Operation(
             "掲載中の版を変えず申請の受付だけを止め、更新番号を一つ進める",
             ("POST", DOCUMENT + "/publication", 200),
             PUBLICATION_ASSERT,
         ),
+        "expired-grant": Operation("再公開しても旧承認で本文は読めない", ("GET", DOCUMENT, 404), HIDDEN_DOCUMENT),
+        "closed-request": Operation(
+            "受付停止中の閲覧申請には受付停止の理由を返す",
+            ("POST", ACCESS_REQUEST, 409),
+            'response.json() == {"detail": "現在は新規の閲覧申請を受け付けていません。"}',
+        ),
         "open-intake": Operation(
             "掲載中の版を変えず申請の受付を再開し、更新番号を一つ進める",
             ("POST", DOCUMENT + "/publication", 200),
             PUBLICATION_ASSERT,
         ),
+        "reopened-request": Operation(
+            "受付再開後の再申請は次の世代になり、旧承認を引き継がず未投票である",
+            ("POST", ACCESS_REQUEST, 201),
+            'request == (grant, "承認待ち", generation + 1, [])',
+            expected_state=("承認待ち", 3),
+        ),
+    },
+    "tests/test_governance.py::test_personal_draft_attachments": {
+        "published-workspace": PUBLISHED_WORKSPACE,
+        "duplicate-file": Operation(
+            "同名の添付が重複した下書きを拒む", ("PUT", PERSONAL_DRAFT, 422), FILE_VALIDATION
+        ),
+        "invalid-file": Operation(
+            "添付データの形式が異なる下書きを拒む", ("PUT", PERSONAL_DRAFT, 422), FILE_VALIDATION
+        ),
+        "save-files": Operation(
+            "下書きの初回保存で指定どおりの添付名と内容を返す",
+            ("PUT", PERSONAL_DRAFT, 200),
+            '(saved["generation"], saved["attachments"]) == (1, [attach])',
+            readout=("世代", 1),
+        ),
+        "read-files": Operation(
+            "作者は同じ世代の下書きから元の添付を読み戻せる",
+            ("GET", PERSONAL_DRAFT, 200),
+            '(saved["generation"], saved["attachments"]) == (1, [attach])',
+            readout=("下書き世代", 1),
+        ),
+        "stale-route": Operation(
+            "承認経路が変わっていたら新版を作成せず再確認を求める",
+            ("POST", DOCUMENT + "/revisions", 409),
+            'response.json() == {"detail": "承認経路が変わりました。最新の経路を確認してください。"}',
+        ),
+        "stale-own-draft": STALE_PERSONAL_DRAFT,
+        "keep-files": Operation(
+            "添付欄を省略すると元の添付を維持して世代だけ進む",
+            ("PUT", PERSONAL_DRAFT, 200),
+            '(saved["generation"], saved["attachments"]) == (2, [attach])',
+            readout=("世代", 2),
+        ),
+        "approver-draft": APPROVER_DRAFT,
+        "reader-draft": READER_DRAFT,
+        "public-files": Operation(
+            "公開版には元の添付だけが見え、下書きの添付名は含まれない",
+            ("GET", DOCUMENT, 200),
+            'files == (submission["revision"], ["manual.txt"]) and private_name not in response.text',
+        ),
+        "clear-files": Operation(
+            "空の一覧を指定すると添付を解除して世代が進む",
+            ("PUT", PERSONAL_DRAFT, 200),
+            '(saved["generation"], saved["attachments"]) == (3, [])',
+            readout=("世代", 3),
+        ),
+        "read-cleared-files": Operation(
+            "添付解除後に下書きを読み戻しても添付一覧は空である",
+            ("GET", PERSONAL_DRAFT, 200),
+            '(saved["generation"], saved["attachments"]) == (3, [])',
+            readout=("下書き世代", 3),
+        ),
+    },
+    ROLE_CASE: {
+        "role-grant-preview": Operation(
+            "管理権限付与の確認票は初期世代で組織や文書への影響がない",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            '(preview["generation"], scope, bool(preview["receipt"])) == (generation, ([], [], 0), True)',
+        ),
+        "role-grant": Operation(
+            "権限付与が対象者と操作担当者、確認票に一致する",
+            ("POST", CHANGE_PATH, 200),
+            'seen == (command | {"parent": None}, "operator", payload["receipt"], payload["receipt"])',
+        ),
+        "role-repeat": Operation(
+            "同じ権限付与を再送しても最初の監査記録を返す",
+            ("POST", CHANGE_PATH, 200),
+            "response.json() == grant",
+        ),
+        "role-after-grant": Operation(
+            "対象者は次の照会で管理権限を取得し、監査担当には変わらない",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "other", "auditor": False, "admin": True}',
+        ),
+        "role-previous-preview": Operation(
+            "付与された管理者が確認すると権限世代が一つ進んでいる",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            '(preview["generation"], scope, bool(preview["receipt"])) == (generation, ([], [], 0), True)',
+        ),
+        "role-self": Operation(
+            "自分自身から管理権限を外す確認票は作成しない",
+            ("POST", CHANGE_PATH + "/preview", 422),
+            'response.json() == {"detail": "自分の管理権限は変更できません。"}',
+        ),
+        "role-revoke-preview": Operation(
+            "担当者の確認した剥奪対象は付与直後と同じ権限世代である",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            '(preview["generation"], scope, bool(preview["receipt"])) == (generation, ([], [], 0), True)',
+        ),
+        "role-revoke": Operation(
+            "権限剥奪を同じ世代・確認票・対象者で確定する",
+            ("POST", CHANGE_PATH, 200),
+            'seen == (revoke | {"parent": None}, "operator", revoked["receipt"], 1)',
+        ),
+        "role-mismatch": Operation(
+            "影響範囲と一致しない確認票の場合は再確認を求める",
+            ("POST", CHANGE_PATH, 409),
+            'response.json() == {"detail": CHANGE_REFRESH}',
+        ),
+        "role-after-revoke": Operation(
+            "剥奪後の照会で同じ利用者が管理者でなくなる",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "other", "auditor": False, "admin": False}',
+        ),
+        "role-previous-submit": Operation(
+            "権限失効後は以前の確認内容を確定できない",
+            ("POST", CHANGE_PATH, 403),
+            'response.json() == {"detail": DIRECTORY_RESTRICTED}',
+        ),
+        "role-policy": Operation(
+            "権限失効後は管理者用の承認方針を取得できない",
+            ("GET", "/api/approval-policy", 403),
+            'response.json() == {"detail": expected}',
+        ),
+        "role-first": Operation(
+            "第一の移管先部署を担当者と初期世代で登録する",
+            ("POST", "/api/groups", 201),
+            'seen == (kind, name, ["operator"], 1)',
+            readout=("世代", 1),
+        ),
+        "role-second": Operation(
+            "第二の移管先部署を担当者と初期世代で登録する",
+            ("POST", "/api/groups", 201),
+            'seen == (kind, name, ["operator"], 1)',
+            readout=("世代", 1),
+        ),
+        "role-source": Operation(
+            "移管元は部署ではなく担当者が管理する初期世代のプロジェクトである",
+            ("POST", "/api/groups", 201),
+            'seen == (kind, name, ["operator"], 1)',
+            readout=("世代", 1),
+        ),
+        "role-preview-first": Operation(
+            "第一の移管先について初期世代と影響がないことを確認する",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            '(preview["generation"], scope, bool(preview["receipt"])) == (generation, ([], [], 0), True)',
+        ),
+        "role-preview-second": Operation(
+            "第二の移管先でも同じ初期世代で独立した確認票を受け取る",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            '(preview["generation"], scope, bool(preview["receipt"])) == (generation, ([], [], 0), True)',
+        ),
+        "role-moved": Operation(
+            "並行移管の一方だけがその移管先・担当者・確認票で確定する",
+            ("POST", CHANGE_PATH, 200),
+            'seen == (submitted["change"], submitted["receipt"], "operator", 1)',
+        ),
+        "role-conflict": Operation(
+            "もう一方の移管は競合し、影響範囲の再確認を求める",
+            ("POST", CHANGE_PATH, 409),
+            'response.json() == {"detail": CHANGE_REFRESH}',
+        ),
     },
     "tests/test_governance.py::test_directory_invitation": {
+        "invite-without-email": Operation(
+            "招待先メールアドレスの不足を該当項目に示す",
+            ("POST", "/api/invitations", 422),
+            'issues == [(["body", missing], "missing")]',
+        ),
+        "invite-without-name": Operation(
+            "招待する人の氏名の不足を該当項目に示す",
+            ("POST", "/api/invitations", 422),
+            'issues == [(["body", missing], "missing")]',
+        ),
+        "invite-without-display_name": Operation(
+            "招待する人の表示名の不足を該当項目に示す",
+            ("POST", "/api/invitations", 422),
+            'issues == [(["body", missing], "missing")]',
+        ),
+        "invite-not-admin": Operation(
+            "管理者以外の招待を受け付けない",
+            ("POST", "/api/invitations", 403),
+            'response.json() == {"detail": DIRECTORY_RESTRICTED}',
+        ),
         "invite": Operation(
             "合成招待の利用者と氏名・表示名が指定どおりである",
             ("POST", "/api/invitations", 201),
@@ -658,19 +990,81 @@ CASE_OPERATIONS = {
             ("POST", "/api/invitations", 201),
             "response.json() == invited",
         ),
+        "invite-conflict": Operation(
+            "登録済みの利用者情報と異なる招待は確定しない",
+            ("POST", "/api/invitations", 409),
+            'response.json() == {"detail": "登録済みの利用者情報と一致しません。"}',
+        ),
+        "invite-unavailable": Operation(
+            "招待の結果を確認できないときは同じ内容での再試行を案内する",
+            ("POST", "/api/invitations", 503),
+            'response.json() == {"detail": expected}',
+        ),
+        "invite-department": Operation(
+            "招待した本人を部署の初期メンバーに登録する",
+            ("POST", "/api/groups", 201),
+            'saved == ("部署", ["admin"], [invited["id"]], 1)',
+        ),
         "invited-member": Operation(
             "招待した人が所属一覧に表示される",
             ("GET", "/api/groups/{key}/members", 200),
             'any(r["name"] == body["name"] for r in response.json())',
             readout=("件数", 2),
         ),
+        "invite-unrelated": Operation(
+            "無関係な利用者には部署の所属一覧を表示しない",
+            ("GET", "/api/groups/{key}/members", 404),
+            'response.json() == {"detail": expected}',
+        ),
+    },
+    "tests/test_governance.py::test_answer_handoff_requires_owner": {
+        "handoff-question": Operation(
+            "根拠不足で引用がなく、本人用の受付情報がそろう",
+            ("POST", "/api/answers", 200),
+            'seen == ("根拠不足", [], True, True)',
+        ),
+        "handoff-other": Operation(
+            "別の利用者には質問者の要求番号に対応する履歴を示さない",
+            ("POST", "/api/activity/{trace}/inquiries", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
+        ),
+        "handoff-body": Operation(
+            "質問本文を添えた引き継ぎは受け付けない",
+            ("POST", "/api/activity/{trace}/inquiries", 422),
+            'response.json() == {"detail": INQUIRY_NO_BODY}',
+        ),
+        "handoff-owner": Operation(
+            "本人が明示した時だけ同じ要求番号の問い合わせを受け付ける",
+            ("POST", "/api/activity/{trace}/inquiries", 200),
+            'seen == ("reader", trace, "受付")',
+        ),
+        "handoff-repeat": Operation(
+            "本人の再送には初回の受付と同じ内容を返す",
+            ("POST", "/api/activity/{trace}/inquiries", 200),
+            "response.json() == inquiry",
+        ),
     },
     "tests/test_governance.py::test_inquiry_thread": {
+        "thread-question": Operation(
+            "引用できない回答に、申告者が問い合わせに使う受付情報を返す",
+            ("POST", "/api/answers", 200),
+            'seen == ("根拠不足", [], True, True)',
+        ),
+        "thread-submit": Operation(
+            "回答の要求番号と申告者が一致した問い合わせを受け付ける",
+            ("POST", "/api/activity/{trace}/inquiries", 200),
+            'seen == ("reporter", answer["request_id"], "受付")',
+        ),
         "unrelated-inquiries": Operation(
             "別の利用者の問い合わせ一覧は空である",
             ("GET", "/api/inquiry-threads", 200),
             "response.json() == []",
             readout=("件数", 0),
+        ),
+        "thread-unrelated": Operation(
+            "関係のない利用者には引き受ける受付がない",
+            ("POST", THREAD_PATH, 404),
+            'response.json() == {"detail": INQUIRY_NO_RECEIPT}',
         ),
         "take-inquiry": Operation(
             "一人目が引き受けると、担当が一人目となり対応中に変わる",
@@ -684,11 +1078,44 @@ CASE_OPERATIONS = {
             'seen == ("two", "対応中", 2)',
             readout=("世代", 2),
         ),
+        "thread-stale-answer": Operation(
+            "引継前の世代で回答すると一覧更新を求める",
+            ("POST", THREAD_PATH, 409),
+            'response.json() == {"detail": INQUIRY_CONFLICT}',
+        ),
+        "thread-former-answer": Operation(
+            "担当交代後は現在の世代でも前任者は回答できない",
+            ("POST", THREAD_PATH, 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
         "answer-inquiry": Operation(
             "回答すると回答済みに変わり、送信した内容と一致する",
             ("POST", "/api/inquiry-threads/{key}", 200),
             'seen == ("回答済み", 3, reply["answer"])',
             readout=("世代", 3),
+        ),
+        "thread-repeat-answer": Operation(
+            "同じ回答の再送は世代が進んでいるため確定しない",
+            ("POST", THREAD_PATH, 409),
+            'response.json() == {"detail": INQUIRY_CONFLICT}',
+        ),
+        "thread-former-reads": Operation(
+            "前任者の一覧には回答本文や経緯を表示しない",
+            ("GET", "/api/inquiry-threads", 200),
+            'seen == (receipt["id"], None, [], 3)',
+            readout=("件数", 1),
+        ),
+        "thread-inbox": Operation(
+            "運営の受付一覧では状態だけが回答済みに変わり、回答本文を含まない",
+            ("GET", "/api/inquiries", 200),
+            'seen == (receipt | {"status": "回答済み"}, False)',
+            readout=("件数", 1),
+        ),
+        "thread-reporter": Operation(
+            "申告者の一覧に担当者の回答が届き、確認できる",
+            ("GET", "/api/inquiry-threads", 200),
+            'seen == (receipt["id"], reply["answer"], 3, ["確認"])',
+            readout=("件数", 1),
         ),
         "close-inquiry": Operation(
             "申告者の確認で完了となる",
@@ -696,8 +1123,55 @@ CASE_OPERATIONS = {
             '(row["status"], row["generation"]) == ("完了", 4)',
             readout=("世代", 4),
         ),
+        "thread-repeat-close": Operation(
+            "完了確認の再送は再度確定せず一覧更新を求める",
+            ("POST", THREAD_PATH, 409),
+            'response.json() == {"detail": INQUIRY_CONFLICT}',
+        ),
+    },
+    "tests/test_governance.py::test_notification_organizations": {
+        "notice-unit": Operation(
+            "公開通知の準備で部署の名前、責任者と初期世代を照合する",
+            ("POST", "/api/groups", 201),
+            'seen == ("部署", "公開部署", ["operator"], 1)',
+            readout=("世代", 1),
+        ),
+        "notice-team": Operation(
+            "公開通知の準備でプロジェクトと管轄部署の対応を照合する",
+            ("POST", "/api/groups", 201),
+            'seen == ("プロジェクト", "所属者だけの名称", root["id"], ["operator"], 1)',
+            readout=("世代", 1),
+        ),
+        "notice-document": Operation(
+            "指定したプロジェクトにまだ版がない文書を作る",
+            ("POST", "/api/documents", 201),
+            'seen == (project["id"], 1, None, None)',
+        ),
+        "notice-publication": Operation(
+            "同じ文書に番号 2 の公開版を作り、下書きを残さない",
+            ("POST", "/api/documents/{key}/revisions", 201),
+            'seen == (document["id"], 2, None, True)',
+        ),
+        "notice-for-member": Operation(
+            "所属者の公開通知 1 件には両方の組織名を表示する",
+            ("GET", "/api/notices", 200),
+            'seen == expected_notice and notice["organizations"] == ["公開部署", "所属者だけの名称"]',
+            readout=("件数", 1),
+        ),
+        "notice-for-outsider": Operation(
+            "非所属者にも同じ通知と公開部署名を表示し、非公開の名称は返さない",
+            ("GET", "/api/notices", 200),
+            '(seen, visible) == (expected_notice, (["公開部署"], False))',
+            readout=("件数", 1),
+        ),
     },
     "tests/test_governance.py::test_personal_notices": {
+        "bulletin-group": Operation(
+            "通知先の部署と責任者、構成員二人、初期世代を確認する",
+            ("POST", "/api/groups", 201),
+            'seen == ("編集部", "部署", ["owner"], ["one", "two"], 1)',
+            readout=("世代", 1),
+        ),
         "preview-bulletin": Operation(
             "通知先 3 人の確認だけでは未送信である",
             ("POST", "/api/bulletins", 200),
@@ -709,6 +1183,11 @@ CASE_OPERATIONS = {
             ("GET", "/api/messages", 200),
             'response.json()["items"] == []',
             readout=("通知件数", 0),
+        ),
+        "stale-bulletin": Operation(
+            "古い確認番号での送信は再確認を案内する",
+            ("POST", "/api/bulletins", 409),
+            'response.json() == {"detail": "周知の対象が変わりました。もう一度確認してください。"}',
         ),
         "send-bulletin": Operation(
             "確認した 3 人への送信が完了する",
@@ -722,6 +1201,17 @@ CASE_OPERATIONS = {
             'result["sent"] is True and result["count"] == 3 and result["receipt"] == preview["receipt"]',
             post_fact=("送信済み", True),
         ),
+        "member-no-send": Operation(
+            "普通の部署構成員は部署宛ての通知を送れない",
+            ("POST", "/api/bulletins", 403),
+            'set(response.json()) == {"detail"}',
+        ),
+        "first-recipient": Operation(
+            "第一の受信者には同じ一件が未読で届く",
+            ("GET", "/api/messages", 200),
+            'seen == ("周知", "部署宛の連絡", False, 1, 0)',
+            readout=("通知件数", 1),
+        ),
         "mark-read": Operation(
             "選んだ通知を既読にし、未読が 0 件になる",
             ("PUT", "/api/messages/{key}/read", 200),
@@ -734,6 +1224,34 @@ CASE_OPERATIONS = {
             '(row["id"], row["read"], result["unread"]) == (first["id"], True, 0)',
             readout=("通知件数", 1),
         ),
+        "second-recipient": Operation(
+            "第二の受信者は別の通知番号を持ち、第一の既読が影響しない",
+            ("GET", "/api/messages", 200),
+            'seen == (True, "部署宛の連絡", False, 1, 0)',
+            readout=("通知件数", 1),
+        ),
+        "first-read-is-personal": Operation(
+            "別の受信者の受付番号で既読にはできない",
+            ("PUT", "/api/messages/{key}/read", 404),
+            'set(response.json()) == {"detail"}',
+        ),
+        "bulletin-membership": Operation(
+            "同じ部署から受信者一人を外し、責任者と更新世代を照合する",
+            ("PUT", "/api/groups/{key}", 200),
+            'seen == (key, ["owner"], ["one"], 2)',
+            readout=("世代", 2),
+        ),
+        "bulletin-membership-changed": Operation(
+            "所属が変わったら前の確認で再送できない",
+            ("POST", "/api/bulletins", 409),
+            'response.json() == {"detail": "周知の対象が変わりました。もう一度確認してください。"}',
+        ),
+        "removed-recipient": Operation(
+            "所属から外れた人の通知・未読・要対応はすべて 0 件",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+            readout=("通知件数", 0),
+        ),
     },
     "tests/test_governance.py::test_profile_suspension": {
         "first-profile": Operation(
@@ -742,11 +1260,26 @@ CASE_OPERATIONS = {
             'response.json()["generation"] == 0',
             readout=("世代", 0),
         ),
+        "extra-first-profile": Operation(
+            "一人目の本人更新には権限項目を含められない",
+            ("PUT", "/api/profile", 422),
+            'issues == [(["body", "admin"], "extra_forbidden")]',
+        ),
         "update-first-profile": Operation(
             "一人目の表示名を保存し、本人の世代だけが 1 になる",
             ("PUT", "/api/profile", 200),
             '(saved["generation"], saved["display_name"]) == (1, body["display_name"])',
             readout=("世代", 1),
+        ),
+        "stale-first-profile": Operation(
+            "一人目の更新を古い世代で再送すると再確認を求める",
+            ("PUT", "/api/profile", 409),
+            'response.json() == {"detail": PROFILE_CONFLICT}',
+        ),
+        "restricted-first-profile": Operation(
+            "一般利用者の一人目には停止の確認票を渡さない",
+            ("POST", CHANGE_PATH + "/preview", 403),
+            'response.json() == {"detail": DIRECTORY_RESTRICTED}',
         ),
         "second-profile": Operation(
             "二人目の初期世代は一人目の保存に影響されない",
@@ -754,10 +1287,36 @@ CASE_OPERATIONS = {
             'response.json()["generation"] == 0',
             readout=("世代", 0),
         ),
+        "extra-second-profile": Operation(
+            "二人目の本人更新には権限項目を含められない",
+            ("PUT", "/api/profile", 422),
+            'issues == [(["body", "admin"], "extra_forbidden")]',
+        ),
         "update-second-profile": Operation(
             "二人目が同じ表示名を保存しても初回の世代が 1 になる",
             ("PUT", "/api/profile", 200),
             '(saved["generation"], saved["display_name"]) == (1, body["display_name"])',
+            readout=("世代", 1),
+        ),
+        "stale-second-profile": Operation(
+            "二人目の更新を古い世代で再送すると再確認を求める",
+            ("PUT", "/api/profile", 409),
+            'response.json() == {"detail": PROFILE_CONFLICT}',
+        ),
+        "restricted-second-profile": Operation(
+            "一般利用者の二人目には停止の確認票を渡さない",
+            ("POST", CHANGE_PATH + "/preview", 403),
+            'response.json() == {"detail": DIRECTORY_RESTRICTED}',
+        ),
+        "profile-self": Operation(
+            "操作している管理者本人の利用停止は事前確認で拒む",
+            ("POST", CHANGE_PATH + "/preview", 422),
+            'response.json() == {"detail": "操作中の管理者を停止できません。"}',
+        ),
+        "profile-project": Operation(
+            "引継ぎ対象のプロジェクトは本人だけが初代責任者になる",
+            ("POST", "/api/groups", 201),
+            'seen == (project["kind"], ["person"], 1)',
             readout=("世代", 1),
         ),
         "sole-project": Operation(
@@ -766,12 +1325,93 @@ CASE_OPERATIONS = {
             'preview["sole"] == [team["id"]]',
             post_fact=("単独担当件数", 1),
         ),
+        "profile-change": Operation(
+            "表示名の変更で本人だけの世代が二つ目に進む",
+            ("PUT", "/api/profile", 200),
+            'seen == ("person", 2, "変更")',
+            readout=("世代", 2),
+        ),
+        "profile-expired": Operation(
+            "本人情報を変更した後は元の利用停止確認票を確定できない",
+            ("POST", CHANGE_PATH, 409),
+            'response.json() == {"detail": CHANGE_REFRESH}',
+        ),
+        "profile-refresh": Operation(
+            "最新世代で単独担当の対象を確認し、旧確認票とは区別する",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            'seen == (2, [team["id"]], True)',
+            post_fact=("単独担当件数", 1),
+        ),
+        "profile-stop": Operation(
+            "確認時の影響範囲と対象者を一致させ利用停止を記録する",
+            ("POST", CHANGE_PATH, 200),
+            'seen == (ticket["receipt"], "admin", change | {"parent": None}, ticket)',
+        ),
+        "profile-repeat": Operation(
+            "同じ停止を再送したときは初回と同じ監査記録を返す",
+            ("POST", CHANGE_PATH, 200),
+            "response.json() == stopped",
+        ),
+        "profile-stopped-account": Operation(
+            "停止済みの本人は既存のセッションで利用者情報を取得できない",
+            ("GET", "/api/me", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "profile-stopped-view": Operation(
+            "利用停止後は本人のプロフィールも読み出せない",
+            ("GET", "/api/profile", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "profile-namesake": Operation(
+            "同名の別人の利用者番号・氏名・表示名・世代は変わらない",
+            ("GET", "/api/profile", 200),
+            'seen == ("second", body["name"], body["display_name"], 1)',
+            readout=("世代", 1),
+        ),
+        "profile-namesake-role": Operation(
+            "同名の別人に管理権限や監査権限は付かない",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "second", "auditor": False, "admin": False}',
+        ),
     },
     "tests/test_governance.py::test_personal_shelf": {
+        "shelf-publish": Operation(
+            "準備: 承認した下書きを公開版にし、更新番号を一つ進める",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'seen == (document, vote["revision"], None, vote["expected"] + 1)',
+        ),
+        "shelf-request": Operation(
+            "準備: 読者本人が最初の閲覧申請を作る",
+            ("POST", "/api/documents/{key}/access-requests", 201),
+            'seen == (document, "reader", "承認待ち", 1, [])',
+            expected_state=("承認待ち", 1),
+        ),
+        "shelf-grant": Operation(
+            "準備: 承認者が同じ閲覧申請を承認し世代を進める",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'seen == (request["id"], "承認済み", 2, ["approver"])',
+            expected_state=("承認済み", 2),
+        ),
+        "shelf-read": Operation(
+            "閲覧承認された読者は目的の文書の公開版を開く",
+            ("GET", "/api/documents/{key}", 200),
+            'seen == (document, vote["revision"], "運用手順", "公開済み")',
+        ),
+        "stale-favorite": Operation(
+            "公開版と異なる版のお気に入り登録を拒む",
+            ("PUT", "/api/shelf/{key}", 409),
+            'response.json() == {"detail": "公開版が変わりました。"}',
+        ),
         "add-favorite": Operation(
             "現在の公開版をお気に入りに追加する",
             ("PUT", "/api/shelf/{key}", 200),
             'response.json()["favorite"] is True',
+        ),
+        "recent-start": Operation(
+            "最近開いた文書は 1 件で、対象の公開版と題名が一致する",
+            ("GET", "/api/shelf", 200),
+            '(row["id"], row["revision"], row["title"]) == (document, vote["revision"], "運用手順")',
+            readout=("件数", 1),
         ),
         "favorites": Operation(
             "追加したお気に入りが 1 件ある",
@@ -779,29 +1419,237 @@ CASE_OPERATIONS = {
             "len(response.json()) == 1",
             readout=("件数", 1),
         ),
+        "hide-recent": Operation(
+            "最近の履歴から取り除いてもお気に入りは残る",
+            ("PUT", "/api/shelf/{key}", 200),
+            'response.json() == {"favorite": True}',
+        ),
+        "hidden-recent": Operation(
+            "履歴から取り除くと最近の文書には表示しない",
+            ("GET", "/api/shelf", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "favorite-after-hide": Operation(
+            "履歴を隠しても同じ公開版がお気に入りの 1 件に残る",
+            ("GET", "/api/shelf", 200),
+            '(row["id"], row["revision"], row["title"]) == (document, vote["revision"], "運用手順")',
+            readout=("件数", 1),
+        ),
+        "shelf-reopen": Operation(
+            "開き直した文書の内容は最初に開いた公開版と同じ",
+            ("GET", "/api/documents/{key}", 200),
+            "response.json() == version",
+        ),
+        "remove-favorite": Operation(
+            "解除するとお気に入りではなくなる",
+            ("PUT", "/api/shelf/{key}", 200),
+            'response.json() == {"favorite": False}',
+        ),
+        "recent-after-reopen": Operation(
+            "開き直した公開版が最近の文書に戻り、お気に入り解除の影響を受けない",
+            ("GET", "/api/shelf", 200),
+            '(row["id"], row["revision"], row["title"]) == (document, vote["revision"], "運用手順")',
+            readout=("件数", 1),
+        ),
+        "restore-favorite": Operation(
+            "同じ公開版をお気に入りに再登録できる",
+            ("PUT", "/api/shelf/{key}", 200),
+            'response.json() == {"favorite": True}',
+        ),
+        "another-favorites": Operation(
+            "読者のお気に入りは別の利用者の一覧に現れない",
+            ("GET", "/api/shelf", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "shelf-revoke": Operation(
+            "同じ文書への閲覧権を取り消すと状態と世代だけ進む",
+            ("POST", "/api/access-requests/{key}/revocation", 200),
+            'seen == (request["id"], document, "取消済み", 3)',
+            expected_state=("取消済み", 3),
+        ),
+        "recent-after-revoke": Operation(
+            "閲覧権の取消後は最近の文書に題名を返さない",
+            ("GET", "/api/shelf", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "favorites-after-revoke": Operation(
+            "閲覧権の取消後はお気に入りにも題名を返さない",
+            ("GET", "/api/shelf", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+        "refuse-favorite": Operation(
+            "閲覧できない文書のお気に入り登録を拒み、本文は掲載しない",
+            ("PUT", "/api/shelf/{key}", 404),
+            'set(response.json()) == {"detail"}',
+        ),
     },
     "tests/test_governance.py::test_access_withdrawal": {
+        "repeat-pending": Operation(
+            "承認待ちの申請を再送しても同じ申請の同じ世代を返す",
+            ("POST", ACCESS_REQUEST, 201),
+            '(pending["id"], pending["generation"], pending["status"]) == (key, generation, "承認待ち")',
+            expected_state=("承認待ち", 1),
+        ),
+        "approver-withdraw": Operation(
+            "承認担当者は申請者の代わりに閲覧申請を取り下げられない",
+            ("POST", "/api/access-requests/{key}/withdrawal", 403),
+            'response.json() == {"detail": "この操作を行う権限がありません。"}',
+        ),
         "withdraw-access": Operation(
             "申請者本人が閲覧申請を取り下げ、同じ申請の世代が一つ進む",
             ("POST", "/api/access-requests/{key}/withdrawal", 200),
             'seen == (key, applicant, "取下げ", generation + 1)',
             expected_state=("取下げ", 2),
         ),
+        "repeat-withdraw": Operation(
+            "取下げ前の世代では閲覧申請を重ねて取り下げられない",
+            ("POST", "/api/access-requests/{key}/withdrawal", 409),
+            'response.json() == {"detail": "申請状態が変わりました。"}',
+        ),
+        "resubmit-access": Operation(
+            "取下げ後に同じ文書へ再申請すると新しい世代で未投票になる",
+            ("POST", ACCESS_REQUEST, 201),
+            'seen == (key, generation + 2, "承認待ち", [])',
+            expected_state=("承認待ち", 3),
+        ),
+        "prior-access-vote": Operation(
+            "取下げた申請への承認を再申請には適用しない",
+            ("POST", "/api/access-requests/{key}/votes", 409),
+            'response.json() == {"detail": "申請状態または承認経路が変わりました。"}',
+        ),
+        "return-access": Operation(
+            "再申請を差し戻すと承認票を増やさず世代が一つ進む",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'seen == (key, "差戻し", generation + 3, [])',
+            expected_state=("差戻し", 4),
+        ),
+        "reviewer-list": Operation(
+            "承認者の一覧では対象の申請に差戻し理由を表示しない",
+            ("GET", "/api/access-requests", 200),
+            'task["id"] == key and reject["reason"] not in response.text',
+            readout=("件数", 1),
+        ),
+        "applicant-list": Operation(
+            "申請者本人は同じ申請の差戻し理由を読める",
+            ("GET", "/api/access-requests", 200),
+            '(task["id"], task["decision"]["reason"]) == (key, reject["reason"])',
+            readout=("件数", 1),
+        ),
+        "after-rejection": Operation(
+            "差戻し後の申請は新しい世代で投票を引き継がない",
+            ("POST", ACCESS_REQUEST, 201),
+            'seen == (key, "承認待ち", generation + 4, [])',
+            expected_state=("承認待ち", 5),
+        ),
     },
     "tests/test_governance.py::test_publication_withdrawal": {
+        "reviewer-withdraw": Operation(
+            "承認者は作成者に代わって公開申請を取り下げられない",
+            ("POST", DOCUMENT + "/withdrawal", 403),
+            'response.json() == {"detail": "この操作を行う権限がありません。"}',
+        ),
         "withdraw-publication": Operation(
             "初回の公開申請を取り下げると、下書きも公開版もなく更新番号が一つ進む",
             ("POST", "/api/documents/{key}/withdrawal", 200),
             'seen == (None, None, version["expected"] + 1)',
             cleared_sequence=3,
         ),
+        "repeat-publication-withdraw": Operation(
+            "同じ更新番号で二度目の公開取下げはできない",
+            ("POST", DOCUMENT + "/withdrawal", 409),
+            'response.json() == {"detail": "承認状態が変わりました。"}',
+        ),
+        "resubmit-publication": Operation(
+            "再提出した版は取下げた版と異なり、まだ公開されない",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (record["sequence"] + 1, None, True, True)',
+        ),
+        "prior-publication-vote": Operation(
+            "取下げた旧版への承認を再提出版には適用しない",
+            ("POST", DOCUMENT + "/votes", 409),
+            'response.json() == {"detail": "承認状態が変わりました。"}',
+        ),
+        "return-publication": Operation(
+            "再提出版を差し戻すと未公開のまま審査中の版がなくなり更新番号が進む",
+            ("POST", DOCUMENT + "/votes", 200),
+            'state == (new["sequence"] + 1, None, None)',
+        ),
+        "reviewer-workspace": Operation(
+            "承認者が再提出版を開いても差戻し理由を表示しない",
+            ("GET", DOCUMENT, 200),
+            'viewed["id"] == new["draft"] and reject["reason"] not in response.text',
+        ),
+        "owner-workspace": Operation(
+            "作成者の作業画面では該当する再提出版の差戻し理由を表示する",
+            ("GET", DOCUMENT, 200),
+            '(viewed["id"], viewed["decision"]["reason"]) == (new["draft"], reject["reason"])',
+        ),
     },
     "tests/test_governance.py::test_usage_and_audit_export": {
+        "search-arrival": Operation(
+            "検索結果から対象文書の公開版に到達する",
+            ("GET", DOCUMENT, 200),
+            '(row["document"], row["id"]) == (document, revision)',
+        ),
+        "direct-view": Operation(
+            "直接開いても同じ文書の同じ公開版を表示する",
+            ("GET", DOCUMENT, 200),
+            '(row["document"], row["id"]) == (document, revision)',
+        ),
+        "usage-answer": Operation(
+            "回答は対象文書の公開版の第 1 節だけを引用する",
+            ("POST", "/api/answers", 200),
+            '(citation["document"], citation["revision"], citation["section"]) == (document, revision, 1)',
+        ),
+        "reader-export": Operation(
+            "読者には監査記録の出力を許可しない",
+            ("POST", "/api/audit-export", 403),
+            'response.json() == {"detail": "この操作を行う権限がありません。"}',
+        ),
         "hidden-usage": Operation(
             "集計対象のない利用者には空の一覧を返す",
             ("GET", "/api/usage", 200),
             "response.json() == []",
             readout=("件数", 0),
+        ),
+        "owner-usage": Operation(
+            "対象 3 人のうち読者 1 人、閲覧 2 回、検索到達と回答参照が各 1 回である",
+            ("GET", "/api/usage", 200),
+            "summary == expected",
+            readout=("件数", 1),
+            audit_period=(),
+        ),
+        "repeat-usage": Operation(
+            "再集計しても同じ値であり、集計操作で閲覧は増えない",
+            ("GET", "/api/usage", 200),
+            "response.json() == [summary]",
+            readout=("件数", 1),
+            audit_period=(),
+        ),
+        "future-usage": Operation(
+            "将来の期間は文書を残して利用件数を 0 にする",
+            ("GET", "/api/usage", 200),
+            "response.json() == [expected | dict(readers=0, views=0, arrivals=0, citations=0)]",
+            readout=("件数", 1),
+            audit_period=(("start", "2100-01-01"),),
+        ),
+        "view-export": Operation(
+            "指定した文書の閲覧 2 回だけを重複なく出力し、本文は含めない",
+            ("POST", "/api/audit-export", 200),
+            "events == [view, view] and distinct == (2, 2) and text not in str(output)",
+            readout=("件数", 2),
+            audit_period=(),
+        ),
+        "trace-export": Operation(
+            "要求を一つ指定するとその閲覧記録だけが一致する",
+            ("POST", "/api/audit-export", 200),
+            "response.json() == [chosen]",
+            readout=("件数", 1),
+            audit_period=(),
         ),
         "future-audit": Operation(
             "所属する監査担当者が 2100-01-01 以降に限定すると記録は 0 件",
@@ -810,6 +1658,12 @@ CASE_OPERATIONS = {
             empty_list=True,
             audit_period=(("start", "2100-01-01"),),
         ),
+        "invalid-period": Operation(
+            "終了日が開始日より前なら監査出力の期間の修正を求める",
+            ("POST", "/api/audit-export", 422),
+            'response.json() == {"detail": "期間を確認してください。"}',
+            audit_period=(("start", "2026-02-02"), ("end", "2026-01-01")),
+        ),
         "outside-audit": Operation(
             "対象組織に所属しない監査担当者には期間指定なしでも記録を返さない",
             ("POST", "/api/audit-export", 200),
@@ -817,8 +1671,220 @@ CASE_OPERATIONS = {
             empty_list=True,
             audit_period=(),
         ),
+        "revoke-reader": Operation(
+            "閲覧承認を取り消し、該当申請の世代を一つ進める",
+            ("POST", REVOKE, 200),
+            '(grant["id"], grant["status"], grant["generation"]) == (key, "取消済み", generation + 1)',
+            expected_state=("取消済み", 3),
+        ),
+        "revoked-usage": Operation(
+            "取消後は対象人数が 2 人になり旧読者の閲覧や引用を除外する",
+            ("GET", "/api/usage", 200),
+            "response.json() == [revoked]",
+            readout=("件数", 1),
+            audit_period=(),
+        ),
+        "usage-workspace": Operation(
+            "作業画面で対象文書の公開版と更新番号を確認する",
+            ("GET", DOCUMENT, 200),
+            '(settings["id"], settings["published"], settings["sequence"]) == (document, revision, 3)',
+        ),
+        "usage-unpublished": Operation(
+            "同じ所属に別の未公開文書を作成しリーダー承認を要求する",
+            ("POST", "/api/documents", 201),
+            'state == (scope["project"], scope["steps"], 1, None, None) and draft["id"] != document',
+        ),
+        "usage-submit": Operation(
+            "別文書の初版は承認待ちであり公開版を持たない",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'state == (draft["id"], True, None, draft["sequence"] + 1)',
+        ),
+        "exclude-unpublished": Operation(
+            "承認前の文書を除き元の公開文書だけを集計する",
+            ("GET", "/api/usage", 200),
+            "response.json() == [revoked]",
+            readout=("件数", 1),
+            audit_period=(),
+        ),
+        "usage-documents": Operation(
+            "作業一覧に公開版と承認前の 2 文書があり、それぞれの版と更新番号が正しい",
+            ("GET", "/api/documents", 200),
+            "len(rows) == 2 and revisions == versions",
+            readout=("件数", 2),
+        ),
+        "usage-pause": Operation(
+            "対象文書の公開版を変えずに掲載を止める",
+            ("POST", DOCUMENT + "/publication", 200),
+            'state == (stop["expected"] + 1, revision, True)',
+        ),
+        "exclude-paused": Operation(
+            "掲載停止中は集計候補に残さない",
+            ("GET", "/api/usage", 200),
+            "response.json() == []",
+            readout=("件数", 0),
+            audit_period=(),
+        ),
+        "retained-export": Operation(
+            "掲載停止後も元の閲覧 2 回の監査記録をそのまま保持する",
+            ("POST", "/api/audit-export", 200),
+            'sorted(response.json(), key=lambda r: r["id"]) == sorted(output, key=lambda r: r["id"])',
+            readout=("件数", 2),
+            audit_period=(),
+        ),
+        "usage-resume": Operation(
+            "同じ版を再公開して更新番号が一つ進む",
+            ("POST", DOCUMENT + "/publication", 200),
+            'state == (resume["expected"] + 1, revision, False)',
+        ),
+        "reopened-usage": Operation(
+            "再公開しても失効した読者のアクセスや集計値を復活させない",
+            ("GET", "/api/usage", 200),
+            "response.json() == [revoked]",
+            readout=("件数", 1),
+            audit_period=(),
+        ),
+    },
+    "tests/test_governance.py::test_usage_after_membership_move": {
+        "managed-team": Operation(
+            "管理プロジェクトに監査担当を登録する",
+            ("POST", "/api/groups", 201),
+            'group == (name, kind, body["leaders"], members, 1)',
+        ),
+        "first-team": Operation(
+            "一つ目の所属先に監査担当と読者を登録する",
+            ("POST", "/api/groups", 201),
+            'group == (name, kind, body["leaders"], members, 1)',
+        ),
+        "second-team": Operation(
+            "兼務先にも同じ読者を登録する",
+            ("POST", "/api/groups", 201),
+            'group == (name, kind, body["leaders"], members, 1)',
+        ),
+        "transfer-team": Operation(
+            "異動先の所属員はまだ空である",
+            ("POST", "/api/groups", 201),
+            'group == (name, kind, body["leaders"], members, 1)',
+        ),
+        "shared-document": Operation(
+            "管理プロジェクトに二つの部署を閲覧対象とする文書を作成する",
+            ("POST", "/api/documents", 201),
+            "state == (team[0], [first[0], second[0]], 1, None)",
+        ),
+        "publish-shared": Operation(
+            "兼務者向け文書の初版を公開する",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'state == (document, True, None, doc["sequence"] + 1)',
+        ),
+        "search-arrival": Operation(
+            "検索結果から対象文書の公開版に到達する",
+            ("GET", DOCUMENT, 200),
+            '(row["document"], row["id"]) == (document, revision)',
+        ),
+        "direct-view": Operation(
+            "直接開いても同じ文書の同じ公開版を表示する",
+            ("GET", DOCUMENT, 200),
+            '(row["document"], row["id"]) == (document, revision)',
+        ),
+        "usage-answer": Operation(
+            "回答は対象文書の公開版の第 1 節だけを引用する",
+            ("POST", "/api/answers", 200),
+            '(citation["document"], citation["revision"], citation["section"]) == (document, revision, 1)',
+        ),
+        "reader-usage": Operation(
+            "読者個人には利用実績を表示しない",
+            ("GET", "/api/usage", 200),
+            "response.json() == []",
+            readout=("件数", 0),
+            audit_period=(),
+        ),
+        "shared-usage": Operation(
+            "兼務者を二重計上せず読者 1 人、閲覧 2 回、検索到達と回答参照が各 1 回となる",
+            ("GET", "/api/usage", 200),
+            "before == [expected]",
+            readout=("件数", 1),
+            audit_period=(("start", "2000-01-01"), ("end", "2099-12-31")),
+        ),
+        "shared-audit": Operation(
+            "所属監査の記録に読者の閲覧 2 回と回答参照 1 回が含まれる",
+            ("GET", DOCUMENT + "/audit", 200),
+            '(actions.count("閲覧"), actions.count("回答参照")) == (2, 1)',
+            readout=("件数", 5),
+        ),
+        "leave-first": Operation(
+            "最初の部署から読者だけを外して所属の世代を進める",
+            ("PUT", "/api/groups/{key}", 200),
+            'state == (identity, body["leaders"], subjects, change["expected"] + 1)',
+        ),
+        "single-role": Operation(
+            "もう一つの部署に残っている間は集計が変わらない",
+            ("GET", "/api/usage", 200),
+            "response.json() == before",
+            readout=("件数", 1),
+            audit_period=(("start", "2000-01-01"), ("end", "2099-12-31")),
+        ),
+        "leave-second": Operation(
+            "兼務先から同じ読者を外して所属の世代を進める",
+            ("PUT", "/api/groups/{key}", 200),
+            'state == (identity, body["leaders"], subjects, change["expected"] + 1)',
+        ),
+        "join-other": Operation(
+            "公開先と異なる異動先に読者を追加する",
+            ("PUT", "/api/groups/{key}", 200),
+            'state == (identity, body["leaders"], subjects, change["expected"] + 1)',
+        ),
+        "outside-document": Operation(
+            "異動した読者は対象文書を開けない",
+            ("GET", DOCUMENT, 404),
+            'response.json() == {"detail": "文書が見つかりません。"}',
+        ),
+        "outside-document-audit": Operation(
+            "異動した読者は元の組織の監査記録を参照できない",
+            ("GET", DOCUMENT + "/audit", 403),
+            'response.json() == {"detail": "この操作を行う権限がありません。"}',
+        ),
+        "outside-usage": Operation(
+            "異動した読者には元の組織の実績を返さない",
+            ("GET", "/api/usage", 200),
+            "response.json() == []",
+            readout=("件数", 0),
+            audit_period=(("start", "2000-01-01"), ("end", "2099-12-31")),
+        ),
+        "moved-usage": Operation(
+            "所属から外れた読者の閲覧と検索、引用を集計対象に残さない",
+            ("GET", "/api/usage", 200),
+            "response.json() == [remaining]",
+            readout=("件数", 1),
+            audit_period=(("start", "2000-01-01"), ("end", "2099-12-31")),
+        ),
+        "retained-audit": Operation(
+            "異動後も所属監査担当の閲覧履歴を欠損なく保持する",
+            ("GET", DOCUMENT + "/audit", 200),
+            "response.json() == audit",
+            readout=("件数", 5),
+        ),
     },
     "tests/test_governance.py::test_activity_inquiry_access": {
+        "activity-project": Operation(
+            "読者と監査担当が所属するプロジェクトを第一世代で登録する",
+            ("POST", "/api/groups", 201),
+            'seen == (["owner"], ["auditor", "reader"], 1)',
+            readout=("世代", 1),
+        ),
+        "activity-document": Operation(
+            "登録先のプロジェクトで、公開版も下書きもない初版を作る",
+            ("POST", "/api/documents", 201),
+            'seen == (team["id"], 1, None, None)',
+        ),
+        "activity-publish": Operation(
+            "同じ文書の更新番号が2となり、下書きではなく公開版ができる",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (doc["id"], 2, True, None)',
+        ),
+        "activity-read": Operation(
+            "読者が開いた公開版が登録先の文書・版・題名に一致する",
+            ("GET", DOCUMENT, 200),
+            'seen == (doc["id"], published["published"], "公開済み", revision["title"])',
+        ),
         "personal-activity": Operation(
             "文書を一度開いた読者の操作履歴が閲覧 1 件であることを確認する",
             ("GET", "/api/activity", 200),
@@ -830,6 +1896,16 @@ CASE_OPERATIONS = {
             "response.json() == [event]",
             readout=("件数", 1),
         ),
+        "activity-org-restricted": Operation(
+            "一般読者は組織の履歴を取得できない",
+            ("GET", "/api/activity", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
+        "activity-body": Operation(
+            "履歴からの問い合わせに本文を添えると受け付けない",
+            ("POST", "/api/activity/{trace}/inquiries", 422),
+            'response.json() == {"detail": INQUIRY_NO_BODY}',
+        ),
         "submit-inquiry": Operation(
             "閲覧履歴から本人の問い合わせを受け付ける",
             ("POST", "/api/activity/{trace}/inquiries", 200),
@@ -839,6 +1915,58 @@ CASE_OPERATIONS = {
             "同じ閲覧履歴への再送には初回と同じ受付結果が返る",
             ("POST", "/api/activity/{trace}/inquiries", 200),
             "response.json() == submitted.json()",
+        ),
+        "activity-inbox-restricted": Operation(
+            "申告者は運営の受付一覧を開けない",
+            ("GET", "/api/inquiries", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
+        "activity-other": Operation(
+            "別人の個人履歴は本人の詳細として見つからない",
+            ("GET", "/api/activity/{trace}", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
+        ),
+        "activity-outside": Operation(
+            "所属外の監査担当には組織の閲覧履歴を開示しない",
+            ("GET", "/api/activity/{trace}", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
+        ),
+        "activity-outside-submit": Operation(
+            "所属外の担当者は組織の履歴から問い合わせできない",
+            ("POST", "/api/activity/{trace}/inquiries", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
+        ),
+        "activity-outside-audit": Operation(
+            "所属外の監査担当には文書の監査一覧を返さない",
+            ("GET", DOCUMENT + "/audit", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
+        "activity-member": Operation(
+            "所属する監査担当は読者の閲覧記録と同じ一件を確認できる",
+            ("GET", "/api/activity/{trace}", 200),
+            "response.json() == [event]",
+            readout=("件数", 1),
+        ),
+        "activity-roster": Operation(
+            "責任者が監査担当を外すと読者が残り、名簿の世代が一つ進む",
+            ("PUT", "/api/groups/{key}", 200),
+            'seen == (team["id"], ["reader"], team["generation"] + 1)',
+            readout=("世代", 2),
+        ),
+        "activity-former": Operation(
+            "所属終了後は同じ組織の詳細を開示しない",
+            ("GET", "/api/activity/{trace}", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
+        ),
+        "activity-former-submit": Operation(
+            "所属終了後は同じ組織の履歴から新たに受け付けない",
+            ("POST", "/api/activity/{trace}/inquiries", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
+        ),
+        "activity-unknown": Operation(
+            "記録にない要求番号では詳細を返さない",
+            ("GET", "/api/activity/{trace}", 404),
+            'response.json() == {"detail": INQUIRY_NO_EVENT}',
         ),
         "received-inquiry": Operation(
             "運営が取得した受付と送信した受付が一致する",
@@ -1060,6 +2188,26 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_governance.py::test_revoke_document_access": {
+        "access-unit": Operation(
+            "申請を管理する部署に作成者と取消担当の両者をリーダーとして設定する",
+            ("POST", "/api/groups", 201),
+            '(department["kind"], department["leaders"]) == (unit["kind"], unit["leaders"])',
+        ),
+        "access-project": Operation(
+            "文書を管理するプロジェクトが指定した部署の配下になる",
+            ("POST", "/api/groups", 201),
+            'state == (team["kind"], team["leaders"], department["id"])',
+        ),
+        "access-document": Operation(
+            "指定したプロジェクトのリーダーが閲覧を承認する文書を作成する",
+            ("POST", "/api/documents", 201),
+            'state == (project["id"], ["project_leader"], 1, None)',
+        ),
+        "access-publish": Operation(
+            "添付付きの初版を対象文書に公開し、審査中の版は残らない",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'state == (doc["id"], doc["sequence"] + 1, None, True)',
+        ),
         "access-request": Operation(
             "読者が初めて閲覧を申請する",
             ("POST", ACCESS_REQUEST, 201),
@@ -1072,6 +2220,11 @@ CASE_OPERATIONS = {
             '(body.get("status"), body.get("generation")) == ("承認済み", row["generation"] + 1)',
             expected_state=("承認済み", 2),
         ),
+        "access-duplicate-vote": Operation(
+            "承認済みの申請に対する旧世代の再投票は成立しない",
+            ("POST", "/api/access-requests/{key}/votes", 409),
+            'response.json() == {"detail": "申請状態または承認経路が変わりました。"}',
+        ),
         "access-read": Operation(
             "承認された読者が対象の文書を開く",
             ("GET", DOCUMENT, 200),
@@ -1083,16 +2236,38 @@ CASE_OPERATIONS = {
             "response.content == fixture_attachment",
             expected_bytes=35,
         ),
+        "access-unrelated": Operation(
+            "関係のない利用者の申請一覧に対象の申請は表示されない",
+            ("GET", "/api/access-requests", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
         "access-outsider": Operation(
             "権限外の利用者による取消を拒否する",
             ("POST", REVOKE, 403),
             'set(response.json()) == {"detail"}',
+        ),
+        "access-manager": Operation(
+            "部署リーダーの申請一覧に承認後の世代の対象が取消可能として並ぶ",
+            ("GET", "/api/access-requests", 200),
+            'state == (row["id"], granted["generation"], True)',
+            readout=("件数", 1),
+        ),
+        "access-stale-revoke": Operation(
+            "承認前の世代を指定した取消は成立しない",
+            ("POST", REVOKE, 409),
+            'response.json() == {"detail": "申請状態が変わりました。"}',
         ),
         "access-revoke": Operation(
             "部署リーダーが現在の世代の閲覧承認を取り消す",
             ("POST", REVOKE, 200),
             '(body.get("status"), body.get("generation")) == ("取消済み", granted["generation"] + 1)',
             expected_state=("取消済み", 3),
+        ),
+        "access-repeat-revoke": Operation(
+            "取消を同じ世代で再送しても二度目は受け付けない",
+            ("POST", REVOKE, 409),
+            'response.json() == {"detail": "申請状態が変わりました。"}',
         ),
         "access-read-denied": Operation(
             "取消後は同じ読者が同じ文書を開けない",
@@ -1470,12 +2645,16 @@ def check_window(node, traces, size):
 
 
 def lifecycle_stages():
+    yield "tests/test_governance.py::test_publication_control", "granted"
+    yield "tests/test_governance.py::test_personal_draft_attachments", "granted"
     for node, case in MODEL_CASES.items():
         yield node, case["stage"]
     for node in WINDOW_CASES:
         yield node, "granted"
+    yield "tests/test_governance.py::test_usage_and_audit_export", "granted"
     for node, (_, access) in DECISIONS.items():
         yield node, ("pending" if access else "draft")
+    yield "tests/test_governance.py::test_access_withdrawal", "pending"
 
 
 LIFECYCLE_STAGES = dict(lifecycle_stages())
@@ -1546,17 +2725,35 @@ def decision_order(node, traces, operations):
 
 GOVERNANCE_SETUP = "tests/test_governance.py::test_"
 for name in (
-    "access_withdrawal",
     "publication_withdrawal",
     "personal_shelf",
-    "usage_and_audit_export",
-    "publication_control",
-    "personal_draft_attachments",
 ):
     node = GOVERNANCE_SETUP + name
     CASE_OPERATIONS[node] = SETUP | CASE_OPERATIONS.get(node, {})
 # 通知試験では既読処理のあとに承認を依頼する文書を作成する。
 CASE_OPERATIONS[GOVERNANCE_SETUP + "personal_notices"].update(SETUP)
+CASE_OPERATIONS[GOVERNANCE_SETUP + "personal_notices"].update(
+    {
+        "approval-notice": Operation(
+            "承認担当者に対象文書の未読・要対応の通知を 1 件表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("公開承認依頼", path.rsplit("/", 1)[-1], True, False, 1, 1)',
+            readout=("通知件数", 1),
+        ),
+        "read-approval-notice": Operation(
+            "通知を既読にしても承認の要対応件数は 1 件のまま",
+            ("PUT", "/api/messages/{key}/read", 200),
+            '(row["id"], row["read"], result["unread"], result["pending"]) == (task["id"], True, 0, 1)',
+            readout=("通知件数", 1),
+        ),
+        "approval-stays-pending": Operation(
+            "通知を読み直しても同じ通知が既読で残り、承認待ちのまま",
+            ("GET", "/api/messages", 200),
+            '(row["id"], row["read"], result["unread"], result["pending"]) == (task["id"], True, 0, 1)',
+            readout=("通知件数", 1),
+        ),
+    }
+)
 
 
 def check_lifecycle_setup(traces, matched, size):
@@ -1643,6 +2840,25 @@ def digest(trace_text):
     return hashlib.sha256(trace_text.encode()).hexdigest()
 
 
+def transfer_order(operations, traces):
+    """移管の確定と競合だけはどちらの応答が先でもよい。"""
+    if len(traces) != len(operations):
+        raise ValueError("組織変更の操作数が一致しません。")
+    moved, conflict = "role-moved", "role-conflict"
+    rows = [json.loads(raw) for raw in traces[-2:]]
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError("並行移管の記録がありません。")
+    routes = [row.get("route") for row in rows]
+    expected = [list(operations[key].route) for key in (moved, conflict)]
+    if routes == expected:
+        return operations
+    if routes != expected[::-1]:
+        raise ValueError("並行移管の確定と競合が一件ずつ必要です。")
+    reordered = operations.copy()
+    reordered[moved] = reordered.pop(moved)
+    return reordered
+
+
 def operation_assertions(values, traces, observations):
     receipts = [json.loads(value) for value in values.get("http_assertion", [])]
     executed = {}
@@ -1654,6 +2870,8 @@ def operation_assertions(values, traces, observations):
     operations = case_operations(node)
     if node in DECISIONS:
         operations = decision_order(node, traces, operations)
+    elif node == ROLE_CASE:
+        operations = transfer_order(operations, traces)
     if not operations:
         if receipts or executed:
             raise ValueError("操作別の検査を別ケースに掲載できません。")

@@ -80,6 +80,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const guideDir = "build/evidence/screenshots/guide-images";
     fs.mkdirSync(guideDir,{recursive:true});
     async function capture(id, target) {
+      return captureOn(page,id,target);
+    }
+    async function captureOn(page,id,target) {
       assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
       const collisions = await page.locator("article button:visible").evaluateAll(buttons => {
         const boxes = buttons.map(button => [button.textContent, button.getBoundingClientRect()]);
@@ -338,8 +341,15 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await roleTab.goto(portal + "#/settings");
     await roleTab.getByRole("button",{name:"メタデータ項目を追加"}).waitFor();
     await rolePreview("剥奪");
+    const recheck=roleTab.waitForResponse(r=>r.url()===portal+"api/me"&&r.request().method()==="GET");
     await roleTab.reload();
-    await roleTab.getByText("この画面を開く権限がないか、画面が見つかりません。",{exact:true}).waitFor();
+    const afterRevoke=await recheck;
+    assert.equal(afterRevoke.status(),200);
+    assert.deepEqual(await afterRevoke.json(),{subject:"reader",auditor:false,admin:false});
+    const noSettings=roleTab.getByText("この画面を開く権限がないか、画面が見つかりません。",{exact:true});
+    await noSettings.waitFor();
+    assert.equal(await roleTab.getByRole("button",{name:"メタデータ項目を追加"}).count(),0);
+    await captureOn(roleTab,"94-role-revoked",noSettings);
     await roleTab.close();
     await go("編集・承認");
     await page.getByText("文書を作成",{exact:true}).click();
@@ -640,6 +650,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByText("承認待ち（1/2段階・管理者）",{exact:true}).waitFor();
     await button("閲覧申請を取り下げる").click();
     await page.getByText("閲覧申請を取り下げました。",{exact:true}).waitFor();
+    await button("再申請").waitFor();
+    await capture("94-access-withdrawn", page.getByText("閲覧申請を取り下げました。",{exact:true}));
     await button("再申請").click();
     await page.getByText("承認待ち（1/2段階・管理者）",{exact:true}).waitFor();
     await capture("access-pending", page.getByRole("cell",{name:"承認待ち",exact:true}));
@@ -731,7 +743,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(7,"#purpose");
     await page.locator("#purpose a").first().focus();
     await take(25,"#purpose a:focus");
-    await require("./flows/rule_review.cjs")({switchActor,currentPage:()=>page,go});
+    await require("./flows/rule_review.cjs")({switchActor,currentPage:()=>page,go,
+      checkpoint:async stage=>{
+        if(stage==="approved") await capture("94-rule-approved",button("観点を確認"));
+        if(stage==="evaluated" || stage==="replayed") {
+          await capture("94-rule-"+stage,page.locator("article .quote").filter({hasText:"復旧には手順書を使います。"}));
+        }
+      },
+    });
     await take(34,"article .panel");
     await switchActor("browser-fixture");
     await page.locator(".account summary").click();
@@ -839,6 +858,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByText("最近開いた文書から削除しました。",{exact:true}).waitFor();
     await docLink("お気に入り").click();
     await docLink("運用手順改訂").waitFor();
+    await button("解除").waitFor();
+    await capture("94-favorites", docLink("運用手順改訂"));
     await page.locator(".filters summary").click();
     await docLink("運用手順改訂").click();
     await docLink("一覧に戻る").click();
@@ -868,6 +889,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("自分のプロフィールを確認").click();
     await page.locator("#my-display").waitFor();
     assert.equal(await page.locator("#my-display").inputValue(),"編集担当");
+    await capture("94-profile-saved", page.locator("#my-display"));
     for (const scene of await require("./rich_editor.cjs")(browser, portal)) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
@@ -918,6 +940,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
+    await require("./flows/operation_evidence94.cjs")({portal,context,switchActor,currentPage:()=>page,go,capture});
+    await require("./flows/operation_edges94.cjs")({portal,context,switchActor,currentPage:()=>page,capture});
+    await require("./flows/operation_reader94.cjs")({portal,context,switchActor,currentPage:()=>page,capture});
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();
