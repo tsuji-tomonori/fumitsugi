@@ -31,6 +31,8 @@ INPUTS = (
     "encoder.json",
     "encoder-unit-coverage.json",
     LAMBDA_REPORT.name,
+    "provenance-coverage-raw.json",
+    "provenance-coverage.json",
 )
 
 

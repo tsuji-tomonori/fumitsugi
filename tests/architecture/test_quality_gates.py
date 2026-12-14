@@ -1209,6 +1209,7 @@ def test_provenance_coverage_gate(tmp_path, expected_error, coverage_samples):
 def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, coverage_samples):
     """独立計測の保存前に元データ・変更版・試行を再照合し、違う結果を証跡に入れない。"""
     from packages.tools.ci.artifact_source import report_sources
+    from packages.tools.ci.design_check import INPUTS, copy_inputs
     from packages.tools.testing.provenance_coverage import TARGET, check_receipt, receipt
 
     code = tmp_path / TARGET
@@ -1221,6 +1222,37 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     source = {"repository": "example/fixture", "sha": "a" * 40, "run": "19", "pr": "7", "event": "pull_request"}
     accepted = receipt(data, source, 1, tmp_path)
     check_receipt(json.loads(json.dumps(accepted)), receipt(data, source, 1, tmp_path))
+
+    actual, rebuilt = tmp_path / "actual", tmp_path / "rebuilt"
+    actual.mkdir()
+    rebuilt.mkdir()
+    for name in INPUTS:
+        (actual / name).write_text("{}", encoding="utf-8")
+    # 生成元で検証した明細と判定を、再生成側にも同じバイト列で渡す。
+    inputs = {
+        "provenance-coverage-raw.json": data,
+        "provenance-coverage.json": (json.dumps(accepted, ensure_ascii=False, indent=2) + "\n").encode(),
+    }
+    for name, contents in inputs.items():
+        (actual / name).write_bytes(contents)
+    copy_inputs(actual, rebuilt)
+    compare(actual, rebuilt)
+    for name, contents in inputs.items():
+        path = rebuilt / name
+        path.write_bytes(contents + b"\n")
+        with expected_error(ValueError, match=name):
+            compare(actual, rebuilt)
+        path.write_bytes(contents)
+        missing = actual / name
+        missing.unlink()
+        fresh = tmp_path / ("missing-" + name)
+        fresh.mkdir()
+        with expected_error(FileNotFoundError, match=name):
+            copy_inputs(actual, fresh)
+        missing.write_bytes(contents)
+    (actual / "unregistered.json").write_text("{}", encoding="utf-8")
+    with expected_error(ValueError, match="unregistered.json"):
+        compare(actual, rebuilt)
     for other in (
         receipt(data + b"\n", source, 1, tmp_path),
         receipt(data, source | {"sha": "b" * 40}, 1, tmp_path),
