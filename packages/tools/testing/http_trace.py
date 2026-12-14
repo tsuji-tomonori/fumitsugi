@@ -44,6 +44,7 @@ class Operation(NamedTuple):
     predicate: str
     assertion: str | None = None
     status_assertion: str = STATUS_ASSERTION
+    expected_state: tuple[str, int] | None = None
 
     @property
     def assertions(self):
@@ -128,11 +129,13 @@ CASE_OPERATIONS = {
             "読者が初めて閲覧を申請する",
             ("POST", ACCESS_REQUEST, 201),
             '(body.get("status"), body.get("generation")) == ("承認待ち", 1)',
+            expected_state=("承認待ち", 1),
         ),
         "access-grant": Operation(
             "承認者が読者の閲覧を許可する",
             ("POST", "/api/access-requests/{key}/votes", 200),
             '(body.get("status"), body.get("generation")) == ("承認済み", row["generation"] + 1)',
+            expected_state=("承認済み", 2),
         ),
         "access-read": Operation(
             "承認された読者が対象の文書を開く",
@@ -153,6 +156,7 @@ CASE_OPERATIONS = {
             "部署リーダーが現在の世代の閲覧承認を取り消す",
             ("POST", REVOKE, 200),
             '(body.get("status"), body.get("generation")) == ("取消済み", granted["generation"] + 1)',
+            expected_state=("取消済み", 3),
         ),
         "access-read-denied": Operation(
             "取消後は同じ読者が同じ文書を開けない",
@@ -173,6 +177,7 @@ CASE_OPERATIONS = {
             "読者が新しい世代で閲覧を再申請する",
             ("POST", ACCESS_REQUEST, 201),
             '(body.get("status"), body.get("generation")) == ("承認待ち", revoked["generation"] + 1)',
+            expected_state=("承認待ち", 4),
         ),
     },
 }
@@ -443,4 +448,16 @@ def render(values, observations):
                     + f"：期待 true ／ 実測 {str(item['predicate']).lower()}",
                 ]
             )
+            if operation.expected_state is not None:
+                state, generation = operation.expected_state
+                body = data["output"]
+                if (
+                    not isinstance(body, dict)
+                    or type(body.get("generation")) is not int
+                    or (body.get("status"), body["generation"]) != operation.expected_state
+                ):
+                    raise ValueError(f"操作 {n} の状態と世代が検査式の期待値と一致しません。")
+                result.append(
+                    f"- 状態と世代：期待 {state}（世代 {generation}） ／ 実測 {body['status']}（世代 {body['generation']}）"
+                )
     return result

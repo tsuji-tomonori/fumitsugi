@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 from packages.tools.design_docs import save
 from packages.tools.testing.evidence import item_name
-from packages.tools.testing.http_trace import CONCURRENT_CASE, boundary_operations, case_operations, render
+from packages.tools.testing.http_trace import CONCURRENT_CASE, case_operations, render
 
 
 def response_matrix(spec, junit):
@@ -23,15 +23,14 @@ def response_matrix(spec, junit):
         props = case.findall("./properties/property")
         node = next((p.get("value") for p in props if p.get("name") == "nodeid"), None)
         if node:
-            boundary = boundary_operations(node)
-            if boundary or node == CONCURRENT_CASE:
+            if operations := case_operations(node):
                 values = defaultdict(list)
                 for prop in props:
                     values[prop.attrib["name"]].append(prop.attrib["value"])
                 render(values, values["observation"])
-                if boundary:
-                    checked_boundaries.add(boundary["boundary"].route)
-                else:
+                if "boundary" in operations:
+                    checked_boundaries.add(operations["boundary"].route)
+                elif node == CONCURRENT_CASE:
                     checked_conflicts.update(conflict_routes)
             for prop in props:
                 if prop.get("name") == "http_response":
