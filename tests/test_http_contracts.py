@@ -43,13 +43,19 @@ def test_approval_and_review_contract(client, checked_http, checked_response):
     """担当者が文書を承認し、公開した版の引用を根拠に規程の判定を再現できる。"""
     app.dependency_overrides[principal] = lambda: ("owner", False, False)
     group = {"kind": "プロジェクト", "name": "品質", "leaders": ["owner"]}
-    project = client.post("/api/groups", json=group).json()
+    with checked_response("review-team", "/api/groups", json=group) as response:
+        project = response.json()
+        actual = project["leaders"], project["kind"], project["generation"]
+        assert actual == (group["leaders"], group["kind"], 1)
     key = project["id"]
     change = {**group, "expected": project["generation"], "leaders": ["owner", "lead"]}
     with checked_response("update-leaders", "/api/groups/" + key, json=change) as response:
         saved = response.json()
         assert saved["leaders"] == ["owner", "lead"] and saved["generation"] == project["generation"] + 1
-    doc = client.post("/api/documents", json={"project": key}).json()
+    with checked_response("review-document", "/api/documents", json={"project": key}) as response:
+        doc = response.json()
+        actual = doc["project"], doc["sequence"], doc["steps"], doc["published"], doc["draft"]
+        assert actual == (key, 1, [], None, None)
     url = "/api/documents/" + doc["id"]
     settings = {"project": key, "expected": doc["sequence"], "steps": [key]}
     with checked_response("set-approval-steps", url + "/settings", json=settings) as response:
@@ -57,7 +63,10 @@ def test_approval_and_review_contract(client, checked_http, checked_response):
         actual = (updated["id"], updated["project"], updated["steps"], updated["sequence"])
         assert actual == (doc["id"], key, [key], doc["sequence"] + 1)
     rev = {"title": "手順", "expected": updated["sequence"], "sections": [{"heading": "復旧", "text": "再開する"}]}
-    draft = client.post(url + "/revisions", json=rev).json()
+    with checked_response("review-submission", url + "/revisions", json=rev) as response:
+        draft = response.json()
+        seen = draft["id"], draft["sequence"], draft["published"], bool(draft["draft"])
+        assert seen == (doc["id"], updated["sequence"] + 1, None, True)
     request = {"project": key, "title": "手順", "checks": ["復旧"]}
 
     def verify_new_rule(response):
@@ -105,7 +114,7 @@ def test_approval_and_review_contract(client, checked_http, checked_response):
     checked_http("read-grounded-review", "/api/reviews/" + reviewed["id"], verify_replay)
 
 
-def test_concurrent_update_contract(client, checked_http):
+def test_concurrent_update_contract(client, checked_http, checked_response):
     """設定・組織・文書・承認の競合理由を操作ごとに応答と照合し、対象や監査を変えない。"""
     from packages.database.src.store import transaction
 
@@ -130,12 +139,28 @@ def test_concurrent_update_contract(client, checked_http):
     field = {"label": "情報", "visibility": "全員", "expected": 100}
     policy = {"expected": 100}
     group = {"kind": "プロジェクト", "name": "品質", "leaders": ["owner", "lead"]}
-    project = client.post("/api/groups", json=group).json()["id"]
-    doc = client.post("/api/documents", json={"project": project, "steps": [project]}).json()
+    with checked_response("revision-team", "/api/groups", json=group) as response:
+        team = response.json()
+        actual = team["leaders"], team["kind"], team["generation"]
+        assert actual == (group["leaders"], group["kind"], 1)
+    project = team["id"]
+    with checked_response(
+        "revision-document", "/api/documents", json={"project": project, "steps": [project]}
+    ) as response:
+        doc = response.json()
+        actual = doc["project"], doc["sequence"], doc["steps"], doc["published"], doc["draft"]
+        assert actual == (project, 1, [project], None, None)
     url = "/api/documents/" + doc["id"]
-    rule = client.post("/api/rules", json={"project": project, "title": "規程", "checks": ["項目"]}).json()
+    request = {"project": project, "title": "規程", "checks": ["項目"]}
+    with checked_response("new-unapproved-rule", "/api/rules", json=request) as response:
+        rule = response.json()
+        seen = rule["project"], rule["title"], rule["checks"], rule["author"], rule["approved_by"]
+        assert seen == (project, request["title"], request["checks"], "owner", None)
     revision = {"expected": doc["sequence"], "title": "題名", "sections": [{"heading": "項目", "text": "本文"}]}
-    saved = client.post(url + "/revisions", json=revision).json()
+    with checked_response("revision-submission", url + "/revisions", json=revision) as response:
+        saved = response.json()
+        seen = saved["id"], saved["sequence"], saved["published"], bool(saved["draft"])
+        assert seen == (doc["id"], doc["sequence"] + 1, None, True)
     before = snapshot()
     checked_http("metadata-conflict", "/api/metadata/topic", verify_settings, json=field)
     checked_http("policy-conflict", "/api/approval-policy", verify_settings, json=policy)

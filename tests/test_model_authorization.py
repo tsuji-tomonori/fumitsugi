@@ -79,35 +79,44 @@ def test_authorization_decisions(case):
     assert observed == case["permit"]
 
 
-def setup_lifecycle(client, stage, login):
+def setup_lifecycle(client, checked_response, stage, login):
     login("owner")
-    audience = client.post(
-        "/api/groups",
-        json={"kind": "プロジェクト", "name": "公開先", "leaders": ["owner"], "members": ["reader", "approver"]},
-    ).json()
-    team = client.post(
-        "/api/groups",
-        json={
-            "kind": "プロジェクト",
-            "name": "編集担当",
-            "leaders": ["owner", "approver"],
-            "viewers": [audience["id"]],
-        },
-    ).json()
-    doc = client.post(
-        "/api/documents",
-        json={"project": team["id"], "steps": ["project_leader"], "access_steps": ["project_leader"]},
-    ).json()
+    audience_request = {
+        "kind": "プロジェクト",
+        "name": "公開先",
+        "leaders": ["owner"],
+        "members": ["reader", "approver"],
+    }
+    with checked_response("setup-audience", "/api/groups", json=audience_request) as response:
+        audience = response.json()
+        roster = audience["leaders"], audience["members"], audience["generation"]
+        assert roster == (["owner"], ["reader", "approver"], 1)
+    team_request = {
+        "kind": "プロジェクト",
+        "name": "編集担当",
+        "leaders": ["owner", "approver"],
+        "viewers": [audience["id"]],
+    }
+    with checked_response("setup-editors", "/api/groups", json=team_request) as response:
+        team = response.json()
+        scope = team["leaders"], team["viewers"], team["id"] != audience["id"]
+        assert scope == (["owner", "approver"], [audience["id"]], True)
+    settings = {"project": team["id"], "steps": ["project_leader"], "access_steps": ["project_leader"]}
+    with checked_response("setup-document", "/api/documents", json=settings) as response:
+        doc = response.json()
+        policy = doc["project"], doc["steps"], doc["access_steps"], doc["sequence"], doc["draft"], doc["published"]
+        assert policy == (team["id"], ["project_leader"], ["project_leader"], 1, None, None)
     path = "/api/documents/" + doc["id"]
-    submission = client.post(
-        path + "/revisions",
-        json={
-            "expected": doc["sequence"],
-            "title": "運用手順",
-            "sections": [{"heading": "復旧", "text": "復旧手順を実行。"}],
-            "attachments": [{"name": "manual.txt", "data": "YWJj"}],
-        },
-    ).json()
+    revision = {
+        "expected": doc["sequence"],
+        "title": "運用手順",
+        "sections": [{"heading": "復旧", "text": "復旧手順を実行。"}],
+        "attachments": [{"name": "manual.txt", "data": "YWJj"}],
+    }
+    with checked_response("setup-draft", path + "/revisions", json=revision) as response:
+        submission = response.json()
+        submitted = submission["id"], submission["sequence"], bool(submission["draft"]), submission["published"]
+        assert submitted == (doc["id"], doc["sequence"] + 1, True, None)
     vote = {"expected": submission["sequence"], "revision": submission["draft"], "accept": True}
     if stage == "draft":
         return path, vote, "none", 0
@@ -144,16 +153,19 @@ def setup_lifecycle(client, stage, login):
 
 
 @cases
-def test_authorization_http_replay(client, case, monkeypatch, request):
+def test_authorization_http_replay(client, case, monkeypatch, request, http_assertions, checked_response):
     """同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。"""
     import os
+    from contextlib import nullcontext
 
     import boto3
+
+    from packages.tools.testing.http_trace import CASE_OPERATIONS
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, vote, grant, generation = setup_lifecycle(client, case["stage"], login)
+    path, vote, grant, generation = setup_lifecycle(client, checked_response, case["stage"], login)
     external = Mock()
     monkeypatch.setattr(boto3, "client", external)
     monkeypatch.setenv("QUEUE_URL", "test")
@@ -184,13 +196,36 @@ def test_authorization_http_replay(client, case, monkeypatch, request):
     assert set(checks) == set(CONDITIONS)
     checks["unknown"] = lambda: client.get("/api/unknown-operation").status_code == 200
     observations = {}
+    statuses = []
+    client.event_hooks["response"].append(lambda response: statuses.append(response.status_code))
+    operations = CASE_OPERATIONS[request.node.nodeid]
+    remaining = (key for key in operations if not key.startswith("setup-"))
     for op, check in checks.items():
         before = snapshot()
         allowed = case["permit"].get(op, False)
+        start = len(request.node.user_properties)
+        statuses.clear()
         observations[op] = check()
-        assert observations[op] == allowed, (op, case["stage"], case["actor"])
+        (observed_status,) = statuses
+        traces = [value for item, value in request.node.user_properties[start:] if item == "http_trace"]
+        if op in CONDITIONS:
+            key = f"{case['actor']}:{case['stage']}:{op}"
+            assert next(remaining) == key
+            (recorded,) = traces
+            operation = operations[key]
+            capture = http_assertions(key, operation, recorded)
+        else:
+            assert op == "unknown" and not traces
+            capture = nullcontext()
         if not allowed:
-            assert snapshot() == before, op
+            after = snapshot()
+        with capture:
+            if op in CONDITIONS:
+                assert observed_status == operation.route[2]
+            assert observations[op] == allowed, (op, case["stage"], case["actor"])
+            if not allowed:
+                assert after == before, op
+    assert next(remaining, None) is None
     request.node.user_properties.append(("observations", json.dumps([case["actor"], case["stage"], observations])))
 
 
@@ -210,7 +245,7 @@ def test_model_case_coverage():
 
 @pytest.mark.parametrize("kind", ["公開承認", "閲覧承認"])
 @pytest.mark.parametrize("first", [True, False, None])
-def test_decision_replay(client, kind, first):
+def test_decision_replay(client, kind, first, checked_response):
     """Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。"""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -218,7 +253,9 @@ def test_decision_replay(client, kind, first):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
     access = kind == "閲覧承認"
-    path, publication, grant, generation = setup_lifecycle(client, "pending" if access else "draft", login)
+    path, publication, grant, generation = setup_lifecycle(
+        client, checked_response, "pending" if access else "draft", login
+    )
     route = f"/api/access-requests/{grant}/votes" if access else path + "/votes"
     payload = {"expected": generation} if access else publication
     login("approver")
@@ -247,13 +284,13 @@ def test_decision_replay(client, kind, first):
         assert events[0]["kind"] == kinds[0 if accepted else 1]
 
 
-def test_search_revocation_projection(client):
+def test_search_revocation_projection(client, checked_response):
     """同じ検索語が公開・要申請文書にある場合の結果・節・引用・件数と直接取得を権限変更前後で照合する。"""
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    restricted, _, grant, generation = setup_lifecycle(client, "granted", login)
+    restricted, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
     login("owner")
     group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "一般", "leaders": ["owner"]}).json()
     doc = client.post("/api/documents", json={"project": group["id"]}).json()
@@ -286,13 +323,13 @@ def test_search_revocation_projection(client):
     assert key not in client.post("/api/answers", json={"query": "復旧"}).text
 
 
-def test_attachment_revocation_window(client, caplog):
+def test_attachment_revocation_window(client, caplog, checked_response):
     """非公開添付をキャッシュさせず、取消後の最初の取得で拒否し、機密URLを応答・ログに出さない。"""
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    path, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
     login("reader")
     attachment = path + "/attachments/manual.txt"
     response = client.get(attachment, follow_redirects=False)
@@ -314,14 +351,14 @@ def test_attachment_revocation_window(client, caplog):
     )
 
 
-def test_answer_candidate_boundary(client, monkeypatch):
+def test_answer_candidate_boundary(client, monkeypatch, checked_response):
     """候補が未許可の文書・別版を返しても本文を開示せず、権限のある正本だけを回答と監査に使う。"""
     from packages.backend.src import api
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    setup_lifecycle(client, "granted", login)
+    setup_lifecycle(client, checked_response, "granted", login)
     login("reader")
     query = {"query": "復旧"}
     expected = client.post("/api/answers", json=query).json()
@@ -345,7 +382,7 @@ def test_answer_candidate_boundary(client, monkeypatch):
 
 @pytest.mark.parametrize("kind", ["document", "attachment", "search", "answers"])
 @pytest.mark.parametrize("change", ["revoke", "transfer", "replace", "unchanged"])
-def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplog):
+def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplog, checked_response):
     """別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。"""
     from packages.database.src.store import Store, connect
 
@@ -355,7 +392,7 @@ def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplo
     conn = connect()
     assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
     conn.close()
-    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    path, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
     login("reader")
     old = Store.renew_read
     changed = []

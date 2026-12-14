@@ -5,9 +5,12 @@ import json
 import re
 import shlex
 from datetime import date
+from itertools import product
 from threading import Lock
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlencode
+
+from packages.tools.testing.authorization_cases import CASES, CONDITIONS
 
 FIELDS = frozenset(
     "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict".split()
@@ -152,6 +155,19 @@ CASE_OPERATIONS = {
             ("GET", "/api/notices", 200),
             'response.json()[0]["revision"] == rev["published"]',
             readout=("件数", 1),
+        ),
+        "no-portal-rules": Operation(
+            "規程をまだ作成していないので一覧は空",
+            ("GET", "/api/rules", 200),
+            "response.json() == []",
+            empty_list=True,
+        ),
+    },
+    "tests/test_api.py::test_validation": {
+        "distinct-rule-checks": Operation(
+            "規程で同じ観点を重複指定したときは内容検査で拒否する",
+            ("POST", "/api/rules", 422),
+            'detail["loc"] == ["body"] and "観点は一度ずつ指定してください。" in detail["msg"]',
         ),
     },
     "tests/test_governance.py::test_publication_control": {
@@ -395,16 +411,31 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_http_contracts.py::test_approval_and_review_contract": {
+        "review-team": Operation(
+            "規程の対象プロジェクトは作成者一人が責任者、初期世代 1",
+            ("POST", "/api/groups", 201),
+            'actual == (group["leaders"], group["kind"], 1)',
+        ),
         "update-leaders": Operation(
             "既存の責任者を残して承認担当者を追加し、世代が一つ進む",
             ("PUT", "/api/groups/{key}", 200),
             'saved["leaders"] == ["owner", "lead"] and saved["generation"] == project["generation"] + 1',
             readout=("世代", 2),
         ),
+        "review-document": Operation(
+            "初回登録時の文書は未公開で承認経路をまだ持たない",
+            ("POST", "/api/documents", 201),
+            "actual == (key, 1, [], None, None)",
+        ),
         "set-approval-steps": Operation(
             "対象文書の承認経路に所属プロジェクトを設定し、更新番号が一つ進む",
             ("PUT", "/api/documents/{key}/settings", 200),
             'actual == (doc["id"], key, [key], doc["sequence"] + 1)',
+        ),
+        "review-submission": Operation(
+            "承認経路を追加した文書に申請中の版だけが新設される",
+            ("POST", "/api/documents/{key}/revisions", 201),
+            'seen == (doc["id"], updated["sequence"] + 1, None, True)',
         ),
         "create-rule": Operation(
             "作成した規程が指定の所属・表題・確認項目・作成者を持ち、まだ承認されていない",
@@ -443,6 +474,26 @@ CASE_OPERATIONS = {
     CONCURRENT_CASE: {
         "empty-rules": Operation(
             "規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []", "predicate", empty_list=True
+        ),
+        "revision-team": Operation(
+            "競合確認のプロジェクトは二人が責任者、初期世代 1",
+            ("POST", "/api/groups", 201),
+            'actual == (group["leaders"], group["kind"], 1)',
+        ),
+        "revision-document": Operation(
+            "承認経路を指定した文書の初期世代に公開版と下書きがない",
+            ("POST", "/api/documents", 201),
+            "actual == (project, 1, [project], None, None)",
+        ),
+        "new-unapproved-rule": Operation(
+            "再承認試験に用いる規程は指定の内容・所属・作成者で未承認",
+            ("POST", "/api/rules", 201),
+            'seen == (project, request["title"], request["checks"], "owner", None)',
+        ),
+        "revision-submission": Operation(
+            "初回申請後の世代が一つ進み未承認の版だけがある",
+            ("POST", "/api/documents/{key}/revisions", 201),
+            'seen == (doc["id"], doc["sequence"] + 1, None, True)',
         ),
         "metadata-conflict": Operation(
             "古い世代のメタデータ設定を拒む", ("PUT", "/api/metadata/{key}", 409), STALE_SETTING
@@ -542,6 +593,139 @@ CASE_OPERATIONS = {
         ),
     },
 }
+MODEL_PREFIX = "tests/test_model_authorization.py::test_authorization_http_replay"
+MODEL_SETUP = {"draft": 4, "pending": 6, "granted": 7, "revoked": 8, "removed": 8}
+
+MODEL_ENDPOINTS = {
+    "read": ("GET", DOCUMENT, "文書"),
+    "sections": ("GET", DOCUMENT, "節"),
+    "attachment": ("GET", DOCUMENT + "/attachments/{name}", "添付"),
+    "workspace": ("GET", DOCUMENT, "編集対象"),
+    "search": ("POST", "/api/search", "検索結果"),
+    "citation": ("POST", "/api/answers", "引用"),
+    "access_vote": ("POST", "/api/access-requests/{key}/votes", "閲覧判断"),
+    "publish_vote": ("POST", DOCUMENT + "/votes", "公開判断"),
+}
+
+
+class NegativeObservation(Operation):
+    @property
+    def assertions(self):
+        expressions = (self.status_assertion, self.assertion)
+        return (*expressions, "after == before")
+
+
+def model_status(case, key):
+    if key in ("search", "citation") or case["permit"][key]:
+        return 200
+    if key in ("read", "sections", "attachment"):
+        return 404
+    stage = case["stage"]
+    if key == "access_vote" and stage == "draft":
+        return 404
+    if key == "workspace" or case["actor"] == "outside" or (case["actor"] == "reader" and stage == "removed"):
+        return 403
+    if key == "publish_vote":
+        return 403 if stage == "draft" else 409
+    if key == "access_vote":
+        return 403 if stage == "pending" else 409
+    raise ValueError("未定義の操作")
+
+
+def model_operations(case):
+    actor, stage = case["actor"], case["stage"]
+    if MODEL_ENDPOINTS.keys() != CONDITIONS.keys() or case["permit"].keys() != CONDITIONS.keys():
+        raise ValueError("未登録の操作")
+    return {
+        f"{actor}:{stage}:{name}": (Operation if case["permit"][name] else NegativeObservation)(
+            f"{CONDITIONS[name]} {actor} / {stage}：{label}のモデル期待値を照合",
+            (method, path, model_status(case, name)),
+            f'observations["{name}"] == {case["permit"][name]}',
+            "observations[op] == allowed",
+        )
+        for name, (method, path, label) in MODEL_ENDPOINTS.items()
+    }
+
+
+MODEL_CASES = {MODEL_PREFIX + f"[{case['actor']}-{case['stage']}]": case for case in CASES}
+CASE_OPERATIONS.update({node: model_operations(case) for node, case in MODEL_CASES.items()})
+
+
+SETUP = {
+    "setup-audience": Operation(
+        "公開先の責任者・読者・承認者と初期世代を確認する",
+        ("POST", "/api/groups", 201),
+        'roster == (["owner"], ["reader", "approver"], 1)',
+    ),
+    "setup-editors": Operation(
+        "公開先とは別に作成した編集組織の責任者と公開先を確認する",
+        ("POST", "/api/groups", 201),
+        'scope == (["owner", "approver"], [audience["id"]], True)',
+    ),
+    "setup-document": Operation(
+        "編集組織・公開と閲覧の両承認経路を確認し、初期状態は未公開・版なし",
+        ("POST", "/api/documents", 201),
+        'policy == (team["id"], ["project_leader"], ["project_leader"], 1, None, None)',
+    ),
+    "setup-draft": Operation(
+        "申請で対象文書の世代が 1 つ進み、公開版なしで下書きができる",
+        ("POST", DOCUMENT + "/revisions", 201),
+        'submitted == (doc["id"], doc["sequence"] + 1, True, None)',
+    ),
+}
+
+
+def lifecycle_nodes():
+    suite = "tests/test_model_authorization.py::test_"
+    yield from MODEL_CASES
+    for name in ("search_revocation_projection", "attachment_revocation_window", "answer_candidate_boundary"):
+        yield suite + name
+    for first, kind in product((True, False, None), ("公開承認", "閲覧承認")):
+        label = kind.encode("unicode_escape").decode("ascii")
+        yield suite + f"decision_replay[{first}-{label}]"
+    for change, resource in product(
+        ("revoke", "transfer", "replace", "unchanged"), ("document", "attachment", "search", "answers")
+    ):
+        yield suite + f"revocation_during_read[{change}-{resource}]"
+
+
+LIFECYCLE_NODES = frozenset(lifecycle_nodes())
+for lifecycle_node in sorted(LIFECYCLE_NODES):
+    CASE_OPERATIONS[lifecycle_node] = SETUP | CASE_OPERATIONS.get(lifecycle_node, {})
+
+
+GOVERNANCE_SETUP = "tests/test_governance.py::test_"
+for name in (
+    "access_withdrawal",
+    "publication_withdrawal",
+    "personal_shelf",
+    "usage_and_audit_export",
+    "publication_control",
+    "personal_draft_attachments",
+):
+    node = GOVERNANCE_SETUP + name
+    CASE_OPERATIONS[node] = SETUP | CASE_OPERATIONS.get(node, {})
+# 通知試験では既読処理のあとに承認を依頼する文書を作成する。
+CASE_OPERATIONS[GOVERNANCE_SETUP + "personal_notices"].update(SETUP)
+
+
+def check_model_operations(case, values, traces, matched):
+    start = MODEL_SETUP[case["stage"]]
+    if len(traces) != start + len(MODEL_ENDPOINTS) or list(matched) != list(range(start + 1, len(traces) + 1)):
+        raise ValueError("モデル操作と応答の番号が一致しません。")
+    vectors = values.get("observations", [])
+    expected = case["permit"] | {"unknown": False}
+    if len(vectors) != 1:
+        raise ValueError("モデルの実行結果が不足または重複しています。")
+    actor, stage, observed = json.loads(vectors[0])
+    if (
+        (actor, stage) != (case["actor"], case["stage"])
+        or list(observed) != [*MODEL_ENDPOINTS, "unknown"]
+        or any(observed[key] is not allowed for key, allowed in expected.items())
+    ):
+        raise ValueError("モデルの役割、段階、操作、判定が一致しません。")
+
+
 BOUNDARY_CASES = {
     "test_login_required": (
         401,
@@ -618,6 +802,11 @@ def operation_assertions(values, traces, observations):
         matched[number] = (operation, item)
     if executed.keys() != matched.keys():
         raise ValueError("操作別に実行した検査式と応答の数が一致しません。")
+    if node in LIFECYCLE_NODES and list(matched)[: len(SETUP)] != list(range(1, len(SETUP) + 1)):
+        raise ValueError("準備操作の順序が一致しません。")
+    if node in MODEL_CASES:
+        main = {n: entry for n, entry in matched.items() if n > len(SETUP)}
+        check_model_operations(MODEL_CASES[node], values, traces, main)
     return matched
 
 
@@ -1001,6 +1190,8 @@ def render(values, observations):
                     + f"：期待 true ／ 実測 {str(item['predicate']).lower()}",
                 ]
             )
+            for expression in operation.assertions[2:]:
+                result.append(f"- 検査式 `assert {expression}`：操作前後の状態が一致")
             if item["key"] in {"withdraw-access", "withdraw-publication"}:
                 result.extend(check_withdrawal(operation, data))
             if operation.audit_period is not None and period != dict(operation.audit_period):
