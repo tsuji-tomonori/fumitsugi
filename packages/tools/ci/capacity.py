@@ -1,6 +1,26 @@
 """合成資源の依存先と観測できた割当の残量を分けて表示する。"""
 
+import re
 from datetime import datetime
+
+SUB_VARIABLE = re.compile(r"\$\{([A-Za-z][A-Za-z0-9_.:]*)\}")
+
+
+def substitution_references(substitution):
+    if isinstance(substitution, str):
+        text, variables = substitution, {}
+    elif (
+        isinstance(substitution, list)
+        and len(substitution) == 2
+        and isinstance(substitution[0], str)
+        and isinstance(substitution[1], dict)
+    ):
+        text, variables = substitution
+    else:
+        return
+    for name in SUB_VARIABLE.findall(text):
+        if name not in variables:
+            yield name.partition(".")[0]
 
 
 def references(value):
@@ -10,6 +30,8 @@ def references(value):
                 yield item
             if name == "Fn::GetAtt":
                 yield item[0] if isinstance(item, list) else item.split(".")[0]
+            if name == "Fn::Sub":
+                yield from substitution_references(item)
             yield from references(item)
     elif isinstance(value, list):
         for item in value:

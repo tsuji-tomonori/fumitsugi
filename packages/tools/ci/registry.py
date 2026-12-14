@@ -223,6 +223,7 @@ REGISTRY = (
             ["OPS-053", "test_usage_after_membership_move"],
             ["OPS-050", "test_isolated_recovery"],
             ["OPS-049", "test_stack_capacity"],
+            ["OPS-054", "test_capacity_substitution_dependencies"],
             ["OPS-048", "test_monthly_results"],
             ["OPS-047", "test_inference_budget"],
             ["OPS-046", "test_incident_tracking"],
