@@ -1,8 +1,9 @@
 """別プロセスを含む配布・公開証跡の照合処理を、対象ファイルだけで判定する。"""
 
+import argparse
 import hashlib
 import json
-import sys
+import os
 import tomllib
 from pathlib import Path
 
@@ -35,27 +36,48 @@ def evaluate(report, limits, checkout):
     return counts
 
 
-def main():
-    source = identity()
-    raw, out = map(Path, sys.argv[1:])
-    checkout = Path.cwd()
+def receipt(raw, source, attempt, checkout):
+    """同じ検証元と計測の明細から保存用の結果を作る。"""
+    if type(attempt) is not int or attempt < 1:
+        raise ValueError("独立計測の試行番号が不正です。")
     limits = tomllib.loads((checkout / "pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
-    result = evaluate(json.loads(raw.read_text()), limits, checkout)
-    out.write_text(
-        json.dumps(
-            {
-                "source": source,
-                "file": TARGET,
-                "source_sha256": hashlib.sha256((checkout / TARGET).read_bytes()).hexdigest(),
-                "raw_sha256": hashlib.sha256(raw.read_bytes()).hexdigest(),
-                "coverage": result,
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
+    return {
+        "source": source,
+        "attempt": attempt,
+        "file": TARGET,
+        "source_sha256": hashlib.sha256((checkout / TARGET).read_bytes()).hexdigest(),
+        "raw_sha256": hashlib.sha256(raw).hexdigest(),
+        "coverage": evaluate(json.loads(raw), limits, checkout),
+    }
+
+
+def check_receipt(record, expected):
+    """実際に再計算した判定・SHA・試行がそろわない記録を証跡にしない。"""
+    if json.dumps(record, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("独立計測の元データ・検証元・試行が記録と一致しません。")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("raw", type=Path)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--check-attempt", type=int)
+    args = parser.parse_args()
+    run_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    if args.check_attempt is not None and args.check_attempt > run_attempt:
+        raise ValueError("独立計測の試行番号が不正です。")
+    current = receipt(
+        args.raw.read_bytes(),
+        identity(),
+        run_attempt if args.check_attempt is None else args.check_attempt,
+        Path.cwd(),
     )
+    if args.check_attempt is not None:
+        check_receipt(json.loads(args.report.read_bytes()), current)
+        print("独立計測の元データ・検証元・試行が記録と一致しました。")
+        return
+    args.report.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    result = current["coverage"]
     print("### 配布・公開証跡の照合（別プロセスを含む）")
     for label, kind in (("C0（行）", "line"), ("C1（分岐）", "branch")):
         row = result[kind]

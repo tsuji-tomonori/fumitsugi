@@ -33,6 +33,10 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: uv run --locked python -m packages.tools.ci.gates references
   architecture:
+    outputs:
+      artifact: ${{ steps.coverage_upload.outputs.artifact-id }}
+      digest: ${{ steps.coverage_upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -55,6 +59,7 @@ jobs:
           PYTHONPATH="$PWD" uv run --locked packages/tools/testing/failure_delivery.py "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json"
           uv run --locked python -m packages.tools.ci.design_check --design
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: coverage_upload
         with:
           name: provenance-coverage-${{ github.run_attempt }}
           if-no-files-found: error
@@ -332,7 +337,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
-    needs: [acceptance, distribution, scale]
+    needs: [acceptance, distribution, scale, architecture]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -360,6 +365,21 @@ jobs:
           artifact-ids: ${{ needs.scale.outputs.artifact }}
           merge-multiple: true
           path: build/evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.architecture.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-provenance-coverage
+          digest-mismatch: error
+      - name: 独立した網羅率の計測元と記録を照合して証跡に追加
+        env:
+          PRODUCER_ATTEMPT: ${{ needs.architecture.outputs.attempt }}
+        run: |
+          source="$RUNNER_TEMP/verified-provenance-coverage"
+          python -m packages.tools.testing.provenance_coverage \
+            "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" \
+            --check-attempt "$PRODUCER_ATTEMPT"
+          mkdir -p build/evidence
+          cp -- "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" build/evidence/
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         env:
           PRODUCERS: ${{ toJSON(needs) }}
