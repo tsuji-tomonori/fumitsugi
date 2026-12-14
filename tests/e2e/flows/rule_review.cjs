@@ -7,7 +7,38 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
   await switchActor("browser-fixture");
   await go("レビュー");
   let page = currentPage();
-  await page.getByText("レビュー規程を提案",{exact:true}).click();
+  // UI-001：未入力の提案の中止時は修正案内を片づけ、送信せずに提案の見出しに戻る。
+  const summary = page.getByText("レビュー規程を提案",{exact:true});
+  const form = summary.locator("..");
+  const validation = page.locator("#validation");
+  const writes = [];
+  const observe = req => {
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith("/api/") && !["GET","HEAD","OPTIONS"].includes(req.method())) {
+      writes.push([req.method(),path]);
+    }
+  };
+  page.on("request",observe);
+  try {
+    await summary.click();
+    for (const id of ["rule-title","rule-project","checks"]) {
+      assert.ok(await form.locator("#"+id).evaluate(el=>el.required &&
+        el.labels[0].querySelector(".required")?.textContent.trim()==="*"),"[rule-required] "+id);
+    }
+    await button("承認を依頼").press("Enter");
+    await validation.locator("button[data-field=checks]").press("Enter");
+    assert.ok(await page.locator("#checks").evaluate(el=>el===document.activeElement));
+    assert.equal(await form.locator('[aria-invalid="true"]').count(),2);
+    await form.getByRole("link",{name:"入力を中止",exact:true}).press("Enter");
+    assert.ok(await summary.evaluate(el=>!el.parentElement.open && el===document.activeElement),
+      "[rule-empty-cancel]");
+    assert.equal(await validation.isVisible(),false);
+    assert.equal(await form.locator('[aria-invalid],[aria-describedby]').count(),0);
+    await summary.press("Enter");
+    assert.deepEqual(writes,[],"[rule-no-mutation]");
+  } finally {
+    page.off("request",observe);
+  }
   await page.locator("#rule-title").fill(ruleTitle);
   if (projectName) await page.locator("#rule-project").selectOption({label:projectName});
   await page.locator("#checks").fill(query);
