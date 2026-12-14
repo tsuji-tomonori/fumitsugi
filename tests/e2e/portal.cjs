@@ -941,8 +941,11 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       captured.add(scene);
     }
     await require("./flows/operation_evidence94.cjs")({portal,context,switchActor,currentPage:()=>page,go,capture});
-    await require("./flows/operation_edges94.cjs")({portal,context,switchActor,currentPage:()=>page,capture});
-    await require("./flows/operation_reader94.cjs")({portal,context,switchActor,currentPage:()=>page,capture});
+    const operationPython = process.env.FUMITSUGI_BROWSER_PYTHON
+      || path.resolve(process.env.VIRTUAL_ENV || ".venv", "bin/python");
+    const operationContext = {portal,context,switchActor,currentPage:()=>page,capture,python:operationPython};
+    await require("./flows/operation_edges94.cjs")(operationContext);
+    await require("./flows/operation_reader94.cjs")(operationContext);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

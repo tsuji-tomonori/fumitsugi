@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {questionFlow,attachmentFlow} = require("./reader145.cjs");
 
-module.exports = async function operationReader({portal,context,switchActor,currentPage,capture}) {
+module.exports = async function operationReader({portal,context,switchActor,currentPage,capture,python}) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const owner="editor-fixture", reader="reader-fixture", reviewer="review-fixture";
   async function post(actor,path,data,status=201) {
@@ -173,7 +173,7 @@ module.exports = async function operationReader({portal,context,switchActor,curr
   const noticeRev=await submit(writer,noticeDoc,noticeTitle,"案内","本文");
   assert.ok(noticeRev.published);
   const {execFileSync}=require("node:child_process");
-  execFileSync("python",["-c",[
+  execFileSync(python,["-c",[
     "import os,sys",
     "if any(os.environ.get(k) for k in ('DSQL_HOST','BODY_BUCKET','ENCODER')): raise ValueError('合成SQLiteとローカル本文のみ使用できます。')",
     "from packages.backend.src.worker import process",

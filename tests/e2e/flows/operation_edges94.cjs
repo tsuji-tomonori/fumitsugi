@@ -3,7 +3,7 @@ const {execFileSync} = require("node:child_process");
 const fs = require("node:fs/promises");
 const {submitPublication} = require("./publication145.cjs");
 
-module.exports = async function edges({portal,context,switchActor,currentPage,capture}) {
+module.exports = async function edges({portal,context,switchActor,currentPage,capture,python}) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const owner = "editor-fixture", lead = "reader-fixture";
   async function api(path, token, data) {
@@ -51,7 +51,7 @@ module.exports = async function edges({portal,context,switchActor,currentPage,ca
   } finally {
     await first.close();
   }
-  const fingerprint = ()=>execFileSync("python",[
+  const fingerprint = ()=>execFileSync(python,[
     "tests/e2e/operation_snapshot94.py",doc.id,draft.draft,String(draft.sequence+1),
   ],{encoding:"utf-8"}).trim();
   const before = fingerprint();
