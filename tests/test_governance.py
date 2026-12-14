@@ -106,7 +106,8 @@ def test_governance_http(client, checked_response):
 
     login("owner", True)
     field = {"label": "分類", "visibility": "全員"}
-    assert client.put("/api/metadata/category", json=field).status_code == 200
+    with checked_response("set-category", "/api/metadata/category", json=field) as response:
+        assert response.json() == {**field, "id": "category", "generation": 1}
     with checked_response("list-metadata", "/api/metadata") as response:
         assert len(response.json()) == 3
 
@@ -116,7 +117,17 @@ def test_governance_http(client, checked_response):
     tag, project = make("category"), make("プロジェクト")
     with checked_response("initial-policy", "/api/approval-policy") as response:
         assert response.json()["generation"] == 0
-    assert client.put("/api/approval-policy", json={"access_steps": ["admin"]}).status_code == 200
+    with checked_response(
+        "save-access-route", "/api/approval-policy", json={"access_steps": ["admin"]}
+    ) as response:
+        expected_route = {
+            "id": "workflow",
+            "steps": [],
+            "access_steps": ["admin"],
+            "auto_values": [],
+            "generation": 1,
+        }
+        assert response.json() == expected_route
     d = client.post("/api/documents", json={"project": project, "request_access": True}).json()
     url = "/api/documents/" + d["id"]
     revision = {
@@ -378,14 +389,11 @@ def test_directory_invitation(client, checked_response, monkeypatch):
     assert client.post("/api/invitations", json=body).status_code == 403
     function.invoke.assert_not_called()
     actor[2] = True
-    for _ in range(2):
+    invited = {"id": "member", "name": body["name"], "display_name": body["display_name"]}
+    for key in ("invite", "repeat-invite"):
         function.invoke.return_value = {"Payload": io.BytesIO(b'{"subject":"member"}')}
-        result = client.post("/api/invitations", json=body)
-        assert result.status_code == 201 and result.json() == {
-            "id": "member",
-            "name": "招待氏名",
-            "display_name": "表示名",
-        }
+        with checked_response(key, "/api/invitations", json=body) as response:
+            assert response.json() == invited
     function.invoke.return_value = {"Payload": io.BytesIO(b'{"conflict":true}')}
     assert client.post("/api/invitations", json=body).status_code == 409
     function.invoke.return_value = {"FunctionError": "Unhandled"}
@@ -611,8 +619,12 @@ def test_activity_inquiry_access(client, checked_response, checked_http):
         assert response.json() == [event]
     assert client.get("/api/activity?scope=organization").status_code == 403
     assert client.post(detail + "/inquiries", json={"body": "Bearer private-token"}).status_code == 422
-    submitted = client.post(detail + "/inquiries")
-    assert submitted.status_code == 200 and client.post(detail + "/inquiries").json() == submitted.json()
+    with checked_response("submit-inquiry", detail + "/inquiries") as submitted:
+        record = submitted.json()
+        seen = record["trace"], record["reporter"], record["status"]
+        assert seen == (trace, "reader", "受付")
+    with checked_response("repeat-inquiry", detail + "/inquiries") as response:
+        assert response.json() == submitted.json()
     assert client.get("/api/inquiries").status_code == 403
     actor[:] = ["other", True, True]
     assert client.get(detail).status_code == 404 and client.get(detail + "?scope=organization").status_code == 404
@@ -694,21 +706,34 @@ def test_inquiry_thread(client, checked_response):
         assert response.json() == []
     assert send("引受", 0).status_code == 404
     actor[:] = ["one", False, True]
-    assert send("引受", 0).json()["assignee"] == "one"
+    thread = path + "/" + receipt["id"]
+    with checked_response("take-inquiry", thread, json=dict(action="引受", expected=0)) as response:
+        row = response.json()
+        seen = row["assignee"], row["status"], row["generation"]
+        assert seen == ("one", "対応中", 1)
     actor[0] = "two"
-    assert send("引継", 1).json()["generation"] == 2
+    with checked_response("handover-inquiry", thread, json=dict(action="引継", expected=1)) as response:
+        row = response.json()
+        seen = row["assignee"], row["status"], row["generation"]
+        assert seen == ("two", "対応中", 2)
     actor[0] = "one"
     assert send("回答", 1, answer="旧回答").status_code == 409
     assert send("回答", 2, answer="旧回答").status_code == 403
     actor[0] = "two"
-    assert send("回答", 2, answer="処理しました").json()["status"] == "回答済み"
+    reply = dict(action="回答", expected=2, answer="処理しました")
+    with checked_response("answer-inquiry", thread, json=reply) as response:
+        row = response.json()
+        seen = row["status"], row["generation"], row["answer"]
+        assert seen == ("回答済み", 3, reply["answer"])
     assert send("回答", 2, answer="処理しました").status_code == 409
     actor[0] = "one"
     assert client.get(path).json()[0]["answer"] is None
     assert "処理しました" not in client.get("/api/inquiries").text
     actor[:] = ["reporter", False, False]
     assert client.get(path).json()[0]["answer"] == "処理しました"
-    assert send("確認", 3).json()["status"] == "完了"
+    with checked_response("close-inquiry", thread, json=dict(action="確認", expected=3)) as response:
+        row = response.json()
+        assert (row["status"], row["generation"]) == ("完了", 4)
     assert send("確認", 3).status_code == 409
     with transaction() as db:
         assert len(db.rows("inquiry-notice")) == 1
@@ -716,7 +741,7 @@ def test_inquiry_thread(client, checked_response):
         assert "個人の質問" not in str(db.rows("inquiry"))
 
 
-def test_access_withdrawal(client):
+def test_access_withdrawal(client, checked_response):
     """閲覧申請の取下げと差戻しの後に本人だけが理由を読め、前回の決裁を次の申請に使えない。"""
     from packages.database.src.store import transaction
     from tests.test_model_authorization import setup_lifecycle
@@ -730,8 +755,12 @@ def test_access_withdrawal(client):
     assert client.post(submit).json()["generation"] == generation
     login("approver")
     assert client.post(route + "/withdrawal", json={"expected": generation}).status_code == 403
-    login("reader")
-    assert client.post(route + "/withdrawal", json={"expected": generation}).json()["status"] == "取下げ"
+    applicant = "reader"
+    login(applicant)
+    with checked_response("withdraw-access", route + "/withdrawal", json={"expected": generation}) as response:
+        body = response.json()
+        seen = body["id"], body["author"], body["status"], body["generation"]
+        assert seen == (key, applicant, "取下げ", generation + 1)
     assert client.post(route + "/withdrawal", json={"expected": generation}).status_code == 409
     next_request = client.post(submit).json()
     login("approver")
@@ -751,7 +780,7 @@ def test_access_withdrawal(client):
         assert {r["status"] for r in db.rows("access-history")} == {"差戻し", "取下げ"}
 
 
-def test_publication_withdrawal(client):
+def test_publication_withdrawal(client, checked_response):
     """本人の公開取下げ後は古い承認を拒否し、差戻し理由を本人の作業画面だけに表示する。"""
     from tests.test_model_authorization import setup_lifecycle
 
@@ -764,8 +793,10 @@ def test_publication_withdrawal(client):
     login("approver")
     assert client.post(withdraw, json=version).status_code == 403
     login("owner")
-    record = client.post(withdraw, json=version).json()
-    assert record["draft"] is None and record["published"] is None
+    with checked_response("withdraw-publication", withdraw, json=version) as response:
+        record = response.json()
+        seen = record["draft"], record["published"], record["sequence"]
+        assert seen == (None, None, version["expected"] + 1)
     assert client.post(withdraw, json=version).status_code == 409
     new = client.post(
         path + "/revisions",
@@ -831,7 +862,8 @@ def test_personal_shelf(client, checked_response):
         return client.get("/api/shelf", params={"kind": kind}).json()
 
     assert change("追加", "stale").status_code == 409
-    assert change("追加").json()["favorite"]
+    with checked_response("add-favorite", url, json={"action": "追加", "revision": version["id"]}) as response:
+        assert response.json()["favorite"] is True
     assert len(entries("最近")) == 1
     with checked_response("favorites", "/api/shelf", params={"kind": "お気に入り"}) as response:
         assert len(response.json()) == 1
@@ -871,17 +903,25 @@ def test_personal_notices(client, checked_response):
     def send(**options):
         return client.post("/api/bulletins", json=body | options)
 
-    preview = send().json()
-    assert preview["count"] == 3 and not preview["sent"]
+    with checked_response("preview-bulletin", "/api/bulletins", json=body) as response:
+        preview = response.json()
+        assert preview["count"] == 3 and preview["sent"] is False
     with checked_response("before-send", "/api/messages") as response:
         assert response.json()["items"] == []
     assert send(receipt="old").status_code == 409
-    for _ in range(2):
-        assert send(receipt=preview["receipt"]).json()["sent"]
+    for action in ("send-bulletin", "repeat-bulletin"):
+        delivery = body | {"receipt": preview["receipt"]}
+        with checked_response(action, "/api/bulletins", json=delivery) as response:
+            result = response.json()
+            assert result["sent"] is True and result["count"] == 3 and result["receipt"] == preview["receipt"]
     login("one")
     assert send().status_code == 403
     [first] = feed()["items"]
-    assert mark(first).json()["unread"] == mark(first).json()["unread"] == 0
+    for operation in ("mark-read", "mark-read-again"):
+        with checked_response(operation, "/api/messages/" + first["id"] + "/read") as response:
+            result = response.json()
+            [row] = result["items"]
+            assert (row["id"], row["read"], result["unread"]) == (first["id"], True, 0)
     login("two")
     assert feed()["unread"] == 1 and mark(first).status_code == 404
     login("owner", True)
@@ -925,10 +965,12 @@ def test_usage_and_audit_export(client, checked_response):
     assert len(output) == 2 and "復旧手順" not in str(output)
     assert len({r["id"] for r in output}) == 2
     assert client.post(url, params={"trace": output[0]["trace"]}).json() == [output[0]]
-    assert client.post(url + "?start=2100-01-01").json() == []
+    with checked_response("future-audit", url, params={"start": "2100-01-01"}) as response:
+        assert response.json() == []
     assert client.post(url + "?start=2026-02-02&end=2026-01-01").status_code == 422
     login("stranger", True)
-    assert client.post(url).json() == []
+    with checked_response("outside-audit", url) as response:
+        assert response.json() == []
     with transaction() as db:
         assert len(db.rows("audit-export")) == 4
     login("owner", True)
@@ -1100,7 +1142,9 @@ def test_profile_suspension(client, checked_response):
         with checked_response(key, path) as response:
             assert response.json()["generation"] == 0
         assert client.put(path, json=body | dict(admin=True)).status_code == 422
-        assert client.put(path, json=body).json()["generation"] == 1
+        with checked_response("update-" + key, path, json=body) as response:
+            saved = response.json()
+            assert (saved["generation"], saved["display_name"]) == (1, body["display_name"])
         assert client.put(path, json=body).status_code == 409
         assert client.post(route + "/preview", json=change).status_code == 403
     login("person", True)
@@ -1111,8 +1155,9 @@ def test_profile_suspension(client, checked_response):
     def prepare():
         return client.post(route + "/preview", json=change).json()
 
-    preview = prepare()
-    assert preview["sole"] == [team["id"]]
+    with checked_response("sole-project", route + "/preview", json=change) as response:
+        preview = response.json()
+        assert preview["sole"] == [team["id"]]
     login("person")
     assert client.put(path, json=body | dict(expected=1, display_name="変更")).status_code == 200
     login("admin", True)
@@ -1148,7 +1193,9 @@ def test_publication_control(client, checked_response):
     draft = path + "/personal-draft"
     history = path + "/versions"
     content = dict(expected=sequence, generation=0, title="非公開案", text="作成中の文書")
-    assert client.put(draft, json=content).json()["generation"] == 1
+    with checked_response("save-own-draft", draft, json=content) as response:
+        saved = response.json()
+        assert (saved["generation"], saved["title"], saved["text"]) == (1, content["title"], content["text"])
     assert client.put(draft, json=content).status_code == 409
     with checked_response("own-draft", draft) as response:
         assert response.json()["draft"]["title"] == content["title"]
@@ -1160,25 +1207,30 @@ def test_publication_control(client, checked_response):
     assert client.get("/api/notices").json()
     assert client.get(path).json()["title"] == "運用手順"
 
-    def control(action, expected):
+    def control(key, action, expected, paused, closed):
         login("owner")
-        return client.post(path + "/publication", json=dict(action=action, expected=expected))
+        change = {"action": action, "expected": expected}
+        with checked_response(key, path + "/publication", json=change) as response:
+            row = response.json()
+            seen = row["sequence"], row["published"], row["paused"], row.get("closed", False)
+            assert seen == (expected + 1, submission["revision"], paused, closed)
+        return row
 
-    stopped = control("掲載停止", sequence).json()
-    assert control("掲載停止", sequence).status_code == 409
+    stopped = control("pause-publication", "掲載停止", sequence, True, False)
+    assert client.post(path + "/publication", json=dict(action="掲載停止", expected=sequence)).status_code == 409
     with checked_response("paused-versions", history) as response:
         assert response.json()[0]["current"] is False
     login("reader")
     assert client.get(path).status_code == client.get(path + "/attachments/manual.txt").status_code == 404
     assert client.get("/api/documents").json() == client.get("/api/notices").json() == []
     assert client.post("/api/answers", json={"query": "復旧"}).json()["citations"] == []
-    resumed = control("再公開", stopped["sequence"]).json()
+    resumed = control("resume-publication", "再公開", stopped["sequence"], False, False)
     assert client.get(history).json()[0]["current"]
-    closed = control("受付停止", resumed["sequence"]).json()
+    closed = control("close-intake", "受付停止", resumed["sequence"], False, True)
     login("reader")
     assert client.get(path).status_code == 404
     assert client.post(path + "/access-requests").status_code == 409
-    assert control("受付再開", closed["sequence"]).status_code == 200
+    control("open-intake", "受付再開", closed["sequence"], False, False)
     login("reader")
     assert client.post(path + "/access-requests").json()["status"] == "承認待ち"
 

@@ -12,10 +12,17 @@ def test_portal_journey(client, checked_response):
     app.dependency_overrides[principal] = lambda: ("staff", True)
     with checked_response("auditor", "/api/me") as response:
         assert response.json()["auditor"] is True
-    g = client.post("/api/groups", json={"name": "開発", "kind": "プロジェクト", "leaders": ["staff"]}).json()
+    project = {"name": "開発", "kind": "プロジェクト", "leaders": ["staff"]}
+    with checked_response("create-project", "/api/groups", json=project) as response:
+        g = response.json()
+        seen = g["kind"], g["leaders"], g["members"], g["generation"]
+        assert seen == (project["kind"], project["leaders"], [], 1)
     with checked_response("my-groups", "/api/groups") as response:
         assert response.json()[0]["id"] == g["id"]
-    d = client.post("/api/documents", json={"project": g["id"]}).json()
+    with checked_response("create-blank", "/api/documents", json={"project": g["id"]}) as response:
+        d = response.json()
+        seen = d["project"], d["sequence"], d["published"], d["draft"]
+        assert seen == (g["id"], 1, None, None)
     path = "/api/documents/" + d["id"]
     assert client.get(path).status_code == 404
     data = {
@@ -32,7 +39,11 @@ def test_portal_journey(client, checked_response):
     assert client.get(path + "/attachments/資料.txt").content == b"sample"
     assert client.get(path + "/attachments/不存在").status_code == 404
     assert client.post("/api/search", json={"query": "復旧"}).json()[0]["revision"] == rev["published"]
-    assert client.post("/api/answers", json={"query": "復旧"}).json()["answer"] == "復旧を実施。"
+    with checked_response("cited-answer", "/api/answers", json={"query": "復旧"}) as response:
+        answer = response.json()
+        [source] = answer["citations"]
+        seen = answer["answer"], answer["status"], source["document"], source["revision"], source["section"]
+        assert seen == (data["sections"][0]["text"], "引用", d["id"], rev["published"], 1)
     with checked_response("document-metrics", path + "/metrics") as response:
         assert response.json() == {"views": 1, "readers": 1, "citations": 1}
     with checked_response("document-audit", path + "/audit") as response:
