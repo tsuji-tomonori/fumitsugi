@@ -1206,6 +1206,99 @@ def test_provenance_coverage_gate(tmp_path, expected_error, coverage_samples):
     assert "branch = True" in config and "subprocess" in config
 
 
+def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, coverage_samples):
+    """独立計測の保存前に元データ・変更版・試行を再照合し、違う結果を証跡に入れない。"""
+    from packages.tools.ci.artifact_source import report_sources
+    from packages.tools.ci.design_check import INPUTS, copy_inputs
+    from packages.tools.testing.provenance_coverage import TARGET, check_receipt, receipt
+
+    code = tmp_path / TARGET
+    code.parent.mkdir(parents=True)
+    code.write_text("pass\n")
+    (tmp_path / "pyproject.toml").write_text("[tool.fumitsugi.coverage]\nline = 90\nbranch = 85\n")
+    counts = {"num_statements": 100, "covered_lines": 90, "num_branches": 100, "covered_branches": 85}
+    raw = json.dumps({"meta": {"branch_coverage": True}, "files": {TARGET: coverage_samples(counts)}})
+    data = raw.encode()
+    source = {"repository": "example/fixture", "sha": "a" * 40, "run": "19", "pr": "7", "event": "pull_request"}
+    accepted = receipt(data, source, 1, tmp_path)
+    check_receipt(json.loads(json.dumps(accepted)), receipt(data, source, 1, tmp_path))
+
+    actual, rebuilt = tmp_path / "actual", tmp_path / "rebuilt"
+    actual.mkdir()
+    rebuilt.mkdir()
+    for name in INPUTS:
+        (actual / name).write_text("{}", encoding="utf-8")
+    # 生成元で検証した明細と判定を、再生成側にも同じバイト列で渡す。
+    inputs = {
+        "provenance-coverage-raw.json": data,
+        "provenance-coverage.json": (json.dumps(accepted, ensure_ascii=False, indent=2) + "\n").encode(),
+    }
+    for name, contents in inputs.items():
+        (actual / name).write_bytes(contents)
+    copy_inputs(actual, rebuilt)
+    compare(actual, rebuilt)
+    for name, contents in inputs.items():
+        path = rebuilt / name
+        path.write_bytes(contents + b"\n")
+        with expected_error(ValueError, match=name):
+            compare(actual, rebuilt)
+        path.write_bytes(contents)
+        missing = actual / name
+        missing.unlink()
+        fresh = tmp_path / ("missing-" + name)
+        fresh.mkdir()
+        with expected_error(FileNotFoundError, match=name):
+            copy_inputs(actual, fresh)
+        missing.write_bytes(contents)
+    (actual / "unregistered.json").write_text("{}", encoding="utf-8")
+    with expected_error(ValueError, match="unregistered.json"):
+        compare(actual, rebuilt)
+    for other in (
+        receipt(data + b"\n", source, 1, tmp_path),
+        receipt(data, source | {"sha": "b" * 40}, 1, tmp_path),
+        receipt(data, source | {"run": "20"}, 1, tmp_path),
+        receipt(data, source, 2, tmp_path),
+        accepted | {"attempt": True},
+    ):
+        with expected_error(ValueError, match="検証元・試行"):
+            check_receipt(accepted, other)
+    code.write_text("value = 1\n")
+    with expected_error(ValueError, match="検証元・試行"):
+        check_receipt(accepted, receipt(data, source, 1, tmp_path))
+    with expected_error(ValueError, match="試行番号"):
+        receipt(data, source, 0, tmp_path)
+
+    producers = {
+        key: {"result": "success", "outputs": {"artifact": str(i), "digest": "a" * 64, "attempt": "1"}}
+        for i, key in enumerate(("acceptance", "distribution", "scale", "architecture"), 1)
+    }
+    selected = report_sources(producers, 2)
+    assert selected["provenance_coverage"] == producers["architecture"]["outputs"]
+    assert set(selected["jobs"]) == {"acceptance", "distribution", "scale"}
+    with expected_error(ValueError, match="独立計測の生成元が不足"):
+        report_sources({key: job for key, job in producers.items() if key != "architecture"}, 2)
+    for edits, msg in (({"artifact": "2"}, "重複"), ({"attempt": "3"}, "別試行"), ({"digest": ""}, "ハッシュ")):
+        invalid = deepcopy(producers)
+        invalid["architecture"]["outputs"].update(edits)
+        with expected_error(ValueError, match=msg):
+            report_sources(invalid, 2)
+
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    reports = jobs["reports"]
+    assert "architecture" in reports["needs"]
+    assert jobs["architecture"]["outputs"]["artifact"] == "${{ steps.coverage_upload.outputs.artifact-id }}"
+    downloaded = [
+        step["with"]
+        for step in reports["steps"]
+        if step.get("with", {}).get("artifact-ids") == "${{ needs.architecture.outputs.artifact }}"
+    ]
+    assert len(downloaded) == 1 and downloaded[0]["digest-mismatch"] == "error"
+    step = next(step for step in reports["steps"] if "provenance_coverage" in step.get("run", ""))
+    assert step["env"]["PRODUCER_ATTEMPT"] == "${{ needs.architecture.outputs.attempt }}"
+    assert step["run"].index("--check-attempt") < step["run"].index("cp --")
+    assert step["run"].count("provenance-coverage-raw.json") == 2
+
+
 def test_coverage_inventory(expected_error):
     """配布対象の欠測と定数・自己比較・明らかに到達しない検査式を拒み、期待例外を区別する。"""
     from packages.tools.testing.coverage_gate import check_assertions, inventory

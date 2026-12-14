@@ -298,6 +298,7 @@ REGISTRY = (
             ["QA-010", "test_evidence_fan_in"],
             ["QA-073", "test_deploy_browser_preflight"],
             ["QA-074", "test_provenance_coverage_gate"],
+            ["QA-075", "test_provenance_coverage_archive_rechecks_receipt"],
             ["QA-011", "test_contract_evidence"],
             ["QA-068", "test_boundary_receipt_requires_same_response"],
             ["QA-069", "test_demo_distribution_requires_viewport_and_image"],

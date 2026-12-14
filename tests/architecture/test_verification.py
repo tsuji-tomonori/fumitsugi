@@ -56,7 +56,7 @@ def test_generated_contracts(tmp_path, monkeypatch):
 
 
 def test_evidence_fan_in():
-    """配布と受入を並列で実行し、同じ実行で取得した両方の成果物から証跡を生成する。"""
+    """配布・受入・負荷・独立計測を並列で実行し、同じ実行の成果物だけを証跡に集約する。"""
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
     workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
     assert workflow["env"]["VERIFIED_COMMIT"] == "${{ github.event.pull_request.head.sha || github.sha }}"
@@ -69,18 +69,20 @@ def test_evidence_fan_in():
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
-    assert not jobs["distribution"].get("needs")
-    assert set(jobs["reports"]["needs"]) == {"distribution", "acceptance", "scale"}
+    sources = ("distribution", "acceptance", "scale", "architecture")
+    assert all(not jobs[name].get("needs") for name in sources)
+    assert set(jobs["reports"]["needs"]) == set(sources)
     assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]
     downloads = [
         step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
     ]
     assert {item["artifact-ids"] for item in downloads} == {
-        "${{ needs." + name + ".outputs.artifact }}" for name in ("distribution", "acceptance", "scale")
+        "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
-    for name in ("distribution", "acceptance", "scale", "reports"):
-        assert jobs[name]["outputs"]["artifact"] == "${{ steps.upload.outputs.artifact-id }}"
-        [upload] = [step for step in jobs[name]["steps"] if step.get("id") == "upload"]
+    for name in (*sources, "reports"):
+        identity = "coverage_upload" if name == "architecture" else "upload"
+        assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
+        [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]
         assert upload["with"]["name"].endswith("-${{ github.run_attempt }}")
     assert all("run-id" not in item and "repository" not in item for item in downloads)
 

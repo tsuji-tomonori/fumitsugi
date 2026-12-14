@@ -8,20 +8,34 @@ import sys
 from pathlib import Path
 
 
+def producer_output(key, job, attempt):
+    """同じ実行の有効な試行で作った成果物IDとハッシュだけを認める。"""
+    out = job["outputs"]
+    if job["result"] != "success" or not 0 < int(out["attempt"]) <= attempt or int(out["artifact"]) <= 0:
+        raise ValueError(f"生成元の失敗または別試行: {key}")
+    if not re.fullmatch("(?:sha256:)?[a-f0-9]{64}", out["digest"]):
+        raise ValueError(f"成果物のハッシュ不正: {key}")
+    return out
+
+
 def producers(jobs, attempt):
     if set(jobs) != {"acceptance", "distribution", "scale"}:
         raise ValueError("生成元が不足しています。")
-    data = {}
-    for key, job in jobs.items():
-        out = job["outputs"]
-        if job["result"] != "success" or not 0 < int(out["attempt"]) <= attempt or int(out["artifact"]) <= 0:
-            raise ValueError(f"生成元の失敗または別試行: {key}")
-        if not re.fullmatch("(?:sha256:)?[a-f0-9]{64}", out["digest"]):
-            raise ValueError(f"成果物のハッシュ不正: {key}")
-        data[key] = out
+    data = {key: producer_output(key, job, attempt) for key, job in jobs.items()}
     if len({v["artifact"] for v in data.values()}) != len(data):
         raise ValueError("生成元が重複しています。")
     return data
+
+
+def report_sources(jobs, attempt):
+    """既存の配布証跡と独立計測を紐付け、以前の公開済み生成元台帳との互換性を保つ。"""
+    if "architecture" not in jobs:
+        raise ValueError("独立計測の生成元が不足しています。")
+    core = producers({key: job for key, job in jobs.items() if key != "architecture"}, attempt)
+    coverage = producer_output("architecture", jobs["architecture"], attempt)
+    if int(coverage["artifact"]) in {int(job["artifact"]) for job in core.values()}:
+        raise ValueError("独立計測の生成元が重複しています。")
+    return {"jobs": core, "provenance_coverage": coverage}
 
 
 def select(jobs, artifacts, name, sha, run):
@@ -92,6 +106,6 @@ if __name__ == "__main__":
         from packages.tools.ci.provenance import identity
 
         attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
-        data = producers(json.loads(os.environ["PRODUCERS"]), attempt)
-        report = {"source": identity(), "attempt": attempt, "jobs": data}
+        data = report_sources(json.loads(os.environ["PRODUCERS"]), attempt)
+        report = {"source": identity(), "attempt": attempt, **data}
         Path("build/evidence/producers.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
