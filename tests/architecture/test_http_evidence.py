@@ -105,6 +105,84 @@ def test_boundary_receipt_requires_same_response(name, status, expected_error):
         render({**values, "nodeid": [node.replace("POST-", "ANY-")]}, values["observation"])
 
 
+def operation_sample(node, *, routes=None, outputs=None, missing=None):
+    values = {key: [] for key in ("http_response", "http_trace", "http_assertion", "observation")}
+    values["nodeid"] = [node]
+    for number, (key, operation) in enumerate(case_operations(node).items(), 1):
+        route = (routes or {}).get(key, operation.route)
+        body = (outputs or {}).get(key, {"detail": "synthetic-private"})
+        response = trace(number, route, b"{}", json.dumps(body).encode(), False)
+        values["http_response"].append(json.dumps(route))
+        values["http_trace"].append(response)
+        values["http_assertion"].append(
+            json.dumps(
+                dict(
+                    key=key,
+                    number=number,
+                    digest=digest(response),
+                    status=route[2],
+                    predicate=True,
+                    assertions=operation.assertions,
+                )
+            )
+        )
+        checks = operation.assertions[:1] if key == missing else operation.assertions
+        values["observation"].extend(f"L9 {expr} → true [HTTP {number}]" for expr in checks)
+    return values
+
+
+ACCESS_CASE = "tests/test_governance.py::test_revoke_document_access"
+ACCESS_OUTPUTS = {
+    "access-request": {"status": "承認待ち", "generation": 1},
+    "access-grant": {"status": "承認済み", "generation": 2},
+    "access-revoke": {"status": "取消済み", "generation": 3},
+    "access-reapply": {"status": "承認待ち", "generation": 4},
+}
+
+
+def add_case(suite, values):
+    case = ElementTree.SubElement(suite, "testcase")
+    props = ElementTree.SubElement(case, "properties")
+    for name, entries in values.items():
+        for value in entries:
+            ElementTree.SubElement(props, "property", name=name, value=value)
+    return case
+
+
+def check_access_evidence(expected_error, junit):
+    values = operation_sample(ACCESS_CASE, outputs=ACCESS_OUTPUTS)
+    proof = "\n".join(render(values, values["observation"]))
+    for output in ACCESS_OUTPUTS.values():
+        state = f"{output['status']}（世代 {output['generation']}）"
+        assert f"状態と世代：期待 {state} ／ 実測 {state}" in proof
+    assert proof.count("応答本文：非掲載") == 3
+    path = "/api/documents/{key}/access-requests"
+    login = f"tests/test_http_contracts.py::test_login_required[POST-{path}]"
+    spec = {"paths": {path: {"post": {"operationId": "request_access", "responses": {"201": {}}}}}}
+    suite = ElementTree.Element("testsuite")
+    add_case(suite, boundary_sample(login, ("POST", path, 401), boundary_operations(login)["boundary"]))
+    valid = add_case(suite, values)
+    ElementTree.ElementTree(suite).write(junit)
+    assert response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE}
+    suite.remove(valid)
+    # 同じPOST・201で検査式と応答ダイジェストが揃っても、初回と再申請の結果は交換できない。
+    for change in (
+        {"access-request": ACCESS_OUTPUTS["access-reapply"], "access-reapply": ACCESS_OUTPUTS["access-request"]},
+        {"access-request": {"status": "承認待ち", "generation": True}},
+        {"access-grant": {"status": "取消済み", "generation": 2}},
+        {"access-revoke": {"status": "取消済み"}},
+        {"access-reapply": []},
+    ):
+        wrong = operation_sample(ACCESS_CASE, outputs=ACCESS_OUTPUTS | change)
+        with expected_error(ValueError, match="状態と世代"):
+            render(wrong, wrong["observation"])
+        invalid = add_case(suite, wrong)
+        ElementTree.ElementTree(suite).write(junit)
+        with expected_error(ValueError, match="状態と世代"):
+            response_matrix(spec, junit)
+        suite.remove(invalid)
+
+
 def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
     """同じ409を観測しただけでは合格にせず、同じ見た目の別経路と実行していない検査式を拒む。"""
     path = "/api/groups/{key}"
@@ -112,60 +190,32 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
     suite = ElementTree.Element("testsuite")
     junit = tmp_path / "test.xml"
 
-    def add(values):
-        case = ElementTree.SubElement(suite, "testcase")
-        props = ElementTree.SubElement(case, "properties")
-        for name, entries in values.items():
-            for value in entries:
-                ElementTree.SubElement(props, "property", name=name, value=value)
-        return case
-
     login = f"tests/test_http_contracts.py::test_login_required[PUT-{path}]"
-    add(boundary_sample(login, ("PUT", path, 401), boundary_operations(login)["boundary"]))
-    add(
+    add_case(suite, boundary_sample(login, ("PUT", path, 401), boundary_operations(login)["boundary"]))
+    add_case(
+        suite,
         {
             "nodeid": ["tests/test_demo.py::test_other_scenario"],
             "http_response": [json.dumps(("PUT", path, status)) for status in (200, 409)],
-        }
+        },
     )
     ElementTree.ElementTree(suite).write(junit)
     with expected_error(ValueError, match="409: 操作別の競合検査が未実行"):
         response_matrix(spec, junit)
 
-    def scenario(*, swap=False, missing=False):
-        values = {key: [] for key in ("http_response", "http_trace", "http_assertion", "observation")}
-        values["nodeid"] = [CONCURRENT_CASE]
-        for number, (key, operation) in enumerate(case_operations(CONCURRENT_CASE).items(), 1):
-            route = ("PUT", "/api/metadata/{key}", 409) if swap and key == "group-conflict" else operation.route
-            response = trace(number, route, b"{}", b'{"detail":"synthetic-private"}', False)
-            values["http_response"].append(json.dumps(route))
-            values["http_trace"].append(response)
-            values["http_assertion"].append(
-                json.dumps(
-                    dict(
-                        key=key,
-                        number=number,
-                        digest=digest(response),
-                        status=route[2],
-                        predicate=True,
-                        assertions=operation.assertions,
-                    )
-                )
-            )
-            checks = operation.assertions[:1] if missing and key == "group-conflict" else operation.assertions
-            values["observation"].extend(f"L9 {expr} → true [HTTP {number}]" for expr in checks)
-        return values
-
-    actual = scenario()
-    full = add(actual)
+    actual = operation_sample(CONCURRENT_CASE)
+    full = add_case(suite, actual)
     ElementTree.ElementTree(suite).write(junit)
     assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
     shown = "\n".join(render(actual, actual["observation"]))
     assert "古い世代の組織変更を拒む" in shown
     assert "synthetic-private" not in shown
     suite.remove(full)
-    for change in ({"swap": True}, {"missing": True}):
-        invalid = add(scenario(**change))
+    for change in (
+        {"routes": {"group-conflict": ("PUT", "/api/metadata/{key}", 409)}},
+        {"missing": "group-conflict"},
+    ):
+        invalid = add_case(suite, operation_sample(CONCURRENT_CASE, **change))
         ElementTree.ElementTree(suite).write(junit)
         with expected_error(ValueError, match="操作別の検査式と実測応答"):
             response_matrix(spec, junit)
@@ -286,7 +336,7 @@ def check_lambda_build_measurements(expected_error):
         classify(corrupted, limits)
 
 
-def test_masked_http_trace(expected_error):
+def test_masked_http_trace(expected_error, tmp_path):
     """複数のHTTP応答を順序と検査式で照合し、拒否応答の本文や認証情報を掲載しない。"""
     import json
 
@@ -342,6 +392,7 @@ def test_masked_http_trace(expected_error):
 
     check_period_evidence(expected_error)
     check_operation_evidence(expected_error)
+    check_access_evidence(expected_error, tmp_path / "access.xml")
     check_concurrent_trace()
 
 
