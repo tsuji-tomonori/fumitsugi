@@ -172,7 +172,14 @@ def test_grounded_review(wiki, expected_error):
         reviews.evaluate(rule["id"], [fact, fact])
     with expected_error(Problem, match="存在"):
         reviews.evaluate(rule["id"], [{**fact, "section": 2}])
-    assert reviews.evaluate(rule["id"], [fact])["verdict"] == "根拠不足", "不足時の判定"
+    partial = reviews.evaluate(rule["id"], [fact])
+    assert partial["verdict"] == "根拠不足", "不足時の判定"
+    missing = reviews.replay(partial["id"])
+    assert missing["verdict"] == "根拠不足"
+    assert [(line["check"], line["evidence"] is None) for line in missing["trace"]] == [
+        ("復旧", False),
+        ("責任者", True),
+    ], "再判定でも根拠のない観点を補わない"
     passed = reviews.evaluate(rule["id"], [fact, {**fact, "check": "責任者"}])
     assert passed["verdict"] == reviews.replay(passed["id"])["verdict"] == "OK", "全条件を満たす規程"
     assert reviews.evaluate(rule["id"], [{**fact, "holds": False}])["verdict"] == "NG"
