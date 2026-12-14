@@ -509,7 +509,7 @@ def test_notice_tabs_share_receipts_only_for_same_reader():
 
 
 def test_publication_control_explains_each_effect():
-    """受付停止と掲載停止、受付再開と再公開で、承認済みの閲覧に及ぶ違いを確定前に確認できる。"""
+    """受付停止と掲載停止、受付再開と再公開で、承認済みの閲覧に及ぶ違いを確定前に確認できる。掲載停止中は承認結果と公開履歴で停止対象の版を旧版と区別できる。通常の改訂では閲覧を続けられ、閲覧範囲の変更後は再承認で同じ版を読める。"""
     source = (FRONT / "workspace.py").read_text(encoding="utf-8")
     assignments = [
         node.value
@@ -530,3 +530,10 @@ def test_publication_control_explains_each_effect():
     assert browser.count("[publication-intent]") == 1
     assert browser.count("[publication-cancel]") == 1
     assert browser.count("[intake-close-keeps-access]") == 1
+    assert browser.count("[publication-paused-badge]") == 1
+    assert browser.count("[publication-history-state]") == 1
+    assert browser.count("[revision-keeps-grant]") == 1
+    assert browser.count("[scope-needs-approval]") == 1
+    scenes = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
+    assert scenes["110-publication-paused"].startswith("PUB-048：")
+    assert scenes["110-revision-grant"].startswith("PUB-048：")
