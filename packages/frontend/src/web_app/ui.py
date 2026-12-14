@@ -254,12 +254,28 @@ def button(label, fn, *args, style="", element_id=None, validate=False, cancel=F
         link("入力を中止", state.get("board_return") or address(state["page"]), style="cancel")
 
 
+def close_empty_panel(panel):
+    """未編集で中止したときは、そのパネルの入力エラーだけを消して見出しに戻す。"""
+    summary = document.getElementById("validation")
+    for previous in summary.querySelectorAll("button[data-field]"):
+        if (item := document.getElementById(previous.dataset.field)) and panel.contains(item):
+            field_description(item, invalid=False)
+            previous.parentElement.remove()
+    if not summary.querySelector("button"):
+        summary.hidden = True
+    panel.open = False
+    panel.querySelector("summary").focus()
+
+
 def link(label, href, *, current=False, style="", **attrs):
     def follow(event):
         if event.ctrlKey or event.metaKey or event.shiftKey or event.altKey:
             return
         event.preventDefault()
         if state.get("url") == href and state.get("view") is None and not state.get("dirty"):
+            if style == "cancel" and (panel := event.currentTarget.closest("details[data-collapse-on-cancel]")):
+                close_empty_panel(panel)
+                return
             if nav := document.getElementById("purpose"):
                 nav.classList.remove("open")
                 document.getElementById("nav-toggle").setAttribute("aria-expanded", "false")

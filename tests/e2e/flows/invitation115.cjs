@@ -36,6 +36,16 @@ module.exports = async (page, capture) => {
     assert.equal(await form.locator("[id^=invite-]:required").count(),3);
     assert.equal(await email.getAttribute("inputmode"), "email");
     assert.equal(await email.getAttribute("maxlength"), "254");
+    await send.press("Enter");
+    await validation.getByRole("button", {name:"メールアドレス", exact:true}).waitFor();
+    assert.equal(await form.locator('[aria-invalid="true"]').count(),3);
+    await close.press("Enter");
+    assert.equal(await send.isVisible(),false,"[invite-empty-cancel]");
+    assert.equal(await validation.isVisible(),false);
+    assert.equal(await summary.evaluate(el => el === document.activeElement),true);
+    assert.equal(await form.locator("[aria-invalid],[aria-describedby]").count(),0);
+    assert.equal(attempts.length,0);
+    await summary.press("Enter");
     await email.fill("アドレス形式エラー");
     await name.fill(info.name);
     await display.fill(info.display_name);
