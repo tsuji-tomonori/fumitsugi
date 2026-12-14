@@ -866,7 +866,7 @@ def organizations():
             button(create_label, choose_group, {}, style="primary")
         if state["me"]["admin"]:
             change_controls()
-            with t.details(classes="panel", data_edit="true"):
+            with t.details(classes="panel", data_edit="true", data_collapse_on_cancel="true"):
                 t.summary("利用者を招待")
                 field("invite-email", "メールアドレス", "", required=True, input_mode="email")
                 field("invite-name", "氏名", "", required=True)
