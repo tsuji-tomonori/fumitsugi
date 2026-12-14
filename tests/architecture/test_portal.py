@@ -421,3 +421,16 @@ def test_rich_editor_roundtrip_contract():
     ):
         assert inline_link(label, url) is None
     assert list(visual_inline("[別の文書](../ファイル)")) == [("span", "[別の文書](../ファイル)", None)]
+
+
+def test_notice_feed_is_visible_on_entry():
+    """通知画面を開くと未読と要対応が別に見え、取得できない場合は件数を出さず再試行できる。"""
+    source = (FRONT / "ui.py").read_text(encoding="utf-8")
+    assert 'next_page["feed"] = await request("messages")' in source
+    assert 'next_page["feed_load_failed"] = True' in source
+    page = (FRONT / "app.py").read_text(encoding="utf-8")
+    assert 'id="notice-count", role="status"' in page
+    assert 'feed=await request("messages"), feed_load_failed=False' in page
+    script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert script.count("[notice-unavailable-count]") == 1
+    assert script.count("[notice-count-status]") == 1

@@ -847,9 +847,19 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await page.locator(".filters").evaluate(node=>node.open),false);
     await button("解除").click();
     await page.getByText("該当する文書はありません。",{exact:true}).waitFor();
+    await page.route("**/api/messages", route => route.fulfill({
+      status:503,contentType:"application/json",body:JSON.stringify({detail:"合成の一時停止"}),
+    }), {times:1});
     await go("公開通知");
+    await page.getByText("通知を読み込めませんでした。未読と要対応を確認から再試行できます。",{exact:true}).waitFor();
+    assert.equal(await page.locator("#notice-count").count(),0,"[notice-unavailable-count] 未取得は0件と表示しない");
     await button("未読と要対応を確認").click();
-    await page.getByText(/^未読 [0-9]+件　要対応 [0-9]+件$/).waitFor();
+    await page.getByText(/^未読 [0-9]+件　要対応 [0-9]+件$/).and(page.locator("#notice-count")).waitFor();
+    await go("文書");
+    await go("公開通知");
+    await page.getByText(/^未読 [0-9]+件　要対応 [0-9]+件$/).and(page.locator("#notice-count")).waitFor();
+    assert.equal(await page.locator("#notice-count").getAttribute("role"),"status","[notice-count-status] 件数は読上げ対象");
+    await capture("notices-auto-count",page.locator("#notice-count"));
     await go("組織");
     await button("自分のプロフィールを確認").click();
     await page.locator("#my-name").fill("検証者");
