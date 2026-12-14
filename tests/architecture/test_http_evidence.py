@@ -20,7 +20,9 @@ def test_contract_evidence(tmp_path, expected_error):
     """仕様の成功応答・未認証・入力エラーを照合し、本人の閲覧履歴は識別子を載せず件数と検査式を確認できる。"""
     spec = {
         "paths": {
-            "/api/demo": {"post": {"operationId": "demo", "requestBody": {}, "responses": {"201": {}, "422": {}}}}
+            "/api/invitations": {
+                "post": {"operationId": "demo", "requestBody": {}, "responses": {"201": {}, "422": {}}}
+            }
         }
     }
     suite = ElementTree.Element("testsuite")
@@ -28,8 +30,8 @@ def test_contract_evidence(tmp_path, expected_error):
     for status, name in names.items():
         case = ElementTree.SubElement(suite, "testcase")
         props = ElementTree.SubElement(case, "properties")
-        node = f"tests/test_http_contracts.py::{name}[POST-/api/demo]"
-        route = ("POST", "/api/demo", status)
+        node = f"tests/test_http_contracts.py::{name}[POST-/api/invitations]"
+        route = ("POST", "/api/invitations", status)
         ElementTree.SubElement(props, "property", name="nodeid", value=node)
         ElementTree.SubElement(props, "property", name="http_response", value=json.dumps(route))
         if operations := boundary_operations(node):
@@ -37,25 +39,32 @@ def test_contract_evidence(tmp_path, expected_error):
                 if key not in {"nodeid", "http_response"}:
                     for value in vals:
                         ElementTree.SubElement(props, "property", name=key, value=value)
+    invited = {"id": "synthetic-ref", "name": "synthetic-name"}
+    valid = operation_sample(
+        "tests/test_governance.py::test_directory_invitation",
+        outputs={"invite": invited, "repeat-invite": invited, "invited-member": [invited, invited]},
+    )
+    add_case(suite, valid)
     failed = ElementTree.SubElement(case, "failure")
     junit = tmp_path / "tests.xml"
     ElementTree.ElementTree(suite).write(junit)
-    with expected_error(ValueError, match="POST /api/demo → 422"):
+    with expected_error(ValueError, match="POST /api/invitations → 422"):
         contract_docs(tmp_path, spec)
     case.remove(failed)
     ElementTree.ElementTree(suite).write(junit)
     contract_docs(tmp_path, spec)
     report = (tmp_path / "http-contracts.md").read_text(encoding="utf-8")
     assert "(apis/demo.md)" in report
+    assert "[invite](items/" in report and "[repeat-invite](items/" in report
     assert all(f"[{name}](items/" in report for name in names.values())
 
     # The same HTTP result from any other passing scenario is not a boundary receipt.
     node_prop = case.find('./properties/property[@name="nodeid"]')
     node_prop.set("value", "tests/test_demo.py::test_observed_only")
     ElementTree.ElementTree(suite).write(junit)
-    with expected_error(ValueError, match="POST /api/demo → 422: 操作別"):
+    with expected_error(ValueError, match="POST /api/invitations → 422: 操作別"):
         contract_docs(tmp_path, spec)
-    node_prop.set("value", "tests/test_http_contracts.py::test_invalid_body[POST-/api/demo]")
+    node_prop.set("value", "tests/test_http_contracts.py::test_invalid_body[POST-/api/invitations]")
     receipt = case.find('./properties/property[@name="http_assertion"]')
     case.find("properties").remove(receipt)
     ElementTree.ElementTree(suite).write(junit)
@@ -67,6 +76,8 @@ def test_contract_evidence(tmp_path, expected_error):
     outputs = {
         "personal-activity": [event],
         "activity-detail": [event],
+        "submit-inquiry": {"id": "receipt", "trace": "synthetic-activity", "status": "受付"},
+        "repeat-inquiry": {"id": "receipt", "trace": "synthetic-activity", "status": "受付"},
         "received-inquiry": [{"id": "synthetic-ref"}],
     }
     sample = operation_sample(activity, outputs=outputs)
@@ -118,6 +129,9 @@ def test_contract_evidence(tmp_path, expected_error):
 def portal_responses():
     return {
         "auditor": {"auditor": True},
+        "create-project": {"generation": 1},
+        "create-blank": {"draft": None, "published": None, "sequence": 1},
+        "cited-answer": {"answer": "synthetic-answer", "status": "引用", "citations": [{"section": 1}]},
         "my-groups": [{"id": "example"}],
         "published-documents": [{"id": "example"}],
         "document-metrics": {"views": 1, "readers": 1, "citations": 1},
@@ -168,14 +182,16 @@ def test_boundary_receipt_requires_same_response(name, status, expected_error):
         render({**values, "nodeid": [node.replace("POST-", "ANY-")]}, values["observation"])
 
 
-def operation_sample(node, *, routes=None, outputs=None, missing=None):
+def operation_sample(node, *, routes=None, outputs=None, inputs=None, queries=None, missing=None):
     values = {key: [] for key in ("http_response", "http_trace", "http_assertion", "observation")}
     values["nodeid"] = [node]
     for number, (key, operation) in enumerate(case_operations(node).items(), 1):
         route = (routes or {}).get(key, operation.route)
         body = (outputs or {}).get(key, {"detail": "synthetic-private"})
         binary = isinstance(body, bytes)
-        response = trace(number, route, b"{}", body if binary else json.dumps(body).encode(), binary)
+        request = json.dumps((inputs or {}).get(key, {})).encode()
+        raw = body if binary else json.dumps(body).encode()
+        response = trace(number, route, request, raw, binary, query=(queries or {}).get(key, b""))
         values["http_response"].append(json.dumps(route))
         values["http_trace"].append(response)
         values["http_assertion"].append(
@@ -273,6 +289,17 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
 
     actual = operation_sample(CONCURRENT_CASE, outputs={"empty-rules": []})
     full = add_case(suite, actual)
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="200: 操作別の検査が未実行（update-leaders"):
+        response_matrix(spec, junit)
+    success = operation_sample(
+        "tests/test_http_contracts.py::test_approval_and_review_contract",
+        outputs={
+            "update-leaders": {"generation": 2},
+            "create-rule": {"id": "id", "project": "company", "author": "owner", "title": "title"},
+        },
+    )
+    add_case(suite, success)
     ElementTree.ElementTree(suite).write(junit)
     assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
     shown = "\n".join(render(actual, actual["observation"]))
@@ -468,6 +495,8 @@ def test_masked_http_trace(expected_error, tmp_path):
         render({**review_values, "http_trace": [record.replace('"OK"', '"secret-verdict"')]}, observations)
 
     check_period_evidence(expected_error)
+    check_withdrawal_and_audit(expected_error, tmp_path / "post.xml")
+    check_business_posts(expected_error, tmp_path / "created.xml")
     check_operation_evidence(expected_error)
     check_access_evidence(expected_error, tmp_path / "access.xml")
     check_concurrent_trace()
@@ -499,6 +528,117 @@ def test_masked_http_trace(expected_error, tmp_path):
         ElementTree.ElementTree(suite).write(junit)
         with expected_error(ValueError, match=reason):
             response_matrix({"paths": {}}, junit)
+
+
+def check_business_posts(expected_error, junit):
+    portal = "tests/test_api.py::test_portal_journey"
+    for change in (
+        {"create-blank": {"published": None, "sequence": 1}},
+        {"create-blank": {"draft": None, "published": None, "sequence": True}},
+        {"cited-answer": {"status": "引用", "answer": "synthetic-answer", "citations": []}},
+    ):
+        bad = operation_sample(portal, outputs=portal_responses() | change)
+        with expected_error(ValueError, match="POST"):
+            render(bad, bad["observation"])
+    unknown = "/api/demo"
+    suite = ElementTree.Element("testsuite")
+    login = f"tests/test_http_contracts.py::test_login_required[POST-{unknown}]"
+    add_case(suite, boundary_sample(login, ("POST", unknown, 401), boundary_operations(login)["boundary"]))
+    add_case(
+        suite,
+        {"nodeid": ["tests/test_demo.py::test_unmapped"], "http_response": [json.dumps(["POST", unknown, 201])]},
+    )
+    ElementTree.ElementTree(suite).write(junit)
+    spec = {"paths": {unknown: {"post": {"operationId": "demo", "responses": {"201": {}}}}}}
+    with expected_error(ValueError, match="201: 操作別の代表検査が未登録"):
+        response_matrix(spec, junit)
+    path = "/api/invitations"
+    node = "tests/test_governance.py::test_directory_invitation"
+    invited = {"id": "synthetic-ref", "name": "synthetic-name"}
+    outputs = {"invite": invited, "repeat-invite": invited, "invited-member": [invited, invited]}
+    sample = operation_sample(node, outputs=outputs)
+    assert "synthetic-name" not in str(render(sample, sample["observation"]))
+    spec = {"paths": {path: {"post": {"operationId": "invite", "responses": {"201": {}}}}}}
+    suite = ElementTree.Element("testsuite")
+    login = f"tests/test_http_contracts.py::test_login_required[POST-{path}]"
+    add_case(suite, boundary_sample(login, ("POST", path, 401), boundary_operations(login)["boundary"]))
+    add_case(
+        suite, {"nodeid": ["tests/test_demo.py::test_only"], "http_response": [json.dumps(["POST", path, 201])]}
+    )
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="201: 操作別"):
+        response_matrix(spec, junit)
+    add_case(suite, sample)
+    ElementTree.ElementTree(suite).write(junit)
+    assert node in response_matrix(spec, junit)[0][3]["201"]
+    for path, field, value in (
+        ("/api/bulletins", "sent", False),
+        ("/api/organization-changes/preview", "sole", ["secret"]),
+    ):
+        result = trace(1, ("POST", path, 200), b"", json.dumps({field: value}).encode(), False)
+        assert "secret" not in result and json.loads(result)["post_fact"] == (False if field == "sent" else 1)
+        sample = operation_sample(portal, outputs=portal_responses())
+        record = json.loads(sample["http_trace"][0]) | {"post_fact": json.loads(result)["post_fact"]}
+        recorded = json.dumps(record)
+        sample["http_trace"][0] = recorded
+        sample["http_assertion"][0] = json.dumps(
+            json.loads(sample["http_assertion"][0]) | {"digest": digest(recorded)}
+        )
+        with expected_error(ValueError, match="許可していない POST"):
+            render(sample, sample["observation"])
+
+
+def check_withdrawal_and_audit(expected_error, junit):
+    def receipt(name, key, generation, output):
+        node = f"tests/test_governance.py::test_{name}_withdrawal"
+        return operation_sample(node, outputs={key: output}, inputs={key: {"expected": generation}})
+
+    for name, key, generation, output, bad in (
+        (
+            "access",
+            "withdraw-access",
+            1,
+            {"status": "取下げ", "generation": 2, "author": "synthetic-owner"},
+            {"status": "承認待ち"},
+        ),
+        (
+            "publication",
+            "withdraw-publication",
+            2,
+            {"draft": None, "published": None, "sequence": 3},
+            {"published": "synthetic-id"},
+        ),
+    ):
+        sample = receipt(name, key, generation, output)
+        lines = render(sample, sample["observation"])
+        summary = "取下げ（世代 2）" if name == "access" else "更新番号：期待 3 ／ 実測 3"
+        assert summary in str(lines) and "synthetic-owner" not in str(lines)
+        for wrong in (receipt(name, key, generation, output | bad), receipt(name, key, generation + 1, output)):
+            with expected_error(ValueError, match="取下げ|状態と世代"):
+                render(wrong, wrong["observation"])
+        with expected_error(ValueError, match="操作別"):
+            render(sample, sample["observation"][:-1])
+
+    node = "tests/test_governance.py::test_usage_and_audit_export"
+    empty = {"hidden-usage": [], "future-audit": [], "outside-audit": []}
+    sample = operation_sample(node, outputs=empty)
+    with expected_error(ValueError, match="監査出力の期間"):
+        render(sample, sample["observation"])
+    path = "/api/audit-export"
+    spec = {"paths": {path: {"post": {"operationId": "audit_export", "responses": {"200": {}}}}}}
+    suite = ElementTree.Element("testsuite")
+    login = f"tests/test_http_contracts.py::test_login_required[POST-{path}]"
+    add_case(suite, boundary_sample(login, ("POST", path, 401), boundary_operations(login)["boundary"]))
+    add_case(
+        suite, {"nodeid": ["tests/test_demo.py::test_only"], "http_response": [json.dumps(["POST", path, 200])]}
+    )
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="future-audit"):
+        response_matrix(spec, junit)
+    correct = operation_sample(node, outputs=empty, queries={"future-audit": b"start=2100-01-01"})
+    add_case(suite, correct)
+    ElementTree.ElementTree(suite).write(junit)
+    assert node in response_matrix(spec, junit)[0][3]["200"]
 
 
 def check_period_evidence(expected_error):

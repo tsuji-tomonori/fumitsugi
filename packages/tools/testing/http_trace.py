@@ -17,6 +17,7 @@ STATES = frozenset(
         "承認待ち",
         "承認済み",
         "取消済み",
+        "取下げ",
         "公開済み",
         "差戻し",
         "引用",
@@ -47,7 +48,10 @@ class Operation(NamedTuple):
     expected_state: tuple[str, int] | None = None
     expected_bytes: int | None = None
     empty_list: bool = False
+    cleared_sequence: int | None = None
+    audit_period: tuple[tuple[str, str], ...] | None = None
     readout: tuple[str, int | bool] | None = None
+    post_fact: tuple[str, int | bool] | None = None
 
     @property
     def assertions(self):
@@ -61,8 +65,15 @@ ACCESS_REQUEST = DOCUMENT + "/access-requests"
 REVOKE = "/api/access-requests/{key}/revocation"
 CONCURRENT_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract"
 STALE_SETTING = 'response.json() == {"detail": "設定が更新されています。"}'
+PUBLICATION_ASSERT = 'seen == (expected + 1, submission["revision"], paused, closed)'
 CASE_OPERATIONS = {
     "tests/test_governance.py::test_governance_http": {
+        "set-category": Operation(
+            "新しい分類属性の表示範囲と名前を保存し、世代が 1 になる",
+            ("PUT", "/api/metadata/{key}", 200),
+            'response.json() == {**field, "id": "category", "generation": 1}',
+            readout=("世代", 1),
+        ),
         "list-metadata": Operation(
             "属性を追加した後の一覧は既定の 2 件を含めて 3 件である",
             ("GET", "/api/metadata", 200),
@@ -74,6 +85,13 @@ CASE_OPERATIONS = {
             ("GET", "/api/approval-policy", 200),
             'response.json()["generation"] == 0',
             readout=("世代", 0),
+        ),
+        "save-access-route": Operation(
+            "利用申請だけを管理者の承認に設定し、公開審査の経路は空のままとする",
+            ("PUT", "/api/approval-policy", 200),
+            'response.json() == {"id": "workflow", "steps": [], "access_steps": ["admin"], "auto_values": [], "generation": 1}',
+            assertion="response.json() == expected_route",
+            readout=("世代", 1),
         ),
         "pending-access": Operation(
             "申請者が新たに送った申請は承認待ちである",
@@ -89,17 +107,33 @@ CASE_OPERATIONS = {
             'response.json()["auditor"] is True',
             readout=("監査権限", True),
         ),
+        "create-project": Operation(
+            "プロジェクト作成時のリーダー、空の構成員一覧、初期世代を確認する",
+            ("POST", "/api/groups", 201),
+            'seen == (project["kind"], project["leaders"], [], 1)',
+            readout=("世代", 1),
+        ),
         "my-groups": Operation(
             "新規プロジェクトが所属一覧にある",
             ("GET", "/api/groups", 200),
             'response.json()[0]["id"] == g["id"]',
             readout=("件数", 1),
         ),
+        "create-blank": Operation(
+            "作成した文書が指定のプロジェクトに属し、初期状態に下書きも公開版もない",
+            ("POST", "/api/documents", 201),
+            'seen == (g["id"], 1, None, None)',
+        ),
         "published-documents": Operation(
             "公開した文書が一覧にある",
             ("GET", "/api/documents", 200),
             'response.json()[0]["id"] == d["id"]',
             readout=("件数", 1),
+        ),
+        "cited-answer": Operation(
+            "回答が公開した文書の第 1 節と一致し、その版の 1 箇所だけを引用する",
+            ("POST", "/api/answers", 200),
+            'seen == (data["sections"][0]["text"], "引用", d["id"], rev["published"], 1)',
         ),
         "document-metrics": Operation(
             "閲覧、閲覧者、引用をそれぞれ 1 件と数える",
@@ -121,11 +155,22 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_governance.py::test_publication_control": {
+        "save-own-draft": Operation(
+            "自分の下書きの表題と本文を保存し、初回の世代が 1 になる",
+            ("PUT", "/api/documents/{key}/personal-draft", 200),
+            '(saved["generation"], saved["title"], saved["text"]) == (1, content["title"], content["text"])',
+            readout=("世代", 1),
+        ),
         "own-draft": Operation(
             "本人だけが保存した下書きの表題を読み戻せる",
             ("GET", "/api/documents/{key}/personal-draft", 200),
             'response.json()["draft"]["title"] == content["title"]',
             readout=("下書き世代", 1),
+        ),
+        "pause-publication": Operation(
+            "版を維持して掲載だけを停止し、更新番号を一つ進める",
+            ("POST", DOCUMENT + "/publication", 200),
+            PUBLICATION_ASSERT,
         ),
         "paused-versions": Operation(
             "掲載停止した文書に現行の公開版がない",
@@ -133,8 +178,33 @@ CASE_OPERATIONS = {
             'response.json()[0]["current"] is False',
             readout=("現行版か", False),
         ),
+        "resume-publication": Operation(
+            "同じ版の掲載を再開し、更新番号を一つ進める",
+            ("POST", DOCUMENT + "/publication", 200),
+            PUBLICATION_ASSERT,
+        ),
+        "close-intake": Operation(
+            "掲載中の版を変えず申請の受付だけを止め、更新番号を一つ進める",
+            ("POST", DOCUMENT + "/publication", 200),
+            PUBLICATION_ASSERT,
+        ),
+        "open-intake": Operation(
+            "掲載中の版を変えず申請の受付を再開し、更新番号を一つ進める",
+            ("POST", DOCUMENT + "/publication", 200),
+            PUBLICATION_ASSERT,
+        ),
     },
     "tests/test_governance.py::test_directory_invitation": {
+        "invite": Operation(
+            "合成招待の利用者と氏名・表示名が指定どおりである",
+            ("POST", "/api/invitations", 201),
+            "response.json() == invited",
+        ),
+        "repeat-invite": Operation(
+            "合成招待を再試行しても同じ利用者と氏名・表示名が返る",
+            ("POST", "/api/invitations", 201),
+            "response.json() == invited",
+        ),
         "invited-member": Operation(
             "招待した人が所属一覧に表示される",
             ("GET", "/api/groups/{key}/members", 200),
@@ -149,13 +219,67 @@ CASE_OPERATIONS = {
             "response.json() == []",
             readout=("件数", 0),
         ),
+        "take-inquiry": Operation(
+            "一人目が引き受けると、担当が一人目となり対応中に変わる",
+            ("POST", "/api/inquiry-threads/{key}", 200),
+            'seen == ("one", "対応中", 1)',
+            readout=("世代", 1),
+        ),
+        "handover-inquiry": Operation(
+            "二人目へ担当を引き継いでも対応中のままである",
+            ("POST", "/api/inquiry-threads/{key}", 200),
+            'seen == ("two", "対応中", 2)',
+            readout=("世代", 2),
+        ),
+        "answer-inquiry": Operation(
+            "回答すると回答済みに変わり、送信した内容と一致する",
+            ("POST", "/api/inquiry-threads/{key}", 200),
+            'seen == ("回答済み", 3, reply["answer"])',
+            readout=("世代", 3),
+        ),
+        "close-inquiry": Operation(
+            "申告者の確認で完了となる",
+            ("POST", "/api/inquiry-threads/{key}", 200),
+            '(row["status"], row["generation"]) == ("完了", 4)',
+            readout=("世代", 4),
+        ),
     },
     "tests/test_governance.py::test_personal_notices": {
+        "preview-bulletin": Operation(
+            "通知先 3 人の確認だけでは未送信である",
+            ("POST", "/api/bulletins", 200),
+            'preview["count"] == 3 and preview["sent"] is False',
+            post_fact=("送信済み", False),
+        ),
         "before-send": Operation(
             "送信前の確認だけでは通知一覧に追加されない",
             ("GET", "/api/messages", 200),
             'response.json()["items"] == []',
             readout=("通知件数", 0),
+        ),
+        "send-bulletin": Operation(
+            "確認した 3 人への送信が完了する",
+            ("POST", "/api/bulletins", 200),
+            'result["sent"] is True and result["count"] == 3 and result["receipt"] == preview["receipt"]',
+            post_fact=("送信済み", True),
+        ),
+        "repeat-bulletin": Operation(
+            "同じ通知を再送しても 3 人への送信済みの結果が返る",
+            ("POST", "/api/bulletins", 200),
+            'result["sent"] is True and result["count"] == 3 and result["receipt"] == preview["receipt"]',
+            post_fact=("送信済み", True),
+        ),
+        "mark-read": Operation(
+            "選んだ通知を既読にし、未読が 0 件になる",
+            ("PUT", "/api/messages/{key}/read", 200),
+            '(row["id"], row["read"], result["unread"]) == (first["id"], True, 0)',
+            readout=("通知件数", 1),
+        ),
+        "mark-read-again": Operation(
+            "同じ通知を再度既読にしても未読が 0 件のままになる",
+            ("PUT", "/api/messages/{key}/read", 200),
+            '(row["id"], row["read"], result["unread"]) == (first["id"], True, 0)',
+            readout=("通知件数", 1),
         ),
     },
     "tests/test_governance.py::test_profile_suspension": {
@@ -165,19 +289,58 @@ CASE_OPERATIONS = {
             'response.json()["generation"] == 0',
             readout=("世代", 0),
         ),
+        "update-first-profile": Operation(
+            "一人目の表示名を保存し、本人の世代だけが 1 になる",
+            ("PUT", "/api/profile", 200),
+            '(saved["generation"], saved["display_name"]) == (1, body["display_name"])',
+            readout=("世代", 1),
+        ),
         "second-profile": Operation(
             "二人目の初期世代は一人目の保存に影響されない",
             ("GET", "/api/profile", 200),
             'response.json()["generation"] == 0',
             readout=("世代", 0),
         ),
+        "update-second-profile": Operation(
+            "二人目が同じ表示名を保存しても初回の世代が 1 になる",
+            ("PUT", "/api/profile", 200),
+            '(saved["generation"], saved["display_name"]) == (1, body["display_name"])',
+            readout=("世代", 1),
+        ),
+        "sole-project": Operation(
+            "利用停止を確定する前に、単独担当のプロジェクト 1 件を識別する",
+            ("POST", "/api/organization-changes/preview", 200),
+            'preview["sole"] == [team["id"]]',
+            post_fact=("単独担当件数", 1),
+        ),
     },
     "tests/test_governance.py::test_personal_shelf": {
+        "add-favorite": Operation(
+            "現在の公開版をお気に入りに追加する",
+            ("PUT", "/api/shelf/{key}", 200),
+            'response.json()["favorite"] is True',
+        ),
         "favorites": Operation(
             "追加したお気に入りが 1 件ある",
             ("GET", "/api/shelf", 200),
             "len(response.json()) == 1",
             readout=("件数", 1),
+        ),
+    },
+    "tests/test_governance.py::test_access_withdrawal": {
+        "withdraw-access": Operation(
+            "申請者本人が閲覧申請を取り下げ、同じ申請の世代が一つ進む",
+            ("POST", "/api/access-requests/{key}/withdrawal", 200),
+            'seen == (key, applicant, "取下げ", generation + 1)',
+            expected_state=("取下げ", 2),
+        ),
+    },
+    "tests/test_governance.py::test_publication_withdrawal": {
+        "withdraw-publication": Operation(
+            "初回の公開申請を取り下げると、下書きも公開版もなく更新番号が一つ進む",
+            ("POST", "/api/documents/{key}/withdrawal", 200),
+            'seen == (None, None, version["expected"] + 1)',
+            cleared_sequence=3,
         ),
     },
     "tests/test_governance.py::test_usage_and_audit_export": {
@@ -186,6 +349,20 @@ CASE_OPERATIONS = {
             ("GET", "/api/usage", 200),
             "response.json() == []",
             readout=("件数", 0),
+        ),
+        "future-audit": Operation(
+            "所属する監査担当者が 2100-01-01 以降に限定すると記録は 0 件",
+            ("POST", "/api/audit-export", 200),
+            "response.json() == []",
+            empty_list=True,
+            audit_period=(("start", "2100-01-01"),),
+        ),
+        "outside-audit": Operation(
+            "対象組織に所属しない監査担当者には期間指定なしでも記録を返さない",
+            ("POST", "/api/audit-export", 200),
+            "response.json() == []",
+            empty_list=True,
+            audit_period=(),
         ),
     },
     "tests/test_governance.py::test_activity_inquiry_access": {
@@ -200,6 +377,16 @@ CASE_OPERATIONS = {
             "response.json() == [event]",
             readout=("件数", 1),
         ),
+        "submit-inquiry": Operation(
+            "閲覧履歴から本人の問い合わせを受け付ける",
+            ("POST", "/api/activity/{trace}/inquiries", 200),
+            'seen == (trace, "reader", "受付")',
+        ),
+        "repeat-inquiry": Operation(
+            "同じ閲覧履歴への再送には初回と同じ受付結果が返る",
+            ("POST", "/api/activity/{trace}/inquiries", 200),
+            "response.json() == submitted.json()",
+        ),
         "received-inquiry": Operation(
             "運営が取得した受付と送信した受付が一致する",
             ("GET", "/api/inquiries", 200),
@@ -208,6 +395,22 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_http_contracts.py::test_approval_and_review_contract": {
+        "update-leaders": Operation(
+            "既存の責任者を残して承認担当者を追加し、世代が一つ進む",
+            ("PUT", "/api/groups/{key}", 200),
+            'saved["leaders"] == ["owner", "lead"] and saved["generation"] == project["generation"] + 1',
+            readout=("世代", 2),
+        ),
+        "set-approval-steps": Operation(
+            "対象文書の承認経路に所属プロジェクトを設定し、更新番号が一つ進む",
+            ("PUT", "/api/documents/{key}/settings", 200),
+            'actual == (doc["id"], key, [key], doc["sequence"] + 1)',
+        ),
+        "create-rule": Operation(
+            "作成した規程が指定の所属・表題・確認項目・作成者を持ち、まだ承認されていない",
+            ("POST", "/api/rules", 201),
+            'seen == (key, request["title"], request["checks"], "owner", None)',
+        ),
         "publish-vote": Operation(
             "担当者が申請した版を公開する",
             ("POST", DOCUMENT + "/votes", 200),
@@ -228,6 +431,13 @@ CASE_OPERATIONS = {
             "保存した判定と引用の出典を読み直し、作成した結果と一致することを確認する",
             ("GET", "/api/reviews/{key}", 200),
             "response.json() == reviewed",
+        ),
+    },
+    "tests/test_http_contracts.py::test_openapi_conditional_inputs": {
+        "move-project": Operation(
+            "移管を確定すると、監査の移管先と対象が指定どおりで、操作主体と確認票が一致する",
+            ("POST", "/api/organization-changes", 200),
+            'seen == (move, "manager", receipt, receipt)',
         ),
     },
     CONCURRENT_CASE: {
@@ -513,6 +723,14 @@ def trace(number, route, request, response, binary, *, query=b""):
         ("kind", "お気に入り")
     ]:
         record["favorites"] = True
+    if (method, path, status) == ("POST", "/api/bulletins", 200):
+        sent = json.loads(response).get("sent")
+        if type(sent) is bool:
+            record["post_fact"] = sent
+    if (method, path, status) == ("POST", "/api/organization-changes/preview", 200):
+        sole = json.loads(response).get("sole")
+        if isinstance(sole, list):
+            record["post_fact"] = len(sole)
     if period := period_query(route, query):
         record["period"] = period
     return json.dumps(record, ensure_ascii=False, sort_keys=True)
@@ -559,6 +777,89 @@ def observe(app, properties):
                 )
 
     return observed
+
+
+def check_withdrawal(operation, data):
+    submitted, body = data["input"], data["output"]
+    if not isinstance(submitted, dict) or type(submitted.get("expected")) is not int:
+        raise ValueError("取下げ対象の世代または更新番号がありません。")
+    if operation.cleared_sequence is None:
+        if submitted["expected"] + 1 != operation.expected_state[1]:
+            raise ValueError("閲覧申請の取下げ対象の世代が異なります。")
+        return []
+    if (
+        not isinstance(body, dict)
+        or type(body.get("sequence")) is not int
+        or submitted["expected"] + 1 != body["sequence"]
+        or body["sequence"] != operation.cleared_sequence
+        or "draft" not in body
+        or body["draft"] is not None
+        or "published" not in body
+        or body["published"] is not None
+    ):
+        raise ValueError("公開取下げ後の版または更新番号が一致しません。")
+    return [
+        f"- 下書きと公開版：ともになし ／ 更新番号：期待 {operation.cleared_sequence} ／ 実測 {body['sequence']}"
+    ]
+
+
+def check_post_summary(key, operation, data):
+    body = data["output"]
+    if not isinstance(body, dict):
+        raise ValueError("POST の実測応答が不正です。")
+    if operation.post_fact is not None:
+        label, expected = operation.post_fact
+        actual = data.get("post_fact")
+        if type(actual) is not type(expected) or actual != expected:
+            raise ValueError("POST の実測結果が検査と一致しません。")
+        if operation.route[1] == "/api/bulletins" and body.get("count") != 3:
+            raise ValueError("POST の実測人数が違います。")
+        return [f"- {label}：期待 {expected} ／ 実測 {actual}"]
+    if operation.route[1] == DOCUMENT + "/publication":
+        submitted = data["input"]
+        if (
+            not isinstance(submitted, dict)
+            or type(submitted.get("expected")) is not int
+            or type(body.get("sequence")) is not int
+            or body["sequence"] != submitted["expected"] + 1
+            or body.get("published") != "非表示"
+        ):
+            raise ValueError("POST の版と更新番号が違います。")
+        return [f"- 更新番号：期待 {submitted['expected'] + 1} ／ 実測 {body['sequence']}"]
+    if key == "create-rule" and body != dict.fromkeys(("id", "project", "title", "author"), "非表示"):
+        raise ValueError("POST の規程作成結果が違います。")
+    if key == "move-project" and body != {"id": "非表示"}:
+        raise ValueError("POST の移管受付が違います。")
+    if key == "create-blank":
+        if (
+            type(body.get("sequence")) is not int
+            or body["sequence"] != 1
+            or not {"draft": None, "published": None}.items() <= body.items()
+        ):
+            raise ValueError("POST の文書初期状態が違います。")
+        return ["- 下書きと公開版：ともになし ／ 更新番号：期待 1 ／ 実測 1"]
+    if key == "cited-answer":
+        citations = body.get("citations")
+        if (
+            body.get("status") != "引用"
+            or body.get("answer") != "非表示"
+            or not isinstance(citations, list)
+            or len(citations) != 1
+            or not isinstance(citations[0], dict)
+            or type(citations[0].get("section")) is not int
+            or citations[0]["section"] != 1
+        ):
+            raise ValueError("POST の引用結果が違います。")
+        return ["- 引用：期待 1 件 ／ 実測 1 件（第 1 節、内容は非掲載）"]
+    if key in {"invite", "repeat-invite"} and body != {"id": "非表示", "name": "非表示"}:
+        raise ValueError("POST の招待結果が違います。")
+    if key in {"submit-inquiry", "repeat-inquiry"} and body != {
+        "id": "非表示",
+        "status": "非表示",
+        "trace": "非表示",
+    }:
+        raise ValueError("POST の受付結果が違います。")
+    return []
 
 
 def render(values, observations):
@@ -608,6 +909,16 @@ def render(values, observations):
             )
         ):
             raise ValueError("許可していない照会結果です。")
+        if "post_fact" in data:
+            fact = data["post_fact"]
+            if not (
+                (method, path, status) == ("POST", "/api/bulletins", 200)
+                and type(fact) is bool
+                or (method, path, status) == ("POST", "/api/organization-changes/preview", 200)
+                and type(fact) is int
+                and 0 <= fact < 10**8
+            ):
+                raise ValueError("許可していない POST の実測値です。")
         if "favorites" in data and (
             (method, path, status) != ("GET", "/api/shelf", 200) or data["favorites"] is not True
         ):
@@ -641,6 +952,26 @@ def render(values, observations):
             result.append(f"目的：{operation.purpose}")
             if operation.readout is not None:
                 result.append(check_readout(operation, data))
+            if (
+                method == "POST"
+                and status in (200, 201)
+                and (
+                    operation.post_fact is not None
+                    or path == DOCUMENT + "/publication"
+                    or item["key"]
+                    in {
+                        "invite",
+                        "repeat-invite",
+                        "submit-inquiry",
+                        "repeat-inquiry",
+                        "create-blank",
+                        "cited-answer",
+                        "create-rule",
+                        "move-project",
+                    }
+                )
+            ):
+                result.extend(check_post_summary(item["key"], operation, data))
             if item["key"] == "personal-activity":
                 if data["output"] != [{"kind": "非表示", "trace": "非表示"}]:
                     raise ValueError("本人の操作履歴の件数またはマスク済みの参照情報が一致しません。")
@@ -670,6 +1001,10 @@ def render(values, observations):
                     + f"：期待 true ／ 実測 {str(item['predicate']).lower()}",
                 ]
             )
+            if item["key"] in {"withdraw-access", "withdraw-publication"}:
+                result.extend(check_withdrawal(operation, data))
+            if operation.audit_period is not None and period != dict(operation.audit_period):
+                raise ValueError("監査出力の期間と検査した操作が一致しません。")
             if operation.empty_list:
                 if data["output"] != []:
                     raise ValueError(f"操作 {n} の実測が空の一覧ではありません。")

@@ -39,21 +39,33 @@ def test_invalid_body(client, method, path, boundary_http_assertions):
         assert any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])
 
 
-def test_approval_and_review_contract(client, checked_http):
+def test_approval_and_review_contract(client, checked_http, checked_response):
     """担当者が文書を承認し、公開した版の引用を根拠に規程の判定を再現できる。"""
     app.dependency_overrides[principal] = lambda: ("owner", False, False)
     group = {"kind": "プロジェクト", "name": "品質", "leaders": ["owner"]}
     project = client.post("/api/groups", json=group).json()
     key = project["id"]
     change = {**group, "expected": project["generation"], "leaders": ["owner", "lead"]}
-    assert client.put("/api/groups/" + key, json=change).json()["leaders"] == ["owner", "lead"]
+    with checked_response("update-leaders", "/api/groups/" + key, json=change) as response:
+        saved = response.json()
+        assert saved["leaders"] == ["owner", "lead"] and saved["generation"] == project["generation"] + 1
     doc = client.post("/api/documents", json={"project": key}).json()
     url = "/api/documents/" + doc["id"]
     settings = {"project": key, "expected": doc["sequence"], "steps": [key]}
-    updated = client.put(url + "/settings", json=settings).json()
+    with checked_response("set-approval-steps", url + "/settings", json=settings) as response:
+        updated = response.json()
+        actual = (updated["id"], updated["project"], updated["steps"], updated["sequence"])
+        assert actual == (doc["id"], key, [key], doc["sequence"] + 1)
     rev = {"title": "手順", "expected": updated["sequence"], "sections": [{"heading": "復旧", "text": "再開する"}]}
     draft = client.post(url + "/revisions", json=rev).json()
-    rule = client.post("/api/rules", json={"project": key, "title": "手順", "checks": ["復旧"]}).json()
+    request = {"project": key, "title": "手順", "checks": ["復旧"]}
+
+    def verify_new_rule(response):
+        created = response.json()
+        seen = created["project"], created["title"], created["checks"], created["author"], created["approved_by"]
+        assert seen == (key, request["title"], request["checks"], "owner", None)
+
+    rule = checked_http("create-rule", "/api/rules", verify_new_rule, json=request).json()
     app.dependency_overrides[principal] = lambda: ("lead", False, False)
 
     def verify_vote(response):
@@ -218,7 +230,7 @@ def test_openapi_error_shapes(client):
         assert isinstance(denied.json()["detail"], str)
 
 
-def test_openapi_conditional_inputs(client):
+def test_openapi_conditional_inputs(client, checked_response):
     """移管先と回答本文を必要な操作だけで受け付け、組合せの契約と実際の応答を一致させる。"""
     from packages.database.src.store import transaction
 
@@ -278,8 +290,15 @@ def test_openapi_conditional_inputs(client):
         client.post(preview, json=remove).raise_for_status().json()
         == client.post(preview, json=remove | {"parent": None}).raise_for_status().json()
     )
-    accepted_move = client.post(commit, json={"change": move, "receipt": receipt}).raise_for_status().json()
-    assert accepted_move["command"]["parent"] == destination
+    with checked_response("move-project", commit, json={"change": move, "receipt": receipt}) as response:
+        accepted_move = response.json()
+        seen = (
+            accepted_move["command"],
+            accepted_move["actor"],
+            accepted_move["id"],
+            accepted_move["impact"]["receipt"],
+        )
+        assert seen == (move, "manager", receipt, receipt)
 
     user[:] = ["reader", False, False]
     answer = client.post("/api/answers", json={"query": "問い合わせ例"}).raise_for_status().json()
