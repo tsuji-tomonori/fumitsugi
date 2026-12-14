@@ -1,7 +1,9 @@
 """実行・証跡・配備の正常例と拒否例を同じ検査で対照する。"""
 
 import json
+import os
 import subprocess
+import sys
 from copy import deepcopy
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -157,21 +159,79 @@ def test_gate_layout(path):
         assert f"length == {len(needs)}" in step["run"] and '.result == "success"' in step["run"]
 
 
-def test_archive_lineage(expected_error):
-    """証跡公開はmain統合SHAに対応する一件のマージ済みPRだけを受け入れる。"""
-    source = dict(repository="owner/repo", pr="", sha="a" * 40, run="4", event="push")
+def test_archive_lineage(tmp_path, monkeypatch, expected_error):
+    """証跡公開は照合済みのチェックアウト・統合イベント・一件のマージ済みPRだけを受け入れる。"""
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q", "-b", "main"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "test",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    for key, value in (
+        ("VERIFIED_COMMIT", sha),
+        ("GITHUB_REPOSITORY", "owner/repo"),
+        ("GITHUB_RUN_ID", "4"),
+        ("GITHUB_EVENT_NAME", "push"),
+    ):
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("PR_NUMBER", raising=False)
+    source = {"repository": "owner/repo", "pr": "", "sha": sha, "run": "4", "event": "push"}
+    assert provenance.identity() == source
+    with monkeypatch.context() as mismatch:
+        mismatch.setenv("VERIFIED_COMMIT", "0" * 40)
+        with expected_error(ValueError, match="検査対象SHAが不一致"):
+            provenance.identity()
+    with monkeypatch.context() as preview:
+        preview.setenv("PR_NUMBER", "5")
+        preview.setenv("GITHUB_EVENT_NAME", "pull_request")
+        assert provenance.identity() == {**source, "event": "pull_request", "pr": "5"}
+
     pr = dict(
         merged_at="now",
-        merge_commit_sha=source["sha"],
+        merge_commit_sha=sha,
         number=5,
         head={"sha": "b" * 40},
         base={"ref": "main", "repo": {"full_name": source["repository"]}},
     )
-    result = provenance.lineage([pr], source)
-    assert result["head"] == pr["head"]["sha"] and result["merged_pr"] == 5
-    for pulls in [[], [pr, pr], [{**pr, "merge_commit_sha": "wrong"}], [{**pr, "merged_at": None}]]:
-        with expected_error(ValueError):
+    foreign = {**pr, "base": {"ref": "main", "repo": {"full_name": "other/repo"}}}
+    side_branch = {**pr, "base": {**pr["base"], "ref": "staging"}}
+    result = provenance.lineage([foreign, side_branch, pr], source)
+    assert result == {**source, "head": pr["head"]["sha"], "merged_pr": 5}
+    pulls_json = tmp_path / "pulls.json"
+    pulls_json.write_text(json.dumps([foreign, side_branch, pr]))
+    command = [sys.executable, "-m", "packages.tools.ci.provenance"]
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+    published = subprocess.run(
+        [*command, "lineage", str(pulls_json), "."], env=env, check=True, capture_output=True
+    )
+    assert json.loads(published.stdout) == result
+    stage = subprocess.run(
+        [*command, "stage-reports", "verification", "."], env=env, capture_output=True, text=True
+    )
+    assert stage.returncode == 2 and "stage-reports は distribution 専用" in stage.stderr
+    with expected_error(ValueError, match="別の展開先"):
+        provenance.stage_report_inputs(tmp_path, tmp_path, source)
+    with expected_error(ValueError, match="unknown-group"):
+        provenance.files(tmp_path, "unknown-group")
+    for pulls in ([], [pr, pr], [{**pr, "merge_commit_sha": "wrong"}], [{**pr, "merged_at": None}]):
+        with expected_error(ValueError, match="統合版とマージ済みPR"):
             provenance.lineage(pulls, source)
+    for different in ({**source, "event": "pull_request"}, {**source, "pr": "5"}):
+        with expected_error(ValueError, match="統合版とマージ済みPR"):
+            provenance.lineage([pr], different)
+    with expected_error(ValueError, match="PR先端SHAが不正"):
+        provenance.lineage([{**pr, "head": {"sha": "short"}}], source)
 
 
 def test_condition_results(tmp_path, monkeypatch):

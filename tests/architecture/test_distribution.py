@@ -619,6 +619,17 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     source_files = {name: (reports / name).read_bytes() for name in git("ls-files").splitlines()}
     run_reports({"GITHUB_RUN_ID": "18"}, "配布元・ロック・実行版が一致しません")
     run_reports({"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9"}, "配布元・ロック・実行版が一致しません")
+    frontend = extracted / "build/frontend.json"
+    original_frontend = frontend.read_bytes()
+    stale = json.loads(original_frontend) | {"sha": "0" * 40}
+    frontend.write_text(json.dumps(stale))
+    run_reports(message="配布物が別の版です")
+    frontend.write_bytes(original_frontend)
+    release = extracted / "build/verified-site/release.json"
+    original_release = release.read_bytes()
+    release.write_text(json.dumps({"sha": "0" * 40}))
+    run_reports(message="配布物と再生成結果が一致しません")
+    release.write_bytes(original_release)
     (reports / SOURCE / "uv.lock").unlink()
     run_reports(message="固定ロックがありません")
     (reports / SOURCE / "uv.lock").write_bytes(before)
