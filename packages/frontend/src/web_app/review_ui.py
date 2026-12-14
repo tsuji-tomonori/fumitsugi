@@ -106,7 +106,7 @@ def reviews():
                     )
             button("判定を確定", evaluate, rule, style="primary", cancel=True)
         return
-    with t.details(classes="panel", data_edit="true"):
+    with t.details(classes="panel", data_edit="true", data_collapse_on_cancel="true"):
         t.summary("レビュー規程を提案")
         field("rule-title", "規程名", required=True)
         choices(
