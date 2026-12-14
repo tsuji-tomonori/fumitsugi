@@ -4,7 +4,13 @@ import pytest
 
 from packages.backend.src.schemas import Revision
 from packages.frontend.src.web_app.editor import sections
-from packages.frontend.src.web_app.markdown_import import attachment_spans, check_files, missing_links, outline
+from packages.frontend.src.web_app.markdown_import import (
+    attachment_spans,
+    check_files,
+    linked_file_problems,
+    missing_links,
+    outline,
+)
 from packages.tools.build_frontend import editor_contract
 
 
@@ -45,3 +51,17 @@ def test_markdown_intake():
         outline("## 本文\n内容", sections, limits)
     with pytest.raises(ValueError, match="本文"):
         outline("# 文書名\n## 見出し\n" + "あ" * 8001, sections, limits)
+
+
+def test_intake_missing_attachment_recovery():
+    """不足した添付はファイル選択を案内し、同じ名前へのあいまいな参照はMarkdownの行で知らせる。"""
+    body = "[精算](./添付/旅費.xlsx)"
+    (missing,) = linked_file_problems(body, ["担当メモ.txt"], 1)
+    assert (missing.name, missing.index, missing.choose) == ("添付/旅費.xlsx", None, True)
+    assert not linked_file_problems(body, ["旅費.xlsx"], 1)
+    mixed = linked_file_problems(body + "\n[別の資料](./旧版/旅費.xlsx)\n[行程](./旅行程.xlsx)", ["旅費.xlsx"], 1)
+    assert {(problem.name, problem.index, problem.choose) for problem in mixed} == {
+        ("添付/旅費.xlsx", 1, False),
+        ("旧版/旅費.xlsx", 1, False),
+        ("旅行程.xlsx", None, True),
+    }

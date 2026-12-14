@@ -497,7 +497,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from tests.distribution_fixtures import demo_review_evidence
 
     demo_review_evidence(checkout / "build/evidence/demo-review", source["sha"])
-    for device in ("desktop", "tablet", "mobile"):
+    for device in ("desktop", "tablet", "mobile", "missing-attachment"):
         write(f"build/evidence/demo-intake/145-import-{device}.png", [])
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
