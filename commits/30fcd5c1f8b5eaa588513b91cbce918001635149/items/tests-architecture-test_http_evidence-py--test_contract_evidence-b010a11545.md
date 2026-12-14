@@ -1,0 +1,35 @@
+# 仕様の成功応答・未認証・入力エラーを照合し、本人の閲覧履歴は識別子を載せず件数と検査式を確認できる。
+
+検査項目 `tests/architecture/test_http_evidence.py::test_contract_evidence`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+期待した例外 ValueError → HTTP契約の観測結果が不足しています。
+L57 "(apis/demo.md)" in report → '(apis/demo.md)' in '# HTTP契約の検証結果\n\n必須の応答はOpenAPIの成功応答、全操作の401、更新競合のある操作の409、リクエスト本文を受け付ける操作の422。\n表には受入テストで実際に観測したその他の応答も掲載する。\n成功応答は各経... | [test_invalid_body](items/tests-test_http_contracts-py--test_invalid_body-POST--api-invitations--b3a3c88352.md) |\n'
+L58 "[invite](items/" in report and "[repeat-invite](items/" in report → ('[invite](items/' in '# HTTP契約の検証結果\n\n必須の応答はOpenAPIの成功応答、全操作の401、更新競合のある操作の409、リクエスト本文を受け付ける操作の422。\n表には受入テストで実際に観測したその他の応答も掲載する。\n成功応答は各経... | [test_invalid_body](items/tests-test_http_contracts-py--test_invalid_body-POST--api-invitations--b3a3c88352.md) |\n' and '[repeat-invite](items/' in '# HTTP契約の検証結果\n\n必須の応答はOpenAPIの成功応答、全操作の401、更新競合のある操作の409、リクエスト本文を受け付ける操作の422。\n表には受入テストで実際に観測したその他の応答も掲
+L59 all(f"[{name}](items/" in report for name in names.values()) → True
+期待した例外 ValueError → HTTP契約の観測結果が不足しています。
+期待した例外 ValueError → 操作別に実行した検査式が不足または重複しています。
+L85 "本人の履歴：期待 1 件 ／ 実測 1 件" in proof and "synthetic-activity" not in proof → ('本人の履歴：期待 1 件 ／ 実測 1 件' in '#### 通信記録\n合成試験の応答完了順に記載。認証は試験環境で設定し、波括弧のIDと非表示の値は合成データに置き換える。\nクエリは利用集計・監査明細の日付と検査したお気に入りの種別だけを掲載する。他の条件が必要な操作には合成値を...`response.status_code == 200`）：期待 200 ／ 実測 200\n- 検査式 `assert response.json() == [submitted.json()]`：期待 true ／ 実測 true' and 'synthetic-activity' not in '#### 通信記録\n...ue ／ 実測 true'
+L86 'curl -i -X GET "$BASE_URL/api/activity"' in proof and 'body[0]["kind"] == "閲覧"' in proof → ('curl -i -X GET "$BASE_URL/api/activity"' in '#### 通信記録\n合成試験の応答完了順に記載。認証は試験環境で設定し、波括弧のIDと非表示の値は合成データに置き換える。\nクエリは利用集計・監査明細の日付と検査したお気に入りの種別だけを掲載する。他の条件が必要な操作には合成値を...`response.status_code == 200`）：期待 200 ／ 実測 200\n- 検査式 `assert response.json() == [submitted.json()]`：期待 true ／ 実測 true' and 'body[0]["kind"] == "閲覧"' in '#### 通信記録\n合成試験の応答完了順に記載。認証は試験環境で設定し、波括弧のIDと非表示の値は合成データに置き換える。\nクエリは利用集計・監査明細の日
+期待した例外 ValueError → 操作別の検査式と実測応答が一致しません。
+期待した例外 ValueError → 本人の操作履歴の件数またはマスク済みの参照情報が一致しません。
+期待した例外 ValueError → 本人の操作履歴の件数またはマスク済みの参照情報が一致しません。
+期待した例外 ValueError → 本人の操作履歴の件数またはマスク済みの参照情報が一致しません。
+期待した例外 ValueError → HTTP契約の観測結果が不足しています。
+L108 activity in response_matrix(spec, junit)[0][3]["200"] → 'tests/test_governance.py::test_activity_inquiry_access' in {'tests/test_demo.py::test_observed_only', 'tests/test_governance.py::test_activity_inquiry_access'}
+L114 "件数：期待 5 ／ 実測 5" in "\n".join(render(normal, normal["observation"])) → '件数：期待 5 ／ 実測 5' in '#### 通信記録\n合成試験の応答完了順に記載。認証は試験環境で設定し、波括弧のIDと非表示の値は合成データに置き換える。\nクエリは利用集計・監査明細の日付と検査したお気に入りの種別だけを掲載する。他の条件が必要な操作には合成値を...nse.status_code == 200`）：期待 200 ／ 実測 200\n- 検査式 `assert response.json() == []`：期待 true ／ 実測 true\n- 一覧：期待 0 件 ／ 実測 0 件'
+期待した例外 ValueError → 照会結果の要約が期待値と一致しません。
+期待した例外 ValueError → 照会結果の要約が期待値と一致しません。
+期待した例外 ValueError → 照会結果の要約が期待値と一致しません。
+期待した例外 ValueError → お気に入りの照会条件が記録されていません。
+```
