@@ -339,10 +339,18 @@ async def show_versions(key):
     state["versions"] = await request("documents/" + key + "/versions")
 
 
+PUBLICATION_CONFIRMATIONS = {
+    "受付停止": "新しい閲覧申請だけを止めます。承認済みの利用者は引き続き閲覧できます。",
+    "受付再開": "新しい閲覧申請を受け付けます。閲覧権は自動では付与されません。",
+    "掲載停止": "公開版と添付は閲覧できなくなります。掲載停止前の個別の閲覧承認は失効します。",
+    "再公開": "公開版を現在の公開範囲で表示します。失効した閲覧承認は戻りません。",
+}
+
+
 async def change_publication(settings, action):
     from js import window
 
-    if not window.confirm(action + "を確定しますか？"):
+    if not window.confirm(action + "を確定しますか？\n" + PUBLICATION_CONFIRMATIONS[action]):
         return
     await request(
         "documents/" + settings["id"] + "/publication", "POST", dict(action=action, expected=settings["sequence"])

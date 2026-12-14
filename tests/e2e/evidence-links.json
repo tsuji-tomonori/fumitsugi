@@ -1,4 +1,7 @@
 {
+  "tests/test_governance.py::test_publication_control": [
+    "110-publication-controls"
+  ],
   "tests/test_governance.py::test_personal_notices": [
     "109-notice-tab-read"
   ],
