@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
@@ -74,8 +75,14 @@ def allow_leave():
 
 
 def invalid_field(item):
-    """必須欄の空白だけの入力を、保存前と修正中のどちらでも未入力とする。"""
-    return not item.checkValidity() or (item.required and not str(item.value).strip())
+    """保存前と修正中に、必須入力と保存契約の形式を同じ条件で検査する。"""
+    value = str(item.value).strip()
+    pattern = item.getAttribute("data-input-pattern")
+    return (
+        not item.checkValidity()
+        or (item.required and not value)
+        or bool(value and pattern and re.fullmatch(str(pattern), value) is None)
+    )
 
 
 def field_error_id(item):
@@ -270,7 +277,7 @@ def input_label(key, label, required):
         t.span(label)
 
 
-def field(key, label, initial="", multiline=False, *, required=False, maxlength=None):
+def field(key, label, initial="", multiline=False, *, required=False, maxlength=None, input_mode=None):
     spec = FORM_FIELDS.get("quote" if key.startswith("quote-") else key)
     if spec:
         maxlength = spec["maximum"] or maxlength
@@ -282,9 +289,12 @@ def field(key, label, initial="", multiline=False, *, required=False, maxlength=
             initial, id=key, required=required, **({"maxlength": maxlength} if maxlength is not None else {})
         )
     else:
-        t.input(
-            id=key, value=initial, required=required, **({"maxlength": maxlength} if maxlength is not None else {})
-        )
+        attrs = {"maxlength": maxlength} if maxlength is not None else {}
+        if spec and spec["pattern"]:
+            attrs["data_input_pattern"] = spec["pattern"]
+        if input_mode:
+            attrs["inputmode"] = input_mode
+        t.input(id=key, value=initial, required=required, **attrs)
 
 
 def choices(key, label, options, current=None, multi=False, optional=False, required=False):

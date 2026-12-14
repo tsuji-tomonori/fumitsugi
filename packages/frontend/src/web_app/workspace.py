@@ -865,7 +865,7 @@ def organizations():
             change_controls()
             with t.details(classes="panel", data_edit="true"):
                 t.summary("利用者を招待")
-                field("invite-email", "メールアドレス", "", required=True)
+                field("invite-email", "メールアドレス", "", required=True, input_mode="email")
                 field("invite-name", "氏名", "", required=True)
                 field("invite-display_name", "表示名", "", required=True)
                 button("招待を送る", invite_person, validate=True, cancel=True)
