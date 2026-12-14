@@ -9,6 +9,7 @@ module.exports = async function accessStages(page,title) {
     assert.equal(await table.count(),1,"[access-table-name]");
     const headers = table.getByRole("columnheader");
     assert.deepEqual(await headers.allTextContents(),["順番","承認担当","状況","処理者"]);
+    assert.deepEqual(await headers.evaluateAll(cells=>cells.map(cell=>cell.scope)),["col","col","col","col"]);
     const lines = await headers.evaluateAll(cells=>cells.map(cell=>{
       const range = new Range();
       range.selectNodeContents(cell);

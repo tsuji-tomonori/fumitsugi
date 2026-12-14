@@ -404,7 +404,7 @@ def draw_progress(item, *, access_title=""):
             with t.thead():
                 with t.tr():
                     for label in ("順番", "承認担当", "状況", "処理者"):
-                        t.th(label)
+                        t.th(label, scope="col")
             with t.tbody():
                 for i, stage in enumerate(item["stages"], 1):
                     with t.tr():
