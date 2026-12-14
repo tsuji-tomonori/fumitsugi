@@ -1177,63 +1177,82 @@ def test_profile_suspension(client, checked_response):
     assert not client.get("/api/me").json()["admin"]
 
 
-def test_reader_current_publication(wiki, monkeypatch):
+def test_reader_current_publication(checked_response, monkeypatch):
     """読者には現行版の公開日を日本時間で示し、記録のない日付や旧版を推測せず、編集・審査用の改訂理由を渡さない。"""
     from packages.backend.src.schemas import PublicationControl
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import Objects, transaction
 
-    project = group(wiki, leaders=["owner", "approver"])
-    entry = doc(wiki, project, steps=["project_leader"])
-    key = entry["id"]
-    monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-01T12:00:00+00:00")
-    waiting = wiki.revise(
-        key,
-        {
-            "expected": entry["sequence"],
-            "title": "申請の流れ",
-            "reason": "編集者だけの確認事項",
-            "attachments": [],
-            "sections": [{"heading": "手順", "text": "合成文書"}],
-        },
-    )
-    wiki.me = "reader"
-    with pytest.raises(Problem):
-        wiki.read(key)
-    wiki.me = "approver"
-    assert wiki.read(key, workspace=True)["reason"] == "編集者だけの確認事項"
+    def login(actor):
+        app.dependency_overrides[principal] = lambda: (actor, False, False)
+
+    reason = "編集者だけの確認事項"
+    with transaction(write=True) as db:
+        wiki = Wiki(db, Objects(), "owner")
+        project = group(wiki, leaders=["owner", "approver"])
+        entry = doc(wiki, project, steps=["project_leader"])
+        key = entry["id"]
+        monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-01T12:00:00+00:00")
+        waiting = wiki.revise(
+            key,
+            {
+                "expected": entry["sequence"],
+                "title": "申請の流れ",
+                "reason": reason,
+                "attachments": [],
+                "sections": [{"heading": "手順", "text": "合成文書"}],
+            },
+        )
+    path = "/api/documents/" + key
+    login("reader")
+    with checked_response("before-publication", path) as response:
+        assert set(response.json()) == {"detail"}
+    login("approver")
+    with checked_response("review-reason", path + "?workspace=true") as response:
+        assert response.json()["reason"] == reason
     monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-02T15:00:00+00:00")
-    published = wiki.vote(key, waiting["draft"], True)
-    wiki.me = "reader"
-    current = wiki.read(key)
-    assert current["published_on"] == "2026-01-03", "[publication-day] 作成日ではなく公開した日本時間の日付"
-    assert not {"reason", "votes", "steps", "settings", "comparison_base"} & current.keys(), (
-        "[reader-fields] 作業上の理由や旧版への参照を返さない"
-    )
-    with pytest.raises(Problem):
-        wiki.published_versions(key)
-    wiki.me = "owner"
-    assert wiki.published_versions(key)[0]["reason"] == "編集者だけの確認事項"
-    pending = update(wiki, published)
-    wiki.me = "reader"
-    assert wiki.read(key) == current
-    wiki.me = "approver"
-    replacement = wiki.vote(key, pending["draft"], True)
-    wiki.me = "reader"
-    with pytest.raises(Problem):
-        wiki.read(key, revision=current["id"])
-    assert wiki.read(key)["id"] == replacement["published"]
-    wiki.me = "owner"
-    paused = wiki.control(key, PublicationControl(action="掲載停止", expected=replacement["sequence"]))
-    monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-09T14:59:59+00:00")
-    resumed = wiki.control(key, PublicationControl(action="再公開", expected=paused["sequence"]))
-    wiki.me = "reader"
-    assert wiki.read(key)["published_on"] == "2026-01-09"
-    wiki.db.put("doc", {**resumed, "current_release": published["current_release"]})
-    assert not wiki.read(key).get("published_on"), "[reader-match] 別の版の公開日を流用しない"
-    wiki.db.put("doc", {**resumed, "current_release": {"revision": resumed["published"]}})
-    assert not wiki.read(key).get("published_on")
-    resumed.pop("current_release")
-    wiki.db.put("doc", resumed)
-    assert not wiki.read(key).get("published_on")
+    with transaction(write=True) as db:
+        published = Wiki(db, Objects(), "approver").vote(key, waiting["draft"], True)
+    login("reader")
+    restricted = {"reason", "votes", "steps", "settings", "comparison_base", "current_release", "draft"}
+    with checked_response("reader-current", path) as response:
+        current = response.json()
+        seen = current["id"], current["number"], current["published_on"], restricted.intersection(current)
+        assert seen == (waiting["draft"], 2, "2026-01-03", set())
+    with checked_response("reader-versions", path + "/versions") as response:
+        assert set(response.json()) == {"detail"}
+    login("owner")
+    with checked_response("owner-versions", path + "/versions") as response:
+        assert response.json()[0]["reason"] == reason
+    with transaction(write=True) as db:
+        pending = update(Wiki(db, Objects(), "owner"), published)
+    login("reader")
+    with checked_response("reader-pending", path) as response:
+        assert response.json() == current
+    with transaction(write=True) as db:
+        replacement = Wiki(db, Objects(), "approver").vote(key, pending["draft"], True)
+    with checked_response("reader-old", path, params={"revision": current["id"]}) as response:
+        assert set(response.json()) == {"detail"}
+    with checked_response("reader-new", path) as response:
+        latest = response.json()
+        assert latest["id"] == pending["draft"] and not restricted.intersection(latest)
+    with transaction(write=True) as db:
+        wiki = Wiki(db, Objects(), "owner")
+        paused = wiki.control(key, PublicationControl(action="掲載停止", expected=replacement["sequence"]))
+        monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-09T14:59:59+00:00")
+        wiki.control(key, PublicationControl(action="再公開", expected=paused["sequence"]))
+    with checked_response("reader-resumed", path) as response:
+        assert response.json()["published_on"] == "2026-01-09"
+    with transaction(write=True) as db:
+        wiki = Wiki(db, Objects(), "reader")
+        resumed = wiki.row("doc", key)
+        wiki.db.put("doc", {**resumed, "current_release": published["current_release"]})
+        assert not wiki.read(key).get("published_on"), "[reader-match] 別の版の公開日を流用しない"
+        wiki.db.put("doc", {**resumed, "current_release": {"revision": resumed["published"]}})
+        assert not wiki.read(key).get("published_on")
+        resumed.pop("current_release")
+        wiki.db.put("doc", resumed)
+        assert not wiki.read(key).get("published_on")
 
 
 def test_publication_control(client, checked_response):

@@ -154,6 +154,47 @@ CASE_OPERATIONS = {
             readout=("件数", 1),
         ),
     },
+    "tests/test_governance.py::test_reader_current_publication": {
+        "before-publication": Operation(
+            "初回の承認前は読者に本文を返さない", ("GET", DOCUMENT, 404), 'set(response.json()) == {"detail"}'
+        ),
+        "review-reason": Operation(
+            "審査担当者は作業版の改訂理由を確認できる",
+            ("GET", DOCUMENT, 200),
+            'response.json()["reason"] == reason',
+        ),
+        "reader-current": Operation(
+            "読者には現行の第 2 版と日本時間の公開日を示し、作業理由や旧版への参照を返さない",
+            ("GET", DOCUMENT, 200),
+            'seen == (waiting["draft"], 2, "2026-01-03", set())',
+        ),
+        "reader-versions": Operation(
+            "読者には編集用の履歴を開示しない",
+            ("GET", DOCUMENT + "/versions", 403),
+            'set(response.json()) == {"detail"}',
+        ),
+        "owner-versions": Operation(
+            "作者は履歴で改訂理由を確認できる",
+            ("GET", DOCUMENT + "/versions", 200),
+            'response.json()[0]["reason"] == reason',
+        ),
+        "reader-pending": Operation(
+            "次の版が審査中でも読者に返す現行版は変わらない", ("GET", DOCUMENT, 200), "response.json() == current"
+        ),
+        "reader-old": Operation(
+            "版の切替後は旧版指定での取得を拒否する", ("GET", DOCUMENT, 404), 'set(response.json()) == {"detail"}'
+        ),
+        "reader-new": Operation(
+            "新版の承認後は作業情報を除く新版を返す",
+            ("GET", DOCUMENT, 200),
+            'latest["id"] == pending["draft"] and not restricted.intersection(latest)',
+        ),
+        "reader-resumed": Operation(
+            "掲載を再開した日を日本時間で示す",
+            ("GET", DOCUMENT, 200),
+            'response.json()["published_on"] == "2026-01-09"',
+        ),
+    },
     "tests/test_governance.py::test_publication_control": {
         "save-own-draft": Operation(
             "自分の下書きの表題と本文を保存し、初回の世代が 1 になる",
