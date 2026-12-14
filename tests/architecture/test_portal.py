@@ -172,11 +172,17 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     reader_panel = review / "reader-panel"
     intake = tmp_path / "build/evidence/demo-intake"
     intake.mkdir()
-    for device in ("desktop", "tablet", "mobile"):
+    for device in ("desktop", "tablet", "mobile", "missing-attachment"):
         (intake / f"145-import-{device}.png").touch()
     listed = files(tmp_path, "distribution")
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
     assert {str(path.relative_to(tmp_path)) for path in reader_panel.iterdir()} <= set(listed)
+    missing_attachment = intake / "145-import-missing-attachment.png"
+    assert str(missing_attachment.relative_to(tmp_path)) in listed
+    missing_attachment.unlink()
+    with pytest.raises(ValueError, match="取り込み画面の証跡が不足"):
+        files(tmp_path, "distribution")
+    missing_attachment.touch()
     first, second = sorted(directory.iterdir())[:2]
     first.write_bytes(second.read_bytes())
     with pytest.raises(ValueError, match="重複"):

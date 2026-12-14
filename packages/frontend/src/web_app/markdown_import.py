@@ -9,6 +9,7 @@ TITLE = re.compile(r"#(?!#)[ \t]+(.+)")
 LINK = re.compile(r"(?<![!\\])\[([^\[\]\n]+)\]\((?:<([^>\n]+)>|([^()\s]+))\)")
 CODE = re.compile(r"(\x60+)[^\n]*?\1")
 FENCE = re.compile(r"^[ ]{0,3}(\x60{3,}|~{3,})(.*)$")
+MISSING_ATTACHMENT = "リンク先の添付を追加してください。"
 
 
 def name_key(name):
@@ -81,9 +82,7 @@ def missing_links(text, names):
     problems = []
     for key, paths in seen.items():
         if len(paths) > 1 or not matched.get(key):
-            reason = (
-                "相対リンクの対応先が複数あります。" if len(paths) > 1 else "リンク先の添付を追加してください。"
-            )
+            reason = "相対リンクの対応先が複数あります。" if len(paths) > 1 else MISSING_ATTACHMENT
             problems.extend(("/".join(path), reason) for path in sorted(paths))
     return problems
 
@@ -94,6 +93,17 @@ class FileProblem(NamedTuple):
     name: str
     message: str
     index: int | None = None
+    choose: bool = False
+
+
+def linked_file_problems(body, attachment_names, source_index):
+    """不足はファイル選択、相対リンクのあいまいさはMarkdownの行で案内する。"""
+    return [
+        FileProblem(name, message, choose=True)
+        if message == MISSING_ATTACHMENT
+        else FileProblem(name, message, source_index)
+        for name, message in missing_links(body, attachment_names)
+    ]
 
 
 def check_files(files, limits):

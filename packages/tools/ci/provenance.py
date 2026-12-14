@@ -178,7 +178,12 @@ def files(root, group, *, checkout=Path(".")):
         reader_panel = review / "reader-panel"
         reader_captures = reader_panel_files(root / reader_panel, source_sha)
         intake = Path("build/evidence/demo-intake")
-        intake_images = {"145-import-desktop.png", "145-import-tablet.png", "145-import-mobile.png"}
+        intake_images = {
+            "145-import-desktop.png",
+            "145-import-tablet.png",
+            "145-import-mobile.png",
+            "145-import-missing-attachment.png",
+        }
         if {p.name for p in (root / intake).iterdir()} != intake_images:
             raise ValueError("取り込み画面の証跡が不足しています。")
         site = root / "build/verified-site"

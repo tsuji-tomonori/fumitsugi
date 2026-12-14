@@ -75,9 +75,39 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   });
   await chooser.setInputFiles(markdown);
   await importButton.click();
-  await fails.getByText(missing,{exact:true}).waitFor();
+  const missingNotice = fails.getByText(missing,{exact:true});
+  await missingNotice.waitFor();
+  assert.ok(await chooser.evaluate(input => document.activeElement === input),
+    "[intake-missing-picker-focus] 不足した添付を追加できるファイル選択へ戻る");
+  const describesMissing = async () => {
+    const description = (await chooser.getAttribute("aria-describedby") || "").split(/\s+/);
+    assert.ok(description.includes(await missingNotice.getAttribute("id")),
+      "[intake-missing-picker-description] 添付名とエラーをファイル選択に結び付ける");
+  };
+  await describesMissing();
   assert.deepEqual(writes, []);
   assert.equal(await queue.locator("li").count(), 1);
+  if (screenshots) {
+    mkdirSync(screenshots, {recursive:true});
+    const originalViewport = page.viewportSize();
+    await page.setViewportSize({width:390,height:844});
+    try {
+      await chooser.scrollIntoViewIfNeeded();
+      const box = await missingNotice.boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= 844,
+        "選択欄と不足した添付の案内を同時に記録する");
+      await outlinedScreenshot(page,chooser,path.join(screenshots,"145-import-missing-attachment.png"));
+    } finally {
+      await page.setViewportSize(originalViewport);
+    }
+  }
+  const unrelated = {name:"担当メモ.txt",mimeType:"text/plain",buffer:Buffer.from("合成メモ")};
+  await chooser.setInputFiles(unrelated);
+  await missingNotice.waitFor();
+  await describesMissing();
+  assert.equal(await queue.locator("li").count(),2);
+  assert.deepEqual(writes,[]);
+  await queue.getByRole("button",{name:"担当メモ.txt（2件目）を外す",exact:true}).click();
   await chooser.setInputFiles({ ...sheet, buffer: Buffer.alloc(525001) });
   await fails.getByText(filename+"：添付1件").waitFor();
   await queue.getByRole("button", {name:filename+"（2件目）を外す",exact:true}).click();
@@ -86,6 +116,9 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
     transfer.items.add(new File([new Uint8Array(file.bytes)], file.name, { type: file.mimeType }));
     target.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
   }, { name: sheet.name, mimeType: sheet.mimeType, bytes: Array.from(sheet.buffer) });
+  await missingNotice.waitFor({state:"hidden"});
+  assert.equal(await chooser.getAttribute("aria-describedby"),null,"[intake-missing-cleared]");
+  assert.equal(await queue.getByText(/読み込み済み/).count(),1,"先に読み込んだMarkdownを保持する");
   await chooser.setInputFiles(sheet);
   await fails.getByText(filename+"：名前が重複しています。",{exact:true}).waitFor();
   assert.equal(await queue.locator("li").nth(1).getByText("要確認",{exact:true}).count(),0,
