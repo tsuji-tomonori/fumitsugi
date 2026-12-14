@@ -68,6 +68,15 @@ class Portal(SimpleHTTPRequestHandler):
         )
         self.send_response(response.status_code)
         self.send_header("Content-Type", response.headers.get("content-type", "application/json"))
+        if (
+            self.command == "GET"
+            and response.status_code == 200
+            and urlsplit(self.path).path.startswith("/api/documents/")
+            and "/attachments/" in urlsplit(self.path).path
+        ):
+            for name in ("Cache-Control", "Content-Disposition"):
+                if name in response.headers:
+                    self.send_header(name, response.headers[name])
         self.end_headers()
         self.wfile.write(response.content)
 

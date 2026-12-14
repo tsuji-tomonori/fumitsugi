@@ -93,13 +93,17 @@ module.exports = async (page, capture) => {
     await retryButton.evaluate(el => { el.click(); el.click(); });
     assert.deepEqual(attempts,[info,info], "[invite-once]");
     assert.equal(paused.length,1);
-    await Promise.all([
+    const accepted = {id:"synthetic-invite",name:info.name,display_name:info.display_name};
+    const [result] = await Promise.all([
       page.waitForResponse(res => res.url()===target && res.status()===201),
-      paused.shift().fulfill({status:201, json:{id:"synthetic-invite",name:info.name,display_name:info.display_name}})
+      paused.shift().fulfill({status:201, json:accepted})
     ]);
-    await page.getByText("利用者を招待しました。", {exact:true}).waitFor();
+    assert.deepEqual(await result.json(),accepted);
+    const success=page.getByText("利用者を招待しました。", {exact:true});
+    await success.waitFor();
     await send.waitFor({state:"hidden"});
     assert.deepEqual(attempts,[info,info]);
+    await capture("94-invite-accepted",success);
   } finally {
     await Promise.allSettled(paused.map(route => route.abort()));
     await page.unroute(target,intercept);

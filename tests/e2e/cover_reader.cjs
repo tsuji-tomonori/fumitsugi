@@ -55,13 +55,19 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
       await button("即時公開する").click();
       await page.getByText(/公開しました/).first().waitFor();
     }
+    const revision=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc.id &&
+      r.request().method()==="GET" && !new URL(r.url()).searchParams.has("workspace"));
     const load=page.waitForResponse(r=>new URL(r.url()).searchParams.get("purpose")==="cover");
     await page.goto(origin+"/#document/"+doc.id);
     const image=page.locator(".reader-cover img");
     const response=await load;
     const pin=new URL(response.url()).searchParams.get("revision");
     assert.match(pin,/^[a-f0-9]{32}$/);
+    const current=await revision;
+    assert.equal(current.status(),200);
+    assert.equal(pin,(await current.json()).id);
     assert.equal(response.status(),200);
+    assert.equal(await response.headerValue("cache-control"),"private, no-store");
     assert.deepEqual(await response.body(),Buffer.from(sample,"base64"));
     await image.waitFor();
     await image.evaluate(img=>img.decode());

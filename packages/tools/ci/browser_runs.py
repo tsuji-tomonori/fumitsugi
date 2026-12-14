@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -34,7 +35,10 @@ def check_receipt(receipt, source):
 
 def execute(stage, *, trace=None):
     """既存の合成データ用ブラウザー試験を実行し、成功した時だけ所要時間を返す。"""
-    env = os.environ | {"FUMITSUGI_TEST_PORT": PORTS[stage]}
+    env = os.environ | {
+        "FUMITSUGI_TEST_PORT": PORTS[stage],
+        "FUMITSUGI_BROWSER_PYTHON": sys.executable,
+    }
     env.pop("UI_COMPARISON_DIR", None)
     if stage == "intake":
         env["UI_COMPARISON_DIR"] = "build/evidence/demo-intake"

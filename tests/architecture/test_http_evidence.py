@@ -16,6 +16,22 @@ from packages.tools.testing.http_trace import (
 )
 
 
+def activity_sample(*, missing=None, **changes):
+    activity = "tests/test_governance.py::test_activity_inquiry_access"
+    event = {"kind": "閲覧", "trace": "synthetic-activity"}
+    outputs = {
+        "activity-project": {"generation": 1},
+        "activity-member": [event],
+        "activity-roster": {"generation": 2},
+        "personal-activity": [event],
+        "activity-detail": [event],
+        "submit-inquiry": {"id": "receipt", "trace": "synthetic-activity", "status": "受付"},
+        "repeat-inquiry": {"id": "receipt", "trace": "synthetic-activity", "status": "受付"},
+        "received-inquiry": [{"id": "synthetic-ref"}],
+    }
+    return operation_sample(activity, outputs=outputs | changes, missing=missing)
+
+
 def test_contract_evidence(tmp_path, expected_error):
     """仕様の成功応答・未認証・入力エラーを照合し、本人の閲覧履歴は識別子を載せず件数と検査式を確認できる。"""
     spec = {
@@ -71,23 +87,30 @@ def test_contract_evidence(tmp_path, expected_error):
     with expected_error(ValueError, match="操作別"):
         contract_docs(tmp_path, spec)
 
-    activity = "tests/test_governance.py::test_activity_inquiry_access"
-    event = {"kind": "閲覧", "trace": "synthetic-activity"}
-    outputs = {
-        "personal-activity": [event],
-        "activity-detail": [event],
-        "submit-inquiry": {"id": "receipt", "trace": "synthetic-activity", "status": "受付"},
-        "repeat-inquiry": {"id": "receipt", "trace": "synthetic-activity", "status": "受付"},
-        "received-inquiry": [{"id": "synthetic-ref"}],
-    }
-    sample = operation_sample(activity, outputs=outputs)
+    sample = activity_sample()
+    [activity] = sample["nodeid"]
+    for key in (
+        "activity-body",
+        "activity-outside",
+        "activity-member",
+        "activity-roster",
+        "activity-former-submit",
+    ):
+        missing = activity_sample(missing=key)
+        with expected_error(ValueError, match="操作別"):
+            render(missing, missing["observation"])
+    for change in ({"activity-roster": {"generation": 1}}, {"activity-member": []}):
+        wrong = activity_sample(**change)
+        with expected_error(ValueError, match="照会結果"):
+            render(wrong, wrong["observation"])
     proof = "\n".join(render(sample, sample["observation"]))
     assert "本人の履歴：期待 1 件 ／ 実測 1 件" in proof and "synthetic-activity" not in proof
     assert 'curl -i -X GET "$BASE_URL/api/activity"' in proof and 'body[0]["kind"] == "閲覧"' in proof
     with expected_error(ValueError, match="操作別"):
         render(sample, sample["observation"][:-1])
+    event = {"kind": "閲覧", "trace": "synthetic-activity"}
     for rows in ([], [event, event], [{"kind": "閲覧"}]):
-        wrong = operation_sample(activity, outputs=outputs | {"personal-activity": rows})
+        wrong = activity_sample(**{"personal-activity": rows})
         with expected_error(ValueError, match="本人の操作履歴"):
             render(wrong, wrong["observation"])
 
@@ -121,10 +144,43 @@ def test_contract_evidence(tmp_path, expected_error):
         with expected_error(ValueError, match="照会結果"):
             render(wrong, wrong["observation"])
     check_api_receipts(expected_error)
-    shelf = "tests/test_governance.py::test_personal_shelf"
-    missing_kind = operation_sample(shelf, outputs={"favorites": [{"id": "example"}]})
+    check_shelf_evidence(expected_error)
+
+
+SHELF_CASE = "tests/test_governance.py::test_personal_shelf"
+SHELF_ROW = [{"id": "synthetic-ref"}]
+SHELF_OUTPUTS = {
+    "shelf-request": {"status": "承認待ち", "generation": 1},
+    "shelf-grant": {"status": "承認済み", "generation": 2},
+    "recent-start": SHELF_ROW,
+    "favorites": SHELF_ROW,
+    "hidden-recent": [],
+    "favorite-after-hide": SHELF_ROW,
+    "recent-after-reopen": SHELF_ROW,
+    "another-favorites": [],
+    "shelf-revoke": {"status": "取消済み", "generation": 3},
+    "recent-after-revoke": [],
+    "favorites-after-revoke": [],
+}
+SHELF_QUERY = {"favorites": b"kind=%E3%81%8A%E6%B0%97%E3%81%AB%E5%85%A5%E3%82%8A"}
+
+
+def check_shelf_evidence(expected_error):
+    missing_kind = operation_sample(SHELF_CASE, outputs=SHELF_OUTPUTS)
     with expected_error(ValueError, match="お気に入りの照会条件"):
         render(missing_kind, missing_kind["observation"])
+    checked_shelf = operation_sample(SHELF_CASE, outputs=SHELF_OUTPUTS, queries=SHELF_QUERY)
+    proof = "\n".join(render(checked_shelf, checked_shelf["observation"]))
+    assert "件数：期待 1 ／ 実測 1" in proof and "一覧：期待 0 件 ／ 実測 0 件" in proof
+    assert "synthetic-ref" not in proof and "応答本文：非掲載" in proof
+    for key, wrong, reason in (
+        ("recent-start", [], "照会結果"),
+        ("hidden-recent", SHELF_ROW, "空の一覧"),
+        ("shelf-revoke", {"status": "承認済み", "generation": 3}, "状態と世代"),
+    ):
+        sample = operation_sample(SHELF_CASE, outputs=SHELF_OUTPUTS | {key: wrong}, queries=SHELF_QUERY)
+        with expected_error(ValueError, match=reason):
+            render(sample, sample["observation"])
 
 
 def check_api_receipts(expected_error):
@@ -261,6 +317,34 @@ ACCESS_OUTPUTS = {
     "access-reapply": {"status": "承認待ち", "generation": 4},
     "access-download": b"x" * 35,
     "access-search-empty": [],
+    "access-unrelated": [],
+    "access-manager": [{"status": "承認済み", "generation": 2}],
+}
+METADATA_CASE = "tests/test_governance.py::test_governance_http"
+METADATA_OUTPUTS = {
+    "set-category": {"generation": 1},
+    "list-metadata": [{}, {}, {}],
+    "initial-policy": {"generation": 0},
+    "save-access-route": {"generation": 1},
+    "before-permit": [],
+    "apply-tag": {"status": "承認待ち", "generation": 1},
+    "pending-access": [{"status": "承認待ち"}],
+    "grant-tag": {"status": "承認済み", "generation": 2},
+    "visible-tag": [{}],
+    "hide-tag": {"generation": 2},
+    "hidden-filter": [],
+}
+WITHDRAW_CASE = "tests/test_governance.py::test_access_withdrawal"
+WITHDRAW_OUTPUTS = {
+    "setup-publish": {"sequence": 3, "draft": None, "published": "example"},
+    "setup-request": {"status": "承認待ち", "generation": 1},
+    "repeat-pending": {"status": "承認待ち", "generation": 1},
+    "withdraw-access": {"status": "取下げ", "generation": 2},
+    "resubmit-access": {"status": "承認待ち", "generation": 3},
+    "return-access": {"status": "差戻し", "generation": 4},
+    "reviewer-list": [{"status": "差戻し"}],
+    "applicant-list": [{"status": "差戻し"}],
+    "after-rejection": {"status": "承認待ち", "generation": 5},
 }
 
 
@@ -273,9 +357,66 @@ def add_case(suite, values):
     return case
 
 
+USAGE_CASE = "tests/test_governance.py::test_usage_and_audit_export"
+MOVE_CASE = "tests/test_governance.py::test_usage_after_membership_move"
+
+
+def usage_sample(node, *, missing=None, remove_period=None, substitute=None):
+    if node == USAGE_CASE:
+        outputs = {
+            "setup-publish": {"sequence": 3, "draft": None, "published": "example"},
+            "setup-request": {"status": "承認待ち", "generation": 1},
+            "setup-grant": {"status": "承認済み", "generation": 2},
+            "hidden-usage": [],
+            "owner-usage": [{}],
+            "repeat-usage": [{}],
+            "future-usage": [{}],
+            "view-export": [{}, {}],
+            "trace-export": [{}],
+            "future-audit": [],
+            "outside-audit": [],
+            "revoke-reader": {"status": "取消済み", "generation": 3},
+            "revoked-usage": [{}],
+            "exclude-unpublished": [{}],
+            "usage-documents": [{"sequence": 2}, {"sequence": 3}],
+            "usage-pause": {"sequence": 4, "published": "example"},
+            "exclude-paused": [],
+            "retained-export": [{}, {}],
+            "usage-resume": {"sequence": 5, "published": "example"},
+            "reopened-usage": [{}],
+        }
+        inputs = {"usage-pause": {"expected": 3}, "usage-resume": {"expected": 4}}
+        queries = {
+            "future-usage": b"start=2100-01-01",
+            "future-audit": b"start=2100-01-01",
+            "invalid-period": b"start=2026-02-02&end=2026-01-01",
+        }
+    else:
+        outputs = {
+            "reader-usage": [],
+            "shared-usage": [{}],
+            "shared-audit": [{}] * 5,
+            "single-role": [{}],
+            "outside-usage": [],
+            "moved-usage": [{}],
+            "retained-audit": [{}] * 5,
+        }
+        inputs = {}
+        queries = dict.fromkeys(
+            ("shared-usage", "single-role", "outside-usage", "moved-usage"), b"start=2000-01-01&end=2099-12-31"
+        )
+    if remove_period:
+        del queries[remove_period]
+    return operation_sample(
+        node, outputs=outputs | (substitute or {}), inputs=inputs, queries=queries, missing=missing
+    )
+
+
 def lifecycle_sample(node, *, missing=None, retry=None, substitute=None):
     from packages.tools.testing.http_trace import DECISIONS, MODEL_CASES, MODEL_ENDPOINTS, WINDOW_CASES
 
+    if node == USAGE_CASE:
+        return usage_sample(node, missing=missing, substitute=substitute)
     outputs = {
         "setup-publish": {"sequence": 3, "draft": None, "published": "example"},
         "setup-request": {"status": "承認待ち", "generation": 1},
@@ -284,6 +425,28 @@ def lifecycle_sample(node, *, missing=None, retry=None, substitute=None):
         "setup-remove": {"members": ["example"], "generation": 2},
     }
     inputs = {}
+    if node == "tests/test_governance.py::test_publication_control":
+        outputs.update(
+            {
+                "save-own-draft": {"generation": 1},
+                "own-draft": {"draft": {"generation": 1}},
+                "public-history": [{"current": True}],
+                "visible-notice": [{"revision": "r"}],
+                "paused-versions": [{"current": False}],
+                "paused-list": [],
+                "paused-notices": [],
+                "resumed-history": [{"current": True}],
+                "reopened-request": {"status": "承認待ち", "generation": 3},
+            }
+        )
+        for seq, op in enumerate(("pause-publication", "resume-publication", "close-intake", "open-intake"), 3):
+            inputs[op] = {"expected": seq}
+            outputs[op] = {"sequence": seq + 1, "published": "r"}
+    if node == "tests/test_governance.py::test_personal_draft_attachments":
+        for seq, op in enumerate(("save-files", "keep-files", "clear-files"), 1):
+            outputs[op] = {"generation": seq}
+        outputs["read-files"] = {"draft": outputs["save-files"]}
+        outputs["read-cleared-files"] = {"draft": outputs["clear-files"]}
     if node in DECISIONS:
         first, access = DECISIONS[node]
         accepted = first is not False
@@ -298,6 +461,9 @@ def lifecycle_sample(node, *, missing=None, retry=None, substitute=None):
             ("decision-retry", accepted if retry is None else retry),
         ):
             inputs[key] = {"expected": 1 if access else 2, "accept": choice}
+    if node == WITHDRAW_CASE:
+        outputs.update(WITHDRAW_OUTPUTS)
+        inputs["withdraw-access"] = {"expected": 1}
     if node in MODEL_CASES:
         case = MODEL_CASES[node]
         actor, stage = case["actor"], case["stage"]
@@ -336,8 +502,8 @@ def lifecycle_sample(node, *, missing=None, retry=None, substitute=None):
             else:
                 choice = {"document": {}, "attachment": {}, "search": [], "answers": insufficient}
             outputs["window-read"] = choice[node.rsplit("-", 1)[-1].removesuffix("]")]
-        if substitute:
-            outputs.update(substitute)
+    if substitute:
+        outputs.update(substitute)
 
     result = operation_sample(node, outputs=outputs, inputs=inputs, missing=missing)
     if node in MODEL_CASES:
@@ -369,10 +535,26 @@ def check_access_evidence(expected_error, junit):
     spec = {"paths": {path: {"post": {"operationId": "request_access", "responses": {"201": {}}}}}}
     suite = ElementTree.Element("testsuite")
     add_case(suite, boundary_sample(login, ("POST", path, 401), boundary_operations(login)["boundary"]))
+    add_case(suite, operation_sample(METADATA_CASE, outputs=METADATA_OUTPUTS))
     targets = include_model_cases(suite, "setup-request")
+    add_case(suite, operation_sample(SHELF_CASE, outputs=SHELF_OUTPUTS, queries=SHELF_QUERY))
+    for name, size, change in (
+        ("publication_control", 32, {"reopened-request": {"status": "承認待ち", "generation": 1}}),
+        ("personal_draft_attachments", 20, {"read-cleared-files": {"draft": {"generation": 2}}}),
+    ):
+        node = "tests/test_governance.py::test_" + name
+        assert node in targets and len(case_operations(node)) == size
+        wrong = lifecycle_sample(node, substitute=change)
+        with expected_error(ValueError, match="状態と世代|照会結果"):
+            render(wrong, wrong["observation"])
+        for key in case_operations(node):
+            missing = lifecycle_sample(node, missing=key)
+            with expected_error(ValueError, match="操作別"):
+                render(missing, missing["observation"])
     valid = add_case(suite, values)
     ElementTree.ElementTree(suite).write(junit)
-    assert response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE} | targets
+    assert WITHDRAW_CASE in targets
+    assert response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE, METADATA_CASE, SHELF_CASE} | targets
     suite.remove(valid)
     # 同じPOST・201で検査式と応答ダイジェストが揃っても、初回と再申請の結果は交換できない。
     for change in (
@@ -398,6 +580,7 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
     spec = {"paths": {path: {"put": {"operationId": "edit_group", "responses": {"200": {}, "409": {}}}}}}
     suite = ElementTree.Element("testsuite")
     junit = tmp_path / "test.xml"
+    add_case(suite, usage_sample(MOVE_CASE))
 
     login = f"tests/test_http_contracts.py::test_login_required[PUT-{path}]"
     add_case(suite, boundary_sample(login, ("PUT", path, 401), boundary_operations(login)["boundary"]))
@@ -426,6 +609,34 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
     )
     add_case(suite, success)
     include_model_cases(suite, "setup-remove")
+    bulletin = {"count": 3, "sent": True}
+    message = {"items": [{"id": "synthetic"}]}
+    add_case(
+        suite,
+        operation_sample(
+            "tests/test_governance.py::test_personal_notices",
+            outputs={
+                "bulletin-group": {"generation": 1},
+                "bulletin-membership": {"generation": 2},
+                "preview-bulletin": bulletin | {"sent": False},
+                "send-bulletin": bulletin,
+                "repeat-bulletin": bulletin,
+                "before-send": {"items": []},
+                "removed-recipient": {"items": []},
+                "first-recipient": message,
+                "second-recipient": message,
+                "mark-read": message,
+                "mark-read-again": message,
+                "approval-notice": message,
+                "read-approval-notice": message,
+                "approval-stays-pending": message,
+            },
+        ),
+    )
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="200: 操作別の検査が未実行（activity-roster"):
+        response_matrix(spec, junit)
+    add_case(suite, activity_sample())
     ElementTree.ElementTree(suite).write(junit)
     assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
     shown = "\n".join(render(actual, actual["observation"]))
@@ -624,6 +835,7 @@ def test_masked_http_trace(expected_error, tmp_path):
     check_withdrawal_and_audit(expected_error, tmp_path / "post.xml")
     check_business_posts(expected_error, tmp_path / "created.xml")
     check_operation_evidence(expected_error)
+    check_directory_transfers(expected_error)
     check_access_evidence(expected_error, tmp_path / "access.xml")
     check_concurrent_trace()
     check_model_setup(expected_error)
@@ -875,7 +1087,8 @@ def check_business_posts(expected_error, junit):
 def check_withdrawal_and_audit(expected_error, junit):
     def receipt(name, key, generation, output):
         node = f"tests/test_governance.py::test_{name}_withdrawal"
-        return operation_sample(node, outputs={key: output}, inputs={key: {"expected": generation}})
+        outputs = WITHDRAW_OUTPUTS if node == WITHDRAW_CASE else {}
+        return operation_sample(node, outputs=outputs | {key: output}, inputs={key: {"expected": generation}})
 
     for name, key, generation, output, bad in (
         (
@@ -903,9 +1116,49 @@ def check_withdrawal_and_audit(expected_error, junit):
         with expected_error(ValueError, match="操作別"):
             render(sample, sample["observation"][:-1])
 
+    for node, size, outputs, inputs in (
+        (METADATA_CASE, 18, METADATA_OUTPUTS, {}),
+        (ACCESS_CASE, 19, ACCESS_OUTPUTS, {}),
+        (WITHDRAW_CASE, 16, WITHDRAW_OUTPUTS, {"withdraw-access": {"expected": 1}}),
+        (
+            "tests/test_governance.py::test_publication_withdrawal",
+            12,
+            {"withdraw-publication": {"draft": None, "published": None, "sequence": 3}},
+            {"withdraw-publication": {"expected": 2}},
+        ),
+    ):
+        assert len(case_operations(node)) == size
+        for key in case_operations(node):
+            missing = operation_sample(node, outputs=outputs, inputs=inputs, missing=key)
+            with expected_error(ValueError, match="操作別"):
+                render(missing, missing["observation"])
+    swapped = WITHDRAW_OUTPUTS | {"after-rejection": WITHDRAW_OUTPUTS["resubmit-access"]}
+    changed = operation_sample(WITHDRAW_CASE, outputs=swapped, inputs={"withdraw-access": {"expected": 1}})
+    with expected_error(ValueError, match="状態と世代"):
+        render(changed, changed["observation"])
+
     node = "tests/test_governance.py::test_usage_and_audit_export"
-    empty = {"hidden-usage": [], "future-audit": [], "outside-audit": []}
-    sample = operation_sample(node, outputs=empty)
+    for target, count in ((USAGE_CASE, 32), (MOVE_CASE, 21)):
+        assert len(case_operations(target)) == count
+        valid = usage_sample(target)
+        render(valid, valid["observation"])
+        for key, op in case_operations(target).items():
+            incomplete = usage_sample(target, missing=key)
+            with expected_error(ValueError, match="操作別"):
+                render(incomplete, incomplete["observation"])
+            if op.audit_period:
+                incomplete = usage_sample(target, remove_period=key)
+                with expected_error(ValueError, match="監査出力の期間"):
+                    render(incomplete, incomplete["observation"])
+    for target, change in (
+        (USAGE_CASE, {"retained-export": [{}]}),
+        (USAGE_CASE, {"exclude-paused": [{}]}),
+        (MOVE_CASE, {"retained-audit": [{}] * 4}),
+    ):
+        changed = usage_sample(target, substitute=change)
+        with expected_error(ValueError, match="照会結果"):
+            render(changed, changed["observation"])
+    sample = usage_sample(node, remove_period="future-audit")
     with expected_error(ValueError, match="監査出力の期間"):
         render(sample, sample["observation"])
     path = "/api/audit-export"
@@ -919,7 +1172,7 @@ def check_withdrawal_and_audit(expected_error, junit):
     ElementTree.ElementTree(suite).write(junit)
     with expected_error(ValueError, match="future-audit"):
         response_matrix(spec, junit)
-    correct = operation_sample(node, outputs=empty, queries={"future-audit": b"start=2100-01-01"})
+    correct = usage_sample(node)
     add_case(suite, correct)
     ElementTree.ElementTree(suite).write(junit)
     assert node in response_matrix(spec, junit)[0][3]["200"]
@@ -952,6 +1205,31 @@ def check_period_evidence(expected_error):
         altered[index] = json.dumps(json.loads(altered[index]) | {"period": period})
         with expected_error(ValueError, match="期間だけ"):
             render({**values, "http_trace": altered}, observations)
+
+
+def check_directory_transfers(expected_error):
+    from packages.tools.testing.http_trace import ROLE_CASE, transfer_order
+
+    groups = {key: {"generation": 1} for key in ("role-first", "role-second", "role-source")}
+    groups.update({key: {"auditor": False} for key in ("role-after-grant", "role-after-revoke")})
+    sample = operation_sample(ROLE_CASE, outputs=groups)
+    operations = case_operations(ROLE_CASE)
+    traces = sample["http_trace"]
+    assert list(transfer_order(operations, traces)) == list(operations)
+    reverse = [*traces[:-2], traces[-1], traces[-2]]
+    assert list(transfer_order(operations, reverse)) == [*list(operations)[:-2], "role-conflict", "role-moved"]
+    assert list(operations)[-2:] == ["role-moved", "role-conflict"]
+    for invalid in (traces[:-1], traces[:-1] + [traces[-2]], traces[:-2] + [traces[-1]] * 2, traces[:-1] + ["[]"]):
+        with expected_error(ValueError, match="移管|組織変更"):
+            transfer_order(operations, invalid)
+    for key in ("role-previous-submit", "role-moved", "role-conflict"):
+        missing = operation_sample(ROLE_CASE, outputs=groups, missing=key)
+        with expected_error(ValueError, match="操作別"):
+            render(missing, missing["observation"])
+    swapped = sample["http_assertion"].copy()
+    swapped[-2], swapped[-1] = swapped[-1], swapped[-2]
+    with expected_error(ValueError, match="操作別"):
+        render(sample | {"http_assertion": swapped}, sample["observation"])
 
 
 def check_operation_evidence(expected_error):

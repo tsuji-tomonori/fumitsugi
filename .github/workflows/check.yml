@@ -176,6 +176,11 @@ jobs:
           uv run --locked python -m packages.tools.testing.coverage_gate --unit
           uv run --locked python -m packages.tools.testing.mutation
           python -m packages.tools.ci.provenance stamp acceptance build
+      - name: HTTP検査式の記録を実行文脈ごとに分ける
+        run: >-
+          uv run --locked --all-groups python -m pytest -q
+          tests/local/http_assertion_isolation.py
+          --junitxml="$RUNNER_TEMP/http-assertion-scope.xml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
