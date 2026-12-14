@@ -1132,6 +1132,19 @@ def test_coverage_inventory(expected_error):
         ("def test_route():\n    return\n    assert observed", "到達しない検査式: 3"),
         ("for row in rows:\n    continue\n    if row:\n        assert row.valid", "到達しない検査式: 4"),
         ("def test_error():\n    raise ValueError()\n    assert observed", "到達しない検査式: 3"),
+        (
+            "def test_branches():\n    if flag:\n        return\n    else:\n        raise ValueError()\n    assert observed",
+            "到達しない検査式: 6",
+        ),
+        (
+            "for value in values:\n    if value:\n        break\n    else:\n        continue\n    assert observed",
+            "到達しない検査式: 6",
+        ),
+        ("def test_constant():\n    if 3 < 5:\n        return\n    assert observed", "到達しない検査式: 4"),
+        (
+            "def test_else():\n    if False:\n        observe()\n    else:\n        return\n    assert observed",
+            "到達しない検査式: 6",
+        ),
     ):
         with expected_error(ValueError, match=reason):
             check_assertions(source)
@@ -1150,6 +1163,9 @@ def test_coverage_inventory(expected_error):
         "if enabled:\n    assert observed\nelse:\n    assert fallback",
         "while False:\n    observe()\nelse:\n    assert fallback",
         "def test_scope():\n    if disabled:\n        return\n    assert observed",
+        "def test_return_else():\n    if disabled:\n        observe()\n    else:\n        return\n    assert observed",
+        "def test_inner_branch():\n    if disabled:\n        if deferred:\n            return\n    else:\n        return\n    assert observed",
+        "def test_sleep():\n    if False:\n        return\n    else:\n        observe()\n    assert observed",
         "def test_finally():\n    try:\n        return\n    finally:\n        assert observed",
         "with expected_error(ValueError):\n    raise ValueError()\nassert observed",
     ):
