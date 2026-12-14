@@ -54,6 +54,7 @@ class DocumentVersion(Output):
     title: str
     author: str
     created: str
+    published_on: str | None = None
     number: int
     status: str
     sections: list[SectionContent]

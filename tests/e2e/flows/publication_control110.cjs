@@ -213,6 +213,7 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       assert.ok(again.generation>renewed.generation);
       await api(resource,reader,404);
       await approve(again);
+      await require("./reader_publication110.cjs")(browser, portal, width, team, api, evidence, captures);
       assert.equal((await api(resource,reader,200)).id,current.published);
     } finally {
       await Promise.all([context.close(),newcomer.close()]);

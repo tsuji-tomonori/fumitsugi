@@ -174,6 +174,12 @@ class Wiki(Governance):
             },
         )
 
+    def record_release(self, doc, action):
+        event = self.event(action, doc, doc["published"])
+        if not doc.get("paused"):
+            local = datetime.fromisoformat(event["time"]).astimezone(timezone(timedelta(hours=9)))
+            doc["current_release"] = {"revision": doc["published"], "day": local.date().isoformat()}
+
     def publish(self, doc, rev):
         doc["published"], doc["draft"] = rev["id"], None
         trace = str(emit(Operation.PUBLICATION, 200).trace)
@@ -181,7 +187,7 @@ class Wiki(Governance):
             "outbox", {"id": rev["id"], "document": doc["id"], "trace": trace, "retry_at": int(time.time()) + 300}
         )
         self.pending.append({"id": rev["id"], "trace": trace})
-        self.event("公開", doc, rev["id"])
+        self.record_release(doc, "公開")
 
     def control(self, key, command):
         doc = self.row("doc", key)
@@ -195,8 +201,12 @@ class Wiki(Governance):
         doc[flag] = target
         if action == "掲載停止":
             doc["access_epoch"] = doc.get("access_epoch", 0) + 1
+            doc.pop("current_release", None)
         doc["sequence"] += 1
-        self.event(action, doc, doc["published"])
+        if action == "再公開":
+            self.record_release(doc, action)
+        else:
+            self.event(action, doc, doc["published"])
         return self.db.put("doc", doc)
 
     def published_versions(self, key):
@@ -500,8 +510,9 @@ class Wiki(Governance):
             rev_id,
             **({"source": "検索"} if source == "検索" and not workspace else {}),
         )
+        public = ("id", "document", "title", "author", "created", "number", "status")
         result = {
-            **rev,
+            **(rev if workspace else {name: rev[name] for name in public if name in rev}),
             "sections": body["sections"],
             "cover": body.get("cover"),
             "attachments": [i["name"] for i in body.get("attachments", [])],
@@ -531,8 +542,9 @@ class Wiki(Governance):
                 publication_route=self.steps(doc) if self.editor(doc) else None,
             )
         else:
-            for field in ("steps", "votes", "rejected_by"):
-                result.pop(field, None)
+            match doc.get("current_release"):
+                case {"revision": ref, "day": str(day)} if ref == rev_id:
+                    result["published_on"] = day
         return result
 
     def evidence_sections(self, scores=None, document=None):
