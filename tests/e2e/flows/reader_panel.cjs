@@ -84,7 +84,8 @@ async function readerPanelFlow(browser, output) {
       });
       return {...published,title:displayTitle};
     }
-    const main = await newDocument(title,[{heading:"精算期限",text:firstAnswer},{heading:"領収書",text:secondAnswer}]);
+    const main = await newDocument(title,[{heading:"精算期限",text:firstAnswer},{heading:"領収書",text:secondAnswer},
+      {heading:"社内規程",text:"業務の資料は所定のフォルダーに保管します。\n\n".repeat(38)}]);
     const distinct = await newDocument("遠隔監査の手順（合成）",[{heading:"遠隔監査",text:discontinuedAnswer}]);
     const reader = await read(browser,main);
     try {
@@ -118,9 +119,38 @@ async function readerPanelFlow(browser, output) {
       assert.equal(await missingTurn.getByRole("button").count(),0);
       await screenshot(reader,"no-evidence");
       const retry = "精算期限";
-      await page.route("**/api/answers",route=>route.fulfill({status:504,json:{detail:"試験用の応答期限切れ"}}),{times:1});
-      await submit(reader,retry,main.id,504);
-      await page.locator("#operation-status[role=alert]").filter({hasText:deadlineMessage}).waitFor();
+      await page.setViewportSize({width:1440,height:600});
+      await reader.button.evaluate(el=>el.scrollIntoView({block:"center"}));
+      const feedback = panel.locator("[data-reader-answer-feedback]");
+      const global = page.locator("#operation-status");
+      let release;
+      const held = new Promise(resolve=>{release=resolve;});
+      await page.route("**/api/answers",async route=>{
+        await held;
+        await route.fulfill({status:504,json:{detail:"試験用の応答期限切れ"}});
+      },{times:1});
+      const sent = page.waitForRequest(request=>new URL(request.url()).pathname==="/api/answers");
+      const inFlight = submit(reader,retry,main.id,504);
+      inFlight.catch(()=>{});
+      try {
+        await sent;
+        assert.ok(await feedback.count()===1 && await feedback.evaluate(item=>{
+          const area=item.getBoundingClientRect();
+          return item.textContent==="回答を待っています…" && area.height>0&&area.top>=0&&area.bottom<=innerHeight;
+        }),"[reader-deadline-pending] 回答待ちが質問ボタンのそばで見える");
+      } finally {
+        release();
+      }
+      await inFlight;
+      await global.filter({hasText:deadlineMessage}).waitFor();
+      assert.equal(await global.getAttribute("role"),"alert");
+      assert.ok(await global.evaluate(node=>node.getBoundingClientRect().bottom<=0),
+        "ページ上部の通知が見えない状態を再現");
+      assert.equal(await feedback.innerText(),deadlineMessage);
+      assert.ok(await feedback.evaluate(item=>{
+        const area=item.getBoundingClientRect();
+        return area.height>0&&area.top>=0&&area.bottom<=innerHeight;
+      }),"[reader-deadline-inline] 期限切れの案内が質問のそばで見える");
       assert.equal(await reader.field.inputValue(),retry);
       assert.ok(await reader.button.isEnabled());
       assert.equal(await panel.locator(".reader-question").count(),3);
@@ -131,6 +161,8 @@ async function readerPanelFlow(browser, output) {
       assert.equal((await incoming).status(),200);
       await panel.getByText(retry,{exact:true}).waitFor();
       assert.equal(await reader.field.inputValue(),"");
+      assert.equal(await feedback.isVisible(),false,"[reader-deadline-cleared] 再試行の成功後に案内は残らない");
+      await page.setViewportSize({width:1440,height:900});
       await panel.getByLabel("検索範囲",{exact:true}).selectOption("all");
       expectAnswer(await submit(reader,"遠隔監査",undefined),distinct,1,discontinuedAnswer);
       await panel.getByText(discontinuedAnswer,{exact:true}).waitFor();
