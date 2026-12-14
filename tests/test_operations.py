@@ -63,6 +63,80 @@ def test_error_notification(monkeypatch):
     assert "start$3D700000$26end$3D1300000" in message
 
 
+def test_failure_batch_resume(monkeypatch):
+    """通知を実行と相関IDで分け、一時障害後の再送では通知済みを飛ばして残りを届ける。"""
+    from botocore.exceptions import ClientError
+
+    first = "00000000-0000-4000-a000-000000000001"
+    worker = "00000000-0000-4000-a000-000000000002"
+    second = "00000000-0000-4000-a000-000000000003"
+    third = "00000000-0000-4000-a000-000000000004"
+    private = ("a" * 24, "fixture-document-body", "fixture-authorization-token")
+    pending = []
+    accepted = {}
+
+    def message(event, trace, request_id, stamp, status=503):
+        typed = dict(operation=event, trace=trace, requestId=request_id, session=private[0], status=status)
+        return {
+            "id": trace,
+            "timestamp": stamp,
+            "message": json.dumps(
+                dict(level="ERROR", message=json.dumps(typed), document=private[1], authorization=private[2])
+            ),
+        }
+
+    def deliver(*, stateMachineArn, name, input):
+        assert stateMachineArn == "fixture-delivery"
+        assert isinstance(name, str) and len(name) == 64
+        pending.append(name)
+        if name in accepted:
+            raise ClientError({"Error": {"Code": "ExecutionAlreadyExists"}}, "StartExecution")
+        if len(pending) == 2:
+            raise ClientError({"Error": {"Code": "ThrottlingException"}}, "StartExecution")
+        accepted[name] = json.loads(input)
+
+    client = Mock()
+    client.start_execution.side_effect = deliver
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+    batch = {
+        "messageType": "DATA_MESSAGE",
+        "logGroup": "/fixture/operations",
+        "logStream": "fixture-stream",
+        "logEvents": [
+            message("api", first, first, 1000000),
+            message("index", second, worker, 2000000),
+            message("index", third, worker, 4000000),
+            message("index", "00000000-0000-4000-a000-000000000005", worker, 5000000, status=200),
+        ],
+    }
+    event = {"awslogs": {"data": base64.b64encode(gzip.compress(json.dumps(batch).encode())).decode()}}
+    raised = False
+    try:
+        notify(event, None)
+    except ClientError as exc:
+        raised = exc.response["Error"]["Code"] == "ThrottlingException"
+    assert raised, "[incident-resume] 一時障害を配送成功にしない"
+    assert len(accepted) == 1 and len(pending) == 2
+    notify(event, None)
+    assert pending[0] == pending[2] and pending[1] == pending[3]
+    assert len(pending) == 5 and len(accepted) == 3
+    for payload, trace, request, bounds in zip(
+        accepted.values(),
+        (first, second, third),
+        (first, worker, worker),
+        ((700000, 1300000), (1700000, 2300000), (3700000, 4300000)),
+        strict=True,
+    ):
+        assert list(payload) == ["message"]
+        text = payload["message"]
+        assert f"要求ID：{request}\n相関ID：{trace}\n" in text
+        assert all(value not in text for value in private)
+        assert "fixture-stream" in text and f"start$3D{bounds[0]}$26end$3D{bounds[1]}" in text
+        assert all(value not in text for value in (first, worker, second, third) if value not in {trace, request})
+
+
 def test_browser_session_exchange(monkeypatch):
     """ログイン元でコードを交換したときだけ画面専用Cookieを発行し、更新資格はブラウザーに返さない。"""
     from io import BytesIO

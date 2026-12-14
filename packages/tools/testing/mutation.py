@@ -38,6 +38,14 @@ CASES = [
     ),
     ("PUB-035", "backend/src/worker.py", 'db.put("notice",', 'db.put("missed",', "storage", "確定版の通知"),
     (
+        "OPS-055",
+        "backend/src/operations.py",
+        'if exc.response["Error"]["Code"] != "ExecutionAlreadyExists":',
+        'if exc.response["Error"]["Code"] not in {"ExecutionAlreadyExists", "ThrottlingException"}:',
+        "operations",
+        "[incident-resume] 一時障害を配送成功にしない",
+    ),
+    (
         "OPS-051",
         "backend/src/insights.py",
         'd["published"] and w.visible(d)',
@@ -127,7 +135,7 @@ def main():
             clean = check(folder, node)
             path.write_text(text.replace(original, mutant), encoding="utf-8")
             broken = check(folder, node, reason)
-            issue = {"PUB-035": 85, "ACCESS-040": 86, "OPS-051": 126, "OPS-053": 126}.get(cid, 87)
+            issue = {"PUB-035": 85, "ACCESS-040": 86, "OPS-051": 126, "OPS-053": 126, "OPS-055": 119}.get(cid, 87)
             proof = fixed(issue, node, reason, broken, clean)
             results.append(
                 dict(
