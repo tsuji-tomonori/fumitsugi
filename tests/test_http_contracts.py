@@ -180,14 +180,25 @@ def test_concurrent_update_contract(client, checked_http, checked_response):
     assert snapshot() == before
 
 
-def test_openapi_boundaries(client, checked_http):
+def setup_contract_group(checked_response, key, kind, name, owner):
+    with checked_response(key, "/api/groups", json={"kind": kind, "name": name, "leaders": [owner]}) as response:
+        body = response.json()
+        saved = body["kind"], body["name"], body["leaders"], body["generation"]
+        assert saved == (kind, name, [owner], 1)
+    return body
+
+
+def test_openapi_boundaries(client, checked_http, checked_response):
     """OpenAPIの必須・長さ・添付形式と実際の受付を照合し、不正入力で版や監査を増やさない。"""
     from packages.database.src.store import transaction
 
     app.dependency_overrides[principal] = lambda: ("owner", False, False)
     spec = app.openapi()
-    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "検査", "leaders": ["owner"]}).json()
-    doc = client.post("/api/documents", json={"project": group["id"]}).json()
+    group = setup_contract_group(checked_response, "revision-group", "プロジェクト", "検査", "owner")
+    with checked_response("revision-document", "/api/documents", json={"project": group["id"]}) as response:
+        doc = response.json()
+        initial = doc["project"], doc["sequence"], doc["draft"], doc["published"]
+        assert initial == (group["id"], 1, None, None)
     path = "/api/documents/" + doc["id"]
     schema = spec["components"]["schemas"]["Revision"]
     assert set(schema["required"]) == {"expected", "title", "sections"}
@@ -202,16 +213,37 @@ def test_openapi_boundaries(client, checked_http):
     )
     with transaction() as db:
         before = db.rows("audit")
-    for invalid in [
-        dict(title=""),
-        dict(title=normal["title"] + "字"),
-        dict(sections=[]),
-        dict(attachments=normal["attachments"] * 2),
-        dict(attachments=[{"name": "a.txt", "data": "!"}]),
-        dict(sections=[{"heading": "節", "text": "文" * 8000}] * 3),
+    for key, invalid, location, issue_type, reason in [
+        ("title-empty", dict(title=""), ["body", "title"], "string_too_short", {"min_length": 1}),
+        (
+            "title-long",
+            dict(title=normal["title"] + "字"),
+            ["body", "title"],
+            "string_too_long",
+            {"max_length": limit},
+        ),
+        ("sections-empty", dict(sections=[]), ["body", "sections"], "too_short", {"min_length": 1}),
+        ("duplicate-name", dict(attachments=normal["attachments"] * 2), ["body"], "value_error", "添付名が重複"),
+        ("encoding", dict(attachments=[{"name": "a.txt", "data": "!"}]), ["body"], "value_error", "base64"),
+        (
+            "text-limit",
+            dict(sections=[{"heading": "節", "text": "文" * 8000}] * 3),
+            ["body"],
+            "value_error",
+            "本文は50 KB以内",
+        ),
     ]:
-        result = client.post(path + "/revisions", json={**normal, **invalid})
-        assert result.status_code == 422 and isinstance(result.json()["detail"], list)
+        with checked_response(key, path + "/revisions", json={**normal, **invalid}) as response:
+            errors = response.json()["detail"]
+            observed = [
+                (
+                    row["loc"],
+                    row["type"],
+                    reason.items() <= row["ctx"].items() if isinstance(reason, dict) else reason in row["msg"],
+                )
+                for row in errors
+            ]
+            assert observed == [(location, issue_type, True)]
     with transaction() as db:
         assert db.rows("audit") == before and not db.rows("rev")
 
@@ -233,7 +265,7 @@ def test_openapi_boundaries(client, checked_http):
     checked_http("download-original-attachment", path + "/attachments/a.txt", verify_attachment)
 
 
-def test_openapi_error_shapes(client):
+def test_openapi_error_shapes(client, checked_response):
     """認証拒否・秘匿・入力拒否・内部障害の形式を検査し、OpenAPIとHTTPの対応漏れを検出する。"""
     spec = app.openapi()
     for methods in spec["paths"].values():
@@ -247,12 +279,13 @@ def test_openapi_error_shapes(client):
                 assert {"$ref": "#/components/schemas/ErrorDetail"} in op["responses"]["422"]["content"][
                     "application/json"
                 ]["schema"]["anyOf"]
-    assert client.get("/api/me").status_code == 401
+    with checked_response("login-error", "/api/me") as response:
+        assert response.json() == {"detail": "ログインが必要です。"}
     app.dependency_overrides[principal] = lambda: ("nobody", False, False)
-    for path, code in [("/api/inquiries", 403), ("/api/documents/absent", 404)]:
-        denied = client.get(path)
-        assert denied.status_code == code and set(denied.json()) == {"detail"}
-        assert isinstance(denied.json()["detail"], str)
+    for key, path in [("inbox-error", "/api/inquiries"), ("document-error", "/api/documents/absent")]:
+        with checked_response(key, path) as response:
+            error = response.json()
+            assert set(error) == {"detail"} and isinstance(error["detail"], str) and bool(error["detail"])
 
 
 def test_openapi_conditional_inputs(client, checked_response):
@@ -284,37 +317,43 @@ def test_openapi_conditional_inputs(client, checked_response):
         with transaction() as db:
             return tuple(db.rows(kind) for kind in kinds)
 
-    def reject(path, body, loc, reason):
-        response = client.post(path, json=body)
-        assert response.status_code == 422
-        errors = response.json()["detail"]
-        assert [(row["loc"], row["type"], reason in row["msg"]) for row in errors] == [(loc, "value_error", True)]
+    def reject(key, path, body, loc, reason):
+        with checked_response(key, path, json=body) as response:
+            errors = response.json()["detail"]
+            issues = [(row["loc"], row["type"], reason in row["msg"]) for row in errors]
+            assert issues == [(loc, "value_error", True)]
 
     user = ["manager", False, True]
     app.dependency_overrides[principal] = lambda: tuple(user)
-
-    def group(kind, name):
-        return client.post("/api/groups", json={"kind": kind, "name": name, "leaders": ["manager"]}).json()["id"]
-
-    destination, project = group("部署", "移管先"), group("プロジェクト", "移管する文書の所属")
+    destination = setup_contract_group(checked_response, "destination-group", "部署", "移管先", "manager")["id"]
+    project = setup_contract_group(
+        checked_response, "transfer-group", "プロジェクト", "移管する文書の所属", "manager"
+    )["id"]
     move = {"action": "移管", "target": project, "parent": destination}
     remove = {"action": "削除", "target": project}
-    receipt = client.post(preview, json=move).raise_for_status().json()["receipt"]
+    with checked_response("preview-transfer", preview, json=move) as response:
+        proposal = response.json()
+        receipt = proposal["receipt"]
+        impact = proposal["generation"], proposal["groups"], proposal["documents"], proposal["references"]
+        assert impact == (1, [], [], 0) and re.fullmatch(r"[0-9a-f]{64}", receipt) is not None
     reason = "移管するときだけ移管先を指定してください。"
     kinds = ("group", "governance", "org-audit")
     before = snapshot(*kinds)
-    for rejected in (
-        {"action": "移管", "target": project},
-        move | {"parent": None},
-        remove | {"parent": destination},
+    for key, rejected in (
+        ("missing-parent", {"action": "移管", "target": project}),
+        ("null-parent", move | {"parent": None}),
+        ("extra-parent", remove | {"parent": destination}),
     ):
-        reject(preview, rejected, ["body"], reason)
-        reject(commit, {"change": rejected, "receipt": receipt}, ["body", "change"], reason)
+        reject(key + "-preview", preview, rejected, ["body"], reason)
         assert snapshot(*kinds) == before
-    assert (
-        client.post(preview, json=remove).raise_for_status().json()
-        == client.post(preview, json=remove | {"parent": None}).raise_for_status().json()
-    )
+        reject(key + "-commit", commit, {"change": rejected, "receipt": receipt}, ["body", "change"], reason)
+        assert snapshot(*kinds) == before
+    with checked_response("preview-delete", preview, json=remove) as response:
+        removal = response.json()
+        impact = removal["generation"], removal["groups"], removal["documents"], removal["references"]
+        assert impact == (1, [], [], 0) and removal["receipt"] != receipt
+    with checked_response("preview-null", preview, json=remove | {"parent": None}) as response:
+        assert response.json() == removal
     with checked_response("move-project", commit, json={"change": move, "receipt": receipt}) as response:
         accepted_move = response.json()
         seen = (
@@ -326,31 +365,47 @@ def test_openapi_conditional_inputs(client, checked_response):
         assert seen == (move, "manager", receipt, receipt)
 
     user[:] = ["reader", False, False]
-    answer = client.post("/api/answers", json={"query": "問い合わせ例"}).raise_for_status().json()
+    with checked_response("question", "/api/answers", json={"query": "問い合わせ例"}) as response:
+        answer = response.json()
+        result = answer["status"], answer["citations"], bool(answer["request_id"]), bool(answer["inquiry_proof"])
+        assert result == ("根拠不足", [], True, True)
     submit = f"/api/activity/{answer['request_id']}/inquiries"
-    receipt = (
-        client.post(submit, headers={"X-Fumitsugi-Answer": answer["inquiry_proof"]}).raise_for_status().json()
-    )
+    with checked_response(
+        "open-thread", submit, headers={"X-Fumitsugi-Answer": answer["inquiry_proof"]}
+    ) as response:
+        receipt = response.json()
+        opened = receipt["trace"], receipt["status"], receipt["reporter"]
+        assert opened == (answer["request_id"], "受付", "reader")
     path = inquiry.format(key=receipt["id"])
     user[:] = ["manager", False, True]
     kinds = ("inquiry", "inquiry-audit", "inquiry-notice")
     before = snapshot(*kinds)
     reason = "回答時だけ回答本文を指定してください。"
-    reject(path, {"action": "引受", "expected": 0, "answer": "回答ではない"}, ["body"], reason)
+    reject("premature-answer", path, {"action": "引受", "expected": 0, "answer": "回答ではない"}, ["body"], reason)
     assert snapshot(*kinds) == before
-    accepted = client.post(path, json={"action": "引受", "expected": 0}).raise_for_status().json()
-    assert accepted["generation"] == 1 and accepted["assignee"] == "manager"
+    with checked_response("contract-take", path, json={"action": "引受", "expected": 0}) as response:
+        accepted = response.json()
+        state = (
+            accepted["id"],
+            accepted["assignee"],
+            accepted["status"],
+            accepted["generation"],
+            accepted["answer"],
+        )
+        assert state == (receipt["id"], "manager", "対応中", 1, None)
     before = snapshot(*kinds)
     reply = {"action": "回答", "expected": 1}
-    for rejected in (reply, reply | {"answer": None}):
-        reject(path, rejected, ["body"], reason)
+    for key, rejected in (("missing-answer", reply), ("null-answer", reply | {"answer": None})):
+        reject(key, path, rejected, ["body"], reason)
         assert snapshot(*kinds) == before
-    responded = client.post(path, json=reply | {"answer": "対応しました"}).raise_for_status().json()
-    assert responded["generation"] == 2 and responded["answer"] == "対応しました"
+    with checked_response("contract-answer", path, json=reply | {"answer": "対応しました"}) as response:
+        responded = response.json()
+        state = responded["id"], responded["status"], responded["generation"], responded["answer"]
+        assert state == (receipt["id"], "回答済み", 2, "対応しました")
     user[:] = ["reader", False, False]
-    assert (
-        client.post(path, json={"action": "確認", "expected": 2, "answer": None})
-        .raise_for_status()
-        .json()["status"]
-        == "完了"
-    )
+    with checked_response(
+        "contract-confirm", path, json={"action": "確認", "expected": 2, "answer": None}
+    ) as response:
+        confirmed = response.json()
+        state = confirmed["id"], confirmed["status"], confirmed["generation"], confirmed["answer"]
+        assert state == (receipt["id"], "完了", 3, "対応しました")
