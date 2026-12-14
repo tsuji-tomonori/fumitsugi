@@ -860,9 +860,9 @@ async def save_profile(profile):
 def organizations():
     group = state["view"]
     if group is None:
-        button("自分のプロフィールを確認", load_profile)
+        button("自分のプロフィールを確認", load_profile, element_id="profile-open")
         if profile := state.get("profile"):
-            with t.div(classes="panel", data_edit="true"):
+            with t.div(classes="panel", data_edit="true", id="profile-editor"):
                 field("my-name", "自分の氏名", profile["name"], required=True, maxlength=200)
                 field("my-display", "自分の表示名", profile["display_name"], required=True, maxlength=200)
                 button("プロフィールを保存", save_profile, profile, validate=True, cancel=True, style="primary")

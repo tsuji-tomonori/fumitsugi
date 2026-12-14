@@ -319,10 +319,11 @@ def test_attachment_failure_then_retry_uses_same_revision():
 
 
 def test_purpose_menu_matches_permissions_and_addresses():
-    """狭幅の目的別ナビは Escape で画面を変えずに閉じてメニューボタンに戻る。許可された画面だけを表示し、一覧の先頭・近傍・節目・最後に移動できる。一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索解除で表示範囲を変えない。最後のページが消えたら条件を保って戻る。閲覧失効後に棚を再取得すると古い題名や件数を残さない。"""
+    """プロフィールは氏名欄から入力でき、未編集ならすぐに、編集後は破棄確認を経て保存せずに中止し、起点に戻る。狭幅の目的別ナビは Escape で画面を変えずに閉じてメニューボタンに戻る。許可された画面だけを表示し、一覧の先頭・近傍・節目・最後に移動できる。一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索解除で表示範囲を変えない。最後のページが消えたら条件を保って戻る。閲覧失効後に棚を再取得すると古い題名や件数を残さない。"""
     from packages.frontend.src.web_app.navigation import PATHS, address, decode, menu
 
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert 'await require("./flows/profile_cancel116.cjs")(page)' in script
     assert 'await require("./flows/navigation116.cjs")(page,capture)' in script
     screens = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
     for mode in ("light", "dark"):
