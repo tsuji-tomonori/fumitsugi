@@ -5,7 +5,7 @@ from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachme
 from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
-from js import Uint8Array, document
+from js import Event, Uint8Array, document
 from markdown_import import attachment_spans, missing_links, name_key
 from navigation import address
 from publication_review import render_comparison
@@ -15,6 +15,7 @@ from rich_editor import rich_controls
 from session import ResourceUnavailable, ServiceUnavailable, StaleDecision, request
 from ui import (
     auto_values,
+    bubbles_options,
     button,
     choices,
     copy_link,
@@ -768,6 +769,18 @@ async def commit_admin_change():
     state["message"] = "管理変更を記録しました。"
 
 
+def change_destination(event):
+    if event.target.id != "change-action":
+        return
+    field = document.getElementById("change-parent")
+    moving = str(event.target.value) == "移管"
+    field.parentElement.hidden = not moving
+    field.disabled = not moving
+    field.required = moving
+    if not moving:
+        field.dispatchEvent(Event.new("input", bubbles_options()))
+
+
 def change_controls():
     if item := state.get("change_preview"):
         command, impact = item
@@ -788,19 +801,15 @@ def change_controls():
             button("変更を確定", commit_admin_change)
             button("変更を取り消す", navigate, "組織")
         return
-    with t.details(classes="panel", data_edit="true"):
+    with t.details(classes="panel", data_edit="true", on_change=change_destination):
         t.summary("組織と管理権限の変更")
         choices(
             "change-action", "変更内容", [(v, v) for v in ("移管", "削除", "付与", "剥奪", "利用停止")], "移管"
         )
         field("change-target", "対象の組織IDまたは利用者ID", "", required=True)
-        choices(
-            "change-parent",
-            "移管先部署",
-            [(g["id"], g["name"]) for g in state["groups"] if g["kind"] == "部署"],
-            None,
-            optional=True,
-        )
+        destinations = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] == "部署"]
+        with t.div():
+            choices("change-parent", "移管先部署", [("", "移管先を選択"), *destinations], "", required=True)
         button("影響範囲を確認", preview_admin_change, validate=True, cancel=True)
 
 
