@@ -749,7 +749,7 @@ def test_access_withdrawal(client, checked_response):
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, _, key, generation = setup_lifecycle(client, "pending", login)
+    path, _, key, generation = setup_lifecycle(client, checked_response, "pending", login)
     route = "/api/access-requests/" + key
     submit = path + "/access-requests"
     assert client.post(submit).json()["generation"] == generation
@@ -787,7 +787,7 @@ def test_publication_withdrawal(client, checked_response):
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, vote, _, _ = setup_lifecycle(client, "draft", login)
+    path, vote, _, _ = setup_lifecycle(client, checked_response, "draft", login)
     withdraw = path + "/withdrawal"
     version = {"expected": vote["expected"]}
     login("approver")
@@ -850,7 +850,7 @@ def test_personal_shelf(client, checked_response):
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, _, grant, generation = setup_lifecycle(client, "granted", login)
+    path, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
     login("reader")
     version = client.get(path).json()
     url = "/api/shelf/" + version["document"]
@@ -929,7 +929,7 @@ def test_personal_notices(client, checked_response):
     assert send(receipt=preview["receipt"]).status_code == 409
     login("two")
     assert feed() == dict(items=[], unread=0, pending=0)
-    setup_lifecycle(client, "draft", login)
+    setup_lifecycle(client, checked_response, "draft", login)
     login("approver")
     task = next(row for row in feed()["items"] if row["kind"] == "公開承認依頼")
     assert mark(task).json()["pending"] == 1 and feed()["unread"] == 0
@@ -943,7 +943,7 @@ def test_usage_and_audit_export(client, checked_response):
     def login(subject, audit=False):
         app.dependency_overrides[principal] = lambda: (subject, audit, False)
 
-    path, _, key, generation = setup_lifecycle(client, "granted", login)
+    path, _, key, generation = setup_lifecycle(client, checked_response, "granted", login)
     login("reader")
     assert client.get(path, params={"source": "検索"}).status_code == 200
     assert client.get(path).status_code == 200
@@ -1185,7 +1185,7 @@ def test_publication_control(client, checked_response):
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, submission, _, _ = setup_lifecycle(client, "granted", login)
+    path, submission, _, _ = setup_lifecycle(client, checked_response, "granted", login)
     process(submission["revision"])
     login("owner")
     settings = client.get(path + "?workspace=true").json()["settings"]
@@ -1235,14 +1235,14 @@ def test_publication_control(client, checked_response):
     assert client.post(path + "/access-requests").json()["status"] == "承認待ち"
 
 
-def test_personal_draft_attachments(client):
+def test_personal_draft_attachments(client, checked_response):
     """添付を含む個人下書きは本人が再取得でき、公開・他人の下書きからは参照できない。"""
     from tests.test_model_authorization import setup_lifecycle
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, _, _, _ = setup_lifecycle(client, "granted", login)
+    path, _, _, _ = setup_lifecycle(client, checked_response, "granted", login)
     login("owner")
     expected = client.get(path + "?workspace=true").json()["settings"]["sequence"]
     draft = path + "/personal-draft"

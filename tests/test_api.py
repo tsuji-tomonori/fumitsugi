@@ -59,11 +59,12 @@ def test_portal_journey(client, checked_response):
     }
     with checked_response("published-notices", "/api/notices") as response:
         assert response.json()[0]["revision"] == rev["published"]
-    assert client.get("/api/rules").json() == []
+    with checked_response("no-portal-rules", "/api/rules") as response:
+        assert response.json() == []
     assert client.post("/api/search", json={"query": "復旧"}).json()
 
 
-def test_validation(client, monkeypatch):
+def test_validation(client, monkeypatch, checked_response):
     """接続元の検査と入力の検査は権限を変更しない。"""
     monkeypatch.setenv("ORIGIN_SECRET", "origin-for-test")
     assert handler({"headers": {}}, None)["statusCode"] == 403
@@ -75,7 +76,10 @@ def test_validation(client, monkeypatch):
         "attachments": [{"name": "a", "data": "??"}],
     }
     assert client.post("/api/documents/a/revisions", json=data).status_code == 422
-    assert client.post("/api/rules", json={"project": "g", "title": "r", "checks": ["a", "a"]}).status_code == 422
+    rule = {"project": "g", "title": "r", "checks": ["a", "a"]}
+    with checked_response("distinct-rule-checks", "/api/rules", json=rule) as response:
+        detail = response.json()["detail"][0]
+        assert detail["loc"] == ["body"] and "観点は一度ずつ指定してください。" in detail["msg"]
 
 
 def test_reader_citation_scope_and_revision(client):
