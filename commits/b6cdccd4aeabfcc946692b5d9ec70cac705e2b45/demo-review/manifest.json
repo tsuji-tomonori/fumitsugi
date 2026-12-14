@@ -1,0 +1,434 @@
+{
+  "mode": "CIの合成データ",
+  "source": "b6cdccd4aeabfcc946692b5d9ec70cac705e2b45",
+  "demo": {
+    "sha": "3adb33d2737547f32dbb112eeb3853663648312a",
+    "scenes": {
+      "layout": {
+        "second": 27.5,
+        "label": "共通ナビゲーション",
+        "file": "reference-layout.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "fbe3041ab71a5e3aa3dd3d4df209b45295c34968a731f13226a1c23250f138ba"
+      },
+      "intake": {
+        "second": 2.3,
+        "label": "Markdown・添付の取り込み",
+        "file": "reference-intake.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "e4f4c384480487495f0c395d365deff123688594e4a99dae50f1524371ebce7f"
+      },
+      "reading": {
+        "second": 6,
+        "label": "文書の閲覧",
+        "file": "reference-reading.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "358282a01be7881ce9da85d76dd47c9afa9550d6f6b4dcaa6d71dfaab17e1888"
+      },
+      "editor": {
+        "second": 13.5,
+        "label": "整形編集",
+        "file": "reference-editor.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "ac0a8c75fd68bd581d5252b10b4c80271ee44a52ec16cf0b9417611aa2cfa6c5"
+      },
+      "submission": {
+        "second": 17.3,
+        "label": "公開申請の確認",
+        "file": "reference-submission.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "b65d0d3cfb31b4dd58769fee441d8152e4f3bc3d3aba52120b2c54f4fd0285a2"
+      },
+      "approval-review": {
+        "second": 23,
+        "label": "承認の差分",
+        "file": "reference-approval-review.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "4bae9a4c378ae9200c7e4c6a5435018cae3ee5bf1a7d7e2993d187aa64aac00e"
+      },
+      "answer": {
+        "second": 33,
+        "label": "文書を開いたまま質問",
+        "file": "reference-answer.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "a74c1fb2a2acc2e50a8a46111139aba3ee2c5738a78d92753368e4b121d0d38d"
+      },
+      "citation": {
+        "second": 37.8,
+        "label": "版・節を照合した引用",
+        "file": "reference-citation.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "a7d1335798aba41b18e446fca61f9dd2abc54318b20a3519e80bd240d9174d35"
+      },
+      "download": {
+        "second": 41.5,
+        "label": "表示中の版の添付取得",
+        "file": "reference-download.png",
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "capture": "video-frame",
+        "sha256": "36d6f8bbe6300adc6f9598d8dcca60d47654f855d511f970f665a6b7e2d3042e"
+      }
+    }
+  },
+  "captured": [
+    {
+      "scene": "intake",
+      "device": "desktop",
+      "condition": "UI-052",
+      "file": "intake-desktop.png",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "capture": "viewport",
+      "sha256": "8f5535418f2af6923126e2af08c1936ef9e5d1f1c3b7a767b94f13a97bf1bcce"
+    },
+    {
+      "scene": "intake",
+      "device": "tablet",
+      "condition": "UI-052",
+      "file": "intake-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "e58845abfff2e4cfbd03026f568e7b00e4aa6d9a22eeef925e939fb5a09d75b9"
+    },
+    {
+      "scene": "intake",
+      "device": "phone",
+      "condition": "UI-052",
+      "file": "intake-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "51a0eaa962f057369ba17fe2aef08d6e245b5c0250b212d35209c9187cef634b"
+    },
+    {
+      "scene": "editor",
+      "device": "desktop",
+      "condition": "UI-053",
+      "file": "editor-desktop.png",
+      "viewport": {
+        "width": 1280,
+        "height": 960
+      },
+      "capture": "full-page",
+      "sha256": "2360e7c411f44bfe3ef1aa92bfb4502f465d3c23122467af8651ddad257d81bc"
+    },
+    {
+      "scene": "editor",
+      "device": "tablet",
+      "condition": "UI-053",
+      "file": "editor-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "full-page",
+      "sha256": "76bf81d84616ec15b4651071765ce2876db7359ab768ec91758f48285b64d595"
+    },
+    {
+      "scene": "editor",
+      "device": "phone",
+      "condition": "UI-053",
+      "file": "editor-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "full-page",
+      "sha256": "46bcad7a8a2a274645f670319f1ee797fed57b39a869777a935f6f3ea3b1e945"
+    },
+    {
+      "scene": "submission",
+      "device": "desktop",
+      "condition": "PUB-046",
+      "file": "submission-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "7184055a5baff8e19516e4a6f9028d54002a5c19feaeab1b8fcd3112677f6b5e"
+    },
+    {
+      "scene": "submission",
+      "device": "tablet",
+      "condition": "PUB-046",
+      "file": "submission-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "88ed1962b190e2021528a3c6f4082593a81c6e6c9d416072958cb02ea5cd9dc9"
+    },
+    {
+      "scene": "submission",
+      "device": "phone",
+      "condition": "PUB-046",
+      "file": "submission-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "3eef5596c8f7582a8f9b2ae73073d47bf669e2740486857ff0aebe0da27e2f9d"
+    },
+    {
+      "scene": "approval-review",
+      "device": "desktop",
+      "condition": "PUB-045",
+      "file": "approval-review-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "83e5e3d2be43c5d7eee9473a3bbc0dfb408e2a69ecd8966e63907b8b13ed6c45"
+    },
+    {
+      "scene": "approval-review",
+      "device": "tablet",
+      "condition": "PUB-045",
+      "file": "approval-review-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "ea24757e1e74989f7dc6701da8cf07a366137f08bb7b0923861f2247ed65febf"
+    },
+    {
+      "scene": "approval-review",
+      "device": "phone",
+      "condition": "PUB-045",
+      "file": "approval-review-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "080bf4611c300a22d6da64215a8e5b6435740f4567ae88502183583fe3353aac"
+    },
+    {
+      "scene": "layout",
+      "device": "desktop",
+      "condition": "UI-037",
+      "file": "layout-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "e5040ecbeb197495242244abb52fc9ac1c6d0320eb7b630adde35284f0821fcd"
+    },
+    {
+      "scene": "reading",
+      "device": "desktop",
+      "condition": "UI-037",
+      "file": "reading-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "0a74bb75709733fcdb5e1edc0e574a3ff68a11e13a169450d861611044f34fd2"
+    },
+    {
+      "scene": "answer",
+      "device": "desktop",
+      "condition": "UI-054",
+      "file": "answer-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "6c19ac827c8788db8d7e6b61a9938c7e4e5badf8d55292943bb54dc8e51066f6"
+    },
+    {
+      "scene": "citation",
+      "device": "desktop",
+      "condition": "UI-054",
+      "file": "citation-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "9da6a109609e8726c0498ef03b3ad4b8a4f0767e0cbad9b02b171867a2674327"
+    },
+    {
+      "scene": "download",
+      "device": "desktop",
+      "condition": "UI-055",
+      "file": "download-desktop.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "capture": "viewport",
+      "sha256": "798f2fd5b9bab4762783cbced884d919e1a2ad81208db2904d72450311d6de6a"
+    },
+    {
+      "scene": "layout",
+      "device": "tablet",
+      "condition": "UI-037",
+      "file": "layout-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "01ef748cbafd115a06415231d54a3f42e98defc8bd1f8c76b7ac665b31f3377e"
+    },
+    {
+      "scene": "reading",
+      "device": "tablet",
+      "condition": "UI-037",
+      "file": "reading-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "2f4e21c807f85735d7cb7c0d0498e703bbb9a9e1fca5fdc3de43b37c3c3872cf"
+    },
+    {
+      "scene": "answer",
+      "device": "tablet",
+      "condition": "UI-054",
+      "file": "answer-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "9ba5440da748bb1dab87d08970017d382c037240f498a3b09032c86f38325089"
+    },
+    {
+      "scene": "citation",
+      "device": "tablet",
+      "condition": "UI-054",
+      "file": "citation-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "acb47f3a71b314dca0e02758ecdb35ddc4ce16fbe2cd57a946fe6f355cb3dacb"
+    },
+    {
+      "scene": "download",
+      "device": "tablet",
+      "condition": "UI-055",
+      "file": "download-tablet.png",
+      "viewport": {
+        "width": 820,
+        "height": 1180
+      },
+      "capture": "viewport",
+      "sha256": "f79788a75bc8e4cd18935776fe31c7e6587ff9b1e455069497aa5edbfaae238d"
+    },
+    {
+      "scene": "layout",
+      "device": "phone",
+      "condition": "UI-037",
+      "file": "layout-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "c07d1a3c31d3c44ff29cdf39e5681c7e8691233b562cc7902107d7b3dcb94efb"
+    },
+    {
+      "scene": "reading",
+      "device": "phone",
+      "condition": "UI-037",
+      "file": "reading-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "d91f5702ec0cf0f755eda2b8c24338b2db6e526e8fdfaa502fd20c01264b357f"
+    },
+    {
+      "scene": "answer",
+      "device": "phone",
+      "condition": "UI-054",
+      "file": "answer-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "3f7538bef3a13f407964f9011477b7f7b8b2ded0be2a65bcc84f994de36060f3"
+    },
+    {
+      "scene": "citation",
+      "device": "phone",
+      "condition": "UI-054",
+      "file": "citation-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "5d3bd25dca18ec086f462bb6fcc9c1f19b36bcda0fd1852275d782c9441cf354"
+    },
+    {
+      "scene": "download",
+      "device": "phone",
+      "condition": "UI-055",
+      "file": "download-phone.png",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "capture": "viewport",
+      "sha256": "fa7fd623980bfdc6589785e46828dc61e91b317e6554d347a066ea27a9e7dfcc"
+    }
+  ]
+}
