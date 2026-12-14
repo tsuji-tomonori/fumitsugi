@@ -105,6 +105,61 @@ def test_deploy_browser_preflight():
     assert "npm install" not in smoke["run"]
 
 
+def test_deployed_output_requires_stack_result(tmp_path):
+    """配備対象の判定だけを成功とせず、スタックの実行・出力と同じ版の本番確認がそろった時だけ完了にする。"""
+    import os
+    import subprocess
+
+    jobs = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["deploy"]["steps"]
+    [stack] = [step for step in steps if step.get("id") == "stack"]
+    assert jobs["deploy"]["outputs"]["deployed"] == "${{ steps.stack.outputs.deployed }}"
+    assert jobs["deploy"]["outputs"]["deployed_sha"] == "${{ steps.stack.outputs.deployed_sha }}"
+    [gate] = [step for step in jobs["release"]["steps"] if step.get("name", "").startswith("同じ版")]
+    assert gate["env"]["DEPLOYED_SHA"] == "${{ needs.deploy.outputs.deployed_sha }}"
+    assert gate["env"]["LIFECYCLE_SHA"] == "${{ needs.deploy.outputs.lifecycle_sha }}"
+    assert all(f'test "${key}" = "$GITHUB_SHA"' in gate["run"] for key in ("DEPLOYED_SHA", "LIFECYCLE_SHA"))
+    assert 'all(.[]; .result == "success")' in gate["run"]
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, source in {
+        "uv": "exit 0",
+        "npx": """case "$FIXTURE" in
+            failed) exit 12 ;;
+            missing) exit 0 ;;
+            incorrect) printf '{"Fumitsugi":{"PortalUrl":""}}' > "$RUNNER_TEMP/outputs.json" ;;
+            confirmed) printf '{"Fumitsugi":{"PortalUrl":"https://fixture.invalid/"}}' > "$RUNNER_TEMP/outputs.json" ;;
+            *) exit 13 ;;
+        esac""",
+    }.items():
+        tool = bin_dir / name
+        tool.write_text("#!/bin/bash\n" + source + "\n", encoding="utf-8")
+        tool.chmod(0o755)
+    sha = "a" * 40
+    for scenario in ("failed", "missing", "incorrect", "confirmed"):
+        folder = tmp_path / scenario
+        folder.mkdir()
+        (folder / "packages/frontend").mkdir(parents=True)
+        (folder / "verified-distribution/build/verified-site").mkdir(parents=True)
+        receipt = folder / "state.out"
+        env = os.environ | {
+            "PATH": f"{bin_dir}:" + os.environ["PATH"],
+            "FIXTURE": scenario,
+            "INVOKER": "fixture-only",
+            "GITHUB_SHA": sha,
+            "RUNNER_TEMP": str(folder),
+            "GITHUB_OUTPUT": str(receipt),
+        }
+        status = subprocess.run(["bash", "-euo", "pipefail", "-c", stack["run"]], env=env, cwd=folder, check=False)
+        if scenario == "confirmed":
+            assert status.returncode == 0
+            assert receipt.read_text(encoding="utf-8").splitlines() == ["deployed=true", f"deployed_sha={sha}"]
+        else:
+            assert status.returncode != 0, "[deploy-invalid-stack-output]"
+            assert not receipt.exists(), "[deploy-proof-before-success]"
+
+
 def test_objective_mapping(tmp_path, expected_error):
     """すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。"""
     from packages.tools.ci.objectives import trace

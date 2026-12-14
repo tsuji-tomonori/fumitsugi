@@ -229,6 +229,7 @@ REGISTRY = (
             ["OPS-054", "test_capacity_substitution_dependencies"],
             ["OPS-055", "test_failure_batch_resume"],
             ["OPS-056", "test_log_inventory_routes"],
+            ["OPS-057", "test_deployed_output_requires_stack_result"],
             ["OPS-048", "test_monthly_results"],
             ["OPS-047", "test_inference_budget"],
             ["OPS-046", "test_incident_tracking"],
