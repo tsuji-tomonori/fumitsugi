@@ -64,5 +64,11 @@
     "組織",
     "#/organization",
     "ACCESS-006"
+  ],
+  "org-transfer": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "ACCESS-027"
   ]
 }

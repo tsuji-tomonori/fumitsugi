@@ -309,6 +309,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await destinationField.selectOption(destination);
     await button("影響範囲を確認").click();
     await page.getByText("移管先　"+destination,{exact:true}).waitFor();
+    const transferPreview = page.getByRole("heading",{name:"管理変更の確認"});
+    await transferPreview.waitFor();
+    const scopePanel = transferPreview.locator("..");
+    assert.match(await scopePanel.innerText(), /配下組織 0件/);
+    assert.match(await scopePanel.innerText(), /文書 0件/);
+    await capture("org-transfer",button("変更を取り消す"));
     await button("変更を取り消す").click();
     await changePanel.waitFor();
     assert.deepEqual(observedChanges,[
@@ -799,6 +805,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await switchActor("reader-fixture");
     await go("操作ガイド");
     assert.equal(await page.locator('li[data-step="metadata"],li[data-step="group"]').count(),0);
+    assert.equal(await page.locator("[data-step=org-transfer]").count(),0);
     const readerGuide = page.locator('li[data-step="inquiry"]');
     await readerGuide.evaluate(el => el.closest("details.panel").open = true);
     await readerGuide.getByRole("link",{name:"操作履歴を開く",exact:true}).click();

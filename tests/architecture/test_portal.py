@@ -115,6 +115,20 @@ def test_guide_followups_match_registered_steps_and_conditions():
         assert condition in active, key
 
 
+def test_organization_move_guide_matches_preview():
+    """管理者だけが移管の影響範囲と取り消しの案内を読み、対応する実画面の証拠を開ける。"""
+    [(page, guide)] = [(page, guide) for page, key, guide in GUIDES["管理者"] if key == "org-transfer"]
+    assert page == "組織"
+    assert all(
+        label in guide for label in ("移管先部署", "「影響範囲を確認」", "「変更を確定」", "「変更を取り消す」")
+    )
+    receipt = json.loads(Path("tests/e2e/guide_followups.json").read_text(encoding="utf-8"))
+    assert receipt["org-transfer"] == ["管理者", "組織", "#/organization", "ACCESS-027"]
+    script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert 'capture("org-transfer",button("変更を取り消す"))' in script
+    assert 'assert.equal(await page.locator("[data-step=org-transfer]").count(),0)' in script
+
+
 def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
     from packages.tools.ci.guide_images import FILES, manifest
