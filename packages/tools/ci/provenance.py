@@ -183,9 +183,10 @@ def files(root, group, *, checkout=Path(".")):
             "145-import-tablet.png",
             "145-import-mobile.png",
             "145-import-missing-attachment.png",
+            "145-import-before-save-preview.png",
         }
         if {p.name for p in (root / intake).iterdir()} != intake_images:
-            raise ValueError("取り込み画面の証跡が不足しています。")
+            raise ValueError("取り込み画面の証跡が不足しているか、未登録の画像があります。")
         site = root / "build/verified-site"
         report = json.loads((root / "build/frontend.json").read_text())
         actual = {p.relative_to(site).as_posix(): digest(p) for p in site.rglob("*") if p.is_file()}

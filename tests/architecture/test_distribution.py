@@ -497,8 +497,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from tests.distribution_fixtures import demo_review_evidence
 
     demo_review_evidence(checkout / "build/evidence/demo-review", source["sha"])
-    for device in ("desktop", "tablet", "mobile", "missing-attachment"):
-        write(f"build/evidence/demo-intake/145-import-{device}.png", [])
+    for scene in ("desktop", "tablet", "mobile", "missing-attachment", "before-save-preview"):
+        write(f"build/evidence/demo-intake/145-import-{scene}.png", [])
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
         shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
@@ -627,6 +627,11 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     file.write_bytes(original + b"\n")
     run_reports(message="版・実行元・内容の不一致")
     file.write_bytes(original)
+    preview = extracted / "build/evidence/demo-intake/145-import-before-save-preview.png"
+    original_preview = preview.read_bytes()
+    preview.write_bytes(original_preview + b"")
+    run_reports(message="版・実行元・内容の不一致")
+    preview.write_bytes(original_preview)
     run_receipt = extracted / RUN_RECEIPT
     original_receipt = run_receipt.read_bytes()
     incomplete = json.loads(original_receipt)
