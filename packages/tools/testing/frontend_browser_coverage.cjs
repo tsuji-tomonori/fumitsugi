@@ -149,7 +149,8 @@ const intakeSteps = {
   saved:{
     "intake_ui.py":[
       ["await file.read()", "選択ファイルを読み込む"],
-      ["if errors := missing_links(body", "取り込み前に添付リンクを照合"],
+      ["if errors := link_failures():", "取り込み前に添付リンクを照合"],
+      ['chooser.setAttribute("aria-describedby", " ".join(additions))', "不足した添付名を選択欄と関連付ける"],
       ["await start(project,", "正しい添付だけで編集を開始"],
     ],
     "markdown_import.py":[
