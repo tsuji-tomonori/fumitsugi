@@ -83,6 +83,20 @@ def test_reader_deadline_feedback():
     assert READER_PANEL_VIEWPORTS["deadline-keeps-question"] == (1440, 600)
 
 
+def test_drawer_deadline_feedback():
+    """狭い画面の質問パネルで待機と時間切れを読み、閉じても入力と本文の位置を保つ。"""
+    from packages.tools.ci.provenance import READER_PANEL_VIEWPORTS
+
+    script = Path("tests/e2e/flows/reader_panel.cjs").read_text(encoding="utf-8")
+    for marker in ("reader-drawer-pending", "reader-drawer-deadline", "reader-drawer-cleared"):
+        assert script.count(f"[{marker}]") == 1
+    assert READER_PANEL_VIEWPORTS["drawer-deadline-390"] == (390, 560)
+    assert READER_PANEL_VIEWPORTS["drawer-deadline-820"] == (820, 600)
+    assert 'await readerPanelFlow(browser,path.join(output,"reader-panel"))' in Path(
+        "tests/e2e/demo_review.cjs"
+    ).read_text(encoding="utf-8")
+
+
 def test_field_validation_accessible_description():
     """共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。"""
     sources = (FRONT / "ui.py").read_text(encoding="utf-8")

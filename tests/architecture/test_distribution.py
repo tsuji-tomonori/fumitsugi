@@ -783,9 +783,9 @@ def test_reader_panel_distribution_provenance(tmp_path):
 
     source = "a" * 40
     directory = reader_panel_evidence(tmp_path, source)
-    assert len(reader_panel_files(directory, source)) == 7
+    assert len(reader_panel_files(directory, source)) == 9
 
-    required = directory / "revoked-current-revision.png"
+    required = directory / "drawer-deadline-390.png"
     data = required.read_bytes()
     required.unlink()
     with pytest.raises(ValueError, match="不足"):
@@ -812,7 +812,7 @@ def test_reader_panel_distribution_provenance(tmp_path):
         with pytest.raises(ValueError, match=message):
             reader_panel_files(directory, source)
     manifest.write_text(json.dumps(original))
-    assert len(reader_panel_files(directory, source)) == 7
+    assert len(reader_panel_files(directory, source)) == 9
 
 
 def test_demo_distribution_requires_viewport_and_image(tmp_path, expected_error):

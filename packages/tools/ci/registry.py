@@ -205,6 +205,7 @@ REGISTRY = (
             ["UI-064", "test_intake_missing_attachment_recovery"],
             ["UI-065", "test_intake_preview_attachment_names"],
             ["UI-066", "test_reader_deadline_feedback"],
+            ["UI-067", "test_drawer_deadline_feedback"],
         ],
     ),
     Requirement(

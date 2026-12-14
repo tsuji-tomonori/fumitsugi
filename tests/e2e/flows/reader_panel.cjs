@@ -63,6 +63,72 @@ async function manifestFor(browser, output, evidence) {
   await fs.writeFile(path.join(output,"manifest.json"),JSON.stringify(manifest,null,2));
 }
 
+async function checkDrawerDeadline(browser, doc, viewport, screenshot) {
+  const context = await browser.newContext({viewport,locale:"ja-JP"});
+  try {
+    await context.addInitScript(() => localStorage.setItem("access","reader-fixture"));
+    const page = await context.newPage();
+    await page.goto(origin + "/#document/" + doc.id);
+    await page.getByRole("heading",{name:doc.title,level:1,exact:true}).waitFor();
+    const launcher = page.getByRole("button",{name:"AIを開く",exact:true});
+    await launcher.evaluate(el=>el.scrollIntoView({block:"center"}));
+    const position = await page.evaluate(()=>scrollY), url=page.url();
+    await launcher.press("Enter");
+    const dialog = page.getByRole("dialog",{name:"文継 AI",exact:true});
+    await dialog.waitFor();
+    const panel = dialog.locator(".reader-ai");
+    const reader = {page,panel,field:panel.getByRole("textbox",{name:"質問を入力"}),
+      button:panel.getByRole("button",{name:"質問する",exact:true})};
+    const first = await submit(reader,"領収書",doc.id);
+    expectAnswer(first,doc,2,secondAnswer);
+    await panel.getByText(secondAnswer,{exact:true}).waitFor();
+    const feedback = panel.locator("[data-reader-answer-feedback]");
+    const inDialog = item => {
+      const a=item.getBoundingClientRect(), bounds=item.closest("dialog").getBoundingClientRect();
+      return a.height>0 && a.top>=bounds.top && a.bottom<=bounds.bottom;
+    };
+    let reject;
+    const hold = new Promise(resolve=>{reject=resolve;});
+    await page.route("**/api/answers",async route=>{
+      await hold;
+      await route.fulfill({status:504,json:{detail:"試験用の応答期限切れ"}});
+    },{times:1});
+    const sent = page.waitForRequest(req=>new URL(req.url()).pathname==="/api/answers");
+    const pending = submit(reader,"精算期限",doc.id,504);
+    pending.catch(()=>{});
+    try {
+      await sent;
+      assert.ok(await feedback.innerText()==="回答を待っています…" && await feedback.evaluate(inDialog),
+        "[reader-drawer-pending] モーダル内の質問位置に待機中の案内が見える");
+    } finally {
+      reject();
+    }
+    await pending;
+    const notice = dialog.getByRole("alert").filter({hasText:deadlineMessage});
+    await notice.waitFor({state:"attached"});
+    assert.equal(await notice.count(),1);
+    assert.equal(await feedback.getAttribute("aria-hidden"),"true","同じ案内の読み上げは1回");
+    assert.ok(await feedback.innerText()===deadlineMessage && await feedback.evaluate(inDialog),
+      "[reader-drawer-deadline] モーダル内の質問位置に時間切れの案内が見える");
+    assert.equal(await reader.field.inputValue(),"精算期限");
+    assert.equal(await panel.locator(".reader-question").count(),1);
+    assert.equal(page.url(),url);
+    await screenshot(reader,"drawer-deadline-"+viewport.width);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(await launcher.evaluate(el=>document.activeElement===el),true);
+    assert.ok(Math.abs(await page.evaluate(()=>scrollY)-position)<=1,"本文の位置を保持する");
+    await launcher.press("Enter");
+    await dialog.waitFor();
+    assert.equal(await reader.field.inputValue(),"精算期限");
+    expectAnswer(await submit(reader,"精算期限",doc.id),doc,1,firstAnswer);
+    await panel.getByText(firstAnswer,{exact:true}).waitFor();
+    assert.equal(await feedback.isVisible(),false,"[reader-drawer-cleared] 再試行成功後に案内は残らない");
+  } finally {
+    await context.close();
+  }
+}
+
 async function readerPanelFlow(browser, output) {
   await fs.mkdir(output,{recursive:true});
   const evidence = [];
@@ -185,6 +251,9 @@ async function readerPanelFlow(browser, output) {
     } finally {
       await reader.context.close();
     }
+
+    await checkDrawerDeadline(browser,main,{width:390,height:560},screenshot);
+    await checkDrawerDeadline(browser,main,{width:820,height:600},screenshot);
 
     const stale = await read(browser,main,{width:390,height:844});
     try {
