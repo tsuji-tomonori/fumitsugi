@@ -461,7 +461,7 @@ def reader_side(doc):
 
 
 async def open_messages():
-    state["feed"] = await request("messages")
+    state.update(feed=await request("messages"), feed_load_failed=False)
 
 
 async def read_notice(key):
@@ -483,8 +483,10 @@ async def publish_message(body, preview):
 
 def notifications():
     button("未読と要対応を確認", open_messages)
+    if state.get("feed_load_failed"):
+        t.p("通知を読み込めませんでした。未読と要対応を確認から再試行できます。", role="status")
     if feed := state.get("feed"):
-        t.p(f"未読 {feed['unread']}件　要対応 {feed['pending']}件")
+        t.p(f"未読 {feed['unread']}件　要対応 {feed['pending']}件", id="notice-count", role="status")
         for row in feed["items"]:
             with t.div(classes="entry"):
                 t.strong(row["kind"] + "　" + row["title"])

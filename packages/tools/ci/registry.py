@@ -198,6 +198,7 @@ REGISTRY = (
             ["UI-058", "test_guide_followups_match_registered_steps_and_conditions"],
             ["UI-059", "test_admin_move_destination_follows_action"],
             ["UI-060", "test_organization_move_guide_matches_preview"],
+            ["UI-061", "test_notice_feed_is_visible_on_entry"],
         ],
     ),
     Requirement(

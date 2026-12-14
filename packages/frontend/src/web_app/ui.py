@@ -15,7 +15,7 @@ from navigation import (
 )
 from puepy import Application, t
 from reader_state import clear_reader_chat, prune_reader_chat, public_revisions
-from session import ResourceUnavailable, request, store
+from session import ResourceUnavailable, ServiceUnavailable, request, store
 
 app = Application()
 state = {
@@ -487,6 +487,7 @@ async def visit(href, history=False, *, citation=False):
         roster=None,
         change_preview=None,
         feed=None,
+        feed_load_failed=False,
         bulletin=None,
         profile=None,
         personal=None,
@@ -549,6 +550,10 @@ async def visit(href, history=False, *, citation=False):
 
         next_page["cursor"] = params.get("after", "")
         next_page["docs"] = await request("notices?" + urlencode(dict(after=next_page["cursor"], limit=11)))
+        try:
+            next_page["feed"] = await request("messages")
+        except ServiceUnavailable:
+            next_page["feed_load_failed"] = True
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
     elif page == "操作履歴":
