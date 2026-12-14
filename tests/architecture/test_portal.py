@@ -66,7 +66,10 @@ def test_invitation_input_contract():
     assert "data_input_pattern" in (FRONT / "ui.py").read_text(encoding="utf-8")
     assert 'input_mode="email"' in (FRONT / "workspace.py").read_text(encoding="utf-8")
     script = Path("tests/e2e/flows/invitation115.cjs").read_text(encoding="utf-8")
-    assert all(script.count(f"[{key}]") == 1 for key in ("invite-format", "invite-no-mutation", "invite-once"))
+    assert all(
+        script.count(f"[{key}]") == 1
+        for key in ("invite-empty-cancel", "invite-format", "invite-no-mutation", "invite-once")
+    )
     assert 'require("./flows/invitation115.cjs")' in Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
 
 
