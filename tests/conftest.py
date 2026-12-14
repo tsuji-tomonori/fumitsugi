@@ -161,10 +161,11 @@ def boundary_http_assertions(request, http_assertions):
 
 
 @pytest.fixture
-def checked_http(client, request, http_assertions):
+def checked_response(client, request, http_assertions):
     from packages.tools.testing.http_trace import CASE_OPERATIONS
 
-    def check(key, path, verify=None, **options):
+    @contextmanager
+    def check(key, path, **options):
         operation = CASE_OPERATIONS[request.node.nodeid][key]
         before = len(request.node.user_properties)
         response = client.request(operation.route[0], path, **options)
@@ -172,6 +173,15 @@ def checked_http(client, request, http_assertions):
         observed_status = response.status_code
         with http_assertions(key, operation, recorded):
             assert observed_status == operation.route[2]
+            yield response
+
+    return check
+
+
+@pytest.fixture
+def checked_http(checked_response):
+    def check(key, path, verify=None, **options):
+        with checked_response(key, path, **options) as response:
             if verify is not None:
                 verify(response)
             else:

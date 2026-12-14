@@ -9,6 +9,7 @@ from packages.tools.testing import evidence
 def test_item_evidence(tmp_path, monkeypatch, expected_error):
     """レビュー担当者はHTTP検査と関連画面を往復でき、結果・画像・対応の欠落を検出できる。"""
     from packages.tools.testing.http_trace import trace
+    from tests.architecture.test_http_evidence import operation_sample, portal_responses
 
     node = "tests/test_api.py::test_portal_journey"
     (tmp_path / "requirements.json").write_text(json.dumps({node: "API呼出"}), encoding="utf-8")
@@ -31,15 +32,29 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
         evidence.report(tmp_path)
     ElementTree.SubElement(props, "property", name="observation", value="GET /api/me → HTTP 401")
     ElementTree.ElementTree(suite).write(result)
+    # 画面を参照する一般のケースでは、説明文だけを HTTP 実測には数えない。
+    fixture = "tests/test_demo.py::test_screen_link"
+    node_prop = props.find('./property[@name="nodeid"]')
+    node_prop.set("value", fixture)
+    ElementTree.ElementTree(suite).write(result)
     with expected_error(ValueError, match="HTTP実測"):
-        evidence.report(tmp_path)
+        list(evidence.cases(tmp_path, {fixture: "API呼出"}, {fixture}))
+    node_prop.set("value", node)
+    sample = operation_sample(node, outputs=portal_responses())
     route = ["GET", "/api/me", 401]
     for key, value in [
         ("observation", "L2 response.status_code == 401 → 401 == 401"),
         ("http_response", json.dumps(route)),
-        ("http_trace", trace(1, route, b"", b"", False)),
+        ("http_trace", trace(len(sample["http_trace"]) + 1, route, b"", b"", False)),
     ]:
         ElementTree.SubElement(props, "property", name=key, value=value)
+    ElementTree.ElementTree(suite).write(result)
+    with expected_error(ValueError, match="操作別"):
+        evidence.report(tmp_path)
+    for key, values in sample.items():
+        if key != "nodeid":
+            for value in reversed(values):
+                props.insert(0, ElementTree.Element("property", name=key, value=value))
     ElementTree.ElementTree(suite).write(result)
     with expected_error(FileNotFoundError):
         evidence.report(tmp_path)
@@ -65,7 +80,7 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
     shot_body = shot_page.read_text(encoding="utf-8")
     assert f"[公開文書]({shot})" in body and "別の合成データ" in body
     assert f"]({page.name})" in shot_body
-    assert "GET /api/me → HTTP 401" in body
+    assert "GET /api/me → HTTP 401" in body and "件数：期待 5 ／ 実測 5" in body
     for part in ["python -m pytest", "GET /api/me → HTTP 401"]:
         page.write_text(body.replace(part, ""), encoding="utf-8")
         with expected_error(ValueError, match="本文"):

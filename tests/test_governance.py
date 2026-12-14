@@ -98,7 +98,7 @@ def test_publication_roles_and_history(wiki):
     assert wiki.read(document["id"], True)["progress"] == progress
 
 
-def test_governance_http(client):
+def test_governance_http(client, checked_response):
     """文書に付けた属性で公開一覧を絞り込み、非公開にした属性は一覧・本文・絞り込みから消える。"""
 
     def login(name, admin=False):
@@ -107,13 +107,15 @@ def test_governance_http(client):
     login("owner", True)
     field = {"label": "分類", "visibility": "全員"}
     assert client.put("/api/metadata/category", json=field).status_code == 200
-    assert len(client.get("/api/metadata").json()) == 3
+    with checked_response("list-metadata", "/api/metadata") as response:
+        assert len(response.json()) == 3
 
     def make(kind):
         return client.post("/api/groups", json={"name": kind, "kind": kind, "leaders": ["owner"]}).json()["id"]
 
     tag, project = make("category"), make("プロジェクト")
-    assert client.get("/api/approval-policy").json()["generation"] == 0
+    with checked_response("initial-policy", "/api/approval-policy") as response:
+        assert response.json()["generation"] == 0
     assert client.put("/api/approval-policy", json={"access_steps": ["admin"]}).status_code == 200
     d = client.post("/api/documents", json={"project": project, "request_access": True}).json()
     url = "/api/documents/" + d["id"]
@@ -129,7 +131,8 @@ def test_governance_http(client):
     assert client.get("/api/approval-policy").status_code == 403
     assert not client.get("/api/documents", params={"metadata": tag}).json()
     row = client.post(url + "/access-requests").json()
-    assert client.get("/api/access-requests").json()[0]["status"] == "承認待ち"
+    with checked_response("pending-access", "/api/access-requests") as response:
+        assert response.json()[0]["status"] == "承認待ち"
     login("owner", True)
     assert (
         client.post(
@@ -353,7 +356,7 @@ def test_directory_membership(wiki, expected_error):
     assert target["name"] is None and target["display_name"] is None
 
 
-def test_directory_invitation(client, monkeypatch):
+def test_directory_invitation(client, checked_response, monkeypatch):
     """招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。"""
     import io
     from unittest.mock import Mock
@@ -391,7 +394,8 @@ def test_directory_invitation(client, monkeypatch):
         "/api/groups", json={"kind": "部署", "name": "試験部", "leaders": ["admin"], "members": ["member"]}
     ).json()
     url = "/api/groups/" + group_["id"] + "/members"
-    assert any(r["name"] == "招待氏名" for r in client.get(url).json())
+    with checked_response("invited-member", url) as response:
+        assert any(r["name"] == body["name"] for r in response.json())
     actor[:] = ["other", False, False]
     assert client.get(url).status_code == 404
 
@@ -564,7 +568,7 @@ def test_revoked_publication_approver(wiki, expected_error):
     assert wiki.row("rev", draft["draft"])["votes"] == ["other"]
 
 
-def test_activity_inquiry_access(client):
+def test_activity_inquiry_access(client, checked_response, checked_http):
     """本人の履歴・所属監査・運営受付を分け、失効後の詳細と問い合わせを拒否し本文とトークンを保存しない。"""
     from uuid import UUID, uuid4
 
@@ -593,12 +597,18 @@ def test_activity_inquiry_access(client):
     ).raise_for_status()
     actor[:] = ["reader", False, False]
     client.get(path).raise_for_status()
-    mine = client.get("/api/activity").json()
+
+    def verify_activity(response):
+        body = response.json()
+        assert len(body) == 1 and body[0]["kind"] == "閲覧"
+
+    mine = checked_http("personal-activity", "/api/activity", verify_activity).json()
     [event] = [r for r in mine if r["kind"] == "閲覧"]
     trace = event["trace"]
     UUID(trace)
     detail = "/api/activity/" + trace
-    assert client.get(detail).json() == [event]
+    with checked_response("activity-detail", detail) as response:
+        assert response.json() == [event]
     assert client.get("/api/activity?scope=organization").status_code == 403
     assert client.post(detail + "/inquiries", json={"body": "Bearer private-token"}).status_code == 422
     submitted = client.post(detail + "/inquiries")
@@ -624,7 +634,8 @@ def test_activity_inquiry_access(client):
     assert client.post(detail + "/inquiries?scope=organization").status_code == 404
     assert client.get("/api/activity/" + str(uuid4())).status_code == 404
     actor[:] = ["owner", False, True]
-    assert client.get("/api/inquiries").json() == [submitted.json()]
+    with checked_response("received-inquiry", "/api/inquiries") as response:
+        assert response.json() == [submitted.json()]
     with transaction() as db:
         [saved] = db.rows("inquiry")
         [record] = db.rows("inquiry-audit")
@@ -664,7 +675,7 @@ def test_answer_handoff_requires_owner(client):
     assert inquiry.keys() == {"id", "reporter", "trace", "time", "status"}
 
 
-def test_inquiry_thread(client):
+def test_inquiry_thread(client, checked_response):
     """問い合わせの担当交代後は旧担当の回答を拒み、回答の再送・完了の重複でも履歴と通知を増やさない。"""
     from packages.database.src.store import transaction
 
@@ -679,7 +690,8 @@ def test_inquiry_thread(client):
         return client.post(path + "/" + receipt["id"], json=dict(action=action, expected=generation, **options))
 
     actor[0] = "other"
-    assert client.get(path).json() == []
+    with checked_response("unrelated-inquiries", path) as response:
+        assert response.json() == []
     assert send("引受", 0).status_code == 404
     actor[:] = ["one", False, True]
     assert send("引受", 0).json()["assignee"] == "one"
@@ -799,7 +811,7 @@ def test_dictionary_scope(wiki, expected_error):
     assert not suggestions("立案", wiki.groups())
 
 
-def test_personal_shelf(client):
+def test_personal_shelf(client, checked_response):
     """最近開いた文書とお気に入りを本人ごとに分け、削除後も監査を保持し、失効後は題名を隠す。"""
     from packages.database.src.store import transaction
     from tests.test_model_authorization import setup_lifecycle
@@ -820,7 +832,9 @@ def test_personal_shelf(client):
 
     assert change("追加", "stale").status_code == 409
     assert change("追加").json()["favorite"]
-    assert len(entries("最近")) == len(entries("お気に入り")) == 1
+    assert len(entries("最近")) == 1
+    with checked_response("favorites", "/api/shelf", params={"kind": "お気に入り"}) as response:
+        assert len(response.json()) == 1
     assert change("履歴から削除").json()["favorite"]
     assert not entries("最近") and len(entries("お気に入り")) == 1
     client.get(path).raise_for_status()
@@ -836,7 +850,7 @@ def test_personal_shelf(client):
         assert len([r for r in db.rows("audit") if r["kind"] == "閲覧" and r["actor"] == "reader"]) == 2
 
 
-def test_personal_notices(client):
+def test_personal_notices(client, checked_response):
     """管理者の送信前確認と所属を照合し、再送・二人の既読・所属変更・未対応の承認を独立に管理する。"""
     from tests.test_model_authorization import setup_lifecycle
 
@@ -858,7 +872,9 @@ def test_personal_notices(client):
         return client.post("/api/bulletins", json=body | options)
 
     preview = send().json()
-    assert preview["count"] == 3 and not preview["sent"] and not feed()["items"]
+    assert preview["count"] == 3 and not preview["sent"]
+    with checked_response("before-send", "/api/messages") as response:
+        assert response.json()["items"] == []
     assert send(receipt="old").status_code == 409
     for _ in range(2):
         assert send(receipt=preview["receipt"]).json()["sent"]
@@ -879,7 +895,7 @@ def test_personal_notices(client):
     assert mark(task).json()["pending"] == 1 and feed()["unread"] == 0
 
 
-def test_usage_and_audit_export(client):
+def test_usage_and_audit_export(client, checked_response):
     """利用者と公開状態で集計範囲を絞り、所属監査の出力を要求IDと期間で限定する。"""
     from packages.database.src.store import transaction
     from tests.test_model_authorization import setup_lifecycle
@@ -894,7 +910,8 @@ def test_usage_and_audit_export(client):
     assert client.post("/api/answers", json={"query": "復旧"}).json()["citations"]
     url = "/api/audit-export"
     assert client.post(url).status_code == 403
-    assert client.get("/api/usage").json() == []
+    with checked_response("hidden-usage", "/api/usage") as response:
+        assert response.json() == []
     login("owner", True)
 
     def usage():
@@ -1068,7 +1085,7 @@ def test_usage_after_membership_move(client):
     assert client.get(path + "/audit").json() == audit
 
 
-def test_profile_suspension(client):
+def test_profile_suspension(client, checked_response):
     """本人情報の同時更新と権限の混入を防ぎ、利用停止後は既存セッション・同名者・古い確認票を区別する。"""
 
     def login(subject, admin=False):
@@ -1078,9 +1095,10 @@ def test_profile_suspension(client):
     route = "/api/organization-changes"
     change = dict(action="利用停止", target="person")
     body = dict(name="同名", display_name="編集", expected=0)
-    for actor in ("person", "second"):
+    for actor, key in (("person", "first-profile"), ("second", "second-profile")):
         login(actor)
-        assert client.get(path).json()["generation"] == 0
+        with checked_response(key, path) as response:
+            assert response.json()["generation"] == 0
         assert client.put(path, json=body | dict(admin=True)).status_code == 422
         assert client.put(path, json=body).json()["generation"] == 1
         assert client.put(path, json=body).status_code == 409
@@ -1114,7 +1132,7 @@ def test_profile_suspension(client):
     assert not client.get("/api/me").json()["admin"]
 
 
-def test_publication_control(client):
+def test_publication_control(client, checked_response):
     """個人の作業保存は公開版と履歴に混ぜず、掲載停止で添付・引用・通知を隠し、再公開時は閲覧承認を取り直す。"""
     from packages.backend.src.worker import process
     from tests.test_model_authorization import setup_lifecycle
@@ -1132,7 +1150,8 @@ def test_publication_control(client):
     content = dict(expected=sequence, generation=0, title="非公開案", text="作成中の文書")
     assert client.put(draft, json=content).json()["generation"] == 1
     assert client.put(draft, json=content).status_code == 409
-    assert client.get(draft).json()["draft"]["title"] == "非公開案"
+    with checked_response("own-draft", draft) as response:
+        assert response.json()["draft"]["title"] == content["title"]
     assert "非公開案" not in client.get(history).text
     login("approver")
     assert client.get(draft).json()["draft"] is None
@@ -1147,7 +1166,8 @@ def test_publication_control(client):
 
     stopped = control("掲載停止", sequence).json()
     assert control("掲載停止", sequence).status_code == 409
-    assert not client.get(history).json()[0]["current"]
+    with checked_response("paused-versions", history) as response:
+        assert response.json()[0]["current"] is False
     login("reader")
     assert client.get(path).status_code == client.get(path + "/attachments/manual.txt").status_code == 404
     assert client.get("/api/documents").json() == client.get("/api/notices").json() == []

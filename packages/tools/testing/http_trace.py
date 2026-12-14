@@ -45,6 +45,9 @@ class Operation(NamedTuple):
     assertion: str | None = None
     status_assertion: str = STATUS_ASSERTION
     expected_state: tuple[str, int] | None = None
+    expected_bytes: int | None = None
+    empty_list: bool = False
+    readout: tuple[str, int | bool] | None = None
 
     @property
     def assertions(self):
@@ -59,6 +62,151 @@ REVOKE = "/api/access-requests/{key}/revocation"
 CONCURRENT_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract"
 STALE_SETTING = 'response.json() == {"detail": "設定が更新されています。"}'
 CASE_OPERATIONS = {
+    "tests/test_governance.py::test_governance_http": {
+        "list-metadata": Operation(
+            "属性を追加した後の一覧は既定の 2 件を含めて 3 件である",
+            ("GET", "/api/metadata", 200),
+            "len(response.json()) == 3",
+            readout=("件数", 3),
+        ),
+        "initial-policy": Operation(
+            "変更前の承認経路が初期世代である",
+            ("GET", "/api/approval-policy", 200),
+            'response.json()["generation"] == 0',
+            readout=("世代", 0),
+        ),
+        "pending-access": Operation(
+            "申請者が新たに送った申請は承認待ちである",
+            ("GET", "/api/access-requests", 200),
+            'response.json()[0]["status"] == "承認待ち"',
+            readout=("件数", 1),
+        ),
+    },
+    "tests/test_api.py::test_portal_journey": {
+        "auditor": Operation(
+            "ログインした監査担当者が自分の権限を確認する",
+            ("GET", "/api/me", 200),
+            'response.json()["auditor"] is True',
+            readout=("監査権限", True),
+        ),
+        "my-groups": Operation(
+            "新規プロジェクトが所属一覧にある",
+            ("GET", "/api/groups", 200),
+            'response.json()[0]["id"] == g["id"]',
+            readout=("件数", 1),
+        ),
+        "published-documents": Operation(
+            "公開した文書が一覧にある",
+            ("GET", "/api/documents", 200),
+            'response.json()[0]["id"] == d["id"]',
+            readout=("件数", 1),
+        ),
+        "document-metrics": Operation(
+            "閲覧、閲覧者、引用をそれぞれ 1 件と数える",
+            ("GET", "/api/documents/{key}/metrics", 200),
+            'response.json() == {"views": 1, "readers": 1, "citations": 1}',
+            readout=("閲覧数", 1),
+        ),
+        "document-audit": Operation(
+            "一連の操作で監査記録が 5 件残る。応答例は先頭 4 件まで",
+            ("GET", "/api/documents/{key}/audit", 200),
+            "len(response.json()) == 5",
+            readout=("件数", 5),
+        ),
+        "published-notices": Operation(
+            "通知が指す版と実際に公開した版が一致する",
+            ("GET", "/api/notices", 200),
+            'response.json()[0]["revision"] == rev["published"]',
+            readout=("件数", 1),
+        ),
+    },
+    "tests/test_governance.py::test_publication_control": {
+        "own-draft": Operation(
+            "本人だけが保存した下書きの表題を読み戻せる",
+            ("GET", "/api/documents/{key}/personal-draft", 200),
+            'response.json()["draft"]["title"] == content["title"]',
+            readout=("下書き世代", 1),
+        ),
+        "paused-versions": Operation(
+            "掲載停止した文書に現行の公開版がない",
+            ("GET", "/api/documents/{key}/versions", 200),
+            'response.json()[0]["current"] is False',
+            readout=("現行版か", False),
+        ),
+    },
+    "tests/test_governance.py::test_directory_invitation": {
+        "invited-member": Operation(
+            "招待した人が所属一覧に表示される",
+            ("GET", "/api/groups/{key}/members", 200),
+            'any(r["name"] == body["name"] for r in response.json())',
+            readout=("件数", 2),
+        ),
+    },
+    "tests/test_governance.py::test_inquiry_thread": {
+        "unrelated-inquiries": Operation(
+            "別の利用者の問い合わせ一覧は空である",
+            ("GET", "/api/inquiry-threads", 200),
+            "response.json() == []",
+            readout=("件数", 0),
+        ),
+    },
+    "tests/test_governance.py::test_personal_notices": {
+        "before-send": Operation(
+            "送信前の確認だけでは通知一覧に追加されない",
+            ("GET", "/api/messages", 200),
+            'response.json()["items"] == []',
+            readout=("通知件数", 0),
+        ),
+    },
+    "tests/test_governance.py::test_profile_suspension": {
+        "first-profile": Operation(
+            "一人目のプロフィールの初期世代を確認する",
+            ("GET", "/api/profile", 200),
+            'response.json()["generation"] == 0',
+            readout=("世代", 0),
+        ),
+        "second-profile": Operation(
+            "二人目の初期世代は一人目の保存に影響されない",
+            ("GET", "/api/profile", 200),
+            'response.json()["generation"] == 0',
+            readout=("世代", 0),
+        ),
+    },
+    "tests/test_governance.py::test_personal_shelf": {
+        "favorites": Operation(
+            "追加したお気に入りが 1 件ある",
+            ("GET", "/api/shelf", 200),
+            "len(response.json()) == 1",
+            readout=("件数", 1),
+        ),
+    },
+    "tests/test_governance.py::test_usage_and_audit_export": {
+        "hidden-usage": Operation(
+            "集計対象のない利用者には空の一覧を返す",
+            ("GET", "/api/usage", 200),
+            "response.json() == []",
+            readout=("件数", 0),
+        ),
+    },
+    "tests/test_governance.py::test_activity_inquiry_access": {
+        "personal-activity": Operation(
+            "文書を一度開いた読者の操作履歴が閲覧 1 件であることを確認する",
+            ("GET", "/api/activity", 200),
+            'len(body) == 1 and body[0]["kind"] == "閲覧"',
+        ),
+        "activity-detail": Operation(
+            "本人の詳細と一覧の履歴が一致する",
+            ("GET", "/api/activity/{trace}", 200),
+            "response.json() == [event]",
+            readout=("件数", 1),
+        ),
+        "received-inquiry": Operation(
+            "運営が取得した受付と送信した受付が一致する",
+            ("GET", "/api/inquiries", 200),
+            "response.json() == [submitted.json()]",
+            readout=("件数", 1),
+        ),
+    },
     "tests/test_http_contracts.py::test_approval_and_review_contract": {
         "publish-vote": Operation(
             "担当者が申請した版を公開する",
@@ -84,7 +232,7 @@ CASE_OPERATIONS = {
     },
     CONCURRENT_CASE: {
         "empty-rules": Operation(
-            "規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []", "predicate"
+            "規程がない状態を照会する", ("GET", "/api/rules", 200), "body == []", "predicate", empty_list=True
         ),
         "metadata-conflict": Operation(
             "古い世代のメタデータ設定を拒む", ("PUT", "/api/metadata/{key}", 409), STALE_SETTING
@@ -122,6 +270,7 @@ CASE_OPERATIONS = {
             "保存した合成添付を受け取り、元の内容とキャッシュ・ダウンロード指定を照合する",
             ("GET", ATTACHMENT, 200),
             "seen == expected_attachment",
+            expected_bytes=3,
         ),
     },
     "tests/test_governance.py::test_revoke_document_access": {
@@ -146,6 +295,7 @@ CASE_OPERATIONS = {
             "承認された読者が対象の添付の元のバイト列を取得する",
             ("GET", ATTACHMENT, 200),
             "response.content == fixture_attachment",
+            expected_bytes=35,
         ),
         "access-outsider": Operation(
             "権限外の利用者による取消を拒否する",
@@ -172,6 +322,7 @@ CASE_OPERATIONS = {
             "取消後は対象の文書が同じ読者の検索結果にない",
             ("POST", "/api/search", 200),
             "response.json() == []",
+            empty_list=True,
         ),
         "access-reapply": Operation(
             "読者が新しい世代で閲覧を再申請する",
@@ -311,12 +462,57 @@ def period_query(route, raw):
     return {key: value for key, value in fields.items() if key in PERIOD_KEYS and is_day(value)}
 
 
+def read_measurement(path, body):
+    """掲載用に切り詰める前の配列長、または指定した真偽値・数値だけを取り出す。"""
+    if path == DOCUMENT + "/audit":
+        return len(body)
+    if path == DOCUMENT + "/versions":
+        return body[0]["current"] if body else None
+    if path == DOCUMENT + "/metrics":
+        return body["views"]
+    return body["auditor"]
+
+
+def check_readout(operation, data):
+    label, expected = operation.readout
+    body = data["output"]
+    if label == "件数":
+        if not isinstance(body, list):
+            raise ValueError("一覧の形式が違います。")
+        actual = data.get("measurement") if operation.route[1] == DOCUMENT + "/audit" else len(body)
+        if type(actual) is not int or min(actual, 4) != len(body):
+            raise ValueError("一覧の件数と掲載した項目が一致しません。")
+    elif label == "通知件数":
+        actual = len(body["items"])
+    elif label == "世代":
+        actual = body["generation"]
+    elif label == "下書き世代":
+        actual = body["draft"]["generation"]
+    else:
+        actual = data.get("measurement")
+    if type(actual) is not type(expected) or actual != expected:
+        raise ValueError("照会結果の要約が期待値と一致しません。")
+    return f"- {label}：期待 {expected} ／ 実測 {actual}"
+
+
+MEASURED_READS = frozenset(("/api/me", DOCUMENT + "/audit", DOCUMENT + "/versions", DOCUMENT + "/metrics"))
+
+
 def trace(number, route, request, response, binary, *, query=b""):
     if route[2] in WITHHELD_STATUS:
         body = WITHHELD_BODY
     else:
         body = f"添付 {len(response)} bytes" if binary else payload(response)
     record = dict(number=number, route=route, input=payload(request), output=body)
+    method, path, status = route
+    if method == "GET" and status == 200 and path in MEASURED_READS:
+        value = read_measurement(path, json.loads(response))
+        if type(value) is bool or (type(value) is int and 0 <= value < 10**8):
+            record["measurement"] = value
+    if (method, path, status) == ("GET", "/api/shelf", 200) and parse_qsl(query.decode("ascii")) == [
+        ("kind", "お気に入り")
+    ]:
+        record["favorites"] = True
     if period := period_query(route, query):
         record["period"] = period
     return json.dumps(record, ensure_ascii=False, sort_keys=True)
@@ -376,7 +572,7 @@ def render(values, observations):
     result = [
         "#### 通信記録",
         "合成試験の応答完了順に記載。認証は試験環境で設定し、波括弧のIDと非表示の値は合成データに置き換える。",
-        "クエリは利用集計・監査明細の日付だけを掲載する。他の条件が必要な操作には合成値を補う。",
+        "クエリは利用集計・監査明細の日付と検査したお気に入りの種別だけを掲載する。他の条件が必要な操作には合成値を補う。",
     ]
     for n, (request, item) in enumerate(zip(requests, traces, strict=True), 1):
         method, path, status = json.loads(request)
@@ -388,18 +584,34 @@ def render(values, observations):
             or method not in {"GET", "POST", "PUT", "DELETE", "PATCH"}
         ):
             raise ValueError("応答と操作の不一致です。")
+        attachment = (method, path, status) == ("GET", ATTACHMENT, 200)
+        if attachment != bool(re.fullmatch("添付 [0-9]+ bytes", str(data["output"]))):
+            raise ValueError("添付の要約と操作が一致しません。")
+        if status == 204 and data["output"] != "空":
+            raise ValueError("本文なしの応答に値があります。")
         for field in ("input", "output"):
             value = data[field]
             if field == "output" and status in WITHHELD_STATUS:
                 if value != WITHHELD_BODY:
                     raise ValueError("拒否応答の本文は掲載できません。")
                 continue
-            if (
-                safe(value) != value
-                and value not in ("空", "非JSON")
-                and not (field == "output" and re.fullmatch("添付 [0-9]+ bytes", str(value)))
-            ):
+            if safe(value) != value and value not in ("空", "非JSON") and not (field == "output" and attachment):
                 raise ValueError("許可していない内容です。")
+        if "measurement" in data and (
+            method != "GET"
+            or status != 200
+            or path not in MEASURED_READS
+            or not (
+                type(data["measurement"]) is bool
+                or type(data["measurement"]) is int
+                and 0 <= data["measurement"] < 10**8
+            )
+        ):
+            raise ValueError("許可していない照会結果です。")
+        if "favorites" in data and (
+            (method, path, status) != ("GET", "/api/shelf", 200) or data["favorites"] is not True
+        ):
+            raise ValueError("許可していないお気に入りの照会条件です。")
         period = data.get("period", {})
         if "period" in data and (
             (method, path) not in PERIOD_ROUTES
@@ -411,6 +623,10 @@ def render(values, observations):
         ):
             raise ValueError("HTTP証跡には許可した操作の期間だけを掲載できます。")
         query = "?" + urlencode(sorted(period.items())) if period else ""
+        if n in matched and matched[n][1]["key"] == "favorites":
+            if data.get("favorites") is not True:
+                raise ValueError("お気に入りの照会条件が記録されていません。")
+            query = "?" + urlencode({"kind": "お気に入り"})
         command = f'curl -i -X {method} "$BASE_URL{path}{query}"'
         if data["input"] not in ("空", "非JSON"):
             command += " --json " + shlex.quote(json.dumps(data["input"], ensure_ascii=False))
@@ -423,6 +639,12 @@ def render(values, observations):
         if n in matched:
             operation, item = matched[n]
             result.append(f"目的：{operation.purpose}")
+            if operation.readout is not None:
+                result.append(check_readout(operation, data))
+            if item["key"] == "personal-activity":
+                if data["output"] != [{"kind": "非表示", "trace": "非表示"}]:
+                    raise ValueError("本人の操作履歴の件数またはマスク済みの参照情報が一致しません。")
+                result.append(f"- 本人の履歴：期待 1 件 ／ 実測 {len(data['output'])} 件（識別子は非掲載）")
             if item["key"] == "boundary" and status == 422:
                 result.append("コマンドの本文は掲載用にマスク済み。元の合成入力は検査ソースを参照。")
         elif matched:
@@ -448,6 +670,15 @@ def render(values, observations):
                     + f"：期待 true ／ 実測 {str(item['predicate']).lower()}",
                 ]
             )
+            if operation.empty_list:
+                if data["output"] != []:
+                    raise ValueError(f"操作 {n} の実測が空の一覧ではありません。")
+                result.append(f"- 一覧：期待 0 件 ／ 実測 {len(data['output'])} 件")
+            if operation.expected_bytes is not None:
+                expected = f"添付 {operation.expected_bytes} bytes"
+                if data["output"] != expected:
+                    raise ValueError(f"操作 {n} の添付サイズが検査式の期待値と一致しません。")
+                result.append(f"- 添付サイズ：期待 {expected} ／ 実測 {data['output']}")
             if operation.expected_state is not None:
                 state, generation = operation.expected_state
                 body = data["output"]

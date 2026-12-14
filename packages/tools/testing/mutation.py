@@ -88,7 +88,17 @@ def check(folder, node, reason=""):
     result = folder / "result.xml"
     result.unlink(missing_ok=True)
     run = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "--junitxml=result.xml", node],
+        # 隔離先にも合格した検査式を記録させる。元の作業先の pytest 設定には依存しない。
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-o",
+            "enable_assertion_pass_hook=true",
+            "--junitxml=result.xml",
+            node,
+        ],
         cwd=folder,
         capture_output=True,
         text=True,
