@@ -187,8 +187,28 @@ const ruleReviewSteps = {
   },
 };
 
-function verifyFlowTrace(plan, report, steps) {
-  return Object.fromEntries(Object.entries(steps).flatMap(([name,expressions])=>{
+const usageSteps={
+  "owner-metrics":{"app.py":[
+    ['await request("usage?" + urlencode(params))',"文書横断の利用状況を読む"],
+    ['if groups := data.get("by_group"):',"文書別の所属集計を表示する"],
+  ]},
+  "auditor-detail":{"app.py":[
+    ['data = await request(path + ("/audit" if detail else "/metrics")',"文書の期間付き閲覧明細を読む"],
+    ['t.p(f"閲覧明細', "承認された範囲の閲覧明細を表示する"],
+  ]},
+};
+
+const workflowSteps = {
+  reader:{single:readerSteps},
+  "editor-history":editorSteps,
+  "markdown-intake":intakeSteps,
+  lifecycle:lifecycleSteps,
+  "rule-review":ruleReviewSteps,
+  usage:usageSteps,
+};
+
+function flowTraceLocations(plan, steps) {
+  const entries=Object.entries(steps).flatMap(([name,expressions])=>{
     const lines=git("show",sha+":"+plan[name].source).toString().split("\n");
     return expressions.map(([fragment,label,definition])=>{
       const start=definition ? lines.indexOf(definition) : -1;
@@ -197,10 +217,19 @@ function verifyFlowTrace(plan, report, steps) {
       const end=next<0 ? lines.length : next;
       const matches=lines.flatMap((text,index)=>index>start && index<end && text.includes(fragment)?[index+1]:[]);
       assert.equal(matches.length,1,label+" のソース位置が一意ではない");
-      assert.ok(report.coverage.files[name].executed_lines.includes(matches[0]),label+" の計測がない");
       return [label,{source:plan[name].source,line:matches[0]}];
     });
-  }));
+  });
+  assert.equal(new Set(entries.map(([label])=>label)).size,entries.length,"計測名が重複");
+  return Object.fromEntries(entries);
+}
+
+function verifyFlowTrace(plan, report, steps) {
+  const points=flowTraceLocations(plan,steps);
+  for (const [label,{source,line}] of Object.entries(points)) {
+    assert.ok(report.coverage.files[sourcePath(source)].executed_lines.includes(line),label+" の計測がない");
+  }
+  return points;
 }
 
 async function isolate(context, measured, external, origin=base) {
@@ -470,6 +499,14 @@ function traceReceipt(report, plan, steps) {
 }
 
 (async()=>{
+  if (wheels==="--check-flow-anchors" && !output) {
+    const plan=distributionPlan();
+    const counts=Object.fromEntries(Object.entries(workflowSteps).map(([workflow,phases])=>[
+      workflow,Object.values(phases).reduce((count,steps)=>count+Object.keys(flowTraceLocations(plan,steps)).length,0),
+    ]));
+    console.log(JSON.stringify(counts));
+    return;
+  }
   if (wheels==="--check-inventory" && !output) {
     console.log(JSON.stringify(distributionPlan()));
     return;
@@ -497,24 +534,14 @@ function traceReceipt(report, plan, steps) {
       const measured=await usageFlow(browser,true,base);
       assert.deepEqual(baseline.observations,measured.observations,"通常版と計測版で利用集計・閲覧明細が不一致");
       const required=["app.py","session.py","ui.py"];
-      const stages={
-        "owner-metrics":{"app.py":[
-          ['await request("usage?" + urlencode(params))',"文書横断の利用状況を読む"],
-          ['if groups := data.get("by_group"):',"文書別の所属集計を表示する"],
-        ]},
-        "auditor-detail":{"app.py":[
-          ['data = await request(path + ("/audit" if detail else "/metrics")',"文書の期間付き閲覧明細を読む"],
-          ['t.p(f"閲覧明細', "承認された範囲の閲覧明細を表示する"],
-        ]},
-      };
-      assert.deepEqual(Object.keys(measured.reports),Object.keys(stages));
+      assert.deepEqual(Object.keys(measured.reports),Object.keys(usageSteps));
       evidence={
         ...common, scope:"local synthetic / owner metrics and authorized audit detail",
         baseline_matched:true, aggregation:"none / separate role snapshots and fixture stores",
         observations:measured.observations,
         phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
           checkedReport(report,plan,required);
-          return [phase,traceReceipt(report,plan,stages[phase])];
+          return [phase,traceReceipt(report,plan,usageSteps[phase])];
         })),
       };
       console.log(sha,Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));

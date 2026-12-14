@@ -232,6 +232,7 @@ jobs:
           CDK_DEFAULT_ACCOUNT: '111111111111'
         run: |
           uv run --locked --all-groups python -m packages.tools.build_frontend
+          node packages/tools/testing/frontend_browser_coverage.cjs --check-flow-anchors
           uv run --locked python -m packages.tools.testing.lambda_build_coverage --install-build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.build_encoder
           .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
