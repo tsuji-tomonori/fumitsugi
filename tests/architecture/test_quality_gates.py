@@ -355,6 +355,7 @@ def test_policy_provenance():
         "全体の詳細欠落",
         "全体の行詳細不一致",
         "単体の分岐詳細重複",
+        "単体個別分岐不足",
     ],
 )
 def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, coverage_samples):
@@ -400,7 +401,16 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     runtime = "packages/backend/src/wiki.py"
     backend = "packages/backend/src/operations.py"
     agent = "packages/agent/src/embeddings.py"
-    unit = [infra, shared, backend, agent, "packages/model/src/decision.py", "packages/database/src/store.py"]
+    reviews = "packages/backend/src/reviews.py"
+    unit = [
+        infra,
+        shared,
+        backend,
+        agent,
+        reviews,
+        "packages/model/src/decision.py",
+        "packages/database/src/store.py",
+    ]
     full = [*unit, runtime]
     for name in full:
         file = Path(name)
@@ -419,6 +429,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             package_files["packages/backend/src/not_in_checkout.py"] = {
                 "summary": counts | {"covered_branches": 100}
             }
+        if scenario == "単体個別分岐不足" and scope == unit:
+            package_files[backend]["summary"]["covered_branches"] = 100
+            package_files[reviews]["summary"]["covered_branches"] = 84
         if scenario == "単体で対象外補填" and scope == unit:
             package_files[backend]["summary"]["covered_branches"] = 80
             package_files[runtime] = {"summary": counts | {"covered_branches": 100}}
@@ -452,6 +465,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "全体の詳細欠落": r"^coverage.json: .*missing_lines",
             "全体の行詳細不一致": r"^coverage.json: .*covered_lines",
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
+            "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
         }
         with expected_error(ValueError, match=errors.get(scenario)):
             verdict(tmp_path, source, records, limits)
@@ -1297,6 +1311,30 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     assert step["env"]["PRODUCER_ATTEMPT"] == "${{ needs.architecture.outputs.attempt }}"
     assert step["run"].index("--check-attempt") < step["run"].index("cp --")
     assert step["run"].count("provenance-coverage-raw.json") == 2
+
+
+@pytest.mark.parametrize("metric,covered", [("line", 89), ("branch", 84)])
+def test_independent_unit_coverage_cannot_be_offset(coverage_samples, expected_error, metric, covered):
+    """同じパッケージが合格しても、規程判定の単体計測が下限未満・未取得なら拒否する。"""
+    from packages.tools.testing.coverage_gate import REQUIRED_PACKAGES, verify_measurements
+
+    target = "packages/backend/src/reviews.py"
+    limits = {"line": 90, "branch": 85}
+    totals = dict(num_statements=100, num_branches=100, covered_lines=100, covered_branches=100)
+    files = {prefix + "enough.py": coverage_samples(totals) for prefix in REQUIRED_PACKAGES.values()}
+    counts = totals | {f"covered_{'lines' if metric == 'line' else 'branches'}": covered}
+    files[target] = coverage_samples(counts)
+    expected = set(files)
+    report = {"meta": {"branch_coverage": True}, "files": files}
+    totals_backend = verify_measurements(report, limits, expected)["backend"]
+    assert totals_backend[metric] == (100 + covered, 200)
+    with expected_error(ValueError, match=rf"src/reviews\.py {metric}: {covered}/100"):
+        verify_measurements(report, limits, expected, independent={target})
+    files[target] = coverage_samples(totals | dict(covered_lines=90, covered_branches=85))
+    assert verify_measurements(report, limits, expected, independent={target})["backend"]["branch"] == (185, 200)
+    del files[target]
+    with expected_error(ValueError, match="独立単体計測の対象がありません"):
+        verify_measurements(report, limits, set(files), independent={target})
 
 
 def test_coverage_inventory(expected_error):

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from packages.tools.ci.provenance import identity, manifest
 from packages.tools.testing.condition_results import summarize
-from packages.tools.testing.coverage_gate import coverage_inventory, verify_measurements
+from packages.tools.testing.coverage_gate import coverage_inventory, independent_unit_files, verify_measurements
 
 
 def verdict(root, source, records, limits):
@@ -30,8 +30,9 @@ def verdict(root, source, records, limits):
     for filename in ("coverage.json", "unit-coverage.json"):
         data = json.loads((root / filename).read_text())
         try:
+            is_unit = filename == "unit-coverage.json"
             coverage[filename] = verify_measurements(
-                data, limits, coverage_inventory(filename == "unit-coverage.json")
+                data, limits, coverage_inventory(is_unit), independent=independent_unit_files() if is_unit else ()
             )
         except ValueError as exc:
             raise ValueError(f"{filename}: {exc}") from exc
