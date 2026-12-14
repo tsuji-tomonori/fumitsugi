@@ -137,6 +137,7 @@ def portal_responses():
         "document-metrics": {"views": 1, "readers": 1, "citations": 1},
         "document-audit": [{"kind": "閲覧", "trace": "synthetic-activity"}] * 5,
         "published-notices": [{"revision": "example"}],
+        "no-portal-rules": [],
     }
 
 
@@ -500,6 +501,7 @@ def test_masked_http_trace(expected_error, tmp_path):
     check_operation_evidence(expected_error)
     check_access_evidence(expected_error, tmp_path / "access.xml")
     check_concurrent_trace()
+    check_model_setup(expected_error)
 
     junit = tmp_path / "summaries.xml"
     # 操作とダイジェストがそろっても、別の合成添付や空でない一覧の要約では合格にしない。
@@ -528,6 +530,23 @@ def test_masked_http_trace(expected_error, tmp_path):
         ElementTree.ElementTree(suite).write(junit)
         with expected_error(ValueError, match=reason):
             response_matrix({"paths": {}}, junit)
+
+
+def check_model_setup(expected_error):
+    node = "tests/test_model_authorization.py::test_attachment_revocation_window"
+    data = operation_sample(node)
+    keys = [json.loads(text)["key"] for text in data["http_assertion"]]
+    assert keys == ["setup-audience", "setup-editors", "setup-document", "setup-draft"]
+    assert len(render(data, data["observation"])) > 0
+    for key in keys:
+        missing = operation_sample(node, missing=key)
+        with expected_error(ValueError, match="操作別"):
+            render(missing, missing["observation"])
+    # 公開先と編集組織の作成は同一経路・同一ステータスでも交換できない。
+    receipts = data["http_assertion"]
+    for changed in (receipts[1:], [receipts[0], *receipts], [receipts[1], receipts[0], *receipts[2:]]):
+        with expected_error(ValueError, match="操作別"):
+            render(data | {"http_assertion": changed}, data["observation"])
 
 
 def check_business_posts(expected_error, junit):
