@@ -69,7 +69,8 @@ jobs:
     if: needs.verify-merge.outputs.merged == 'true'
     needs: [verify-merge, verify-main]
     outputs:
-      deployed: ${{ steps.current.outputs.deploy }}
+      deployed: ${{ steps.stack.outputs.deployed }}
+      deployed_sha: ${{ steps.stack.outputs.deployed_sha }}
       lifecycle_sha: ${{ steps.smoke.outputs.lifecycle_sha }}
     environment: main
     runs-on: ubuntu-24.04
@@ -186,6 +187,7 @@ jobs:
           manifest("distribution", Path(os.environ["RUNNER_TEMP"])/"verified-distribution", source, check=True, checkout=Path.cwd())
           PY
       - name: 文継のスタックをデプロイ
+        id: stack
         if: steps.current.outputs.deploy == 'true'
         env:
           INVOKER: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
@@ -195,6 +197,8 @@ jobs:
           uv run --locked python -m packages.tools.build_lambda
           uv run --locked python -m packages.tools.build_encoder
           npx --yes aws-cdk@2.1149.0 deploy --parameters "E2EInvoker=$INVOKER" --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
+          jq -e '.Fumitsugi.PortalUrl | strings | startswith("https://")' "$RUNNER_TEMP/outputs.json" > /dev/null
+          printf 'deployed=true\ndeployed_sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: DB移行を実行
         if: steps.current.outputs.deploy == 'true'
         run: |
@@ -278,11 +282,13 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           VERIFY_RUN: ${{ needs.verify-main.outputs.run_id }}
           DEPLOYED: ${{ needs.deploy.outputs.deployed }}
+          DEPLOYED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
           LIFECYCLE_SHA: ${{ needs.deploy.outputs.lifecycle_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
           test "$DEPLOYED" = true
+          test "$DEPLOYED_SHA" = "$GITHUB_SHA"
           test "$LIFECYCLE_SHA" = "$GITHUB_SHA"
           cd archive
           bash ../verified-source/packages/tools/ci/readback.sh
