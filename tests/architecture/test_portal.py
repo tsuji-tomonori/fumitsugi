@@ -448,3 +448,27 @@ def test_notice_tabs_share_receipts_only_for_same_reader():
     assert case.count("[notice-tab-other-user]") == 1
     scenes = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
     assert scenes["109-notice-tab-read"].startswith("UI-062：")
+
+
+def test_publication_control_explains_each_effect():
+    """受付停止と掲載停止、受付再開と再公開で、承認済みの閲覧に及ぶ違いを確定前に確認できる。"""
+    source = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    assignments = [
+        node.value
+        for node in ast.parse(source).body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "PUBLICATION_CONFIRMATIONS" for target in node.targets
+        )
+    ]
+    assert len(assignments) == 1
+    messages = ast.literal_eval(assignments[0])
+    assert set(messages) == {"受付停止", "掲載停止", "受付再開", "再公開"}
+    assert len(set(messages.values())) == 4
+    assert 'window.confirm(action + "を確定しますか？\\n" + PUBLICATION_CONFIRMATIONS[action])' in source
+    script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert script.count('require("./flows/publication_control110.cjs")') == 1
+    browser = Path("tests/e2e/flows/publication_control110.cjs").read_text(encoding="utf-8")
+    assert browser.count("[publication-intent]") == 1
+    assert browser.count("[publication-cancel]") == 1
+    assert browser.count("[intake-close-keeps-access]") == 1

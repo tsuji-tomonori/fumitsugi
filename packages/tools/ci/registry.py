@@ -50,6 +50,7 @@ REGISTRY = (
         ],
         [
             ["PUB-042", "test_publication_control"],
+            ["PUB-048", "test_publication_control_explains_each_effect"],
             ["PUB-041", "test_document_windows"],
             ["PUB-040", "test_personal_notices"],
             ["PUB-033", "test_editor_preview_contract"],

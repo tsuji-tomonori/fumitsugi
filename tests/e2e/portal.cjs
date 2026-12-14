@@ -914,6 +914,11 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
+    const publicationScreens = await require("./flows/publication_control110.cjs")(browser, portal, "build/evidence/screenshots");
+    for (const scene of publicationScreens) {
+      assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
+      captured.add(scene);
+    }
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();
