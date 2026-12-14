@@ -434,3 +434,17 @@ def test_notice_feed_is_visible_on_entry():
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert script.count("[notice-unavailable-count]") == 1
     assert script.count("[notice-count-status]") == 1
+
+
+def test_notice_tabs_share_receipts_only_for_same_reader():
+    """同じ本人の別タブに既読を反映し、要対応と別利用者の未読・閲覧範囲を変えない。"""
+    driver = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert driver.count('require("./flows/notice_tabs109.cjs")') == 1
+    case = Path("tests/e2e/flows/notice_tabs109.cjs").read_text(encoding="utf-8")
+    assert case.count("[notice-tab-hides-stale]") == 1
+    assert case.count("[notice-tab-refetch]") == 1
+    assert case.count("[notice-tab-same-user]") == 1
+    assert case.count("[notice-tab-pending-retained]") == 1
+    assert case.count("[notice-tab-other-user]") == 1
+    scenes = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
+    assert scenes["109-notice-tab-read"].startswith("UI-062：")

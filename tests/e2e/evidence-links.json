@@ -1,4 +1,7 @@
 {
+  "tests/test_governance.py::test_personal_notices": [
+    "109-notice-tab-read"
+  ],
   "tests/test_governance.py::test_revoke_document_access": [
     "108-access-revoked-board"
   ],

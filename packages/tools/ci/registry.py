@@ -199,6 +199,7 @@ REGISTRY = (
             ["UI-059", "test_admin_move_destination_follows_action"],
             ["UI-060", "test_organization_move_guide_matches_preview"],
             ["UI-061", "test_notice_feed_is_visible_on_entry"],
+            ["UI-062", "test_notice_tabs_share_receipts_only_for_same_reader"],
         ],
     ),
     Requirement(
