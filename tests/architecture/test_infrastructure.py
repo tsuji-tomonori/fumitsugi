@@ -404,6 +404,39 @@ def test_stack_capacity(template, expected_error):
             margin(1, limit | {"source": ""})
 
 
+def test_capacity_substitution_dependencies():
+    """合成テンプレートの文字列置換から実資源の依存をたどり、エスケープと別名を依存に含めない。"""
+    from packages.tools.ci.capacity import inventory
+
+    template = {
+        "Resources": {
+            **{
+                name: {"Type": "AWS::S3::Bucket"}
+                for name in ("Bucket", "Mapped", "Explicit", "Conditional", "Escaped", "Shadow", "Plain")
+            },
+            "Reader": {
+                "Type": "AWS::Lambda::Function",
+                "DependsOn": "Explicit",
+                "Properties": {
+                    "Direct": {"Fn::Sub": "${Bucket.Arn}/${!Escaped}/${AWS::Region}"},
+                    "Aliased": {
+                        "Fn::Sub": [
+                            "${Reference}/${Shadow}",
+                            {"Reference": {"Fn::GetAtt": ["Mapped", "Arn"]}, "Shadow": "固定値"},
+                        ]
+                    },
+                    "Nested": {"Fn::Join": ["", [{"Fn::Sub": "value:${Conditional}"}]]},
+                    "Plain": "value:${Plain}",
+                },
+            },
+        },
+    }
+    (row,) = [line for line in inventory(template) if line.startswith("|Reader|")]
+    dependencies = row.split("|")[-2].split("、")
+    assert dependencies == ["Bucket", "Conditional", "Explicit", "Mapped"]
+    assert "固定値" not in row and "AWS::Region" not in row
+
+
 def test_isolated_recovery(template, expected_error):
     """合成した入口・キュー・保存先を照合し、隔離した復元先で承認・本文・添付・失効と通知再構築を確認する。"""
     from packages.tools.testing.recovery import drill
