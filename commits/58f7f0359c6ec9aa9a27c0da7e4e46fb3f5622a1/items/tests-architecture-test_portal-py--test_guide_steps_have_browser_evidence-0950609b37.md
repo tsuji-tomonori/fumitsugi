@@ -1,0 +1,29 @@
+# 各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。
+
+検査項目 `tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L145 len(keys) == len(set(keys)) → 12 == 12
+L147 key in screens and f'capture("{key}",' in script → ('search' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("search",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./comparison.
+L147 key in screens and f'capture("{key}",' in script → ('question' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("question",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compari
+L147 key in screens and f'capture("{key}",' in script → ('access-pending' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("access-pending",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = requir
+L147 key in screens and f'capture("{key}",' in script → ('inquiry' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("inquiry",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compariso
+L147 key in screens and f'capture("{key}",' in script → ('title' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("title",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./comparison...
+L147 key in screens and f'capture("{key}",' in script → ('preview' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("preview",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compariso
+L147 key in screens and f'capture("{key}",' in script → ('notices' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("notices",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compariso
+L147 key in screens and f'capture("{key}",' in script → ('approval' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("approval",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compari
+L147 key in screens and f'capture("{key}",' in script → ('access-vote' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("access-vote",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./c
+L147 key in screens and f'capture("{key}",' in script → ('metadata' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("metadata",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compari
+L147 key in screens and f'capture("{key}",' in script → ('group' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("group",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./comparison...
+L147 key in screens and f'capture("{key}",' in script → ('org-transfer' in {'116-nav-open-light': 'UI-003：狭幅のライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-light': 'UI-003：ライト表示で Escape を押すと... 'UI-003：狭幅のダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。', '116-nav-closed-dark': 'UI-003：ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。', ...} and 'capture("org-transfer",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require(".
+```
