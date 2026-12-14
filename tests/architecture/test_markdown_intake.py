@@ -7,6 +7,7 @@ from packages.frontend.src.web_app.editor import sections
 from packages.frontend.src.web_app.markdown_import import (
     attachment_spans,
     check_files,
+    draft_attachment_names,
     linked_file_problems,
     missing_links,
     outline,
@@ -65,3 +66,15 @@ def test_intake_missing_attachment_recovery():
         ("旧版/旅費.xlsx", 1, False),
         ("旅行程.xlsx", None, True),
     }
+
+
+def test_intake_preview_attachment_names():
+    """保存前のプレビューは引継ぎ・取込み・追加から選んだ添付にだけMarkdownのリンクを結び付ける。"""
+    imported = {"name": "精算表.xlsx", "size": 320, "data": "fixture"}
+    text = "[現行](./手順.pdf) [精算](./精算表.xlsx) [補足](./補足.md)"
+    names = draft_attachment_names(["手順.pdf"], [imported], iter(["補足.md"]))
+    assert names == ["手順.pdf", "精算表.xlsx", "補足.md"]
+    assert [name for _, _, name in attachment_spans(text, names) if name] == names
+    unchecked = draft_attachment_names(["手順.pdf"], [], iter(["補足.md"]))
+    assert [name for _, _, name in attachment_spans(text, unchecked) if name] == ["手順.pdf", "補足.md"]
+    assert missing_links(text, unchecked) == [("精算表.xlsx", "リンク先の添付を追加してください。")]

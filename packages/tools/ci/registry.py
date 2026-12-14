@@ -203,6 +203,7 @@ REGISTRY = (
             ["UI-062", "test_notice_tabs_share_receipts_only_for_same_reader"],
             ["UI-063", "test_invitation_input_contract"],
             ["UI-064", "test_intake_missing_attachment_recovery"],
+            ["UI-065", "test_intake_preview_attachment_names"],
         ],
     ),
     Requirement(
