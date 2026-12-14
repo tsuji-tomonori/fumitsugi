@@ -181,6 +181,83 @@ def test_releases_and_errors(template):
     assert not any(f["Handler"].endswith(".notify") for f in business)
 
 
+def test_log_inventory_routes(template, tmp_path, expected_error):
+    """APIの全操作と配備先のログ経路を照合し、通知漏れ・再帰と配備設定の転載を防ぐ。"""
+    from copy import deepcopy
+
+    from fastapi.routing import APIRoute
+
+    from packages.backend.src.api import app
+    from packages.tools.log_inventory import gateway_functions, operation_functions, write_log_inventory
+
+    source = template.to_json()
+    spec = app.openapi()
+    functions = {
+        key: record["Properties"] for key, record in template.find_resources("AWS::Lambda::Function").items()
+    }
+    by_handler = {props["Handler"]: name for name, props in functions.items()}
+    backend = by_handler["packages.backend.src.api.handler"]
+    browser = by_handler["packages.backend.src.browser_session.handler"]
+    reporter = by_handler["packages.backend.src.operations.notify"]
+    routes = gateway_functions(source, functions)
+    api = operation_functions(spec, routes)
+    expected = {
+        f"{method} {route.path}"
+        for route in app.routes
+        if isinstance(route, APIRoute) and route.include_in_schema
+        for method in route.methods
+    }
+    assert set(api) == expected and len(api) >= 50
+    assert set(api.values()) == {backend}
+    assert routes == {
+        "ANY /api/{proxy+}": backend,
+        "POST /login/session": browser,
+        "DELETE /login/session": browser,
+    }
+    assert operation_functions({"paths": {"/login/session": {"post": {}}}}, routes) == {
+        "POST /login/session": browser
+    }
+
+    write_log_inventory(tmp_path, source, spec)
+    file = tmp_path / "log-inventory.md"
+    report = file.read_text(encoding="utf-8")
+    assert all(f"| `{key}` | `{backend}` |" in report for key in expected)
+    assert all(f"| `{name}` | `{props['Handler']}` |" in report for name, props in functions.items())
+    assert (
+        f"| `{reporter}` | `packages.backend.src.operations.notify` | 明示なし | 業務イベントなし | 対象外 |"
+        in report
+    )
+    assert f"| `{backend}` | `packages.backend.src.api.handler` | JSON | `api`、`publication` | 対象 |" in report
+    assert "| `POST /login/session` | `" + browser + "` |" in report
+    assert all(term in report for term in ('$.level = "ERROR"', '$.record.status = "timeout"', "実環境"))
+    clone = deepcopy(source)
+    clone["Resources"][backend]["Properties"]["Environment"]["Variables"]["FIXTURE"] = "INTERNAL-TEST-ONLY"
+    write_log_inventory(tmp_path, clone, spec)
+    assert file.read_text(encoding="utf-8") == report and "INTERNAL-TEST-ONLY" not in report
+
+    with expected_error(ValueError, match="ログ経路が不明"):
+        operation_functions({"paths": {"/orphan": {"get": {}}}}, routes)
+    with expected_error(ValueError, match="ログ経路が不明または重複"):
+        operation_functions(spec, routes | {"GET /api/{proxy+}": backend})
+    router = next(iter(template.find_resources("AWS::ApiGatewayV2::Route")))
+    missing = deepcopy(source)
+    missing["Resources"][router]["Properties"]["Target"] = {"Ref": "missing"}
+    with expected_error(ValueError, match="統合先を解決"):
+        write_log_inventory(tmp_path, missing, spec)
+    unlogged = deepcopy(source)
+    del unlogged["Resources"][backend]["Properties"]["LoggingConfig"]
+    with expected_error(ValueError, match="通知対象から外れ"):
+        write_log_inventory(tmp_path, unlogged, spec)
+    invalid_format = deepcopy(source)
+    invalid_format["Resources"][backend]["Properties"]["LoggingConfig"]["LogFormat"] = "Text"
+    with expected_error(ValueError, match="形式はJSON"):
+        write_log_inventory(tmp_path, invalid_format, spec)
+    recursive = deepcopy(source)
+    recursive["Resources"][reporter]["Properties"]["LoggingConfig"] = functions[backend]["LoggingConfig"]
+    with expected_error(ValueError, match="配送関数を通知元"):
+        write_log_inventory(tmp_path, recursive, spec)
+
+
 def test_smoke_identities(monkeypatch, expected_error):
     """環境に閉じた専用利用者を通知なしで作成し、この実行が作った本人だけを削除する。"""
     from unittest.mock import Mock
