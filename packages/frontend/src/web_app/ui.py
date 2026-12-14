@@ -156,6 +156,8 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
     focused = document.activeElement
     focus_outcome = on_inquiry_board and focused in (trigger, document.body)
     keep_focus_id = str(focused.id or "") if on_inquiry_board and not focus_outcome and focused else ""
+    if trigger and trigger.id == "profile-open" and state.get("profile") and prior_url == current_url():
+        keep_focus_id = "my-name" if focused in (trigger, document.body) else str(focused.id)
     render()
     if state.pop("reader_latest", None) and (conversation := document.querySelector(".reader-conversation")):
         conversation.scrollTop = conversation.scrollHeight
@@ -272,6 +274,12 @@ def link(label, href, *, current=False, style="", **attrs):
         if event.ctrlKey or event.metaKey or event.shiftKey or event.altKey:
             return
         event.preventDefault()
+        if style == "cancel" and state.get("url") == href and event.currentTarget.closest("#profile-editor"):
+            if not state["busy"] and allow_leave():
+                state.update(profile=None, dirty=False)
+                render()
+                document.getElementById("profile-open").focus()
+            return
         if state.get("url") == href and state.get("view") is None and not state.get("dirty"):
             if style == "cancel" and (panel := event.currentTarget.closest("details[data-collapse-on-cancel]")):
                 close_empty_panel(panel)
@@ -381,7 +389,7 @@ def progress_summary(item):
     return item["status"]
 
 
-def draw_progress(item):
+def draw_progress(item, *, access_title=""):
     t.strong(progress_summary(item), classes="badge")
     if item.get("next_action"):
         details = [
@@ -391,7 +399,8 @@ def draw_progress(item):
         ]
         t.p(" ／ ".join(details))
     if item["stages"]:
-        with t.div(classes="table-scroll"), t.table():
+        attrs = {"classes": "access-stages", "aria_label": f"{access_title}の閲覧承認状況"} if access_title else {}
+        with t.div(classes="table-scroll"), t.table(**attrs):
             with t.thead():
                 with t.tr():
                     for label in ("順番", "承認担当", "状況", "処理者"):

@@ -72,9 +72,9 @@ def access_card(row):
             link("この閲覧承認を開く", address("閲覧申請", row["id"]))
             button("閲覧承認の件名とリンクをコピー", copy_link, row["title"], "閲覧申請", row["id"])
         t.p("申請者　" + row["author"])
-        draw_progress(row)
+        draw_progress(row, access_title=row["title"])
         if row.get("can_revoke"):
-            with t.details():
+            with t.details(classes="access-revocation"):
                 t.summary("閲覧承認の取消")
                 t.p(row["author"] + " のこの文書に対する閲覧承認を取り消します。")
                 button("取消を確定", revoke, row, style="danger")
