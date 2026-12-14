@@ -169,6 +169,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(17,".work-area");
     await theme.selectOption("light");
     await page.setViewportSize({width:390,height:844});
+    await require("./flows/navigation116.cjs")(page,capture);
     await page.locator("#nav-toggle").focus();
     await page.keyboard.press("Enter");
     assert.equal(await page.locator("#nav-toggle").getAttribute("aria-expanded"),"true");

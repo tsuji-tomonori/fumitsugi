@@ -138,6 +138,17 @@ def toggle(event):
     event.currentTarget.setAttribute("aria-expanded", str(opened).lower())
 
 
+def dismiss_menu(event):
+    if event.key != "Escape" or event.isComposing:
+        return
+    control = document.getElementById("nav-toggle")
+    if control.offsetWidth and control.getAttribute("aria-expanded") == "true":
+        event.preventDefault()
+        document.getElementById("purpose").classList.remove("open")
+        control.setAttribute("aria-expanded", "false")
+        control.focus()
+
+
 def change_theme(event):
     mode = str(event.target.value)
     store.setItem("visual-mode", mode)
@@ -197,9 +208,15 @@ def header(signed, guides, signout):
 
 def sidebar():
     t.button(
-        "メニュー", id="nav-toggle", type="button", aria_controls="purpose", aria_expanded="false", on_click=toggle
+        "メニュー",
+        id="nav-toggle",
+        type="button",
+        aria_controls="purpose",
+        aria_expanded="false",
+        on_click=toggle,
+        on_keydown=dismiss_menu,
     )
-    with t.nav(id="purpose", aria_label="目的別ナビ"):
+    with t.nav(id="purpose", aria_label="目的別ナビ", on_keydown=dismiss_menu):
         page, _, params = decode(state.get("url") or address("文書"))
         allowed = {entry for pages in state["sections"].values() for entry in pages}
         with t.div(classes="primary-nav"):
