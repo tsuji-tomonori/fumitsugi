@@ -1,4 +1,7 @@
 {
+  "tests/test_governance.py::test_reader_current_publication": [
+    "110-reader-current"
+  ],
   "tests/test_governance.py::test_directory_invitation": [
     "115-invite-invalid"
   ],

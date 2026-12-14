@@ -202,7 +202,9 @@ def reader(doc, draw_content, draw_side, state):
             t.h1(doc["title"])
             with t.div(classes="row reader-metadata"):
                 t.span(doc["status"], classes="badge reader-status")
-                t.small(f"第{doc['number']}版 · {doc['created'][:10]}")
+                day = doc.get("published_on")
+                publication = f"公開日 {day}（日本時間）" if day else "公開日の記録なし"
+                t.small(f"第{doc['number']}版 · 現行 · {publication}")
                 t.small("作成者：" + doc["author"])
             with t.div(classes="row view-modes", aria_label="本文の表示形式", role="group"):
                 t.button(

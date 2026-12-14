@@ -1177,6 +1177,65 @@ def test_profile_suspension(client, checked_response):
     assert not client.get("/api/me").json()["admin"]
 
 
+def test_reader_current_publication(wiki, monkeypatch):
+    """読者には現行版の公開日を日本時間で示し、記録のない日付や旧版を推測せず、編集・審査用の改訂理由を渡さない。"""
+    from packages.backend.src.schemas import PublicationControl
+
+    project = group(wiki, leaders=["owner", "approver"])
+    entry = doc(wiki, project, steps=["project_leader"])
+    key = entry["id"]
+    monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-01T12:00:00+00:00")
+    waiting = wiki.revise(
+        key,
+        {
+            "expected": entry["sequence"],
+            "title": "申請の流れ",
+            "reason": "編集者だけの確認事項",
+            "attachments": [],
+            "sections": [{"heading": "手順", "text": "合成文書"}],
+        },
+    )
+    wiki.me = "reader"
+    with pytest.raises(Problem):
+        wiki.read(key)
+    wiki.me = "approver"
+    assert wiki.read(key, workspace=True)["reason"] == "編集者だけの確認事項"
+    monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-02T15:00:00+00:00")
+    published = wiki.vote(key, waiting["draft"], True)
+    wiki.me = "reader"
+    current = wiki.read(key)
+    assert current["published_on"] == "2026-01-03", "[publication-day] 作成日ではなく公開した日本時間の日付"
+    assert not {"reason", "votes", "steps", "settings", "comparison_base"} & current.keys(), (
+        "[reader-fields] 作業上の理由や旧版への参照を返さない"
+    )
+    with pytest.raises(Problem):
+        wiki.published_versions(key)
+    wiki.me = "owner"
+    assert wiki.published_versions(key)[0]["reason"] == "編集者だけの確認事項"
+    pending = update(wiki, published)
+    wiki.me = "reader"
+    assert wiki.read(key) == current
+    wiki.me = "approver"
+    replacement = wiki.vote(key, pending["draft"], True)
+    wiki.me = "reader"
+    with pytest.raises(Problem):
+        wiki.read(key, revision=current["id"])
+    assert wiki.read(key)["id"] == replacement["published"]
+    wiki.me = "owner"
+    paused = wiki.control(key, PublicationControl(action="掲載停止", expected=replacement["sequence"]))
+    monkeypatch.setattr("packages.backend.src.wiki.now", lambda: "2026-01-09T14:59:59+00:00")
+    resumed = wiki.control(key, PublicationControl(action="再公開", expected=paused["sequence"]))
+    wiki.me = "reader"
+    assert wiki.read(key)["published_on"] == "2026-01-09"
+    wiki.db.put("doc", {**resumed, "current_release": published["current_release"]})
+    assert not wiki.read(key).get("published_on"), "[reader-match] 別の版の公開日を流用しない"
+    wiki.db.put("doc", {**resumed, "current_release": {"revision": resumed["published"]}})
+    assert not wiki.read(key).get("published_on")
+    resumed.pop("current_release")
+    wiki.db.put("doc", resumed)
+    assert not wiki.read(key).get("published_on")
+
+
 def test_publication_control(client, checked_response):
     """個人の作業保存は公開版と履歴に混ぜず、掲載停止で添付・引用・通知を隠し、再公開時は閲覧承認を取り直す。"""
     from packages.backend.src.worker import process
