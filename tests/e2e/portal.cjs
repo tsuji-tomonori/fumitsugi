@@ -17,6 +17,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const loginPage = await loginContext.newPage();
     await loginPage.goto("http://127.0.0.1:8042/#/questions");
     await loginPage.getByRole("button",{name:"社内アカウントでログイン"}).waitFor();
+    await require("./flows/shared_palette116.cjs")(loginPage);
     await comparison.take(loginPage,35,loginPage.locator(".login"));
     await loginPage.getByRole("button", {name:"社内アカウントでログイン"}).click();
     await loginPage.getByRole("heading", {name:"質問",exact:true}).waitFor();
@@ -654,6 +655,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await capture("94-access-withdrawn", page.getByText("閲覧申請を取り下げました。",{exact:true}));
     await button("再申請").click();
     await page.getByText("承認待ち（1/2段階・管理者）",{exact:true}).waitFor();
+    await require("./flows/access_stages116.cjs")(page,"運用手順改訂");
     await capture("access-pending", page.getByRole("cell",{name:"承認待ち",exact:true}));
     await button("閲覧承認の件名とリンクをコピー").click();
     await page.getByText("✓ 承認タスクの件名とリンクをコピーしました。",{exact:true}).waitFor();
@@ -714,7 +716,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await page.getByRole("button",{name:"所属一覧"}).count(),0);
     await switchActor("browser-fixture");
     await go("閲覧申請");
-    await page.getByText("閲覧承認の取消",{exact:true}).click();
+    await require("./flows/access_stages116.cjs").openRevocation(page);
     await button("取消を確定").click();
     await page.getByText("閲覧承認を取り消しました。").waitFor();
     await taskPage.reload();
@@ -881,6 +883,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await page.locator("#notice-count").getAttribute("role"),"status","[notice-count-status] 件数は読上げ対象");
     await capture("notices-auto-count",page.locator("#notice-count"));
     await go("組織");
+    await require("./flows/profile_cancel116.cjs")(page);
     await button("自分のプロフィールを確認").click();
     await page.locator("#my-name").fill("検証者");
     await page.locator("#my-display").fill("編集担当");
