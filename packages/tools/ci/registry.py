@@ -286,6 +286,7 @@ REGISTRY = (
             ["QA-008", "test_required_verification_jobs"],
             ["QA-009", "test_generated_contracts"],
             ["QA-010", "test_evidence_fan_in"],
+            ["QA-073", "test_deploy_browser_preflight"],
             ["QA-011", "test_contract_evidence"],
             ["QA-068", "test_boundary_receipt_requires_same_response"],
             ["QA-069", "test_demo_distribution_requires_viewport_and_image"],
