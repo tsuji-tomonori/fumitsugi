@@ -86,7 +86,16 @@ def verify_file_details(path, data):
             raise ValueError(f"計測明細と件数が不一致: {path} {covered} / {total}")
 
 
-def verify_measurements(report, limits, expected):
+def require_floors(name, counts, limits):
+    """計測値が存在し、丸めずに行と分岐の下限を満たすことを確認する。"""
+    for metric, (covered, total) in counts.items():
+        if not total:
+            raise ValueError(f"{name} {metric}: 測定の分母がありません。")
+        if covered * 100 < limits[metric] * total:
+            raise ValueError(f"{name} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+
+
+def verify_measurements(report, limits, expected, *, independent=()):
     if report.get("meta", {}).get("branch_coverage") is not True:
         raise ValueError("行と分岐の測定結果が必要です。")
     files = report["files"]
@@ -95,11 +104,13 @@ def verify_measurements(report, limits, expected):
         verify_file_details(path, data)
     results = measurements(files)
     for package, counts in results.items():
-        for metric, (covered, total) in counts.items():
-            if not total:
-                raise ValueError(f"{package} {metric}: 測定の分母がありません。")
-            if covered * 100 < limits[metric] * total:
-                raise ValueError(f"{package} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+        require_floors(package, counts, limits)
+    by_path = {path.replace(chr(92), "/"): data["summary"] for path, data in files.items()}
+    for path in sorted(independent):
+        row = by_path.get(path)
+        if row is None:
+            raise ValueError(f"独立単体計測の対象がありません: {path}")
+        require_floors(path, {metric: (row[ran], row[total]) for metric, (ran, total) in METRICS.items()}, limits)
     return results
 
 
@@ -211,12 +222,21 @@ def source_directory(module):
     return Path(module.removesuffix(".*").replace(".", "/"))
 
 
+def unit_modules():
+    """単体測定の対象を設定から読む。"""
+    return tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
+
+
+def independent_unit_files():
+    """ファイル単位で指定した単体対象は、同じパッケージ内でも個別に判定する。"""
+    return {name.replace(".", "/") + ".py" for name in unit_modules() if not name.endswith(".*")}
+
+
 def coverage_inventory(is_unit):
     if not is_unit:
         return source_files(Path("packages"))
-    modules = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]["modules"]
     expected = set()
-    for name in modules:
+    for name in unit_modules():
         if name.endswith(".*"):
             expected.update(source_files(source_directory(name)))
         else:
@@ -229,7 +249,8 @@ def coverage_report(path="build/coverage.json"):
     report = json.loads(Path(path).read_text())
     files = report["files"]
     is_unit = Path(path).name == "unit-coverage.json"
-    results = verify_measurements(report, limits, coverage_inventory(is_unit))
+    independent = independent_unit_files() if is_unit else ()
+    results = verify_measurements(report, limits, coverage_inventory(is_unit), independent=independent)
     rows = [
         "# パッケージ別カバレッジ",
         "",
@@ -260,6 +281,11 @@ def coverage_report(path="build/coverage.json"):
             "## ファイル別の観測値",
             "",
             "Pythonのテスト実行で観測した値。ブラウザー実測を含まない。別プロセスの専用計測とは区別する。",
+            *(
+                [f"「独立」は単体でC0 {limits['line']}％、C1 {limits['branch']}％を満たした対象。"]
+                if independent
+                else []
+            ),
             "",
             "| ファイル | C0（行） | C1（分岐） |",
             "| --- | ---: | ---: |",
@@ -274,7 +300,8 @@ def coverage_report(path="build/coverage.json"):
                 columns.append(f"{measured[covered]} / {measured[total]}")
             else:
                 columns.append("実行対象行なし" if metric == "line" else "分岐なし")
-        rows.append(f"| `{path}` | {columns[0]} | {columns[1]} |")
+        badge = "（独立）" if key.replace(chr(92), "/") in independent else ""
+        rows.append(f"| `{path}`{badge} | {columns[0]} | {columns[1]} |")
     return rows
 
 
