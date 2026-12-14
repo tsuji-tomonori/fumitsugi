@@ -6,7 +6,7 @@ from editor import blocks, sections, suggestions, validate_title
 from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
 from js import Event, Uint8Array, document
-from markdown_import import attachment_spans, missing_links, name_key
+from markdown_import import attachment_spans, draft_attachment_names, missing_links, name_key
 from navigation import address
 from publication_review import render_comparison
 from puepy import t
@@ -107,8 +107,11 @@ def preview(event):
         target.appendChild(node)
 
     doc = state.get("view") or {}
-    names = selected("keep-files") + [str(file.name) for file in imported_files(doc)]
-    names.extend(str(file.name) for file in file_list(document.getElementById("files").files))
+    names = draft_attachment_names(
+        selected("keep-files"),
+        imported_files(doc),
+        (str(file.name) for file in file_list(document.getElementById("files").files)),
+    )
 
     def append_inline(parent, kind, text, allow_links=True):
         parts = attachment_spans(text, names) if kind == "span" and allow_links else [(kind, text, None)]
@@ -199,7 +202,7 @@ async def collect_attachments(*, submitting=False):
     intake = imported_files(view)
     files = file_list(document.getElementById("files").files)
     kept = selected("keep-files")
-    names = [*kept, *(file["name"] for file in intake), *(str(file.name) for file in files)]
+    names = draft_attachment_names(kept, intake, (str(file.name) for file in files))
     seen = set()
     for name in names:
         key = name_key(name)

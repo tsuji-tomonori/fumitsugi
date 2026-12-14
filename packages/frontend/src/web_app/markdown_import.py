@@ -46,6 +46,11 @@ def links(text):
                 yield match, path
 
 
+def draft_attachment_names(kept, imported, added):
+    """保存前の表示と保存処理で、選択されている添付名を同じ順序で扱う。"""
+    return [*kept, *(item["name"] for item in imported), *added]
+
+
 def attachment_spans(text, names):
     matched = attachments_by_key(names)
     position = 0

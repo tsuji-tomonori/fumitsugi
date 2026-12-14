@@ -70,8 +70,11 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   const queue = page.getByLabel("選択中のファイル");
   const fails = page.locator("#import-errors");
   const writes = [];
+  const documentMutations = [];
   page.on("request", request => {
-    if (request.method() === "POST" && new URL(request.url()).pathname.includes("/api/documents")) writes.push(request.url());
+    if (!new URL(request.url()).pathname.startsWith("/api/documents")) return;
+    if (request.method() === "POST") writes.push(request.url());
+    if (["POST","PUT","PATCH","DELETE"].includes(request.method())) documentMutations.push(request.method());
   });
   await chooser.setInputFiles(markdown);
   await importButton.click();
@@ -158,17 +161,44 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   assert.equal(await page.locator("#title").inputValue(),title);
   assert.ok((await page.locator("#body").inputValue()).includes(attachment));
   await selectedAttachment.waitFor();
+  const previewButton = page.getByText("保存前のプレビュー", {exact:true});
+  const preview = page.locator("#preview-content");
+  const previewLink = preview.locator(".attachment-link").filter({hasText:link});
+  const importedPreview = async () => {
+    try { await previewLink.waitFor({state:"visible",timeout:6000}); }
+    catch (cause) { throw new Error("[intake-preview-attachment] 保存前の表示に添付名を結び付ける", {cause}); }
+    assert.equal(await previewLink.getAttribute("title"), "添付：" + filename, "[intake-preview-attachment]");
+    assert.deepEqual(await preview.locator("th").allTextContents(), ["確認","担当"]);
+  };
+  const beforePreview = documentMutations.length;
+  await previewButton.click();
+  await importedPreview();
+  if (screenshots) {
+    const prior = page.viewportSize();
+    await page.setViewportSize({width:390,height:844});
+    try {
+      await previewLink.scrollIntoViewIfNeeded();
+      await outlinedScreenshot(page,previewLink,path.join(screenshots,"145-import-before-save-preview.png"));
+    } finally { await page.setViewportSize(prior); }
+  }
   await selectedAttachment.uncheck();
+  await previewLink.waitFor({state:"hidden",timeout:6000});
+  assert.deepEqual(await preview.locator("th").allTextContents(), ["確認","担当"],
+    "[intake-preview-unselected] 選択解除しても表と本文を保つ");
+  assert.equal(documentMutations.length,beforePreview,"[intake-preview-no-submit] プレビューでは文書を保存しない");
   await submitPublication(page);
   await page.getByText(missing,{exact:true}).waitFor();
   assert.equal(writes.length, 1);
   await selectedAttachment.check();
+  await importedPreview();
   await page.getByRole("button", { name: "下書きを保存", exact: true }).click();
   await page.getByText("下書きを保存しました。", { exact: true }).waitFor();
   await checkpoint?.("saved", page);
   await page.reload();
   await page.getByRole("button", { name: "自分の作業を読み込む", exact: true }).click();
   await page.getByRole("option", { name: sheet.name, exact: true }).waitFor();
+  await previewButton.click();
+  await importedPreview();
   const confirm = await openPublication(page);
   assert.match(await confirm.innerText(), /承認なしで公開/);
   await confirm.getByRole("button", {name:"キャンセル",exact:true}).click();
