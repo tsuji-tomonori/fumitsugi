@@ -21,6 +21,7 @@ SUITES = {
     "tests/test_model_authorization.py": ("文書認可のモデル再生", ("model", "backend", "database")),
     "tests/test_operations.py": ("単体", ("backend",)),
     "tests/test_publication.py": ("状態遷移・実装再生", ("backend", "model", "database")),
+    "tests/test_publication_scope_journey.py": ("公開版・閲覧範囲の利用経路", ("backend", "agent", "database")),
     "tests/test_storage.py": ("単体・DB結合", ("database", "backend")),
     "tests/architecture/test_api.py": ("公開入口", ("backend",)),
     "tests/architecture/test_dependencies.py": ("依存境界", ("tools",)),
