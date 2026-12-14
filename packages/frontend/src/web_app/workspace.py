@@ -584,6 +584,7 @@ def edit_page():
     doc = state["view"]
     if doc:
         settings_doc = doc["settings"]
+        paused_id = settings_doc["published"] if settings_doc.get("paused") else None
         if doc.get("id"):
             with t.div(classes="publication-workspace"):
                 with t.section(classes="panel", aria_label="申請版の内容"):
@@ -591,8 +592,10 @@ def edit_page():
                     content(doc, True)
                 with t.aside(classes="panel", aria_label="承認状況"):
                     t.h2("承認状況")
-                    if doc.get("progress"):
-                        draw_progress(doc["progress"])
+                    if progress := doc.get("progress"):
+                        if doc["id"] == paused_id and progress["status"] == "公開済み":
+                            progress = {**progress, "status": "公開済み（掲載停止中）"}
+                        draw_progress(progress)
                         button(
                             "公開承認の件名とリンクをコピー",
                             copy_link,
@@ -619,9 +622,12 @@ def edit_page():
         if settings_doc["published"]:
             button("公開履歴を確認", show_versions, settings_doc["id"])
             for version in state.get("versions") or []:
+                label = "現行" if version["current"] else "公開履歴"
+                if not version["current"] and version["id"] == paused_id:
+                    label = "掲載停止中（再公開の対象）"
                 t.p(
                     f"第{version['number']}版　"
-                    + ("現行" if version["current"] else "公開履歴")
+                    + label
                     + "　"
                     + version["title"]
                     + "　"
