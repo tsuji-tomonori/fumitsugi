@@ -1,6 +1,7 @@
 """同じQuintケースを業務判定とHTTP・DBの各層で再生する。"""
 
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -79,7 +80,7 @@ def test_authorization_decisions(case):
     assert observed == case["permit"]
 
 
-def setup_lifecycle(client, checked_response, stage, login):
+def setup_lifecycle(client, checked_response, stage, login, *, model=False):
     login("owner")
     audience_request = {
         "kind": "プロジェクト",
@@ -120,35 +121,49 @@ def setup_lifecycle(client, checked_response, stage, login):
     vote = {"expected": submission["sequence"], "revision": submission["draft"], "accept": True}
     if stage == "draft":
         return path, vote, "none", 0
+
+    def step(key, resource, **options):
+        if model:
+            return checked_response(key, resource, **options)
+        # ガバナンス試験は従来の操作登録を維持する。
+        method = "PUT" if key == "setup-remove" else "POST"
+        response = client.request(method, resource, **options)
+        assert response.status_code == (201 if key == "setup-request" else 200)
+        return nullcontext(response)
+
     login("approver")
-    assert client.post(path + "/votes", json=vote).status_code == 200
+    with step("setup-publish", path + "/votes", json=vote) as response:
+        published = response.json()
+        state = published["id"], published["sequence"], published["published"], published["draft"]
+        assert state == (doc["id"], vote["expected"] + 1, vote["revision"], None)
     login("reader")
-    grant = client.post(path + "/access-requests").json()
+    with step("setup-request", path + "/access-requests") as response:
+        grant = response.json()
+        request_state = grant["document"], grant["author"], grant["status"], grant["generation"], grant["votes"]
+        assert request_state == (doc["id"], "reader", "承認待ち", 1, [])
     if stage != "pending":
         login("approver")
-        grant = client.post(
-            "/api/access-requests/" + grant["id"] + "/votes",
-            json={"expected": grant["generation"], "accept": True},
-        ).json()
+        key = grant["id"]
+        decision = {"expected": grant["generation"], "accept": True}
+        with step("setup-grant", "/api/access-requests/" + key + "/votes", json=decision) as response:
+            grant = response.json()
+            granted = grant["id"], grant["status"], grant["generation"], grant["votes"]
+            assert granted == (key, "承認済み", decision["expected"] + 1, ["approver"])
         if stage == "revoked":
-            grant = client.post(
-                "/api/access-requests/" + grant["id"] + "/revocation", json={"expected": grant["generation"]}
-            ).json()
+            generation = grant["generation"]
+            with step(
+                "setup-revoke", "/api/access-requests/" + key + "/revocation", json={"expected": generation}
+            ) as response:
+                grant = response.json()
+                revoked = grant["id"], grant["status"], grant["generation"]
+                assert revoked == (key, "取消済み", generation + 1)
         elif stage == "removed":
             login("owner")
-            assert (
-                client.put(
-                    "/api/groups/" + audience["id"],
-                    json={
-                        "kind": "プロジェクト",
-                        "name": "公開先",
-                        "leaders": ["owner"],
-                        "members": ["approver"],
-                        "expected": audience["generation"],
-                    },
-                ).status_code
-                == 200
-            )
+            update = {**audience_request, "members": ["approver"], "expected": audience["generation"]}
+            with step("setup-remove", "/api/groups/" + audience["id"], json=update) as response:
+                updated = response.json()
+                group = updated["id"], updated["members"], updated["generation"]
+                assert group == (audience["id"], ["approver"], audience["generation"] + 1)
     return path, vote, grant["id"], grant["generation"]
 
 
@@ -156,7 +171,6 @@ def setup_lifecycle(client, checked_response, stage, login):
 def test_authorization_http_replay(client, case, monkeypatch, request, http_assertions, checked_response):
     """同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。"""
     import os
-    from contextlib import nullcontext
 
     import boto3
 
@@ -165,7 +179,7 @@ def test_authorization_http_replay(client, case, monkeypatch, request, http_asse
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, vote, grant, generation = setup_lifecycle(client, checked_response, case["stage"], login)
+    path, vote, grant, generation = setup_lifecycle(client, checked_response, case["stage"], login, model=True)
     external = Mock()
     monkeypatch.setattr(boto3, "client", external)
     monkeypatch.setenv("QUEUE_URL", "test")
@@ -245,7 +259,7 @@ def test_model_case_coverage():
 
 @pytest.mark.parametrize("kind", ["公開承認", "閲覧承認"])
 @pytest.mark.parametrize("first", [True, False, None])
-def test_decision_replay(client, kind, first, checked_response):
+def test_decision_replay(client, kind, first, checked_response, request, http_assertions):
     """Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。"""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -254,24 +268,58 @@ def test_decision_replay(client, kind, first, checked_response):
 
     access = kind == "閲覧承認"
     path, publication, grant, generation = setup_lifecycle(
-        client, checked_response, "pending" if access else "draft", login
+        client, checked_response, "pending" if access else "draft", login, model=True
     )
     route = f"/api/access-requests/{grant}/votes" if access else path + "/votes"
     payload = {"expected": generation} if access else publication
     login("approver")
 
+    from packages.tools.testing.http_trace import CASE_OPERATIONS
+
     def vote(accept):
-        return client.post(route, json={**payload, "accept": accept}).status_code
+        return client.post(route, json={**payload, "accept": accept})
 
     decisions = [True, False] if first is None else [first, not first]
+    start = len(request.node.user_properties)
     if first is None:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            codes = list(pool.map(vote, decisions))
+            responses = list(pool.map(vote, decisions))
     else:
-        codes = list(map(vote, decisions))
+        responses = list(map(vote, decisions))
+    codes = [response.status_code for response in responses]
     assert sorted(codes) == [200, 409]
     accepted = decisions[codes.index(200)]
-    assert vote(accepted) == 409
+    retry = vote(accepted)
+    assert retry.status_code == 409
+    records = [raw for key, raw in request.node.user_properties[start:] if key == "http_trace"]
+    assert len(records) == 3
+    conflict = "申請状態または承認経路が変わりました。" if access else "承認状態が変わりました。"
+    operations = CASE_OPERATIONS[request.node.nodeid]
+    # 実行順と完了順は別。最初の 2 応答は異なる判断値で元の呼出しに戻す。
+    for idx, recorded in enumerate(records):
+        submitted = json.loads(recorded)["input"]["accept"]
+        if idx == 2:
+            assert submitted is accepted
+            response = retry
+            key = "decision-retry"
+        else:
+            response = responses[decisions.index(submitted)]
+            key = "decision-commit" if submitted is accepted else "decision-conflict"
+        operation = operations[key]
+        observed_status = response.status_code
+        body = response.json()
+        with http_assertions(key, operation, recorded):
+            assert observed_status == operation.route[2]
+            if key == "decision-commit":
+                if access:
+                    result = body["id"], body["status"], body["generation"]
+                    assert result == (grant, "承認済み" if accepted else "差戻し", generation + 1)
+                else:
+                    result = body["id"], body["published"], body["draft"], body["sequence"]
+                    expected = publication["revision"] if accepted else None
+                    assert result == (path.rsplit("/", 1)[-1], expected, None, publication["expected"] + 1)
+            else:
+                assert body == {"detail": conflict}
     outcomes = json.loads(Path("tests/formal/decision-orders.json").read_text())
     with transaction() as db:
         document = db.get("doc", path.rsplit("/", 1)[-1])
@@ -290,65 +338,103 @@ def test_search_revocation_projection(client, checked_response):
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    restricted, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
+    restricted, vote, grant, generation = setup_lifecycle(client, checked_response, "granted", login, model=True)
     login("owner")
-    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "一般", "leaders": ["owner"]}).json()
-    doc = client.post("/api/documents", json={"project": group["id"]}).json()
-    client.post(
-        "/api/documents/" + doc["id"] + "/revisions",
-        json={
-            "expected": doc["sequence"],
-            "title": "一般向け復旧",
-            "sections": [{"heading": "公開節", "text": "復旧の手順はこちら。"}],
-        },
-    ).raise_for_status()
+    public = {"kind": "プロジェクト", "name": "一般", "leaders": ["owner"]}
+    with checked_response("public-group", "/api/groups", json=public) as response:
+        group = response.json()
+        roster = group["leaders"], group["members"], group["generation"]
+        assert roster == (["owner"], [], 1)
+    with checked_response("public-doc", "/api/documents", json={"project": group["id"]}) as response:
+        doc = response.json()
+        initial = doc["project"], doc["steps"], doc["sequence"], doc["draft"], doc["published"]
+        assert initial == (group["id"], [], 1, None, None)
+    revision = {
+        "expected": doc["sequence"],
+        "title": "一般向け復旧",
+        "sections": [{"heading": "公開節", "text": "復旧の手順はこちら。"}],
+    }
+    with checked_response(
+        "public-publish", "/api/documents/" + doc["id"] + "/revisions", json=revision
+    ) as response:
+        published = response.json()
+        state = published["id"], published["sequence"], published["draft"], bool(published["published"])
+        assert state == (doc["id"], 2, None, True)
 
-    def search(subject, permitted):
+    def search(step, subject, permitted):
         login(subject)
-        hits = client.post("/api/search", json={"query": "復旧"}).json()
-        assert {r["document"] for r in hits} == permitted
-        assert all(client.get("/api/documents/" + r["document"]).status_code == 200 for r in hits)
+        with checked_response(step, "/api/search", json={"query": "復旧"}) as response:
+            hits = response.json()
+            found = {hit_identity(hit) for hit in hits}
+            assert len(hits) == len(permitted) and found == permitted
+        for index, hit in enumerate(hits, 1):
+            with checked_response(f"{step}-{index}", "/api/documents/" + hit["document"]) as response:
+                body = response.json()
+                identity = body["document"], body["id"], body["status"], body["number"]
+                assert identity == (hit["document"], hit["revision"], "公開済み", 2)
         return hits
 
     key = restricted.rsplit("/", 1)[-1]
-    search("reader", {doc["id"], key})
-    before = search("outside", {doc["id"]})
+    general = {(doc["id"], published["published"], 2, 1)}
+    search("before", "reader", general | {(key, vote["revision"], 2, 1)})
+    before = search("outside", "outside", general)
     assert key not in str(before) and "運用手順" not in str(before)
     login("approver")
-    client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).raise_for_status()
-    after = search("reader", {doc["id"]})
+    revoke_for_window(checked_response, grant, generation)
+    after = search("after", "reader", general)
     assert key not in str(after) and "運用手順" not in str(after)
-    for route in (restricted, restricted + "/attachments/manual.txt", restricted + "/metrics"):
-        assert client.get(route).status_code in (403, 404)
-    assert key not in client.post("/api/answers", json={"query": "復旧"}).text
+    for resource, suffix in (("document", ""), ("attachment", "/attachments/manual.txt"), ("metrics", "/metrics")):
+        with checked_response("hide-" + resource, restricted + suffix) as response:
+            assert key not in response.text and "location" not in response.headers
+    with checked_response("remaining-answer", "/api/answers", json={"query": "復旧"}) as response:
+        citation = response.json()["status"], response.json()["citations"]
+        assert citation == ("引用", after) and key not in response.text
 
 
-def test_attachment_revocation_window(client, caplog, checked_response):
+def revoke_for_window(checked_response, grant, generation):
+    path = "/api/access-requests/" + grant + "/revocation"
+    with checked_response("window-revoke", path, json={"expected": generation}) as response:
+        body = response.json()
+        revoked = body["id"], body["status"], body["generation"]
+        assert revoked == (grant, "取消済み", generation + 1)
+
+
+def test_attachment_revocation_window(client, caplog, request, http_assertions, checked_response):
     """非公開添付をキャッシュさせず、取消後の最初の取得で拒否し、機密URLを応答・ログに出さない。"""
 
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    path, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
+    from packages.tools.testing.http_trace import CASE_OPERATIONS
+
+    path, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login, model=True)
     login("reader")
     attachment = path + "/attachments/manual.txt"
-    response = client.get(attachment, follow_redirects=False)
-    assert response.status_code == 200 and response.content == b"abc"
+    with checked_response("before-download", attachment, follow_redirects=False) as response:
+        assert response.content == b"abc"
     assert response.headers["cache-control"] == "private, no-store" and "location" not in response.headers
+    original_headers = str(response.headers)
     login("approver")
-    assert (
-        client.post("/api/access-requests/" + grant + "/revocation", json={"expected": generation}).status_code
-        == 200
-    )
+    revoke_for_window(checked_response, grant, generation)
     login("reader")
-    denied = client.get(attachment, follow_redirects=False)
-    assert denied.status_code == 404 and "location" not in denied.headers and b"abc" not in denied.content, (
-        "取消後の添付拒否"
-    )
+    # ACCESS-040 は受領証の経路照合より先に、元の業務上の失敗理由を判定する。
+    start = len(request.node.user_properties)
+    response = client.get(attachment, follow_redirects=False)
+    observed_status = response.status_code
+    assert observed_status == 404, "取消後の添付拒否"
+    operation = CASE_OPERATIONS[request.node.nodeid]["after-download"]
+    (recorded,) = [value for item, value in request.node.user_properties[start:] if item == "http_trace"]
+    with http_assertions("after-download", operation, recorded):
+        assert observed_status == operation.route[2]
+        assert b"abc" not in response.content and "location" not in response.headers, "取消後の添付拒否"
     assert not any(
-        term in caplog.text + str(response.headers) + denied.text
+        term in caplog.text + original_headers + str(response.headers) + response.text
         for term in ("X-Amz-Signature", "X-Amz-Credential", ".s3.amazonaws.com", "s3://")
     )
+
+
+def hit_identity(hit):
+    return hit["document"], hit["revision"], hit["number"], hit["section"]
 
 
 def test_answer_candidate_boundary(client, monkeypatch, checked_response):
@@ -358,26 +444,31 @@ def test_answer_candidate_boundary(client, monkeypatch, checked_response):
     def login(subject):
         app.dependency_overrides[principal] = lambda: (subject, False, False)
 
-    setup_lifecycle(client, checked_response, "granted", login)
+    path, vote, _, _ = setup_lifecycle(client, checked_response, "granted", login, model=True)
+    key = path.rsplit("/", 1)[-1]
     login("reader")
     query = {"query": "復旧"}
-    expected = client.post("/api/answers", json=query).json()
-    assert expected["status"] == "引用" and len(expected["citations"]) == 1
+    with checked_response("baseline-answer", "/api/answers", json=query) as response:
+        expected = response.json()
+        citation = expected["status"], [hit_identity(hit) for hit in expected["citations"]]
+        assert citation == ("引用", [(key, vote["revision"], 2, 1)])
     item = expected["citations"][0]
     valid = (item["document"], item["revision"], item["section"])
     invalid = [(item["document"], "other-version", 1), ("other-document", item["revision"], 1)]
     monkeypatch.setattr(api, "rank_keys", lambda *_: [*invalid, valid, valid])
-    actual = client.post("/api/answers", json=query).json()
-    for field in ("request_id", "inquiry_proof"):
-        assert actual.pop(field) != expected.pop(field)
-    assert actual == expected
-    assert client.post("/api/search", json=query).json() == expected["citations"]
+    with checked_response("filtered-answer", "/api/answers", json=query) as response:
+        actual = response.json()
+        distinct = [(actual.pop(field), expected.pop(field)) for field in ("request_id", "inquiry_proof")]
+        assert actual == expected
+    assert all(a != b for a, b in distinct)
+    with checked_response("filtered-search", "/api/search", json=query) as response:
+        assert response.json() == expected["citations"]
     login("outside")
-    assert client.post("/api/search", json=query).json() == []
-    result = client.post("/api/answers", json=query)
-    assert result.status_code == 200
-    assert result.json()["status"] == "根拠不足" and not result.json()["citations"]
-    assert item["text"] not in result.text
+    with checked_response("empty-search", "/api/search", json=query) as response:
+        assert response.json() == []
+    with checked_response("empty-answer", "/api/answers", json=query) as response:
+        citation = response.json()["status"], response.json()["citations"]
+        assert citation == ("根拠不足", []) and item["text"] not in response.text
 
 
 @pytest.mark.parametrize("kind", ["document", "attachment", "search", "answers"])
@@ -392,7 +483,7 @@ def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplo
     conn = connect()
     assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
     conn.close()
-    path, _, grant, generation = setup_lifecycle(client, checked_response, "granted", login)
+    path, vote, grant, generation = setup_lifecycle(client, checked_response, "granted", login, model=True)
     login("reader")
     old = Store.renew_read
     changed = []
@@ -417,16 +508,31 @@ def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplo
         old(db)
 
     monkeypatch.setattr(Store, "renew_read", revoke)
+    key = path.rsplit("/", 1)[-1]
+    current = change == "unchanged"
     if kind in ("search", "answers"):
-        response = client.post("/api/" + kind, json={"query": "復旧"})
-        assert response.status_code == 200
-        hits = response.json() if kind == "search" else response.json()["citations"]
-        assert len(hits) == int(change == "unchanged")
+        expected_hits = [(key, vote["revision"], 2, 1)] if current else []
+        with checked_response("window-read", "/api/" + kind, json={"query": "復旧"}) as response:
+            body = response.json()
+            if kind == "search":
+                found = [hit_identity(hit) for hit in body]
+                assert found == expected_hits
+            else:
+                expected_status = "引用" if current else "根拠不足"
+                citation = body["status"], [hit_identity(hit) for hit in body["citations"]]
+                assert citation == (expected_status, expected_hits)
     else:
-        response = client.get(path + ("/attachments/manual.txt" if kind == "attachment" else ""))
-        assert response.status_code == (200 if change == "unchanged" else 404)
-        if change != "unchanged":
-            assert response.content != b"abc" and "location" not in response.headers
+        resource = path + ("/attachments/manual.txt" if kind == "attachment" else "")
+        with checked_response("window-read", resource) as response:
+            if not current:
+                assert b"abc" not in response.content and "location" not in response.headers
+            elif kind == "attachment":
+                assert response.content == b"abc"
+            else:
+                body = response.json()
+                identity = body["document"], body["id"], body["status"], body["number"]
+                assert identity == (key, vote["revision"], "公開済み", 2)
+
     assert changed == [grant]
     captured = capsys.readouterr()
     outputs = caplog.text + captured.out + captured.err + str(response.headers)

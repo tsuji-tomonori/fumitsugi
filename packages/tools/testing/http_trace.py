@@ -69,7 +69,125 @@ REVOKE = "/api/access-requests/{key}/revocation"
 CONCURRENT_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract"
 STALE_SETTING = 'response.json() == {"detail": "設定が更新されています。"}'
 PUBLICATION_ASSERT = 'seen == (expected + 1, submission["revision"], paused, closed)'
+REVISION_CONTRACT = "tests/test_http_contracts.py::test_openapi_boundaries"
+SHAPE_CONTRACT = "tests/test_http_contracts.py::test_openapi_error_shapes"
+INPUT_CONTRACT = "tests/test_http_contracts.py::test_openapi_conditional_inputs"
+CHANGE_PATH = "/api/organization-changes"
+THREAD_PATH = "/api/inquiry-threads/{key}"
+REVISION_ERRORS = {
+    "title-empty": "空の題名",
+    "title-long": "題名の上限超過",
+    "sections-empty": "節の不足",
+    "duplicate-name": "添付名の重複",
+    "encoding": "添付の形式違い",
+    "text-limit": "本文のバイト数超過",
+}
+
+
+def contract_group(label):
+    return Operation(label, ("POST", "/api/groups", 201), "saved == (kind, name, [owner], 1)")
+
+
+def conditional_error(label, path):
+    return Operation(label, ("POST", path, 422), 'issues == [(loc, "value_error", True)]')
+
+
+def check_contract_receipts(operations, traces):
+    if len(operations) != len(traces):
+        raise ValueError("契約の操作数と実測数が違います。")
+    for (key, operation), row in zip(operations.items(), traces, strict=True):
+        data = json.loads(row)
+        body = data["output"]
+        _, path, status = operation.route
+        if status in WITHHELD_STATUS:
+            correct = body == WITHHELD_BODY
+        elif status == 422:
+            correct = body == {"detail": [{}]}
+        elif path == ATTACHMENT:
+            # 既存のダウンロード検査は掲載用のサイズと受領済みの実バイト列を照合する。
+            continue
+        elif not isinstance(body, dict):
+            correct = False
+        elif path == "/api/groups":
+            correct = (
+                body.get("leaders") == ["非表示"]
+                and body.get("members") == []
+                and type(body.get("generation")) is int
+                and body["generation"] == 1
+            )
+        elif path in ("/api/documents", DOCUMENT + "/revisions"):
+            published = key == "publish-valid-revision"
+            correct = (
+                type(body.get("sequence")) is int
+                and body["sequence"] == (2 if published else 1)
+                and "draft" in body
+                and body["draft"] is None
+                and "published" in body
+                and body["published"] == ("非表示" if published else None)
+            )
+        elif path == CHANGE_PATH + "/preview":
+            correct = type(body.get("generation")) is int and body["generation"] == 1 and body.get("groups") == []
+        elif path == CHANGE_PATH:
+            correct = body == {"id": "非表示"}
+        elif path == "/api/answers":
+            correct = body == {"answer": "非表示", "citations": [], "request_id": "非表示", "status": "根拠不足"}
+        else:
+            expected = {"id": "非表示", "status": "非表示", "trace": "非表示"}
+            if path == THREAD_PATH:
+                generation = {"contract-take": 1, "contract-answer": 2, "contract-confirm": 3}[key]
+                expected.update(generation=generation, answer=None if generation == 1 else "非表示")
+                if (
+                    type(body.get("generation")) is not int
+                    or not isinstance(data.get("input"), dict)
+                    or type(data["input"].get("expected")) is not int
+                    or data["input"]["expected"] != generation - 1
+                ):
+                    raise ValueError("問い合わせの世代が一致しません。")
+            correct = body == expected
+        if not correct:
+            raise ValueError("契約の応答要約が操作と一致しません。")
+
+
 CASE_OPERATIONS = {
+    "tests/test_storage.py::test_document_windows": {
+        **{
+            f"{name}-{key}": operation
+            for name, label in (("documents", "公開文書"), ("notices", "公開通知"))
+            for key, operation in {
+                "all": Operation(
+                    f"{label}：部署限定の 15 件を除いた 28 件の文書と公開版を ID 順に照合する",
+                    ("GET", "/api/" + name, 200),
+                    "rows == expected",
+                ),
+                **{
+                    f"page-{page}": Operation(
+                        f"{label}：limit=10 の {page} 回目は{span}。2 回目以降は前の末尾を after に指定",
+                        ("GET", "/api/" + name, 200),
+                        "rows == expected[page * 10 : (page + 1) * 10]",
+                        empty_list=page == 4,
+                    )
+                    for page, span in enumerate(("先頭 10 件", "11〜20 件目", "21〜28 件目", "空"), 1)
+                },
+                "limit": Operation(
+                    f"{label}：limit=101 では上限 100 を超えた欄を指摘する",
+                    ("GET", "/api/" + name, 422),
+                    'seen == (["query", "limit"], "less_than_equal", 100)',
+                ),
+            }.items()
+        },
+        "members-second": Operation(
+            "所属名簿：offset=1、limit=1 で 2 人目の直接所属リーダーだけを返す",
+            ("GET", "/api/groups/{key}/members", 200),
+            "response.json() == [roster[1]]",
+            readout=("件数", 1),
+        ),
+        "members-all": Operation(
+            "所属名簿：リーダー 2 人とメンバー 1 人の所属・役割・順序を確認する",
+            ("GET", "/api/groups/{key}/members", 200),
+            "response.json() == roster",
+            readout=("件数", 3),
+        ),
+    },
     "tests/test_governance.py::test_governance_http": {
         "set-category": Operation(
             "新しい分類属性の表示範囲と名前を保存し、世代が 1 になる",
@@ -104,6 +222,11 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_api.py::test_portal_journey": {
+        "anonymous": Operation(
+            "ログイン前は本人情報を返さず、ログインを求める",
+            ("GET", "/api/me", 401),
+            "response.json() == LOGIN_REQUIRED",
+        ),
         "auditor": Operation(
             "ログインした監査担当者が自分の権限を確認する",
             ("GET", "/api/me", 200),
@@ -127,10 +250,47 @@ CASE_OPERATIONS = {
             ("POST", "/api/documents", 201),
             'seen == (g["id"], 1, None, None)',
         ),
+        "not-published": Operation(
+            "公開前の空文書は閲覧用の版がない",
+            ("GET", DOCUMENT, 404),
+            "response.json() == UNPUBLISHED",
+        ),
+        "publish": Operation(
+            "指定文書の最初の公開で世代が 1 つ進み、下書きを残さない",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (d["id"], data["expected"] + 1, None, True)',
+        ),
+        "stale-save": Operation(
+            "公開前の世代を再送すると再読込を求められる",
+            ("POST", DOCUMENT + "/revisions", 409),
+            'response.json() == {"detail": "別の変更を読み込み直してください。"}',
+        ),
         "published-documents": Operation(
             "公開した文書が一覧にある",
             ("GET", "/api/documents", 200),
             'response.json()[0]["id"] == d["id"]',
+            readout=("件数", 1),
+        ),
+        "read-publication": Operation(
+            "公開版の識別子と保存した表題・節が一致する",
+            ("GET", DOCUMENT, 200),
+            'seen == (rev["published"], data["title"], data["sections"])',
+        ),
+        "download": Operation(
+            "添付資料の全バイトが登録時と同じ",
+            ("GET", ATTACHMENT, 200),
+            "response.content == fixture_file",
+            expected_bytes=6,
+        ),
+        "missing-file": Operation(
+            "登録されていない添付は取得できない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == MISSING_ATTACHMENT",
+        ),
+        "search": Operation(
+            "検索結果は公開した文書の同じ版の第 1 節だけ",
+            ("POST", "/api/search", 200),
+            '(hit["document"], hit["revision"], hit["section"]) == (d["id"], rev["published"], 1)',
             readout=("件数", 1),
         ),
         "cited-answer": Operation(
@@ -150,6 +310,30 @@ CASE_OPERATIONS = {
             "len(response.json()) == 5",
             readout=("件数", 5),
         ),
+        "group-metrics": Operation(
+            "by_group=true の集計は開発プロジェクトの閲覧者 1 名、閲覧 1 回",
+            ("GET", DOCUMENT + "/metrics", 200),
+            'groups == [{"name": "開発", "kind": "プロジェクト", "readers": 1, "views": 1}]',
+            readout=("閲覧数", 1),
+        ),
+        "future-audit": Operation(
+            "2100-01-01 以降の監査一覧は空",
+            ("GET", DOCUMENT + "/audit", 200),
+            "response.json() == []",
+            readout=("件数", 0),
+            empty_list=True,
+        ),
+        "past-metrics": Operation(
+            "2000-01-01 までの閲覧・閲覧者・引用はすべて 0",
+            ("GET", DOCUMENT + "/metrics", 200),
+            'response.json() == {"views": 0, "readers": 0, "citations": 0}',
+            readout=("閲覧数", 0),
+        ),
+        "reverse-period": Operation(
+            "開始日 2024-02-01 が終了日 2024-01-01 より後なら期間の訂正を促す",
+            ("GET", DOCUMENT + "/metrics", 422),
+            'response.json() == {"detail": "開始日は終了日以前にしてください。"}',
+        ),
         "published-notices": Operation(
             "通知が指す版と実際に公開した版が一致する",
             ("GET", "/api/notices", 200),
@@ -162,12 +346,224 @@ CASE_OPERATIONS = {
             "response.json() == []",
             empty_list=True,
         ),
+        "search-after-retry": Operation(
+            "通知の再処理後も同じ文書・版・節と本文が重複なく検索できる",
+            ("POST", "/api/search", 200),
+            'seen == (d["id"], rev["published"], 1, data["sections"][0]["text"])',
+            readout=("件数", 1),
+        ),
     },
     "tests/test_api.py::test_validation": {
+        "invalid-attachment": Operation(
+            "添付を復号できない場合は入力本文の不備と判定する",
+            ("POST", DOCUMENT + "/revisions", 422),
+            '(problem["loc"], problem["type"]) == (["body"], "value_error")',
+        ),
         "distinct-rule-checks": Operation(
             "規程で同じ観点を重複指定したときは内容検査で拒否する",
             ("POST", "/api/rules", 422),
             'detail["loc"] == ["body"] and "観点は一度ずつ指定してください。" in detail["msg"]',
+        ),
+    },
+    "tests/test_api.py::test_reader_citation_scope_and_revision": {
+        "writer-project": Operation(
+            "作成したプロジェクトの名称・責任者・初期世代と空の構成員一覧を照合する",
+            ("POST", "/api/groups", 201),
+            'seen == (name, "プロジェクト", ["writer"], [], 1)',
+            readout=("世代", 1),
+        ),
+        "guide-document": Operation(
+            "ガイドの公開先を所属プロジェクトに限定し、初期状態は未公開・下書きなし",
+            ("POST", "/api/documents", 201),
+            'seen == (group["id"], [group["id"]], 1, None, None)',
+        ),
+        "guide-first": Operation(
+            "ガイドの初版が公開され、文書の世代が進む",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (doc["id"], doc["sequence"] + 1, None, True)',
+        ),
+        "other-document": Operation(
+            "ガイドと同じ範囲に別冊を作成し、初期世代と未公開を確認する",
+            ("POST", "/api/documents", 201),
+            'seen == (group["id"], [group["id"]], 1, None, None)',
+        ),
+        "other-first": Operation(
+            "期限の異なる別冊も同じ検索対象として公開する",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (doc["id"], doc["sequence"] + 1, None, True)',
+        ),
+        "guide-answer": Operation(
+            "別冊の 15 営業日ではなく、指定ガイドの初版・第 1 節だけを引用し 3 営業日と答える",
+            ("POST", "/api/answers", 200),
+            "seen == expected",
+        ),
+        "unknown-document": Operation(
+            "対象文書がなければ根拠不足となり、別文書を引用しない",
+            ("POST", "/api/answers", 200),
+            '(body["status"], body["citations"]) == ("根拠不足", [])',
+        ),
+        "invalid-document": Operation(
+            "文書識別子の形式が違うときは入力欄とエラー種別を返す",
+            ("POST", "/api/answers", 422),
+            '(problem["loc"], problem["type"]) == (["body", "document"], "string_pattern_mismatch")',
+        ),
+        "first-details": Operation(
+            "初版の添付の名前・形式・サイズが精算書 1 件の定義と一致する",
+            ("GET", DOCUMENT, 200),
+            '(body["id"], body["attachment_details"]) == (guide["published"], [details])',
+        ),
+        "first-download": Operation(
+            "指定したガイド初版の精算書の内容を照合する",
+            ("GET", ATTACHMENT, 200),
+            "response.content == old_file",
+            expected_bytes=11,
+        ),
+        "guide-next": Operation(
+            "同じガイドを改訂すると世代が進み、別の版が公開される",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (doc["id"], doc["sequence"] + 1, None, True)',
+        ),
+        "obsolete-download": Operation(
+            "初版の添付へのリンクは改訂後のファイルを返さない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == WRONG_EDITION",
+        ),
+        "obsolete-document": Operation(
+            "初版の引用先は改訂版へ置き換わらない",
+            ("GET", DOCUMENT, 404),
+            "response.json() == WRONG_EDITION",
+        ),
+        "current-download": Operation(
+            "改訂版で取得した同名・同サイズの精算書を新しいバイト列と照合する",
+            ("GET", ATTACHMENT, 200),
+            "response.content == new_file",
+            expected_bytes=11,
+        ),
+        "current-answer": Operation(
+            "改訂後は新しい版の第 1 節だけを引用し 5 営業日と答える",
+            ("POST", "/api/answers", 200),
+            "seen == expected",
+        ),
+        "outside-answer": Operation(
+            "未所属者には根拠不足となり、引用はない",
+            ("POST", "/api/answers", 200),
+            '(body["status"], body["citations"]) == ("根拠不足", [])',
+        ),
+        "outside-download": Operation(
+            "未所属者には改訂版の添付を返さない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == MISSING_DOCUMENT",
+        ),
+    },
+    "tests/test_api.py::test_revision_cover_roundtrip": {
+        "writer-project": Operation(
+            "作成したプロジェクトの名称・責任者・初期世代と空の構成員一覧を照合する",
+            ("POST", "/api/groups", 201),
+            'seen == (name, "プロジェクト", ["writer"], [], 1)',
+            readout=("世代", 1),
+        ),
+        "cover-document": Operation(
+            "表紙用の文書は公開先をプロジェクトに限定し、初期状態は版なし",
+            ("POST", "/api/documents", 201),
+            'seen == (group["id"], [group["id"]], 1, None, None)',
+        ),
+        **{
+            key: operation
+            for case, label in (
+                ("filename", "添付名の形式違い"),
+                ("absent", "添付一覧にない表紙"),
+                ("extension", "PNG 以外の拡張子"),
+                ("format", "PNG 以外の内容"),
+                ("trailing", "終端後のデータ"),
+                ("truncated", "末尾の欠落"),
+                ("oversize", "250 KB の上限超過"),
+                ("width", "幅 2048 ピクセルの上限超過"),
+                ("scan", "走査線の形式違い"),
+                ("checksum", "検査値の不一致"),
+            )
+            for key, operation in (
+                (
+                    "reject-" + case,
+                    Operation(
+                        f"{label}：指定項目の入力不備か選択・画像条件の案内が正しい",
+                        ("POST", DOCUMENT + "/revisions", 422),
+                        "result == expected",
+                    ),
+                ),
+                (
+                    "unpublished-" + case,
+                    Operation(
+                        f"{label}：保存が拒否された後も公開版はない",
+                        ("GET", DOCUMENT, 404),
+                        "response.json() == UNPUBLISHED",
+                    ),
+                ),
+            )
+        },
+        "save-cover": Operation(
+            "正しい表紙なら初回の世代から 1 つ進み、同じ文書が公開される",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (doc["id"], edit["expected"] + 1, None, True)',
+        ),
+        "cover-details": Operation(
+            "初版の表紙が指定した PNG の名前・形式・容量・幅 3・高さ 2 に一致する",
+            ("GET", DOCUMENT, 200),
+            '(body["id"], body["cover"]) == (revision, cover)',
+        ),
+        "cover-bytes": Operation(
+            "初版の表紙画像が元のバイト列と等しく、キャッシュに残らない",
+            ("GET", ATTACHMENT, 200),
+            'response.content == raster and response.headers["cache-control"] == "private, no-store"',
+        ),
+        "cover-audit": Operation(
+            "初版の表紙表示を 1 回だけ監査記録に残す",
+            ("GET", DOCUMENT + "/audit", 200),
+            "views == [revision]",
+        ),
+        "unversioned-cover": Operation(
+            "版を指定しない表紙表示は受け付けない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == MISSING_COVER",
+        ),
+        "not-cover": Operation(
+            "表紙ではない追加資料を表紙としては取得できない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == MISSING_COVER",
+        ),
+        "ordinary-bytes": Operation(
+            "初版に添付した追加資料は通常のダウンロードで元のバイト列が届く",
+            ("GET", ATTACHMENT, 200),
+            "response.content == raster",
+        ),
+        "outside-cover": Operation(
+            "未所属者には表紙画像を返さない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == MISSING_DOCUMENT",
+        ),
+        "outside-document": Operation(
+            "未所属者には表紙のある文書の本文も返さない",
+            ("GET", DOCUMENT, 404),
+            "response.json() == MISSING_DOCUMENT",
+        ),
+        "clear-cover": Operation(
+            "表紙を解除すると同じ文書の世代が 1 つ進み、新版が公開される",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'seen == (doc["id"], first["sequence"] + 1, None, True)',
+        ),
+        "cleared-details": Operation(
+            "新版の本文を開くと表紙はない",
+            ("GET", DOCUMENT, 200),
+            '(body["id"], body["cover"]) == (next_version["published"], None)',
+        ),
+        "obsolete-cover": Operation(
+            "表紙解除後は初版の表紙リンクで新版を取得できない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == WRONG_EDITION",
+        ),
+        "cleared-cover": Operation(
+            "新版では同じ添付名を指定しても表紙は表示されない",
+            ("GET", ATTACHMENT, 404),
+            "response.json() == MISSING_COVER",
         ),
     },
     "tests/test_governance.py::test_reader_current_publication": {
@@ -505,11 +901,85 @@ CASE_OPERATIONS = {
             "response.json() == reviewed",
         ),
     },
-    "tests/test_http_contracts.py::test_openapi_conditional_inputs": {
+    SHAPE_CONTRACT: {
+        "login-error": Operation(
+            "未ログインなら本人確認を促す",
+            ("GET", "/api/me", 401),
+            'response.json() == {"detail": "ログインが必要です。"}',
+        ),
+        "inbox-error": Operation(
+            "問い合わせ一覧の拒否を理由文字列だけで返す",
+            ("GET", "/api/inquiries", 403),
+            'set(error) == {"detail"} and isinstance(error["detail"], str) and bool(error["detail"])',
+        ),
+        "document-error": Operation(
+            "未掲載文書の応答も理由文字列だけで返す",
+            ("GET", DOCUMENT, 404),
+            'set(error) == {"detail"} and isinstance(error["detail"], str) and bool(error["detail"])',
+        ),
+    },
+    INPUT_CONTRACT: {
+        "destination-group": contract_group("移管先の部署を初期世代で登録する"),
+        "transfer-group": contract_group("移管元のプロジェクトを初期世代で登録する"),
+        "preview-transfer": Operation(
+            "新しい移管先を指定して確認票と影響範囲を取得する",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            'impact == (1, [], [], 0) and re.fullmatch(r"[0-9a-f]{64}", receipt) is not None',
+        ),
+        **{
+            key + "-" + stage: conditional_error(label + "を" + purpose + "で拒否する", path)
+            for key, label in [
+                ("missing-parent", "移管先の省略"),
+                ("null-parent", "空の移管先"),
+                ("extra-parent", "削除時の移管先指定"),
+            ]
+            for stage, purpose, path in [
+                ("preview", "事前確認", CHANGE_PATH + "/preview"),
+                ("commit", "確定", CHANGE_PATH),
+            ]
+        },
+        "preview-delete": Operation(
+            "削除では移管先なしの影響と確認票を照合する",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            'impact == (1, [], [], 0) and removal["receipt"] != receipt',
+        ),
+        "preview-null": Operation(
+            "削除の移管先が省略と明示的な空値で同じ結果になる",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            "response.json() == removal",
+        ),
         "move-project": Operation(
             "移管を確定すると、監査の移管先と対象が指定どおりで、操作主体と確認票が一致する",
             ("POST", "/api/organization-changes", 200),
             'seen == (move, "manager", receipt, receipt)',
+        ),
+        "question": Operation(
+            "根拠のない質問は引用なしで問い合わせに進める",
+            ("POST", "/api/answers", 200),
+            'result == ("根拠不足", [], True, True)',
+        ),
+        "open-thread": Operation(
+            "質問の履歴と同じ要求番号で受付になる",
+            ("POST", "/api/activity/{trace}/inquiries", 200),
+            'opened == (answer["request_id"], "受付", "reader")',
+        ),
+        "premature-answer": conditional_error("引受時の回答入力を拒否する", THREAD_PATH),
+        "contract-take": Operation(
+            "引受後に担当者を確定して世代を進める",
+            ("POST", THREAD_PATH, 200),
+            'state == (receipt["id"], "manager", "対応中", 1, None)',
+        ),
+        "missing-answer": conditional_error("回答本文の省略を拒否する", THREAD_PATH),
+        "null-answer": conditional_error("空の回答本文を拒否する", THREAD_PATH),
+        "contract-answer": Operation(
+            "本文を保存して回答済みになる",
+            ("POST", THREAD_PATH, 200),
+            'state == (receipt["id"], "回答済み", 2, "対応しました")',
+        ),
+        "contract-confirm": Operation(
+            "相談者の確認後も元の回答を維持して完了する",
+            ("POST", THREAD_PATH, 200),
+            'state == (receipt["id"], "完了", 3, "対応しました")',
         ),
     },
     CONCURRENT_CASE: {
@@ -562,7 +1032,21 @@ CASE_OPERATIONS = {
             'response.json() == {"detail": "承認状態が変わりました。"}',
         ),
     },
-    "tests/test_http_contracts.py::test_openapi_boundaries": {
+    REVISION_CONTRACT: {
+        "revision-group": contract_group("文書の登録先を初期世代で作る"),
+        "revision-document": Operation(
+            "公開前の文書に下書きも公開版もない",
+            ("POST", "/api/documents", 201),
+            'initial == (group["id"], 1, None, None)',
+        ),
+        **{
+            key: Operation(
+                label + "を正しい項目の検査で拒否する",
+                ("POST", DOCUMENT + "/revisions", 422),
+                "observed == [(location, issue_type, True)]",
+            )
+            for key, label in REVISION_ERRORS.items()
+        },
         "publish-valid-revision": Operation(
             "上限内の題名と合成添付を含む版を保存し、版番号が進むことを確認する",
             ("POST", DOCUMENT + "/revisions", 201),
@@ -716,23 +1200,348 @@ SETUP = {
 }
 
 
-def lifecycle_nodes():
-    suite = "tests/test_model_authorization.py::test_"
-    yield from MODEL_CASES
-    for name in ("search_revocation_projection", "attachment_revocation_window", "answer_candidate_boundary"):
-        yield suite + name
-    for first, kind in product((True, False, None), ("公開承認", "閲覧承認")):
-        label = kind.encode("unicode_escape").decode("ascii")
-        yield suite + f"decision_replay[{first}-{label}]"
-    for change, resource in product(
-        ("revoke", "transfer", "replace", "unchanged"), ("document", "attachment", "search", "answers")
+MODEL_PREPARATION = {
+    "setup-publish": Operation(
+        "申請した版だけが公開され、下書きがなくなり更新番号が一つ進む",
+        ("POST", DOCUMENT + "/votes", 200),
+        'state == (doc["id"], vote["expected"] + 1, vote["revision"], None)',
+    ),
+    "setup-request": Operation(
+        "同じ文書の閲覧申請は未投票、承認待ち、初期世代になる",
+        ("POST", ACCESS_REQUEST, 201),
+        'request_state == (doc["id"], "reader", "承認待ち", 1, [])',
+        expected_state=("承認待ち", 1),
+    ),
+    "setup-grant": Operation(
+        "対象申請の承認担当と世代の増分を照合する",
+        ("POST", "/api/access-requests/{key}/votes", 200),
+        'granted == (key, "承認済み", decision["expected"] + 1, ["approver"])',
+        expected_state=("承認済み", 2),
+    ),
+    "setup-revoke": Operation(
+        "同じ申請の状態が取消済みとなり世代が一つ進む",
+        ("POST", REVOKE, 200),
+        'revoked == (key, "取消済み", generation + 1)',
+        expected_state=("取消済み", 3),
+    ),
+    "setup-remove": Operation(
+        "公開先の構成員を変更し同じ組織の世代が一つ進む",
+        ("PUT", "/api/groups/{key}", 200),
+        'group == (audience["id"], ["approver"], audience["generation"] + 1)',
+    ),
+}
+
+
+def model_setup(stage):
+    keys = []
+    if stage != "draft":
+        keys += ["setup-publish", "setup-request"]
+    if stage not in {"draft", "pending"}:
+        keys.append("setup-grant")
+    if stage in {"revoked", "removed"}:
+        keys.append("setup-revoke" if stage == "revoked" else "setup-remove")
+    return SETUP | {key: MODEL_PREPARATION[key] for key in keys}
+
+
+def decision_operations(access):
+    route = "/api/access-requests/{key}/votes" if access else DOCUMENT + "/votes"
+    expected = (
+        'result == (grant, "承認済み" if accepted else "差戻し", generation + 1)'
+        if access
+        else 'result == (path.rsplit("/", 1)[-1], expected, None, publication["expected"] + 1)'
+    )
+    return {
+        "decision-commit": Operation(
+            "相反する判断の一方だけを反映し、対象と結果、世代を照合する", ("POST", route, 200), expected
+        ),
+        "decision-conflict": Operation(
+            "同じ世代に対するもう一方の判断は更新競合となる", ("POST", route, 409), 'body == {"detail": conflict}'
+        ),
+        "decision-retry": Operation(
+            "確定した判断の再送でも更新競合となる", ("POST", route, 409), 'body == {"detail": conflict}'
+        ),
+    }
+
+
+MODEL_SUITE = "tests/test_model_authorization.py::test_"
+DECISIONS = {
+    MODEL_SUITE + f"decision_replay[{first}-{kind.encode('unicode_escape').decode('ascii')}]": (
+        first,
+        kind == "閲覧承認",
+    )
+    for first, kind in product((True, False, None), ("公開承認", "閲覧承認"))
+}
+
+
+WINDOW_REVOKE = Operation(
+    "同じ閲覧申請を取り消して世代が一つ進む",
+    ("POST", REVOKE, 200),
+    'revoked == (grant, "取消済み", generation + 1)',
+    expected_state=("取消済み", 3),
+)
+WINDOW_HIDE = 'b"abc" not in response.content and "location" not in response.headers'
+WINDOW_HITS = "len(hits) == len(permitted) and found == permitted"
+WINDOW_DOC = 'identity == (hit["document"], hit["revision"], "公開済み", 2)'
+WINDOW_SEARCH = ("POST", "/api/search", 200)
+WINDOW_ANSWER = ("POST", "/api/answers", 200)
+WINDOW_DOWNLOAD = Operation(
+    "閲覧中は添付本体を取得できる", ("GET", ATTACHMENT, 200), 'response.content == b"abc"', expected_bytes=3
+)
+
+
+def read_window(change, resource):
+    current = change == "unchanged"
+    if resource in ("document", "attachment"):
+        if current:
+            if resource == "attachment":
+                return WINDOW_DOWNLOAD
+            return Operation(
+                "変更がなければ同じ公開版を取得する",
+                ("GET", DOCUMENT, 200),
+                'identity == (key, vote["revision"], "公開済み", 2)',
+            )
+        return Operation(
+            "変更後は旧版や添付を返さない",
+            ("GET", DOCUMENT if resource == "document" else ATTACHMENT, 404),
+            WINDOW_HIDE,
+        )
+    if resource == "search":
+        return Operation(
+            "返却時点の状態で検索結果を絞る",
+            WINDOW_SEARCH,
+            "found == expected_hits",
+            readout=("件数", int(current)),
+        )
+    return Operation(
+        "返却時点の状態で旧版の引用を除く", WINDOW_ANSWER, "citation == (expected_status, expected_hits)"
+    )
+
+
+WINDOW_CASES = {
+    MODEL_SUITE + "search_revocation_projection": {
+        "public-group": Operation(
+            "全体公開用の組織を作る", ("POST", "/api/groups", 201), 'roster == (["owner"], [], 1)'
+        ),
+        "public-doc": Operation(
+            "承認不要の文書を作る", ("POST", "/api/documents", 201), 'initial == (group["id"], [], 1, None, None)'
+        ),
+        "public-publish": Operation(
+            "提出後すぐに第2版を公開する",
+            ("POST", DOCUMENT + "/revisions", 201),
+            'state == (doc["id"], 2, None, True)',
+        ),
+        "before": Operation("付与済みの読者には両文書を返す", WINDOW_SEARCH, WINDOW_HITS, readout=("件数", 2)),
+        "before-1": Operation("先頭の検索結果と公開版が一致する", ("GET", DOCUMENT, 200), WINDOW_DOC),
+        "before-2": Operation("次の検索結果と公開版が一致する", ("GET", DOCUMENT, 200), WINDOW_DOC),
+        "outside": Operation(
+            "範囲外の利用者には一般文書だけを返す", WINDOW_SEARCH, WINDOW_HITS, readout=("件数", 1)
+        ),
+        "outside-1": Operation("一般文書の公開版を取得する", ("GET", DOCUMENT, 200), WINDOW_DOC),
+        "window-revoke": WINDOW_REVOKE,
+        "after": Operation("取消後は一般文書だけを返す", WINDOW_SEARCH, WINDOW_HITS, readout=("件数", 1)),
+        "after-1": Operation("取消後も一般文書の公開版を取得する", ("GET", DOCUMENT, 200), WINDOW_DOC),
+        "hide-document": Operation(
+            "取消後は文書を非表示にする",
+            ("GET", DOCUMENT, 404),
+            'key not in response.text and "location" not in response.headers',
+        ),
+        "hide-attachment": Operation(
+            "取消後は添付を非表示にする",
+            ("GET", ATTACHMENT, 404),
+            'key not in response.text and "location" not in response.headers',
+        ),
+        "hide-metrics": Operation(
+            "取消後は集計を非表示にする",
+            ("GET", DOCUMENT + "/metrics", 403),
+            'key not in response.text and "location" not in response.headers',
+        ),
+        "remaining-answer": Operation(
+            "取消後は一般文書の公開節だけを引用する",
+            WINDOW_ANSWER,
+            'citation == ("引用", after) and key not in response.text',
+        ),
+    },
+    MODEL_SUITE + "attachment_revocation_window": {
+        "before-download": WINDOW_DOWNLOAD,
+        "window-revoke": WINDOW_REVOKE,
+        "after-download": Operation("取消直後の添付・転送先は非表示", ("GET", ATTACHMENT, 404), WINDOW_HIDE),
+    },
+    MODEL_SUITE + "answer_candidate_boundary": {
+        "baseline-answer": Operation(
+            "閲覧対象の第2版の第1節を引用する",
+            WINDOW_ANSWER,
+            'citation == ("引用", [(key, vote["revision"], 2, 1)])',
+        ),
+        "filtered-answer": Operation(
+            "閲覧できる同じ版の重複しない回答だけを返す", WINDOW_ANSWER, "actual == expected"
+        ),
+        "filtered-search": Operation(
+            "検索と回答で引用元が一致する",
+            WINDOW_SEARCH,
+            'response.json() == expected["citations"]',
+            readout=("件数", 1),
+        ),
+        "empty-search": Operation(
+            "閲覧対象外なら検索結果を空にする", WINDOW_SEARCH, "response.json() == []", empty_list=True
+        ),
+        "empty-answer": Operation(
+            "閲覧対象外なら引用も本文も返さない",
+            WINDOW_ANSWER,
+            'citation == ("根拠不足", []) and item["text"] not in response.text',
+        ),
+    },
+    **{
+        MODEL_SUITE + f"revocation_during_read[{change}-{resource}]": {
+            "window-read": read_window(change, resource)
+        }
+        for change, resource in product(
+            ("revoke", "transfer", "replace", "unchanged"), ("document", "attachment", "search", "answers")
+        )
+    },
+}
+CASE_OPERATIONS.update(WINDOW_CASES)
+
+
+def check_window(node, traces, size):
+    expected = WINDOW_CASES[node]
+    if len(traces) != size + len(expected):
+        raise ValueError("閲覧操作と応答の数が一致しません。")
+    for (key, op), trace_text in zip(expected.items(), traces[size:], strict=True):
+        data = json.loads(trace_text)
+        body = data["output"]
+        _, path, status = op.route
+        if status in WITHHELD_STATUS:
+            valid = body == WITHHELD_BODY
+        elif path == ATTACHMENT:
+            valid = body == "添付 3 bytes"
+        elif path == "/api/groups":
+            valid = (
+                isinstance(body, dict)
+                and body.get("leaders") == ["非表示"]
+                and body.get("members") == []
+                and type(body.get("generation")) is int
+                and body["generation"] == 1
+            )
+        elif key in ("public-doc", "public-publish"):
+            ready = key == "public-publish"
+            valid = (
+                isinstance(body, dict)
+                and type(body.get("sequence")) is int
+                and body["sequence"] == (2 if ready else 1)
+                and "draft" in body
+                and body["draft"] is None
+                and "published" in body
+                and body["published"] == ("非表示" if ready else None)
+                and body.get("steps") == []
+            )
+        elif path == DOCUMENT:
+            valid = (
+                isinstance(body, dict)
+                and body.get("number") == 2
+                and body.get("status") == "公開済み"
+                and body.get("document") == body.get("id") == "非表示"
+            )
+        elif path == REVOKE:
+            valid = isinstance(body, dict) and (body.get("status"), body.get("generation")) == op.expected_state
+        else:
+            if path == "/api/answers":
+                empty = key == "empty-answer" or (
+                    key == "window-read" and not node.endswith("[unchanged-answers]")
+                )
+                if not isinstance(body, dict) or body.get("status") != ("根拠不足" if empty else "引用"):
+                    raise ValueError("引用の状態が一致しません。")
+                hits, count = body.get("citations"), int(not empty)
+            else:
+                hits, count = body, 0 if op.empty_list else op.readout[1]
+            valid = (
+                isinstance(hits, list)
+                and len(hits) == count
+                and all(
+                    isinstance(hit, dict)
+                    and hit.get("document") == hit.get("revision") == "非表示"
+                    and hit.get("number") == 2
+                    and type(hit.get("section")) is int
+                    and hit["section"] == 1
+                    for hit in hits
+                )
+            )
+        if not valid:
+            raise ValueError("閲覧操作と公開用の応答要約が一致しません。")
+
+
+def lifecycle_stages():
+    for node, case in MODEL_CASES.items():
+        yield node, case["stage"]
+    for node in WINDOW_CASES:
+        yield node, "granted"
+    for node, (_, access) in DECISIONS.items():
+        yield node, ("pending" if access else "draft")
+
+
+LIFECYCLE_STAGES = dict(lifecycle_stages())
+LIFECYCLE_NODES = frozenset(LIFECYCLE_STAGES)
+for lifecycle_node, phase in LIFECYCLE_STAGES.items():
+    checks = (
+        decision_operations(DECISIONS[lifecycle_node][1])
+        if lifecycle_node in DECISIONS
+        else CASE_OPERATIONS.get(lifecycle_node, {})
+    )
+    CASE_OPERATIONS[lifecycle_node] = model_setup(phase) | checks
+
+
+def decision_order(node, traces, operations):
+    first, access = DECISIONS[node]
+    if len(traces) != len(operations):
+        raise ValueError("競合する判断と再送の応答数が一致しません。")
+    rows = list(map(json.loads, traces[-3:]))
+    if not all(
+        isinstance(row, dict)
+        and isinstance(row.get("input"), dict)
+        and isinstance(row.get("output"), dict)
+        and isinstance(row.get("route"), list)
+        and len(row["route"]) == 3
+        and type(row["route"][2]) is int
+        for row in rows
     ):
-        yield suite + f"revocation_during_read[{change}-{resource}]"
-
-
-LIFECYCLE_NODES = frozenset(lifecycle_nodes())
-for lifecycle_node in sorted(LIFECYCLE_NODES):
-    CASE_OPERATIONS[lifecycle_node] = SETUP | CASE_OPERATIONS.get(lifecycle_node, {})
+        raise ValueError("判断の記録に入力、応答または状態がありません。")
+    flags = [row["input"].get("accept") for row in rows]
+    statuses = [row["route"][2] for row in rows]
+    target = 1 if access else 2
+    if (
+        not all(type(v) is bool for v in flags)
+        or flags[0] == flags[1]
+        or sorted(statuses[:2]) != [200, 409]
+        or statuses[2] != 409
+        or (first is not None and (flags[0] is not first or statuses[0] != 200))
+        or any(type(row["input"].get("expected")) is not int or row["input"]["expected"] != target for row in rows)
+    ):
+        raise ValueError("二つの判断の入力・順序・確定件数が一致しません。")
+    index = statuses.index(200)
+    result = rows[index]["output"]
+    if flags[2] is not flags[index] or rows[2]["input"] != rows[index]["input"]:
+        raise ValueError("再送が確定した判断と一致しません。")
+    if access:
+        valid = type(result.get("generation")) is int and (result.get("status"), result.get("generation")) == (
+            "承認済み" if flags[index] else "差戻し",
+            2,
+        )
+    else:
+        valid = (
+            {"published", "draft"} <= result.keys()
+            and type(result.get("sequence")) is int
+            and (result.get("sequence"), result.get("published"), result.get("draft"))
+            == (
+                3,
+                "非表示" if flags[index] else None,
+                None,
+            )
+        )
+    if not valid or any(row["output"] != {"detail": "非表示"} for row in rows if row["route"][2] == 409):
+        raise ValueError("判断の応答が確定した内容と一致しません。")
+    ordered = list(operations)
+    if index == 1:
+        ordered[-3], ordered[-2] = ordered[-2], ordered[-3]
+    return {key: operations[key] for key in ordered}
 
 
 GOVERNANCE_SETUP = "tests/test_governance.py::test_"
@@ -748,6 +1557,38 @@ for name in (
     CASE_OPERATIONS[node] = SETUP | CASE_OPERATIONS.get(node, {})
 # 通知試験では既読処理のあとに承認を依頼する文書を作成する。
 CASE_OPERATIONS[GOVERNANCE_SETUP + "personal_notices"].update(SETUP)
+
+
+def check_lifecycle_setup(traces, matched, size):
+    if list(matched)[:size] != list(range(1, size + 1)):
+        raise ValueError("準備操作の順序が一致しません。")
+    for n in range(len(SETUP) + 1, size + 1):
+        operation, item = matched[n]
+        row = json.loads(traces[n - 1])
+        data = row.get("output")
+        if not isinstance(data, dict):
+            raise ValueError("準備の応答がありません。")
+        if item["key"] == "setup-publish":
+            valid = (
+                type(data.get("sequence")) is int
+                and data["sequence"] == 3
+                and "draft" in data
+                and data["draft"] is None
+                and data.get("published") == "非表示"
+            )
+        elif item["key"] == "setup-remove":
+            valid = (
+                type(data.get("generation")) is int
+                and data["generation"] == 2
+                and data.get("members") == ["非表示"]
+            )
+        else:
+            valid = (
+                type(data.get("generation")) is int
+                and (data.get("status"), data["generation"]) == operation.expected_state
+            )
+        if not valid:
+            raise ValueError("準備操作の結果が一致しません。")
 
 
 def check_model_operations(case, values, traces, matched):
@@ -811,10 +1652,14 @@ def operation_assertions(values, traces, observations):
             executed.setdefault(int(number), []).append(expression)
     (node,) = values.get("nodeid", []) or (None,)
     operations = case_operations(node)
+    if node in DECISIONS:
+        operations = decision_order(node, traces, operations)
     if not operations:
         if receipts or executed:
             raise ValueError("操作別の検査を別ケースに掲載できません。")
         return {}
+    if node in (REVISION_CONTRACT, SHAPE_CONTRACT, INPUT_CONTRACT):
+        check_contract_receipts(operations, traces)
     if "boundary" in operations and len(traces) != 1:
         raise ValueError("操作別の境界検査には実測応答が一つ必要です。")
     if not all(
@@ -843,11 +1688,14 @@ def operation_assertions(values, traces, observations):
         matched[number] = (operation, item)
     if executed.keys() != matched.keys():
         raise ValueError("操作別に実行した検査式と応答の数が一致しません。")
-    if node in LIFECYCLE_NODES and list(matched)[: len(SETUP)] != list(range(1, len(SETUP) + 1)):
-        raise ValueError("準備操作の順序が一致しません。")
-    if node in MODEL_CASES:
-        main = {n: entry for n, entry in matched.items() if n > len(SETUP)}
-        check_model_operations(MODEL_CASES[node], values, traces, main)
+    if node in LIFECYCLE_NODES:
+        size = MODEL_SETUP[LIFECYCLE_STAGES[node]]
+        check_lifecycle_setup(traces, matched, size)
+        if node in WINDOW_CASES:
+            check_window(node, traces, size)
+        if node in MODEL_CASES:
+            main = {n: entry for n, entry in matched.items() if n > size}
+            check_model_operations(MODEL_CASES[node], values, traces, main)
     return matched
 
 
