@@ -305,7 +305,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await page.locator("#validation-for-change-parent").count(),0);
     await button("影響範囲を確認").click();
     await page.getByRole("heading",{name:"管理変更の確認"}).waitFor();
-    await button("変更を取り消す").click();
+    await require("./flows/org_delete_actions116.cjs")(page, button("変更を確定"), button("変更を取り消す"));
+    await button("変更を取り消す").press("Enter");
     await changePanel.waitFor();
     await changePanel.click();
     await page.locator("#change-target").fill(project);
@@ -315,6 +316,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const transferPreview = page.getByRole("heading",{name:"管理変更の確認"});
     await transferPreview.waitFor();
     const scopePanel = transferPreview.locator("..");
+    assert.equal(await button("変更を確定").evaluate(el => el.classList.contains("danger")),false);
     assert.match(await scopePanel.innerText(), /配下組織 0件/);
     assert.match(await scopePanel.innerText(), /文書 0件/);
     await capture("org-transfer",button("変更を取り消す"));
