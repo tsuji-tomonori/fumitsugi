@@ -41,3 +41,46 @@ module.exports = async function sharedPalette(page) {
   });
   assert.deepEqual(errors,[],"[ui-shared-palette] 個別の色・重なり順を共通定義へ移してください");
 };
+
+// KNOW-006 の回答導線を補完（#116）: 応答待ちでも操作名と状態を読み取れるようにする。
+module.exports.pendingAnswer = async page=>{
+  const trigger = page.getByRole("button",{name:/^根拠を調べる\s*…?$/});
+  const status = page.getByRole("status").and(page.locator("#operation-status"));
+  assert.equal(await trigger.count(),1,"[pending-answer-name]");
+  assert.ok(await trigger.isVisible() && await trigger.isDisabled());
+  assert.equal(await trigger.getAttribute("aria-busy"),"true");
+  assert.ok(await status.isVisible());
+  assert.equal(await status.textContent(),"処理中…");
+  const root = page.locator("html");
+  const previous = await root.getAttribute("data-mode");
+  const apply = mode=>root.evaluate((el,value)=>{
+    if (value===null) el.removeAttribute("data-mode");
+    else el.setAttribute("data-mode",value);
+  },mode);
+  try {
+    for (const mode of ["light","dark"]) {
+      await apply(mode);
+      for (const [name,target] of [["操作",trigger],["状態",status]]) {
+        const ratio = await target.evaluate(el=>{
+          const luminance = rgb=>{
+            if (!/^rgb\(/.test(rgb)) throw Error("不透明な配色が必要です: "+rgb);
+            const [r,g,b] = rgb.match(/[\d.]+/g).map(Number).map(v=>v/255)
+              .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+            return 0.2126*r+0.7152*g+0.0722*b;
+          };
+          let background;
+          for (let node=el;node;node=node.parentElement) {
+            const style = getComputedStyle(node);
+            if (style.opacity!=="1") return 0;
+            if (!background && style.backgroundColor!=="rgba(0, 0, 0, 0)") background=style.backgroundColor;
+          }
+          const fg=luminance(getComputedStyle(el).color),bg=luminance(background);
+          return (Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
+        });
+        assert.ok(ratio>=4.5,"[pending-answer-contrast] "+mode+" "+name+" "+ratio);
+      }
+    }
+  } finally {
+    await apply(previous);
+  }
+};
