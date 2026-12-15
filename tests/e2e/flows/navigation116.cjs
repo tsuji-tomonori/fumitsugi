@@ -12,6 +12,7 @@ module.exports = async (page, capture) => {
     for (const mode of ["light","dark"]) {
       await theme.selectOption(mode);
       assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
+      await accountPanel(page,mode);
       for (const width of [320,390,768]) {
         await page.setViewportSize({width,height:844});
         const label = mode+" "+width+"px";
@@ -69,3 +70,40 @@ module.exports.activity = async (page,width) => {
   }
   assert.equal(page.url(),url);
 };
+
+// UI-003: 長い合成表示名でも、所属の開閉で次の操作を覆わない。
+async function accountPanel(page,mode) {
+  const summary = page.locator(".account-name");
+  const group = page.locator(".account-card p");
+  const logout = page.getByRole("button",{name:"ログアウト",exact:true});
+  const original = [await summary.textContent(),await group.textContent()];
+  const set = (locator,text)=>locator.evaluate((el,value)=>{el.textContent=value;},text);
+  try {
+    await set(summary,"設計保守部門の品質保証担当者");
+    await set(group,"部門横断品質検証担当".repeat(20));
+    for (const width of [320,390,781,900]) {
+      await page.setViewportSize({width,height:844});
+      for (const opened of [true,false]) {
+        const label = "[account-clearance] "+mode+" "+width+"px open="+opened;
+        await summary.press("Enter");
+        assert.equal(await group.isVisible(),opened,label);
+        await page.keyboard.press("Tab");
+        const result = await logout.evaluate(el=>{
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          const ring = parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+          const card = document.querySelector(".account-card").getBoundingClientRect();
+          return el.matches(":focus-visible") && ring>0 &&
+            Math.min(box.left,box.top,innerWidth-box.right,innerHeight-box.bottom)>=ring &&
+            el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)) &&
+            (!document.querySelector(".account").open || (card.left>=0 && card.right<=innerWidth && card.top>=box.bottom+ring));
+        });
+        assert.ok(result,label);
+      }
+    }
+  } finally {
+    if (await group.isVisible()) await summary.press("Enter");
+    await set(summary,original[0]);
+    await set(group,original[1]);
+  }
+}
