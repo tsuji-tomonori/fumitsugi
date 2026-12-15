@@ -80,6 +80,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
       await page.addInitScript(token=>localStorage.setItem("access",token),actor);
       await page.goto(new URL("#/activity",origin).href);
       await page.getByRole("heading",{name:"閲覧状況",exact:true}).waitFor();
+      await require("./navigation116.cjs").activity(page,width);
       return page;
     }
     const query = page=>page.getByRole("button",{name:"文書横断で集計",exact:true});
