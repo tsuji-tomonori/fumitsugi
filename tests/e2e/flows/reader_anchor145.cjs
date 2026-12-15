@@ -25,8 +25,8 @@ async function publishLongDocument(browser, origin) {
       kind:"プロジェクト",name:"読み位置の検証（執筆）",leaders:["writer"],
     });
     const doc = await post("editor","documents",{project:project.id,viewers:[audience.id],steps:[]});
-    const sections = ["出発前の準備",sectionTitle,"旅程の報告"].map((heading,i)=>({
-      heading,text:(i===1 ? quote+"\n\n==文書の重要箇所==\n\n" : "")+
+    const sections = ["出発前の準備",sectionTitle,"旅程の報告","末尾の短い確認"].map((heading,i)=>({
+      heading,text:i===3?"短い節にも目次から移動できます。":(i===1 ? quote+"\n\n==文書の重要箇所==\n\n" : "")+
         Array.from({length:31},(_,j)=>paragraph+" "+i+"/"+j).join("\n\n")+(i===1 ? "\n\n"+deepQuote : ""),
     }));
     const saved = await post("editor","documents/"+doc.id+"/revisions",{expected:doc.sequence,title,sections});
@@ -173,7 +173,7 @@ async function readerAnchorFlow(browser, origin) {
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const doc = await publishLongDocument(browser,origin);
   const positions = [];
-  for (const width of [1440,820,390]) {
+  for (const width of [1440,820,768,390]) {
     const touch = width < 1120;
     const context = await browser.newContext({
       locale:"ja-JP",viewport:{width,height:850},isMobile:touch,hasTouch:touch,
@@ -274,6 +274,25 @@ async function readerAnchorFlow(browser, origin) {
       assert.ok(await panel.getByText(quote,{exact:true}).isVisible(),"同じ文書で前の回答を保持");
       await capture(page,width+"-deep-citation");
       const drawer = await drawerFlow(page,doc,width,heading,raw,preview);
+      if (width===390 || width===768) {
+        // 原文で最後の節を選ぶ。ページ末尾でも同じ見出しに戻れる。
+        await activate(raw);
+        const launcher = page.getByRole("button",{name:"目次を開く",exact:true});
+        await activate(launcher);
+        const dialog = page.locator("#reader-drawer");
+        await activate(dialog.getByRole("button",{name:"末尾の短い確認",exact:true}));
+        const endSource = page.locator("[data-source-section='3']");
+        const endPreview = page.locator("#read-section-4 h3");
+        const endY = await exposed(endSource,width+": 原文の目次で選んだ末尾");
+        assert.ok(await endSource.evaluate(node=>node===document.activeElement));
+        await activate(preview);
+        const endPreviewY = await exposed(endPreview,width+": プレビューでも目次の末尾を表示");
+        await activate(raw);
+        const endAgain = await exposed(endSource,width+": 原文に戻っても同じ末尾を表示");
+        assert.ok(Math.abs(endAgain-endY)<=3,
+          `[reader-toc-last] ${width}:${endY} -> ${endPreviewY} -> ${endAgain}`);
+      }
+
       positions.push({width,height:850,touch,before,original:originalY,after,mid,rawMid:rawMid.y,citationY,highlightY,deepY,drawer});
     } finally {
       await context.close();
