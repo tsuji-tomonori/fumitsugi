@@ -53,6 +53,12 @@ def reading_position(panel):
     items = headings(panel)
     if not items.length:
         return None
+    # 短い最終節は、ページ末尾でも上の基準線までスクロールできない。
+    last = items.item(items.length - 1)
+    top = last.getBoundingClientRect().top
+    section = last.closest(".reader-section") or last
+    if window.scrollY > 0 and top > 96 and section.getBoundingClientRect().bottom <= window.innerHeight:
+        return items.length - 1, top
     current = 0
     for index, heading in enumerate(items):
         if heading.getBoundingClientRect().top > 96:
