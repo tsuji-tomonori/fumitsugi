@@ -21,11 +21,15 @@ module.exports = async (page, capture) => {
         await page.keyboard.press("Tab");
         assert.equal(await current.innerText(),"文書",label);
         assert.ok(await current.evaluate(el=>el.matches(":focus-visible")),label);
-        if (width === 390) await capture("116-nav-open-"+mode);
+        if (width === 390) {
+          await selectedTextContrast(current,label);
+          await capture("116-nav-open-"+mode);
+        }
         if (width === 768) {
           await page.setViewportSize({width:1280,height:844});
           await page.keyboard.press("Escape");
           assert.ok(await side.isVisible() && await current.evaluate(el=>el.matches(":focus")),mode);
+          await selectedTextContrast(current,mode+" 1280px");
           await page.setViewportSize({width,height:844});
           assert.ok(await side.isVisible(),label);
         }
@@ -136,4 +140,27 @@ async function accountPanel(page,mode,capture) {
     await set(summary,original[0]);
     await set(group,original[1]);
   }
+}
+
+
+// UI-003: 選択中の目的名は、フォーカス枠とは別に文字が読めること。
+async function selectedTextContrast(current,label) {
+  const ratio = await current.evaluate(el=>{
+    const style = getComputedStyle(el);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d");
+    const luminance = color=>{
+      context.clearRect(0,0,1,1);
+      context.fillStyle = color;
+      context.fillRect(0,0,1,1);
+      const [r,g,b,a] = context.getImageData(0,0,1,1).data;
+      if (a!==255) throw Error("選択中の目的名と背景は不透明色で測定する");
+      const [red,green,blue] = [r,g,b].map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+      return 0.2126*red+0.7152*green+0.0722*blue;
+    };
+    const fg = luminance(style.color), bg = luminance(style.backgroundColor);
+    return (Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
+  });
+  assert.ok(ratio>=4.5,"[purpose-current-text-contrast] "+label+" "+ratio);
 }
