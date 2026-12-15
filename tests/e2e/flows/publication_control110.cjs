@@ -119,6 +119,8 @@ module.exports = async function publicationControl(browser, portal, evidence) {
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
       await opened();
+      await stopClearance(page,button);
+      assert.deepEqual(writes,[],"[publication-stop-no-write]");
       await checkHistory(false);
       if(evidence&&width===390) {
         await mkdir(evidence,{recursive:true});
@@ -221,3 +223,50 @@ module.exports = async function publicationControl(browser, portal, evidence) {
   }
   return captures;
 };
+
+// PUB-048 / #116: 公開履歴から Tab で両方の停止操作に移る。ここでは確定しない。
+async function stopClearance(page,button) {
+  const viewport=page.viewportSize();
+  const theme=page.getByLabel("表示モード");
+  const previous=await theme.inputValue();
+  const prompts=[];
+  const dismiss=async dialog=>{prompts.push(dialog.type());await dialog.dismiss();};
+  page.on("dialog",dismiss);
+  try {
+    for(const width of viewport.width===390?[320,390]:[768,1280]) {
+      await page.setViewportSize({width,height:844});
+      for(const mode of ["light","dark"]) {
+        await theme.selectOption(mode);
+        assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
+        await button("公開履歴を確認").press("Tab");
+        for(const name of ["掲載停止","受付停止"]) {
+          if(name==="受付停止") await page.keyboard.press("Tab");
+          const state=await button(name).evaluate(el=>{
+            const box=el.getBoundingClientRect();
+            const style=getComputedStyle(el);
+            const ring=parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+            const gaps=[...el.closest("article").querySelectorAll("button,a,summary,input,select,textarea")]
+              .filter(other=>other!==el && other.getClientRects().length)
+              .map(other=>{
+                const r=other.getBoundingClientRect();
+                return Math.max(box.left-r.right,r.left-box.right,box.top-r.bottom,r.top-box.bottom);
+              });
+            return {danger:el.matches("button.danger:not(.primary):enabled"),focus:el.matches(":focus-visible"),
+              hit:el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+              fits:document.documentElement.scrollWidth<=innerWidth,
+              edge:Math.min(box.left,box.top,innerWidth-box.right,innerHeight-box.bottom),
+              ring,gap:Math.min(...gaps)};
+          });
+          assert.ok(state.danger && state.focus && state.hit && state.fits && state.ring>0 &&
+            state.gap>state.ring && state.edge>=state.ring,
+            "[publication-stop-clearance] "+width+" "+mode+" "+name+" "+JSON.stringify(state));
+        }
+      }
+    }
+    assert.deepEqual(prompts,[],"[publication-stop-no-confirm]");
+  } finally {
+    page.off("dialog",dismiss);
+    await page.setViewportSize(viewport);
+    await theme.selectOption(previous);
+  }
+}
