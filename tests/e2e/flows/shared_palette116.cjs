@@ -2,15 +2,33 @@ const assert = require("node:assert/strict");
 
 // UI-003: 実際に読み込んだ共通 CSS を、非表示の幅やテーマの規則も含めて調べる。
 module.exports = async function sharedPalette(page) {
-  const errors = await page.evaluate(() => {
+  const errors = await paletteErrors(page);
+  assert.deepEqual(errors,[],"[ui-shared-palette] 個別の色・重なり順を共通定義へ移してください");
+  // 画面には適用せず、直接色だけを拒否し、共通色は許可することを確かめる。
+  const sample = await paletteErrors(page,
+    "@keyframes hint { from { color: rgb(18 104 94); } to { color: var(--brand-fill); } }");
+  assert.equal(sample.length,1,"[ui-keyframe-palette]");
+  assert.ok(sample[0].startsWith("@keyframes hint 0% / color:"),"[ui-keyframe-color]");
+};
+
+async function paletteErrors(page,probe="") {
+  return page.evaluate(probe => {
     const sheet = document.querySelector('link[href="/ui.css"]').sheet;
     function* styles(rules) {
       for (const rule of rules) {
         if (rule instanceof CSSStyleRule) yield rule;
+        if (rule instanceof CSSKeyframeRule) {
+          yield {selectorText:"@keyframes "+rule.parentRule.name+" "+rule.keyText,style:rule.style};
+        }
         if (rule.cssRules) yield* styles(rule.cssRules);
       }
     }
     const rules = [...styles(sheet.cssRules)];
+    if (probe) {
+      const sample = new CSSStyleSheet();
+      sample.replaceSync(probe);
+      rules.push(...styles(sample.cssRules));
+    }
     const root = rules.find(rule=>rule.selectorText===":root").style;
     const palette = new Set([...root].filter(key=>key.startsWith("--") &&
       CSS.supports("color",root.getPropertyValue(key))));
@@ -38,9 +56,8 @@ module.exports = async function sharedPalette(page) {
       }
     }
     return problems;
-  });
-  assert.deepEqual(errors,[],"[ui-shared-palette] 個別の色・重なり順を共通定義へ移してください");
-};
+  },probe);
+}
 
 // KNOW-006 の回答導線を補完（#116）: 応答待ちでも操作名と状態を読み取れるようにする。
 module.exports.pendingAnswer = async page=>{
