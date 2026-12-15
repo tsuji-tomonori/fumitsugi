@@ -92,6 +92,10 @@ def write_log_inventory(out, template, spec):
         raise ValueError("障害通知の配送関数を通知元に含められません。")
     if not set(api.values()).issubset(subscribed) or not set(routes.values()).issubset(subscribed):
         raise ValueError("APIの関数が業務ログの通知対象から外れています。")
+    declared = {op for handler in subscribed for op in API_LOGS.get(functions[handler]["Handler"], ())}
+    if missing := set(Operation) - declared:
+        names = "、".join(sorted(missing))
+        raise ValueError(f"業務イベントの掲載先がありません。{names}")
     rows = [
         "# API・Lambdaのログ経路",
         "",
