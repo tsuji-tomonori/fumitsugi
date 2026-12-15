@@ -257,6 +257,15 @@ def test_log_inventory_routes(template, tmp_path, expected_error, monkeypatch):
     with expected_error(ValueError, match="配送関数を通知元"):
         write_log_inventory(tmp_path, recursive, spec)
 
+    # 型には残るが購読対象の辞書からだけ消えたイベントを、一覧の生成前に拒否する。
+    from packages.tools.log_inventory import API_LOGS
+
+    with monkeypatch.context() as catalog:
+        catalog.delitem(API_LOGS, "packages.backend.src.worker.consume")
+        with expected_error(ValueError, match="業務イベントの掲載先がありません。index"):
+            write_log_inventory(tmp_path, source, spec)
+    assert file.read_text(encoding="utf-8") == report
+
     # 配送開始が拒否された後、配送関数自身が出力したエラーを合成の購読経路に戻す。
     from base64 import b64encode
     from gzip import compress
