@@ -30,6 +30,7 @@ module.exports = async function taskBoardReturn(browser, portal, evidence) {
       ids.add(draft.id);
     }
 
+    await checkDirtyCancel(browser,portal,ids);
     const captures = [];
     for (const width of [390, 1280]) {
       const context = await browser.newContext({locale:"ja-JP",viewport:{width,height:width===390?844:900}});
@@ -113,3 +114,77 @@ module.exports = async function taskBoardReturn(browser, portal, evidence) {
     await fixture.close();
   }
 };
+
+
+// UI-001: 承認待ちの絞り込みから開いた本人の既存文書は、中止すると同じ行・位置へ戻る。
+async function checkDirtyCancel(browser,portal,ids) {
+  const context = await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
+  try {
+    await context.addInitScript(()=>localStorage.setItem("access","editor-fixture"));
+    const page = await context.newPage();
+    const board = new URL("#/activity-history?"+new URLSearchParams({board:"公開承認",pending:"1",p:"2"}),portal).href;
+    await page.goto(board);
+    const task = page.locator("[data-ticket]").getByRole("link",{name:/^合成・資料確認 /}).last();
+    await task.waitFor();
+    const href = await task.getAttribute("href"), id = href.split("/").at(-1);
+    assert.ok(ids.has(id));
+    await task.evaluate(el=>{
+      el.scrollIntoView({block:"center"});
+      el.focus({preventScroll:true});
+    });
+    const previousY = await page.evaluate(()=>scrollY);
+    assert.ok(previousY>100,"[board-dirty-cancel-position]");
+    await page.keyboard.press("Enter");
+    const field = page.locator("#title");
+    await field.waitFor();
+    const documentURL = page.url(), original = await field.inputValue();
+    const stored = async()=>{
+      const reply = await context.request.get(new URL("api/documents/"+id+"?workspace=true",portal).href,{
+        headers:{Authorization:"Bearer editor-fixture"},
+      });
+      assert.equal(reply.status(),200);
+      return reply.json();
+    };
+    const before = await stored();
+    const cancel = page.locator("[data-edit]").filter({has:field}).getByRole("link",{name:"入力を中止",exact:true});
+    const edited = "合成・保存せずに破棄する変更";
+    const writes = [];
+    page.on("request",req=>{
+      if (new URL(req.url()).pathname.startsWith("/api/") && !["GET","HEAD","OPTIONS"].includes(req.method())) {
+        writes.push(req.method());
+      }
+    });
+    await field.fill(edited);
+    async function leave(confirmed) {
+      const prompt = page.waitForEvent("dialog").then(async dialog=>{
+        assert.equal(dialog.type(),"confirm");
+        assert.match(dialog.message(),/保存していない入力を破棄/);
+        if (confirmed) await dialog.accept();
+        else await dialog.dismiss();
+      });
+      await cancel.press("Enter");
+      await prompt;
+    }
+    await leave(false);
+    assert.equal(page.url(),documentURL,"[board-dirty-cancel-decline-url]");
+    assert.equal(await field.inputValue(),edited,"[board-dirty-cancel-decline-value]");
+    await leave(true);
+    await page.waitForURL(board);
+    const sameTask = page.locator('a[href="'+href+'"]');
+    await sameTask.waitFor();
+    assert.equal(await page.getByRole("navigation",{name:"タスクの絞り込み"})
+      .getByRole("link",{name:/^公開承認（/}).getAttribute("aria-current"),"page");
+    assert.equal(await page.getByRole("navigation",{name:"タスクのページ"})
+      .getByRole("link",{name:"2",exact:true}).getAttribute("aria-current"),"page");
+    await page.waitForFunction(href=>document.activeElement?.getAttribute("href")===href,href);
+    assert.ok(Math.abs((await page.evaluate(()=>scrollY))-previousY)<=2,"[board-dirty-cancel-scroll]");
+    assert.deepEqual(writes,[],"[board-dirty-cancel-no-write]");
+    assert.deepEqual(await stored(),before,"[board-dirty-cancel-stored]");
+    await sameTask.press("Enter");
+    await field.waitFor();
+    assert.equal(await field.inputValue(),original,"[board-dirty-cancel-reopen]");
+    assert.deepEqual(writes,[],"[board-dirty-cancel-no-write]");
+  } finally {
+    await context.close();
+  }
+}
