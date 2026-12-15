@@ -942,6 +942,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     }
     comparison.verify();
     await require("./flows/reader_anchor145.cjs")(browser, portal);
+    await require("./flows/question_example113.cjs")(browser, portal);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
     await require("./flows/review_diff145.cjs")(browser, portal);
     const boardScreens = await require("./flows/task_board_return108.cjs")(browser, portal, "build/evidence/screenshots");
