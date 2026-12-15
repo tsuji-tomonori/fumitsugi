@@ -561,10 +561,15 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const gate = new Promise(resolve=>{finish=resolve;});
     await page.route("**/api/answers",async route=>{await gate; await route.fulfill({status:504,contentType:"application/json",body:JSON.stringify({detail:"応答の期限を超えました。"})});},{times:1});
     await button("根拠を調べる").click();
-    await page.getByText("処理中…",{exact:true}).waitFor();
-    finish();
+    try {
+      await page.getByText("処理中…",{exact:true}).waitFor();
+      await require("./flows/shared_palette116.cjs").pendingAnswer(page);
+    } finally {
+      finish();
+    }
     await page.getByText("応答の期限を超えました。",{exact:true}).waitFor();
     assert.equal(await button("根拠を調べる").isEnabled(),true);
+    assert.equal(await button("根拠を調べる").getAttribute("aria-busy"),null);
     assert.equal(await page.getByRole("heading",{name:"根拠不足",exact:true}).count(),0);
     await go("操作履歴");
     await button("操作の詳細").first().click();
