@@ -128,6 +128,13 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
     "同じ名前で先に選んだ添付は重複エラーにしない");
   assert.equal(await queue.locator("li").nth(2).getByText("要確認",{exact:true}).count(),1,
     "同じ名前で後から選んだ添付だけを示す");
+  await importButton.click();
+  await queue.locator("li:nth-child(3):focus").waitFor({timeout:5000});
+  assert.equal(await missingNotice.count(),0,"[intake-duplicate-not-missing] 同梱済みの添付を追加するよう求めない");
+  assert.equal(await chooser.getAttribute("aria-describedby"),null);
+  assert.equal(await page.locator("#project").inputValue(),group.id);
+  assert.equal(await queue.getByText(/読み込み済み/).count(),1);
+  assert.deepEqual(documentMutations,[],"[intake-duplicate-no-write]");
   await queue.getByRole("button", {name:filename+"（3件目）を外す",exact:true}).click();
   assert.equal(await queue.locator("li").count(), 2);
   if (screenshots) {

@@ -103,11 +103,13 @@ class FileProblem(NamedTuple):
 
 def linked_file_problems(body, attachment_names, source_index):
     """不足はファイル選択、相対リンクのあいまいさはMarkdownの行で案内する。"""
+    # 重複は check_files が後から選んだ行で案内する。追加を促すのは未選択の添付だけ。
+    selected = {name_key(name): name for name in attachment_names}
     return [
         FileProblem(name, message, choose=True)
         if message == MISSING_ATTACHMENT
         else FileProblem(name, message, source_index)
-        for name, message in missing_links(body, attachment_names)
+        for name, message in missing_links(body, selected.values())
     ]
 
 

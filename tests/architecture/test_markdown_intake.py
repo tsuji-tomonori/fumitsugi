@@ -60,6 +60,11 @@ def test_intake_missing_attachment_recovery():
     (missing,) = linked_file_problems(body, ["担当メモ.txt"], 1)
     assert (missing.name, missing.index, missing.choose) == ("添付/旅費.xlsx", None, True)
     assert not linked_file_problems(body, ["旅費.xlsx"], 1)
+    duplicate = ["旅費.xlsx", "旅費.XLSX"]
+    assert not linked_file_problems(body, duplicate, 1)
+    (other,) = linked_file_problems(body + "\n[行程](./旅行程.xlsx)", duplicate, 1)
+    assert (other.name, other.choose) == ("旅行程.xlsx", True)
+    assert list(attachment_spans(body, duplicate)) == [("span", body, None)]
     mixed = linked_file_problems(body + "\n[別の資料](./旧版/旅費.xlsx)\n[行程](./旅行程.xlsx)", ["旅費.xlsx"], 1)
     assert {(problem.name, problem.index, problem.choose) for problem in mixed} == {
         ("添付/旅費.xlsx", 1, False),
