@@ -51,6 +51,35 @@ module.exports = async (page, capture) => {
   }
 };
 
+// UI-003: 兼務とは別に、一般閲覧者と監査のみの実画面でも同じ利用者メニューを確認する。
+module.exports.accountRoles = async (browser,portal,capture) => {
+  for (const [role,token,auditor] of [
+    ["reader","reader-fixture",false], ["auditor","reader-fixture-auditor",true],
+  ]) {
+    const context = await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(value=>localStorage.setItem("access",value),token);
+      const me = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/me" && r.ok());
+      await page.goto(new URL("#/documents",portal).href);
+      const actor = await (await me).json();
+      assert.equal(actor.admin,false);
+      assert.equal(actor.auditor,auditor);
+      await page.getByRole("heading",{name:"文書",exact:true}).waitFor();
+      for (const mode of ["light","dark"]) {
+        await page.getByLabel("表示モード").selectOption(mode);
+        assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
+        await accountPanel(page,mode,async id=>{
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),role+" "+id);
+          await capture(page,id.replace("116-account-","116-account-"+role+"-"));
+        });
+      }
+    } finally {
+      await context.close();
+    }
+  }
+};
+
 // UI-003: 直通リンクのない画面は、目的とその中の画面をそれぞれ一つずつ示す。
 module.exports.activity = async (page,width) => {
   const menu = page.getByRole("button",{name:"メニュー",exact:true});
