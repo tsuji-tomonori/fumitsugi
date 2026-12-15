@@ -219,6 +219,7 @@ def sidebar():
     with t.nav(id="purpose", aria_label="目的別ナビ", on_keydown=dismiss_menu):
         page, _, params = decode(state.get("url") or address("文書"))
         allowed = {entry for pages in state["sections"].values() for entry in pages}
+        has_current = False
         with t.div(classes="primary-nav"):
             for label, target, options, style in [
                 ("文書", "文書", {}, ""),
@@ -234,15 +235,18 @@ def sidebar():
                 if label == "文書" and (params.get("shelf") or params.get("space")):
                     active = False
                 link(label, address(target, **options), current=active, style=style)
+                has_current = has_current or active
         if spaces := state.get("spaces"):
             with t.div(classes="space-nav"):
                 t.p("スペース", classes="nav-caption")
                 for key, (label, _) in spaces.items():
-                    link(label, address("文書", space=key), current=page == "文書" and params.get("space") == key)
+                    active = page == "文書" and params.get("space") == key
+                    link(label, address("文書", space=key), current=active)
+                    has_current = has_current or active
         with t.div(classes="utility-nav"):
             t.p("その他の操作", classes="nav-caption")
             for group, pages in state["sections"].items():
-                link(group, address(pages[0]))
+                link(group, address(pages[0]), current=not has_current and page in pages)
 
 
 def location():

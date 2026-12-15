@@ -49,3 +49,23 @@ module.exports = async (page, capture) => {
     await theme.selectOption(previous);
   }
 };
+
+// UI-003: 直通リンクのない画面は、目的とその中の画面をそれぞれ一つずつ示す。
+module.exports.activity = async (page,width) => {
+  const menu = page.getByRole("button",{name:"メニュー",exact:true});
+  const url = page.url();
+  if (width === 390) await menu.press("Enter");
+  for (const [name,label,href] of [
+    ["目的別ナビ","組織・管理","#/organization"],
+    ["目的内メニュー","閲覧状況","#/activity"],
+  ]) {
+    const current = page.getByRole("navigation",{name,exact:true}).locator('a[aria-current="page"]');
+    assert.deepEqual(await current.allTextContents(),[label],"[activity-current] "+name+" "+width);
+    assert.equal(await current.getAttribute("href"),href);
+  }
+  if (width === 390) {
+    await menu.press("Escape");
+    assert.equal(await menu.getAttribute("aria-expanded"),"false");
+  }
+  assert.equal(page.url(),url);
+};
