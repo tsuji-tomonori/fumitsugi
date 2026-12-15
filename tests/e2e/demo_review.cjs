@@ -241,6 +241,25 @@ async function run(browser) {
     if(n===1) {
       const current = () => send(writer,"writer",route+"?workspace=true",200).then(response=>response.json());
       const publicId = async () => (await (await send(reader,"reader",route,200)).json()).id;
+      async function checkPublishedReader(stage) {
+        // 直前の引用URLで版を固定せず、通常の文書入口から現在の公開版を開く。
+        const page = await reader.newPage();
+        try {
+          const currentView = page.waitForResponse(res =>
+            res.request().method()==="GET" && res.url()===url+"api/"+route);
+          await page.goto(url+"#document/"+added.id);
+          const response = await currentView;
+          assert.equal(response.status(),200,stage);
+          assert.equal((await response.json()).id,v2.id,stage);
+          await page.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+          const answer = `帰着後${after}営業日以内`;
+          await page.locator("#read-section-1").getByText(answer,{exact:true}).waitFor();
+          await questionFlow(page,{question:query,answer,title,version:v2.id,section:1,document:added.id});
+          await attachmentFlow(page,{name:"旅費精算書.xlsx",contents:fixture(after),revision:v2.id});
+        } finally {
+          await page.close();
+        }
+      }
       const unresolved = await (await submit((await current()).settings.sequence,7)).json();
       const reviewer = await first.newPage();
       await reviewer.goto(url + "#/workspace/" + added.id + "?revision=" + unresolved.draft);
@@ -251,6 +270,7 @@ async function run(browser) {
       assert.equal(await publicId(),v2.id);
       assert.equal((await current()).decision.reason,"期限の根拠を確認してください。");
       await reviewer.close();
+      await checkPublishedReader("差戻し後");
 
       const withdrawn = await (await submit((await current()).settings.sequence,8)).json();
       const editor = await writer.newPage();
@@ -260,6 +280,7 @@ async function run(browser) {
       assert.equal((await action).status(),200);
       assert.equal(await publicId(),v2.id);
       await editor.close();
+      await checkPublishedReader("取下げ後");
     }
   }
   await readerPanelFlow(browser,path.join(output,"reader-panel"));
