@@ -2018,3 +2018,59 @@ def session_test_misattributions(gateway, implementation):
 """,
         ),
     )
+
+
+def test_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
+    """検査の未掲載は待ち、同じmainの検査成功だけを配備に引き渡す。"""
+    deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    script = next(step["run"] for step in deploy["jobs"]["verify-main"]["steps"] if step.get("id") == "verified")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    gh = tools / "gh"
+    gh.write_text(
+        "#!/usr/bin/env bash\n"
+        '[[ "$#" == 2 && "$1" == api && "$2" == '
+        '"repos/test/example/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=fixture" ]] || exit 20\n'
+        'n=$(cat "$CALLS"); echo $((n+1)) > "$CALLS"\n'
+        '[[ "$n" != "$GH_FAIL_AT" ]] || exit 21\n'
+        'sed -n "$((n+1))p" "$RESPONSES"\n',
+        encoding="utf-8",
+    )
+    sleep = tools / "sleep"
+    sleep.write_text('#!/usr/bin/env bash\n[[ "$*" == 15 ]]\n', encoding="utf-8")
+    for tool in (gh, sleep):
+        tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    monkeypatch.setenv("GITHUB_SHA", "fixture")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "test/example")
+    calls, responses, output = (tmp_path / name for name in ("calls", "responses", "output"))
+    for key, path in (("CALLS", calls), ("RESPONSES", responses), ("GITHUB_OUTPUT", output)):
+        monkeypatch.setenv(key, str(path))
+
+    def runs(*entries):
+        return json.dumps({"workflow_runs": entries})
+
+    success = dict(
+        head_sha="fixture", head_branch="main", event="push", status="completed", conclusion="success", id=42
+    )
+    for body, fail_at, expected_calls, accepted in (
+        ([runs(), runs(success | {"status": "queued"}), runs(success)], -1, 3, True),
+        ([runs()] * 100, -1, 100, False),
+        ([runs(success | {"head_sha": "different"}, success)], -1, 1, False),
+        ([runs(success | {"head_branch": "feature"})], -1, 1, False),
+        ([runs(success | {"event": "pull_request"})], -1, 1, False),
+        ([runs(success | {"conclusion": "failure"}, success)], -1, 1, False),
+        ([runs(success | {"id": None})], -1, 1, False),
+        ([runs(success | {"status": None})], -1, 1, False),
+        (['{"workflow_runs":null}'], -1, 1, False),
+        (["not json"], -1, 1, False),
+        ([runs(success)], 0, 1, False),
+    ):
+        responses.write_text("\n".join(body) + "\n", encoding="utf-8")
+        calls.write_text("0", encoding="utf-8")
+        output.write_text("", encoding="utf-8")
+        monkeypatch.setenv("GH_FAIL_AT", str(fail_at))
+        result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], capture_output=True, text=True)
+        assert (result.returncode == 0) == accepted, result.stderr
+        assert int(calls.read_text(encoding="utf-8")) == expected_calls
+        assert output.read_text(encoding="utf-8") == ("run_id=42\n" if accepted else "")
