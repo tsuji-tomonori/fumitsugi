@@ -989,6 +989,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const operationContext = {portal,context,switchActor,currentPage:()=>page,capture,python:operationPython};
     await require("./flows/operation_edges94.cjs")(operationContext);
     await require("./flows/operation_reader94.cjs")(operationContext);
+    await switchActor("browser-fixture");
+    await go("組織");
+    await require("./flows/group115.cjs")(page);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

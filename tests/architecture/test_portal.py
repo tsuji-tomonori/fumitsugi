@@ -52,6 +52,7 @@ def test_required_fields_match_models():
             property_schema = model.model_json_schema()["properties"][attr]
             assert definition["maximum"] == property_schema.get("maxLength")
             assert definition["pattern"] == property_schema.get("pattern")
+            assert definition["maximum_items"] == property_schema.get("maxItems")
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
 
 
