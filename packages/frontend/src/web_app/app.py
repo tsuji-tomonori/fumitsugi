@@ -281,7 +281,7 @@ async def stats(row, detail):
         state["result"] = {"title": row["title"], "unavailable": True}
         return
     state["period"] = period
-    state["result"] = {"title": row["title"], "data": data, "detail": detail}
+    state["result"] = {"title": row["title"], "data": data, "detail": detail, "period": period}
 
 
 def audit_time(stamp):
@@ -366,6 +366,9 @@ def dashboard():
         with t.div(classes="panel"):
             t.h2(result["title"])
             data = result.get("data")
+            if period := result.get("period"):
+                start, end = (period[key] or "指定なし" for key in ("start", "end"))
+                t.p(f"この文書の集計・明細の取得期間（日本時間）：開始日 {start}、終了日 {end}")
             if result.get("unavailable"):
                 t.p("集計情報を取得できませんでした。もう一度集計できます。")
             elif result["detail"]:

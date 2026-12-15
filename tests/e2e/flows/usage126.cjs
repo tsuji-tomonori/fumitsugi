@@ -114,6 +114,9 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
       }
       return response.json();
     }
+    const periodLabel = (page, start, end) => page.getByText(
+      "この文書の集計・明細の取得期間（日本時間）：開始日 " + start + "、終了日 " + end, {exact:true},
+    );
     const start = "2000-01-01";
     const end = "2099-12-31";
     const ownerPage = await open(editor,390);
@@ -156,6 +159,8 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     await metrics.locator("small").filter({hasText:/^閲覧回数$/}).waitFor();
     const metricsValues = await metrics.locator(".metric").allTextContents();
     assert.deepEqual(metricsValues, ["2","1","1"]);
+    await periodLabel(ownerPage,start,end).waitFor();
+    assert.equal(await ownerPage.getByRole("table",{name:"閲覧明細",exact:true}).count(),0);
     await checkpoint?.("owner-metrics",ownerPage);
 
     const auditorPage = await open(auditor,1280);
@@ -187,7 +192,47 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.equal(operations.filter(name=>name==="閲覧").length,2);
     assert.equal(operations.filter(name=>name==="回答参照").length,1);
     assert.equal(await audit.getByText(term,{exact:true}).count(),0);
+    await periodLabel(auditorPage,start,end).waitFor();
     await checkpoint?.("auditor-detail",auditorPage);
+
+    const day = "2100-01-01";
+    const future = rowsFor(await collect(auditorPage,day,day),[a,b]);
+    assert.deepEqual(future.map(cells),[[titleA,String(scoped[0].audience),"0","0","0","0"]]);
+    async function checkDetailDisplay({invalidPeriod, failure=false, empty=false}={}) {
+      const theme = auditorPage.getByLabel("表示モード");
+      const viewport = auditorPage.viewportSize();
+      const appearance = await theme.inputValue();
+      try {
+        for (const width of [390,1280]) {
+          await auditorPage.setViewportSize({width,height:viewport.height});
+          for (const mode of ["light","dark"]) {
+            await theme.selectOption(mode);
+            assert.equal(await auditorPage.locator("html").getAttribute("data-mode"),mode);
+            assert.ok(await periodLabel(auditorPage,start,end).isVisible());
+            if (invalidPeriod) assert.equal(await periodLabel(auditorPage,day,day).count(),0);
+            if (failure) assert.ok(await auditorPage.getByText("集計サービスの一時的な障害です。",{exact:true}).isVisible());
+            if (empty) assert.ok(await auditorPage.getByText("集計できる公開文書はありません。",{exact:true}).isVisible());
+            assert.deepEqual(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents(),operations);
+          }
+        }
+      } finally {
+        await theme.selectOption(appearance);
+        await auditorPage.setViewportSize(viewport);
+      }
+    }
+    await checkDetailDisplay({invalidPeriod:true});
+    await auditorPage.route("**/api/usage?*",route=>route.fulfill({
+      status:503,json:{detail:"集計サービスの一時的な障害です。"},
+    }),{times:1});
+    await collect(auditorPage,day,day,503);
+    await auditorPage.getByText("集計サービスの一時的な障害です。",{exact:true}).waitFor();
+    assert.ok(await periodLabel(auditorPage,start,end).isVisible());
+    assert.equal(await periodLabel(auditorPage,day,day).count(),0);
+    assert.equal(await resultTable(auditorPage).count(),0);
+    await checkDetailDisplay({invalidPeriod:true,failure:true});
+    assert.deepEqual(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents(),operations);
+    assert.deepEqual(await collect(auditorPage,start,end),scoped);
+    assert.ok(await periodLabel(auditorPage,start,end).isVisible());
 
     const unsubmitted = await api(editor,"documents",201,{
       project:projectA.id,viewers:[audience.id],steps:["admin"],
@@ -206,6 +251,8 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.deepEqual(stillVisible.map(cells),[expectedB],"[usage-no-paused] 作成者の集計にも掲載停止中の文書を表示しない");
     assert.equal(await visibleRow(ownerPage,titleA).count(),0);
     assert.deepEqual(await collect(auditorPage,start,end,200,true),[]);
+    assert.ok(await periodLabel(auditorPage,start,end).isVisible());
+    assert.deepEqual(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents(),operations);
     await api(editor,a.resource+"/publication",200,{action:"再公開",expected:paused.sequence});
     assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[expectedA]);
     return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),metrics:metricsValues,
