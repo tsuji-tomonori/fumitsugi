@@ -287,6 +287,23 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
         s in message + caplog.text
         for s in [*claims.values(), "private-document", "private-attachment", "手順.txt"]
     )
+    # 同じ索引の入口で、正常終了時は辞書どおり INFO、処理例外は ERROR になる。
+    from packages.backend.src.event_log import Failure
+
+    assert caplog.records[-1].levelno == logging.ERROR and events[-1].failure == Failure.ASYNC
+    caplog.clear()
+    monkeypatch.setattr(worker, "process", Mock())
+    with caplog.at_level(logging.INFO):
+        assert worker.consume({"Records": [record]}, worker_request) == {"batchItemFailures": []}
+    (logged,) = caplog.records
+    indexed = Event.model_validate_json(logged.message)
+    assert (indexed.operation, indexed.status, indexed.failure, logged.levelno) == (
+        Operation.INDEX,
+        200,
+        None,
+        logging.INFO,
+    )
+
     for bad in (
         {"secret": "hidden"},
         {"operation": "free text"},
