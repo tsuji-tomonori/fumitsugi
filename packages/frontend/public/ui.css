@@ -73,13 +73,13 @@ button[aria-busy="true"]::after { content: "…"; }
 .tools button, .tools select, .tools summary { padding: .25rem .5rem; min-height: 44px; font-size: .875rem; }
 .tools select { width: auto; }
 .bell { display: grid; place-items: center; min-width: 44px; min-height: 44px; text-decoration: none; padding: .3rem; }
-.account, .global-search { position: relative; }
+.tools, .global-search { position: relative; }
 .account-name { max-width: 14ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .account-card, #suggestions {
   position: absolute; z-index: var(--layer-suggestions); top: 100%; background: var(--surface); border: 1px solid var(--edge);
   border-radius: 5px; padding: .6rem; box-shadow: 0 4px 14px var(--shadow);
 }
-.account-card { right: 0; width: min(280px, 70vw); overflow-wrap: anywhere; }
+.account-card { top: calc(100% + var(--gap) / 2); right: 0; width: min(280px, 70vw); overflow-wrap: anywhere; }
 .global-search { width: min(40vw, 590px); margin-inline-start: clamp(0px, 5vw, 64px); }
 .global-search input { height: 44px; padding: .3rem .85rem; border-color: var(--line); border-radius: 10px; background: var(--page); }
 #suggestions { width: 100%; max-height: 50vh; overflow-y: auto; }
