@@ -13,8 +13,9 @@ module.exports = async function publicationConfirmation(browser, origin) {
       assert.equal(reply.status(),status,resource);
       return reply.json();
     }
+    const finalReviewer="reviewer"+"A".repeat(64);
     const project=await api("groups",201,{method:"POST",data:{
-      kind:"プロジェクト",name:"公開確認の合成スペース",leaders:["browser-user"],members:["writer","reviewer"],
+      kind:"プロジェクト",name:"公開確認の合成スペース",leaders:["browser-user"],members:["writer","reviewer",finalReviewer],
     }});
     for(const width of [1280,390]){
       const approval=width===390;
@@ -27,14 +28,14 @@ module.exports = async function publicationConfirmation(browser, origin) {
         const old=await api(resource+"/revisions",201,{token,method:"POST",data:{
           expected:doc.sequence,title:"公開中のガイド",sections:[{heading:"概要",text:"従来の公開本文。"}],
         }});
-        const steps=approval?["person/reviewer","person/browser-user"]:[];
+        const steps=approval?["person/reviewer","person/browser-user","person/"+finalReviewer]:[];
         if(approval) await api(resource+"/settings",200,{token,method:"PUT",data:{
           expected:old.sequence,project:project.id,steps,
         }});
         const view=await api(resource+"?workspace=true",200,{token});
         const number=view.settings.sequence+1;
         assert.deepEqual(view.publication_route,steps);
-        assert.deepEqual(view.publication_plan,approval?["reviewer","browser-user"]:[]);
+        assert.deepEqual(view.publication_plan,approval?["reviewer","browser-user",finalReviewer]:[]);
 
         const page=await actor.newPage();
         await page.addInitScript(value=>localStorage.setItem("access",value),token);
@@ -77,6 +78,8 @@ module.exports = async function publicationConfirmation(browser, origin) {
             return rect.top>=0 && rect.bottom<=innerHeight;
           }));
           assert.deepEqual(await dialog.getByRole("listitem").allTextContents(),view.publication_plan);
+          assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),
+            "[publication-route-width] 承認経路を横スクロールせずに確認できる");
           if(!approval)
             await dialog.getByText("この文書は承認なしで公開し、閲覧できる人にすぐ反映します。",{exact:true}).waitFor();
           await screenshot("01-confirm");
@@ -91,6 +94,9 @@ module.exports = async function publicationConfirmation(browser, origin) {
           await page.keyboard.press("Escape");
           await dialog.waitFor({state:"hidden"});
           assert.equal(requests,0);
+          assert.equal(await page.locator("#title").inputValue(),title);
+          assert.equal(await page.locator("#body").inputValue(),text);
+          assert.deepEqual((await api(resource+"/personal-draft",200,{token})).draft,stored);
 
           await activate(opener);
           const started=page.waitForRequest(r=>new URL(r.url()).pathname===target&&r.method()==="POST");

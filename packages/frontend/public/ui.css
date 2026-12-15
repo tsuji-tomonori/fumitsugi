@@ -50,6 +50,7 @@ button.primary, .create > summary { background: var(--brand-fill); color: var(--
 button.ai-primary { background: var(--ai-fill); color: var(--ai-on); border-color: var(--ai-fill); }
 button:disabled { opacity: .65; cursor: wait; }
 button:disabled[aria-busy="true"] { opacity: 1; }
+#publication-submit li { overflow-wrap: anywhere; }
 .publication-comparison { border: 1px solid var(--line); border-radius: 10px; padding: var(--gap); }
 #publication-submit { max-width: min(36rem, 94vw); max-height: 88vh; min-width: min(24rem, 90vw); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 14px; padding: var(--space); }
 #publication-submit::backdrop { background: var(--overlay); }
