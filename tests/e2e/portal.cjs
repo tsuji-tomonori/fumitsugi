@@ -620,8 +620,32 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByRole("columnheader",{name:"日時（日本時間）"}).waitFor();
     await checkMetricsTable("文書別の利用状況",["文書","対象者","閲覧者","閲覧","検索経由","回答引用"]);
     await checkMetricsTable("閲覧明細",["日時（日本時間）","利用者","操作","版"]);
-    await go("メタデータ・承認設定");
-    await page.getByText("全体の承認経路",{exact:true}).click();
+    const policyRead = res => new URL(res.url()).pathname === "/api/approval-policy" &&
+      res.request().method() === "GET" && res.ok();
+    const [initialPolicy] = await Promise.all([page.waitForResponse(policyRead), go("メタデータ・承認設定")]);
+    const policySummary = page.getByText("全体の承認経路",{exact:true});
+    const cancelPolicy = policySummary.locator("..").getByRole("link",{name:"入力を中止",exact:true});
+    const policyWrites = [];
+    const observePolicy = req => {
+      if (new URL(req.url()).pathname === "/api/approval-policy" && req.method() !== "GET") policyWrites.push(req.method());
+    };
+    page.on("request",observePolicy);
+    try {
+      await policySummary.click();
+      await cancelPolicy.press("Enter");
+      assert.equal(await cancelPolicy.isVisible(),false,"[policy-empty-cancel]");
+      assert.equal(await policySummary.evaluate(el => el === document.activeElement),true);
+      await policySummary.press("Enter");
+      await page.locator("#read-order").fill("department");
+      page.once("dialog", dialog => dialog.accept());
+      const [restoredPolicy] = await Promise.all([page.waitForResponse(policyRead),cancelPolicy.click()]);
+      await cancelPolicy.waitFor({state:"hidden"});
+      assert.deepEqual(await restoredPolicy.json(),await initialPolicy.json(),"[policy-unchanged]");
+      assert.deepEqual(policyWrites,[],"[policy-no-write]");
+    } finally {
+      page.off("request",observePolicy);
+    }
+    await policySummary.click();
     await page.locator("#publish-order-choice").selectOption("admin");
     await page.locator("#publish-order-choice + button").click();
     await button("全体の経路を保存").click();

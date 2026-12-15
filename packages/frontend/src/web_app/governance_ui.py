@@ -159,7 +159,7 @@ def configuration():
         with t.div(classes="entry"):
             t.span(item["label"] + " · " + item["visibility"])
             button(item["label"] + "を設定", choose_field, item)
-    with t.details(classes="panel", data_edit="true"):
+    with t.details(classes="panel", data_edit="true", data_collapse_on_cancel="true"):
         t.summary("全体の承認経路")
         route_input("publish-order", "公開承認順", state["policy"]["steps"])
         route_input("read-order", "閲覧承認順", state["policy"]["access_steps"])
