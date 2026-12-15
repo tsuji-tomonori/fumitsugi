@@ -90,13 +90,33 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
 
     const previous="合成・交代前に入力したままの回答";
     await box(handoffKey).fill(previous);
-    const taken=await call(handoff,successor,{method:"POST",data:{action:"引継",expected:1}});
-    assert.equal(taken.generation,2);
-    await send(handoffKey).press("Enter");
-    await page.getByRole("alert").filter({hasText:"別の操作が確定しました"}).waitFor();
-    assert.equal(await box(handoffKey).count(),0,"最新の一覧では旧担当に入力欄を残さない");
-    assert.equal(await send(handoffKey).count(),0);
-    assert.equal(await row(handoffKey).getByRole("button",{name:"担当を引き継ぐ",exact:true}).count(),1);
+    const incoming=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
+    try {
+      await incoming.addInitScript(token=>localStorage.setItem("access",token),successor);
+      const successorPage=await incoming.newPage();
+      const sameCard=successorPage.locator('[data-ticket="'+handoffKey+'"]');
+      const answer=sameCard.getByRole("button",{name:"回答を送る",exact:true});
+      const handover=sameCard.getByRole("button",{name:"担当を引き継ぐ",exact:true});
+      await successorPage.goto(page.url());
+      await handover.waitFor();
+      assert.equal(await answer.count(),0,"[inquiry-before-handoff-not-assigned]");
+      const taken=await call(handoff,successor,{method:"POST",data:{action:"引継",expected:1}});
+      assert.equal(taken.generation,2);
+      await send(handoffKey).press("Enter");
+      await page.getByRole("alert").filter({hasText:"別の操作が確定しました"}).waitFor();
+      assert.equal(await box(handoffKey).count(),0,"最新の一覧では旧担当に入力欄を残さない");
+      assert.equal(await send(handoffKey).count(),0);
+      assert.equal(await row(handoffKey).getByRole("button",{name:"担当を引き継ぐ",exact:true}).count(),1);
+
+      await successorPage.reload();
+      await answer.waitFor();
+      assert.equal(await sameCard.count(),1,"[inquiry-handoff-same-card]");
+      assert.equal(await answer.count(),1,"[inquiry-handoff-new-assignee]");
+      assert.equal(await sameCard.locator("#reply-"+handoffKey).inputValue(),"","[inquiry-handoff-no-old-draft]");
+      assert.equal(await handover.count(),0);
+    } finally {
+      await incoming.close();
+    }
 
     await page.setViewportSize({width:1280,height:900});
     const acknowledged="合成・一覧を再取得できなくても受け付けました。";
