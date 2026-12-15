@@ -11,6 +11,7 @@ const titleA = "運搬記録の利用集計";
 const titleB = "報告書の利用集計";
 const summaryTitle = "文書別の利用状況";
 const term = "梱包照合番号";
+const longGroupName = "広域技術品質保証・運用統括部門".repeat(12);
 
 module.exports = async function usageOverview(browser, origin, evidence, {prepare,checkpoint} = {}) {
   assert.equal(new URL(origin).hostname, "127.0.0.1");
@@ -35,10 +36,10 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
       assert.equal(result.status(),status,route+(result.status()===status ? "" : ": "+await result.text()));
       return result.json();
     }
-    const group = (kind,name,members) => api(admin,"groups",201,{kind,name,leaders:["writer"],members});
+    const group = (kind,name,members,leaders=["writer"]) => api(admin,"groups",201,{kind,name,leaders,members});
     const projectA = await group("プロジェクト","集計試験・運搬",[auditorSubject]);
     const projectB = await group("プロジェクト","集計試験・報告",[]);
-    const audience = await group("部署","集計試験・閲覧",[auditorSubject,"reader"]);
+    const audience = await group("部署",longGroupName,["reader"],["writer",auditorSubject]);
     const overlap = await group("部署","集計試験・兼務",["reader"]);
     const narrow = await group("部署","集計試験・本人のみ",[]);
     async function publish(project, viewers, title, text) {
@@ -179,6 +180,8 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.ok(!JSON.stringify(entries).includes(term));
     await api(auditor,b.resource+"/audit",403);
     await capture(auditorPage,"usage-scope");
+    await selector.getByRole("button",{name:"集計",exact:true}).press("Enter");
+    await checkLongGroup(auditorPage,id=>capture(auditorPage,id));
     const theme = auditorPage.getByLabel("表示モード");
     const viewport = auditorPage.viewportSize();
     const appearance = await theme.inputValue();
@@ -293,3 +296,53 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     await fixtures.close();
   }
 };
+
+
+// OPS-051 / UI-003: 名簿の閲覧範囲を持つ監査担当で、同じ集計画面の開閉と長い所属名を検査する。
+async function checkLongGroup(page,capture) {
+  const table = page.getByRole("table",{name:"所属別の閲覧状況",exact:true});
+  const cell = table.getByRole("cell",{name:longGroupName,exact:true});
+  await cell.waitFor();
+  const viewport = page.viewportSize(), theme = page.getByLabel("表示モード");
+  const previous = await theme.inputValue();
+  const toggle = page.locator("summary").filter({hasText:/^所属組織の監査を出力$/});
+  const exportAction = page.getByRole("button",{name:"監査記録を出力",exact:true});
+  try {
+    for (const width of [320,390,1280]) {
+      await page.setViewportSize({width,height:844});
+      for (const mode of ["light","dark"]) {
+        await theme.selectOption(mode);
+        assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
+        for (const open of [true,false]) {
+          const label = "[usage-long-group] "+width+"px "+mode+" open="+open;
+          await toggle.press("Enter");
+          assert.equal(await exportAction.isVisible(),open,label);
+          assert.ok(await toggle.evaluate(el=>el.matches(":focus-visible")),label);
+          assert.equal(await table.count(),1,label);
+          assert.deepEqual(await table.getByRole("columnheader").allTextContents(),
+            ["所属","種別","閲覧者数","閲覧回数"],label);
+          assert.ok(await cell.evaluate(el=>{
+            const body = document.documentElement;
+            const tableBounds = el.closest("table").getBoundingClientRect();
+            const cellBounds = el.getBoundingClientRect();
+            const content = new Range();
+            content.selectNodeContents(el);
+            const actions = [...document.querySelectorAll("article button")]
+              .filter(button=>button.checkVisibility()).map(button=>button.getBoundingClientRect());
+            const overlaps = (a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left) &&
+              Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top);
+            return body.scrollWidth<=innerWidth && tableBounds.left>=0 && tableBounds.right<=innerWidth &&
+              [...content.getClientRects()].every(rect=>rect.left>=cellBounds.left && rect.right<=cellBounds.right) &&
+              actions.every((rect,i)=>!overlaps(rect,tableBounds) && !actions.slice(i+1).some(other=>overlaps(rect,other)));
+          }),label);
+          if (width===320 && mode==="light") {
+            await capture(open?"usage-group-open-narrow":"usage-group-closed-narrow");
+          }
+        }
+      }
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+    await theme.selectOption(previous);
+  }
+}
