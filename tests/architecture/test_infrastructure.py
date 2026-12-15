@@ -181,7 +181,7 @@ def test_releases_and_errors(template):
     assert not any(f["Handler"].endswith(".notify") for f in business)
 
 
-def test_log_inventory_routes(template, tmp_path, expected_error):
+def test_log_inventory_routes(template, tmp_path, expected_error, monkeypatch):
     """APIの全操作と配備先のログ経路を照合し、通知漏れ・再帰と配備設定の転載を防ぐ。"""
     from copy import deepcopy
 
@@ -256,6 +256,58 @@ def test_log_inventory_routes(template, tmp_path, expected_error):
     recursive["Resources"][reporter]["Properties"]["LoggingConfig"] = functions[backend]["LoggingConfig"]
     with expected_error(ValueError, match="配送関数を通知元"):
         write_log_inventory(tmp_path, recursive, spec)
+
+    # 配送開始が拒否された後、配送関数自身が出力したエラーを合成の購読経路に戻す。
+    from base64 import b64encode
+    from gzip import compress
+    from unittest.mock import Mock
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src.operations import notify
+
+    subscriptions = [
+        item["Properties"] for item in template.find_resources("AWS::Logs::SubscriptionFilter").values()
+    ]
+    operations_group = functions[backend]["LoggingConfig"]["LogGroup"]
+    reporter_group = functions[reporter].get("LoggingConfig", {}).get("LogGroup") or {"default": reporter}
+    delivery_client = Mock()
+    delivery_client.start_execution.side_effect = ClientError(
+        {"Error": {"Code": "ThrottlingException"}}, "StartExecution"
+    )
+    monkeypatch.setattr(boto3, "client", lambda *_args, **_kwargs: delivery_client)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+
+    def route_error(group, item):
+        # エラー種別は両方とも購読条件を満たす。違いは合成で解決したロググループだけ。
+        notified = 0
+        for subscription in subscriptions:
+            if subscription["LogGroupName"] != group:
+                continue
+            assert subscription["DestinationArn"] == {"Fn::GetAtt": [reporter, "Arn"]}
+            notified += 1
+            body = {
+                "messageType": "DATA_MESSAGE",
+                "logGroup": json.dumps(group),
+                "logStream": "fixture-stream",
+                "logEvents": [
+                    {
+                        "id": item,
+                        "timestamp": 1_000_000,
+                        "message": json.dumps({"level": "ERROR", "requestId": item}),
+                    }
+                ],
+            }
+            notify({"awslogs": {"data": b64encode(compress(json.dumps(body).encode())).decode()}}, None)
+        return notified
+
+    with expected_error(ClientError, match="ThrottlingException"):
+        route_error(operations_group, "00000000-0000-4000-a000-000000000001")
+    assert delivery_client.start_execution.call_count == 1
+    assert route_error(reporter_group, "00000000-0000-4000-a000-000000000002") == 0
+    assert delivery_client.start_execution.call_count == 1
 
 
 def test_smoke_identities(monkeypatch, expected_error):
