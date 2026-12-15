@@ -927,6 +927,7 @@ def organizations():
             "\n".join(group.get("leaders", [state["me"]["subject"]])),
             True,
             required=True,
+            one_person_per_line=True,
         )
         field("members", "メンバーの利用者ID（1行に1人）", "\n".join(group.get("members", [])), True)
         with t.details(on_input=update_summary):

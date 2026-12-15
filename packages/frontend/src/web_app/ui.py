@@ -48,8 +48,12 @@ def selected(key):
     return [str(options.item(i).value) for i in range(options.length)]
 
 
+def line_values(text):
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
 def words(key):
-    return [line.strip() for line in value(key).splitlines() if line.strip()]
+    return line_values(value(key))
 
 
 def notify(message, error=False):
@@ -74,6 +78,13 @@ def allow_leave():
     return True
 
 
+def exceeded_line_limit(item):
+    maximum = item.getAttribute("data-max-lines")
+    if maximum and len(line_values(str(item.value))) > int(maximum):
+        return int(maximum)
+    return None
+
+
 def invalid_field(item):
     """保存前と修正中に、必須入力と保存契約の形式を同じ条件で検査する。"""
     value = str(item.value).strip()
@@ -81,6 +92,7 @@ def invalid_field(item):
     return (
         not item.checkValidity()
         or (item.required and not value)
+        or exceeded_line_limit(item) is not None
         or bool(value and pattern and re.fullmatch(str(pattern), value) is None)
     )
 
@@ -231,6 +243,8 @@ def validation(container):
             if item.required and not str(item.value).strip()
             else "入力内容を確認してください。"
         )
+        if maximum := exceeded_line_limit(item):
+            hint.textContent = f"{maximum}人以内にしてください（1行に1人）。"
         row.appendChild(link)
         row.appendChild(hint)
         summary.appendChild(row)
@@ -301,7 +315,17 @@ def input_label(key, label, required):
         t.span(label)
 
 
-def field(key, label, initial="", multiline=False, *, required=False, maxlength=None, input_mode=None):
+def field(
+    key,
+    label,
+    initial="",
+    multiline=False,
+    *,
+    required=False,
+    maxlength=None,
+    input_mode=None,
+    one_person_per_line=False,
+):
     spec = FORM_FIELDS.get("quote" if key.startswith("quote-") else key)
     if spec:
         maxlength = spec["maximum"] or maxlength
@@ -309,9 +333,10 @@ def field(key, label, initial="", multiline=False, *, required=False, maxlength=
             required = spec["required"]
     input_label(key, label, required)
     if multiline:
-        t.textarea(
-            initial, id=key, required=required, **({"maxlength": maxlength} if maxlength is not None else {})
-        )
+        attrs = {"maxlength": maxlength} if maxlength is not None else {}
+        if one_person_per_line and spec and spec["maximum_items"] is not None:
+            attrs["data_max_lines"] = spec["maximum_items"]
+        t.textarea(initial, id=key, required=required, **attrs)
     else:
         attrs = {"maxlength": maxlength} if maxlength is not None else {}
         if spec and spec["pattern"]:
