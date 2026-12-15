@@ -128,6 +128,19 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
   assert.ok(gap(rawY,afterToc)<=3,`${width}: 目次を閉じて同じ位置 ${rawY} -> ${afterToc}`);
   await capture(page,width+"-drawer-return");
 
+  // デモ #145: 目次の項目へ移った後も Escape で閲覧位置と直前の会話入力を保つ。
+  if (width===390) {
+    await toc.press("Enter");
+    await dialog.getByRole("button",{name:"出発前の準備",exact:true}).waitFor();
+    await page.keyboard.press("Tab");
+    assert.ok(await focused(dialog.getByRole("button",{name:"出発前の準備",exact:true})),
+      "[reader-toc-keyboard-item] 閉じるボタンから目次の項目へ移る");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    assert.ok(await focused(toc),"[reader-toc-keyboard-return] 目次を開いたボタンに戻る");
+    assert.ok(gap(rawY,await y(source))<=3,"[reader-toc-keyboard-position] 原文の同じ位置に戻る");
+  }
+
   await ai.press("Enter");
   assert.equal(await field.inputValue(),draft,"閉じた会話の書きかけを保持");
   const ask = dialog.getByRole("button",{name:"質問する",exact:true});
