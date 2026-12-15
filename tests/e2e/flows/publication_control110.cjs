@@ -238,6 +238,7 @@ async function stopClearance(page,button) {
       for(const mode of ["light","dark"]) {
         await theme.selectOption(mode);
         assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
+        await actionKinds(page,button,"[publication-action-kinds] "+width+" "+mode);
         await button("公開履歴を確認").press("Tab");
         for(const name of ["掲載停止","受付停止"]) {
           if(name==="受付停止") await page.keyboard.press("Tab");
@@ -269,4 +270,34 @@ async function stopClearance(page,button) {
     await page.setViewportSize(viewport);
     await theme.selectOption(previous);
   }
+}
+
+
+// UI-003: 同じ文書の主操作・入力の中止・公開停止を、確定せず見分けられること。
+async function actionKinds(page,button,label) {
+  const primary = page.getByRole("button",{name:/^(公開へ|公開申請へ)$/});
+  const cancel = page.getByRole("link",{name:"入力を中止",exact:true});
+  const danger = button("掲載停止");
+  const style = target=>target.evaluate(el=>{
+    const css = getComputedStyle(el), box = el.getBoundingClientRect();
+    const ring = parseFloat(css.outlineWidth)+parseFloat(css.outlineOffset);
+    return {
+      foreground:css.color, background:css.backgroundColor, border:css.borderColor,
+      focus:el.matches(":focus-visible") && ring>0 &&
+        Math.min(box.left,box.top,innerWidth-box.right,innerHeight-box.bottom)>=ring &&
+        el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),
+    };
+  });
+  await button("下書きを保存").press("Tab");
+  const neutral = await style(cancel);
+  await page.keyboard.press("Tab");
+  const main = await style(primary);
+  const stop = await style(danger);
+  assert.equal(await primary.evaluate(el=>el.matches("button.primary:not(.danger):enabled")),true,label);
+  assert.equal(await cancel.evaluate(el=>el.matches("a.cancel:not(.primary,.danger)[href]")),true,label);
+  assert.equal(await danger.evaluate(el=>el.matches("button.danger:not(.primary):enabled")),true,label);
+  assert.notEqual(main.background,stop.background,label);
+  assert.notEqual(neutral.foreground,stop.foreground,label);
+  assert.equal(stop.border,stop.foreground,label);
+  assert.ok(main.focus && neutral.focus,label);
 }
