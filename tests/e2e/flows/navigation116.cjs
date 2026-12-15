@@ -12,7 +12,7 @@ module.exports = async (page, capture) => {
     for (const mode of ["light","dark"]) {
       await theme.selectOption(mode);
       assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
-      await accountPanel(page,mode);
+      await accountPanel(page,mode,capture);
       for (const width of [320,390,768]) {
         await page.setViewportSize({width,height:844});
         const label = mode+" "+width+"px";
@@ -72,7 +72,7 @@ module.exports.activity = async (page,width) => {
 };
 
 // UI-003: 長い合成表示名でも、所属の開閉で次の操作を覆わない。
-async function accountPanel(page,mode) {
+async function accountPanel(page,mode,capture) {
   const summary = page.locator(".account-name");
   const group = page.locator(".account-card p");
   const logout = page.getByRole("button",{name:"ログアウト",exact:true});
@@ -99,6 +99,7 @@ async function accountPanel(page,mode) {
             (!document.querySelector(".account").open || (card.left>=0 && card.right<=innerWidth && card.top>=box.bottom+ring));
         });
         assert.ok(result,label);
+        await capture("116-account-"+width+"-"+(opened?"open":"closed")+"-"+mode);
       }
     }
   } finally {

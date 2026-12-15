@@ -25,6 +25,8 @@
   --layer-suggestions: 4;
   --gap: 16px;
   --space: 24px;
+  --action-padding: .5rem .9rem;
+  --action-inline-space: .35rem;
   font: 16px/1.5 Roboto, Arial, "Yu Gothic UI", "Noto Sans JP", sans-serif;
   color: var(--ink);
   background: var(--page);
@@ -43,7 +45,7 @@ button, summary, select, [role="option"] { cursor: pointer; }
 a { color: inherit; text-underline-offset: .2em; }
 button, .create > summary {
   background: var(--surface); border: 1px solid var(--edge); border-radius: 5px;
-  padding: .5rem .9rem; font-weight: 600; max-width: 100%; overflow-wrap: anywhere;
+  padding: var(--action-padding); font-weight: 600; max-width: 100%; overflow-wrap: anywhere;
 }
 button:hover, nav a:hover, [role="option"]:hover { background: var(--hover); }
 button.primary, .create > summary { background: var(--brand-fill); color: var(--brand-on); border-color: var(--brand-fill); }
@@ -124,7 +126,7 @@ input, select, textarea { width: 100%; max-width: 100%; padding: .55rem .7rem; c
 textarea { min-height: 6rem; resize: vertical; }
 #body { min-height: 12rem; }
 select[multiple] { min-height: 5rem; }
-article button { margin: .4rem .35rem .15rem 0; }
+article button { margin: .4rem var(--action-inline-space) .15rem 0; }
 summary { padding: .4rem 0; font-weight: 600; }
 details details { margin: .75rem 0; }
 .create { text-align: right; }
@@ -175,7 +177,7 @@ html[data-mode=dark] .guide-dark { display: block; }
   html[data-mode=system] .guide-dark { display: block; }
 }
 
-a.cancel { display: inline-block; padding: .5rem .9rem; margin-inline: .35rem; color: var(--muted); }
+a.cancel { display: inline-block; padding: var(--action-padding); margin-inline: var(--action-inline-space); color: var(--muted); }
 button.danger { color: var(--error); border-color: currentColor; }
 button.danger:focus-visible { outline-color: var(--error); }
 #profile-editor a.cancel { margin-block-start: calc(var(--gap) / 2); }
