@@ -282,6 +282,8 @@ async def stats(row, detail):
         return
     state["period"] = period
     state["result"] = {"title": row["title"], "data": data, "detail": detail, "period": period}
+    if detail:
+        state["audit_result_focus"] = True
 
 
 def audit_time(stamp):
@@ -364,7 +366,8 @@ def dashboard():
     result = state["result"]
     if result:
         with t.div(classes="panel"):
-            t.h2(result["title"])
+            attrs = {"id": "audit-result-heading", "tabindex": "-1"} if result.get("detail") else {}
+            t.h2(result["title"], **attrs)
             data = result.get("data")
             if period := result.get("period"):
                 start, end = (period[key] or "指定なし" for key in ("start", "end"))

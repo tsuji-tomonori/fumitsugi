@@ -179,15 +179,46 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.ok(!JSON.stringify(entries).includes(term));
     await api(auditor,b.resource+"/audit",403);
     await capture(auditorPage,"usage-scope");
-    const detailResponse = auditorPage.waitForResponse(response=>{
-      const url = new URL(response.url());
-      return url.pathname==="/api/"+a.resource+"/audit" &&
-        url.searchParams.get("start")===start && url.searchParams.get("end")===end;
-    });
-    await selector.getByRole("button",{name:"閲覧明細",exact:true}).press("Enter");
-    assert.equal((await detailResponse).status(),200);
-    const audit = auditorPage.locator("table.audit");
-    await audit.getByRole("columnheader",{name:"日時（日本時間）",exact:true}).waitFor();
+    const theme = auditorPage.getByLabel("表示モード");
+    const viewport = auditorPage.viewportSize();
+    const appearance = await theme.inputValue();
+    const audit = auditorPage.getByRole("table",{name:"閲覧明細",exact:true});
+    try {
+      for (const width of [320,390]) {
+        await auditorPage.setViewportSize({width,height:viewport.height});
+        for (const mode of ["light","dark"]) {
+          await theme.selectOption(mode);
+          const label = "[audit-detail-keyboard] "+width+"px "+mode;
+          assert.equal(await auditorPage.locator("html").getAttribute("data-mode"),mode,label);
+          await selector.getByRole("button",{name:"集計",exact:true}).focus();
+          await auditorPage.keyboard.press("Tab");
+          assert.ok(await selector.getByRole("button",{name:"閲覧明細",exact:true})
+            .evaluate(el=>el.matches(":focus-visible")),label);
+          const response = auditorPage.waitForResponse(reply=>{
+            const url = new URL(reply.url());
+            return url.pathname==="/api/"+a.resource+"/audit" &&
+              url.searchParams.get("start")===start && url.searchParams.get("end")===end;
+          });
+          await auditorPage.keyboard.press("Enter");
+          assert.equal((await response).status(),200,label);
+          await auditorPage.waitForFunction(()=>document.activeElement?.id==="audit-result-heading");
+          assert.ok(await auditorPage.locator("#audit-result-heading").evaluate(el=>{
+            const style = getComputedStyle(el), box = el.getBoundingClientRect();
+            const pad = parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+            return el.matches(":focus-visible") && style.outlineStyle!=="none" && pad>0 &&
+              Math.min(box.left,box.top,innerWidth-box.right,innerHeight-box.bottom)>=pad;
+          }),label);
+          assert.deepEqual(await audit.getByRole("columnheader").allTextContents(),
+            ["日時（日本時間）","利用者","操作","版"],label);
+          await auditorPage.keyboard.press("Tab");
+          assert.ok(await selector.getByRole("button",{name:"集計",exact:true})
+            .evaluate(el=>el.matches(":focus-visible")),label);
+        }
+      }
+    } finally {
+      await auditorPage.setViewportSize(viewport);
+      await theme.selectOption(appearance);
+    }
     const operations = await audit.getByRole("row").locator("td:nth-child(3)").allTextContents();
     assert.equal(operations.filter(name=>name==="閲覧").length,2);
     assert.equal(operations.filter(name=>name==="回答参照").length,1);

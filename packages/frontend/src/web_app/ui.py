@@ -166,6 +166,9 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
     inquiry = state.pop("inquiry_result_focus", None)
     on_inquiry_board = inquiry and trigger and state.get("url") == prior_url == current_url()
     focused = document.activeElement
+    focus_audit = state.pop("audit_result_focus", False) and trigger and (
+        state.get("url") == prior_url == current_url() and focused in (trigger, document.body)
+    )
     focus_outcome = on_inquiry_board and focused in (trigger, document.body)
     keep_focus_id = str(focused.id or "") if on_inquiry_board and not focus_outcome and focused else ""
     if trigger and trigger.id == "profile-open" and state.get("profile") and prior_url == current_url():
@@ -200,6 +203,8 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
             else:
                 if state["page"] == "操作履歴":
                     window.scrollTo(0, 0)
+    elif focus_audit and (heading := document.getElementById("audit-result-heading")):
+        heading.focus()
     elif focus_outcome and (
         outcome := document.getElementById("inquiry-outcome-" + inquiry)
         or document.getElementById("task-board-heading")
