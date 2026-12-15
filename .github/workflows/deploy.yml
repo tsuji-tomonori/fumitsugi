@@ -55,14 +55,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in {1..100}; do
-            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0]')
-            state=$(jq -r 'if .status == "completed" then .conclusion else "waiting" end' <<< "$result")
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA")
+            state=$(jq -ers --arg sha "$GITHUB_SHA" '
+              if length != 1 or (.[0].workflow_runs | type) != "array" then error("Invalid Verify response")
+              elif (.[0].workflow_runs | length) == 0 then "not-listed"
+              else .[0].workflow_runs[0] |
+                if .head_sha != $sha or .head_branch != "main" or .event != "push" then
+                  error("Verify run does not match this main commit")
+                elif .status == "completed" then
+                  if .conclusion != "success" then error("Verify did not succeed")
+                  elif (.id | type) != "number" or .id <= 0 or (.id | floor) != .id then
+                    error("Invalid Verify run ID")
+                  else "run_id=\(.id)" end
+                elif .status == "queued" or .status == "in_progress" or .status == "requested" or
+                     .status == "waiting" or .status == "pending" then "waiting"
+                else error("Invalid Verify status") end
+              end
+            ' <<< "$result")
             case "$state" in
-              success) echo "run_id=$(jq -r .id <<< "$result")" >> "$GITHUB_OUTPUT"; exit 0 ;;
-              waiting) sleep 15 ;;
-              *) echo "Verify: $state" >&2; exit 1 ;;
+              run_id=*) echo "$state" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              not-listed|waiting) sleep 15 ;;
+              *) exit 1 ;;
             esac
           done
+          echo "Verify did not succeed within the wait limit." >&2
           exit 1
 
   deploy:
