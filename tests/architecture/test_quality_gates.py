@@ -326,12 +326,13 @@ def test_assertion_execution(tmp_path, monkeypatch, numbers, missing):
     ] == ["14", "14"]
 
 
-def test_policy_provenance():
+def test_policy_provenance(tmp_path, monkeypatch):
     """引き継ぎ表の17タスクは実在する正本を指し、定期検査と配備確認を追跡できる。"""
     assert len(TASKS) == 17 and all(Path(path).exists() for _, _, path, _ in TASKS)
     deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text())["jobs"]
     assert set(deploy["release"]["needs"]) == {"verify-merge", "verify-main", "deploy"}
     assert "schedule:" in Path(".github/workflows/check.yml").read_text()
+    check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch)
 
 
 @pytest.mark.parametrize(
@@ -2020,7 +2021,7 @@ def session_test_misattributions(gateway, implementation):
     )
 
 
-def test_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
+def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
     """検査の未掲載は待ち、同じmainの検査成功だけを配備に引き渡す。"""
     deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     script = next(step["run"] for step in deploy["jobs"]["verify-main"]["steps"] if step.get("id") == "verified")
