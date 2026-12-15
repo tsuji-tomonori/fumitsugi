@@ -159,6 +159,41 @@ async function mobileEditor(browser, origin, id, folder, screen) {
   await source.waitFor();
   assert.equal(await source.inputValue(),changed);
   assert.ok(["元に戻す","やり直す","太字",action].every(name=>touches.includes(name)));
+  // UI-053: Chromium の合成変換。実機の IME や物理 Enter の試験ではない。
+  await page.setViewportSize({width:390,height:844});
+  await button("整形編集").tap();
+  await para.tap();
+  await page.keyboard.press("Home");
+  for(const _ of "帰着後5営業日以内に") await page.keyboard.press("ArrowRight");
+  for(const _ of "提出") await page.keyboard.press("Shift+ArrowRight");
+  assert.equal(await selection(),"提出");
+  page.on("request",watchWrites);
+  for(const candidate of ["しんせい","申請"]){
+   await composition.send("Input.imeSetComposition",{text:candidate,selectionStart:candidate.length,selectionEnd:candidate.length});
+   assert.ok((await para.innerText()).includes(candidate+"してください。"));
+   assert.equal(await source.inputValue(),changed);
+   assert.deepEqual(writes,[]);
+  }
+  await composition.send("Input.insertText",{text:"申請"});
+  const draft=changed.replace("提出","申請");
+  assert.equal(await source.inputValue(),draft);
+  assert.deepEqual(writes,[]);
+  const saving=page.waitForResponse(r=>r.request().method()==="PUT" &&
+    new URL(r.url()).pathname==="/api/documents/"+id+"/personal-draft");
+  await button("下書きを保存").tap();
+  const response=await saving;
+  assert.equal(response.status(),200);
+  assert.equal(response.request().postDataJSON().text,draft);
+  await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
+  await page.reload();
+  await button("自分の作業を読み込む").tap();
+  await button("整形編集").tap();
+  assert.equal(await source.inputValue(),draft,"[ime-draft-roundtrip] 確定した文字と前後の記法を保つ");
+  assert.equal(await para.innerText(),"帰着後5営業日以内に申請してください。");
+  assert.equal(await para.locator("strong").innerText(),"帰着後");
+  assert.equal(await page.locator("#rich-body table th").first().innerText(),"区分");
+  assert.deepEqual(writes,["PUT"]);
+  page.off("request",watchWrites);
  } finally {await actor.close();}
 }
 
