@@ -1,0 +1,12 @@
+{
+  "files": {
+    "audit-scale.json": "fd3062111cd7c56630164fa38c9742a8229fedbb3341615ed004317270309da3"
+  },
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "49869270121",
+    "sha": "525749412511ea805f065a7d1993a55206d41a77"
+  }
+}
