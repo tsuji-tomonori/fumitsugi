@@ -56,33 +56,42 @@ module.exports = async (page, capture) => {
 };
 
 // UI-003: 兼務とは別に、一般閲覧者と監査のみの実画面でも同じ利用者メニューを確認する。
-module.exports.accountRoles = async (browser,portal,capture) => {
-  for (const [role,token,auditor] of [
-    ["reader","reader-fixture",false], ["auditor","reader-fixture-auditor",true],
-  ]) {
+module.exports.accountRoles = (browser,portal,capture) => accountRoles(browser,portal,capture,[
+  ["reader","reader-fixture",false,false,"documents","文書"],
+  ["auditor","reader-fixture-auditor",false,true,"documents","文書"],
+]);
+
+// UI-003: 執筆者と審査担当も、その役割の業務画面で狭幅の開閉を確認する。
+module.exports.accountWorkRoles = (browser,portal,capture) => accountRoles(browser,portal,capture,[
+  ["writer","editor-fixture",false,false,"workspace","編集・承認"],
+  ["reviewer","review-fixture",true,false,"requests","閲覧申請"],
+],[320,390]);
+
+async function accountRoles(browser,portal,capture,roles,widths) {
+  for (const [role,token,admin,auditor,route,title] of roles) {
     const context = await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
     try {
       const page = await context.newPage();
       await page.addInitScript(value=>localStorage.setItem("access",value),token);
       const me = page.waitForResponse(r=>new URL(r.url()).pathname==="/api/me" && r.ok());
-      await page.goto(new URL("#/documents",portal).href);
+      await page.goto(new URL("#/"+route,portal).href);
       const actor = await (await me).json();
-      assert.equal(actor.admin,false);
+      assert.equal(actor.admin,admin);
       assert.equal(actor.auditor,auditor);
-      await page.getByRole("heading",{name:"文書",exact:true}).waitFor();
+      await page.getByRole("heading",{name:title,exact:true,level:1}).waitFor();
       for (const mode of ["light","dark"]) {
         await page.getByLabel("表示モード").selectOption(mode);
         assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
         await accountPanel(page,mode,async id=>{
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),role+" "+id);
           await capture(page,id.replace("116-account-","116-account-"+role+"-"));
-        });
+        },widths);
       }
     } finally {
       await context.close();
     }
   }
-};
+}
 
 // UI-003: 直通リンクのない画面は、目的とその中の画面をそれぞれ一つずつ示す。
 module.exports.activity = async (page,width) => {
@@ -105,7 +114,7 @@ module.exports.activity = async (page,width) => {
 };
 
 // UI-003: 長い合成表示名でも、所属の開閉で次の操作を覆わない。
-async function accountPanel(page,mode,capture) {
+async function accountPanel(page,mode,capture,widths=[320,390,781,900]) {
   const summary = page.locator(".account-name");
   const group = page.locator(".account-card p");
   const logout = page.getByRole("button",{name:"ログアウト",exact:true});
@@ -114,7 +123,7 @@ async function accountPanel(page,mode,capture) {
   try {
     await set(summary,"設計保守部門の品質保証担当者");
     await set(group,"部門横断品質検証担当".repeat(20));
-    for (const width of [320,390,781,900]) {
+    for (const width of widths) {
       await page.setViewportSize({width,height:844});
       for (const opened of [true,false]) {
         const label = "[account-clearance] "+mode+" "+width+"px open="+opened;
