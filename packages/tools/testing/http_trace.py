@@ -1600,6 +1600,41 @@ CASE_OPERATIONS = {
             'seen == (key, "承認待ち", generation + 4, [])',
             expected_state=("承認待ち", 5),
         ),
+        "reassigned-feed-before": Operation(
+            "同じ閲覧申請が現在の担当者に出る",
+            ("GET", "/api/messages", 200),
+            '(current_notice["kind"], current_notice["target"]) == ("閲覧承認依頼", key)',
+        ),
+        "reassigned-read-before": Operation(
+            "現在の担当者が既読にしても未処理の申請を残す",
+            ("PUT", "/api/messages/{key}/read", 200),
+            '(feed["items"][0]["read"], feed["unread"], feed["pending"]) == (True, 0, 1)',
+        ),
+        "reassigned-team-before": Operation(
+            "編集担当の変更前の責任者と世代を読む",
+            ("GET", "/api/groups", 200),
+            '(team["leaders"], team["generation"]) == (["owner", "approver"], 1)',
+        ),
+        "reassigned-team-change": Operation(
+            "申請を変更せず組織の責任者だけを更新する",
+            ("PUT", "/api/groups/{key}", 200),
+            '(roster["leaders"], roster["generation"]) == (["owner"], 2)',
+        ),
+        "reassigned-former-feed": Operation(
+            "担当資格を外した同じ利用者に通知も件数も出さない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
+        "reassigned-active-request": Operation(
+            "有効な担当者には同じ世代の承認待ち申請が残る",
+            ("GET", "/api/access-requests", 200),
+            'seen == (key, "承認待ち", fresh["generation"], True)',
+        ),
+        "reassigned-active-feed": Operation(
+            "有効な担当者に同じ申請の件名と要対応を表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("閲覧承認依頼", key, "運用手順", 1)',
+        ),
     },
     "tests/test_governance.py::test_publication_withdrawal": {
         "reviewer-withdraw": Operation(

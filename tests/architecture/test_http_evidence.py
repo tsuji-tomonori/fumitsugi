@@ -637,6 +637,14 @@ def test_conflict_receipts_require_each_operation(tmp_path, expected_error):
     with expected_error(ValueError, match="200: 操作別の検査が未実行（activity-roster"):
         response_matrix(spec, junit)
     add_case(suite, activity_sample())
+    add_case(
+        suite,
+        operation_sample(
+            WITHDRAW_CASE,
+            outputs=WITHDRAW_OUTPUTS | {"reassigned-team-change": {"generation": 2}},
+            inputs={"withdraw-access": {"expected": 1}},
+        ),
+    )
     ElementTree.ElementTree(suite).write(junit)
     assert {status for status in response_matrix(spec, junit)[0][3]} == {"200", "401", "409"}
     shown = "\n".join(render(actual, actual["observation"]))
@@ -1119,7 +1127,7 @@ def check_withdrawal_and_audit(expected_error, junit):
     for node, size, outputs, inputs in (
         (METADATA_CASE, 18, METADATA_OUTPUTS, {}),
         (ACCESS_CASE, 19, ACCESS_OUTPUTS, {}),
-        (WITHDRAW_CASE, 22, WITHDRAW_OUTPUTS, {"withdraw-access": {"expected": 1}}),
+        (WITHDRAW_CASE, 29, WITHDRAW_OUTPUTS, {"withdraw-access": {"expected": 1}}),
         (
             "tests/test_governance.py::test_publication_withdrawal",
             18,

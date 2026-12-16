@@ -1057,6 +1057,40 @@ def test_access_withdrawal(client, checked_response):
         fresh = response.json()
         seen = fresh["id"], fresh["status"], fresh["generation"], fresh["votes"]
         assert seen == (key, "承認待ち", generation + 4, [])
+    login("approver")
+    with checked_response("reassigned-feed-before", "/api/messages") as response:
+        [current_notice] = response.json()["items"]
+        assert (current_notice["kind"], current_notice["target"]) == ("閲覧承認依頼", key)
+    with checked_response("reassigned-read-before", "/api/messages/" + current_notice["id"] + "/read") as response:
+        feed = response.json()
+        assert (feed["items"][0]["read"], feed["unread"], feed["pending"]) == (True, 0, 1)
+    login("owner")
+    with checked_response("reassigned-team-before", "/api/groups") as response:
+        [team] = [group for group in response.json() if group["name"] == "編集担当"]
+        assert (team["leaders"], team["generation"]) == (["owner", "approver"], 1)
+    replacement = {
+        "kind": team["kind"],
+        "name": team["name"],
+        "leaders": ["owner"],
+        "viewers": team["viewers"],
+        "expected": team["generation"],
+    }
+    with checked_response("reassigned-team-change", "/api/groups/" + team["id"], json=replacement) as response:
+        roster = response.json()
+        assert (roster["leaders"], roster["generation"]) == (["owner"], 2)
+    login("approver")
+    with checked_response("reassigned-former-feed", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
+    login("owner")
+    with checked_response("reassigned-active-request", "/api/access-requests") as response:
+        [task] = response.json()
+        seen = (task["id"], task["status"], task["generation"], task["can_vote"])
+        assert seen == (key, "承認待ち", fresh["generation"], True)
+    with checked_response("reassigned-active-feed", "/api/messages") as response:
+        feed = response.json()
+        [current_notice] = feed["items"]
+        seen = (current_notice["kind"], current_notice["target"], current_notice["title"], feed["pending"])
+        assert seen == ("閲覧承認依頼", key, "運用手順", 1)
     with transaction() as db:
         assert {r["status"] for r in db.rows("access-history")} == {"差戻し", "取下げ"}
 
