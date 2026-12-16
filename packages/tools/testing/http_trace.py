@@ -1308,6 +1308,11 @@ CASE_OPERATIONS = {
             ("POST", CHANGE_PATH + "/preview", 403),
             'response.json() == {"detail": DIRECTORY_RESTRICTED}',
         ),
+        "profile-admin-before": Operation(
+            "停止対象は停止前に自身の管理権限を持つ",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "person", "auditor": False, "admin": True}',
+        ),
         "profile-self": Operation(
             "操作している管理者本人の利用停止は事前確認で拒む",
             ("POST", CHANGE_PATH + "/preview", 422),
@@ -1351,6 +1356,11 @@ CASE_OPERATIONS = {
             "同じ停止を再送したときは初回と同じ監査記録を返す",
             ("POST", CHANGE_PATH, 200),
             "response.json() == stopped",
+        ),
+        "profile-admin-remains": Operation(
+            "別管理者の利用停止後も操作した管理者の権限を保つ",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "admin", "auditor": False, "admin": True}',
         ),
         "profile-stopped-account": Operation(
             "停止済みの本人は既存のセッションで利用者情報を取得できない",
