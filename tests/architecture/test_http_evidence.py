@@ -1122,7 +1122,7 @@ def check_withdrawal_and_audit(expected_error, junit):
         (WITHDRAW_CASE, 16, WITHDRAW_OUTPUTS, {"withdraw-access": {"expected": 1}}),
         (
             "tests/test_governance.py::test_publication_withdrawal",
-            12,
+            18,
             {"withdraw-publication": {"draft": None, "published": None, "sequence": 3}},
             {"withdraw-publication": {"expected": 2}},
         ),

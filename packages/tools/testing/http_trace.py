@@ -1613,6 +1613,36 @@ CASE_OPERATIONS = {
             ("GET", DOCUMENT, 200),
             '(viewed["id"], viewed["decision"]["reason"]) == (new["draft"], reject["reason"])',
         ),
+        "returned-publication-feed": Operation(
+            "再提出版の差戻しを本人の要対応通知に表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("公開差戻し", document, proposal["title"], False, 1, 1)',
+        ),
+        "returned-publication-non-owner": Operation(
+            "申請本人でなければ差戻しの件名・件数を表示しない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
+        "notice-resubmit-publication": Operation(
+            "差戻した版とは別の未公開版を再提出する",
+            ("POST", "/api/documents/{key}/revisions", 201),
+            'ready["published"] is None and ready["draft"] != new["draft"]',
+        ),
+        "notice-accept-publication": Operation(
+            "再提出した版を公開する",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'response.json()["published"] == ready["draft"]',
+        ),
+        "published-document-feed": Operation(
+            "公開先に公開版名と未読1件だけを表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("公開", document, resubmit["title"], False, 1, 0)',
+        ),
+        "published-document-outsider": Operation(
+            "公開対象外には公開版名も件数も表示しない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
     },
     "tests/test_governance.py::test_usage_and_audit_export": {
         "search-arrival": Operation(
