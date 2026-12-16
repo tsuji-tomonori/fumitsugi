@@ -976,6 +976,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/inline_attachment145.cjs")(browser, portal);
     await require("./flows/draft_feedback145.cjs")(browser, portal);
     await require("./flows/navigation116.cjs").accountRoles(browser,portal,captureOn);
+    await require("./flows/navigation116.cjs").accountWorkRoles(browser,portal,captureOn);
     const overview = await require("./flows/usage126.cjs")(browser, portal, "build/evidence/screenshots");
     for (const scene of overview.screenshots) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
