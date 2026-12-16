@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function orgDeleteActions(page, confirm, cancel) {
+module.exports = async function orgDangerActions(page, confirm, cancel, action="組織の削除") {
   const theme = page.getByLabel("表示モード");
   const previousMode = await theme.inputValue(), previousSize = page.viewportSize();
   const appearance = target => target.evaluate(el => {
@@ -8,12 +8,12 @@ module.exports = async function orgDeleteActions(page, confirm, cancel) {
     return {color: css.color, border: css.borderColor};
   });
   assert.notEqual(await confirm.evaluate(el => document.activeElement === el), true,
-    "確認画面を開くだけで削除の確定にフォーカスしない");
+    action + "の確認画面を開くだけで確定にフォーカスしない");
   try {
     for (const width of [390, 1280]) {
       await page.setViewportSize({width, height:780});
       for (const mode of ["light", "dark"]) {
-        const label = "組織の削除 " + width + " " + mode;
+        const label = action + " " + width + " " + mode;
         await theme.selectOption(mode);
         await page.locator("html[data-mode=" + mode + "]").waitFor();
         const destructive = await appearance(confirm), abort = await appearance(cancel);
