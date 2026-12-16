@@ -1111,6 +1111,16 @@ CASE_OPERATIONS = {
             'seen == (receipt | {"status": "回答済み"}, False)',
             readout=("件数", 1),
         ),
+        "thread-answer-outsider": Operation(
+            "対象外の利用者には回答の通知や件数を表示しない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
+        "thread-answer-feed": Operation(
+            "本人には未読かつ要対応の問い合わせ回答だけを表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("問い合わせ回答", "回答を確認してください", True, False, 1, 1)',
+        ),
         "thread-reporter": Operation(
             "申告者の一覧に担当者の回答が届き、確認できる",
             ("GET", "/api/inquiry-threads", 200),
@@ -1122,6 +1132,11 @@ CASE_OPERATIONS = {
             ("POST", "/api/inquiry-threads/{key}", 200),
             '(row["status"], row["generation"]) == ("完了", 4)',
             readout=("世代", 4),
+        ),
+        "thread-answer-after-close": Operation(
+            "回答を確認して完了すると通知と要対応件数を外す",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
         ),
         "thread-repeat-close": Operation(
             "完了確認の再送は再度確定せず一覧更新を求める",

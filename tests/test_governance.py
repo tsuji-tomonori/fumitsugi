@@ -957,7 +957,15 @@ def test_inquiry_thread(checked_response):
         [summary] = response.json()
         seen = summary, reply["answer"] in response.text
         assert seen == (receipt | {"status": "回答済み"}, False)
+    actor[:] = ["other", False, False]
+    with checked_response("thread-answer-outsider", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
     actor[:] = ["reporter", False, False]
+    with checked_response("thread-answer-feed", "/api/messages") as response:
+        feed = response.json()
+        [notice] = feed["items"]
+        seen = notice["kind"], notice["title"], notice["action"], notice["read"], feed["unread"], feed["pending"]
+        assert seen == ("問い合わせ回答", "回答を確認してください", True, False, 1, 1)
     with checked_response("thread-reporter", path) as response:
         [visible] = response.json()
         seen = visible["id"], visible["answer"], visible["generation"], visible["actions"]
@@ -965,6 +973,8 @@ def test_inquiry_thread(checked_response):
     with checked_response("close-inquiry", thread, json=dict(action="確認", expected=3)) as response:
         row = response.json()
         assert (row["status"], row["generation"]) == ("完了", 4)
+    with checked_response("thread-answer-after-close", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
     with checked_response("thread-repeat-close", thread, json=dict(action="確認", expected=3)) as response:
         assert response.json() == {"detail": INQUIRY_CONFLICT}
     with transaction() as db:
