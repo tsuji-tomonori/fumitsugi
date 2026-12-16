@@ -815,7 +815,8 @@ def change_controls():
                 t.p(f"担当中の問い合わせ {len(impact['tickets'])}件　関連する閲覧申請 {len(impact['pending'])}件")
             else:
                 t.p(f"設定・規程からの参照 {impact['references']}件")
-            button("変更を確定", commit_admin_change, style="danger" if command["action"] == "削除" else "")
+            style = "danger" if command["action"] in ("削除", "利用停止") else ""
+            button("変更を確定", commit_admin_change, style=style)
             button("変更を取り消す", navigate, "組織")
         return
     with t.details(classes="panel", data_edit="true", on_change=change_destination):

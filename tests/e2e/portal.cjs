@@ -309,6 +309,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("変更を取り消す").press("Enter");
     await changePanel.waitFor();
     await changePanel.click();
+    await page.locator("#change-action").selectOption("利用停止");
+    await page.locator("#change-target").fill("reader");
+    await button("影響範囲を確認").click();
+    await page.getByText("利用停止の対象　reader",{exact:true}).waitFor();
+    await require("./flows/org_delete_actions116.cjs")(page, button("変更を確定"), button("変更を取り消す"), "利用停止");
+    await button("変更を取り消す").press("Enter");
+    await changePanel.waitFor();
+    await changePanel.click();
     await page.locator("#change-target").fill(project);
     await destinationField.selectOption(destination);
     await button("影響範囲を確認").click();
@@ -324,6 +332,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await changePanel.waitFor();
     assert.deepEqual(observedChanges,[
       ["/api/organization-changes/preview",{action:"削除",target:project}],
+      ["/api/organization-changes/preview",{action:"利用停止",target:"reader"}],
       ["/api/organization-changes/preview",{action:"移管",target:project,parent:destination}],
     ],"[org-transfer-no-mutation]");
     assert.deepEqual(await orgGroups(),orgBaseline);
