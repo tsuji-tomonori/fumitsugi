@@ -1273,12 +1273,8 @@ def test_personal_notices(client, checked_response):
     notice = dict(target=created["id"], title="プロジェクト限定連絡", nonce="project-fixture")
     with checked_response("project-bulletin-preview", "/api/bulletins", json=notice) as response:
         proposal = response.json()
-        assert (proposal["target"], proposal["kind"], proposal["count"], proposal["sent"]) == (
-            project["name"],
-            "プロジェクト",
-            2,
-            False,
-        )
+        seen = (proposal["target"], proposal["kind"], proposal["count"], proposal["sent"])
+        assert seen == (project["name"], "プロジェクト", 2, False)
     login("project-reader")
     with feed("project-bulletin-before-send") as response:
         assert response.json() == {"items": [], "unread": 0, "pending": 0}

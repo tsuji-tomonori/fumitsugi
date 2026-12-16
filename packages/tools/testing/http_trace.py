@@ -2770,7 +2770,7 @@ CASE_OPERATIONS[GOVERNANCE_SETUP + "personal_notices"].update(
         "project-bulletin-preview": Operation(
             "プロジェクト名・種別・人数を送信前に確認する",
             ("POST", "/api/bulletins", 200),
-            '(proposal["target"], proposal["kind"], proposal["count"], proposal["sent"]) == (project["name"], "プロジェクト", 2, False)',
+            'seen == (project["name"], "プロジェクト", 2, False)',
         ),
         "project-bulletin-before-send": Operation(
             "確認だけでは配信されない",
