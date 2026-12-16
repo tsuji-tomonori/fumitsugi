@@ -995,10 +995,22 @@ def test_access_withdrawal(client, checked_response):
     path, _, key, generation = setup_lifecycle(client, checked_response, "pending", login, model=True)
     route = "/api/access-requests/" + key
     submit = path + "/access-requests"
+    with checked_response("access-feed-applicant-no-review", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
     with checked_response("repeat-pending", submit) as response:
         pending = response.json()
         assert (pending["id"], pending["generation"], pending["status"]) == (key, generation, "承認待ち")
     login("approver")
+    with checked_response("access-feed-approval", "/api/messages") as response:
+        feed = response.json()
+        [notice] = feed["items"]
+        seen = notice["kind"], notice["target"], notice["title"], notice["read"], feed["unread"], feed["pending"]
+        assert seen == ("閲覧承認依頼", key, "運用手順", False, 1, 1)
+    with checked_response("access-feed-approval-read", "/api/messages/" + notice["id"] + "/read") as response:
+        feed = response.json()
+        [notice] = feed["items"]
+        seen = notice["kind"], notice["target"], notice["title"], notice["read"], feed["unread"], feed["pending"]
+        assert seen == ("閲覧承認依頼", key, "運用手順", True, 0, 1)
     with checked_response("approver-withdraw", route + "/withdrawal", json={"expected": generation}) as response:
         assert response.json() == {"detail": "この操作を行う権限がありません。"}
     applicant = "reader"
@@ -1022,10 +1034,22 @@ def test_access_withdrawal(client, checked_response):
         returned = response.json()
         seen = returned["id"], returned["status"], returned["generation"], returned["votes"]
         assert seen == (key, "差戻し", generation + 3, [])
+    with checked_response("access-feed-reviewer-no-return", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
     with checked_response("reviewer-list", "/api/access-requests") as response:
         [task] = response.json()
         assert task["id"] == key and reject["reason"] not in response.text
     login("reader")
+    with checked_response("access-feed-return", "/api/messages") as response:
+        feed = response.json()
+        [notice] = feed["items"]
+        seen = notice["kind"], notice["target"], notice["title"], notice["read"], feed["unread"], feed["pending"]
+        assert seen == ("閲覧差戻し", key, "運用手順", False, 1, 1)
+    with checked_response("access-feed-return-read", "/api/messages/" + notice["id"] + "/read") as response:
+        feed = response.json()
+        [notice] = feed["items"]
+        seen = notice["kind"], notice["target"], notice["title"], notice["read"], feed["unread"], feed["pending"]
+        assert seen == ("閲覧差戻し", key, "運用手順", True, 0, 1)
     with checked_response("applicant-list", "/api/access-requests") as response:
         [task] = response.json()
         assert (task["id"], task["decision"]["reason"]) == (key, reject["reason"])
