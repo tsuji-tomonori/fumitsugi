@@ -85,6 +85,13 @@ module.exports = async function noticeTabs(browser, portal, evidence) {
     const independent = label(secondInitial.unread,secondInitial.pending);
     await counter(isolated,independent).waitFor();
     assert.equal(await row(isolated,pending).count(),0,"[notice-tab-other-user] 別人の一覧に担当外の件名を出さない");
+    await row(primary,pending).getByRole("link",{name:"対応する",exact:true}).click();
+    await primary.getByRole("heading",{name:"自分のタスク",exact:true}).waitFor();
+    const target = primary.locator("[data-ticket]").filter({
+      has:primary.getByRole("link",{name:pending,exact:true}),
+    });
+    await target.waitFor();
+    assert.equal(await target.getAttribute("data-ticket"),doc.id,"[notice-link-same-task]");
     if (!evidence) return [];
     await mkdir(evidence,{recursive:true});
     const id = "109-notice-tab-read";
