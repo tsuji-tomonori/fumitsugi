@@ -61,3 +61,45 @@ module.exports.openRevocation = async page=>{
     await page.setViewportSize(size);
   }
 };
+
+// ACCESS-008: 承認担当が差戻し理由から判断を選んでも、隣の判断をフォーカス枠で隠さない。
+module.exports.reviewFocus = async (page,title) => {
+  const size=page.viewportSize(), theme=page.getByLabel("表示モード");
+  const previous=await theme.inputValue();
+  const panel=page.locator(".panel").filter({has:page.getByRole("heading",{name:title,exact:true})});
+  const reason=panel.locator('input[id^="reason-"]');
+  const approve=panel.getByRole("button",{name:"閲覧を承認",exact:true});
+  const sendBack=panel.getByRole("button",{name:"閲覧を差し戻す",exact:true});
+  const observed=target=>target.evaluate(el=>{
+    const r=el.getBoundingClientRect(), css=getComputedStyle(el);
+    return {left:r.left,right:r.right,
+      ring:parseFloat(css.outlineWidth)+parseFloat(css.outlineOffset),
+      clearance:Math.min(r.top,r.left,innerHeight-r.bottom,innerWidth-r.right),
+      focused:el.matches(":focus-visible"),
+      hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+  });
+  try {
+    for(const width of [320,390,1280]){
+      await page.setViewportSize({width,height:width===1280?800:640});
+      for(const mode of ["light","dark"]){
+        const label="[access-review-focus] "+width+"px "+mode;
+        await theme.selectOption(mode);
+        await page.locator("html[data-mode="+mode+"]").waitFor();
+        await reason.press("Tab");
+        const first=await observed(approve);
+        await page.keyboard.press("Tab");
+        const second=await observed(sendBack);
+        for(const state of [first,second]){
+          assert.ok(state.focused && state.hit && state.ring>0 && state.clearance>=state.ring,label);
+        }
+        assert.ok(second.left-first.right>=Math.max(first.ring,second.ring),
+          label+" 隣の判断までフォーカス枠が重ならない");
+        await page.keyboard.press("Shift+Tab");
+        assert.ok(await approve.evaluate(el=>el.matches(":focus-visible")),label);
+      }
+    }
+  } finally {
+    await theme.selectOption(previous);
+    await page.setViewportSize(size);
+  }
+};

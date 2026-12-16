@@ -715,6 +715,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await go("閲覧申請");
     await take(29,"article .panel");
     await capture("access-vote", button("閲覧を承認"));
+    await require("./flows/access_stages116.cjs").reviewFocus(page,"運用手順改訂");
     await button("閲覧を承認").click();
     await page.getByText("承認待ち（2/2段階・所有プロジェクトのリーダー）",{exact:true}).waitFor();
     await switchActor("reader-fixture");
