@@ -2762,6 +2762,36 @@ CASE_OPERATIONS[GOVERNANCE_SETUP + "personal_notices"].update(
             '(row["id"], row["read"], result["unread"], result["pending"]) == (task["id"], True, 0, 1)',
             readout=("通知件数", 1),
         ),
+        "project-bulletin-group": Operation(
+            "周知するプロジェクトを確認する",
+            ("POST", "/api/groups", 201),
+            '(created["name"], created["kind"]) == (project["name"], "プロジェクト")',
+        ),
+        "project-bulletin-preview": Operation(
+            "プロジェクト名・種別・人数を送信前に確認する",
+            ("POST", "/api/bulletins", 200),
+            '(proposal["target"], proposal["kind"], proposal["count"], proposal["sent"]) == (project["name"], "プロジェクト", 2, False)',
+        ),
+        "project-bulletin-before-send": Operation(
+            "確認だけでは配信されない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
+        "project-bulletin-send": Operation(
+            "確認した同じ対象に周知する",
+            ("POST", "/api/bulletins", 200),
+            'response.json() == proposal | {"sent": True}',
+        ),
+        "project-bulletin-recipient": Operation(
+            "対象本人には未読の周知が1件見える",
+            ("GET", "/api/messages", 200),
+            'seen == ("周知", notice["title"], False, 1, 0)',
+        ),
+        "project-bulletin-outsider": Operation(
+            "対象外には件名も件数も表示しない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
     }
 )
 

@@ -1265,6 +1265,38 @@ def test_personal_notices(client, checked_response):
         [row] = result["items"]
         assert (row["id"], row["read"], result["unread"], result["pending"]) == (task["id"], True, 0, 1)
 
+    login("owner", True)
+    project = dict(kind="プロジェクト", leaders=["owner"], members=["project-reader"], name="合成プロジェクト")
+    with checked_response("project-bulletin-group", "/api/groups", json=project) as response:
+        created = response.json()
+        assert (created["name"], created["kind"]) == (project["name"], "プロジェクト")
+    notice = dict(target=created["id"], title="プロジェクト限定連絡", nonce="project-fixture")
+    with checked_response("project-bulletin-preview", "/api/bulletins", json=notice) as response:
+        proposal = response.json()
+        assert (proposal["target"], proposal["kind"], proposal["count"], proposal["sent"]) == (
+            project["name"],
+            "プロジェクト",
+            2,
+            False,
+        )
+    login("project-reader")
+    with feed("project-bulletin-before-send") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
+    login("owner", True)
+    with checked_response(
+        "project-bulletin-send", "/api/bulletins", json=notice | {"receipt": proposal["receipt"]}
+    ) as response:
+        assert response.json() == proposal | {"sent": True}
+    login("project-reader")
+    with feed("project-bulletin-recipient") as response:
+        result = response.json()
+        [message] = result["items"]
+        seen = (message["kind"], message["title"], message["read"], result["unread"], result["pending"])
+        assert seen == ("周知", notice["title"], False, 1, 0)
+    login("project-outsider")
+    with feed("project-bulletin-outsider") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
+
 
 def test_usage_and_audit_export(client, checked_response):
     """利用者と公開状態で集計範囲を絞り、所属監査の出力を要求IDと期間で限定する。"""
