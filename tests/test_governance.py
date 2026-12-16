@@ -474,6 +474,45 @@ def test_directory_invitation(checked_response, monkeypatch):
         expected = "所属一覧が見つかりません。"
         assert response.json() == {"detail": expected}
 
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import Objects, transaction
+
+    with transaction(write=True) as db:
+        check_invitation_identity(Wiki(db, Objects(), "admin", admin=True), function)
+
+
+def check_invitation_identity(wiki, svc):
+    """再送と同名の別人を区別し、停止した本人を再送で復帰させない。"""
+    import io
+
+    from packages.backend.src.directory import invite
+    from packages.backend.src.organization_changes import apply, preview
+    from packages.backend.src.schemas import Invitation, OrganizationChange
+
+    body = Invitation(email="member@example.invalid", name="同名", display_name="同じ表示")
+
+    def result(subject):
+        svc.invoke.return_value = {"Payload": io.BytesIO(('{"subject":"%s"}' % subject).encode())}
+
+    result("first")
+    first = invite(wiki, body)
+    result("first")
+    assert invite(wiki, body) == first
+    result("second")
+    second = invite(wiki, body.model_copy(update={"email": "second@example.invalid"}))
+    assert first["id"] != second["id"] and first["display_name"] == second["display_name"]
+    change = OrganizationChange(action="利用停止", target=first["id"])
+    receipt = preview(wiki, change)["receipt"]
+    apply(wiki, change, receipt)
+    before = {key: wiki.db.rows(key) for key in ("profile", "governance", "org-audit")}
+    result("first")
+    with pytest.raises(Problem) as failure:
+        invite(wiki, body)
+    assert failure.value.code == 409
+    assert {key: wiki.db.rows(key) for key in before} == before
+    assert not wiki.row("profile", second["id"]).get("disabled")
+    assert all("@" not in str(profile) for profile in before["profile"])
+
 
 def test_cognito_invitation_retry(monkeypatch, expected_error):
     """招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。"""
