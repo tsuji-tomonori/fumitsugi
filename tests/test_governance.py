@@ -243,7 +243,8 @@ def test_conditional_approval(wiki):
     req = wiki.request_access(d["id"])
     assert req["steps"] == ["admin"]
     wiki.me = "staff"
-    assert wiki.request_access(d["id"])["steps"] == ["admin", dept["id"]]
+    delegated = wiki.request_access(d["id"])
+    assert delegated["steps"] == ["admin", dept["id"]]
     wiki.me = "other"
     assert wiki.request_access(d["id"])["steps"] == ["admin", "project_leader"]
     wiki.me, wiki.admin = "owner", True
@@ -252,6 +253,24 @@ def test_conditional_approval(wiki):
     wiki.me, wiki.admin = "director", False
     assert wiki.listing()[0]["requires_request"]
     assert wiki.access_requests()[0]["status"] == "再申請が必要"
+
+    from packages.backend.src.organization_changes import apply, preview
+    from packages.backend.src.schemas import OrganizationChange
+
+    wiki.me = "manager"
+    assert wiki.reviews_route(d, delegated, "access_steps")
+    wiki.me, wiki.admin = "owner", True
+    wiki.db.put("profile", {"id": "manager", "name": "合成上長", "display_name": "合成上長"})
+    change = OrganizationChange(action="利用停止", target="manager")
+    ticket = preview(wiki, change)
+    assert ticket["groups"] == [dept["id"]]
+    audit = apply(wiki, change, ticket["receipt"])
+    assert audit["command"]["target"] == "manager"
+    wiki.me, wiki.admin = "manager", False
+    assert not wiki.reviews_route(d, delegated, "access_steps")
+    wiki.me, wiki.admin = "owner", True
+    assert wiki.reviews_route(d, delegated, "access_steps")
+    assert wiki.row("access", delegated["id"]) == delegated
 
 
 def test_metadata_descendants(wiki):
