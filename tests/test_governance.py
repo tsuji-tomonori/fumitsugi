@@ -1599,6 +1599,7 @@ def test_usage_after_membership_move(client, checked_response):
 
 def test_profile_suspension(checked_response):
     """本人情報の同時更新と権限の混入を防ぎ、利用停止後は既存セッション・同名者・古い確認票を区別する。"""
+    from packages.database.src.store import transaction
 
     def login(subject, admin=False):
         app.dependency_overrides[principal] = lambda: (subject, False, admin)
@@ -1650,6 +1651,26 @@ def test_profile_suspension(checked_response):
         ticket = response.json()
         seen = ticket["profile_generation"], ticket["sole"], ticket["receipt"] != preview["receipt"]
         assert seen == (2, [team["id"]], True)
+    with transaction(write=True) as db:
+        db.put("doc", {"id": "owned", "owner": "person", "project": "other", "draft": None})
+        db.put("doc", {"id": "review", "owner": "other", "project": team["id"], "draft": "revision"})
+        db.put("doc", {"id": "unrelated", "owner": "other", "project": "other", "draft": "unrelated"})
+        db.put("inquiry", {"id": "assigned", "assignee": "person", "status": "対応中"})
+        db.put("inquiry", {"id": "closed", "assignee": "person", "status": "完了"})
+        db.put("access", {"id": "applicant", "author": "person", "steps": [], "status": "承認待ち"})
+        db.put("access", {"id": "reviewer", "author": "other", "steps": ["person/person"], "status": "承認待ち"})
+        db.put("access", {"id": "accepted", "author": "person", "steps": ["person/person"], "status": "承認済み"})
+    old_ticket = ticket
+    with checked_response(
+        "profile-stale-impact", route, json=dict(change=change, receipt=old_ticket["receipt"])
+    ) as response:
+        assert response.json() == {"detail": CHANGE_REFRESH}
+    with checked_response("profile-work-impact", route + "/preview", json=change) as response:
+        ticket = response.json()
+        seen = ticket["documents"], ticket["pending"], ticket["tickets"], ticket["references"]
+        assert seen == (["owned", "review"], ["applicant", "reviewer"], ["assigned"], 3)
+    assert ticket["receipt"] != old_ticket["receipt"]
+    assert ticket["profile_generation"] == old_ticket["profile_generation"]
     payload = dict(change=change, receipt=ticket["receipt"])
     with checked_response("profile-stop", route, json=payload) as response:
         stopped = response.json()

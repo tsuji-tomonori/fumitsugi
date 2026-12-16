@@ -1362,6 +1362,16 @@ CASE_OPERATIONS = {
             'seen == (2, [team["id"]], True)',
             post_fact=("単独担当件数", 1),
         ),
+        "profile-stale-impact": Operation(
+            "担当中の処理が変わったときは古い利用停止確認票で確定できない",
+            ("POST", CHANGE_PATH, 409),
+            'response.json() == {"detail": CHANGE_REFRESH}',
+        ),
+        "profile-work-impact": Operation(
+            "利用停止前に管理する文書と担当中の審査・問い合わせを区別して確認する",
+            ("POST", CHANGE_PATH + "/preview", 200),
+            'seen == (["owned", "review"], ["applicant", "reviewer"], ["assigned"], 3)',
+        ),
         "profile-stop": Operation(
             "確認時の影響範囲と対象者を一致させ利用停止を記録する",
             ("POST", CHANGE_PATH, 200),
