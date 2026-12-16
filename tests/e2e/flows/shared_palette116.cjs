@@ -78,22 +78,7 @@ module.exports.pendingAnswer = async page=>{
     for (const mode of ["light","dark"]) {
       await apply(mode);
       for (const [name,target] of [["操作",trigger],["状態",status]]) {
-        const ratio = await target.evaluate(el=>{
-          const luminance = rgb=>{
-            if (!/^rgb\(/.test(rgb)) throw Error("不透明な配色が必要です: "+rgb);
-            const [r,g,b] = rgb.match(/[\d.]+/g).map(Number).map(v=>v/255)
-              .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
-            return 0.2126*r+0.7152*g+0.0722*b;
-          };
-          let background;
-          for (let node=el;node;node=node.parentElement) {
-            const style = getComputedStyle(node);
-            if (style.opacity!=="1") return 0;
-            if (!background && style.backgroundColor!=="rgba(0, 0, 0, 0)") background=style.backgroundColor;
-          }
-          const fg=luminance(getComputedStyle(el).color),bg=luminance(background);
-          return (Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
-        });
+        const ratio = await target.evaluate(textContrast);
         assert.ok(ratio>=4.5,"[pending-answer-contrast] "+mode+" "+name+" "+ratio);
       }
     }
@@ -101,3 +86,21 @@ module.exports.pendingAnswer = async page=>{
     await apply(previous);
   }
 };
+
+function textContrast(el) {
+  const luminance = rgb=>{
+    if (!/^rgb\(/.test(rgb)) throw Error("不透明な配色が必要です: "+rgb);
+    const [r,g,b] = rgb.match(/[\d.]+/g).map(Number).map(v=>v/255)
+      .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+    return 0.2126*r+0.7152*g+0.0722*b;
+  };
+  let background;
+  for (let node=el;node;node=node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.opacity!=="1") return 0;
+    if (!background && style.backgroundColor!=="rgba(0, 0, 0, 0)") background=style.backgroundColor;
+  }
+  const fg=luminance(getComputedStyle(el).color),bg=luminance(background);
+  return (Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
+}
+module.exports.textContrast = textContrast;
