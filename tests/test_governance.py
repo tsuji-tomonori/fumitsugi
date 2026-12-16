@@ -1496,6 +1496,8 @@ def test_profile_suspension(checked_response):
         with checked_response("restricted-" + key, route + "/preview", json=change) as response:
             assert response.json() == {"detail": DIRECTORY_RESTRICTED}
     login("person", True)
+    with checked_response("profile-admin-before", "/api/me") as response:
+        assert response.json() == {"subject": "person", "auditor": False, "admin": True}
     with checked_response("profile-self", route + "/preview", json=change) as response:
         assert response.json() == {"detail": "操作中の管理者を停止できません。"}
     project = dict(kind="プロジェクト", leaders=["person"], name="引継ぎ対象")
@@ -1529,6 +1531,8 @@ def test_profile_suspension(checked_response):
         assert seen == (ticket["receipt"], "admin", change | {"parent": None}, ticket)
     with checked_response("profile-repeat", route, json=payload) as response:
         assert response.json() == stopped
+    with checked_response("profile-admin-remains", "/api/me") as response:
+        assert response.json() == {"subject": "admin", "auditor": False, "admin": True}
     login("person", True)
     with checked_response("profile-stopped-account", "/api/me") as response:
         assert response.json() == {"detail": PROFILE_SUSPENDED}
