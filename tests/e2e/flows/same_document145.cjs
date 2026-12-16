@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const {attachmentFlow} = require("./reader145.cjs");
+const {attachmentFlow, questionFlow} = require("./reader145.cjs");
 const {openPublication} = require("./publication145.cjs");
 
 async function assertMobileLayout(page, mobile, stage) {
@@ -121,6 +121,18 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     await review1.goto(approveRoute);
     await respond(review1,"/api/"+resource+"/votes",review1.getByRole("button",{name:"この版を承認",exact:true}),200);
     await published(revision,longDeadline);
+    // KNOW-006 / #145: 一段だけ承認した時も、実際の読者画面の引用先は旧公開版のまま。
+    const duringReview = await reader.newPage();
+    try {
+      await duringReview.goto(new URL("#document/"+document,portal).href);
+      await duringReview.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+      await questionFlow(duringReview,{question,answer:longDeadline+"。",title,
+        version:revision,section:1,document});
+      assert.equal(await duringReview.locator("#read-section-1").getByText(shortDeadline,{exact:false}).count(),0,
+        "[pending-citation-old-version] 審査中の期限を引用先へ表示しない");
+    } finally {
+      await duringReview.close();
+    }
 
     const review2 = await second.newPage();
     await review2.goto(approveRoute);
