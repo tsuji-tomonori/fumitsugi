@@ -1006,6 +1006,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await switchActor("browser-fixture");
     await go("組織");
     await require("./flows/group115.cjs")(page);
+    await require("./flows/profile_conflict111.cjs")(browser, portal);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();
