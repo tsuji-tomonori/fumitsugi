@@ -1513,11 +1513,26 @@ CASE_OPERATIONS = {
         ),
     },
     "tests/test_governance.py::test_access_withdrawal": {
+        "access-feed-applicant-no-review": Operation(
+            "申請者には自身の閲覧承認依頼を表示しない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
         "repeat-pending": Operation(
             "承認待ちの申請を再送しても同じ申請の同じ世代を返す",
             ("POST", ACCESS_REQUEST, 201),
             '(pending["id"], pending["generation"], pending["status"]) == (key, generation, "承認待ち")',
             expected_state=("承認待ち", 1),
+        ),
+        "access-feed-approval": Operation(
+            "閲覧承認依頼を対象者に未読・要対応として表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("閲覧承認依頼", key, "運用手順", False, 1, 1)',
+        ),
+        "access-feed-approval-read": Operation(
+            "閲覧承認依頼は既読後も要対応に残る",
+            ("PUT", "/api/messages/{key}/read", 200),
+            'seen == ("閲覧承認依頼", key, "運用手順", True, 0, 1)',
         ),
         "approver-withdraw": Operation(
             "承認担当者は申請者の代わりに閲覧申請を取り下げられない",
@@ -1552,11 +1567,26 @@ CASE_OPERATIONS = {
             'seen == (key, "差戻し", generation + 3, [])',
             expected_state=("差戻し", 4),
         ),
+        "access-feed-reviewer-no-return": Operation(
+            "審査担当には申請者宛て差戻し通知を表示しない",
+            ("GET", "/api/messages", 200),
+            'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
         "reviewer-list": Operation(
             "承認者の一覧では対象の申請に差戻し理由を表示しない",
             ("GET", "/api/access-requests", 200),
             'task["id"] == key and reject["reason"] not in response.text',
             readout=("件数", 1),
+        ),
+        "access-feed-return": Operation(
+            "閲覧差戻しを対象者に未読・要対応として表示する",
+            ("GET", "/api/messages", 200),
+            'seen == ("閲覧差戻し", key, "運用手順", False, 1, 1)',
+        ),
+        "access-feed-return-read": Operation(
+            "閲覧差戻しは既読後も要対応に残る",
+            ("PUT", "/api/messages/{key}/read", 200),
+            'seen == ("閲覧差戻し", key, "運用手順", True, 0, 1)',
         ),
         "applicant-list": Operation(
             "申請者本人は同じ申請の差戻し理由を読める",

@@ -1119,7 +1119,7 @@ def check_withdrawal_and_audit(expected_error, junit):
     for node, size, outputs, inputs in (
         (METADATA_CASE, 18, METADATA_OUTPUTS, {}),
         (ACCESS_CASE, 19, ACCESS_OUTPUTS, {}),
-        (WITHDRAW_CASE, 16, WITHDRAW_OUTPUTS, {"withdraw-access": {"expected": 1}}),
+        (WITHDRAW_CASE, 22, WITHDRAW_OUTPUTS, {"withdraw-access": {"expected": 1}}),
         (
             "tests/test_governance.py::test_publication_withdrawal",
             18,
