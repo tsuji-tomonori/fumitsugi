@@ -85,6 +85,29 @@ module.exports = async function noticeTabs(browser, portal, evidence) {
     const independent = label(secondInitial.unread,secondInitial.pending);
     await counter(isolated,independent).waitFor();
     assert.equal(await row(isolated,pending).count(),0,"[notice-tab-other-user] 別人の一覧に担当外の件名を出さない");
+    await row(primary,pending).getByRole("link",{name:"対応する",exact:true}).click();
+    await primary.getByRole("heading",{name:"自分のタスク",exact:true}).waitFor();
+    // 「すべて」は問い合わせ・閲覧承認も先に含め、1ページ10件で表示する。
+    const work = await call(first,"documents?workspace=true");
+    const approvals = work.filter(item=>item.progress && item.applicant);
+    const position = approvals.findIndex(item=>item.id===doc.id);
+    assert.ok(position>=0,"[notice-link-workspace-id]");
+    assert.equal(approvals[position].title,pending,"[notice-link-workspace-title]");
+    assert.equal(approvals[position].progress.status,"承認待ち","[notice-link-workspace-status]");
+    const filters = primary.getByRole("navigation",{name:"タスクの絞り込み"});
+    const publication = filters.getByRole("link",{name:/^公開承認（/});
+    await publication.click();
+    await publication.and(primary.locator('[aria-current="page"]')).waitFor();
+    const expectedPage = Math.floor(position/10)+1;
+    const pagination = primary.getByRole("navigation",{name:"タスクのページ"});
+    for (let number=2; number<=expectedPage; number++) {
+      const next = pagination.getByRole("link",{name:String(number),exact:true});
+      await next.click();
+      await next.and(primary.locator('[aria-current="page"]')).waitFor();
+    }
+    const target = primary.locator(`[data-ticket="${doc.id}"]`);
+    await target.getByRole("link",{name:pending,exact:true}).waitFor();
+    await target.getByRole("heading",{name:"公開承認 ・ 承認待ち",exact:true}).waitFor();
     if (!evidence) return [];
     await mkdir(evidence,{recursive:true});
     const id = "109-notice-tab-read";
