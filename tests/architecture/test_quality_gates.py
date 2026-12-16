@@ -409,6 +409,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         backend,
         agent,
         reviews,
+        "packages/backend/src/event_log.py",
         "packages/model/src/decision.py",
         "packages/database/src/store.py",
     ]
