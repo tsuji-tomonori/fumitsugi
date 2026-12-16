@@ -1039,6 +1039,7 @@ def test_access_withdrawal(client, checked_response):
 
 def test_publication_withdrawal(client, checked_response):
     """本人の公開取下げ後は古い承認を拒否し、差戻し理由を本人の作業画面だけに表示する。"""
+    from packages.backend.src import worker
     from tests.test_model_authorization import setup_lifecycle
 
     def login(subject):
@@ -1081,6 +1082,35 @@ def test_publication_withdrawal(client, checked_response):
     with checked_response("owner-workspace", path, params={"workspace": "true"}) as response:
         viewed = response.json()
         assert (viewed["id"], viewed["decision"]["reason"]) == (new["draft"], reject["reason"])
+
+    document = path.rsplit("/", 1)[-1]
+    with checked_response("returned-publication-feed", "/api/messages") as response:
+        feed = response.json()
+        [item] = feed["items"]
+        seen = item["kind"], item["target"], item["title"], item["read"], feed["unread"], feed["pending"]
+        assert seen == ("公開差戻し", document, proposal["title"], False, 1, 1)
+    login("reader")
+    with checked_response("returned-publication-non-owner", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
+    login("owner")
+    resubmit = proposal | {"expected": returned["sequence"], "title": "公開の合成確認"}
+    with checked_response("notice-resubmit-publication", path + "/revisions", json=resubmit) as response:
+        ready = response.json()
+        assert ready["published"] is None and ready["draft"] != new["draft"]
+    login("approver")
+    approval = dict(expected=ready["sequence"], revision=ready["draft"], accept=True)
+    with checked_response("notice-accept-publication", path + "/votes", json=approval) as response:
+        assert response.json()["published"] == ready["draft"]
+    worker.process(ready["draft"])
+    login("owner")
+    with checked_response("published-document-feed", "/api/messages") as response:
+        feed = response.json()
+        [item] = feed["items"]
+        seen = item["kind"], item["target"], item["title"], item["read"], feed["unread"], feed["pending"]
+        assert seen == ("公開", document, resubmit["title"], False, 1, 0)
+    login("outside")
+    with checked_response("published-document-outsider", "/api/messages") as response:
+        assert response.json() == {"items": [], "unread": 0, "pending": 0}
 
 
 def test_dictionary_scope(wiki, expected_error):
