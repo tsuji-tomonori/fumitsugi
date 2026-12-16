@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const {mkdir} = require("node:fs/promises");
 const {join} = require("node:path");
 
+const {textContrast} = require("./shared_palette116.cjs");
+
 const reader = "reader-fixture";
 const editor = "editor-fixture";
 const admin = "browser-fixture";
@@ -131,7 +133,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     }
     assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first,"再集計で実績を増やさない");
     assert.equal(await ownerPage.getByRole("button",{name:"閲覧明細",exact:true}).count(),0);
-    await capture(ownerPage,"usage-counts");
+    await checkUsageReadability(ownerPage,"counts",id=>capture(ownerPage,id));
 
     const zero = rowsFor(await collect(ownerPage,"2100-01-01","2100-01-01"),[a,b]);
     assert.deepEqual(zero.map(cells),first.map(row=>[row.title,String(row.audience),"0","0","0","0"]));
@@ -146,7 +148,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.equal(await ownerPage.getByText("集計できる公開文書はありません。",{exact:true}).count(),0);
     assert.equal(await ownerPage.locator("#period-start").inputValue(),start);
     assert.equal(await ownerPage.locator("#period-end").inputValue(),end);
-    await capture(ownerPage,"usage-retry");
+    await checkUsageReadability(ownerPage,"retry",id=>capture(ownerPage,id));
     assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first);
     const ownerChoice = ownerPage.locator(".entry").filter({has:ownerPage.getByText(titleA,{exact:true})});
     const metricResponse = ownerPage.waitForResponse(response=>{
@@ -339,6 +341,50 @@ async function checkLongGroup(page,capture) {
             await capture(open?"usage-group-open-narrow":"usage-group-closed-narrow");
           }
         }
+      }
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+    await theme.selectOption(previous);
+  }
+}
+
+
+// UI-003 / OPS-051: 集計が成功した表と、失敗して再試行できる案内の両方を読む。
+async function checkUsageReadability(page,state,capture) {
+  const viewport = page.viewportSize(), theme = page.getByLabel("表示モード");
+  const previous = await theme.inputValue();
+  const table = page.getByRole("table",{name:summaryTitle,exact:true});
+  try {
+    for (const width of [390,1280]) {
+      await page.setViewportSize({width,height:viewport.height});
+      for (const mode of ["light","dark"]) {
+        await theme.selectOption(mode);
+        const label = "[usage-readability] "+state+" "+width+"px "+mode;
+        assert.equal(await page.locator("html").getAttribute("data-mode"),mode,label);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label);
+        const targets = [];
+        if (state==="counts") {
+          const headers = table.getByRole("columnheader");
+          assert.deepEqual(await headers.allTextContents(),["文書","対象者","閲覧者","閲覧","検索経由","回答引用"],label);
+          targets.push(...await headers.all());
+          for (const title of [titleA,titleB]) {
+            const cells = table.getByRole("row").filter({has:page.getByRole("cell",{name:title,exact:true})}).getByRole("cell");
+            assert.equal(await cells.count(),6,label);
+            targets.push(...await cells.all());
+          }
+        } else {
+          const error = page.getByRole("alert").filter({hasText:"集計サービスの一時的な障害です。"});
+          assert.equal(await table.count(),0,label);
+          targets.push(error,page.getByRole("button",{name:"文書横断で集計",exact:true}));
+        }
+        for (const target of targets) {
+          assert.ok(await target.isVisible(),label);
+          const ratio = await target.evaluate(textContrast);
+          assert.ok(ratio>=4.5,label+" "+await target.textContent()+" "+ratio);
+        }
+        const suffix = width===390 && mode==="light" ? "" : "-"+width+"-"+mode;
+        await capture("usage-"+state+suffix);
       }
     }
   } finally {
