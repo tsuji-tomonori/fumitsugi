@@ -181,6 +181,29 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     assert.equal(retained.id,stored.id);
     assert.deepEqual(retained.sections,stored.sections);
     assert.deepEqual(retained.attachment_details,stored.attachment_details);
+
+    // KNOW-006 / #145: ブラウザーの再読込後も、共有URLの同じ版・節と添付を保持する。
+    const citationUrl = read.url();
+    const requests = [];
+    const observeRevision = request => {
+      const url = new URL(request.url());
+      if (request.method()==="GET" && url.pathname==="/api/"+resource) {
+        requests.push(url.searchParams.get("revision"));
+      }
+    };
+    read.on("request",observeRevision);
+    try {
+      await read.reload();
+      await section.getByText("引用した節",{exact:true}).waitFor();
+      assert.equal(read.url(),citationUrl);
+      assert.ok(requests.length>0 && requests.every(id=>id===pending.draft),
+        "[citation-reload-version] 版を指定しない本文取得に置き換えない");
+      await section.locator("strong mark").getByText(shortDeadline,{exact:true}).waitFor();
+      await attachmentFlow(read,{name:filename,contents,revision:pending.draft});
+      await assertMobileLayout(read,mobile,"引用URLを再読込した後の添付");
+    } finally {
+      read.off("request",observeRevision);
+    }
   } finally {
     await Promise.all([reader.close(),first.close(),second.close()]);
   }
