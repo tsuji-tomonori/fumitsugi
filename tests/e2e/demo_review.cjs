@@ -263,7 +263,7 @@ async function run(browser) {
       const unresolved = await (await submit((await current()).settings.sequence,7)).json();
       const reviewer = await first.newPage();
       await reviewer.goto(url + "#/workspace/" + added.id + "?revision=" + unresolved.draft);
-      await reviewer.getByLabel("差戻し理由",{exact:true}).fill("期限の根拠を確認してください。");
+      await reviewer.getByRole("complementary",{name:"承認状況"}).getByRole("textbox",{name:"差戻し理由",exact:true}).fill("期限の根拠を確認してください。");
       const reject = reviewer.waitForResponse(res => res.url().endsWith("/votes") && res.request().method()==="POST");
       await reviewer.getByRole("button",{name:"差し戻す",exact:true}).click();
       assert.equal((await reject).status(),200);
