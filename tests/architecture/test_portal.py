@@ -121,6 +121,22 @@ def test_profile_inputs_use_the_api_contract():
     )
 
 
+def test_metadata_label_keeps_over_limit_value_for_correction():
+    """管理者が項目名を直す間、入力と公開範囲を保ち、修正前は送信しない。"""
+    from packages.backend.src.schemas import MetadataField
+    from packages.tools.build_frontend import editor_contract
+
+    schema = MetadataField.model_json_schema()
+    label = editor_contract()["FORM_FIELDS"]["field-label"]
+    assert label["required"] == ("label" in schema["required"])
+    assert label["maximum"] == schema["properties"]["label"]["maxLength"] == 200
+    source = (FRONT / "governance_ui.py").read_text(encoding="utf-8")
+    assert 'field("field-label", "項目名", item.get("label", ""), required=True, count_characters=True)' in source
+    scenario = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert "[metadata-label-keeps-value]" in scenario
+    assert "[metadata-label-before-request]" in scenario
+
+
 def test_metadata_inputs_use_the_api_contract():
     """管理者が新規属性のキーを切り詰めずに検証し、編集では既存キーの公開範囲を更新できる。"""
     from packages.backend.src.api import app

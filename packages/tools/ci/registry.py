@@ -216,6 +216,7 @@ REGISTRY = (
             ["UI-073", "test_document_creation_requires_member_project"],
             ["UI-074", "test_rule_proposal_can_discard_without_submitting"],
             ["UI-075", "test_rule_checks_follow_list_size_contract"],
+            ["UI-076", "test_metadata_label_keeps_over_limit_value_for_correction"],
         ],
     ),
     Requirement(

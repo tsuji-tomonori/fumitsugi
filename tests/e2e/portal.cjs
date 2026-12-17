@@ -260,6 +260,23 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.deepEqual(definitions,[],"[metadata-key-before-request]");
     }
     await metaKey.fill("category");
+    await scope.selectOption("所属者と上長");
+    assert.equal(await metaLabel.getAttribute("maxlength"),null);
+    assert.equal(await metaLabel.getAttribute("data-max-characters"),"200");
+    const longMetadataLabel="区".repeat(201);
+    await metaLabel.fill("");
+    await metaLabel.focus();
+    await page.keyboard.insertText(longMetadataLabel);
+    assert.equal(await metaLabel.inputValue(),longMetadataLabel);
+    await button("項目を保存").click();
+    await page.locator("#validation").getByRole("button",{name:/項目名/}).waitFor();
+    assert.equal(await metaLabel.getAttribute("aria-invalid"),"true");
+    assert.ok(await metaLabel.evaluate(el=>el===document.activeElement));
+    assert.equal(await metaLabel.inputValue(),longMetadataLabel,"[metadata-label-keeps-value]");
+    assert.equal(await metaKey.inputValue(),"category");
+    assert.equal(await scope.inputValue(),"所属者と上長");
+    assert.deepEqual(definitions,[],"[metadata-label-before-request]");
+    await metaLabel.fill("業務分類");
     const createdMetadata=page.waitForResponse(r=>metadataWrite(r.request()));
     await button("項目を保存").click();
     assert.equal((await createdMetadata).status(),200);
@@ -267,7 +284,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await scope.waitFor();
     assert.equal(await metaKey.count(),0);
     assert.equal(await metaLabel.inputValue(),"業務分類");
-    assert.equal(await scope.inputValue(),"所属者");
+    assert.equal(await scope.inputValue(),"所属者と上長");
     await scope.selectOption("全員");
     const changedMetadata=page.waitForResponse(r=>metadataWrite(r.request()));
     await button("項目を保存").click();
@@ -275,7 +292,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("業務分類を設定").waitFor();
     page.off("request",recordMetadata);
     assert.deepEqual(definitions,[
-      ["/api/metadata/category",{label:"業務分類",visibility:"所属者",expected:0}],
+      ["/api/metadata/category",{label:"業務分類",visibility:"所属者と上長",expected:0}],
       ["/api/metadata/category",{label:"業務分類",visibility:"全員",expected:1}],
     ]);
     await capture("metadata", button("業務分類を設定"));
