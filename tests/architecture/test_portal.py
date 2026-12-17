@@ -164,6 +164,26 @@ def test_metadata_inputs_use_the_api_contract():
     assert "[metadata-key-preserves-invalid]" in portal and "[metadata-key-before-request]" in portal
 
 
+def test_document_creation_requires_member_project():
+    """執筆者は所属するプロジェクトを指定し、作成前に拒否されても入力を保ってやり直せる。"""
+    from packages.backend.src.schemas import Document
+
+    descriptor = Document.model_json_schema()
+    assert "project" in descriptor["required"]
+    assert "default" not in descriptor["properties"]["project"]
+    assert descriptor["properties"]["project"]["minLength"] == 1
+    assert descriptor["properties"]["project"]["maxLength"] == 200
+    workspace = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    assert 'choices("project", "プロジェクト", ' in workspace
+    assert '[(g["id"], g["name"]) for g in state["projects"]], required=True)' in workspace
+    assert 'button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)' in workspace
+    ui = (FRONT / "ui.py").read_text(encoding="utf-8")
+    assert 'g["kind"] == "プロジェクト" and g["is_member"]' in ui
+    evidence = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert "[document-project-keeps-input]" in evidence
+    assert "[document-project-refused-before-write]" in evidence
+
+
 def test_inquiry_answer_uses_conditional_api_contract():
     """回答時だけ本文を必須とし、回答の文字数をAPI定義から取り出す。"""
     from packages.backend.src.schemas import InquiryAction
