@@ -1,0 +1,29 @@
+# 各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。
+
+検査項目 `tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L146 len(keys) == len(set(keys)) → 12 == 12
+L148 key in screens and f'capture("{key}",' in script → ('search' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("search",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./comparison.
+L148 key in screens and f'capture("{key}",' in script → ('question' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("question",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compari
+L148 key in screens and f'capture("{key}",' in script → ('access-pending' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("access-pending",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = requir
+L148 key in screens and f'capture("{key}",' in script → ('inquiry' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("inquiry",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compariso
+L148 key in screens and f'capture("{key}",' in script → ('title' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("title",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./comparison...
+L148 key in screens and f'capture("{key}",' in script → ('preview' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("preview",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compariso
+L148 key in screens and f'capture("{key}",' in script → ('notices' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("notices",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compariso
+L148 key in screens and f'capture("{key}",' in script → ('approval' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("approval",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compari
+L148 key in screens and f'capture("{key}",' in script → ('access-vote' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("access-vote",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./c
+L148 key in screens and f'capture("{key}",' in script → ('metadata' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("metadata",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./compari
+L148 key in screens and f'capture("{key}",' in script → ('group' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("group",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require("./comparison...
+L148 key in screens and f'capture("{key}",' in script → ('org-transfer' in {'110-reader-current': 'PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。', '116-account-writer-320-open-light': 'UI-003：執筆者の...riter-320-open-dark': 'UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。', ...} and 'capture("org-transfer",' in 'const { chromium } = require("playwright");\nconst fs = require("node:fs");\nconst comparison = require(".
+```
