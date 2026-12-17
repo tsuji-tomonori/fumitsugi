@@ -217,6 +217,7 @@ REGISTRY = (
             ["UI-074", "test_rule_proposal_can_discard_without_submitting"],
             ["UI-075", "test_rule_checks_follow_list_size_contract"],
             ["UI-076", "test_metadata_label_keeps_over_limit_value_for_correction"],
+            ["UI-077", "test_approval_policy_orders_use_the_route_contract"],
         ],
     ),
     Requirement(

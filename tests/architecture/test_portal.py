@@ -121,6 +121,27 @@ def test_profile_inputs_use_the_api_contract():
     )
 
 
+def test_approval_policy_orders_use_the_route_contract():
+    """管理者が公開・閲覧の承認順を修正する間、入力を保ち、修正前に送信しない。"""
+    from packages.backend.src.schemas import RouteSettings
+    from packages.tools.build_frontend import editor_contract
+
+    schema = RouteSettings.model_json_schema()
+    for field, attribute in (("publish-order", "steps"), ("read-order", "access_steps")):
+        contract = editor_contract()["FORM_FIELDS"][field]
+        assert contract["attribute"] == attribute
+        assert contract["required"] is False
+        assert contract["default"] == schema["properties"][attribute]["default"] == []
+        assert contract["maximum_items"] == schema["properties"][attribute]["maxItems"] == 32
+    assert 'line_unit="段"' in (FRONT / "ui.py").read_text(encoding="utf-8")
+    assert 'save_policy, style="primary", cancel=True, validate=True' in (FRONT / "governance_ui.py").read_text(
+        encoding="utf-8"
+    )
+    scenario = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert "[policy-limit-keeps-order]" in scenario
+    assert "[policy-limit-no-write]" in scenario
+
+
 def test_metadata_label_keeps_over_limit_value_for_correction():
     """管理者が項目名を直す間、入力と公開範囲を保ち、修正前は送信しない。"""
     from packages.backend.src.schemas import MetadataField
