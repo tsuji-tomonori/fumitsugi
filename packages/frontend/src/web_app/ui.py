@@ -116,8 +116,23 @@ def field_description(item, *, invalid):
         item.removeAttribute("aria-describedby")
 
 
+def inline_validation(item, *, show=False):
+    hint = document.getElementById(field_error_id(item))
+    if not hint or not hint.hasAttribute("data-inline-validation"):
+        return True
+    invalid = invalid_field(item)
+    if show or not invalid:
+        hint.hidden = not invalid
+        field_description(item, invalid=invalid)
+    if show and invalid:
+        item.focus()
+    return not invalid
+
+
 def mark_dirty(event):
     target = event.target
+    if target.matches("input,textarea,select"):
+        inline_validation(target)
     summary = document.getElementById("validation")
     if summary and not summary.hidden and target.matches("input,textarea,select") and not invalid_field(target):
         for item in summary.querySelectorAll("button"):
@@ -260,12 +275,14 @@ def validation(container):
     return False
 
 
-def button(label, fn, *args, style="", element_id=None, validate=False, cancel=False):
+def button(label, fn, *args, style="", element_id=None, validate=False, validate_inline=None, cancel=False):
     def click(event):
         event.preventDefault()
         scope = event.currentTarget.closest("[data-edit]")
         dirty = document.querySelectorAll("[data-dirty]")
         if any(node != scope for node in dirty) and not allow_leave():
+            return
+        if validate_inline and not inline_validation(document.getElementById(validate_inline), show=True):
             return
         if validate and not validation(event.currentTarget.parentElement):
             return

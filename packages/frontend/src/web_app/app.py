@@ -230,13 +230,27 @@ def task_board():
             for action in row["actions"]:
                 if action == "回答":
                     field("reply-" + row["id"], "回答", required=True, maxlength=200)
+                    t.p(
+                        "回答を入力してください。",
+                        id="validation-for-reply-" + row["id"],
+                        classes="required",
+                        hidden=True,
+                        data_inline_validation="true",
+                    )
                 label = {
                     "引受": "担当する",
                     "引継": "担当を引き継ぐ",
                     "回答": "回答を送る",
                     "確認": "回答を確認して完了",
                 }[action]
-                button(label, update_ticket, row, action, element_id="inquiry-action-" + row["id"] + "-" + action)
+                button(
+                    label,
+                    update_ticket,
+                    row,
+                    action,
+                    element_id="inquiry-action-" + row["id"] + "-" + action,
+                    validate_inline="reply-" + row["id"] if action == "回答" else None,
+                )
     if last > 1:
         with t.nav(classes="row", aria_label="タスクのページ"):
             for n in sorted({1, number - 1, number, number + 1, last}):
