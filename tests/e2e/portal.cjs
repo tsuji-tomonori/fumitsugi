@@ -1009,6 +1009,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/group115.cjs")(page);
     await require("./flows/profile_conflict111.cjs")(browser, portal);
     await require("./flows/access_stages116.cjs").rejectionReason(browser, portal);
+    await require("./flows/bulletin115.cjs")(browser, portal);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

@@ -538,9 +538,8 @@ def notifications():
                     for g in state["groups"]
                     if g["kind"] in ("部署", "プロジェクト")
                 ],
-                required=True,
             )
-            field("bulletin-title", "周知内容", required=True, maxlength=200)
+            field("bulletin-title", "周知内容")
             button("対象と内容を確認", preview_message, validate=True, cancel=True)
 
 
