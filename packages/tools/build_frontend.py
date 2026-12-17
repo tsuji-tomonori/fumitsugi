@@ -75,6 +75,17 @@ def editor_contract():
         action=inquiry["if"]["properties"]["action"]["const"],
     )
     schema = Revision.model_json_schema()
+    revision_reason = schema["properties"]["reason"]
+    (reason_text,) = (option for option in revision_reason["anyOf"] if option["type"] == "string")
+    fields["revision-reason"] = dict(
+        required="reason" in schema.get("required", []),
+        maximum=reason_text["maxLength"],
+        maximum_items=None,
+        pattern=reason_text.get("pattern"),
+        default=revision_reason.get("default"),
+        model=Revision.__name__,
+        attribute="reason",
+    )
     section, attachment = (schema["$defs"][name]["properties"] for name in ("Section", "Attachment"))
     return {
         "FORM_FIELDS": fields,

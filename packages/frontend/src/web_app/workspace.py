@@ -708,7 +708,7 @@ def edit_page():
             t.label("追加する添付", for_="files")
             t.input(type="file", id="files", multiple=True)
             cover_picker(doc, saved)
-            field("revision-reason", "改訂理由", saved.get("reason") or "", maxlength=200)
+            field("revision-reason", "改訂理由", saved.get("reason") or "", count_characters=True)
             t.p("下書きは自分だけに保存され、公開版や承認中の版は変わりません。")
             button("下書きを保存", keep_personal, validate=True, cancel=True)
             submission_controls(doc)
