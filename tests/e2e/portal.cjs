@@ -409,7 +409,45 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(28,"#access-order-stages");
     await page.getByText("文書の公開条件・閲覧範囲　設定済み",{exact:true}).click();
     await take(23,".create");
+    const createProject=page.locator("#project");
+    assert.equal(await createProject.evaluate(el=>el.required),true);
+    assert.deepEqual(await createProject.locator("option").evaluateAll(options=>options.map(o=>o.value).sort()),
+      orgBaseline.filter(group=>group.kind==="プロジェクト" && group.is_member).map(group=>group.id).sort());
+    await createProject.selectOption(project);
+    const isCreate=req=>req.method()==="POST" && new URL(req.url()).pathname==="/api/documents";
+    const createPayload=[];
+    const watchCreate=req=>{ if(isCreate(req)) createPayload.push(req.postDataJSON()); };
+    page.on("request",watchCreate);
+    const rejectedCreate="合成の作成停止。保存前に拒否しました。";
+    let interceptedCreate=0;
+    await page.route("**/api/documents",async route=>{
+      if (!isCreate(route.request())) return route.fallback();
+      interceptedCreate++;
+      await route.fulfill({status:503,json:{detail:rejectedCreate}});
+    });
+    try {
+      await button("執筆を始める").click();
+      await page.getByText(rejectedCreate,{exact:true}).waitFor();
+      assert.equal(interceptedCreate,1,"[document-project-refused-before-write]");
+      assert.equal(await createProject.inputValue(),project,"[document-project-keeps-input]");
+      assert.equal(await page.locator("#title").count(),0);
+      const retainedSettings=page.getByText("文書の公開条件・閲覧範囲　設定済み",{exact:true});
+      await retainedSettings.click();
+      assert.equal(await page.locator("#read-mode").inputValue(),"申請制");
+      assert.equal(await page.locator("#access-order").inputValue(),"admin\nproject_leader");
+      await retainedSettings.click();
+    } finally {
+      await page.unroute("**/api/documents");
+    }
+    const createdDocument=page.waitForResponse(r=>isCreate(r.request()));
     await button("執筆を始める").click();
+    const actualCreation=await createdDocument;
+    assert.equal(actualCreation.status(),201);
+    assert.equal((await actualCreation.json()).project,project);
+    page.off("request",watchCreate);
+    const expectedCreate={project,request_access:true,access_steps:["admin","project_leader"],viewers:[],
+      steps:[],auto_values:[]};
+    assert.deepEqual(createPayload,[expectedCreate,expectedCreate]);
     await page.locator("#doc-metadata").selectOption({label:"運用"});
     assert.equal(await page.locator("#title").evaluate(el => el.required), true);
     const titleField = page.locator("#title");
