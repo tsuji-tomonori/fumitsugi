@@ -229,13 +229,14 @@ def task_board():
                         t.p(audit_time(item["time"]) + "　" + item["actor"] + "　" + item["operation"])
             for action in row["actions"]:
                 if action == "回答":
-                    field("reply-" + row["id"], "回答", required=True, maxlength=200)
+                    field("reply-" + row["id"], "回答", count_characters=True)
                     t.p(
                         "回答を入力してください。",
                         id="validation-for-reply-" + row["id"],
                         classes="required",
                         hidden=True,
                         data_inline_validation="true",
+                        data_required_hint="回答を入力してください。",
                     )
                 label = {
                     "引受": "担当する",

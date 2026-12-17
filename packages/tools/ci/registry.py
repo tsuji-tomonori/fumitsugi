@@ -210,6 +210,7 @@ REGISTRY = (
             ["UI-067", "test_drawer_deadline_feedback"],
             ["UI-068", "test_bulletin_inputs_use_the_api_contract"],
             ["UI-069", "test_profile_inputs_use_the_api_contract"],
+            ["UI-070", "test_inquiry_answer_uses_conditional_api_contract"],
         ],
     ),
     Requirement(

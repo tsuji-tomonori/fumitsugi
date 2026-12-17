@@ -27,6 +27,7 @@ def editor_contract():
         Bulletin,
         Fact,
         Group,
+        InquiryAction,
         Invitation,
         MetadataField,
         OrganizationChange,
@@ -61,6 +62,18 @@ def editor_contract():
                 model=model.__name__,
                 attribute=attr,
             )
+    inquiry = InquiryAction.model_json_schema()
+    (response_text,) = (item for item in inquiry["properties"]["answer"]["anyOf"] if item["type"] == "string")
+    fields["inquiry-answer"] = dict(
+        required="answer" in inquiry["then"]["required"],
+        maximum=response_text["maxLength"],
+        maximum_items=None,
+        pattern=None,
+        default=inquiry["properties"]["answer"]["default"],
+        model=InquiryAction.__name__,
+        attribute="answer",
+        action=inquiry["if"]["properties"]["action"]["const"],
+    )
     schema = Revision.model_json_schema()
     section, attachment = (schema["$defs"][name]["properties"] for name in ("Section", "Attachment"))
     return {

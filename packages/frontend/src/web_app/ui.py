@@ -130,6 +130,9 @@ def inline_validation(item, *, show=False):
         return True
     invalid = invalid_field(item)
     if show or not invalid:
+        if default_hint := hint.getAttribute("data-required-hint"):
+            maximum = exceeded_character_limit(item)
+            hint.textContent = f"{maximum}文字以内で入力してください。" if maximum else default_hint
         hint.hidden = not invalid
         field_description(item, invalid=invalid)
     if show and invalid:
@@ -361,7 +364,13 @@ def field(
     one_person_per_line=False,
     count_characters=False,
 ):
-    spec = FORM_FIELDS.get("quote" if key.startswith("quote-") else key)
+    if key.startswith("quote-"):
+        contract_key = "quote"
+    elif key.startswith("reply-"):
+        contract_key = "inquiry-answer"
+    else:
+        contract_key = key
+    spec = FORM_FIELDS.get(contract_key)
     if spec:
         maxlength = spec["maximum"] or maxlength
         if not key.startswith("quote-"):
