@@ -212,6 +212,7 @@ REGISTRY = (
             ["UI-069", "test_profile_inputs_use_the_api_contract"],
             ["UI-070", "test_inquiry_answer_uses_conditional_api_contract"],
             ["UI-071", "test_revision_reason_uses_optional_api_contract"],
+            ["UI-072", "test_metadata_inputs_use_the_api_contract"],
         ],
     ),
     Requirement(

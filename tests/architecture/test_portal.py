@@ -121,6 +121,49 @@ def test_profile_inputs_use_the_api_contract():
     )
 
 
+def test_metadata_inputs_use_the_api_contract():
+    """管理者が新規属性のキーを切り詰めずに検証し、編集では既存キーの公開範囲を更新できる。"""
+    from packages.backend.src.api import app
+    from packages.backend.src.schemas import CUSTOM_METADATA_KEY, CUSTOM_METADATA_KEY_MAX, MetadataField
+    from packages.tools.build_frontend import editor_contract
+
+    fields = editor_contract()["FORM_FIELDS"]
+    path = fields["field-key"]
+    assert path["source"] == "path" and path["operation"] == "PUT /api/metadata/{key}"
+    assert path["attribute"] == "key" and path["model"] is None
+    assert path["pattern"] == CUSTOM_METADATA_KEY and path["maximum"] == CUSTOM_METADATA_KEY_MAX == 63
+    assert MetadataField.model_fields.keys() == {"label", "visibility", "expected"}
+    keys = app.openapi()["paths"]["/api/metadata/{key}"]["put"]["parameters"]
+    key = next(item for item in keys if item["in"] == "path" and item["name"] == "key")
+    assert key["required"] is path["required"] is True
+    assert key["schema"]["pattern"] == "^(部署|プロジェクト|" + path["pattern"] + ")$"
+    scope = fields["field-scope"]
+    assert scope["model"] == MetadataField.__name__ and scope["attribute"] == "visibility"
+    assert scope["required"] is MetadataField.model_fields["visibility"].is_required() is True
+    assert scope["default"] is None
+    module = ast.parse((FRONT / "governance_ui.py").read_text(encoding="utf-8"))
+    render = next(
+        node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "configuration"
+    )
+    (guard,) = [
+        node
+        for node in ast.walk(render)
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "'id' not in item"
+    ]
+    (call,) = [
+        node
+        for node in ast.walk(render)
+        if isinstance(node, ast.Call)
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == "field-key"
+    ]
+    assert call in list(ast.walk(guard)) and call.func.id == "field"
+    assert {arg.arg: ast.literal_eval(arg.value) for arg in call.keywords} == {"count_characters": True}
+    portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert "[metadata-key-preserves-invalid]" in portal and "[metadata-key-before-request]" in portal
+
+
 def test_inquiry_answer_uses_conditional_api_contract():
     """回答時だけ本文を必須とし、回答の文字数をAPI定義から取り出す。"""
     from packages.backend.src.schemas import InquiryAction

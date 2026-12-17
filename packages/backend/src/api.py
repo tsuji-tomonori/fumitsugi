@@ -30,6 +30,7 @@ from packages.backend.src.responses.common import CONFLICT, ErrorDetail
 from packages.backend.src.responses.security import session_contract
 from packages.backend.src.reviews import Reviews
 from packages.backend.src.schemas import (
+    CUSTOM_METADATA_KEY,
     AccessVote,
     AnswerQuery,
     Bulletin,
@@ -167,7 +168,7 @@ def metadata(w: Wiki = W):
 
 @app.put("/api/metadata/{key}", response_model=gov_out.FieldDefinition, responses=CONFLICT)
 def configure_metadata(
-    key: Annotated[str, Path(pattern=r"^(部署|プロジェクト|[a-z][a-z0-9-]{0,62})$")],
+    key: Annotated[str, Path(pattern=rf"^(部署|プロジェクト|{CUSTOM_METADATA_KEY})$")],
     body: MetadataField,
     w: Wiki = W,
 ):

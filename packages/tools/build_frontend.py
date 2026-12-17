@@ -24,6 +24,8 @@ BUNDLES = {
 
 def editor_contract():
     from packages.backend.src.schemas import (
+        CUSTOM_METADATA_KEY,
+        CUSTOM_METADATA_KEY_MAX,
         Bulletin,
         Fact,
         Group,
@@ -45,7 +47,7 @@ def editor_contract():
         (Rule, {"rule-title": "title", "checks": "checks", "rule-project": "project"}),
         (OrganizationChange, {"change-target": "target"}),
         (Query, {"question": "query"}),
-        (MetadataField, {"field-label": "label", "visibility": "visibility"}),
+        (MetadataField, {"field-label": "label", "field-scope": "visibility"}),
         (Fact, {"quote": "quote"}),
         (Bulletin, {"audience-id": "target", "bulletin-title": "title"}),
         (ProfileUpdate, {"my-name": "name", "my-display": "display_name"}),
@@ -62,6 +64,17 @@ def editor_contract():
                 model=model.__name__,
                 attribute=attr,
             )
+    fields["field-key"] = dict(
+        required=True,
+        maximum=CUSTOM_METADATA_KEY_MAX,
+        maximum_items=None,
+        pattern=CUSTOM_METADATA_KEY,
+        default=None,
+        model=None,
+        source="path",
+        operation="PUT /api/metadata/{key}",
+        attribute="key",
+    )
     inquiry = InquiryAction.model_json_schema()
     (response_text,) = (item for item in inquiry["properties"]["answer"]["anyOf"] if item["type"] == "string")
     fields["inquiry-answer"] = dict(
