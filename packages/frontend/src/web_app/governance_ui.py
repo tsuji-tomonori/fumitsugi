@@ -147,7 +147,7 @@ def configuration():
                     "項目キー（英小文字で始め、英小文字・数字・ハイフンを使用）",
                     count_characters=True,
                 )
-            field("field-label", "項目名", item.get("label", ""), required=True)
+            field("field-label", "項目名", item.get("label", ""), required=True, count_characters=True)
             scopes = ["全員", "所属者", "所属者と上長"]
             choices(
                 "field-scope",
