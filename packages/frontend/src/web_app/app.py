@@ -539,7 +539,7 @@ def notifications():
                     if g["kind"] in ("部署", "プロジェクト")
                 ],
             )
-            field("bulletin-title", "周知内容")
+            field("bulletin-title", "周知内容", count_characters=True)
             button("対象と内容を確認", preview_message, validate=True, cancel=True)
 
 

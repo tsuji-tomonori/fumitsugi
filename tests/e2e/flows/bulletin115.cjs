@@ -37,7 +37,7 @@ module.exports = async function bulletinInputs(browser, portal) {
     await open();
     const target = page.locator("#audience-id"), input = page.locator("#bulletin-title");
     assert.equal(await target.evaluate(el=>el.required),true);
-    assert.equal(await input.evaluate(el=>el.required && el.maxLength===200),true);
+    assert.equal(await input.evaluate(el=>el.required && el.dataset.maxCharacters==="200" && !el.hasAttribute("maxlength")),true);
     await target.selectOption(group.id);
     await input.fill("   ");
     await exactButton("対象と内容を確認").click();
@@ -77,6 +77,37 @@ module.exports = async function bulletinInputs(browser, portal) {
     assert.equal(accepted.length,1);
     assert.equal(accepted[0].read,false);
     assert.equal((await notices(other)).length,0);
+    for (const n of [199,200,201]) {
+      await open();
+      await target.selectOption(group.id);
+      const supplied = "あ".repeat(n-1)+"𠮷";
+      const written = n===200 ? " "+supplied+" " : supplied;
+      await input.fill("");
+      await input.focus();
+      await page.keyboard.insertText(written);
+      assert.equal(await input.inputValue(),written,"[bulletin-codepoint-input] 入力で末尾の文字を切り落とさない");
+      const before = calls.length;
+      if(n===201) {
+        await exactButton("対象と内容を確認").click();
+        await page.getByText("200文字以内で入力してください。",{exact:true}).waitFor();
+        await page.locator("#bulletin-title[aria-invalid=true]:focus").waitFor();
+        assert.equal(await input.inputValue(),written);
+        assert.equal(calls.length,before,"[bulletin-codepoint-limit] 201文字は確認通信を送らない");
+      } else {
+        const checked = nextResponse();
+        await exactButton("対象と内容を確認").click();
+        const response = await checked;
+        assert.ok(response.ok());
+        const receipt = await response.json();
+        assert.equal(receipt.title,supplied);
+        assert.equal(calls[before].title,supplied);
+        assert.equal(receipt.sent,false);
+        await exactButton("送信せず戻る").click();
+        await open();
+        assert.equal(calls.length,before+1);
+      }
+    }
+
   } finally {
     await context.close();
   }
