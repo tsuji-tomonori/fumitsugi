@@ -174,6 +174,15 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
           assert.equal(await box(goneKey).inputValue(),invalidSibling,label);
           assert.deepEqual(invalidWrites,[],label);
           await capture("115-inquiry-empty-"+width+"-"+mode);
+          const oversized = "あ".repeat(200)+"𠮷";
+          await reply.fill("");
+          await reply.focus();
+          await page.keyboard.insertText(oversized);
+          await send(laterKey).press("Enter");
+          assert.equal(await reply.inputValue(),oversized,"[inquiry-answer-preserve-unicode]");
+          assert.equal(await hint.textContent(),"200文字以内で入力してください。");
+          assert.equal(await reply.evaluate(el=>el===document.activeElement),true);
+          assert.deepEqual(invalidWrites,[],"[inquiry-answer-length-no-write]");
           await reply.fill("合成・修正した回答");
           assert.equal(await hint.isVisible(),false,label);
           assert.equal(await reply.getAttribute("aria-invalid"),null,label);
@@ -195,8 +204,11 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
       }
     };
     page.on("request",observeAnswer);
-    const laterAnswer="合成・送信中に別の操作を選びました。";
-    await box(laterKey).fill(laterAnswer);
+    const laterAnswer="あ".repeat(199)+"𠮷";
+    await box(laterKey).fill("");
+    await box(laterKey).focus();
+    await page.keyboard.insertText(laterAnswer);
+    assert.equal(await box(laterKey).inputValue(),laterAnswer,"[inquiry-answer-boundary-preserved]");
     let requestSeen, releaseResponse;
     const arrived=new Promise(resolve=>{requestSeen=resolve;});
     const waiting=new Promise(resolve=>{releaseResponse=resolve;});

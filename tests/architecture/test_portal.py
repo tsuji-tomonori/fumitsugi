@@ -121,6 +121,25 @@ def test_profile_inputs_use_the_api_contract():
     )
 
 
+def test_inquiry_answer_uses_conditional_api_contract():
+    """回答時だけ本文を必須とし、回答の文字数をAPI定義から取り出す。"""
+    from packages.backend.src.schemas import InquiryAction
+    from packages.tools.build_frontend import editor_contract
+
+    schema = InquiryAction.model_json_schema()
+    entry = editor_contract()["FORM_FIELDS"]["inquiry-answer"]
+    text_options = [option for option in schema["properties"]["answer"]["anyOf"] if option["type"] == "string"]
+    assert len(text_options) == 1
+    assert entry["maximum"] == text_options[0]["maxLength"]
+    assert entry["required"] == ("answer" in schema["then"]["required"])
+    assert entry["action"] == schema["if"]["properties"]["action"]["const"] == "回答"
+    assert entry["default"] is None and schema["else"]["properties"]["answer"]["type"] == "null"
+
+    app = (FRONT / "app.py").read_text(encoding="utf-8")
+    assert 'field("reply-" + row["id"], "回答", count_characters=True)' in app
+    assert 'validate_inline="reply-" + row["id"] if action == "回答" else None' in app
+
+
 def test_invitation_input_contract():
     """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
     from packages.backend.src.schemas import Invitation
