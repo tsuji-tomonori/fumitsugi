@@ -409,7 +409,7 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     site.mkdir()
     (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
-    from tests.distribution_fixtures import demo_review_evidence
+    from tests.distribution_fixtures import _png, demo_review_evidence, tablet_journey_evidence
 
     review = demo_review_evidence(tmp_path / "build/evidence/demo-review", "a" * 40)
     reader_panel = review / "reader-panel"
@@ -417,10 +417,26 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     intake.mkdir()
     for scene in ("desktop", "tablet", "mobile", "missing-attachment", "before-save-preview"):
         (intake / f"145-import-{scene}.png").touch()
+    tablet = tablet_journey_evidence(intake / "tablet-journey")
     listed = files(tmp_path, "distribution")
+    captures = sorted(tablet.iterdir())
+    assert {str(path.relative_to(tmp_path)) for path in captures} <= set(listed)
+    for path in captures:
+        original = path.read_bytes()
+        path.unlink()
+        with pytest.raises(ValueError, match="タブレット通し検証の証跡に欠落"):
+            files(tmp_path, "distribution")
+        path.write_bytes(original)
+    first = captures[0]
+    original = first.read_bytes()
+    for invalid in (_png(390, 1180), _png(820, 844), captures[1].read_bytes()):
+        first.write_bytes(invalid)
+        with pytest.raises(ValueError, match="タブレット通し検証の画像が不正または重複"):
+            files(tmp_path, "distribution")
+    first.write_bytes(original)
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
     assert {str(path.relative_to(tmp_path)) for path in reader_panel.iterdir()} <= set(listed)
-    for capture in sorted(intake.iterdir()):
+    for capture in sorted(intake.glob("*.png")):
         assert str(capture.relative_to(tmp_path)) in listed
         capture.unlink()
         with pytest.raises(ValueError, match="取り込み画面の証跡が不足"):

@@ -234,7 +234,7 @@ if (require.main === module) {
       const portal = `http://127.0.0.1:${process.env.FUMITSUGI_TEST_PORT || "8042"}/`;
       const {sameDocumentRevision} = require("./flows/same_document145.cjs");
       const narrow = {viewport:{width:390,height:844},isMobile:true,hasTouch:true};
-      async function journey(scenario, browserOptions, screenshots, fixedViewport = false) {
+      async function journey(scenario, browserOptions, screenshots, fixedViewport = false, evidenceFolder) {
         const page = await browser.newPage({locale:"ja-JP", ...browserOptions});
         page.on("pageerror", error => console.error(error.message));
         try {
@@ -242,23 +242,34 @@ if (require.main === module) {
           const imported = await markdownIntake(page,portal,screenshots,scenario,{
             narrow:!!browserOptions.isMobile,fixedViewport,
           });
-          await sameDocumentRevision(browser,page,portal,imported,browserOptions);
+          await sameDocumentRevision(browser,page,portal,imported,browserOptions,evidenceFolder);
           return imported;
         } finally { await page.close(); }
       }
-      if (process.argv.includes("--tablet")) {
+      async function runTablet(evidenceFolder) {
         const tablet = {viewport:{width:820,height:1180},isMobile:true,hasTouch:true};
-        await journey(travel,tablet,undefined,true);
+        const scenario = {...travel,groupName:"旅費確認（820px受入用）",title:"出張の精算案内（820px受入用）",
+          originalDeadline:"帰着後8営業日以内",revisedDeadline:"帰着後4営業日以内",cell:11};
+        await journey(scenario,tablet,undefined,true,evidenceFolder);
         console.log("合成Chromium 820px：取り込み・承認・同じ版の引用と添付を確認");
+      }
+      if (process.argv.includes("--tablet")) {
+        await runTablet(process.env.FUMITSUGI_VERTICAL_EVIDENCE_DIR);
         return;
       }
-      const original = await journey(travel,{},process.env.UI_COMPARISON_DIR);
+      const comparison = process.env.UI_COMPARISON_DIR;
+      const original = await journey(travel,{},comparison);
       const alternate = await journey(inspection,narrow);
       assert.notEqual(alternate.document,original.document);
       assert.notEqual(alternate.title,original.title);
       assert.notEqual(alternate.filename,original.filename);
       assert.notDeepEqual(alternate.contents,original.contents);
       await require("./flows/intake_retry145.cjs")(browser,portal,workbookFixture);
+      if (comparison) {
+        const tabletFolder = path.join(comparison,"tablet-journey");
+        mkdirSync(tabletFolder);
+        await runTablet(tabletFolder);
+      }
     } finally { await browser.close(); }
   })().catch(error => { console.error(error); process.exitCode = 1; });
 }

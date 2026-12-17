@@ -38,6 +38,37 @@ READER_PANEL_VIEWPORTS = {
 READER_PANEL_FILES = {"manifest.json", *(f"{scene}.png" for scene in READER_PANEL_VIEWPORTS)}
 
 
+TABLET_JOURNEY_IMAGES = {
+    f"same-document-tablet-{scene}.png"
+    for scene in ("personal-draft", "final-review", "published-citation", "citation-reload")
+}
+
+
+def tablet_journey_images(directory):
+    """タブレットの通し操作の4場面を、既存の比較画像と分けて照合する。"""
+    if (
+        not directory.is_dir()
+        or directory.is_symlink()
+        or {path.name for path in directory.iterdir()} != TABLET_JOURNEY_IMAGES
+        or any(not path.is_file() or path.is_symlink() for path in directory.iterdir())
+    ):
+        raise ValueError("タブレット通し検証の証跡に欠落・余剰があります。")
+    unique = set()
+    for name in sorted(TABLET_JOURNEY_IMAGES):
+        image = (directory / name).read_bytes()
+        fingerprint = hashlib.sha256(image).hexdigest()
+        if (
+            not image.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+            or not image.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")
+            or int.from_bytes(image[16:20], "big") != 820
+            or int.from_bytes(image[20:24], "big") < 1180
+            or fingerprint in unique
+        ):
+            raise ValueError(f"タブレット通し検証の画像が不正または重複です: {name}")
+        unique.add(fingerprint)
+    return TABLET_JOURNEY_IMAGES
+
+
 def reader_panel_files(directory, source_sha):
     """AIの引用検証も配布元と撮影画像が一致するときだけ採用する。"""
     if (
@@ -187,8 +218,16 @@ def files(root, group, *, checkout=Path(".")):
             "145-import-missing-attachment.png",
             "145-import-before-save-preview.png",
         }
-        if {p.name for p in (root / intake).iterdir()} != intake_images:
+        intake_dir = root / intake
+        if (
+            not intake_dir.is_dir()
+            or intake_dir.is_symlink()
+            or {p.name for p in intake_dir.iterdir()} != intake_images | {"tablet-journey"}
+            or any(not (intake_dir / name).is_file() or (intake_dir / name).is_symlink() for name in intake_images)
+        ):
             raise ValueError("取り込み画面の証跡が不足しているか、未登録の画像があります。")
+        tablet = intake / "tablet-journey"
+        tablet_captures = tablet_journey_images(root / tablet)
         site = root / "build/verified-site"
         report = json.loads((root / "build/frontend.json").read_text())
         actual = {p.relative_to(site).as_posix(): digest(p) for p in site.rglob("*") if p.is_file()}
@@ -214,6 +253,7 @@ def files(root, group, *, checkout=Path(".")):
             *((review / name).as_posix() for name in sorted(review_images)),
             *((reader_panel / name).as_posix() for name in sorted(reader_captures)),
             *((intake / name).as_posix() for name in sorted(intake_images)),
+            *((tablet / name).as_posix() for name in sorted(tablet_captures)),
         ]
     if group == "scale":
         return ["audit-scale.json"]

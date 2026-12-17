@@ -494,11 +494,12 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         write(f"build/evidence/screenshots/{name}.png", [])
     for name in FILES:
         write(f"build/evidence/screenshots/guide-images/{name}", [])
-    from tests.distribution_fixtures import demo_review_evidence
+    from tests.distribution_fixtures import _png, demo_review_evidence, tablet_journey_evidence
 
     demo_review_evidence(checkout / "build/evidence/demo-review", source["sha"])
     for scene in ("desktop", "tablet", "mobile", "missing-attachment", "before-save-preview"):
         write(f"build/evidence/demo-intake/145-import-{scene}.png", [])
+    tablet_journey_evidence(checkout / "build/evidence/demo-intake/tablet-journey")
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
         shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
@@ -643,6 +644,11 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     preview.write_bytes(original_preview + b"")
     run_reports(message="版・実行元・内容の不一致")
     preview.write_bytes(original_preview)
+    tablet = extracted / "build/evidence/demo-intake/tablet-journey/same-document-tablet-citation-reload.png"
+    original_tablet = tablet.read_bytes()
+    tablet.write_bytes(_png(820, 1250))
+    run_reports(message="版・実行元・内容の不一致")
+    tablet.write_bytes(original_tablet)
     run_receipt = extracted / RUN_RECEIPT
     original_receipt = run_receipt.read_bytes()
     incomplete = json.loads(original_receipt)

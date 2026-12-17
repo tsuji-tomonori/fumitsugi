@@ -19,6 +19,15 @@ def _png(width, height):
     )
 
 
+def tablet_journey_evidence(directory: Path):
+    from packages.tools.ci.provenance import TABLET_JOURNEY_IMAGES
+
+    directory.mkdir()
+    for i, name in enumerate(sorted(TABLET_JOURNEY_IMAGES)):
+        (directory / name).write_bytes(_png(820, 1180 + i))
+    return directory
+
+
 def reader_panel_evidence(review: Path, source: str):
     directory = review / "reader-panel"
     directory.mkdir()
