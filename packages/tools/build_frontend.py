@@ -30,6 +30,7 @@ def editor_contract():
         Invitation,
         MetadataField,
         OrganizationChange,
+        ProfileUpdate,
         Query,
         Revision,
         Rule,
@@ -46,6 +47,7 @@ def editor_contract():
         (MetadataField, {"field-label": "label", "visibility": "visibility"}),
         (Fact, {"quote": "quote"}),
         (Bulletin, {"audience-id": "target", "bulletin-title": "title"}),
+        (ProfileUpdate, {"my-name": "name", "my-display": "display_name"}),
     ):
         spec = model.model_json_schema()
         for field, attr in bindings.items():

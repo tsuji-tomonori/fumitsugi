@@ -86,6 +86,41 @@ def test_bulletin_inputs_use_the_api_contract():
     assert {entry["attribute"] for entry in fields.values() if entry["model"] == "Bulletin"} == {"target", "title"}
 
 
+def test_profile_inputs_use_the_api_contract():
+    """氏名と表示名だけを更新入力に結び、必須・文字数はAPI定義に従う。"""
+    from packages.backend.src.schemas import ProfileUpdate
+    from packages.tools.build_frontend import editor_contract
+
+    fields = editor_contract()["FORM_FIELDS"]
+    schema = ProfileUpdate.model_json_schema()
+    module = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    organization = next(
+        node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "organizations"
+    )
+    names = {"my-name": "name", "my-display": "display_name"}
+    calls = {
+        call.args[0].value: {keyword.arg: keyword.value for keyword in call.keywords}
+        for call in ast.walk(organization)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id == "field"
+        and call.args
+        and isinstance(call.args[0], ast.Constant)
+        and call.args[0].value in names
+    }
+    assert calls.keys() == names.keys()
+    for key, attribute in names.items():
+        assert not calls[key].keys() & {"required", "maxlength"}, key
+        flag = calls[key]["count_characters"]
+        assert isinstance(flag, ast.Constant) and flag.value is True, key
+        assert fields[key]["model"] == "ProfileUpdate" and fields[key]["attribute"] == attribute, key
+        assert fields[key]["required"] == (attribute in schema["required"]), key
+        assert fields[key]["maximum"] == schema["properties"][attribute]["maxLength"], key
+    assert {entry["attribute"] for entry in fields.values() if entry["model"] == "ProfileUpdate"} == set(
+        names.values()
+    )
+
+
 def test_invitation_input_contract():
     """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
     from packages.backend.src.schemas import Invitation
