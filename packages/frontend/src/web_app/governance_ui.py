@@ -113,7 +113,7 @@ async def choose_field(item):
 
 
 async def save_field(item):
-    key = item.get("id") or value("field-key")
+    key = item.get("id") or value("field-key").strip()
     await request(
         "metadata/" + key,
         "PUT",
@@ -142,7 +142,7 @@ def configuration():
     if item is not None:
         with t.div(classes="panel", data_edit="true"):
             if "id" not in item:
-                field("field-key", "項目キー（半角英小文字・数字・ハイフン）", required=True)
+                field("field-key", "項目キー（英小文字で始め、英小文字・数字・ハイフンを使用）", count_characters=True)
             field("field-label", "項目名", item.get("label", ""), required=True)
             scopes = ["全員", "所属者", "所属者と上長"]
             choices(
@@ -150,7 +150,6 @@ def configuration():
                 "値を表示する相手",
                 [(s, s) for s in scopes],
                 item.get("visibility", "所属者"),
-                required=True,
             )
             button("項目を保存", save_field, item, style="primary", validate=True, cancel=True)
         return

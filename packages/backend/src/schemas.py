@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 DocumentKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Keys = Annotated[list[Text], Field(max_length=32)]
+CUSTOM_METADATA_KEY_MAX = 63
+CUSTOM_METADATA_KEY = rf"[a-z][a-z0-9-]{{0,{CUSTOM_METADATA_KEY_MAX - 1}}}"
 
 
 class Input(BaseModel):

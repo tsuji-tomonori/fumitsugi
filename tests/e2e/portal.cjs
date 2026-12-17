@@ -236,11 +236,48 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(19,"article .primary");
     await go("メタデータ・承認設定");
     await button("メタデータ項目を追加").click();
-    await page.locator("#field-key").fill("category");
-    await page.locator("#field-label").fill("業務分類");
-    await page.locator("#field-scope").selectOption("全員");
+    const metaKey=page.locator("#field-key"), metaLabel=page.locator("#field-label"), scope=page.locator("#field-scope");
+    const definitions=[];
+    const metadataWrite=req=>req.method()==="PUT" && new URL(req.url()).pathname.startsWith("/api/metadata/");
+    const recordMetadata=req=>{
+      if (metadataWrite(req)) definitions.push([new URL(req.url()).pathname,req.postDataJSON()]);
+    };
+    page.on("request",recordMetadata);
+    assert.equal(await metaKey.getAttribute("maxlength"),null);
+    assert.equal(await metaKey.getAttribute("data-max-characters"),"63");
+    assert.equal(await scope.inputValue(),"所属者");
+    await metaLabel.fill("業務分類");
+    for (const invalid of ["Category","a".repeat(64)]) {
+      await metaKey.fill("");
+      await metaKey.focus();
+      await page.keyboard.insertText(invalid);
+      assert.equal(await metaKey.inputValue(),invalid,"[metadata-key-preserves-invalid]");
+      await button("項目を保存").click();
+      await page.locator("#validation").getByRole("button",{name:/項目キー/}).waitFor();
+      assert.equal(await metaKey.getAttribute("aria-invalid"),"true");
+      assert.ok(await metaKey.evaluate(el=>el===document.activeElement));
+      assert.equal(await metaKey.inputValue(),invalid,"[metadata-key-preserves-invalid]");
+      assert.deepEqual(definitions,[],"[metadata-key-before-request]");
+    }
+    await metaKey.fill("category");
+    const createdMetadata=page.waitForResponse(r=>metadataWrite(r.request()));
     await button("項目を保存").click();
+    assert.equal((await createdMetadata).status(),200);
+    await button("業務分類を設定").click();
+    await scope.waitFor();
+    assert.equal(await metaKey.count(),0);
+    assert.equal(await metaLabel.inputValue(),"業務分類");
+    assert.equal(await scope.inputValue(),"所属者");
+    await scope.selectOption("全員");
+    const changedMetadata=page.waitForResponse(r=>metadataWrite(r.request()));
+    await button("項目を保存").click();
+    assert.equal((await changedMetadata).status(),200);
     await button("業務分類を設定").waitFor();
+    page.off("request",recordMetadata);
+    assert.deepEqual(definitions,[
+      ["/api/metadata/category",{label:"業務分類",visibility:"所属者",expected:0}],
+      ["/api/metadata/category",{label:"業務分類",visibility:"全員",expected:1}],
+    ]);
     await capture("metadata", button("業務分類を設定"));
     await go("組織");
     await button("部署・プロジェクト・属性値を作成").click();
