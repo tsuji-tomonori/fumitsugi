@@ -164,6 +164,33 @@ def test_metadata_inputs_use_the_api_contract():
     assert "[metadata-key-preserves-invalid]" in portal and "[metadata-key-before-request]" in portal
 
 
+def test_rule_proposal_can_discard_without_submitting():
+    """規程の提案では未保存の入力を確認し、破棄するまでは入力を保ち、破棄しても送信しない。"""
+    review = ast.parse((FRONT / "review_ui.py").read_text(encoding="utf-8"))
+    buttons = [
+        node
+        for node in ast.walk(review)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "button"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == "承認を依頼"
+    ]
+    assert len(buttons) == 1
+    button = buttons[0]
+    assert isinstance(button.args[1], ast.Name) and button.args[1].id == "propose"
+    assert {
+        item.arg for item in button.keywords if isinstance(item.value, ast.Constant) and item.value.value is True
+    } == {
+        "validate",
+        "cancel",
+    }
+    evidence = Path("tests/e2e/flows/rule_review.cjs").read_text(encoding="utf-8")
+    for assertion in ("[rule-cancel-keeps-input]", "[rule-discard-clears-only-draft]", "[rule-no-mutation]"):
+        assert assertion in evidence
+
+
 def test_document_creation_requires_member_project():
     """執筆者は所属するプロジェクトを指定し、作成前に拒否されても入力を保ってやり直せる。"""
     from packages.backend.src.schemas import Document

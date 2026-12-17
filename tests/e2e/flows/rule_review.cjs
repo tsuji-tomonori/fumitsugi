@@ -35,6 +35,42 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
     assert.equal(await validation.isVisible(),false);
     assert.equal(await form.locator('[aria-invalid],[aria-describedby]').count(),0);
     await summary.press("Enter");
+    const titleInput=form.locator("#rule-title");
+    const projectInput=form.locator("#rule-project");
+    const checksInput=form.locator("#checks");
+    const editedTitle="保存せず中止する規程";
+    const editedChecks="作業の記録を確認";
+    await titleInput.fill(editedTitle);
+    const projectOptions=await projectInput.locator("option").evaluateAll(nodes=>nodes.map(n=>n.value));
+    const initialProject=await projectInput.inputValue();
+    const editedProject=projectOptions.find(id=>id && id!==initialProject) || initialProject;
+    assert.ok(editedProject);
+    await projectInput.selectOption(editedProject);
+    await checksInput.fill(editedChecks);
+    const cancel=form.getByRole("link",{name:"入力を中止",exact:true});
+    const decision=async discard=>{
+      const handle=page.waitForEvent("dialog").then(async dialog=>{
+        assert.equal(dialog.type(),"confirm");
+        assert.equal(dialog.message(),"保存していない入力を破棄して移動しますか？");
+        if(discard) await dialog.accept();
+        else await dialog.dismiss();
+      });
+      await Promise.all([handle,cancel.press("Enter")]);
+    };
+    await decision(false);
+    await page.getByText("入力内容を保持しました。編集を続けられます。",{exact:true}).waitFor();
+    assert.deepEqual([await titleInput.inputValue(),await projectInput.inputValue(),await checksInput.inputValue()],
+      [editedTitle,editedProject,editedChecks],"[rule-cancel-keeps-input]");
+    assert.deepEqual(writes,[],"[rule-cancel-no-mutation]");
+    const returned=page.waitForResponse(res=>new URL(res.url()).pathname==="/api/me" && res.ok());
+    await decision(true);
+    await returned;
+    await summary.waitFor();
+    await titleInput.waitFor({state:"hidden"});
+    await summary.click();
+    assert.deepEqual([await titleInput.inputValue(),await projectInput.inputValue(),await checksInput.inputValue()],
+      ["",initialProject,""],"[rule-discard-clears-only-draft]");
+    assert.equal(await page.getByText(editedTitle,{exact:true}).count(),0);
     assert.deepEqual(writes,[],"[rule-no-mutation]");
   } finally {
     page.off("request",observe);
