@@ -141,6 +141,53 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     const noticeIds = async ()=>(await call("messages",reporter)).items
       .filter(item=>item.kind==="問い合わせ回答").map(item=>item.id).sort();
     const beforeNotice = await noticeIds();
+    const invalidSibling = "合成・別の回答欄の未保存値";
+    const beforeInvalid = (await call("inquiry-threads",reporter)).find(item=>item.id===laterKey);
+    const invalidWrites = [];
+    const recordInvalid = req=>{
+      if(req.method()==="POST" && new URL(req.url()).pathname.startsWith("/api/inquiry-threads/")) {
+        invalidWrites.push(req);
+      }
+    };
+    page.on("request",recordInvalid);
+    await box(goneKey).fill(invalidSibling);
+    const theme = page.getByLabel("表示モード");
+    const originalTheme = await theme.inputValue(), viewport = page.viewportSize();
+    try {
+      for (const width of [390,1280]) {
+        await page.setViewportSize({width,height:viewport.height});
+        for (const mode of ["light","dark"]) {
+          await theme.selectOption(mode);
+          const reply = box(laterKey);
+          const hint = row(laterKey).locator("#validation-for-reply-"+laterKey);
+          const invalid = mode==="light" ? "" : "  ";
+          await reply.fill(invalid);
+          await send(laterKey).press("Enter");
+          const label = "[inquiry-reply-field-error] "+width+" "+mode;
+          assert.ok(await hint.isVisible(),label);
+          assert.equal(await hint.textContent(),"回答を入力してください。",label);
+          assert.equal(await reply.evaluate(el=>el.matches(":focus") &&
+            el.nextElementSibling?.id===el.getAttribute("aria-describedby") &&
+            el.nextElementSibling.getBoundingClientRect().top>=el.getBoundingClientRect().bottom),true,label);
+          assert.equal(await reply.getAttribute("aria-invalid"),"true",label);
+          assert.equal(await reply.inputValue(),invalid,label);
+          assert.equal(await box(goneKey).inputValue(),invalidSibling,label);
+          assert.deepEqual(invalidWrites,[],label);
+          await capture("115-inquiry-empty-"+width+"-"+mode);
+          await reply.fill("合成・修正した回答");
+          assert.equal(await hint.isVisible(),false,label);
+          assert.equal(await reply.getAttribute("aria-invalid"),null,label);
+          assert.equal(await reply.getAttribute("aria-describedby"),null,label);
+          assert.deepEqual(invalidWrites,[],label);
+        }
+      }
+    } finally {
+      page.off("request",recordInvalid);
+      await theme.selectOption(originalTheme);
+      await page.setViewportSize(viewport);
+    }
+    assert.deepEqual(await noticeIds(),beforeNotice);
+    assert.deepEqual((await call("inquiry-threads",reporter)).find(item=>item.id===laterKey),beforeInvalid);
     const answerPosts = [];
     const observeAnswer = req=>{
       if(req.method()==="POST" && new URL(req.url()).pathname==="/api/"+later) {
