@@ -872,8 +872,8 @@ def organizations():
         button("自分のプロフィールを確認", load_profile, element_id="profile-open")
         if profile := state.get("profile"):
             with t.div(classes="panel", data_edit="true", id="profile-editor"):
-                field("my-name", "自分の氏名", profile["name"], required=True, maxlength=200)
-                field("my-display", "自分の表示名", profile["display_name"], required=True, maxlength=200)
+                field("my-name", "自分の氏名", profile["name"], count_characters=True)
+                field("my-display", "自分の表示名", profile["display_name"], count_characters=True)
                 button("プロフィールを保存", save_profile, profile, validate=True, cancel=True, style="primary")
         create_label = "部署・プロジェクト・属性値を作成" if state["me"]["admin"] else "部署・プロジェクトを作成"
         with t.div(classes="entry"):
