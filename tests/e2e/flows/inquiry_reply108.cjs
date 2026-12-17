@@ -137,6 +137,17 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     await capture("108-inquiry-result-focus-desktop");
     await savedOnce(readKey,acknowledged);
 
+    // 要求が保留中の追加入力は送信せず、完了後に保存と通知を一件ずつ確認する。
+    const noticeIds = async ()=>(await call("messages",reporter)).items
+      .filter(item=>item.kind==="問い合わせ回答").map(item=>item.id).sort();
+    const beforeNotice = await noticeIds();
+    const answerPosts = [];
+    const observeAnswer = req=>{
+      if(req.method()==="POST" && new URL(req.url()).pathname==="/api/"+later) {
+        answerPosts.push(req.postDataJSON());
+      }
+    };
+    page.on("request",observeAnswer);
     const laterAnswer="合成・送信中に別の操作を選びました。";
     await box(laterKey).fill(laterAnswer);
     let requestSeen, releaseResponse;
@@ -151,6 +162,17 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     await arrived;
     const history=page.getByRole("link",{name:"自分の履歴",exact:true});
     try {
+      const sending = row(laterKey).getByRole("button",{name:/^回答を送る\s*…?$/});
+      assert.ok(await sending.isDisabled(),"[inquiry-answer-pending-disabled]");
+      assert.equal(await sending.getAttribute("aria-busy"),"true");
+      const bounds = await sending.boundingBox();
+      assert.ok(bounds);
+      await page.mouse.dblclick(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+      await sending.press("Enter");
+      assert.deepEqual(answerPosts,[{action:"回答",expected:1,answer:laterAnswer}],"[inquiry-answer-single-post]");
+      assert.deepEqual(await noticeIds(),beforeNotice,"[inquiry-answer-notice-before-commit]");
+      const pendingRow = (await call("inquiry-threads",reporter)).find(item=>item.id===laterKey);
+      assert.deepEqual([pendingRow.generation,pendingRow.status,pendingRow.answer],[1,"対応中",null]);
       await history.focus();
       assert.ok(await history.evaluate(el=>document.activeElement===el));
     } finally {
@@ -160,6 +182,15 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     assert.ok(await history.evaluate(el=>document.activeElement===el),
       "[inquiry-no-focus-steal] 応答を待つ間に移動したフォーカスは奪わない");
     await savedOnce(laterKey,laterAnswer);
+    assert.equal(answerPosts.length,1,"[inquiry-answer-no-late-resend]");
+    page.off("request",observeAnswer);
+    const afterNotice = await noticeIds();
+    assert.deepEqual(afterNotice.filter(id=>beforeNotice.includes(id)),beforeNotice);
+    const addedNotice = afterNotice.filter(id=>!beforeNotice.includes(id));
+    assert.equal(addedNotice.length,1,"[inquiry-answer-single-notice]");
+    assert.deepEqual(await noticeIds(),afterNotice,"[inquiry-answer-stable-notice]");
+    const outside = await call("messages","editor-fixture");
+    assert.equal(outside.items.filter(item=>addedNotice.includes(item.id)).length,0);
 
     const goneAnswer="合成・受付後に表示対象が変わりました。";
     await box(goneKey).fill(goneAnswer);
