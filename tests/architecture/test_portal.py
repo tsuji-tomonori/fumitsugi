@@ -140,6 +140,26 @@ def test_inquiry_answer_uses_conditional_api_contract():
     assert 'validate_inline="reply-" + row["id"] if action == "回答" else None' in app
 
 
+def test_revision_reason_uses_optional_api_contract():
+    """改訂理由を任意とし、下書きと改訂申請の共通の長さに従う。"""
+    from packages.backend.src.schemas import PersonalDraft
+    from packages.tools.build_frontend import editor_contract
+
+    draft_schema, revision_schema = PersonalDraft.model_json_schema(), Revision.model_json_schema()
+    draft_reason = draft_schema["properties"]["reason"]
+    revision_reason = revision_schema["properties"]["reason"]
+    entry = editor_contract()["FORM_FIELDS"]["revision-reason"]
+    assert draft_reason == revision_reason
+    assert "reason" not in draft_schema["required"] and "reason" not in revision_schema["required"]
+    assert entry["required"] is False and entry["default"] is None
+    assert entry["maximum"] == next(
+        option["maxLength"] for option in revision_reason["anyOf"] if option["type"] == "string"
+    )
+
+    workspace = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    assert 'field("revision-reason", "改訂理由", saved.get("reason") or "", count_characters=True)' in workspace
+
+
 def test_invitation_input_contract():
     """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
     from packages.backend.src.schemas import Invitation

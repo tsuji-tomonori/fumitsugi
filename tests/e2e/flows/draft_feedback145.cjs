@@ -46,7 +46,14 @@ module.exports = async function draftFeedback(browser, origin) {
         await body.waitFor();
         await page.locator("#title").fill(title+"（改訂案）");
         await body.fill(text);
-        await page.locator("#revision-reason").fill("棚卸し日程に合わせる");
+        const reason=page.locator("#revision-reason");
+        const value=width===390 ? "あ".repeat(199)+"𠮷" : width===820 ? "   " : "棚卸し日程に合わせる";
+        const intended=value.trim()||null;
+        assert.ok(await reason.evaluate(el=>!el.required && el.dataset.maxCharacters==="200"));
+        await reason.fill("");
+        await reason.focus();
+        await page.keyboard.insertText(value);
+        assert.equal(await reason.inputValue(),value,"[draft-reason-input-preserved]");
         await page.locator("#preview").press("Enter");
         await page.locator("#preview-content strong").getByText("使用後4日以内",{exact:true}).waitFor();
         const preview=await page.locator("#preview").locator("..").innerText();
@@ -66,6 +73,18 @@ module.exports = async function draftFeedback(browser, origin) {
           if(["PUT","POST"].includes(request.method())&&[endpoint,revisions].includes(pathname))
             writes.push([request.method(),pathname]);
         });
+        const oversized="い".repeat(200)+"𠮷";
+        await reason.fill("");
+        await reason.focus();
+        await page.keyboard.insertText(oversized);
+        await save.press("Enter");
+        await page.getByText("200文字以内で入力してください。",{exact:true}).waitFor();
+        await page.locator("#revision-reason[aria-invalid=true]:focus").waitFor();
+        assert.equal(await reason.inputValue(),oversized);
+        assert.deepEqual(writes,[],"[draft-reason-long-no-write]");
+        await reason.fill("");
+        await reason.focus();
+        await page.keyboard.insertText(value);
         let releaseFailure;
         const stalled=new Promise(resolve=>releaseFailure=resolve);
         await page.route(url=>url.pathname===endpoint,async route=>{
@@ -77,6 +96,7 @@ module.exports = async function draftFeedback(browser, origin) {
           await save.press("Enter");
           const request=await pending;
           assert.equal(request.postDataJSON().text,text);
+          assert.equal(request.postDataJSON().reason,intended);
           assert.equal(await save.isDisabled(),true);
           assert.equal(await save.getAttribute("aria-busy"),"true");
           result.pending=await notice.textContent();
@@ -88,7 +108,7 @@ module.exports = async function draftFeedback(browser, origin) {
         result.failure=await notice.textContent();
         assert.equal(await body.inputValue(),text);
         assert.equal(await page.locator("#title").inputValue(),title+"（改訂案）");
-        assert.equal(await page.locator("#revision-reason").inputValue(),"棚卸し日程に合わせる");
+        assert.equal(await reason.inputValue(),value);
         assert.equal(await save.isEnabled(),true);
         assert.equal((await api(resource+"/personal-draft",200,{token})).draft,null);
         assert.equal((await api(resource,200,{token:"reader-fixture"})).id,current.published);
@@ -101,12 +121,13 @@ module.exports = async function draftFeedback(browser, origin) {
         const stored=(await api(resource+"/personal-draft",200,{token})).draft;
         assert.equal(stored.text,text);
         assert.equal(stored.title,title+"（改訂案）");
-        assert.equal(stored.reason,"棚卸し日程に合わせる");
+        assert.equal(stored.reason,intended);
         await screenshot("04-saved");
 
         await page.reload();
         await button("自分の作業を読み込む").press("Enter");
         await page.waitForFunction(text=>document.querySelector("#body")?.value===text,text);
+        assert.equal(await reason.inputValue(),intended||"");
         await button(steps.length?"公開申請へ":"公開へ").press("Enter");
         const dialog=page.getByRole("dialog",{name:"公開内容を確認",exact:true});
         await dialog.waitFor();
