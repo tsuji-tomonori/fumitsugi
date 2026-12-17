@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 // Compare an independently named revision from the real task link instead of re-running the demo's approval.
-module.exports = async function reviewDiff(browser, portal) {
+module.exports = async function reviewDiff(browser, portal, captureOn) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const fixture = await browser.newContext();
   try {
@@ -94,14 +94,41 @@ module.exports = async function reviewDiff(browser, portal) {
 
         const rejection=status.getByRole("button",{name:"差し戻す",exact:true});
         const reason=status.getByRole("textbox",{name:"差戻し理由",exact:true});
+        const reasonError=status.locator("#validation-for-vote-reason");
         let submissions=0;
         page.on("request",req=>{ if(req.method()==="POST" && new URL(req.url()).pathname==="/api/"+resource+"/votes") submissions++; });
-        await rejection.press("Enter");
-        await page.getByText("差し戻し理由を入力してください。",{exact:true}).waitFor();
-        assert.equal(await reason.evaluate(el=>document.activeElement===el),true);
-        assert.equal(submissions,0);
+        assert.equal(await reason.getAttribute("maxlength"),"200");
+        assert.equal(await reasonError.isHidden(),true);
+        async function rejectInvalid(blank) {
+          await reason.fill(blank);
+          await rejection.press("Enter");
+          await reasonError.waitFor({state:"visible"});
+          assert.equal(await reasonError.textContent(),"差し戻し理由を入力してください。");
+          assert.equal(await reason.getAttribute("aria-invalid"),"true");
+          assert.equal(await reason.getAttribute("aria-describedby"),"validation-for-vote-reason");
+          assert.equal(await reason.evaluate(el=>document.activeElement===el),true);
+          assert.equal(await reason.inputValue(),blank);
+          assert.equal(submissions,0);
+        }
+        for (const blank of ["","  "]) await rejectInvalid(blank);
+        if (captureOn) {
+          const theme=page.getByLabel("表示モード",{exact:true});
+          const previous=await theme.inputValue();
+          for (const mode of ["light","dark"]) {
+            await theme.selectOption(mode);
+            await page.locator("html[data-mode="+mode+"]").waitFor();
+            await rejectInvalid("");
+            await captureOn(page,"115-publication-return-empty-"+width+"-"+mode,reasonError);
+          }
+          await theme.selectOption(previous);
+          await page.locator("html[data-mode="+previous+"]").waitFor();
+          await rejectInvalid("");
+        }
         const note="添付の計測値と一致する締切を確認してください。";
-        await page.keyboard.insertText(note);
+        await reason.fill(note);
+        await reasonError.waitFor({state:"hidden"});
+        assert.equal(await reason.getAttribute("aria-invalid"),null);
+        assert.equal(await reason.getAttribute("aria-describedby"),null);
         const received=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+resource+"/votes");
         await rejection.press("Enter");
         const response=await received;
