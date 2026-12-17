@@ -801,7 +801,7 @@ def change_destination(event):
 def change_controls():
     if item := state.get("change_preview"):
         command, impact = item
-        with t.div(classes="panel"):
+        with t.div(classes="panel organization-change-confirmation"):
             t.h2("管理変更の確認")
             t.p(f"{command['action']}の対象　{command['target']}")
             if command.get("parent"):

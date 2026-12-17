@@ -181,7 +181,8 @@ a.cancel { display: inline-block; padding: var(--action-padding); margin-inline:
 button.danger { color: var(--error); border-color: currentColor; }
 button.danger:focus-visible { outline-color: var(--error); }
 #profile-editor a.cancel { margin-block-start: calc(var(--gap) / 2); }
-.access-revocation > button.danger { scroll-margin-block: var(--gap); }
+.access-revocation > button.danger,
+.organization-change-confirmation > button { scroll-margin-block: var(--gap); }
 
 
 .reading-layout {
