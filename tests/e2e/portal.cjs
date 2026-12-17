@@ -18,6 +18,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await loginPage.goto("http://127.0.0.1:8042/#/questions");
     await loginPage.getByRole("button",{name:"社内アカウントでログイン"}).waitFor();
     await require("./flows/shared_palette116.cjs")(loginPage);
+    await require("./flows/background_layers116.cjs")(loginPage);
     await comparison.take(loginPage,35,loginPage.locator(".login"));
     await loginPage.getByRole("button", {name:"社内アカウントでログイン"}).click();
     await loginPage.getByRole("heading", {name:"質問",exact:true}).waitFor();
