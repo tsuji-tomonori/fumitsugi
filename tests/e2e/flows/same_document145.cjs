@@ -4,12 +4,12 @@ const path = require("node:path");
 const {attachmentFlow, questionFlow} = require("./reader145.cjs");
 const {openPublication} = require("./publication145.cjs");
 
-async function assertMobileLayout(page, mobile, stage) {
-  if (!mobile) return;
+async function assertMobileLayout(page, mobileWidth, stage) {
+  if (!mobileWidth) return;
   const dimensions=await page.evaluate(()=>({
     width:innerWidth, content:document.documentElement.scrollWidth, touchPoints:navigator.maxTouchPoints,
   }));
-  assert.equal(dimensions.width,390,stage+"の表示幅");
+  assert.equal(dimensions.width,mobileWidth,stage+"の表示幅");
   assert.ok(dimensions.touchPoints>0 && dimensions.content<=dimensions.width,stage+JSON.stringify(dimensions));
 }
 
@@ -70,7 +70,8 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   const {originalDeadline: longDeadline, revisedDeadline: shortDeadline, question} = scenario;
   const formats = [`**==${shortDeadline}==**。`,`==**${shortDeadline}**==。`];
   const assertStyled = text=>assert.ok(formats.some(value=>text.includes(value)),"太字とマーカーを原文に保存");
-  const mobile = browserOptions.isMobile;
+  const mobileWidth = browserOptions.isMobile ? browserOptions.viewport.width : null;
+  const evidence = mobileWidth===820 ? "same-document-tablet" : !mobileWidth ? "same-document" : null;
   const resource = "documents/"+document;
   const owner = (endpoint,status,method,data)=>send(writer,portal,"browser-fixture",endpoint,status,method,data);
   const work = await owner(resource+"?workspace=true",200);
@@ -82,7 +83,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   await writer.goto(edit);
   const written = await editFormat(writer,button,longDeadline,shortDeadline,formats);
   assertStyled(written);
-  await assertMobileLayout(writer,mobile,"整形編集");
+  await assertMobileLayout(writer,mobileWidth,"整形編集");
   assert.ok(written.includes("|明細|経理|") && written.includes("./"+filename));
   await respond(writer,"/api/"+resource+"/personal-draft",button("下書きを保存"),200,"PUT");
   await writer.getByText("下書きを保存しました。",{exact:true}).waitFor();
@@ -94,8 +95,8 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   assert.deepEqual((await confirmation.getByRole("listitem").allTextContents()).map(s=>s.trim()),["reviewer","writer"]);
   await confirmation.getByRole("button",{name:"キャンセル",exact:true}).click();
   assert.equal((await owner(resource+"/personal-draft",200)).draft.text,written);
-  await assertMobileLayout(writer,mobile,"下書きの再読込");
-  if (!mobile) await screenshot(writer,"same-document-personal-draft");
+  await assertMobileLayout(writer,mobileWidth,"下書きの再読込");
+  if (evidence) await screenshot(writer,evidence+"-personal-draft");
   const sending = await openPublication(writer);
   const pending = await respond(writer,"/api/"+resource+"/revisions",sending.getByRole("button",{name:"申請する",exact:true}),201);
   assert.ok(pending.draft && pending.draft!==revision);
@@ -141,8 +142,8 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     assert.ok((await diff.innerText()).includes(longDeadline));
     assert.ok((await diff.innerText()).includes(shortDeadline));
     await review2.getByRole("cell",{name:"承認済み",exact:true}).waitFor();
-    await assertMobileLayout(review2,mobile,"最終承認の差分");
-    if (!mobile) await screenshot(review2,"same-document-final-review");
+    await assertMobileLayout(review2,mobileWidth,"最終承認の差分");
+    if (evidence) await screenshot(review2,evidence+"-final-review");
     await respond(review2,"/api/"+resource+"/votes",review2.getByRole("button",{name:"この版を承認",exact:true}),200);
     await published(pending.draft,shortDeadline);
 
@@ -163,8 +164,8 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     await section.locator("strong mark").getByText(shortDeadline,{exact:true}).waitFor();
     assert.equal(await shown.innerText(),shortDeadline+"。");
     await attachmentFlow(read,{name:filename,contents,revision:pending.draft});
-    await assertMobileLayout(read,mobile,"公開版の引用と添付");
-    if (!mobile) await screenshot(read,"same-document-published-citation");
+    await assertMobileLayout(read,mobileWidth,"公開版の引用と添付");
+    if (evidence) await screenshot(read,evidence+"-published-citation");
 
     const exact = resource+"?revision="+pending.draft;
     const stored = await readerApi(exact,200);
@@ -200,7 +201,8 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
         "[citation-reload-version] 版を指定しない本文取得に置き換えない");
       await section.locator("strong mark").getByText(shortDeadline,{exact:true}).waitFor();
       await attachmentFlow(read,{name:filename,contents,revision:pending.draft});
-      await assertMobileLayout(read,mobile,"引用URLを再読込した後の添付");
+      await assertMobileLayout(read,mobileWidth,"引用URLを再読込した後の添付");
+      if (mobileWidth===820) await screenshot(read,evidence+"-citation-reload");
     } finally {
       read.off("request",observeRevision);
     }

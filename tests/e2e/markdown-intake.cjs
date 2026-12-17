@@ -40,7 +40,7 @@ function workbookFixture(cell) {
   ].join("\n"), String(cell)]);
 }
 
-async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false, checkpoint} = {}) {
+async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false, fixedViewport = false, checkpoint} = {}) {
   const {groupName, title, heading, originalDeadline, sheet: filename, link, cell} = scenario;
   const api = async (endpoint, method = "GET", data) => {
     const response = await page.request.fetch(new URL("api/" + endpoint, portal).href, {
@@ -141,7 +141,7 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
     const dismiss = page.locator("#operation-status").getByRole("button",{name:"閉じる",exact:true});
     if (await dismiss.isVisible()) await dismiss.click();
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  if (!fixedViewport) await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const capture = async (name) => {
     if (!screenshots) return;
@@ -154,8 +154,8 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
       "ファイル名と取り込み操作を同じ画面に記録する");
     await outlinedScreenshot(page, importButton, path.join(screenshots, name + ".png"));
   };
-  await capture("145-import-mobile");
-  if (!narrow) {
+  await capture(fixedViewport ? "145-import-tablet" : "145-import-mobile");
+  if (!narrow && !fixedViewport) {
     await page.setViewportSize({ width: 820, height: 1180 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await capture("145-import-tablet");
@@ -234,15 +234,23 @@ if (require.main === module) {
       const portal = `http://127.0.0.1:${process.env.FUMITSUGI_TEST_PORT || "8042"}/`;
       const {sameDocumentRevision} = require("./flows/same_document145.cjs");
       const narrow = {viewport:{width:390,height:844},isMobile:true,hasTouch:true};
-      async function journey(scenario, browserOptions, screenshots) {
+      async function journey(scenario, browserOptions, screenshots, fixedViewport = false) {
         const page = await browser.newPage({locale:"ja-JP", ...browserOptions});
         page.on("pageerror", error => console.error(error.message));
         try {
           await page.addInitScript(() => localStorage.setItem("access", "browser-fixture"));
-          const imported = await markdownIntake(page,portal,screenshots,scenario,{narrow:!!browserOptions.isMobile});
+          const imported = await markdownIntake(page,portal,screenshots,scenario,{
+            narrow:!!browserOptions.isMobile,fixedViewport,
+          });
           await sameDocumentRevision(browser,page,portal,imported,browserOptions);
           return imported;
         } finally { await page.close(); }
+      }
+      if (process.argv.includes("--tablet")) {
+        const tablet = {viewport:{width:820,height:1180},isMobile:true,hasTouch:true};
+        await journey(travel,tablet,undefined,true);
+        console.log("合成Chromium 820px：取り込み・承認・同じ版の引用と添付を確認");
+        return;
       }
       const original = await journey(travel,{},process.env.UI_COMPARISON_DIR);
       const alternate = await journey(inspection,narrow);
