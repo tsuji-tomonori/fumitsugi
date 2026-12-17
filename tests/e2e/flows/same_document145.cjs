@@ -192,8 +192,11 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
       }
     };
     read.on("request",observeRevision);
+    const touch = browserOptions.hasTouch ? await reader.newCDPSession(read) : null;
     try {
       await read.reload();
+      // 再読込後も、Chromiumの実行環境によらず同じタッチ入力を再設定する。
+      if (touch) await touch.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
       await section.getByText("引用した節",{exact:true}).waitFor();
       assert.equal(read.url(),citationUrl);
       assert.ok(requests.length>0 && requests.every(id=>id===pending.draft),
@@ -204,6 +207,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
       if (mobileWidth===820) await screenshot(read,evidence+"-citation-reload",evidenceFolder);
     } finally {
       read.off("request",observeRevision);
+      await touch?.detach();
     }
   } finally {
     await Promise.all([reader.close(),first.close(),second.close()]);
