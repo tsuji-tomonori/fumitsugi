@@ -103,3 +103,72 @@ module.exports.reviewFocus = async (page,title) => {
     await page.setViewportSize(size);
   }
 };
+
+// ACCESS-042: 閲覧の差戻し理由は任意。入力した場合は同じ申請に正規化して保持する。
+module.exports.rejectionReason = async (browser, portal) => {
+  assert.equal(new URL(portal).hostname, "127.0.0.1");
+  const fixture = await browser.newContext();
+  try {
+    async function api(resource, actor, status, method = "GET", data) {
+      const response = await fixture.request.fetch(new URL("api/" + resource, portal).href, {
+        method, data, headers:{Authorization:"Bearer " + actor},
+      });
+      assert.equal(response.status(), status, resource);
+      return response.json();
+    }
+    const audience = await api("groups", "browser-fixture", 201, "POST", {
+      kind:"プロジェクト", name:"合成・閲覧差戻しの対象", leaders:["writer"], members:["reader","reviewer"],
+    });
+    const project = await api("groups", "browser-fixture", 201, "POST", {
+      kind:"プロジェクト", name:"合成・閲覧差戻しの作成", leaders:["writer"], viewers:[audience.id],
+    });
+    const steps = ["person/reviewer"];
+    for (const [width, theme, entered, sent, shown] of [
+      [390, "dark", "  ", null, "理由の記入なし"],
+      [1280, "light", " 根拠資料を確認してください。 ", "根拠資料を確認してください。", "根拠資料を確認してください。"],
+    ]) {
+      const title = "合成・閲覧差戻し理由 " + width;
+      const doc = await api("documents", "editor-fixture", 201, "POST", {
+        project:project.id, steps, access_steps:steps, viewers:[audience.id],
+      });
+      const resource = "documents/" + doc.id;
+      const version = await api(resource + "/revisions", "editor-fixture", 201, "POST", {
+        title, expected:doc.sequence, expected_route:steps, sections:[{heading:"資料",text:"合成データ。"}],
+      });
+      await api(resource + "/votes", "review-fixture", 200, "POST", {
+        revision:version.draft, expected:version.sequence, accept:true,
+      });
+      const request = await api(resource + "/access-requests", "reader-fixture", 201, "POST");
+      const target = "/api/access-requests/" + request.id + "/votes";
+      const context = await browser.newContext({locale:"ja-JP",viewport:{width,height:844}});
+      try {
+        const page = await context.newPage();
+        await page.addInitScript(token=>localStorage.setItem("access",token),"review-fixture");
+        await page.goto(new URL("#/requests/" + request.id, portal).href);
+        await page.getByLabel("表示モード").selectOption(theme);
+        await page.locator("html[data-mode=" + theme + "]").waitFor();
+        const panel = page.locator(".panel").filter({has:page.getByRole("heading",{name:title,exact:true})});
+        const reason = panel.getByRole("textbox",{name:"差戻し理由",exact:true});
+        assert.equal(await reason.getAttribute("maxlength"),"200");
+        assert.equal(await reason.evaluate(input=>input.required),false);
+        const received = [];
+        const isVote = req=>req.method()==="POST" && new URL(req.url()).pathname===target;
+        page.on("request", req=>{ if (isVote(req)) received.push(req.postDataJSON()); });
+        await reason.fill(entered);
+        const outcome = page.waitForResponse(response=>isVote(response.request()));
+        await panel.getByRole("button",{name:"閲覧を差し戻す",exact:true}).press("Enter");
+        const response = await outcome;
+        assert.equal(response.status(),200);
+        assert.deepEqual(received,[{expected:request.generation, accept:false, reason:sent}]);
+        const saved = (await api("access-requests","reader-fixture",200)).find(item=>item.id===request.id);
+        assert.ok(saved,"同じ申請が取得できる");
+        assert.deepEqual([saved.status,saved.generation,saved.decision.reason],
+          ["差戻し",request.generation+1,shown]);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await fixture.close();
+  }
+};
