@@ -56,6 +56,36 @@ def test_required_fields_match_models():
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
 
 
+def test_bulletin_inputs_use_the_api_contract():
+    """周知の対象と内容だけを入力欄に結び付け、必須・文字数はAPI定義に従う。"""
+    from packages.backend.src.schemas import Bulletin
+    from packages.tools.build_frontend import editor_contract
+
+    fields = editor_contract()["FORM_FIELDS"]
+    schema = Bulletin.model_json_schema()
+    page = ast.parse((FRONT / "app.py").read_text(encoding="utf-8"))
+    notifications = next(
+        node for node in page.body if isinstance(node, ast.FunctionDef) and node.name == "notifications"
+    )
+    inputs = {
+        call.args[0].value: (call.func.id, {keyword.arg for keyword in call.keywords})
+        for call in ast.walk(notifications)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id in {"choices", "field"}
+        and call.args
+        and isinstance(call.args[0], ast.Constant)
+    }
+    bindings = {"audience-id": ("target", "choices"), "bulletin-title": ("title", "field")}
+    assert inputs.keys() == bindings.keys()
+    for key, (attribute, component) in bindings.items():
+        assert inputs[key][0] == component and not inputs[key][1] & {"required", "maxlength"}, key
+        assert fields[key]["model"] == "Bulletin" and fields[key]["attribute"] == attribute, key
+        assert fields[key]["required"] == (attribute in schema["required"]), key
+        assert fields[key]["maximum"] == schema["properties"][attribute]["maxLength"], key
+    assert {entry["attribute"] for entry in fields.values() if entry["model"] == "Bulletin"} == {"target", "title"}
+
+
 def test_invitation_input_contract():
     """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
     from packages.backend.src.schemas import Invitation

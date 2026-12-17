@@ -85,6 +85,13 @@ def exceeded_line_limit(item):
     return None
 
 
+def exceeded_character_limit(item):
+    maximum = item.getAttribute("data-max-characters")
+    if maximum and len(str(item.value).strip()) > int(maximum):
+        return int(maximum)
+    return None
+
+
 def invalid_field(item):
     """保存前と修正中に、必須入力と保存契約の形式を同じ条件で検査する。"""
     value = str(item.value).strip()
@@ -93,6 +100,7 @@ def invalid_field(item):
         not item.checkValidity()
         or (item.required and not value)
         or exceeded_line_limit(item) is not None
+        or exceeded_character_limit(item) is not None
         or bool(value and pattern and re.fullmatch(str(pattern), value) is None)
     )
 
@@ -267,6 +275,8 @@ def validation(container):
         )
         if maximum := exceeded_line_limit(item):
             hint.textContent = f"{maximum}人以内にしてください（1行に1人）。"
+        elif maximum := exceeded_character_limit(item):
+            hint.textContent = f"{maximum}文字以内で入力してください。"
         row.appendChild(link)
         row.appendChild(hint)
         summary.appendChild(row)
@@ -349,6 +359,7 @@ def field(
     maxlength=None,
     input_mode=None,
     one_person_per_line=False,
+    count_characters=False,
 ):
     spec = FORM_FIELDS.get("quote" if key.startswith("quote-") else key)
     if spec:
@@ -356,13 +367,14 @@ def field(
         if not key.startswith("quote-"):
             required = spec["required"]
     input_label(key, label, required)
+    length_attr = "data_max_characters" if count_characters else "maxlength"
     if multiline:
-        attrs = {"maxlength": maxlength} if maxlength is not None else {}
+        attrs = {length_attr: maxlength} if maxlength is not None else {}
         if one_person_per_line and spec and spec["maximum_items"] is not None:
             attrs["data_max_lines"] = spec["maximum_items"]
         t.textarea(initial, id=key, required=required, **attrs)
     else:
-        attrs = {"maxlength": maxlength} if maxlength is not None else {}
+        attrs = {length_attr: maxlength} if maxlength is not None else {}
         if spec and spec["pattern"]:
             attrs["data_input_pattern"] = spec["pattern"]
         if input_mode:

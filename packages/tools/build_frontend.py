@@ -24,6 +24,7 @@ BUNDLES = {
 
 def editor_contract():
     from packages.backend.src.schemas import (
+        Bulletin,
         Fact,
         Group,
         Invitation,
@@ -44,6 +45,7 @@ def editor_contract():
         (Query, {"question": "query"}),
         (MetadataField, {"field-label": "label", "visibility": "visibility"}),
         (Fact, {"quote": "quote"}),
+        (Bulletin, {"audience-id": "target", "bulletin-title": "title"}),
     ):
         spec = model.model_json_schema()
         for field, attr in bindings.items():
