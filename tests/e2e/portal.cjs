@@ -750,6 +750,26 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       page.off("request",observePolicy);
     }
     await policySummary.click();
+    const orders = ["#publish-order","#read-order"].map(key => page.locator(key));
+    const initialOrders = await Promise.all(orders.map(order => order.inputValue()));
+    const tooManyStages = "\n" + Array(33).fill("admin").join("\n\n") + "\n";
+    page.on("request",observePolicy);
+    try {
+      for (const [index,order] of orders.entries()) {
+        assert.equal(await order.getAttribute("data-max-lines"),"32");
+        await order.fill(tooManyStages);
+        await button("全体の経路を保存").click();
+        await page.locator("#validation").getByRole("button",{name:/承認順/}).waitFor();
+        assert.equal(await order.getAttribute("aria-invalid"),"true");
+        assert.ok(await order.evaluate(el => el === document.activeElement));
+        assert.equal(await order.inputValue(),tooManyStages,"[policy-limit-keeps-order]");
+        assert.equal(await orders[1-index].inputValue(),initialOrders[1-index]);
+        assert.deepEqual(policyWrites,[],"[policy-limit-no-write]");
+        await order.fill(initialOrders[index]);
+      }
+    } finally {
+      page.off("request",observePolicy);
+    }
     await page.locator("#publish-order-choice").selectOption("admin");
     await page.locator("#publish-order-choice + button").click();
     await button("全体の経路を保存").click();

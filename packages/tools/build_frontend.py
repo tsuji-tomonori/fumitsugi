@@ -36,6 +36,7 @@ def editor_contract():
         ProfileUpdate,
         Query,
         Revision,
+        RouteSettings,
         Rule,
     )
 
@@ -44,6 +45,7 @@ def editor_contract():
         (Invitation, {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"}),
         (Group, {"name": "name", "kind": "kind", "leaders": "leaders", "members": "members"}),
         (Revision, {"title": "title", "body": "sections"}),
+        (RouteSettings, {"publish-order": "steps", "read-order": "access_steps"}),
         (Rule, {"rule-title": "title", "checks": "checks", "rule-project": "project"}),
         (OrganizationChange, {"change-target": "target"}),
         (Query, {"question": "query"}),

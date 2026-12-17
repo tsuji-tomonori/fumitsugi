@@ -167,4 +167,4 @@ def configuration():
         route_input("publish-order", "公開承認順", state["policy"]["steps"])
         route_input("read-order", "閲覧承認順", state["policy"]["access_steps"])
         auto_values(state["policy"])
-        button("全体の経路を保存", save_policy, style="primary", cancel=True)
+        button("全体の経路を保存", save_policy, style="primary", cancel=True, validate=True)

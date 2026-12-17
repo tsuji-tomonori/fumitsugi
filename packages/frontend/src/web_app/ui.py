@@ -444,7 +444,7 @@ def route_input(key, title, steps):
             listing.appendChild(item)
 
     with t.div(on_input=show_order):
-        field(key, title + "（上から順に1行1段。個人は person/利用者ID）", "\n".join(steps), True)
+        field(key, title + "（上から順に1行1段。個人は person/利用者ID）", "\n".join(steps), True, line_unit="段")
     with t.ol(id=key + "-stages", classes="stages", aria_label=title):
         for stage in steps:
             t.li(labels.get(stage, stage))
