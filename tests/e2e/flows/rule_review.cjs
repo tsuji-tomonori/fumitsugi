@@ -72,6 +72,16 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
       ["",initialProject,""],"[rule-discard-clears-only-draft]");
     assert.equal(await page.getByText(editedTitle,{exact:true}).count(),0);
     assert.deepEqual(writes,[],"[rule-no-mutation]");
+    await titleInput.fill(ruleTitle);
+    const lines=Array.from({length:25},(_,index)=>"観点 "+(index+1)).join("\n");
+    await checksInput.fill(lines);
+    await button("承認を依頼").press("Enter");
+    await validation.getByText("24件以内にしてください（1行に1件）。",{exact:true}).waitFor();
+    assert.ok(await checksInput.evaluate(el=>el===document.activeElement),"[rule-limit-focus]");
+    assert.equal(await titleInput.inputValue(),ruleTitle);
+    assert.equal(await checksInput.inputValue(),lines);
+    assert.equal(await projectInput.inputValue(),initialProject);
+    assert.deepEqual(writes,[],"[rule-limit-no-mutation]");
   } finally {
     page.off("request",observe);
   }

@@ -277,7 +277,8 @@ def validation(container):
             else "入力内容を確認してください。"
         )
         if maximum := exceeded_line_limit(item):
-            hint.textContent = f"{maximum}人以内にしてください（1行に1人）。"
+            unit = item.getAttribute("data-line-unit")
+            hint.textContent = f"{maximum}{unit}以内にしてください（1行に1{unit}）。"
         elif maximum := exceeded_character_limit(item):
             hint.textContent = f"{maximum}文字以内で入力してください。"
         row.appendChild(link)
@@ -361,7 +362,7 @@ def field(
     required=False,
     maxlength=None,
     input_mode=None,
-    one_person_per_line=False,
+    line_unit=None,
     count_characters=False,
 ):
     if key.startswith("quote-"):
@@ -379,8 +380,8 @@ def field(
     length_attr = "data_max_characters" if count_characters else "maxlength"
     if multiline:
         attrs = {length_attr: maxlength} if maxlength is not None else {}
-        if one_person_per_line and spec and spec["maximum_items"] is not None:
-            attrs["data_max_lines"] = spec["maximum_items"]
+        if line_unit and spec and spec["maximum_items"] is not None:
+            attrs.update(data_max_lines=spec["maximum_items"], data_line_unit=line_unit)
         t.textarea(initial, id=key, required=required, **attrs)
     else:
         attrs = {length_attr: maxlength} if maxlength is not None else {}

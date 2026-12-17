@@ -164,6 +164,24 @@ def test_metadata_inputs_use_the_api_contract():
     assert "[metadata-key-preserves-invalid]" in portal and "[metadata-key-before-request]" in portal
 
 
+def test_rule_checks_follow_list_size_contract():
+    """規程の観点が上限を超えたとき、件数と修正欄を示し、送信せず入力を保つ。"""
+    from pydantic import ValidationError
+
+    from packages.tools.build_frontend import editor_contract
+
+    maximum = Rule.model_json_schema()["properties"]["checks"]["maxItems"]
+    assert maximum == 24 == editor_contract()["FORM_FIELDS"]["checks"]["maximum_items"]
+    assert len(Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum)]).checks) == maximum
+    with pytest.raises(ValidationError) as failure:
+        Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum + 1)])
+    assert failure.value.errors()[0]["loc"] == ("checks",)
+    review = (FRONT / "review_ui.py").read_text(encoding="utf-8")
+    assert 'multiline=True, required=True, line_unit="件"' in review
+    evidence = Path("tests/e2e/flows/rule_review.cjs").read_text(encoding="utf-8")
+    assert "[rule-limit-focus]" in evidence and "[rule-limit-no-mutation]" in evidence
+
+
 def test_rule_proposal_can_discard_without_submitting():
     """規程の提案では未保存の入力を確認し、破棄するまでは入力を保ち、破棄しても送信しない。"""
     review = ast.parse((FRONT / "review_ui.py").read_text(encoding="utf-8"))
