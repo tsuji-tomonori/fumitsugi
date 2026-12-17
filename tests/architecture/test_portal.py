@@ -142,7 +142,9 @@ def test_metadata_inputs_use_the_api_contract():
     assert scope["required"] is MetadataField.model_fields["visibility"].is_required() is True
     assert scope["default"] is None
     module = ast.parse((FRONT / "governance_ui.py").read_text(encoding="utf-8"))
-    render = next(node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "configuration")
+    render = next(
+        node for node in module.body if isinstance(node, ast.FunctionDef) and node.name == "configuration"
+    )
     (guard,) = [
         node
         for node in ast.walk(render)
