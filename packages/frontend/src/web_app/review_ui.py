@@ -112,7 +112,7 @@ def reviews():
         choices(
             "rule-project", "担当プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True
         )
-        field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True)
+        field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True, line_unit="件")
         button("承認を依頼", propose, style="primary", validate=True, cancel=True)
     with t.details(classes="panel"):
         t.summary("過去の判定を再現")
