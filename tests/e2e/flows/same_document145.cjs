@@ -13,8 +13,7 @@ async function assertMobileLayout(page, mobileWidth, stage) {
   assert.ok(dimensions.touchPoints>0 && dimensions.content<=dimensions.width,stage+JSON.stringify(dimensions));
 }
 
-async function screenshot(page, name) {
-  const folder = process.env.FUMITSUGI_VERTICAL_EVIDENCE_DIR;
+async function screenshot(page, name, folder) {
   if (!folder) return;
   await fs.mkdir(folder,{recursive:true});
   await page.screenshot({path:path.join(folder,name+".png"),fullPage:true,animations:"disabled"});
@@ -64,7 +63,7 @@ async function editFormat(writer, button, longDeadline, shortDeadline, formats) 
   return writer.locator("#body").inputValue();
 }
 
-async function sameDocumentRevision(browser, writer, portal, imported, browserOptions = {}) {
+async function sameDocumentRevision(browser, writer, portal, imported, browserOptions = {}, evidenceFolder = process.env.FUMITSUGI_VERTICAL_EVIDENCE_DIR) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const {group, document, title, revision, filename, contents, scenario} = imported;
   const {originalDeadline: longDeadline, revisedDeadline: shortDeadline, question} = scenario;
@@ -96,7 +95,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   await confirmation.getByRole("button",{name:"キャンセル",exact:true}).click();
   assert.equal((await owner(resource+"/personal-draft",200)).draft.text,written);
   await assertMobileLayout(writer,mobileWidth,"下書きの再読込");
-  if (evidence) await screenshot(writer,evidence+"-personal-draft");
+  if (evidence) await screenshot(writer,evidence+"-personal-draft",evidenceFolder);
   const sending = await openPublication(writer);
   const pending = await respond(writer,"/api/"+resource+"/revisions",sending.getByRole("button",{name:"申請する",exact:true}),201);
   assert.ok(pending.draft && pending.draft!==revision);
@@ -143,7 +142,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     assert.ok((await diff.innerText()).includes(shortDeadline));
     await review2.getByRole("cell",{name:"承認済み",exact:true}).waitFor();
     await assertMobileLayout(review2,mobileWidth,"最終承認の差分");
-    if (evidence) await screenshot(review2,evidence+"-final-review");
+    if (evidence) await screenshot(review2,evidence+"-final-review",evidenceFolder);
     await respond(review2,"/api/"+resource+"/votes",review2.getByRole("button",{name:"この版を承認",exact:true}),200);
     await published(pending.draft,shortDeadline);
 
@@ -165,7 +164,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     assert.equal(await shown.innerText(),shortDeadline+"。");
     await attachmentFlow(read,{name:filename,contents,revision:pending.draft});
     await assertMobileLayout(read,mobileWidth,"公開版の引用と添付");
-    if (evidence) await screenshot(read,evidence+"-published-citation");
+    if (evidence) await screenshot(read,evidence+"-published-citation",evidenceFolder);
 
     const exact = resource+"?revision="+pending.draft;
     const stored = await readerApi(exact,200);
@@ -202,7 +201,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
       await section.locator("strong mark").getByText(shortDeadline,{exact:true}).waitFor();
       await attachmentFlow(read,{name:filename,contents,revision:pending.draft});
       await assertMobileLayout(read,mobileWidth,"引用URLを再読込した後の添付");
-      if (mobileWidth===820) await screenshot(read,evidence+"-citation-reload");
+      if (mobileWidth===820) await screenshot(read,evidence+"-citation-reload",evidenceFolder);
     } finally {
       read.off("request",observeRevision);
     }
