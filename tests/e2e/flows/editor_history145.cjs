@@ -65,7 +65,21 @@ async function editorHistory(browser, origin, widths, hooks) {
         assert.equal(await source.inputValue(),sourceText);
         await capture("01-selected");
 
-        await activate(buttons("太字"));
+        if (!touch) {
+          const bold=page.locator("#rich-selection button").first();
+          await page.keyboard.press("Alt+F10");
+          assert.ok(await bold.evaluate(el=>document.activeElement===el),
+            "[selection-toolbar-keyboard] Alt+F10で選択中の文字の書式にフォーカスする");
+          await page.keyboard.press("Escape");
+          assert.ok(await edit.evaluate(el=>document.activeElement===el),
+            "[selection-toolbar-escape] Escapeで本文にフォーカスを戻す");
+          assert.equal(await selection(),range,"選択した文字を保つ");
+          assert.equal(await source.inputValue(),sourceText,"Escapeでは本文を書き換えない");
+          await page.keyboard.press("Alt+F10");
+          await page.keyboard.press("Enter");
+        } else {
+          await activate(buttons("太字"));
+        }
         await activate(buttons("マーカー"));
         let formatted=await source.inputValue();
         const style=line.replace(range,"**=="+range+"==**");
