@@ -85,6 +85,13 @@ def exceeded_line_limit(item):
     return None
 
 
+def exceeded_line_length(item):
+    maximum = item.getAttribute("data-max-line-length")
+    if maximum and any(len(line) > int(maximum) for line in line_values(str(item.value))):
+        return int(maximum)
+    return None
+
+
 def exceeded_character_limit(item):
     maximum = item.getAttribute("data-max-characters")
     if maximum and len(str(item.value).strip()) > int(maximum):
@@ -102,6 +109,7 @@ def invalid_field(item):
         not item.checkValidity()
         or (item.required and not value)
         or exceeded_line_limit(item) is not None
+        or exceeded_line_length(item) is not None
         or exceeded_character_limit(item) is not None
         or bool(value and pattern and re.fullmatch(str(pattern), value) is None)
     )
@@ -290,6 +298,8 @@ def validation(container):
         if maximum := exceeded_line_limit(item):
             unit = item.getAttribute("data-line-unit")
             hint.textContent = f"{maximum}{unit}以内にしてください（1行に1{unit}）。"
+        elif maximum := exceeded_line_length(item):
+            hint.textContent = f"1行を{maximum}文字以内にしてください。"
         elif maximum := exceeded_character_limit(item):
             hint.textContent = f"{maximum}文字以内で入力してください。"
         row.appendChild(link)
@@ -400,6 +410,8 @@ def field(
         attrs = {length_attr: maxlength} if maxlength is not None else {}
         if line_unit and spec and spec["maximum_items"] is not None:
             attrs.update(data_max_lines=spec["maximum_items"], data_line_unit=line_unit)
+            if (maximum_item := spec.get("maximum_item_length")) is not None:
+                attrs["data_max_line_length"] = maximum_item
         t.textarea(initial, id=key, required=required, disabled=disabled, **attrs)
     else:
         attrs = {length_attr: maxlength} if maxlength is not None else {}

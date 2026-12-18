@@ -68,10 +68,12 @@ def editor_contract():
         spec = model.model_json_schema()
         for field, attr in bindings.items():
             prop = spec["properties"][attr]
+            item_maximum = prop.get("items", {}).get("maxLength") if model is Group else None
             fields[field] = dict(
                 required=attr in spec.get("required", []),
                 maximum=prop.get("maxLength"),
                 maximum_items=prop.get("maxItems"),
+                maximum_item_length=item_maximum,
                 pattern=prop.get("pattern"),
                 default=prop.get("default"),
                 model=model.__name__,

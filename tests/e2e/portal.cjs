@@ -334,7 +334,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#kind").selectOption("category");
     await page.locator("#name").fill("運用");
     await page.getByText("分類候補の辞書（部署・プロジェクトを除く）",{exact:true}).click();
-    const dictionaryFields = {aliases:"日常作業",keywords:"障害対応",exclusions:"対象外"};
+    const dictionaryFields = {aliases:"語".repeat(200),keywords:"障害対応",exclusions:"対象外"};
     const tooManyDictionaryWords = Array.from({length:33}, (_, i) => "分類候補-" + i).join("\n");
     const dictionaryCreates = [];
     const dictionaryCreate = req => req.method() === "POST" && new URL(req.url()).pathname === "/api/groups";
@@ -349,7 +349,15 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.equal(await field.inputValue(), tooManyDictionaryWords);
       assert.ok(await field.evaluate(el => el === document.activeElement));
       assert.deepEqual(dictionaryCreates, []);
-      await field.fill(value);
+      assert.equal(await field.getAttribute("data-max-line-length"), "200", "[group-dictionary-item-bound] " + key);
+      const tooLong = "あ".repeat(201);
+      await field.fill(tooLong);
+      await button("保存").click();
+      await page.locator("#validation-for-" + key).getByText("1行を200文字以内にしてください。").waitFor();
+      assert.equal(await field.inputValue(), tooLong);
+      assert.ok(await field.evaluate(el => el === document.activeElement));
+      assert.deepEqual(dictionaryCreates, []);
+      await field.fill("  " + value + "  ");
     }
     const dictionaryCreated = page.waitForResponse(r => dictionaryCreate(r.request()));
     await button("保存").click();
