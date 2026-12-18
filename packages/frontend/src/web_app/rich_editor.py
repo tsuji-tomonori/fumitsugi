@@ -426,10 +426,24 @@ class RichEditor:
         elif kind in ("insertParagraph", "insertLineBreak") and target and target.tagName not in ("P",):
             event.preventDefault()
 
+    def selection_toolbar_keydown(self, event):
+        if not event.isComposing and event.key == "Escape" and self.selection():
+            event.preventDefault()
+            event.stopPropagation()
+
     def keydown(self, event):
-        if self.composing or event.isComposing or not (event.ctrlKey or event.metaKey) or event.altKey:
+        if self.composing or event.isComposing:
             return
         key = str(event.key).lower()
+        if key == "f10" and event.altKey and not (event.ctrlKey or event.metaKey or event.shiftKey):
+            self.track_selection()
+            toolbar = document.getElementById("rich-selection")
+            if not toolbar.hidden:
+                event.preventDefault()
+                toolbar.querySelector("button").focus()
+            return
+        if not (event.ctrlKey or event.metaKey) or event.altKey:
+            return
         if key in ("z", "y"):
             event.preventDefault()
             self.history_action(1 if key == "y" or event.shiftKey else -1)(event)
@@ -466,17 +480,24 @@ def rich_controls():
             "やり直す", type="button", on_click=editor.history_action(1), on_pointerdown=editor.keep_selection
         )
     with t.div(
-        id="rich-selection", classes="row rich-tools", aria_label="選択した文字の書式", role="group", hidden=True
+        id="rich-selection",
+        classes="row rich-tools",
+        aria_label="選択した文字の書式",
+        role="group",
+        hidden=True,
+        on_keydown=editor.selection_toolbar_keydown,
     ):
         t.button("太字", type="button", on_click=editor.format("bold"), on_pointerdown=editor.keep_selection)
         t.button(
             "マーカー", type="button", on_click=editor.format("hiliteColor"), on_pointerdown=editor.keep_selection
         )
+        t.small("Alt+F10：文字の書式へ。Esc：本文へ戻る。")
     t.p(id="rich-status", role="status")
     t.div(
         id="rich-body",
         classes="rich-body",
         hidden=True,
+        aria_keyshortcuts="Alt+F10",
         on_input=editor.sync,
         on_beforeinput=editor.before_input,
         on_keydown=editor.keydown,
