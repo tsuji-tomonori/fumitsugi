@@ -3,7 +3,7 @@ import base64
 
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
 from editor import blocks, sections, suggestions, validate_title
-from editor_contract import BODY_REQUIRED, TITLE_MAX, TITLE_REQUIRED
+from editor_contract import BODY_REQUIRED, PERSONAL_DRAFT_BODY_MAX_BYTES, TITLE_MAX, TITLE_REQUIRED
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
 from js import Event, Uint8Array, document
 from markdown_import import attachment_spans, draft_attachment_names, missing_links, name_key
@@ -21,6 +21,7 @@ from ui import (
     copy_link,
     draw_progress,
     field,
+    focus_field,
     group_options,
     link,
     navigate,
@@ -252,13 +253,17 @@ async def save():
 
 
 async def keep_personal():
+    text = value("body")
+    if len(text.encode()) > PERSONAL_DRAFT_BODY_MAX_BYTES:
+        focus_field(document.getElementById("body"))
+        raise ValueError(f"下書きの本文は{PERSONAL_DRAFT_BODY_MAX_BYTES // 1000} KB以内にしてください。")
     notify("下書きを保存中…")
     try:
         settings = state["view"]["settings"]
         attachments = await collect_attachments()
         body = dict(
             title=value("title"),
-            text=value("body"),
+            text=text,
             reason=value("revision-reason") or None,
             generation=(state.get("personal") or {}).get("generation", 0),
             expected=settings["sequence"],

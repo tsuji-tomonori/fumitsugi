@@ -167,11 +167,37 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       const title="合成・受付手順の改訂 "+width;
       const reason="受付時刻の変更";
       await page.locator("#title").fill(title);
-      await page.locator("#body").fill("## 手順\n合成・午前の受付。");
+      const draftBody = page.locator("#body");
       await page.locator("#revision-reason").fill(reason);
+      const draftPuts=[];
+      const watchDraft = req=>{
+        if(req.method()==="PUT" && new URL(req.url()).pathname==="/api/"+resource+"/personal-draft")
+          draftPuts.push(req.postDataJSON());
+      };
+      page.on("request",watchDraft);
+      const tooLong = "## 手順\n"+"字".repeat(16666);
+      assert.ok(tooLong.length<50000 && Buffer.byteLength(tooLong,"utf8")>50000);
+      await draftBody.fill(tooLong);
+      await button("下書きを保存").click();
+      await page.getByRole("alert").filter({hasText:"下書きの本文は50 KB以内にしてください。"}).waitFor({
+        timeout:5000,
+      }).catch(cause=>{
+        throw new Error("[personal-draft-byte-limit] 下書きの本文上限を送信前に案内する。送信数: "+draftPuts.length,{cause});
+      });
+      assert.equal(await draftBody.inputValue(),tooLong);
+      assert.ok(await draftBody.evaluate(el=>document.activeElement===el));
+      assert.equal(await page.locator("#title").inputValue(),title);
+      assert.equal(await page.locator("#revision-reason").inputValue(),reason);
+      assert.deepEqual(draftPuts,[],"[personal-draft-before-request]");
+      const corrected="## 手順\n合成・午前の受付。";
+      await draftBody.fill(corrected);
       await button("下書きを保存").click();
       await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
-      assert.equal((await api(resource+"/personal-draft",writer,200)).draft.reason,reason);
+      page.off("request",watchDraft);
+      assert.deepEqual(draftPuts.map(data=>data.text),[corrected]);
+      const stored = (await api(resource+"/personal-draft",writer,200)).draft;
+      assert.equal(stored.text,corrected);
+      assert.equal(stored.reason,reason);
       assert.equal((await api(resource,reader,200)).id,versions[1]);
       assert.deepEqual((await api(resource+"/versions",writer,200)).map(row=>row.id),[versions[1],versions[0]]);
       await button("公開へ").click();
