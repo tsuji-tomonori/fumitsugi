@@ -4,7 +4,7 @@ from js import document
 from navigation import address, decode
 from puepy import t
 from session import store
-from ui import allow_leave, button, document_hits, link, notify, perform, state, visit
+from ui import allow_leave, button, document_hits, focus_field, link, notify, perform, state, visit
 
 search_version = 0
 
@@ -278,9 +278,9 @@ def banner():
         t.span(state["message"], id="operation-status", role="alert" if state["error"] else "status")
         t.button("閉じる", type="button", classes="notice-close", on_click=dismiss)
 
-    def focus_field(e):
+    def return_to_field(e):
         key = e.target.getAttribute("data-field")
-        if key:
-            document.getElementById(key).focus()
+        if key and (target := document.getElementById(key)):
+            focus_field(target)
 
-    t.div(id="validation", role="alert", hidden=True, on_click=focus_field)
+    t.div(id="validation", role="alert", hidden=True, on_click=return_to_field)

@@ -717,7 +717,7 @@ def edit_page():
         with t.details(data_edit="true", on_input=update_summary):
             t.summary(condition_summary(settings_doc))
             restrictions(settings_doc)
-            button("条件を更新", settings, cancel=True)
+            button("条件を更新", settings, validate=True, cancel=True)
         return
     if state["projects"]:
         with t.details(classes="panel create", data_edit="true"):
