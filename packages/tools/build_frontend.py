@@ -43,7 +43,10 @@ def editor_contract():
     fields = {}
     for model, bindings in (
         (Invitation, {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"}),
-        (Group, {"name": "name", "kind": "kind", "leaders": "leaders", "members": "members"}),
+        (
+            Group,
+            {key: key for key in ("name", "kind", "leaders", "members", "aliases", "keywords", "exclusions")},
+        ),
         (Revision, {"title": "title", "body": "sections"}),
         (
             RouteSettings,

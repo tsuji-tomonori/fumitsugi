@@ -54,6 +54,11 @@ def test_required_fields_match_models():
             assert definition["pattern"] == property_schema.get("pattern")
             assert definition["maximum_items"] == property_schema.get("maxItems")
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
+    dictionary = Group.model_json_schema()["properties"]
+    for key in ("aliases", "keywords", "exclusions"):
+        definition = contract["FORM_FIELDS"][key]
+        assert definition["attribute"] == key and not definition["required"]
+        assert definition["maximum_items"] == dictionary[key]["maxItems"]
 
 
 def test_bulletin_inputs_use_the_api_contract():

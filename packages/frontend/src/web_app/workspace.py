@@ -742,6 +742,22 @@ def edit_page():
         link("執筆の手順を確認", address("操作ガイド", role="執筆する人"))
 
 
+GROUP_DICTIONARY_FIELDS = (("aliases", "別名"), ("keywords", "判定語"), ("exclusions", "除外語"))
+
+
+def group_dictionary_allowed(kind):
+    return state["me"]["admin"] and kind not in ("部署", "プロジェクト")
+
+
+def show_group_dictionary(_event):
+    panel = document.getElementById("group-dictionary")
+    if panel:
+        enabled = group_dictionary_allowed(value("kind"))
+        panel.hidden = not enabled
+        for field_key, _label in GROUP_DICTIONARY_FIELDS:
+            document.getElementById(field_key).disabled = not enabled
+
+
 async def save_group(existing):
     key = existing.get("id", "")
     payload = {
@@ -756,8 +772,8 @@ async def save_group(existing):
         "auto_values": selected("auto-values"),
         "expected": existing.get("generation", 0),
     }
-    if state["me"]["admin"] and payload["kind"] not in ("部署", "プロジェクト"):
-        payload.update({k: words(k) for k in ("aliases", "keywords", "exclusions")})
+    if group_dictionary_allowed(payload["kind"]):
+        payload.update({key: words(key) for key, _label in GROUP_DICTIONARY_FIELDS})
     await request("groups" + ("/" + key if key else ""), "PUT" if key else "POST", payload)
     await navigate("組織")
     state["message"] = "組織の設定を保存しました。"
@@ -912,23 +928,28 @@ def organizations():
                         t.p("メンバー　" + ("、".join(g["members"]) or "なし"))
         return
     with t.div(classes="panel", data_edit="true"):
-        choices(
-            "kind",
-            "組織の種別",
-            [
-                (f["id"], f["label"])
-                for f in state["fields"]
-                if state["me"]["admin"] or f["id"] in ("部署", "プロジェクト")
-            ],
-            group.get("kind"),
-            required=True,
-        )
+        kinds = [
+            (entry["id"], entry["label"])
+            for entry in state["fields"]
+            if state["me"]["admin"] or entry["id"] in ("部署", "プロジェクト")
+        ]
+        kind = group.get("kind") or (kinds[0][0] if kinds else "")
+        with t.div(on_change=show_group_dictionary):
+            choices("kind", "組織の種別", kinds, kind, required=True)
         field("name", "名称", group.get("name", ""), required=True)
         if state["me"]["admin"]:
-            with t.details():
+            allowed = group_dictionary_allowed(kind)
+            with t.details(id="group-dictionary", hidden=not allowed):
                 t.summary("分類候補の辞書（部署・プロジェクトを除く）")
-                for key, label in [("aliases", "別名"), ("keywords", "判定語"), ("exclusions", "除外語")]:
-                    field(key, label + "（1行に1語）", "\n".join(group.get(key, [])), True)
+                for key, label in GROUP_DICTIONARY_FIELDS:
+                    field(
+                        key,
+                        label + "（1行に1語）",
+                        "\n".join(group.get(key, [])),
+                        True,
+                        line_unit="語",
+                        disabled=not allowed,
+                    )
         choices("parent", "上位の部署・属性値", group_options(), group.get("parent"), optional=True)
         field(
             "leaders",
