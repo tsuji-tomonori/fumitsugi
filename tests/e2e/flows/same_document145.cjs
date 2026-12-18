@@ -130,6 +130,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
         version:revision,section:1,document});
       assert.equal(await duringReview.locator("#read-section-1").getByText(shortDeadline,{exact:false}).count(),0,
         "[pending-citation-old-version] 審査中の期限を引用先へ表示しない");
+      await attachmentFlow(duringReview,{name:filename,contents,revision});
     } finally {
       await duringReview.close();
     }
