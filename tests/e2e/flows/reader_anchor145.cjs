@@ -182,6 +182,63 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
   return {rawY, afterEscape, afterToc, afterReply, cited};
 }
 
+async function checkLongQuestion(page, doc, width) {
+  const mobile = width===390;
+  const panel = page.locator("#reader-panel-ai");
+  if (mobile) {
+    await page.getByRole("button",{name:"AIを開く",exact:true}).tap();
+    await page.locator("#reader-drawer").waitFor();
+  } else if (!(await panel.evaluate(node=>node.open))) {
+    await panel.locator("summary").press("Enter");
+  }
+  const focus = panel.getByRole("textbox",{name:"質問を入力"});
+  const ask = panel.getByRole("button",{name:"質問する",exact:true});
+  const location = page.url();
+  const turns = panel.locator(".reader-turn");
+  const history = await turns.allTextContents();
+  assert.ok(history.length>=2);
+  const posts = [];
+  const isAnswer = req=>req.method()==="POST" && new URL(req.url()).pathname==="/api/answers";
+  const observe = req=>{if (isAnswer(req)) posts.push(req.postDataJSON());};
+  page.on("request",observe);
+  try {
+    await focus.fill("");
+    await focus.focus();
+    const tooLong = "問".repeat(201);
+    await page.keyboard.insertText(tooLong);
+    assert.equal((await focus.inputValue()).length,201,"[reader-question-keeps-original]");
+    await ask.click();
+    await panel.getByText("200文字以内で入力してください。",{exact:true}).waitFor();
+    assert.equal(await focus.inputValue(),tooLong);
+    assert.equal(await focus.getAttribute("aria-invalid"),"true");
+    assert.match(await focus.getAttribute("aria-describedby"),/validation-for-reader-question/);
+    assert.ok(await focus.evaluate(el=>document.activeElement===el));
+    assert.deepEqual(posts,[],"[reader-question-before-request]");
+    assert.deepEqual(await turns.allTextContents(),history);
+    assert.equal(page.url(),location);
+    await capture(page,width+"-reader-question-too-long");
+    await focus.fill("旅費精算");
+    const answer = page.waitForResponse(out=>isAnswer(out.request()));
+    await ask.click();
+    assert.equal((await answer).status(),200);
+    await page.waitForFunction(count=>document.querySelectorAll(".reader-turn").length===count,history.length+1);
+    assert.deepEqual(posts,[{query:"旅費精算",document:doc.id}]);
+    assert.deepEqual((await turns.allTextContents()).slice(0,-1),history);
+    assert.equal(await turns.last().getByText(quote,{exact:true}).count(),1);
+    assert.equal(await focus.inputValue(),"");
+    assert.equal(await focus.getAttribute("aria-invalid"),null);
+    assert.equal(page.url(),location);
+    await capture(page,width+"-reader-question-corrected");
+  } finally {
+    page.off("request",observe);
+  }
+  if (mobile) {
+    const drawer = page.locator("#reader-drawer");
+    await drawer.getByRole("button",{name:"本文に戻る",exact:true}).tap();
+    await drawer.waitFor({state:"hidden"});
+  }
+}
+
 async function readerAnchorFlow(browser, origin) {
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const doc = await publishLongDocument(browser,origin);
@@ -305,6 +362,8 @@ async function readerAnchorFlow(browser, origin) {
         assert.ok(Math.abs(endAgain-endY)<=3,
           `[reader-toc-last] ${width}:${endY} -> ${endPreviewY} -> ${endAgain}`);
       }
+
+      if (width===1440 || width===390) await checkLongQuestion(page,doc,width);
 
       positions.push({width,height:850,touch,before,original:originalY,after,mid,rawMid:rawMid.y,citationY,highlightY,deepY,drawer});
     } finally {
