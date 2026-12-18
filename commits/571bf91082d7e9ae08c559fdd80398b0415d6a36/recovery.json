@@ -1,0 +1,16 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "571bf91082d7e9ae08c559fdd80398b0415d6a36",
+    "run": "50217534396",
+    "pr": "",
+    "event": "push"
+  },
+  "environment": "ローカル配布E2E",
+  "observations": [
+    "配布版一致",
+    "版不一致を拒否",
+    "切り戻し後の版一致"
+  ],
+  "browser_job": "distribution"
+}
