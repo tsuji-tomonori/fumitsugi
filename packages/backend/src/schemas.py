@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 DocumentKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Keys = Annotated[list[Text], Field(max_length=32)]
+PERSONAL_DRAFT_TEXT_MAX_BYTES = 50_000
 CUSTOM_METADATA_KEY_MAX = 63
 CUSTOM_METADATA_KEY = rf"[a-z][a-z0-9-]{{0,{CUSTOM_METADATA_KEY_MAX - 1}}}"
 
@@ -206,7 +207,7 @@ class ProfileUpdate(ExpectedGeneration):
 
 class PersonalDraft(Input):
     title: Text
-    text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
+    text: Annotated[str, StringConstraints(min_length=1, max_length=PERSONAL_DRAFT_TEXT_MAX_BYTES)]
     reason: Text | None = None
     expected: int
     generation: int
@@ -216,7 +217,7 @@ class PersonalDraft(Input):
 
     @model_validator(mode="after")
     def check_size(self):
-        if len(self.text.encode()) > 50000:
+        if len(self.text.encode()) > PERSONAL_DRAFT_TEXT_MAX_BYTES:
             raise ValueError("本文は50 KB以内にしてください。")
         if self.attachments is not None:
             check_attachments(self.attachments)

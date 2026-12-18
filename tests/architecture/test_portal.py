@@ -262,6 +262,24 @@ def test_group_cancel_preserves_saved_settings():
         assert f"[group-cancel-{marker}]" in flow
 
 
+def test_personal_draft_body_bytes_before_request():
+    """個人下書きの本文が上限を超えたら入力を保って通信せず、修正後は一度だけ保存する。"""
+    from pydantic import ValidationError
+
+    from packages.backend.src.schemas import PersonalDraft
+    from packages.tools.build_frontend import editor_contract
+
+    limit = editor_contract()["PERSONAL_DRAFT_BODY_MAX_BYTES"]
+    assert limit == PersonalDraft.model_json_schema()["properties"]["text"]["maxLength"] == 50_000
+    boundary = "字" * (limit // 3) + "a" * (limit % 3)
+    values = {"title": "合成の下書き", "expected": 1, "generation": 1}
+    assert len(PersonalDraft(text=boundary, **values).text.encode()) == limit
+    with pytest.raises(ValidationError, match="本文は50 KB"):
+        PersonalDraft(text=boundary + "a", **values)
+    flow = Path("tests/e2e/flows/publication_control110.cjs").read_text(encoding="utf-8")
+    assert "[personal-draft-byte-limit]" in flow and "[personal-draft-before-request]" in flow
+
+
 def test_rule_checks_follow_list_size_contract():
     """規程の観点が上限を超えたとき、件数と修正欄を示し、送信せず入力を保つ。"""
     from pydantic import ValidationError

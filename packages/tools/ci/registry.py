@@ -223,6 +223,7 @@ REGISTRY = (
             ["UI-080", "test_public_question_preserves_over_limit_input"],
             ["UI-081", "test_document_question_preserves_over_limit_input"],
             ["UI-082", "test_group_cancel_preserves_saved_settings"],
+            ["UI-083", "test_personal_draft_body_bytes_before_request"],
         ],
     ),
     Requirement(
