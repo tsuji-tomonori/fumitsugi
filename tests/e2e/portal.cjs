@@ -208,9 +208,32 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.notEqual(await searchField.getAttribute("aria-activedescendant"),"candidate-0");
     await searchField.press("ArrowUp");
     assert.equal(await searchField.getAttribute("aria-activedescendant"),"candidate-0");
-    await page.route("**/api/search", route => route.fulfill({status:503,body:"{}"}),{times:1});
-    await searchField.fill("一時エラー");
-    await page.getByText("文書を取得できませんでした。入力し直してください。").waitFor();
+    const searchRetries = [];
+    const captureSearchRetry = request => {
+      if (new URL(request.url()).pathname === "/api/search" && request.method() === "POST") {
+        searchRetries.push(request.postDataJSON().query);
+      }
+    };
+    page.on("request", captureSearchRetry);
+    try {
+      await page.route("**/api/search", route => route.fulfill({status:503,body:"{}"}),{times:1});
+      const rawSearch = "  一時エラー  ";
+      await searchField.fill(rawSearch);
+      await page.getByText("文書を取得できませんでした。入力し直してください。").waitFor();
+      assert.equal(await searchField.inputValue(),rawSearch,"[header-search-503-keeps-input]");
+      assert.equal(await searchField.evaluate(el => document.activeElement===el),true);
+      assert.deepEqual(searchRetries,["一時エラー"]);
+      const corrected = page.waitForResponse(response => new URL(response.url()).pathname === "/api/search" &&
+        response.request().method() === "POST" && response.request().postDataJSON().query === "文書");
+      await searchField.press("ControlOrMeta+a");
+      await page.keyboard.insertText("文書");
+      assert.equal((await corrected).status(),200);
+      await page.getByRole("option",{name:"画面　文書",exact:true}).waitFor();
+      assert.equal(await searchField.inputValue(),"文書");
+      assert.deepEqual(searchRetries,["一時エラー","文書"],"[header-search-corrected-once]");
+    } finally {
+      page.off("request", captureSearchRetry);
+    }
     let releaseSlow;
     const requestGate = new Promise(resolve => {releaseSlow = resolve;});
     const started = page.waitForRequest(req => new URL(req.url()).pathname === "/api/search");
