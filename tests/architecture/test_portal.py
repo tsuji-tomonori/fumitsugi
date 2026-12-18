@@ -238,6 +238,21 @@ def test_public_question_preserves_over_limit_input():
     assert "[question-preserves-over-limit]" in portal and "[question-before-request]" in portal
 
 
+def test_document_question_preserves_over_limit_input():
+    """文書内の質問が上限を超えたら入力と会話を保持し、修正後は同じ文書に一度だけ質問する。"""
+    from packages.backend.src.schemas import AnswerQuery
+    from packages.tools.build_frontend import editor_contract
+
+    definition = editor_contract()["FORM_FIELDS"]["reader-question"]
+    assert definition["model"] == AnswerQuery.__name__ and definition["attribute"] == "query"
+    assert definition["required"] is AnswerQuery.model_fields["query"].is_required() is True
+    assert definition["maximum"] == AnswerQuery.model_json_schema()["properties"]["query"]["maxLength"] == 200
+    source = (FRONT / "reader_ai.py").read_text(encoding="utf-8")
+    assert 'id="validation-for-reader-question"' in source and 'validate_inline="reader-question"' in source
+    flow = Path("tests/e2e/flows/reader_anchor145.cjs").read_text(encoding="utf-8")
+    assert "[reader-question-keeps-original]" in flow and "[reader-question-before-request]" in flow
+
+
 def test_rule_checks_follow_list_size_contract():
     """規程の観点が上限を超えたとき、件数と修正欄を示し、送信せず入力を保つ。"""
     from pydantic import ValidationError

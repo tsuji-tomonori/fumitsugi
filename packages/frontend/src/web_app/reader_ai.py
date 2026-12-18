@@ -122,9 +122,18 @@ def reader_panel(doc):
                 state.get("reader_question", ""),
                 True,
                 required=True,
-                maxlength=200,
+                count_characters=True,
             )
-            button("質問する", ask_reader, doc, style="reader-ask", validate=True)
+            t.p(
+                "質問を入力してください。",
+                id="validation-for-reader-question",
+                classes="required",
+                hidden=True,
+                role="status",
+                data_inline_validation="true",
+                data_required_hint="質問を入力してください。",
+            )
+            button("質問する", ask_reader, doc, style="reader-ask", validate_inline="reader-question")
             t.p(classes="reader-answer-feedback", data_reader_answer_feedback=True, aria_hidden="true")
 
 
