@@ -249,8 +249,9 @@ def test_rule_proposal_can_discard_without_submitting():
 
 
 def test_document_creation_requires_member_project():
-    """執筆者は所属するプロジェクトを指定し、作成前に拒否されても入力を保ってやり直せる。"""
-    from packages.backend.src.schemas import Document
+    """執筆者は所属先と承認順を指定でき、作成を拒否されても入力を保ってやり直せる。"""
+    from packages.backend.src.schemas import Document, RouteSettings
+    from packages.tools.build_frontend import editor_contract
 
     descriptor = Document.model_json_schema()
     assert "project" in descriptor["required"]
@@ -266,6 +267,15 @@ def test_document_creation_requires_member_project():
     evidence = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert "[document-project-keeps-input]" in evidence
     assert "[document-project-refused-before-write]" in evidence
+    schema = RouteSettings.model_json_schema()
+    fields = editor_contract()["FORM_FIELDS"]
+    for key, policy_key, attribute in (
+        ("step-order", "publish-order", "steps"),
+        ("access-order", "read-order", "access_steps"),
+    ):
+        assert fields[key] == fields[policy_key]
+        assert fields[key]["maximum_items"] == schema["properties"][attribute]["maxItems"] == 32
+    assert "[document-route-no-write]" in evidence
 
 
 def test_inquiry_answer_uses_conditional_api_contract():

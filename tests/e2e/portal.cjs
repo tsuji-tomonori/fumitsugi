@@ -468,6 +468,22 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const createPayload=[];
     const watchCreate=req=>{ if(isCreate(req)) createPayload.push(req.postDataJSON()); };
     page.on("request",watchCreate);
+    const documentRoutes=page.getByText("文書の公開条件・閲覧範囲　設定済み",{exact:true});
+    await documentRoutes.click();
+    for (const id of ["step-order","access-order"]) {
+      const field=page.locator("#"+id);
+      const previous=await field.inputValue();
+      const overflow=Array(33).fill("admin").join("\n");
+      await field.fill(overflow);
+      await button("執筆を始める").click();
+      await page.locator("#"+id+'[aria-invalid="true"]').waitFor({timeout:5000});
+      assert.equal(await field.getAttribute("data-max-lines"),"32","[document-route-max-lines]");
+      assert.equal(await field.inputValue(),overflow,"[document-route-retains-input]");
+      assert.equal(await field.evaluate(el=>document.activeElement===el),true,"[document-route-focus]");
+      assert.deepEqual(createPayload,[],"[document-route-no-write]");
+      await field.fill(previous);
+    }
+    await documentRoutes.click();
     const rejectedCreate="合成の作成停止。保存前に拒否しました。";
     let interceptedCreate=0;
     await page.route("**/api/documents",async route=>{
