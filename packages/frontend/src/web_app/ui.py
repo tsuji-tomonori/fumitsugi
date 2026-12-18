@@ -249,6 +249,15 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
         window.scrollTo(0, prior_height)
 
 
+def focus_field(item):
+    """閉じた項目も表示して修正箇所へ移動する。"""
+    details = item.closest("details")
+    while details:
+        details.open = True
+        details = details.parentElement.closest("details")
+    item.focus()
+
+
 def validation(container):
     invalid = [item for item in container.querySelectorAll("input,textarea,select") if invalid_field(item)]
     summary = document.getElementById("validation")
@@ -285,7 +294,7 @@ def validation(container):
         row.appendChild(hint)
         summary.appendChild(row)
         field_description(item, invalid=True)
-    invalid[0].focus()
+    focus_field(invalid[0])
     return False
 
 
@@ -298,8 +307,14 @@ def button(label, fn, *args, style="", element_id=None, validate=False, validate
             return
         if validate_inline and not inline_validation(document.getElementById(validate_inline), show=True):
             return
-        if validate and not validation(event.currentTarget.parentElement):
-            return
+        if validate:
+            container = (
+                event.currentTarget.closest(validate)
+                if isinstance(validate, str)
+                else event.currentTarget.parentElement
+            )
+            if not container or not validation(container):
+                return
         asyncio.ensure_future(perform(fn, args, event.currentTarget))
 
     attrs = {"id": element_id} if element_id else {}

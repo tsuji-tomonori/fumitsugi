@@ -1179,6 +1179,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       captured.add(scene);
     }
     await require("./flows/inline_attachment145.cjs")(browser, portal);
+    await require("./flows/document_guard115.cjs")(browser, portal);
     await require("./flows/draft_feedback145.cjs")(browser, portal);
     await require("./flows/navigation116.cjs").accountRoles(browser,portal,captureOn);
     await require("./flows/navigation116.cjs").accountWorkRoles(browser,portal,captureOn);

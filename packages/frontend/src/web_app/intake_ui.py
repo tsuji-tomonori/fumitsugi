@@ -207,7 +207,7 @@ def import_form(start, parse_sections):
         t.input(type="file", id="import-files", multiple=True, on_change=choose)
         t.ul(id="import-queue", on_click=remove, aria_label="選択中のファイル")
         t.div(id="import-errors", role="alert", tabindex="-1")
-        button("取り込んで編集", apply)
+        button("取り込んで編集", apply, validate="details.create")
 
 
 def imported_files(doc):
