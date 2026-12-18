@@ -1,0 +1,32 @@
+{
+  "attempt": 1,
+  "jobs": {
+    "acceptance": {
+      "artifact": "17226739012",
+      "attempt": "1",
+      "digest": "af5e99bf220b73ddc6f14340181809315e9f0d7595c78747933f27a6d91ae5da"
+    },
+    "distribution": {
+      "artifact": "17228032458",
+      "attempt": "1",
+      "digest": "56f994791beaf28e04c73575c3decad02adde94d257c365e5298fcc9e427d23f"
+    },
+    "scale": {
+      "artifact": "17227582365",
+      "attempt": "1",
+      "digest": "7f0ca4fed848f8317f9f694f9674915362b8ab82ea1c2294b47dbef64c603e65"
+    }
+  },
+  "provenance_coverage": {
+    "artifact": "17228180443",
+    "attempt": "1",
+    "digest": "61bd439ec7e9bd41415a00bf4c6d5040b8e566fbde7326e3da55c1db7b9bd4e5"
+  },
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "50297923700",
+    "sha": "212df98505a92c4131fc823e356ec8962cf464fa"
+  }
+}
