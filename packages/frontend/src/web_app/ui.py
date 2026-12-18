@@ -94,6 +94,8 @@ def exceeded_character_limit(item):
 
 def invalid_field(item):
     """保存前と修正中に、必須入力と保存契約の形式を同じ条件で検査する。"""
+    if item.matches(":disabled"):
+        return False
     value = str(item.value).strip()
     pattern = item.getAttribute("data-input-pattern")
     return (
@@ -379,6 +381,7 @@ def field(
     input_mode=None,
     line_unit=None,
     count_characters=False,
+    disabled=False,
 ):
     if key.startswith("quote-"):
         contract_key = "quote"
@@ -397,14 +400,14 @@ def field(
         attrs = {length_attr: maxlength} if maxlength is not None else {}
         if line_unit and spec and spec["maximum_items"] is not None:
             attrs.update(data_max_lines=spec["maximum_items"], data_line_unit=line_unit)
-        t.textarea(initial, id=key, required=required, **attrs)
+        t.textarea(initial, id=key, required=required, disabled=disabled, **attrs)
     else:
         attrs = {length_attr: maxlength} if maxlength is not None else {}
         if spec and spec["pattern"]:
             attrs["data_input_pattern"] = spec["pattern"]
         if input_mode:
             attrs["inputmode"] = input_mode
-        t.input(id=key, value=initial, required=required, **attrs)
+        t.input(id=key, value=initial, required=required, disabled=disabled, **attrs)
 
 
 def choices(key, label, options, current=None, multi=False, optional=False, required=False):
