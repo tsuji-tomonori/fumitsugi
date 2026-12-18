@@ -938,7 +938,13 @@ def organizations():
             required=True,
             line_unit="人",
         )
-        field("members", "メンバーの利用者ID（1行に1人）", "\n".join(group.get("members", [])), True)
+        field(
+            "members",
+            "メンバーの利用者ID（1行に1人）",
+            "\n".join(group.get("members", [])),
+            True,
+            line_unit="人",
+        )
         with t.details(on_input=update_summary):
             t.summary(condition_summary(group))
             restrictions(group, False)

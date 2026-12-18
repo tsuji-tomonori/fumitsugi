@@ -22,7 +22,7 @@ def test_required_fields_match_models():
         OrganizationChange: {"change-target": "target"},
         Query: {"question": "query"},
         Revision: {"title": "title", "body": "sections"},
-        Group: {"kind": "kind", "name": "name", "leaders": "leaders"},
+        Group: {"kind": "kind", "name": "name", "leaders": "leaders", "members": "members"},
         Rule: {"rule-project": "project", "rule-title": "title", "checks": "checks"},
     }
     from packages.tools.build_frontend import editor_contract
