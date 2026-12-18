@@ -220,6 +220,7 @@ REGISTRY = (
             ["UI-077", "test_approval_policy_orders_use_the_route_contract"],
             ["UI-078", "test_review_return_uses_vote_reason_length"],
             ["UI-079", "test_access_return_reason_uses_optional_api_contract"],
+            ["UI-080", "test_public_question_preserves_over_limit_input"],
         ],
     ),
     Requirement(

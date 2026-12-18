@@ -261,7 +261,6 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.waitForFunction(()=>document.querySelector("#question")?.value==="復旧の手順を教えてください");
     assert.deepEqual(sampleRequests,[]);
     page.off("request",observeSample);
-    assert.equal(await page.locator("#question").getAttribute("maxlength"),"200");
     await page.locator("#question").fill("");
 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -767,10 +766,31 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(sharedUrl,page.url());
     assert.match(sharedUrl, /#document\/[0-9a-f]{32}$/);
     await go("質問");
-    await page.locator("#question").fill("復旧");
-    await capture("question", page.locator("#question"));
+    const question = page.locator("#question");
+    const answerPosts = [];
+    const observeAnswer = req => {
+      if (req.method()==="POST" && new URL(req.url()).pathname==="/api/answers") answerPosts.push(req.postDataJSON());
+    };
+    page.on("request",observeAnswer);
+    const tooLongQuestion = "問".repeat(201);
+    await page.evaluate(value => navigator.clipboard.writeText(value), tooLongQuestion);
+    await question.focus();
+    await question.press("Control+V");
+    assert.equal((await question.inputValue()).length,201,"[question-preserves-over-limit]");
+    assert.equal(await question.getAttribute("maxlength"),null);
+    assert.equal(await question.getAttribute("data-max-characters"),"200");
+    await button("根拠を調べる").click();
+    await page.getByText("200文字以内で入力してください。",{exact:true}).waitFor();
+    assert.equal(await question.inputValue(),tooLongQuestion,"[question-preserves-over-limit]");
+    assert.equal(await page.locator("#question:focus").count(),1);
+    assert.deepEqual(answerPosts,[],"[question-before-request]");
+    await question.fill("復旧");
+    await capture("question", question);
     await button("根拠を調べる").click();
     await page.getByRole("heading",{name:"回答"}).waitFor();
+    assert.deepEqual(answerPosts,[{query:"復旧"}]);
+    page.off("request",observeAnswer);
+    console.log("UI-080: 質問の201文字を保持、超過時は0送信、修正後は1送信。");
     assert.match(await page.locator("article").innerText(), /復旧には手順書を使います。/);
     await capture("answer");
     await take(33,".quote");

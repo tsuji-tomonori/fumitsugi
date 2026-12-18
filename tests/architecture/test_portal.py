@@ -210,6 +210,34 @@ def test_metadata_inputs_use_the_api_contract():
     assert "[metadata-key-preserves-invalid]" in portal and "[metadata-key-before-request]" in portal
 
 
+def test_public_question_preserves_over_limit_input():
+    """公開文書への質問が上限を超えたら入力を保って送信せず、修正した質問だけを一度送る。"""
+    from packages.backend.src.schemas import Query
+    from packages.tools.build_frontend import editor_contract
+
+    definition = editor_contract()["FORM_FIELDS"]["question"]
+    assert definition["model"] == Query.__name__ and definition["attribute"] == "query"
+    assert definition["required"] is Query.model_fields["query"].is_required() is True
+    assert definition["maximum"] == Query.model_json_schema()["properties"]["query"]["maxLength"] == 200
+    module = ast.parse((FRONT / "app.py").read_text(encoding="utf-8"))
+    (field_call,) = [
+        node
+        for node in ast.walk(module)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "field"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == "question"
+    ]
+    assert {arg.arg: ast.literal_eval(arg.value) for arg in field_call.keywords} == {
+        "required": True,
+        "count_characters": True,
+    }
+    portal = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    assert "[question-preserves-over-limit]" in portal and "[question-before-request]" in portal
+
+
 def test_rule_checks_follow_list_size_contract():
     """規程の観点が上限を超えたとき、件数と修正欄を示し、送信せず入力を保つ。"""
     from pydantic import ValidationError
