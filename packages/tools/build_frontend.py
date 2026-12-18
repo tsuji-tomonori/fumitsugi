@@ -26,6 +26,7 @@ def editor_contract():
     from packages.backend.src.schemas import (
         CUSTOM_METADATA_KEY,
         CUSTOM_METADATA_KEY_MAX,
+        AccessVote,
         Bulletin,
         Fact,
         Group,
@@ -127,6 +128,18 @@ def editor_contract():
         model=Vote.__name__,
         attribute="reason",
         accept=False,
+    )
+    access_schema = AccessVote.model_json_schema()
+    access_reason = access_schema["properties"]["reason"]
+    (access_text,) = (option for option in access_reason["anyOf"] if option["type"] == "string")
+    fields["access-reason"] = dict(
+        required="reason" in access_schema.get("required", []),
+        maximum=access_text["maxLength"],
+        maximum_items=None,
+        pattern=access_text.get("pattern"),
+        default=access_reason.get("default"),
+        model=AccessVote.__name__,
+        attribute="reason",
     )
     section, attachment = (schema["$defs"][name]["properties"] for name in ("Section", "Attachment"))
     return {

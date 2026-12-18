@@ -98,9 +98,18 @@ def access_card(row):
         if row["status"] == "承認待ち" and row["author"] == state["me"]["subject"]:
             button("閲覧申請を取り下げる", withdraw_access, row)
         if row["can_vote"]:
-            field("reason-" + row["id"], "差戻し理由", maxlength=200)
+            reason_key = "reason-" + row["id"]
+            field(reason_key, "差戻し理由", count_characters=True)
+            t.p(
+                "文字数の上限を確認してください。",
+                id="validation-for-" + reason_key,
+                classes="required",
+                hidden=True,
+                data_inline_validation="true",
+                data_required_hint="文字数の上限を確認してください。",
+            )
             button("閲覧を承認", vote_access, row, True, style="primary")
-            button("閲覧を差し戻す", vote_access, row, False)
+            button("閲覧を差し戻す", vote_access, row, False, validate_inline=reason_key)
         elif (
             row["status"] in ("再申請が必要", "差戻し", "取消済み", "取下げ")
             and row["author"] == state["me"]["subject"]

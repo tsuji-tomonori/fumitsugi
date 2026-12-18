@@ -304,6 +304,20 @@ def test_inquiry_answer_uses_conditional_api_contract():
     assert 'validate_inline="reply-" + row["id"] if action == "回答" else None' in app
 
 
+def test_access_return_reason_uses_optional_api_contract():
+    """閲覧差戻し理由は任意のまま、文字数はAccessVoteの定義に従う。"""
+    from packages.backend.src.schemas import AccessVote
+    from packages.tools.build_frontend import editor_contract
+
+    model = AccessVote.model_json_schema()
+    (text,) = (item for item in model["properties"]["reason"]["anyOf"] if item["type"] == "string")
+    contract = editor_contract()["FORM_FIELDS"]["access-reason"]
+    assert (contract["model"], contract["attribute"]) == ("AccessVote", "reason")
+    assert contract["maximum"] == text["maxLength"]
+    assert contract["required"] == ("reason" in model.get("required", [])) is False
+    assert AccessVote(expected=1, accept=False).reason is None
+
+
 def test_review_return_uses_vote_reason_length():
     """差戻し理由の上限はVoteから読み、承認では理由の入力を要求しない。"""
     from packages.backend.src.schemas import Vote

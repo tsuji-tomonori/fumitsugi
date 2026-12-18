@@ -397,6 +397,8 @@ def field(
         contract_key = "quote"
     elif key.startswith("reply-"):
         contract_key = "inquiry-answer"
+    elif key.startswith("reason-"):
+        contract_key = "access-reason"
     else:
         contract_key = key
     spec = FORM_FIELDS.get(contract_key)
