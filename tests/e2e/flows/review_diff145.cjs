@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const {questionFlow} = require("./reader145.cjs");
 
 // Compare an independently named revision from the real task link instead of re-running the demo's approval.
 module.exports = async function reviewDiff(browser, portal, captureOn) {
@@ -158,6 +159,19 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
         assert.equal(stillPublished.id,base.published);
         assert.deepEqual(stillPublished.sections,first);
         await page.close();
+        const reader = await context.newPage();
+        await reader.addInitScript(token=>localStorage.setItem("access",token),"reader-fixture");
+        await reader.goto(new URL("#document/"+doc.id,portal).href);
+        await reader.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+        await questionFlow(reader,{
+          question:"設備点検の結果はいつ提出しますか？", answer:deadline(8), title,
+          version:base.published, section:1, document:doc.id,
+        });
+        const citation = reader.locator("#read-section-1 mark").getByText(deadline(8),{exact:true});
+        assert.equal(await reader.getByText(deadline(2),{exact:true}).count(),0,
+          "[returned-citation-old-version] 差し戻した版の締切を表示しない");
+        if (captureOn) await captureOn(reader,"145-returned-citation-"+width,citation);
+        await reader.close();
         const writer = await context.newPage();
         await writer.addInitScript(token=>localStorage.setItem("access",token),"editor-fixture");
         await writer.goto(new URL("#/workspace/"+doc.id+"?revision="+proposal.draft,portal).href);
