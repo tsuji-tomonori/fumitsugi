@@ -222,6 +222,7 @@ REGISTRY = (
             ["UI-079", "test_access_return_reason_uses_optional_api_contract"],
             ["UI-080", "test_public_question_preserves_over_limit_input"],
             ["UI-081", "test_document_question_preserves_over_limit_input"],
+            ["UI-082", "test_group_cancel_preserves_saved_settings"],
         ],
     ),
     Requirement(
