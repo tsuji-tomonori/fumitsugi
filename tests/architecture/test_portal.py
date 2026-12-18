@@ -304,6 +304,20 @@ def test_inquiry_answer_uses_conditional_api_contract():
     assert 'validate_inline="reply-" + row["id"] if action == "回答" else None' in app
 
 
+def test_review_return_uses_vote_reason_length():
+    """差戻し理由の上限はVoteから読み、承認では理由の入力を要求しない。"""
+    from packages.backend.src.schemas import Vote
+    from packages.tools.build_frontend import editor_contract
+
+    reason = Vote.model_json_schema()["properties"]["reason"]
+    (text,) = (option for option in reason["anyOf"] if option["type"] == "string")
+    contract = editor_contract()["FORM_FIELDS"]["vote-reason"]
+    assert (contract["model"], contract["attribute"]) == ("Vote", "reason")
+    assert contract["maximum"] == text["maxLength"]
+    assert contract["accept"] is False and contract["required"] is True
+    assert Vote(revision="draft", accept=True).reason is None
+
+
 def test_revision_reason_uses_optional_api_contract():
     """改訂理由を任意とし、下書きと改訂申請の共通の長さに従う。"""
     from packages.backend.src.schemas import PersonalDraft

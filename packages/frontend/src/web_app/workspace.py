@@ -613,7 +613,7 @@ def edit_page():
                     ):
                         button("公開申請を取り下げる", withdraw_submission, doc)
                     if doc.get("progress", {}).get("can_vote"):
-                        field("vote-reason", "差戻し理由", required=True, maxlength=200)
+                        field("vote-reason", "差戻し理由", count_characters=True)
                         t.small("差し戻す場合だけ入力してください。")
                         t.p(
                             "差し戻し理由を入力してください。",
@@ -621,6 +621,7 @@ def edit_page():
                             classes="required",
                             hidden=True,
                             data_inline_validation="true",
+                            data_required_hint="差し戻し理由を入力してください。",
                         )
                         with t.div(classes="row"):
                             button("この版を承認", vote, True, style="primary")
