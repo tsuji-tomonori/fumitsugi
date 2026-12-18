@@ -383,6 +383,29 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const groupCreate = req => req.method() === "POST" && new URL(req.url()).pathname === "/api/groups";
     const recordGroupCreate = req => { if (groupCreate(req)) groupCreates.push(req.postDataJSON()); };
     page.on("request", recordGroupCreate);
+    const groupLeadersField = page.locator("#leaders");
+    const tooManyLeaders = Array.from({length:65}, (_, i) => "sample-leader-" + i).join("\n");
+    assert.equal(await groupLeadersField.getAttribute("data-max-lines"), "64", "[group-leaders-bound]");
+    await groupLeadersField.fill(tooManyLeaders);
+    await button("保存").click();
+    await page.locator("#leaders[aria-invalid=true]").waitFor();
+    assert.equal(await groupLeadersField.inputValue(), tooManyLeaders);
+    assert.ok(await groupLeadersField.evaluate(el => el === document.activeElement));
+    assert.equal(groupCreates.length, 0);
+    await groupLeadersField.fill("browser-user\nreviewer");
+    for (const [key, corrected] of [["members", "writer"], ["leaders", "browser-user\nreviewer"]]) {
+      const field = page.locator("#" + key);
+      assert.equal(await field.getAttribute("data-max-line-length"), "200", "[group-person-item-bound] " + key);
+      const tooLong = "人".repeat(201);
+      await field.fill(tooLong);
+      await button("保存").click();
+      await page.locator("#validation-for-" + key).getByText("1行を200文字以内にしてください。").waitFor();
+      assert.equal(await field.inputValue(), tooLong);
+      assert.ok(await field.evaluate(el => el === document.activeElement));
+      assert.equal(await page.locator("#name").inputValue(), "開発");
+      assert.deepEqual(groupCreates, []);
+      await field.fill(corrected);
+    }
     assert.equal(await groupMemberField.getAttribute("data-max-lines"), "1000", "[group-members-bound]");
     await groupMemberField.fill(tooManyMembers);
     await button("保存").click();
@@ -398,6 +421,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.getByText("開発", {exact:true}).waitFor();
     page.off("request", recordGroupCreate);
     assert.deepEqual(groupCreates.map(payload => payload.members), [["writer"]]);
+    assert.deepEqual(groupCreates.map(payload => payload.leaders), [["browser-user", "reviewer"]]);
     page.off("request", recordDictionaryCreate);
     assert.equal(dictionaryCreates.length, 2);
     for (const key of Object.keys(dictionaryFields)) assert.equal(Object.hasOwn(dictionaryCreates[1], key), false);
