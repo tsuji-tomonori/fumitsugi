@@ -664,7 +664,12 @@ class Portal(Page):
                     elif page == "質問":
                         with t.div(classes="panel"):
                             field(
-                                "question", "公開文書への質問", state["query"], True, required=True, maxlength=200
+                                "question",
+                                "公開文書への質問",
+                                state["query"],
+                                True,
+                                required=True,
+                                count_characters=True,
                             )
                             button("質問例を入力", example_question)
                             button("根拠を調べる", ask, style="primary ai-primary", validate=True)
