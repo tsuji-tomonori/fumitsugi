@@ -42,6 +42,9 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
     await input.goto(new URL("#/workspace",portal).href);
     await input.locator("details.create > summary").click();
     await input.locator("#project").selectOption(group.id);
+    await input.getByText("文書の公開条件・閲覧範囲　上位設定を継承",{exact:true}).click();
+    await input.locator("#read-mode").selectOption("申請制");
+    await input.getByText("文書の公開条件・閲覧範囲　設定済み",{exact:true}).click();
     const entry = input.getByLabel("ファイルを選択",{exact:true});
     await entry.setInputFiles([
       {name:"備品点検.md",mimeType:"text/markdown",buffer:Buffer.from(markdown)},
@@ -186,6 +189,31 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
           await state("started","ダウンロードを開始しました。");
           assert.deepEqual(requests,[expected,expected]);
 
+          let membershipDenied = false;
+          if (width===820) {
+            const settings={kind:"プロジェクト",name:"架空の備品棚卸",leaders:["browser-user"]};
+            const before=await api("groups",200);
+            const current=before.find(row=>row.id===group.id);
+            assert.ok(current);
+            const revoked=await api("groups/"+group.id,200,"PUT",{...settings,expected:current.generation,members:[]});
+            try {
+              const denied=page.waitForResponse(reply=>fileURL(new URL(reply.url())));
+              await primary.tap();
+              const response=await denied;
+              assert.equal(response.status(),404,"[tablet-inline-membership] 同じ公開版でも所属解除後の添付は取得できない");
+              assert.ok(!(await response.body()).includes(data));
+              await global.filter({hasText:"文書一覧から開き直してください"}).waitFor();
+              await state("unavailable","この添付を取得できません。文書一覧から開き直してください。");
+              assert.equal(page.url(),initial);
+              assert.equal(downloads,1);
+              assert.deepEqual(requests,[expected,expected,expected]);
+              assert.equal((await api(resource,200)).id,first.id);
+              await snapshot("05-tablet-inline-role-loss");
+              membershipDenied=true;
+            } finally {
+              await api("groups/"+group.id,200,"PUT",{...settings,expected:revoked.generation,members:["reader"]});
+            }
+          }
           // 一方の状態が他方で見えても、何も取得しない。別の公開版への代替も行わない。
           if (index===widths.length-1) {
             const current = await api(resource+"?workspace=true",200);
@@ -205,10 +233,10 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
             await state("unavailable","この添付を取得できません。文書一覧から開き直してください。");
             assert.equal(page.url(),initial);
             assert.equal(downloads,1);
-            assert.deepEqual(requests,[expected,expected,expected]);
+            assert.deepEqual(requests,Array(membershipDenied?4:3).fill(expected));
           }
           assert.deepEqual(unexpected,[]);
-          counts.push({width,requests:requests.length,downloads,bytes:data.length,versionPinned:true,externalRequests:0});
+          counts.push({width,requests:requests.length,downloads,bytes:data.length,versionPinned:true,membershipDenied,externalRequests:0});
         } finally {
           release();
         }
