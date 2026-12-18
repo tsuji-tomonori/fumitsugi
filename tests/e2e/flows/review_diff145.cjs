@@ -97,7 +97,8 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
         const reasonError=status.locator("#validation-for-vote-reason");
         let submissions=0;
         page.on("request",req=>{ if(req.method()==="POST" && new URL(req.url()).pathname==="/api/"+resource+"/votes") submissions++; });
-        assert.equal(await reason.getAttribute("maxlength"),"200");
+        assert.equal(await reason.getAttribute("maxlength"),null);
+        assert.equal(await reason.getAttribute("data-max-characters"),"200","[review-return-reason-bound]");
         assert.equal(await reasonError.isHidden(),true);
         async function rejectInvalid(blank) {
           await reason.fill(blank);
@@ -124,6 +125,22 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
           await page.locator("html[data-mode="+previous+"]").waitFor();
           await rejectInvalid("");
         }
+        const excessive="確".repeat(201);
+        await reason.fill("");
+        await reason.focus();
+        await page.keyboard.insertText(excessive);
+        assert.equal(await reason.inputValue(),excessive,"[review-return-reason-keeps-text]");
+        await rejection.press("Enter");
+        await reasonError.waitFor({state:"visible"});
+        assert.equal(await reasonError.textContent(),"200文字以内で入力してください。");
+        assert.equal(await reason.getAttribute("aria-invalid"),"true");
+        assert.equal(await reason.getAttribute("aria-describedby"),"validation-for-vote-reason");
+        assert.ok(await reason.evaluate(el=>el===document.activeElement));
+        assert.equal(await reason.inputValue(),excessive);
+        assert.equal(submissions,0,"[review-return-reason-before-request]");
+        const stillPending=await api(resource,200,"reader-fixture");
+        assert.equal(stillPending.id,oldPublished.id);
+        if (captureOn) await captureOn(page,"145-return-reason-limit-"+width,reasonError);
         const note="添付の計測値と一致する締切を確認してください。";
         await reason.fill(note);
         await reasonError.waitFor({state:"hidden"});

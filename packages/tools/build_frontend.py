@@ -38,6 +38,7 @@ def editor_contract():
         Revision,
         RouteSettings,
         Rule,
+        Vote,
     )
 
     fields = {}
@@ -113,6 +114,19 @@ def editor_contract():
         default=revision_reason.get("default"),
         model=Revision.__name__,
         attribute="reason",
+    )
+    vote_reason = Vote.model_json_schema()["properties"]["reason"]
+    (vote_text,) = (option for option in vote_reason["anyOf"] if option["type"] == "string")
+    fields["vote-reason"] = dict(
+        # この欄は差し戻す操作だけが使う。承認は理由を送らない。
+        required=True,
+        maximum=vote_text["maxLength"],
+        maximum_items=None,
+        pattern=vote_text.get("pattern"),
+        default=vote_reason.get("default"),
+        model=Vote.__name__,
+        attribute="reason",
+        accept=False,
     )
     section, attachment = (schema["$defs"][name]["properties"] for name in ("Section", "Attachment"))
     return {
