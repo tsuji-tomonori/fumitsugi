@@ -42,6 +42,59 @@ module.exports = async (page) => {
     assert.equal(before.name,title);
     assert.deepEqual(before.leaders,ids);
     await page.locator("article").getByText(title,{exact:true}).waitFor();
+    const entry = page.locator("article .entry").filter({has:page.getByText(title,{exact:true})});
+    const writeAttempts=[];
+    const watchCancel = req => {
+      const url = new URL(req.url());
+      if (url.origin===new URL(page.url()).origin && url.pathname.startsWith("/api/") &&
+          ["POST","PUT","PATCH","DELETE"].includes(req.method())) writeAttempts.push(req.method()+" "+url.pathname);
+    };
+    page.on("request",watchCancel);
+    try {
+      const open = () => entry.getByRole("button",{name:"設定",exact:true}).click();
+      await open();
+      const name = page.locator("#name");
+      assert.equal(await name.inputValue(),before.name);
+      const pending = before.name+"（未保存）";
+      await name.fill(pending);
+      const cancel = page.locator("[data-edit]").filter({has:name}).getByRole("link",{name:"入力を中止",exact:true});
+      async function decideDiscard(accept) {
+        const waiting = page.waitForEvent("dialog",{timeout:2500}).catch(cause=>{
+          throw new Error("[group-cancel-confirms-discard] 破棄の確認が表示されない。",{cause});
+        });
+        const click = cancel.click();
+        const confirm = await waiting;
+        const type = confirm.type();
+        const message = confirm.message();
+        if (accept) await confirm.accept();
+        else await confirm.dismiss();
+        await click;
+        assert.equal(type,"confirm");
+        assert.match(message,/保存していない入力を破棄/);
+      }
+      await decideDiscard(false);
+      assert.equal(await name.inputValue(),pending,"[group-cancel-keeps-draft]");
+      assert.deepEqual(writeAttempts,[],"[group-cancel-avoids-writes]");
+      await decideDiscard(true);
+      await name.waitFor({state:"hidden"});
+      await entry.waitFor();
+      assert.equal(await page.getByText(pending,{exact:true}).count(),0);
+      await open();
+      assert.equal(await name.inputValue(),before.name,"[group-cancel-keeps-saved]");
+      const reread = await page.request.get(new URL(groupEndpoint,page.url()).href,{
+        headers:{Authorization:"Bearer browser-fixture"},
+      });
+      const after = (await reread.json()).find(row=>row.id===result.id);
+      assert.deepEqual(after,before);
+      assert.deepEqual(writeAttempts,[],"[group-cancel-avoids-writes]");
+      await cancel.click();
+      await entry.waitFor();
+      assert.deepEqual(writeAttempts,[],"[group-cancel-avoids-writes]");
+      console.log("UI-082: 組織の未保存編集を保持・破棄し、一覧と保存済み設定へ戻った。更新0件。");
+    } finally {
+      page.off("request",watchCancel);
+    }
+
   } finally {
     page.off("request",watch);
   }

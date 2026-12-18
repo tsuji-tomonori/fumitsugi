@@ -253,6 +253,15 @@ def test_document_question_preserves_over_limit_input():
     assert "[reader-question-keeps-original]" in flow and "[reader-question-before-request]" in flow
 
 
+def test_group_cancel_preserves_saved_settings():
+    """保存前の組織編集を破棄するか確認し、中止しても更新せず一覧から元の値を開ける。"""
+    source = (FRONT / "workspace.py").read_text(encoding="utf-8")
+    assert 'button("保存", save_group, group, style="primary", validate=True, cancel=True)' in source
+    flow = Path("tests/e2e/flows/group115.cjs").read_text(encoding="utf-8")
+    for marker in ("keeps-draft", "keeps-saved", "avoids-writes"):
+        assert f"[group-cancel-{marker}]" in flow
+
+
 def test_rule_checks_follow_list_size_contract():
     """規程の観点が上限を超えたとき、件数と修正欄を示し、送信せず入力を保つ。"""
     from pydantic import ValidationError
