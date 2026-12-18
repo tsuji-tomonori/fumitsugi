@@ -52,6 +52,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     const portal = "http://127.0.0.1:8042/";
     await context.addInitScript(() => {
       const original = window.fetch.bind(window);
+      // 実APIへの保存を一時停止し、応答待ちの間の再操作を確認する。
+      const policySave = {armed:false,calls:0,wait:null,release:null};
+      window.__policySave = policySave;
       window.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input, location.href);
         if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return original(input, init);
@@ -59,6 +62,13 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
         const screen = hash.startsWith("#document/") ? "documents" : (hash.match(/^#\/([a-z-]+)/)||[])[1] || "initial";
         const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
         headers.set("X-Test-Screen", screen);
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (policySave.armed && location.origin === "http://127.0.0.1:8042" &&
+            url.pathname === "/api/approval-policy" && method.toUpperCase() === "PUT") {
+          policySave.calls++;
+          policySave.wait ??= new Promise(resolve => { policySave.release=resolve; });
+          return policySave.wait.then(() => original(input,{...init,headers}));
+        }
         return original(input, {...init,headers});
       };
     });
@@ -772,8 +782,51 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     }
     await page.locator("#publish-order-choice").selectOption("admin");
     await page.locator("#publish-order-choice + button").click();
-    await button("全体の経路を保存").click();
-    await page.getByText("全体の承認経路を保存しました。",{exact:true}).waitFor();
+    const orderedSteps = value => value.split("\n").map(part => part.trim()).filter(Boolean);
+    const expectedSteps = orderedSteps(await orders[0].inputValue());
+    const expectedAccess = orderedSteps(await orders[1].inputValue());
+    const expectedAuto = await page.locator("#auto-values").evaluate(el => Array.from(el.selectedOptions, option => option.value));
+    const oldPolicy = await initialPolicy.json();
+    const saveButton = button("全体の経路を保存");
+    const saveTrigger = await saveButton.elementHandle();
+    assert.ok(saveTrigger);
+    await page.evaluate(() => { window.__policySave.armed=true; });
+    page.on("request",observePolicy);
+    try {
+      await saveButton.click();
+      await page.waitForFunction(() => window.__policySave.calls===1);
+      assert.deepEqual(await saveTrigger.evaluate(el => [el.isConnected,el.disabled,el.getAttribute("aria-busy")]),
+        [true,true,"true"]);
+      await saveTrigger.evaluate(el => { el.click(); el.click(); });
+      assert.equal(await page.evaluate(() => window.__policySave.calls),1,"[policy-single-in-flight-write]");
+      assert.deepEqual(policyWrites,[]);
+      const [saved] = await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === "/api/approval-policy" &&
+          response.request().method() === "PUT"),
+        page.evaluate(() => { window.__policySave.release(); }),
+      ]);
+      assert.equal(saved.status(),200);
+      assert.deepEqual(saved.request().postDataJSON(),{
+        steps:expectedSteps,access_steps:expectedAccess,auto_values:expectedAuto,expected:oldPolicy.generation,
+      });
+      await page.getByText("全体の承認経路を保存しました。",{exact:true}).waitFor();
+      assert.deepEqual(policyWrites,["PUT"],"[policy-single-write]");
+      const [refreshed] = await Promise.all([page.waitForResponse(policyRead),page.reload()]);
+      const actual = await refreshed.json();
+      assert.deepEqual(actual.steps,expectedSteps);
+      assert.deepEqual(actual.access_steps,expectedAccess);
+      assert.deepEqual(actual.auto_values,expectedAuto);
+      assert.equal(actual.generation,oldPolicy.generation+1);
+      assert.deepEqual(policyWrites,["PUT"]);
+      console.log("UI-077: 承認順の連続操作で実PUTは1件。再読込後の承認順と版を確認。");
+    } finally {
+      page.off("request",observePolicy);
+      await saveTrigger.dispose();
+      await page.evaluate(() => {
+        window.__policySave.armed=false;
+        window.__policySave.release?.();
+      });
+    }
     await go("編集・承認");
     await docLink("運用手順").click();
     await page.locator("#title").waitFor();

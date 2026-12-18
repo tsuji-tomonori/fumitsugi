@@ -122,7 +122,7 @@ def test_profile_inputs_use_the_api_contract():
 
 
 def test_approval_policy_orders_use_the_route_contract():
-    """管理者が公開・閲覧の承認順を修正する間、入力を保ち、修正前に送信しない。"""
+    """管理者が承認順を修正する間は入力を保ち、修正前は送信せず、保存の連続操作でも一度だけ反映する。"""
     from packages.backend.src.schemas import RouteSettings
     from packages.tools.build_frontend import editor_contract
 
@@ -140,6 +140,8 @@ def test_approval_policy_orders_use_the_route_contract():
     scenario = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert "[policy-limit-keeps-order]" in scenario
     assert "[policy-limit-no-write]" in scenario
+    assert "[policy-single-in-flight-write]" in scenario
+    assert "[policy-single-write]" in scenario
 
 
 def test_metadata_label_keeps_over_limit_value_for_correction():
