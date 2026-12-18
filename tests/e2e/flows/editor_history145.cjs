@@ -67,7 +67,7 @@ async function editorHistory(browser, origin, widths, hooks) {
 
         await activate(buttons("太字"));
         await activate(buttons("マーカー"));
-        const formatted=await source.inputValue();
+        let formatted=await source.inputValue();
         const style=line.replace(range,"**=="+range+"==**");
         const alternative=line.replace(range,"==**"+range+"**==");
         assert.ok([style,alternative].some(value=>sourceText.replace(line,value)===formatted));
@@ -86,6 +86,40 @@ async function editorHistory(browser, origin, widths, hooks) {
         assert.equal(await selection(),range);
         assert.equal(await edit.evaluate(el=>document.activeElement===el),true);
         await capture("04-redo");
+
+        if (useCell) {
+          const writes=[];
+          const observe=request=>{
+            const url=new URL(request.url());
+            if(url.origin===new URL(origin).origin && url.pathname.endsWith("/personal-draft")
+              && request.method()==="PUT") writes.push(request);
+          };
+          const session=await actor.newCDPSession(page);
+          page.on("request",observe);
+          try {
+            await edit.evaluate(element=>{
+              const selection=window.getSelection();
+              selection.selectAllChildren(element);
+              selection.collapseToEnd();
+            });
+            const reading="ようかくにん";
+            await session.send("Input.imeSetComposition",{
+              text:reading,selectionStart:reading.length,selectionEnd:reading.length
+            });
+            assert.ok((await edit.innerText()).endsWith(reading));
+            assert.equal(await source.inputValue(),formatted,"変換中の読みはMarkdownに反映しない");
+            assert.deepEqual(writes,[]);
+            const confirmed="（要確認）";
+            await session.send("Input.insertText",{text:confirmed});
+            formatted=formatted.replace("を目安にする","を目安にする"+confirmed);
+            await page.waitForFunction(value=>document.querySelector("#body").value===value,formatted);
+            assert.equal(await edit.locator("mark strong,strong mark").innerText(),range);
+            assert.deepEqual(writes,[],"変換確定では下書き保存を送らない");
+          } finally {
+            page.off("request",observe);
+            await session.detach();
+          }
+        }
 
         await activate(buttons("Markdown原文"));
         assert.equal(await source.inputValue(),formatted);
