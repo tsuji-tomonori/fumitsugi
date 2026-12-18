@@ -13,6 +13,12 @@ module.exports = async (page, capture) => {
   const display = form.locator("#invite-display_name");
   const validation = page.locator("#validation");
   const attempts = [];
+  const unexpected = [];
+  let simulateCancelWrite = false;
+  const assertNoCancelWrite = requests => assert.equal(requests.length,0,"[invite-no-mutation]");
+  const requiredMark = form.locator('label[for="invite-email"] .required');
+  const assertRequiredMark = async () =>
+    assert.equal(await requiredMark.isVisible(),true,"[invite-required-marker]");
   const paused = [];
   let observeRetry;
   const retry = new Promise(resolve => { observeRetry = resolve; });
@@ -20,6 +26,11 @@ module.exports = async (page, capture) => {
   const failed = "招待の結果を取得できません。同じ内容で再度お試しください。";
   const intercept = async route => {
     assert.equal(route.request().method(), "POST");
+    if (simulateCancelWrite) {
+      unexpected.push(route.request().postDataJSON());
+      await route.fulfill({status:409,json:{detail:"試験用の送信は保存しません"}});
+      return;
+    }
     attempts.push(route.request().postDataJSON());
     if (attempts.length === 1) {
       await route.fulfill({status:503, json:{detail:failed}});
@@ -34,6 +45,18 @@ module.exports = async (page, capture) => {
     await page.setViewportSize({width:390, height:844});
     await summary.click();
     assert.equal(await form.locator("[id^=invite-]:required").count(),3);
+    await assertRequiredMark();
+    const previousStyle = await requiredMark.getAttribute("style");
+    await requiredMark.evaluate(mark => mark.style.setProperty("display","none","important"));
+    try {
+      await assert.rejects(assertRequiredMark,{code:"ERR_ASSERTION",message:/invite-required-marker/});
+    } finally {
+      await requiredMark.evaluate((mark,style) => {
+        if (style===null) mark.removeAttribute("style");
+        else mark.setAttribute("style",style);
+      },previousStyle);
+    }
+    await assertRequiredMark();
     assert.equal(await email.getAttribute("inputmode"), "email");
     assert.equal(await email.getAttribute("maxlength"), "254");
     await send.press("Enter");
@@ -69,9 +92,33 @@ module.exports = async (page, capture) => {
     page.once("dialog", dialog => dialog.accept());
     await close.click();
     await send.waitFor({state:"hidden"});
-    assert.equal(attempts.length,0, "[invite-no-mutation]");
+    assertNoCancelWrite(attempts);
     await summary.click();
     assert.deepEqual(await Promise.all([email.inputValue(),name.inputValue(),display.inputValue()]),["","",""]);
+    await email.fill(info.email);
+    await close.evaluate((link,address) => {
+      link.addEventListener("click",() => {
+        void fetch("/api/invitations",{
+          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:address}),
+        });
+      },{capture:true,once:true});
+    },info.email);
+    simulateCancelWrite = true;
+    try {
+      page.once("dialog", dialog => dialog.accept());
+      await Promise.all([
+        page.waitForResponse(response => response.url()===target &&
+          response.request().method()==="POST" && response.status()===409),
+        close.click(),
+      ]);
+      await send.waitFor({state:"hidden"});
+      assert.deepEqual(unexpected,[{email:info.email}]);
+      assert.throws(() => assertNoCancelWrite(unexpected),{code:"ERR_ASSERTION",message:/invite-no-mutation/});
+      assertNoCancelWrite(attempts);
+    } finally {
+      simulateCancelWrite = false;
+    }
+    await summary.click();
     await email.fill(info.email);
     await name.fill(info.name);
     await display.fill(info.display_name);
