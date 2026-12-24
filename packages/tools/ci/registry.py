@@ -472,6 +472,7 @@ REGISTRY = (
             ["QA-185", "test_sensitive_role_boundaries"],
             ["QA-187", "test_scope_and_visibility_contract"],
             ["QA-184", "test_native_named_table_name_contract"],
+            ["QA-194", "test_native_named_table_name_pure_contract"],
             ["QA-142", "test_catalog_view_compatibility_contract"],
             ["QA-120", "test_openapi_all_body_fields"],
             ["QA-121", "test_openapi_positive_and_contact"],

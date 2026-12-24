@@ -883,6 +883,54 @@ assert.throws(()=>pngInfo(Buffer.concat([image,Buffer.from("extra")]),"extra"));
         check=True,
     )
 
+    # 本物のCLIを別Nodeプロセスから起動。合成PlaywrightはChromeを起動せず、起動依存・
+    # コンテキスト作成・実資材コピー・意図した失敗時のブラウザー解放だけを検査する。
+    smoke = tmp_path / "guide-cli-smoke"
+    guide = smoke / "build/evidence/screenshots/guide-images"
+    guide.mkdir(parents=True)
+    (guide / "fixture.png").write_bytes(valid_png.read_bytes())
+    (smoke / "packages/frontend/dist").mkdir(parents=True)
+    preload = smoke / "playwright-fixture.cjs"
+    preload.write_text(
+        """
+const Module=require("node:module"),assert=require("node:assert/strict");
+const load=Module._load;
+Module._load=function(name,...args){
+  if(name!=="playwright")return load.call(this,name,...args);
+  return {chromium:{launch:async options=>{
+    assert.deepEqual(options,{headless:true});console.log("guide CLI launched");
+    return {
+      newContext:async options=>{
+        assert.deepEqual(options,{locale:"ja-JP"});console.log("guide CLI context");return {};
+      },
+      newPage:async()=>{throw Error("guide CLI synthetic stop")},
+      close:async()=>console.log("guide CLI closed")
+    };
+  }}};
+};
+""",
+        encoding="utf-8",
+    )
+    main = Path("tests/e2e/guide_check.cjs").resolve()
+
+    def cli(entry):
+        return subprocess.run(
+            ["node", "--require", str(preload), str(entry)], cwd=smoke, capture_output=True, text=True
+        )
+
+    actual = cli(main)
+    assert actual.returncode == 1 and "guide CLI synthetic stop" in actual.stderr
+    assert actual.stdout.splitlines() == ["guide CLI launched", "guide CLI context", "guide CLI closed"]
+    assert (smoke / "packages/frontend/dist/guide-images/fixture.png").read_bytes() == valid_png.read_bytes()
+    broken = smoke / "missing-import.cjs"
+    original = main.read_text(encoding="utf-8")
+    statement = 'const {chromium}=require("playwright");'
+    assert original.count(statement) == 1
+    broken.write_text(original.replace(statement, ""), encoding="utf-8")
+    denied = cli(broken)
+    assert denied.returncode == 1 and "ReferenceError: chromium is not defined" in denied.stderr
+    assert "guide CLI launched" not in denied.stdout
+
     review = demo_review_evidence(tmp_path / "build/evidence/demo-review", "a" * 40)
     reader_panel = review / "reader-panel"
     intake = tmp_path / "build/evidence/demo-intake"
