@@ -44,6 +44,7 @@ def test_authorization_decisions(case):
     }
     rev = {
         "id": "rev",
+        "document": "doc",
         "author": "owner",
         "steps": ["project_leader"],
         "votes": ["approver"] if published else [],
