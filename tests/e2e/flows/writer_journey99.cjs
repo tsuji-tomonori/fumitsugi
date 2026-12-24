@@ -55,6 +55,7 @@ module.exports=async function writerJourney99(browser,origin){
       if(revOp)allowed.push("rev/"+revision);
       if(decision)allowed.push("decision/publication/"+revision);
       const audit=d.filter(r=>r.kind==="audit"),indices=d.filter(r=>r.kind==="audit-trace");
+      if(audit.length!==1||indices.length!==1) console.error("writer-business-audit-mismatch",kind,JSON.stringify(audit.map(row=>({kind:row.after?.[1]?.kind,actor:row.after?.[1]?.actor,same_document:row.after?.[1]?.document===doc.id,same_revision:row.after?.[1]?.revision===revision}))),JSON.stringify(d.map(row=>row.op+" "+row.kind)));
       assert.equal(audit.length,1);assert.equal(indices.length,1);
       const event=audit[0].after[1];assert.deepEqual([event.kind,event.actor,event.document,event.revision],[kind,actor,doc.id,revision]);
       assert.deepEqual(indices[0].after[1],{id:event.trace.replaceAll("-","")+"/"+event.id.slice(2),event:event.id});
@@ -86,7 +87,26 @@ module.exports=async function writerJourney99(browser,origin){
       }finally{target.off("request",start);target.off("response",finish);await target.evaluate(()=>sessionStorage.removeItem("trace99-writer-journey"))}
     }
     const response=(target,path,method="POST")=>target.waitForResponse(r=>new URL(r.url()).pathname==="/api/"+resource+path&&r.request().method()===method);
-    async function opened(target=page,revision=null){await target.goto(edit+(revision?"?revision="+revision:""));await target.getByRole("complementary",{name:"承認状況"}).waitFor({timeout:60000})}
+    async function opened(target=page,revision=null){
+      // 初期表示・版切替の読取監査を利用者の確定操作区間から分離する。
+      const before=snapshot();
+      const loaded=target.waitForResponse(r=>{
+        const url=new URL(r.url());return url.pathname==="/api/"+resource&&r.request().method()==="GET"&&url.searchParams.get("workspace")==="true"&&[null,revision].includes(url.searchParams.get("revision"));
+      },{timeout:60000});
+      await target.goto(edit+(revision?"?revision="+revision:""));
+      const reply=await loaded;assert.equal(reply.status(),200);const viewed=await reply.json();
+      assert.equal(viewed.document,doc.id);assert.ok(viewed.id);if(revision)assert.equal(viewed.id,revision);
+      const panel=target.getByRole("region",{name:"申請版の内容"});
+      await panel.getByRole("heading",{name:viewed.title,exact:true}).waitFor({timeout:60000});
+      await panel.getByText(`第${viewed.number}版 · ${viewed.created.slice(0,10)}`,{exact:true}).waitFor();
+      await target.getByRole("complementary",{name:"承認状況"}).waitFor({timeout:60000});
+      const after=snapshot(),delta=deltaOf(before,after),audit=delta.filter(r=>r.kind==="audit"),indices=delta.filter(r=>r.kind==="audit-trace");
+      assert.equal(delta.length,2,"作業版表示以外の確定変更");assert.equal(audit.length,1);assert.equal(indices.length,1);
+      assert.equal(audit[0].op,"C");assert.equal(indices[0].op,"C");
+      const event=audit[0].after[1];assert.deepEqual([event.kind,event.actor,event.document,event.revision],["作業版閲覧",target===page?"writer":"reviewer",doc.id,viewed.id]);
+      assert.deepEqual(indices[0].after[1],{id:event.trace.replaceAll("-","")+"/"+event.id.slice(2),event:event.id});
+      assert.deepEqual(before.objects,after.objects);assert.deepEqual(before.selected,after.selected);assert.deepEqual(before.bodies,after.bodies);assert.deepEqual(before.invocations,after.invocations);
+    }
     await opened();
     await action("writer-personal-restore",page,async()=>{
       await button("自分の作業を読み込む").click();

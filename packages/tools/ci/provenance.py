@@ -40,12 +40,23 @@ READER_PANEL_FILES = {"manifest.json", *(f"{scene}.png" for scene in READER_PANE
 
 TABLET_JOURNEY_IMAGES = {
     f"same-document-tablet-{scene}.png"
-    for scene in ("personal-draft", "final-review", "published-citation", "citation-reload")
+    for scene in (
+        "personal-draft",
+        "owner-reviewer",
+        "owner-writer",
+        "owner-published",
+        "final-review",
+        "reader-metadata-old",
+        "reader-metadata-current",
+        "published-citation",
+        "reader-metadata-reload",
+        "citation-reload",
+    )
 }
 
 
 def tablet_journey_images(directory):
-    """タブレットの通し操作の4場面を、既存の比較画像と分けて照合する。"""
+    """タブレットの通し操作の10場面を、既存の比較画像と分けて照合する。"""
     if (
         not directory.is_dir()
         or directory.is_symlink()
