@@ -1364,7 +1364,7 @@
         "reader-table-<tableID>-<index>-view"
       ],
       "form_fields": [],
-      "contract": "名前1〜200文字、表範囲は見出し＋明細1行以上。空欄・重複・数式見出し、結合・重複する行を拒否する。閲覧側は既存表に対する一時表示のみ。 旧公開版の固定履歴（archive）には一時操作を表示せず、現行の閲覧表示とは別の識別子で保持する。",
+      "contract": "新規作成時だけ必須の明細名1〜200 Unicode文字（全文書の保存条件にはしない）。空・空白・201字を拒否し、訂正・中止でエラーを解除する。表範囲は見出し＋明細1行以上。空欄・重複・数式見出し、結合・重複する行を拒否する。閲覧側は既存表に対する一時表示のみ。 旧公開版の固定履歴（archive）には一時操作を表示せず、現行の閲覧表示とは別の識別子で保持する。",
       "non_form_reason": "APIの型付きWorkbookのみ保存。閲覧側の並べ替え・絞り込み・選択はローカルの一時状態で書き込み0。",
       "evidence": [
         "tests/e2e/native_data196.cjs#grid-table-name",
@@ -1372,10 +1372,17 @@
         "tests/e2e/native_data196.cjs#assert.deepEqual(writes,[])",
         "tests/test_spreadsheet_data_table.py#test_named_table_model_rejects_invalid_layout_and_types",
         "tests/e2e/native_review199.cjs#data-archive-revision",
-        "tests/test_native_spreadsheets.py#test_native_review_same_amount_approval_rejection_and_archive"
+        "tests/test_native_spreadsheets.py#test_native_review_same_amount_approval_rejection_and_archive",
+        "tests/e2e/native_data196.cjs#[named-table-required-marker]",
+        "tests/e2e/native_data196.cjs#[named-table-name-kept]",
+        "tests/e2e/native_data196.cjs#[named-table-name-no-write]",
+        "tests/e2e/native_data196.cjs#[named-table-cancel-no-write]",
+        "tests/e2e/native_data196.cjs#[named-table-name-200-saved]",
+        "tests/e2e/native_data196.cjs#[named-table-name-reopened]",
+        "tests/test_spreadsheet_data_table.py#test_native_named_table_name_contract"
       ],
       "remaining": [
-        "名前200/201境界を実UIで追試、全閲覧端末、公式CI同一版・本番有効化は未確認。",
+        "名前200/201・空白のPC1280/320実ブラウザー境界と下書き・公開まで確認済。全閲覧端末、公式CI同一版・本番有効化は未確認。",
         "旧公開版に名前付き表がある場合の操作非表示を個別に実UIで追試することは未確認。"
       ],
       "operations": [

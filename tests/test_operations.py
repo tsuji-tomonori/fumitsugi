@@ -207,6 +207,11 @@ def test_tab_session_binding(monkeypatch, expected_error):
 
     monkeypatch.setitem(sys.modules, "navigation", navigation)
     monkeypatch.setitem(sys.modules, "pyodide.http", SimpleNamespace(pyfetch=fetch))
+
+    class JsException(Exception):
+        """CPython stand-in for the browser FFI exception boundary."""
+
+    monkeypatch.setitem(sys.modules, "pyodide.ffi", SimpleNamespace(JsException=JsException))
     spec = spec_from_file_location("browser_tab_test", Path("packages/frontend/src/web_app/session.py"))
     session = module_from_spec(spec)
     spec.loader.exec_module(session)
@@ -225,6 +230,10 @@ def test_tab_session_binding(monkeypatch, expected_error):
     with expected_error(ValueError, match="変わりました"):
         asyncio.run(session.request("me"))
     assert values["access"] == session.bind_session() == "third"
+    fetch.side_effect = JsException("network error")
+    with expected_error(session.ServiceUnavailable, match="通信"):
+        asyncio.run(session.request("me"))
+    assert session.bind_session() == "third"
     fetch.side_effect = None
     fetch.return_value.status = 401
     with expected_error(ValueError, match="有効期限"):
@@ -359,7 +368,7 @@ def test_failure_categories():
     assert "sensitive" not in str(classify({"level": "ERROR", "requestId": "sensitive"}))
 
 
-def test_production_receipt(expected_error):
+def test_production_receipt(expected_error, monkeypatch, tmp_path):
     """実配備の最小記録を新規保存・再読込し、同じ版の再送を許しつつ異なる内容を拒否する。"""
     from io import BytesIO
 
@@ -383,6 +392,24 @@ def test_production_receipt(expected_error):
     persist(client, "private", sha)
     with expected_error(ValueError, match="一致"):
         persist(client, "private", sha)
+    client.put_object.side_effect = ClientError({"Error": {"Code": "AccessDenied"}}, "PutObject")
+    before = client.get_object.call_count
+    with expected_error(ClientError, match="AccessDenied"):
+        persist(client, "private", sha)
+    assert client.get_object.call_count == before
+    # 実CLIを隔離SDKで呼び、CloudFormation出力とSHAを正しく引き渡す。
+    import runpy
+    import sys
+
+    client.put_object.side_effect = None
+    client.get_object.side_effect = [{"Body": BytesIO(data)}]
+    cf = tmp_path / "outputs.json"
+    cf.write_text(json.dumps({"Fumitsugi": {"VerificationBucket": "fixture-private"}}))
+    monkeypatch.setattr(sys, "argv", ["production_receipt", str(cf), sha])
+    monkeypatch.setattr(boto3, "client", lambda name: client)
+    runpy.run_module("packages.tools.ci.production_receipt", run_name="__main__")
+    assert client.put_object.call_args.kwargs["Bucket"] == "fixture-private"
+    assert client.put_object.call_args.kwargs["Key"] == f"commits/{sha}/production.json"
 
 
 def test_alias_source_history(expected_error):
@@ -707,6 +734,24 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     save_config(registered, default)
     with expected_error(ValueError, match="同一"):
         rollout(before, output, repository)
+    from packages.tools.ci.approval_graph_rollout import api_marker as legacy_marker
+
+    for malformed in (
+        {},
+        {"functions": {"Api": {"approval_graph_format": 0}}},
+        {"functions": {"Api": fixture_api | {"version": "0"}}},
+        {"functions": {"Api": fixture_api | {"code_sha256": ""}}},
+    ):
+        with expected_error(ValueError):
+            legacy_marker(malformed)
+    invalid_zip = io.BytesIO()
+    with ZipFile(invalid_zip, "w") as archive:
+        archive.writestr("other.json", "{}")
+    invalid_raw = invalid_zip.getvalue()
+    with expected_error(ValueError, match="構成"):
+        verify_archive(
+            invalid_raw, metadata | {"digest": "sha256:" + hashlib.sha256(invalid_raw).hexdigest()}, name
+        )
 
 
 def test_incident_tracking():

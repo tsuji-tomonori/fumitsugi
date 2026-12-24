@@ -629,10 +629,22 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
     await button("表計算に変換").click();await button("変換を確定").click();
     const local=await book.inputValue(),localBody=await body.inputValue();
     assert.equal(JSON.parse(local).tables[0].sheets[0].rows.length,1000);
-    const rejected=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
-    await button("下書きを保存").click();const failure=await rejected;
-    assert.equal(failure.status(),422);assert.match(await failure.text(),/100 KB/);
+    // #205: the exact normalized-size preflight now rejects on the client. Verify the actual
+    // error and zero browser writes, then independently submit the same impossible native data
+    // as an older client, so the server's 422 and atomic persistence boundary remain tested.
+    await button("下書きを保存").click();
+    await page.locator("#operation-status").filter({hasText:"100 KB以内"}).waitFor();
+    assert.deepEqual(writes,[]);
     assert.equal(await book.inputValue(),local);assert.equal(await body.inputValue(),localBody);
+    const oversizedBook=JSON.parse(local);
+    oversizedBook.placements=oversizedBook.tables.map(table=>({section:1,table:table.id}));
+    const failure=await page.request.put(origin+"api/"+resource+"/personal-draft",{
+      headers:{Authorization:"Bearer browser-fixture"},
+      data:{title:"Markdown変換の実境界",text:localBody,expected:doc.sequence,generation:oldDraft.draft?.generation||0,
+        spreadsheet:oversizedBook,attachments:[]},
+    });
+    assert.equal(failure.status(),422);assert.match(await failure.text(),/100 KB/);
+    assert.deepEqual(writes,[]);
     assert.deepEqual(await api(resource+"/personal-draft"),oldDraft,"[native-markdown-oversize-no-persist]");
     await button("表計算の操作を元に戻す").click();
     assert.equal(await body.inputValue(),oversized,"[native-markdown-oversize-undo]");
@@ -644,7 +656,7 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
     assert.equal(draft.tables.length,1);
     assert.equal(draft.tables[0].sheets[0].columns.length,100,"[native-markdown-corrected-http-readback]");
     assert.equal(draft.tables[0].sheets[0].cells.length,100);
-    assert.deepEqual(writes,["PUT","PUT"]);
+    assert.deepEqual(writes,["PUT"]);
   }finally{page.off("request",observe);}
 };
 

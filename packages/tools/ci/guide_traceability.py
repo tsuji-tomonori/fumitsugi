@@ -49,7 +49,7 @@ def role_screens():
     return result
 
 
-def browser_sources():
+def browser_sources(checkout=Path(".")):
     """実際のブラウザー工程が読み込む静的なローカル試験モジュール。"""
     result = {}
     for stage, (entry, *_) in COMMANDS.items():
@@ -59,7 +59,7 @@ def browser_sources():
             file = pending.pop()
             if file in files:
                 continue
-            source = file.read_text(encoding="utf-8")
+            source = (checkout / file).read_bytes().decode("utf-8")
             files[file] = source
             pending.extend(
                 file.parent / name for name in re.findall(r"""require\(["'](\./[^"'\n]+\.cjs)["']\)""", source)

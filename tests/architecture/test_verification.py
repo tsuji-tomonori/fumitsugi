@@ -87,7 +87,7 @@ def test_evidence_fan_in():
     assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-core", "native-browser"))
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
-    parts = ("native-coverage-a", "native-coverage-b")
+    parts = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
     for name in ("native-browser", *parts):
         commands = "\n".join(step.get("run", "") for step in jobs[name]["steps"])
         assert "pdftotext" in commands and "poppler-utils" in commands

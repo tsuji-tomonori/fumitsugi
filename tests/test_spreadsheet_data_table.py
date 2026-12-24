@@ -292,3 +292,53 @@ def test_named_table_model_rejects_invalid_layout_and_types(expected_error):
     g.sort_named(identifier, [{"column": g.sheet["columns"][0]["id"], "kind": "text", "direction": "desc"}])
     assert g.sheet["rows"][4]["id"] == row_id
     assert bounds(g.sheet, table(g.sheet, identifier)) == (0, 4, 0, 4)
+
+
+def test_native_named_table_name_pure_contract(expected_error):
+    """明細名のUnicode境界と空白を純Gridと共有正本で照合し、拒否後の原本を保持する。"""
+    from packages.model.src.spreadsheet_data_table import NAME_MAX_CHARACTERS, validate_table_name
+
+    assert NAME_MAX_CHARACTERS == 200
+    initial, _ = model()
+    source = copy.deepcopy(initial.table)
+    source["sheets"][0].pop("data_tables")
+    for invalid in ("", "  ", "表" * 201, "😀" * 201):
+        g = Grid(copy.deepcopy(source))
+        g.select(0, 0)
+        g.select(3, 4, True)
+        before = copy.deepcopy(g.table)
+        with expected_error(ValueError, match="1〜200文字"):
+            validate_table_name(invalid)
+        with expected_error(ValueError, match="1〜200文字"):
+            g.create_named(invalid)
+        assert g.table == before
+    for valid in ("表", "😀" * 199, "😀" * 200):
+        g = Grid(copy.deepcopy(source))
+        g.select(0, 0)
+        g.select(3, 4, True)
+        validate_table_name(valid)
+        identifier = g.create_named(valid)
+        assert table(g.sheet, identifier)["name"] == valid
+
+
+def test_native_named_table_name_contract(expected_error):
+    """明細名の実Grid境界とバックエンド保存契約をCPythonで照合する。"""
+    from packages.backend.src.spreadsheet import Sheet
+
+    test_native_named_table_name_pure_contract(expected_error)
+    initial, _ = model()
+    source = copy.deepcopy(initial.table)
+    source["sheets"][0].pop("data_tables")
+    for valid in ("表", "😀" * 199, "😀" * 200):
+        g = Grid(copy.deepcopy(source))
+        g.select(0, 0)
+        g.select(3, 4, True)
+        identifier = g.create_named(valid)
+        assert table(g.sheet, identifier)["name"] == valid
+        stored = Sheet.model_validate(g.sheet)
+        assert stored.data_tables[0].name == valid
+        rejected = copy.deepcopy(g.sheet)
+        rejected["data_tables"][0]["name"] = "😀" * 201
+        with expected_error(ValueError):
+            Sheet.model_validate(rejected)
+        assert table(g.sheet, identifier)["name"] == valid

@@ -4,6 +4,8 @@ import copy
 from datetime import date, datetime, time
 from decimal import Decimal
 
+NAME_MAX_CHARACTERS = 200
+
 BLANK = {"kind": "blank", "value": None}
 MODES = {"values", "contains", "number", "date", "blank", "nonblank"}
 SORT_TYPES = {"number", "date", "datetime", "time", "text", "boolean"}
@@ -87,6 +89,11 @@ def validate_filter(item):
             raise ValueError("下限を上限以下にしてください。")
 
 
+def validate_table_name(name):
+    if not isinstance(name, str) or not name.strip() or len(name) > NAME_MAX_CHARACTERS:
+        raise ValueError(f"明細テーブル名は空白でない1〜{NAME_MAX_CHARACTERS}文字で指定してください。")
+
+
 def validate_tables(sheet):
     tables = sheet.get("data_tables") or []
     if not tables:
@@ -99,8 +106,7 @@ def validate_tables(sheet):
     row_map, col_map = indices(sheet)
     for item in tables:
         name = item["name"]
-        if not isinstance(name, str) or not name.strip() or len(name) > 200:
-            raise ValueError("テーブル名は200文字以内で指定してください。")
+        validate_table_name(name)
         normalized = name.strip().casefold()
         if item["id"] in ids or normalized in names:
             raise ValueError("テーブル名またはIDが重複しています。")

@@ -5,6 +5,8 @@ import math
 import re
 from pathlib import Path
 
+from packages.model.src.spreadsheet_limits import capacity
+
 FIXTURE = Path("tests/e2e/native_perf_fixture.json")
 CONTRACT = Path("tests/e2e/native_perf_contract.json")
 WIDTHS = (1280, 768)
@@ -33,21 +35,30 @@ def contract(checkout=Path(".")):
     if len(fixture["tables"]) != 1 or len(fixture["tables"][0]["sheets"]) != 1:
         raise ValueError("表計算性能試験の固定表が不一致です。")
     sheet = fixture["tables"][0]["sheets"][0]
+    caps = capacity()
+    legal = {
+        "rows": len(sheet["rows"]),
+        "columns": len(sheet["columns"]),
+        "storedCells": len(sheet["cells"]),
+        "normalizedBytes": len(workbook.model_dump_json().encode("utf-8")),
+    }
+    if (
+        not 1 <= legal["rows"] <= caps["rows"]
+        or not 1 <= legal["columns"] <= caps["columns"]
+        or legal["storedCells"] > caps["cells"]
+        or legal["normalizedBytes"] > caps["workbook_bytes"]
+    ):
+        raise ValueError("表計算性能試験の固定表が保存上限を超えています。")
     expected = {
         "scope": SCOPE,
         "clock": CLOCK,
         "candidate": {
             "rows": limits.CANDIDATE_ROWS,
             "columns": limits.CANDIDATE_COLUMNS,
-            "admissible": limits.CANDIDATE_ROWS * limits.CANDIDATE_COLUMNS <= limits.CELLS,
+            "admissible": limits.CANDIDATE_ROWS * limits.CANDIDATE_COLUMNS <= caps["cells"],
             "reason": "全候補セル数が保存上限を超えるため、合法な独立fixtureで測定。",
         },
-        "legal_fixture": {
-            "rows": len(sheet["rows"]),
-            "columns": len(sheet["columns"]),
-            "storedCells": len(sheet["cells"]),
-            "normalizedBytes": len(workbook.model_dump_json().encode("utf-8")),
-        },
+        "legal_fixture": legal,
         "samples": limits.PERF_SAMPLES,
         "warmup": limits.PERF_WARMUP,
         "inputTarget": limits.CANDIDATE_INPUT_P95_MS,
@@ -75,15 +86,20 @@ def contract(checkout=Path(".")):
     return expected
 
 
-def check_perf_measurements(measured, cases, browser, checkout=Path(".")):
+def check_perf_measurements(measured, cases, browser, checkout=Path("."), *, operation=None):
     """通常版と分離したtrace版の生時間をそれぞれ再計算する。幅の省略は明示的な単一stageに限る。"""
     expected = contract(checkout)
     if not isinstance(browser, str) or not re.fullmatch(r"Chromium [0-9]+(?:\.[0-9]+){3}", browser):
         raise ValueError("表計算性能試験のブラウザー版が不正です。")
+    if operation not in (None, "input", "derived", "recovery"):
+        raise ValueError("表計算性能試験の計測範囲が不一致です。")
+    operations = ("input", "derived") if operation is None else () if operation == "recovery" else (operation,)
     widths = tuple(width for width in WIDTHS if f"perf-{width}" in cases)
     if (
         not widths
         or cases != [f"perf-{width}" for width in widths]
+        or operation is not None
+        and len(widths) != 1
         or type(measured) is not list
         or len(measured) != len(widths)
     ):
@@ -92,12 +108,7 @@ def check_perf_measurements(measured, cases, browser, checkout=Path(".")):
         "case",
         "width",
         "height",
-        "input",
-        "derived",
-        "inputP95",
-        "derivedP95",
         "candidateOriginalAdmissible",
-        "thresholdMetWithinLegalFixture",
         "rows",
         "columns",
         "storedCells",
@@ -106,6 +117,8 @@ def check_perf_measurements(measured, cases, browser, checkout=Path(".")):
         "cpu",
         "parallelism",
     }
+    allow.update(name for kind in operations for name in (kind, kind + "P95"))
+    allow.add("thresholdMetWithinLegalFixture" if operation is None else "operation")
     for width, receipt in zip(widths, measured, strict=True):
         legal = expected["legal_fixture"]
         if (
@@ -126,20 +139,26 @@ def check_perf_measurements(measured, cases, browser, checkout=Path(".")):
             or any(type(receipt[name]) is not int or receipt[name] != value for name, value in legal.items())
         ):
             raise ValueError("表計算性能試験の幅・fixture・CPU・配布環境が不一致です。")
-        input_p95 = p95(receipt["input"], expected["samples"])
-        derived_p95 = p95(receipt["derived"], expected["samples"])
+        statistics = {kind: p95(receipt[kind], expected["samples"]) for kind in operations}
         if (
-            type(receipt["inputP95"]) not in (int, float)
-            or type(receipt["derivedP95"]) not in (int, float)
-            or receipt["inputP95"] != input_p95
-            or receipt["derivedP95"] != derived_p95
+            any(
+                type(receipt[kind + "P95"]) not in (int, float) or receipt[kind + "P95"] != measured_p95
+                for kind, measured_p95 in statistics.items()
+            )
             or type(receipt["candidateOriginalAdmissible"]) is not bool
             or receipt["candidateOriginalAdmissible"] != expected["candidate"]["admissible"]
-            or type(receipt["thresholdMetWithinLegalFixture"]) is not bool
-            or receipt["thresholdMetWithinLegalFixture"]
-            != (input_p95 <= expected["inputTarget"] and derived_p95 <= expected["derivedTarget"])
         ):
             raise ValueError("表計算性能試験のp95・判定が実サンプルと不一致です。")
+        if operation is None:
+            if type(receipt["thresholdMetWithinLegalFixture"]) is not bool or receipt[
+                "thresholdMetWithinLegalFixture"
+            ] != (
+                statistics["input"] <= expected["inputTarget"]
+                and statistics["derived"] <= expected["derivedTarget"]
+            ):
+                raise ValueError("表計算性能試験のp95・判定が実サンプルと不一致です。")
+        elif receipt["operation"] != operation:
+            raise ValueError("表計算性能試験の計測範囲が不一致です。")
     return measured
 
 

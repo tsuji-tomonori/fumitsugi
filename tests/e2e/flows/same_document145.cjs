@@ -3,6 +3,10 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const {attachmentFlow, questionFlow} = require("./reader145.cjs");
 const {openPublication} = require("./publication145.cjs");
+const TABLET_JOURNEY_SCENES = [
+  "personal-draft","owner-reviewer","owner-writer","owner-published","final-review",
+  "reader-metadata-old","reader-metadata-current","published-citation","reader-metadata-reload","citation-reload",
+];
 
 async function assertMobileLayout(page, mobileWidth, stage) {
   if (!mobileWidth) return;
@@ -16,7 +20,15 @@ async function assertMobileLayout(page, mobileWidth, stage) {
 async function screenshot(page, name, folder) {
   if (!folder) return;
   await fs.mkdir(folder,{recursive:true});
-  await page.screenshot({path:path.join(folder,name+".png"),fullPage:true,animations:"disabled"});
+  const file=path.join(folder,name+".png");
+  // 別時点の証跡や前回の画像を同名で上書きしない。
+  try {
+    await fs.lstat(file);
+    throw new Error("画面証跡が既に存在します: "+name);
+  } catch(error) {
+    if(error.code!=="ENOENT")throw error;
+  }
+  await page.screenshot({path:file,fullPage:true,animations:"disabled"});
 }
 
 async function send(page, portal, token, resource, status, method="GET", data) {
@@ -72,6 +84,16 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   const assertStyled = text=>assert.ok(formats.some(value=>text.includes(value)),"太字とマーカーを原文に保存");
   const mobileWidth = browserOptions.isMobile ? browserOptions.viewport.width : null;
   const evidence = mobileWidth===820 ? "same-document-tablet" : !mobileWidth ? "same-document" : null;
+  const capturedTablet = new Set();
+  async function captureStage(page,scene,anyWidth=false){
+    const prefix=evidence||(anyWidth?"same-document-mobile":null);
+    if(!evidenceFolder||!prefix)return;
+    if(mobileWidth===820){
+      assert.ok(TABLET_JOURNEY_SCENES.includes(scene)&&!capturedTablet.has(scene),"タブレット証跡の未登録または重複: "+scene);
+    }
+    await screenshot(page,prefix+"-"+scene,evidenceFolder);
+    if(mobileWidth===820)capturedTablet.add(scene);
+  }
   const resource = "documents/"+document;
   const owner = (endpoint,status,method,data)=>send(writer,portal,"browser-fixture",endpoint,status,method,data);
   const work = await owner(resource+"?workspace=true",200);
@@ -107,7 +129,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   await confirmation.getByRole("button",{name:"キャンセル",exact:true}).click();
   await assertDraft();
   await assertMobileLayout(writer,mobileWidth,"下書きの再読込");
-  if (evidence) await screenshot(writer,evidence+"-personal-draft",evidenceFolder);
+  await captureStage(writer,"personal-draft");
   const sending = await openPublication(writer);
   const pending = await respond(writer,"/api/"+resource+"/revisions",sending.getByRole("button",{name:"申請する",exact:true}),201);
   assert.ok(pending.draft && pending.draft!==revision);
@@ -167,9 +189,9 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
       assert.equal(await panel.getByRole("button",{name:"差し戻す",exact:true}).count(),0);
       assert.equal(await panel.getByRole("button",{name:"公開申請を取り下げる",exact:true}).count(),status==="承認待ち"?1:0);
       assert.equal(approved.settings.published,status==="公開済み"?pending.draft:revision);
-      if(evidenceFolder) await screenshot(writer,(evidence||"same-document-mobile")+"-owner-"+(assignee||"published"),evidenceFolder);
+      await captureStage(writer,"owner-"+(assignee||"published"),true);
     };
-    const readerMetadata = async (page, expected, expectedBytes) => {
+    const readerMetadata = async (page, expected, expectedBytes, scene) => {
       assert.equal(expected.author,"browser-user");
       assert.equal(expected.status,"公開済み");
       assert.equal(expected.title,title);
@@ -183,7 +205,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
       const row=files.locator(".reader-file").filter({has:page.getByRole("button",{name:"添付 · "+filename,exact:true})});
       await row.getByText(mime+" · "+expectedBytes.length.toLocaleString("en-US")+" バイト",{exact:true}).waitFor();
       assert.equal(await row.count(),1);
-      if(evidenceFolder) await screenshot(page,(evidence||"same-document-mobile")+"-reader-metadata-"+expected.number,evidenceFolder);
+      await captureStage(page,"reader-metadata-"+scene,true);
     };
     await ownerProgress("承認待ち","reviewer",[["reviewer","承認待ち",null],["writer","未到達",null]]);
     const review1 = await first.newPage();
@@ -196,7 +218,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     const duringReview = await reader.newPage();
     await duringReview.goto(new URL("#document/"+document,portal).href);
     await duringReview.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
-    await readerMetadata(duringReview,await readerApi(resource,200),contents);
+    await readerMetadata(duringReview,await readerApi(resource,200),contents,"old");
     await questionFlow(duringReview,{question,answer:longDeadline+"。",title,
       version:revision,section:1,document});
     assert.equal(await duringReview.locator("#read-section-1").getByText(shortDeadline,{exact:false}).count(),0,
@@ -211,7 +233,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     assert.ok((await diff.innerText()).includes(shortDeadline));
     await review2.getByRole("cell",{name:"承認済み",exact:true}).waitFor();
     await assertMobileLayout(review2,mobileWidth,"最終承認の差分");
-    if (evidence) await screenshot(review2,evidence+"-final-review",evidenceFolder);
+    await captureStage(review2,"final-review");
     await respond(review2,"/api/"+resource+"/votes",review2.getByRole("button",{name:"この版を承認",exact:true}),200);
     await published(pending.draft,shortDeadline);
     await ownerProgress("公開済み",null,[["reviewer","承認済み","reviewer"],["writer","承認済み","writer"]]);
@@ -284,7 +306,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     }
     const current=await readerApi(resource,200);
     assert.equal(current.id,pending.draft);
-    await readerMetadata(read,current,revisedContents);
+    await readerMetadata(read,current,revisedContents,"current");
     const pane = read.locator(".reader-ai");
     await activateReader(pane.locator("summary"));
     await pane.getByRole("textbox",{name:"質問を入力"}).fill(question);
@@ -304,7 +326,7 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     await attachmentFlow(read,{name:filename,contents:revisedContents,revision:pending.draft,activate:activateReader});
     await checkPostDownloadTouch();
     await assertMobileLayout(read,mobileWidth,"公開版の引用と添付");
-    if (evidence) await screenshot(read,evidence+"-published-citation",evidenceFolder);
+    await captureStage(read,"published-citation");
 
     const exact = resource+"?revision="+pending.draft;
     const stored = await readerApi(exact,200);
@@ -341,18 +363,20 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
       assert.ok(requests.length>0 && requests.every(id=>id===pending.draft),
         "[citation-reload-version] 版を指定しない本文取得に置き換えない");
       await section.locator("strong mark").getByText(shortDeadline,{exact:true}).waitFor();
-      await readerMetadata(read,current,revisedContents);
+      await readerMetadata(read,current,revisedContents,"reload");
       await attachmentFlow(read,{name:filename,contents:revisedContents,revision:pending.draft,activate:activateReader});
       await checkPostDownloadTouch();
       await assertMobileLayout(read,mobileWidth,"引用URLを再読込した後の添付");
-      if (mobileWidth===820) await screenshot(read,evidence+"-citation-reload",evidenceFolder);
+      if (mobileWidth===820) await captureStage(read,"citation-reload");
     } finally {
       read.off("request",observeRevision);
     }
+    if(mobileWidth===820&&evidenceFolder)
+      assert.deepEqual([...capturedTablet].sort(),[...TABLET_JOURNEY_SCENES].sort(),"タブレット証跡全場面を保存");
   } finally {
     await readerTouch?.detach();
     await Promise.all([reader.close(),first.close(),second.close()]);
   }
 }
 
-module.exports = {sameDocumentRevision};
+module.exports = {sameDocumentRevision,TABLET_JOURNEY_SCENES,screenshot};

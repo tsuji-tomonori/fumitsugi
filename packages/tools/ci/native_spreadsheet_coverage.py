@@ -12,7 +12,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from packages.tools.build_frontend import DIST, SHARED_MODELS, inventory
-from packages.tools.ci import browser_coverage, native_perf_receipt
+from packages.tools.ci import browser_coverage, native_perf_receipt, native_travel_receipt
 from packages.tools.ci import native_spreadsheet_browser as native
 from packages.tools.testing.frontend_coverage_report import combine, verify_checkout
 
@@ -40,6 +40,10 @@ def family(name, *, second_reload=False, reader_reload=False):
 
 
 PHASES = {
+    **{
+        case: {case + "-" + (device if phase == "device" else phase) for phase in native_travel_receipt.STAGES}
+        for case, device in zip(native_travel_receipt.CASES, ("pc-focus", "touch-ime"), strict=True)
+    },
     "base": BASE,
     "bounds": {"grid-input-bounds-1280", "grid-input-bounds-390", "grid-paste-bounds-1280"},
     "border": family("border"),
@@ -49,10 +53,13 @@ PHASES = {
     "formula": family("formula", second_reload=True),
     "functions": family("functions", second_reload=True, reader_reload=True),
     **{
-        f"perf-{width}": {
-            f"perf-{width}-{phase}" for phase in ("queue", "input", "derived", "retry", "concurrent")
-        }
+        f"perf-{width}-{operation}": {f"perf-{width}-{phase}" for phase in phases}
         for width in native_perf_receipt.WIDTHS
+        for operation, phases in (
+            ("input", ("queue", "input")),
+            ("derived", ("derived",)),
+            ("recovery", ("retry", "concurrent")),
+        )
     },
     **{
         f"export-{width}": {
@@ -118,7 +125,7 @@ PHASES = {
         for phase in ("edited", "reader", "reader-reloaded", "final")
     },
 }
-# Each runner has its own isolated DB and Chromium. Keep the two explicit groups
+# Each runner has its own isolated DB and Chromium. Keep the three explicit groups
 # balanced by the historical independent stage timings, not by reducing scope.
 PARTS = {
     "a": {
@@ -132,7 +139,7 @@ PARTS = {
         "sheets-1280",
         "import-1280",
         "export-1280",
-        "perf-1280",
+        "travel-parent",
     },
     "b": {
         "border",
@@ -148,17 +155,22 @@ PARTS = {
         "sheets-320",
         "import-320",
         "export-320",
-        "perf-768",
+        "travel-independent",
+    },
+    "c": {
+        f"perf-{width}-{operation}"
+        for width in native_perf_receipt.WIDTHS
+        for operation in ("input", "derived", "recovery")
     },
 }
 
 
 def partition(part=None):
     if (
-        set(PARTS) != {"a", "b"}
+        set(PARTS) != {"a", "b", "c"}
         or not all(PARTS.values())
-        or PARTS["a"] & PARTS["b"]
-        or PARTS["a"] | PARTS["b"] != PHASES.keys()
+        or set.union(*PARTS.values()) != PHASES.keys()
+        or len(set.union(*PARTS.values())) != sum(map(len, PARTS.values()))
         or len(set.union(*PHASES.values())) != sum(map(len, PHASES.values()))
         or part is not None
         and part not in PARTS
@@ -185,9 +197,17 @@ for width in (1280, 320):
     OBSERVATIONS[f"rules-{width}"] = {"rulesCases", "rulesObservations", "rulesBrowser"}
     OBSERVATIONS[f"evidence-{width}"] = {"evidenceCases", "evidenceObservations", "evidenceBrowser"}
 PERF_TRACE_SCOPE = "instrumented-not-production-p95"
-PERF_RAW_KEYS = {"perfTraceMeasurements", "perfTimingScope"}
+TRAVEL_RAW_KEYS = {"journeyMeasurements"}
+for case in native_travel_receipt.CASES:
+    OBSERVATIONS[case] = {"journeyCases", "journeyObservations", "journeyBrowser"} | TRAVEL_RAW_KEYS
+PERF_RAW_KEYS = {"perfTraceMeasurements", "perfTimingScope", "perfTraceOperation"}
 for width in native_perf_receipt.WIDTHS:
-    OBSERVATIONS[f"perf-{width}"] = {"perfCases", "perfObservations", "perfBrowser"} | PERF_RAW_KEYS
+    for operation in ("input", "derived", "recovery"):
+        OBSERVATIONS[f"perf-{width}-{operation}"] = {
+            "perfCases",
+            "perfObservations",
+            "perfBrowser",
+        } | PERF_RAW_KEYS
 OBSERVATIONS["bounds"] = {"gridCases", "gridObservations"}
 COMMON = {"browser", "externalRequests", "pageErrors"}
 ANCHORS = {
@@ -244,7 +264,86 @@ ANCHORS = {
 }
 
 
+TRAVEL_ANCHORS = {
+    "markdown-convert": {
+        "Markdown候補を作成": ("native_table_ui.py", "table = from_markdown(doc, name, candidate, numbers)"),
+        "変換を確定": ("native_table_ui.py", "text = replace_table(source(), candidate, table)"),
+    },
+    "borders": {
+        "罫線を確定": (
+            "native_grid_ui.py",
+            'self.grid.borders(mode, self.pen_value() if mode != "none" else None)',
+        )
+    },
+    "merge-title": {
+        "結合セルを保存": ("native_merges.py", 'result.setdefault("merges", []).append(record_for(result, rect))')
+    },
+    "formula-copy": {
+        "式を確定": ("native_grid_ui.py", 'self.grid.write(str(node("grid-formula-text").value), kind="formula")'),
+        "相対参照の連続入力": (
+            "native_grid.py",
+            "changed = native_batch.fill(self.sheet, self.bounds, direction, count, series)",
+        ),
+    },
+    "pivot-preview": {
+        "根拠明細を集計": ("spreadsheet_pivot.py", 'included.append(sheet["rows"][r]["id"])'),
+        "集計を保存": ("native_pivot_ui.py", "self.grid().save_pivot(config)"),
+    },
+    "chart-preview": {
+        "グラフの実プレビュー": ("native_chart_ui.py", 'raw_chart(self.node("preview"), self.book(), chart)'),
+        "グラフを保存": ("native_chart_ui.py", "self.save(text, result)"),
+    },
+    "personal-draft": {"個人下書きを実保存": ("workspace.py", "saved = await personal_request(path, body)")},
+    "initial-published": {
+        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+    },
+    "pc-focus": {
+        "セル選択をフォーカス": ("native_grid_ui.py", "event.target.focus()"),
+        "変更した入力を確定": ("native_grid_ui.py", "self.grid.write(text, kind=kind)"),
+    },
+    "touch-ime": {
+        "セルのタッチ選択": ("native_grid_ui.py", "event.target.focus()"),
+        "IME変換中の確定を回避": ("native_grid_ui.py", "if self.composing or event.isComposing:"),
+    },
+    "pending-old": {
+        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+    },
+    "reject-diff": {
+        "承認差分を描画": ("publication_review.py", 'with t.details(data_native_change=change["kind"]):'),
+        "差し戻し確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
+    },
+    "rejected-old": {
+        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+    },
+    "approve-diff": {
+        "承認差分を描画": ("publication_review.py", 'with t.details(data_native_change=change["kind"]):'),
+        "承認確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
+    },
+    "updated-published": {
+        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+    },
+    "search-current": {"公開版検索結果を実表示": ("shell.py", "show_options(items + found, message)")},
+    "exact-citation": {
+        "実引用版へ遷移": ("reader_ai.py", "if not await visit(target, citation=True)"),
+        "引用セルを強調": ("reader_ai.py", 'state["reader_native"] = ref'),
+    },
+    "old-archive": {
+        "固定旧版履歴を取得": (
+            "workspace.py",
+            'state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',
+        )
+    },
+    "immediate-published": {"公開表の描画": ("native_table_ui.py", "t.span(")},
+}
+
+
 def expected_anchors(phase):
+    if phase.startswith("travel-"):
+        return TRAVEL_ANCHORS[phase.split("-", 2)[2]]
     if phase.startswith("perf-"):
         if phase.endswith("-queue"):
             return {
@@ -723,14 +822,23 @@ def expected_observations(stage, baseline):
     desired = COMMON | OBSERVATIONS[stage]
     if stage.startswith("perf-"):
         desired = desired - PERF_RAW_KEYS
+    if stage.startswith("travel-"):
+        desired = desired - TRAVEL_RAW_KEYS
     values = {name: baseline[name] for name in desired}
+    if stage.startswith("travel-"):
+        if (
+            baseline["journeyCases"] != native_travel_receipt.CASES
+            or baseline["journeyBrowser"] != baseline["browser"]
+        ):
+            raise ValueError("長い旅費業務の通常版が不一致です。")
+        values["journeyCases"] = [stage]
     if stage.startswith("perf-"):
         if (
             baseline["perfCases"] != [f"perf-{width}" for width in native_perf_receipt.WIDTHS]
             or baseline["perfBrowser"] != baseline["browser"]
         ):
             raise ValueError("通常版の表計算性能・ブラウザーが不一致です。")
-        values["perfCases"] = [stage]
+        values["perfCases"] = [stage.rsplit("-", 1)[0]]
 
     if stage.startswith("export-"):
         if baseline["exportCases"] != native.EXPORT_CASES or baseline["exportBrowser"] != baseline["browser"]:
@@ -788,11 +896,25 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
         ):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
         comparable = row["observations"]
+        if stage.startswith("travel-"):
+            if comparable["journeyCases"] != [stage]:
+                raise ValueError("旅費業務計測の工程が不一致です。")
+            native_travel_receipt.check_measurements(comparable["journeyMeasurements"], checkout, cases=[stage])
+            if baseline is not None:
+                native_travel_receipt.check_measurements(baseline["journeyMeasurements"], checkout)
+            # Each run has separate random ids; both receipts independently verify
+            # the same fixed arithmetic and exact same-run document/version edges.
+            comparable = {key: value for key, value in comparable.items() if key not in TRAVEL_RAW_KEYS}
         if stage.startswith("perf-"):
-            if comparable["perfCases"] != [stage] or comparable["perfTimingScope"] != PERF_TRACE_SCOPE:
+            case, operation = stage.rsplit("-", 1)
+            if (
+                comparable["perfCases"] != [case]
+                or comparable["perfTimingScope"] != PERF_TRACE_SCOPE
+                or comparable["perfTraceOperation"] != operation
+            ):
                 raise ValueError("表計算性能の計測器付き時間の範囲が不一致です。")
             native_perf_receipt.check_perf_measurements(
-                comparable["perfTraceMeasurements"], [stage], comparable["browser"], checkout
+                comparable["perfTraceMeasurements"], [case], comparable["browser"], checkout, operation=operation
             )
             if baseline is not None:
                 # Raw time belongs to the independent observation. Only the same actual fixture,
@@ -893,6 +1015,7 @@ def collect(wheels, part=None):
                 imported = stage.startswith("import-")
                 exported = stage.startswith("export-")
                 performance = stage.startswith("perf-")
+                travel = stage.startswith("travel-")
                 observed = native.observed_cases(
                     native.REVIEW_RUNNER
                     if review
@@ -906,6 +1029,8 @@ def collect(wheels, part=None):
                     if imported
                     else native.EXPORT_RUNNER
                     if exported
+                    else native.TRAVEL_RUNNER
+                    if travel
                     else native.PERF_RUNNER
                     if performance
                     else native.SCRIPT,
@@ -913,8 +1038,16 @@ def collect(wheels, part=None):
                     | {
                         "FUMITSUGI_NATIVE_STAGE": stage,
                         "FUMITSUGI_NATIVE_COVERAGE_OUTPUT": str(output),
+                        **({"FUMITSUGI_NATIVE_TRAVEL_CASE": stage.removeprefix("travel-")} if travel else {}),
                         **({"FUMITSUGI_NATIVE_REVIEW_WIDTH": stage.removeprefix("review-")} if review else {}),
-                        **({"FUMITSUGI_NATIVE_PERF_WIDTH": stage.removeprefix("perf-")} if performance else {}),
+                        **(
+                            {
+                                "FUMITSUGI_NATIVE_PERF_WIDTH": stage.split("-")[1],
+                                "FUMITSUGI_NATIVE_PERF_PHASE": stage.rsplit("-", 1)[1],
+                            }
+                            if performance
+                            else {}
+                        ),
                         **({"FUMITSUGI_NATIVE_EXPORT_WIDTH": stage.removeprefix("export-")} if exported else {}),
                         **({"FUMITSUGI_NATIVE_IMPORT_WIDTH": stage.removeprefix("import-")} if imported else {}),
                         **({"FUMITSUGI_NATIVE_SHEETS_WIDTH": stage.removeprefix("sheets-")} if sheets else {}),
@@ -1206,7 +1339,7 @@ def finalize_parts(record, producers, source, checkout, distribution_root, basel
     measured = record["measurements"]["stages"]
     if set(measured) != required:
         raise ValueError("分割計測の工程が不足または重複しています。")
-    # Full raw stage receipts stay in one final artifact. Reconstruct both canonical
+    # Full raw stage receipts stay in one final artifact. Reconstruct all canonical
     # producer receipts without storing a second copy of all measured positions.
     records = {
         part: raw_part(
@@ -1252,6 +1385,7 @@ def markdown(report):
         "",
         "表計算有効・無効の実Pyodide計測と同一配布物での位置和集合。CPythonの単体・全体ゲートとは別です。",
         "表計算専用は全 native_ モジュールと共有表計算modelを一切除かず抽出します。",
+        "計測器付き性能操作は各幅で入力30回・派生30回・再送回復を独立実行します。回復工程に時間測定値はなく、通常版p95とは合算しません。",
         "",
         "| 範囲 | 指標 | 実行 / 対象 | 実測 | 下限 | 判定 |",
         "| --- | --- | ---: | ---: | ---: | --- |",
@@ -1288,31 +1422,31 @@ def main():
     parser.add_argument("--collect-part", choices=sorted(PARTS))
     parser.add_argument("--merge-part-a", type=Path)
     parser.add_argument("--merge-part-b", type=Path)
+    parser.add_argument("--merge-part-c", type=Path)
     args = parser.parse_args()
     source = identity()
     source_attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
     distribution = json.loads(os.environ["DISTRIBUTION_PRODUCER"])
     parts_env = os.environ.get("PART_PRODUCERS")
     parts_metadata = json.loads(parts_env) if parts_env is not None else None
-    merging = args.merge_part_a is not None or args.merge_part_b is not None
+    merging = any(getattr(args, f"merge_part_{part}") is not None for part in PARTS)
     if merging:
         if (
-            args.merge_part_a is None
-            or args.merge_part_b is None
+            any(getattr(args, f"merge_part_{part}") is None for part in PARTS)
             or args.collect_part is not None
             or args.check_attempt is not None
             or args.wheels is not None
             or parts_metadata is None
         ):
-            parser.error("二つの分割原本と同一試行の生成元が必要です。")
-        records = {"a": read_canonical_record(args.merge_part_a), "b": read_canonical_record(args.merge_part_b)}
+            parser.error("三つの分割原本と同一試行の生成元が必要です。")
+        records = {part: read_canonical_record(getattr(args, f"merge_part_{part}")) for part in PARTS}
         record = merge_parts(
             records, parts_metadata, source, Path.cwd(), args.distribution, distribution, source_attempt
         )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("xb") as out:
             out.write(canonical_record(record))
-        print("二つの独立計測を欠落なく封印しました。通常ON照合は最終reportsで確認します。")
+        print("三つの独立計測を欠落なく封印しました。通常ON照合は最終reportsで確認します。")
     elif args.check_attempt is not None:
         if args.collect_part is not None or args.check_attempt > source_attempt:
             raise ValueError("表計算計測の試行が不正です。")

@@ -8,8 +8,8 @@ const harness = require("./frontend_browser_coverage.cjs");
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const dist = path.resolve("packages/frontend/dist");
 const assets = path.join(dist,"vendor/pyodide");
-const modules = ["test_native_table_editor","test_native_grid","test_spreadsheet_formula","test_spreadsheet_functions","test_spreadsheet_data_table","test_spreadsheet_pivot","test_spreadsheet_chart","test_native_rules","test_native_sheets","test_spreadsheet_import","test_spreadsheet_export","test_native_capacity"];
-const fixtureAssets = ["tests/e2e/native_import_fixture.json","tests/e2e/native_export_fixture.json","tests/e2e/native_perf_fixture.json","tests/e2e/native_perf_contract.json"];
+const modules = ["test_native_table_editor","test_native_grid","test_spreadsheet_formula","test_spreadsheet_functions","test_spreadsheet_data_table","test_spreadsheet_pivot","test_spreadsheet_chart","test_native_rules","test_native_sheets","test_spreadsheet_import","test_spreadsheet_export","test_native_capacity","test_native_travel_journey"];
+const fixtureAssets = ["tests/e2e/native_import_fixture.json","tests/e2e/native_export_fixture.json","tests/e2e/native_perf_fixture.json","tests/e2e/native_perf_contract.json","tests/e2e/native_travel_fixture.json","packages/tools/ci/native_travel_receipt.py"];
 const pure = ["native_batch.py","native_borders.py","native_data_model.py","native_format.py","native_formula.py","native_grid.py","native_merges.py","native_tables.py","spreadsheet_chart.py","spreadsheet_data_table.py","spreadsheet_display.py","spreadsheet_export.py","spreadsheet_formula.py","spreadsheet_functions.py","spreadsheet_import.py","spreadsheet_layout.py","spreadsheet_limits.py","spreadsheet_pivot.py","spreadsheet_rules.py","spreadsheet_workbook.py"];
 
 function committed(file){

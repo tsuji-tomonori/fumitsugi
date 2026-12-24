@@ -762,6 +762,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         REVIEW_CASES,
         RULES_CASES,
         SHEETS_CASES,
+        TRAVEL_CASES,
     )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
     from tests.distribution_fixtures import native_guide_evidence
@@ -791,6 +792,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         "importCases": IMPORT_CASES,
         "exportCases": EXPORT_CASES,
         "perfCases": PERF_CASES,
+        "journeyCases": TRAVEL_CASES,
     }
     (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
     check_isolated(native_receipt, source, native_dir)
@@ -854,7 +856,32 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     site.mkdir()
     (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
+    import subprocess
+
     from tests.distribution_fixtures import _png, demo_review_evidence, tablet_journey_evidence
+
+    # 実Nodeの配布画像検査はヘッダーだけでなく、実PNGの全チャンクCRC・寸法・終端を照合する。
+    valid_png = tmp_path / "actual.png"
+    valid_png.write_bytes(_png(1280, 900))
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict"),fs=require("node:fs");
+const {pngInfo}=require("./tests/e2e/guide_check.cjs");
+const image=fs.readFileSync(process.argv[1]);
+assert.deepEqual(pngInfo(image,"valid"),{width:1280,height:900});
+assert.throws(()=>pngInfo(Buffer.alloc(8),"header"),/PNG署名/);
+assert.throws(()=>pngInfo(image.subarray(0,-5),"truncated"),/PNG画像データ欠落/);
+const damaged=Buffer.from(image);damaged[40]^=1;
+assert.throws(()=>pngInfo(damaged,"corrupt"),/PNG CRC/);
+assert.throws(()=>pngInfo(Buffer.concat([image,Buffer.from("extra")]),"extra"));
+""",
+            str(valid_png),
+        ],
+        check=True,
+    )
 
     review = demo_review_evidence(tmp_path / "build/evidence/demo-review", "a" * 40)
     reader_panel = review / "reader-panel"
@@ -863,6 +890,41 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     for scene in ("desktop", "tablet", "mobile", "missing-attachment", "before-save-preview"):
         (intake / f"145-import-{scene}.png").touch()
     tablet = tablet_journey_evidence(intake / "tablet-journey")
+    from packages.tools.ci.provenance import TABLET_JOURNEY_IMAGES, tablet_journey_images
+
+    # JSONでNodeの撮影固定集合と公開証跡の固定集合を相互照合する。撮影実物は別E2Eで検査。
+    assert len(TABLET_JOURNEY_IMAGES) == 10
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict"),fs=require("node:fs/promises");
+const {TABLET_JOURNEY_SCENES,screenshot}=require("./tests/e2e/flows/same_document145.cjs");
+(async()=>{
+  const expected=JSON.parse(process.argv[1]);
+  assert.deepEqual(TABLET_JOURNEY_SCENES.map(name=>"same-document-tablet-"+name+".png").sort(),expected);
+  const folder=process.argv[2];
+  let calls=0;
+  // 独立した画像保存先の合成fixtureで、同じ画像名の既存原本を二重保存しないことを検査。
+  const page={screenshot:async({path})=>{calls++;await fs.writeFile(path,"original",{flag:"wx"})}};
+  await screenshot(page,"unique",folder);
+  await assert.rejects(screenshot(page,"unique",folder),/画面証跡が既に存在/);
+  assert.equal(calls,1);
+  assert.equal(await fs.readFile(folder+"/unique.png","utf8"),"original");
+})().catch(error=>{console.error(error);process.exitCode=1});
+""",
+            json.dumps(sorted(TABLET_JOURNEY_IMAGES)),
+            str(tmp_path / "screenshot-duplicate"),
+        ],
+        check=True,
+    )
+    assert tablet_journey_images(tablet) == TABLET_JOURNEY_IMAGES
+    extra_tablet = tablet / "unregistered.png"
+    extra_tablet.write_bytes(_png(820, 1180))
+    with pytest.raises(ValueError, match="欠落・余剰"):
+        tablet_journey_images(tablet)
+    extra_tablet.unlink()
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
     from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
     from packages.tools.ci.native_print_evidence import hashes as print_hashes

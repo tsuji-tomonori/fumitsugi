@@ -8,11 +8,13 @@ const {nativeCapture}=require("./native_guide_capture.cjs");
   try{
     const flow=require("./native_perf205.cjs"),perfMeasurements=[];
     const measured=Boolean(process.env.FUMITSUGI_NATIVE_COVERAGE_OUTPUT),selected=process.env.FUMITSUGI_NATIVE_PERF_WIDTH;
-    if(measured)assert.ok(selected,"instrumented performance requires one width");
+    const phase=process.env.FUMITSUGI_NATIVE_PERF_PHASE??null;
+    if(measured){assert.ok(selected,"instrumented performance requires one width");assert.ok(["input","derived","recovery"].includes(phase));}
+    else assert.equal(phase,null,"normal performance requires all operations");
     assert.ok(!selected||["1280","768"].includes(selected));
     for(const width of selected?[Number(selected)]:[1280,768]){
       const guide=nativeCapture("perf-"+width);
-      perfMeasurements.push(await flow(browser,origin,width,external,errors,guide.capture));
+      perfMeasurements.push(await flow(browser,origin,width,external,errors,guide.capture,phase));
       guide.complete();
     }
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
@@ -22,7 +24,8 @@ const {nativeCapture}=require("./native_guide_capture.cjs");
       result.perfTraceMeasurements=result.perfMeasurements;
       delete result.perfMeasurements;
       result.perfTimingScope="instrumented-not-production-p95";
-      coverage.finish("perf-"+selected,result);
+      result.perfTraceOperation=phase;
+      coverage.finish("perf-"+selected+"-"+phase,result);
     }
     console.log(JSON.stringify(result));
   }finally{await browser.close()}

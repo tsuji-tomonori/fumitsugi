@@ -2991,3 +2991,226 @@ def test_sensitive_role_boundaries(client, checked_response, monkeypatch, tmp_pa
         )
         with expected_error(ValueError, match="主体別権限拒否・秘匿の検査が未登録"):
             negative_operations(app.openapi())
+
+
+def test_scope_and_visibility_contract(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """実在要求・作業版・承認条件の公開範囲を正負HTTPと確定行で独立に照合する。"""
+    import hashlib
+    from uuid import UUID, uuid4
+
+    from packages.tools.testing.http_contracts import negative_operations, role_scope_rows
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, SCOPE_BOUNDARY_CONTRACT
+    from packages.tools.testing.request_contract import NO_DIRECT_FORBIDDEN, ROUTES, SCOPE_BOUNDARIES
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    actor = ["owner", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+
+    def login(subject, auditor=False, admin=False):
+        actor[:] = [subject, auditor, admin]
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in (tmp_path / "objects").glob("*")
+            if file.is_file()
+        }
+
+    def success(method, path, body=None, status=200):
+        response = client.request(method, path, **({"json": body} if body is not None else {}))
+        assert response.status_code == status, response.text
+        return response.json()
+
+    project = success(
+        "POST",
+        "/api/groups",
+        {
+            "kind": "プロジェクト",
+            "name": "合成履歴",
+            "leaders": ["owner"],
+            "members": ["audit-member"],
+        },
+        201,
+    )
+    success(
+        "POST",
+        "/api/groups",
+        {
+            "kind": "部署",
+            "name": "合成閲覧者",
+            "leaders": ["owner"],
+            "members": ["reader"],
+        },
+        201,
+    )
+
+    def publish(**settings):
+        new = success("POST", "/api/documents", {"project": project["id"], **settings}, 201)
+        url = "/api/documents/" + new["id"]
+        published = success(
+            "POST",
+            url + "/revisions",
+            {
+                "title": "合成表題",
+                "expected": new["sequence"],
+                "sections": [{"heading": "節", "text": "合成本文"}],
+                "attachments": [{"name": "fixture.txt", "data": "YWJj"}],
+            },
+            201,
+        )
+        assert published["published"] and not published["draft"]
+        return url, published
+
+    url, doc = publish()
+    login("reader")
+    assert success("GET", url)["id"] == doc["published"]
+    history = success("GET", "/api/activity")
+    event = next(row for row in history if row["kind"] == "閲覧")
+    trace = event["trace"]
+    assert str(UUID(trace)) == trace
+    current = "/api/activity/" + trace
+    absent = "/api/activity/" + str(uuid4())
+    before = snapshot()
+    expected = [event]
+    with checked_response("self-history-normal", current) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+
+    scope = {"params": {"scope": "organization"}}
+
+    def no_headers(r):
+        return r.headers["content-type"], not any(
+            h in r.headers for h in ("content-disposition", "set-cookie", "location")
+        )
+
+    rejects = [
+        ("member-org-history-denied", "reader", False, current, "この操作を行う権限がありません。"),
+        ("member-org-inquiry-denied", "reader", False, current + "/inquiries", "この操作を行う権限がありません。"),
+        ("outsider-org-history-hidden", "outside", True, current, "履歴が見つかりません。"),
+        ("outsider-org-inquiry-hidden", "outside", True, current + "/inquiries", "履歴が見つかりません。"),
+        ("absent-org-history-hidden", "outside", True, absent, "履歴が見つかりません。"),
+        ("absent-org-inquiry-hidden", "outside", True, absent + "/inquiries", "履歴が見つかりません。"),
+    ]
+    for key, subject, auditor, path, reason in rejects:
+        login(subject, auditor)
+        expected = ("application/json", True), {"detail": reason}
+        with checked_response(key, path, **scope) as response:
+            seen = no_headers(response), response.json()
+            assert seen == expected
+            assert snapshot() == before
+
+    login("audit-member", True)
+    expected = [event]
+    with checked_response("member-auditor-history", current, **scope) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    expected = "audit-member", trace, "受付"
+    with checked_response("member-auditor-inquiry", current + "/inquiries", **scope) as response:
+        record = response.json()
+        seen = record["reporter"], record["trace"], record["status"]
+        assert seen == expected
+    after = snapshot()
+    old = {(row[0], row[1]): row for row in before[0]}
+    new = {(row[0], row[1]): row for row in after[0]}
+    assert sorted(k[0] for k in old.keys() | new.keys() if old.get(k) != new.get(k)) == [
+        "inquiry",
+        "inquiry-audit",
+    ]
+    assert after[1] == before[1]
+    expected = record
+    before = after
+    with checked_response("member-auditor-inquiry-repeat", current + "/inquiries", **scope) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+
+    login("owner", admin=True)
+    success(
+        "PUT",
+        "/api/groups/" + project["id"],
+        {
+            "kind": "プロジェクト",
+            "name": "合成履歴",
+            "leaders": ["owner"],
+            "members": [],
+            "expected": project["generation"],
+        },
+    )
+    login("audit-member", True)
+    before = snapshot()
+    for key, path in (
+        ("revoked-auditor-history-hidden", current),
+        ("revoked-auditor-inquiry-hidden", current + "/inquiries"),
+    ):
+        expected = ("application/json", True), {"detail": "履歴が見つかりません。"}
+        with checked_response(key, path, **scope) as response:
+            seen = no_headers(response), response.json()
+            assert seen == expected
+            assert snapshot() == before
+
+    login("owner", admin=True)
+    private, private_doc = publish(viewers=[project["id"]])
+    filename = "/attachments/fixture.txt"
+    work = {"params": {"workspace": True, "revision": private_doc["published"]}}
+    expected = b"abc", "application/octet-stream", "private, no-store", "attachment; filename*=UTF-8''fixture.txt"
+    with checked_response("owner-work-attachment", private + filename, **work) as response:
+        seen = (
+            response.content,
+            response.headers["content-type"],
+            response.headers["cache-control"],
+            response.headers["content-disposition"],
+        )
+        assert seen == expected
+    login("reader")
+    before = snapshot()
+    for key, path, options, reason in (
+        ("outside-work-attachment-denied", private + filename, work, "この操作を行う権限がありません。"),
+        ("outside-public-attachment-hidden", private + filename, {}, "文書が見つかりません。"),
+        ("absent-public-attachment-hidden", "/api/documents/" + "e" * 32 + filename, {}, "文書が見つかりません。"),
+    ):
+        expected = ("application/json", True), {"detail": reason}
+        with checked_response(key, path, **options) as response:
+            seen = no_headers(response), response.json()
+            assert seen == expected
+            assert snapshot() == before
+
+    # 並列承認設定の担当者が申請者自身だけである場合、実際に422となる。
+    login("owner", admin=True)
+    blocked, _ = publish(request_access=True, access_steps=[{"id": "one", "assignee": "person/reader"}])
+    login("reader")
+    before = snapshot()
+    expected = ("application/json", True), {"detail": "承認できる担当者がいない段階を確認してください。"}
+    with checked_response("self-blocked-access-stage", blocked + "/access-requests") as response:
+        seen = no_headers(response), response.json()
+        assert seen == expected
+        assert snapshot() == before
+    login("another-reader")
+    expected = "another-reader", "承認待ち", 1
+    with checked_response("different-actor-access-stage", blocked + "/access-requests") as response:
+        saved = response.json()
+        seen = saved["author"], saved["status"], saved["generation"]
+        assert seen == expected
+    assert any(row[0] == "access" and row[1] == saved["id"] for row in db_snapshot())
+    assert set(SCOPE_BOUNDARIES) == set(CASE_OPERATIONS[SCOPE_BOUNDARY_CONTRACT])
+    specification = app.openapi()
+    rows = role_scope_rows(specification)
+    assert len(rows) == len(ROUTES)
+    assert all(row[3] and row[4] and row[5] and row[6] for row in rows)
+    assert len(NO_DIRECT_FORBIDDEN) == 17
+    with monkeypatch.context() as local:
+        base = CASE_OPERATIONS[SCOPE_BOUNDARY_CONTRACT]
+        local.setitem(
+            CASE_OPERATIONS,
+            SCOPE_BOUNDARY_CONTRACT,
+            {k: v for k, v in base.items() if k != "member-org-history-denied"},
+        )
+        with expected_error(ValueError, match="組織スコープ・作業版・承認条件の検査が未登録"):
+            negative_operations(specification)
+    with monkeypatch.context() as local:
+        local.delitem(NO_DIRECT_FORBIDDEN, ("GET", "/api/metadata"))
+        with expected_error(ValueError, match="操作別403の実測と不要理由の差分"):
+            role_scope_rows(specification)

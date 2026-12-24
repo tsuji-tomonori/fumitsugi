@@ -616,6 +616,7 @@ def list_page(rows):
                             shelf=state.get("shelf"),
                             space=state.get("space"),
                         ),
+                        current=target == number and label.isdecimal(),
                     )
     return visible
 

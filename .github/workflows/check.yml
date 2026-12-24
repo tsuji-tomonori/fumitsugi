@@ -554,8 +554,56 @@ jobs:
           name: native-coverage-b-${{ github.run_attempt }}
           if-no-files-found: error
           path: build/evidence/native-spreadsheet-coverage-part-b.json
+  native-coverage-c:
+    needs: [distribution-core]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-coverage-distribution
+          digest-mismatch: error
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pyodide-coverage-wheels
+          key: native-coverage-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
+      - name: 同一配布版で隔離表計算の実計測 C を行う
+        env:
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
+          DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
+        run: |
+          source="$RUNNER_TEMP/native-coverage-distribution"
+          .venv/bin/python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
+          cp -a "$source/build/verified-site" packages/frontend/dist
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
+          .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
+            "$RUNNER_TEMP/pyodide-coverage-wheels" --distribution "$source" --collect-part c --output build/evidence/native-spreadsheet-coverage-part-c.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-coverage-c-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/native-spreadsheet-coverage-part-c.json
   native-coverage:
-    needs: [distribution-core, native-coverage-a, native-coverage-b]
+    needs: [distribution-core, native-coverage-a, native-coverage-b, native-coverage-c]
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
@@ -582,16 +630,22 @@ jobs:
           artifact-ids: ${{ needs.native-coverage-b.outputs.artifact }}
           path: ${{ runner.temp }}/native-coverage-part-b
           digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native-coverage-c.outputs.artifact }}
+          path: ${{ runner.temp }}/native-coverage-part-c
+          digest-mismatch: error
       - name: 同一版の独立した隔離工程を全量・重複なしで照合して結合する
         env:
           DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
-          PART_PRODUCERS: '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }}}'
+          PART_PRODUCERS: '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }},"c":${{ toJSON(needs.native-coverage-c.outputs) }}}'
         run: |
           source="$RUNNER_TEMP/native-coverage-distribution"
           python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
           python -m packages.tools.ci.native_spreadsheet_coverage \
             --distribution "$source" --merge-part-a "$RUNNER_TEMP/native-coverage-part-a/native-spreadsheet-coverage-part-a.json" \
             --merge-part-b "$RUNNER_TEMP/native-coverage-part-b/native-spreadsheet-coverage-part-b.json" \
+            --merge-part-c "$RUNNER_TEMP/native-coverage-part-c/native-spreadsheet-coverage-part-c.json" \
             --output build/evidence/native-spreadsheet-coverage.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
@@ -671,7 +725,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
-    needs: [acceptance, distribution, scale, architecture, replay, references, native-coverage-a, native-coverage-b, native-coverage, native-pyodide-unit]
+    needs: [acceptance, distribution, scale, architecture, replay, references, native-coverage-a, native-coverage-b, native-coverage-c, native-coverage, native-pyodide-unit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -751,7 +805,7 @@ jobs:
       - name: 表計算の独立計測元と同一配布・実行位置を照合して証跡に追加
         env:
           PRODUCER_ATTEMPT: ${{ needs.native-coverage.outputs.attempt }}
-          PART_PRODUCERS: '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }}}'
+          PART_PRODUCERS: '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }},"c":${{ toJSON(needs.native-coverage-c.outputs) }}}'
         run: |
           source="$RUNNER_TEMP/verified-native-coverage/native-spreadsheet-coverage.json"
           export DISTRIBUTION_PRODUCER="$(jq -c .core "$RUNNER_TEMP/verified-distribution/build/evidence/distribution-producers.json")"
@@ -840,7 +894,7 @@ jobs:
   G5:
     outputs:
       verified: ${{ needs.reports.outputs.artifact }}
-    needs: [reports, native-pyodide-unit, native-coverage-a, native-coverage-b, native-coverage]
+    needs: [reports, native-pyodide-unit, native-coverage-a, native-coverage-b, native-coverage-c, native-coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:

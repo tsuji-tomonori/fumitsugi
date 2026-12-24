@@ -30,6 +30,7 @@ from packages.tools.build_frontend import (
     inventory,
 )
 from packages.tools.ci import native_perf_receipt as perf
+from packages.tools.ci import native_travel_receipt as travel
 from packages.tools.ci.native_guide_index import CAPTURE, DIRECTORY, MAP, hashes
 from packages.tools.ci.native_guide_index import check as check_guide
 from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
@@ -38,6 +39,15 @@ from packages.tools.ci.native_print_evidence import hashes as print_hashes
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
+TRAVEL_SCRIPT = Path("tests/e2e/native_travel206.cjs")
+TRAVEL_RUNNER = Path("tests/e2e/native_travel_runner.cjs")
+TRAVEL_RECEIPT = Path("packages/tools/ci/native_travel_receipt.py")
+TRAVEL_CASES = travel.CASES
+TRAVEL_OBSERVATIONS = {
+    "scope": "independent parent and disjoint values",
+    "device": "PC and Chromium emulation; no physical device",
+    "workflow": "conversion, edit, derivation, draft, reject and resubmit, approval, archive, citation, immediate, revocation",
+}
 PERF_SCRIPT = Path("tests/e2e/native_perf205.cjs")
 PERF_RUNNER = Path("tests/e2e/native_perf_runner.cjs")
 PERF_CASES = [f"perf-{width}" for width in perf.WIDTHS]
@@ -198,7 +208,14 @@ def check_report(
         report["source"] != source
         or report["distribution"] != fingerprint(files)
         or report["script"] != sha256((checkout / SCRIPT).read_bytes()).hexdigest()
-        or report["capability"] != "native-spreadsheet-187-205"
+        or report["capability"] != "native-spreadsheet-187-206"
+        or report["journeyCases"] != TRAVEL_CASES
+        or report["journeyObservations"] != TRAVEL_OBSERVATIONS
+        or report["journeyBrowser"] != report["browser"]
+        or report["journey_script"] != sha256((checkout / TRAVEL_SCRIPT).read_bytes()).hexdigest()
+        or report["journey_runner"] != sha256((checkout / TRAVEL_RUNNER).read_bytes()).hexdigest()
+        or report["journey_fixture"] != sha256((checkout / travel.FIXTURE).read_bytes()).hexdigest()
+        or report["journey_receipt"] != sha256((checkout / TRAVEL_RECEIPT).read_bytes()).hexdigest()
         or report["perfCases"] != PERF_CASES
         or report["perfObservations"] != PERF_OBSERVATIONS
         or report["perfBrowser"] != report["browser"]
@@ -322,6 +339,7 @@ def check_report(
         or report["pageErrors"] != 0
     ):
         raise ValueError("ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません。")
+    travel.check_measurements(report["journeyMeasurements"], checkout)
     perf.check(report, checkout)
     check_guide(report, source, guide_directory, checkout)
     if report["print_artifacts"] != print_hashes(print_directory):
@@ -465,7 +483,29 @@ def run(source, output=REPORT):
                 "perfContract": perf.contract(),
                 "perfMeasurements": measurements,
             }
-            observed["capability"] = "native-spreadsheet-187-205"
+            journey_measures, journey_cases = [], []
+            for case in TRAVEL_CASES:
+                journey = observed_cases(
+                    TRAVEL_RUNNER, env | {"FUMITSUGI_NATIVE_TRAVEL_CASE": case.removeprefix("travel-")}
+                )
+                if (
+                    journey["journeyBrowser"] != observed["browser"]
+                    or journey["journeyCases"] != [case]
+                    or journey["journeyObservations"] != TRAVEL_OBSERVATIONS
+                    or journey["externalRequests"] != 0
+                    or journey["pageErrors"] != 0
+                ):
+                    raise ValueError("旅費業務のシナリオ・観測・配布元が一致しません。")
+                journey_measures.extend(journey["journeyMeasurements"])
+                journey_cases.extend(journey["journeyCases"])
+            travel.check_measurements(journey_measures)
+            observed |= {
+                "journeyCases": journey_cases,
+                "journeyMeasurements": journey_measures,
+                "journeyObservations": TRAVEL_OBSERVATIONS,
+                "journeyBrowser": observed["browser"],
+            }
+            observed["capability"] = "native-spreadsheet-187-206"
         # 共同OFFは同じソース・別の合成DBの隔離工程。通常の180秒制限を延ばさない。
         joint = env | {
             "WIKI_DB": str(root / "joint.sqlite"),
@@ -543,6 +583,10 @@ def run(source, output=REPORT):
         "import_runner": sha256(IMPORT_RUNNER.read_bytes()).hexdigest(),
         "import_fixture": sha256(IMPORT_FIXTURE.read_bytes()).hexdigest(),
         "import_model": sha256(SHARED_IMPORT.read_bytes()).hexdigest(),
+        "journey_script": sha256(TRAVEL_SCRIPT.read_bytes()).hexdigest(),
+        "journey_runner": sha256(TRAVEL_RUNNER.read_bytes()).hexdigest(),
+        "journey_fixture": sha256(travel.FIXTURE.read_bytes()).hexdigest(),
+        "journey_receipt": sha256(TRAVEL_RECEIPT.read_bytes()).hexdigest(),
         "perf_script": sha256(PERF_SCRIPT.read_bytes()).hexdigest(),
         "perf_runner": sha256(PERF_RUNNER.read_bytes()).hexdigest(),
         "perf_fixture": sha256(perf.FIXTURE.read_bytes()).hexdigest(),
@@ -570,6 +614,14 @@ if __name__ == "__main__":
 
     result = run(identity())
     print(
-        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['perfCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(PERF_CASES)} 成功。本番有効化なし。"
+        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['perfCases']) + len(result['journeyCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(PERF_CASES) + len(TRAVEL_CASES)} 成功。本番有効化なし。"
     )
     print("\n".join(perf.markdown(result)))
+    print("\n### 独立した旅費業務の実測結果")
+    for row in result["journeyMeasurements"]:
+        device = "Chromiumタッチ模擬（実機ではない）" if row["touchEmulated"] else "PC Chromium"
+        print(
+            f"- {row['case']} ({row['width']}px・{device})："
+            f"{row['old']['total']:,} → {row['new']['total']:,}円、"
+            f"{len(row['stages'])}局面。旧版・承認・実描画・引用・失効を確認。"
+        )

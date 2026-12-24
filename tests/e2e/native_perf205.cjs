@@ -5,7 +5,7 @@ const fs=require("node:fs");
 const os=require("node:os");
 const {samples:count,warmup,inputTarget,derivedTarget}=require("./native_perf_contract.json");
 function p95(values){return [...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]}
-module.exports=async function nativePerf205(browser,origin,width,external,errors,capture=async()=>{}){
+module.exports=async function nativePerf205(browser,origin,width,external,errors,capture=async()=>{},phase=null){
   const mobile=width!==1280,context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?1024:1000},isMobile:mobile,hasTouch:mobile});
   try{
     await coverage.route(context,origin,external);
@@ -21,6 +21,8 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));page.on("console",msg=>{if(msg.type()==="error")console.error(width,msg.text())});
     await page.addInitScript(()=>localStorage.setItem("access","editor-fixture"));await page.goto(origin+"#/workspace/"+doc.id);
     const button=n=>page.getByRole("button",{name:n,exact:true}),body=page.locator("#body");await body.waitFor({timeout:60000});
+    assert.ok(phase===null||["input","derived","recovery"].includes(phase));
+    const metadata={case:"perf-"+width,width,height:mobile?1024:1000,candidateOriginalAdmissible:false,rows:book.tables[0].sheets[0].rows.length,columns:book.tables[0].sheets[0].columns.length,storedCells:book.tables[0].sheets[0].cells.length,normalizedBytes:Buffer.byteLength(JSON.stringify(old.spreadsheet)),browser:browser.version(),cpu:os.cpus()[0]?.model||"unknown",parallelism:os.availableParallelism()};
     const original=await body.inputValue();await button("整形編集").click();await button("表を拡大表示").click();
     const dialog=page.locator("#native-grid-dialog"),grid=page.locator("#grid-scroll"),cell=(r,c)=>grid.locator('[data-grid-row="'+r+'"][data-grid-column="'+c+'"]'),msg=page.locator("#grid-message");
     assert.match(await msg.innerText(),/240行 × 20列/);assert.equal(await grid.locator("table").getAttribute("aria-rowcount"),"241");
@@ -55,6 +57,8 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     await select(1,1);await grid.evaluate(e=>{e.scrollTop=600;e.scrollLeft=350});await cell(1,1).press("Control+ArrowDown");
     const visible=await grid.locator("[data-grid-row]").evaluateAll(v=>Math.max(...v.map(e=>Number(e.dataset.gridRow))));assert.ok(visible>=200,visible);
     await grid.locator('[role="gridcell"][tabindex="0"]').press("Control+ArrowUp");await select(1,1);
+    const input=[],derived=[];
+    if(phase===null||phase==="input"){
     // Queue a real commit then immediately cancel the pending calculation; the entered number
     // is retained, no cell or old version changes. A subsequent real click is a fresh request.
     await prepare(600);
@@ -67,17 +71,64 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     await prepare(601);await page.evaluate(()=>{[...document.querySelectorAll("#grid-cell-editor button")].find(b=>b.textContent==="セル入力を確定").click();document.querySelector("#grid-value").value="602"});
     await page.waitForFunction(()=>document.querySelector("#grid-message").textContent.includes("入力が変わりました"));assert.equal(await page.locator("#grid-value").inputValue(),"602");assert.equal(await cell(1,1).innerText(),"2");if(mobile)await capture(page,"native-perf-changed-768",msg);else await capture(page,"native-perf-changed",msg);await button("セル入力を取消").click();
     await coverage.checkpoint("perf-"+width+"-queue",page);
-    const input=[],derived=[];
     for(let i=0;i<warmup+count;i++){const elapsed=await measure(100+i);if(i>=warmup)input.push(elapsed)}
     await coverage.checkpoint("perf-"+width+"-input",page);
+    if(phase==="input"){
+      assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft,null);
+      assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+      await page.close();return {...metadata,operation:phase,input,inputP95:p95(input)};
+    }
+    }else if(phase==="derived"){
+      // An independently recreated fixture reaches the identical starting value
+      // by a real edit, not a copied database or fabricated timing sample.
+      await measure(100+warmup+count-1);
+    }else{
+      // Recovery needs the same final workbook, not a second graph-preview
+      // journey. Both 30-sample arrays are still measured in separate stages.
+      // Establish the final committed input and dependent cell by actual UI.
+      const finalValue=200+warmup+count-1;
+      await measure(finalValue);
+      assert.equal(await cell(1,1).innerText(),String(finalValue));
+      assert.equal(await cell(1,2).innerText(),String(finalValue*2));
+    }
+    if(phase!=="recovery"){
     await dialog.getByText("関連グラフの更新プレビュー",{exact:true}).click();await page.locator("#grid-live-charts [data-chart-mark]").first().waitFor();
     let unchanged=0;for(let n=6;n<=240;n+=4)unchanged+=n*2;
     for(let i=0;i<warmup+count;i++){const value=200+i,elapsed=await measure(value,unchanged+2*value);if(i>=warmup)derived.push(elapsed)}
     await coverage.checkpoint("perf-"+width+"-derived",page);
     if(mobile)await capture(page,"native-perf-derived-768",page.locator("#grid-live-charts"));else await capture(page,"native-perf-derived",page.locator("#grid-live-charts"));
-    const input95=p95(input),derived95=p95(derived);
+    if(phase==="derived"){
+      assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft,null);
+      assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+      await page.close();return {...metadata,operation:phase,derived,derivedP95:p95(derived)};
+    }
+    }
+    if(phase===null){
+      const input95=p95(input),derived95=p95(derived);
     console.log(JSON.stringify({width,samples:count,warmup,inputP95:input95,derivedP95:derived95,inputTarget,derivedTarget}));
-    await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
+    }
+    if(phase==="recovery"){
+      const started=Date.now();
+      try{
+        // Instrumentation overhead only: one real action, never a retry.
+        // The normal 30-second click deadline and the 180-second stage
+        // deadline remain unchanged.
+        await button("本文へ反映して戻る").click({timeout:60000});
+        await dialog.waitFor({state:"hidden"});
+      }catch(error){
+        const state=await page.evaluate(()=>({dialogOpen:document.querySelector("#native-grid-dialog")?.open??null,notice:document.querySelector("#operation-status")?.textContent??null})).catch(()=>null);
+        console.error("instrumented recovery apply",JSON.stringify({elapsedMs:Date.now()-started,state}));
+        throw error;
+      }
+      const savedBook=JSON.parse(await page.locator("#native-book").inputValue());
+      const sheet=savedBook.tables[0].sheets[0],originalSheet=old.spreadsheet.tables[0].sheets[0];
+      const value=sheet.cells.find(item=>item.row==="r2"&&item.column==="c2"),dependent=sheet.cells.find(item=>item.row==="r2"&&item.column==="c3");
+      assert.equal(value.input.value,232);assert.equal(dependent.result.value,464);
+      assert.deepEqual(sheet.pivot_views,originalSheet.pivot_views);
+      assert.deepEqual(savedBook.chart_views,old.spreadsheet.chart_views);
+      await api(resource,"GET",undefined,reader).then(live=>assert.deepEqual(live.spreadsheet,old.spreadsheet));
+    }else await button("本文へ反映して戻る").click();
+    assert.equal(await body.inputValue(),original);
     // Drop first request before server, next after actual commit, then replay same retry ID.
     let attempts=0,ids=[];await page.route("**/personal-draft",async route=>{
       if(route.request().method()!=="PUT")return route.continue();
@@ -116,6 +167,9 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     assert.equal(final.generation,3);assert.equal(final.title,title+" 保存中の変更");assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
     await coverage.checkpoint("perf-"+width+"-concurrent",page);
     await page.close();
-    return {case:"perf-"+width,width,height:mobile?1024:1000,input,derived,inputP95:input95,derivedP95:derived95,candidateOriginalAdmissible:false,thresholdMetWithinLegalFixture:input95<=inputTarget&&derived95<=derivedTarget,rows:book.tables[0].sheets[0].rows.length,columns:book.tables[0].sheets[0].columns.length,storedCells:book.tables[0].sheets[0].cells.length,normalizedBytes:Buffer.byteLength(JSON.stringify(old.spreadsheet)),browser:browser.version(),cpu:os.cpus()[0]?.model||"unknown",parallelism:os.availableParallelism()};
+    if(phase==="recovery")return {...metadata,operation:phase};
+    assert.equal(phase,null);
+    const input95=p95(input),derived95=p95(derived);
+    return {...metadata,input,derived,inputP95:input95,derivedP95:derived95,thresholdMetWithinLegalFixture:input95<=inputTarget&&derived95<=derivedTarget};
   }finally{await context.close()}
 };

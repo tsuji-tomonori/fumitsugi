@@ -31,7 +31,37 @@ module.exports=async function nativeData196(browser,origin,width,external,errors
     const click=async(r,c)=>mobile?cell(r,c).tap():cell(r,c).click();
     async function select(r,c,tr,tc){await click(r,c);if(mobile){await button("タッチ範囲の終点を選択").tap();await click(tr,tc)}else await cell(tr,tc).click({modifiers:["Shift"]})}
     await select(0,0,3,4);await dialog.getByText("明細テーブル・並べ替え・絞り込み",{exact:true}).click();
-    await page.locator("#grid-table-name").fill("部門明細");await button("選択範囲をテーブル化").click();
+    const nameField=page.locator("#grid-table-name"),nameStatus=page.locator("#grid-table-status"),nameLabel=page.locator('label[for="grid-table-name"] .required');
+    assert.ok(await nameLabel.isVisible(),"[named-table-required-marker]");
+    assert.equal(await nameField.evaluate(el=>el.getAttribute("aria-required")==="true"&&!el.required&&el.dataset.maxNameCharacters==="200"&&!el.hasAttribute("maxlength")),true);
+    const writesBeforeName=[];const observeName=r=>{if(r.url().includes("/api/")&&r.method()!=="GET")writesBeforeName.push(r.url())};
+    page.on("request",observeName);
+    for(const invalid of ["","  ","😀".repeat(201)]){
+      await nameField.fill(invalid);await button("選択範囲をテーブル化").click();
+      assert.match(await nameStatus.innerText(),/1〜200文字/);
+      assert.equal(await nameField.getAttribute("aria-invalid"),"true");
+      assert.equal(await nameField.evaluate(el=>document.activeElement===el),true);
+      assert.equal(await nameField.inputValue(),invalid,"[named-table-name-kept]");
+      assert.equal(await page.locator("#grid-table-select option").count(),0);
+      assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
+      assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft,null);
+      assert.deepEqual(writesBeforeName,[],"[named-table-name-no-write]");
+    }
+    await button("表の編集を取消").click();
+    assert.equal(await dialog.isVisible(),false);
+    assert.deepEqual(writesBeforeName,[],"[named-table-cancel-no-write]");
+    assert.equal(await body.inputValue(),original);
+    await button("表を拡大表示").click();
+    const dataDetails=dialog.getByText("明細テーブル・並べ替え・絞り込み",{exact:true}).locator("..");
+    if(!await dataDetails.evaluate(el=>el.open))await dataDetails.locator("summary").click();
+    assert.equal(await nameField.inputValue(),"");
+    assert.equal(await nameField.getAttribute("aria-invalid"),null);
+    await select(0,0,3,4);
+    const validName="部門明細"+"😀".repeat(196);
+    assert.equal(Array.from(validName).length,200);
+    await nameField.fill(validName);assert.equal(await nameField.getAttribute("aria-invalid"),null);
+    await button("選択範囲をテーブル化").click();
+    assert.deepEqual(writesBeforeName,[]);page.off("request",observeName);
     const named=page.locator("#grid-table-select"),tableId=await named.inputValue();assert.ok(tableId);
     assert.match(await page.locator("#grid-table-counts").innerText(),/3 \/ 全 3/);
     const filterCol=page.locator("#grid-table-filter-column"),filterMode=page.locator("#grid-table-filter-mode");
@@ -65,11 +95,11 @@ module.exports=async function nativeData196(browser,origin,width,external,errors
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await pending).status(),200);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,saved=draft.spreadsheet.tables[0].sheets[0];
-    assert.equal(saved.data_tables[0].id,tableId);assert.equal(saved.data_tables[0].filters[0].text,"営");assert.ok(saved.cells.some(c=>c.formula==="=D5*1"&&c.result.value===4000));
+    assert.equal(saved.data_tables[0].id,tableId);assert.equal(saved.data_tables[0].name,validName,"[named-table-name-200-saved]");assert.equal(saved.data_tables[0].filters[0].text,"営");assert.ok(saved.cells.some(c=>c.formula==="=D5*1"&&c.result.value===4000));
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await coverage.checkpoint("data-"+width+"-edited",page);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();
-    const inline=page.locator('#rich-body [data-inline-row="6"][data-inline-column="4"]');assert.equal(await inline.innerText(),"3500");
+    const inline=page.locator('#rich-body [data-inline-row="6"][data-inline-column="4"]');assert.equal(await inline.innerText(),"3500");assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft.spreadsheet.tables[0].sheets[0].data_tables[0].name,validName,"[named-table-name-reopened]");
     if(mobile)await capture(page,"native-data-reopened-draft-320",inline);else await capture(page,"native-data-reopened-draft",inline);
     {
       await button("公開へ").click();const published=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");

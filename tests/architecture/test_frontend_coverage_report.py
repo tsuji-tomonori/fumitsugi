@@ -484,6 +484,8 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     from packages.tools.ci import native_perf_receipt as perf
     from packages.tools.ci import native_spreadsheet_browser as native
     from packages.tools.ci import native_spreadsheet_coverage as measure
+    from packages.tools.ci import native_travel_receipt as travel
+    from tests.test_native_travel_journey import fixture_receipt as travel_fixture_receipt
 
     # 店舗や本番ではなく、計測照合器を検証するための既知の位置を持つ合成Git正本。
     by_file = {}
@@ -511,6 +513,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     fixture_asset.parent.mkdir(parents=True, exist_ok=True)
     fixture_asset.write_bytes(perf.FIXTURE.read_bytes())
     (tmp_path / perf.CONTRACT).write_bytes(perf.CONTRACT.read_bytes())
+    (tmp_path / travel.FIXTURE).write_bytes(travel.FIXTURE.read_bytes())
     (tmp_path / "pyproject.toml").write_text("[tool.fumitsugi.coverage]\nline=90\nbranch=85\n")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
@@ -605,7 +608,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         "browser": "Chromium 141.0.7390.37",
         "externalRequests": 0,
         "pageErrors": 0,
-        "capability": "native-spreadsheet-187-205",
+        "capability": "native-spreadsheet-187-206",
         "guideGapCases": native.GUIDE_GAP_CASES,
         "gridCases": native.GRID_CASES,
         "cases": native.CASES,
@@ -637,6 +640,10 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         "perfMeasurements": [perf_record(width, 1) for width in perf.WIDTHS],
         "perfObservations": native.PERF_OBSERVATIONS,
         "perfBrowser": "Chromium 141.0.7390.37",
+        "journeyCases": travel.CASES,
+        "journeyObservations": native.TRAVEL_OBSERVATIONS,
+        "journeyBrowser": "Chromium 141.0.7390.37",
+        "journeyMeasurements": travel_fixture_receipt(),
         "exportCases": native.EXPORT_CASES,
         "exportObservations": native.EXPORT_OBSERVATIONS,
         "exportBrowser": "Chromium 141.0.7390.37",
@@ -670,10 +677,39 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             }
         observed = measure.expected_observations(stage, baseline)
         if stage.startswith("perf-"):
+            operation = stage.rsplit("-", 1)[1]
+            trace = perf_record(int(stage.split("-")[1]), 2000)
+            trace.pop("thresholdMetWithinLegalFixture")
+            for kind in ("input", "derived"):
+                if kind != operation:
+                    trace.pop(kind)
+                    trace.pop(kind + "P95")
+            trace["operation"] = operation
             observed |= {
                 "perfTimingScope": measure.PERF_TRACE_SCOPE,
-                "perfTraceMeasurements": [perf_record(int(stage.split("-")[1]), 2000)],
+                "perfTraceOperation": operation,
+                "perfTraceMeasurements": [trace],
             }
+        if stage.startswith("travel-"):
+            raw = deepcopy(next(row for row in baseline["journeyMeasurements"] if row["case"] == stage))
+            # An independent browser creates new ids for the same fixed scenario.
+            changes = {
+                raw["oldVersion"]: "a" * 32,
+                raw["newVersion"]: "b" * 32,
+                raw["document"]: "c" * 32,
+                raw["immediate"]["revision"]: "d" * 32,
+            }
+
+            def replace_ids(value):
+                if isinstance(value, str):
+                    return changes.get(value, value)
+                if isinstance(value, list):
+                    return [replace_ids(item) for item in value]
+                if isinstance(value, dict):
+                    return {name: replace_ids(item) for name, item in value.items()}
+                return value
+
+            observed["journeyMeasurements"] = [replace_ids(raw)]
         stages[stage] = {"stage": stage, "observations": observed, "receipts": entries}
     normal_receipts = {}
     for mode, phases in browser_coverage.WORKFLOWS.items():
@@ -686,7 +722,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
     bundle = {"source": source, "stages": stages, "report": report}
     assert measure.check_report(bundle, source, files, tmp_path, baseline, normal) == report
-    assert len(report["native"]["stages"]) == 155
+    assert len(report["native"]["stages"]) == 191
     assert (
         stages["sheets-1280"]["observations"]["sheetCases"] + stages["sheets-320"]["observations"]["sheetCases"]
         == native.SHEETS_CASES
@@ -745,25 +781,55 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         (lambda value: value["stages"]["import-320"]["observations"]["importCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["export-320"]["observations"]["exportCases"].clear(), "工程・通常版"),
         (
-            lambda value: value["stages"]["perf-768"]["observations"].update(perfTimingScope="normal"),
+            lambda value: value["stages"]["perf-768-input"]["observations"].update(perfTimingScope="normal"),
             "計測器付き時間",
         ),
         (
-            lambda value: value["stages"]["perf-768"]["observations"]["perfTraceMeasurements"][0]["input"].pop(),
+            lambda value: value["stages"]["perf-768-input"]["observations"]["perfTraceMeasurements"][0][
+                "input"
+            ].pop(),
             "実時間",
         ),
         (
-            lambda value: value["stages"]["perf-1280"]["observations"]["perfTraceMeasurements"][0].update(
+            lambda value: value["stages"]["perf-1280-input"]["observations"]["perfTraceMeasurements"][0].update(
                 inputP95=1
             ),
             "p95",
         ),
         (
-            lambda value: value["stages"]["perf-1280"]["observations"]["perfTraceMeasurements"][0].update(
+            lambda value: value["stages"]["perf-1280-input"]["observations"]["perfTraceMeasurements"][0].update(
                 thresholdMetWithinLegalFixture=True
             ),
-            "判定",
+            "幅・fixture",
         ),
+        (
+            lambda value: value["stages"]["perf-1280-recovery"]["observations"]["perfTraceMeasurements"][0].update(
+                input=[1] * 30
+            ),
+            "幅・fixture",
+        ),
+        (
+            lambda value: value["stages"]["perf-768-derived"]["observations"]["perfTraceMeasurements"][0][
+                "derived"
+            ].pop(),
+            "実時間",
+        ),
+        (lambda value: value["stages"].pop("perf-1280-derived"), "工程"),
+        (
+            lambda value: value["stages"]["travel-parent"]["observations"]["journeyMeasurements"][0][
+                "citation"
+            ].update(revision="a" * 32),
+            "引用の版",
+        ),
+        (
+            lambda value: value["stages"]["travel-independent"]["observations"]["journeyMeasurements"].clear(),
+            "シナリオ",
+        ),
+        (
+            lambda value: value["stages"]["travel-independent"]["receipts"].pop("travel-independent-touch-ime"),
+            "工程・通常版",
+        ),
+        (lambda value: value["stages"].pop("perf-768-recovery"), "工程"),
         (lambda value: value["stages"]["rules-320"]["observations"]["rulesCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["evidence-320"]["observations"]["evidenceCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["bounds"]["observations"]["gridObservations"].clear(), "工程・通常版"),
@@ -874,11 +940,13 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     final = measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
     assert final["baseline_matched"] is True and final["measurements"]["report"] == report
     assert final["baseline_inputs_sha256"]["core"] == raw["inputs_sha256"]["distribution"]
-    # 2つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全25stage/155局面へ統合する。
-    assert len(measure.partition()) == 25
-    assert sum(len(phases) for phases in measure.PHASES.values()) == 155
+    # 3つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全31stage/191局面へ統合する。
+    assert len(measure.partition()) == 31
+    assert sum(len(phases) for phases in measure.PHASES.values()) == 191
     assert not (measure.partition("a") & measure.partition("b"))
-    assert measure.partition("a") | measure.partition("b") == measure.partition()
+    assert not (measure.partition("a") & measure.partition("c"))
+    assert not (measure.partition("b") & measure.partition("c"))
+    assert measure.partition("a") | measure.partition("b") | measure.partition("c") == measure.partition()
     with expected_error(ValueError, match="分割工程"):
         measure.partition("unknown")
     from unittest.mock import patch
@@ -893,6 +961,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     origins = {
         "a": {"artifact": "31", "digest": "sha256:" + "e" * 64, "attempt": "3"},
         "b": {"artifact": "32", "digest": "sha256:" + "f" * 64, "attempt": "3"},
+        "c": {"artifact": "33", "digest": "sha256:" + "a" * 64, "attempt": "3"},
     }
     parts = {
         key: measure.raw_part(
@@ -909,7 +978,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             core_producer,
             3,
         )
-        for key in ("a", "b")
+        for key in ("a", "b", "c")
     }
     for key, record in parts.items():
         path = tmp_path / (key + ".json")
@@ -985,6 +1054,8 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
                 str(cli_part),
                 "--merge-part-b",
                 str(tmp_path / "b.json"),
+                "--merge-part-c",
+                str(tmp_path / "c.json"),
             ]
             with patch.object(sys, "argv", merge_args[:-2]):
                 with expected_error(SystemExit):
@@ -1028,7 +1099,13 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         measure.merge_parts({"a": parts["a"]}, origins, source, tmp_path, core_root, core_producer, 3)
     with expected_error(ValueError, match="工程原本が不正"):
         measure.merge_parts(
-            {"a": parts["b"], "b": parts["a"]}, origins, source, tmp_path, core_root, core_producer, 3
+            {"a": parts["b"], "b": parts["a"], "c": parts["c"]},
+            origins,
+            source,
+            tmp_path,
+            core_root,
+            core_producer,
+            3,
         )
     bad_part = deepcopy(parts["a"])
     bad_part["stages"].pop("base")
@@ -1101,7 +1178,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
 
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
     staged = jobs["native-coverage"]
-    parts = ("native-coverage-a", "native-coverage-b")
+    parts = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
     assert staged["needs"] == ["distribution-core", *parts] and staged["timeout-minutes"] == 10
     assert {"native-coverage", *parts} <= set(jobs["reports"]["needs"])
     assert set(jobs["G5"]["needs"]) == {"reports", "native-pyodide-unit", "native-coverage", *parts}
@@ -1152,13 +1229,13 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     assert any(
         step.get("env", {}).get("NATIVE_PURE_PRODUCER_REQUIRED") == "1" for step in jobs["reports"]["steps"]
     )
-    # 中間の2生成元は別artifact/現在試行を要求。旧台帳の3基本producerは維持。
+    # 中間の3生成元は別artifact/現在試行を要求。旧台帳の3基本producerは維持。
     split = deepcopy(full)
     split["native-coverage"]["outputs"]["attempt"] = "3"
     for idx, name in enumerate(parts, 9):
         split[name] = {
             "result": "success",
-            "outputs": {"artifact": str(idx), "digest": ("c" if idx == 9 else "d") * 64, "attempt": "3"},
+            "outputs": {"artifact": str(idx), "digest": ("c", "d", "e")[idx - 9] * 64, "attempt": "3"},
         }
     selected = report_sources(split, 3, require_native=True, require_native_pure=True, require_native_parts=True)
     assert selected["native_coverage_parts"] == {name.rsplit("-", 1)[-1]: split[name]["outputs"] for name in parts}
@@ -1277,6 +1354,30 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     )
     with expected_error(ValueError, match="性能・容量の混合fixture"):
         runner.fixture_module("test_native_capacity", expected_error, mixed)
+    travel_fixture = mixed / "test_native_travel_journey.py"
+    travel_imports = (
+        "from packages.tools.ci.native_travel_receipt import expected\n"
+        "from tests.test_native_spreadsheets import approve, create, database, login\n"
+        "from tests.test_native_spreadsheets import table_client as table_client\n"
+    )
+    travel_excluded = {name for name in runner.EXCLUDED if name.startswith("test_native_travel_journey.")}
+    travel_exclusions = "".join(
+        f"def {name.split('.')[1]}():\n    raise AssertionError('integration only')\n"
+        for name in sorted(travel_excluded)
+    )
+    travel_fixture.write_text(travel_imports + pure_test + travel_exclusions)
+    with patch.dict(sys.modules):
+        module, excluded = runner.fixture_module("test_native_travel_journey", expected_error, mixed)
+        assert excluded == travel_excluded and len(excluded) == 4
+        assert module.test_pure() is None and callable(module.expected)
+    travel_fixture.write_text(
+        travel_imports.replace("approve, create", "approve, create, unknown") + pure_test + travel_exclusions
+    )
+    with expected_error(ValueError, match="旅費の混合fixture"):
+        runner.fixture_module("test_native_travel_journey", expected_error, mixed)
+    travel_fixture.write_text(travel_imports.split("\n", 1)[1] + pure_test + travel_exclusions)
+    with expected_error(ValueError, match="旅費の独立期待fixture"):
+        runner.fixture_module("test_native_travel_journey", expected_error, mixed)
     transformed = runner.FixtureImports().visit(
         ast.parse("from packages.model.src import spreadsheet_formula as f")
     )
@@ -1474,6 +1575,8 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
         (lambda row: row["fixture_hashes"].pop("tests/e2e/native_export_fixture.json"), "fixture"),
         (lambda row: row["fixture_hashes"].pop("tests/e2e/native_perf_fixture.json"), "fixture"),
         (lambda row: row["fixture_hashes"].pop("tests/e2e/native_perf_contract.json"), "fixture"),
+        (lambda row: row["fixture_hashes"].pop("tests/e2e/native_travel_fixture.json"), "fixture"),
+        (lambda row: row["fixture_hashes"].pop("packages/tools/ci/native_travel_receipt.py"), "fixture"),
         (lambda row: row["tools"].clear(), "計測器"),
         (lambda row: row["wheels"].clear(), "固定wheel"),
         (lambda row: row["pure_sources"].pop(), "配布在庫"),

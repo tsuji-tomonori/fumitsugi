@@ -575,6 +575,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         inventory,
     )
     from packages.tools.ci import native_perf_receipt as perf
+    from packages.tools.ci import native_travel_receipt as travel
     from packages.tools.ci.browser_coverage import EXTENDED_PHASES, WORKFLOWS, summarize
     from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
     from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
@@ -653,6 +654,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         SHEETS_OBSERVATIONS,
         SHEETS_RUNNER,
         SHEETS_SCRIPT,
+        TRAVEL_CASES,
+        TRAVEL_OBSERVATIONS,
+        TRAVEL_RECEIPT,
+        TRAVEL_RUNNER,
+        TRAVEL_SCRIPT,
     )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
     from packages.tools.ci.native_spreadsheet_browser import SCRIPT as NATIVE_SCRIPT
@@ -717,6 +723,10 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         EVIDENCE_SCRIPT,
         EVIDENCE_RUNNER,
         EVIDENCE_MODEL,
+        TRAVEL_SCRIPT,
+        TRAVEL_RUNNER,
+        TRAVEL_RECEIPT,
+        travel.FIXTURE,
         PERF_SCRIPT,
         PERF_RUNNER,
         perf.FIXTURE,
@@ -835,7 +845,9 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
     from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
     from tests.distribution_fixtures import native_guide_evidence, native_print_fixture
+    from tests.test_native_travel_journey import fixture_receipt
 
+    travel_test_receipts = fixture_receipt()
     native_guides = native_guide_evidence(checkout / NATIVE_GUIDE_DIRECTORY, checkout)
     printed = native_print_fixture(checkout / PRINT_DIRECTORY)
     write(
@@ -850,7 +862,15 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 ).encode()
             ).hexdigest(),
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
-            "capability": "native-spreadsheet-187-205",
+            "capability": "native-spreadsheet-187-206",
+            "journeyCases": TRAVEL_CASES,
+            "journeyMeasurements": travel_test_receipts,
+            "journeyObservations": TRAVEL_OBSERVATIONS,
+            "journeyBrowser": "Chromium 141.0.0.0",
+            "journey_script": sha256((checkout / TRAVEL_SCRIPT).read_bytes()).hexdigest(),
+            "journey_runner": sha256((checkout / TRAVEL_RUNNER).read_bytes()).hexdigest(),
+            "journey_fixture": sha256((checkout / travel.FIXTURE).read_bytes()).hexdigest(),
+            "journey_receipt": sha256((checkout / TRAVEL_RECEIPT).read_bytes()).hexdigest(),
             "perfCases": PERF_CASES,
             "perfObservations": PERF_OBSERVATIONS,
             "perfBrowser": "Chromium 141.0.0.0",
@@ -1315,6 +1335,15 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     native_original = native.read_bytes()
     native.write_text(json.dumps(json.loads(native_original) | {"cases": CASES[:-1]}))
     run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
+    native.write_bytes(native_original)
+    for asset in ("journey_script", "journey_runner", "journey_fixture", "journey_receipt"):
+        altered = json.loads(native_original) | {asset: "0" * 64}
+        native.write_text(json.dumps(altered))
+        run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
+    altered = json.loads(native_original)
+    altered["journeyMeasurements"][0]["oldDraw"]["revision"] = altered["journeyMeasurements"][0]["newVersion"]
+    native.write_text(json.dumps(altered))
+    run_reports(message="旅費業務証跡: 描画版が一致しません")
     native.write_bytes(native_original)
     for asset in ("perf_contract", "perf_fixture", "perf_script", "perf_runner", "perf_model"):
         altered = json.loads(native_original) | {asset: "0" * 64}

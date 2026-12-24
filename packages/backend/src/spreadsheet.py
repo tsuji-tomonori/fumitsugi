@@ -19,11 +19,12 @@ from packages.model.src.spreadsheet_chart import observation as chart_observatio
 from packages.model.src.spreadsheet_chart import validate as validate_chart
 from packages.model.src.spreadsheet_data_table import validate_filter, validate_tables
 from packages.model.src.spreadsheet_formula import equivalent, has_clock_formula
+from packages.model.src.spreadsheet_limits import capacity
 from packages.model.src.spreadsheet_pivot import observations as pivot_observations
 from packages.model.src.spreadsheet_pivot import validate as validate_pivot
 
 # 本文・添付の上限とは独立。#205で実環境の容量と性能を測定する。
-MAX_BYTES = limits.WORKBOOK_BYTES
+MAX_BYTES = capacity()["workbook_bytes"]
 Key = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 DocumentID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 TableID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}/[a-zA-Z0-9_-]{1,64}$")]

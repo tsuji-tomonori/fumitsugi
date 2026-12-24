@@ -37,7 +37,7 @@ def report_sources(jobs, attempt, *, require_native=False, require_native_pure=F
         raise ValueError("表計算計測の生成元が不足しています。")
     if require_native_pure and "native-pyodide-unit" not in jobs:
         raise ValueError("Wasm純処理の生成元が不足しています。")
-    parts = {"native-coverage-a", "native-coverage-b"}
+    parts = {"native-coverage-a", "native-coverage-b", "native-coverage-c"}
     split = bool(parts & jobs.keys()) or require_native_parts
     if split and (parts | {"native-coverage"}) - jobs.keys():
         raise ValueError("表計算分割計測の生成元が不足しています。")

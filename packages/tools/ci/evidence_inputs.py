@@ -27,7 +27,7 @@ OUTSIDE_EVIDENCE = {
 REPORT_COPIED = {"architecture", "replay"}
 REQUIRED_JOBS = {"acceptance", "distribution", "scale", "architecture", "replay", "references"}
 INDEPENDENT_JOBS = {"native-coverage", "native-pyodide-unit"}
-NATIVE_PART_JOBS = {"native-coverage-a", "native-coverage-b"}
+NATIVE_PART_JOBS = {"native-coverage-a", "native-coverage-b", "native-coverage-c"}
 ROOT = "build/evidence/"
 
 
@@ -51,17 +51,18 @@ def artifact_paths(jobs, name):
 
 
 def check_native_parts(jobs):
-    """中間sealだけを結合し、片方の欠測を公開rawの合格に置き換えない。"""
+    """中間sealだけを結合し、一部の欠測を公開rawの合格に置き換えない。"""
     from packages.tools.ci.native_spreadsheet_coverage import REPORT as NATIVE_COVERAGE
 
     aggregate = jobs["native-coverage"]
-    if aggregate.get("needs") != ["distribution-core", "native-coverage-a", "native-coverage-b"] or artifact_paths(
-        jobs, "native-coverage"
-    ) != [NATIVE_COVERAGE.as_posix()]:
+    if aggregate.get("needs") != [
+        "distribution-core",
+        "native-coverage-a",
+        "native-coverage-b",
+        "native-coverage-c",
+    ] or artifact_paths(jobs, "native-coverage") != [NATIVE_COVERAGE.as_posix()]:
         raise ValueError("表計算分割の中間成果物を結合する契約が不正です。")
-    expected_metadata = (
-        '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }}}'
-    )
+    expected_metadata = '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }},"c":${{ toJSON(needs.native-coverage-c.outputs) }}}'
     for name in sorted(NATIVE_PART_JOBS):
         part = name.rsplit("-", 1)[-1]
         job = jobs[name]
@@ -88,6 +89,7 @@ def check_native_parts(jobs):
         step.get("env", {}).get("PART_PRODUCERS") == expected_metadata
         and "--merge-part-a " in step.get("run", "")
         and "--merge-part-b " in step.get("run", "")
+        and "--merge-part-c " in step.get("run", "")
         for step in aggregate["steps"]
     ):
         raise ValueError("表計算分割の結合検査が不足しています。")

@@ -145,8 +145,29 @@ class Controls:
         self.refresh()
         self.load_filter(None)
 
+    def reset_name(self):
+        if not self.temporary:
+            self.node("name").value = ""
+            self.name_changed(None)
+
+    def name_changed(self, _event):
+        name = self.node("name")
+        if name.hasAttribute("aria-invalid"):
+            name.removeAttribute("aria-invalid")
+            name.setAttribute("aria-describedby", self.control_id("name-hint"))
+            self.message("")
+
     def create(self, _event):
-        identifier = self.current_grid().create_named(str(self.node("name").value))
+        name = self.node("name")
+        try:
+            data_engine.validate_table_name(str(name.value))
+        except ValueError:
+            name.setAttribute("aria-invalid", "true")
+            name.setAttribute("aria-describedby", self.control_id("name-hint") + " " + self.control_id("status"))
+            name.focus()
+            raise
+        self.name_changed(None)
+        identifier = self.current_grid().create_named(str(name.value))
         self.choice_key = None
         self.redraw()
         self.node("select").value = identifier
@@ -230,8 +251,21 @@ class Controls:
                 else "見出しを含む範囲を名前付き明細にします。並べ替えは行全体を移動します。"
             )
             if not self.temporary:
-                t.label("明細テーブル名", for_=key("name"))
-                t.input(id=key("name"), type="text")
+                with t.label(for_=key("name")):
+                    t.span("* ", classes="required", title="必須", aria_hidden="true")
+                    t.span("明細テーブル名")
+                t.input(
+                    id=key("name"),
+                    type="text",
+                    aria_required="true",
+                    aria_describedby=key("name-hint"),
+                    data_max_name_characters=str(data_engine.NAME_MAX_CHARACTERS),
+                    on_input=self.name_changed,
+                )
+                t.p(
+                    f"新規テーブル名は必須、最大{data_engine.NAME_MAX_CHARACTERS}文字です。",
+                    id=key("name-hint"),
+                )
                 t.button("選択範囲をテーブル化", type="button", on_click=self.safe(self.create))
             t.label("操作する明細テーブル", for_=key("select"))
             t.select(id=key("select"), on_change=self.safe(self.changed_table))

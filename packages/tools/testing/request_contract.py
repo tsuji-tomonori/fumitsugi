@@ -347,7 +347,6 @@ DECLARED_ONLY_404 = {
 # FastAPIが文字列keyだけの経路にも422を生成する。keyに型・長さの検証はなく、不存在は404となる。
 # 実際の422を観測した経路や入力本文・型付き条件が加わった経路には適用しない。
 DECLARED_ONLY_422 = {
-    ("POST", "/api/documents/{key}/access-requests"),
     ("GET", "/api/documents/{key}/personal-draft"),
     ("GET", "/api/documents/{key}/versions"),
     ("PUT", "/api/messages/{key}/read"),
@@ -431,4 +430,51 @@ ROLE_BOUNDARIES = {
     "outside-review-replay": ("GET", "/api/reviews/{key}", 403),
     "outside-roster-hidden": ("GET", "/api/groups/{key}/members", 404),
     "absent-roster-hidden": ("GET", "/api/groups/{key}/members", 404),
+}
+
+
+# 共通の停止403と別に、主体別の403が必要でない操作には実装上の理由を固定する。
+# scope/作業版などの条件で403を返す経路は、ここへ入れず個別実測を要求する。
+NO_DIRECT_FORBIDDEN = {
+    ("GET", "/api/metadata"): "api.metadata：利用中の認証済み本人への定義一覧。",
+    ("GET", "/api/access-requests"): "governance.access_requests：本人または現在の担当だけの一覧。",
+    (
+        "POST",
+        "/api/documents/{key}/access-requests",
+    ): "governance.request_access：公開対象・申請可否の秘匿404。設定不成立422・停止/競合409は別。",
+    ("GET", "/api/groups"): "governance.groups：現在の表示可能組織だけの一覧。",
+    ("GET", "/api/groups/{key}/members"): "directory.roster：権限不足と不存在は同じ404。",
+    ("GET", "/api/documents"): "wiki.page：閲覧または作業対象だけの一覧。",
+    ("GET", "/api/catalog"): "catalog.page：表示対象・引用可能範囲を絞った一覧。",
+    ("GET", "/api/shelf"): "activity.shelf：本人の履歴・お気に入りから閲覧可の対象だけ。",
+    ("PUT", "/api/shelf/{key}"): "activity.bookmark→wiki.readable_revision：公開版に限り対象を秘匿404。",
+    ("GET", "/api/inquiry-threads"): "activity.threads：本人または運営に絞った一覧と個別項目の投影。",
+    ("POST", "/api/search"): "api.search/current_hits：現在の閲覧資格を満たす結果だけを返す。",
+    ("POST", "/api/answers"): "api.answer/current_hits：閲覧可能な引用だけ、対象なしは根拠不足。",
+    ("GET", "/api/usage"): "insights.report：可視かつ所有者または現在の組織監査権限を満たす行だけ。",
+    ("GET", "/api/messages"): "messages.feed：本人に表示可能な通知だけ。",
+    ("PUT", "/api/messages/{key}/read"): "messages.feed：本人に表示されない通知を404。",
+    ("GET", "/api/notices"): "wiki.page：閲覧可能な周知文書だけの一覧。",
+    ("GET", "/api/rules"): "Reviews.rules：本人が所属するプロジェクトだけの規程一覧。",
+}
+
+SCOPE_BOUNDARIES = {
+    "self-history-normal": ("GET", "/api/activity/{trace}", 200),
+    "member-org-history-denied": ("GET", "/api/activity/{trace}", 403),
+    "member-org-inquiry-denied": ("POST", "/api/activity/{trace}/inquiries", 403),
+    "outsider-org-history-hidden": ("GET", "/api/activity/{trace}", 404),
+    "outsider-org-inquiry-hidden": ("POST", "/api/activity/{trace}/inquiries", 404),
+    "absent-org-history-hidden": ("GET", "/api/activity/{trace}", 404),
+    "absent-org-inquiry-hidden": ("POST", "/api/activity/{trace}/inquiries", 404),
+    "member-auditor-history": ("GET", "/api/activity/{trace}", 200),
+    "member-auditor-inquiry": ("POST", "/api/activity/{trace}/inquiries", 200),
+    "member-auditor-inquiry-repeat": ("POST", "/api/activity/{trace}/inquiries", 200),
+    "revoked-auditor-history-hidden": ("GET", "/api/activity/{trace}", 404),
+    "revoked-auditor-inquiry-hidden": ("POST", "/api/activity/{trace}/inquiries", 404),
+    "owner-work-attachment": ("GET", "/api/documents/{key}/attachments/{name}", 200),
+    "outside-work-attachment-denied": ("GET", "/api/documents/{key}/attachments/{name}", 403),
+    "outside-public-attachment-hidden": ("GET", "/api/documents/{key}/attachments/{name}", 404),
+    "absent-public-attachment-hidden": ("GET", "/api/documents/{key}/attachments/{name}", 404),
+    "self-blocked-access-stage": ("POST", "/api/documents/{key}/access-requests", 422),
+    "different-actor-access-stage": ("POST", "/api/documents/{key}/access-requests", 201),
 }

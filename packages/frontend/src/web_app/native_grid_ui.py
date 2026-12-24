@@ -114,6 +114,7 @@ class Editor:
                 self.grid.reset_selection()
                 self.message(str(exc))
         self.refresh_sheets()
+        self.data_controls.reset_name()
         self.cancel_sheet_remove(None)
         node("grid-cell-editor").hidden = True
         self.cancel_merge(None)

@@ -42,7 +42,7 @@ def ranges(script):
     return result
 
 
-def range_status(interval, measured):
+def range_segments(interval, measured):
     """狭い子範囲を優先し、親funcが実行済みというだけで未実行分岐を合格にしない。"""
     start, end = interval
     points = sorted({start, end, *(p for a, b, _, _ in measured for p in (a, b) if start < p < end)})
@@ -60,6 +60,11 @@ def range_status(interval, measured):
             states.append(True)
         else:
             states.append(None)
+    return states
+
+
+def range_status(interval, measured):
+    states = range_segments(interval, measured)
     if any(state is False for state in states):
         return False
     return True if states and all(state is True for state in states) else None

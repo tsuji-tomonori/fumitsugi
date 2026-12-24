@@ -396,9 +396,110 @@ def unit_scope(path, selected):
     raise ValueError(f"単体・専用計測の未分類ソース: {path}")
 
 
+# These entries describe required producers, not claims that a run passed.
+DEDICATED_COVERAGE = {
+    "packages/model/encoder/handler.py": (
+        "distribution",
+        "build/evidence/encoder-unit-coverage.json",
+        "固定encoderロック・モデル資材と各処理を単体で照合",
+    ),
+    "packages/tools/build_frontend.py": (
+        "distribution",
+        "build/evidence/frontend-build-coverage.json",
+        "実CLIの再生成・拒否を子プロセスで測定",
+    ),
+    "packages/tools/build_lambda.py": (
+        "distribution",
+        "build/evidence/lambda-build-coverage.json",
+        "独立単体と実Layer再生成を別測定",
+    ),
+    "packages/tools/ci/provenance.py": (
+        "architecture",
+        "build/provenance-coverage.json",
+        "別プロセスを含む証跡の実ソース明細",
+    ),
+    "packages/tools/ci/check_text.py": (
+        "replay",
+        "build/tools-cli-coverage.json",
+        "実Git CLIの正常・拒否位置を測定",
+    ),
+    "packages/tools/testing/version_compatibility.py": (
+        "replay",
+        "build/tools-cli-coverage.json",
+        "旧新版CLIの各局面を別プロセスで測定",
+    ),
+}
+
+
+def scope_inventory(files):
+    """全正本を互いに重ならない分類へ割り付け、専用証跡の入口と検証元ハッシュを明示する。"""
+    from packages.tools.build_frontend import SHARED_MODELS, SOURCE
+    from packages.tools.testing.frontend_pyodide_unit import PURE
+
+    expected = coverage_inventory(False)
+    inventory(files, expected, exact=True)
+    selected, independent = coverage_inventory(True), independent_unit_files()
+    distribution = {path.as_posix() for path in SHARED_MODELS}
+    distribution.update(path for path in expected if Path(path).is_relative_to(SOURCE))
+    pure = {path for path in distribution if Path(path).name in PURE}
+    rows = {}
+    counts = dict(independent=0, package_unit=0, dedicated=0, unregistered=0)
+    for path in sorted(expected):
+        evidence = []
+        if path in selected:
+            classification = "independent" if path in independent else "package_unit"
+            evidence.append(
+                (
+                    "acceptance",
+                    "build/unit-coverage.json",
+                    "独立ファイル下限" if path in independent else "CDK単体パッケージ下限",
+                )
+            )
+        elif path in DEDICATED_COVERAGE or path in distribution:
+            classification = "dedicated"
+        else:
+            classification = "unregistered"
+        if path in DEDICATED_COVERAGE:
+            evidence.append(DEDICATED_COVERAGE[path])
+        if path in distribution:
+            evidence.append(
+                (
+                    "native-coverage",
+                    "build/evidence/native-spreadsheet-coverage.json",
+                    "実配布UIの位置別観測。独立単体と合算しない",
+                )
+            )
+        if path in pure:
+            evidence.append(
+                (
+                    "native-pyodide-unit",
+                    "build/evidence/native-pyodide-unit.json",
+                    "固定Wasmの純処理独立計測。実ブラウザーと合算しない",
+                )
+            )
+        if path.startswith("packages/infra/"):
+            evidence.append(
+                (
+                    "architecture",
+                    "build/synthetic-lifecycle-template.json",
+                    "CDK合成構成・用途の実証跡。単体計測の代用ではない",
+                )
+            )
+        rows[path] = {
+            "classification": classification,
+            "source_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+            "evidence": [
+                dict(producer=job, artifact=artifact, reason=reason) for job, artifact, reason in evidence
+            ],
+        }
+        counts[classification] += 1
+    return {"counts": counts, "files": rows, "scope": "測定対象の分類。個別証跡を未照合のため合格を意味しない。"}
+
+
 def scope_rows(files):
     """全体報告に含まれた正本を、単体設定および専用計測と行単位で照合する。"""
     selected = coverage_inventory(True)
+    classified = scope_inventory(files)
     return [
         "",
         "## 単体と専用計測の対象照合",
@@ -412,6 +513,26 @@ def scope_rows(files):
             f"| `{path}` | {unit_scope(path, selected)} |"
             for path in sorted(key.replace(chr(92), "/") for key in files)
         ),
+        "",
+        "### 独立単体・専用計測・未登録の母集団",
+        "",
+        classified["scope"],
+        *[f"- {name}: {number}ファイル" for name, number in classified["counts"].items()],
+        "",
+        "| 正本 | 区分 | SHA256 | 必要な証跡（producer / artifact / 判定範囲） |",
+        "| --- | --- | --- | --- |",
+        *[
+            f"| `{path}` | {row['classification']} | `{row['source_sha256']}` | "
+            + (
+                "<br>".join(
+                    f"`{entry['producer']}` / `{entry['artifact']}` / {entry['reason']}"
+                    for entry in row["evidence"]
+                )
+                or "未登録・全体観測では完了しない"
+            )
+            + " |"
+            for path, row in classified["files"].items()
+        ],
     ]
 
 

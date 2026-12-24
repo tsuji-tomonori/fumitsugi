@@ -191,6 +191,31 @@ def test_joint_native_floor_evidence_identity(expected_error):
     for mutation in ({"expired": True}, {"digest": "sha256:invalid"}, {"name": "live-versions-other"}):
         with expected_error(ValueError, match="ダイジェスト"):
             read_proof(run, jobs, meta | mutation, archive, **kwargs)
+    for filename, record, match in (
+        ("wrong.json", {}, "構成"),
+        ("verified.json", {"production_run": "12", "verified": previous}, "実行番号"),
+    ):
+        output = io.BytesIO()
+        with ZipFile(output, "w") as zipped:
+            zipped.writestr(filename, json.dumps(record))
+        malformed = output.getvalue()
+        with expected_error(ValueError, match=match):
+            read_proof(
+                run,
+                jobs,
+                meta | {"digest": "sha256:" + hashlib.sha256(malformed).hexdigest()},
+                malformed,
+                **kwargs,
+            )
+    inconsistent = previous | {"approval_graph_floor": FLOOR}
+    with expected_error(ValueError, match="既存の共同"):
+        gate(config(), {}, inconsistent)
+    enabled_without_floor = snapshot(2, FLOOR["source_sha"], approval_graph=12)
+    with expected_error(ValueError, match="有効な機能"):
+        gate(config(), {}, enabled_without_floor)
+    with expected_error(ValueError, match="未活性"):
+        verify_after(config(), {"Api": 2}, enabled_without_floor)
+    verify_after(config(), {"Api": 2}, {"functions": {"Api": {"version": "2"}}})
 
 
 def test_reader_contract_floor_rejects_legacy(tmp_path, monkeypatch, expected_error):

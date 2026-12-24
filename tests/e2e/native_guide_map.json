@@ -997,5 +997,63 @@
       "perf-768"
     ],
     "gap": "未送信・確定後応答消失・応答破損・不正と正常再送を同一IDの実HTTPで確認し、確定世代と公開済み旧版が保たれる。"
+  },
+  "UI-278": {
+    "role": "執筆する人",
+    "guide": "旅費明細のMarkdown表から表計算へ変換し、数量×単価の式をコピーして金額欄を作ります。罫線と結合で表題を整え、部署×月のピボットと棒グラフを作ります。PC操作と狭幅タッチ・IMEの入力条件を区別します。",
+    "images": [
+      "travel-parent-markdown-convert",
+      "travel-parent-formula-copy",
+      "travel-parent-borders",
+      "travel-parent-merge-title",
+      "travel-parent-pivot-preview",
+      "travel-parent-chart-preview",
+      "travel-parent-personal-draft",
+      "travel-parent-pc-focus",
+      "travel-independent-markdown-convert",
+      "travel-independent-formula-copy",
+      "travel-independent-borders",
+      "travel-independent-merge-title",
+      "travel-independent-pivot-preview",
+      "travel-independent-chart-preview",
+      "travel-independent-personal-draft",
+      "travel-independent-touch-ime"
+    ],
+    "cases": [
+      "travel-parent",
+      "travel-independent"
+    ],
+    "gap": "独立2明細・各3計算式、PCとChromiumの狭幅タッチ模擬。物理端末での実測ではない。"
+  },
+  "UI-280": {
+    "role": "執筆する人・承認する人・閲覧する人",
+    "guide": "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。 閲覧権限のある最新版を検索し、AI回答の引用した版・セルを開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。",
+    "images": [
+      "travel-parent-initial-published",
+      "travel-parent-pending-old",
+      "travel-parent-reject-diff",
+      "travel-parent-rejected-old",
+      "travel-parent-approve-diff",
+      "travel-parent-updated-published",
+      "travel-parent-old-archive",
+      "travel-independent-initial-published",
+      "travel-independent-pending-old",
+      "travel-independent-reject-diff",
+      "travel-independent-rejected-old",
+      "travel-independent-approve-diff",
+      "travel-independent-updated-published",
+      "travel-independent-old-archive",
+      "travel-parent-search-current",
+      "travel-parent-exact-citation",
+      "travel-parent-immediate-published",
+      "travel-independent-search-current",
+      "travel-independent-exact-citation",
+      "travel-independent-immediate-published"
+    ],
+    "cases": [
+      "travel-parent",
+      "travel-independent"
+    ],
+    "gap": "実HTTPの保存版・旧版・差戻し中・承認済み新版と閲覧描画の値を独立期待式で照合。 検索・AI引用・即時公開・失効は実HTTPの版と対象セル、403/404で確認。"
   }
 }

@@ -59,11 +59,29 @@ def definitions(checkout=Path(".")):
             "tests/e2e/native_import203.cjs",
             "tests/e2e/native_export204.cjs",
             "tests/e2e/native_perf205.cjs",
+            "tests/e2e/native_travel206.cjs",
             "tests/e2e/native_guide_gaps100.cjs",
             "tests/e2e/native_joint100.cjs",
         )
     )
-    if any(not re.search(r'capture\([^,]+,\s*"' + re.escape(image) + r'"\s*,', sources) for image in captures):
+    from packages.tools.ci.native_travel_receipt import STAGES
+
+    travel_source = (checkout / "tests/e2e/native_travel206.cjs").read_text(encoding="utf-8")
+    travel = {
+        f"travel-{case}-{('pc-focus' if case == 'parent' else 'touch-ime') if stage == 'device' else stage}"
+        for case in ("parent", "independent")
+        for stage in STAGES
+    }
+    if {image for image in captures if image.startswith("travel-")} != travel or any(
+        not re.search(r'"' + re.escape(stage) + r'"', travel_source)
+        for stage in (*[stage for stage in STAGES if stage != "device"], "pc-focus", "touch-ime")
+    ):
+        raise ValueError("旅費の実操作索引・撮影箇所が不足しています。")
+    if any(
+        not re.search(r'capture\([^,]+,\s*"' + re.escape(image) + r'"\s*,', sources)
+        for image in captures
+        if image not in travel
+    ):
         raise ValueError("隔離操作案内に対応する実際の撮影箇所がありません。")
     return rows, captures
 
@@ -129,6 +147,7 @@ def check(receipt, source, directory, checkout=Path(".")):
                 "importCases",
                 "exportCases",
                 "perfCases",
+                "journeyCases",
                 "guideGapCases",
                 "jointCases",
             )

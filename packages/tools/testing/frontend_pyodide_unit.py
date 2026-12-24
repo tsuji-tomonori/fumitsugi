@@ -13,6 +13,7 @@ from pathlib import Path
 
 # backendモデルとの結合を含むCPython検査はWasm純処理に含めない。
 EXCLUDED = {
+    "test_spreadsheet_data_table.test_native_named_table_name_contract": "バックエンドSheetの明細名保存契約を含む結合試験。純Grid境界は test_native_named_table_name_pure_contract で実行。",
     "test_native_grid.test_native_grid_protects_references_and_format": "バックエンドWorkbookの正規化を含む結合試験",
     "test_native_grid.test_native_borders_render_and_rollback": "バックエンドWorkbookの正規化を含む結合試験",
     "test_native_grid.test_native_format_preserves_typed_values": "バックエンドStyle/Valueの正規化を含む結合試験",
@@ -23,6 +24,10 @@ EXCLUDED = {
     "test_native_capacity.test_native_capacity_backend_schema_and_storage": "バックエンドSheet/WorkbookのJSON schema・正規化byte上限の結合試験",
     "test_native_capacity.test_native_capacity_backend_cells_unicode_limit": "バックエンドSheet/Valueの型・セル数・Unicode境界の結合試験",
     "test_native_capacity.test_native_capacity_idempotent_personal_retry": "HTTP要求再送とDB・世代・認可の結合試験",
+    "test_native_travel_journey.test_native_travel_independent_expectations": "製品を実行しない独立証跡検査器の試験",
+    "test_native_travel_journey.test_native_travel_receipt_mutants": "製品を実行しない証跡検査器の欠陥注入試験",
+    "test_native_travel_journey.test_native_travel_receipt_missing_and_device": "製品を実行しない証跡検査器と端末分類の検査",
+    "test_native_travel_journey.test_native_travel_http_version_and_citation": "実HTTPとDB・版・引用の結合試験",
 }
 MODULES = (
     "test_native_table_editor",
@@ -37,12 +42,15 @@ MODULES = (
     "test_spreadsheet_import",
     "test_spreadsheet_export",
     "test_native_capacity",
+    "test_native_travel_journey",
 )
 FIXTURE_ASSETS = (
     "tests/e2e/native_import_fixture.json",
     "tests/e2e/native_export_fixture.json",
     "tests/e2e/native_perf_fixture.json",
     "tests/e2e/native_perf_contract.json",
+    "tests/e2e/native_travel_fixture.json",
+    "packages/tools/ci/native_travel_receipt.py",
 )
 PURE = (
     "native_batch.py",
@@ -233,6 +241,37 @@ def fixture_module(name, expected_error, root):
             raise ValueError("性能・容量の混合fixtureの結合importが不一致")
         for node in imports:
             original.body.remove(node)
+    if name == "test_native_travel_journey":
+        integration = {
+            (
+                "tests.test_native_spreadsheets",
+                (("approve", None), ("create", None), ("database", None), ("login", None)),
+            ),
+            ("tests.test_native_spreadsheets", (("table_client", "table_client"),)),
+        }
+        imports = [
+            node
+            for node in original.body
+            if isinstance(node, ast.ImportFrom)
+            and (node.module, tuple((alias.name, alias.asname) for alias in node.names)) in integration
+        ]
+        if (
+            len(imports) != len(integration)
+            or {(node.module, tuple((alias.name, alias.asname) for alias in node.names)) for node in imports}
+            != integration
+        ):
+            raise ValueError("旅費の混合fixtureの結合importが不一致")
+        for node in imports:
+            original.body.remove(node)
+        # The independent calculation oracle is an exact committed fixture
+        # asset. It is imported as written, not counted as deployed product.
+        oracle = [
+            node
+            for node in original.body
+            if isinstance(node, ast.ImportFrom) and node.module == "packages.tools.ci.native_travel_receipt"
+        ]
+        if len(oracle) != 1:
+            raise ValueError("旅費の独立期待fixtureのimportが不一致")
     adapted = ast.fix_missing_locations(FixtureImports().visit(original))
     module = types.ModuleType("tests." + name)
     module.__dict__["expected_error"] = expected_error
