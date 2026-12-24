@@ -71,7 +71,17 @@ module.exports = async function suspension111(browser, portal, evidence) {
     await api(reader,approvedDoc.path,200);
     async function open(token,width,same) {
       const context=same||await browser.newContext({locale:"ja-JP",viewport:{width,height:900},extraHTTPHeaders:{"X-Test-Screen":"organization"}});
-      if(!same) {contexts.push(context);await context.addInitScript(t=>localStorage.setItem("access",t),token);}
+      if(!same) {
+        contexts.push(context);
+        // 合成ログインは共有ブラウザーストレージの初回だけ。再読込や別タブから失効済みトークンを復活させない。
+        await context.addInitScript(t=>{
+          const seeded="suspension-test-initial-login";
+          if(localStorage.getItem(seeded)!=="1"){
+            localStorage.setItem(seeded,"1");
+            localStorage.setItem("access",t);
+          }
+        },token);
+      }
       const page=await context.newPage();
       await page.goto(new URL("#/organization",portal).href);
       await page.getByRole("heading",{name:"組織",exact:true}).waitFor();
@@ -130,10 +140,19 @@ module.exports = async function suspension111(browser, portal, evidence) {
     assert.equal(denied.detail,"このアカウントの利用は停止されています。");
     await first.page.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
     assert.equal(await first.page.locator("#my-display").count(),0);
-    await capture(first.page,"111-suspension-session");
     await second.page.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
     assert.equal(await second.page.getByRole("button",{name:"プロフィールを保存",exact:true}).count(),0);
     assert.equal(attempted,0);
+    for(const {page} of [first,second]){
+      assert.equal(await page.evaluate(()=>localStorage.getItem("access")),null,"[suspension-shared-token-removed]");
+      // 再読込後も一度閉じた合成セッションを再注入しない。
+      await page.reload();
+      await page.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>localStorage.getItem("access")),null,"[suspension-token-not-restored]");
+      assert.equal(await page.locator("#my-display").count(),0);
+    }
+    assert.equal(attempted,0);
+    await capture(first.page,"111-suspension-session");
     await capture(second.page,"111-suspension-other-tab");
     const roster=await api(admin,"groups/"+delegated.id+"/members",200);
     assert.equal(roster.find(row=>row.subject===target).status,"利用停止");
