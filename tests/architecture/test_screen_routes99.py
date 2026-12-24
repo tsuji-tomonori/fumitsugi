@@ -108,7 +108,13 @@ def test_screen_route_inventory(tmp_path, expected_error):
 
 def test_reader_action_receipt(expected_error):
     """閲覧操作の許可・失効後の拒否を同一版の取得、実SQL、確定行に結び付け、欠測・誤更新・漏えいを拒否する。"""
-    from packages.tools.testing.reader_actions99 import ACTIONS, QUERY, checked_reader_actions, query_shape
+    from packages.tools.testing.reader_actions99 import (
+        ACTIONS,
+        QUERY,
+        checked_reader_actions,
+        query_shape,
+        report_rows,
+    )
 
     assert query_shape("workspace=false&revision=" + "a" * 32) == QUERY
     for invalid in (
@@ -143,6 +149,8 @@ def test_reader_action_receipt(expected_error):
             ]
         )
     checked_reader_actions(events, checks)
+    output = "\n".join(report_rows(events, checks))
+    assert "404|0件・本文漏えいなし" in output and "200|1件・内容一致" in output
     for change in (
         lambda value: value.pop(),
         lambda value: value.append(value[0]),
@@ -555,6 +563,9 @@ def test_settings_action_receipt(expected_error):
         ),
         lambda rows: next(row for row in rows if row[5] == "roster-next")[4].remove("SELECT profile"),
         lambda rows: rows[0].__setitem__(0, "initial"),
+        lambda rows: next(row for row in rows if row[1] == "GET" and row[2] == "/api/me")[4].append(
+            "UPDATE policy"
+        ),
     ):
         altered = copy.deepcopy(events)
         change(altered)
@@ -565,3 +576,283 @@ def test_settings_action_receipt(expected_error):
         next(row for row in altered if row["action"] == "org-cancel")[field] = value
         with expected_error(ValueError):
             checked_settings_actions(events, altered)
+
+
+def test_screen_receipt_unit_exclusions(expected_error):
+    """画面操作の独立受領検査が区間の欠落・重複、別画面の照会条件と認可正本の欠損を成功扱いしない。"""
+    from urllib.parse import urlencode
+
+    from packages.tools.testing import (
+        access_actions99,
+        admin_actions99,
+        reader_journey99,
+        screen_routes,
+        settings_actions99,
+        writer_journey99,
+    )
+
+    for verify in (
+        access_actions99.checked_access_actions,
+        admin_actions99.checked_admin_actions,
+        reader_journey99.checked_actions,
+        settings_actions99.checked_settings_actions,
+        writer_journey99.checked_actions,
+    ):
+        with expected_error(ValueError, match="欠落または重複"):
+            verify([], [])
+    for invalid in (
+        urlencode([("document", "a" * 32), ("document", "b" * 32), ("page", "1"), ("limit", "20")]),
+        urlencode({"document": "a" * 32, "as_of": "2026-12-25T00:00:00", "snapshot": "a" * 64}),
+        urlencode({"document": "a" * 32, "as_of": "invalid", "snapshot": "a" * 64}),
+    ):
+        with expected_error(ValueError, match="未登録"):
+            admin_actions99.query_shape(invalid)
+    assert reader_journey99.query_shape("number=1") == "number=1"
+    assert reader_journey99.query_shape("kind=お気に入り") == "kind=お気に入り"
+    spec = copy.deepcopy(app.openapi())
+    del spec["paths"]["/api/me"]["get"]["x-fumitsugi-permission"]
+    with expected_error(ValueError, match="権限条件が未登録"):
+        screen_routes.inventory(spec)
+
+
+def test_browser_matrix_receipt_contract(tmp_path, monkeypatch, expected_error):
+    """実API・SQL・物理行から画面通信を区別し、異型・非正規・偽造した証跡を集約時に拒否する。"""
+    import json
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from packages.backend.src.api import principal
+    from packages.database.src.store import Store, transaction
+    from packages.tools.testing.browser_contract import matrix, observe
+
+    spec = app.openapi()
+    monkeypatch.setenv("ORIGIN_SECRET", "synthetic-matrix-origin")
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
+    Path("build/evidence").mkdir(parents=True)
+    monkeypatch.setattr(Store, "sql", Store.sql)
+    monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("writer", True))
+
+    def snapshot():
+        with transaction() as db:
+            return tuple(db.conn.execute("SELECT kind,id,version,payload FROM entries ORDER BY kind,id"))
+
+    with TestClient(observe(app)) as client:
+        fixture = {"x-test-screen": "fixture"}
+        group = client.post(
+            "/api/groups", json={"name": "検証", "kind": "プロジェクト", "leaders": ["writer"]}, headers=fixture
+        )
+        assert group.status_code == 201
+        doc = client.post(
+            "/api/documents",
+            json={"project": group.json()["id"], "viewers": [group.json()["id"]]},
+            headers=fixture,
+        )
+        assert doc.status_code == 201
+        path = "/api/documents/" + doc.json()["id"]
+        revision = client.post(
+            path + "/revisions",
+            json={"title": "検証", "expected": 1, "sections": [{"heading": "節", "text": "実測本文"}]},
+            headers={"x-test-screen": "workspace"},
+        )
+        assert revision.status_code == 201 and revision.json()["published"]
+        body = client.get(path, headers={"x-test-screen": "documents"})
+        assert body.status_code == 200 and body.json()["id"] == revision.json()["published"]
+        answer = client.post(
+            "/api/answers",
+            json={"query": "実測本文", "document": doc.json()["id"]},
+            headers={"x-test-screen": "questions"},
+        )
+        assert answer.status_code == 200 and answer.json()["citations"][0]["revision"] == body.json()["id"]
+        # 同じ一覧要求の反復は正当な通信。SQL種別集合内の重複とは別。
+        for _ in range(2):
+            listed = client.get("/api/catalog", headers={"x-test-screen": "documents"})
+            assert listed.status_code == 200
+        monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("writer", False, True))
+        legacy = client.get("/api/inquiries", headers=fixture)
+        assert legacy.status_code == 200
+        before = snapshot()
+        monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("outsider", False))
+        denied = client.get(path, headers={"x-test-screen": "documents"})
+        assert denied.status_code == 404 and snapshot() == before
+    events = [json.loads(line) for line in Path("build/evidence/browser.jsonl").read_text().splitlines()]
+    revision_event = next(row for row in events if row[1:4] == ["POST", "/api/documents/{key}/revisions", 201])
+    assert revision_event[0] == "workspace" and {"INSERT rev", "UPDATE doc"} <= set(revision_event[4])
+    denied_event = events[-1]
+    assert denied_event[:4] == ["documents", "GET", "/api/documents/{key}", 404]
+    assert all(q.startswith("SELECT ") for q in denied_event[4])
+    rows = matrix(spec, events)
+    assert ("画面での成功未観測", "GET", "/api/inquiries", 0, "HTTP受入を参照") in rows
+    assert ("画面での成功未観測", "POST", "/api/groups", 0, "HTTP受入を参照") in rows
+    assert ("画面での成功未観測", "GET", "/api/documents/{key}", 0, "HTTP受入を参照") not in rows
+    assert len([row for row in events if row[1:4] == ["GET", "/api/catalog", 200]]) == 2
+    for queries in (
+        ["DROP audit"],
+        ["INSERT doc extra"],
+        ["select doc"],
+        ["SELECT  doc"],
+        ["SELECT doc", "SELECT doc"],
+        ["SELECT rev", "SELECT doc"],
+        ["SELECT unknown"],
+        [1],
+        [["SELECT doc"]],
+        "SELECT doc",
+        None,
+        {},
+    ):
+        altered = copy.deepcopy(events)
+        next(row for row in altered if row == revision_event)[4] = queries
+        with expected_error(ValueError):
+            matrix(spec, altered)
+    for index, value in (
+        (0, "unregistered"),
+        (0, []),
+        (1, "post"),
+        (1, {}),
+        (2, "/api/foreign"),
+        (2, []),
+        (3, 200.0),
+        (3, True),
+        (3, "201"),
+        (3, 299),
+    ):
+        altered = copy.deepcopy(events)
+        next(row for row in altered if row == revision_event)[index] = value
+        with expected_error(ValueError):
+            matrix(spec, altered)
+    for event in (
+        ["short"],
+        {},
+        revision_event + ["unknown", ""],
+        revision_event + [[], ""],
+        revision_event + ["submit", []],
+    ):
+        with expected_error(ValueError):
+            matrix(spec, [*events, event])
+    forged = copy.deepcopy(events)
+    next(row for row in forged if row[1:3] == ["GET", "/api/inquiries"])[0] = "documents"
+    with expected_error(ValueError):
+        matrix(spec, forged)
+    bad_spec = copy.deepcopy(spec)
+    bad_spec["paths"]["/api/inquiries"]["get"]["x-fumitsugi-permission"] = ""
+    with expected_error(ValueError):
+        matrix(bad_spec, [row for row in events if row[2] != "/api/inquiries"])
+
+
+def test_screen_source_input_controls(expected_error):
+    """全入力台帳の実ソース箇所を部品・入力・イベントの抽出表と照合し、欠落した補助入力を拒否する。"""
+    import ast
+    import json
+    from collections import Counter
+
+    from packages.tools.testing.screen_source import Calls, source_rows
+    from tests.architecture.test_input_inventory import INVENTORY, inputs, require_inventory
+
+    declared = Counter(site for entry in json.loads(INVENTORY.read_text())["entries"] for site in entry["sites"])
+    actual, locations = Counter(), Counter()
+    controls = []
+    for path in sorted(ROOT.rglob("*.py")):
+        module = ".".join(path.relative_to(ROOT).with_suffix("").parts)
+        source = path.read_text()
+        actual.update(inputs(module, source, locations))
+        calls = Calls(path.relative_to(ROOT).as_posix())
+        calls.visit(ast.parse(source))
+        controls.extend(zip(calls.controls, calls.control_locations, strict=True))
+    require_inventory(actual, declared)
+    assert sum(locations.values()) == sum(declared.values())
+    assert all(count == 1 for count in declared.values())
+
+    def is_input(row):
+        kind, label = row[2:4]
+        return (
+            kind
+            in {
+                "t.input",
+                "t.select",
+                "t.textarea",
+                "field",
+                "choices",
+                "route_input",
+                "select（補助選択）",
+                "self.select（規則入力）",
+                "self.input（規則入力）",
+                "DataControls（表の操作群）",
+                "window.prompt（入力ダイアログ）",
+                "node.setAttribute（編集可能領域）",
+                *(f"{helper}({tag})" for helper in ("add", "append") for tag in ("input", "select", "textarea")),
+            }
+            or kind == "document.createElement"
+            and label in {"'input'", "'select'", "'textarea'"}
+        )
+
+    def compare(extracted):
+        counts = Counter(location for row, location in extracted if is_input(row))
+        require_inventory(counts, locations)
+
+    compare(controls)
+    for label in (
+        "select（補助選択）",
+        "self.select（規則入力）",
+        "self.input（規則入力）",
+        "DataControls（表の操作群）",
+        "window.prompt（入力ダイアログ）",
+        "node.setAttribute（編集可能領域）",
+        "document.createElement",
+    ):
+        rows = [(row, location) for row, location in controls if row[2] == label and location in locations]
+        assert rows, label
+        # 抽出表の実際の行を消した負例。既存台帳の分母を変えない。
+        with expected_error(ValueError, match="余分な登録"):
+            compare([row for row in controls if row != rows[0]])
+        with expected_error(ValueError, match="未登録入力"):
+            compare([*controls, rows[0]])
+    output = "\n".join(source_rows())
+    assert "native-import-column-{i + 1}" in output and "enumerate(rows[0])" in output
+    assert "data-import-column" in output and "id=key" in output
+    assert "select（補助選択）|f'series-{i}'" in output and "i in range(6)" in output
+    assert "self.input（規則入力）|'choices'" in output
+    assert "DataControls（表の操作群）|identifier + '-view'" in output and "temporary=True" in output
+    assert "node.setAttribute（編集可能領域）|'contenteditable'|'true'" in output
+    assert "window.prompt（入力ダイアログ）" in output and "t.figcaption（表示部品）" in output
+    assert "getattr(t, tag)（表示部品）" in output
+    # 要素を変数に入れ直した後の属性を前の要素に帰属させない。
+    source = """
+def render():
+    for i in range(2):
+        key = f"first-{i}"
+        elem = document.createElement("select")
+        elem.id = key
+        elem.setAttribute("data-filter-choice", "choice")
+        elem = document.createElement("input")
+        elem.id = "second"
+    document.createElement("a")
+    state.item = document.createElement("span")
+"""
+    calls = Calls("sample.py")
+    calls.visit(ast.parse(source))
+    select, second, third, fourth = calls.controls
+    assert "first-{i}" in select[4] and "data-filter-choice" in select[4] and "second" not in select[4]
+    assert "second" in second[4] and third[4] == "結果=式／戻り値不使用"
+    assert fourth[4] == "結果=state.item"
+    assert "i in range(2)" in select[-1]
+    unusual = Calls("other.py")
+    unusual.visit(
+        ast.parse("""def show():
+    elem: object = document.createElement("span")
+    try:
+        inner = document.createElement("div")
+    except Exception:
+        extra = document.createElement("p")
+""")
+    )
+    assert [row[4] for row in unusual.controls] == ["結果=elem", "結果=inner", "結果=extra"]
+    # 抽出側だけに増えた入力位置も、旧台帳を変えずに拒否する。
+    addition = Calls("new.py")
+    addition.visit(ast.parse('t.input(id="not-registered")'))
+    with expected_error(ValueError, match="未登録入力"):
+        compare([*controls, *zip(addition.controls, addition.control_locations, strict=True)])

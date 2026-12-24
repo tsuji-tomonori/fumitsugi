@@ -510,6 +510,54 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/guide_range_probe.py",
         "packages/tools/ci/guide_stage_ranges.py",
         "packages/tools/ci/browser_download.py",
+        "packages/tools/testing/screen_routes.py",
+        "packages/tools/testing/reader_actions99.py",
+        "packages/tools/testing/admin_actions99.py",
+        "packages/tools/testing/reader_journey99.py",
+        "packages/tools/testing/access_actions99.py",
+        "packages/tools/testing/writer_journey99.py",
+        "packages/tools/testing/settings_actions99.py",
+        "packages/tools/testing/operations_policy96.py",
+        "packages/tools/testing/lifecycle_policy96.py",
+        "packages/tools/testing/remaining_policy96.py",
+        "packages/tools/testing/archive_policy96.py",
+        "packages/tools/testing/graph_policy96.py",
+        "packages/tools/testing/native_policy96.py",
+        "packages/tools/testing/cedar_observations.py",
+        "packages/tools/testing/storage_trace.py",
+        "packages/tools/testing/storage_evidence.py",
+        "packages/tools/testing/storage_routes.py",
+        "packages/tools/testing/paging_evidence.py",
+        "packages/tools/testing/browser_contract.py",
+        "packages/tools/testing/browser_actions.py",
+        "packages/tools/testing/release_drill.py",
+        "packages/tools/ci/native_distribution.py",
+        "packages/tools/ci/native_guide_index.py",
+        "packages/tools/ci/native_pyodide_unit.py",
+        "packages/tools/ci/lifecycle.py",
+        "packages/tools/ci/rollout.py",
+        "packages/tools/testing/type_detection.py",
+        "packages/tools/ci/quint_checks.py",
+        "packages/tools/ci/dependencies.py",
+        "packages/tools/build_encoder.py",
+        "packages/tools/testing/tools_cli_coverage.py",
+        "packages/tools/testing/frontend_build_coverage.py",
+        "packages/tools/testing/lambda_build_coverage.py",
+        "packages/tools/ci/capacity.py",
+        "packages/tools/testing/audit_scale.py",
+        "packages/tools/testing/wiki_scale.py",
+        "packages/tools/log_inventory.py",
+        "packages/tools/ci/browser_coverage.py",
+        "packages/tools/ci/native_spreadsheet_coverage.py",
+        "packages/tools/ci/native_spreadsheet_browser.py",
+        "packages/tools/testing/evidence.py",
+        "packages/tools/testing/mutation.py",
+        "packages/tools/ci/reachability.py",
+        "packages/tools/testing/frontend_pyodide_unit.py",
+        "packages/tools/testing/frontend_coverage_boot.py",
+        "packages/tools/ci/history.py",
+        "packages/tools/ci/history_impact.py",
+        "packages/tools/ci/guide_traceability.py",
         "packages/tools/ci/incident.py",
         "packages/tools/ci/objectives.py",
         "packages/tools/ci/screen_privacy.py",
@@ -527,6 +575,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/provenance_coverage.py",
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
+        "packages/tools/ci/core_capture.py",
+        "packages/tools/design_docs.py",
+        "packages/tools/testing/http_trace.py",
+        "packages/tools/testing/recovery.py",
+        "packages/tools/verify.py",
         "packages/tools/ci/browser_trace.py",
         "packages/tools/ci/recover_evidence.py",
         "packages/tools/testing/http_contracts.py",
@@ -606,8 +659,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (4680, 5200),
-            "branch": (4420, 5200),
+            "line": (9450, 10500),
+            "branch": (8925, 10500),
         }
         import runpy
         import sys
@@ -635,7 +688,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 4679/5200",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 9449/10500",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -1276,7 +1329,7 @@ def test_repository_hooks(tmp_path, monkeypatch):
         assert git(bare, "rev-parse", "main") == current
 
 
-def test_retry_selection():
+def test_retry_selection(expected_error):
     """失敗分だけを再実行しても各ジョブの成功した試行だけを採用し、失効・別版・重複・失敗を拒否する。"""
     from packages.tools.ci.artifact_source import producers, select
 
@@ -1287,12 +1340,12 @@ def test_retry_selection():
     assert len(producers(jobs, 1)) == 3
     jobs["distribution"]["outputs"]["attempt"] = "2"
     assert producers(jobs, 2)["scale"]["attempt"] == "1"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         producers(jobs, 1)
     for changed in [dict(digest="missing"), dict(artifact="1"), dict(attempt="0")]:
         bad = deepcopy(jobs)
         bad["distribution"]["outputs"].update(changed)
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             producers(bad, 2)
     job = dict(name="distribution", conclusion="success", head_sha="v", run_attempt=2)
     item = dict(
@@ -1307,7 +1360,7 @@ def test_retry_selection():
     archive = {"jobs": producers(jobs, 2), "attempt": 2}
     assert archived(archive, "distribution", item) == 2
     for mismatch in [dict(id=3), dict(name="distribution-1"), dict(digest="sha256:" + "0" * 64)]:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             archived(archive, "distribution", dict(item, **mismatch))
     previous = dict(item, name="distribution-1", id=3)
     assert select([job], [previous, item], "distribution", "v", "1") == 2
@@ -1319,7 +1372,7 @@ def test_retry_selection():
         ([job], [dict(item, workflow_run=dict(head_sha="other", id=1))]),
         ([job], [dict(item, workflow_run=dict(head_sha="v", id=2))]),
     ]:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             select(sources, files, "distribution", "v", "1")
 
 
@@ -2435,6 +2488,16 @@ def check_history_fixture(root, monkeypatch, expected_error):
     assert rows[4]["changes"] == [["QA-001", "変更", "tests/test_example.py::test_sample"]]
     assert rows[4]["paths"] == ["deploy/rollback.json", "tests/test_example.py"]
     assert rows[4]["reason"] == "Merge side branch" and rows[4]["reason_source"] == "git_subject"
+    from packages.tools.ci.history import history_summary
+
+    summary = "\n".join(history_summary(rows, merged, 5))
+    assert "対象：全5版" in summary and initial in summary and merged in summary
+    assert "固定IDの導入前 1版" in summary and "旧形式を復元できず 1版" in summary
+    assert "Gitに明記なし（件名のみ） 5版" in summary
+    assert summary in (out / "history.md").read_text()
+    for damaged in (rows[:-1], rows + [rows[-1]], rows[:2] + rows[3:], rows[:2] + [rows[3], rows[2], rows[4]]):
+        with expected_error(ValueError, match="第一親の履歴"):
+            history_summary(damaged, merged, 5)
 
     check_publication_model_history(registry, test, commit, out, history)
     check_deployment_storage_history(registry, command, commit, out, history)
@@ -3340,3 +3403,76 @@ def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, 
         < run.index("packages.tools.ci.requirements")
         < run.index("design_check\n")
     )
+
+
+def test_registered_exception_observation_inventory(tmp_path, monkeypatch, expected_error):
+    """受入条件の直接検査は正本と実観測位置へ接続し、例外観測を迂回した条件や直接検査なしを拒否する。"""
+    from packages.tools.ci.objectives import catalog
+    from packages.tools.ci.requirements import acceptance
+    from packages.tools.testing.condition_results import check_inventory
+
+    registered = {name for objective in catalog().values() for name in objective["conditions"].values() if name}
+    actual = {}
+    for path in sorted(Path("tests").rglob("test_*.py")):
+        actual.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
+    assert set(key.split("::")[-1] for key in actual) == registered
+    assert len(registered) == len(actual)
+    sources = {}
+    inventories = {key: check_inventory(key, sources) for key in actual}
+    assert all(any(record.values()) for record in inventories.values())
+    assert (
+        len(
+            inventories["tests/test_native_travel_journey.py::test_native_travel_real_grid_and_derived"][
+                "assertions"
+            ]
+        )
+        == 5
+    )
+    monkeypatch.chdir(tmp_path)
+    fixtures = {
+        "raw_module.py": (
+            "import pytest\ndef test_raw():\n    with pytest.raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_assert.py": (
+            "import pytest\ndef test_raw():\n    assert pytest.raises(ValueError, int, 'bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_star.py": (
+            "from pytest import *\ndef test_raw():\n    with raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_alias.py": (
+            "import pytest as pt\ndef test_raw():\n    with pt.raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_import.py": (
+            "from pytest import raises as reject\ndef test_raw():\n    with reject(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "naked_fixture.py": (
+            "def test_raw(expected_error):\n    expected_error(ValueError)\n    assert True\n",
+            "expected_errorを使用",
+        ),
+        "missing_fixture.py": (
+            "def test_raw():\n    with expected_error(ValueError):\n        int('bad')\n",
+            "観測fixtureがありません",
+        ),
+        "helper_only.py": (
+            "def test_raw():\n    def helper():\n        assert False\n    helper()\n",
+            "実観測点がありません",
+        ),
+    }
+    for filename, (body, message) in fixtures.items():
+        Path(filename).write_text(body)
+        with expected_error(ValueError, match=message):
+            check_inventory(f"{filename}::test_raw", {})
+    Path("recorded.py").write_text(
+        "def test_raw(expected_error):\n"
+        "    def helper():\n"
+        "        assert 2 > 1\n"
+        "    with expected_error(ValueError, match='bad'):\n"
+        "        int('bad')\n"
+        "    assert 2 > 1\n"
+    )
+    assert check_inventory("recorded.py::test_raw", {}) == {"assertions": {6}, "expected_errors": {4}}

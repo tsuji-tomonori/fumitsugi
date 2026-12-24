@@ -14,7 +14,87 @@ function createCapture(stage,captured=new Set()) {
     ["-c","import json; from packages.tools.ci.guide_images import IDS; print(json.dumps(IDS))"],{encoding:"utf8"}));
   const guideDir="build/evidence/screenshots/guide-images";
   fs.mkdirSync(guideDir,{recursive:true});
-    async function captureOn(page,id,target) {
+    async function centeredTarget(target,id,move) {
+      const state=await target.evaluate(async (element,center)=>{
+        if(center)element.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+        await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+        const rect=element.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+        const hit=document.elementFromPoint(x,y);
+        return {hit:!!(hit&&(element===hit||element.contains(hit))),
+          x:rect.left+scrollX,y:rect.top+scrollY,width:rect.width,height:rect.height,scroll:scrollY,
+          viewportY:rect.top,cover:hit?.className||hit?.tagName||""};
+      },move);
+      assert.ok(state.hit,id+" 実際の対象が他要素で隠れている: "+JSON.stringify(state));
+      return state;
+    }
+    async function verifyAnchorPixels(page,prefix,box,id) {
+      const result=await page.evaluate(async ({original,marked,box})=>{
+        const bitmap=async encoded=>createImageBitmap(new Blob([Uint8Array.from(atob(encoded),char=>char.charCodeAt(0))],
+          {type:"image/png"}));
+        const before=await bitmap(original),after=await bitmap(marked);
+        try{
+          if(before.width!==after.width||before.height!==after.height)return {red:0,reason:"dimensions"};
+          const scale=devicePixelRatio;
+          const left=Math.max(0,Math.floor((box.x-5)*scale)),top=Math.max(0,Math.floor((box.y-5)*scale));
+          const right=Math.min(after.width,Math.ceil((box.x+box.width+5)*scale));
+          const bottom=Math.min(after.height,Math.ceil((box.y+box.height+5)*scale));
+          const width=right-left,height=bottom-top;
+          if(width<=0||height<=0)return {red:0,reason:"bounds"};
+          const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+          const context=canvas.getContext("2d",{willReadFrequently:true});
+          const sample=image=>{
+            context.clearRect(0,0,width,height);
+            context.drawImage(image,left,top,width,height,0,0,width,height);
+            return context.getImageData(0,0,width,height).data;
+          };
+          const a=sample(before),b=sample(after);
+          const red=(bytes,i)=>bytes[i]===180&&bytes[i+1]===35&&bytes[i+2]===24&&bytes[i+3]===255;
+          let changed=0;
+          for(let i=0;i<b.length;i+=4)if(red(b,i)&&!red(a,i))changed++;
+          return {red:changed,left,top,width,height};
+        }finally{before.close();after.close();}
+      },{original:fs.readFileSync(prefix+"-original.png").toString("base64"),
+        marked:fs.readFileSync(prefix+"-marked.png").toString("base64"),box});
+      console.log("Guide anchored red pixels",id,JSON.stringify(result));
+      assert.ok(result.red>0,id+" 対象の位置に新しい赤枠画素がありません: "+JSON.stringify(result));
+    }
+    async function stableAnchorPair(page,target,prefix,id,mode) {
+      const options={fullPage:true,animations:"disabled"};
+      const dimensions=png=>[png.readUInt32BE(16),png.readUInt32BE(20)];
+      // Chromiumのモバイル全画面撮影は最初のcaptureの後にvisual viewportが再整列する。
+      // 原画を切り抜かず、実際の同一サイズ・同一位置の撮影ペアが得られるまでだけ待つ。
+      await centeredTarget(target,id,true);
+      await page.screenshot(options);
+      for(let attempt=1;attempt<=3;attempt++){
+        const box=await centeredTarget(target,id,true);
+        console.log("Guide anchored target",id,mode,JSON.stringify(box));
+        const original=await page.screenshot(options);
+        await centeredTarget(target,id,false);
+        await target.evaluate(element=>element.style.outline="3px solid #b42318");
+        let marked;
+        try{
+          await centeredTarget(target,id,false);
+          assert.equal(await target.evaluate(element=>getComputedStyle(element).outlineColor),"rgb(180, 35, 24)",id);
+          marked=await page.screenshot(options);
+        }finally{await target.evaluate(element=>element.style.removeProperty("outline"));}
+        const a=dimensions(original),b=dimensions(marked);
+        if(a[0]!==b[0]||a[1]!==b[1]){
+          console.log("Guide unstable full-page dimensions",id,mode,attempt,a,b);
+          const diagnostic="build/guide-diagnostics/"+id+"-"+mode+"-"+attempt;
+          fs.mkdirSync("build/guide-diagnostics",{recursive:true});
+          fs.writeFileSync(diagnostic+"-original.png",original,{flag:"wx"});
+          fs.writeFileSync(diagnostic+"-marked.png",marked,{flag:"wx"});
+          continue;
+        }
+        assert.ok(!original.equals(marked),id+" 赤枠が画面に反映されません");
+        fs.writeFileSync(prefix+"-original.png",original,{flag:"wx"});
+        fs.writeFileSync(prefix+"-marked.png",marked,{flag:"wx"});
+        await verifyAnchorPixels(page,prefix,box,id+" "+mode);
+        return;
+      }
+      throw new Error(id+" "+mode+" 原画と赤枠の全画面寸法が安定しません");
+    }
+    async function captureOn(page,id,target,{centerTarget=false}={}) {
       assert.ok(Object.hasOwn(screens, id) && !captured.has(id) && (stages[id]||"portal")===stage, id);
       const collisions = await page.locator("article button:visible").evaluateAll(buttons => {
         // Full-page captures include offscreen content, but no pixel outside an
@@ -49,8 +129,18 @@ function createCapture(stage,captured=new Set()) {
       if (guideIds.includes(id)) {
         await target.waitFor({state:"visible"});
         const previous = await page.locator("html").getAttribute("data-mode");
+        // 対象位置を厳密照合する案内では実製品の表示切替を使い、ラベルとテーマを揃える。
+        const modeSelect=centerTarget?page.getByRole("combobox",{name:"表示モード",exact:true}):null;
+        if(modeSelect){
+          assert.ok(["system","light","dark"].includes(previous),id+" 元の表示モード");
+          assert.equal(await modeSelect.inputValue(),previous,id);
+        }
         for (const mode of ["light","dark"]) {
-          await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),mode);
+          if(modeSelect){
+            await modeSelect.selectOption(mode);
+            assert.equal(await page.locator("html").getAttribute("data-mode"),mode,id);
+            assert.equal(await modeSelect.inputValue(),mode,id);
+          }else await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),mode);
           const issues = await page.locator("article button:visible,article input:visible,article textarea:visible,article select:visible").evaluateAll(nodes => {
             const luminance = color => {
               const rgb = color.match(/[0-9.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
@@ -71,14 +161,22 @@ function createCapture(stage,captured=new Set()) {
           });
           assert.deepEqual(issues,[],id+" "+mode);
           const prefix = path.join(guideDir,id+"-"+mode);
-          await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
-          await target.evaluate(element => element.style.outline = "3px solid #b42318");
-          await page.screenshot({path:prefix+"-marked.png",fullPage:true,animations:"disabled"});
-          assert.ok(!fs.readFileSync(prefix+"-original.png").equals(fs.readFileSync(prefix+"-marked.png")),id+" 赤枠が画面に反映されません");
-          await target.evaluate(element => element.style.removeProperty("outline"));
+          if(centerTarget)await stableAnchorPair(page,target,prefix,id,mode);
+          else{
+            await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
+            await target.evaluate(element => element.style.outline = "3px solid #b42318");
+            await page.screenshot({path:prefix+"-marked.png",fullPage:true,animations:"disabled"});
+            assert.ok(!fs.readFileSync(prefix+"-original.png").equals(fs.readFileSync(prefix+"-marked.png")),id+" 赤枠が画面に反映されません");
+            await target.evaluate(element => element.style.removeProperty("outline"));
+          }
         }
-        await page.locator("html").evaluate((root,value) => value===null?root.removeAttribute("data-mode"):root.setAttribute("data-mode",value),previous);
+        if(modeSelect){
+          await modeSelect.selectOption(previous);
+          assert.equal(await page.locator("html").getAttribute("data-mode"),previous,id);
+          assert.equal(await modeSelect.inputValue(),previous,id);
+        }else await page.locator("html").evaluate((root,value) => value===null?root.removeAttribute("data-mode"):root.setAttribute("data-mode",value),previous);
       }
+      if(centerTarget)await centeredTarget(target,id,true);
       if (target) await target.evaluate(element => element.style.outline = "3px solid #b42318");
       await page.screenshot({path: `build/evidence/screenshots/${id}.png`, fullPage: true});
       if (target) await target.evaluate(element => element.style.removeProperty("outline"));

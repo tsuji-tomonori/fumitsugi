@@ -157,8 +157,25 @@ def test_response_schema_contract(expected_error):
     }
     confirmed = profile | {"contact_status": "確認済み", "verified_contact": "reader@example.invalid"}
     assert OwnProfileContact.model_validate(confirmed).model_dump() == confirmed
-    with expected_error(ValidationError):
-        OwnProfileContact.model_validate(profile | {"contact_status": "推測"})
+    for invalid in (
+        {"contact_status": "推測"},
+        {"contact_status": "確認済み"},
+        {"contact_status": "未確認", "verified_contact": "reader@example.invalid"},
+        {"verified_contact": "reader@example.invalid"},
+        {"contact_status": "確認済み", "verified_contact": "not-an-address"},
+        {"contact_status": "確認済み", "verified_contact": "a" * 254 + "@x.jp"},
+        {"contact_status": "確認済み", "verified_contact": True},
+        {"unregistered_private": "not-visible"},
+    ):
+        with expected_error(ValidationError):
+            OwnProfileContact.model_validate(profile | invalid)
+    max_address = "a" * 64 + "@" + "b" * 63 + "." + "c" * 63 + "." + "d" * 53 + ".invalid"
+    bounded = profile | {"contact_status": "確認済み", "verified_contact": max_address}
+    assert len(max_address) == 254 and OwnProfileContact.model_validate(bounded).model_dump() == bounded
+    assert OwnProfileContact.model_validate(
+        profile | {"contact_status": "未確認", "verified_contact": None}
+    ).model_dump() == profile | {"contact_status": "未確認"}
+
     workbook = {"format_version": 1, "document": "a" * 32, "tables": [], "placements": []}
     revision = {
         "id": "v1",

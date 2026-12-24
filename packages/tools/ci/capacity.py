@@ -82,6 +82,67 @@ PURPOSE = {
     "BrowserSession": "ブラウザー認証セッション",
     "PublishSite": "配備済み画面資材の転送",
 }
+PRIMARY_TYPES = {
+    **dict.fromkeys(("Site", "Documents", "Evidence"), "AWS::S3::Bucket"),
+    "Database": "AWS::DSQL::Cluster",
+    "ApplicationRole": "AWS::IAM::Role",
+    "OriginSecret": "AWS::SecretsManager::Secret",
+    **dict.fromkeys(("FailedIndex", "Publication"), "AWS::SQS::Queue"),
+    "Operations": "AWS::Logs::LogGroup",
+    "Failures": "AWS::SNS::Topic",
+    "FailureDelivery": "AWS::StepFunctions::StateMachine",
+    **dict.fromkeys(
+        (
+            "ErrorReporter",
+            "JapaneseEncoder",
+            "ApiHandler",
+            "IndexHandler",
+            "Migrate",
+            "DirectoryInvite",
+            "TestIdentity",
+            "TestDataCleanup",
+            "BrowserSession",
+        ),
+        "AWS::Lambda::Function",
+    ),
+    **dict.fromkeys(("EncoderLive", "ApiLive", "WorkerLive"), "AWS::Lambda::Alias"),
+    "DatabaseDependencies": "AWS::Lambda::LayerVersion",
+    "Api": "AWS::ApiGatewayV2::Api",
+    "Portal": "AWS::CloudFront::Distribution",
+    "Users": "AWS::Cognito::UserPool",
+    **dict.fromkeys(("AdminGroup", "AuditGroup"), "AWS::Cognito::UserPoolGroup"),
+    "PublishSite": "Custom::CDKBucketDeployment",
+}
+FUNCTION_HELPERS = {"AWS::IAM::Role", "AWS::IAM::Policy", "AWS::Lambda::Version", "AWS::Lambda::Permission"}
+OWNER_HELPERS = {
+    **dict.fromkeys(("Site", "Documents", "Evidence"), {"AWS::S3::BucketPolicy"}),
+    **dict.fromkeys(("FailedIndex", "Publication"), {"AWS::SQS::QueuePolicy"}),
+    "ApplicationRole": {"AWS::IAM::Policy"},
+    "Operations": {"AWS::Logs::SubscriptionFilter", "AWS::Lambda::Permission"},
+    "FailureDelivery": {"AWS::IAM::Role", "AWS::IAM::Policy"},
+    **{key: FUNCTION_HELPERS for key, kind in PRIMARY_TYPES.items() if kind == "AWS::Lambda::Function"},
+    "IndexHandler": FUNCTION_HELPERS | {"AWS::Lambda::EventSourceMapping"},
+    "Api": {
+        "AWS::ApiGatewayV2::Stage",
+        "AWS::ApiGatewayV2::Integration",
+        "AWS::ApiGatewayV2::Route",
+        "AWS::ApiGatewayV2::Authorizer",
+        "AWS::Lambda::Permission",
+    },
+    "Portal": {"AWS::CloudFront::OriginAccessControl"},
+    "Users": {"AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolClient"},
+    "PublishSite": {"AWS::Lambda::LayerVersion"},
+}
+PSEUDO_PARAMETERS = {
+    "AWS::AccountId",
+    "AWS::NotificationARNs",
+    "AWS::NoValue",
+    "AWS::Partition",
+    "AWS::Region",
+    "AWS::StackId",
+    "AWS::StackName",
+    "AWS::URLSuffix",
+}
 BUCKET_PURPOSE = {"Site": "portal", "Documents": "revisions", "Evidence": "verification"}
 TAG_FIELDS = {
     **dict.fromkeys(
@@ -147,8 +208,17 @@ def ownership(resource, *, strict=False):
         purpose, classification = "CDK構成のメタデータ", "CDK補助"
     else:
         classification = "構成要素" if len(segments) == 2 or segments[2:] == ["Resource"] else "CDK補助"
-    if strict and (not purpose or (not segments and kind != "AWS::CDK::Metadata")):
-        raise ValueError("CDK構築パスと用途が未登録です。")
+    expected = {PRIMARY_TYPES.get(owner)}
+    if classification == "CDK補助":
+        expected |= OWNER_HELPERS.get(owner, set())
+        if owner.startswith("Custom::CDKBucketDeployment"):
+            expected |= {"AWS::Lambda::Function", "AWS::IAM::Role", "AWS::IAM::Policy"}
+    if kind != "AWS::CDK::Metadata" and (
+        len(segments) < 2 or segments[0] != "Fumitsugi" or not all(segments) or kind not in expected
+    ):
+        purpose = None
+    if strict and not purpose:
+        raise ValueError("CDK構築パスと用途が未登録または資源種別と不一致です。")
     return path or "構築パス未確認", purpose or "用途未登録", classification
 
 
@@ -206,6 +276,12 @@ def retained_resources(template, prior=RETAINED):
             or resource.get("UpdateReplacePolicy") != "Retain"
         ):
             raise ValueError("既存保持資源の論理IDまたは保持方針が変わりました。")
+        owner = {"Database": "Database", "Users0A0EEA89": "Users"}.get(identifier)
+        if owner and resource.get("Metadata", {}).get("FumitsugiConstruct", "").split("/")[:2] != [
+            "Fumitsugi",
+            owner,
+        ]:
+            raise ValueError("既存保持資源の論理IDに対応する用途が変わりました。")
     return sorted(prior)
 
 
@@ -260,11 +336,52 @@ def asset_index(directory):
         for entry in json.loads(manifest.read_text(encoding="utf-8"))["files"].values():
             source = entry["source"]
             for dest in entry["destinations"].values():
-                key = dest["objectKey"]
-                if key in assets and assets[key] != source:
+                key, bucket = dest.get("objectKey"), dest.get("bucketName")
+                if not isinstance(key, str) or not key or not isinstance(bucket, str) or not bucket:
+                    raise ValueError("配布オブジェクトのバケットまたはキーが未確認です。")
+                if key in assets and assets[key]["source"] != source:
                     raise ValueError("配布オブジェクトの参照先が重複しています。")
-                assets[key] = source
-    return assets
+                asset = assets.setdefault(key, {"source": source, "buckets": set()})
+                asset["buckets"].add(bucket)
+    return {key: {"source": item["source"], "buckets": sorted(item["buckets"])} for key, item in assets.items()}
+
+
+def verify_assembly_ownership(template, directory):
+    """CDKが合成後に出力する論理ID登録を、テンプレートの用途パスから独立に照合する。"""
+    metadata = directory / "Fumitsugi.metadata.json"
+    if not metadata.is_file() or metadata.is_symlink():
+        raise ValueError("CDK構築パスの独立した合成記録がありません。")
+    resources = template["Resources"]
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("CDK構築パスの独立記録で属性が重複しています。")
+        return result
+
+    data = json.loads(metadata.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    declared = set().union(
+        *(
+            template.get(section, {}).keys()
+            for section in ("Resources", "Parameters", "Outputs", "Rules", "Conditions", "Mappings")
+        )
+    )
+    paths = {}
+    for path, entries in data.items():
+        for entry in entries:
+            if entry["type"] != "aws:cdk:logicalId":
+                continue
+            key = entry["data"]
+            if key not in declared:
+                raise ValueError("CDK構築パスの独立記録に未登録の論理IDがあります。")
+            if key in resources:
+                if key in paths:
+                    raise ValueError("CDK構築パスの独立記録で論理IDが重複しています。")
+                paths[key] = path
+    expected = {key: "/" + row.get("Metadata", {}).get("FumitsugiConstruct", "") for key, row in resources.items()}
+    if paths != expected:
+        raise ValueError("CDK構築パスの独立記録に欠落または不一致があります。")
+    return paths
 
 
 def measure(template, directory, assets):
@@ -272,11 +389,17 @@ def measure(template, directory, assets):
     cache = {}
 
     def size(properties):
-        key = properties.get("S3Key")
+        key, bucket = properties.get("S3Key"), properties.get("S3Bucket")
         if not isinstance(key, str) or key not in assets:
             raise ValueError("Lambda配布資材をmanifestで特定できません。")
+        if (
+            not isinstance(bucket, str)
+            or bucket not in assets[key].get("buckets", [])
+            or "S3ObjectVersion" in properties
+        ):
+            raise ValueError("Lambda配布資材のバケットまたは版をmanifestで特定できません。")
         if key not in cache:
-            source = assets[key]
+            source = assets[key]["source"]
             path = directory / source.get("path", "")
             if not path.resolve().is_relative_to(directory.resolve()):
                 raise ValueError("配布資材が合成フォルダの外を参照しています。")
@@ -316,12 +439,12 @@ def measure(template, directory, assets):
 def capacity_report(template, measurements, source, template_sha):
     resources = template["Resources"]
     kept = retained_resources(template)
-    paths = set()
+    paths = [ownership(resource)[0] for resource in resources.values()]
+    if len(paths) != len(set(paths)):
+        raise ValueError("CDK構築パスが重複しています。")
     for identifier, resource in resources.items():
-        path, _, _ = ownership(resource, strict=True)
-        if path in paths:
-            raise ValueError("CDK構築パスが重複しています。")
-        paths.add(path)
+        ownership(resource, strict=True)
+        dependency_links(template, resource, strict=True)
         # 論理IDの意味を変えたメタデータを付けても既存本文の用途を置き換えない。
         required_bucket = {
             "SiteE53D7754": "portal",
@@ -329,6 +452,8 @@ def capacity_report(template, measurements, source, template_sha):
             "Evidence4CC26D68": "verification",
         }.get(identifier)
         management(resource, strict=True, required_bucket=required_bucket)
+    if set(measurements) != {"functions", "layers"}:
+        raise ValueError("測定対象の未登録または余剰があります。")
     functions, layers = measurements["functions"], measurements["layers"]
     expected_functions = {key for key, row in resources.items() if row["Type"] == "AWS::Lambda::Function"}
     expected_layers = {key for key, row in resources.items() if row["Type"] == "AWS::Lambda::LayerVersion"}
@@ -346,7 +471,8 @@ def capacity_report(template, measurements, source, template_sha):
         if len(set(expected)) != len(expected) or any(layer not in layers for layer in expected):
             raise ValueError("付属Lambdaレイヤー参照が重複または未確認です。")
         if (
-            type(item["code"]) is not int
+            set(item) != {"code", "layers", "total", "reserved"}
+            or type(item["code"]) is not int
             or item["code"] < 0
             or item["layers"] != expected
             or item["reserved"] != props.get("ReservedConcurrentExecutions")
@@ -372,6 +498,13 @@ def capacity_report(template, measurements, source, template_sha):
         "account": {
             "status": "未取得",
             "reason": "CIは隔離合成。アカウント固有の割当と使用中の同時実行は未観測。",
+            "account": None,
+            "region": None,
+            "source": None,
+            "at": None,
+            "quota": None,
+            "usage": None,
+            "remaining": None,
         },
         "reserved_concurrency": sum(row["reserved"] or 0 for row in functions.values()),
     }
@@ -379,7 +512,9 @@ def capacity_report(template, measurements, source, template_sha):
 
 def validate_report(template, report, source, template_sha):
     expected = capacity_report(template, report["measurements"], source, template_sha)
-    if report != expected:
+    if json.dumps(report, sort_keys=True, allow_nan=False) != json.dumps(
+        expected, sort_keys=True, allow_nan=False
+    ):
         raise ValueError("容量証跡の合成元・配布サイズまたは取得元が一致しません。")
     return expected
 
@@ -389,6 +524,8 @@ def main():
 
     root = TEMPLATE.parent.resolve()
     template = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    paths = verify_assembly_ownership(template, root)
+    print(f"CDK合成の独立構築パス記録：{len(paths)}/{len(template['Resources'])}")
     report = capacity_report(template, measure(template, root, asset_index(root)), identity(), sha_file(TEMPLATE))
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -427,6 +564,19 @@ def references(value):
             yield from references(item)
 
 
+def dependency_links(template, resource, *, strict=False):
+    resources = set(template["Resources"])
+    deps = resource.get("DependsOn", [])
+    explicit = {deps} if isinstance(deps, str) else set(deps)
+    referred = set(references(resource.get("Properties", {})))
+    unknown = (explicit - resources) | (
+        referred - resources - set(template.get("Parameters", {})) - PSEUDO_PARAMETERS
+    )
+    if strict and unknown:
+        raise ValueError("合成資源に解決できない依存先があります。")
+    return (explicit | referred) & resources, unknown
+
+
 def margin(usage, limit):
     if usage is not None and (type(usage) is not int or usage < 0):
         raise ValueError("使用量が不正です。")
@@ -434,12 +584,17 @@ def margin(usage, limit):
         return None
     if (
         limit["scope"] not in {"公式", "アカウント"}
-        or not limit["source"]
+        or not isinstance(limit["source"], str)
+        or not limit["source"].strip()
+        or not isinstance(limit["at"], str)
         or datetime.fromisoformat(limit["at"]).tzinfo is None
         or type(limit["value"]) is not int
         or limit["value"] < 0
     ):
         raise ValueError("割当の出所か値が不正です。")
+    # 調整可能なリージョン既定割当は、そのアカウントの利用余裕とは限らない。
+    if limit.get("scope") == "公式" and limit.get("name") == "同時実行":
+        return None
     return limit["value"] - usage if usage is not None else None
 
 
@@ -447,13 +602,12 @@ def inventory(template, limits=(), observations=None):
     resources = template["Resources"]
     rows = ["", "## 構成要素と参照先", "", "|論理ID|構築パス・用途|種別|管理タグ|依存先|", "|---|---|---|---|---|"]
     for key, r in sorted(resources.items()):
-        props = r.get("Properties", {})
         path, purpose, classification = ownership(r)
-        deps = r.get("DependsOn", [])
-        links = (set(references(props)) | set([deps] if isinstance(deps, str) else deps)) & resources.keys()
-        rows.append(
-            f"|{key}|{path} ・ {purpose}|{classification}|{management(r)}|{'、'.join(sorted(links)) or 'なし'}|"
-        )
+        links, unknown = dependency_links(template, r)
+        linked = "、".join(sorted(links)) or "なし"
+        if unknown:
+            linked += f"・未解決参照{len(unknown)}件（値は非掲載）"
+        rows.append(f"|{key}|{path} ・ {purpose}|{classification}|{management(r)}|{linked}|")
     rows += [
         "",
         "## 使用見込みと余裕",

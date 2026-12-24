@@ -5,9 +5,13 @@ import re
 from uuid import uuid4
 
 if __package__:
+    from .editor import decode_table_cells, encode_table_cell, markdown_emphasis_runs
     from .native_data_model import limit_engine
+    from .native_format import MARKDOWN_EMPHASIS, display
 else:
+    from editor import decode_table_cells, encode_table_cell, markdown_emphasis_runs
     from native_data_model import limit_engine
+    from native_format import MARKDOWN_EMPHASIS, display
 
 MARKER = re.compile(r"^<!--表計算:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->$")
 CHART_MARKER = re.compile(r"^<!--グラフ:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->$")
@@ -43,25 +47,7 @@ def active_lines(source):
 
 
 def split_cells(text):
-    if not text.startswith("|") or not text.endswith("|"):
-        return []
-    values, cell, escaped = [], [], False
-    for char in text[1:-1]:
-        if escaped:
-            if char != "|":
-                cell.append("\\")
-            cell.append(char)
-            escaped = False
-        elif char == "\\":
-            escaped = True
-        elif char == "|":
-            values.append("".join(cell).strip())
-            cell = []
-        else:
-            cell.append(char)
-    if escaped:
-        return []
-    return [*values, "".join(cell).strip()]
+    return decode_table_cells(text)
 
 
 def candidates(source):
@@ -134,6 +120,8 @@ def from_markdown(document, name, candidate, numeric_columns=()):
             }
             if align:
                 cell["style"] = {"alignment": align}
+            if cell["input"]["kind"] == "text" and markdown_emphasis_runs(text):
+                cell.setdefault("style", {})["number_format"] = MARKDOWN_EMPHASIS
             sheet["cells"].append(cell)
     return table
 
@@ -347,9 +335,8 @@ def markdown(table):
         line = []
         for c, col in enumerate(sheet["columns"]):
             cell = cells.get((row["id"], col["id"]), {}) if merges.anchor(r, c) == (r, c) else {}
-            value = (cell.get("result") or cell.get("input") or {}).get("value")
-            text = "" if value is None else str(value)
-            line.append(text.replace("|", r"\|").replace("\n", " "))
+            text = display(cell)
+            line.append(encode_table_cell(text))
         rows.append("|" + "|".join(line) + "|")
     headers = [
         {None: "---", "left": ":---", "center": ":---:", "right": "---:"}.get(

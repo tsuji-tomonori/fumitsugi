@@ -10,7 +10,7 @@ from packages.frontend.src.web_app.attachment_download import fetch_attachment
 from packages.frontend.src.web_app.native_grid import Grid
 
 
-def test_expanded_pure_unit_boundaries():
+def test_expanded_pure_unit_boundaries(expected_error):
     """閲覧資格と版を照合し、共有先・分類・添付・表操作の正常値と境界で誤った情報を保持しない。"""
     reader = {"subject": "reader", "admin": False, "auditor": False}
     menus = navigation.menu(reader, [], [], [])
@@ -175,22 +175,22 @@ def test_expanded_pure_unit_boundaries():
     assert native_tables.candidates("|一行|") == []
     assert native_tables.typed_cell("9" * 25, True) == {"kind": "text", "value": "9" * 25}
     assert native_tables.line_insert("", 0, identifier) == "## 概要\n" + marker
-    with pytest.raises(ValueError, match="挿入位置"):
+    with expected_error(ValueError, match="挿入位置"):
         native_tables.line_insert("既存", 5, identifier)
     source = "## 見出し\n~~~text\n本文\n"
-    with pytest.raises(ValueError, match="コードブロック"):
+    with expected_error(ValueError, match="コードブロック"):
         native_tables.line_insert(source, len(source), identifier)
     source = "## 見出し\n|列|\n|---|\n|値|"
-    with pytest.raises(ValueError, match="Markdown表の途中"):
+    with expected_error(ValueError, match="Markdown表の途中"):
         native_tables.line_insert(source, source.index("|列|"), identifier)
     assert native_tables.collect("本文", None, document) is None
-    with pytest.raises(ValueError, match="対応する表"):
+    with expected_error(ValueError, match="対応する表"):
         native_tables.collect("## 見出し\n" + marker, None, document)
     assert native_tables.collect("先頭行\n本文", native_tables.empty_book(document), document) == (
         [{"heading": "先頭行", "text": "本文"}],
         native_tables.empty_book(document),
     )
-    with pytest.raises(ValueError, match="各節"):
+    with expected_error(ValueError, match="各節"):
         native_tables.collect("## 空", native_tables.empty_book(document), document)
 
     from packages.frontend.src.web_app.native_formula import formula_text
@@ -198,20 +198,20 @@ def test_expanded_pure_unit_boundaries():
     assert formula_text({}) == "" and formula_text({"formula": None}) == ""
     assert formula_text({"formula": "=SUM('明細'!A1)"}) == "=SUM('明細'!A1)"
     grid = Grid(table)
-    with pytest.raises(ValueError, match="戻せる"):
+    with expected_error(ValueError, match="戻せる"):
         grid.undo()
-    with pytest.raises(ValueError, match="シート"):
+    with expected_error(ValueError, match="シート"):
         grid.choose_sheet(1)
-    with pytest.raises(ValueError, match="セル"):
+    with expected_error(ValueError, match="セル"):
         grid.select(1, 0)
-    with pytest.raises(ValueError, match="セル"):
+    with expected_error(ValueError, match="セル"):
         grid.move_handle("focus", 0, 1)
-    with pytest.raises(ValueError, match="範囲の端"):
+    with expected_error(ValueError, match="範囲の端"):
         grid.move_handle("wrong", 0, 0)
     before = deepcopy(grid.table)
-    with pytest.raises(ValueError, match="一つ以上"):
+    with expected_error(ValueError, match="一つ以上"):
         grid.structure("row", "delete")
-    with pytest.raises(ValueError, match="行列操作"):
+    with expected_error(ValueError, match="行列操作"):
         grid.structure("row", "wrong")
     grid.structure("row", "up")
     grid.structure("column", "down")
@@ -222,7 +222,7 @@ def test_expanded_pure_unit_boundaries():
     assert grid.sheet["columns"][0]["size"] == 64
     wide = Grid(native_tables.new_table(document, "最大列", 1, 100))
     before = deepcopy(wide.table)
-    with pytest.raises(ValueError, match="行列数の上限"):
+    with expected_error(ValueError, match="行列数の上限"):
         wide.structure("column", "insert")
     assert wide.table == before
     multi = deepcopy(table)
@@ -233,7 +233,7 @@ def test_expanded_pure_unit_boundaries():
     assert grid.cell() == {} and grid.selection == "A1"
     grid.undo()
     assert grid.table == multi and grid.sheet_index == 0 and grid.cell() == {}
-    with pytest.raises(ValueError, match="戻せる"):
+    with expected_error(ValueError, match="戻せる"):
         grid.undo()
     grid.redo()
     assert grid.sheet_index == 1 and grid.cell() == {}
@@ -242,7 +242,7 @@ def test_expanded_pure_unit_boundaries():
     assert grid.table["sheets"][1] == multi["sheets"][1]
 
 
-def test_expanded_backend_unit_boundaries(monkeypatch):
+def test_expanded_backend_unit_boundaries(monkeypatch, expected_error):
     """並列承認の設定から実行順を解決し、偽の承認履歴と不正PNGを拒否し、権限エラーの状態を区別する。"""
     import base64
     import struct
@@ -264,17 +264,17 @@ def test_expanded_backend_unit_boundaries(monkeypatch):
 
     monkeypatch.delenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", raising=False)
     graph.require_activation({"steps": ["admin"]})
-    with pytest.raises(Problem, match="互換性") as failure:
+    with expected_error(Problem, match="互換性") as failure:
         graph.require_activation({"access_steps": [stage("A")]})
     assert failure.value.code == 409
     monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
     graph.require_activation({"steps": [stage("A")]})
     assert graph.normalize(["department", "admin"]) == ["department", "admin"]
-    with pytest.raises(Problem, match="試行結果"):
+    with expected_error(Problem, match="試行結果"):
         graph.normalize(["plan:{}"])
-    with pytest.raises(Problem, match="混在"):
+    with expected_error(Problem, match="混在"):
         graph.normalize([stage("A"), "admin"])
-    with pytest.raises(Problem, match="段階のID"):
+    with expected_error(Problem, match="段階のID"):
         graph.normalize(["stage:invalid"])
     for values, reason in (
         ([stage("A"), stage("A")], "重複"),
@@ -283,7 +283,7 @@ def test_expanded_backend_unit_boundaries(monkeypatch):
         ([stage("A", after=("B",)), stage("B", after=("A",))], "循環"),
         ([stage("A", when=("x",), unless=("x",))], "適用条件"),
     ):
-        with pytest.raises(Problem, match=reason) as failure:
+        with expected_error(Problem, match=reason) as failure:
             graph.normalize(values)
         assert failure.value.code == 422
 
@@ -332,13 +332,13 @@ def test_expanded_backend_unit_boundaries(monkeypatch):
     assert graph.history(item) == [("up/A", "admin", "manager"), ("up/B", "team", "leader")]
     assert graph.unvoted(item) == actual[2:]
     for changes, reason in (({"vote_stages": ["up/A"]}, "段階"), ({"vote_stages": ["up/B", "up/A"]}, "承認順")):
-        with pytest.raises(Problem, match=reason) as failure:
+        with expected_error(Problem, match=reason) as failure:
             graph.history(item | changes)
         assert failure.value.code == 409
     legacy = {"steps": ["admin", "project_leader"], "votes": ["manager"]}
     assert graph.history(legacy) == [(None, "admin", "manager")]
     assert graph.unvoted(legacy) == ["project_leader"]
-    with pytest.raises(Problem, match="320"):
+    with expected_error(Problem, match="320"):
         graph.resolve([(str(i), [stage("s")]) for i in range(321)], belongs, None)
 
     signature = b"\x89PNG\r\n\x1a\n"
@@ -385,7 +385,7 @@ def test_expanded_backend_unit_boundaries(monkeypatch):
         signature + header() + chunk(b"IDAT", zlib.compress(b"\x05" + b"\x00" * 6)) + end,
         signature + header(mode=6) + chunk(b"tRNS", b"\x00" * 6) + data + end,
     ):
-        with pytest.raises((ValueError, StopIteration, zlib.error)):
+        with expected_error((ValueError, StopIteration, zlib.error)):
             png_size(invalid)
     body = {
         "sections": [{"heading": "節", "text": "本文"}],
@@ -403,14 +403,14 @@ def test_expanded_backend_unit_boundaries(monkeypatch):
         ({"cover_attachment": "other.png"}, "この版"),
         ({"cover_attachment": "cover.PNG", "attachments": [{"name": "cover.PNG", "data": "!"}]}, "静止PNG"),
     ):
-        with pytest.raises(Problem, match=reason) as failure:
+        with expected_error(Problem, match=reason) as failure:
             revision_object(body | changed)
         assert failure.value.code == 422
     require(True)
-    with pytest.raises(Problem) as failure:
+    with expected_error(Problem) as failure:
         require(False)
     assert (failure.value.code, str(failure.value)) == (403, "この操作を行う権限がありません。")
-    with pytest.raises(Problem) as failure:
+    with expected_error(Problem) as failure:
         require(False, 409, "世代不一致")
     assert (failure.value.code, str(failure.value)) == (409, "世代不一致")
     before = datetime.now(UTC)
@@ -418,7 +418,7 @@ def test_expanded_backend_unit_boundaries(monkeypatch):
     assert before <= observed <= datetime.now(UTC) and observed.utcoffset().total_seconds() == 0
 
 
-def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys):
+def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys, expected_error):
     """検査元と実行された直接検査を照合し、不正な元・重複・未実行を拒否して、URL入力の制約欠落を検出する。"""
     import json
     import runpy
@@ -450,14 +450,14 @@ def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys):
     missing = deepcopy(api)
     route = missing["paths"]["/api/groups/{key}/members"]["get"]
     route["parameters"] = [p for p in route["parameters"] if p["name"] != "limit"]
-    with pytest.raises(ValueError, match="URL入力制約"):
+    with expected_error(ValueError, match="URL入力制約"):
         inventory(missing)
     widened = deepcopy(api)
     (limit,) = [
         p for p in widened["paths"]["/api/groups/{key}/members"]["get"]["parameters"] if p["name"] == "limit"
     ]
     limit["schema"]["anyOf"][0].pop("maximum")
-    with pytest.raises(ValueError, match="URL入力制約"):
+    with expected_error(ValueError, match="URL入力制約"):
         inventory(widened)
 
     monkeypatch.chdir(tmp_path)
@@ -485,11 +485,11 @@ def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys):
         "expected_errors": set(),
     }
     for illegal in ("../fixture.py::test_case", "/tmp/fixture.py::test_case", "fixture.txt::test_case"):
-        with pytest.raises(ValueError, match="参照元が不正"):
+        with expected_error(ValueError, match="参照元が不正"):
             conditions.check_inventory(illegal, sources)
-    with pytest.raises(ValueError, match="参照元がありません"):
+    with expected_error(ValueError, match="参照元がありません"):
         conditions.check_inventory("fixture.py::test_missing", sources)
-    with pytest.raises(ValueError, match="複数の検査式"):
+    with expected_error(ValueError, match="複数の検査式"):
         conditions.check_inventory("fixture.py::test_duplicate", sources)
 
     records = {"QA": {"conditions": {"QA-001": "test_case", "QA-002": None}}}
@@ -516,17 +516,17 @@ def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys):
         ET.ElementTree(suite).write(report)
 
     make_xml(None, kind="error")
-    with pytest.raises(ValueError, match="テスト収集失敗"):
+    with expected_error(ValueError, match="テスト収集失敗"):
         conditions.summarize(records, plan, report)
     make_xml(None)
-    with pytest.raises(ValueError, match="識別子"):
+    with expected_error(ValueError, match="識別子"):
         conditions.summarize(records, plan, report)
     for nodes in ((node, node), ("fixture.py::unknown",)):
         make_xml(*nodes)
-        with pytest.raises(ValueError, match="実行計画"):
+        with expected_error(ValueError, match="実行計画"):
             conditions.summarize(records, plan, report)
     make_xml(node, lines=(7,), exception_lines=(4,))
-    with pytest.raises(ValueError, match="実行行"):
+    with expected_error(ValueError, match="実行行"):
         conditions.summarize(records, plan, report)
     make_xml(node, lines=(3,), exception_lines=(4,))
     good = conditions.summarize(records, plan, report)
@@ -542,7 +542,7 @@ def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(provenance, "identity", lambda: source)
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
     make_xml(node)
-    with pytest.raises(SystemExit, match="未達"):
+    with expected_error(SystemExit, match="未達"):
         runpy.run_path(str(command), run_name="__main__")
     failed = json.loads((evidence / "condition-results.json").read_text())
     assert failed["source"] == source and failed["attempt"] == 2
@@ -555,7 +555,7 @@ def test_expanded_validator_unit_boundaries(tmp_path, monkeypatch, capsys):
     assert actual == {"source": source, "attempt": 2, "conditions": good}
 
 
-def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, coverage_samples):
+def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, coverage_samples, expected_error):
     """実行元・再試行・要件変更・再生成・公開証跡を独立期待値で照合し、欠測や改変を拒む。"""
     import json
     import runpy
@@ -676,26 +676,26 @@ def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, cove
         entry(artifact_source, "verification")
         assert capsys.readouterr().out.strip() == "artifact=10"
         live["archive"] = producer | {"source": source | {"run": "41"}}
-        with pytest.raises(ValueError, match="別の検証結果"):
+        with expected_error(ValueError, match="別の検証結果"):
             entry(artifact_source, "distribution")
         offline.setenv("SOURCE_RUN", "42/other")
-        with pytest.raises(ValueError, match="実行番号"):
+        with expected_error(ValueError, match="実行番号"):
             artifact_source.lookup("distribution")
-    with pytest.raises(ValueError, match="生成元が不足"):
+    with expected_error(ValueError, match="生成元が不足"):
         artifact_source.producers({"acceptance": jobs["acceptance"]}, 3)
-    with pytest.raises(ValueError, match="生成元の失敗"):
+    with expected_error(ValueError, match="生成元の失敗"):
         artifact_source.producer_output("distribution", jobs["distribution"] | {"result": "failure"}, 3)
-    with pytest.raises(ValueError, match="生成元の失敗"):
+    with expected_error(ValueError, match="生成元の失敗"):
         artifact_source.producer_output(
             "distribution",
             {"result": "success", "outputs": jobs["distribution"]["outputs"] | {"artifact": "0"}},
             3,
         )
-    with pytest.raises(ValueError, match="生成ジョブ"):
+    with expected_error(ValueError, match="生成ジョブ"):
         artifact_source.select(report_jobs + report_jobs, [artifact], "distribution", sha, 42)
-    with pytest.raises(ValueError, match="実行元"):
+    with expected_error(ValueError, match="実行元"):
         artifact_source.select(report_jobs, [artifact | {"digest": "bad"}], "distribution", sha, 42)
-    with pytest.raises(ValueError, match="欠落"):
+    with expected_error(ValueError, match="欠落"):
         artifact_source.select(
             report_jobs, [historical, historical | {"name": "verification-2"}], "verification", sha, 42
         )
@@ -707,7 +707,7 @@ def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, cove
     monkeypatch.setenv("PR_BASE", sha)
     monkeypatch.setenv("PR_BRANCH", "feat/fixture")
     monkeypatch.delenv("PR_TITLE", raising=False)
-    with pytest.raises(ValueError, match="新しい受入条件"):
+    with expected_error(ValueError, match="新しい受入条件"):
         entry(requirements)
     spec.write_text('def test_case():\n    """改訂条件"""\n    assert 1 == 1\n')
     entry(requirements)
@@ -717,7 +717,7 @@ def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, cove
     entry(requirements)
     monkeypatch.setenv("PR_TITLE", "fix: fixture")
     entry(requirements)
-    with pytest.raises(ValueError, match="受入条件が必要"):
+    with expected_error(ValueError, match="受入条件が必要"):
         requirements.acceptance("def test_case(): pass", "tests/test_case.py")
 
     # 形式正本の有無と、文言変更を実際のAST変更から区別する。
@@ -729,17 +729,17 @@ def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, cove
     current = {point: "改訂条件"}
     old = {point: "初版条件"}
     original = 'def test_case():\n    """初版条件"""\n    assert 1 == 1\n'
-    with pytest.raises(ValueError, match="参照先がありません"):
+    with expected_error(ValueError, match="参照先がありません"):
         formal_scope.verify(records, current, {}, set(), lambda _: original)
     model.write_text("module fixture {}")
     formal_scope.verify(records, current, {}, set(), lambda _: original)
     formal_scope.verify(records, current, current, set(), lambda _: original)
     formal_scope.verify(records, current, old, {str(model)}, lambda _: original)
-    with pytest.raises(ValueError, match="モデル・実装観測"):
+    with expected_error(ValueError, match="モデル・実装観測"):
         formal_scope.verify(records, current, old, set(), lambda _: original)
     spec.write_text('def test_case():\n    """改訂条件"""\n    assert 2 == 2\n')
     formal_scope.verify(records, current, old, set(), lambda _: original)
-    with pytest.raises(ValueError, match="形式対象の観測"):
+    with expected_error(ValueError, match="形式対象の観測"):
         formal_scope.observation("value = 1", "test_case")
 
     # 再生成器の境界は固定出力のfixture。実際のコピー・再生成順序・バイト照合を試験する。
@@ -787,7 +787,7 @@ def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, cove
         design_check.check(baseline)
         assert order == list(expected_outputs)
         (baseline / "report.md").write_bytes(b"edited")
-        with pytest.raises(ValueError, match="report.md"):
+        with expected_error(ValueError, match="report.md"):
             design_check.check(baseline)
         entry(design_check, "--design")
         (baseline / "report.md").write_bytes(b"observed")
@@ -844,10 +844,10 @@ def test_expanded_provenance_unit_boundaries(tmp_path, monkeypatch, capsys, cove
     assert "90/100" in capsys.readouterr().out
     entry(provenance_coverage, raw, report, "--check-attempt", 3)
     assert "一致しました" in capsys.readouterr().out
-    with pytest.raises(ValueError, match="試行番号"):
+    with expected_error(ValueError, match="試行番号"):
         entry(provenance_coverage, raw, report, "--check-attempt", 4)
     raw.write_text(raw.read_text() + "\n")
-    with pytest.raises(ValueError, match="元データ"):
+    with expected_error(ValueError, match="元データ"):
         entry(provenance_coverage, raw, report, "--check-attempt", 3)
 
 
@@ -1286,7 +1286,12 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     from packages.backend.src.api import app
     from packages.tools.testing import body_contract, http_contracts, request_contract
     from packages.tools.testing.http_trace import CASE_OPERATIONS, boundary_operations
-    from tests.architecture.test_http_evidence import add_case, boundary_sample, operation_sample
+    from tests.architecture.test_http_evidence import (
+        add_case,
+        boundary_sample,
+        directory_boundary_sample,
+        operation_sample,
+    )
 
     specification = app.openapi()
     routes = request_contract.route_inventory(specification)
@@ -1420,6 +1425,27 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     unused = deepcopy(specification)
     unused["paths"]["/api/profile"]["parameters"] = {"description": "非操作"}
     assert request_contract.route_inventory(unused) == routes
+
+    request_contract.profile_contact_contract(specification)
+    for field, value in (
+        ("oneOf", []),
+        ("additionalProperties", True),
+        ("type", "array"),
+        ("required", ["id"]),
+    ):
+        edited = deepcopy(specification)
+        edited["components"]["schemas"]["OwnProfileContact"][field] = value
+        with expected_error(ValueError, match="本人連絡先"):
+            request_contract.profile_contact_contract(edited)
+    for field in ("verified_contact", "contact_status"):
+        edited = deepcopy(specification)
+        edited["components"]["schemas"]["OwnProfileContact"]["properties"][field]["anyOf"] = []
+        with expected_error(ValueError, match="本人連絡先"):
+            request_contract.profile_contact_contract(edited)
+    edited = deepcopy(specification)
+    edited["paths"]["/api/profile"]["get"]["responses"]["200"]["headers"].clear()
+    with expected_error(ValueError, match="本人連絡先"):
+        request_contract.profile_contact_contract(edited)
     altered = deepcopy(specification)
     altered["paths"]["/api/profile"]["get"]["responses"]["500"]["content"] = {}
     with expected_error(ValueError, match="共通HTTP応答契約の変更"):
@@ -1566,6 +1592,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
         outputs={"invite": invited, "repeat-invite": invited, "invited-member": [invited, invited]},
     )
     add_case(suite, invitation)
+    add_case(suite, directory_boundary_sample())
     junit = tmp_path / "tests.xml"
     ET.ElementTree(suite).write(junit)
     http_contracts.contract_docs(tmp_path, spec)
@@ -2283,6 +2310,10 @@ def _directory_independent_boundaries(expected_error, monkeypatch):
                 return {}
             if self.error == "malformed":
                 return {"Payload": io.BytesIO(b"not-json")}
+            if self.error == "not-response":
+                return []
+            if self.error == "not-stream":
+                return {"Payload": None}
             return {"Payload": io.BytesIO(json.dumps(self.identity).encode())}
 
         def admin_create_user(self, **kwargs):
@@ -2292,7 +2323,7 @@ def _directory_independent_boundaries(expected_error, monkeypatch):
                 raise ClientError(
                     {"Error": {"Code": self.create_error, "Message": "synthetic"}}, "AdminCreateUser"
                 )
-            return {"User": {"Attributes": self.record["UserAttributes"]}}
+            return {"User": {"Attributes": self.record["UserAttributes"], "Enabled": self.record["Enabled"]}}
 
         def admin_get_user(self, **kwargs):
             assert kwargs["UserPoolId"] == "synthetic-pool"
@@ -2328,8 +2359,14 @@ def _directory_independent_boundaries(expected_error, monkeypatch):
     assert directory.provision(request, None) == {"subject": "new-id", "contact": None}
     assert not directory.valid_contact(None) and not directory.valid_contact("a" * 254 + "@x.jp")
     assert not directory.valid_contact("not-an-email")
+    for invalid in (0, None, "false"):
+        external.identity = {"subject": "new-id", "conflict": invalid}
+        with expected_error(Problem, match="失敗"):
+            directory.directory_request({}, "失敗")
+    external.identity = {"subject": "new-id", "conflict": False}
+    assert directory.directory_request({}, "失敗") == external.identity
 
-    for error in ("sdk", "function", "missing", "malformed"):
+    for error in ("sdk", "function", "missing", "malformed", "not-response", "not-stream"):
         external.error = error
         with expected_error(Problem, match="失敗"):
             directory.directory_request({"operation": "synthetic"}, "失敗")
@@ -3483,7 +3520,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         def record_audit(self, row):
             return self.put("audit", row)
 
-        def renew_read(self):
+        def renew_read(self, *, write=True):
             self.renewals += 1
 
         def window(self, kind, after, limit, *, memberships=None):
@@ -3589,6 +3626,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         ("GET", "/api/documents/{key}/attachments/{name}", False, True),
         ("GET", "/api/documents/{key}/versions/{revision}", False, True),
         ("GET", "/api/profile", False, True),
+        ("GET", "/api/messages", False, True),
         ("POST", "/api/documents/{key}/approval-preview", False, False),
         ("PUT", "/api/profile", True, False),
         ("GET", "/api/documents/{key}/metrics", True, False),
@@ -3609,7 +3647,7 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         with expected_error(StopIteration):
             next(session)
         assert transactions[-1] == ("exit", write)
-    assert db.renewals == 6
+    assert db.renewals == 7
     assert dispatched == [
         ("recover", ("exit", False)),
         ("dispatch", [{"id": "synthetic-revision", "trace": "synthetic-trace"}], ("exit", True)),
@@ -4164,9 +4202,32 @@ def test_full_source_scope_inventory(expected_error):
     assert "合格を意味しない" in report["scope"]
     for name, job, artifact in (
         ("packages/model/encoder/handler.py", "distribution", "build/evidence/encoder-unit-coverage.json"),
+        ("packages/tools/testing/encoder_probe.py", "distribution", "build/evidence/encoder-tools-coverage.json"),
+        (
+            "packages/tools/testing/encoder_journey.py",
+            "distribution",
+            "build/evidence/encoder-tools-coverage.json",
+        ),
+        ("packages/tools/testing/encoder_unit.py", "distribution", "build/evidence/encoder-tools-coverage.json"),
+        (
+            "packages/tools/testing/native_spreadsheet_compatibility.py",
+            "replay",
+            "build/evidence/compatibility-tools-coverage.json",
+        ),
+        (
+            "packages/tools/testing/approval_graph_compatibility.py",
+            "replay",
+            "build/evidence/compatibility-tools-coverage.json",
+        ),
         ("packages/tools/build_lambda.py", "distribution", "build/evidence/lambda-build-coverage.json"),
         ("packages/tools/build_frontend.py", "distribution", "build/evidence/frontend-build-coverage.json"),
         ("packages/tools/ci/provenance.py", "architecture", "build/provenance-coverage.json"),
+        (
+            "packages/tools/testing/synthetic_lifecycle.py",
+            "architecture",
+            "build/synthetic-lifecycle-coverage.json",
+        ),
+        ("packages/tools/testing/failure_delivery.py", "architecture", "build/failure-delivery-coverage.json"),
         ("packages/tools/ci/check_text.py", "replay", "build/tools-cli-coverage.json"),
         ("packages/tools/testing/version_compatibility.py", "replay", "build/tools-cli-coverage.json"),
     ):
@@ -4183,17 +4244,39 @@ def test_full_source_scope_inventory(expected_error):
         "native-coverage",
         "native-pyodide-unit",
     }
-    assert result["packages/tools/ci/history.py"]["classification"] == "unregistered"
-    assert result["packages/tools/ci/history.py"]["evidence"] == []
+    assert result["packages/tools/ci/history.py"]["classification"] == "independent"
+    assert result["packages/tools/ci/history_impact.py"]["classification"] == "independent"
+    assert result["packages/tools/ci/guide_traceability.py"]["classification"] == "independent"
+    assert result["packages/tools/testing/http_trace.py"]["classification"] == "independent"
+    assert result["packages/tools/testing/recovery.py"]["classification"] == "independent"
+    assert result["packages/tools/design_docs.py"]["classification"] == "independent"
+    assert result["packages/tools/verify.py"]["classification"] == "independent"
+    assert result["packages/tools/testing/failure_delivery.py"]["classification"] == "dedicated"
     assert all(row["evidence"] == [] for path, row in result.items() if row["classification"] == "unregistered")
     infra = result["packages/infra/app.py"]
     assert infra["classification"] == "package_unit" and {entry["producer"] for entry in infra["evidence"]} == {
         "acceptance",
         "architecture",
     }
-    assert any("未登録・全体観測では完了しない" in line for line in scope_rows(rows))
+    # 正本が全登録になっても未登録の拒否表示を削除しない。意図的な一件欠落で独立確認する。
+    from unittest.mock import patch
+
+    from packages.tools.testing import coverage_gate
+
+    assert bool(report["counts"]["unregistered"]) == any(
+        "未登録・全体観測では完了しない" in line for line in scope_rows(rows)
+    )
+    omitted = "packages/tools/testing/failure_delivery.py"
+    with patch.dict(
+        coverage_gate.DEDICATED_COVERAGE,
+        {name: value for name, value in coverage_gate.DEDICATED_COVERAGE.items() if name != omitted},
+        clear=True,
+    ):
+        missing = scope_inventory(rows)["files"][omitted]
+        assert missing["classification"] == "unregistered" and missing["evidence"] == []
+        assert any(omitted in line and "未登録・全体観測では完了しない" in line for line in scope_rows(rows))
     with expected_error(ValueError, match="欠落"):
-        scope_inventory({k: v for k, v in rows.items() if k != "packages/tools/ci/history.py"})
+        scope_inventory({k: v for k, v in rows.items() if k != "packages/tools/testing/http_trace.py"})
     with expected_error(ValueError, match="対象外"):
         scope_inventory(rows | {"packages/backend/src/absent.py": rows["packages/backend/src/api.py"]})
 
@@ -4715,7 +4798,8 @@ def test_assurance_image_recovery_independent_unit(tmp_path, monkeypatch, expect
         restore_point=recovery.LOCAL_POINT,
         budget_yen=0,
         observations=recovery.OBSERVATIONS.copy(),
-        checkpoint_fingerprint="a" * 64,
+        checkpoint_manifest={"db": "a" * 64, "ObjectsFixture/" + "c" * 32: "b" * 64},
+        checkpoint_fingerprint=recovery.fingerprint({"db": "a" * 64, "ObjectsFixture/" + "c" * 32: "b" * 64}),
         template_fingerprint="b" * 64,
         configuration_fingerprint="c" * 64,
         begin=stamp,
@@ -4724,12 +4808,17 @@ def test_assurance_image_recovery_independent_unit(tmp_path, monkeypatch, expect
         start=stamp + 3,
         resumed=stamp + 4,
         deleted=stamp + 5,
-        monotonic_ticks={"point": 1, "latest": 2, "start": 3, "resumed": 4},
+        monotonic_ticks={"begin": 1, "point": 2, "latest": 3, "start": 4, "resumed": 5, "deleted": 6},
         rpo_ns=1,
         rto_ns=1,
+        cleanup_ns=1,
         real_rpo_ns=None,
         real_rto_ns=None,
-        unavailable=["実災害時の独立した失効台帳・RPO/RTO"],
+        unavailable=recovery.UNAVAILABLE.copy(),
+        measurements=recovery.MEASUREMENTS.copy(),
+        rpo_scope=recovery.RPO_SCOPE,
+        rto_scope=recovery.RTO_SCOPE,
+        revocation_guard_scope=recovery.REVOCATION_SCOPE,
     )
     lines = recovery_evidence.assertion_line()
     values = {key: [json.dumps(receipt)], "assertion_line": [str(lines)]}
@@ -5260,3 +5349,3473 @@ def test_guide_and_download_source_unit(tmp_path, expected_error):
     report = "\n".join(guide_stage_ranges.markdown(measured))
     assert "登録観測点 2件／通常案内 2条件" in report and "| portal | 1 | 0 | 0 | 0 |" in report
     assert "未計測 1件" in report and "実行範囲だけの集計" in report
+
+
+def test_cedar_receipt_independent_units(tmp_path, monkeypatch, expected_error):
+    """Cedarとの比較用の全役割・段階・公開履歴のJUnit受領で属性欠落・拒否時更新・別版・二重計測を拒否する。"""
+    import json
+    import runpy
+    from pathlib import Path
+    from xml.etree.ElementTree import Element, ElementTree, SubElement
+
+    from packages.backend.src.api import app
+    from packages.tools.testing import archive_policy96 as archive
+    from packages.tools.testing import authorization_cases, cedar_observations
+    from packages.tools.testing import graph_policy96 as graph
+    from packages.tools.testing import lifecycle_policy96 as lifecycle
+    from packages.tools.testing import native_policy96 as native_policy
+    from packages.tools.testing import operations_policy96 as operations
+    from packages.tools.testing import remaining_policy96 as remaining
+
+    facts = {
+        "tokenAdmin": False,
+        "tokenAuditor": False,
+        "currentAdmin": False,
+        "disabled": False,
+        "scopeGroups": ["team"],
+        "groups": {"team": {"leaders": [], "members": [], "viewers": []}},
+        "owner": "owner",
+        "epoch": 1,
+        "grant": None,
+        "accessRoute": ["project_leader"],
+    }
+    extra = {
+        "verifiedSupervisors": [],
+        "activityActor": "actor",
+        "recipient": "reader",
+        "draftAuthor": "owner",
+        "approvedRule": True,
+        "routeUsable": True,
+        "catalogActive": True,
+        "metadataGroup": "no-metadata-group",
+        "snapshotIssuer": "upper-auditor",
+        "snapshotCurrent": True,
+        "snapshotHash": "a" * 64,
+        "snapshotAsOf": "2026-12-24T00:00:00+00:00",
+    }
+
+    def rows_for(module):
+        result = []
+        for (actor, op), allowed in module.expected_cases().items():
+            screen, route, condition = module.OPERATIONS[op][:3]
+            row = dict(
+                actor=actor,
+                operation=op,
+                expected=allowed,
+                allowed=allowed,
+                status=module.expected_status(actor, op),
+                screen=screen,
+                route=route,
+                condition=condition,
+            )
+            if module is not operations:
+                row.update(changed=[], facts=deepcopy(facts))
+            if module is remaining:
+                row["facts"]["extra"] = deepcopy(extra)
+                row["changed"] = [["profile", "fixture"]] if allowed and op not in remaining.READS else []
+                row["objects"] = ["fixture"] if allowed and op == "revision" else []
+                row["external_calls"] = int(allowed and op == "invite")
+            result.append(row)
+        return result
+
+    op_rows = rows_for(operations)
+    life_rows = rows_for(lifecycle)
+    remaining_rows = rows_for(remaining)
+    archive_rows = []
+    for (actor, scenario), allowed in archive.expected_cases().items():
+        actual = deepcopy(facts)
+        actual["disabled"] = actor == "disabled"
+        actual["scopeGroups"] = ["team", "parent", "root"]
+        actual["groups"] = {
+            group: {"leaders": [], "members": [], "viewers": []} for group in actual["scopeGroups"]
+        }
+        actual["archive"] = {
+            "valid": scenario != "malformed",
+            "published": scenario not in {"unpublished", "malformed"},
+            "owned": scenario not in {"foreign", "missing", "malformed"},
+            "current": scenario == "current",
+        }
+        archive_rows.append(
+            dict(
+                actor=actor,
+                scenario=scenario,
+                operation="archive",
+                expected=allowed,
+                allowed=allowed,
+                status=archive.expected_status(actor, scenario),
+                route=archive.ROUTE,
+                condition=archive.CONDITION,
+                facts=actual,
+                objects=[],
+                external_calls=0,
+                changed=["audit", "audit-trace"] if allowed else [],
+            )
+        )
+    # 合成の受領検査は実HTTPとは別。既知の段階履歴・所属を固定する。
+    parallel_rows = []
+    for label, (channel, actor, stage, status) in graph.CASES.items():
+        extra = channel == "access"
+        stages = {
+            "a": ("review-a", []),
+            "b": ("review-b", []),
+            "joint": ("lead", ["extra" if extra else "a", "b"]),
+        }
+        if extra:
+            stages["extra"] = ("review-c", ["a"])
+        history = graph.HISTORY[label]
+        parallel_rows.append(
+            {
+                "case": label,
+                "channel": channel,
+                "status": status,
+                "allowed": status == 200,
+                "changed": status == 200,
+                "facts": {
+                    "actor": actor,
+                    "applicant": "reader2" if extra else "owner",
+                    "selected": ("foreign/" if "foreign" in label else "doc/") + stage,
+                    "generation": 7,
+                    "requested": 6 if "stale" in label else 7,
+                    "plan": [
+                        {"id": "doc/" + key, "assignee": "person/" + subject, "after": ["doc/" + v for v in after]}
+                        for key, (subject, after) in stages.items()
+                    ],
+                    "completed": ["doc/" + key for key in history],
+                    "voters": [stages[key][0] for key in history],
+                    "members": ["review-b", "review-c", "lead"]
+                    + ([] if label == "access-prior-lost" else ["review-a"]),
+                    "disabled": [],
+                    "pending": label != "access-closed",
+                    "condition_members": ["reader2"],
+                },
+            }
+        )
+    native_rows = []
+    for label, (actor, operation, revision, status) in native_policy.CASES.items():
+        before = label.startswith("before-")
+        removed = label.startswith("removed-")
+        native_rows.append(
+            {
+                "case": label,
+                "operation": operation,
+                "revision": revision,
+                "status": status,
+                "allowed": status == 200,
+                "changed": ["audit", "audit-trace"] if status == 200 else [],
+                "objects_changed": False,
+                "facts": {
+                    "actor": actor,
+                    "members": ["owner", "lead"] + ([] if removed else ["editor"]),
+                    "leaders": ["owner", "lead"],
+                    "grant": {
+                        "author": actor,
+                        "status": "取消済み" if label.startswith("revoked-") else "承認済み",
+                        "epoch": 2,
+                        "steps": ["project_leader"],
+                        "votes": ["lead"],
+                    }
+                    if actor == "reader"
+                    else None,
+                    "epoch": 2,
+                    "route": ["project_leader"],
+                    "published": ("a" if before else "b") * 32,
+                    "selected": ("a" if revision == "old" else "b") * 32,
+                    "released": not (before and revision == "new"),
+                },
+            }
+        )
+    first = [
+        (case["actor"], case["stage"], case["permit"] | {"unknown": False}) for case in authorization_cases.CASES
+    ]
+    values = [("observations", x) for x in first] + [
+        ("operation_observations96", op_rows),
+        ("lifecycle_observations96", life_rows),
+        ("lifecycle_inventory96", lifecycle.inventory96(app.openapi())),
+        ("remaining_observations96", remaining_rows),
+        ("archive_observations96", archive_rows),
+        ("parallel_observations96", parallel_rows),
+        ("native_observations96", native_rows),
+    ]
+    monkeypatch.chdir(tmp_path)
+    Path("build").mkdir()
+    path = Path("build/model-http.xml")
+
+    def write(entries):
+        xml = Element("testsuite")
+        for key, value in entries:
+            SubElement(xml, "property", name=key, value=json.dumps(value))
+        ElementTree(xml).write(path, encoding="utf-8")
+
+    write(values)
+    extracted = cedar_observations.extract(path)
+    assert len(extracted) == 180 and {r["actor"] for r in extracted} == set(authorization_cases.ACTORS)
+    assert all(not r["allowed"] for r in extracted if r["operation"] == "unknown")
+    for invalid in (
+        values[1:],
+        values + [values[0]],
+        [(values[0][0], ("unknown", "draft", first[0][2])), *values[1:]],
+        [(values[0][0], (first[0][0], first[0][1], {"unknown": False})), *values[1:]],
+    ):
+        write(invalid)
+        with expected_error(ValueError):
+            cedar_observations.extract(path)
+    factories = [
+        ("operation_observations96", operations.extract_operations96),
+        ("lifecycle_observations96", lifecycle.extract_lifecycle96),
+        ("remaining_observations96", remaining.extract_remaining96),
+        ("archive_observations96", archive.extract_archive96),
+        ("parallel_observations96", graph.extract_parallel96),
+        ("native_observations96", native_policy.extract_native96),
+    ]
+    for key, extract in factories:
+        write(values)
+        original = next(x for name, x in values if key == name)
+        assert extract(path)["rows"] == original
+        for invalid in ([row for row in values if row[0] != key], values + [(key, original)]):
+            write(invalid)
+            with expected_error(ValueError):
+                extract(path)
+
+    def edited(key, change):
+        replaced = deepcopy(values)
+        rows = next(value for name, value in replaced if name == key)
+        change(rows)
+        write(replaced)
+
+    def fail_life(change):
+        edited("lifecycle_observations96", change)
+        with expected_error(ValueError):
+            lifecycle.extract_lifecycle96(path)
+
+    fail_life(lambda rows: rows[0].update(route="POST /wrong"))
+    fail_life(lambda rows: next(r for r in rows if not r["allowed"]).update(changed=["doc"]))
+    fail_life(lambda rows: rows[0]["facts"]["groups"]["team"].update(members="invalid"))
+    fail_life(lambda rows: rows[0]["facts"].update(epoch=3))
+    fail_life(lambda rows: rows[0]["facts"].update(grant={"id": "here"}))
+    missing = deepcopy(app.openapi())
+    del missing["paths"]["/api/documents/{key}"]["get"]
+    with expected_error(ValueError, match="現行API"):
+        lifecycle.inventory96(missing)
+
+    def fail_remaining(change):
+        edited("remaining_observations96", change)
+        with expected_error(ValueError):
+            remaining.extract_remaining96(path)
+
+    fail_remaining(lambda rows: rows[0].update(route="POST /wrong"))
+    fail_remaining(lambda rows: next(r for r in rows if not r["allowed"]).update(changed=["doc"]))
+    fail_remaining(
+        lambda rows: next(r for r in rows if r["operation"] == "audit_snapshot")["facts"]["extra"].update(
+            snapshotIssuer="other"
+        )
+    )
+    fail_remaining(
+        lambda rows: next(r for r in rows if r["allowed"] and r["operation"] not in remaining.READS).update(
+            changed=[]
+        )
+    )
+    for change in (
+        lambda rows: rows[0].update(allowed=not rows[0]["allowed"]),
+        lambda rows: rows[0]["facts"]["archive"].pop("owned"),
+        lambda rows: rows[0].update(objects=["unrelated"]),
+        lambda rows: rows[0].update(external_calls=1),
+        lambda rows: rows[0].update(changed=["doc"]),
+        lambda rows: rows.pop(),
+        lambda rows: rows.append(rows[0]),
+    ):
+        edited("archive_observations96", change)
+        with expected_error(ValueError):
+            archive.extract_archive96(path)
+    for change in (
+        lambda rows: rows.pop(),
+        lambda rows: rows.append(rows[0]),
+        lambda rows: rows[0].update(allowed=True),
+        lambda rows: rows[0]["facts"].pop("members"),
+        lambda rows: rows[0]["facts"]["plan"].append(rows[0]["facts"]["plan"][0]),
+        lambda rows: rows[0]["facts"].update(condition_members=["owner"]),
+        lambda rows: rows[0]["facts"]["plan"][2].update(after=[]),
+        lambda rows: rows[0]["facts"].update(completed=["doc/a"], voters=["review-a"]),
+        lambda rows: rows[0]["facts"].update(disabled=[False]),
+    ):
+        edited("parallel_observations96", change)
+        with expected_error(ValueError):
+            graph.extract_parallel96(path)
+    for change in (
+        lambda rows: rows.pop(),
+        lambda rows: rows.append(rows[0]),
+        lambda rows: rows[0].update(objects_changed=True),
+        lambda rows: rows[0]["facts"].update(published="invalid"),
+        lambda rows: rows[0]["facts"]["grant"].update(votes=["outsider"]),
+        lambda rows: next(row for row in rows if row["facts"]["grant"] is None)["facts"].update(
+            grant=rows[0]["facts"]["grant"]
+        ),
+    ):
+        edited("native_observations96", change)
+        with expected_error(ValueError):
+            native_policy.extract_native96(path)
+    write(values)
+    runpy.run_module("packages.tools.testing.cedar_observations", run_name="__main__")
+    assert json.loads(Path("build/cedar-observations.json").read_text()) == extracted
+    for name, rows in [
+        ("operations96", op_rows),
+        ("lifecycle96", life_rows),
+        ("remaining96", remaining_rows),
+        ("archive96", archive_rows),
+        ("parallel96", parallel_rows),
+        ("native96", native_rows),
+    ]:
+        assert json.loads(Path("build/cedar-" + name + ".json").read_text())["rows"] == rows
+
+
+def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
+    """保存先の実SQLite単体観測とページ計測の証跡受領で、未確定更新・物理版・未登録SQL・別条件と不足を拒否する。"""
+    import json
+
+    from packages.database.src import store
+    from packages.tools.testing import paging_evidence, storage_evidence, storage_routes, storage_trace
+    from packages.tools.testing.storage_inventory import sources
+
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "db"))
+    objects = tmp_path / "objects"
+    objects.mkdir()
+    monkeypatch.setenv("WIKI_OBJECTS", str(objects))
+    store.Objects().save("body", {"text": "private fixture"})
+    assert list(storage_trace.object_snapshot()) == ["body"]
+    with store.transaction(True) as db:
+        db.put("doc", {"id": "one", "text": "original"})
+    before = storage_trace.snapshot()
+    assert before == {("doc", "one"): (1, {"id": "one", "text": "original"})}
+    observer = storage_trace.Observer(monkeypatch, record_sites=True)
+    with observer.capture(), store.transaction(True) as db:
+        old = db.get("doc", "one")
+        db.put("doc", old | {"text": "updated ' internal"})
+        db.put("doc", {"id": "other"})
+        db.remove("doc", "other")
+        db.put("doc", {"id": "two"})
+        audit = {"id": "y/one/event", "trace": "a" * 32, "document": "one"}
+        db.record_audit(audit)
+        assert list(db.document_audit("one")) == [audit]
+        assert list(db.indexed_audit(audit["trace"])) == [audit]
+        from packages.backend.src.wiki import Wiki
+
+        assert Wiki(db, store.Objects(), "owner").row("doc", "one")["id"] == "one"
+        db.prefetch("doc", ["one", "two"])
+        assert db.get("doc", "two") == {"id": "two"}
+        assert len(db.rows("doc")) == 2 and len(db.window("doc", "", 1)) == 1
+    after = storage_trace.snapshot()
+    changed = {("doc", "one"), ("doc", "two"), ("audit", "y/one/event"), ("audit-trace", "a" * 32 + "/one/event")}
+    # The write-set includes transient SQL attempts, which a success receipt must not silently omit.
+    with expected_error(ValueError, match="許可した更新行"):
+        observer.receipt(before, after, changed)
+    assert storage_trace.changed(before, after) == changed and after["doc", "one"][0] == 2
+    assert observer.sites and observer.calls
+    assert storage_routes.observed_sites(observer.sites) and storage_routes.observed_reads(observer.sites)
+    before = after
+    with observer.capture(), store.transaction(True) as db:
+        db.get("doc", "one")
+        db.put("doc", {"id": "one", "text": "again"})
+        db.remove("doc", "two")
+        db.put("doc", {"id": "three"})
+    after = storage_trace.snapshot()
+    expected = {("doc", "one"), ("doc", "two"), ("doc", "three")}
+    assert observer.receipt(before, after, expected) == {
+        "commit": True,
+        "changed": 3,
+        "mutations": {"DELETE doc": 1, "INSERT doc": 1, "UPDATE doc": 1},
+    }
+    assert "again" not in str(observer.events) and "again" not in str(observer.native)
+    with expected_error(ValueError, match="直接SQL"):
+        storage_trace.checked(
+            observer.events, observer.native + [("UNREGISTERED", None, None)], before, after, expected
+        )
+    with expected_error(ValueError, match="到達"):
+        storage_trace.checked(
+            observer.events, observer.native, before, after, expected, attempted={("doc", "never")}
+        )
+    incorrect = after | {("doc", "one"): (99, after["doc", "one"][1])}
+    with expected_error(ValueError, match="物理版"):
+        storage_trace.checked(observer.events, observer.native, before, incorrect, expected)
+    with expected_error(ValueError, match="物理版"):
+        storage_trace.checked(
+            [("UPDATE", "doc", "absent")],
+            [("UPDATE", "doc", "absent"), ("COMMIT", None, None)],
+            {},
+            {("doc", "absent"): (1, {})},
+            {("doc", "absent")},
+        )
+    before = after
+    with expected_error(RuntimeError), observer.capture(), store.transaction(True) as db:
+        db.put("doc", {"id": "rollback"})
+        raise RuntimeError("stop")
+    assert observer.receipt(
+        before, storage_trace.snapshot(), set(), rollback=True, attempted={("doc", "rollback")}
+    ) == {"commit": False, "changed": 0, "mutations": {"INSERT doc": 1}}
+    with observer.capture(), store.transaction(True) as db:
+        db.get("doc", "one")
+        db.renew_read()
+        db.get("doc", "one")
+        db.put("doc", {"id": "one", "text": "after renew"})
+    after = storage_trace.snapshot()
+    with expected_error(ValueError, match="確定していない"):
+        observer.receipt(before, after, {("doc", "one")})
+    assert observer.receipt(before, after, {("doc", "one")}, allow_read_renewal=True)["changed"] == 1
+    for statement, args in [
+        ("SELECT * FROM outside", ()),
+        ("CREATE TABLE entries (id TEXT)", ()),
+        ("SELECT payload FROM entries WHERE kind=?", ("unknown",)),
+    ]:
+        with expected_error(ValueError):
+            storage_trace.operation(statement, args)
+    assert storage_trace.native_operation("SELECT unrelated") == ("UNREGISTERED", None, None)
+    monkeypatch.setenv("DSQL_HOST", "blocked-test-only")
+    with expected_error(ValueError, match="合成SQLite"):
+        storage_trace.snapshot()
+    monkeypatch.delenv("DSQL_HOST")
+    # Receipt renderer holds the registered actual assertion line, not a guessed one.
+    for node, (key, _, _) in storage_evidence.RECEIPTS.items():
+        values = {
+            key: [json.dumps(storage_evidence.EXPECTED[key])],
+            "assertion_line": list(map(str, storage_evidence.direct_assertions(node))),
+        }
+        assert storage_evidence.receipt(values, node)
+        for invalid in (
+            {},
+            values | {key: values[key] * 2},
+            values | {key: ["{}"]},
+            values | {"assertion_line": []},
+        ):
+            with expected_error(ValueError):
+                storage_evidence.receipt(invalid, node)
+        with expected_error(ValueError, match="受入条件が不一致"):
+            storage_evidence.receipt(values, "a::other")
+    assert storage_evidence.receipt({}, "a::other") == []
+    uncalled = set(storage_routes.row_reference_scope())
+    row = next(
+        (f, fn, line, kind, method)
+        for kind, op, f, fn, line, method in sources()
+        if op == "R" and (f, fn, method) == ("wiki.py", "row", "get") and kind in uncalled
+    )
+    with expected_error(ValueError, match="動的呼出し"):
+        storage_routes.read_scope({"observed_reads": [row], "called_reads": [row]})
+
+    # Physical versions and absent authorization entries are both part of the read boundary.
+    with store.transaction() as db:
+        assert db.same_read_stamp({})
+        assert db.get("doc", "one") is not None and db.get("access", "missing") is None
+        observed = db.read_stamp()
+        assert observed == {("doc", "one"): 4, ("access", "missing"): None}
+        db.renew_read(write=False)
+        assert db.read_stamp() == {} and db.same_read_stamp(observed)
+        assert not db.same_read_stamp(observed | {("doc", "one"): 3})
+    with store.transaction(True) as db:
+        db.put("access", {"id": "missing"})
+    with store.transaction() as db:
+        assert not db.same_read_stamp(observed)
+
+    from types import SimpleNamespace
+
+    from packages.backend.src.catalog import stable_read
+    from packages.backend.src.errors import Problem
+
+    for outcomes, calls in (([True], 1), ([False, True], 2), ([False, False], 2)):
+        fetched, refreshed = [], []
+        boundary = SimpleNamespace(
+            read_stamp=lambda: {"independent": len(fetched)},
+            same_read_stamp=lambda stamp: outcomes.pop(0),
+        )
+        wiki = SimpleNamespace(db=boundary, refresh=lambda: refreshed.append(True))
+
+        def fetch():
+            fetched.append(len(fetched) + 1)
+            return fetched[-1]
+
+        if outcomes == [False, False]:
+            with expected_error(Problem, match="一覧の内容が変わりました"):
+                stable_read(wiki, fetch)
+        else:
+            assert stable_read(wiki, fetch) == calls
+        assert len(fetched) == len(refreshed) == calls and outcomes == []
+    assert stable_read(SimpleNamespace(refresh=None), lambda: 7) == 7
+
+    # A tiny synthetic timing receipt proves only acceptance/rejection of the reporting contract.
+    measures = {}
+    for kind, selected in paging_evidence.KINDS.items():
+        for pos in paging_evidence.POS:
+            legacy = pos == "legacy"
+            reads = {selected: 805 if legacy else 10}
+            if kind == "catalog":
+                reads["doc"] = 805 if legacy else 407
+            if kind == "notice":
+                reads["doc"] = 805 if legacy else 50
+            versions = reads | {"governance": 0}
+            keys = reads | {"governance": 1}
+            version_sql = sum((n + 399) // 400 for n in keys.values())
+            measures[f"{kind}-{pos}"] = {
+                "samples": 20,
+                "sql": (20 if legacy else 5) + version_sql + 1,
+                "bytes": 10000 if legacy else 1000,
+                "p95_ms": 2.1,
+                "rows": reads,
+                "version_sql": version_sql,
+                "version_keys": keys,
+                "identity_sql": 2,
+                "version_rows": versions,
+                "version_logical_bytes": {key: count * 32 for key, count in versions.items()},
+            }
+    proof = {
+        "measurements": measures,
+        "plans": [
+            "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)",
+            "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)",
+        ],
+        "candidate_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)"],
+        "version_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"],
+        "equivalent": [36, 36],
+        "dsql_sql_contract": True,
+    }
+    key, node = paging_evidence.KEY, paging_evidence.NODE
+    values = {key: [json.dumps(proof)]}
+    rendered = "\n".join(paging_evidence.render(values, node))
+    assert f"|catalog-middle|{measures['catalog-middle']['sql']}|407|10|" in rendered
+    assert "実クラスタの実行計画・実測は未確認" in rendered
+    assert paging_evidence.render({}, "other") == []
+    for invalid, where in ((values, "other"), ({}, node), (values | {key: values[key] * 2}, node)):
+        with expected_error(ValueError):
+            paging_evidence.render(invalid, where)
+    for update in (
+        {"equivalent": [35, 36]},
+        {"dsql_sql_contract": False},
+        {"plans": []},
+        {"measurements": {}},
+        {"candidate_plan": []},
+        {"version_plan": []},
+        {"candidate_plan": proof["candidate_plan"] + ["TEMP B-TREE FOR ORDER BY"]},
+    ):
+        with expected_error(ValueError):
+            paging_evidence.render({key: [json.dumps(proof | update)]}, node)
+    for name, update in [
+        ("catalog-first", {"samples": 19}),
+        ("catalog-first", {"sql": 0}),
+        ("catalog-first", {"sql": True}),
+        ("catalog-first", {"bytes": 0}),
+        ("catalog-first", {"bytes": True}),
+        ("catalog-first", {"p95_ms": float("inf")}),
+        ("catalog-first", {"p95_ms": 0}),
+        ("catalog-first", {"rows": {"doc": 400, "rev": 10}}),
+        ("catalog-first", {"rows": {"doc": 407, "rev": 0}}),
+        ("catalog-first", {"rows": {"doc": 407, "rev": 11}}),
+        ("catalog-first", {"bytes": 2000}),
+        ("catalog-first", {"sql": 12 + measures["catalog-first"]["version_sql"] + 1}),
+        ("notice-first", {"sql": measures["notice-legacy"]["sql"]}),
+        ("catalog-first", {"identity_sql": 1}),
+        ("catalog-first", {"version_sql": 0}),
+        ("catalog-first", {"version_rows": {"doc": 406, "rev": 10, "governance": 0}}),
+        ("catalog-first", {"version_keys": {"doc": 406, "rev": 10, "governance": 1}}),
+        ("catalog-first", {"version_logical_bytes": {"doc": 0, "rev": 320, "governance": 0}}),
+        ("notice-first", {"rows": {"doc": 101, "rev": 10}}),
+    ]:
+        bad = proof | {"measurements": measures | {name: measures[name] | update}}
+        with expected_error(ValueError):
+            paging_evidence.render({key: [json.dumps(bad)]}, node)
+    # Missing or removed assertion, diagnosed from a disposable source rather than changing the real tests.
+    fake = tmp_path / "missing-tests"
+    (fake / "tests").mkdir(parents=True)
+    (fake / "tests/test_storage.py").write_text("def test_other():\n    pass\n")
+    monkeypatch.chdir(fake)
+    with expected_error(ValueError, match="存在しません"):
+        storage_evidence.direct_assertions(storage_evidence.ROUTE_NODE)
+    (fake / "tests/test_storage.py").write_text("def test_storage_route_journey():\n    pass\n")
+    with expected_error(ValueError, match="登録が不一致"):
+        storage_evidence.direct_assertions(storage_evidence.ROUTE_NODE)
+
+
+def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expected_error):
+    """画面操作のSQL観測・証跡の集約・配布版切戻しを独立したASGIと局所ファイルから検証し、未知の記録・誤公開を拒否する。"""
+    import asyncio
+    import json
+    import runpy
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from packages.backend.src.api import app
+    from packages.database.src import store
+    from packages.tools.ci import provenance, release
+    from packages.tools.testing import browser_actions, browser_contract, release_drill
+
+    spec = app.openapi()
+    monkeypatch.delenv("DSQL_HOST", raising=False)
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "db"))
+    with store.transaction(True) as db:
+        db.put("doc", {"id": "one"})
+    monkeypatch.chdir(tmp_path)
+    Path("build/evidence").mkdir(parents=True)
+    file = Path("build/evidence/browser.jsonl")
+
+    # Record via the actual ASGI decorator with a local SQL body; not a physical-browser observation.
+    async def endpoint(scope, receive, send):
+        with store.transaction() as db:
+            data = db.get("doc", "one")
+            assert data == {"id": "one"}
+        if scope.get("set_route", True):
+            scope["route"] = SimpleNamespace(path_format=scope["path"])
+        if scope.get("respond", True):
+            await send({"type": "http.response.start", "status": scope["status"]})
+        await send({"type": "http.response.body", "body": b""})
+
+    monkeypatch.setattr(store.Store, "sql", store.Store.sql)
+    middleware = browser_contract.observe(endpoint)
+
+    async def execute(
+        action, query, *, screen="workspace", path="/api/documents", status=200, route=True, respond=True
+    ):
+        messages = []
+
+        async def send(message):
+            messages.append(message)
+
+        async def receive():
+            return {}
+
+        await middleware(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": path,
+                "headers": [(b"x-test-screen", screen.encode()), (b"x-test-action", action.encode())],
+                "query_string": query.encode(),
+                "status": status,
+                "set_route": route,
+                "respond": respond,
+            },
+            receive,
+            send,
+        )
+        assert messages[-1]["type"] == "http.response.body"
+        assert browser_contract.current.get() is None
+
+    asyncio.run(execute("", "", screen="unknown"))
+    assert json.loads(file.read_text()) == ["initial", "GET", "/api/documents", 200, ["SELECT doc"]]
+    cases = [
+        ("create", "workspace=true&document=" + "a" * 32, "/api/documents", "workspace=true&document={key}"),
+        ("open", "workspace=true", "/api/documents/{key}", "workspace=true"),
+        ("create", "catalog=true", "/api/me", "catalog=true"),
+        ("submit", "view=workspace&number=1", "/api/catalog", "view=workspace&number=1"),
+        (
+            "attachment-allowed",
+            "workspace=false&revision=" + "a" * 32,
+            "/api/documents/{key}/attachments/{name}",
+            "revision=<revision>&workspace=false",
+        ),
+        ("access-apply", "", "/api/access-requests", ""),
+        ("invitation", "", "/api/groups", ""),
+        (
+            "reader-open-space",
+            "number=1&metadata=&space=" + "a" * 32,
+            "/api/catalog",
+            "number=1&metadata=&space=<group>",
+        ),
+        ("writer-metadata-submit", "", "/api/documents/{key}/revisions", ""),
+        ("profile-contact", "contact=true", "/api/profile", "contact=true"),
+    ]
+    for action, query, path, shape in cases:
+        asyncio.run(execute(action, query, path=path))
+        last = json.loads(file.read_text().splitlines()[-1])
+        assert last[-2:] == [action, shape]
+    before = file.read_bytes()
+    asyncio.run(execute("", "", route=False))
+    asyncio.run(execute("", "", respond=False))
+    assert file.read_bytes() == before
+    for action, query, path in [
+        ("unknown", "", "/api/me"),
+        ("create", "unexpected=true", "/api/me"),
+        ("create", "catalog=true", "/api/documents"),
+    ]:
+        with expected_error(ValueError):
+            asyncio.run(execute(action, query, path=path))
+        assert browser_contract.current.get() is None and file.read_bytes() == before
+    with store.transaction() as db:
+        assert db.get("doc", "one") == {"id": "one"}
+    assert browser_contract.sql_kind("SELECT payload FROM entries WHERE kind='audit'", ()) == "SELECT audit"
+
+    # The independent matrix receives a complete synthetic schema sample; the actual browser receipt is a distinct stage.
+    events = [
+        ["documents", "POST", "/api/documents/{key}/revisions", 201, ["INSERT rev"]],
+        ["questions", "POST", "/api/answers", 200, ["SELECT doc"]],
+        ["documents", "GET", "/api/documents/{key}", 200, ["INSERT audit"]],
+    ]
+    for invalid in (
+        events[:2],
+        [events[0][:3] + [199, []], *events[1:]],
+        [events[0][:4] + [["SELECT unknown"]], *events[1:]],
+    ):
+        with expected_error(ValueError):
+            browser_contract.matrix(spec, invalid)
+    actions = []
+    checks = []
+    for action, routes in browser_actions.ACTIONS.items():
+        wanted = list(routes.elements())
+        checks.append(
+            {
+                "action": action,
+                "requests": [list(x) for x in wanted],
+                "storage_checked": True,
+                "state": browser_actions.STATES[action],
+            }
+        )
+        actions.extend(
+            [
+                "workspace",
+                *r[:3],
+                sorted(browser_actions.WRITES[action])
+                if r[0] != "GET"
+                else ["INSERT audit", "INSERT audit-trace"]
+                if r[1] == browser_actions.DOC
+                else [],
+                action,
+                r[3],
+            ]
+            for r in wanted
+        )
+    text = "\n".join(browser_actions.describe_actions(spec, actions, checks))
+    assert "公開確認の取消" in text and "通信なし" in text and "自動読込" in text
+    with expected_error(ValueError, match="未登録"):
+        browser_actions.checked_actions(
+            [*actions, ["workspace", "GET", "/api/me", 200, [], "foreign", ""]], checks
+        )
+    for change in (
+        lambda rows: rows.pop(),
+        lambda rows: rows[0].__setitem__(0, "documents"),
+        lambda rows: next(row for row in rows if row[1:3] == ["GET", browser_actions.DOC])[4].remove(
+            "INSERT audit-trace"
+        ),
+        lambda rows: next(row for row in rows if row[1] == "PUT")[4].remove("UPDATE doc"),
+        lambda rows: next(row for row in rows if row[1] == "PUT")[4].append("UPDATE rev"),
+        lambda rows: next(row for row in rows if row[1] == "POST" and row[5] == "submit")[4].append(
+            "INSERT audit"
+        ),
+    ):
+        changed = deepcopy(actions)
+        change(changed)
+        with expected_error(ValueError):
+            browser_actions.checked_actions(changed, checks)
+    for invalid in (
+        checks[:-1],
+        checks + [checks[0]],
+        [checks[0] | {"state": None}, *checks[1:]],
+        [checks[0] | {"storage_checked": False}, *checks[1:]],
+        [checks[0] | {"state": [True, 0, 0, False, False]}, *checks[1:]],
+        [checks[0] | {"state": [9, 0, 0, False, False]}, *checks[1:]],
+    ):
+        with expected_error(ValueError):
+            browser_actions.checked_actions(actions, invalid)
+    # For orchestration only replace the six separately tested receipt producers, not matrix/writer/static source checks.
+    visited = []
+    for name in (
+        "reader_rows",
+        "admin_rows",
+        "journey_rows",
+        "access_rows",
+        "writer_journey_rows",
+        "settings_rows",
+    ):
+
+        def section(rows, observations, name=name):
+            assert len(rows) == len(events) + len(actions) and observations == []
+            visited.append(name)
+            return ["receipt-section " + name]
+
+        monkeypatch.setattr(browser_contract, name, section)
+    # Static report reads actual source paths: restore the checkout cwd while writing to a disposable output directory.
+    monkeypatch.chdir(Path(browser_contract.__file__).resolve().parents[3])
+    out = tmp_path / "report"
+    out.mkdir()
+    (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in events + actions + checks))
+    browser_contract.report(out, spec)
+    output = (out / "browser-contract.md").read_text()
+    assert len(visited) == 6 and all("receipt-section " + name in output for name in visited)
+    assert "APIから画面を探す" in output and "権限条件から画面を探す" in output and "物理表 `entries`" in output
+    assert "画面での成功未観測" in output and "公開確認の取消" in output
+    for invalid in (
+        events + actions + checks + [1],
+        events + actions + checks + [{"action": "foreign"}],
+        events + actions + checks + [["short"]],
+    ):
+        (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in invalid))
+        with expected_error(ValueError):
+            browser_contract.report(out, spec)
+
+    # The release drill's actual code mutates a disposable release marker and always restores it.
+    fixture = tmp_path / "release"
+    fixture.mkdir()
+    monkeypatch.chdir(fixture)
+    target = Path("packages/frontend/dist/release.json")
+    target.parent.mkdir(parents=True)
+    Path("build/evidence").mkdir(parents=True)
+    source = {"sha": "a" * 40, "repository": "synthetic/repo", "run": "1"}
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    monkeypatch.setenv("GITHUB_JOB", "fixture-job")
+    calls = []
+    mode = "normal"
+
+    def local_check(url, sha):
+        assert url == "http://127.0.0.1:8042" and sha == source["sha"]
+        observed = json.loads(target.read_text())["sha"]
+        calls.append(observed)
+        if observed != sha:
+            if mode == "unexpected":
+                raise ValueError("other error")
+            if mode != "ignore":
+                raise ValueError("実サイトの配備SHAが不一致です。")
+
+    monkeypatch.setattr(release, "check", local_check)
+    runpy.run_module("packages.tools.testing.release_drill", run_name="__main__")
+    assert calls == ["a" * 40, "b" * 40, "a" * 40]
+    proof = json.loads(Path("build/evidence/recovery.json").read_text())
+    assert proof["source"] == source and proof["observations"] == [
+        "配布版一致",
+        "版不一致を拒否",
+        "切り戻し後の版一致",
+    ]
+    assert proof["browser_job"] == "fixture-job" and release_drill.marker(source["sha"]) == {"sha": source["sha"]}
+    for mode, match in [("unexpected", "other error"), ("ignore", "見逃しました")]:
+        Path("build/evidence/recovery.json").unlink(missing_ok=True)
+        with expected_error(ValueError, match=match):
+            runpy.run_module("packages.tools.testing.release_drill", run_name="__main__")
+        assert (
+            json.loads(target.read_text()) == {"sha": source["sha"]}
+            and not Path("build/evidence/recovery.json").exists()
+        )
+    source["sha"] = "b" * 40
+    mode = "normal"
+    calls.clear()
+    runpy.run_module("packages.tools.testing.release_drill", run_name="__main__")
+    assert calls == ["b" * 40, "a" * 40, "b" * 40]
+
+
+def test_native_distribution_guide_unit(tmp_path, monkeypatch, expected_error):
+    """通常版と隔離版の製品資材・同一試行・案内画像・撮影登録を欠測や異版・複製・機密境界の誤表示から守る。"""
+    import json
+    import runpy
+    import shutil
+    import sys
+    from hashlib import sha256
+    from pathlib import Path
+
+    from packages.tools.build_frontend import DIST
+    from packages.tools.ci import native_distribution as distribution
+    from packages.tools.ci import native_guide_index as guide
+    from packages.tools.ci import native_spreadsheet_browser, provenance
+    from tests.distribution_fixtures import _png, native_guide_evidence
+
+    source = {"sha": "a" * 40, "run": "1"}
+    checkout = Path.cwd()
+    # Read the actual map and actual capture sites; images are synthetic format fixtures, not real screenshots.
+    definitions, captures = guide.definitions()
+    names = guide.names()
+    target = tmp_path / "guides"
+    target.mkdir()
+    with expected_error(ValueError, match="不足"):
+        guide.hashes(target)
+    target.rmdir()
+    generated = native_guide_evidence(target)
+    assert set(generated["guide_images"]) == names and len(names) == 4 * len(captures)
+    fields = (
+        "cases",
+        "gridCases",
+        "borderCases",
+        "mergeCases",
+        "formatCases",
+        "batchCases",
+        "formulaCases",
+        "functionCases",
+        "dataCases",
+        "pivotCases",
+        "chartCases",
+        "reviewCases",
+        "evidenceCases",
+        "rulesCases",
+        "sheetCases",
+        "importCases",
+        "exportCases",
+        "emphasisCases",
+        "perfCases",
+        "journeyCases",
+        "guideGapCases",
+        "jointCases",
+    )
+    receipt = (
+        generated
+        | dict.fromkeys(fields, [])
+        | {"source": source, "scope": "isolated-synthetic-only", "feature_flag": "on-for-fixture"}
+    )
+    receipt["cases"] = sorted({case for row in definitions.values() for case in row["cases"]})
+    guide.check(receipt, source, target)
+    for update in (
+        {"source": {"sha": "b" * 40}},
+        {"scope": "production"},
+        {"feature_flag": "on"},
+        {"guide_map": "wrong"},
+        {"guide_capture": "wrong"},
+        {"cases": []},
+        {"guide_images": {}},
+    ):
+        with expected_error(ValueError, match="不一致|一致しません"):
+            guide.check(receipt | update, source, target)
+    first = next(n for n in names if n.endswith("-original.png"))
+    original = target / first
+    marked = target / first.replace("-original.png", "-marked.png")
+    raw = original.read_bytes()
+    marked_raw = marked.read_bytes()
+    original.unlink()
+    with expected_error(ValueError, match="不足"):
+        guide.hashes(target)
+    original.symlink_to(marked)
+    with expected_error(ValueError, match="画像ではありません"):
+        guide.hashes(target)
+    original.unlink()
+    for invalid in (b"bad", b"x" * 50, _png(0, 4, 1)):
+        original.write_bytes(invalid)
+        with expected_error(ValueError, match="形式|寸法"):
+            guide.hashes(target)
+    original.write_bytes(marked_raw)
+    with expected_error(ValueError, match="重複"):
+        guide.hashes(target)
+    original.write_bytes(_png(12345, 10, 0))
+    with expected_error(ValueError, match="寸法"):
+        guide.hashes(target)
+    original.write_bytes(raw)
+    assert guide.hashes(target) == generated["guide_images"]
+    fixture = tmp_path / "guide-source"
+    (fixture / "tests").mkdir(parents=True)
+    # Copy only the small JS and JSON source files used by the real scanner.
+    shutil.copytree(
+        "tests/e2e", fixture / "tests/e2e", ignore=shutil.ignore_patterns("*.png", "*.jpg", "node_modules")
+    )
+    mapping = fixture / guide.MAP
+    baseline = mapping.read_text()
+    for invalid in ("{}", '{"UI-001": {},"UI-001": {}}'):
+        mapping.write_text(invalid)
+        with expected_error((ValueError, KeyError)):
+            guide.definitions(fixture)
+    mapping.write_text(baseline)
+    bad = deepcopy(definitions)
+    key = next(iter(bad))
+    bad[key]["role"] = ""
+    mapping.write_text(json.dumps(bad))
+    with expected_error(ValueError, match="重複や不足"):
+        guide.definitions(fixture)
+    bad = deepcopy(definitions)
+    key = next(k for k, row in bad.items() if row["images"])
+    bad[key]["images"][0] = "nonexistent-fixture"
+    mapping.write_text(json.dumps(bad))
+    with expected_error(ValueError, match="撮影|旅費"):
+        guide.definitions(fixture)
+    mapping.write_text(baseline)
+    travel = fixture / "tests/e2e/native_travel206.cjs"
+    raw_code = travel.read_text()
+    travel.write_text(raw_code.replace('"pc-focus"', '"wrong"'))
+    with expected_error(ValueError, match="旅費"):
+        guide.definitions(fixture)
+    travel.write_text(raw_code)
+    report_root = tmp_path / "guide-report"
+    report_root.mkdir()
+    target.rename(report_root / guide.DIRECTORY.name)
+    rows = {key: {"scope": "isolated"} for key in definitions}
+    guide.write(report_root, rows)
+    output = (report_root / guide.INDEX).read_text()
+    assert "設計登録のみ" in output and "画像未確認" in output
+    (report_root / native_spreadsheet_browser.REPORT.name).write_text(json.dumps(receipt))
+    guide.write(report_root, rows, source=source)
+    output = (report_root / guide.INDEX).read_text()
+    assert "隔離工程の記録と画像のバイトを照合" in output and "original.png" in output and "marked.png" in output
+    with expected_error(ValueError, match="条件が一致"):
+        guide.write(report_root, {})
+
+    core = tmp_path / "core"
+    native = tmp_path / "native"
+    combined = tmp_path / "combined"
+    core.mkdir()
+    native.mkdir()
+    (native / DIST).mkdir(parents=True)
+    (native / DIST / "app.py").write_text("print(1)")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    data = distribution.input_inventory(native, source, stamp=True)
+    files = {"app.py": sha256(b"print(1)").hexdigest()}
+    assert data == {"source": source, "attempt": 1, "files": files}
+    assert distribution.input_inventory(native, source) == data
+    metadata = native / distribution.INPUTS
+    raw = metadata.read_text()
+    for invalid in (
+        data | {"attempt": 0},
+        data | {"source": {}},
+        data | {"files": {}},
+        data | {"files": {"app.py": "bad"}},
+        data | {"files": {"../escape": "a" * 64}},
+        data | {"files": {"guide-images/extra.png": "a" * 64}},
+        data | {"files": {"/absolute": "a" * 64}},
+    ):
+        metadata.write_text(json.dumps(invalid))
+        with expected_error(ValueError):
+            distribution.input_inventory(native, source)
+    metadata.write_text(raw)
+    with expected_error(FileExistsError):
+        distribution.input_inventory(native, source, stamp=True)
+    (native / DIST / "release.json").write_text("{}")
+    with expected_error(ValueError, match="混入"):
+        distribution.input_inventory(native, source, stamp=True)
+    (native / DIST / "release.json").unlink()
+    full = files | {name: "b" * 64 for name in distribution.DERIVED}
+    assert distribution.product_files(full) == files
+    for invalid in (files, dict.fromkeys(distribution.DERIVED, "b" * 64)):
+        with expected_error(ValueError):
+            distribution.product_files(invalid)
+    core_out = {"artifact": "11", "digest": "a" * 64, "attempt": 1}
+    native_out = {"artifact": "12", "digest": "b" * 64, "attempt": 1}
+    for invalid in ({}, core_out | {"artifact": "0"}, core_out | {"digest": "wrong"}, core_out | {"attempt": 2}):
+        with expected_error(ValueError):
+            distribution.producer(invalid, 1)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "0")
+    with expected_error(ValueError):
+        distribution.attempt()
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    (native / native_spreadsheet_browser.REPORT).parent.mkdir(exist_ok=True, parents=True)
+    (native / native_spreadsheet_browser.REPORT).write_text(json.dumps(receipt))
+    received = []
+
+    def native_check(actual, origin, product, repo, **kwargs):
+        assert (actual, origin, product, repo) == (receipt, source, files, checkout)
+        assert set(kwargs) == {"guide_directory", "print_directory"}
+        received.append(origin)
+
+    monkeypatch.setattr(distribution, "check_report", native_check)
+    assert distribution.native_assets(native, source, checkout) == data and received == [source]
+    (native / DIST / "app.py").write_text("modified")
+    with expected_error(ValueError, match="実資材"):
+        distribution.native_assets(native, source, checkout)
+    (native / DIST / "app.py").write_text("print(1)")
+    (core / "build").mkdir()
+    (core / "build/frontend.json").write_text(json.dumps({"files": full}))
+    from packages.tools.ci.core_capture import PROOF
+
+    capture_out = {"artifact": "13", "digest": "c" * 64, "attempt": 1}
+    proof = core / PROOF
+    guide_out = {"artifact": "14", "digest": "d" * 64, "attempt": 1}
+    proof.write_text(json.dumps({"producer": capture_out, "guides": {"producer": guide_out}}))
+    distribution.distinct_capture(core, core_out, native_out, 1)
+    for duplicate in (core_out, native_out, capture_out | {"digest": core_out["digest"]}):
+        proof.write_text(json.dumps({"producer": duplicate, "guides": {"producer": guide_out}}))
+        with expected_error(ValueError, match="成果物"):
+            distribution.distinct_capture(core, core_out, native_out, 1)
+    for duplicate in (core_out, native_out, capture_out, guide_out | {"digest": core_out["digest"]}):
+        proof.write_text(json.dumps({"producer": capture_out, "guides": {"producer": duplicate}}))
+        with expected_error(ValueError, match="成果物"):
+            distribution.distinct_capture(core, core_out, native_out, 1)
+    proof.write_text(json.dumps({"producer": capture_out, "guides": {"producer": guide_out}}))
+    paths = {
+        distribution.CORE: ("build/frontend.json", PROOF.as_posix()),
+        distribution.NATIVE: (distribution.INPUTS.as_posix(),),
+    }
+    (core / f"{distribution.CORE}.json").write_text(json.dumps({"attempt": 1, "source": source}))
+    (native / f"{distribution.NATIVE}.json").write_text(json.dumps({"attempt": 1, "source": source}))
+    checked = []
+
+    def manifest(group, root, origin, *, check=False, checkout=None):
+        assert origin == source and checkout is not None
+        if group == "distribution":
+            assert not check and (root / distribution.PRODUCERS).is_file()
+            checked.append(group)
+            return []
+        assert check and all((root / path).is_file() for path in paths[group])
+        checked.append(group)
+        return list(paths[group])
+
+    # The manifest implementation has separate independent verification; this probes the distributor's composition/file moves.
+    monkeypatch.setattr(provenance, "manifest", manifest)
+    for parameters in (
+        (core, native, combined, core_out, core_out),
+        (core, core, combined, core_out, native_out),
+        (core, native, core / "nested", core_out, native_out),
+    ):
+        with expected_error(ValueError):
+            distribution.assemble(
+                parameters[0], parameters[1], parameters[2], source, checkout, parameters[3], parameters[4], 1
+            )
+    distribution.assemble(core, native, combined, source, checkout, core_out, native_out, 1)
+    assert (
+        "distribution" in checked
+        and (combined / "build/frontend.json").read_bytes() == (core / "build/frontend.json").read_bytes()
+    )
+    assert (
+        distribution.combined_record(
+            combined, source, checkout, expected_attempt=1, expected_producers=(core_out, native_out)
+        )["source"]
+        == source
+    )
+    with expected_error(ValueError, match="上書き"):
+        distribution.assemble(core, native, combined, source, checkout, core_out, native_out, 1)
+    producer = combined / distribution.PRODUCERS
+    record = json.loads(producer.read_text())
+    for invalid in (
+        record | {"source": {}},
+        record | {"attempt": 2},
+        record | {"native": core_out},
+        record | {"manifests": {}},
+    ):
+        producer.write_text(json.dumps(invalid))
+        with expected_error(ValueError):
+            distribution.combined_record(combined, source, checkout, expected_attempt=1)
+    producer.write_text(json.dumps(record))
+    with expected_error(ValueError, match="成果物"):
+        distribution.combined_record(combined, source, checkout, expected_producers=(native_out, core_out))
+    # CLI dispatch uses the exact local producer values; no actual Actions or cloud API.
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    monkeypatch.setenv("CORE_PRODUCER", json.dumps(core_out))
+    monkeypatch.setenv("NATIVE_BROWSER_PRODUCER", json.dumps(native_out))
+    monkeypatch.setattr(sys, "argv", ["native_distribution", str(core), str(native), str(tmp_path / "cli")])
+    runpy.run_module("packages.tools.ci.native_distribution", run_name="__main__")
+    assert (tmp_path / "cli" / distribution.PRODUCERS).is_file()
+
+
+def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, capsys):
+    """本番検証の同版・失敗時片付け、引継ぎ案内、型検査の誤検出や起動失敗を独立境界で検査する。"""
+    import io
+    import json
+    import runpy
+    import subprocess
+    import sys
+    from pathlib import Path
+    from unittest.mock import Mock
+
+    import boto3
+
+    from packages.tools.ci import lifecycle, rollout
+    from packages.tools.testing import type_detection
+
+    sha = "a" * 40
+    checks = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
+    for invalid in (
+        {"sha": "b" * 40, "checks": checks},
+        {"sha": sha, "checks": checks[:-1]},
+        {"sha": sha, "checks": checks + ["入口"]},
+    ):
+        with expected_error(ValueError):
+            lifecycle.verify(invalid, sha)
+    outputs = {
+        "TestIdentityFunction": "identity-fixture",
+        "TestDataCleanupFunction": "cleanup-fixture",
+        "PortalUrl": "https://example.invalid",
+        "OriginUrl": "https://origin.example.invalid",
+    }
+    diagnostic = tmp_path / "diagnostics"
+    diagnostic.mkdir()
+    for key, value in {
+        "GITHUB_RUN_ID": "12",
+        "GITHUB_RUN_ATTEMPT": "2",
+        "GITHUB_SHA": sha,
+        "DIAGNOSTICS": str(diagnostic),
+        "GITHUB_OUTPUT": str(tmp_path / "github-output"),
+    }.items():
+        monkeypatch.setenv(key, value)
+    client = Mock()
+    calls = []
+    accounts = {}
+    counter = 0
+    mode = "normal"
+
+    def invoke(**kwargs):
+        nonlocal counter
+        payload = json.loads(kwargs["Payload"])
+        calls.append((kwargs["FunctionName"], payload))
+        if kwargs["FunctionName"] == outputs["TestDataCleanupFunction"]:
+            assert set(payload["users"]) == {a["username"] for a in accounts.values()}
+            assert payload["marker"].startswith("FT-")
+            if mode in ("cleanup_fail", "dual_fail"):
+                return {"FunctionError": "Unhandled"}
+            return {"Payload": io.StringIO("{}")}
+        run = payload["run"]
+        if payload["action"] == "create":
+            if mode == "create_fail" and counter % 2 == 1:
+                return {"FunctionError": "Unhandled"}
+            counter += 1
+            account = {
+                "id": str(counter),
+                "username": f"fixture-{counter}@example.invalid",
+                "password": "synthetic",
+            }
+            accounts[run] = account
+            return {"Payload": io.StringIO(json.dumps(account))}
+        assert payload["id"] == accounts.pop(run)["id"]
+        return {"Payload": io.StringIO("{}")}
+
+    client.invoke.side_effect = invoke
+
+    def node(command, **kwargs):
+        assert command == ["node", "tests/e2e/lifecycle.cjs"]
+        config = json.loads(kwargs["input"])
+        assert (
+            config["sha"] == sha
+            and config["portal"] == outputs["PortalUrl"]
+            and config["origin"] == outputs["OriginUrl"]
+        )
+        assert len(config["accounts"]) == 3 and len({a["id"] for a in config["accounts"]}) == 3
+        assert kwargs["check"] and kwargs["text"] and kwargs["timeout"] == 360
+        if mode in ("node_fail", "dual_fail"):
+            raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"sha": sha, "checks": checks}))
+
+    monkeypatch.setattr(subprocess, "run", node)
+    assert lifecycle.run(outputs, client, sha) == sha and not accounts
+    assert [p["action"] for name, p in calls if name == outputs["TestIdentityFunction"]] == ["create"] * 3 + [
+        "remove"
+    ] * 3
+    assert json.loads((diagnostic / "片付け.json").read_text())["status"] == "成功"
+    for mode, error in (
+        ("node_fail", subprocess.CalledProcessError),
+        ("cleanup_fail", RuntimeError),
+        ("dual_fail", subprocess.CalledProcessError),
+        ("create_fail", RuntimeError),
+    ):
+        counter = 0
+        calls.clear()
+        with expected_error(error):
+            lifecycle.run(outputs, client, sha)
+        assert not accounts
+        assert json.loads((diagnostic / "片付け.json").read_text())["status"] == (
+            "失敗" if mode in ("cleanup_fail", "dual_fail") else "成功"
+        )
+        assert json.loads((diagnostic / "利用者準備.json").read_text())["status"] == (
+            "失敗" if mode == "create_fail" else "成功"
+        )
+    mode = "normal"
+    counter = 0
+    file = tmp_path / "outputs.json"
+    file.write_text(json.dumps({"Fumitsugi": outputs}))
+    monkeypatch.setattr(boto3, "client", lambda name: client)
+    monkeypatch.setattr(sys, "argv", ["lifecycle", str(file)])
+    runpy.run_module("packages.tools.ci.lifecycle", run_name="__main__")
+    assert (tmp_path / "github-output").read_text() == f"lifecycle_sha={sha}\n" and not accounts
+    monkeypatch.delenv("DIAGNOSTICS")
+    lifecycle.diagnostic("test", "success", 0)
+    monkeypatch.setenv("DIAGNOSTICS", str(tmp_path / "absent-folder"))
+    lifecycle.diagnostic("test", "fail", 0)
+    assert "工程の保存に失敗" in capsys.readouterr().err
+
+    out = tmp_path / "handoff"
+    out.mkdir()
+    monkeypatch.setenv("VERIFIED_COMMIT", sha)
+    rollout.handoff(out)
+    raw = (out / "quality-gates.md").read_text()
+    assert "G6" in raw and f"/blob/{sha}/" in raw and "共同床" in raw and "旧非対応API" in raw
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VERIFIED_COMMIT")
+    runpy.run_module("packages.tools.ci.rollout", run_name="__main__")
+    assert "/blob/main/" in Path("build/evidence/quality-gates.md").read_text()
+
+    # The two checker protocols are tested here; the actual executable test remains separately selected.
+    root = tmp_path / "types"
+    root.mkdir()
+    mode = "valid"
+
+    def fake_checker(command, **kwargs):
+        assert kwargs["capture_output"] and kwargs["text"] and kwargs["timeout"] == 120
+        target = Path(command[-1])
+        assert len(list(target.glob("*.py"))) == 8
+        files = ["typed_argument", "typed_result", "inferred_attribute"]
+        if mode == "false_positive":
+            files.append("typed_valid")
+        if mode == "missing":
+            files.remove("typed_result")
+        if mode == "other_line":
+            files.append("typed_attribute")
+        if mode == "unknown":
+            files.append("unregistered")
+        if mode == "crash":
+            return subprocess.CompletedProcess(command, 2, stdout="", stderr="fixture crash")
+        if "pyright" in command[0]:
+            data = {
+                "generalDiagnostics": [
+                    {
+                        "file": str(target / (name + ".py")),
+                        "severity": "error",
+                        "range": {
+                            "start": {
+                                "line": 0 if name == "typed_attribute" else 4 if name.startswith("inferred") else 3
+                            }
+                        },
+                    }
+                    for name in files
+                ]
+            }
+            data["generalDiagnostics"].append({"severity": "warning"})
+        else:
+            data = [
+                {
+                    "location": {
+                        "path": str(target / (name + ".py")),
+                        "positions": {
+                            "begin": {
+                                "line": 1 if name == "typed_attribute" else 5 if name.startswith("inferred") else 4
+                            }
+                        },
+                    }
+                }
+                for name in files
+            ]
+        return subprocess.CompletedProcess(command, 1, stdout=json.dumps(data), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_checker)
+    assert type_detection.compare(root) == dict.fromkeys(
+        ("Pyright", "ty"), ["inferred_attribute", "typed_argument", "typed_result"]
+    )
+    for mode, match, error in [
+        ("false_positive", "正常例", ValueError),
+        ("missing", "見逃", ValueError),
+        ("other_line", "比較対象外", ValueError),
+        ("unknown", "比較対象外", ValueError),
+        ("crash", "起動", RuntimeError),
+    ]:
+        with expected_error(error, match=match):
+            type_detection.compare(root)
+    mode = "valid"
+    summary = tmp_path / "type-summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    type_detection.main()
+    assert "Pyright" in summary.read_text() and "未検出" in summary.read_text() and "ty" in summary.read_text()
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY")
+    runpy.run_module("packages.tools.testing.type_detection", run_name="__main__")
+    assert "| ty |" in capsys.readouterr().out
+
+
+def test_quint_and_dependency_execution_unit(tmp_path, monkeypatch, expected_error, capsys):
+    """全形式シャード・実装観測の版固定、固定依存監査の入力と取得失敗の拒否を独立した実ファイルと実行境界で検査する。"""
+    import runpy
+    import subprocess
+    import sys
+    from pathlib import Path
+    from xml.etree import ElementTree as ET
+
+    from packages.tools.ci import browser_download, dependencies, quint_checks
+    from packages.tools.testing.condition_results import CHECKS, check_inventory
+    from packages.tools.testing.storage_inventory import FORMAL
+
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    monkeypatch.setenv("VERIFIED_COMMIT", source)
+    models = sorted(Path("tests/formal").glob("*.qnt"))
+    expected = {name: {test for model, _, test, _, _ in FORMAL.values() if name.name == model} for name in models}
+    real_run = subprocess.run
+    failure = None
+    calls = []
+
+    def run(args, **kwargs):
+        if args[0] == "git":
+            return real_run(args, **kwargs)
+        if args[0] == sys.executable:
+            assert args[:4] == [sys.executable, "-m", "pytest", "-q"] and kwargs["check"]
+            target = Path(args[4].split("=")[1])
+            assert args[5:] == quint_checks.implementation_nodes()
+            suite = ET.Element("testsuite")
+            for node in args[5:]:
+                case = ET.SubElement(suite, "testcase")
+                props = ET.SubElement(case, "properties")
+                ET.SubElement(props, "property", name="nodeid", value=node)
+                for kind, points in check_inventory(node, {}).items():
+                    for line in points:
+                        ET.SubElement(props, "property", name=CHECKS[kind], value=str(line))
+            ET.ElementTree(suite).write(target)
+            return subprocess.CompletedProcess(args, 0)
+        assert args[0] == "quint-fixture"
+        name = Path(args[2])
+        assert name in expected
+        calls.append((args[1], name))
+        if args[1] == "run":
+            assert args[3:] == ["--invariant=safe", "--max-steps=16", "--max-samples=1000", "--seed=42"]
+            return subprocess.CompletedProcess(args, 1 if failure == "run" else 0)
+        assert args[1] == "test" and kwargs["capture_output"] and kwargs["text"] and not kwargs["check"]
+        stdout = "\n".join(f"ok {name} passed 1 test(s)" for name in expected[name])
+        return subprocess.CompletedProcess(
+            args,
+            1 if failure == "test" else 0,
+            stdout=stdout + "\n",
+            stderr="fixture diagnostic" if failure else "",
+        )
+
+    monkeypatch.setattr(subprocess, "run", run)
+    report = quint_checks.run_all(models, "quint-fixture", 2)
+    assert report["sha"] == source and len(calls) == 2 * len(models) and len(report["shards"]) == len(models)
+    assert report["storage"]["verified"].keys() == FORMAL.keys()
+    for failure in ("test", "run"):
+        with expected_error(ValueError, match="完走"):
+            quint_checks.run_all(models, "quint-fixture", 1)
+    failure = None
+    # Actual implementation-binding extraction consumes the generated XML. The subprocess is a fixture, not a proof run.
+    # Keep any preceding evidence immutable; test the execution path in a temporary checkout with the same fixture sources.
+    work = tmp_path / "work"
+    work.mkdir()
+    old_cwd = Path.cwd()
+    import shutil
+
+    (work / "tests/formal").mkdir(parents=True)
+    for model in models:
+        shutil.copyfile(model, work / model)
+    for _, _, _, filename, _ in FORMAL.values():
+        target = work / filename
+        target.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(filename, target)
+    # Git HEAD identity is a controlled subprocess boundary for this test only; actual artifacts are not published.
+    real_check = subprocess.check_output
+    heads = [source]
+
+    def check(args, **kwargs):
+        if args == ["git", "rev-parse", "HEAD"]:
+            return heads[-1] + "\n"
+        return real_check(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "check_output", check)
+    monkeypatch.chdir(work)
+    result = quint_checks.run_implementation()
+    assert result["sha"] == source and set(result["tests"]) == set(quint_checks.implementation_nodes())
+    assert Path("build/model-storage-binding.json").is_file()
+    monkeypatch.setenv("VERIFIED_COMMIT", "b" * 40)
+    with expected_error(ValueError, match="SHA"):
+        quint_checks.run_implementation()
+    monkeypatch.setenv("VERIFIED_COMMIT", source)
+    monkeypatch.setattr(sys, "argv", ["quint_checks", "--implementation-only"])
+    with expected_error(SystemExit) as stopped:
+        runpy.run_module("packages.tools.ci.quint_checks", run_name="__main__")
+    assert stopped.value.code == 0
+    for argv in (["quint_checks", "--implementation-only", "quint-fixture"], ["quint_checks"]):
+        monkeypatch.setattr(sys, "argv", argv)
+        with expected_error(SystemExit) as stopped:
+            runpy.run_module("packages.tools.ci.quint_checks", run_name="__main__")
+        assert stopped.value.code == 2
+    monkeypatch.chdir(old_cwd)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    monkeypatch.setattr(sys, "argv", ["quint_checks", "quint-fixture", "--compare"])
+    runpy.run_module("packages.tools.ci.quint_checks", run_name="__main__")
+    assert "逐次" in (tmp_path / "summary").read_text() and "並列" in (tmp_path / "summary").read_text()
+    assert "並列" in capsys.readouterr().out
+
+    lock = '[[package]]\nname="example"\nversion="1.0"\n'
+    assert dependencies.scope(lock, "# comment\n\nexample==1.0") == {"example": "1.0"}
+    for invalid in (
+        "example>=1.0",
+        "example @ https://example.invalid",
+        "example==2.0",
+        "example==1.0\nexample==1.0",
+        "",
+    ):
+        with expected_error(dependencies.AuditInputError):
+            dependencies.scope(lock, invalid)
+    for invalid in (
+        {"dependencies": None},
+        {"dependencies": [1]},
+        {"dependencies": [{"name": "example", "version": None, "vulns": []}]},
+        {"dependencies": [{"name": "example", "version": "1.0", "vulns": [{"id": "bad id", "fix_versions": []}]}]},
+    ):
+        with expected_error(dependencies.AuditInputError):
+            dependencies.findings(invalid, {"example": "1.0"})
+    assert dependencies.findings(
+        {"dependencies": [{"name": "example", "version": "1.0", "vulns": []}]}, {"example": "1.0"}
+    ) == [{"name": "example", "version": "1.0", "vulns": []}]
+    browser_calls = []
+
+    def browser(command, *, report):
+        browser_calls.append((command, report))
+
+    monkeypatch.setattr(browser_download, "browser", browser)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["dependencies", "/fixture/node_modules/.bin/playwright", "install", "chromium", "--with-deps"],
+    )
+    monkeypatch.setenv("BROWSER_DOWNLOAD_REPORT", str(tmp_path / "browser.json"))
+    runpy.run_module("packages.tools.ci.dependencies", run_name="__main__")
+    monkeypatch.delenv("BROWSER_DOWNLOAD_REPORT")
+    runpy.run_module("packages.tools.ci.dependencies", run_name="__main__")
+    assert browser_calls == [(sys.argv[1:], tmp_path / "browser.json"), (sys.argv[1:], None)]
+
+
+def test_encoder_builder_unit(tmp_path, monkeypatch, expected_error):
+    """検索モデルの配布を固定ロック・取得元とバイト指紋で照合し、誤取得やサイズ超過を独立した資材で拒否する。"""
+    import subprocess
+    from hashlib import sha256
+    from pathlib import Path
+
+    from packages.tools import build_encoder
+
+    root = tmp_path / "encoder"
+    root.mkdir()
+    (root / "handler.py").write_text("def handler(event, context): return event")
+    target = tmp_path / "target"
+    assets = {
+        "model.onnx": b"fixture-weights",
+        "tokenizer.json": b"fixture-tokenizer",
+        "test-only.bin": b"fixture-no-hash",
+    }
+    configured = [
+        (
+            "fixture/repo",
+            "abc123",
+            f"models/{name}",
+            name,
+            sha256(value).hexdigest() if not name.startswith("test-only") else None,
+        )
+        for name, value in assets.items()
+    ]
+    monkeypatch.setattr(build_encoder, "PACKAGE", root)
+    monkeypatch.setattr(build_encoder, "TARGET", target)
+    monkeypatch.setattr(build_encoder, "ASSETS", configured)
+    calls = []
+    mode = "normal"
+
+    def command(args, **kwargs):
+        assert kwargs["check"]
+        calls.append(args)
+        if args[:2] == ["uv", "export"]:
+            assert "--locked" in args and "--no-dev" in args and "--no-emit-project" in args
+            assert args[args.index("--project") + 1] == str(root)
+            assert [args[i + 1] for i, arg in enumerate(args) if arg == "--no-emit-package"] == [
+                "boto3",
+                "botocore",
+                "s3transfer",
+            ]
+            Path(args[-1]).write_text("fixture-package==1.0 --hash=sha256:" + "a" * 64)
+        elif args[:3] == ["uv", "pip", "install"]:
+            assert (
+                "--require-hashes" in args
+                and "--no-deps" in args
+                and args[args.index("--only-binary") + 1] == ":all:"
+            )
+            assert args[args.index("--python-platform") + 1] == "x86_64-manylinux_2_34"
+            assert args[args.index("--python-version") + 1] == "3.14" and args[args.index("--target") + 1] == str(
+                target
+            )
+            assert "fixture-package" in Path(args[-1]).read_text()
+            if mode == "oversize":
+                with (target / "sparse-fixture").open("wb") as file:
+                    file.truncate(251 * 1024**2)
+        else:
+            assert args[:4] == ["curl", "-fsSL", "--retry", "3"]
+            path = Path(args[args.index("-o") + 1])
+            assert args[-1] == f"https://huggingface.co/fixture/repo/resolve/abc123/models/{path.name}"
+            if mode == "fetch-failure":
+                raise subprocess.CalledProcessError(1, args)
+            path.write_bytes(b"wrong" if mode == "corrupt" else assets[path.name])
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(subprocess, "run", command)
+    build_encoder.build()
+    assert {p.name: p.read_bytes() for p in target.iterdir()} == assets | {
+        "handler.py": (root / "handler.py").read_bytes()
+    }
+    assert len(calls) == 5
+    mode = "corrupt"
+    with expected_error(ValueError, match="ハッシュ"):
+        build_encoder.build()
+    mode = "fetch-failure"
+    with expected_error(subprocess.CalledProcessError):
+        build_encoder.build()
+    mode = "oversize"
+    with expected_error(ValueError, match="上限"):
+        build_encoder.build()
+    assert (target / "sparse-fixture").stat().st_size == 251 * 1024**2
+    (target / "sparse-fixture").unlink()
+
+
+def test_cli_build_receipt_orchestration_unit(tmp_path, monkeypatch, expected_error, capsys, coverage_samples):
+    """Gitの実CLI正常・拒否・局面別測定の受領と画面配布の再生成、異なるソースの誤採用を独立単体で検査する。"""
+    import json
+    import runpy
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from packages.tools.build_frontend import BUNDLES, DIST, SOURCE
+    from packages.tools.ci import provenance
+    from packages.tools.testing import frontend_build_coverage as frontend
+    from packages.tools.testing import tools_cli_coverage as cli
+
+    checkout = Path.cwd()
+    source = {"sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(), "run": "fixture"}
+    # Real local Git CLI, executed in a disposable index and measured child source. No remote Git or prior-version checkout.
+    directory = tmp_path / "text"
+    directory.mkdir()
+    (directory / "coverage.ini").write_text("[run]\nbranch=True\n")
+    observed = cli.text_cases(checkout, directory)
+    assert observed == {
+        key: {"status": status, "diagnostics": sorted(reasons)}
+        for key, (status, reasons) in cli.TEXT_CASES.items()
+    }
+    targets = dict.fromkeys(cli.TEXT_CASES, cli.TEXT)
+    actual = cli.stage_details(checkout, directory, targets)
+    assert cli.aggregate(actual, {"line": 90, "branch": 85}, targets)[cli.TEXT]["line"]["covered"] > 0
+    with expected_error(ValueError, match="計測ファイル"):
+        cli.stage_details(checkout, directory, {"missing": cli.TEXT})
+    with expected_error(ValueError, match="別ソース"):
+        cli.stage_details(checkout, directory, {"text-checkout": cli.VERSION})
+    text_receipt = directory / "text-checkout"
+    original = text_receipt.read_bytes()
+    text_receipt.unlink()
+    with expected_error(ValueError, match="計測ファイル"):
+        cli.stage_details(checkout, directory, targets)
+    text_receipt.write_bytes(original)
+    # Same source/context using synthetic coverage details only, for producer orchestration.
+    fixture = tmp_path / "checkout"
+    fixture.mkdir()
+    (fixture / "pyproject.toml").write_text("[tool.fumitsugi.coverage]\nline=90\nbranch=85\n")
+    stages = {}
+
+    def stage_map(items):
+        result = {}
+        for context, target in items.items():
+            row = coverage_samples(
+                {"num_statements": 100, "num_branches": 100, "covered_lines": 90, "covered_branches": 85}
+            )
+            row["contexts"] = {str(line): [context] for line in row["executed_lines"]}
+            result[context] = {"meta": {"branch_coverage": True}, "files": {target: row}}
+        return result
+
+    stages = stage_map(cli.TARGETS)
+    texts = observed
+    version = {
+        "previous": source["sha"],
+        "current": source["sha"],
+        "revisions": 3,
+        "sequence": 7,
+        "attachment": "verified",
+    }
+    real_run = subprocess.run
+
+    def run(args, **kwargs):
+        if args[0] == "git":
+            return subprocess.CompletedProcess(args, 0)
+        assert (
+            "packages.tools.testing.version_compatibility" in args and kwargs["check"] and kwargs["timeout"] == 360
+        )
+        return subprocess.CompletedProcess(args, 0, stdout=json.dumps(version))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(cli, "git", lambda root, *args: source["sha"])
+    monkeypatch.setattr(cli, "hashes", lambda *args: {"fixture": "a" * 64})
+    monkeypatch.setattr(cli, "text_cases", lambda *args: texts)
+    monkeypatch.setattr(cli, "stage_details", lambda *args: stages)
+    record = cli.measure(source["sha"], fixture, source, 1)
+    assert (
+        record["source"] == source
+        and record["version"] == version
+        and record["text"] == texts
+        and record["stages"] == stages
+    )
+    verdict = cli.verify_receipt(record, fixture, source, 1)
+    assert "90 / 100" in "\n".join(cli.summary(verdict))
+    with expected_error(ValueError, match="比較元"):
+        cli.verify_receipt(record | {"base": "invalid"}, fixture, source, 1)
+    with expected_error(ValueError, match="試行"):
+        cli.verify_receipt(record, fixture, source, 2)
+    with expected_error(ValueError, match="入力ハッシュ"):
+        cli.verify_receipt(record | {"hashes": {}}, fixture, source, 1)
+    # main() itself is exercised with its I/O boundaries; the delegated real CLI already has separate proof.
+    monkeypatch.chdir(fixture)
+    monkeypatch.setattr(cli, "identity", lambda: source)
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setattr(
+        sys, "argv", ["tools_cli_coverage", "--base", source["sha"], "--report", str(tmp_path / "report.json")]
+    )
+    cli.main()
+    assert json.loads((tmp_path / "report.json").read_text()) == record
+    monkeypatch.setattr(
+        sys, "argv", ["tools_cli_coverage", "--report", str(tmp_path / "report.json"), "--check-attempt", "1"]
+    )
+    cli.main()
+    monkeypatch.setattr(
+        sys, "argv", ["tools_cli_coverage", "--report", str(tmp_path / "report.json"), "--check-attempt", "2"]
+    )
+    with expected_error(ValueError, match="試行"):
+        cli.main()
+    # Restore actual hashing function and ensure main module branch via runpy with genuine CLI --check-attempt restriction.
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    with expected_error(ValueError, match="試行"):
+        runpy.run_module("packages.tools.testing.tools_cli_coverage", run_name="__main__")
+    monkeypatch.setattr(subprocess, "run", real_run)
+
+    # Frontend fixture preparation uses fixed-format local dummy assets and exact expected failing contexts.
+    vendor = fixture / "build/vendor"
+    vendor.mkdir(parents=True)
+    for name in BUNDLES:
+        (vendor / (name + ".tgz")).write_bytes(name.encode())
+    (fixture / "build/evidence/screenshots/guide-images").mkdir(parents=True)
+    (fixture / "build/evidence/screenshots/guide-images/sample").write_bytes(b"fixture")
+    directory = tmp_path / "frontend"
+    directory.mkdir()
+    child_stages = stage_map(frontend.TARGETS)
+    invocations = []
+    mode = "normal"
+
+    def child(args, **kwargs):
+        context = next(x.split("=")[1] for x in args if x.startswith("--context="))
+        run_root = kwargs["cwd"]
+        assert kwargs["timeout"] == 90 and kwargs["text"] and kwargs["capture_output"]
+        invocations.append(context)
+        reason = frontend.NEGATIVE.get(context)
+        if context == "frontend-bundle":
+            assert (run_root / "build/vendor/pyscript.tgz").read_bytes() == "破損".encode()
+        if context == "frontend-public":
+            assert not (run_root / "packages/frontend/public/ui.css").exists()
+        if context == "frontend-incomplete":
+            assert not (run_root / SOURCE / "helper.py").exists()
+        if context == "frontend-reserved":
+            assert (run_root / SOURCE / "editor_contract.py").exists()
+        if context == "frontend-link":
+            assert (run_root / SOURCE / "link.py").is_symlink()
+        if context == "frontend-difference":
+            assert (run_root / DIST / "old.txt").is_file()
+        if context == "frontend-replace":
+            (run_root / DIST / "old.txt").unlink()
+            (run_root / DIST / "app.py").write_text("fixture")
+        if mode != "no-data":
+            Path(next(x.split("=")[1] for x in args if x.startswith("--data-file="))).write_text(
+                "synthetic coverage data"
+            )
+        return subprocess.CompletedProcess(
+            args,
+            2 if mode == "wrong-exit" else int(reason is not None),
+            stdout="",
+            stderr="ValueError: " + reason if reason else "",
+        )
+
+    monkeypatch.setattr(subprocess, "run", child)
+    frontend.invoke("frontend-build", fixture, fixture, directory, source, 1)
+    frontend.invoke("frontend-reproduce", fixture, fixture, directory, source, 1, reproduce=True)
+    frontend.fixture_cases(fixture, directory, source, 1)
+    assert set(invocations) == set(frontend.TARGETS)
+    for mode in ("wrong-exit", "no-data"):
+        (directory / "frontend-build").unlink(missing_ok=True)
+        with expected_error(ValueError):
+            frontend.invoke("frontend-build", fixture, fixture, directory, source, 1)
+    mode = "normal"
+    monkeypatch.setattr(frontend, "stage_details", lambda *args: child_stages)
+    monkeypatch.setattr(frontend, "hashes", lambda *args: {"fixture": "a" * 64})
+    manifest = json.dumps({"sha": source["sha"], "files": {"app.py": "fixture"}}).encode()
+    (fixture / "build/frontend.json").write_bytes(manifest)
+    receipt = frontend.receipt(fixture, directory, source, 1, manifest)
+    assert frontend.verify_receipt(receipt, fixture, source, manifest)["branch"]["covered"] == 85
+    with expected_error(ValueError, match="ハッシュ"):
+        frontend.verify_receipt(receipt | {"frontend_sha256": "bad"}, fixture, source)
+    with expected_error(ValueError, match="試行"):
+        frontend.verify_receipt(receipt | {"attempt": 0}, fixture, source)
+    cli_directory = tmp_path / "cli-front"
+    monkeypatch.setattr(frontend, "identity", lambda: source)
+    for action in ("build", "reproduce", "finalize"):
+        monkeypatch.setattr(sys, "argv", ["frontend_build_coverage", action, str(cli_directory)])
+        frontend.main()
+    assert json.loads(frontend.REPORT.read_text())["coverage"] == receipt["coverage"]
+    # runpy imports the original shared reader, so explicitly bring the synthetic boundary through this module invocation.
+    monkeypatch.setattr(cli, "stage_details", lambda *args: child_stages)
+    monkeypatch.setattr(sys, "argv", ["frontend_build_coverage", "build", str(tmp_path / "another-build")])
+    runpy.run_module("packages.tools.testing.frontend_build_coverage", run_name="__main__")
+    assert (tmp_path / "another-build" / "frontend-build.receipt.json").is_file()
+
+
+def test_lambda_builder_receipt_unit(tmp_path, monkeypatch, expected_error, coverage_samples):
+    """Lambda生成計測のGit正本・単体・再生成・出力指紋を分離し、余剰資材・誤った版・失敗ケース・上書きを拒否する。"""
+    import json
+    import runpy
+    import subprocess
+    import sys
+    from pathlib import Path
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from packages.tools.testing import lambda_build_coverage as build
+
+    root = tmp_path / "fixture"
+    root.mkdir()
+    files = {
+        build.ENTRY: "from pathlib import Path\n",
+        "pyproject.toml": "[tool.fumitsugi.coverage]\nline=90\nbranch=85\n",
+        "uv.lock": "version = 1\n",
+    }
+    files.update({name + "/module.py": "value = 1\n" for name in build.RUNTIME})
+    for name, raw in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(raw)
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.name=Fixture", "-c", "user.email=synthetic@example.invalid", "commit", "-qm", "fixture")
+    stage = tmp_path / "source"
+    stage.mkdir()
+    revision, inventory = build.inputs(root, stage)
+    assert revision == git("rev-parse", "HEAD") and set(inventory) == set(files)
+    assert all((stage / name).read_text() == raw for name, raw in files.items())
+    assert inventory[build.ENTRY]["role"] == "測定" and inventory["uv.lock"]["role"] == "ビルド設定・依存ロック"
+    # Committed unsafe/generated input must be rejected, not simply excluded from the denominator.
+    entry = root / build.ENTRY
+    original = entry.read_text()
+    entry.write_text("import requests\n")
+    git("add", build.ENTRY)
+    git("-c", "user.name=Fixture", "-c", "user.email=synthetic@example.invalid", "commit", "-qm", "unsafe")
+    with expected_error(ValueError, match="生成コードの境界"):
+        build.inputs(root)
+    entry.write_text(original)
+    git("add", build.ENTRY)
+    git("-c", "user.name=Fixture", "-c", "user.email=synthetic@example.invalid", "commit", "-qm", "restored")
+    revision, inventory = build.inputs(root)
+    limits = {"line": 90, "branch": 85}
+    coverage = {
+        "meta": {"branch_coverage": True},
+        "files": {
+            build.ENTRY: coverage_samples(
+                dict(num_statements=100, num_branches=100, covered_lines=95, covered_branches=90)
+            )
+        },
+    }
+    counts = build.classify(coverage, limits)
+    assert counts["line"]["covered"] == 95 and counts["branch"]["covered"] == 90
+    with expected_error(ValueError, match="分岐測定"):
+        build.classify(coverage | {"meta": {}}, limits)
+    zero = deepcopy(coverage)
+    zero["files"][build.ENTRY] = coverage_samples(
+        dict(num_statements=100, num_branches=0, covered_lines=95, covered_branches=0)
+    )
+    with expected_error(ValueError, match="分母"):
+        build.classify(zero, limits)
+
+    # Real local input/output file copies and ZIP parsing; the child process is synthetic, not an actual build receipt.
+    real_run = subprocess.run
+    mode = "normal"
+    calls = []
+
+    def run(args, **kwargs):
+        if args[0] == "git":
+            return real_run(args, **kwargs)
+        calls.append(args)
+        if "pytest" in args:
+            assert all(f"{build.SUITE}::{case}" in args for case in build.CASES)
+            data = Path(next(a.split(":", 1)[1] for a in args if a.startswith("--cov-report=json:")))
+            xml = Path(next(a.split("=", 1)[1] for a in args if a.startswith("--junitxml=")))
+            data.write_text(json.dumps(coverage))
+            suite = ET.Element("testsuite")
+            for case in build.CASES:
+                row = ET.SubElement(suite, "testcase", name=case)
+                if mode == "unit-failed":
+                    ET.SubElement(row, "failure")
+            if mode == "unit-incomplete":
+                suite.remove(suite[-1])
+            ET.ElementTree(suite).write(xml)
+            return subprocess.CompletedProcess(args, 0)
+        if "json" in args:
+            Path(args[-1]).write_text(json.dumps(coverage))
+            return subprocess.CompletedProcess(args, 0)
+        assert "-m" in args and "packages.tools.build_lambda" in args and "--branch" in args
+        stage = kwargs["cwd"]
+        payload = stage / "build/lambda"
+        payload.mkdir(parents=True, exist_ok=True)
+        for name in files:
+            if name.startswith(build.RUNTIME):
+                path = payload / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(files[name])
+        if mode == "extra-module":
+            (payload / "packages/agent/src/extra.py").write_text("unexpected")
+        layer = stage / "build/dsql-layer.zip"
+        with ZipFile(layer, "w") as archive:
+            archive.writestr("python/certifi/cacert.pem" if mode != "no-ca" else "invalid.txt", "fixture-ca")
+            if mode == "changed" and "--check-rebuild" in args:
+                archive.writestr("other", "changed")
+        digest = build.sha(layer.read_bytes())
+        stdout = f"DSQL Layer SHA-256: {digest}\n" if "--check-rebuild" in args or mode == "early-result" else ""
+        if mode == "missing-result":
+            stdout = ""
+        return subprocess.CompletedProcess(args, 0, stdout=stdout)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    work = tmp_path / "work"
+    work.mkdir()
+    assert build.unit(root, work) == coverage
+    for mode in ("unit-failed", "unit-incomplete"):
+        with expected_error(ValueError, match="単体実行"):
+            build.unit(root, work)
+    mode = "normal"
+    details, outputs = build.actual(stage, work, inventory)
+    assert details == coverage and outputs["layer_members"] == 1 and outputs["modules"] == 4
+    for mode, match in [
+        ("extra-module", "配布在庫"),
+        ("no-ca", "Layerの内容"),
+        ("early-result", "通常ビルド"),
+        ("changed", "一致しません"),
+        ("missing-result", "一致しません"),
+    ]:
+        with expected_error(ValueError, match=match):
+            build.actual(stage, work, inventory)
+        (stage / "build/lambda/packages/agent/src/extra.py").unlink(missing_ok=True)
+    mode = "normal"
+    details, outputs = build.actual(stage, work, inventory)
+    package = tmp_path / "installed"
+    package.mkdir()
+    build.install_build(stage, package, outputs)
+    assert (package / "build/dsql-layer.zip").read_bytes() == (stage / "build/dsql-layer.zip").read_bytes()
+    with expected_error(ValueError, match="上書き"):
+        build.install_build(stage, package, outputs)
+    wrong = tmp_path / "wrong"
+    wrong.mkdir()
+    with expected_error(ValueError, match="入力Layer"):
+        build.install_build(stage, wrong, outputs | {"layer_sha256": "a" * 64})
+    # Run the real entry point with the committed tiny source and simulated subprocesses.
+    monkeypatch.chdir(root)
+    report = tmp_path / "receipt.json"
+    monkeypatch.setattr(sys, "argv", ["lambda_build_coverage", str(report), "--install-build"])
+    with expected_error(SystemExit) as stopped:
+        runpy.run_module("packages.tools.testing.lambda_build_coverage", run_name="__main__")
+    assert stopped.value.code == 0
+    receipt = json.loads(report.read_text())
+    assert receipt["source"] == revision and receipt["unit"]["coverage"] == receipt["build"]["coverage"] == counts
+    # Remove the generated output from this temporary repo only, before comparing the committed source.
+    build.verify_checkout_receipt(root, receipt, revision)
+    with expected_error(ValueError, match="同じSHA"):
+        build.verify_checkout_receipt(root, receipt, "b" * 40)
+    for invalid in (receipt | {"outputs": {}}, receipt | {"unit": receipt["unit"] | {"cases": []}}):
+        with expected_error(ValueError):
+            build.verify_receipt(invalid, inventory, revision, limits)
+
+
+def test_capacity_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
+    """CDK用途・保持タグ・実ZIP展開量と資源上限を独立した合成資材で照合し、未取得実績と偽の余裕を区別する。"""
+    import json
+    import runpy
+    import shutil
+    from zipfile import ZipFile, ZipInfo
+
+    from packages.tools.ci import capacity, provenance
+    from tests.distribution_fixtures import capacity_evidence
+
+    source = {"sha": "a" * 40}
+    record = capacity_evidence(tmp_path, source)
+    directory = tmp_path / "capacity-fixture"
+    template_path = tmp_path / capacity.TEMPLATE
+    template = json.loads(template_path.read_text())
+    assets = capacity.asset_index(directory)
+    assert capacity.validate_report(template, record, source, capacity.sha_file(template_path)) == record
+    with expected_error(ValueError, match="一致しません"):
+        capacity.validate_report(template, record | {"source": {}}, source, record["template_sha256"])
+    for key, value in [("DeletionPolicy", "Delete"), ("UpdateReplacePolicy", "Delete"), ("Type", "Other")]:
+        wrong = deepcopy(template)
+        wrong["Resources"]["Documents7E5B2978"][key] = value
+        with expected_error(ValueError, match="保持方針"):
+            capacity.retained_resources(wrong)
+    assert capacity.ownership({"Type": "AWS::CDK::Metadata"})[2] == "CDK補助"
+    assert (
+        capacity.ownership(
+            {
+                "Type": "AWS::Lambda::Function",
+                "Metadata": {"FumitsugiConstruct": "Fumitsugi/Custom::CDKBucketDeployment1/Resource"},
+            }
+        )[2]
+        == "CDK補助"
+    )
+    assert capacity.ownership({"Type": "Unknown"})[1] == "用途未登録"
+    with expected_error(ValueError, match="用途"):
+        capacity.ownership({"Type": "Unknown"}, strict=True)
+    for raw, expected in (
+        ([{"Key": "Application"}], "管理タグ形式不明"),
+        ([{"Key": "Application", "Value": "Fumitsugi"}] * 2, "管理タグ重複"),
+        ({}, "タグ対応・管理タグ未設定"),
+    ):
+        obj = {"Type": "AWS::S3::Bucket", "Properties": {"Tags": raw}}
+        assert capacity.management(obj) == expected
+        with expected_error(ValueError):
+            capacity.management(obj, strict=True)
+    obj = deepcopy(template["Resources"]["Documents7E5B2978"])
+    obj["Properties"]["Tags"][-1]["Value"] = "portal"
+    assert "用途タグ不一致" in capacity.management(obj)
+    obj = deepcopy(template["Resources"]["Documents7E5B2978"])
+    obj["Properties"]["Tags"].append({"Key": "Private", "Value": "unpublished-secret"})
+    result = capacity.management(obj)
+    assert "その他1件" in result and "unpublished-secret" not in result
+    assert capacity.management({"Type": "AWS::Lambda::Alias"}) == "タグ非対応"
+    assert capacity.management({"Type": "AWS::unknown"}) == "タグ対応未確認"
+    with expected_error(ValueError, match="対応状況"):
+        capacity.management({"Type": "AWS::unknown"}, strict=True)
+    # Separate account quota and current usage from AWS public limit; no service API touched.
+    limit = {"scope": "公式", "source": "https://example.invalid", "value": 10, "at": "2026-12-25T00:00:00+00:00"}
+    assert (
+        capacity.margin(11, limit) == -1
+        and capacity.margin(None, limit) is None
+        and capacity.margin(3, None) is None
+    )
+    for invalid in (
+        {"scope": "wrong"},
+        {"source": ""},
+        {"value": -1},
+        {"value": False},
+        {"at": "2026-12-25T00:00:00"},
+    ):
+        with expected_error(ValueError):
+            capacity.margin(1, limit | invalid)
+    for usage in (-1, True, "wrong"):
+        with expected_error(ValueError):
+            capacity.margin(usage, limit)
+    refs = {
+        "Ref": "A",
+        "Fn::GetAtt": ["B", "Arn"],
+        "custom": [
+            {"Fn::GetAtt": "C.Attr"},
+            {"Fn::Sub": ["${D.Arn}/${E}/${AWS::Region}", {"E": {"Ref": "F"}}]},
+            {"Fn::Sub": "${G}"},
+            {"Fn::Sub": 42},
+        ],
+    }
+    assert set(capacity.references(refs)) == {"A", "B", "C", "D", "F", "G", "AWS::Region"}
+    wrong = record["limits"] + [record["limits"][0]]
+    with expected_error(ValueError, match="割当が重複"):
+        capacity.inventory(template, wrong, record["observations"])
+    emitted = "\n".join(capacity.events(template))
+    assert "同じ実行ID" in emitted and "GET /api/me" in emitted
+    template2 = deepcopy(template)
+    template2["Resources"]["Api"]["Properties"]["Handler"] = "packages.backend.src.api.handler"
+    assert "要求IDから応答" in "\n".join(capacity.events(template2))
+    template2["Resources"]["Api"]["Properties"]["Handler"] = "packages.backend.src.worker.consume"
+    assert "相関IDから再試行" in "\n".join(capacity.events(template2))
+    # Real asset data and manifest boundaries.
+    folder = tmp_path / "files"
+    folder.mkdir()
+    (folder / "empty").mkdir()
+    link = folder / "link"
+    link.symlink_to(directory / "code")
+    with expected_error(ValueError, match="リンク"):
+        capacity.unpacked_size(link, "zip")
+    with expected_error(ValueError, match="リンク"):
+        capacity.unpacked_size(folder, "zip")
+    link.unlink()
+    invalid = folder / "bad.zip"
+    invalid.write_bytes(b"not archive")
+    with expected_error(ValueError, match="内容"):
+        capacity.unpacked_size(invalid, "file")
+    with ZipFile(invalid, "w") as archive:
+        archive.writestr("folder/", b"")
+    with expected_error(ValueError, match="空"):
+        capacity.unpacked_size(invalid, "file")
+    with ZipFile(invalid, "w") as archive:
+        entry = ZipInfo("link")
+        entry.external_attr = 0o120777 << 16
+        archive.writestr(entry, b"outside")
+    with expected_error(ValueError, match="参照先"):
+        capacity.unpacked_size(invalid, "file")
+    with expected_error(ValueError, match="展開方式"):
+        capacity.unpacked_size(invalid, "unsupported")
+    manifest = directory / "manifest.json"
+    data = json.loads(manifest.read_text())
+    item = next(iter(data["artifacts"].values()))
+    before = manifest.read_text()
+    item["properties"]["file"] = "../outside.json"
+    manifest.write_text(json.dumps(data))
+    with expected_error(ValueError, match="参照先"):
+        capacity.asset_index(directory)
+    manifest.write_text(before)
+    original = directory / "files.json"
+    raw = original.read_text()
+    data = json.loads(raw)
+    data["files"]["layer"]["destinations"]["fixture"]["objectKey"] = "code.zip"
+    original.write_text(json.dumps(data))
+    with expected_error(ValueError, match="重複"):
+        capacity.asset_index(directory)
+    original.write_text(raw)
+    for update in (
+        {"Code": {"S3Key": "unknown"}},
+        {"Layers": [{"Ref": "unknown"}]},
+        {"ReservedConcurrentExecutions": -1},
+    ):
+        bad = deepcopy(template)
+        bad["Resources"]["Api"]["Properties"].update(update)
+        with expected_error(ValueError):
+            capacity.measure(bad, directory, assets)
+    wrong = assets | {
+        "code.zip": {"source": {"path": "../outside", "packaging": "file"}, "buckets": ["fixture-bucket"]}
+    }
+    with expected_error(ValueError, match="外を参照"):
+        capacity.measure(template, directory, wrong)
+    for update in ({"functions": {}}, {"layers": {}}, {"layers": {"Layer": capacity.LAMBDA_LIMIT + 1}}):
+        with expected_error(ValueError):
+            capacity.capacity_report(template, record["measurements"] | update, source, record["template_sha256"])
+    for update in (
+        {"code": -1},
+        {"code": True},
+        {"total": capacity.LAMBDA_LIMIT + 1},
+        {"total": False},
+        {"layers": []},
+        {"reserved": 1},
+    ):
+        bad = deepcopy(record["measurements"])
+        bad["functions"]["Api"].update(update)
+        with expected_error(ValueError):
+            capacity.capacity_report(template, bad, source, record["template_sha256"])
+    bad = deepcopy(template)
+    bad["Resources"]["Api"]["Metadata"] = bad["Resources"]["Layer"]["Metadata"]
+    with expected_error(ValueError, match="重複"):
+        capacity.capacity_report(bad, record["measurements"], source, record["template_sha256"])
+    # The actual CLI reads a disposable synthesized-shaped template and existing tiny ZIP.
+    for p in directory.iterdir():
+        dst = template_path.parent / p.name
+        if p.is_dir():
+            shutil.copytree(p, dst)
+        else:
+            shutil.copyfile(p, dst)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    runpy.run_module("packages.tools.ci.capacity", run_name="__main__")
+    assert json.loads(capacity.REPORT.read_text()) == record
+
+
+def test_scale_and_log_inventory_independent_unit(monkeypatch, expected_error, capsys, tmp_path):
+    """SQLiteの合成件数・索引・検索順序・権限・ページ・予算とCLIの失敗境界を独立照合する。"""
+    import json
+    import runpy
+    import sys
+
+    from packages.backend.src.errors import Problem
+    from packages.tools.testing import audit_scale, wiki_scale
+
+    rows = list(wiki_scale.dataset(2, 2, 2, 2))
+    assert [r[0] for r in rows].count("group") == 2
+    assert [r[0] for r in rows].count("doc") == 4
+    assert [r[0] for r in rows].count("rev") == 8
+    assert [r[0] for r in rows].count("index") == 8
+    assert [r[0] for r in rows].count("audit") == 8
+    assert rows[1][1]["published"] == "p0000-d000-v2"
+    assert rows[1][1]["request_access"] and not rows[8][1]["request_access"]
+    audit = audit_scale.measure(8)
+    assert audit["history_rows"] == 11 and audit["returned"] == 2
+    assert audit["engine"] == "SQLite" and audit["vm_steps_under"] <= 600
+    monkeypatch.setenv("VERIFIED_COMMIT", "a" * 40)
+    result = wiki_scale.workload(1, 2)
+    assert result["authorized"] == 18 and result["documents"] == 24 and result["audit_events"] == 288
+    assert result["revisions"] == 72 and result["requires_approval"] == 6
+    assert result["commit"] == "a" * 40 and len(result["dataset_sha256"]) == 64
+    assert result["audit_index"]["history_rows"] == 291
+    for key, allowed in result["budgets"].items():
+        wiki_scale.enforce({key: allowed}, {key: allowed})
+        with expected_error(ValueError, match=key):
+            wiki_scale.enforce({key: allowed + 1}, {key: allowed})
+    with monkeypatch.context() as changed:
+        changed.setattr(audit_scale.Store, "document_audit", lambda *_: iter(()))
+        with expected_error(ValueError, match="索引照会"):
+            audit_scale.measure(8)
+    actual = wiki_scale.Wiki.evidence_sections
+    for transform in (lambda rows: rows[::-1], lambda rows: [rows[0] | {"revision": "wrong"}, *rows[1:]]):
+        with monkeypatch.context() as changed:
+            changed.setattr(wiki_scale.Wiki, "evidence_sections", lambda self: iter(transform(list(actual(self)))))
+            with expected_error(ValueError, match="検索の順序"):
+                wiki_scale.workload(1, 1)
+    with monkeypatch.context() as changed:
+        changed.setattr(wiki_scale, "document_page", lambda *_: (1, 1, []))
+        with expected_error(ValueError, match="末尾ページ"):
+            wiki_scale.workload(1, 1)
+    real_metrics = wiki_scale.Wiki.metrics
+    with monkeypatch.context() as changed:
+        changed.setattr(wiki_scale.Wiki, "metrics", lambda *_args, **_kwargs: [])
+        with expected_error(ValueError, match="監査明細の出力"):
+            wiki_scale.workload(1, 1)
+
+    def denied_as_wrong_status(self, *args, **kwargs):
+        try:
+            return real_metrics(self, *args, **kwargs)
+        except Problem as error:
+            raise Problem(404, "別の失敗") from error
+
+    with monkeypatch.context() as changed:
+        changed.setattr(wiki_scale.Wiki, "metrics", denied_as_wrong_status)
+        with expected_error(Problem) as err:
+            wiki_scale.workload(1, 1)
+        assert err.value.code == 404
+    with monkeypatch.context() as changed:
+        changed.setattr(
+            wiki_scale.Wiki,
+            "metrics",
+            lambda self, *args, **kwargs: real_metrics(self, *args, **kwargs) if self.auditor else [],
+        )
+        with expected_error(ValueError, match="監査担当者以外"):
+            wiki_scale.workload(1, 1)
+    monkeypatch.setattr(sys, "argv", ["audit_scale", "--rows", "0"])
+    with expected_error(SystemExit) as err:
+        runpy.run_module("packages.tools.testing.audit_scale", run_name="__main__")
+    assert err.value.code == 2
+    monkeypatch.setattr(sys, "argv", ["audit_scale", "--rows", "9"])
+    runpy.run_module("packages.tools.testing.audit_scale", run_name="__main__")
+    assert json.loads(capsys.readouterr().out)["history_rows"] == 12
+    # Exercise the actual unscheduled CLI with real SQLite workload (eight projects).
+    monkeypatch.setattr(sys, "argv", ["wiki_scale"])
+    runpy.run_module("packages.tools.testing.wiki_scale", run_name="__main__")
+    assert json.loads(capsys.readouterr().out)["projects"] == 8
+    check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error)
+
+
+def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
+    """合成テンプレートの受け口・通知対象・実出力式・秘密非転載を正負で照合する。"""
+    from pathlib import Path
+
+    from packages.tools import log_inventory as logs
+
+    def resource(kind, **props):
+        return {"Type": kind, "Properties": props}
+
+    def function(handler, enabled=True):
+        props = {"Handler": handler}
+        if enabled:
+            props["LoggingConfig"] = {"LogGroup": {"Ref": "Group"}, "LogFormat": "JSON"}
+        return resource("AWS::Lambda::Function", **props)
+
+    template = {
+        "Resources": {
+            "Api": function("packages.backend.src.api.handler"),
+            "Worker": function("packages.backend.src.worker.consume"),
+            "Report": function("packages.backend.src.operations.notify", False),
+            "Group": resource("AWS::Logs::LogGroup"),
+            "Sub": resource(
+                "AWS::Logs::SubscriptionFilter",
+                DestinationArn={"Fn::GetAtt": ["Report", "Arn"]},
+                LogGroupName={"Ref": "Group"},
+                FilterPattern='{ ($.level = "ERROR") || ($.record.status = "error") || ($.record.status = "timeout") }',
+            ),
+            "Alias": resource("AWS::Lambda::Alias", FunctionName={"Ref": "Api"}),
+            "Integration": resource(
+                "AWS::ApiGatewayV2::Integration", IntegrationType="AWS_PROXY", IntegrationUri={"Ref": "Alias"}
+            ),
+            "Route": resource(
+                "AWS::ApiGatewayV2::Route",
+                RouteKey="ANY /api/{proxy+}",
+                Target={"Fn::Join": ["", ["integrations/", {"Ref": "Integration"}]]},
+            ),
+        }
+    }
+    records = template["Resources"]
+    records["Report"]["Properties"]["Environment"] = {"Variables": {"FAILURE_LOG_GROUP": {"Ref": "Group"}}}
+    records["Api"]["Properties"]["Environment"] = {"Variables": {"SECRET": "synthetic-not-a-log-value"}}
+    spec = {"paths": {"/api/example": {"get": {}, "post": {}}, "/api/other": {"head": {}}}}
+    root = Path.cwd()
+    sites = logs.writer_sites(root)
+    assert len(sites) == 9 and sum(map(len, sites.values())) == 10
+    logs.write_log_inventory(tmp_path, template, spec)
+    report = (tmp_path / "log-inventory.md").read_text()
+    for route in ("GET /api/example", "POST /api/example", "HEAD /api/other"):
+        assert f"| `{route}` | `Api` |" in report
+    assert "synthetic-not-a-log-value" not in report and "配送関数" in report
+    assert "実環境のログ" in report and "不正な相関" in report
+    assert all(f"`{key[0]}:{line}`" in report for key, lines in sites.items() for line in lines)
+    assert logs.applies("POST /api/{proxy+}", "post", "/api/nested/path")
+    assert not logs.applies("POST /api/{proxy+}", "get", "/api/nested/path")
+    assert not logs.applies("ANY /api/{proxy+}", "get", "/api/")
+    assert (
+        logs.operation_functions(spec, {"GET /api/example": "Exact", "ANY /api/{proxy+}": "Api"})[
+            "GET /api/example"
+        ]
+        == "Exact"
+    )
+    with expected_error(ValueError, match="重複"):
+        logs.operation_functions(spec, {"GET /api/{proxy+}": "Exact", "ANY /api/{proxy+}": "Api"})
+    with expected_error(ValueError, match="参照先"):
+        logs.ref({"Fn::GetAtt": ["Api", "Name"]})
+    with expected_error(ValueError, match="参照先"):
+        logs.ref("Api")
+    for pattern in (None, "{ }", records["Sub"]["Properties"]["FilterPattern"].replace(" || ", " && ")):
+        with expected_error(ValueError, match="購読条件"):
+            logs.subscription_terms(pattern)
+
+    def invalid(edit, match):
+        fixture = deepcopy(template)
+        edit(fixture["Resources"])
+        with expected_error(ValueError, match=match):
+            logs.write_log_inventory(tmp_path, fixture, spec)
+        assert (tmp_path / "log-inventory.md").read_text() == report
+
+    invalid(lambda r: r.pop("Sub"), "一意")
+    invalid(lambda r: r["Sub"]["Properties"].update(DestinationArn={"Ref": "Absent"}), "不明")
+    invalid(lambda r: r["Api"]["Properties"].pop("LoggingConfig"), "通知対象")
+    invalid(lambda r: r["Api"]["Properties"]["LoggingConfig"].update(LogFormat="Text"), "JSON")
+    invalid(
+        lambda r: r["Report"]["Properties"].update(LoggingConfig=r["Api"]["Properties"]["LoggingConfig"]),
+        "配送関数",
+    )
+    invalid(lambda r: r["Worker"]["Properties"].pop("LoggingConfig"), "掲載先")
+    invalid(lambda r: r["Report"]["Properties"].pop("Environment"), "通知元グループ")
+    invalid(lambda r: r["Route"]["Properties"].update(Target={"Ref": "Integration"}), "統合先")
+    invalid(lambda r: r["Integration"]["Properties"].update(IntegrationType="HTTP"), "統合先")
+    invalid(lambda r: r["Alias"]["Properties"].update(FunctionName={"Ref": "Absent"}), "関数が不明")
+    invalid(lambda r: r.update(Route2=deepcopy(r["Route"])), "重複")
+    direct = deepcopy(template)
+    direct["Resources"]["Integration"]["Properties"]["IntegrationUri"] = {"Ref": "Api"}
+    logs.write_log_inventory(tmp_path, direct, spec)
+    assert (tmp_path / "log-inventory.md").read_text() == report
+    with monkeypatch.context() as changed:
+        changed.setattr(logs, "API_LOGS", {"packages.backend.src.api.handler": (logs.Operation.API,)})
+        with expected_error(ValueError, match="掲載先"):
+            logs.write_log_inventory(tmp_path, template, spec)
+    backend = tmp_path / "packages/backend/src"
+    backend.mkdir(parents=True)
+    fixture = backend / "fixture.py"
+    for source, error in (
+        ("from event_log import emit as alias\nalias(Operation.API)\n", "出力式"),
+        ("emit('api', 200)", "種別"),
+        ("emit(Operation.UNKNOWN, 200)", "種別"),
+        ("from operations import api_result as result\nresult(200)\n", "出力式"),
+        ("import mod\nmod.emit(Operation.API, 200)\n", "実出力箇所"),
+    ):
+        fixture.write_text(source)
+        with expected_error(ValueError, match=error):
+            logs.writer_sites(tmp_path)
+    fixture.write_text("emit(Operation.API, 200)")
+    with monkeypatch.context() as changed:
+        changed.setattr(logs, "WRITERS", {("fixture.py", "", "api", "200", ""): (1, "", "", "")})
+        with expected_error(ValueError, match="ログ型"):
+            logs.writer_sites(tmp_path)
+
+
+def test_browser_coverage_orchestration_unit(tmp_path, monkeypatch, expected_error):
+    """専用ブラウザー計測器は隔離起動・固定資材・全導線の証跡を拒否条件込みで一件ずつ処理する。"""
+    import hashlib
+    import json
+    import subprocess
+    from contextlib import contextmanager
+    from io import BytesIO
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from packages.tools.ci import browser_coverage as browser
+    from tests.architecture.test_frontend_coverage_report import membership_move_fixture, receipt
+
+    # Server process/HTTP response are dependency boundaries of this unit.
+    probe = MagicMock()
+    probe.__enter__.return_value = probe
+    probe.connect_ex.return_value = 0
+    monkeypatch.setattr(browser.socket, "socket", lambda: probe)
+    with expected_error(RuntimeError, match="既に使われ"):
+        with browser.fixture(tmp_path, 8044):
+            pytest.fail("occupied port accepted")
+    probe.connect_ex.return_value = 1
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "not-a-browser-credential")
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "external")
+    processes = []
+    process = MagicMock()
+    process.poll.return_value = None
+
+    def start(args, **kwargs):
+        processes.append((args, kwargs["env"]))
+        return process
+
+    monkeypatch.setattr(browser.subprocess, "Popen", start)
+    opener = MagicMock()
+    opener.open.return_value.__enter__.return_value = SimpleNamespace(status=200)
+    monkeypatch.setattr(browser, "LOCAL_SERVER", opener)
+    with browser.fixture(tmp_path, 8044) as env:
+        assert env["WIKI_DB"] == str(tmp_path / "fixture.sqlite")
+        assert "AWS_SECRET_ACCESS_KEY" not in env and "FUMITSUGI_APPROVAL_GRAPH_ENABLED" not in env
+        assert env["AWS_EC2_METADATA_DISABLED"] == "true"
+    assert processes[-1][0][-1] == "tests.e2e.server"
+    process.terminate.assert_called_once()
+    process.wait.assert_called_once_with(timeout=5)
+    process.wait.side_effect = [subprocess.TimeoutExpired("fixture", 5), None]
+    with browser.fixture(tmp_path, 8044, approval_graph=True) as env:
+        assert env["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "1"
+    process.kill.assert_called_once()
+    process.wait.side_effect = None
+    process.poll.return_value = 1
+    with expected_error(RuntimeError, match="起動できません"):
+        with browser.fixture(tmp_path, 8044):
+            pytest.fail("dead process accepted")
+    process.poll.return_value = None
+    opener.open.side_effect = OSError("offline")
+    monkeypatch.setattr(browser.time, "sleep", lambda _: None)
+    with expected_error(RuntimeError, match="応答しません"):
+        with browser.fixture(tmp_path, 8044):
+            pytest.fail("unresponsive process accepted")
+    opener.open.side_effect = None
+    monkeypatch.undo()
+    # A tiny fixed local asset, no network or actual browser.
+    data = b"fixture-wheel"
+    digest = hashlib.sha256(data).hexdigest()
+    lock = {
+        "info": {"version": "0.27.7"},
+        "packages": {name: {"file_name": name + ".whl", "sha256": digest} for name in browser.WHEEL_NAMES},
+    }
+    wheels = tmp_path / "wheels"
+    for bad in ("../x", "0.27.x"):
+        with expected_error(ValueError, match="配布版"):
+            browser.prepare_wheels(wheels, lock | {"info": {"version": bad}})
+    wheels.mkdir()
+    (wheels / "linked.whl").symlink_to(tmp_path / "different")
+    altered = deepcopy(lock)
+    altered["packages"]["coverage"]["file_name"] = "linked.whl"
+    with expected_error(ValueError, match="リンク"):
+        browser.prepare_wheels(wheels, altered, lambda *_args, **_kwargs: BytesIO(data))
+    initial = browser.prepare_wheels(wheels, lock, lambda *_args, **_kwargs: BytesIO(data))
+    assert all(not row["cache_hit"] for row in initial.values())
+
+    dist = tmp_path / "dist"
+    fixed = dist / browser.LOCK
+    fixed.parent.mkdir(parents=True)
+    fixed.write_text(json.dumps(lock))
+    files = {"reader.py": "c" * 64, "workspace.py": "c" * 64}
+    fingerprint = hashlib.sha256(
+        "\n".join(f"{p} {value}" for p, value in sorted(files.items())).encode()
+    ).hexdigest()
+    sha = "a" * 40
+    receipts = {}
+    for mode, phases in browser.WORKFLOWS.items():
+        row = receipt(mode, {1, 2}, {(2, 3)}) | {
+            "workflow": mode,
+            "distribution": fingerprint,
+            "production_gate": "not evaluated",
+        }
+        if mode == "usage" or mode in browser.EXTENDED_PHASES:
+            row["baseline_matched"] = True
+        if mode == "usage":
+            row["observations"] = membership_move_fixture()
+        receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
+
+    @contextmanager
+    def fixture(root, port, **options):
+        assert root.is_dir()
+        yield {"PORT": str(port), "CLOUD": "off", **options}
+
+    called = []
+
+    def child(args, **kwargs):
+        called.append((args[-1], kwargs["env"]["PORT"]))
+        assert args[:2] == ["node", browser.HARNESS]
+        assert args[2] == str(wheels) and kwargs["check"] and kwargs["timeout"] == 180
+        Path(args[3]).write_text(json.dumps(receipts[args[-1]]))
+        # Real elapsed timing is recorded, rather than pre-filling intervals.
+        import threading
+
+        threading.Event().wait(0.004)
+
+    monkeypatch.setattr(browser, "DIST", dist)
+    monkeypatch.setattr(browser, "inventory", lambda path: files)
+    monkeypatch.setattr(browser, "verify_checkout", lambda value, *, checkout: None)
+    monkeypatch.setattr(browser.subprocess, "check_output", lambda *_args, **_kwargs: sha + "\n")
+    monkeypatch.setattr(browser.subprocess, "run", child)
+    output = tmp_path / "receipt.json"
+    with expected_error(ValueError, match="ディレクトリ"):
+        browser.measure(tmp_path / "missing", output, 8044, server=fixture)
+    (wheels / lock["packages"]["coverage"]["file_name"]).unlink()
+    with expected_error(ValueError, match="キャッシュ"):
+        browser.measure(wheels, output, 8044, server=fixture)
+    assert not output.exists()
+    (wheels / lock["packages"]["coverage"]["file_name"]).write_bytes(data)
+    measured = browser.measure(wheels, output, 8044, server=fixture)
+    stored = json.loads(output.read_text())
+    assert measured == stored["report"] and browser.check_report(stored, sha, files, Path.cwd()) == measured
+    assert called == [(key, str(port)) for key, port in browser.scenario_plan(8044, 1).items()]
+    assert "C0（行）" in "\n".join(browser.markdown(measured))
+    with expected_error(ValueError, match="新しい保存先"):
+        browser.measure(wheels, output, 8044, server=fixture)
+    with expected_error(ValueError, match="欠け"):
+        browser.check_report({"report": measured}, sha, files, Path.cwd())
+    changed = deepcopy(stored["timing"])
+    names = list(changed["stages"])
+    changed["stages"][names[1]]["start_ms"] = changed["stages"][names[0]]["start_ms"]
+    with expected_error(ValueError, match="並列数"):
+        browser.check_timing(changed, measured)
+
+
+def test_native_coverage_collection_unit(tmp_path, monkeypatch, expected_error):
+    """表計算専用計測のすべての分割・局面・幅・試行の配送と、別観測の取り違え拒否を照合する。"""
+    import json
+    import threading
+    from contextlib import contextmanager
+    from hashlib import sha256
+    from pathlib import Path
+
+    from packages.tools.ci import native_spreadsheet_coverage as coverage
+
+    native = coverage.native
+    browser = coverage.browser_coverage
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    data = b"tiny-wheel"
+    digest = sha256(data).hexdigest()
+    lock = {
+        "info": {"version": "0.27.7"},
+        "packages": {name: {"file_name": name + ".whl", "sha256": digest} for name in browser.WHEEL_NAMES},
+    }
+    for name in browser.WHEEL_NAMES:
+        (wheels / (name + ".whl")).write_bytes(data)
+    dist = tmp_path / "dist"
+    location = dist / browser.LOCK
+    location.parent.mkdir(parents=True)
+    location.write_text(json.dumps(lock))
+    monkeypatch.setattr(coverage, "DIST", dist)
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "not-for-browser")
+    monkeypatch.setattr(native, "free_port", lambda: 8123)
+    calls = []
+    roots = []
+
+    @contextmanager
+    def server(env, log):
+        assert env["FUMITSUGI_TEST_PORT"] == "8123"
+        assert env["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1" and env["FUMITSUGI_NATIVE_GUIDE_ATOMIC"] == "1"
+        assert "AWS_SECRET_ACCESS_KEY" not in env
+        assert env["AWS_EC2_METADATA_DISABLED"] == "true"
+        roots.append(log.parent)
+        yield
+
+    broken_stage = None
+
+    def observe(script, env):
+        stage = env["FUMITSUGI_NATIVE_STAGE"]
+        assert env["FUMITSUGI_NATIVE_COVERAGE_WHEELS"] == str(wheels.resolve())
+        assert "AWS_SECRET_ACCESS_KEY" not in env
+        family = stage.split("-")[0]
+        expected_runners = {
+            "review": native.REVIEW_RUNNER,
+            "evidence": native.EVIDENCE_RUNNER,
+            "rules": native.RULES_RUNNER,
+            "sheets": native.SHEETS_RUNNER,
+            "import": native.IMPORT_RUNNER,
+            "export": native.EXPORT_RUNNER,
+            "travel": native.TRAVEL_RUNNER,
+            "perf": native.PERF_RUNNER,
+        }
+        assert script == expected_runners.get(family, native.SCRIPT)
+        if family == "perf":
+            _, width, phase = stage.split("-")
+            assert env["FUMITSUGI_NATIVE_PERF_WIDTH"] == width and env["FUMITSUGI_NATIVE_PERF_PHASE"] == phase
+        elif family == "travel":
+            case, segment = stage.rsplit("-", 1)
+            assert env["FUMITSUGI_NATIVE_TRAVEL_CASE"] == case.removeprefix("travel-")
+            assert env["FUMITSUGI_NATIVE_TRAVEL_SEGMENT"] == segment
+        elif family in expected_runners:
+            assert env["FUMITSUGI_NATIVE_" + family.upper() + "_WIDTH"] == stage.split("-")[1]
+        output = Path(env["FUMITSUGI_NATIVE_COVERAGE_OUTPUT"])
+        assert output.name == stage + ".json" and output.parent == roots[-1]
+        observation = {"stage": stage, "fixture": "not browser evidence"}
+        output.write_text(json.dumps({"observations": observation if stage != broken_stage else {}}))
+        calls.append(stage)
+        threading.Event().wait(0.002)
+        return observation
+
+    monkeypatch.setattr(native, "server_at", server)
+    monkeypatch.setattr(native, "observed_cases", observe)
+    full = coverage.partition()
+    assert full == set(coverage.PHASES)
+    assert len(full) == 33 and sum(map(len, coverage.PHASES.values())) == 191
+    assert set(coverage.PARTS) == {"a", "b", "c"}
+    partitions = [coverage.partition(part) for part in ("a", "b", "c")]
+    assert [len(rows) for rows in partitions] == [12, 15, 6]
+    assert set.union(*partitions) == full and sum(map(len, partitions)) == len(full)
+    assert set(coverage.TRAVEL_STAGES) == {
+        "travel-parent-before",
+        "travel-parent-after",
+        "travel-independent-before",
+        "travel-independent-after",
+    }
+    for part in ("a", "b", "c"):
+        calls.clear()
+        stages, timings = coverage.collect(wheels, part)
+        assert set(stages) == coverage.partition(part) == set(calls) and len(calls) == len(stages)
+        coverage.check_timing(timings, lock, coverage.partition(part))
+        assert all(row["observations"]["stage"] == stage for stage, row in stages.items())
+        assert all(row["cache_hit"] for row in timings["wheels"].values())
+        assert not roots[-1].exists()
+    broken_stage = "base"
+    with expected_error(ValueError, match="独立して保存した結果"):
+        coverage.collect(wheels, "a")
+    assert not roots[-1].exists()
+    with expected_error(ValueError, match="分割"):
+        coverage.partition("d")
+
+
+def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_error):
+    """隔離表計算の全工程、各幅、共同OFF、配布指紋と失敗時の証跡拒否を単体で独立照合する。"""
+    import itertools
+    import json
+    import subprocess
+    from contextlib import contextmanager
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from packages.tools.ci import native_spreadsheet_browser as native
+
+    with monkeypatch.context() as patch:
+        process = MagicMock()
+        process.poll.return_value = None
+        patch.setattr(native.subprocess, "Popen", lambda *_args, **_kwargs: process)
+        opener = MagicMock()
+        opener.open.return_value.__enter__.return_value = SimpleNamespace(status=200)
+        patch.setattr(native, "build_opener", lambda *_: opener)
+        logfile = tmp_path / "server.log"
+        env = {"FUMITSUGI_TEST_PORT": "8123"}
+        with native.server_at(env, logfile):
+            assert logfile.is_file()
+        process.terminate.assert_called_once()
+        process.wait.side_effect = [subprocess.TimeoutExpired("fixture", 5), None]
+        with native.server_at(env, logfile):
+            pass
+        process.kill.assert_called_once()
+        process.wait.side_effect = None
+        process.poll.return_value = 1
+        with expected_error(RuntimeError, match="終了"):
+            with native.server_at(env, logfile):
+                pytest.fail("dead process accepted")
+        process.poll.return_value = None
+        opener.open.side_effect = OSError("unreachable")
+        patch.setattr(native.time, "sleep", lambda _: None)
+        with expected_error(RuntimeError, match="応答"):
+            with native.server_at(env, logfile):
+                pytest.fail("unresponsive process accepted")
+        sock = MagicMock()
+        sock.__enter__.return_value = sock
+        sock.getsockname.return_value = ("127.0.0.1", 8123)
+        patch.setattr(native.socket, "socket", lambda: sock)
+        assert native.free_port() == 8123
+        sock.bind.assert_called_once_with(("127.0.0.1", 0))
+        calls = []
+
+        def child(args, **kwargs):
+            calls.append((args, kwargs))
+            return SimpleNamespace(returncode=0, stdout='log\n{"result": 200}', stderr="")
+
+        patch.setattr(native.subprocess, "run", child)
+        assert native.observed_cases(Path("fixture.cjs"), env) == {"result": 200}
+        assert calls[0][0] == ["node", "fixture.cjs"]
+        assert calls[0][1]["timeout"] == 180 and calls[0][1]["env"]["FUMITSUGI_BROWSER_PYTHON"]
+        patch.setattr(
+            native.subprocess,
+            "run",
+            lambda *_args, **_kwargs: SimpleNamespace(returncode=1, stderr="fixture failed"),
+        )
+        with expected_error(RuntimeError, match="fixture failed"):
+            native.observed_cases(Path("fixture.cjs"), env)
+
+    # Child observations are fixed synthetic boundary values, not actual Chromium evidence.
+    chromium = "Chromium 141.0.7390.37"
+    stages = {
+        "base": {
+            "browser": chromium,
+            "cases": native.CASES,
+            "http": {"personalSaved": 200, "personalConflict": 409, "publicationConflict": 409},
+            "externalRequests": 0,
+            "pageErrors": 0,
+            "guideGapCases": native.GUIDE_GAP_CASES,
+        },
+        "advanced": {
+            "browser": chromium,
+            "gridCases": native.GRID_CASES,
+            "gridObservations": {
+                "touchHandles": "both-ends-CDP",
+                "ime": "trusted-composition-start-and-Enter; synthetic-insertText-end",
+                "inlineEditor": "1280/390/320; literal/IME/cancel/pending/no-write/revoked/expand-position",
+                "pasteBounds": "5000 sparse/5002 reject; 5000 dense bytes reject; 100000/100001 input bytes; atomic/readback",
+                "revokedWrite": 403,
+                "restore": "new-version-same-table-and-body",
+            },
+        },
+    }
+    for kind in ("border", "merge", "format", "batch"):
+        stages["advanced"][kind + "Cases"] = getattr(native, kind.upper() + "_CASES")
+        stages["advanced"][kind + "Observations"] = getattr(native, kind.upper() + "_OBSERVATIONS")
+    for kind, prefix in (
+        ("formula", "formula"),
+        ("functions", "function"),
+        ("data", "data"),
+        ("pivot", "pivot"),
+        ("chart", "chart"),
+        ("review", "review"),
+        ("evidence", "evidence"),
+        ("rules", "rules"),
+        ("sheets", "sheet"),
+        ("import", "import"),
+        ("export", "export"),
+    ):
+        key = "SHEETS" if kind == "sheets" else prefix.upper()
+        row = {
+            "browser": chromium,
+            prefix + "Cases": getattr(native, key + "_CASES"),
+            prefix + "Observations": getattr(native, key + "_OBSERVATIONS"),
+        }
+        if kind in {"review", "evidence", "rules", "sheets", "import", "export"}:
+            row[prefix + "Browser"] = chromium
+        stages[kind] = row
+    source = {"sha": "a" * 40, "run_id": "1"}
+    from hashlib import sha256
+
+    models = [
+        native.SHARED_CHART,
+        native.SHARED_DISPLAY,
+        native.SHARED_EXPORT,
+        native.SHARED_FORMULA,
+        native.SHARED_FUNCTIONS,
+        native.SHARED_IMPORT,
+        native.SHARED_LAYOUT,
+        native.SHARED_LIMITS,
+        native.SHARED_PIVOT,
+        native.SHARED_RULES,
+        native.SHARED_TABLES,
+        native.SHARED_WORKBOOK,
+    ]
+    files = {path.name: sha256(path.read_bytes()).hexdigest() for path in models}
+    active = {}
+    observed = []
+    ports = itertools.count(8123)
+    monkeypatch.setattr(native, "free_port", lambda: next(ports))
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "not-for-browser")
+    error = None
+
+    @contextmanager
+    def server(env, logfile):
+        port = env["FUMITSUGI_TEST_PORT"]
+        assert port not in active and "AWS_SECRET_ACCESS_KEY" not in env
+        active[port] = env
+        try:
+            yield
+        finally:
+            del active[port]
+
+    def child(script, env):
+        assert "AWS_SECRET_ACCESS_KEY" not in env
+        if script == native.SCRIPT:
+            stage = env["FUMITSUGI_NATIVE_STAGE"]
+            observed.append(stage)
+            assert env["FUMITSUGI_TEST_PORT"] in active
+            assert env["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1" and env["FUMITSUGI_NATIVE_GUIDE_ATOMIC"] == "1"
+            if stage == "base":
+                for name in ("FUMITSUGI_NATIVE_GUIDE_DIR", "FUMITSUGI_EXPORT_PDF_DIR"):
+                    path = Path(env[name])
+                    path.mkdir()
+                    (path / "marker").write_text("synthetic, not evidence")
+            row = deepcopy(stages[stage])
+            if error == stage:
+                row["browser"] = "Chromium 140.0"
+            return row
+        if script == native.EMPHASIS_RUNNER:
+            from tests.distribution_fixtures import native_emphasis_fixture
+
+            width = int(env["FUMITSUGI_EMPHASIS_WIDTH"])
+            observed.append(f"emphasis-{width}")
+            assert env["FUMITSUGI_TEST_PORT"] in active
+            assert env["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
+            return {
+                "emphasisBrowser": chromium,
+                "emphasisCases": [f"emphasis-{width}"],
+                "emphasisObservations": native.EMPHASIS_OBSERVATIONS,
+                "emphasisMeasurements": native_emphasis_fixture(widths=(width,)),
+                "externalRequests": 1 if error == "emphasis" else 0,
+                "pageErrors": 0,
+            }
+        if script == native.PERF_RUNNER:
+            width = env["FUMITSUGI_NATIVE_PERF_WIDTH"]
+            observed.append("perf-" + width)
+            return {
+                "perfBrowser": chromium,
+                "perfCases": [f"perf-{width}"],
+                "perfObservations": native.PERF_OBSERVATIONS,
+                "perfMeasurements": [{"width": int(width), "fixture": True}],
+                "externalRequests": 1 if error == "perf" else 0,
+                "pageErrors": 0,
+            }
+        if script == native.TRAVEL_RUNNER:
+            case = "travel-" + env["FUMITSUGI_NATIVE_TRAVEL_CASE"]
+            observed.append(case)
+            return {
+                "journeyBrowser": chromium,
+                "journeyCases": [case],
+                "journeyObservations": native.TRAVEL_OBSERVATIONS,
+                "journeyMeasurements": [{"case": case, "fixture": True}],
+                "externalRequests": 0,
+                "pageErrors": 1 if error == "travel" else 0,
+            }
+        assert script == native.JOINT_SCRIPT
+        observed.append("joint")
+        on, off = active[env["FUMITSUGI_JOINT_ON_PORT"]], active[env["FUMITSUGI_JOINT_OFF_PORT"]]
+        assert on["WIKI_DB"] == off["WIKI_DB"] and on["WIKI_OBJECTS"] == off["WIKI_OBJECTS"]
+        assert [on["FUMITSUGI_NATIVE_SPREADSHEETS"], off["FUMITSUGI_NATIVE_SPREADSHEETS"]] == ["1", "0"]
+        assert [on["FUMITSUGI_APPROVAL_GRAPH_ENABLED"], off["FUMITSUGI_APPROVAL_GRAPH_ENABLED"]] == ["1", "0"]
+        return {"jointCases": native.JOINT_CASES, "jointExternalRequests": 0, "jointPageErrors": 0}
+
+    def hashes(directory):
+        result = {"marker": sha256((directory / "marker").read_bytes()).hexdigest()}
+        if directory.name in ("native-print", "print", "print-changed"):
+            result.update(
+                {
+                    f"emphasis-print-{width}.{kind}": digest * 64
+                    for width in native.EMPHASIS_WIDTHS
+                    for kind, digest in (("pdf", "a"), ("txt", "b"))
+                }
+            )
+        return result
+
+    monkeypatch.setattr(native, "server_at", server)
+    monkeypatch.setattr(native, "observed_cases", child)
+    monkeypatch.setattr(native, "hashes", hashes)
+    monkeypatch.setattr(native, "print_hashes", hashes)
+    monkeypatch.setattr(native, "inventory", lambda _path: files)
+    monkeypatch.setattr(native, "check_guide", lambda *_args: None)
+    monkeypatch.setattr(native.perf, "check", lambda *_args: None)
+    monkeypatch.setattr(native.perf, "check_perf_measurements", lambda *_args: None)
+    monkeypatch.setattr(native.travel, "check_measurements", lambda *_args: None)
+    check_report = native.check_report
+    monkeypatch.setattr(
+        native,
+        "check_report",
+        lambda report, source, files: check_report(
+            report, source, files, guide_directory=native.DIRECTORY, print_directory=native.PRINT_DIRECTORY
+        ),
+    )
+    monkeypatch.setattr(native, "DIRECTORY", tmp_path / "guides")
+    monkeypatch.setattr(native, "PRINT_DIRECTORY", tmp_path / "print")
+    output = tmp_path / "receipt.json"
+    result = native.run(source, output)
+    assert json.loads(output.read_text()) == result
+    assert (
+        observed == [*stages, *native.EMPHASIS_CASES, *native.PERF_CASES, *native.TRAVEL_CASES, "joint"]
+        and not active
+    )
+    assert result["source"] == source and result["scope"] == "isolated-synthetic-only"
+    assert result["distribution"] == native.fingerprint(files) and result["feature_flag"] == "on-for-fixture"
+    assert result["print_artifacts"] == hashes(native.PRINT_DIRECTORY)
+    for key, value in (
+        ("source", {}),
+        ("capability", "old"),
+        ("externalRequests", 1),
+        ("print_artifacts", {}),
+        ("emphasisCases", []),
+        ("emphasisMeasurements", []),
+        ("emphasis_script", "bad"),
+        ("emphasis_runner", "bad"),
+        ("emphasisBrowser", "Chromium 140.0"),
+        ("emphasisObservations", {}),
+    ):
+        bad = result | {key: value}
+        with expected_error(ValueError):
+            native.check_report(bad, source, files)
+    with expected_error(ValueError, match="上書き"):
+        native.run(source, tmp_path / "other.json")
+    monkeypatch.setattr(native, "DIRECTORY", tmp_path / "guides-new")
+    with expected_error(ValueError, match="隔離印刷"):
+        native.run(source, tmp_path / "other.json")
+    for error in [*list(stages)[1:], "emphasis", "perf", "travel"]:
+        with expected_error(ValueError, match="異なるブラウザー|配布元"):
+            native.run(source, tmp_path / "other.json")
+        assert not active
+    error = None
+    monkeypatch.setattr(native, "DIRECTORY", tmp_path / "guides-changed")
+    monkeypatch.setattr(native, "PRINT_DIRECTORY", tmp_path / "print-changed")
+    measures = iter((files, files | {"bad": "c" * 64}))
+    monkeypatch.setattr(native, "inventory", lambda _: next(measures))
+    with expected_error(ValueError, match="配布資材が検証中"):
+        native.run(source, tmp_path / "other.json")
+    assert not (tmp_path / "other.json").exists()
+
+
+def test_item_evidence_cli_independent_unit(tmp_path, monkeypatch, expected_error, capsys):
+    """受入項目の全収集・正しい対応・同じSHAの目次を、別版・余分・不正画像・CLIでも拒否確認する。"""
+    import base64
+    import json
+    import runpy
+    import sys
+    from xml.etree import ElementTree
+
+    from packages.tools.testing import evidence
+    from tests.architecture.test_http_evidence import add_case, operation_sample, portal_responses
+
+    out = tmp_path / "build/evidence"
+    out.mkdir(parents=True)
+    screens = tmp_path / "tests/e2e/screens.json"
+    screens.parent.mkdir(parents=True)
+    links = screens.with_name("evidence-links.json")
+    node = "tests/test_api.py::test_portal_journey"
+    plain = "tests/test_demo.py::test_plain"
+    requirements = {node: "画面と通信", plain: "純粋検査"}
+    (out / "requirements.json").write_text(json.dumps(requirements))
+    screens.write_text(json.dumps({"document": "公開文書", "unlinked": "別工程"}))
+    links.write_text(json.dumps({node: ["document"]}))
+    (out / "test-plan.json").write_text(json.dumps(list(requirements)))
+    rows = ElementTree.Element("testsuite")
+    sample = operation_sample(node, outputs=portal_responses())
+    sample["command"] = ["python -m pytest"]
+    add_case(rows, sample)
+    add_case(rows, {"nodeid": [plain], "command": ["fixture"], "observation": ["result = 2"]})
+    result = out / "tests.xml"
+    ElementTree.ElementTree(rows).write(result)
+    image = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1WQAAAAASUVORK5CYII="
+    )
+    (out / "screenshots").mkdir()
+    for name in ("document", "unlinked"):
+        (out / "screenshots" / (name + ".png")).write_bytes(image)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VERIFIED_COMMIT", "a" * 40)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "fixture/repository")
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setattr(sys, "argv", ["evidence", "--cases-only"])
+    runpy.run_module("packages.tools.testing.evidence", run_name="__main__")
+    assert "2 件" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["evidence"])
+    runpy.run_module("packages.tools.testing.evidence", run_name="__main__")
+    evidence.report(out, check=True)
+    index = (out / "evidence.md").read_text()
+    assert "/commit/" + "a" * 40 in index and "/actions/runs/42" in index
+    assert len(list((out / "items").glob("*.md"))) == 4
+    assert "関連するHTTP検査" not in (out / "items" / evidence.item_name("browser-unlinked")).read_text()
+    assert "関連する実ブラウザー" not in (out / "items" / evidence.item_name(plain)).read_text()
+    assert evidence.block("text", "a" + "`" * 4).startswith("`" * 5 + "text\n")
+    assert evidence.item_name("日本語/a") != evidence.item_name("日本語?a")
+    (out / "evidence.md").write_text("wrong")
+    with expected_error(ValueError, match="目次"):
+        evidence.report(out, check=True)
+    (out / "evidence.md").write_text(index)
+    extra = out / "items" / "extra.md"
+    extra.write_text("not collected")
+    with expected_error(ValueError, match="実行結果のない"):
+        evidence.report(out, check=True)
+    extra.unlink()
+    for failure in ("failure", "error", "skipped"):
+        added = ElementTree.SubElement(rows[1], failure)
+        ElementTree.ElementTree(rows).write(result)
+        with expected_error(ValueError, match="未成功"):
+            evidence.validate_cases(out)
+        rows[1].remove(added)
+    rows.append(deepcopy(rows[0]))
+    ElementTree.ElementTree(rows).write(result)
+    with expected_error(ValueError, match="重複"):
+        evidence.validate_cases(out)
+    del rows[-1]
+    ElementTree.ElementTree(rows).write(result)
+    with expected_error(ValueError, match="未実行"):
+        list(evidence.cases(out, requirements | {"missing": "未実施"}))
+    for broken in ({}, [], {node: "document"}, {node: []}, {node: [1]}, {"missing": ["document"]}):
+        links.write_text(json.dumps(broken))
+        with expected_error(ValueError, match="対応"):
+            evidence.screen_links(requirements, {"document": "公開"})
+    links.write_text(json.dumps({node: ["document"]}))
+    with expected_error(ValueError, match="不正|対応|画面"):
+        list(evidence.pages(out, requirements, {}))
+    with expected_error(ValueError, match="BAD"):
+        list(evidence.pages(out, requirements, {"document": "公開", "BAD": "不正"}))
+
+
+def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
+    """通常撮影の全バイト・実行試行・生成元を照合し、実OCRの未完了や配布原本の変更を拒否する。"""
+    import json
+    import runpy
+    import sys
+    from copy import deepcopy
+    from unittest.mock import Mock
+
+    from packages.tools.build_frontend import DIST, inventory
+    from packages.tools.ci import (
+        browser_runs,
+        browser_trace,
+        core_capture,
+        native_distribution,
+        provenance,
+        screen_privacy,
+    )
+    from packages.tools.testing import frontend_build_coverage
+
+    c = core_capture
+    source = {"sha": "a" * 40, "run": "1", "repository": "fixture/wiki", "event": "push", "pr": ""}
+    current = 1
+    origin = {"artifact": "17", "digest": "b" * 64, "attempt": "1"}
+    origin_normalized = origin | {"attempt": 1}
+    guide_origin = {"artifact": "18", "digest": "c" * 64, "attempt": "1"}
+    primary_receipt = {
+        "source": source,
+        "workers": 2,
+        "stages": [{"id": name, "result": "成功", "elapsed_ms": 1} for name in browser_runs.CAPTURE_STAGES],
+    }
+    primary_trace = {
+        "source": source,
+        "inventory": {},
+        "stages": {name: {} for name in browser_runs.CAPTURE_STAGES},
+    }
+    guide_receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": "guides", "result": "成功", "elapsed_ms": 2}],
+    }
+    guide_trace = primary_trace | {"stages": {"guides": {}}}
+    guide_http = '["initial","GET","/api/me",200,[]]\n'
+    root, staged, checkout = (tmp_path / name for name in ("capture-source", "artifact", "consumer"))
+    root.mkdir()
+    staged.mkdir()
+    checkout.mkdir()
+    raw = {
+        "build/verified-site/app.py": b"print('fixture')",
+        "build/verified-site/release.json": json.dumps({"sha": source["sha"]}).encode(),
+        "build/verified-site/guide-images/example.png": b"fixture guide",
+        **{f"{folder}/example.png": f"fixture {folder}".encode() for folder in c.IMAGE_DIRS},
+        str(c.CONTROL): b"synthetic positive",
+        "build/evidence/browser.jsonl": b'["initial","GET","/api/catalog",200,[]]\n',
+        str(browser_runs.RUN_RECEIPT): c.encoded(primary_receipt, sort=False),
+        str(browser_trace.REPORT): c.encoded(primary_trace, ascii=True),
+        str(frontend_build_coverage.REPORT): b'{"attempt":1}',
+        "build/evidence/recovery.json": json.dumps(
+            {
+                "source": source,
+                "environment": "ローカル配布E2E",
+                "observations": ["配布版一致", "版不一致を拒否", "切り戻し後の版一致"],
+                "browser_job": "distribution-capture",
+            }
+        ).encode(),
+    }
+    for name, data in raw.items():
+        p = root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    report_path = root / "build/frontend.json"
+    raw["build/frontend.json"] = json.dumps({"sha": source["sha"], "files": inventory(root / c.SITE)}).encode()
+    report_path.write_bytes(raw["build/frontend.json"])
+    monkeypatch.setattr(native_distribution, "DERIVED", {"release.json", "guide-images/example.png"})
+    listed = set(raw) - {c.CONTROL} | c.FINAL_ONLY
+    monkeypatch.setattr(c, "files", lambda *args, **kwargs: sorted(listed))
+    monkeypatch.setattr(provenance, "files", c.files)
+    browser = Mock()
+    trace = Mock()
+    receipt = Mock()
+    monkeypatch.setattr(browser_runs, "check_receipt", browser)
+    monkeypatch.setattr(browser_trace, "check_report", trace)
+    monkeypatch.setattr(frontend_build_coverage, "verify_receipt", receipt)
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    monkeypatch.setattr(native_distribution, "attempt", lambda: current)
+    monkeypatch.setenv("CAPTURE_PRODUCER", json.dumps(origin))
+    monkeypatch.setenv("GUIDES_PRODUCER", json.dumps(guide_origin))
+
+    def cli(action, argument, directory):
+        with monkeypatch.context() as local:
+            local.chdir(directory)
+            local.setattr(sys, "argv", ["core_capture", action, str(argument)])
+            runpy.run_module("packages.tools.ci.core_capture", run_name="__main__")
+
+    cli("seal", ".", root)
+    record = json.loads((root / c.CAPTURE).read_text())
+    assert record["source"] == source and record["attempt"] == current
+    assert set(record["files"]) == set(raw)
+    browser.assert_called_once()
+    trace.assert_called_once()
+    receipt.assert_called_once()
+    with expected_error(ValueError, match="版が異なります"):
+        report_path.write_text(json.dumps({"sha": "c" * 40, "files": {}}))
+        c.validate_browser(root, root, source, current)
+    report_path.write_bytes(raw["build/frontend.json"])
+    recovery = root / "build/evidence/recovery.json"
+    recovery.write_text("{}")
+    with expected_error(ValueError, match="復旧実測"):
+        c.validate_browser(root, root, source, current)
+    recovery.write_bytes(raw["build/evidence/recovery.json"])
+    frontend_receipt = root / frontend_build_coverage.REPORT
+    frontend_receipt.write_text('{"attempt":2}')
+    with expected_error(ValueError, match="再生成の試行"):
+        c.validate_browser(root, root, source, current)
+    frontend_receipt.write_bytes(raw[str(frontend_build_coverage.REPORT)])
+    link = tmp_path / "linked-capture"
+    link.symlink_to(root, target_is_directory=True)
+    with expected_error(ValueError, match="リンク"):
+        c.captured(link, root, source, current)
+    with expected_error(ValueError, match="実原本"):
+        c.file_hashes(root, ["missing.png"])
+    (root / "linked.png").symlink_to(root / c.CONTROL)
+    with expected_error(ValueError, match="実原本"):
+        c.file_hashes(root, ["linked.png"])
+    c.copy_verified(root, staged, {c.CAPTURE.as_posix(), *record["files"]})
+    with expected_error(ValueError, match="上書き"):
+        c.copy_verified(root, staged, {c.CAPTURE.as_posix()})
+    capture_path = staged / c.CAPTURE
+    contents = capture_path.read_bytes()
+    capture_path.unlink()
+    capture_path.symlink_to(root / c.CAPTURE)
+    with expected_error(ValueError, match="リンク"):
+        c.check_capture(staged, root, source, current, extracted=True)
+    capture_path.unlink()
+    capture_path.write_bytes(contents)
+    other = staged / "extra.txt"
+    other.touch()
+    with expected_error(ValueError, match="欠落・余剰"):
+        c.check_capture(staged, root, source, current, extracted=True)
+    other.unlink()
+    changed = deepcopy(record)
+    changed["files"][c.CONTROL] = "0" * 64
+    capture_path.write_text(json.dumps(changed))
+    with expected_error(ValueError, match="原本・SHA・試行"):
+        c.check_capture(staged, root, source, current, extracted=True)
+    capture_path.write_bytes(contents)
+    with expected_error(ValueError, match="分離"):
+        c.import_capture(staged, staged, source, origin, current)
+    cli("import", staged, checkout)
+    assert inventory(checkout / DIST) == {"app.py": inventory(root / c.SITE)["app.py"]}
+    guide_checkout = tmp_path / "guide-consumer"
+    guide_checkout.mkdir()
+    guide_archive = tmp_path / "guide-archive"
+    guide_archive.mkdir()
+    cli("guide-input", staged, guide_checkout)
+    guide_image = guide_checkout / DIST / "guide-images/example.png"
+    guide_image.parent.mkdir()
+    guide_image.write_bytes(raw["build/verified-site/guide-images/example.png"])
+    guide_reports = tmp_path / "guide-reports"
+    guide_reports.mkdir()
+    (guide_reports / browser_runs.RUN_RECEIPT.name).write_bytes(c.encoded(guide_receipt, sort=False))
+    (guide_reports / browser_trace.REPORT.name).write_bytes(c.encoded(guide_trace, ascii=True))
+    (guide_reports / c.HTTP_LOG.name).write_text(guide_http)
+    guide_image.write_bytes(b"wrong")
+    with expected_error(ValueError, match="配布原本"):
+        c.seal_guides(guide_checkout, guide_checkout, source, origin, current, guide_reports)
+    guide_image.write_bytes(raw["build/verified-site/guide-images/example.png"])
+    cli("seal-guides", guide_reports, guide_checkout)
+    guide_file = guide_archive / c.GUIDES
+    guide_file.write_bytes((guide_checkout / c.GUIDES).read_bytes())
+    guide_bytes = guide_file.read_bytes()
+    guide_file.unlink()
+    guide_file.symlink_to(guide_checkout / c.GUIDES)
+    with expected_error(ValueError, match="実ファイル"):
+        c.read_guides(guide_archive, record, origin_normalized, guide_origin, source, current)
+    guide_file.unlink()
+    guide_file.write_bytes(guide_bytes + b" ")
+    with expected_error(ValueError, match="原本"):
+        c.read_guides(guide_archive, record, origin_normalized, guide_origin, source, current)
+    guide_file.write_bytes(guide_bytes)
+    guide_data = json.loads(guide_bytes)
+    for changed in (
+        guide_data | {"extra": "invalid"},
+        guide_data | {"imported": guide_data["imported"] | {"source": source | {"run": "wrong"}}},
+    ):
+        guide_file.write_bytes(c.encoded(changed))
+        with expected_error(ValueError, match="原本"):
+            c.read_guides(guide_archive, record, origin_normalized, guide_origin, source, current)
+    guide_file.write_bytes(guide_bytes)
+    imported_receipt = checkout / c.IMPORTED
+    imported_bytes = imported_receipt.read_bytes()
+    assert json.loads(imported_bytes) == c.import_record(record, origin_normalized)
+    for different in (origin | {"artifact": "18"}, origin | {"digest": "c" * 64}):
+        with expected_error(ValueError, match="取得時と検査時"):
+            c.verify(checkout, checkout, source, different, current, guide_archive, guide_origin)
+    imported_receipt.unlink()
+    with expected_error(ValueError, match="取得時と検査時"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    imported_receipt.symlink_to(root / c.CAPTURE)
+    with expected_error(ValueError, match="取得時と検査時"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    imported_receipt.unlink()
+    imported_receipt.write_bytes(imported_bytes)
+    capture_bytes = (checkout / c.CAPTURE).read_bytes()
+    (checkout / c.CAPTURE).write_bytes(capture_bytes + b" ")
+    with expected_error(ValueError, match="取得時と検査時"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    (checkout / c.CAPTURE).write_bytes(capture_bytes)
+    with expected_error(ValueError, match="上書き"):
+        c.import_capture(staged, checkout, source, origin, current)
+    app = checkout / DIST / "app.py"
+    app.write_bytes(b"changed")
+    with expected_error(ValueError, match="合成後"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    app.write_bytes(raw["build/verified-site/app.py"])
+    blocked = Mock(side_effect=ValueError("OCR refused"))
+    monkeypatch.setattr(c, "verify_privacy", blocked)
+    with expected_error(ValueError, match="OCR refused"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    assert not (checkout / c.PROOF).exists()
+    ocr = Mock()
+    monkeypatch.setattr(screen_privacy, "verify", ocr)
+    cli("verify", guide_archive, checkout)
+    assert [call.args for call in ocr.call_args_list] == [
+        (checkout / folder, checkout / c.CONTROL) for folder in c.IMAGE_DIRS
+    ]
+    assert inventory(checkout / DIST) == inventory(root / c.SITE)
+    c.check_proof(checkout, checkout, source, current)
+    proof_file = checkout / c.PROOF
+    proof = json.loads(proof_file.read_text())
+    assert proof["producer"] == origin_normalized and proof["capture"] == record
+    assert proof["imported"] == json.loads(imported_bytes)
+    assert set(proof["privacy"]["images"]) == {f"{folder}/example.png" for folder in c.IMAGE_DIRS}
+    for changed in (
+        proof | {"extra": "bad"},
+        proof | {"guides": proof["guides"] | {"producer": origin_normalized}},
+        proof | {"guides": proof["guides"] | {"sha256": "a" * 64}},
+        proof | {"guides": proof["guides"] | {"data": proof["guides"]["data"] | {"extra": "invalid"}}},
+        proof | {"producer": origin | {"artifact": "0"}},
+        proof | {"imported": proof["imported"] | {"capture_sha256": "0" * 64}},
+        proof | {"capture": record | {"extra": "bad"}},
+        proof | {"capture": record | {"source": source | {"run": "2"}}},
+        proof | {"capture": record | {"attempt": current + 1}},
+        proof | {"capture": record | {"files": record["files"] | {c.CONTROL: "not a digest"}}},
+        proof | {"capture": record | {"files": record["files"] | {"build/frontend.json": "0" * 64}}},
+        proof | {"privacy": proof["privacy"] | {"images": {}}},
+    ):
+        proof_file.write_text(json.dumps(changed))
+        with expected_error(ValueError, match="結合証跡|成果物ID"):
+            c.check_proof(checkout, checkout, source, current)
+    proof_file.write_text(json.dumps(proof))
+    proof_file.unlink()
+    proof_file.symlink_to(root / c.CAPTURE)
+    with expected_error(ValueError, match="リンク"):
+        c.check_proof(checkout, checkout, source, current)
+    proof_file.unlink()
+    proof_file.write_text(json.dumps(proof))
+    c.check_proof(checkout, checkout, source, current)
+
+    # コピー後の原本・CDK入力・OCR実行中・配布復元時の独立境界。成功時の別実ファイルを保ち、
+    # 各境界で返る観測の不一致だけを注入する。
+    for failure, pattern in (
+        ("copy", "取得後の原本"),
+        ("existing-dist", "合成入力を上書き"),
+        ("base-inventory", "合成入力が撮影元"),
+        ("manifest-byte", "manifestのバイト"),
+    ):
+        consumer = tmp_path / failure
+        consumer.mkdir()
+        with monkeypatch.context() as local:
+            if failure == "copy":
+                local.setattr(c, "check_capture", Mock(side_effect=[record, record | {"attempt": 2}]))
+            elif failure == "existing-dist":
+                (consumer / DIST).mkdir(parents=True)
+            elif failure == "base-inventory":
+                local.setattr(c, "inventory", Mock(return_value={}))
+            else:
+                # 同じJSONでも、取得したmanifestの実バイトが違えば拒否する。
+                (staged / c.CAPTURE).write_bytes(contents + b" ")
+            with expected_error(ValueError, match=pattern):
+                c.import_capture(staged, consumer, source, origin, current)
+            if failure == "manifest-byte":
+                (staged / c.CAPTURE).write_bytes(contents)
+    for failure, pattern in (
+        ("ocr-changed", "OCR後の原本"),
+        ("full-inventory", "独立ブラウザー計測の配布資材"),
+    ):
+        consumer = tmp_path / failure
+        consumer.mkdir()
+        c.import_capture(staged, consumer, source, origin, current)
+        base = inventory(consumer / DIST)
+        with monkeypatch.context() as local:
+            local.setattr(c, "verify_privacy", Mock())
+            if failure == "ocr-changed":
+                local.setattr(c, "check_capture", Mock(side_effect=[record, record | {"attempt": 2}]))
+            else:
+                local.setattr(c, "inventory", Mock(side_effect=[base, {}]))
+            with expected_error(ValueError, match=pattern):
+                c.verify(consumer, consumer, source, origin, current, guide_archive, guide_origin)
+        assert not (consumer / c.PROOF).exists()
+
+
+def test_cedar_policy_unit_registration(monkeypatch):
+    """並列・表計算の認可証跡受領器の実ソースを独立単体へ明示し、未登録の分類と区別する。"""
+    import hashlib
+    import tomllib
+    from pathlib import Path
+
+    from packages.tools.testing import coverage_gate
+
+    registered = {
+        "packages/tools/testing/graph_policy96.py",
+        "packages/tools/testing/native_policy96.py",
+    }
+    selected = coverage_gate.independent_unit_files()
+    assert registered <= selected <= coverage_gate.coverage_inventory(True)
+    settings = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]
+    assert "tests/architecture/test_expanded_unit88.py" in settings["tests"]
+    assert not registered & set(coverage_gate.branchless_unit_files())
+    # 分類入口の構造検査専用ダミー集計。実網羅率として報告しない。
+    all_files = dict.fromkeys(
+        coverage_gate.coverage_inventory(False),
+        {"summary": {"num_statements": 1, "covered_lines": 0, "num_branches": 0, "covered_branches": 0}},
+    )
+    report = coverage_gate.scope_inventory(all_files)
+    for name in registered:
+        row = report["files"][name]
+        assert row["classification"] == "independent"
+        assert row["source_sha256"] == hashlib.sha256(Path(name).read_bytes()).hexdigest()
+        assert row["evidence"] == [
+            {"producer": "acceptance", "artifact": "build/unit-coverage.json", "reason": "独立ファイル下限"}
+        ]
+    # 対象を外すと実ソースの分類が独立から未登録へ変わり、同じ測定として数えられない。
+    before = coverage_gate.unit_modules()
+    monkeypatch.setattr(
+        coverage_gate,
+        "unit_modules",
+        lambda: [module for module in before if module.replace(".", "/") + ".py" not in registered],
+    )
+    changed = coverage_gate.scope_inventory(all_files)
+    assert changed["counts"]["independent"] == report["counts"]["independent"] - 2
+    assert changed["counts"]["unregistered"] == report["counts"]["unregistered"] + 2
+    for name in registered:
+        assert changed["files"][name]["classification"] == "unregistered"
+        assert not changed["files"][name]["evidence"]
+
+
+def test_registered_coverage_scope_is_required(monkeypatch, expected_error, capsys):
+    """正式の全体計測は独立単体・専用の未登録を拒否し、全生産元・成果物を必須検証へ接続する。"""
+    import sys
+    from pathlib import Path
+
+    import yaml
+
+    from packages.tools.ci.design_check import INPUTS
+    from packages.tools.ci.evidence_inputs import artifact_paths, check_declared
+    from packages.tools.testing import coverage_gate
+
+    # 分母の分類だけを検査する合成集計。実位置の測定合格とは別に判定する。
+    files = {
+        name: {"summary": {"num_statements": 1, "covered_lines": 0, "num_branches": 0, "covered_branches": 0}}
+        for name in coverage_gate.coverage_inventory(False)
+    }
+    current = coverage_gate.scope_inventory(files)
+    assert current["counts"]["unregistered"] == 0
+    lines = coverage_gate.scope_rows(files, require_registered=True)
+    assert "未登録・全体観測では完了しない" not in "\n".join(lines)
+
+    omitted = "packages/tools/testing/failure_delivery.py"
+    with monkeypatch.context() as incomplete:
+        incomplete.delitem(coverage_gate.DEDICATED_COVERAGE, omitted)
+        diagnostic = coverage_gate.scope_rows(files)
+        assert any(omitted in row and "未登録・全体観測では完了しない" in row for row in diagnostic)
+        with expected_error(ValueError, match="未登録の正本.*failure_delivery.py"):
+            coverage_gate.scope_rows(files, require_registered=True)
+
+    observed = []
+
+    def full_report(**options):
+        observed.append(options)
+        return ["正式計測"]
+
+    with monkeypatch.context() as local:
+        local.setattr(sys, "argv", ["coverage_gate"])
+        local.setattr(coverage_gate, "coverage_report", full_report)
+        coverage_gate.main()
+        assert observed == [{"require_registered": True}]
+        assert capsys.readouterr().out == "正式計測\n"
+
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    inputs = check_declared(INPUTS, jobs)
+    required = set()
+    pending = ["test"]
+    while pending:
+        job = pending.pop()
+        if job in required:
+            continue
+        required.add(job)
+        needs = jobs[job].get("needs", [])
+        pending.extend([needs] if isinstance(needs, str) else needs)
+
+    dedicated = {
+        (entry["producer"], entry["artifact"]) for row in current["files"].values() for entry in row["evidence"]
+    }
+    assert dedicated
+    assert all(producer in required for producer, _ in dedicated)
+    for producer, artifact in dedicated:
+        produced = set(artifact_paths(jobs, producer))
+        if producer == "distribution":
+            # 合成directoryへの受け渡しは、実配布の両原本・結合工程・raw入力を照合する。
+            owners = set(jobs["distribution"]["needs"])
+            assert {"distribution-core", "native-browser"} <= owners
+            assert any(artifact in artifact_paths(jobs, owner) for owner in owners)
+            assert artifact.removeprefix("build/evidence/") in inputs
+        elif producer == "replay" and artifact.startswith("build/evidence/"):
+            assert "build/" + artifact.removeprefix("build/evidence/") in produced
+            assert artifact.removeprefix("build/evidence/") in inputs
+        else:
+            assert artifact in produced, (producer, artifact)
+    assert {"acceptance", "architecture", "replay", "native-coverage", "native-pyodide-unit", "distribution"} <= {
+        producer for producer, _ in dedicated
+    }
+
+
+def test_native_emphasis_required_receipt(expected_error, tmp_path):
+    """二幅の部分強調・同版・値と実PDFの照合、旧案内分母を保った独立stageを欠測・偽観測から守る。"""
+    import copy
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from packages.tools.ci import native_spreadsheet_browser as native
+    from tests.distribution_fixtures import native_emphasis_fixture, native_print_fixture
+
+    printed = native_print_fixture(tmp_path / "print")["print_artifacts"]
+    rows = native_emphasis_fixture(printed)
+    native.check_emphasis_measurements(rows, printed=printed)
+    native.check_emphasis_measurements(rows[:1], widths=(1280,), printed=printed)
+    native.check_emphasis_measurements(rows[1:], widths=(320,), printed=printed)
+    for invalid in (None, [], rows[:1], rows + rows[:1], rows[::-1]):
+        with expected_error(ValueError, match="部分強調"):
+            native.check_emphasis_measurements(invalid, printed=printed)
+    for key, bad in (
+        ("case", "emphasis-320"),
+        ("width", True),
+        ("id", "wrong"),
+        ("revision", "invalid"),
+        ("printRevision", "f" * 32),
+        ("marked", 1),
+        ("literal", False),
+        ("formulaRaw", False),
+        ("print", False),
+        ("pdf", False),
+        ("save", "200"),
+        ("publish", 200),
+        ("intent", "text"),
+        ("sourceKept", False),
+        ("raw", rows[0]["raw"] | {"numeric": "12.5"}),
+        ("rendered", rows[0]["rendered"] | {"formula": "前重要後"}),
+        ("printed", rows[0]["printed"] | {"literal": "通常値"}),
+        ("pdfSha", "f" * 64),
+        ("pdfTextSha", "f" * 64),
+    ):
+        damaged = copy.deepcopy(rows)
+        damaged[0][key] = bad
+        with expected_error(ValueError, match="部分強調"):
+            native.check_emphasis_measurements(damaged, printed=printed)
+    for key in ("raw", "printed", "pdfSha", "sourceKept"):
+        damaged = copy.deepcopy(rows)
+        del damaged[0][key]
+        with expected_error(ValueError, match="部分強調"):
+            native.check_emphasis_measurements(damaged, printed=printed)
+    damaged = copy.deepcopy(rows)
+    damaged[0]["extra"] = True
+    with expected_error(ValueError, match="部分強調"):
+        native.check_emphasis_measurements(damaged, printed=printed)
+    damaged = copy.deepcopy(rows)
+    damaged[1]["id"] = damaged[0]["id"]
+    with expected_error(ValueError, match="重複"):
+        native.check_emphasis_measurements(damaged, printed=printed)
+    damaged = copy.deepcopy(rows)
+    damaged[1]["revision"] = damaged[1]["printRevision"] = damaged[0]["revision"]
+    with expected_error(ValueError, match="重複"):
+        native.check_emphasis_measurements(damaged, printed=printed)
+    # Nodeの実scope集合を全件照合。既存画像は一つも欠測・重複させず、新画像は両専用scopeだけ。
+    script = """
+const assert=require("node:assert/strict");
+const {expectedCaptures}=require("./tests/e2e/native_guide_capture.cjs");
+const rows=require("./tests/e2e/native_guide_map.json");
+const scopes=["base","advanced","formula","functions","data","pivot","chart","review","evidence",
+ "rules","sheets","import","export","perf-1280","perf-768","travel-parent","travel-independent","joint",
+ "emphasis-1280","emphasis-320"];
+const all=Object.values(rows).flatMap(row=>row.images);
+const collected=scopes.flatMap(scope=>[...expectedCaptures(scope)]);
+assert.equal(collected.length,new Set(collected).size);
+assert.deepEqual(collected.sort(),all.sort());
+for(const width of [1280,320]){
+ const values=[...expectedCaptures("emphasis-"+width)];
+ assert.deepEqual(values.sort(),["convert","inline","grid","reader","print-preview"].map(stage=>"emphasis-"+stage+"-"+width).sort());
+}
+for(const scope of ["base","export","native"])assert.ok([...expectedCaptures(scope)].every(v=>!v.startsWith("emphasis-")));
+"""
+    subprocess.run(["node", "-e", script], check=True)
+    source = Path(".github/workflows/check.yml").read_text(encoding="utf-8")
+    import yaml
+
+    from packages.tools.ci.gates import GATES
+
+    jobs = yaml.safe_load(source)["jobs"]
+    assert "python -m packages.tools.ci.native_spreadsheet_browser" in source
+    assert jobs["native-browser"]["timeout-minutes"] == 25
+    assert "native-browser" in jobs["distribution"]["needs"]
+    assert "distribution" in jobs["reports"]["needs"]
+    assert {"native-browser", "distribution"} <= set(GATES["G4"])
+    assert (
+        json.loads(Path("tests/e2e/native_guide_map.json").read_text())["UI-262"]["cases"][-2:]
+        == native.EMPHASIS_CASES
+    )

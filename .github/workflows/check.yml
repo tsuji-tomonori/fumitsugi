@@ -66,11 +66,17 @@ jobs:
           export COVERAGE_FILE="$RUNNER_TEMP/provenance-coverage"
           coverage_config=packages/tools/ci/provenance_coverage.ini
           uv run --locked coverage run --rcfile="$coverage_config" -m pytest -q tests/architecture --basetemp="$RUNNER_TEMP/architecture"
-          uv run --locked coverage json --rcfile="$coverage_config" -o build/provenance-coverage-raw.json
+          uv run --locked coverage json --rcfile="$coverage_config" --include="*/packages/tools/ci/provenance.py" -o build/provenance-coverage-raw.json
           uv run --locked python -m packages.tools.testing.provenance_coverage build/provenance-coverage-raw.json build/provenance-coverage.json >> "$GITHUB_STEP_SUMMARY"
-          PYTHONPATH="$PWD" uv run --locked packages/tools/testing/failure_delivery.py "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json"
           cp -- "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json" build/synthetic-lifecycle-template.json
-          PYTHONPATH="$PWD" uv run --locked packages/tools/testing/synthetic_lifecycle.py build/synthetic-lifecycle-template.json build/synthetic-lifecycle.json >> "$GITHUB_STEP_SUMMARY"
+          failure_measure="$RUNNER_TEMP/failure-tool-measurement"
+          uv run --locked python tests/failure_tools_runner.py --prepare "$failure_measure"
+          PYTHONPATH="$PWD:$failure_measure/bootstrap" COVERAGE_PROCESS_START="$failure_measure/coverage.ini" COVERAGE_FILE="$failure_measure/.coverage" uv run --locked packages/tools/testing/failure_delivery.py build/synthetic-lifecycle-template.json build/failure-delivery.json
+          uv run --locked python tests/failure_tools_runner.py --collect "$failure_measure" --architecture "$COVERAGE_FILE" --evidence build >> "$GITHUB_STEP_SUMMARY"
+          synthetic_measure="$RUNNER_TEMP/synthetic-tool-measurement"
+          uv run --locked python tests/synthetic_tools_runner.py --prepare "$synthetic_measure"
+          PYTHONPATH="$PWD:$synthetic_measure/bootstrap" COVERAGE_PROCESS_START="$synthetic_measure/coverage.ini" COVERAGE_FILE="$synthetic_measure/.coverage" uv run --locked packages/tools/testing/synthetic_lifecycle.py build/synthetic-lifecycle-template.json build/synthetic-lifecycle.json >> "$GITHUB_STEP_SUMMARY"
+          uv run --locked python tests/synthetic_tools_runner.py --collect "$synthetic_measure" --architecture "$COVERAGE_FILE" --evidence build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.ci.design_check --design
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: coverage_upload
@@ -82,6 +88,9 @@ jobs:
             build/provenance-coverage.json
             build/synthetic-lifecycle-template.json
             build/synthetic-lifecycle.json
+            build/synthetic-lifecycle-coverage.json
+            build/failure-delivery.json
+            build/failure-delivery-coverage.json
   replay:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -106,14 +115,13 @@ jobs:
           uv run --locked python -m packages.tools.testing.tools_cli_coverage --base "$base" >> "$GITHUB_STEP_SUMMARY"
           reader=$(uv run --locked python -c 'from packages.tools.testing.native_spreadsheet_compatibility import LEGACY_READER; print(LEGACY_READER)')
           git cat-file -e "$reader^{commit}" || git fetch --no-tags origin "$reader"
-          uv run --locked python -m packages.tools.testing.native_spreadsheet_compatibility >> "$GITHUB_STEP_SUMMARY"
-          uv run --locked python -m packages.tools.testing.approval_graph_compatibility --base "$base" >> "$GITHUB_STEP_SUMMARY"
+          uv run --locked python tests/compatibility_tools_runner.py --base "$base" >> "$GITHUB_STEP_SUMMARY"
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
         run: |
           python -m packages.tools.testing.publication_replay
           uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay tests/test_storage.py::test_publication_interruptions
           uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage tests/test_model_authorization.py::test_lifecycle96_inventory tests/test_model_authorization.py::test_remaining_lifecycle96_inventory
-          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay tests/test_model_authorization.py::test_extended_lifecycle96 tests/test_model_authorization.py::test_remaining_lifecycle96 tests/test_model_authorization.py::test_archive96
+          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay tests/test_model_authorization.py::test_extended_lifecycle96 tests/test_model_authorization.py::test_remaining_lifecycle96 tests/test_model_authorization.py::test_archive96 tests/test_model_authorization.py::test_parallel_cedar96 tests/test_model_authorization.py::test_native_cedar96
       - name: 保存種別の形式対応を同じSHAの実HTTP・確定行と照合
         run: uv run --locked python -m packages.tools.ci.quint_checks --implementation-only >> "$GITHUB_STEP_SUMMARY"
       - name: 両新形式の停止時に表付き版と承認・閲覧の整合性を再生
@@ -136,6 +144,8 @@ jobs:
             build/cedar-lifecycle96.json
             build/cedar-remaining96.json
             build/cedar-archive96.json
+            build/cedar-parallel96.json
+            build/cedar-native96.json
             build/cedar-differences.json
             build/approval-graph-compatibility.json
             build/native-spreadsheet-compatibility.json
@@ -144,7 +154,11 @@ jobs:
         with:
           name: tools-cli-coverage-${{ github.run_attempt }}
           if-no-files-found: error
-          path: build/tools-cli-coverage.json
+          path: |
+            build/tools-cli-coverage.json
+            build/compatibility-tools-coverage.json
+            build/native-spreadsheet-compatibility.json
+            build/approval-graph-compatibility.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -443,9 +457,7 @@ jobs:
         run: |
           uv run --locked python -m packages.tools.testing.lambda_build_coverage --install-build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.build_encoder
-          .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
-          uv run --locked python -m packages.tools.testing.encoder_journey
-          uv run --locked python -m packages.tools.testing.encoder_unit
+          uv run --locked python tests/encoder_tools_runner.py >> "$GITHUB_STEP_SUMMARY"
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
           uv run --locked python -m packages.tools.ci.capacity >> "$GITHUB_STEP_SUMMARY"
       - name: 全画面OCRと同一の配布原本を検査
@@ -498,6 +510,7 @@ jobs:
             build/evidence/encoder.json
             build/evidence/capacity.json
             build/evidence/encoder-unit-coverage.json
+            build/evidence/encoder-tools-coverage.json
             build/evidence/lambda-build-coverage.json
             build/evidence/frontend-build-coverage.json
   native-browser:
@@ -902,7 +915,9 @@ jobs:
           python -m packages.tools.testing.synthetic_lifecycle \
             "$source/synthetic-lifecycle-template.json" "$source/synthetic-lifecycle.json" \
             --check-attempt "$PRODUCER_ATTEMPT" --distribution cdk.out/Fumitsugi.template.json
-          cp -- "$source/synthetic-lifecycle-template.json" "$source/synthetic-lifecycle.json" build/evidence/
+          uv run --locked python tests/synthetic_tools_runner.py --verify "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          uv run --locked python tests/failure_tools_runner.py --verify "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source/synthetic-lifecycle-template.json" "$source/synthetic-lifecycle.json" "$source/synthetic-lifecycle-coverage.json" "$source/failure-delivery.json" "$source/failure-delivery-coverage.json" build/evidence/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.replay.outputs.artifact }}
@@ -911,10 +926,13 @@ jobs:
       - name: 実CLI・子プロセスの明細と検査元を照合して証跡に追加
         env:
           PRODUCER_ATTEMPT: ${{ needs.replay.outputs.attempt }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          source="$RUNNER_TEMP/verified-tools-cli/tools-cli-coverage.json"
-          python -m packages.tools.testing.tools_cli_coverage --report "$source" --check-attempt "$PRODUCER_ATTEMPT"
-          cp -- "$source" build/evidence/
+          source="$RUNNER_TEMP/verified-tools-cli"
+          base="${BASE:-$(git rev-parse HEAD^1)}"
+          python -m packages.tools.testing.tools_cli_coverage --report "$source/tools-cli-coverage.json" --check-attempt "$PRODUCER_ATTEMPT"
+          uv run --locked python tests/compatibility_tools_runner.py --base "$base" --verify "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source/tools-cli-coverage.json" "$source/compatibility-tools-coverage.json" "$source/native-spreadsheet-compatibility.json" "$source/approval-graph-compatibility.json" build/evidence/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.references.outputs.artifact }}

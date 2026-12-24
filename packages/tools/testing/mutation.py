@@ -26,6 +26,38 @@ CASES = [
         "[recovery-copy-cleanup] 中断した隔離先を残さない",
     ),
     (
+        "QA-216",
+        "backend/src/wiki.py",
+        "explicit = spreadsheet.validate_draft_references(body.text, native)",
+        "explicit = True",
+        "native_spreadsheets",
+        "[native-draft-reference-binding] 明示された別文書の表を下書きに保存しない",
+    ),
+    (
+        "QA-216",
+        "backend/src/wiki.py",
+        'previous_refs = spreadsheet.validate_draft_references(old["text"], previous_table)',
+        "previous_refs = True",
+        "native_spreadsheets",
+        "[native-draft-corrupt-reference] 保存済みの異なる参照を空表として読まない",
+    ),
+    (
+        "QA-210",
+        "backend/src/approval_graph.py",
+        'parents = sorted({id for parent in stage["after"] for id in resolved[parent]})',
+        'parents = sorted({id for parent in stage["after"] for id in resolved[parent]})[:1]',
+        "approval_graph",
+        "[graph-skipped-parents] 条件外の合流段階の両先行を保つ",
+    ),
+    (
+        "QA-210",
+        "backend/src/approval_graph.py",
+        "parents = terminals",
+        "parents = terminals[:1]",
+        "approval_graph",
+        "[graph-empty-layer-barrier] 全段階省略の中間層でも上位の全終端を保つ",
+    ),
+    (
         "PUB-051",
         "backend/src/governance.py",
         'ready_ids = {stage["id"] for stage in graph.ready(stages, voted)}',
@@ -256,9 +288,13 @@ def main():
     results = []
     for cid, filename, original, mutant, suite, reason in CASES:
         test = records[cid.split("-")[0]]["conditions"][cid]
-        node = f"tests/test_{suite}.py::{test}" + {"PUB-051": "[a]", "ACCESS-045": "[b]", "ACCESS-048": "[a]"}.get(
-            cid, ""
-        )
+        node = f"tests/test_{suite}.py::{test}" + {
+            "PUB-051": "[a]",
+            "ACCESS-045": "[b]",
+            "ACCESS-048": "[a]",
+            "QA-210": "[publication]",
+            "QA-216": "[personal]",
+        }.get(cid, "")
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             for package in ("backend", "model", "agent", "database"):
@@ -280,6 +316,8 @@ def main():
             broken = check(folder, node, reason)
             issue = {
                 "PUB-051": 105,
+                "QA-210": 105,
+                "QA-216": 187,
                 "ACCESS-045": 105,
                 "ACCESS-048": 105,
                 "ACCESS-044": 105,

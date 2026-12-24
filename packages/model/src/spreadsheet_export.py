@@ -3,6 +3,7 @@
 import copy
 import csv
 import io
+import math
 import re
 import zipfile
 from datetime import date, datetime, time
@@ -14,7 +15,7 @@ if __package__:
     from packages.model.src import spreadsheet_formula as formulas
     from packages.model.src import spreadsheet_pivot as pivots
     from packages.model.src import spreadsheet_rules as rules
-    from packages.model.src.spreadsheet_display import display
+    from packages.model.src.spreadsheet_display import MARKDOWN_EMPHASIS, display
     from packages.model.src.spreadsheet_import import rect
 else:
     import spreadsheet_chart as charts
@@ -22,7 +23,7 @@ else:
     import spreadsheet_formula as formulas
     import spreadsheet_pivot as pivots
     import spreadsheet_rules as rules
-    from spreadsheet_display import display
+    from spreadsheet_display import MARKDOWN_EMPHASIS, display
     from spreadsheet_import import rect
 
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -226,6 +227,11 @@ def projection(
         cell = {"input": copy.deepcopy(item.get("result") or item.get("input") or BLANK)}
         if item.get("style"):
             cell["style"] = copy.deepcopy(item["style"])
+            # Formula results and non-text values never become Markdown by projecting a frozen value.
+            if cell["style"].get("number_format") == MARKDOWN_EMPHASIS and (
+                item.get("formula") or cell["input"]["kind"] != "text"
+            ):
+                cell["style"].pop("number_format", None)
         if edges:
             cell.setdefault("style", {})["borders"] = copy.deepcopy(edges)
         if effect := overlay.get(old):
@@ -273,6 +279,10 @@ def projection(
         for k in ("zero", "negative", "orientation")
     ):
         issues.append("ゼロ・負数の特別表示や向きはExcelの標準表示へ変換")
+    if any((v.get("style") or {}).get("number_format") == MARKDOWN_EMPHASIS for v in cells_out.values()):
+        issues.append(
+            "Excel・CSVではMarkdown強調の表示を再現せず、元の文字列を保持します。印刷では表示を保持します。"
+        )
     if any(v.get("style", {}).get("borders") for v in cells_out.values()):
         for cell in cells_out.values():
             borders = (cell.get("style") or {}).get("borders", {})
@@ -511,12 +521,13 @@ def add_excel_value(node, cell, styles):
     if style:
         node.set("s", str(style))
     formula = cell.get("formula")
+    for text in (formula, raw):
+        if isinstance(text, str) and re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", text):
+            raise ValueError("Excel XMLで表現できない制御文字があります。範囲を変更してください。")
     if formula:
         elt(node, "f", text=formula[1:])
     if raw is None:
         return
-    if isinstance(raw, str) and re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", raw):
-        raise ValueError("Excel XMLで表現できない制御文字があります。範囲を変更してください。")
     if kind == "text":
         if formula:
             node.set("t", "str")
@@ -605,6 +616,20 @@ def xlsx_bytes(projected):
     return stream.getvalue()
 
 
+def export_failures(projected, encoding, delimiter):
+    """実生成と同じ入口で、選択した形式の出力不能理由を個別に返す。"""
+    failures = {}
+    for kind, generate in (
+        ("xlsx", lambda: xlsx_bytes(projected)),
+        ("csv", lambda: csv_bytes(projected, encoding, delimiter)),
+    ):
+        try:
+            generate()
+        except ValueError as exc:
+            failures[kind] = str(exc)
+    return failures
+
+
 def svg_bytes(chart):
     shape = chart["geometry"]
     root = ET.Element(
@@ -679,3 +704,80 @@ def print_pages(projected, paper, orientation, margin, fit, breaks, repeat):
         "repeat": repeat,
         "pages": pages,
     }
+
+
+# ChromiumのCSS基準寸法 (96 px = 25.4 mm)。物理ページ端の丸めを安全側に4px確保する。
+def printable_height(pages):
+    return pages["height_mm"] * 96 / 25.4 - 4
+
+
+def physical_pages(projected, manual, row_heights, chart_heights, overhead):
+    """実測した紙面寸法から行・結合・グラフの欠落なしに手動/自動改ページを確定する。"""
+
+    def measured(value, positive=False):
+        return type(value) in (int, float) and math.isfinite(value) and (value > 0 if positive else value >= 0)
+
+    if (
+        len(row_heights) != len(projected["rows"])
+        or len(chart_heights) != len(projected["charts"])
+        or not all(measured(v, True) for v in (*row_heights, *chart_heights))
+        or not measured(overhead)
+    ):
+        raise ValueError("紙面の高さを正しく測定できません。")
+    budget = printable_height(manual) - overhead
+    if budget <= 0:
+        raise ValueError("用紙が小さすぎます。")
+    repeat = manual["repeat"]
+    locked = {cut for a, b, _, _ in projected["merges"] for cut in range(a + 1, b + 1)}
+    groups = []
+    for page_no, rows in enumerate(manual["pages"]):
+        body = rows[1:] if repeat and page_no > 0 else rows
+        page_groups = []
+        for r in body:
+            if page_groups and r in locked:
+                page_groups[-1].append(r)
+            else:
+                page_groups.append([r])
+        groups.append(page_groups)
+    pages = []
+    heights = []
+    chart_pages = []
+    for page_groups in groups:
+        rows = [] if not repeat or not pages else [0]
+        height = sum(row_heights[r] for r in rows)
+        for block in page_groups:
+            amount = sum(row_heights[r] for r in block)
+            has_body = bool(rows) and (not repeat or rows != [0])
+            if height + amount > budget and has_body:
+                pages.append(rows)
+                heights.append(height)
+                chart_pages.append([])
+                rows = [0] if repeat else []
+                height = sum(row_heights[r] for r in rows)
+            if height + amount > budget:
+                raise ValueError(
+                    "1行または結合セルが用紙の高さを超えます。用紙・向き・余白または範囲を変更してください。"
+                )
+            rows.extend(block)
+            height += amount
+        if rows:
+            pages.append(rows)
+            heights.append(height)
+            chart_pages.append([])
+    for i, amount in enumerate(chart_heights):
+        if heights[-1] + amount > budget:
+            rows = [0] if repeat else []
+            height = sum(row_heights[r] for r in rows)
+            if height + amount > budget:
+                raise ValueError("グラフが用紙の高さを超えます。用紙・向き・余白または範囲を変更してください。")
+            pages.append(rows)
+            heights.append(height)
+            chart_pages.append([])
+        chart_pages[-1].append(i)
+        heights[-1] += amount
+    actual = [r for i, page in enumerate(pages) for r in (page[1:] if repeat and i else page)]
+    if actual != list(range(len(row_heights))) or [v for page in chart_pages for v in page] != list(
+        range(len(chart_heights))
+    ):
+        raise ValueError("紙面の行またはグラフに欠落があります。")
+    return manual | {"pages": pages, "chart_pages": chart_pages}

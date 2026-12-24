@@ -86,3 +86,101 @@ def test_capacity_layer_and_tag_guard(tmp_path, expected_error):
         zipfile.writestr("../outside", b"abc")
     with expected_error(ValueError, match="参照先"):
         unpacked_size(archive, "file")
+
+
+def test_capacity_construct_reference_and_quota_binding(tmp_path, expected_error):
+    """構築パスの独立記録・資源種別・実参照・厳密な計測分母を照合し、既定枠を実アカウント残量に置き換えない。"""
+    from packages.tools.ci import capacity
+
+    source = {"sha": "a" * 40}
+    report = capacity_evidence(tmp_path, source)
+    directory = tmp_path / "capacity-fixture"
+    template = json.loads((tmp_path / capacity.TEMPLATE).read_text())
+    measurements = report["measurements"]
+    sha = report["template_sha256"]
+    metadata = directory / "Fumitsugi.metadata.json"
+    original = metadata.read_text()
+    paths = capacity.verify_assembly_ownership(template, directory)
+    assert len(paths) == len(template["Resources"])
+    assert paths["Api"] == "/Fumitsugi/ApiHandler/Resource"
+    for changed in ("wrong-owner", "foreign-stack", "unknown-reference", "missing-dependency"):
+        altered = deepcopy(template)
+        api = altered["Resources"]["Api"]
+        if changed == "wrong-owner":
+            api["Metadata"]["FumitsugiConstruct"] = "Fumitsugi/Documents/OtherResource"
+            # 補助パスを装っても、独立論理ID記録と資源種別の双方の検査に反する。
+            with expected_error(ValueError, match="独立記録"):
+                capacity.verify_assembly_ownership(altered, directory)
+            assert capacity.ownership(api)[1] == "用途未登録"
+            with expected_error(ValueError, match="用途"):
+                capacity.ownership(api, strict=True)
+            reason = "用途"
+        elif changed == "foreign-stack":
+            api["Metadata"]["FumitsugiConstruct"] = "OtherStack/ApiHandler/Resource"
+            reason = "構築パス"
+        elif changed == "unknown-reference":
+            api["Properties"]["Synthetic"] = {"Ref": "unknown-private-reference"}
+            reason = "依存先"
+        else:
+            api["DependsOn"] = "unknown-private-reference"
+            reason = "依存先"
+        with expected_error(ValueError, match=reason):
+            capacity.capacity_report(altered, measurements, source, sha)
+        if changed in {"unknown-reference", "missing-dependency"}:
+            rows = "\n".join(capacity.inventory(altered))
+            assert "未解決参照1件" in rows and "unknown-private-reference" not in rows
+    for changed in ("missing", "duplicate", "wrong-path", "unknown-id"):
+        data = json.loads(original)
+        record = data["/Fumitsugi/ApiHandler/Resource"]
+        if changed == "missing":
+            del data["/Fumitsugi/ApiHandler/Resource"]
+        elif changed == "duplicate":
+            record.extend(deepcopy(record))
+        elif changed == "wrong-path":
+            data["/Fumitsugi/Other/Resource"] = data.pop("/Fumitsugi/ApiHandler/Resource")
+        else:
+            data["/Fumitsugi/Unknown"] = [{"type": "aws:cdk:logicalId", "data": "Unknown"}]
+        metadata.write_text(json.dumps(data))
+        with expected_error(ValueError, match="独立記録"):
+            capacity.verify_assembly_ownership(template, directory)
+    metadata.write_text('{"duplicate": [], "duplicate": []}')
+    with expected_error(ValueError, match="独立記録"):
+        capacity.verify_assembly_ownership(template, directory)
+    metadata.unlink()
+    with expected_error(ValueError, match="独立した合成記録"):
+        capacity.verify_assembly_ownership(template, directory)
+    metadata.write_text(original)
+    assert capacity.verify_assembly_ownership(template, directory) == paths
+    # 既存生成物の型を数値と同値なbool/floatへ差し替えても、同一証跡と認めない。
+    for key, value in (("最大付属レイヤー数", True), ("スタック資源数", 7.0)):
+        altered = deepcopy(report)
+        altered["observations"][key] = value
+        with expected_error(ValueError, match="容量証跡"):
+            capacity.validate_report(template, altered, source, sha)
+    altered = deepcopy(measurements)
+    altered["extra"] = "private-unknown"
+    with expected_error(ValueError, match="余剰"):
+        capacity.capacity_report(template, altered, source, sha)
+    altered = deepcopy(measurements)
+    altered["functions"]["Api"]["extra"] = "private-unknown"
+    with expected_error(ValueError, match="配布サイズ"):
+        capacity.capacity_report(template, altered, source, sha)
+    default = next(limit for limit in capacity.OFFICIAL_LIMITS if limit["name"] == "同時実行")
+    account = {
+        "name": "同時実行",
+        "scope": "アカウント",
+        "value": 12,
+        "source": "合成",
+        "at": "2026-12-25T00:00:00+09:00",
+    }
+    assert capacity.margin(11, default) is None and capacity.margin(1001, default) is None
+    assert [capacity.margin(value, account) for value in (11, 12, 13)] == [1, 0, -1]
+    for invalid in ({"source": " "}, {"source": 7}, {"at": 123}):
+        with expected_error(ValueError, match="割当"):
+            capacity.margin(11, account | invalid)
+    rows = "\n".join(capacity.inventory(template, [*report["limits"], account], {"同時実行": 11}))
+    assert "|同時実行|11|公式|1000（リージョン既定割当・調整可能（アカウント実値ではない））|未判定|" in rows
+    assert "|同時実行|11|アカウント|12|1|" in rows
+    published = "\n".join(capacity.inventory(template, report["limits"], report["observations"]))
+    assert "|同時実行|未取得|アカウント|未取得|未判定|" in published
+    assert capacity.validate_report(template, report, source, sha) == report

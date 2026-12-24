@@ -1418,7 +1418,8 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     capacity_fixture.write_text(capacity_imports + pure_test + capacity_exclusions)
     with patch.dict(sys.modules):
         module, excluded = runner.fixture_module("test_native_capacity", expected_error, mixed)
-        assert excluded == excluded_capacity and len(excluded) == 3
+        assert excluded == excluded_capacity and len(excluded) == 4
+        assert "test_native_capacity.test_personal_draft_response_consistency" in excluded
         assert module.test_pure() is None
     capacity_fixture.write_text(
         capacity_imports.replace("Sheet, Value", "Sheet, Value, unknown") + pure_test + capacity_exclusions

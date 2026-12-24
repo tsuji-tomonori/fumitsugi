@@ -5,9 +5,12 @@ from typing import NamedTuple
 from unicodedata import normalize
 from urllib.parse import unquote, urlsplit
 
+if __package__:
+    from .editor import unmasked_links
+else:
+    from editor import unmasked_links
+
 TITLE = re.compile(r"#(?!#)[ \t]+(.+)")
-LINK = re.compile(r"(?<![!\\])\[([^\[\]\n]+)\]\((?:<([^>\n]+)>|([^()\s]+))\)")
-CODE = re.compile(r"(\x60+)[^\n]*?\1")
 FENCE = re.compile(r"^[ ]{0,3}(\x60{3,}|~{3,})(.*)$")
 MISSING_ATTACHMENT = "リンク先の添付を追加してください。"
 
@@ -35,13 +38,6 @@ def relative_path(href):
     if any(not p or p == ".." or "/" in p or "\\" in p or any(ord(c) < 32 for c in p) for p in parts):
         return ()
     return tuple(p for p in parts if p != ".")
-
-
-def unmasked_links(text):
-    skip = [span.span() for span in CODE.finditer(text)]
-    for match in LINK.finditer(text):
-        if not any(first <= match.start() < last for first, last in skip):
-            yield match
 
 
 def links(text):

@@ -72,7 +72,7 @@ button:disabled[aria-busy="true"] { opacity: 1; }
 .publication-change { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap); }
 .publication-change > div { padding: 0 .75rem; border-inline-start: 4px solid var(--edge); background: var(--hover); }
 .publication-change > div:first-child { border-inline-start-color: var(--error); }
-.publication-change p { white-space: pre-wrap; }
+.publication-change p, .publication-change pre { white-space: pre-wrap; overflow-wrap: anywhere; min-inline-size: 0; max-inline-size: 100%; }
 .publication-change del { color: var(--error); text-decoration-line: line-through; }
 .publication-change ins { color: var(--brand-ink); text-decoration-line: underline; text-underline-offset: .15em; }
 @media (max-width: 50rem) {
@@ -265,7 +265,7 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reader-section { scroll-margin-block-start: 1rem; }
 [data-native-citation] { outline: .2rem solid var(--focus); outline-offset: -.2rem; }
 .reader-section.citation-selected { border-inline-start: .25rem solid var(--focus); padding-inline-start: .75rem; }
-.reader-section mark, .reader-section .attachment-link[data-reader-quote], .reader-section a[data-reader-quote] { background: var(--highlight); color: var(--ink); }
+.reader-section mark, [data-native-emphasis="mark"], .reader-section .attachment-link[data-reader-quote], .reader-section a[data-reader-quote] { background: var(--highlight); color: var(--ink); }
 .reader-file-meta { overflow-wrap: anywhere; }
 .reader-file-status:not([hidden]) { display: block; margin-block: .25rem .5rem; color: var(--muted); }
 .reader-file-status:is([data-file-transfer="failed"], [data-file-transfer="unavailable"]) { color: var(--error); }
@@ -430,6 +430,8 @@ button.danger:focus-visible { outline-color: var(--error); }
 .native-inline-scroll table {width: max-content; min-width: 100%;}
 .native-inline-scroll td {min-width: 6rem; max-width: 11rem; vertical-align: top; white-space: pre-wrap;}
 .native-table td {white-space: pre-wrap;}
+/* A numeric value must not be split into digit fragments at a narrow reader width. */
+.native-table td[data-native-number-nowrap="true"] {white-space: nowrap; overflow-wrap: normal;}
 .native-rule-icon { margin-inline-start: .2rem; font-weight: bold; }
 .native-rule-bar { display: block; height: .25rem; background: var(--focus); }
 [data-rule-protected="true"] { box-shadow: inset 0 0 0 2px var(--line); }
@@ -471,7 +473,11 @@ button.danger:focus-visible { outline-color: var(--error); }
 #native-export-tools { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 #native-export-issues { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow:auto; }
 #native-export-preview { overflow:auto; max-width:100%; }
-.native-export-page { box-sizing:border-box; border:1px solid var(--line); padding:var(--gap); margin-block:var(--gap); background:var(--surface); color:var(--ink); }
+.native-export-page { box-sizing:border-box; border:1px solid var(--line); padding:var(--gap); margin-block:var(--gap); background:var(--surface); color:var(--ink); overflow:auto; }
+.native-export-paper { display:flow-root; box-sizing:border-box; }
+.native-export-chart-block { display:flow-root; break-inside:avoid; }
+#native-export-layout-probe { position:fixed; inset-inline-start:-20000px; inset-block-start:0; visibility:hidden; pointer-events:none; }
+#native-export-layout-probe .native-export-page { width:max-content; border:0; padding:0; margin:0; overflow:visible; }
 .native-export-page table { border-collapse:collapse; table-layout:fixed; }
 .native-export-page th, .native-export-page td { border:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; vertical-align:top; }
 .native-export-page img {max-width:100%;height:auto;}
@@ -480,7 +486,7 @@ button.danger:focus-visible { outline-color: var(--error); }
   body[data-native-export-print] > :not(#native-export-print-sheet) {display:none!important;}
   body[data-native-export-print] #native-export-print-sheet {display:block;}
   body[data-native-export-print] {margin:0!important;padding:0!important;}
-  #native-export-print-sheet .native-export-page {break-after:page; border:0; padding:0; margin:0; }
+  #native-export-print-sheet .native-export-page {break-after:page; border:0; padding:0; margin:0; overflow:visible; }
   #native-export-print-sheet .native-export-page:last-child {break-after:auto;}
   #native-export-print-sheet table {print-color-adjust:exact; overflow:visible;}
   #native-export-print-sheet tr {break-inside:avoid;}

@@ -53,8 +53,17 @@ module.exports=async function nativeRules201(browser,origin,width,external,error
     await addValidation(1,1,"number",()=>numericBounds("0.5","2.5"),"0.75","3","number","B2");
     await addValidation(1,2,"date",()=>numericBounds("2026-01-01","2026-12-31"),"2026-06-01","2027-01-01","date","C2");
     await addValidation(1,3,"length",()=>numericBounds("1","2"),"😀😀","😀😀😀","text","D2");
-    await addValidation(2,0,"formula",()=>rule("validation-formula").fill("=A3>0"),"1","0","number","A3");
-    await addValidation(2,1,"list",async()=>{await rule("choice-kind").selectOption("text");await rule("choices").fill("赤\n青")},"赤","緑","text","B3");
+    const noWrites=[];page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))noWrites.push(r.url())});
+    await addValidation(2,0,"formula",async()=>{
+      const field=rule("validation-formula"),large="="+"1".repeat(2000),oldOptions=await rule("existing").locator("option").count(),oldCell=await cell(2,0).innerText();
+      await field.fill(large);await setRule();assert.match(await msg.innerText(),/2,000文字/);assert.equal(await field.inputValue(),large);assert.equal(await rule("existing").locator("option").count(),oldOptions);assert.equal(await cell(2,0).innerText(),oldCell);assert.equal(noWrites.length,0);
+      await field.fill("=A3>0");
+    },"1","0","number","A3");
+    await addValidation(2,1,"list",async()=>{
+      await rule("choice-kind").selectOption("text");const field=rule("choices"),large=Array.from({length:101},(_,i)=>"候補"+i).join("\n"),oldOptions=await rule("existing").locator("option").count(),oldCell=await cell(2,1).innerText();
+      await field.fill(large);await setRule();assert.match(await msg.innerText(),/100件/);assert.equal(await field.inputValue(),large);assert.equal(await rule("existing").locator("option").count(),oldOptions);assert.equal(await cell(2,1).innerText(),oldCell);assert.equal(noWrites.length,0);
+      await field.fill(["赤","青",...Array.from({length:98},(_,i)=>"候補"+i)].join("\n"));
+    },"赤","緑","text","B3");
     await coverage.checkpoint("rules-"+width+"-validation",page);
 
     await click(0,2);await rule("group").selectOption("format_rules");await rule("format-kind").selectOption("value");await rule("operator").selectOption("gt");await rule("value-kind").selectOption("number");await rule("value").fill("99");await rule("background").fill("#ff0000");await rule("icon").selectOption("warning");await rule("bar").check();await setRule();
@@ -116,6 +125,7 @@ module.exports=async function nativeRules201(browser,origin,width,external,error
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const saving=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await saving).status(),200);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,sheet=draft.spreadsheet.tables[0].sheets[0];
+    assert.equal(sheet.validation_rules.find(rule=>rule.kind==="list").choices.length,100);
     assert.equal(sheet.validation_rules.length,7);assert.equal(sheet.format_rules.length,4);assert.equal(sheet.protections.length,1);assert.deepEqual(sheet.removed_rules,[lock]);
     assert.equal(sheet.cells.find(c=>c.row==="r1"&&c.column==="c3").style.background,"#112233");assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();

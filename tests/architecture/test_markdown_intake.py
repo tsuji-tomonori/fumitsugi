@@ -1,7 +1,5 @@
 """Markdownと添付を編集へ引き渡す前の要件を検証する。"""
 
-import pytest
-
 from packages.backend.src.schemas import Revision
 from packages.frontend.src.web_app.editor import sections
 from packages.frontend.src.web_app.markdown_import import (
@@ -15,7 +13,7 @@ from packages.frontend.src.web_app.markdown_import import (
 from packages.tools.build_frontend import editor_contract
 
 
-def test_markdown_intake():
+def test_markdown_intake(expected_error):
     """文書名・節・同梱した添付を編集中に確認でき、同名を含む選択対象ごとにエラーが分かる。"""
     limits = editor_contract()["IMPORT_LIMITS"]
     source = (
@@ -74,27 +72,27 @@ def test_markdown_intake():
     assert "添付は" in over_count.message
 
     for text in ("## 本文\n内容", "", "\n\n"):
-        with pytest.raises(ValueError, match="先頭"):
+        with expected_error(ValueError, match="先頭"):
             outline(text, sections, limits)
     title = "字" * limits["title"]
     assert outline("# " + title + "\n## 見出し\n内容", sections, limits)[0] == title
-    with pytest.raises(ValueError, match="文書名"):
+    with expected_error(ValueError, match="文書名"):
         outline("# " + title + "字", sections, limits)
     sections_at_limit = "\n".join(f"## 節{index}\n本文" for index in range(limits["sections"]))
     assert len(sections(outline("# 出張\n" + sections_at_limit, sections, limits)[1])) == limits["sections"]
-    with pytest.raises(ValueError, match="本文は.*節以内"):
+    with expected_error(ValueError, match="本文は.*節以内"):
         outline("# 出張\n" + sections_at_limit + "\n## 更なる節\n本文", sections, limits)
     heading = "字" * limits["heading"]
     assert sections(outline("# 出張\n## " + heading + "\n内容", sections, limits)[1])[0]["heading"] == heading
-    with pytest.raises(ValueError, match="見出し"):
+    with expected_error(ValueError, match="見出し"):
         outline("# 出張\n## " + heading + "字\n本文", sections, limits)
-    with pytest.raises(ValueError, match="各節の本文"):
+    with expected_error(ValueError, match="各節の本文"):
         outline("# 文書名\n## 見出し\n" + "あ" * (limits["section"] + 1), sections, limits)
     # 各節の文字数内でも、日本語のUTF-8バイト数が全体上限を越える場合は別のエラー。
     long_body = "\n".join(
         f"## 大きな節{index}\n" + "字" * limits["section"] for index in range(limits["sections"])
     )
-    with pytest.raises(ValueError, match="本文は.*バイト以内"):
+    with expected_error(ValueError, match="本文は.*バイト以内"):
         outline("# 文書名\n" + long_body, sections, limits)
     invalid_link = "[資料](<./%FF.xlsx>)"
     assert list(attachment_spans(invalid_link, ["資料.xlsx"])) == [("span", invalid_link, None)]

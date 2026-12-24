@@ -31,6 +31,19 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     await dialog.getByText("数式バー",{exact:true}).click();
     async function formula(r,c,expr){const cell=grid.locator(`[data-grid-row="${r}"][data-grid-column="${c}"]`);if(mobile)await cell.tap();else await cell.click();await bar.fill(expr);await button("数式を確定").click()}
     await formula(1,1,"=A2*500+A2*500");await formula(1,2,"=NOW()");await formula(1,3,"=1/0");
+    // 実承認を経る同じB2に罫線を設定し、拒否・再申請後の版にもそのまま残す。
+    const bordered=grid.locator('[data-grid-row="1"][data-grid-column="1"]');
+    if(mobile)await bordered.tap();else await bordered.click();
+    await dialog.getByText("罫線",{exact:true}).click();
+    await page.locator("#grid-border-placement").selectOption("bottom");
+    await page.locator("#grid-border-line").selectOption("dashed");
+    await page.locator("#grid-border-width").fill("4");
+    await page.locator("#grid-border-color").fill("#13579b");
+    await button("選択範囲に罫線を適用").click();
+    assert.deepEqual(await bordered.evaluate(el=>{const st=getComputedStyle(el);return [st.borderBottomStyle,st.borderBottomWidth,st.borderBottomColor]}),["dashed","4px","rgb(19, 87, 155)"]);
+    const borderSpec={line:"dashed",width:4,color:"#13579b"};
+    const storedBorder=spreadsheet=>spreadsheet.tables[0].sheets[0].cells.find(c=>c.row==="r2"&&c.column==="c2").style?.borders?.bottom;
+
     if(width===1280) await capture(page,"native-review-cell-error",grid.locator('[data-grid-row="1"][data-grid-column="3"]')); else await capture(page,"native-review-cell-error-320",grid.locator('[data-grid-row="1"][data-grid-column="3"]'));
     await button("本文へ反映して戻る").click();assert.equal(await body().inputValue(),original);
     async function saveDraft(){const response=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await response).status(),200);return(await api(resource+"/personal-draft","GET",undefined,writer)).draft}
@@ -47,6 +60,7 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     if(width===1280) await capture(page,"native-review-corrected",grid.locator('[data-grid-row="1"][data-grid-column="3"]')); else await capture(page,"native-review-corrected-320",grid.locator('[data-grid-row="1"][data-grid-column="3"]'));
     await button("本文へ反映して戻る").click();
     const corrected=await saveDraft();
+    assert.deepEqual(storedBorder(corrected.spreadsheet),borderSpec,"[border190-approved-draft]");
     await button("公開申請へ").click();const requestSubmit=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");await button("申請する").click();assert.equal((await requestSubmit).status(),201);
     const submitted=await (await requestSubmit).json();await coverage.checkpoint("review-"+width+"-submitted",page);await page.close();
     assert.equal((await api(resource,"GET",undefined,reader)).id,published.published);
@@ -57,19 +71,42 @@ module.exports=async function nativeReview199(browser,origin,width,external,erro
     assert.match(await changed.locator('[data-native-change-side="after"]').innerText(),/=A2\*500\+A2\*500/);
     assert.match(await changed.locator('[data-native-change-side="before"]').innerText(),/2000/);assert.match(await changed.locator('[data-native-change-side="after"]').innerText(),/2000/);
     assert.match(await compare.innerText(),/計算時点/);
+    assert.doesNotMatch(await changed.locator('[data-native-change-side="before"]').innerText(),/#13579b/);
+    const afterBorder=await changed.locator('[data-native-change-side="after"]').innerText();
+    assert.match(afterBorder,/#13579b/);assert.match(afterBorder,/dashed/);assert.match(afterBorder,/"width"\s*:\s*4/,"[border190-approval-diff]");
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"[border190-review-no-page-overflow]");
+    for(const side of ["before","after"]){
+      const pre=changed.locator('[data-native-change-side="'+side+'"]');
+      assert.ok(await pre.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"差分原文が横にはみ出さない");
+    }
     if(width===1280) await capture(page,"native-review-formula-difference",changed); else await capture(page,"native-review-formula-difference-320",changed);
     const clock=compare.locator("details").filter({hasText:/計算時点/}).first(); await clock.locator("summary").scrollIntoViewIfNeeded();
     await clock.locator("summary").click();
     if(width===1280) await capture(page,"native-review-clock",clock); else await capture(page,"native-review-clock-320",clock);
     await page.locator("#vote-reason").fill("式を再確認しました");
     if(width===1280) await capture(page,"native-review-reject",page.locator("#vote-reason")); else await capture(page,"native-review-reject-320",page.locator("#vote-reason"));
-    let decision=page.waitForResponse(r=>r.url().endsWith("/votes")&&r.request().method()==="POST");await button("差し戻す").click();assert.equal((await decision).status(),200);
+    assert.equal(await page.locator("#vote-reason").inputValue(),"式を再確認しました");
+    const reject=button("差し戻す");
+    await reject.scrollIntoViewIfNeeded();
+    assert.ok(await reject.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest("button")===el}),"差戻し操作の実到達");
+    let [decision]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/votes")&&r.request().method()==="POST"),reject.click()]);
+    assert.equal(decision.status(),200);
     const rejected=await (await decision).json();assert.equal((await api(resource,"GET",undefined,reader)).id,previous.id);await coverage.checkpoint("review-"+width+"-rejected",page);await page.close();
     const again=await api(resource+"/revisions","POST",{expected:rejected.sequence,title:"確定版",sections,spreadsheet:corrected.spreadsheet},writer);
     page=await actor("review-fixture","#/workspace/"+doc.id);await button("この版を承認").waitFor({timeout:60000});
     if(width===1280) await capture(page,"native-review-approve",button("この版を承認")); else await capture(page,"native-review-approve-320",button("この版を承認"));
     decision=page.waitForResponse(r=>r.url().endsWith("/votes")&&r.request().method()==="POST");await button("この版を承認").click();assert.equal((await decision).status(),200);await coverage.checkpoint("review-"+width+"-approved",page);await page.close();
-    assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,corrected.spreadsheet);
+    const finalPublished=await api(resource,"GET",undefined,reader);
+    assert.deepEqual(finalPublished.spreadsheet,corrected.spreadsheet);
+    assert.deepEqual(storedBorder(finalPublished.spreadsheet),borderSpec);
+    const publishedPage=await actor("reader-fixture","#/documents/"+doc.id);
+    const publishedCell=publishedPage.locator('.native-table [data-native-row="1"][data-native-column="1"]');
+    await publishedCell.waitFor({timeout:60000});
+    const visibleBorder=()=>publishedCell.evaluate(el=>{const st=getComputedStyle(el);return [st.borderBottomStyle,st.borderBottomWidth,st.borderBottomColor]});
+    assert.deepEqual(await visibleBorder(),["dashed","4px","rgb(19, 87, 155)"]);
+    await publishedPage.emulateMedia({media:"print"});
+    assert.deepEqual(await visibleBorder(),["dashed","4px","rgb(19, 87, 155)"],"[border190-approved-print]");
+    await publishedPage.close();
     assert.equal((await request(resource+"?revision="+previous.id,"GET",undefined,reader)).status(),404);
     assert.equal((await request(resource+"/versions/"+previous.id,"GET",undefined,reader)).status(),403);
     page=await actor("editor-fixture","#/workspace/"+doc.id);

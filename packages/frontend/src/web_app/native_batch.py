@@ -12,14 +12,14 @@ if __package__:
     from .native_data_model import data_engine, limit_engine
     from .native_format import display, raw_text, typed_special
     from .native_formula import calculated, engine, protected
-    from .native_merges import Merges, coordinates, overlaps
+    from .native_merges import Merges, coordinates, overlaps, range_label
     from .native_tables import typed_cell
 else:
     from native_borders import DIAGONALS, SIDES, Borders, owners
     from native_data_model import data_engine, limit_engine
     from native_format import display, raw_text, typed_special
     from native_formula import calculated, engine, protected
-    from native_merges import Merges, coordinates, overlaps
+    from native_merges import Merges, coordinates, overlaps, range_label
     from native_tables import typed_cell
 
 BLANK = {"kind": "blank", "value": None}
@@ -34,8 +34,11 @@ def guard(sheet, bounds, changing=False):
         raise ValueError("行列の範囲外です。")
     if (r2 - r1 + 1) * (c2 - c1 + 1) > LIMIT:
         raise ValueError("一操作のセル数は5,000以内です。")
-    if any(overlaps(bounds, rect) for rect in Merges(sheet).rects):
-        raise ValueError("結合範囲の複数セル操作は解除後に実行してください。")
+    for rect in Merges(sheet).rects:
+        if overlaps(bounds, rect):
+            raise ValueError(
+                f"{range_label(bounds)} は結合範囲 {range_label(rect)} と重なります。結合範囲の複数セル操作は解除後に実行してください。"
+            )
     if any(
         sheet[axis][i].get("hidden")
         for axis, start, end in (("rows", r1, r2), ("columns", c1, c2))

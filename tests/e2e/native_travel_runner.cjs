@@ -19,7 +19,7 @@ const {nativeCapture}=require("./native_guide_capture.cjs");
       guide.complete();
     }
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
-    const result={journeyCases:journeyMeasurements.map(x=>x.case),journeyMeasurements,journeyObservations:{scope:"independent parent and disjoint values",device:"PC and Chromium emulation; no physical device",workflow:"conversion, edit, derivation, draft, reject and resubmit, approval, archive, citation, immediate, revocation"},journeyBrowser:"Chromium "+browser.version(),externalRequests:0,pageErrors:0};
+    const result={journeyCases:journeyMeasurements.map(x=>x.case),journeyMeasurements,journeyObservations:{scope:"independent parent and disjoint values",device:"PC and Chromium emulation; no physical device",workflow:"conversion, edit, derivation, draft, reject and resubmit, approval, archive, citation, immediate, revocation",numeric:"reader amount and pivot one line; current citation exact text selection"},journeyBrowser:"Chromium "+browser.version(),externalRequests:0,pageErrors:0};
     if(measured){result.browser=result.journeyBrowser;result.journeyTraceSegment=segment;coverage.finish("travel-"+selected+"-"+segment,result);}
     console.log(JSON.stringify(result));
   }finally{await browser.close()}

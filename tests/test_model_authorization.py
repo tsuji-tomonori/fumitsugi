@@ -249,7 +249,7 @@ def test_authorization_http_replay(client, case, monkeypatch, request, http_asse
         request.node.user_properties.append(("operation_observations96", json.dumps(rows, ensure_ascii=False)))
 
 
-def test_model_case_coverage(tmp_path):
+def test_model_case_coverage(tmp_path, expected_error):
     """モデルの全役割・全段階の正負両方を実在する受入条件に対応付け、欠落・重複を検出する。"""
     from itertools import product
 
@@ -302,7 +302,7 @@ def test_model_case_coverage(tmp_path):
         [{**rows[0], "status": 422}, *rows[1:]],
     ):
         record(invalid)
-        with pytest.raises(ValueError, match="追加認可"):
+        with expected_error(ValueError, match="追加認可"):
             extract_operations96(path)
 
 
@@ -816,3 +816,347 @@ def test_archive96(tmp_path, monkeypatch, request, expected_error):
     with expected_error(ValueError, match="確定行"):
         validate(wrong)
     request.node.user_properties.append(("archive_observations96", json.dumps(rows, ensure_ascii=False)))
+
+
+def test_parallel_cedar96(client, monkeypatch, tmp_path, request, expected_error):
+    """並列公開・閲覧の段階選択を独立許可表、最新所属、先行票、実HTTPと確定行から双方向に照合する。"""
+    from copy import deepcopy
+
+    from packages.tools.testing.graph_policy96 import CASES, validate
+    from packages.tools.testing.storage_trace import snapshot
+    from tests.test_approval_graph import graph, login, new_published, seed
+    from tests.test_approval_graph import request as call
+    from tests.test_approval_graph import snapshot as full_snapshot
+
+    project, reviewers, condition = seed(client, monkeypatch)
+    login("owner")
+    url, doc = new_published(client, project, "比較対象")
+    other_url, other = new_published(client, project, "別対象")
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    doc = call(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "project": project,
+            "expected": doc["sequence"],
+            "steps": graph(condition),
+            "request_access": True,
+            "access_steps": graph(condition),
+        },
+    )
+    current = call(
+        client,
+        "POST",
+        url + "/revisions",
+        {"title": "新版", "sections": [{"heading": "節", "text": "新版"}], "expected": doc["sequence"]},
+        201,
+    )
+    revision = current["draft"]
+    rows = []
+
+    def compare(label, channel, actor, stage, *, stale=False, foreign=False):
+        before = snapshot()
+        target = before["doc", doc["id"]][1]
+        item = before["rev" if channel == "publication" else "access", revision][1]
+        generation = target["sequence"] if channel == "publication" else item["generation"]
+        selected = (other["id"] if foreign else doc["id"]) + "/" + stage
+        plan = [json.loads(step.removeprefix("plan:")) for step in item["steps"]]
+        # 期待値・製品公開判定ではなく、同じHTTPの直前に確定した原本の属性を取得。
+        members = sorted(
+            {
+                subject
+                for (kind, _), (_, group) in before.items()
+                if kind == "group"
+                for subject in [*group["leaders"], *group["members"]]
+            }
+        )
+        roles = before.get(("governance", "administrators"), (0, {}))[1]
+        facts = {
+            "actor": actor,
+            "applicant": item["author"],
+            "selected": selected,
+            "generation": generation,
+            "requested": generation - int(stale),
+            "plan": plan,
+            "completed": item.get("vote_stages", []),
+            "voters": item["votes"],
+            "members": members,
+            "disabled": roles.get("disabled", []),
+            "pending": target["draft"] == revision if channel == "publication" else item["status"] == "承認待ち",
+            "condition_members": before["group", condition][1]["members"],
+        }
+        old = full_snapshot(tmp_path)
+        login(actor)
+        arguments = {"expected": facts["requested"], "stage_id": selected, "accept": True}
+        endpoint = url + "/votes" if channel == "publication" else "/api/access-requests/" + revision + "/votes"
+        if channel == "publication":
+            arguments["revision"] = revision
+        response = client.post(endpoint, json=arguments)
+        status = response.status_code
+        assert status == CASES[label][3], (label, response.json())
+        changed = full_snapshot(tmp_path) != old
+        assert changed is (status == 200)
+        if status != 200:
+            assert snapshot() == before
+        else:
+            after = snapshot()
+            result = after["rev" if channel == "publication" else "access", revision][1]
+            assert result["votes"] == item["votes"] + [actor]
+            assert result["vote_stages"] == facts["completed"] + [selected]
+            assert after["doc", other["id"]] == before["doc", other["id"]]
+            assert full_snapshot(tmp_path)[1] == old[1]
+        rows.append(
+            {
+                "case": label,
+                "channel": channel,
+                "status": status,
+                "allowed": status == 200,
+                "changed": changed,
+                "facts": facts,
+            }
+        )
+        return response.json()
+
+    compare("pub-early-join", "publication", "lead", "joint")
+    compare("pub-self", "publication", "owner", "a")
+    compare("pub-foreign", "publication", "review-a", "a", foreign=True)
+    compare("pub-inactive-condition", "publication", "review-c", "extra")
+    compare("pub-a", "publication", "review-a", "a")
+    compare("pub-stale", "publication", "review-b", "b", stale=True)
+    compare("pub-repeated", "publication", "review-a", "a")
+    compare("pub-early-after-a", "publication", "lead", "joint")
+    compare("pub-b", "publication", "review-b", "b")
+    final = compare("pub-join", "publication", "lead", "joint")
+    assert final["published"] == revision and final["draft"] is None
+
+    login("reader2")
+    pending = call(client, "POST", url + "/access-requests", {}, 201)
+    revision = pending["id"]
+    compare("access-early-extra", "access", "review-c", "extra")
+    compare("access-self", "access", "reader2", "a")
+    compare("access-foreign", "access", "review-a", "a", foreign=True)
+    compare("access-b", "access", "review-b", "b")
+    compare("access-a", "access", "review-a", "a")
+    compare("access-extra-stale", "access", "review-c", "extra", stale=True)
+    compare("access-early-join", "access", "lead", "joint")
+    compare("access-extra", "access", "review-c", "extra")
+
+    # 実別主体の現在の所属変更後、既承認者を旧属性で扱って合流しない。
+    login("owner", True)
+    group = snapshot()["group", reviewers["id"]][1]
+    updated = call(
+        client,
+        "PUT",
+        "/api/groups/" + reviewers["id"],
+        {
+            "kind": "部署",
+            "name": group["name"],
+            "leaders": group["leaders"],
+            "members": [subject for subject in group["members"] if subject != "review-a"],
+            "expected": group["generation"],
+        },
+    )
+    compare("access-prior-lost", "access", "lead", "joint")
+    login("owner", True)
+    call(
+        client,
+        "PUT",
+        "/api/groups/" + reviewers["id"],
+        {
+            "kind": "部署",
+            "name": group["name"],
+            "leaders": group["leaders"],
+            "members": group["members"],
+            "expected": updated["generation"],
+        },
+    )
+    granted = compare("access-join", "access", "lead", "joint")
+    assert granted["status"] == "承認済み"
+    compare("access-closed", "access", "lead", "joint")
+    assert validate(rows) == rows
+    for bad in (rows[:-1], rows + [rows[0]]):
+        with expected_error(ValueError, match="ケース"):
+            validate(bad)
+    wrong = deepcopy(rows)
+    wrong[0]["allowed"] = not wrong[0]["allowed"]
+    with expected_error(ValueError, match="期待"):
+        validate(wrong)
+    wrong = deepcopy(rows)
+    wrong[0]["facts"].pop("members")
+    with expected_error(ValueError, match="属性"):
+        validate(wrong)
+    request.node.user_properties.append(("parallel_observations96", json.dumps(rows, ensure_ascii=False)))
+
+
+def test_native_cedar96(client, monkeypatch, request, expected_error):
+    """Native旧新版と添付の固定版を別主体・現権限・実HTTP・監査行および不変原本から照合する。"""
+    import base64
+    from copy import deepcopy
+
+    from packages.tools.testing.native_policy96 import CASES, validate
+    from packages.tools.testing.storage_trace import object_snapshot, snapshot
+    from tests.test_native_spreadsheets import approve, create, login, managed_workbook, payload
+
+    for name in ("BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    doc = create(client, restricted=True)
+    document = doc["id"]
+    path = f"/api/documents/{document}"
+    old_body = payload(doc, managed_workbook(document, 2000))
+    old_body["attachments"] = [{"name": "native-proof.txt", "data": base64.b64encode(b"old-native").decode()}]
+    submitted = client.post(path + "/revisions", json=old_body)
+    assert submitted.status_code == 201
+    doc = approve(client, submitted.json())
+    old = doc["published"]
+    login("reader")
+    made = client.post(path + "/access-requests")
+    assert made.status_code == 201
+    grant = made.json()
+    login("lead")
+    granted = client.post(
+        "/api/access-requests/" + grant["id"] + "/votes", json={"expected": grant["generation"], "accept": True}
+    )
+    assert granted.status_code == 200
+    grant = granted.json()
+    login("owner")
+    new_body = payload(doc, managed_workbook(document, 3000))
+    new_body["attachments"] = [{"name": "native-proof.txt", "data": base64.b64encode(b"new-native").decode()}]
+    submitted = client.post(path + "/revisions", json=new_body)
+    assert submitted.status_code == 201
+    pending = submitted.json()
+    new = pending["draft"]
+    assert old != new
+    original = object_snapshot()
+    rows = []
+
+    def compare(label):
+        actor, operation, which, status = CASES[label]
+        key = old if which == "old" else new
+        before = snapshot()
+        target = before["doc", document][1]
+        group = before["group", target["project"]][1]
+        found = [
+            row
+            for (kind, _), (_, row) in before.items()
+            if kind == "access" and row["author"] == actor and row["document"] == document
+        ]
+        facts = {
+            "actor": actor,
+            "members": sorted(set(group["leaders"] + group["members"])),
+            "leaders": group["leaders"],
+            "grant": {name: found[0][name] for name in ("author", "status", "epoch", "steps", "votes")}
+            if found
+            else None,
+            "epoch": target["access_epoch"],
+            "route": target["access_steps"],
+            "published": target["published"],
+            "selected": key,
+            "released": any(
+                row["kind"] == "公開" and row["document"] == document and row["revision"] == key
+                for (kind, _), (_, row) in before.items()
+                if kind == "audit"
+            )
+            and before["rev", key][1]["document"] == document,
+        }
+        login(actor)
+        if operation == "native_archive":
+            response = client.get(path + "/versions/" + key)
+        elif operation == "native_attachment":
+            response = client.get(path + "/attachments/native-proof.txt", params={"revision": key})
+        else:
+            response = client.get(path, params={"revision": key})
+        assert response.status_code == status, (label, response.text)
+        after = snapshot()
+        changed = {pair for pair in before.keys() | after.keys() if before.get(pair) != after.get(pair)}
+        assert original == object_snapshot()
+        if status == 200:
+            source = json.loads(original[key])
+            if operation == "native_attachment":
+                assert response.content == (b"old-native" if which == "old" else b"new-native")
+                assert response.headers["cache-control"] == "private, no-store"
+            else:
+                result = response.json()
+                assert result["id"] == key and result["spreadsheet"] == source["spreadsheet"]
+                assert result["spreadsheet"]["tables"][0]["sheets"][0]["cells"][2]["result"]["value"] == (
+                    2000 if which == "old" else 3000
+                )
+            [audit] = [pair for pair in changed if pair[0] == "audit"]
+            record = after[audit][1]
+            assert record["actor"] == actor and record["revision"] == key and record["document"] == document
+            assert (
+                record["kind"]
+                == {"native_archive": "公開履歴閲覧", "native_attachment": "添付取得", "native_read": "閲覧"}[
+                    operation
+                ]
+            )
+            index = record["trace"].replace("-", "") + "/" + record["id"].removeprefix("y/")
+            assert changed == {audit, ("audit-trace", index)}
+            assert after["audit-trace", index][1]["event"] == record["id"]
+        else:
+            assert (
+                not changed
+                and "spreadsheet" not in response.json()
+                and b"old-native" not in response.content
+                and b"new-native" not in response.content
+            )
+        rows.append(
+            {
+                "case": label,
+                "operation": operation,
+                "revision": which,
+                "status": status,
+                "allowed": status == 200,
+                "facts": facts,
+                "changed": sorted(pair[0] for pair in changed),
+                "objects_changed": False,
+            }
+        )
+
+    for label in CASES:
+        if label.startswith("before-"):
+            compare(label)
+    doc = approve(client, pending)
+    assert doc["published"] == new and original == object_snapshot()
+    for label in CASES:
+        if label.startswith("after-"):
+            compare(label)
+    login("owner")
+    revoked = client.post(
+        "/api/access-requests/" + grant["id"] + "/revocation", json={"expected": grant["generation"]}
+    )
+    assert revoked.status_code == 200
+    for label in CASES:
+        if label.startswith("revoked-"):
+            compare(label)
+    login("owner")
+    group = snapshot()["group", doc["project"]][1]
+    removed = client.put(
+        "/api/groups/" + doc["project"],
+        json={
+            "kind": "プロジェクト",
+            "name": group["name"],
+            "leaders": group["leaders"],
+            "members": [],
+            "expected": group["generation"],
+        },
+    )
+    assert removed.status_code == 200
+    for label in CASES:
+        if label.startswith("removed-"):
+            compare(label)
+    assert validate(rows) == rows
+    for bad in (rows[:-1], rows + [rows[0]]):
+        with expected_error(ValueError, match="ケース"):
+            validate(bad)
+    wrong = deepcopy(rows)
+    wrong[0]["changed"] = ["doc"]
+    with expected_error(ValueError, match="確定行"):
+        validate(wrong)
+    wrong = deepcopy(rows)
+    wrong[0]["facts"].pop("leaders")
+    with expected_error(ValueError, match="確定属性"):
+        validate(wrong)
+    request.node.user_properties.append(("native_observations96", json.dumps(rows, ensure_ascii=False)))

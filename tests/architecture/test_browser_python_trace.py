@@ -41,7 +41,7 @@ def trace(tmp_path):
     )
 
 
-def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace):
+def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace, expected_error):
     """画面の計測は同じ版・全工程の実行明細だけを受け入れ、空や別版を拒否する。"""
     root, source, hashes, report = trace
     check_report(report, source, root, hashes, PORTS)
@@ -58,14 +58,14 @@ def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace):
     for title, change in rejected:
         candidate = json.loads(json.dumps(report))
         change(candidate)
-        with pytest.raises(ValueError, match="ブラウザーPython"):
+        with expected_error(ValueError, match="ブラウザーPython"):
             check_report(candidate, source, root, hashes, PORTS)
         assert candidate != report, title
-    with pytest.raises(ValueError, match="配布元の正本"):
+    with expected_error(ValueError, match="配布元の正本"):
         check_report(report, source, root, hashes | {"app.py": "b" * 64}, PORTS)
 
 
-def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypatch):
+def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypatch, expected_error):
     """4工程の計測を独立に記録し、生成物や空の計測を合格に混ぜない。"""
     root, source, _, report = trace
     monkeypatch.chdir(root)
@@ -83,7 +83,7 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     namespace = {}
     exec(compile(compiled, "test-fixture-browser-trace", "exec"), namespace)
     assert namespace["start"]() == 1 and (dist / "app.py").read_bytes() == original
-    with pytest.raises(ValueError, match="入口と正本"):
+    with expected_error(ValueError, match="入口と正本"):
         traced_app("0" * 64)
     raw = root / "raw"
     raw.mkdir()
@@ -101,10 +101,10 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     assert "| portal | 3.12.7 | 2/2 | 4 |" in summary(report)
     assert "C0/C1" in summary(report)
     (raw / "demo.json").unlink()
-    with pytest.raises(FileNotFoundError):
+    with expected_error(FileNotFoundError):
         recorder.write(target)
     (dist / "app.py").write_text("different = True\n")
-    with pytest.raises(ValueError, match="テスト配布物が正本と一致しません"):
+    with expected_error(ValueError, match="テスト配布物が正本と一致しません"):
         BrowserTrace(raw, source, PORTS)
 
 
