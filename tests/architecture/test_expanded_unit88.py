@@ -71,6 +71,64 @@ def test_expanded_pure_unit_boundaries():
     original = "~~~text\n|表|\n|---|\n~~~ 開いたまま\n終わり"
     assert list(editor.visual_blocks(original)) == [("raw", original, None)]
 
+    # 執筆時のリンク表現と読取側の安全なURL・引用位置は、通信を使わず別の期待値で照合する。
+    assert editor.external_href("https://example.test:65535/guide") == "https://example.test:65535/guide"
+    for invalid in ("https://example.test:0/", "https://example.test:65536/", "https://[broken/"):
+        assert editor.external_href(invalid) is None
+    assert editor.external_href("https://name@example.test/path") is None
+    assert editor.external_href("https://example.test/path" + chr(127)) is None
+    assert editor.inline_link("参照", "./旅 費 (合成).xlsx") == "[参照](<./旅 費 (合成).xlsx>)"
+    assert editor.inline_link("公開仕様", "https://example.test/guide") == "[公開仕様](https://example.test/guide)"
+    for label, target in (
+        (" ", "https://example.test/guide"),
+        ("壊れた]", "https://example.test/guide"),
+        ("参照", ""),
+        ("参照", "./."),
+        ("参照", "./../secret"),
+    ):
+        assert editor.inline_link(label, target) is None
+    assert list(
+        editor.visual_inline(
+            "前**太字**[参照](https://example.test/guide)[資料](<./旅 費.xlsx>)[拒否](javascript:alert)後"
+        )
+    ) == [
+        ("span", "前", None),
+        ("strong", "太字", None),
+        ("link", "参照", "https://example.test/guide"),
+        ("link", "資料", "./旅 費.xlsx"),
+        ("span", "[拒否](javascript:alert)", None),
+        ("span", "後", None),
+    ]
+    source = "A**BC**D==E==F"
+    # 原文位置0〜14から表示位置ABCDEFへ。開閉記号は表示幅を持たない。
+    assert [editor.display_offset(source, offset) for offset in range(len(source) + 1)] == [
+        0,
+        1,
+        1,
+        1,
+        2,
+        3,
+        3,
+        3,
+        4,
+        4,
+        4,
+        5,
+        5,
+        5,
+        6,
+    ]
+    assert editor.quote_range("**==中==**", "**==") is None
+    assert editor.quote_range("前後", "前", 1) is None
+    assert editor.quote_range("前**中**後", "**中", 0, 6) == (1, 2)
+    assert editor.structured_quote("平文", "平文", "ul") == (0, 2)
+    assert editor.structured_quote("平文", "平文", "h3") == (0, 2)
+    assert editor.table_quotes("|A|B|", "|A|B|") == [(0, 1), (0, 1)]
+    assert editor.table_quotes("区切りなし", "区切りなし") == []
+    assert list(editor.visual_blocks("|A|\n|---|\n|B|")) == [
+        ("table", "|A|\n|---|\n|B|", [["---"], [["A"], ["B"]]])
+    ]
+
     requested = []
 
     async def request(path, *, binary):

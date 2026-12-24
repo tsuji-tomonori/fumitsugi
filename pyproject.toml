@@ -111,6 +111,8 @@ tests = [
     "tests/architecture/test_portal.py::test_editor_table_contract",
     "tests/architecture/test_portal.py::test_task_board",
     "tests/architecture/test_portal.py::test_rich_editor_roundtrip_contract",
+    "tests/architecture/test_portal.py::test_structured_quote_projection",
+    "tests/architecture/test_portal.py::test_reader_external_link_contract",
     "tests/architecture/test_portal.py::test_attachment_failure_then_retry_uses_same_revision",
     "tests/test_native_table_editor.py",
     "tests/test_native_grid.py",

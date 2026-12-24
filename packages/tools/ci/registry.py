@@ -352,6 +352,7 @@ REGISTRY = (
             ["QA-136", "test_storage_record_model_replay"],
             ["QA-139", "test_storage_governance_model_replay"],
             ["QA-167", "test_storage_write_call_shapes"],
+            ["QA-169", "test_parallel_same_generation_requests"],
             ["QA-143", "test_incident_source_and_order"],
             ["QA-163", "test_incident_stream_metadata_boundary"],
             ["QA-146", "test_synthetic_redelivery_contract"],
