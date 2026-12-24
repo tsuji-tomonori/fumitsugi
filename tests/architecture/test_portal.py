@@ -673,6 +673,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         (lambda bad: bad["manual_steps"].update({"search": "別の操作"}), "操作ガイド"),
         (lambda bad: bad["public_steps"].pop("100-login"), "公開ログイン手順"),
         (lambda bad: bad["user"]["ACCESS-001"].pop("public_guide"), "公開ログイン手順"),
+        (lambda bad: bad["user"]["ACCESS-001"].pop("followups"), "観測点"),
         (lambda bad: bad["guide_aliases"].update({"org-transfer": ["UI-084"]}), "共通の操作案内"),
         (lambda bad: bad["user"]["UI-084"]["followups"][0].__setitem__(2, "存在しない観測点"), "観測点"),
         (lambda bad: bad["legacy_screens"].update({"余剰": ["PUB-001"]}), "実画面"),
@@ -820,6 +821,10 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     from tests.distribution_fixtures import native_guide_evidence
 
     native_guide_evidence(tmp_path / NATIVE_GUIDES)
+    from packages.tools.build_frontend import DIST
+
+    (tmp_path / DIST).mkdir(parents=True)
+    (tmp_path / DIST / "app.py").write_text("synthetic=1")
     listed = files(tmp_path, "distribution")
     assert {str(path.relative_to(tmp_path)) for path in (tmp_path / NATIVE_GUIDES).iterdir()} <= set(listed)
     captures = sorted(tablet.iterdir())

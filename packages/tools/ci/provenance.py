@@ -198,11 +198,29 @@ def files(root, group, *, checkout=Path(".")):
             "coverage.json",
             "unit-coverage.json",
         ]
-    if group == "distribution":
-        from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
+    if group == "native-browser":
+        from packages.tools.build_frontend import DIST, inventory
+        from packages.tools.ci.native_distribution import GUIDES, INPUTS, NATIVE_REPORT
         from packages.tools.ci.native_guide_index import hashes as native_guide_hashes
 
-        native_images = native_guide_hashes(root / NATIVE_GUIDES, checkout)
+        native_images = native_guide_hashes(root / GUIDES, checkout)
+        return [
+            INPUTS.as_posix(),
+            NATIVE_REPORT.as_posix(),
+            *((DIST / name).as_posix() for name in sorted(inventory(root / DIST))),
+            *((GUIDES / name).as_posix() for name in sorted(native_images)),
+        ]
+    if group == "distribution":
+        from packages.tools.ci.native_distribution import CORE, NATIVE, PRODUCERS
+
+        return [
+            *files(root, CORE, checkout=checkout),
+            *files(root, NATIVE, checkout=checkout),
+            f"{CORE}.json",
+            f"{NATIVE}.json",
+            PRODUCERS.as_posix(),
+        ]
+    if group == "distribution-core":
         screens = json.loads((checkout / "tests/e2e/screens.json").read_text())
         directory = Path("build/evidence/screenshots")
         expected = {f"{key}.png" for key in screens} | {f"guide-images/{name}" for name in GUIDE_IMAGES}
@@ -249,8 +267,6 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser-run.json",
             "build/evidence/browser-python-trace.json",
             "build/evidence/browser-coverage.json",
-            "build/evidence/native-spreadsheet-browser.json",
-            *((NATIVE_GUIDES / name).as_posix() for name in sorted(native_images)),
             "build/evidence/encoder.json",
             "build/evidence/capacity.json",
             "build/evidence/encoder-unit-coverage.json",
@@ -274,7 +290,26 @@ def files(root, group, *, checkout=Path(".")):
 
 def manifest(group, root, source, check=False, *, checkout=None):
     path = root / (group + ".json")
+    if group in ("distribution-core", "native-browser"):
+        from packages.tools.ci.native_distribution import attempt
+
+        producer_attempt = json.loads(path.read_text())["attempt"] if check else attempt()
+        if type(producer_attempt) is not int or producer_attempt < 1:
+            raise ValueError("配布生成元の試行が不正です。")
     if group == "distribution":
+        from packages.tools.ci.native_distribution import combined_record
+
+        combined_record(root, source, checkout or Path("."))
+    if group == "native-browser":
+        from packages.tools.ci.native_distribution import native_assets
+
+        actual_checkout = checkout or Path(".")
+        sha = subprocess.check_output(["git", "-C", str(actual_checkout), "rev-parse", "HEAD"], text=True).strip()
+        if sha != source["sha"]:
+            raise ValueError("照合するチェックアウトが配布元SHAと一致しません。")
+        if native_assets(root, source, actual_checkout, stamp=not check)["attempt"] != producer_attempt:
+            raise ValueError("隔離配布の実行試行が不一致です。")
+    if group == "distribution-core":
         from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
         from packages.tools.ci.browser_coverage import check_report as check_browser_coverage
         from packages.tools.ci.browser_runs import PORTS, RUN_RECEIPT, check_receipt
@@ -283,8 +318,6 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
         from packages.tools.ci.capacity import TEMPLATE as CAPACITY_TEMPLATE
         from packages.tools.ci.capacity import validate_report as validate_capacity
-        from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
-        from packages.tools.ci.native_spreadsheet_browser import check_report as check_native_browser
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
         from packages.tools.testing.frontend_build_coverage import verify_receipt
@@ -320,19 +353,12 @@ def manifest(group, root, source, check=False, *, checkout=None):
         check_browser_coverage(
             json.loads((root / BROWSER_COVERAGE).read_text()), source["sha"], frontend["files"], checkout
         )
-        from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
-
-        check_native_browser(
-            json.loads((root / NATIVE_BROWSER).read_text()),
-            source,
-            frontend["files"],
-            checkout,
-            guide_directory=root / NATIVE_GUIDES,
-        )
     content = {
         "source": source,
         "files": {key: digest(root / key) for key in files(root, group, checkout=checkout or Path("."))},
     }
+    if group in ("distribution-core", "native-browser"):
+        content["attempt"] = producer_attempt
     if check:
         if json.loads(path.read_text()) != content:
             raise ValueError(f"版・実行元・内容の不一致: {group}")
@@ -344,6 +370,9 @@ def manifest(group, root, source, check=False, *, checkout=None):
 def stage_report_inputs(root, checkout, source):
     if root.resolve().is_relative_to(checkout.resolve()) or checkout.resolve().is_relative_to(root.resolve()):
         raise ValueError("配布物はチェックアウトと別の展開先が必要です。")
+    from packages.tools.ci.native_distribution import attempt, combined_record
+
+    combined_record(root, source, checkout, expected_attempt=attempt())
     verified = manifest("distribution", root, source, check=True, checkout=checkout)
     inputs = [
         Path(name)

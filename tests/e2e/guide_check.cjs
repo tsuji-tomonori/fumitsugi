@@ -77,9 +77,13 @@ const assert=require("node:assert/strict");
         await shot.waitFor({state:"visible"});
         assert.equal(await original.getAttribute("href"),"/guide-images/"+id+"-"+mode+"-original.png");
         // 遅延読込で表示位置が変わっても、実際に表示できる画像のリンクを押す。
+        await original.scrollIntoViewIfNeeded();
         await original.locator("img").evaluate(img=>img.decode());
         await original.scrollIntoViewIfNeeded();
-        const [image] = await Promise.all([page.waitForEvent("popup"), original.click()]);
+        assert.equal(await original.getAttribute("href"),"/guide-images/"+id+"-"+mode+"-original.png",id);
+        const [image] = await Promise.all([page.waitForEvent("popup"), original.click()]).catch(error => {
+          throw new Error("原画リンクを開けません: "+id+" / "+mode, {cause:error});
+        });
         await image.waitForLoadState();
         assert.equal(new URL(image.url()).pathname,"/guide-images/"+id+"-"+mode+"-original.png");
         assert.ok(await image.locator("img").evaluate(img => img.complete && img.naturalWidth > 0));

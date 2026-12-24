@@ -774,7 +774,7 @@ def test_browser_run_inventory(tmp_path, expected_error):
     from packages.tools.ci.design_check import INPUTS, copy_inputs
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution"]["steps"])
+    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution-core"]["steps"])
     assert script.count("-m packages.tools.ci.browser_runs") == 1
     assert not any(command[0] in script for command in COMMANDS.values())
 
@@ -839,6 +839,68 @@ def test_browser_run_inventory(tmp_path, expected_error):
         with expected_error(RuntimeError, match="撮影失敗"):
             run(source, 2, report, failed)
         assert not report.exists()
+
+
+def test_guide_range_probe(tmp_path, expected_error):
+    """本物のNodeで案内の観測点を計測し、未実行分岐・重複の一部・未読込・別ソースを成功範囲から区別する。"""
+    import subprocess
+
+    from packages.tools.ci.guide_range_probe import digest, measure, range_status, ranges, spans
+
+    program = tmp_path / "probe.cjs"
+    original = """const assert=require("node:assert/strict");
+const emoji="😀";
+function called(enabled){
+ assert.equal(emoji,"😀","LIVE");
+ if(enabled){ assert.equal(1,1,"BRANCH"); } else { assert.equal(2,2,"DEAD-BRANCH"); }
+ assert.equal(1,1,"DUPLICATED");
+}
+function never(){ assert.equal(9,9,"UNUSED"); assert.equal(1,1,"DUPLICATED"); }
+called(true);
+"""
+    program.write_text(original, encoding="utf-8")
+    unreachable = tmp_path / "unloaded.cjs"
+    unreachable.write_text('throw Error("MISSING")', encoding="utf-8")
+    names = ["LIVE", "BRANCH", "DEAD-BRANCH", "UNUSED", "DUPLICATED"]
+    requested = [(name, program.name, f'"{name}"') for name in names] + [
+        ("MISSING", unreachable.name, '"MISSING"')
+    ]
+    result = measure(["node", program.name], tmp_path, requested)
+    assert result["files"] == {
+        program.name: digest(program.read_bytes()),
+        unreachable.name: digest(unreachable.read_bytes()),
+    }
+    assert [(row["condition"], row["status"], row["occurrences"]) for row in result["rows"]] == [
+        ("LIVE", "全実行範囲あり", [True]),
+        ("BRANCH", "全実行範囲あり", [True]),
+        ("DEAD-BRANCH", "未実行範囲", [False]),
+        ("UNUSED", "未実行範囲", [False]),
+        ("DUPLICATED", "一部実行範囲あり", [True, False]),
+        ("MISSING", "未計測", [None]),
+    ]
+    assert "assert式の評価結果" in result["scope"]
+    assert spans("😀a日b", "日") == [(3, 4)]
+    assert range_status((2, 7), [(0, 10, 1, True), (4, 6, 0, True)]) is False
+    assert range_status((2, 7), [(0, 10, 1, False)]) is None
+    assert range_status((2, 7), []) is None
+    for item in (
+        {"startOffset": 0, "endOffset": 0, "count": 0},
+        {"startOffset": True, "endOffset": 3, "count": 1},
+    ):
+        with expected_error(ValueError, match="実行範囲"):
+            ranges({"functions": [{"isBlockCoverage": True, "ranges": [item]}]})
+    for invalid in ([], requested + [requested[0]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            measure(["node", program.name], tmp_path, invalid)
+    with expected_error(ValueError, match="存在しない観測点"):
+        measure(["node", program.name], tmp_path, [("unknown", program.name, "not written")])
+    with expected_error(ValueError, match="ソース"):
+        measure(["node", program.name], tmp_path, [("outside", "../elsewhere.cjs", "moved")])
+    with expected_error(subprocess.CalledProcessError):
+        measure(["node", "-e", "process.exit(1)"], tmp_path, requested)
+    program.write_text(original + 'require("node:fs").appendFileSync(__filename,"// changed");', encoding="utf-8")
+    with expected_error(ValueError, match="前後"):
+        measure(["node", program.name], tmp_path, requested)
 
 
 def test_mutation_judgement(expected_error, tmp_path):
@@ -1044,7 +1106,7 @@ def check_browser_retries(tmp_path, expected_error):
         'python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright"'
         " install chromium --with-deps"
     )
-    for name, job in (("check", "distribution"), ("deploy", "deploy")):
+    for name, job in (("check", "distribution-core"), ("check", "native-browser"), ("deploy", "deploy")):
         workflow = yaml.safe_load(Path(f".github/workflows/{name}.yml").read_text())
         assert (
             sum(
@@ -2522,7 +2584,7 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
             browser(command, Mock(), waits.append, report=report)
         assert report.read_bytes() == before
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     assert any(
         step.get("env", {}).get("BROWSER_DOWNLOAD_REPORT") == "build/browser-download.json" for step in steps
     )
@@ -2569,7 +2631,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert calls == list(urls)
 
     # 使用するキャッシュは取得資材のみ。同じキーでもビルド・E2E・計測は必ず行う。
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     (asset_cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
     settings = asset_cache["with"]
     assert settings["path"].splitlines() == ["build/vendor", "${{ runner.temp }}/pyodide-coverage-wheels"]

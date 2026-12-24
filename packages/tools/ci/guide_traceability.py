@@ -509,6 +509,662 @@ WORKFLOW_CHECKPOINTS = {
 }
 
 
+# 既存の実動作検査から、案内ごとの正常・負例・確定結果の具体的な観測点を保持する。
+def workflow_refs(*groups):
+    paths = {"portal": "portal.cjs", "cover_reader": "cover_reader.cjs", "guide_check": "guide_check.cjs"}
+    return tuple(
+        (
+            "guides" if name == "guide_check" else "portal",
+            "tests/e2e/" + paths.get(name, f"flows/{name}.cjs"),
+            marker,
+        )
+        for name, *markers in groups
+        for marker in markers
+    )
+
+
+WORKFLOW_CHECKPOINTS.update(
+    {
+        "ACCESS-004": workflow_refs(
+            (
+                "portal",
+                "[policy-limit-no-write]",
+                "[policy-single-write]",
+                "assert.equal(actual.generation,oldPolicy.generation+1)",
+            ),
+            (
+                "settings_trace99",
+                'assert.equal(d[0].key,"policy/workflow")',
+                'assert.deepEqual(await api("approval-policy"),saved)',
+            ),
+        ),
+        "ACCESS-006": workflow_refs(
+            (
+                "portal",
+                "assert.equal(groupCreates.length, 0)",
+                'assert.deepEqual(groupCreates.map(payload => payload.members), [["writer"]])',
+                'assert.deepEqual(groupCreates.map(payload => payload.leaders), [["browser-user", "reviewer"]])',
+            ),
+            (
+                "admin_trace99",
+                'assert.deepEqual(next,{...prev,generation:prev.generation+1,name:"照合99確定組織"})',
+            ),
+        ),
+        "ACCESS-007": workflow_refs(
+            (
+                "authorization_gap100",
+                "assert.ok(supervisor.some(g=>g.id===reportProject.id))",
+                "assert.ok(!supervisor.some(g=>g.id===restricted.id))",
+                "assert.equal(await row(managerPage,restricted.name).count(),0)",
+            ),
+        ),
+        "ACCESS-009": workflow_refs(
+            (
+                "portal",
+                "assert.equal((await changedMetadata).status(),200)",
+                "await page.waitForURL(/tag=/)",
+                'assert.equal(await page.locator("#metadata-filter option:checked").innerText(),"運用")',
+            ),
+            (
+                "settings_trace99",
+                "assert.deepEqual(b.rows[fieldKey],[(a.rows[fieldKey]?.[0]??0)+1,result])",
+                "assert.deepEqual(readback,result)",
+            ),
+        ),
+        "ACCESS-010": workflow_refs(
+            (
+                "authorization_gap100",
+                "assert.equal(before.progress.can_vote,true)",
+                'await call("lead",path(base)+"?workspace=true",403)',
+                'assert.equal(await reviewPage.getByRole("heading",{name:title,exact:true}).count(),0)',
+            ),
+        ),
+        "ACCESS-011": workflow_refs(
+            (
+                "authorization_gap100",
+                'assert.deepEqual(inheritedRequest.steps,["project_leader"])',
+                'assert.ok((await table.innerText()).includes("承認待ち"))',
+                'assert.equal((await call("reader",path(inherited),200)).id,inherited.published)',
+                'assert.ok(!(await call("reader","documents",200)).some(r=>r.id===inherited.id))',
+            ),
+        ),
+        "ACCESS-012": workflow_refs(
+            (
+                "authorization_gap100",
+                'assert.deepEqual(directorReq.steps,["admin"])',
+                'assert.deepEqual(staffReq.steps,["admin",delegate.id])',
+                "assert.deepEqual(await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value)),[director.id])",
+                'await call("lead",path(conditional),404)',
+            ),
+        ),
+        "ACCESS-013": workflow_refs(
+            (
+                "authorization_gap100",
+                'assert.ok(visible && !Object.hasOwn(visible,"members"))',
+                'assert.equal(await childRow.getByRole("button",{name:"所属一覧",exact:true}).count(),0)',
+                'assert.ok(!(await childRow.innerText()).includes("writer"))',
+            ),
+        ),
+        "ACCESS-024": workflow_refs(
+            (
+                "portal",
+                'assert.deepEqual([directCells[0],directCells[1],directCells[4],directCells[5],directCells[6]],["直接","開発","writer","メンバー","有効"])',
+            ),
+            (
+                "suspension111",
+                'assert.equal(roster.find(row=>row.subject===target).status,"利用停止")',
+                'assert.equal(roster.find(row=>row.subject===peer).status,"有効")',
+                'assert.deepEqual(await row.getByRole("cell").allTextContents(),["直接",delegated.name,names.name,names.display_name,subject,role,status])',
+            ),
+        ),
+        "ACCESS-025": workflow_refs(
+            (
+                "invitation115",
+                "[invite-boundary-once]",
+                "assert.deepEqual(await result.json(),accepted)",
+            ),
+            (
+                "admin_trace99",
+                'assert.deepEqual(d[0].after[1],{id:"trace99-invite-subject",name:inviteBody.name,display_name:inviteBody.display_name})',
+                'await api("invitations","POST",inviteBody,403,ordinary)',
+            ),
+        ),
+        "ACCESS-028": workflow_refs(
+            (
+                "portal",
+                'await rolePreview("付与")',
+                'await rolePreview("剥奪")',
+                "assert.equal(afterRevoke.status(),200)",
+                'assert.equal(await roleTab.getByRole("button",{name:"メタデータ項目を追加"}).count(),0)',
+            ),
+        ),
+        "ACCESS-029": workflow_refs(
+            (
+                "operation_reader94",
+                "assert.deepEqual(row.organizations,names)",
+                "if(!member)assert.ok(!JSON.stringify(row).includes(privateName))",
+                'if(!member)assert.ok(!(await browserPage.locator("body").innerText()).includes(privateName))',
+            ),
+        ),
+        "ACCESS-040": workflow_refs(
+            (
+                "operation_reader94",
+                "assert.equal(file.status(),200)",
+                "assert.equal(denied.status(),404)",
+                'assert.ok(!(await denied.body()).includes(Buffer.from("abc")))',
+                "assert.equal(downloads,0)",
+            ),
+        ),
+        "ACCESS-043": workflow_refs(
+            (
+                "profile_conflict111",
+                "[profile-conflict-no-overwrite]",
+            ),
+            (
+                "suspension111",
+                'assert.equal(denied.detail,"このアカウントの利用は停止されています。")',
+                'assert.equal((await api(peerToken,"profile",200)).display_name,names.display_name)',
+                'assert.equal(roster.find(row=>row.subject===target).status,"利用停止")',
+            ),
+        ),
+        "ACCESS-044": workflow_refs(
+            (
+                "approval_preview105",
+                "assert.deepEqual(shown.saved.publication,saved)",
+                "assert.deepEqual(shown.candidate.publication,candidate)",
+                "[approval-preview-invalidated-on-edit]",
+                "assert.equal(persisted.settings.sequence,submitted.sequence)",
+            ),
+        ),
+        "ACCESS-045": workflow_refs(
+            (
+                "approval_graph105",
+                'assert.equal((await verified.json()).status,stage==="s1"?"承認済み":"承認待ち")',
+                'assert.equal((await api(path,"GET",undefined,reader)).id,proposal.draft)',
+            ),
+            (
+                "approval_graph_layers105",
+                "assert.deepEqual(routeIds(access.steps.map(decoded)),routeIds(trial.candidate.access_graph))",
+                'assert.equal(voted.status,stage===dept.id+"/s1"?"承認済み":"承認待ち")',
+            ),
+        ),
+        "ACCESS-046": workflow_refs(
+            (
+                "suspension111",
+                "[suspension-direct-impact]",
+                "[suspension-delegated-impact]",
+                "[suspension-grant-impact]",
+                "assert.deepEqual(applied.impact,after)",
+                "assert.equal((await staleDecision).status(),409)",
+            ),
+        ),
+        "ACCESS-053": workflow_refs(
+            (
+                "profile_conflict111",
+                "[profile-contact-keeps-dirty]",
+                'assert.equal(contact.headers()["cache-control"],"private, no-store")',
+                "[profile-contact-read-only]",
+                'assert.equal(await second.getByText("連絡先：browser-contact@example.invalid",{exact:true}).count(),0)',
+            ),
+        ),
+        "ACCESS-054": workflow_refs(
+            (
+                "suspension111",
+                "[suspension-shared-token-removed]",
+                "[suspension-token-not-restored]",
+                'assert.equal(await second.page.getByRole("button",{name:"プロフィールを保存",exact:true}).count(),0)',
+            ),
+        ),
+        "KNOW-002": workflow_refs(
+            (
+                "knowledge_gap100",
+                "assert.ok(hits.some(h=>h.document===relevant.id&&h.revision===relevant.published&&h.section===1))",
+                "assert.ok(!hits.some(h=>h.document===unrelated.id))",
+                'assert.equal(await search.locator("article strong").filter({hasText:/^食事手順（合成）$/}).count(),0)',
+            ),
+        ),
+        "KNOW-003": workflow_refs(
+            (
+                "operation_reader94",
+                "assert.equal(reply.answer,answer)",
+                "assert.deepEqual(reply.citations.map(c=>[c.document,c.revision,c.section]),[[guide.id,current.published,1]])",
+                'assert.deepEqual([missing.status,missing.citations],["根拠不足",[]])',
+            ),
+            (
+                "portal",
+                "assert.match(grounded,/revision=[a-f0-9]{32}&section=1/)",
+            ),
+        ),
+        "KNOW-006": workflow_refs(
+            (
+                "reader_journey99",
+                "assert.deepEqual(rows.map(r=>[r.document,r.revision]),[[doc.id,old]])",
+                "assert.deepEqual(result.citations.map(c=>[c.document,c.revision,c.section]),[[doc.id,revision,1]])",
+                "assert.equal(published.published,newer)",
+                "assert.equal(await page.getByText(oldText,{exact:true}).count(),0)",
+            ),
+        ),
+        "KNOW-035": workflow_refs(
+            (
+                "operation_reader94",
+                'assert.equal(revoked.status,"取消済み")',
+                "assert.deepEqual(ids(await hits.json()),visible)",
+                'assert.ok(!(await view.locator("article").innerText()).includes(limited))',
+            ),
+        ),
+        "KNOW-037": workflow_refs(
+            (
+                "knowledge_gap100",
+                "assert.deepEqual(rescued.citations.map(h=>[h.document,h.revision,h.section]),[[fallback.id,fallback.published,1]])",
+                'assert.equal(missing.status,"根拠不足")',
+                "assert.deepEqual(missing.citations,[])",
+            ),
+        ),
+        "KNOW-038": workflow_refs(
+            (
+                "knowledge_gap100",
+                "assert.deepEqual(answer.citations.map(h=>[h.document,h.revision,h.section]),[[boundary.id,boundary.published,1]])",
+                "assert.ok(!JSON.stringify(answer).includes(hidden.id))",
+                "assert.equal(await source.count(),1)",
+            ),
+        ),
+        "KNOW-039": workflow_refs(
+            (
+                "knowledge_gap100",
+                "assert.ok(visible.some(g=>g.id===first.id)&&!visible.some(g=>g.id===second.id))",
+                "assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[]);",
+                "assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[first.id])",
+                'assert.equal(await picker.locator("option[value=\'"+second.id+"\']").count(),0)',
+            ),
+        ),
+        "KNOW-040": workflow_refs(
+            (
+                "knowledge_gap100",
+                'assert.equal(definite.answer,"5営業日以内。")',
+                "assert.deepEqual(definite.citations.map(h=>[h.document,h.revision]),[[deadline.id,deadline.published]])",
+                'assert.equal(ambiguous.status,"根拠不足")',
+            ),
+        ),
+        "PUB-001": workflow_refs(
+            (
+                "portal",
+                "[publish-once]",
+            ),
+            (
+                "writer_journey99",
+                "assert.equal(after.published,ready.draft)",
+                'assert.equal(rev.status,"公開済み")',
+                "assert.equal(outbox.id,ready.draft)",
+            ),
+        ),
+        "PUB-002": workflow_refs(
+            (
+                "publication_integrity100",
+                "assert.equal(result.status(),409)",
+                "assert.equal(result.request().postDataJSON().revision,previous)",
+                "assert.equal(after.id,replacement.draft)",
+                "assert.equal(after.settings.sequence,replacement.sequence)",
+                "[demo145-approval-link-race-denied]",
+                "[demo145-approval-link-race-pinned]",
+            ),
+        ),
+        "PUB-003": workflow_refs(
+            (
+                "writer_journey99",
+                'assert.equal(await button("この版を承認",page).count(),0)',
+                'assert.deepEqual(rev.votes,["reviewer"])',
+                "assert.equal(before.published,old)",
+            ),
+            (
+                "publication_control110",
+                "assert.deepEqual(history.map(row=>[row.id,row.current]),[[versions[1],true],[versions[0],false]])",
+            ),
+        ),
+        "PUB-004": workflow_refs(
+            (
+                "publication_integrity100",
+                'assert.deepEqual(writes,[],"公開前の上限違反は通信しない")',
+                "assert.equal((await api(writer,resource(base),200)).id,published.published)",
+                'assert.equal(current.sections[0].text,"新しい本文")',
+                'assert.equal(hash("verify"),original',
+            ),
+        ),
+        "PUB-007": workflow_refs(
+            (
+                "publication_integrity100",
+                "assert.match((await result.json()).detail,/承認者が変更/)",
+                "assert.equal(state.settings.published,null)",
+                "assert.equal(state.settings.sequence,voted.sequence)",
+            ),
+        ),
+        "PUB-033": workflow_refs(
+            (
+                "portal",
+                'assert.deepEqual(await page.locator("#preview-content th").allTextContents(),["作業","担当"])',
+                'await page.locator("#preview-content").getByText("復旧には手順書を使います。").waitFor()',
+                'assert.equal(await page.locator("#body").inputValue(),authored)',
+            ),
+        ),
+        "PUB-036": workflow_refs(
+            (
+                "writer_journey99",
+                'assert.equal(selected(b,"rev",submitted.draft).status,"差戻し")',
+                'assert.equal(selected(b,"rev",submitted.draft).rejected_by,"reviewer")',
+                "assert.equal(outcome.published,old)",
+            ),
+            (
+                "portal",
+                'assert.equal(await button("この版を承認").count(),0)',
+            ),
+        ),
+        "PUB-038": workflow_refs(
+            (
+                "operation_evidence94",
+                "assert.deepEqual([saved.draft,saved.published,saved.sequence],[null,null,draft.sequence+1])",
+            ),
+            (
+                "writer_journey99",
+                'assert.equal(selected(b,"rev",resubmitted.draft).status,"取下げ")',
+                "assert.deepEqual(reply.request().postDataJSON(),{expected:resubmitted.sequence})",
+            ),
+        ),
+        "PUB-039": workflow_refs(
+            (
+                "reader_journey99",
+                "assert.equal(Boolean(after.favorites[favoriteKey]),add)",
+                'assert.deepEqual(reply.request().postDataJSON(),{revision:newer,action:"解除"})',
+                'assert.equal(await page.getByRole("link",{name:newTitle,exact:true}).count(),0)',
+            ),
+        ),
+        "PUB-040": workflow_refs(
+            (
+                "notice_tabs109",
+                "[notice-tab-same-user]",
+                "[notice-tab-other-user]",
+                "[notice-tab-refetch]",
+            ),
+            (
+                "admin_trace99",
+                'assert.deepEqual(d[0].after[1],{id:row.id,owner:"reader"})',
+            ),
+        ),
+        "PUB-041": workflow_refs(
+            (
+                "list_return112",
+                "assert.deepEqual([first.total,first.rows.length,first.rows.every(row=>row.project===deepScope.id)],[111,10,true])",
+                "assert.deepEqual([data.total,data.number,data.rows.length],[111,to,rows])",
+                'assert.equal(await page.locator("article .entry").count(),rows)',
+                'assert.deepEqual(legacyLoads,[],"ページ遷移で全件取得に戻らない")',
+            ),
+        ),
+        "PUB-042": workflow_refs(
+            (
+                "publication_control110",
+                "[publication-cancel]",
+                "[publication-paused-badge]",
+                'assert.deepEqual(writes,["受付停止","掲載停止","再公開","受付再開"])',
+            ),
+            (
+                "writer_journey99",
+                "assert.equal(document(b).access_epoch,document(a).access_epoch)",
+                'assert.equal(selected(snapshot(),"access",grant.id).generation,grant.generation)',
+            ),
+        ),
+        "PUB-046": workflow_refs(
+            (
+                "operation_reader94",
+                "assert.deepEqual((await saved.json()).attachments,[attachment])",
+                "assert.equal(personal.generation,1)",
+                "assert.deepEqual(personal.attachments,[attachment])",
+                'assert.equal(await editor.locator("#title").inputValue(),"非公開案")',
+            ),
+        ),
+        "PUB-047": workflow_refs(
+            (
+                "cover_reader",
+                "assert.equal((await submitted).postDataJSON().cover_attachment,name)",
+                'assert.equal(await page.getByLabel("カバー画像",{exact:true}).inputValue(),name)',
+                "assert.equal(pin,(await current.json()).id)",
+                'assert.deepEqual(await response.body(),Buffer.from(sample,"base64"))',
+                'assert.equal(await page.locator(".reader-cover").count(),0)',
+            ),
+        ),
+        "PUB-048": workflow_refs(
+            (
+                "publication_control110",
+                "[publication-stop-no-write]",
+                "[publication-cancel]",
+                "[publication-paused-badge]",
+                'assert.ok(message.startsWith(action+"を確定しますか？")&&impacts[action].every(phrase=>message.includes(phrase))',
+            ),
+        ),
+        "PUB-049": workflow_refs(
+            (
+                "reader_publication110",
+                "[reader-public-fields]",
+                'assert.equal(await badge.innerText(),"第"+result.number+"版 · 現行 · 公開日 "+result.published_on+"（日本時間）")',
+                "assert.equal(file.status(),expected ? 200 : 404)",
+                'assert.equal((await api(resource+"?workspace=true",reviewer,200)).reason,reason)',
+            ),
+        ),
+        "PUB-050": workflow_refs(
+            (
+                "publication_control110",
+                "assert.deepEqual(configured.viewers,[narrow.id])",
+                "assert.equal(configured.published,current.published)",
+                'assert.equal(again.status,"承認待ち"',
+            ),
+            (
+                "reader_journey99",
+                "assert.equal(body.id,newer);assert.equal(body.sections[0].text,newText)",
+                "assert.deepEqual(after.objects,before.objects)",
+            ),
+        ),
+        "PUB-051": workflow_refs(
+            (
+                "approval_graph105",
+                "assert.deepEqual(readback.settings.steps,configured.steps)",
+                "assert.equal((await verified.json()).published,index===2?proposal.draft:base.published)",
+            ),
+            (
+                "approval_graph_layers105",
+                "[graph-group-cycle-no-write]",
+                'assert.equal(voted.published,stage===project.id+"/0"?next.draft:published.published)',
+            ),
+        ),
+        "QA-029": workflow_refs(
+            (
+                "operation_edges94",
+                "assert.equal(conflict.status(),409)",
+                "assert.deepEqual([request.revision,request.expected,request.accept],[draft.draft,draft.sequence,true])",
+                'assert.equal(fingerprint(),before,"競合した承認で保存行・監査が変化した")',
+            ),
+        ),
+        "QA-047": workflow_refs(
+            (
+                "operation_edges94",
+                "assert.equal(result.status(),201)",
+                'assert.deepEqual(input.sections,[{heading:"題",text:"本文"}])',
+                "assert.deepEqual(await downloaded.body(),bytes)",
+                "assert.deepEqual(await fs.readFile(await file.path()),bytes)",
+            ),
+        ),
+        "QA-072": workflow_refs(
+            (
+                "portal",
+                "[org-transfer-required]",
+                "assert.deepEqual(observedChanges,[])",
+                "assert.equal(await destinationField.isDisabled(),true)",
+            ),
+            (
+                "operation_evidence94",
+                'assert.deepEqual([audit.command,audit.actor,audit.id,audit.impact.receipt],[command,"browser-user",receipt,receipt])',
+                "assert.equal(await parent.inputValue(),department.id)",
+            ),
+        ),
+        "UI-001": workflow_refs(
+            (
+                "portal",
+                'assert.equal(await page.locator("#title").evaluate(el => el.required), true)',
+                "assert.deepEqual(invalidWrites,[])",
+                "[schema-pattern-normal-title]",
+            ),
+        ),
+        "UI-002": workflow_refs(
+            (
+                "guide_check",
+                "[guide-role-routes-all]",
+                "[guide-role-images-all]",
+                'assert.equal(await step.locator("p").innerText(),guideInstructions[id],id)',
+            ),
+        ),
+        "UI-003": workflow_refs(
+            (
+                "navigation116",
+                "assert.deepEqual(await sub.allTextContents(),[heading],label)",
+                'assert.equal(await sub.getAttribute("href"),"#/"+path,label)',
+                "[activity-current]",
+                "[purpose-current-text-contrast]",
+            ),
+        ),
+        "UI-036": workflow_refs(
+            (
+                "task_board_return108",
+                "[board-return-focus]",
+                'assert.equal(await sameTask.count(),0,"処理済みのカードを承認待ち一覧に残さない")',
+                "[board-dirty-cancel-no-write]",
+                "[board-dirty-cancel-stored]",
+            ),
+        ),
+        "UI-037": workflow_refs(
+            (
+                "portal",
+                'await page.getByText("スペース： 開発",{exact:true}).waitFor()',
+                "assert.equal(page.url(),filteredUrl)",
+                'assert.equal(await page.locator("#metadata-filter option:checked").innerText(),"運用")',
+            ),
+        ),
+        "UI-056": workflow_refs(
+            (
+                "header_search_ime145",
+                'assert.deepEqual(queries,[final],"未確定の読みを送らず、確定後に一度だけ検索する")',
+                'assert.deepEqual(nativeKeys,[true,true,true],"変換中のキー操作はIMEに渡す")',
+                "assert.equal(acceptedLegacyKey,true",
+            ),
+        ),
+        "UI-057": workflow_refs(
+            (
+                "portal",
+                "[field-validation-a11y]",
+                "[blank-title-remains-invalid]",
+                'assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide")',
+            ),
+        ),
+        "UI-059": workflow_refs(
+            (
+                "portal",
+                "[org-transfer-required]",
+                'assert.equal(await destinationField.getAttribute("aria-describedby"),"validation-for-change-parent")',
+                "assert.equal(await destinationField.isDisabled(),true)",
+                'assert.equal(await destinationField.getAttribute("aria-describedby"),null)',
+            ),
+        ),
+        "UI-061": workflow_refs(
+            (
+                "portal",
+                "[notice-unavailable-count]",
+                "[notice-count-status]",
+                'await page.getByText(/^未読 [0-9]+件\u3000要対応 [0-9]+件$/).and(page.locator("#notice-count")).waitFor()',
+            ),
+        ),
+        "UI-062": workflow_refs(
+            (
+                "notice_tabs109",
+                "[notice-tab-hides-stale]",
+                "[notice-tab-refetch]",
+                "[notice-tab-same-user]",
+                "[notice-tab-other-user]",
+            ),
+        ),
+        "UI-063": workflow_refs(
+            (
+                "invitation115",
+                "[invite-over-limit-before-request]",
+                "[invite-boundary-once]",
+                "assert.deepEqual(await result.json(),accepted)",
+            ),
+        ),
+        "UI-071": workflow_refs(
+            (
+                "draft_feedback145",
+                "[draft-reason-long-no-write]",
+                "assert.equal(stored.reason,intended)",
+                'assert.equal(await reason.inputValue(),intended||"")',
+                'assert.deepEqual((await api(resource+"/personal-draft",200,{token})).draft,stored)',
+            ),
+        ),
+        "UI-075": workflow_refs(
+            (
+                "rule_review",
+                "[rule-limit-no-mutation]",
+                "[rule-item-length-no-mutation]",
+                "[rule-duplicate-no-mutation]",
+                "await row().waitFor()",
+            ),
+        ),
+        "UI-078": workflow_refs(
+            (
+                "review_diff145",
+                "[review-return-reason-before-request]",
+                "[return-reason-retained]",
+                "[return-reason-retry-once]",
+                "assert.deepEqual(stillPublished.sections,first)",
+            ),
+        ),
+        "UI-087": workflow_refs(
+            (
+                "editor_limits115",
+                "[editor-section-before-request]",
+                "[editor-file-before-publication]",
+                "[editor-file-before-draft]",
+                "[editor-cover-before-request]",
+                "assert.deepEqual(result.attachments,[attachment.name])",
+            ),
+        ),
+        "UI-091": workflow_refs(
+            (
+                "rule_review",
+                "[fact-backend-rejected]",
+                "[fact-backend-input-retained]",
+                "[replay-backend-input-retained]",
+                "[replay-corrected-once]",
+                "assert.equal(await proof.innerText(),initialProof)",
+            ),
+        ),
+        "UI-092": workflow_refs(
+            (
+                "form_retry115",
+                "[rule-proposal-retry-once]",
+                "[metadata-error-input-retained]",
+                "[metadata-cancel-no-write]",
+                "[metadata-corrected-once]",
+                "[metadata-conflict-current]",
+            ),
+        ),
+        "UI-093": workflow_refs(
+            (
+                "review_authority115",
+                "[review-old-source-denied]",
+                "[review-denied-source-removed]",
+                "[replay-rights-loss-denied]",
+                "[replay-denied-proof-removed]",
+                "[review-rights-loss-filtered]",
+            ),
+        ),
+    }
+)
+
+
 def validate_workflow_checkpoints(manifest, sources):
     for cid, entries in WORKFLOW_CHECKPOINTS.items():
         row = manifest["user"].get(cid, {})
@@ -616,6 +1272,8 @@ def validate(requirements, manifest=None, *, followups=None):
             if bool(gap.strip()) == bool(values):
                 raise ValueError(f"案内または画面追試の不足理由が一致しません。{cid}: {key}")
         refs = row.get("followups", [])
+        if not row.get("scope") and not refs:
+            raise ValueError(f"通常利用者向け条件のブラウザー観測点がありません。{cid}")
         if len({tuple(ref) for ref in refs}) != len(refs):
             raise ValueError(f"追試の重複があります。{cid}")
         for stage, file, marker in refs:

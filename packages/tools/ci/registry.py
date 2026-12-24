@@ -470,6 +470,7 @@ REGISTRY = (
             ["QA-165", "test_workspace_metrics_sql_boundaries"],
             ["QA-147", "test_recent_product_guide_guard"],
             ["QA-170", "test_guide_report_image_and_role_entry_contract"],
+            ["QA-178", "test_guide_range_probe"],
             ["QA-154", "test_audit_multidocument_boundary"],
             ["QA-157", "test_structured_quote_projection"],
             ["QA-160", "test_reader_external_link_contract"],

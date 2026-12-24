@@ -974,7 +974,11 @@ async def visit(href, history=False, *, citation=False, recover_created=False):
                                 publication_route=row.get("publication_route"),
                             )
                         else:
-                            destination["view"] = await request("documents/" + key + "?workspace=true")
+                            revision_arg = "&revision=" + params["revision"] if params.get("revision") else ""
+                            view = await request("documents/" + key + "?workspace=true" + revision_arg)
+                            if params.get("revision") and view.get("id") != params["revision"]:
+                                raise ValueError("この承認タスクを開けません。")
+                            destination["view"] = view
                         if destination["view"].get("editable", True):
                             destination["personal"] = (await request("documents/" + key + "/personal-draft"))[
                                 "draft"

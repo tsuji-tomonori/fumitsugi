@@ -404,7 +404,7 @@ def test_browser_coverage_parallel_receipts(expected_error):
     from packages.tools.ci.browser_coverage import WORKFLOWS, check_timing, run_scenarios, scenario_plan
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     (script,) = [
         step["run"] for step in steps if "python -m packages.tools.ci.browser_coverage" in step.get("run", "")
     ]
