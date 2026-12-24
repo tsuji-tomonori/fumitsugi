@@ -103,6 +103,7 @@ jobs:
           path: |
             build/model-*.xml
             build/cedar-observations.json
+            build/cedar-operations96.json
             build/cedar-differences.json
   quality:
     runs-on: ubuntu-latest

@@ -6,6 +6,7 @@ from pathlib import Path
 from xml.etree.ElementTree import parse
 
 from packages.tools.testing.authorization_cases import ACTORS, CONDITIONS, STAGES
+from packages.tools.testing.operations_policy96 import extract_operations96
 
 
 def extract(path):
@@ -26,3 +27,6 @@ def extract(path):
 
 if __name__ == "__main__":
     Path("build/cedar-observations.json").write_text(json.dumps(extract("build/model-http.xml")))
+    Path("build/cedar-operations96.json").write_text(
+        json.dumps(extract_operations96("build/model-http.xml"), ensure_ascii=False)
+    )

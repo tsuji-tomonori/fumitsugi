@@ -241,9 +241,15 @@ def test_authorization_http_replay(client, case, monkeypatch, request, http_asse
                 assert after == before, op
     assert next(remaining, None) is None
     request.node.user_properties.append(("observations", json.dumps([case["actor"], case["stage"], observations])))
+    if case["actor"] == "owner" and case["stage"] == "draft":
+        from tests.operations_policy96 import replay
+
+        rows = replay(Path(os.environ["WIKI_DB"]).parent, monkeypatch)
+        assert rows
+        request.node.user_properties.append(("operation_observations96", json.dumps(rows, ensure_ascii=False)))
 
 
-def test_model_case_coverage():
+def test_model_case_coverage(tmp_path):
     """モデルの全役割・全段階の正負両方を実在する受入条件に対応付け、欠落・重複を検出する。"""
     from itertools import product
 
@@ -255,6 +261,49 @@ def test_model_case_coverage():
     assert len(CASES_DATA) == len(ACTORS) * len(STAGES)
     assert all(r["permit"].keys() == CONDITIONS.keys() for r in CASES_DATA)
     assert all({r["permit"][op] for r in CASES_DATA} == {True, False} for op in CONDITIONS)
+    from xml.etree.ElementTree import Element, ElementTree, SubElement
+
+    from packages.tools.testing.operations_policy96 import (
+        OPERATIONS,
+        expected_cases,
+        expected_status,
+        extract_operations96,
+    )
+
+    assert {value[2] for value in OPERATIONS.values()} <= ids
+    expected = expected_cases()
+    rows = [
+        {
+            "actor": actor,
+            "operation": operation,
+            "expected": allowed,
+            "allowed": allowed,
+            "status": expected_status(actor, operation),
+            "screen": OPERATIONS[operation][0],
+            "route": OPERATIONS[operation][1],
+            "condition": OPERATIONS[operation][2],
+        }
+        for (actor, operation), allowed in expected.items()
+    ]
+    path = tmp_path / "synthetic-96.xml"
+
+    def record(values):
+        xml = Element("testsuite")
+        SubElement(xml, "property", name="operation_observations96", value=json.dumps(values))
+        ElementTree(xml).write(path)
+
+    record(rows)
+    assert extract_operations96(path)["rows"] == rows
+    for invalid in (
+        rows[:-1],
+        rows + [rows[0]],
+        [{**rows[0], "condition": "ACCESS-032"}, *rows[1:]],
+        [{**rows[0], "allowed": not rows[0]["allowed"]}, *rows[1:]],
+        [{**rows[0], "status": 422}, *rows[1:]],
+    ):
+        record(invalid)
+        with pytest.raises(ValueError, match="追加認可"):
+            extract_operations96(path)
 
 
 @pytest.mark.parametrize("kind", ["公開承認", "閲覧承認"])

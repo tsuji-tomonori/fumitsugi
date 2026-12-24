@@ -1,0 +1,157 @@
+"""合成SQLiteの実行SQLと、別接続から読み直した確定行を照合する。"""
+
+import json
+import os
+import re
+import sqlite3
+from collections import Counter
+from contextlib import contextmanager
+from pathlib import Path
+
+from packages.database.src import store
+from packages.tools.testing.storage_inventory import INVARIANTS
+
+
+def snapshot():
+    if os.getenv("DSQL_HOST") or os.getenv("BODY_BUCKET"):
+        raise ValueError("合成SQLite専用の検査です。")
+    path = Path(os.environ["WIKI_DB"]).resolve(strict=True)
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        rows = db.execute("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+    return {(kind, key): (version, json.loads(data)) for kind, key, version, data in rows}
+
+
+def object_snapshot():
+    root = Path(os.environ["WIKI_OBJECTS"])
+    return {p.name: p.read_bytes() for p in root.glob("*") if p.is_file()}
+
+
+def changed(before, after):
+    return {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+
+
+def operation(statement, args):
+    if not re.search(r"\bentries\b", statement):
+        raise ValueError("未登録の物理表にアクセスしています。")
+    verb = statement.split()[0].upper()
+    if verb == "SELECT":
+        kind = "audit" if "kind='audit'" in statement else args[0]
+        key = None
+    elif verb == "UPDATE":
+        kind, key = args[1:3]
+    elif verb in {"INSERT", "DELETE"}:
+        kind, key = args[:2]
+    else:
+        raise ValueError("未登録のSQLです。")
+    if kind not in INVARIANTS:
+        raise ValueError("未登録のレコード種別にアクセスしています。")
+    return verb, kind, key
+
+
+def native_operation(statement):
+    """SQLiteの実際に実行したSQLから、業務データ本文を残さず対象キーを抽出する。"""
+    literal = r"'((?:[^']|'')*)'"
+    verb = statement.split()[0].upper()
+    if verb in {"BEGIN", "COMMIT", "ROLLBACK"}:
+        return verb, None, None
+    patterns = {
+        "SELECT": r"^SELECT (?:id,version,payload|payload) FROM entries WHERE kind=" + literal,
+        "INSERT": r"^INSERT INTO entries\(kind,id,version,payload\) VALUES\("
+        + literal
+        + ","
+        + literal
+        + r",1,'(?:[^']|'')*'\)$",
+        "UPDATE": r"^UPDATE entries SET version=version\+1,payload='(?:[^']|'')*' WHERE kind="
+        + literal
+        + " AND id="
+        + literal
+        + r" AND version=\d+$",
+        "DELETE": r"^DELETE FROM entries WHERE kind=" + literal + " AND id=" + literal + "$",
+    }
+    match = re.match(patterns.get(verb, r"(?!)"), statement)
+    if not match:
+        return "UNREGISTERED", None, None
+    keys = [value.replace("''", "'") for value in match.groups()]
+    return verb, keys[0], keys[1] if len(keys) == 2 else None
+
+
+class Observer:
+    """SQLiteのトレースは値を残さずSQL種別とトランザクションだけを観測する。"""
+
+    def __init__(self, monkeypatch):
+        self.active = False
+        self.events = []
+        self.native = []
+        connect = store.connect
+        sql = store.Store.sql
+
+        def open_db(admin=False):
+            conn = connect(admin)
+            conn.set_trace_callback(self.trace)
+            return conn
+
+        def sql_record(db, statement, args=()):
+            if self.active:
+                self.events.append(operation(statement, args))
+            return sql(db, statement, args)
+
+        monkeypatch.setattr(store, "connect", open_db)
+        monkeypatch.setattr(store.Store, "sql", sql_record)
+
+    def trace(self, statement):
+        if self.active:
+            self.native.append(native_operation(statement))
+
+    @contextmanager
+    def capture(self):
+        self.events.clear()
+        self.native.clear()
+        self.active = True
+        try:
+            yield
+        finally:
+            self.active = False
+
+    def receipt(self, before, after, expected, *, rollback=False, attempted=()):
+        return checked(self.events, self.native, before, after, expected, rollback=rollback, attempted=attempted)
+
+
+def checked(events, native, before, after, expected, *, rollback=False, attempted=()):
+    """別接続の行差分、SQL対象キー、物理版とCOMMIT/ROLLBACKを独立の期待値と比較する。"""
+    crud = {"SELECT", "INSERT", "UPDATE", "DELETE"}
+    verbs = [event[0] for event in native]
+    if any(verb not in crud | {"BEGIN", "COMMIT", "ROLLBACK"} for verb in verbs):
+        raise ValueError("未登録の直接SQLが実行されました。")
+    if [event for event in native if event[0] in crud] != events:
+        raise ValueError("実行したSQLite SQLと共通Storeの観測が一致しません。")
+    mutations = [(verb, kind, key) for verb, kind, key in events if verb != "SELECT"]
+    targets = {(kind, key) for _, kind, key in mutations}
+    if not set(attempted) <= targets:
+        raise ValueError("検査対象のSQLまで到達していません。")
+    if changed(before, after) != set(expected) or not targets <= (set(expected) | set(attempted)):
+        raise ValueError("許可した更新行と実測の差分またはSQL対象が一致しません。")
+    if rollback:
+        if before != after or "ROLLBACK" not in verbs or "COMMIT" in verbs:
+            raise ValueError("拒否・障害時に確定行が変わりました。")
+    else:
+        if "COMMIT" not in verbs or "ROLLBACK" in verbs or targets != set(expected):
+            raise ValueError("成功時に確定していない更新があります。")
+        versions = {row: value[0] for row, value in before.items()}
+        for verb, kind, key in mutations:
+            row = (kind, key)
+            if verb == "INSERT" and row not in versions:
+                versions[row] = 1
+            elif verb == "UPDATE" and row in versions:
+                versions[row] += 1
+            elif verb == "DELETE" and row in versions:
+                versions.pop(row)
+            else:
+                raise ValueError("物理版の遷移がSQLと一致しません。")
+        if versions != {row: value[0] for row, value in after.items()}:
+            raise ValueError("確定した物理版がSQLの遷移と一致しません。")
+    # 受入証跡には件数と種別のみを残す。識別子や本文は含めない。
+    return {
+        "commit": not rollback,
+        "changed": len(expected),
+        "mutations": dict(sorted(Counter(f"{verb} {kind}" for verb, kind, _ in mutations).items())),
+    }

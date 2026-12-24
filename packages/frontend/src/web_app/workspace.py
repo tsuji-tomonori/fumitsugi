@@ -3,11 +3,26 @@ import base64
 
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
 from editor import blocks, sections, suggestions, validate_title
-from editor_contract import BODY_REQUIRED, PERSONAL_DRAFT_BODY_MAX_BYTES, TITLE_MAX, TITLE_REQUIRED
+from editor_contract import (
+    BODY_REQUIRED,
+    COVER_MAX_BYTES,
+    IMPORT_LIMITS,
+    PERSONAL_DRAFT_BODY_MAX_BYTES,
+    TITLE_MAX,
+    TITLE_REQUIRED,
+)
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
 from js import Event, Uint8Array, document
-from markdown_import import attachment_spans, draft_attachment_names, missing_links, name_key
+from markdown_import import (
+    attachment_spans,
+    check_files,
+    draft_attachment_names,
+    missing_links,
+    name_key,
+    validate_sections,
+)
 from navigation import address
+from organization_inputs import eligible_parents, leader_error
 from publication_review import render_comparison
 from puepy import t
 from reader_ai import draw_evidence
@@ -29,6 +44,7 @@ from ui import (
     open_doc,
     perform,
     progress_summary,
+    render,
     route_input,
     selected,
     state,
@@ -197,7 +213,60 @@ def cover_picker(doc, saved):
             t.option(name or "指定なし", value=name, selected=name == chosen)
 
 
+def attachment_size(data):
+    return len(data) * 3 // 4 - (len(data) - len(data.rstrip("=")))
+
+
+def editor_attachment_inventory():
+    view = state["view"]
+    saved = (state.get("personal") or {}) if state.get("use_personal") else {}
+    sizes = {item["name"]: item["size"] for item in view.get("attachment_details", [])}
+    sizes.update({item["name"]: attachment_size(item["data"]) for item in saved.get("attachments", [])})
+    retained = [(name, sizes.get(name), "keep-files") for name in selected("keep-files")]
+    imported = [
+        (file["name"], file["size"], f"import-file-{i}")
+        for i, file in enumerate(view.get("intake", {}).get("files", []))
+        if document.getElementById(f"import-file-{i}").checked
+    ]
+    added = [
+        (str(file.name), int(file.size), "files") for file in file_list(document.getElementById("files").files)
+    ]
+    return [*retained, *imported, *added]
+
+
+def editor_attachment_errors():
+    inventory = editor_attachment_inventory()
+    errors = {}
+    for name, size, field_key in inventory:
+        if size is None:
+            errors[field_key] = f"{name}：添付のサイズを確認できません。選び直してください。"
+    if not errors:
+        for problem in check_files([(name, size) for name, size, _ in inventory], IMPORT_LIMITS, intake=False):
+            index = problem.index if problem.index is not None else len(inventory) - 1
+            field_key = inventory[index][2]
+            errors[field_key] = f"{problem.name}：{problem.message}"
+    if cover := value("cover-attachment"):
+        matches = [size for name, size, _ in inventory if name == cover]
+        if len(matches) != 1 or not cover.casefold().endswith(".png"):
+            errors["cover-attachment"] = "カバーは今回の添付から選択してください。"
+        elif matches[0] is not None and matches[0] > COVER_MAX_BYTES:
+            errors["cover-attachment"] = f"カバーは{COVER_MAX_BYTES:,}バイト以内にしてください。"
+    return errors
+
+
+def publication_errors():
+    errors = editor_attachment_errors()
+    if body := value("body"):
+        try:
+            validate_sections(sections(body), IMPORT_LIMITS)
+        except ValueError as exc:
+            errors["body"] = str(exc)
+    return errors
+
+
 async def collect_attachments(*, submitting=False):
+    if errors := editor_attachment_errors():
+        raise ValueError("　".join(errors.values()))
     view = state["view"]
     doc = view["settings"]
     intake = imported_files(view)
@@ -225,7 +294,13 @@ async def collect_attachments(*, submitting=False):
     attachments.extend({"name": file["name"], "data": file["data"]} for file in intake)
     for file in files:
         data = Uint8Array.new(await file.arrayBuffer()).to_py().tobytes()
+        if len(data) != int(file.size):
+            raise ValueError(f"{file.name}：サイズが選択時と異なります。選び直してください。")
         attachments.append({"name": str(file.name), "data": base64.b64encode(data).decode()})
+    if errors := check_files(
+        [(item["name"], attachment_size(item["data"])) for item in attachments], IMPORT_LIMITS, intake=False
+    ):
+        raise ValueError("　".join(f"{problem.name}：{problem.message}" for problem in errors))
     return attachments
 
 
@@ -233,6 +308,7 @@ async def save():
     view = state["view"]
     doc = view["settings"]
     draft = sections(value("body"))
+    validate_sections(draft, IMPORT_LIMITS)
     attachments = await collect_attachments(submitting=True)
     await request(
         "documents/" + doc["id"] + "/revisions",
@@ -257,6 +333,10 @@ async def keep_personal():
     if len(text.encode()) > PERSONAL_DRAFT_BODY_MAX_BYTES:
         focus_field(document.getElementById("body"))
         raise ValueError(f"下書きの本文は{PERSONAL_DRAFT_BODY_MAX_BYTES // 1000} KB以内にしてください。")
+    if (errors := editor_attachment_errors()) and not validation(
+        document.getElementById("title").closest("[data-edit]"), errors
+    ):
+        raise ValueError("添付内容を確認してください。")
     notify("下書きを保存中…")
     try:
         settings = state["view"]["settings"]
@@ -280,7 +360,7 @@ async def keep_personal():
 
 def open_submission(event):
     event.preventDefault()
-    if not state["busy"] and validation(event.currentTarget.closest("[data-edit]")):
+    if not state["busy"] and validation(event.currentTarget.closest("[data-edit]"), publication_errors()):
         document.getElementById("submission-title").textContent = value("title")
         document.getElementById("publication-submit").showModal()
 
@@ -368,9 +448,19 @@ async def change_publication(settings, action):
 
 
 async def withdraw_submission(doc):
-    await request(
-        "documents/" + doc["document"] + "/withdrawal", "POST", {"expected": doc["settings"]["sequence"]}
-    )
+    try:
+        await request(
+            "documents/" + doc["document"] + "/withdrawal", "POST", {"expected": doc["settings"]["sequence"]}
+        )
+    except (StaleDecision, ResourceUnavailable) as _:
+        doc["actions_stale"] = True
+        try:
+            await navigate("編集・承認")
+        except Exception:
+            render()
+            raise
+        state["message"] = "申請状態または操作権限が変わりました。最新の承認状況を表示しました。"
+        return
     await navigate("編集・承認")
     state["message"] = "公開申請を取り下げました。"
 
@@ -392,9 +482,18 @@ async def vote(accept):
                 "reason": reason,
             },
         )
-    except StaleDecision:
-        await navigate("編集・承認")
-        state["message"] = "他の担当者が更新しました。最新の承認状況を表示しました。"
+    except (StaleDecision, ResourceUnavailable) as exc:
+        doc["progress"]["can_vote"] = False
+        try:
+            await navigate("編集・承認")
+        except Exception:
+            render()
+            raise
+        state["message"] = (
+            "承認権限が変わりました。最新の承認状況を表示しました。"
+            if isinstance(exc, ResourceUnavailable)
+            else "他の担当者が更新しました。最新の承認状況を表示しました。"
+        )
         return
     await navigate("編集・承認")
 
@@ -702,9 +801,10 @@ def edit_page():
                         doc["author"] == state["me"]["subject"]
                         and doc["status"] == "承認待ち"
                         and doc.get("editable")
+                        and not doc.get("actions_stale")
                     ):
                         button("公開申請を取り下げる", withdraw_submission, doc)
-                    if doc.get("progress", {}).get("can_vote"):
+                    if doc.get("progress", {}).get("can_vote") and not doc.get("actions_stale"):
                         field("vote-reason", "差戻し理由", count_characters=True)
                         t.small("差し戻す場合だけ入力してください。")
                         t.p(
@@ -760,6 +860,7 @@ def edit_page():
                 saved.get("title") or intake.get("title", doc["title"]),
                 required=TITLE_REQUIRED,
                 maxlength=TITLE_MAX,
+                count_characters=True,
             )
             field(
                 "body",
@@ -852,12 +953,46 @@ def show_group_dictionary(_event):
             document.getElementById(field_key).disabled = not enabled
 
 
+def new_parent_options(kind):
+    return eligible_parents(state["groups"], kind, state["me"])
+
+
+def group_kind_changed(event):
+    show_group_dictionary(event)
+    parent = document.getElementById("parent")
+    previous = str(parent.value)
+    parent.replaceChildren()
+    choices = [("", "指定なし"), *new_parent_options(value("kind"))]
+    for key, label in choices:
+        option = document.createElement("option")
+        option.value = key
+        option.textContent = label
+        parent.appendChild(option)
+    parent.value = previous if previous in dict(choices) else ""
+    if previous and not parent.value:
+        document.getElementById(
+            "parent-hint"
+        ).textContent = "種別が変わったため、以前の上位組織の選択を解除しました。"
+    else:
+        document.getElementById("parent-hint").textContent = "選択できる上位組織だけを表示します。"
+
+
+def group_input_validation(existing):
+    errors = {}
+    me = state["me"]
+    if message := leader_error(words("leaders"), me):
+        errors["leaders"] = message
+    if not existing and (parent := value("parent")) and parent not in dict(new_parent_options(value("kind"))):
+        errors["parent"] = "選択できる上位組織を指定してください。"
+    return validation(document.getElementById("group-settings"), errors)
+
+
 async def save_group(existing):
     key = existing.get("id", "")
     payload = {
-        "kind": value("kind"),
+        "kind": existing["kind"] if key else value("kind"),
         "name": value("name"),
-        "parent": value("parent") or None,
+        "parent": existing["parent"] if key else value("parent") or None,
         "leaders": words("leaders"),
         "members": words("members"),
         "viewers": selected("viewers"),
@@ -1021,15 +1156,16 @@ def organizations():
                         t.p("リーダー　" + "、".join(g["leaders"]))
                         t.p("メンバー　" + ("、".join(g["members"]) or "なし"))
         return
-    with t.div(classes="panel", data_edit="true"):
+    with t.div(classes="panel", data_edit="true", id="group-settings"):
         kinds = [
             (entry["id"], entry["label"])
             for entry in state["fields"]
             if state["me"]["admin"] or entry["id"] in ("部署", "プロジェクト")
         ]
         kind = group.get("kind") or (kinds[0][0] if kinds else "")
-        with t.div(on_change=show_group_dictionary):
-            choices("kind", "組織の種別", kinds, kind, required=True)
+        existing = bool(group.get("id"))
+        with t.div(on_change=group_kind_changed):
+            choices("kind", "組織の種別", kinds, kind, required=True, disabled=existing)
         field("name", "名称", group.get("name", ""), required=True)
         if state["me"]["admin"]:
             allowed = group_dictionary_allowed(kind)
@@ -1044,7 +1180,18 @@ def organizations():
                         line_unit="語",
                         disabled=not allowed,
                     )
-        choices("parent", "上位の部署・属性値", group_options(), group.get("parent"), optional=True)
+        parent = group.get("parent")
+        parents = new_parent_options(kind)
+        if existing and parent and parent not in dict(parents):
+            parents.append((parent, dict(group_options()).get(parent, "現在の上位組織")))
+        choices("parent", "上位の部署・属性値", parents, parent, optional=True, disabled=existing)
+        t.p(
+            "種別と上位組織は作成時に確定します。組織の移管は管理変更から行います。"
+            if existing
+            else "選択できる上位組織だけを表示します。",
+            id="parent-hint",
+            classes="muted",
+        )
         field(
             "leaders",
             "リーダーの利用者ID（1行に1人）",
@@ -1063,4 +1210,6 @@ def organizations():
         with t.details(on_input=update_summary):
             t.summary(condition_summary(group))
             restrictions(group, False)
-        button("保存", save_group, group, style="primary", validate=True, cancel=True)
+        button(
+            "保存", save_group, group, style="primary", validate=lambda: group_input_validation(group), cancel=True
+        )

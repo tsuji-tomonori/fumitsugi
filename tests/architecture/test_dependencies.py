@@ -36,6 +36,7 @@ BROWSER_EDGES = {
     ("workspace", "editor"),
     ("workspace", "intake_ui"),
     ("workspace", "markdown_import"),
+    ("workspace", "organization_inputs"),
     ("workspace", "publication_review"),
     ("workspace", "reader_ai"),
     ("workspace", "rich_editor"),
@@ -115,6 +116,8 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/ui.py", "from workspace import content", True),
         ("frontend/src/web_app/workspace.py", "from rich_editor import rich_controls", False),
         ("frontend/src/web_app/workspace.py", "from attachment_download import transfer_attachment", False),
+        ("frontend/src/web_app/workspace.py", "from organization_inputs import eligible_parents", False),
+        ("frontend/src/web_app/organization_inputs.py", "from workspace import save_group", True),
         ("frontend/src/web_app/attachment_download.py", "from workspace import download", True),
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
@@ -127,7 +130,7 @@ def test_package_dependencies(owner):
 )
 def test_dependency_rule_examples(file, source, invalid):
     """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
-    screens = {"app", "editor", "rich_editor", "ui", "workspace", "review_ui"}
+    screens = {"app", "editor", "rich_editor", "ui", "workspace", "review_ui", "organization_inputs"}
     errors = list(violations(Path("packages") / file, source, screens))
     assert bool(errors) == invalid
     if errors:

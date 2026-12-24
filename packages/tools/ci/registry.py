@@ -229,6 +229,9 @@ REGISTRY = (
             ["UI-084", "test_search_input_contract"],
             ["UI-085", "test_review_fact_conditional_contract"],
             ["UI-086", "test_collection_input_limits"],
+            ["UI-087", "test_direct_editor_input_contract"],
+            ["UI-088", "test_dashboard_input_contract"],
+            ["UI-089", "test_organization_input_contract"],
         ],
     ),
     Requirement(

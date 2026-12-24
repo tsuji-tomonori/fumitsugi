@@ -100,7 +100,9 @@ def database_docs(out):
     ]
     for (kind, action), callers in sorted(usage.items()):
         rows.append(f"| `{kind}` | {action} | {', '.join(sorted(callers))} |")
-    save(out / "crud.md", rows)
+    from packages.tools.testing.storage_inventory import report_rows
+
+    save(out / "crud.md", [*rows, *report_rows()])
 
 
 def infra_docs(out, template):
