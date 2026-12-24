@@ -109,7 +109,9 @@ def test_log_dictionary_and_writers(tmp_path):
 def test_browser_contract(expected_error):
     """合成画面とSQLの対応では未登録の更新先、認可の欠落と主要な成功通信の欠測を拒否する。"""
     from packages.backend.src.api import app
+    from packages.tools.testing.browser_actions import ACTIONS, STATES, WRITES, checked_actions
     from packages.tools.testing.browser_contract import matrix, sql_kind
+    from packages.tools.testing.screen_source import source_rows
 
     assert sql_kind("UPDATE entries SET payload=? WHERE kind=?", ("body", "doc")) == "UPDATE doc"
     for sql in ("DROP TABLE entries", "INSERT INTO entries"):
@@ -125,7 +127,44 @@ def test_browser_contract(expected_error):
     assert len(rows) == sum(len(item) for item in spec["paths"].values())
     with expected_error(ValueError):
         matrix(spec, events[1:])
+    with expected_error(ValueError):
+        matrix(spec, [["fixture", *events[0][1:]], *events[1:]])
     bad = json.loads(json.dumps(spec))
     del bad["paths"]["/api/answers"]["post"]["x-fumitsugi-permission"]
     with expected_error(ValueError):
         matrix(bad, events)
+    observed = []
+    checks = []
+    for action, routes in ACTIONS.items():
+        requests = [list(route) for route in routes.elements()]
+        checks.append({"action": action, "requests": requests, "storage_checked": True, "state": STATES[action]})
+        observed.extend(
+            ["workspace", *row[:3], sorted(WRITES[action]) if row[0] != "GET" else [], action, row[3]]
+            for row in requests
+        )
+    assert checked_actions(observed, checks) == ACTIONS
+    source = "\n".join(source_rows())
+    assert "|編集・承認|workspace|bool(projects or work)|" in source
+    assert "|keep_personal|'PUT'|" in source
+    assert "state['personal']" in source
+    assert "|button|'執筆を始める'|arguments=create_doc" in source
+    for change in (
+        lambda rows: rows.pop(),
+        lambda rows: next(row for row in rows if row[1:3] == ["GET", "/api/groups"])[4].append("UPDATE doc"),
+        lambda rows: next(row for row in rows if row[-1] == "workspace=true").__setitem__(-1, ""),
+        lambda rows: rows.append(
+            ["workspace", "PUT", "/api/documents/{key}/personal-draft", 200, [], "preview", ""]
+        ),
+        lambda rows: next(row for row in rows if row[0:2] == ["workspace", "PUT"]).__setitem__(4, ["INSERT rev"]),
+        lambda rows: next(row for row in rows if row[0:2] == ["workspace", "POST"]).__setitem__(0, "documents"),
+    ):
+        altered = json.loads(json.dumps(observed))
+        change(altered)
+        with expected_error(ValueError):
+            checked_actions(altered, checks)
+    with expected_error(ValueError):
+        checked_actions(observed, checks[:-1])
+    with expected_error(ValueError):
+        checked_actions(observed, [*checks[:-1], checks[-1] | {"storage_checked": False}])
+    with expected_error(ValueError):
+        checked_actions(observed, [*checks[:-1], checks[-1] | {"state": STATES["draft"]}])

@@ -36,7 +36,7 @@ def browser_actor(request: Request):
 
 
 app.dependency_overrides[principal] = browser_actor
-if PORT == 8042 and os.environ.get("RECORD_BROWSER") == "1":
+if os.environ.get("RECORD_BROWSER") == "1":
     from packages.tools.testing.browser_contract import observe
 
     api = TestClient(observe(app))
@@ -57,6 +57,7 @@ class Portal(SimpleHTTPRequestHandler):
             headers={
                 "Content-Type": "application/json",
                 "X-Test-Screen": self.headers.get("X-Test-Screen", ""),
+                "X-Test-Action": self.headers.get("X-Test-Action", ""),
                 "Authorization": self.headers.get("Authorization", ""),
                 "Cookie": self.headers.get("Cookie", ""),
                 **(

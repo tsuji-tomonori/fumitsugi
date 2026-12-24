@@ -1,10 +1,22 @@
 import asyncio
 
+from editor_contract import FORM_FIELDS
 from js import document
 from navigation import address, decode
 from puepy import t
 from session import store
-from ui import allow_leave, button, document_hits, focus_field, link, notify, perform, state, visit
+from ui import (
+    allow_leave,
+    button,
+    document_hits,
+    exceeded_character_limit,
+    focus_field,
+    link,
+    notify,
+    perform,
+    state,
+    visit,
+)
 
 search_version = 0
 
@@ -16,6 +28,7 @@ def close_search():
     if field:
         field.setAttribute("aria-expanded", "false")
         field.removeAttribute("aria-activedescendant")
+        field.removeAttribute("aria-invalid")
         document.getElementById("suggestions").hidden = True
         document.getElementById("search-options").replaceChildren()
         document.getElementById("search-status").textContent = ""
@@ -97,9 +110,14 @@ def search_input(event, guides):
     if composing_search(event):
         return
     close_search()
-    term = str(event.target.value).strip().casefold()
-    if not term:
+    query = str(event.target.value).strip()
+    if not query:
         return
+    if maximum := exceeded_character_limit(event.target):
+        event.target.setAttribute("aria-invalid", "true")
+        show_options([], f"{maximum}文字以内で入力してください。")
+        return
+    term = query.casefold()
     version = search_version
     screens = [page for pages in state["sections"].values() for page in pages]
     items = [("画面", p, address(p)) for p in screens if term in p.casefold()]
@@ -118,7 +136,7 @@ def search_input(event, guides):
         if version != search_version:
             return
         try:
-            rows = await document_hits(term)
+            rows = await document_hits(query)
             found = [("文書", row["title"], address("文書", row["document"])) for row in rows]
             if version == search_version:
                 message = (
@@ -174,6 +192,8 @@ def header(signed, guides, signout):
                 placeholder="画面・文書・ガイドを検索",
                 aria_label="画面・文書・ガイドを検索",
                 aria_controls="search-options",
+                aria_describedby="search-status",
+                data_max_characters=FORM_FIELDS["screen-search"]["maximum"],
                 aria_expanded="false",
                 aria_autocomplete="list",
                 on_input=lambda e: search_input(e, guides),

@@ -562,10 +562,10 @@ def documents(page):
         with t.details(classes="panel filters", open=state.get("filters_open", True)):
             t.summary("検索条件")
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
-            field("search", "文書名・本文を検索", state["query"])
+            field("search", "文書名・本文を検索", state["query"], count_characters=True)
             if tags:
                 choices("metadata-filter", "メタデータ", tags, state.get("metadata_filter"), optional=True)
-            button("検索", filter_documents, style="primary")
+            button("検索", filter_documents, style="primary", validate=True)
         rows = state["result"] if state["result"] is not None else state["docs"]
         if not rows:
             has_filters = bool(state["query"] or state["metadata_filter"])

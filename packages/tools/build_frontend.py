@@ -84,6 +84,14 @@ def editor_contract():
                 model=model.__name__,
                 attribute=attr,
             )
+    for key in ("search", "screen-search"):
+        # 空欄は検索APIを呼ばない操作なので、画面の必須性とAPIの必須性を分ける。
+        fields[key] = fields["question"] | {
+            "required": False,
+            "request_required": fields["question"]["required"],
+            "send_when": "nonempty",
+            "default": "",
+        }
     fields["field-key"] = dict(
         required=True,
         maximum=CUSTOM_METADATA_KEY_MAX,

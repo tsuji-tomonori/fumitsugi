@@ -34,6 +34,7 @@ SUITES = {
     "tests/architecture/test_item_evidence.py": ("受入証跡", ("tools",)),
     "tests/architecture/test_portal.py": ("画面と手順", ("frontend",)),
     "tests/architecture/test_markdown_intake.py": ("文書取り込みの入力制約", ("frontend", "backend")),
+    "tests/architecture/test_search_inputs.py": ("検索入力の送信契約", ("frontend", "backend")),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_verification.py": ("CIと要求対応", ("tools",)),
     "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
