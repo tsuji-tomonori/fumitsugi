@@ -479,13 +479,20 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     """同一の配布版で表計算有効の全局面と無効版を別に記録し、欠落・別実行・水増しを拒む。"""
     from copy import deepcopy
 
-    from packages.tools.build_frontend import SHARED_MODELS, SOURCE
+    from packages.tools.build_frontend import SHARED_MODELS, SOURCE, python_sources
     from packages.tools.ci import browser_coverage
     from packages.tools.ci import native_perf_receipt as perf
     from packages.tools.ci import native_spreadsheet_browser as native
     from packages.tools.ci import native_spreadsheet_coverage as measure
     from packages.tools.ci import native_travel_receipt as travel
     from tests.test_native_travel_journey import fixture_receipt as travel_fixture_receipt
+
+    # 合成証跡だけでなく、本当に配布する正本の実行位置を先に照合する。
+    sources = python_sources()
+    for phase in {phase for phases in measure.PHASES.values() for phase in phases}:
+        for label, (name, expression) in measure.expected_anchors(phase).items():
+            positions = [line for line in sources[name].read_text().splitlines() if expression in line]
+            assert len(positions) == 1, (phase, label, name, positions)
 
     # 店舗や本番ではなく、計測照合器を検証するための既知の位置を持つ合成Git正本。
     by_file = {}

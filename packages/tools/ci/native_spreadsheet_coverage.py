@@ -293,7 +293,9 @@ TRAVEL_ANCHORS = {
         "グラフの実プレビュー": ("native_chart_ui.py", 'raw_chart(self.node("preview"), self.book(), chart)'),
         "グラフを保存": ("native_chart_ui.py", "self.save(text, result)"),
     },
-    "personal-draft": {"個人下書きを実保存": ("workspace.py", "saved = await personal_request(path, body)")},
+    "personal-draft": {
+        "個人下書きを実保存": ("workspace.py", 'saved = await personal_request(settings["id"], body)')
+    },
     "initial-published": {
         "公開表の描画": ("native_table_ui.py", "t.span("),
         "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
@@ -611,7 +613,7 @@ def expected_anchors(phase):
             return {
                 "作業版の保存要求": (
                     "workspace.py",
-                    'state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)',
+                    'saved = await request("documents/" + key + "/personal-draft", "PUT", body)',
                 ),
                 "保存時の応答を確認": ("session.py", 'message = (await response.json())["detail"]'),
             }
@@ -702,7 +704,7 @@ def expected_anchors(phase):
         return {
             "セル入力の確定": (
                 "native_grid_ui.py",
-                'self.grid.write(str(node("grid-value").value), kind=str(node("grid-value-kind").value))',
+                "self.grid.write(text, kind=kind)",
             )
         }
     if phase == "guide-gaps-editor":
@@ -718,7 +720,7 @@ def expected_anchors(phase):
                 "native_data_ui.py",
                 'self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)',
             ),
-            "一時表示の再描画": ("native_table_ui.py", "target.replaceChildren()"),
+            "一時表示の再描画": ("native_table_ui.py", 'body = append(target, "tbody")'),
         }
     if phase.startswith("pivot-") and phase.endswith("-source-restore"):
         return {"操作の復元": ("native_grid_ui.py", "self.grid.undo()")}
