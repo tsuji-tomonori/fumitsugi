@@ -1167,8 +1167,20 @@ def test_mutation_judgement(expected_error, tmp_path):
     """変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。"""
     from xml.etree import ElementTree as ET
 
-    from packages.tools.testing.mutation import copy_tool_inputs, validate
+    from packages.tools.testing.mutation import copy_package_inputs, copy_tool_inputs, validate
 
+    copy_package_inputs(tmp_path)
+    for relative in (
+        "backend/src/wiki.py",
+        "model/src/spreadsheet_workbook.py",
+        "agent/src/embeddings.py",
+        "database/src/store.py",
+        "frontend/src/web_app/native_tables.py",
+        "frontend/src/web_app/native_data_model.py",
+    ):
+        path = Path("packages") / relative
+        assert (tmp_path / path).read_bytes() == path.read_bytes()
+    assert not list((tmp_path / "packages").rglob("__pycache__"))
     copy_tool_inputs(tmp_path)
     for name in ("http_trace.py", "body_contract.py", "request_contract.py", "storage_routes.py"):
         path = Path("packages/tools/testing") / name
@@ -3121,6 +3133,21 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
         for name in required:
             (step,) = [step for step in following if step.get("name") == name]
             assert "if" not in step
+
+    guide_steps = workflow["jobs"]["distribution-guides"]["steps"]
+    assert not any("actions/cache@" in step.get("uses", "") for step in guide_steps)
+    assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
+    assert any("core_capture seal-guides" in step.get("run", "") for step in guide_steps)
+    (guide_run,) = [step["run"] for step in guide_steps if "--part guides" in step.get("run", "")]
+    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --part guides" in guide_run
+    assert 'WIKI_DB="$RUNNER_TEMP/guide.sqlite"' in guide_run
+    assert 'WIKI_OBJECTS="$RUNNER_TEMP/guide-objects"' in guide_run
+    assert all(
+        "FUMITSUGI_GUIDE_ISOLATED" not in step.get("run", "")
+        for name, job in workflow["jobs"].items()
+        if name != "distribution-guides"
+        for step in job.get("steps", [])
+    )
 
 
 def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, monkeypatch):
