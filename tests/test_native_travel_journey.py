@@ -4,8 +4,6 @@ import base64
 import copy
 import json
 
-import pytest
-
 from packages.tools.ci.native_travel_receipt import (
     CAPTION,
     CASES,
@@ -100,10 +98,10 @@ def test_native_travel_independent_expectations():
     assert expected(second, True)["total"] == 9900
 
 
-def test_native_travel_receipt_mutants():
+def test_native_travel_receipt_mutants(expected_error):
     """式参照のずれ、古い集計、失われた罫線、誤った版の四欠陥を、それぞれ証跡検査で拒否する。"""
     honest = fixture_receipt()
-    check_measurements(honest)
+    assert check_measurements(honest) is None
     for path, value, message in (
         (("newStored", "formulas", 2), "=C3*D4", "式の参照"),
         (("newDraw", "pivotMatrix", 1, 3), "3500", "古い集計"),
@@ -115,20 +113,20 @@ def test_native_travel_receipt_mutants():
         for key in path[:-1]:
             obj = obj[key]
         obj[path[-1]] = value
-        with pytest.raises(ValueError, match=message):
+        with expected_error(ValueError, match=message):
             check_measurements(altered)
-        check_measurements(honest)
+        assert check_measurements(honest) is None
 
 
-def test_native_travel_receipt_missing_and_device():
+def test_native_travel_receipt_missing_and_device(expected_error):
     """二つの異なる旅費・幅を固定し、場面未実行・重複・偽の実機・狭幅スクロール欠落を拒否する。"""
     honest = fixture_receipt()
-    check_measurements(honest[:1], cases=["travel-parent"])
-    check_measurements(honest[1:], cases=["travel-independent"])
-    with pytest.raises(ValueError, match="指定不正"):
+    assert check_measurements(honest[:1], cases=["travel-parent"]) is None
+    assert check_measurements(honest[1:], cases=["travel-independent"]) is None
+    with expected_error(ValueError, match="指定不正"):
         check_measurements(honest, cases=CASES[::-1])
     for altered in (honest[:1], [honest[0], honest[0]], honest[::-1]):
-        with pytest.raises(ValueError, match="シナリオ"):
+        with expected_error(ValueError, match="シナリオ"):
             check_measurements(altered)
     for key, value, message in (
         ("stages", honest[1]["stages"][:-1], "実行条件"),
@@ -140,7 +138,7 @@ def test_native_travel_receipt_missing_and_device():
     ):
         altered = copy.deepcopy(honest)
         altered[1][key] = value
-        with pytest.raises(ValueError, match=message):
+        with expected_error(ValueError, match=message):
             check_measurements(altered)
 
 
@@ -264,7 +262,7 @@ def test_native_travel_real_grid_and_derived():
         actual_calculation({**book, "tables": [grid.table]}, expected(fixture, True))
 
 
-def test_native_travel_actual_defect_observation():
+def test_native_travel_actual_defect_observation(expected_error):
     """実表の式参照・古い確定計算値・罫線を壊した場合、製品と独立した検査はその欠陥を検出する。"""
     from packages.model.src import spreadsheet_formula
 
@@ -276,18 +274,18 @@ def test_native_travel_actual_defect_observation():
     sheet = faulty["tables"][0]["sheets"][0]
     next(item for item in sheet["cells"] if item.get("formula") == "=C4*D4")["formula"] = "=C3*D4"
     faulty["tables"][0]["sheets"][0] = spreadsheet_formula.recalculate(sheet)[0]
-    with pytest.raises(AssertionError):
+    with expected_error(AssertionError):
         actual_calculation(faulty, values)
     stale = copy.deepcopy(book)
     sheet = stale["tables"][0]["sheets"][0]
     next(item for item in sheet["cells"] if item["row"] == "r4" and item["column"] == "c3")["input"]["value"] = 4
-    with pytest.raises(AssertionError):
+    with expected_error(AssertionError):
         actual_calculation(stale, expected(fixture, True))
     lost = copy.deepcopy(book)
     next(
         item for item in lost["tables"][0]["sheets"][0]["cells"] if item["row"] == "r1" and item["column"] == "c1"
     )["style"]["borders"]["top"]["line"] = "solid"
-    with pytest.raises(AssertionError):
+    with expected_error(AssertionError):
         actual_calculation(lost, values)
 
 
