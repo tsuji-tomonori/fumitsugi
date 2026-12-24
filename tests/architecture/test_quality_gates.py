@@ -841,11 +841,18 @@ def test_browser_run_inventory(tmp_path, expected_error):
         assert not report.exists()
 
 
-def test_mutation_judgement(expected_error):
+def test_mutation_judgement(expected_error, tmp_path):
     """変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。"""
     from xml.etree import ElementTree as ET
 
-    from packages.tools.testing.mutation import validate
+    from packages.tools.testing.mutation import copy_tool_inputs, validate
+
+    copy_tool_inputs(tmp_path)
+    for name in ("http_trace.py", "body_contract.py", "request_contract.py", "storage_routes.py"):
+        path = Path("packages/tools/testing") / name
+        assert (tmp_path / path).read_bytes() == path.read_bytes()
+    capacity = Path("packages/tools/ci/capacity.py")
+    assert (tmp_path / capacity).read_bytes() == capacity.read_bytes()
 
     case = ET.fromstring('<testcase><properties><property name="nodeid" value="case"/></properties></testcase>')
     validate(case, "case", 0, "")

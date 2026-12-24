@@ -232,6 +232,13 @@ def check(folder, node, reason=""):
         raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
 
 
+def copy_tool_inputs(folder):
+    """隔離した変異先へ、実テストが参照する検査器の依存一式を複製する。"""
+    shutil.copytree(
+        "packages/tools", folder / "packages/tools", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
+    )
+
+
 def main():
     from packages.tools.ci.registry import catalog
 
@@ -255,23 +262,7 @@ def main():
             shutil.copytree(
                 "tests", folder / "tests", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
             )
-            target = folder / "packages/tools/testing"
-            target.mkdir(parents=True)
-            shutil.copy("packages/tools/testing/publication_replay.py", target)
-            shutil.copy("packages/tools/testing/authorization_cases.py", target)
-            shutil.copy("packages/tools/testing/http_trace.py", target)
-            shutil.copy("packages/tools/testing/parameter_contract.py", target)
-            shutil.copy("packages/tools/testing/storage_trace.py", target)
-            shutil.copy("packages/tools/testing/storage_inventory.py", target)
-            shutil.copy("packages/tools/testing/storage_routes.py", target)
-            shutil.copy("packages/tools/testing/storage_route_cases.json", target)
-            if cid == "QA-149":
-                for module in ("recovery.py", "synthetic_lifecycle.py"):
-                    shutil.copy(Path("packages/tools/testing") / module, target)
-            if cid == "QA-151":
-                ci = folder / "packages/tools/ci"
-                ci.mkdir()
-                shutil.copy("packages/tools/ci/capacity.py", ci)
+            copy_tool_inputs(folder)
             path = folder / "packages" / filename
             text = path.read_text(encoding="utf-8")
             if text.count(original) != 1:

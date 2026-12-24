@@ -533,7 +533,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       await field.fill(previous);
     }
     await documentRoutes.click();
+    // 合成fixtureで未送信は証明できるが、製品は実際の503の確定可否を推測してはならない。
     const rejectedCreate="合成の作成停止。保存前に拒否しました。";
+    const uncertainCreate="文書作成の結果を確認できませんでした。作業版一覧をご確認ください。";
+    const draftsBeforeCreate=await page.evaluate(async()=>{
+      const response=await fetch("/api/documents?workspace=true",{headers:{Authorization:"Bearer "+localStorage.getItem("access")}});
+      if(!response.ok)throw new Error("作業版一覧を確認できません。");
+      return response.json();
+    });
     let interceptedCreate=0;
     await page.route("**/api/documents",async route=>{
       if (!isCreate(route.request())) return route.fallback();
@@ -542,7 +549,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     });
     try {
       await button("執筆を始める").click();
-      await page.getByText(rejectedCreate,{exact:true}).waitFor();
+      await page.getByText(uncertainCreate,{exact:true}).waitFor();
+      assert.equal(await page.getByText(rejectedCreate,{exact:true}).count(),0);
+      const afterRefusal=await page.evaluate(async()=>{
+        const response=await fetch("/api/documents?workspace=true",{headers:{Authorization:"Bearer "+localStorage.getItem("access")}});
+        if(!response.ok)throw new Error("作業版一覧を確認できません。");
+        return response.json();
+      });
+      assert.deepEqual(afterRefusal,draftsBeforeCreate,"[document-project-503-no-persist]");
       assert.equal(interceptedCreate,1,"[document-project-refused-before-write]");
       assert.equal(await createProject.inputValue(),project,"[document-project-keeps-input]");
       assert.equal(await page.locator("#title").count(),0);
@@ -551,10 +565,24 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.equal(await page.locator("#read-mode").inputValue(),"申請制");
       assert.equal(await page.locator("#access-order").inputValue(),"admin\nproject_leader");
       await retainedSettings.click();
+      // 作成結果不明時の再実行を取り消しても、入力と確認済みの未作成状態は変えない。
+      page.once("dialog",async dialog=>{
+        assert.match(dialog.message(),/前回の文書作成の結果が不明です/);
+        await dialog.dismiss();
+      });
+      await button("執筆を始める").click();
+      await page.getByText("文書作成の再実行を中止しました。入力内容を保持しています。",{exact:true}).waitFor();
+      assert.equal(interceptedCreate,1,"[document-project-uncertain-cancel-no-post]");
+      assert.equal(createPayload.length,1);
+      assert.equal(await createProject.inputValue(),project);
     } finally {
       await page.unroute("**/api/documents");
     }
     const createdDocument=page.waitForResponse(r=>isCreate(r.request()));
+    page.once("dialog",async dialog=>{
+      assert.match(dialog.message(),/作業版一覧で重複がないことを確認/);
+      await dialog.accept();
+    });
     await button("執筆を始める").click();
     const actualCreation=await createdDocument;
     assert.equal(actualCreation.status(),201);

@@ -389,6 +389,7 @@ REGISTRY = (
             ["QA-045", "test_requirement_history"],
             ["QA-102", "test_implementation_requirement_reverse_history"],
             ["QA-103", "test_pr_impact_declaration"],
+            ["QA-159", "test_typed_and_browser_history_candidates"],
             ["QA-044", "test_replay_order"],
             ["QA-043", "test_rule_inventory"],
             ["QA-042", "test_requirement_catalog"],
