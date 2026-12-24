@@ -16,19 +16,21 @@ def protected(sheet):
     )
 
 
-def calculated(sheet):
+def calculated_details(sheet, *, defer=False, owned=False, syntax_cache=None):
     if not engine.managed(sheet):
-        return sheet
+        return sheet, {}, {}
     if engine.has_clock_formula(sheet):
         sheet["calculation_at"] = (
             datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         )
         sheet["calculation_zone"] = "Asia/Tokyo"
-    return (
-        sheet
-        if sheet.get("table_formula") or engine.has_qualified_formula(sheet)
-        else engine.recalculate(sheet)[0]
-    )
+    if defer or sheet.get("table_formula") or engine.has_qualified_formula(sheet):
+        return sheet, {}, {}
+    return engine.recalculate_owned(sheet, syntax_cache) if owned else engine.recalculate(sheet)
+
+
+def calculated(sheet):
+    return calculated_details(sheet)[0]
 
 
 def formula_text(item):

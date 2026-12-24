@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from packages.backend.src.errors import Problem, require
 from packages.model.src import spreadsheet_layout as layout
+from packages.model.src import spreadsheet_limits as limits
 from packages.model.src import spreadsheet_rules as rules
 from packages.model.src import spreadsheet_workbook as table_calculation
 from packages.model.src.spreadsheet_chart import observation as chart_observation
@@ -22,7 +23,7 @@ from packages.model.src.spreadsheet_pivot import observations as pivot_observati
 from packages.model.src.spreadsheet_pivot import validate as validate_pivot
 
 # 本文・添付の上限とは独立。#205で実環境の容量と性能を測定する。
-MAX_BYTES = 100_000
+MAX_BYTES = limits.WORKBOOK_BYTES
 Key = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 DocumentID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 TableID = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}/[a-zA-Z0-9_-]{1,64}$")]
@@ -32,24 +33,24 @@ TIME_PATTERN = r"^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$"
 DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$"
 VALUE_TYPES = {
     "blank": {"type": "null"},
-    "text": {"type": "string", "maxLength": 8000},
+    "text": {"type": "string", "maxLength": limits.CELL_TEXT},
     "number": {"type": "number", "minimum": -(10**15), "maximum": 10**15},
     "boolean": {"type": "boolean"},
     "date": {
         "type": "string",
-        "maxLength": 8000,
+        "maxLength": limits.CELL_TEXT,
         "description": "Python date.fromisoformatが受理する実在ISO日付。従来の基本形式・週日付も許可。",
         "x-calendar-validation": "date.fromisoformat",
         "examples": ["2024-02-29", "20240229", "2024-W09-4"],
     },
-    "time": {"type": "string", "maxLength": 8000, "pattern": TIME_PATTERN},
+    "time": {"type": "string", "maxLength": limits.CELL_TEXT, "pattern": TIME_PATTERN},
     "datetime": {
         "type": "string",
-        "maxLength": 8000,
+        "maxLength": limits.CELL_TEXT,
         "pattern": DATETIME_PATTERN,
         "x-calendar-validation": "datetime.fromisoformat",
     },
-    "error": {"type": "string", "maxLength": 8000},
+    "error": {"type": "string", "maxLength": limits.CELL_TEXT},
 }
 
 
@@ -89,7 +90,7 @@ class Value(Data):
         }
         if type(self.value) not in types[self.kind]:
             raise ValueError("セルの型と値が一致しません。")
-        if isinstance(self.value, str) and len(self.value) > 8000:
+        if isinstance(self.value, str) and len(self.value) > limits.CELL_TEXT:
             raise ValueError("セルの入力は8,000文字以内です。")
         if self.kind == "date":
             date.fromisoformat(self.value)
@@ -151,7 +152,7 @@ class Cell(Data):
     row: Key
     column: Key
     input: Value
-    formula: Annotated[str, StringConstraints(pattern=r"^=", max_length=2000)] | None = None
+    formula: Annotated[str, StringConstraints(pattern=r"^=", max_length=limits.FORMULA_TEXT)] | None = None
     result: Value | None = None
     style: Style | None = None
 
@@ -236,7 +237,7 @@ class ValidationRule(Protection):
     choices: list[Value] = Field(default_factory=list, max_length=100)
     minimum: Value | None = None
     maximum: Value | None = None
-    formula: Annotated[str, StringConstraints(pattern=r"^=", max_length=2000)] | None = None
+    formula: Annotated[str, StringConstraints(pattern=r"^=", max_length=limits.FORMULA_TEXT)] | None = None
     allow_blank: bool = True
     mode: Literal["reject", "warn"] = "reject"
 
@@ -289,7 +290,7 @@ class ConditionalRule(Protection):
     kind: Literal["value", "duplicate", "blank", "formula"]
     operator: Literal["eq", "ne", "gt", "ge", "lt", "le"] = "eq"
     value: Value | None = None
-    formula: Annotated[str, StringConstraints(pattern=r"^=", max_length=2000)] | None = None
+    formula: Annotated[str, StringConstraints(pattern=r"^=", max_length=limits.FORMULA_TEXT)] | None = None
     foreground: Color | None = None
     background: Color | None = None
     icon: Literal["check", "warning", "dot"] | None = None
@@ -512,10 +513,10 @@ class Sheet(Data):
     name: Label
     hidden: bool = Field(default=False, exclude_if=lambda v: not v)
     table_formula: bool = Field(default=False, exclude_if=lambda v: not v)
-    rows: list[Axis] = Field(min_length=1, max_length=1000)
-    columns: list[Axis] = Field(min_length=1, max_length=100)
-    cells: list[Cell] = Field(max_length=5000)
-    merges: list[Range] = Field(default_factory=list, max_length=100)
+    rows: list[Axis] = Field(min_length=1, max_length=limits.ROWS)
+    columns: list[Axis] = Field(min_length=1, max_length=limits.COLUMNS)
+    cells: list[Cell] = Field(max_length=limits.CELLS)
+    merges: list[Range] = Field(default_factory=list, max_length=limits.MERGES)
     pivots: list[Pivot] = Field(default_factory=list, max_length=20)
     charts: list[Chart] = Field(default_factory=list, max_length=20)
     calculation_version: Annotated[int, Field(strict=True, ge=1, le=1)] | None = Field(
@@ -664,7 +665,7 @@ class Table(Data):
 
     id: TableID
     name: Label
-    sheets: list[Sheet] = Field(min_length=1, max_length=10)
+    sheets: list[Sheet] = Field(min_length=1, max_length=limits.SHEETS)
     layout_version: Annotated[int, Field(strict=True, ge=1, le=1)] | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
@@ -777,8 +778,8 @@ class Workbook(Data):
 
     format_version: Annotated[int, Field(strict=True, ge=1, le=1)]
     document: DocumentID
-    tables: list[Table] = Field(max_length=20)
-    placements: list[Placement] = Field(max_length=20)
+    tables: list[Table] = Field(max_length=limits.TABLES)
+    placements: list[Placement] = Field(max_length=limits.TABLES)
     chart_views: list[ChartView] = Field(default_factory=list, max_length=20, exclude_if=lambda value: not value)
     chart_placements: list[ChartPlacement] = Field(
         default_factory=list, max_length=20, exclude_if=lambda value: not value

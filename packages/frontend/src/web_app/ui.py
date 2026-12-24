@@ -232,7 +232,8 @@ async def perform(fn, args, trigger=None, *, keep_view=False, preserve_on_error=
                 options = Object.new()
                 options.preventScroll = True
                 trigger.focus(options)
-    if keep_view and state.get("url") == prior_url and store.getItem("access"):
+    preserve_editor = state.pop("preserve_editor_after_save", False)
+    if (keep_view or preserve_editor) and state.get("url") == prior_url and store.getItem("access"):
         return
     if state["message"] == "処理中…":
         state["message"] = ""
@@ -979,7 +980,11 @@ async def visit(href, history=False, *, citation=False, recover_created=False):
                                 publication_route=row.get("publication_route"),
                             )
                         else:
-                            destination["view"] = await request("documents/" + key + "?workspace=true")
+                            revision_arg = "&revision=" + params["revision"] if params.get("revision") else ""
+                            view = await request("documents/" + key + "?workspace=true" + revision_arg)
+                            if params.get("revision") and view.get("id") != params["revision"]:
+                                raise ValueError("この承認タスクを開けません。")
+                            destination["view"] = view
                         if destination["view"].get("editable", True):
                             destination["personal"] = (await request("documents/" + key + "/personal-draft"))[
                                 "draft"

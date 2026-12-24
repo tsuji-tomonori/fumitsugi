@@ -267,6 +267,7 @@ class PersonalDraft(Input):
     reason: Text | None = None
     expected: int
     generation: int
+    retry_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")] | None = None
     spreadsheet: Workbook | None = None
     attachments: Annotated[list[Attachment], Field(max_length=5)] | None = None
     metadata: Keys | None = None

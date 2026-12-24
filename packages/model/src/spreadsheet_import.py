@@ -13,16 +13,18 @@ from xml.etree import ElementTree as ET
 
 if __package__:
     from packages.model.src import spreadsheet_formula as formulas
+    from packages.model.src import spreadsheet_limits as limits
 else:
     import spreadsheet_formula as formulas
+    import spreadsheet_limits as limits
 
-MAX_FILE = 5_000_000
-MAX_EXPANDED = 12_000_000
-MAX_PARTS = 512
-MAX_ROWS = 1000
-MAX_COLUMNS = 100
-MAX_CELLS = 5000
-MAX_TEXT = 8000
+MAX_FILE = limits.IMPORT_FILE
+MAX_EXPANDED = limits.IMPORT_EXPANDED
+MAX_PARTS = limits.IMPORT_PARTS
+MAX_ROWS = limits.ROWS
+MAX_COLUMNS = limits.COLUMNS
+MAX_CELLS = limits.CELLS
+MAX_TEXT = limits.CELL_TEXT
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 PKG_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
@@ -191,7 +193,7 @@ def normalized_import_bytes(sheet):
 
 
 def candidate(sheet, issues, blocked=False):
-    if normalized_import_bytes(sheet) > 100_000:
+    if normalized_import_bytes(sheet) > limits.WORKBOOK_BYTES:
         issues.append("正規化した表計算データが保存上限100 KBを超えるため取込不可")
         blocked = True
     return {"sheet": sheet, "issues": issues, "blocked": blocked}
@@ -283,7 +285,7 @@ class Xlsx:
             if any(
                 i.flag_bits & 1
                 or i.file_size > MAX_EXPANDED
-                or i.file_size > max(i.compress_size, 1) * 250
+                or i.file_size > max(i.compress_size, 1) * limits.IMPORT_RATIO
                 or i.filename.startswith(("/", "\\"))
                 or ".." in i.filename.split("/")
                 or "\\" in i.filename
@@ -717,7 +719,7 @@ class Xlsx:
                 try:
                     if (
                         f.get("t", "normal") != "normal"
-                        or len(expression) > 2000
+                        or len(expression) > limits.FORMULA_TEXT
                         or formulas.has_qualified_text(expression)
                     ):
                         raise ValueError("共有・配列・他シート・外部の数式は取込対象外")
@@ -760,7 +762,7 @@ class Xlsx:
             if any(intersect(target, other) for other in merged):
                 raise ValueError("Excel結合範囲が重複しています。")
             merged.append(target)
-            if len(merged) > 100:
+            if len(merged) > limits.MERGES:
                 raise ValueError("Excel結合数は100以内です。")
             a, b, c, d = target
             sheet.setdefault("merges", []).append(

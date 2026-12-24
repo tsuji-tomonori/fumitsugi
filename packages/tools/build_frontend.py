@@ -21,6 +21,7 @@ SHARED_LAYOUT = Path("packages/model/src/spreadsheet_layout.py")
 SHARED_WORKBOOK = Path("packages/model/src/spreadsheet_workbook.py")
 SHARED_IMPORT = Path("packages/model/src/spreadsheet_import.py")
 SHARED_EXPORT = Path("packages/model/src/spreadsheet_export.py")
+SHARED_LIMITS = Path("packages/model/src/spreadsheet_limits.py")
 SHARED_MODELS = (
     SHARED_FORMULA,
     SHARED_FUNCTIONS,
@@ -33,6 +34,7 @@ SHARED_MODELS = (
     SHARED_WORKBOOK,
     SHARED_IMPORT,
     SHARED_EXPORT,
+    SHARED_LIMITS,
 )
 BUNDLES = {
     "pyscript": (

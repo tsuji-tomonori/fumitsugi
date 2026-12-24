@@ -1778,7 +1778,7 @@ def test_native_rule_http_boundaries(client, checked_response, monkeypatch, tmp_
             assert all(rule["range"] == area(1, 50, 1, 100) for rule in sheet["protections"])
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 394
+    assert len(body_inventory(specification)) == 403
     altered = deepcopy(specification)
     altered["components"]["schemas"]["ValidationRule"]["allOf"].pop()
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2326,7 +2326,7 @@ def test_native_layout_http_boundaries(client, checked_response, monkeypatch, tm
     login("owner")
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 394
+    assert len(body_inventory(specification)) == 403
     altered = deepcopy(specification)
     altered["components"]["schemas"]["Table"]["properties"]["removed_sheets"]["maxItems"] += 1
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2351,3 +2351,643 @@ def test_native_layout_http_boundaries(client, checked_response, monkeypatch, tm
         )
         with expected_error(ValueError, match="表計算配置のHTTP検査が未登録"):
             negative_operations(specification)
+
+
+def test_personal_draft_retry_http(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """応答消失後の同一再送は一度の確定だけを返し、変更入力・権限・版・競合の副作用を独立に検査する。"""
+    import hashlib
+    import json
+    import re
+    from concurrent.futures import ThreadPoolExecutor
+    from copy import deepcopy
+    from threading import Barrier
+
+    from packages.database.src.store import transaction
+    from packages.tools.testing.body_contract import body_inventory
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, RETRY_CONTRACT
+    from tests.test_native_spreadsheets import create, login
+
+    for name in ("BODY_BUCKET", "QUEUE_URL", "ENCODER", "DSQL_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in (tmp_path / "objects").glob("*")
+            if file.is_file()
+        }
+
+    def base(doc, generation=0, **changes):
+        return {
+            "title": "再試行",
+            "text": "## 明細\n本文",
+            "expected": doc["sequence"],
+            "generation": generation,
+            **changes,
+        }
+
+    def workbook(doc):
+        table = doc["id"] + "/retry"
+        return {
+            "format_version": 1,
+            "document": doc["id"],
+            "tables": [
+                {
+                    "id": table,
+                    "name": "再試行表",
+                    "sheets": [
+                        {
+                            "id": "sheet",
+                            "name": "明細",
+                            "rows": [{"id": "r1"}],
+                            "columns": [{"id": "c1"}, {"id": "c2"}],
+                            "calculation_version": 1,
+                            "cells": [
+                                {"row": "r1", "column": "c1", "input": {"kind": "text", "value": "再試行検査値"}},
+                                {
+                                    "row": "r1",
+                                    "column": "c2",
+                                    "input": {"kind": "blank", "value": None},
+                                    "formula": "=1+2",
+                                    "result": {"kind": "number", "value": 3},
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ],
+            "placements": [{"table": table, "section": 1}],
+        }
+
+    login("owner")
+    doc = create(client, approval=False)
+    url = "/api/documents/" + doc["id"]
+    target = url + "/personal-draft"
+    old_request = base(doc)
+    expected = "再試行", 1
+    with checked_response("old-save", target, json=old_request) as response:
+        record = response.json()
+        seen = record["title"], record["generation"]
+        assert seen == expected
+    before = snapshot()
+    expected = {"detail": "作業内容または公開版が変わりました。"}
+    with checked_response("old-repeat", target, json=old_request) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    null_request = base(doc, 1, retry_id=None)
+    expected = "再試行", 2
+    with checked_response("null-save", target, json=null_request) as response:
+        record = response.json()
+        seen = record["title"], record["generation"]
+        assert seen == expected
+    before = snapshot()
+    expected = {"detail": "作業内容または公開版が変わりました。"}
+    with checked_response("null-repeat", target, json=null_request) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+
+    data = workbook(doc)
+    marker = "<!--表計算:" + doc["id"] + "/retry-->"
+    first = base(
+        doc,
+        2,
+        retry_id="a" * 32,
+        text="## 明細\n" + marker,
+        spreadsheet=data,
+        attachments=[{"name": "source.csv", "data": "YWJj"}],
+    )
+    expected = "再試行", 3
+    with checked_response("first-retry-save", target, json=first) as response:
+        saved = response.json()
+        seen = saved["title"], saved["generation"]
+        assert seen == expected
+    before = snapshot()
+    expected = saved
+    with checked_response("lost-response-replay", target, json=first) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    assert "retry_id" not in saved and "retry_digest" not in saved
+    with transaction() as db:
+        drafts = [row for row in db.rows("personal-draft") if row.get("retry_id") == first["retry_id"]]
+    assert len(drafts) == 1 and drafts[0]["generation"] == 3
+    assert re.fullmatch(r"[0-9a-f]{64}", drafts[0]["retry_digest"])
+    first_digest = drafts[0]["retry_digest"]
+    assert "再試行検査値" not in first_digest and "=1+2" not in first_digest
+    changed_data = deepcopy(data)
+    changed_data["tables"][0]["sheets"][0]["cells"][0]["input"]["value"] = "異なるセル"
+    expected = {"detail": "同じ再試行IDで作業内容または版が変わりました。"}
+    for key, fields in (
+        ("title", {"title": "違う"}),
+        ("text", {"text": first["text"] + "\n変更"}),
+        ("reason", {"reason": "変更理由"}),
+        ("metadata", {"metadata": ["項目"]}),
+        ("spreadsheet", {"spreadsheet": changed_data}),
+        ("attachment", {"attachments": [{"name": "source.csv", "data": "ZGVm"}]}),
+        ("cover-presence", {"cover_attachment": None}),
+        ("generation", {"generation": 3}),
+        ("expected", {"expected": doc["sequence"] + 1}),
+    ):
+        with checked_response("same-id-" + key, target, json=first | fields) as response:
+            seen = response.json()
+            assert seen == expected
+            assert snapshot() == before
+    expected = {"detail": "作業内容または公開版が変わりました。"}
+    with checked_response("different-id-old-gen", target, json=first | {"retry_id": "b" * 32}) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    expected = saved
+    with checked_response("private-draft-read", target) as response:
+        seen = response.json()["draft"]
+        assert seen == expected
+        assert snapshot() == before
+    assert "retry_id" not in seen and "retry_digest" not in seen
+
+    second = first | {"retry_id": "b" * 32, "generation": 3, "title": "後続"}
+    second.pop("attachments")
+    expected = ("後続", 4, first["attachments"])
+    with checked_response("next-id-save", target, json=second) as response:
+        later = response.json()
+        seen = later["title"], later["generation"], later["attachments"]
+        assert seen == expected
+    before = snapshot()
+    expected = {"detail": "作業内容または公開版が変わりました。"}
+    with checked_response("first-id-stale", target, json=first) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    expected = later
+    with checked_response("second-id-replay", target, json=second) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+
+    # 表計算を含む私的な作業を公開版に混ぜず、文書の版更新後は再送IDも成功させない。
+    revision = client.post(
+        url + "/revisions",
+        json={"title": "公開", "expected": doc["sequence"], "sections": [{"heading": "明細", "text": "公開本文"}]},
+    )
+    assert revision.status_code == 201
+    public = revision.json()
+    before = snapshot()
+    expected = True
+    with checked_response("outdated-version-replay", target, json=second) as response:
+        seen = isinstance(response.json().get("detail"), str) and bool(response.json()["detail"])
+        assert seen == expected
+        assert snapshot() == before
+
+    # 再試行IDは文書・個人の作業に限定。他人の同じIDを過去の応答として扱わない。
+    login("editor")
+    editor_request = base(public, retry_id=second["retry_id"])
+    expected = "再試行", 1
+    with checked_response("other-actor-id-save", target, json=editor_request) as response:
+        editor_saved = response.json()
+        seen = editor_saved["title"], editor_saved["generation"]
+        assert seen == expected
+    before = snapshot()
+    expected = editor_saved
+    with checked_response("other-actor-id-replay", target, json=editor_request) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    login("owner")
+    other = create(client, approval=False)
+    other_url = "/api/documents/" + other["id"] + "/personal-draft"
+    expected = "再試行", 1
+    with checked_response(
+        "other-document-id-save", other_url, json=base(other, retry_id=second["retry_id"])
+    ) as response:
+        seen = response.json()["title"], response.json()["generation"]
+        assert seen == expected
+    # 権限喪失後の同一IDには、保存済みの個人下書きさえ返さない。
+    group = client.put(
+        "/api/groups/" + doc["project"],
+        json={
+            "kind": "プロジェクト",
+            "name": "編集担当",
+            "leaders": ["owner", "lead"],
+            "members": [],
+            "expected": 1,
+        },
+    )
+    assert group.status_code == 200
+    login("editor")
+    before = snapshot()
+    expected = {"detail": "この操作を行う権限がありません。"}
+    with checked_response("revoked-retry", target, json=editor_request) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+
+    # 同じ世代への二つの同時HTTP。片方だけを確定し、勝者の再送は行を再変更しない。
+    login("owner")
+    concurrent = create(client, approval=False)
+    concurrent_url = "/api/documents/" + concurrent["id"] + "/personal-draft"
+    attempts = [base(concurrent, retry_id=ch * 32, title=ch) for ch in ("c", "d")]
+    barrier = Barrier(2)
+
+    def send(payload):
+        barrier.wait(timeout=10)
+        return client.put(concurrent_url, json=payload)
+
+    before = snapshot()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(send, attempts))
+    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
+    winner = next(i for i, response in enumerate(responses) if response.status_code == 200)
+    accepted = responses[winner].json()
+    assert accepted["generation"] == 1
+    after = snapshot()
+    old_rows = {(row[0], row[1]): row for row in before[0]}
+    new_rows = {(row[0], row[1]): row for row in after[0]}
+    changed = {pair for pair in old_rows.keys() | new_rows.keys() if old_rows.get(pair) != new_rows.get(pair)}
+    # 成功1回による認可フェンスは許可されるが、文書/グループ/ポリシーの内容は一切変えない。
+    assert sorted(kind for kind, _ in changed) == ["doc", "group", "personal-draft", "policy"]
+    assert {pair[1] for pair in changed if pair[0] == "doc"} == {concurrent["id"]}
+    assert {pair[1] for pair in changed if pair[0] == "group"} == {concurrent["project"]}
+    for pair in changed:
+        if pair[0] != "personal-draft":
+            assert new_rows[pair][2] == old_rows[pair][2] + 1
+            assert new_rows[pair][3] == old_rows[pair][3]
+    assert after[1] == before[1]
+    expected = accepted
+    before = after
+    with checked_response("concurrent-winner-replay", concurrent_url, json=attempts[winner]) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    expected = {"detail": "作業内容または公開版が変わりました。"}
+    with checked_response("concurrent-loser-replay", concurrent_url, json=attempts[1 - winner]) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+
+    # 同一IDの重複送信にも、確定世代は一つ。競合応答なら同入力で回復できる。
+    simultaneous = create(client, approval=False)
+    duplicate_url = "/api/documents/" + simultaneous["id"] + "/personal-draft"
+    request = base(simultaneous, retry_id="e" * 32)
+    concurrent_url = duplicate_url
+    barrier = Barrier(2)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        duplicates = list(executor.map(send, [request, deepcopy(request)]))
+    assert any(response.status_code == 200 for response in duplicates)
+    assert all(response.status_code in (200, 409) for response in duplicates)
+    expected = next(response.json() for response in duplicates if response.status_code == 200)
+    assert expected["generation"] == 1
+    before = snapshot()
+    with checked_response("duplicate-id-converges", duplicate_url, json=request) as response:
+        seen = response.json()
+        assert seen == expected
+        assert snapshot() == before
+    assert all(response.status_code != 200 or response.json() == expected for response in duplicates)
+
+    # 初期案1000×20は疎な1行1式でも100 KBを越える。実入口は拒否し、
+    # 直前の正常下書き、認可フェンス、物体を一切変えない。
+    capacity_doc = create(client, approval=False)
+    capacity_url = "/api/documents/" + capacity_doc["id"] + "/personal-draft"
+    initial = base(capacity_doc, retry_id="f" * 32)
+    expected = ("再試行", 1)
+    with checked_response("capacity-initial-save", capacity_url, json=initial) as response:
+        seen = response.json()["title"], response.json()["generation"]
+        assert seen == expected
+    oversized = workbook(capacity_doc)
+    sheet = oversized["tables"][0]["sheets"][0]
+    sheet["rows"] = [{"id": f"r{n}"} for n in range(1, 1001)]
+    sheet["columns"] = [{"id": f"c{n}"} for n in range(1, 21)]
+    sheet["cells"] = [
+        {
+            "row": f"r{n}",
+            "column": "c1",
+            "input": {"kind": "blank", "value": None},
+            "formula": "=1+2",
+            "result": {"kind": "number", "value": 3},
+        }
+        for n in range(1, 1001)
+    ]
+    assert len(sheet["rows"]) * len(sheet["columns"]) == 20_000
+    assert len(sheet["cells"]) == 1000
+    assert len(json.dumps(oversized, ensure_ascii=False, separators=(",", ":")).encode()) > 100_000
+    before = snapshot()
+    expected = (["body", "spreadsheet"], "value_error", True)
+    with checked_response(
+        "capacity-initial-candidate-rejected",
+        capacity_url,
+        json=initial | {"generation": 1, "retry_id": "0" * 32, "spreadsheet": oversized},
+    ) as response:
+        issue = response.json()["detail"][0]
+        seen = issue["loc"], issue["type"], "100 KB" in issue["msg"]
+        assert seen == expected
+        assert snapshot() == before
+
+    specification = app.openapi()
+    assert len(body_inventory(specification)) == 403
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["PersonalDraft"]["properties"]["retry_id"]["anyOf"][0]["pattern"] = ".*"
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_inventory(altered)
+    with monkeypatch.context() as isolated:
+        isolated.setitem(
+            CASE_OPERATIONS,
+            RETRY_CONTRACT,
+            {key: op for key, op in CASE_OPERATIONS[RETRY_CONTRACT].items() if key != "revoked-retry"},
+        )
+        with expected_error(ValueError, match="個人下書きの再試行HTTP検査が未登録"):
+            negative_operations(specification)
+
+
+def test_http_envelope_contract(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """各HTTP操作の認証と本文外形の不正を区別し、拒否で確定行・物体・応答ヘッダーを変更しない。"""
+    import hashlib
+    import json
+
+    from packages.tools.testing.body_contract import SAMPLES
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, ENVELOPE_CONTRACT
+    from packages.tools.testing.request_contract import ENVELOPE_VARIANTS, ROUTES, operation_key, route_inventory
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+    specification = app.openapi()
+    route_inventory(specification)
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in (tmp_path / "objects").glob("*")
+            if file.is_file()
+        }
+
+    def concrete(path):
+        return (
+            path.replace("{key}", "a" * 32)
+            .replace("{revision}", "b" * 32)
+            .replace("{trace}", "00000000-0000-4000-8000-000000000001")
+            .replace("{name}", "fixture.txt")
+        )
+
+    def headers(response):
+        return response.headers["content-type"], not any(
+            name in response.headers for name in ("set-cookie", "location", "content-disposition")
+        )
+
+    # すでに保存された文書と物体のある状態で拒否検査を行う。空DBでは副作用の漏れを見逃す。
+    contract_fixture(client)
+    initial = snapshot()
+    assert initial[0] and initial[1]
+    app.dependency_overrides.pop(principal, None)
+    before = snapshot()
+    expected = (("application/json", True), {"detail": "ログインが必要です。"})
+    for method, path, model in ROUTES:
+        options = {"json": SAMPLES[model]} if model else {}
+        with checked_response(
+            operation_key(method, path, 401) + ":anonymous", concrete(path), **options
+        ) as response:
+            seen = headers(response), response.json()
+            assert seen == expected
+            assert snapshot() == before
+
+    app.dependency_overrides[principal] = lambda: ("manager", False, True)
+    variants = {
+        "missing": {"headers": {"Content-Type": "application/json"}},
+        "json-null": {"headers": {"Content-Type": "application/json"}, "content": "null"},
+        "json-array": {"headers": {"Content-Type": "application/json"}, "content": "[]"},
+        "malformed-json": {"headers": {"Content-Type": "application/json"}, "content": '{"title":'},
+        "plain-text": {"headers": {"Content-Type": "text/plain"}, "content": "{}"},
+        "no-content-type": {"content": "{}"},
+    }
+    assert set(variants) == set(ENVELOPE_VARIANTS)
+    for method, path, model in ROUTES:
+        if not model:
+            continue
+        assert specification["paths"][path][method.lower()]["requestBody"]["required"] is True
+        for name, options in variants.items():
+            expected = ("application/json", True), {"detail"}, ENVELOPE_VARIANTS[name], True
+            with checked_response(
+                operation_key(method, path, 422) + ":" + name, concrete(path), **options
+            ) as response:
+                result = response.json()
+                detail = result["detail"]
+                seen = (
+                    headers(response),
+                    set(result),
+                    detail[0]["type"],
+                    len(detail) == 1 and detail[0]["loc"][0] == "body",
+                )
+                assert seen == expected
+                assert snapshot() == before
+
+    # 既存のapplication/json呼出と明示UTF-8 JSONの双方を入口から保存し、既存下書き等は更新しない。
+    profile = "/api/profile"
+    for generation, key, options in (
+        (0, "legacy-profile-json", {"headers": {"Content-Type": "application/json"}}),
+        (1, "explicit-profile-json", {"headers": {"Content-Type": "application/json; charset=utf-8"}}),
+    ):
+        expected = ("application/json", True), "契約保存", generation + 1
+        body = {"name": "契約保存", "display_name": "契約表示", "expected": generation}
+        with checked_response(
+            key, profile, content=json.dumps(body, ensure_ascii=False).encode(), **options
+        ) as response:
+            seen = headers(response), response.json()["name"], response.json()["generation"]
+            assert seen == expected
+        result = client.get(profile).json()
+        assert (result["name"], result["generation"]) == ("契約保存", generation + 1)
+    changed = snapshot()
+    assert changed[1] == before[1]
+    original_rows = {(r[0], r[1]): r for r in before[0]}
+    current_rows = {(r[0], r[1]): r for r in changed[0]}
+    assert {
+        key
+        for key in original_rows.keys() | current_rows.keys()
+        if original_rows.get(key) != current_rows.get(key)
+    } == {
+        ("profile", "manager"),
+    }
+    with monkeypatch.context() as local:
+        baseline = CASE_OPERATIONS[ENVELOPE_CONTRACT]
+        local.setitem(CASE_OPERATIONS, ENVELOPE_CONTRACT, dict(list(baseline.items())[1:]))
+        with expected_error(ValueError, match="HTTP本文外形・媒体・認証の検査が未登録"):
+            negative_operations(specification)
+
+
+def test_sensitive_role_boundaries(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """同じ有効対象への主体別拒否を停止アカウントの共通拒否と区別し、秘匿応答と保存原本を確認する。"""
+    import hashlib
+
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, ROLE_BOUNDARY_CONTRACT
+    from packages.tools.testing.request_contract import ROLE_BOUNDARIES
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+
+    actor = ["owner", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+
+    def login(name, admin=False):
+        actor[:] = [name, False, admin]
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in (tmp_path / "objects").glob("*")
+            if file.is_file()
+        }
+
+    def success(method, path, body=None, status=200):
+        result = client.request(method, path, **({"json": body} if body is not None else {}))
+        assert result.status_code == status, result.text
+        return result.json()
+
+    department = success(
+        "POST",
+        "/api/groups",
+        {"kind": "部署", "name": "合成部署", "leaders": ["owner"], "members": ["member"]},
+        201,
+    )
+    project = success(
+        "POST",
+        "/api/groups",
+        {
+            "kind": "プロジェクト",
+            "name": "合成担当",
+            "parent": department["id"],
+            "leaders": ["owner"],
+            "members": ["member"],
+        },
+        201,
+    )
+    created = success("POST", "/api/documents", {"project": project["id"]}, 201)
+    url = "/api/documents/" + created["id"]
+    doc = success(
+        "POST",
+        url + "/revisions",
+        {
+            "expected": created["sequence"],
+            "title": "合成版",
+            "sections": [{"heading": "明細", "text": "合成根拠"}],
+            "attachments": [{"name": "fixture.txt", "data": "YWJj"}],
+        },
+        201,
+    )
+    rule = success("POST", "/api/rules", {"project": project["id"], "title": "合成規程", "checks": ["観点"]}, 201)
+    login("member")
+    member_rule = success(
+        "POST", "/api/rules", {"project": project["id"], "title": "確認規程", "checks": ["観点"]}, 201
+    )
+    login("owner", True)
+    approved = success("POST", "/api/rules/" + member_rule["id"] + "/approve")
+    assert approved["approved_by"] == "owner"
+    review = success("POST", "/api/rules/" + member_rule["id"] + "/reviews", {"facts": []}, 201)
+    policy = success("GET", "/api/approval-policy")
+    published_before = success("GET", url)
+    assert published_before["id"] == doc["published"]
+    before = snapshot()
+    assert before[0] and before[1]
+
+    settings = {"project": project["id"], "expected": doc["sequence"], "viewers": [department["id"]]}
+    change_group = {
+        "kind": "プロジェクト",
+        "name": "変更不可",
+        "parent": department["id"],
+        "leaders": ["owner"],
+        "members": ["member"],
+        "expected": project["generation"],
+    }
+    rule_input = {"project": project["id"], "title": "拒否規程", "checks": ["観点"]}
+    cases = (
+        ("nonadmin-policy-read", "member", False, "/api/approval-policy", None),
+        (
+            "nonadmin-policy-write",
+            "member",
+            False,
+            "/api/approval-policy",
+            {"expected": policy["generation"], "steps": [], "access_steps": []},
+        ),
+        (
+            "outside-parent-create",
+            "outside",
+            False,
+            "/api/groups",
+            {"kind": "プロジェクト", "name": "拒否担当", "parent": department["id"], "leaders": ["outside"]},
+        ),
+        ("member-group-edit", "member", False, "/api/groups/" + project["id"], change_group),
+        ("outside-document-create", "outside", False, "/api/documents", {"project": project["id"]}),
+        ("admin-not-member-create", "outside-admin", True, "/api/documents", {"project": project["id"]}),
+        ("outside-document-settings", "outside", False, url + "/settings", settings),
+        ("member-document-settings", "member", False, url + "/settings", settings),
+        (
+            "member-approval-preview",
+            "member",
+            False,
+            url + "/approval-preview",
+            {"applicant": "member", "settings": settings},
+        ),
+        (
+            "owner-other-applicant-preview",
+            "owner",
+            False,
+            url + "/approval-preview",
+            {"applicant": "member", "settings": settings},
+        ),
+        (
+            "outside-publication-control",
+            "outside",
+            False,
+            url + "/publication",
+            {"action": "掲載停止", "expected": doc["sequence"]},
+        ),
+        (
+            "member-publication-control",
+            "member",
+            False,
+            url + "/publication",
+            {"action": "掲載停止", "expected": doc["sequence"]},
+        ),
+        ("outside-rule-create", "outside", False, "/api/rules", rule_input),
+        ("leader-self-approve", "owner", True, "/api/rules/" + rule["id"] + "/approve", None),
+        ("member-rule-approve", "member", False, "/api/rules/" + rule["id"] + "/approve", None),
+        ("member-rule-evaluate", "member", False, "/api/rules/" + member_rule["id"] + "/reviews", {"facts": []}),
+        ("leader-unapproved-evaluate", "owner", True, "/api/rules/" + rule["id"] + "/reviews", {"facts": []}),
+        ("outside-review-replay", "outside", False, "/api/reviews/" + review["id"], None),
+        ("outside-roster-hidden", "outside", False, "/api/groups/" + project["id"] + "/members", None),
+        ("absent-roster-hidden", "outside", False, "/api/groups/" + "f" * 32 + "/members", None),
+    )
+    assert tuple(item[0] for item in cases) == tuple(ROLE_BOUNDARIES)
+    for key, name, admin, path, body in cases:
+        login(name, admin)
+        reason = (
+            "所属一覧が見つかりません。"
+            if key.endswith("roster-hidden")
+            else "管理者権限が必要です。"
+            if key == "nonadmin-policy-read"
+            else "この操作を行う権限がありません。"
+        )
+        expected = ("application/json", {"detail": reason}, False, False, False)
+        with checked_response(key, path, **({"json": body} if body is not None else {})) as response:
+            seen = (
+                response.headers["content-type"],
+                response.json(),
+                "set-cookie" in response.headers,
+                "location" in response.headers,
+                "content-disposition" in response.headers,
+            )
+            assert seen == expected
+            assert snapshot() == before
+    login("owner", True)
+    assert success("GET", "/api/approval-policy") == policy
+    assert success("GET", "/api/reviews/" + review["id"])["id"] == review["id"]
+    assert success("GET", url) == published_before
+    with monkeypatch.context() as local:
+        original = CASE_OPERATIONS[ROLE_BOUNDARY_CONTRACT]
+        local.setitem(
+            CASE_OPERATIONS,
+            ROLE_BOUNDARY_CONTRACT,
+            {k: v for k, v in original.items() if k != "member-document-settings"},
+        )
+        with expected_error(ValueError, match="主体別権限拒否・秘匿の検査が未登録"):
+            negative_operations(app.openapi())

@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from uuid import uuid4
 
 from approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
@@ -396,6 +397,59 @@ async def save():
     state["message"] = "公開申請しました。" if view.get("publication_plan") else "公開しました。"
 
 
+def personal_signature():
+    files = file_list(document.getElementById("files").files)
+    native = document.getElementById("native-book")
+    grid = document.getElementById("native-grid-dialog")
+    return (
+        value("title"),
+        value("body"),
+        value("revision-reason"),
+        str(native.value) if native else None,
+        tuple(selected("keep-files")),
+        tuple((str(f.name), int(f.size), int(f.lastModified)) for f in files),
+        tuple(selected("doc-metadata")),
+        str(document.getElementById("cover-attachment").value),
+        bool(document.querySelector("[data-native-editing]")),
+        bool(grid and grid.open),
+    )
+
+
+def personal_finished(saved, signature):
+    latest = personal_signature() != signature
+    state["personal"] = saved
+    state["view"].pop("intake", None)
+    state.update(use_personal=True, dirty=latest, message="下書きを保存しました。")
+    if latest:
+        state["preserve_editor_after_save"] = True
+        notify("下書きは保存されました。保存中に変更した入力は未保存のままこの画面に保持しています。")
+
+
+async def personal_request(key, body):
+    try:
+        saved = await request("documents/" + key + "/personal-draft", "PUT", body)
+        if (
+            not isinstance(saved, dict)
+            or type(saved.get("generation")) is not int
+            or saved["generation"] != body["generation"] + 1
+            or type(saved.get("expected")) is not int
+            or saved["expected"] != body["expected"]
+            or any(saved.get(key) != body.get(key) for key in ("title", "text", "reason"))
+            or not isinstance(saved.get("attachments"), list)
+            or ("spreadsheet" in body and not isinstance(saved.get("spreadsheet"), dict))
+        ):
+            raise ServiceUnavailable("保存応答と送信した版が一致しません。再試行してください。")
+        return saved
+    except ServiceUnavailable:
+        # A server commit may have preceded an incomplete or unavailable response.
+        raise
+    except ValueError:
+        # A definitive refusal (including an obsolete session) cannot be replayed
+        # instead of the next corrected input.
+        state.pop("personal_retry", None)
+        raise
+
+
 async def keep_personal():
     text = value("body")
     if len(text.encode()) > PERSONAL_DRAFT_BODY_MAX_BYTES:
@@ -408,30 +462,60 @@ async def keep_personal():
     notify("下書きを保存中…")
     try:
         settings = state["view"]["settings"]
-        attachments = await collect_attachments()
+        signature = personal_signature()
         native = submission_data(text, settings["id"])
-        body = dict(
+        attachments = await collect_attachments()
+        if personal_signature() != signature:
+            raise ValueError("保存の準備中に入力が変わりました。新しい入力を保持しているので再試行してください。")
+        candidate = dict(
             title=value("title"),
             text=text,
             reason=value("revision-reason") or None,
             **({"spreadsheet": native[1]} if native else {}),
-            generation=(state.get("personal") or {}).get("generation", 0),
             expected=settings["sequence"],
             attachments=attachments,
             metadata=selected("doc-metadata"),
             cover_attachment=str(document.getElementById("cover-attachment").value) or None,
         )
-        state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
+        pending = state.get("personal_retry")
+        if pending and pending["document"] == settings["id"]:
+            prior = pending["body"]
+            if prior["expected"] != settings["sequence"]:
+                state.pop("personal_retry", None)
+                raise ValueError(
+                    "公開版が更新されました。未確定の保存内容はこの画面に保持しています。最新版を確認してください。"
+                )
+            # An uncertain earlier PUT must be resolved before saving a changed local snapshot.
+            saved = await personal_request(settings["id"], prior)
+            state["personal"] = saved
+            state.pop("personal_retry", None)
+            if candidate == {k: v for k, v in prior.items() if k not in ("generation", "retry_id")}:
+                personal_finished(saved, signature)
+                return
+            if personal_signature() != signature:
+                state.update(use_personal=True, dirty=True, preserve_editor_after_save=True)
+                notify("前回の保存は確定しました。新しい入力は未保存です。再試行してください。")
+                return
+        body = {
+            **candidate,
+            "generation": (state.get("personal") or {}).get("generation", 0),
+            "retry_id": uuid4().hex,
+        }
+        state["personal_retry"] = {"document": settings["id"], "body": body}
+        saved = await personal_request(settings["id"], body)
+        state.pop("personal_retry", None)
+        personal_finished(saved, signature)
     except StaleDecision as exc:
+        state.pop("personal_retry", None)
         if form_book() is None:
             raise
         raise ValueError(
             f"保存が競合しました。本文と表の入力はこの画面に残っています。最新版を別タブで確認してください。{exc}"
         ) from exc
     except ServiceUnavailable as exc:
-        raise ValueError(f"下書きの保存を確認できませんでした。入力内容はこの画面に残っています。{exc}") from exc
-    state["view"].pop("intake", None)
-    state.update(use_personal=True, dirty=False, message="下書きを保存しました。")
+        raise ValueError(
+            f"下書きの保存を確認できませんでした。入力内容はこの画面に残っています。再試行できます。{exc}"
+        ) from exc
 
 
 def open_submission(event):
@@ -695,7 +779,7 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
             else:
                 draw_body_section(section, excerpt, doc, work)
     if not work and scope == "reader" and doc.get("spreadsheet") and doc.get("id"):
-        Export(doc, request, save_attachment).controls()
+        Export(doc, save_attachment).controls()
     if show_attachments:
         attachment_list(doc, work)
 

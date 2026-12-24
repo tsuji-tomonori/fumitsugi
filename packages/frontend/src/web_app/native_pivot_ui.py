@@ -139,7 +139,7 @@ class PivotControls:
         self.refresh_source_options()
         target = self.node("saved")
         target.replaceChildren()
-        results, _ = pivot_engine.observations(sheet, grid.table)
+        results, _ = grid.pivot_results()
         for config in sheet.get("pivot_views", []):
             result = results[config["id"]]
             section = append(target, "section")

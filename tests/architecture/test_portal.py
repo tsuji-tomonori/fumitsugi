@@ -757,6 +757,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         IMPORT_CASES,
         JOINT_CASES,
         MERGE_CASES,
+        PERF_CASES,
         PIVOT_CASES,
         REVIEW_CASES,
         RULES_CASES,
@@ -789,6 +790,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         "sheetCases": SHEETS_CASES,
         "importCases": IMPORT_CASES,
         "exportCases": EXPORT_CASES,
+        "perfCases": PERF_CASES,
     }
     (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
     check_isolated(native_receipt, source, native_dir)

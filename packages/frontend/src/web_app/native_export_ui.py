@@ -12,6 +12,7 @@ from native_data_ui import append
 from native_format import css_style
 from puepy import t
 from pyodide.ffi import create_proxy
+from session import request
 from spreadsheet_export import csv_bytes, csv_safe, print_pages, projection, svg_bytes, text_at, xlsx_bytes
 
 
@@ -93,10 +94,10 @@ def print_preview(parent, projected, pages, revision):
 
 
 class Export:
-    def __init__(self, doc, request, save):
+    def __init__(self, doc, save):
         self.document, self.revision, self.title = doc["document"], doc["id"], doc["title"]
         self.book = doc["spreadsheet"]
-        self.request, self.save = request, save
+        self.save = save
         self.ready = None
         self.busy = False
         self.print_proxy = None
@@ -170,7 +171,7 @@ class Export:
         # バージョンを指定し、ブラウザーキャッシュを使わない。その場の閲覧権限と版の一致をサーバーで判定。
         if self.node("status") is None:
             raise ValueError("表示中の文書を開き直してください。")
-        view = await self.request(
+        view = await request(
             "documents/" + quote(self.document, safe="") + "?revision=" + quote(self.revision, safe=""), fresh=True
         )
         if (

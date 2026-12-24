@@ -7,22 +7,36 @@ from uuid import uuid4
 if __package__:
     from . import native_batch
     from .native_borders import paint, selected_edges
-    from .native_data_model import data_engine, layout_engine, pivot_engine, rule_engine, workbook_engine
+    from .native_data_model import (
+        data_engine,
+        layout_engine,
+        limit_engine,
+        pivot_engine,
+        rule_engine,
+        workbook_engine,
+    )
     from .native_format import FIELDS, display, typed_special, validate_style
-    from .native_formula import calculated, engine, protected
+    from .native_formula import calculated, calculated_details, engine, protected
     from .native_merges import Merges, contains, merge, merge_plan, overlaps, unmerge
     from .native_tables import typed_cell
 else:
     import native_batch
     from native_borders import paint, selected_edges
-    from native_data_model import data_engine, layout_engine, pivot_engine, rule_engine, workbook_engine
+    from native_data_model import (
+        data_engine,
+        layout_engine,
+        limit_engine,
+        pivot_engine,
+        rule_engine,
+        workbook_engine,
+    )
     from native_format import FIELDS, display, typed_special, validate_style
-    from native_formula import calculated, engine, protected
+    from native_formula import calculated, calculated_details, engine, protected
     from native_merges import Merges, contains, merge, merge_plan, overlaps, unmerge
     from native_tables import typed_cell
 
 AXES = {"row": "rows", "column": "columns"}
-LIMITS = {"row": 1000, "column": 100}
+LIMITS = {"row": limit_engine.ROWS, "column": limit_engine.COLUMNS}
 SIZES = {"row": 36, "column": 130}
 
 
@@ -61,6 +75,9 @@ class Grid:
         self.sheet_positions = {}
         self.undo_state = []
         self.redo_state = []
+        self.render_diagnostics = None
+        self._pivot_cache = None
+        self._syntax_cache = {}
         self.reset_selection()
 
     @property
@@ -208,7 +225,7 @@ class Grid:
         if changed == self.sheet:
             return
         self.remember()
-        self.table["sheets"][self.sheet_index] = changed
+        self.replace_sheet(changed)
 
     def merge_preview(self, mode):
         self.guard_pivot(
@@ -298,8 +315,17 @@ class Grid:
     def coordinates(self, row, column):
         return self.sheet["rows"][row]["id"], self.sheet["columns"][column]["id"]
 
+    def pivot_results(self):
+        if (
+            self._pivot_cache is None
+            or self._pivot_cache[0] is not self.table
+            or self._pivot_cache[1] != self.sheet_index
+        ):
+            self._pivot_cache = (self.table, self.sheet_index, pivot_engine.observations(self.sheet, self.table))
+        return self._pivot_cache[2]
+
     def pivot_cells(self):
-        return pivot_engine.observations(self.sheet, self.table)[1]
+        return self.pivot_results()[1]
 
     def guard_pivot(self, positions):
         if set(positions) & self.pivot_cells().keys():
@@ -326,21 +352,23 @@ class Grid:
     def cell(self, row=None, column=None):
         if row is None:
             row, column = self.active
-        key = self.coordinates(*Merges(self.sheet).anchor(row, column))
+        position = Merges(self.sheet).anchor(row, column) if self.sheet.get("merges") else (row, column)
+        key = self.coordinates(*position)
         return next((item for item in self.sheet["cells"] if (item["row"], item["column"]) == key), {})
 
     def write(self, text, numeric=False, kind=None):
-        if len(text) > 8000:
+        if len(text) > limit_engine.CELL_TEXT:
             raise ValueError("セルの入力は8,000文字以内です。")
         if self.active[0] not in self.visible_rows() or self.active[1] not in shown(self.sheet["columns"]):
             raise ValueError("結合の起点を表示してから変更してください。")
         if protected(self.sheet):
             raise ValueError("旧数式・集計・グラフの参照を保持するため、現在は変更しません。")
         target = copy.deepcopy(self.sheet)
-        row, column = self.coordinates(*Merges(self.sheet).anchor(*self.active))
+        position = Merges(self.sheet).anchor(*self.active) if self.sheet.get("merges") else self.active
+        row, column = self.coordinates(*position)
         item = next((c for c in target["cells"] if (c["row"], c["column"]) == (row, column)), None)
         if item is None:
-            if len(target["cells"]) >= 5000:
+            if len(target["cells"]) >= limit_engine.CELLS:
                 raise ValueError("保存できるセルの上限です。")
             item = {"row": row, "column": column}
             target["cells"].append(item)
@@ -362,7 +390,10 @@ class Grid:
             item["input"] = value
             item.pop("formula", None)
             item.pop("result", None)
-        self.save_batch(calculated(target), attempted=[self.active])
+        changed, problems, links = calculated_details(
+            target, defer=bool(self.table.get("layout_version")), owned=True, syntax_cache=self._syntax_cache
+        )
+        self.save_batch(changed, attempted=[self.active], diagnostic=(problems, links))
 
     def tab(self, direction):
         view = Merges(self.sheet)
@@ -420,7 +451,7 @@ class Grid:
             if cell is None:
                 if not any(v is not None for v in patch.values()):
                     continue
-                if len(target["cells"]) >= 5000:
+                if len(target["cells"]) >= limit_engine.CELLS:
                     raise ValueError("保存できるセル数の上限です。")
                 cell = {"row": key[0], "column": key[1], "input": {"kind": "blank", "value": None}}
                 target["cells"].append(cell)
@@ -434,7 +465,7 @@ class Grid:
             cell["style"] = style or None
         if target != self.sheet:
             self.remember()
-            self.table["sheets"][self.sheet_index] = target
+            self.replace_sheet(target)
 
     def format(self, patch):
         self.apply_styles((p, patch) for p in self.formatting_targets())
@@ -469,10 +500,32 @@ class Grid:
             raise ValueError("一括書式を確認してください。")
         self.apply_styles((p, patch(p[0])) for p in self.formatting_targets())
 
-    def save_batch(self, sheet, *, temporary=False, configuring=False, attempted=(), reselect=True, moved=None):
+    def table_with_sheet(self, sheet):
+        sheets = self.table["sheets"].copy()
+        sheets[self.sheet_index] = sheet
+        return {**self.table, "sheets": sheets}
+
+    def replace_sheet(self, sheet):
+        self.table = self.table_with_sheet(sheet)
+        self.render_diagnostics = None
+
+    def save_batch(
+        self,
+        sheet,
+        *,
+        temporary=False,
+        configuring=False,
+        attempted=(),
+        reselect=True,
+        moved=None,
+        diagnostic=None,
+    ):
+        if len(sheet["cells"]) > limit_engine.CELLS:
+            raise ValueError("保存できるセルの上限です。")
         data_engine.validate_tables(sheet)
-        candidate = copy.deepcopy(self.table)
-        candidate["sheets"][self.sheet_index] = sheet
+        candidate = self.table_with_sheet(sheet)
+        if candidate.get("layout_version"):
+            candidate = copy.deepcopy(candidate)
         if engine.has_qualified_formula(sheet) and candidate.get("layout_version") is None:
             candidate = layout_engine.active(candidate)
         if candidate.get("layout_version"):
@@ -496,8 +549,19 @@ class Grid:
                 candidate = workbook_engine.structure_refs(candidate, self.sheet, sheet)
             if moved:
                 candidate = workbook_engine.move_refs(candidate, sheet, moved, self.active)
-            candidate = workbook_engine.recalculate(workbook_engine.mark(candidate))[0]
+            candidate, problems, cross = workbook_engine.recalculate(workbook_engine.mark(candidate))
             sheet = candidate["sheets"][self.sheet_index]
+            sid = sheet["id"]
+            diagnostic = (
+                problems.get(sid, {}),
+                {
+                    key[1:]: {dep[1:] for dep in deps if dep[0] == sid}
+                    for key, deps in cross.items()
+                    if key[0] == sid
+                },
+            )
+        else:
+            cross = {}
         rule_engine.validate(sheet)
         if sheet.get("format_rules"):
             rule_engine.appearance(sheet)
@@ -525,6 +589,7 @@ class Grid:
         if candidate != self.table:
             self.remember()
             self.table = candidate
+            self.render_diagnostics = (sheet, diagnostic, cross) if diagnostic is not None else None
             if reselect and (self.active[0] not in visible or self.anchor[0] not in visible):
                 self.select(min(visible, key=lambda r: abs(r - self.active[0])), self.active[1])
 

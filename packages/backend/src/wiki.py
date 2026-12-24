@@ -308,6 +308,26 @@ class Wiki(Governance):
         old = self.db.get("personal-draft", identity)
         slots = old.get("attachment_slots", []) if old else []
         previous_table = spreadsheet.read_data(old or {}, key, (old or {}).get("spreadsheet_digest"))
+        retry_digest = None
+        if body and body.retry_id:
+            import json
+            from hashlib import sha256
+
+            material = {"payload": body.model_dump(mode="json"), "fields": sorted(body.model_fields_set)}
+            retry_digest = sha256(
+                json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            if old and old.get("retry_id") == body.retry_id:
+                # A response lost after commit may be replayed only with exactly the original request.
+                # No fence, attachment rewrite or generation increment occurs on replay.
+                require(
+                    old.get("retry_digest") == retry_digest
+                    and old["generation"] == body.generation + 1
+                    and old["expected"] == body.expected == doc["sequence"],
+                    409,
+                    "同じ再試行IDで作業内容または版が変わりました。",
+                )
+                body = None
         if body:
             # 旧クライアントが現在の表計算付き文書の個人下書きを初めて保存する場合も、
             # 表を省略した作業内容で暗黙に上書きさせない。
@@ -322,7 +342,9 @@ class Wiki(Governance):
                 409,
                 "作業内容または公開版が変わりました。",
             )
-            changes = body.model_dump(exclude={"attachments", "spreadsheet"})
+            changes = body.model_dump(exclude={"attachments", "spreadsheet", "retry_id"})
+            if body.retry_id:
+                changes.update(retry_id=body.retry_id, retry_digest=retry_digest)
             native = spreadsheet.new_data(
                 key, body.spreadsheet.model_dump() if body.spreadsheet is not None else None, previous_table
             )

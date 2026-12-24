@@ -8,10 +8,11 @@ from native_state import element
 from puepy import t
 from pyodide.ffi import JsException
 from spreadsheet_import import MAX_FILE, TYPE_CHOICES, Xlsx, accepted, csv_preview, csv_rows, normalized_book_bytes
+from spreadsheet_limits import TABLES, WORKBOOK_BYTES
 
 
 def check_workbook_size(book):
-    if len(book["tables"]) > 20 or normalized_book_bytes(book) > 100_000:
+    if len(book["tables"]) > TABLES or normalized_book_bytes(book) > WORKBOOK_BYTES:
         raise ValueError("表数20件・表計算データ100 KB以内で取り込んでください。")
 
 

@@ -6,13 +6,15 @@ from unicodedata import normalize
 try:
     from . import spreadsheet_data_table as data
     from . import spreadsheet_formula as formula
+    from . import spreadsheet_limits as limits
 except ImportError:
     import spreadsheet_data_table as data
     import spreadsheet_formula as formula
+    import spreadsheet_limits as limits
 
 AGGREGATES = ("sum", "count", "count_numbers", "average", "min", "max")
 AGG_LABELS = dict(zip(AGGREGATES, ("合計", "件数", "数値件数", "平均", "最小", "最大"), strict=True))
-MAX_OUTPUT = 5000
+MAX_OUTPUT = limits.PIVOT_OUTPUT
 
 
 def source(sheet, pivot):

@@ -103,12 +103,74 @@ def test_native_sheet_layout_stable_selection():
     with pytest.raises(ValueError, match="最後"):
         g.sheet_delete()
     assert g.table == before
+    # 配置が変わらない操作は取消履歴を増やさない。
+    before = copy.deepcopy(g.table)
+    undo_count = len(g.undo_state)
+    g.sheet_rename(g.sheet["name"])
+    assert g.table == before and len(g.undo_state) == undo_count
+    with pytest.raises(ValueError, match="シートを選択"):
+        g.choose_sheet(-1)
+    assert g.table == before
+    with pytest.raises(ValueError, match="参照元"):
+        g.sheet_delete(("別文書",))
+    assert g.table == before and len(g.undo_state) == undo_count
+
+    # 不正入力を拒否しても直前の値を保持する。
+    small = Grid(new_table(DOC, "境界", 3, 3))
+    small.select(0, 0)
+    with pytest.raises(ValueError, match="数式は="):
+        small.write("SUM(A1)", kind="formula")
+    assert small.cell() == {} and small.undo_state == []
+    assert small.tab(-1) is False and small.active == (0, 0)
+    small.format({"bold": None})
+    assert small.cell() == {} and small.undo_state == []
+    small.write("元")
+    small.select(0, 1)
+    small.write("残す")
+    small.select(0, 0)
+    small.clear()
+    assert small.cell()["input"] == {"kind": "blank", "value": None}
+    assert small.cell(0, 1)["input"]["value"] == "残す"
+    small.select(0, 0)
+    small.select(1, 1, True)
+    small.merge("rectangle", False, True)
+    before = copy.deepcopy(small.table)
+    for operation in (lambda: small.freeze("row", 1), lambda: small.hide("row")):
+        with pytest.raises(ValueError, match="結合"):
+            operation()
+        assert small.table == before
+    with pytest.raises(ValueError, match="内部"):
+        small.border_edges({(0, 0, "right")}, {"line": "solid", "width": 1, "color": "#000000"})
+    assert small.table == before
+    # 結合内部の端を直接指定しても不正な罫線を置かない。
+    with pytest.raises(ValueError, match="範囲の端"):
+        small.move_handle("invalid", 0, 0)
+    small.unmerge()
+    small.select(0, 0)
+    small.format({"bold": True})
+    before = copy.deepcopy(small.table)
+    small.format({"bold": True})
+    assert small.table == before
+    small.format({"bold": None})
+    assert small.cell().get("style") is None
+    with pytest.raises(ValueError, match="一セル分"):
+        small.paste_format([])
+    with pytest.raises(ValueError, match="一括書式"):
+        small.format_preset("unknown")
 
 
 def test_native_sheet_formula_cross_references():
     """日本語・空白・引用符付き名、範囲参照、参照元改名・書換・複製・削除を独立期待値で確認する。"""
     g, source, target, _ = fixture_book()
     assert result(g) == 30 and result(g, 0, 1) == 20
+    g.select(0, 1)
+    copied = g.copy_range()
+    g.select(1, 1)
+    g.paste_range(copied, "all")
+    assert g.cell()["formula"] == "='明細 1'!B3*2" and g.cell()["result"]["value"] == 40
+    g.select(0, 1)
+    g.fill_range("down", 1)
+    assert g.cell(1, 1)["formula"] == "='明細 1'!B3*2" and result(g, 1, 1) == 40
     select_sheet(g, source)
     g.select(1, 1)
     g.write("22", kind="number")
@@ -226,6 +288,27 @@ def test_native_sheet_cross_pivot_chart():
     select_sheet(g, source)
     with pytest.raises(ValueError, match="ピボット"):
         g.sheet_delete()
+    before = copy.deepcopy(g.table)
+    g.select(1, 0)
+    with pytest.raises(ValueError, match="行列の構造"):
+        g.structure("row", "insert")
+    assert g.table == before
+    g.choose_sheet(1)
+    pivot = g.sheet["pivot_views"][0]
+    previous = copy.deepcopy(g.table)
+    g.select(3, 0)
+    cell = next(iter(g.pivot_cells()))
+    g.select(*cell)
+    with pytest.raises(ValueError, match="ピボット"):
+        g.format({"bold": True})
+    assert g.table == previous
+    g.save_pivot(copy.deepcopy(pivot))
+    assert g.table == previous
+    # 他シート参照の集計を複製しても元シートを保持する。
+    current = copy.deepcopy(g.table)
+    g.sheet_duplicate("集計コピー")
+    assert g.sheet["pivot_views"][0]["source_sheet"] == source
+    assert g.sheet["id"] != current["sheets"][1]["id"]
 
 
 def test_native_sheet_cross_pivot_chart_and_hidden_evidence():

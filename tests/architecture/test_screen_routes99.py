@@ -39,6 +39,13 @@ def test_screen_route_inventory(tmp_path, expected_error):
     assert any(
         row[0] == "編集・承認" and row[4:6] == ("PUT", "/api/documents/{key}/personal-draft") for row in rows
     )
+    assert any(
+        row[0] == "文書"
+        and "固定版を再認可" in row[1]
+        and row[3] == "fresh"
+        and row[4:6] == ("GET", "/api/documents/{key}")
+        for row in rows
+    )
     detail = [row for row in rows if row[3] == "visit.load_detail"]
     assert len(detail) == 2
     assert {row[5] for row in detail} == DETAIL
@@ -267,11 +274,16 @@ def test_reader_journey_receipt(expected_error):
     assert query_shape("references=" + "a" * 32) == "references=<document>"
     assert query_shape("revision=" + "b" * 32) == "revision=<revision>"
     assert query_shape("source=%E6%A4%9C%E7%B4%A2") == "source=検索"
+    assert query_shape("number=1&metadata=&space=" + "a" * 32) == "number=1&metadata=&space=<group>"
     for invalid in (
         "references=x",
         "revision=" + "a" * 32 + "&revision=" + "b" * 32,
         "workspace=true",
         "kind=他人",
+        "number=2&metadata=&space=" + "a" * 32,
+        "number=1&metadata=x&space=" + "a" * 32,
+        "number=1&metadata=&space=x",
+        "number=1&metadata=&space=" + "a" * 32 + "&space=" + "b" * 32,
     ):
         with expected_error(ValueError):
             query_shape(invalid)
@@ -306,6 +318,12 @@ def test_reader_journey_receipt(expected_error):
         lambda rows: next(row for row in rows if row[5] == "reader-cite-stale" and row[3] == 404).__setitem__(
             3, 200
         ),
+        lambda rows: next(row for row in rows if row[5] == "reader-open-space" and row[2] == "/api/catalog")[
+            4
+        ].remove("SELECT group"),
+        lambda rows: next(row for row in rows if row[5] == "reader-open-space" and row[2] == "/api/catalog")[
+            4
+        ].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[5] == "reader-question-new")[4].remove("SELECT rev"),
         lambda rows: next(row for row in rows if row[5] == "reader-favorite-remove" and row[1] == "PUT")[4].append(
             "DELETE doc"

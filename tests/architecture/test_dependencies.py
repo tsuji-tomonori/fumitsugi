@@ -64,6 +64,7 @@ BROWSER_EDGES = {
     ("native_import_ui", "native_state"),
     ("native_grid_ui", "native_grid"),
     ("native_grid", "native_tables"),
+    ("native_tables", "native_data_model"),
     ("native_grid", "native_borders"),
     ("native_grid", "native_merges"),
     ("native_grid", "native_format"),
@@ -158,6 +159,7 @@ def violations(path, source, screens):
             "packages.model.src.spreadsheet_chart",
             "packages.model.src.spreadsheet_rules",
             "packages.model.src.spreadsheet_layout",
+            "packages.model.src.spreadsheet_limits",
             "packages.model.src.spreadsheet_workbook",
         }:
             forbidden = False

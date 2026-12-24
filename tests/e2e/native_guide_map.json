@@ -961,5 +961,41 @@
       "export-320"
     ],
     "gap": "実Chromium PDFと独立抽出テキストで改ページ・反復見出し・末尾・結合・グラフ集計・非表示除外を検査し、両幅の原本を保全。"
+  },
+  "UI-266": {
+    "role": "執筆する人",
+    "guide": "大きな表は行列数と保存容量の範囲で作業します。計算待ちの入力を中断しても入力欄と元セルを保持し、待機中に変更した入力を勝手に確定しません。関連グラフの更新プレビューで依存した値を確認します。",
+    "images": [
+      "native-perf-capacity",
+      "native-perf-capacity-768",
+      "native-perf-cancel",
+      "native-perf-cancel-768",
+      "native-perf-changed",
+      "native-perf-changed-768",
+      "native-perf-derived",
+      "native-perf-derived-768"
+    ],
+    "cases": [
+      "perf-1280",
+      "perf-768"
+    ],
+    "gap": "隔離した合法な240行×20列・保存セル720個の実操作。初期候補1000×20は現容量超過であり測定しない。各幅30回の入力/派生処理の生計測は別証跡で、閾値未達ならそのまま記録する。"
+  },
+  "UI-272": {
+    "role": "執筆する人",
+    "guide": "下書き保存の応答を確認できない場合、入力を残したまま再試行できます。前回の保存が確定済みなら世代を重ねず同じ結果を取得します。保存中に変更した新しい入力は未保存として残るため、もう一度保存します。",
+    "images": [
+      "native-perf-save-failure",
+      "native-perf-save-failure-768",
+      "native-perf-save-retry",
+      "native-perf-save-retry-768",
+      "native-perf-save-concurrent",
+      "native-perf-save-concurrent-768"
+    ],
+    "cases": [
+      "perf-1280",
+      "perf-768"
+    ],
+    "gap": "未送信・確定後応答消失・応答破損・不正と正常再送を同一IDの実HTTPで確認し、確定世代と公開済み旧版が保たれる。"
   }
 }

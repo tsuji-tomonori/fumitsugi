@@ -12,7 +12,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from packages.tools.build_frontend import DIST, SHARED_MODELS, inventory
-from packages.tools.ci import browser_coverage
+from packages.tools.ci import browser_coverage, native_perf_receipt
 from packages.tools.ci import native_spreadsheet_browser as native
 from packages.tools.testing.frontend_coverage_report import combine, verify_checkout
 
@@ -48,6 +48,12 @@ PHASES = {
     "batch": family("batch", second_reload=True),
     "formula": family("formula", second_reload=True),
     "functions": family("functions", second_reload=True, reader_reload=True),
+    **{
+        f"perf-{width}": {
+            f"perf-{width}-{phase}" for phase in ("queue", "input", "derived", "retry", "concurrent")
+        }
+        for width in native_perf_receipt.WIDTHS
+    },
     **{
         f"export-{width}": {
             f"export-{width}-{phase}" for phase in ("preview", "formats", "print", "chart", "stale", "revoked")
@@ -126,6 +132,7 @@ PARTS = {
         "sheets-1280",
         "import-1280",
         "export-1280",
+        "perf-1280",
     },
     "b": {
         "border",
@@ -141,6 +148,7 @@ PARTS = {
         "sheets-320",
         "import-320",
         "export-320",
+        "perf-768",
     },
 }
 
@@ -176,6 +184,10 @@ for width in (1280, 320):
     OBSERVATIONS[f"sheets-{width}"] = {"sheetCases", "sheetObservations", "sheetBrowser"}
     OBSERVATIONS[f"rules-{width}"] = {"rulesCases", "rulesObservations", "rulesBrowser"}
     OBSERVATIONS[f"evidence-{width}"] = {"evidenceCases", "evidenceObservations", "evidenceBrowser"}
+PERF_TRACE_SCOPE = "instrumented-not-production-p95"
+PERF_RAW_KEYS = {"perfTraceMeasurements", "perfTimingScope"}
+for width in native_perf_receipt.WIDTHS:
+    OBSERVATIONS[f"perf-{width}"] = {"perfCases", "perfObservations", "perfBrowser"} | PERF_RAW_KEYS
 OBSERVATIONS["bounds"] = {"gridCases", "gridObservations"}
 COMMON = {"browser", "externalRequests", "pageErrors"}
 ANCHORS = {
@@ -233,6 +245,47 @@ ANCHORS = {
 
 
 def expected_anchors(phase):
+    if phase.startswith("perf-"):
+        if phase.endswith("-queue"):
+            return {
+                "計算中断時に入力保持": (
+                    "native_grid_ui.py",
+                    'self.message("計算を中断しました。入力を保持しています。再試行できます。")',
+                ),
+                "旧入力の競合時に新入力保持": (
+                    "native_grid_ui.py",
+                    'raise ValueError("計算前に入力が変わりました。新しい入力を保持しています。再試行してください。")',
+                ),
+            }
+        if phase.endswith("-input"):
+            return {
+                "実セル入力を確定": ("native_grid_ui.py", "self.grid.write(text, kind=kind)"),
+                "更新値を既存DOMへ反映": (
+                    "native_grid_ui.py",
+                    "self.rendered_values[pos] = (element, item, derived)",
+                ),
+            }
+        if phase.endswith("-derived"):
+            return {
+                "更新グラフを実描画": (
+                    "native_grid_ui.py",
+                    'self.chart_preview(node("grid-live-charts"), self.grid.table)',
+                )
+            }
+        if phase.endswith("-retry"):
+            return {
+                "同じ要求IDの再送": (
+                    "workspace.py",
+                    'if candidate == {k: v for k, v in prior.items() if k not in ("generation", "retry_id")}:',
+                )
+            }
+        if phase.endswith("-concurrent"):
+            return {
+                "保存応答中の次の変更を保持": (
+                    "workspace.py",
+                    'notify("下書きは保存されました。保存中に変更した入力は未保存のままこの画面に保持しています。")',
+                )
+            }
     if phase.startswith("export-"):
         if phase.endswith("-preview"):
             return {
@@ -667,7 +720,18 @@ def native_sources(report, receipts, limits):
 
 def expected_observations(stage, baseline):
     """同一の通常版の観測結果を、計測だけ分割した工程へ重複なく配る。"""
-    values = {name: baseline[name] for name in COMMON | OBSERVATIONS[stage]}
+    desired = COMMON | OBSERVATIONS[stage]
+    if stage.startswith("perf-"):
+        desired = desired - PERF_RAW_KEYS
+    values = {name: baseline[name] for name in desired}
+    if stage.startswith("perf-"):
+        if (
+            baseline["perfCases"] != [f"perf-{width}" for width in native_perf_receipt.WIDTHS]
+            or baseline["perfBrowser"] != baseline["browser"]
+        ):
+            raise ValueError("通常版の表計算性能・ブラウザーが不一致です。")
+        values["perfCases"] = [stage]
+
     if stage.startswith("export-"):
         if baseline["exportCases"] != native.EXPORT_CASES or baseline["exportBrowser"] != baseline["browser"]:
             raise ValueError("通常版の表出力・ブラウザーが不一致です。")
@@ -721,9 +785,21 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
             or set(row["observations"]) != desired
             or row["observations"]["externalRequests"] != 0
             or row["observations"]["pageErrors"] != 0
-            or baseline is not None
-            and row["observations"] != expected_observations(stage, baseline)
         ):
+            raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
+        comparable = row["observations"]
+        if stage.startswith("perf-"):
+            if comparable["perfCases"] != [stage] or comparable["perfTimingScope"] != PERF_TRACE_SCOPE:
+                raise ValueError("表計算性能の計測器付き時間の範囲が不一致です。")
+            native_perf_receipt.check_perf_measurements(
+                comparable["perfTraceMeasurements"], [stage], comparable["browser"], checkout
+            )
+            if baseline is not None:
+                # Raw time belongs to the independent observation. Only the same actual fixture,
+                # operation family and browser are compared; no timing proxy or threshold waiver.
+                native_perf_receipt.check(baseline, checkout)
+            comparable = {key: value for key, value in comparable.items() if key not in PERF_RAW_KEYS}
+        if baseline is not None and comparable != expected_observations(stage, baseline):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
         for phase, receipt in row["receipts"].items():
             if (
@@ -770,6 +846,7 @@ def summarize(stages, source, files, checkout, baseline, normal, *, baseline_dig
             for name, report in (("native", native_only), ("normal", normal_only), ("union", combined))
         },
         "scope": "native ON isolated only; normal native OFF; position union; not CPython or production gate",
+        "perf_trace_scope": PERF_TRACE_SCOPE,
     }
 
 
@@ -815,6 +892,7 @@ def collect(wheels, part=None):
                 sheets = stage.startswith("sheets-")
                 imported = stage.startswith("import-")
                 exported = stage.startswith("export-")
+                performance = stage.startswith("perf-")
                 observed = native.observed_cases(
                     native.REVIEW_RUNNER
                     if review
@@ -828,12 +906,15 @@ def collect(wheels, part=None):
                     if imported
                     else native.EXPORT_RUNNER
                     if exported
+                    else native.PERF_RUNNER
+                    if performance
                     else native.SCRIPT,
                     env
                     | {
                         "FUMITSUGI_NATIVE_STAGE": stage,
                         "FUMITSUGI_NATIVE_COVERAGE_OUTPUT": str(output),
                         **({"FUMITSUGI_NATIVE_REVIEW_WIDTH": stage.removeprefix("review-")} if review else {}),
+                        **({"FUMITSUGI_NATIVE_PERF_WIDTH": stage.removeprefix("perf-")} if performance else {}),
                         **({"FUMITSUGI_NATIVE_EXPORT_WIDTH": stage.removeprefix("export-")} if exported else {}),
                         **({"FUMITSUGI_NATIVE_IMPORT_WIDTH": stage.removeprefix("import-")} if imported else {}),
                         **({"FUMITSUGI_NATIVE_SHEETS_WIDTH": stage.removeprefix("sheets-")} if sheets else {}),

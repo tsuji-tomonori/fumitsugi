@@ -9,6 +9,7 @@ from packages.tools.design_docs import save
 from packages.tools.testing.body_contract import (
     LAYOUT_BOUNDARIES,
     NATIVE_BOUNDARIES,
+    RETRY_RECEIPTS,
     RULE_BOUNDARIES,
     body_inventory,
 )
@@ -23,10 +24,13 @@ from packages.tools.testing.http_trace import (
     CATALOG_VIEW_CONTRACT,
     CITATION_CONTRACT,
     CONCURRENT_CASE,
+    ENVELOPE_CONTRACT,
     LAYOUT_BODY_CONTRACT,
     NATIVE_BODY_CONTRACT,
     PARAMETER_CONTRACT,
     POSITIVE_CONTRACT,
+    RETRY_CONTRACT,
+    ROLE_BOUNDARY_CONTRACT,
     RULE_BODY_CONTRACT,
     TARGET_CONTRACT,
     case_operations,
@@ -42,8 +46,10 @@ from packages.tools.testing.request_contract import (
     DEPENDENCY_503,
     MISSING_TARGETS,
     POSITIVE_RECEIPTS,
+    ROLE_BOUNDARIES,
     ROUTES,
     STALE_PREVIEW,
+    envelope_receipts,
     operation_key,
     route_inventory,
     unmeasured_reason,
@@ -76,6 +82,14 @@ def negative_operations(spec):
         if missing:
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
     route_inventory(spec)
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ROLE_BOUNDARY_CONTRACT, {}).items()
+    } != ROLE_BOUNDARIES:
+        raise ValueError("主体別権限拒否・秘匿の検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ENVELOPE_CONTRACT, {}).items()
+    } != envelope_receipts():
+        raise ValueError("HTTP本文外形・媒体・認証の検査が未登録です。")
     proof_case = "tests/test_governance.py::test_answer_handoff_requires_owner"
     proof_route = ("POST", "/api/activity/{trace}/inquiries", 404)
     for key in (
@@ -117,6 +131,10 @@ def negative_operations(spec):
         key: operation.route for key, operation in CASE_OPERATIONS.get(LAYOUT_BODY_CONTRACT, {}).items()
     } != LAYOUT_BOUNDARIES:
         raise ValueError("表計算配置のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(RETRY_CONTRACT, {}).items()
+    } != RETRY_RECEIPTS:
+        raise ValueError("個人下書きの再試行HTTP検査が未登録です。")
     for case in body_inventory(spec):
         if (BODY_FIELD_BOUNDARIES, case.key) not in required.get((case.method, case.path, 422), set()):
             raise ValueError(f"本文入力の境界検査が未登録です: {case.key}")

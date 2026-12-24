@@ -566,6 +566,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         SHARED_FUNCTIONS,
         SHARED_IMPORT,
         SHARED_LAYOUT,
+        SHARED_LIMITS,
         SHARED_MODELS,
         SHARED_PIVOT,
         SHARED_RULES,
@@ -573,6 +574,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         SHARED_WORKBOOK,
         inventory,
     )
+    from packages.tools.ci import native_perf_receipt as perf
     from packages.tools.ci.browser_coverage import EXTENDED_PHASES, WORKFLOWS, summarize
     from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
     from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
@@ -631,6 +633,10 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         MERGE_CASES,
         MERGE_OBSERVATIONS,
         MERGE_SCRIPT,
+        PERF_CASES,
+        PERF_OBSERVATIONS,
+        PERF_RUNNER,
+        PERF_SCRIPT,
         PIVOT_CASES,
         PIVOT_OBSERVATIONS,
         PIVOT_SCRIPT,
@@ -711,6 +717,10 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         EVIDENCE_SCRIPT,
         EVIDENCE_RUNNER,
         EVIDENCE_MODEL,
+        PERF_SCRIPT,
+        PERF_RUNNER,
+        perf.FIXTURE,
+        perf.CONTRACT,
         EXPORT_SCRIPT,
         EXPORT_RUNNER,
         EXPORT_FIXTURE,
@@ -724,6 +734,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         SHARED_EXPORT,
         SHARED_IMPORT,
         SHARED_LAYOUT,
+        SHARED_LIMITS,
         SHARED_WORKBOOK,
         SHARED_RULES,
         SHARED_DISPLAY,
@@ -839,7 +850,34 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 ).encode()
             ).hexdigest(),
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
-            "capability": "native-spreadsheet-187-204",
+            "capability": "native-spreadsheet-187-205",
+            "perfCases": PERF_CASES,
+            "perfObservations": PERF_OBSERVATIONS,
+            "perfBrowser": "Chromium 141.0.0.0",
+            "perfContract": perf.contract(checkout),
+            "perfMeasurements": [
+                {
+                    "case": f"perf-{width}",
+                    "width": width,
+                    "height": height,
+                    "input": [float(sample) for _ in range(30)],
+                    "derived": [200.0] * 30,
+                    "inputP95": float(sample),
+                    "derivedP95": 200.0,
+                    "candidateOriginalAdmissible": False,
+                    "thresholdMetWithinLegalFixture": sample <= 100,
+                    **perf.contract(checkout)["legal_fixture"],
+                    "browser": "141.0.0.0",
+                    "cpu": "Synthetic Test CPU",
+                    "parallelism": 2,
+                }
+                for width, height, sample in ((1280, 1000, 90), (768, 1024, 120))
+            ],
+            "perf_script": sha256((checkout / PERF_SCRIPT).read_bytes()).hexdigest(),
+            "perf_runner": sha256((checkout / PERF_RUNNER).read_bytes()).hexdigest(),
+            "perf_fixture": sha256((checkout / perf.FIXTURE).read_bytes()).hexdigest(),
+            "perf_contract": sha256((checkout / perf.CONTRACT).read_bytes()).hexdigest(),
+            "perf_model": sha256((checkout / SHARED_LIMITS).read_bytes()).hexdigest(),
             "exportCases": EXPORT_CASES,
             "exportObservations": EXPORT_OBSERVATIONS,
             "exportBrowser": "Chromium 141.0.0.0",
@@ -1277,6 +1315,15 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     native_original = native.read_bytes()
     native.write_text(json.dumps(json.loads(native_original) | {"cases": CASES[:-1]}))
     run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
+    native.write_bytes(native_original)
+    for asset in ("perf_contract", "perf_fixture", "perf_script", "perf_runner", "perf_model"):
+        altered = json.loads(native_original) | {asset: "0" * 64}
+        native.write_text(json.dumps(altered))
+        run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
+    altered = json.loads(native_original)
+    altered["perfMeasurements"][1]["thresholdMetWithinLegalFixture"] = True
+    native.write_text(json.dumps(altered))
+    run_reports(message="表計算性能試験のp95・判定が実サンプルと不一致")
     native.write_bytes(native_original)
     isolated = next((extracted / NATIVE_GUIDE_DIRECTORY).glob("*.png"))
     previous_isolated = isolated.read_bytes()

@@ -20,6 +20,9 @@ EXCLUDED = {
     "test_native_rules.test_native_rule_workbook_schema_roundtrip": "バックエンドWorkbookの正規化を含む結合試験",
     "test_native_sheets.test_native_sheet_cross_pivot_chart_and_hidden_evidence": "バックエンドWorkbookと索引・引用の結合試験",
     "test_native_sheets.test_native_sheet_http_version_and_refusal": "実HTTPとDB・版別資材の結合試験",
+    "test_native_capacity.test_native_capacity_backend_schema_and_storage": "バックエンドSheet/WorkbookのJSON schema・正規化byte上限の結合試験",
+    "test_native_capacity.test_native_capacity_backend_cells_unicode_limit": "バックエンドSheet/Valueの型・セル数・Unicode境界の結合試験",
+    "test_native_capacity.test_native_capacity_idempotent_personal_retry": "HTTP要求再送とDB・世代・認可の結合試験",
 }
 MODULES = (
     "test_native_table_editor",
@@ -33,8 +36,14 @@ MODULES = (
     "test_native_sheets",
     "test_spreadsheet_import",
     "test_spreadsheet_export",
+    "test_native_capacity",
 )
-FIXTURE_ASSETS = ("tests/e2e/native_import_fixture.json", "tests/e2e/native_export_fixture.json")
+FIXTURE_ASSETS = (
+    "tests/e2e/native_import_fixture.json",
+    "tests/e2e/native_export_fixture.json",
+    "tests/e2e/native_perf_fixture.json",
+    "tests/e2e/native_perf_contract.json",
+)
 PURE = (
     "native_batch.py",
     "native_borders.py",
@@ -52,10 +61,33 @@ PURE = (
     "spreadsheet_functions.py",
     "spreadsheet_import.py",
     "spreadsheet_layout.py",
+    "spreadsheet_limits.py",
     "spreadsheet_pivot.py",
     "spreadsheet_rules.py",
     "spreadsheet_workbook.py",
 )
+
+
+BRANCHLESS = ("spreadsheet_limits.py",)
+
+
+def validate_branchless(source):
+    """分岐のない上限定数正本だけを、分岐を持つ通常ソースと区別する。"""
+    allowed = (
+        ast.Module,
+        ast.Expr,
+        ast.Constant,
+        ast.Assign,
+        ast.Name,
+        ast.Store,
+        ast.Load,
+        ast.FunctionDef,
+        ast.arguments,
+        ast.Return,
+        ast.Dict,
+    )
+    if any(not isinstance(node, allowed) for node in ast.walk(ast.parse(source))):
+        raise ValueError("分岐なし正本の構文が変わりました。")
 
 
 def digest(data):
@@ -181,6 +213,26 @@ def fixture_module(name, expected_error, root):
             raise ValueError("混合fixtureの入力規則・複数シート結合importが不一致")
         for node in imports:
             original.body.remove(node)
+    if name == "test_native_capacity":
+        integration = {
+            ("packages.backend.src.spreadsheet", (("Sheet", None), ("Value", None), ("Workbook", None))),
+            ("tests.test_native_spreadsheets", (("create", None), ("database", None), ("login", None))),
+            ("tests.test_native_spreadsheets", (("table_client", "table_client"),)),
+        }
+        imports = [
+            node
+            for node in original.body
+            if isinstance(node, ast.ImportFrom)
+            and (node.module, tuple((alias.name, alias.asname) for alias in node.names)) in integration
+        ]
+        if (
+            len(imports) != len(integration)
+            or {(node.module, tuple((alias.name, alias.asname) for alias in node.names)) for node in imports}
+            != integration
+        ):
+            raise ValueError("性能・容量の混合fixtureの結合importが不一致")
+        for node in imports:
+            original.body.remove(node)
     adapted = ast.fix_missing_locations(FixtureImports().visit(original))
     module = types.ModuleType("tests." + name)
     module.__dict__["expected_error"] = expected_error
@@ -252,6 +304,8 @@ def run():
     names = json.loads(Path("/inventory.json").read_text())
     if not set(PURE) <= set(names):
         raise ValueError("純処理の配布在庫が不足")
+    for name in BRANCHLESS:
+        validate_branchless((root / name).read_bytes())
     sources = [str(root / name) for name in names]
     os.chdir(root)
     recorder = Coverage(branch=True, include=sources, data_file=None, config_file=False)

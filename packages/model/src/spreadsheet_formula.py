@@ -14,18 +14,20 @@ import re
 from decimal import Decimal, DecimalException, localcontext
 
 if __package__:
+    from . import spreadsheet_limits as limits
     from .spreadsheet_data_table import filtered_rows
     from .spreadsheet_functions import FUNCTIONS, evaluate_function
 else:
+    import spreadsheet_limits as limits
     from spreadsheet_data_table import filtered_rows
     from spreadsheet_functions import FUNCTIONS, evaluate_function
 
-MAX_FORMULA = 2000
-MAX_TOKENS = 512
-MAX_DEPTH = 48
-MAX_OPERATIONS = 100_000
-MAX_REFERENCE = 5000
-MAX_FORMULAS = 1000
+MAX_FORMULA = limits.FORMULA_TEXT
+MAX_TOKENS = limits.FORMULA_TOKENS
+MAX_DEPTH = limits.FORMULA_DEPTH
+MAX_OPERATIONS = limits.FORMULA_OPERATIONS
+MAX_REFERENCE = limits.FORMULA_REFERENCES
+MAX_FORMULAS = limits.FORMULAS
 MAX_ABS = 10**15
 TOKEN = re.compile(
     r'(?P<space>\s+)|(?P<string>"(?:[^"]|"")*")|(?P<error>\#REF!)|'
@@ -199,6 +201,8 @@ def quote_name(name):
 
 
 def has_qualified_text(text):
+    if len(text) <= min(MAX_FORMULA, MAX_TOKENS) and "!" not in text:
+        return False
     try:
         return any(kind == "qualified" for kind, *_ in tokens(text))
     except FormulaProblem:
@@ -246,7 +250,7 @@ def canonical_number(value):
 def result_value(kind, value):
     if kind == "number":
         value = canonical_number(value if isinstance(value, Decimal) else Decimal(str(value)))
-    if kind == "text" and len(value) > 8000:
+    if kind == "text" and len(value) > limits.CELL_TEXT:
         raise FormulaLimit("計算結果の文字数が上限を超えました。")
     return {"kind": kind, "value": value}
 
@@ -263,8 +267,9 @@ class Calculator:
     def limit(message):
         raise FormulaLimit(message)
 
-    def __init__(self, sheet):
+    def __init__(self, sheet, syntax_cache=None):
         self.sheet = sheet
+        self.syntax_cache = syntax_cache
         self.filtered = filtered_rows(sheet)
         self.rows = {r["id"]: i for i, r in enumerate(sheet["rows"])}
         self.cols = {c["id"]: i for i, c in enumerate(sheet["columns"])}
@@ -289,6 +294,18 @@ class Calculator:
         self.depths = {}
         self.stack = []
         self.operations = 0
+
+    def parse_formula(self, text):
+        if self.syntax_cache is None:
+            return Parser(text).parse()
+        key = (MAX_FORMULA, MAX_TOKENS, MAX_DEPTH, text)
+        if key not in self.syntax_cache:
+            parsed = Parser(text).parse()
+            # 編集中の一つの表だけに保持し、参照値・計算結果をキャッシュしない。
+            if len(self.syntax_cache) >= MAX_FORMULAS:
+                self.syntax_cache.clear()
+            self.syntax_cache[key] = parsed
+        return self.syntax_cache[key]
 
     def spend(self, count=1):
         self.operations += count
@@ -333,7 +350,7 @@ class Calculator:
             try:
                 with localcontext() as ctx:
                     ctx.prec = 34
-                    kind, value = self.evaluate(Parser(self.formulas[pos]).parse())
+                    kind, value = self.evaluate(self.parse_formula(self.formulas[pos]))
                     if kind == "range":
                         fault("#VALUE!", "範囲そのものをセルの結果にはできません。")
                     self.memo[pos] = result_value(kind, value)
@@ -445,7 +462,7 @@ class Calculator:
         operator = tree[1]
         if operator == "&":
             text = self.string(left) + self.string(right)
-            if len(text) > 8000:
+            if len(text) > limits.CELL_TEXT:
                 raise FormulaLimit("計算結果の文字数が上限を超えました。")
             return "text", text
         if operator in ("=", "<>", "<", "<=", ">", ">="):
@@ -485,8 +502,12 @@ class Calculator:
 
 
 def recalculate(sheet):
-    copy_sheet = copy.deepcopy(sheet)
-    calculator = Calculator(copy_sheet)
+    return recalculate_owned(copy.deepcopy(sheet))
+
+
+def recalculate_owned(copy_sheet, syntax_cache=None):
+    """独立した作業コピーのみ変更する。呼出元の元データは変更しない。"""
+    calculator = Calculator(copy_sheet, syntax_cache)
     memo, diagnostics, dependencies = calculator.calculate()
     for pos in calculator.formulas:
         cell = calculator.cells[pos]
@@ -636,6 +657,8 @@ def qualified_address(name, target, named=False, last=None):
 def has_clock_formula(sheet):
     for cell in sheet["cells"]:
         if not (raw := cell.get("formula")):
+            continue
+        if len(raw) <= min(MAX_FORMULA, MAX_TOKENS) and "TODAY" not in raw.upper() and "NOW" not in raw.upper():
             continue
         try:
             items = tokens(raw)

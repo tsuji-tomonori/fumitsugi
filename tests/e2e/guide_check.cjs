@@ -71,26 +71,36 @@ const assert=require("node:assert/strict");
     const checkedImages = new Set();
     async function checkImages(step,id) {
       for (const mode of ["light","dark"]) {
+        console.log("guide image",JSON.stringify({id,mode,...page.viewportSize()}));
         await page.getByLabel("表示モード").selectOption(mode);
         const shot = step.locator(".guide-"+mode);
         const original = shot.getByRole("link");
         await shot.waitFor({state:"visible"});
         assert.equal(await original.getAttribute("href"),"/guide-images/"+id+"-"+mode+"-original.png");
         // 遅延読込で表示位置が変わっても、実際に表示できる画像のリンクを押す。
+        await original.scrollIntoViewIfNeeded();
         await original.locator("img").evaluate(img=>img.decode());
         await original.scrollIntoViewIfNeeded();
-        const [image] = await Promise.all([page.waitForEvent("popup"), original.click()]);
+        assert.equal(await original.getAttribute("href"),"/guide-images/"+id+"-"+mode+"-original.png",id);
+        const [image] = await Promise.all([page.waitForEvent("popup"), original.click()]).catch(error => {
+          throw new Error("原画リンクを開けません: "+id+" / "+mode, {cause:error});
+        });
         await image.waitForLoadState();
         assert.equal(new URL(image.url()).pathname,"/guide-images/"+id+"-"+mode+"-original.png");
         assert.ok(await image.locator("img").evaluate(img => img.complete && img.naturalWidth > 0));
         await image.close();
         const details = shot.locator("details");
         if (!await details.evaluate(el => el.open)) await details.locator("summary").click();
-        await details.locator("img").evaluate(async img => {
+        const marked=details.locator("img");
+        const expectedMarked="/guide-images/"+id+"-"+mode+"-marked.png";
+        assert.equal(await marked.getAttribute("src"),expectedMarked,id);
+        await marked.scrollIntoViewIfNeeded();
+        await marked.evaluate(async img => {
           if (img.complete && !img.naturalWidth) img.src = img.src;
           await img.decode();
         });
-        assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
+        assert.ok(await marked.evaluate(img=>img.complete&&img.naturalWidth>0),id);
+        assert.equal(await marked.getAttribute("src"),expectedMarked,id);
       }
       assert.ok(!checkedImages.has(id),"案内の画像検査が重複: "+id);
       checkedImages.add(id);

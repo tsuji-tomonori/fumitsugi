@@ -3,7 +3,12 @@
 import copy
 import unicodedata
 
-MAX_SHEETS = 10
+if __package__:
+    from . import spreadsheet_limits as limits
+else:
+    import spreadsheet_limits as limits
+
+MAX_SHEETS = limits.SHEETS
 MAX_REMOVED = 100
 
 
@@ -73,7 +78,7 @@ def checked_name(table, name, identifier=None):
 
 def add(table, identifier, name, rows=10, columns=5):
     changed = active(table)
-    if not 1 <= rows <= 1000 or not 1 <= columns <= 100:
+    if not 1 <= rows <= limits.ROWS or not 1 <= columns <= limits.COLUMNS:
         raise ValueError("行列数を確認してください。")
     changed["sheets"].append(
         {

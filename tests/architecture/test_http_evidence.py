@@ -773,6 +773,9 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
             ("packages/tools/ci/check_text.py", "Git検査・版互換CLIの専用計測（子プロセス含む）"),
             ("packages/tools/testing/version_compatibility.py", "Git検査・版互換CLIの専用計測（子プロセス含む）"),
             ("packages/backend/src/wiki.py", "製品パッケージの全体下限の対象・独立単体未登録"),
+            ("packages/model/src/spreadsheet_formula.py", "単体下限の対象・表計算の専用配布計測"),
+            ("packages/model/src/spreadsheet_workbook.py", "表計算の専用配布計測・CPython単体未登録"),
+            ("packages/model/src/spreadsheet_unknown.py", "製品パッケージの全体下限の対象・独立単体未登録"),
             ("packages/frontend/src/web_app/markdown_import.py", "単体下限の対象・ブラウザー配布版の専用計測"),
             ("packages/tools/testing/coverage_gate.py", "単体下限の対象"),
         ):

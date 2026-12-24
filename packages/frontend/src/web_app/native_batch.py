@@ -9,22 +9,22 @@ from decimal import Decimal
 
 if __package__:
     from .native_borders import DIAGONALS, SIDES, Borders, owners
-    from .native_data_model import data_engine
+    from .native_data_model import data_engine, limit_engine
     from .native_format import display, raw_text, typed_special
     from .native_formula import calculated, engine, protected
     from .native_merges import Merges, coordinates, overlaps
     from .native_tables import typed_cell
 else:
     from native_borders import DIAGONALS, SIDES, Borders, owners
-    from native_data_model import data_engine
+    from native_data_model import data_engine, limit_engine
     from native_format import display, raw_text, typed_special
     from native_formula import calculated, engine, protected
     from native_merges import Merges, coordinates, overlaps
     from native_tables import typed_cell
 
 BLANK = {"kind": "blank", "value": None}
-LIMIT = 5000
-BYTES = 100_000
+LIMIT = limit_engine.CELLS
+BYTES = limit_engine.WORKBOOK_BYTES
 ALL_EDGES = SIDES + DIAGONALS
 
 
@@ -104,9 +104,9 @@ def parse_tsv(text):
     if not rows:
         raise ValueError("貼り付ける文字列を入力してください。")
     width = max(1, max(map(len, rows)))
-    if len(rows) * width > LIMIT or width > 100 or len(rows) > 1000:
+    if len(rows) * width > LIMIT or width > limit_engine.COLUMNS or len(rows) > limit_engine.ROWS:
         raise ValueError("貼り付ける行列数の上限です。")
-    if any(len(text) > 8000 for row in rows for text in row):
+    if any(len(text) > limit_engine.CELL_TEXT for row in rows for text in row):
         raise ValueError("一セルの入力は8,000文字以内です。")
     return [
         [
@@ -250,7 +250,7 @@ def clear(sheet, bounds, mode):
 
 
 def fill(sheet, bounds, direction, count, series):
-    if not 1 <= count <= 1000 or direction not in ("down", "right"):
+    if not 1 <= count <= limit_engine.ROWS or direction not in ("down", "right"):
         raise ValueError("連続入力する方向とセル数を指定してください。")
     data = matrix(sheet, bounds)
     r1, r2, c1, c2 = bounds
@@ -330,7 +330,7 @@ def replace(sheet, matches, query, replacement, mode):
         ):
             raise ValueError("対象が変わったか、表示形式が内部値と異なります。内部値を確認してください。")
         text = observed.replace(query, replacement)
-        if len(text) > 8000:
+        if len(text) > limit_engine.CELL_TEXT:
             raise ValueError("一セルの入力は8,000文字以内です。")
         kind = original["input"]["kind"]
         item = typed_cell(text, kind == "number") if kind in ("number", "text") else typed_special(text, kind)

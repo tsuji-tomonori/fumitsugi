@@ -11,7 +11,7 @@ const dist = "packages/frontend/dist";
 const sourceRoot = "packages/frontend/src/web_app";
 const sources = git("ls-tree","-r","-z","--name-only",sha,"--",sourceRoot)
   .toString().split("\0").filter(file => file.endsWith(".py"));
-const sharedModels = ["packages/model/src/spreadsheet_formula.py","packages/model/src/spreadsheet_functions.py","packages/model/src/spreadsheet_data_table.py","packages/model/src/spreadsheet_pivot.py","packages/model/src/spreadsheet_chart.py","packages/model/src/spreadsheet_display.py","packages/model/src/spreadsheet_rules.py","packages/model/src/spreadsheet_layout.py","packages/model/src/spreadsheet_workbook.py","packages/model/src/spreadsheet_import.py","packages/model/src/spreadsheet_export.py"];
+const sharedModels = ["packages/model/src/spreadsheet_formula.py","packages/model/src/spreadsheet_functions.py","packages/model/src/spreadsheet_data_table.py","packages/model/src/spreadsheet_pivot.py","packages/model/src/spreadsheet_chart.py","packages/model/src/spreadsheet_display.py","packages/model/src/spreadsheet_rules.py","packages/model/src/spreadsheet_layout.py","packages/model/src/spreadsheet_workbook.py","packages/model/src/spreadsheet_import.py","packages/model/src/spreadsheet_export.py","packages/model/src/spreadsheet_limits.py"];
 if(sources.includes(sourceRoot+"/native_formula.py")){
   for(const source of sharedModels){
     assert.equal(git("ls-tree","-r","--name-only",sha,"--",source).toString().trim(),source);
@@ -98,7 +98,8 @@ const intakeRequired = {
 };
 
 
-function checkedReport(report, plan, required=readerRequired) {
+function checkedReport(report, plan, required=readerRequired, branchless=[]) {
+  assert.ok(branchless.every(name=>required.includes(name)));
   assert.deepEqual(report.source_hashes,Object.fromEntries(Object.entries(plan).map(([name,entry])=>[name,entry.sha256])),"ブラウザー実配布のSHA不一致");
   assert.ok(report.measured_before_touch.length>0);
   assert.equal(new Set(report.measured_before_touch).size,report.measured_before_touch.length);
@@ -129,7 +130,9 @@ function checkedReport(report, plan, required=readerRequired) {
   for (const source of required) {
     assert.ok(report.measured_before_touch.includes(source),source+" runtime trace");
     assert.ok(report.coverage.files[source].summary.covered_lines>0);
-    assert.ok(report.coverage.files[source].summary.covered_branches>0);
+    const summary=report.coverage.files[source].summary;
+    if(branchless.includes(source))assert.equal(summary.num_branches,0);
+    else assert.ok(summary.covered_branches>0);
   }
 }
 

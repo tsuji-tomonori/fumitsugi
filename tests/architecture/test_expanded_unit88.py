@@ -1329,7 +1329,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     assert reached == expected_schemas
     assert body_contract.reachable_schemas(schemas) == expected_schemas
     assert body_contract.SCHEMA_DIGESTS.keys() == expected_schemas
-    assert len(cases) == len({case.key for case in cases}) == 394
+    assert len(cases) == len({case.key for case in cases}) == 403
     assert routes["POST", "/api/documents/{key}/revisions"] == "Revision"
     assert routes["PUT", "/api/documents/{key}/personal-draft"] == "PersonalDraft"
     assert routes["GET", "/api/profile"] is None
@@ -1701,3 +1701,1174 @@ def test_catalog_independent_unit88():
     managed = page(Wiki(admin=True), 2, "", "", [], view="metrics")
     assert managed["total"] == 14 and ids(managed) == ["p10", "p11", "p12", "q04"]
     assert page(Wiki(auditor=True), 0, "", "", ["q00"])["metrics"] is True
+
+
+def test_native_evidence_and_input_unit(expected_error):
+    """表示用の表根拠と保存入力を、固定原本・非表示・破損・上限・型の独立単体で検証する。"""
+    import base64
+    import hashlib
+    from types import SimpleNamespace
+
+    from pydantic import ValidationError
+
+    from packages.backend.src import native_evidence, native_review, schemas, spreadsheet
+    from packages.backend.src.spreadsheet import Workbook
+    from tests.test_native_evidence import fixture_book
+    from tests.test_native_spreadsheets import payload
+
+    document = "a" * 32
+    book = Workbook.model_validate(fixture_book(document, 3500)).model_dump()
+    revision = {
+        "id": "revision",
+        "document": document,
+        "spreadsheet_digest": spreadsheet.digest(book),
+        "native_derivation": native_review.derivation_receipt(book),
+    }
+    data = payload({"id": document, "sequence": 1}, book)
+    body = {"spreadsheet": book, "sections": data["sections"], "native_derivation": revision["native_derivation"]}
+    calls = []
+
+    def get_body(key):
+        calls.append(key)
+        assert key == "revision"
+        return deepcopy(body)
+
+    objects = SimpleNamespace(read=get_body)
+    assert native_evidence.book_for(objects, revision) == (body, book)
+    assert native_evidence.available(objects, revision) == (body, book)
+    assert calls == ["revision", "revision"]
+    old_body = deepcopy(body)
+    old_body.pop("native_derivation")
+    old_revision = {key: value for key, value in revision.items() if key != "native_derivation"}
+    assert native_evidence.available(SimpleNamespace(read=lambda _: old_body), old_revision) == (old_body, None)
+    assert native_evidence.available(objects, revision | {"spreadsheet_digest": "0" * 64}) == (None, None)
+    assert native_evidence.available(
+        objects, revision | {"native_derivation": {"version": 1, "digest": "0" * 64}}
+    ) == (None, None)
+    absent = SimpleNamespace(read=lambda _: (_ for _ in ()).throw(FileNotFoundError("revision")))
+    assert native_evidence.available(absent, revision) == (None, None)
+    items = [{"section": 1, "text": "固定値"}, {"section": 2, "text": "次の値"}]
+    expected_raw = (
+        b'{"section":1,"text":"' + "固定値".encode() + b'"}\n{"section":2,"text":"' + "次の値".encode() + b'"}\n'
+    )
+    assert native_evidence.index_receipt(items) == {
+        "version": 1,
+        "count": 2,
+        "digest": hashlib.sha256(expected_raw).hexdigest(),
+    }
+    assert native_evidence.index_receipt([]) == {
+        "version": 1,
+        "count": 0,
+        "digest": hashlib.sha256(b"").hexdigest(),
+    }
+    assert native_evidence.index_receipt(items[::-1])["digest"] != native_evidence.index_receipt(items)["digest"]
+    hidden_destination = deepcopy(book)
+    hidden_destination["tables"][0]["sheets"][0]["rows"][4]["hidden"] = True
+    visible_pivots = [
+        item["native"]
+        for item in native_evidence.projections(hidden_destination)
+        if item["native"]["kind"] == "pivot"
+    ]
+    assert visible_pivots == []
+
+    # 明細の指定範囲、結合領域、空値、エラー、非表示行列から根拠を作らない。
+    projected_book = deepcopy(book)
+    sheet = projected_book["tables"][0]["sheets"][0]
+    rect = {"first_row": "r1", "last_row": "r3", "first_column": "c1", "last_column": "c2"}
+    sheet["data_tables"] = [{"id": "sales", "name": "支店精算", "range": rect, "filters": []}]
+    chart = projected_book["chart_views"][0]
+    chart.update(pivot=None, named="sales", category="c1", scope="visible")
+    chart["series"][0]["field"] = "c2"
+    sheet["cells"].extend(
+        [
+            {"row": "r3", "column": "c1", "input": {"kind": "text", "value": "欠測対象"}},
+            {"row": "r3", "column": "c2", "input": {"kind": "blank", "value": None}},
+            {"row": "r4", "column": "c1", "input": {"kind": "error", "value": "#REF!"}},
+        ]
+    )
+    projections = list(native_evidence.projections(projected_book))
+    assert any("支店精算" in q["text"] for q in projections)
+    plotted = [q for q in projections if q["native"]["kind"] == "chart"]
+    assert (
+        len(plotted) == 1
+        and plotted[0]["native"]["source_range"] == "A1:B3"
+        and "表示行のみ" in plotted[0]["text"]
+    )
+    assert not any(q["native"]["kind"] == "cell" and q["native"]["range"] in {"B3", "A4"} for q in projections)
+    chart.update(scope="all", named=None, range=rect)
+    sheet["data_tables"] = []
+    sheet["rows"][2]["hidden"] = True
+    assert not any(q["native"]["kind"] == "chart" for q in native_evidence.projections(projected_book))
+    sheet["rows"][2]["hidden"] = False
+    sheet["columns"][1]["hidden"] = True
+    assert not any(q["native"]["kind"] == "chart" for q in native_evidence.projections(projected_book))
+    sheet["columns"][1]["hidden"] = False
+    chart["category"] = "unknown"
+    sheet["pivot_views"][0]["destination"]["row"] = "missing"
+    sheet["merges"] = [{"first_row": "r1", "last_row": "r1", "first_column": "c1", "last_column": "c2"}]
+    merged = list(native_evidence.projections(projected_book))
+    assert all(q["native"]["kind"] == "cell" for q in merged)
+    assert merged[0]["native"]["range"] == "A1:B1"
+    assert not any(q["native"]["range"] == "B1" for q in merged)
+    assert list(native_evidence.projections(None)) == []
+    sheet["hidden"] = True
+    assert list(native_evidence.projections(projected_book)) == []
+    assert native_evidence.public_text([{"heading": "題<!--表計算:" + document + "/one-->", "text": "本文"}]) == [
+        {"heading": "題", "text": "本文"}
+    ]
+
+    # 保存入力はPydanticの厳密な正本を直接検証し、HTTP/DBの試験へ依存しない。
+    assert (
+        schemas.OrganizationChange.model_validate({"action": "移管", "target": "p", "parent": "d"}).parent == "d"
+    )
+    assert schemas.OrganizationChange.model_validate({"action": "削除", "target": "p"}).parent is None
+    for change in ({"action": "移管", "target": "p"}, {"action": "削除", "target": "p", "parent": "d"}):
+        with expected_error(ValidationError, match="移管先"):
+            schemas.OrganizationChange.model_validate(change)
+    assert schemas.Rule.model_validate({"project": "p", "title": "規程", "checks": ["一", "二"]}).checks == [
+        "一",
+        "二",
+    ]
+    with expected_error(ValidationError, match="一度ずつ"):
+        schemas.Rule.model_validate({"project": "p", "title": "規程", "checks": ["一", " 一 "]})
+    assert (
+        schemas.InquiryAction.model_validate({"action": "回答", "expected": 1, "answer": "完了"}).answer == "完了"
+    )
+    assert schemas.InquiryAction.model_validate({"action": "確認", "expected": 1}).answer is None
+    for action in ({"action": "回答"}, {"action": "確認", "answer": "不要"}):
+        with expected_error(ValidationError, match="回答時だけ"):
+            schemas.InquiryAction.model_validate(action | {"expected": 1})
+    revision_input = {
+        "title": "境界",
+        "expected": 0,
+        "sections": [
+            {"heading": "1", "text": "あ" * 8000},
+            {"heading": "2", "text": "あ" * 8000},
+            {"heading": "3", "text": "a" * 2000},
+        ],
+    }
+    accepted = schemas.Revision.model_validate(revision_input)
+    assert sum(len(s.text.encode()) for s in accepted.sections) == 50000
+    oversize = deepcopy(revision_input)
+    oversize["sections"][2]["text"] += "a"
+    with expected_error(ValidationError, match="50 KB"):
+        schemas.Revision.model_validate(oversize)
+    assert schemas.Revision.model_validate(data).spreadsheet is not None
+    for files, reason in (
+        ([{"name": "same", "data": "YQ=="}, {"name": "same", "data": "Yg=="}], "添付名が重複"),
+        ([{"name": "bad", "data": "not base64"}], "base64"),
+        (
+            [
+                {"name": "one", "data": base64.b64encode(b"a" * 500001).decode()},
+                {"name": "two", "data": base64.b64encode(b"b" * 500000).decode()},
+            ],
+            "合計は1 MB",
+        ),
+    ):
+        with expected_error(ValidationError, match=reason):
+            schemas.Revision.model_validate(revision_input | {"attachments": files})
+    files = [
+        {"name": name, "data": base64.b64encode(data).decode()}
+        for name, data in (("one", b"a" * 500000), ("two", b"b" * 500000))
+    ]
+    assert len(schemas.Revision.model_validate(revision_input | {"attachments": files}).attachments) == 2
+    draft = {"title": "境界", "text": "あ" * 16666 + "ab", "expected": 0, "generation": 0}
+    assert len(schemas.PersonalDraft.model_validate(draft).text.encode()) == 50000
+    with expected_error(ValidationError, match="50 KB"):
+        schemas.PersonalDraft.model_validate(draft | {"text": draft["text"] + "a"})
+    assert schemas.PersonalDraft.model_validate(draft | {"attachments": []}).attachments == []
+    assert schemas.PersonalDraft.model_validate(draft).attachments is None
+    assert schemas.PersonalDraft.model_validate(draft).retry_id is None
+    assert schemas.PersonalDraft.model_validate(draft | {"retry_id": "a" * 32}).retry_id == "a" * 32
+    for invalid in ("a" * 31, "A" * 32, "g" * 32, "a" * 33):
+        with expected_error(ValidationError, match="retry_id"):
+            schemas.PersonalDraft.model_validate(draft | {"retry_id": invalid})
+    with expected_error(ValidationError, match="添付名が重複"):
+        schemas.PersonalDraft.model_validate(draft | {"attachments": [files[0], files[0]]})
+
+
+class UnitRecords:
+    def __init__(self, values):
+        self.data = {kind: {r["id"]: deepcopy(r) for r in rows} for kind, rows in values.items()}
+        self.writes = []
+        self.prefetched = []
+
+    def rows(self, kind):
+        return deepcopy(list(self.data.get(kind, {}).values()))
+
+    def get(self, kind, key):
+        return deepcopy(self.data.get(kind, {}).get(key))
+
+    def put(self, kind, row):
+        self.writes.append(("put", kind, row["id"]))
+        self.data.setdefault(kind, {})[row["id"]] = deepcopy(row)
+        return deepcopy(row)
+
+    def remove(self, kind, key):
+        self.writes.append(("remove", kind, key))
+        del self.data[kind][key]
+
+    def prefetch(self, kind, keys):
+        self.prefetched.append((kind, tuple(keys)))
+
+    def indexed_audit(self, trace):
+        return [r for r in self.rows("audit") if r.get("trace") == trace]
+
+    def document_audit(self, key):
+        return [r for r in self.rows("audit") if r["document"] == key]
+
+
+class UnitActor:
+    def __init__(self, db, me, *, admin=False, auditor=False, memberships=()):
+        self.db, self.me, self.admin, self.auditor = db, me, admin, auditor
+        self.memberships = memberships
+        self.objects = None
+        self.public = []
+        self.tasks = []
+        self.requests = []
+
+    def groups(self):
+        return [r | {"is_member": self.member(r)} for r in self.db.rows("group")]
+
+    def member(self, group):
+        return group["id"] in self.memberships
+
+    def scopes(self, doc):
+        current = doc.get("project")
+        while current and (row := self.db.get("group", current)):
+            yield row
+            current = row.get("parent")
+
+    def listing(self, work=False):
+        return self.tasks if work else self.public
+
+    def access_requests(self):
+        return self.requests
+
+    def row(self, kind, key):
+        from packages.backend.src.errors import require
+
+        row = self.db.get(kind, key)
+        require(row is not None, 404)
+        return row
+
+    def readable_revision(self, key, _):
+        doc = self.row("doc", key)
+        return doc, self.row("rev", doc["published"])
+
+    def fence(self, doc):
+        assert doc["id"] == "public"
+
+    def policy(self):
+        return self.db.get("policy", "global")
+
+    def assignee_candidates(self, role, doc):
+        return self.row("group", doc["project"])["leaders"] if role == "leader" else ()
+
+    def audience_for(self, doc, subject):
+        return subject != "excluded"
+
+
+def test_governance_services_independent_units(expected_error, monkeypatch):
+    """通知・問い合わせ・名簿・本人連絡先・監査・組織変更は現在の権限、正確な範囲、世代を照合する。"""
+    from types import SimpleNamespace as Cmd
+
+    from packages.backend.src import activity, messages
+    from packages.backend.src.errors import Problem
+
+    date = "2027-01-01T00:00:00+00:00"
+    earlier = "2026-12-31T23:00:00+00:00"
+    db = UnitRecords(
+        {
+            "group": [
+                {
+                    "id": "p",
+                    "kind": "部署",
+                    "name": "部門",
+                    "members": ["reader", "reader", "other"],
+                    "leaders": ["admin"],
+                },
+                {"id": "tag", "kind": "タグ", "name": "分類", "members": [], "leaders": []},
+                {"id": "outside", "kind": "部署", "name": "外部", "members": [], "leaders": []},
+            ],
+            "doc": [{"id": "public", "project": "p", "published": "r1"}, {"id": "hidden", "project": "outside"}],
+            "rev": [{"id": "r1"}],
+            "audit": [
+                {
+                    "id": "a",
+                    "document": "public",
+                    "actor": "reader",
+                    "time": earlier,
+                    "kind": "閲覧",
+                    "trace": "t",
+                },
+                {"id": "b", "document": "public", "actor": "reader", "time": date, "kind": "閲覧", "trace": "t"},
+                {
+                    "id": "c",
+                    "document": "public",
+                    "actor": "other",
+                    "time": date,
+                    "kind": "回答参照",
+                    "trace": "u",
+                },
+                {"id": "d", "document": "hidden", "actor": "other", "time": date, "kind": "閲覧", "trace": "t"},
+                {"id": "e", "document": "missing", "actor": "other", "time": date, "kind": "閲覧", "trace": "t"},
+            ],
+            "notice": [{"id": "r1"}],
+            "bulletin": [{"id": "old", "target": "outside", "people": ["reader"], "title": "非表示"}],
+            "hidden-view": [{"id": "other", "owner": "other", "document": "public", "time": date}],
+            "favorite": [{"id": "other", "owner": "other", "document": "hidden", "time": date}],
+        }
+    )
+    reader = UnitActor(db, "reader", memberships=["p"])
+    admin = UnitActor(db, "admin", admin=True, memberships=["p"])
+    other = UnitActor(db, "other")
+    second = UnitActor(db, "second", admin=True)
+    reader.public = [
+        {"id": "public", "revision": "r1", "title": "公開", "requires_request": False},
+        {"id": "hidden", "revision": "r2", "title": "制限", "requires_request": True},
+    ]
+    reader.tasks = [
+        {"id": "d1", "sequence": 2, "title": "承認", "progress": {"can_vote": True}},
+        {
+            "id": "d2",
+            "revision": "s2",
+            "title": "修正",
+            "applicant": "reader",
+            "progress": {"can_vote": False, "status": "差戻し"},
+        },
+        {
+            "id": "d3",
+            "revision": "s3",
+            "title": "別人",
+            "applicant": "other",
+            "progress": {"can_vote": False, "status": "差戻し"},
+        },
+        {"id": "d4"},
+    ]
+    reader.requests = [
+        {"id": "x1", "generation": 2, "title": "閲覧承認", "author": "other", "can_vote": True},
+        {
+            "id": "x2",
+            "generation": 3,
+            "title": "差戻し",
+            "author": "reader",
+            "can_vote": False,
+            "status": "差戻し",
+        },
+        {"id": "x3", "generation": 4, "title": "別人", "author": "other", "can_vote": False, "status": "差戻し"},
+    ]
+    body = Cmd(target="p", title="共有", nonce="a", receipt=None)
+    with expected_error(Problem, match="権限"):
+        messages.bulletin(reader, body)
+    with expected_error(Problem, match="宛先"):
+        messages.bulletin(admin, Cmd(target="tag", title="共有", nonce="a", receipt=None))
+    preview = messages.bulletin(admin, body)
+    assert preview["count"] == 3 and preview["sent"] is False and db.writes == []
+    body.receipt = "invalid"
+    with expected_error(Problem, match="対象が"):
+        messages.bulletin(admin, body)
+    body.receipt = preview["receipt"]
+    assert messages.bulletin(admin, body)["sent"] is True
+    assert messages.bulletin(admin, body)["sent"] is True
+    assert db.writes == [("put", "bulletin", preview["receipt"])]
+    assert db.get("bulletin", preview["receipt"])["people"] == ["admin", "other", "reader"]
+
+    own = activity.history(reader, "self", "t")
+    assert [r["time"] for r in own] == [date, earlier]
+    assert len(activity.history(admin, "organization")) == 3
+    assert len(activity.history(admin, "organization", "t")) == 2
+    assert activity.history(other, "self", "t") == [
+        {"time": date, "kind": "閲覧", "trace": "t"},
+        {"time": date, "kind": "閲覧", "trace": "t"},
+    ]
+    with expected_error(Problem, match="権限"):
+        activity.history(reader, "organization")
+    with expected_error(Problem, match="見つかりません"):
+        activity.history(reader, "self", "unknown")
+    assert activity.audit_documents(admin, db.rows("audit")) == {"public"}
+    monkeypatch.setenv("ORIGIN_SECRET", "isolated-unit")
+    receipt = activity.answer_receipt(reader)
+    key = activity.inquire(reader, "t", "self")["id"]
+    assert activity.inquire(reader, "t", "self")["id"] == key
+    signed = activity.inquire(reader, receipt["request_id"], "self", receipt["inquiry_proof"])
+    assert signed["reporter"] == "reader"
+    for actor, scope, proof in (
+        (other, "self", receipt["inquiry_proof"]),
+        (reader, "organization", receipt["inquiry_proof"]),
+        (reader, "self", "非ASCII"),
+    ):
+        with expected_error(Problem, match="見つかりません"):
+            activity.inquire(actor, receipt["request_id"], scope, proof)
+    with expected_error(Problem, match="権限"):
+        activity.inbox(reader)
+    assert {r["id"] for r in activity.inbox(admin)} == {key, signed["id"]}
+    with expected_error(Problem, match="受付がありません"):
+        activity.transition(other, key, Cmd(action="確認", expected=0))
+    with expected_error(Problem, match="権限"):
+        activity.transition(reader, key, Cmd(action="確認", expected=0))
+    assert activity.transition(admin, key, Cmd(action="引受", expected=0))["actions"] == ["回答"]
+    assert activity.transition(second, key, Cmd(action="引継", expected=1))["assignee"] == "second"
+    with expected_error(Problem, match="別の操作"):
+        activity.transition(admin, key, Cmd(action="回答", expected=1, answer="旧"))
+    row = activity.transition(second, key, Cmd(action="回答", expected=2, answer="秘密の回答"))
+    assert row["generation"] == 3 and row["answer"] == "秘密の回答"
+    assert activity.presentation(admin, db.get("inquiry", key))["answer"] is None
+    assert activity.presentation(admin, db.get("inquiry", key))["history"] == []
+    assert activity.presentation(reader, db.get("inquiry", key))["actions"] == ["確認"]
+    feed = messages.feed(reader)
+    assert sorted(r["kind"] for r in feed["items"]) == sorted(
+        ["周知", "公開", "公開承認依頼", "公開差戻し", "閲覧承認依頼", "閲覧差戻し", "問い合わせ回答"]
+    )
+    assert (feed["unread"], feed["pending"]) == (7, 5)
+    assert feed["items"][0]["action"] is True
+    mark = feed["items"][0]["id"]
+    assert messages.feed(reader, mark)["unread"] == 6
+    assert messages.feed(reader, mark)["unread"] == 6
+    with expected_error(Problem, match="対象の通知"):
+        messages.feed(other, mark)
+    assert db.get("read-receipt", mark)["owner"] == "reader"
+    assert activity.transition(reader, key, Cmd(action="確認", expected=3))["status"] == "完了"
+    assert messages.feed(reader)["pending"] == 4
+
+    assert activity.shelf(reader, "お気に入り") == []
+    assert [r["id"] for r in activity.shelf(reader, "履歴")] == ["public"]
+    with expected_error(Problem, match="公開版"):
+        activity.bookmark(reader, "public", Cmd(revision="old", action="登録"))
+    assert activity.bookmark(reader, "public", Cmd(revision="r1", action="登録")) == {"favorite": True}
+    assert activity.bookmark(reader, "public", Cmd(revision="r1", action="登録")) == {"favorite": True}
+    assert [r["id"] for r in activity.shelf(reader, "お気に入り")] == ["public"]
+    assert activity.bookmark(reader, "public", Cmd(revision="r1", action="解除")) == {"favorite": False}
+    assert activity.bookmark(reader, "public", Cmd(revision="r1", action="解除")) == {"favorite": False}
+    monkeypatch.setattr(activity, "now", lambda: date)
+    assert activity.bookmark(reader, "public", Cmd(revision="r1", action="履歴から削除")) == {"favorite": False}
+    assert activity.shelf(reader, "履歴") == []
+    _directory_independent_boundaries(expected_error, monkeypatch)
+    _audit_metrics_independent_boundaries(expected_error, monkeypatch)
+    _organization_change_independent_boundaries(expected_error)
+
+
+def _directory_independent_boundaries(expected_error, monkeypatch):
+    """所属と氏名の開示を別々に判定し、招待・本人連絡先の境界失敗と世代競合で原本を変えない。"""
+    import io
+    import json
+    from types import SimpleNamespace as Cmd
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src import directory, schemas
+    from packages.backend.src.errors import Problem
+
+    db = UnitRecords(
+        {
+            "group": [
+                {
+                    "id": "parent",
+                    "kind": "部署",
+                    "name": "本部",
+                    "members": ["member", "unverified"],
+                    "leaders": ["lead"],
+                    "verified": ["lead", "member"],
+                },
+                {
+                    "id": "child",
+                    "kind": "プロジェクト",
+                    "name": "子",
+                    "parent": "parent",
+                    "members": ["other"],
+                    "leaders": ["lead2"],
+                    "verified": ["lead2"],
+                },
+                {"id": "outside", "kind": "部署", "name": "外部", "leaders": ["alien"], "members": []},
+                {"id": "tag", "kind": "タグ", "name": "分類", "members": [], "leaders": []},
+            ],
+            "profile": [
+                {"id": p, "name": "氏名" + p, "display_name": p}
+                for p in ("member", "unverified", "lead", "lead2", "other", "alien")
+            ],
+            "governance": [{"id": "administrators", "generation": 1, "roles": {}, "disabled": ["unverified"]}],
+        }
+    )
+    member = UnitActor(db, "member", memberships=["parent"])
+    lead = UnitActor(db, "lead", memberships=["parent"])
+    admin = UnitActor(db, "admin", admin=True)
+    absent = UnitActor(db, "absent")
+    with expected_error(Problem, match="所属一覧"):
+        directory.roster(absent, "parent")
+    with expected_error(Problem, match="所属一覧"):
+        directory.roster(admin, "tag")
+    visible = directory.roster(member, "parent")
+    assert [p["subject"] for p in visible] == ["lead", "member"]
+    assert all(p["membership"] == "直接" for p in visible)
+    all_lead = directory.roster(lead, "parent")
+    assert [p["subject"] for p in all_lead] == ["lead", "member", "unverified", "lead2"]
+    assert all_lead[2]["status"] == "利用停止" and all_lead[2]["name"] is None
+    assert all_lead[-1]["membership"] == "継承" and all_lead[-1]["name"] == "氏名lead2"
+    all_admin = directory.roster(admin, "parent")
+    assert len(all_admin) == 5 and all_admin[2]["name"] == "氏名unverified"
+    assert directory.roster(admin, "parent", 2, 1) == all_admin[1:3]
+    assert directory.roster(admin, "parent", 2, 3) == all_admin[3:5]
+    assert directory.roster(admin, "parent", 2, 9) == []
+    assert directory.own_profile(absent) == {"id": "absent", "name": "", "display_name": "", "generation": 0}
+    assert directory.own_profile(member)["generation"] == 0
+    assert (
+        directory.own_profile(member, Cmd(expected=0, name="新しい名前", display_name="名称"))["generation"] == 1
+    )
+    with expected_error(Problem, match="プロフィールが変更"):
+        directory.own_profile(member, Cmd(expected=0, name="上書き禁止", display_name="旧"))
+    assert directory.own_profile(member)["name"] == "新しい名前"
+    assert directory.own_profile(absent, Cmd(expected=0, name="追加", display_name="追加"))["generation"] == 1
+
+    class External:
+        payload = None
+        error = None
+        identity = {}
+        record = {}
+        create_error = None
+
+        def invoke(self, **kwargs):
+            self.payload = json.loads(kwargs["Payload"])
+            assert kwargs["FunctionName"] == "synthetic-invite"
+            if self.error == "sdk":
+                raise ClientError({"Error": {"Code": "AccessDenied", "Message": "synthetic"}}, "Invoke")
+            if self.error == "function":
+                return {"FunctionError": "Unhandled"}
+            if self.error == "missing":
+                return {}
+            if self.error == "malformed":
+                return {"Payload": io.BytesIO(b"not-json")}
+            return {"Payload": io.BytesIO(json.dumps(self.identity).encode())}
+
+        def admin_create_user(self, **kwargs):
+            assert kwargs["UserPoolId"] == "synthetic-pool"
+            assert kwargs["DesiredDeliveryMediums"] == ["EMAIL"]
+            if self.create_error:
+                raise ClientError(
+                    {"Error": {"Code": self.create_error, "Message": "synthetic"}}, "AdminCreateUser"
+                )
+            return {"User": {"Attributes": self.record["UserAttributes"]}}
+
+        def admin_get_user(self, **kwargs):
+            assert kwargs["UserPoolId"] == "synthetic-pool"
+            return self.record
+
+    external = External()
+    monkeypatch.setenv("POOL", "synthetic-pool")
+    monkeypatch.setenv("INVITE_FUNCTION", "synthetic-invite")
+    monkeypatch.setattr(boto3, "client", lambda service, **kw: external)
+    values = {
+        "sub": "new-id",
+        "email": "new@example.test",
+        "name": "招待",
+        "nickname": "表示",
+        "email_verified": "true",
+    }
+    external.record = {"UserAttributes": [{"Name": k, "Value": v} for k, v in values.items()], "Enabled": True}
+    event = {"email": "new@example.test", "name": "招待", "display_name": "表示"}
+    assert directory.provision(event, None) == {"subject": "new-id"}
+    external.create_error = "UsernameExistsException"
+    assert directory.provision(event, None) == {"subject": "new-id"}
+    assert directory.provision(event | {"name": "別名"}, None) == {"conflict": True}
+    external.create_error = "AccessDenied"
+    with expected_error(ClientError, match="AccessDenied"):
+        directory.provision(event, None)
+    request = {"operation": "verified_contact", "username": "new@example.test", "subject": "new-id"}
+    assert directory.provision(request, None) == {"subject": "new-id", "contact": "new@example.test"}
+    assert directory.provision(request | {"subject": "other"}, None) == {"conflict": True}
+    external.record["Enabled"] = False
+    assert directory.provision(request, None) == {"conflict": True}
+    external.record["Enabled"] = True
+    external.record["UserAttributes"][-1]["Value"] = "false"
+    assert directory.provision(request, None) == {"subject": "new-id", "contact": None}
+    assert not directory.valid_contact(None) and not directory.valid_contact("a" * 254 + "@x.jp")
+    assert not directory.valid_contact("not-an-email")
+
+    for error in ("sdk", "function", "missing", "malformed"):
+        external.error = error
+        with expected_error(Problem, match="失敗"):
+            directory.directory_request({"operation": "synthetic"}, "失敗")
+    external.error = None
+    external.identity = ["bad"]
+    with expected_error(Problem, match="失敗"):
+        directory.directory_request({}, "失敗")
+    for identity in (
+        {"conflict": True},
+        {"subject": "other", "contact": None},
+        {"subject": "member"},
+        {"subject": "member", "contact": "malformed"},
+    ):
+        external.identity = identity
+        with expected_error(Problem, match="確認済み"):
+            directory.verified_contact(member, "member-name")
+    external.identity = {"subject": "member", "contact": None}
+    assert directory.verified_contact(member, "member-name") is None
+    external.identity = {"subject": "member", "contact": "member@example.test"}
+    assert directory.verified_contact(member, "member-name") == "member@example.test"
+    assert external.payload == {"operation": "verified_contact", "username": "member-name", "subject": "member"}
+    for name in (None, "", "a" * 129):
+        with expected_error(Problem, match="確認済み"):
+            directory.verified_contact(member, name)
+    invitation = schemas.Invitation.model_validate(event)
+    with expected_error(Problem, match="権限"):
+        directory.invite(member, invitation)
+    external.identity = {"conflict": True}
+    with expected_error(Problem, match="登録済み"):
+        directory.invite(admin, invitation)
+    for subject in (None, "", "a" * 101, "日本語", "x/y"):
+        external.identity = {"subject": subject}
+        with expected_error(Problem, match="招待"):
+            directory.invite(admin, invitation)
+    external.identity = {"subject": "new-id"}
+    saved = directory.invite(admin, invitation)
+    assert saved == {"id": "new-id", "name": "招待", "display_name": "表示"}
+    before = list(db.writes)
+    assert directory.invite(admin, invitation) == saved and db.writes == before
+    with expected_error(Problem, match="既存"):
+        directory.invite(admin, schemas.Invitation.model_validate(event | {"name": "別名"}))
+    db.put("profile", saved | {"disabled": True})
+    with expected_error(Problem, match="既存"):
+        directory.invite(admin, invitation)
+
+
+def _audit_metrics_independent_boundaries(expected_error, monkeypatch):
+    """現在の監査権限・日本時間範囲・決定理由の対応・固定ページの期限を独立に検査する。"""
+    from datetime import UTC, date, datetime
+
+    from packages.backend.src import insights
+    from packages.backend.src.errors import Problem
+
+    at = "2026-12-30T15:00:00+00:00"
+    previous = "2026-12-30T14:59:59+00:00"
+    after = "2026-12-31T15:00:00+00:00"
+    day = date(2026, 12, 31)
+    assert insights.during({"time": at}, day, day)
+    assert not insights.during({"time": previous}, day, None)
+    assert not insights.during({"time": after}, None, day)
+    assert insights.during({"time": previous}, None, None)
+    rows = [
+        {
+            "id": id_,
+            "document": doc,
+            "actor": actor,
+            "time": time,
+            "kind": kind,
+            "trace": "trace",
+            "revision": "v",
+            **extra,
+        }
+        for id_, doc, actor, time, kind, extra in (
+            ("a", "public", "reader", at, "閲覧", {"source": "検索"}),
+            ("b", "public", "reader", at, "閲覧", {}),
+            ("c", "public", "reader", at, "回答参照", {}),
+            ("d", "public", "outsider", at, "閲覧", {}),
+            ("e", "public", "reader", previous, "閲覧", {}),
+            ("f", "hidden", "reader", at, "閲覧", {}),
+            ("g", "public", "lead", at, "承認", {"decision_key": "current"}),
+            ("h", "public", "lead", at, "承認", {"reason_recorded": False}),
+            ("i", "public", "lead", at, "差戻し", {}),
+            ("j", "public", "lead", at, "閲覧承認", {"decision_key": "other", "applicant": "reader"}),
+        )
+    ]
+    db = UnitRecords(
+        {
+            "group": [
+                {
+                    "id": "p",
+                    "kind": "部署",
+                    "name": "内部",
+                    "leaders": ["lead"],
+                    "members": ["reader", "disabled"],
+                },
+                {"id": "q", "kind": "部署", "name": "外部", "leaders": [], "members": ["outsider"]},
+                {"id": "tag", "kind": "タグ", "leaders": [], "members": ["not-actor"]},
+            ],
+            "doc": [
+                {"id": "public", "project": "p", "owner": "admin", "published": "v"},
+                {"id": "hidden", "project": "q", "owner": "other", "published": "v"},
+                {"id": "draft", "project": "p", "owner": "admin", "published": None},
+            ],
+            "rev": [{"id": "v", "title": "公開"}],
+            "audit": rows,
+            "decision": [
+                {
+                    "id": "current",
+                    "actor": "lead",
+                    "time": at,
+                    "event": "g",
+                    "document": "public",
+                    "revision": "v",
+                    "result": "承認",
+                    "reason_recorded": True,
+                    "reason": "本文は非公開",
+                },
+                {"id": "publication/v", "actor": "lead", "time": at, "reason": "理由の記入なし"},
+                {
+                    "id": "other",
+                    "actor": "lead",
+                    "author": "outsider",
+                    "time": at,
+                    "event": "j",
+                    "document": "public",
+                    "revision": "v",
+                    "result": "閲覧承認",
+                },
+            ],
+            "profile": [{"id": "extra"}, {"id": "disabled", "disabled": True}],
+            "governance": [{"id": "administrators", "generation": 1, "roles": {}, "disabled": ["disabled"]}],
+        }
+    )
+
+    class MetricsActor(UnitActor):
+        def visible(self, doc):
+            return self.me in {"admin", "reader", "lead", "disabled"} and doc["project"] == "p"
+
+        def requires_access(self, doc):
+            return doc["id"] == "public"
+
+        def access_id(self, doc):
+            return self.me + "/" + doc["id"]
+
+    admin = MetricsActor(db, "admin", admin=True, memberships=["p"])
+    reader = MetricsActor(db, "reader", memberships=["p"])
+    auditor = MetricsActor(db, "auditor", auditor=True, memberships=["p"])
+    monkeypatch.setattr(insights, "Wiki", lambda db, objects, subject: MetricsActor(db, subject))
+    assert insights.report(admin, day, day) == [
+        {
+            "document": "public",
+            "title": "公開",
+            "audience": 2,
+            "views": 2,
+            "citations": 1,
+            "arrivals": 1,
+            "readers": 1,
+        }
+    ]
+    assert insights.report(reader, day, day) == []
+    with expected_error(Problem, match="期間"):
+        insights.report(admin, day, date(2026, 12, 30))
+    with expected_error(Problem, match="権限"):
+        insights.audit_rows(reader, None, None, None, None, None)
+    with expected_error(Problem, match="期間"):
+        insights.audit_rows(admin, day, date(2026, 12, 30), None, None, None)
+    output = insights.audit_rows(auditor, day, day, None, None, None)
+    assert [r["id"] for r in output] == ["j", "i", "h", "g", "d", "c", "b", "a"]
+    assert "decision" not in output[0] and output[1]["reason_recorded"] is False
+    assert output[2]["reason_recorded"] is False and output[3]["reason_recorded"] is True
+    assert "本文は非公開" not in str(output)
+    assert insights.audit_rows(admin, day, day, None, "hidden", None) == []
+    assert insights.audit_rows(admin, day, day, None, "missing", None) == []
+    assert insights.audit_rows(admin, day, day, "trace", "public", "承認") == [output[2], output[3]]
+    assert insights.audit_rows(admin, day, day, None, "public", "承認") == [output[2], output[3]]
+    assert insights.audit_rows(admin, day, day, "trace", None, None) == output
+    assert insights.audit_rows(admin, day, day, "other", None, None) == []
+    for modified in (
+        {"actor": "other"},
+        {"event": "wrong"},
+        {"document": "wrong"},
+        {"revision": "wrong"},
+        {"result": "差戻し"},
+    ):
+        assert insights.audit_decision(rows[-4], db.get("decision", "current") | modified) is None
+    legacy = {"id": "old", "actor": "lead", "time": at, "reason": "旧理由"}
+    assert insights.audit_decision(rows[-4], legacy) is None
+    assert insights.audit_decision(rows[-4], None) is None
+    assert insights.audit_decision_key({"kind": "差戻し"}) is None
+    observed = datetime(2027, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(insights, "now", lambda: "2027-01-02T00:00:00+00:00")
+    with expected_error(Problem, match="タイムゾーン"):
+        insights.audit_snapshot(admin, day, day, None, None, None, datetime(2027, 1, 1), None)
+    with expected_error(Problem, match="検索時点"):
+        insights.audit_snapshot(admin, day, day, None, None, None, None, "bad")
+    with expected_error(Problem, match="未来"):
+        insights.audit_snapshot(admin, day, day, None, None, None, datetime(2028, 1, 1, tzinfo=UTC), None)
+    page = insights.audit_page(admin, day, day, None, None, None, observed, None, 1, 3)
+    assert (page["total"], page["pages"], page["rows"]) == (8, 3, output[:3])
+    with expected_error(Problem, match="検索時点"):
+        insights.audit_page(admin, day, day, None, None, None, observed, None, 2, 3)
+    assert (
+        insights.audit_page(admin, day, day, None, None, None, observed, page["snapshot"], 2, 3)["rows"]
+        == output[3:6]
+    )
+    with expected_error(Problem, match="ページ"):
+        insights.audit_page(admin, day, day, None, None, None, observed, page["snapshot"], 4, 3)
+    with expected_error(Problem, match="監査範囲"):
+        insights.audit_page(auditor, day, day, None, None, None, observed, page["snapshot"], 2, 3)
+    assert insights.export(admin, day, day, None, None, None, observed, page["snapshot"]) == output
+    exported = db.rows("audit-export")
+    assert len(exported) == 1 and exported[0]["count"] == 8 and exported[0]["snapshot"] == page["snapshot"]
+    assert insights.audit_rows(admin, day, day, None, None, None, datetime.fromisoformat(at)) == []
+
+
+def _organization_change_independent_boundaries(expected_error):
+    """組織変更の世代・担当・参照範囲を再確認し、古い確認や自己停止で操作を確定しない。"""
+    from packages.backend.src import organization_changes as org
+    from packages.backend.src import schemas
+    from packages.backend.src.errors import Problem
+
+    def command(action, target, parent=None):
+        return schemas.OrganizationChange.model_validate({"action": action, "target": target, "parent": parent})
+
+    db = UnitRecords(
+        {
+            "group": [
+                {
+                    "id": "p",
+                    "kind": "部署",
+                    "name": "部署",
+                    "parent": None,
+                    "generation": 1,
+                    "members": ["target"],
+                    "leaders": ["target"],
+                },
+                {
+                    "id": "child",
+                    "kind": "プロジェクト",
+                    "name": "子",
+                    "parent": "p",
+                    "generation": 1,
+                    "members": ["other"],
+                    "leaders": ["admin"],
+                },
+                {
+                    "id": "next",
+                    "kind": "部署",
+                    "name": "移管先",
+                    "parent": None,
+                    "generation": 2,
+                    "members": [],
+                    "leaders": [],
+                },
+                {
+                    "id": "empty",
+                    "kind": "部署",
+                    "name": "空",
+                    "parent": None,
+                    "generation": 1,
+                    "members": [],
+                    "leaders": [],
+                },
+                {
+                    "id": "tag",
+                    "kind": "タグ",
+                    "name": "分類",
+                    "parent": None,
+                    "generation": 1,
+                    "members": [],
+                    "leaders": [],
+                },
+            ],
+            "profile": [{"id": "target", "generation": 4}, {"id": "other"}, {"id": "disabled", "disabled": True}],
+            "governance": [
+                {"id": "administrators", "generation": 2, "roles": {"admin": True}, "disabled": ["disabled"]}
+            ],
+            "policy": [{"id": "global", "steps": ["p"], "access_steps": [], "viewers": []}],
+            "doc": [
+                {"id": "one", "project": "p", "owner": "other", "draft": "r1", "sequence": 3, "viewers": ["p"]},
+                {"id": "two", "project": "child", "owner": "target", "draft": "r2", "sequence": 2},
+                {"id": "three", "project": "next", "owner": "other", "draft": None, "sequence": 1},
+            ],
+            "rev": [
+                {"id": "r1", "steps": ["person/target"], "votes": []},
+                {"id": "r2", "steps": ["admin"], "votes": [], "vote_stages": []},
+            ],
+            "rule": [{"id": "rule", "project": "child"}],
+            "inquiry": [
+                {"id": "ticket", "assignee": "target", "status": "対応中", "generation": 1},
+                {"id": "done", "assignee": "target", "status": "完了"},
+            ],
+            "access": [
+                {
+                    "id": "pending",
+                    "document": "one",
+                    "author": "other",
+                    "status": "承認待ち",
+                    "steps": ["person/target"],
+                    "votes": [],
+                    "generation": 1,
+                },
+                {
+                    "id": "grant",
+                    "document": "one",
+                    "author": "target",
+                    "status": "承認済み",
+                    "votes": [],
+                    "generation": 1,
+                },
+                {
+                    "id": "other",
+                    "document": "three",
+                    "author": "other",
+                    "status": "承認済み",
+                    "votes": [],
+                    "generation": 1,
+                },
+                {
+                    "id": "possible",
+                    "document": "two",
+                    "author": "other",
+                    "status": "承認待ち",
+                    "steps": ["admin"],
+                    "votes": [],
+                    "generation": 2,
+                },
+                {
+                    "id": "voted",
+                    "document": "three",
+                    "author": "other",
+                    "status": "承認待ち",
+                    "steps": ["admin"],
+                    "votes": ["target"],
+                    "generation": 2,
+                },
+            ],
+        }
+    )
+    admin = UnitActor(db, "admin", admin=True)
+    outsider = UnitActor(db, "other")
+    assert org.administrators(UnitRecords({})) == {"id": "administrators", "generation": 0, "roles": {}}
+    with expected_error(Problem, match="権限"):
+        org.preview(outsider, command("削除", "empty"))
+    with expected_error(Problem, match="停止"):
+        org.preview(admin, command("利用停止", "admin"))
+    with expected_error(Problem, match="停止済み"):
+        org.preview(admin, command("利用停止", "disabled"))
+    c = command("利用停止", "target")
+    preview = org.preview(admin, c)
+    assert preview["generation"] == 2 and preview["profile_generation"] == 4
+    assert preview["documents"] == ["one", "two"] and preview["groups"] == ["p"]
+    assert preview["sole"] == ["p"] and preview["tickets"] == ["ticket"]
+    assert preview["pending"] == ["pending", "voted"] and preview["grants"] == ["grant"]
+    assert preview["reviews"] == ["one"] and preview["admin_possible"] == ["possible", "two"]
+    assert preview["references"] == 3 and preview["admin_retained"] == "admin"
+    assert db.writes == []
+    db.put("inquiry", db.get("inquiry", "ticket") | {"generation": 2})
+    assert org.preview(admin, c)["receipt"] != preview["receipt"]
+    with expected_error(Problem, match="影響範囲"):
+        org.apply(admin, c, preview["receipt"])
+    assert "disabled" not in db.get("profile", "target")
+    preview = org.preview(admin, c)
+    saved = org.apply(admin, c, preview["receipt"])
+    assert saved["actor"] == "admin" and saved["impact"] == preview
+    assert db.get("profile", "target")["disabled"] is True
+    assert db.get("profile", "target")["generation"] == 5
+    roles = org.administrators(db)
+    assert roles["disabled"] == ["disabled", "target"] and roles["roles"]["target"] is False
+    writes = list(db.writes)
+    assert org.apply(admin, c, preview["receipt"]) == saved and db.writes == writes
+    with expected_error(Problem, match="確認内容"):
+        org.apply(admin, command("剥奪", "other"), preview["receipt"])
+    with expected_error(Problem, match="停止済み"):
+        org.preview(admin, command("付与", "target"))
+    with expected_error(Problem, match="自分"):
+        org.preview(admin, command("付与", "admin"))
+    with expected_error(Problem, match="利用者"):
+        org.preview(admin, command("付与", "missing"))
+    for action, state in (("付与", True), ("剥奪", False)):
+        c = command(action, "other")
+        preview = org.preview(admin, c)
+        assert preview["documents"] == [] and preview["references"] == 0
+        org.apply(admin, c, preview["receipt"])
+        assert org.administrators(db)["roles"]["other"] is state
+    with expected_error(Problem, match="部署"):
+        org.preview(admin, command("削除", "tag"))
+    c = command("削除", "p")
+    preview = org.preview(admin, c)
+    assert preview["groups"] == ["child"] and preview["documents"] == ["one", "two"] and preview["references"] == 3
+    with expected_error(Problem, match="使用中"):
+        org.apply(admin, c, preview["receipt"])
+    assert db.get("group", "p")["parent"] is None
+    for target, parent in (("p", "p"), ("p", "child"), ("child", "p"), ("p", "tag")):
+        with expected_error(Problem, match="移管先"):
+            org.preview(admin, command("移管", target, parent))
+    c = command("移管", "child", "next")
+    preview = org.preview(admin, c)
+    assert preview["documents"] == ["two"]
+    org.apply(admin, c, preview["receipt"])
+    assert db.get("group", "child")["parent"] == "next" and db.get("group", "child")["generation"] == 2
+    assert db.get("doc", "two")["sequence"] == 3 and db.get("doc", "two")["access_epoch"] == 1
+    assert db.get("doc", "one")["sequence"] == 3
+    c = command("削除", "empty")
+    preview = org.preview(admin, c)
+    org.apply(admin, c, preview["receipt"])
+    assert db.get("group", "empty") is None
+
+
+def test_native_perf_receipt_boundaries(expected_error):
+    """性能の達成・未達と測定対象を分離し、欠測や偽p95、秘匿対象入りの実測票を受理しない。"""
+    from packages.tools.ci import native_perf_receipt as perf
+
+    contract = perf.contract()
+    legal = contract["legal_fixture"]
+    assert contract["candidate"] == {
+        "rows": 1000,
+        "columns": 20,
+        "admissible": False,
+        "reason": "全候補セル数が保存上限を超えるため、合法な独立fixtureで測定。",
+    }
+    assert (contract["samples"], contract["warmup"], contract["inputTarget"], contract["derivedTarget"]) == (
+        30,
+        3,
+        100,
+        1000,
+    )
+    assert (legal["rows"], legal["columns"], legal["storedCells"]) == (240, 20, 720)
+    assert 90_000 <= legal["normalizedBytes"] <= 100_000
+
+    # 固定した合成時刻だけを使う単体検査。実ブラウザーの性能測定を名乗らない。
+    # 29番目で合否が変わる値と最大値を入れ、順序・平均・最大値による誤判定を検出する。
+    def receipt(width, input_seconds, derived_seconds, meets):
+        return {
+            "case": f"perf-{width}",
+            "width": width,
+            "height": 1000 if width == 1280 else 1024,
+            "input": input_seconds,
+            "derived": derived_seconds,
+            "inputP95": 100 if meets else 101,
+            "derivedP95": 1000,
+            "candidateOriginalAdmissible": False,
+            "thresholdMetWithinLegalFixture": meets,
+            **legal,
+            "browser": "141.0.7390.0",
+            "cpu": "Intel(R) Xeon(R) CPU",
+            "parallelism": 2,
+        }
+
+    input_good = [800, 100] + [40] * 28
+    input_bad = [40] * 28 + [101, 800]
+    derived = [4000, 1000] + [250] * 28
+    report = {
+        "perfContract": contract,
+        "browser": "Chromium 141.0.7390.0",
+        "perfMeasurements": [
+            receipt(1280, input_good, derived, True),
+            receipt(768, input_bad, derived, False),
+        ],
+    }
+    assert perf.p95(input_good, 30) == 100
+    assert perf.p95(input_bad, 30) == 101
+    assert perf.p95(derived, 30) == 1000
+    assert perf.check(report) == report["perfMeasurements"]
+    assert perf.check(report)[1]["thresholdMetWithinLegalFixture"] is False
+    # 単一幅traceの正当なstageは受けるが、通常版で幅を欠落させることは許さない。
+    assert perf.check_perf_measurements([report["perfMeasurements"][1]], ["perf-768"], report["browser"]) == [
+        report["perfMeasurements"][1]
+    ]
+
+    for bad_samples in (
+        [1] * 29,
+        [1] * 31,
+        tuple([1] * 30),
+        [1] * 29 + [float("nan")],
+        [1] * 29 + [float("inf")],
+        [1] * 29 + [-float("inf")],
+        [1] * 29 + [-1],
+        [1] * 29 + [0],
+        [1] * 29 + [True],
+        [1] * 29 + ["1"],
+        [1] * 29 + [None],
+    ):
+        for field in ("input", "derived"):
+            altered = deepcopy(report)
+            altered["perfMeasurements"][0][field] = bad_samples
+            with expected_error(ValueError, match="実時間が不足または不正"):
+                perf.check(altered)
+
+    for field, value in (
+        ("inputP95", 40),
+        ("inputP95", 800),
+        ("inputP95", "100"),
+        ("derivedP95", 250),
+        ("derivedP95", 4000),
+        ("derivedP95", True),
+        ("candidateOriginalAdmissible", True),
+        ("candidateOriginalAdmissible", 0),
+        ("thresholdMetWithinLegalFixture", False),
+        ("thresholdMetWithinLegalFixture", 1),
+    ):
+        altered = deepcopy(report)
+        altered["perfMeasurements"][0][field] = value
+        with expected_error(ValueError, match="p95・判定が実サンプル"):
+            perf.check(altered)
+    # 未達の実測票を合格にすり替えない。
+    altered = deepcopy(report)
+    altered["perfMeasurements"][1]["thresholdMetWithinLegalFixture"] = True
+    with expected_error(ValueError, match="p95・判定が実サンプル"):
+        perf.check(altered)
+
+    for field, value in (
+        ("width", 768),
+        ("width", 1280.0),
+        ("height", 1024),
+        ("height", True),
+        ("rows", 239),
+        ("columns", 19),
+        ("storedCells", 719),
+        ("normalizedBytes", legal["normalizedBytes"] - 1),
+        ("normalizedBytes", float(legal["normalizedBytes"])),
+        ("case", "perf-768"),
+        ("browser", "140.0.0.0"),
+        ("cpu", ""),
+        ("cpu", "unknown"),
+        ("cpu", "synthetic@private.invalid"),
+        ("cpu", "A" * 161),
+        ("cpu", "cpu\nprivate"),
+        ("cpu", "秘密"),
+        ("parallelism", 0),
+        ("parallelism", 1025),
+        ("parallelism", True),
+        ("authorization", "synthetic-not-allowed"),
+        ("document_title", "synthetic-not-allowed"),
+    ):
+        altered = deepcopy(report)
+        altered["perfMeasurements"][0][field] = value
+        with expected_error(ValueError, match="幅・fixture・CPU・配布環境"):
+            perf.check(altered)
+
+    for field in ("input", "derived", "normalizedBytes", "cpu", "candidateOriginalAdmissible"):
+        altered = deepcopy(report)
+        altered["perfMeasurements"][0].pop(field)
+        with expected_error(ValueError, match="幅・fixture・CPU・配布環境"):
+            perf.check(altered)
+    for measurements in (
+        [],
+        [report["perfMeasurements"][0]],
+        list(reversed(report["perfMeasurements"])),
+        [report["perfMeasurements"][0]] * 2,
+        report["perfMeasurements"] + [report["perfMeasurements"][0]],
+    ):
+        altered = deepcopy(report)
+        altered["perfMeasurements"] = measurements
+        with expected_error(ValueError, match="実ブラウザー幅|幅・fixture・CPU・配布環境"):
+            perf.check(altered)
+    for cases in ([], ["perf-320"], ["perf-768", "perf-1280"], ["perf-1280", "perf-1280"]):
+        with expected_error(ValueError, match="実ブラウザー幅"):
+            perf.check_perf_measurements(report["perfMeasurements"], cases, report["browser"])
+    for browser in (
+        None,
+        141,
+        "141.0.7390.0",
+        "Chromium 141",
+        "Chromium private@example.invalid",
+        "Chromium 141.0.7390.0\n",
+    ):
+        altered = deepcopy(report)
+        altered["browser"] = browser
+        for entry in altered["perfMeasurements"]:
+            entry["browser"] = browser.removeprefix("Chromium ") if isinstance(browser, str) else browser
+        with expected_error(ValueError, match="ブラウザー版が不正"):
+            perf.check(altered)
+    for field, value in (
+        ("samples", 29),
+        ("warmup", 0),
+        ("inputTarget", 101),
+        ("derivedTarget", 1001),
+        ("scope", "trace-instrumented"),
+        ("clock", "network"),
+        ("candidate", report["perfContract"]["candidate"] | {"admissible": True}),
+        ("legal_fixture", legal | {"storedCells": 1}),
+    ):
+        altered = deepcopy(report)
+        altered["perfContract"][field] = value
+        with expected_error(ValueError, match="母集団・閾値・時計"):
+            perf.check(altered)

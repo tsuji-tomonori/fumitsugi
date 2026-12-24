@@ -432,7 +432,24 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         shared,
         backend,
         "packages/backend/src/catalog.py",
+        "packages/backend/src/native_review.py",
+        "packages/backend/src/publication_review_data.py",
+        "packages/backend/src/native_evidence.py",
+        "packages/backend/src/schemas.py",
+        "packages/backend/src/outbox.py",
+        "packages/backend/src/worker.py",
+        "packages/backend/src/verification_cleanup.py",
+        "packages/backend/src/messages.py",
+        "packages/backend/src/activity.py",
+        "packages/backend/src/directory.py",
+        "packages/backend/src/insights.py",
+        "packages/backend/src/organization_changes.py",
+        "packages/backend/src/responses/common.py",
+        "packages/backend/src/responses/knowledge.py",
+        "packages/backend/src/responses/documents.py",
+        "packages/backend/src/responses/governance.py",
         agent,
+        "packages/agent/src/candidates.py",
         reviews,
         "packages/backend/src/event_log.py",
         "packages/model/src/decision.py",
@@ -494,6 +511,17 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         file.write_text("value = 1")
     for filename, scope in (("coverage.json", full), ("unit-coverage.json", unit)):
         package_files = {name: {"summary": counts.copy()} for name in scope}
+        for branchless in (
+            "packages/agent/src/candidates.py",
+            "packages/backend/src/responses/common.py",
+            "packages/backend/src/responses/knowledge.py",
+            "packages/backend/src/responses/documents.py",
+            "packages/backend/src/responses/governance.py",
+        ):
+            package_files[branchless]["summary"] = dict(
+                num_statements=1, covered_lines=1, num_branches=0, covered_branches=0
+            )
+
         if scenario == "単体分岐欠測" and scope == unit:
             package_files[agent]["summary"].update(covered_branches=0, num_branches=0)
         if scenario == "全体ファイル欠落" and scope == full:
@@ -846,6 +874,68 @@ def test_browser_run_inventory(tmp_path, expected_error):
         with expected_error(RuntimeError, match="撮影失敗"):
             run(source, 2, report, failed)
         assert not report.exists()
+
+
+def test_guide_range_probe(tmp_path, expected_error):
+    """本物のNodeで案内の観測点を計測し、未実行分岐・重複の一部・未読込・別ソースを成功範囲から区別する。"""
+    import subprocess
+
+    from packages.tools.ci.guide_range_probe import digest, measure, range_status, ranges, spans
+
+    program = tmp_path / "probe.cjs"
+    original = """const assert=require("node:assert/strict");
+const emoji="😀";
+function called(enabled){
+ assert.equal(emoji,"😀","LIVE");
+ if(enabled){ assert.equal(1,1,"BRANCH"); } else { assert.equal(2,2,"DEAD-BRANCH"); }
+ assert.equal(1,1,"DUPLICATED");
+}
+function never(){ assert.equal(9,9,"UNUSED"); assert.equal(1,1,"DUPLICATED"); }
+called(true);
+"""
+    program.write_text(original, encoding="utf-8")
+    unreachable = tmp_path / "unloaded.cjs"
+    unreachable.write_text('throw Error("MISSING")', encoding="utf-8")
+    names = ["LIVE", "BRANCH", "DEAD-BRANCH", "UNUSED", "DUPLICATED"]
+    requested = [(name, program.name, f'"{name}"') for name in names] + [
+        ("MISSING", unreachable.name, '"MISSING"')
+    ]
+    result = measure(["node", program.name], tmp_path, requested)
+    assert result["files"] == {
+        program.name: digest(program.read_bytes()),
+        unreachable.name: digest(unreachable.read_bytes()),
+    }
+    assert [(row["condition"], row["status"], row["occurrences"]) for row in result["rows"]] == [
+        ("LIVE", "全実行範囲あり", [True]),
+        ("BRANCH", "全実行範囲あり", [True]),
+        ("DEAD-BRANCH", "未実行範囲", [False]),
+        ("UNUSED", "未実行範囲", [False]),
+        ("DUPLICATED", "一部実行範囲あり", [True, False]),
+        ("MISSING", "未計測", [None]),
+    ]
+    assert "assert式の評価結果" in result["scope"]
+    assert spans("😀a日b", "日") == [(3, 4)]
+    assert range_status((2, 7), [(0, 10, 1, True), (4, 6, 0, True)]) is False
+    assert range_status((2, 7), [(0, 10, 1, False)]) is None
+    assert range_status((2, 7), []) is None
+    for item in (
+        {"startOffset": 0, "endOffset": 0, "count": 0},
+        {"startOffset": True, "endOffset": 3, "count": 1},
+    ):
+        with expected_error(ValueError, match="実行範囲"):
+            ranges({"functions": [{"isBlockCoverage": True, "ranges": [item]}]})
+    for invalid in ([], requested + [requested[0]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            measure(["node", program.name], tmp_path, invalid)
+    with expected_error(ValueError, match="存在しない観測点"):
+        measure(["node", program.name], tmp_path, [("unknown", program.name, "not written")])
+    with expected_error(ValueError, match="ソース"):
+        measure(["node", program.name], tmp_path, [("outside", "../elsewhere.cjs", "moved")])
+    with expected_error(subprocess.CalledProcessError):
+        measure(["node", "-e", "process.exit(1)"], tmp_path, requested)
+    program.write_text(original + 'require("node:fs").appendFileSync(__filename,"// changed");', encoding="utf-8")
+    with expected_error(ValueError, match="前後"):
+        measure(["node", program.name], tmp_path, requested)
 
 
 def test_mutation_judgement(expected_error, tmp_path):
@@ -1720,6 +1810,130 @@ def test_independent_unit_coverage_cannot_be_offset(
     files["packages/model/encoder/handler.py"] = coverage_samples(totals)
     with expected_error(ValueError, match="単体パッケージの計測範囲外: packages/model/encoder/handler.py"):
         verify_measurements(report, limits, set(files), is_unit=True)
+
+
+def test_registered_branchless_unit(tmp_path, monkeypatch, expected_error, coverage_samples):
+    """明示登録した分岐なし正本だけを実Coverage.pyと静的解析で照合し、C0不足・偽の0分岐・欠落を拒む。"""
+    import hashlib
+    import os
+    import subprocess
+    import sys
+    from copy import deepcopy
+
+    from packages.tools.testing.coverage_gate import (
+        UNIT_PACKAGES,
+        branchless_receipt,
+        branchless_receipts,
+        branchless_unit_files,
+        verify_measurements,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    path = "packages/agent/src/fixture.py"
+    file = Path(path)
+    file.parent.mkdir(parents=True)
+    original = "def identity(value):\n    return value\nvalue = identity(3)\n"
+    file.write_text(original)
+    module = "packages.agent.src.fixture"
+    reason = "候補値の写像。条件分岐は委譲先で検査する。"
+    config = '[tool.fumitsugi.unit]\nmodules = ["' + module + '"]\n'
+    config_path = Path("pyproject.toml")
+    valid_config = config + 'branchless = { "' + module + '" = "' + reason + '" }\n'
+    config_path.write_text(valid_config)
+    registered = branchless_unit_files()
+    assert registered == {path: reason}
+    for invalid in (
+        config + "branchless = []\n",
+        config + 'branchless = { "' + module + '" = "" }\n',
+        config + 'branchless = { "packages.agent.src.elsewhere" = "理由" }\n',
+    ):
+        config_path.write_text(invalid)
+        with expected_error(ValueError):
+            branchless_unit_files()
+    config_path.write_text(valid_config)
+    config_path.write_text(config)
+    assert branchless_unit_files() == {}
+    config_path.write_text(valid_config)
+
+    # 外側の独立単体計測を変更せず、別プロセスの実Coverage.pyから当該ソースの行・分岐明細を得る。
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("COV_CORE_", "COVERAGE_"))}
+    env["COVERAGE_FILE"] = str(tmp_path / "branchless.cov")
+    subprocess.run([sys.executable, "-m", "coverage", "run", "--branch", path], env=env, check=True)
+    subprocess.run([sys.executable, "-m", "coverage", "json", "-o", "branchless.json"], env=env, check=True)
+    measurement = json.loads(Path("branchless.json").read_text())["files"][path]
+    assert measurement["summary"]["num_branches"] == 0 and measurement["summary"]["covered_lines"] == 3
+    totals = dict(num_statements=100, covered_lines=100, num_branches=100, covered_branches=100)
+    files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
+    files[path] = measurement
+    limits = {"line": 90, "branch": 85}
+    report = {"meta": {"branch_coverage": True}, "files": files}
+    independent = {path}
+    result = verify_measurements(
+        report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+    )
+    assert result["agent"] == {"line": (103, 103), "branch": (100, 100)}
+    proof = branchless_receipts(report, registered)[path]
+    assert proof == {
+        "source_sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+        "reason": reason,
+        "line": [3, 3],
+        "branch": [0, 0],
+    }
+    with expected_error(ValueError, match="分母がありません"):
+        verify_measurements(report, limits, set(files), independent=independent, is_unit=True)
+    with expected_error(ValueError, match="明示登録"):
+        verify_measurements(report, limits, set(files), independent=set(), branchless=registered, is_unit=True)
+    with expected_error(ValueError, match="明示登録"):
+        verify_measurements(report, limits, set(files), independent=independent, branchless=registered)
+    agent_path = UNIT_PACKAGES["agent"] + "enough.py"
+    other = files.pop(agent_path)
+    with expected_error(ValueError, match="agent branch: 測定の分母"):
+        verify_measurements(
+            report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+        )
+    files[agent_path] = other
+    missing = deepcopy(measurement)
+    missing["executed_lines"].remove(2)
+    missing["missing_lines"].append(2)
+    missing["summary"]["covered_lines"] = 2
+    files[path] = missing
+    with expected_error(ValueError, match="fixture.py line: 2/3"):
+        verify_measurements(
+            report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+        )
+    fake = deepcopy(measurement)
+    fake["executed_lines"][-1] = 900
+    with expected_error(ValueError, match="実行明細が不一致"):
+        branchless_receipt(path, fake, reason)
+    fake = deepcopy(measurement)
+    fake["excluded_lines"] = [900]
+    with expected_error(ValueError, match="実行明細が不一致"):
+        branchless_receipt(path, fake, reason)
+    fake = deepcopy(measurement)
+    fake["executed_branches"] = [[1, 2]]
+    fake["summary"].update(covered_branches=1, num_branches=1)
+    with expected_error(ValueError, match="実行明細が不一致"):
+        branchless_receipt(path, fake, reason)
+    for changed in ("if allowed:\n    value = 3\n", "values = [v for v in (1,2) if v]\n"):
+        file.write_text(changed)
+        with expected_error(ValueError, match="条件・制御分岐"):
+            branchless_receipt(path, measurement, reason)
+    file.write_text("def unfinished(\n")
+    with expected_error(ValueError, match="正本を解析"):
+        branchless_receipt(path, measurement, reason)
+    file.unlink()
+    with expected_error(ValueError, match="正本を解析"):
+        branchless_receipt(path, measurement, reason)
+    file.write_text(original)
+    with expected_error(ValueError, match="理由がありません"):
+        branchless_receipt(path, measurement, "")
+    del files[path]
+    with expected_error(ValueError, match="独立単体計測の対象がありません"):
+        verify_measurements(
+            report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+        )
+    files[path] = measurement
+    assert branchless_receipt(path, measurement, reason) == proof
 
 
 def test_coverage_inventory(expected_error):

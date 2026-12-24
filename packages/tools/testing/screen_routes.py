@@ -35,6 +35,7 @@ OWNERS = {
     "governance_ui.save_policy": ("メタデータ・承認設定", "手動送信"),
     "reader.fill_cover": ("文書", "表紙の自動読込"),
     "reader_ai.ask_reader": ("文書", "手動送信"),
+    "native_export_ui.fresh": ("文書", "公開表の出力・印刷前に固定版を再認可して読込"),
     "review_ui.propose": ("レビュー", "手動送信"),
     "review_ui.approve": ("レビュー", "手動送信"),
     "review_ui.load_candidates": ("レビュー", "参照する版の候補再検索"),
@@ -45,7 +46,7 @@ OWNERS = {
     "workspace.created_document": ("編集・承認", "文書作成・Markdown取込の手動送信、確定後は再送しない"),
     "workspace.settings": ("編集・承認", "手動確認・送信"),
     "workspace.save": ("編集・承認", "手動送信"),
-    "workspace.keep_personal": ("編集・承認", "手動送信"),
+    "workspace.personal_request": ("編集・承認", "下書きの手動保存と同一要求の再送"),
     "workspace.show_versions": ("編集・承認", "手動読込"),
     "workspace.show_archived_version": ("編集・承認", "公開済み履歴の固定版を明示選択・再読込"),
     "workspace.change_publication": ("編集・承認", "手動送信"),
@@ -283,7 +284,7 @@ def report_rows(spec, events):
             "- 認証画面：session.login・callback・logout は Cognito への遷移と /login/session の登録・削除。OpenAPI業務経路とは区別する。",
             "- 非同期処理・DB移行： [CRUD](crud.md) と [デプロイ構成・AWS処理](infrastructure.md) を参照する。画面クリックを直接の呼出し元としない。",
             "- API直接の全経路と確定物理行・SQLの照合は [受入証跡一覧](evidence.md) の QA-114 を参照する。これは画面操作の実測とは別であり、画面未観測を補完済みとはしない。",
-            "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は別節 QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131 の執筆6区間・添付取得2区間・管理17区間・閲覧申請8区間・読者11区間・執筆審査追加9区間・構成管理9区間・本人プロフィール7区間に限る。他の操作は実通信の記録があっても完全な区間照合ではない。",
+            "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は別節 QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131 の執筆6区間・添付取得2区間・管理17区間・閲覧申請8区間・読者12区間・執筆審査追加9区間・構成管理9区間・本人プロフィール7区間に限る。他の操作は実通信の記録があっても完全な区間照合ではない。",
         ]
     )
     return rows

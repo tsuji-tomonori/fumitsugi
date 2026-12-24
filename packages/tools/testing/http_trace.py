@@ -12,7 +12,12 @@ from urllib.parse import parse_qsl, urlencode
 
 from packages.tools.testing.authorization_cases import CASES, CONDITIONS
 from packages.tools.testing.body_contract import CASES as BODY_CASES
-from packages.tools.testing.body_contract import LAYOUT_BOUNDARIES, NATIVE_BOUNDARIES, RULE_BOUNDARIES
+from packages.tools.testing.body_contract import (
+    LAYOUT_BOUNDARIES,
+    NATIVE_BOUNDARIES,
+    RETRY_RECEIPTS,
+    RULE_BOUNDARIES,
+)
 from packages.tools.testing.parameter_contract import PARAMETERS
 from packages.tools.testing.request_contract import (
     ARCHIVE_RECEIPTS,
@@ -20,8 +25,10 @@ from packages.tools.testing.request_contract import (
     CITATION_RECEIPTS,
     MISSING_TARGETS,
     POSITIVE_RECEIPTS,
+    ROLE_BOUNDARIES,
     ROUTES,
     STALE_PREVIEW,
+    envelope_receipts,
     operation_key,
 )
 
@@ -96,10 +103,13 @@ ARCHIVE_CONTRACT = "tests/test_http_contracts.py::test_archive_http_boundaries"
 ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
 ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
 CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
+ROLE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_sensitive_role_boundaries"
+ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
 ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
 BODY_FIELD_BOUNDARIES = "tests/test_http_contracts.py::test_openapi_all_body_fields"
 POSITIVE_CONTRACT = "tests/test_http_contracts.py::test_openapi_positive_and_contact"
 TARGET_CONTRACT = "tests/test_http_contracts.py::test_openapi_missing_target_and_preview"
+RETRY_CONTRACT = "tests/test_http_contracts.py::test_personal_draft_retry_http"
 LAYOUT_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_layout_http_boundaries"
 RULE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_rule_http_boundaries"
 NATIVE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_workbook_http_boundaries"
@@ -206,6 +216,44 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    ROLE_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "主体別の権限制御と秘匿・応答ヘッダー・確定原本を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before",
+        )
+        for key, route in ROLE_BOUNDARIES.items()
+    },
+    ENVELOPE_CONTRACT: {
+        key: Operation(
+            "本文外形・媒体・認証・応答ヘッダーと確定差分を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before" if route[2] >= 400 else None,
+        )
+        for key, route in envelope_receipts().items()
+    },
+    RETRY_CONTRACT: {
+        key: Operation(
+            "個人下書きの同一再送・世代・権限・競合と確定差分を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key
+            in {
+                "lost-response-replay",
+                "private-draft-read",
+                "second-id-replay",
+                "other-actor-id-replay",
+                "concurrent-winner-replay",
+                "duplicate-id-converges",
+            }
+            else None,
+        )
+        for key, route in RETRY_RECEIPTS.items()
+    },
     LAYOUT_BODY_CONTRACT: {
         key: Operation(
             "表計算の配置・旧版保全・可視性を実HTTPで照合する: " + key,

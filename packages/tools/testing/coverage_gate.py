@@ -1,4 +1,5 @@
 import ast
+import hashlib
 import json
 import operator
 import subprocess
@@ -96,7 +97,62 @@ def require_floors(name, counts, limits):
             raise ValueError(f"{name} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
 
 
-def verify_measurements(report, limits, expected, *, independent=(), is_unit=False):
+def branchless_receipt(path, data, reason):
+    """同版の実ソースを独立解析し、分岐なしの登録に0/0の明細が一致することを証明する。"""
+    from coverage.parser import PythonParser
+
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError(f"分岐なし登録の理由がありません: {path}")
+    try:
+        raw = Path(path).read_bytes()
+        source = raw.decode("utf-8")
+        tree = ast.parse(source, filename=path)
+    except (OSError, UnicodeError, SyntaxError) as exc:
+        raise ValueError(f"分岐なしの正本を解析できません: {path}") from exc
+    conditional = (
+        ast.If,
+        ast.IfExp,
+        ast.For,
+        ast.AsyncFor,
+        ast.While,
+        ast.Match,
+        ast.Try,
+        ast.TryStar,
+        ast.BoolOp,
+        ast.Assert,
+    )
+    if any(
+        isinstance(node, conditional) or isinstance(node, ast.comprehension) and (node.ifs or node.is_async)
+        for node in ast.walk(tree)
+    ):
+        raise ValueError(f"分岐なし登録に条件・制御分岐があります: {path}")
+    parser = PythonParser(text=source, filename=path)
+    parser.parse_source()
+    if parser.excluded or any(count > 1 for count in parser.exit_counts().values()):
+        raise ValueError(f"分岐なし登録の静的分岐または除外が存在します: {path}")
+    verify_file_details(path, data)
+    summary = data["summary"]
+    statements = coverage_points(data, "executed_lines", path) | coverage_points(data, "missing_lines", path)
+    if (
+        not parser.statements
+        or statements != parser.statements
+        or data["excluded_lines"]
+        or summary["covered_branches"] != 0
+        or summary["num_branches"] != 0
+    ):
+        raise ValueError(f"分岐なし登録と実行明細が不一致です: {path}")
+    return {
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "reason": reason,
+        "line": [summary["covered_lines"], summary["num_statements"]],
+        "branch": [0, 0],
+    }
+
+
+def verify_measurements(report, limits, expected, *, independent=(), branchless=None, is_unit=False):
+    branchless = {} if branchless is None else branchless
+    if branchless and (not is_unit or not set(branchless) <= set(independent)):
+        raise ValueError("分岐なしは独立単体の明示登録に限定します。")
     if report.get("meta", {}).get("branch_coverage") is not True:
         raise ValueError("行と分岐の測定結果が必要です。")
     files = report["files"]
@@ -110,12 +166,19 @@ def verify_measurements(report, limits, expected, *, independent=(), is_unit=Fal
     results = measurements(files, is_unit=is_unit)
     for package, counts in results.items():
         require_floors(package, counts, limits)
-    by_path = {path.replace(chr(92), "/"): data["summary"] for path, data in files.items()}
+    by_path = {path.replace(chr(92), "/"): data for path, data in files.items()}
     for path in sorted(independent):
-        row = by_path.get(path)
-        if row is None:
+        data = by_path.get(path)
+        if data is None:
             raise ValueError(f"独立単体計測の対象がありません: {path}")
-        require_floors(path, {metric: (row[ran], row[total]) for metric, (ran, total) in METRICS.items()}, limits)
+        row = data["summary"]
+        if path in branchless:
+            branchless_receipt(path, data, branchless[path])
+            require_floors(path, {"line": (row["covered_lines"], row["num_statements"])}, limits)
+        else:
+            require_floors(
+                path, {metric: (row[ran], row[total]) for metric, (ran, total) in METRICS.items()}, limits
+            )
     return results
 
 
@@ -267,6 +330,25 @@ def independent_unit_files():
     return {name.replace(".", "/") + ".py" for name in unit_modules() if not name.endswith(".*")}
 
 
+def branchless_unit_files():
+    """根拠を持つ個別の正本だけ分岐なしとして登録し、パッケージ全体の分母ゼロは許さない。"""
+    settings = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["unit"]
+    values = settings.get("branchless", {})
+    if not isinstance(values, dict) or any(
+        not isinstance(reason, str) or not reason.strip() for reason in values.values()
+    ):
+        raise ValueError("分岐なし登録の理由がありません。")
+    paths = {name.replace(".", "/") + ".py": reason for name, reason in values.items()}
+    if not paths.keys() <= independent_unit_files():
+        raise ValueError("分岐なしは独立単体の明示登録に限定します。")
+    return paths
+
+
+def branchless_receipts(report, registered):
+    files = {path.replace(chr(92), "/"): data for path, data in report["files"].items()}
+    return {path: branchless_receipt(path, files[path], reason) for path, reason in sorted(registered.items())}
+
+
 def coverage_inventory(is_unit):
     if not is_unit:
         return source_files(Path("packages"))
@@ -281,6 +363,14 @@ def coverage_inventory(is_unit):
 
 def unit_scope(path, selected):
     """単体と別の実行環境を区別し、未登録を専用計測済みと誤認させない。"""
+    from packages.tools.build_frontend import SHARED_MODELS
+
+    if Path(path) in SHARED_MODELS:
+        return (
+            "単体下限の対象・表計算の専用配布計測"
+            if path in selected
+            else "表計算の専用配布計測・CPython単体未登録"
+        )
     if path.startswith("packages/frontend/src/web_app/"):
         return (
             "単体下限の対象・ブラウザー配布版の専用計測"
@@ -331,8 +421,14 @@ def coverage_report(path="build/coverage.json"):
     files = report["files"]
     is_unit = Path(path).name == "unit-coverage.json"
     independent = independent_unit_files() if is_unit else ()
+    branchless = branchless_unit_files() if is_unit else {}
     results = verify_measurements(
-        report, limits, coverage_inventory(is_unit), independent=independent, is_unit=is_unit
+        report,
+        limits,
+        coverage_inventory(is_unit),
+        independent=independent,
+        branchless=branchless,
+        is_unit=is_unit,
     )
     rows = [
         "# パッケージ別カバレッジ",
@@ -383,8 +479,19 @@ def coverage_report(path="build/coverage.json"):
                 columns.append(f"{measured[covered]} / {measured[total]}")
             else:
                 columns.append("実行対象行なし" if metric == "line" else "分岐なし")
-        badge = "（独立）" if key.replace(chr(92), "/") in independent else ""
+        badge = "（独立）" if path in independent else ""
+        if path in branchless:
+            badge = "（独立・分岐なし）"
         rows.append(f"| `{path}`{badge} | {columns[0]} | {columns[1]} |")
+    if branchless:
+        rows += [
+            "",
+            "## 独立単体・分岐なしの検証",
+            "",
+            "C0下限は必須です。C1は分岐がない実ソースと0/0の明細が一致したものだけ該当なしです。",
+        ]
+        for path, proof in branchless_receipts(report, branchless).items():
+            rows.append(f"- `{path}`: {proof['reason']}（正本SHA256 `{proof['source_sha256']}`）")
     if not is_unit:
         rows.extend(scope_rows(files))
     return rows

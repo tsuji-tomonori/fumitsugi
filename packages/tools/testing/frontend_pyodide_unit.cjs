@@ -8,9 +8,9 @@ const harness = require("./frontend_browser_coverage.cjs");
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const dist = path.resolve("packages/frontend/dist");
 const assets = path.join(dist,"vendor/pyodide");
-const modules = ["test_native_table_editor","test_native_grid","test_spreadsheet_formula","test_spreadsheet_functions","test_spreadsheet_data_table","test_spreadsheet_pivot","test_spreadsheet_chart","test_native_rules","test_native_sheets","test_spreadsheet_import","test_spreadsheet_export"];
-const fixtureAssets = ["tests/e2e/native_import_fixture.json","tests/e2e/native_export_fixture.json"];
-const pure = ["native_batch.py","native_borders.py","native_data_model.py","native_format.py","native_formula.py","native_grid.py","native_merges.py","native_tables.py","spreadsheet_chart.py","spreadsheet_data_table.py","spreadsheet_display.py","spreadsheet_export.py","spreadsheet_formula.py","spreadsheet_functions.py","spreadsheet_import.py","spreadsheet_layout.py","spreadsheet_pivot.py","spreadsheet_rules.py","spreadsheet_workbook.py"];
+const modules = ["test_native_table_editor","test_native_grid","test_spreadsheet_formula","test_spreadsheet_functions","test_spreadsheet_data_table","test_spreadsheet_pivot","test_spreadsheet_chart","test_native_rules","test_native_sheets","test_spreadsheet_import","test_spreadsheet_export","test_native_capacity"];
+const fixtureAssets = ["tests/e2e/native_import_fixture.json","tests/e2e/native_export_fixture.json","tests/e2e/native_perf_fixture.json","tests/e2e/native_perf_contract.json"];
+const pure = ["native_batch.py","native_borders.py","native_data_model.py","native_format.py","native_formula.py","native_grid.py","native_merges.py","native_tables.py","spreadsheet_chart.py","spreadsheet_data_table.py","spreadsheet_display.py","spreadsheet_export.py","spreadsheet_formula.py","spreadsheet_functions.py","spreadsheet_import.py","spreadsheet_layout.py","spreadsheet_limits.py","spreadsheet_pivot.py","spreadsheet_rules.py","spreadsheet_workbook.py"];
 
 function committed(file){
   const data=fs.readFileSync(file);
@@ -56,7 +56,9 @@ async function run(wheels,output){
   assert.deepEqual(report.pure_sources,pure);
   assert.deepEqual(report.measured_before_touch,pure);
   assert.deepEqual(report.fixture_hashes,Object.fromEntries(Object.entries({...fixtures,...fixtureFiles}).map(([name,data])=>[name,digest(data)])));
-  harness.checkedReport(report,inventory,pure);
+  // The limits file has only constants and a dictionary-returning function.
+  // It must still have actual runtime lines and exactly zero branch positions.
+  harness.checkedReport(report,inventory,pure,["spreadsheet_limits.py"]);
   assert.equal(harness.distributionFingerprint(),distribution);
   const result={
     trace_schema:2,sha:harness.sha,distribution,workflow:"native-pure-unit",scope:"Pyodide WASM standalone (Node host), not browser UI or CPython",
@@ -64,7 +66,7 @@ async function run(wheels,output){
     production_gate:"not evaluated",network_policy:"fixed-local-only",browser:"not a browser; Node "+process.versions.node,
     ...harness.traceReceipt(report,inventory,{}),
     pure_sources:pure,fixture_hashes:report.fixture_hashes,excluded_fixtures:report.excluded_fixtures,
-    observations:report.observations,tools:{[boot]:digest(committed(boot)),[runner]:digest(committed(runner)),["packages/tools/testing/frontend_pyodide_unit.cjs"]:digest(committed("packages/tools/testing/frontend_pyodide_unit.cjs"))},
+    observations:report.observations,tools:{[boot]:digest(committed(boot)),[runner]:digest(committed(runner)),["packages/tools/testing/frontend_pyodide_unit.cjs"]:digest(committed("packages/tools/testing/frontend_pyodide_unit.cjs")),["packages/tools/testing/frontend_browser_coverage.cjs"]:digest(committed("packages/tools/testing/frontend_browser_coverage.cjs"))},
     wheels:Object.fromEntries(fixed.map(([name,file,sha256])=>[name,{file:path.basename(file),sha256}]))
   };
   fs.writeFileSync(output,JSON.stringify(result,null,2)+"\n",{flag:"wx"});

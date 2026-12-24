@@ -3,8 +3,8 @@
 import json
 
 from js import Event, document
-from native_chart_ui import ChartControls, update_chart_blocks, update_reader_charts
-from native_data_model import data_engine, layout_engine, pivot_engine, rule_engine
+from native_chart_ui import ChartControls, raw_chart, update_chart_blocks, update_reader_charts
+from native_data_model import data_engine, layout_engine, limit_engine, pivot_engine, rule_engine
 from native_data_ui import Controls as DataControls
 from native_data_ui import append
 from native_format import display
@@ -368,6 +368,16 @@ def controls(doc, book, editor, latest_href, enabled):
             raise ValueError("編集中のセルを確定または取り消してください。")
 
     chart_controls = ChartControls(doc, lambda: current, source, cursor, save_state, chart_guard)
+
+    def chart_preview(target, table):
+        target.replaceChildren()
+        if current is None:
+            return
+        preview_book = {**current, "tables": [table if t["id"] == table["id"] else t for t in current["tables"]]}
+        for chart in current.get("chart_views", []):
+            if chart["table"] == table["id"]:
+                raw_chart(append(target, "div"), preview_book, chart)
+
     grid_editor = GridEditor(
         update_table,
         editor.native_inline.restore,
@@ -377,6 +387,7 @@ def controls(doc, book, editor, latest_href, enabled):
             for c in (current or {}).get("chart_views", [])
             if c["table"] == table and c["sheet"] == sheet
         ],
+        chart_preview,
     )
     editor.native_inline.commit = lambda table: update_table(table, rebuild=False)
     editor.native_inline.expand = grid_editor.open
@@ -412,9 +423,9 @@ def controls(doc, book, editor, latest_href, enabled):
         t.input(id="native-name", value="表", aria_describedby="native-status")
         with t.div(classes="row"):
             t.label("行数", for_="native-rows")
-            t.input(id="native-rows", type="number", min=1, max=1000, value=3)
+            t.input(id="native-rows", type="number", min=1, max=limit_engine.ROWS, value=3)
             t.label("列数", for_="native-columns")
-            t.input(id="native-columns", type="number", min=1, max=100, value=3)
+            t.input(id="native-columns", type="number", min=1, max=limit_engine.COLUMNS, value=3)
             t.button("カーソル位置に表計算を挿入", type="button", on_click=guard(create))
         t.button("変換候補を更新", type="button", on_click=guard(refresh))
         t.label("変換するMarkdown表", for_="native-candidate")

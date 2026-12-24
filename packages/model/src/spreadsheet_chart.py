@@ -5,14 +5,16 @@ import re
 
 try:
     from . import spreadsheet_data_table as data
+    from . import spreadsheet_limits as limits
     from . import spreadsheet_pivot as pivot
 except ImportError:
     import spreadsheet_data_table as data
+    import spreadsheet_limits as limits
     import spreadsheet_pivot as pivot
 
 KINDS = ("bar", "horizontal", "stacked", "line", "pie", "area", "scatter")
 PALETTE = ("#2458b8", "#bc4a1a", "#127761", "#793ab0", "#9a6300", "#a12f62")
-POINTS = 1000
+POINTS = limits.CHART_POINTS
 
 
 def validate(chart):

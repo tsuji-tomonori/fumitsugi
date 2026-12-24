@@ -1,0 +1,183 @@
+"""合法な表の実操作時間を算出し、初期候補や計測器付き時間と混同しない。"""
+
+import json
+import math
+import re
+from pathlib import Path
+
+FIXTURE = Path("tests/e2e/native_perf_fixture.json")
+CONTRACT = Path("tests/e2e/native_perf_contract.json")
+WIDTHS = (1280, 768)
+SCOPE = "normal-uninstrumented-legal-fixture"
+CLOCK = "Chromium performance.now: commit click to dependent DOM and next animation frame"
+
+
+def p95(values, count):
+    """実サンプルをそのままnearest-rankで集計し、欠測・非有限・負値を拒否する。"""
+    if (
+        type(values) is not list
+        or len(values) != count
+        or any(type(value) not in (int, float) or not math.isfinite(value) or value <= 0 for value in values)
+    ):
+        raise ValueError("表計算の実時間が不足または不正です。")
+    return sorted(values)[math.ceil(count * 0.95) - 1]
+
+
+def contract(checkout=Path(".")):
+    """実測母集団を固定fixtureと共通保存・計算上限の正本へ結ぶ。"""
+    from packages.backend.src.spreadsheet import Workbook
+    from packages.model.src import spreadsheet_limits as limits
+
+    fixture = json.loads((checkout / FIXTURE).read_text())
+    workbook = Workbook.model_validate(fixture)
+    if len(fixture["tables"]) != 1 or len(fixture["tables"][0]["sheets"]) != 1:
+        raise ValueError("表計算性能試験の固定表が不一致です。")
+    sheet = fixture["tables"][0]["sheets"][0]
+    expected = {
+        "scope": SCOPE,
+        "clock": CLOCK,
+        "candidate": {
+            "rows": limits.CANDIDATE_ROWS,
+            "columns": limits.CANDIDATE_COLUMNS,
+            "admissible": limits.CANDIDATE_ROWS * limits.CANDIDATE_COLUMNS <= limits.CELLS,
+            "reason": "全候補セル数が保存上限を超えるため、合法な独立fixtureで測定。",
+        },
+        "legal_fixture": {
+            "rows": len(sheet["rows"]),
+            "columns": len(sheet["columns"]),
+            "storedCells": len(sheet["cells"]),
+            "normalizedBytes": len(workbook.model_dump_json().encode("utf-8")),
+        },
+        "samples": limits.PERF_SAMPLES,
+        "warmup": limits.PERF_WARMUP,
+        "inputTarget": limits.CANDIDATE_INPUT_P95_MS,
+        "derivedTarget": limits.CANDIDATE_DERIVED_P95_MS,
+    }
+    browser_contract = json.loads((checkout / CONTRACT).read_text())
+    source_contract = {
+        "samples": expected["samples"],
+        "warmup": expected["warmup"],
+        "inputTarget": expected["inputTarget"],
+        "derivedTarget": expected["derivedTarget"],
+        "originalRows": expected["candidate"]["rows"],
+        "originalColumns": expected["candidate"]["columns"],
+        **expected["legal_fixture"],
+    }
+    if (
+        not isinstance(browser_contract, dict)
+        or set(browser_contract) != set(source_contract)
+        or any(
+            type(browser_contract[key]) is not int or browser_contract[key] != value
+            for key, value in source_contract.items()
+        )
+    ):
+        raise ValueError("表計算性能試験のブラウザー契約と正本が不一致です。")
+    return expected
+
+
+def check_perf_measurements(measured, cases, browser, checkout=Path(".")):
+    """通常版と分離したtrace版の生時間をそれぞれ再計算する。幅の省略は明示的な単一stageに限る。"""
+    expected = contract(checkout)
+    if not isinstance(browser, str) or not re.fullmatch(r"Chromium [0-9]+(?:\.[0-9]+){3}", browser):
+        raise ValueError("表計算性能試験のブラウザー版が不正です。")
+    widths = tuple(width for width in WIDTHS if f"perf-{width}" in cases)
+    if (
+        not widths
+        or cases != [f"perf-{width}" for width in widths]
+        or type(measured) is not list
+        or len(measured) != len(widths)
+    ):
+        raise ValueError("表計算性能試験の実ブラウザー幅が不足しています。")
+    allow = {
+        "case",
+        "width",
+        "height",
+        "input",
+        "derived",
+        "inputP95",
+        "derivedP95",
+        "candidateOriginalAdmissible",
+        "thresholdMetWithinLegalFixture",
+        "rows",
+        "columns",
+        "storedCells",
+        "normalizedBytes",
+        "browser",
+        "cpu",
+        "parallelism",
+    }
+    for width, receipt in zip(widths, measured, strict=True):
+        legal = expected["legal_fixture"]
+        if (
+            not isinstance(receipt, dict)
+            or set(receipt) != allow
+            or receipt["case"] != f"perf-{width}"
+            or type(receipt["width"]) is not int
+            or receipt["width"] != width
+            or type(receipt["height"]) is not int
+            or receipt["height"] != (1000 if width == 1280 else 1024)
+            or receipt["browser"] != browser.removeprefix("Chromium ")
+            or not isinstance(receipt["cpu"], str)
+            or receipt["cpu"].strip().lower() in ("", "unknown")
+            or not re.fullmatch(r"[A-Za-z0-9 ()@._+:/,-]{1,160}", receipt["cpu"])
+            or re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", receipt["cpu"])
+            or type(receipt["parallelism"]) is not int
+            or not 1 <= receipt["parallelism"] <= 1024
+            or any(type(receipt[name]) is not int or receipt[name] != value for name, value in legal.items())
+        ):
+            raise ValueError("表計算性能試験の幅・fixture・CPU・配布環境が不一致です。")
+        input_p95 = p95(receipt["input"], expected["samples"])
+        derived_p95 = p95(receipt["derived"], expected["samples"])
+        if (
+            type(receipt["inputP95"]) not in (int, float)
+            or type(receipt["derivedP95"]) not in (int, float)
+            or receipt["inputP95"] != input_p95
+            or receipt["derivedP95"] != derived_p95
+            or type(receipt["candidateOriginalAdmissible"]) is not bool
+            or receipt["candidateOriginalAdmissible"] != expected["candidate"]["admissible"]
+            or type(receipt["thresholdMetWithinLegalFixture"]) is not bool
+            or receipt["thresholdMetWithinLegalFixture"]
+            != (input_p95 <= expected["inputTarget"] and derived_p95 <= expected["derivedTarget"])
+        ):
+            raise ValueError("表計算性能試験のp95・判定が実サンプルと不一致です。")
+    return measured
+
+
+def check(report, checkout=Path(".")):
+    """通常実測30回×2操作×2幅を再計算。未達は失敗値のまま保持する。"""
+    expected = contract(checkout)
+    if report.get("perfContract") != expected:
+        raise ValueError("表計算性能試験の母集団・閾値・時計が不一致です。")
+    return check_perf_measurements(
+        report["perfMeasurements"], [f"perf-{width}" for width in WIDTHS], report["browser"], checkout
+    )
+
+
+def markdown(report, checkout=Path(".")):
+    """合法な表の実測値と候補未適格・目標未達を別々に表示する。"""
+    measured = check(report, checkout)
+    expected = contract(checkout)
+    lines = [
+        "",
+        "### 表計算の性能候補（隔離Chromium・計測器なし）",
+        "初期候補1000×20は現保存容量を超えるため対象外（達成判定なし）。"
+        "合法な240×20・保存セル720個・97,718バイトの合成表を使用。",
+        "",
+        "| 幅 | 入力p95(ms) | 派生p95(ms) | 入力目標 | 派生目標 |",
+        "| --- | ---: | ---: | --- | --- |",
+    ]
+    for row in measured:
+        input_result = "達成" if row["inputP95"] <= expected["inputTarget"] else "未達"
+        derived_result = "達成" if row["derivedP95"] <= expected["derivedTarget"] else "未達"
+        lines.append(
+            f"| {row['width']} | {row['inputP95']:.1f} | {row['derivedP95']:.1f} | "
+            f"{input_result} ({expected['inputTarget']}ms) | {derived_result} ({expected['derivedTarget']}ms) |"
+        )
+    lines.extend(
+        [
+            "",
+            "3回の準備後、各幅・各処理30回の実時間からnearest-rank p95を算出。"
+            "全操作の成功は性能候補を達成したことを意味しない。",
+        ]
+    )
+    return lines

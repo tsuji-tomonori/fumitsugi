@@ -220,6 +220,7 @@ def test_browser_formula_uses_exact_shared_source(trace, expected_error):
         SHARED_FUNCTIONS,
         SHARED_IMPORT,
         SHARED_LAYOUT,
+        SHARED_LIMITS,
         SHARED_PIVOT,
         SHARED_RULES,
         SHARED_TABLES,
@@ -264,7 +265,11 @@ def test_browser_formula_uses_exact_shared_source(trace, expected_error):
     with expected_error(ValueError):
         copy_python_sources(root / DIST, root)
     (root / SHARED_EXPORT).write_text("value = 52\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_LIMITS).write_text("value = 53\n")
     files = copy_python_sources(root / DIST, root)
+    assert files["/spreadsheet_limits.py"] == "./spreadsheet_limits.py"
     assert files["/spreadsheet_export.py"] == "./spreadsheet_export.py"
     assert files["/spreadsheet_import.py"] == "./spreadsheet_import.py"
     assert files["/spreadsheet_layout.py"] == "./spreadsheet_layout.py"

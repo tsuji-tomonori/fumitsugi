@@ -59,6 +59,13 @@ async function checkpoint(phase,page){
     else if(phase.endsWith("-rejected")||phase.endsWith("-approved"))steps={"publication_review.py":[['with t.details(data_native_change=change["kind"]):',"表計算差分を確認"]],"workspace.py":[['reason = None if accept else value("vote-reason").strip()',"承認・差戻し操作"]]};
     else if(phase.endsWith("-archive"))steps={"workspace.py":[['state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',"固定公開版履歴の実取得"]]};
   }
+  if(family==="perf"){
+    if(phase.endsWith("-queue"))steps={"native_grid_ui.py":[["self.message(\"計算を中断しました。入力を保持しています。再試行できます。\")","計算中断時に入力保持"],["raise ValueError(\"計算前に入力が変わりました。新しい入力を保持しています。再試行してください。\")","旧入力の競合時に新入力保持"]]};
+    if(phase.endsWith("-input"))steps={"native_grid_ui.py":[["self.grid.write(text, kind=kind)","実セル入力を確定"],["self.rendered_values[pos] = (element, item, derived)","更新値を既存DOMへ反映"]]};
+    if(phase.endsWith("-derived"))steps={"native_grid_ui.py":[["self.chart_preview(node(\"grid-live-charts\"), self.grid.table)","更新グラフを実描画"]]};
+    if(phase.endsWith("-retry"))steps={"workspace.py":[["if candidate == {k: v for k, v in prior.items() if k not in (\"generation\", \"retry_id\")}:","同じ要求IDの再送"]]};
+    if(phase.endsWith("-concurrent"))steps={"workspace.py":[["notify(\"下書きは保存されました。保存中に変更した入力は未保存のままこの画面に保持しています。\")","保存応答中の次の変更を保持"]]};
+  }
   if(family==="export"){
     if(phase.endsWith("-preview"))steps={"session.py":[["options[\"cache\"] = \"no-store\"","公開版の再照会"]],"spreadsheet_export.py":[["rows, cols = visible_coords(sheet, bounds, columns)","非表示・未選択範囲を除外"]],"native_export_ui.py":[["raise ValueError(\"プレビューの変換内容を確認し、同意してください。\")","同意のない出力を拒否"]]};
     if(phase.endsWith("-formats"))steps={"spreadsheet_export.py":[["return stream.getvalue()","Excelの原本バイトを生成"],["return \"'\" + raw","CSV式注入を保護"],["return target.getvalue().encode(encoding, errors=\"strict\")","CSV文字コードを適用"]]};

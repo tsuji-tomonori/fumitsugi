@@ -481,6 +481,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
 
     from packages.tools.build_frontend import SHARED_MODELS, SOURCE
     from packages.tools.ci import browser_coverage
+    from packages.tools.ci import native_perf_receipt as perf
     from packages.tools.ci import native_spreadsheet_browser as native
     from packages.tools.ci import native_spreadsheet_coverage as measure
 
@@ -492,6 +493,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     by_file.setdefault("native_formula.py", set()).add("return cache")
     by_file.setdefault("spreadsheet_formula.py", set()).add("return 1")
     by_file.setdefault("spreadsheet_data_table.py", set()).add("return 1")
+    by_file.setdefault("spreadsheet_limits.py", set()).add("return 1")
     # 分母には全操作で計測されないファイルも含める。
     by_file["native_unvisited.py"] = {"return 0"}
     by_file["unvisited.py"] = {"return 0"}
@@ -505,6 +507,10 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         lines = ["# synthetic positions", *sorted(by_file[name]), "# additional statement"]
         file.write_text("\n".join(lines) + "\n")
         positions[name] = {expression: index for index, expression in enumerate(lines, 1)}
+    fixture_asset = tmp_path / perf.FIXTURE
+    fixture_asset.parent.mkdir(parents=True, exist_ok=True)
+    fixture_asset.write_bytes(perf.FIXTURE.read_bytes())
+    (tmp_path / perf.CONTRACT).write_bytes(perf.CONTRACT.read_bytes())
     (tmp_path / "pyproject.toml").write_text("[tool.fumitsugi.coverage]\nline=90\nbranch=85\n")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
@@ -573,13 +579,33 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             "production_gate": "not evaluated",
         }
 
+    perf_contract = perf.contract(tmp_path)
+
+    def perf_record(width, elapsed):
+        return {
+            "case": f"perf-{width}",
+            "width": width,
+            "height": 1000 if width == 1280 else 1024,
+            "input": [elapsed] * perf_contract["samples"],
+            "derived": [elapsed] * perf_contract["samples"],
+            "inputP95": elapsed,
+            "derivedP95": elapsed,
+            "candidateOriginalAdmissible": False,
+            "thresholdMetWithinLegalFixture": elapsed <= perf_contract["inputTarget"]
+            and elapsed <= perf_contract["derivedTarget"],
+            "browser": "141.0.7390.37",
+            "cpu": "synthetic validation fixture",
+            "parallelism": 1,
+            **perf_contract["legal_fixture"],
+        }
+
     baseline = {
         "source": source,
         "distribution": digest,
         "browser": "Chromium 141.0.7390.37",
         "externalRequests": 0,
         "pageErrors": 0,
-        "capability": "native-spreadsheet-187-204",
+        "capability": "native-spreadsheet-187-205",
         "guideGapCases": native.GUIDE_GAP_CASES,
         "gridCases": native.GRID_CASES,
         "cases": native.CASES,
@@ -606,6 +632,11 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         "reviewCases": native.REVIEW_CASES,
         "reviewObservations": native.REVIEW_OBSERVATIONS,
         "reviewBrowser": "Chromium 141.0.7390.37",
+        "perfContract": perf_contract,
+        "perfCases": [f"perf-{width}" for width in perf.WIDTHS],
+        "perfMeasurements": [perf_record(width, 1) for width in perf.WIDTHS],
+        "perfObservations": native.PERF_OBSERVATIONS,
+        "perfBrowser": "Chromium 141.0.7390.37",
         "exportCases": native.EXPORT_CASES,
         "exportObservations": native.EXPORT_OBSERVATIONS,
         "exportBrowser": "Chromium 141.0.7390.37",
@@ -637,11 +668,13 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
                     for label, (name, fragment) in anchors.items()
                 },
             }
-        stages[stage] = {
-            "stage": stage,
-            "observations": measure.expected_observations(stage, baseline),
-            "receipts": entries,
-        }
+        observed = measure.expected_observations(stage, baseline)
+        if stage.startswith("perf-"):
+            observed |= {
+                "perfTimingScope": measure.PERF_TRACE_SCOPE,
+                "perfTraceMeasurements": [perf_record(int(stage.split("-")[1]), 2000)],
+            }
+        stages[stage] = {"stage": stage, "observations": observed, "receipts": entries}
     normal_receipts = {}
     for mode, phases in browser_coverage.WORKFLOWS.items():
         row = measured(on=False) | {"workflow": mode, "scope": mode}
@@ -653,7 +686,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
     bundle = {"source": source, "stages": stages, "report": report}
     assert measure.check_report(bundle, source, files, tmp_path, baseline, normal) == report
-    assert len(report["native"]["stages"]) == 145
+    assert len(report["native"]["stages"]) == 155
     assert (
         stages["sheets-1280"]["observations"]["sheetCases"] + stages["sheets-320"]["observations"]["sheetCases"]
         == native.SHEETS_CASES
@@ -711,6 +744,26 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         (lambda value: value["stages"]["sheets-320"]["observations"]["sheetCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["import-320"]["observations"]["importCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["export-320"]["observations"]["exportCases"].clear(), "工程・通常版"),
+        (
+            lambda value: value["stages"]["perf-768"]["observations"].update(perfTimingScope="normal"),
+            "計測器付き時間",
+        ),
+        (
+            lambda value: value["stages"]["perf-768"]["observations"]["perfTraceMeasurements"][0]["input"].pop(),
+            "実時間",
+        ),
+        (
+            lambda value: value["stages"]["perf-1280"]["observations"]["perfTraceMeasurements"][0].update(
+                inputP95=1
+            ),
+            "p95",
+        ),
+        (
+            lambda value: value["stages"]["perf-1280"]["observations"]["perfTraceMeasurements"][0].update(
+                thresholdMetWithinLegalFixture=True
+            ),
+            "判定",
+        ),
         (lambda value: value["stages"]["rules-320"]["observations"]["rulesCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["evidence-320"]["observations"]["evidenceCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["bounds"]["observations"]["gridObservations"].clear(), "工程・通常版"),
@@ -821,9 +874,9 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     final = measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
     assert final["baseline_matched"] is True and final["measurements"]["report"] == report
     assert final["baseline_inputs_sha256"]["core"] == raw["inputs_sha256"]["distribution"]
-    # 2つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全23stage/145局面へ統合する。
-    assert len(measure.partition()) == 23
-    assert sum(len(phases) for phases in measure.PHASES.values()) == 145
+    # 2つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全25stage/155局面へ統合する。
+    assert len(measure.partition()) == 25
+    assert sum(len(phases) for phases in measure.PHASES.values()) == 155
     assert not (measure.partition("a") & measure.partition("b"))
     assert measure.partition("a") | measure.partition("b") == measure.partition()
     with expected_error(ValueError, match="分割工程"):
@@ -1203,6 +1256,27 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     )
     with expected_error(ValueError, match="複数シート結合import"):
         runner.fixture_module("test_native_sheets", expected_error, mixed)
+    capacity_fixture = mixed / "test_native_capacity.py"
+    capacity_imports = (
+        "from packages.backend.src.spreadsheet import Sheet, Value, Workbook\n"
+        "from tests.test_native_spreadsheets import create, database, login\n"
+        "from tests.test_native_spreadsheets import table_client as table_client\n"
+    )
+    excluded_capacity = {name for name in runner.EXCLUDED if name.startswith("test_native_capacity.")}
+    capacity_exclusions = "".join(
+        f"def {name.split('.')[1]}():\n    raise AssertionError('integration only')\n"
+        for name in sorted(excluded_capacity)
+    )
+    capacity_fixture.write_text(capacity_imports + pure_test + capacity_exclusions)
+    with patch.dict(sys.modules):
+        module, excluded = runner.fixture_module("test_native_capacity", expected_error, mixed)
+        assert excluded == excluded_capacity and len(excluded) == 3
+        assert module.test_pure() is None
+    capacity_fixture.write_text(
+        capacity_imports.replace("Sheet, Value", "Sheet, Value, unknown") + pure_test + capacity_exclusions
+    )
+    with expected_error(ValueError, match="性能・容量の混合fixture"):
+        runner.fixture_module("test_native_capacity", expected_error, mixed)
     transformed = runner.FixtureImports().visit(
         ast.parse("from packages.model.src import spreadsheet_formula as f")
     )
@@ -1216,7 +1290,7 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     for name, path in paths.items():
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("if True: result = 1\n")
+        target.write_text("result = 1\n" if name in runner.BRANCHLESS else "if True: result = 1\n")
     tests = tmp_path / "tests"
     tests.mkdir()
     for module in runner.MODULES:
@@ -1270,7 +1344,10 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     assert ids == negatives == {module + ".test_bad" for module in runner.MODULES}
     rows = {
         name: file_row(
-            {1}, {1} if name in runner.PURE else set(), {(1, -1)}, {(1, -1)} if name in runner.PURE else set()
+            {1},
+            {1} if name in runner.PURE else set(),
+            set() if name in runner.BRANCHLESS else {(1, -1)},
+            {(1, -1)} if name in runner.PURE and name not in runner.BRANCHLESS else set(),
         )
         for name in paths
     }
@@ -1315,6 +1392,16 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     assert set(report["unexecuted_in_pure"]) == {"native_ui.py"}
     assert report["expected_errors"] == len(ids)
     unit.enforce(report)
+    branchless = runner.BRANCHLESS[0]
+    assert report["pure"]["files"][branchless]["counts"]["branch"] == {"covered": 0, "total": 0}
+    with expected_error(ValueError, match="分岐なし正本の構文"):
+        runner.validate_branchless("def capacity():\n    return 1 if True else 2\n")
+    broken = deepcopy(data)
+    broken["files"][branchless] = file_row({1}, {1}, {(1, -1)}, {(1, -1)})
+    broken["totals"]["num_branches"] += 1
+    broken["totals"]["covered_branches"] += 1
+    with expected_error(ValueError, match="分岐なし正本の実行位置"):
+        unit.summarize(broken, source, files, lock, tmp_path)
     from packages.tools.ci import browser_coverage
     from packages.tools.ci.native_distribution import CORE
 
@@ -1385,6 +1472,8 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
         (lambda row: row["fixture_hashes"].clear(), "fixture"),
         (lambda row: row["fixture_hashes"].pop("tests/e2e/native_import_fixture.json"), "fixture"),
         (lambda row: row["fixture_hashes"].pop("tests/e2e/native_export_fixture.json"), "fixture"),
+        (lambda row: row["fixture_hashes"].pop("tests/e2e/native_perf_fixture.json"), "fixture"),
+        (lambda row: row["fixture_hashes"].pop("tests/e2e/native_perf_contract.json"), "fixture"),
         (lambda row: row["tools"].clear(), "計測器"),
         (lambda row: row["wheels"].clear(), "固定wheel"),
         (lambda row: row["pure_sources"].pop(), "配布在庫"),

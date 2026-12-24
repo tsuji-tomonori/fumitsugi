@@ -4,6 +4,11 @@ import copy
 import re
 from uuid import uuid4
 
+if __package__:
+    from .native_data_model import limit_engine
+else:
+    from native_data_model import limit_engine
+
 MARKER = re.compile(r"^<!--表計算:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->$")
 CHART_MARKER = re.compile(r"^<!--グラフ:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -72,7 +77,12 @@ def candidates(source):
             i += 1
         raw = lines[start:i]
         rows = [split_cells(line[2]) for line in raw]
-        if len(rows) < 2 or not rows[0] or len(rows[0]) > 100 or len(rows) > 1001:
+        if (
+            len(rows) < 2
+            or not rows[0]
+            or len(rows[0]) > limit_engine.COLUMNS
+            or len(rows) > limit_engine.ROWS + 1
+        ):
             continue
         if any(len(row) != len(rows[0]) for row in rows) or not all(SEP.fullmatch(cell) for cell in rows[1]):
             continue
@@ -104,9 +114,9 @@ def from_markdown(document, name, candidate, numeric_columns=()):
     rows = candidate["rows"]
     width = len(rows[0])
     # Markdown変換では空セルも配置を維持するため、変換前にシートのセル数を検査する。
-    if len(rows) * width > 5000:
+    if len(rows) * width > limit_engine.CELLS:
         raise ValueError("1シートのセル数は5,000個以内にしてください。")
-    if any(len(text) > 8000 for row in rows for text in row):
+    if any(len(text) > limit_engine.CELL_TEXT for row in rows for text in row):
         raise ValueError("セルの文字列は8,000文字以内にしてください。")
     if not all(1 <= column <= width for column in numeric_columns):
         raise ValueError("数値列は表の列範囲内で指定してください。")
@@ -133,9 +143,9 @@ def new_table(document, name, rows, columns):
         raise ValueError("表名を入力してください。")
     if len(name) > 200:
         raise ValueError("表名は200文字以内で入力してください。")
-    if not 1 <= rows <= 1000:
+    if not 1 <= rows <= limit_engine.ROWS:
         raise ValueError("行数は1〜1000行です。")
-    if not 1 <= columns <= 100:
+    if not 1 <= columns <= limit_engine.COLUMNS:
         raise ValueError("列数は1〜100列です。")
     return {
         "id": document + "/" + uuid4().hex,

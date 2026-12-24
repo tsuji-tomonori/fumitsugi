@@ -22,12 +22,14 @@ from packages.tools.build_frontend import (
     SHARED_FUNCTIONS,
     SHARED_IMPORT,
     SHARED_LAYOUT,
+    SHARED_LIMITS,
     SHARED_PIVOT,
     SHARED_RULES,
     SHARED_TABLES,
     SHARED_WORKBOOK,
     inventory,
 )
+from packages.tools.ci import native_perf_receipt as perf
 from packages.tools.ci.native_guide_index import CAPTURE, DIRECTORY, MAP, hashes
 from packages.tools.ci.native_guide_index import check as check_guide
 from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
@@ -36,6 +38,13 @@ from packages.tools.ci.native_print_evidence import hashes as print_hashes
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
+PERF_SCRIPT = Path("tests/e2e/native_perf205.cjs")
+PERF_RUNNER = Path("tests/e2e/native_perf_runner.cjs")
+PERF_CASES = [f"perf-{width}" for width in perf.WIDTHS]
+PERF_OBSERVATIONS = {
+    "capacity": "240x20/720 stored cells/normalized near 100KB; 1000x20 candidate beyond current storage",
+    "recovery": "queue abort/current-input kept; changed queued input rejected; request abort/response loss/idempotent retry; save concurrent edit retained",
+}
 EXPORT_SCRIPT = Path("tests/e2e/native_export204.cjs")
 EXPORT_RUNNER = Path("tests/e2e/native_export_runner.cjs")
 EXPORT_FIXTURE = Path("tests/e2e/native_export_fixture.json")
@@ -189,7 +198,16 @@ def check_report(
         report["source"] != source
         or report["distribution"] != fingerprint(files)
         or report["script"] != sha256((checkout / SCRIPT).read_bytes()).hexdigest()
-        or report["capability"] != "native-spreadsheet-187-204"
+        or report["capability"] != "native-spreadsheet-187-205"
+        or report["perfCases"] != PERF_CASES
+        or report["perfObservations"] != PERF_OBSERVATIONS
+        or report["perfBrowser"] != report["browser"]
+        or report["perf_script"] != sha256((checkout / PERF_SCRIPT).read_bytes()).hexdigest()
+        or report["perf_runner"] != sha256((checkout / PERF_RUNNER).read_bytes()).hexdigest()
+        or report["perf_fixture"] != sha256((checkout / perf.FIXTURE).read_bytes()).hexdigest()
+        or report["perf_contract"] != sha256((checkout / perf.CONTRACT).read_bytes()).hexdigest()
+        or report["perf_model"] != sha256((checkout / SHARED_LIMITS).read_bytes()).hexdigest()
+        or files.get(SHARED_LIMITS.name) != report["perf_model"]
         or report["exportCases"] != EXPORT_CASES
         or report["exportObservations"] != EXPORT_OBSERVATIONS
         or report["exportBrowser"] != report["browser"]
@@ -304,6 +322,7 @@ def check_report(
         or report["pageErrors"] != 0
     ):
         raise ValueError("ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません。")
+    perf.check(report, checkout)
     check_guide(report, source, guide_directory, checkout)
     if report["print_artifacts"] != print_hashes(print_directory):
         raise ValueError("隔離印刷のPDFと抽出内容のhashが一致しません。")
@@ -423,7 +442,30 @@ def run(source, output=REPORT):
             if observed["browser"] != exported["browser"]:
                 raise ValueError("公開表出力の隔離工程で異なるブラウザーが使われました。")
             observed |= exported
-            observed["capability"] = "native-spreadsheet-187-204"
+            measurements, cases = [], []
+            for width in perf.WIDTHS:
+                measured = observed_cases(PERF_RUNNER, env | {"FUMITSUGI_NATIVE_PERF_WIDTH": str(width)})
+                if (
+                    measured["perfBrowser"] != observed["browser"]
+                    or measured["perfCases"] != [f"perf-{width}"]
+                    or measured["perfObservations"] != PERF_OBSERVATIONS
+                    or measured["externalRequests"] != 0
+                    or measured["pageErrors"] != 0
+                ):
+                    raise ValueError("性能測定の幅・観測・配布元が一致しません。")
+                perf.check_perf_measurements(
+                    measured["perfMeasurements"], measured["perfCases"], measured["perfBrowser"]
+                )
+                measurements.extend(measured["perfMeasurements"])
+                cases.extend(measured["perfCases"])
+            observed |= {
+                "perfCases": cases,
+                "perfObservations": PERF_OBSERVATIONS,
+                "perfBrowser": observed["browser"],
+                "perfContract": perf.contract(),
+                "perfMeasurements": measurements,
+            }
+            observed["capability"] = "native-spreadsheet-187-205"
         # 共同OFFは同じソース・別の合成DBの隔離工程。通常の180秒制限を延ばさない。
         joint = env | {
             "WIKI_DB": str(root / "joint.sqlite"),
@@ -501,6 +543,11 @@ def run(source, output=REPORT):
         "import_runner": sha256(IMPORT_RUNNER.read_bytes()).hexdigest(),
         "import_fixture": sha256(IMPORT_FIXTURE.read_bytes()).hexdigest(),
         "import_model": sha256(SHARED_IMPORT.read_bytes()).hexdigest(),
+        "perf_script": sha256(PERF_SCRIPT.read_bytes()).hexdigest(),
+        "perf_runner": sha256(PERF_RUNNER.read_bytes()).hexdigest(),
+        "perf_fixture": sha256(perf.FIXTURE.read_bytes()).hexdigest(),
+        "perf_contract": sha256(perf.CONTRACT.read_bytes()).hexdigest(),
+        "perf_model": sha256(SHARED_LIMITS.read_bytes()).hexdigest(),
         "export_script": sha256(EXPORT_SCRIPT.read_bytes()).hexdigest(),
         "export_runner": sha256(EXPORT_RUNNER.read_bytes()).hexdigest(),
         "export_fixture": sha256(EXPORT_FIXTURE.read_bytes()).hexdigest(),
@@ -523,5 +570,6 @@ if __name__ == "__main__":
 
     result = run(identity())
     print(
-        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES)} 成功。本番有効化なし。"
+        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['perfCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(PERF_CASES)} 成功。本番有効化なし。"
     )
+    print("\n".join(perf.markdown(result)))

@@ -1,5 +1,7 @@
 """合成有効化時の表計算グリッド。編集中の本文と表のIDを保持する。"""
 
+import asyncio
+
 from js import Object, document, window
 from native_batch import parse_tsv, tsv
 from native_borders import border_value, css
@@ -7,7 +9,7 @@ from native_data_model import data_engine, layout_engine, pivot_engine, rule_eng
 from native_data_ui import Controls as DataControls
 from native_format import FIELDS, display, edit_kind, raw_text
 from native_formula import diagnostics, engine, formula_text, protected
-from native_grid import AXES, SIZES, Grid, cell_label, column_label, displayed, shown
+from native_grid import AXES, LIMITS, SIZES, Grid, cell_label, column_label, displayed, shown
 from native_merges import Merges
 from native_pivot_ui import PivotControls
 from native_rule_ui import RuleControls, append_decorations, rule_style
@@ -35,11 +37,15 @@ def cell_position(target):
 
 
 class Editor:
-    def __init__(self, commit, restore_inline, chart_source=None, chart_refs=None):
+    def __init__(self, commit, restore_inline, chart_source=None, chart_refs=None, chart_preview=None):
         self.commit = commit
         self.restore_inline = restore_inline
         self.chart_source = chart_source
         self.chart_refs = chart_refs or (lambda *_: [])
+        self.chart_preview = chart_preview
+        self.rendered_values = {}
+        self.formula_highlights = {}
+        self.calculation_pending = None
         self.sheet_scroll = {}
         self.restore_sheet_scroll = None
         self.sheet_removal = None
@@ -92,6 +98,9 @@ class Editor:
         self.inline_return = inline
         self.return_point = (window.scrollY, int(node("body").selectionStart), int(node("body").selectionEnd))
         self.grid = Grid(table)
+        self.calculation_pending = None
+        node("grid-cell-editor").removeAttribute("aria-busy")
+        node("grid-calculation-cancel").hidden = True
         if inline is not None:
             self.grid.choose_sheet(inline[0])
             self.grid.select(*inline[1])
@@ -185,6 +194,8 @@ class Editor:
         self.restore_sheet_scroll = None
         self.refresh_sheets()
         wrapper.replaceChildren()
+        self.rendered_values = {}
+        self.formula_highlights = {}
         table = add(
             wrapper,
             "table",
@@ -262,6 +273,7 @@ class Editor:
                     aria_readonly=str(bool(derived) or (ar, ac) in locked).lower(),
                     data_rule_protected=str((ar, ac) in locked).lower(),
                     data_pivot_output=str(bool(derived)).lower(),
+                    data_formula_reference="",
                     data_grid_row=ar,
                     data_grid_column=ac,
                     data_grid_rows=",".join(map(str, rr)),
@@ -275,6 +287,7 @@ class Editor:
                     aria_rowspan=rect[1] - rect[0] + 1,
                     aria_colspan=rect[3] - rect[2] + 1,
                 )
+                self.rendered_values[(ar, ac)] = (cell, item, derived)
                 cell.style.cssText = (
                     merges.format(rect, rr, cc, rows, cols, display_rows, display_cols)
                     + ";"
@@ -298,6 +311,7 @@ class Editor:
         self.handles()
         self.update_mixed()
         self.update_formula()
+        self.refresh_chart()
         if node("grid-table-status").closest("details").open:
             self.data_controls.refresh()
         if node("grid-pivot-status").closest("details").open:
@@ -573,16 +587,131 @@ class Editor:
         node("grid-cell-editor").hidden = False
         node("grid-value").focus()
 
+    def refresh_chart(self, _=None):
+        if self.chart_preview and self.grid and node("grid-live-charts").closest("details").open:
+            self.chart_preview(node("grid-live-charts"), self.grid.table)
+
+    def refresh_values(self, prior, active, anchor):
+        current = self.grid.sheet
+        if (
+            data_engine.visible_rows(prior) != data_engine.visible_rows(current)
+            or active != self.grid.active
+            or anchor != self.grid.anchor
+            or any(
+                prior.get(key) != current.get(key)
+                for key in (
+                    "rows",
+                    "columns",
+                    "merges",
+                    "data_tables",
+                    "validation_rules",
+                    "format_rules",
+                    "protections",
+                    "pivot_views",
+                )
+            )
+            or any(current.get(k) for k in ("merges", "validation_rules", "format_rules", "protections"))
+        ):
+            self.render()
+            return
+        # Value-only updates in the current window retain DOM/layout; derived cells still come from
+        # the full same-table calculation. Complex layout/rule changes use the ordinary renderer.
+        values = data_engine.cells(current)
+        pivots = self.grid.pivot_cells()
+        for pos, (element, old_item, old_derived) in list(self.rendered_values.items()):
+            item = values.get(pos, {})
+            derived = pivots.get(pos)
+            if item == old_item and derived == old_derived:
+                continue
+            text = pivot_engine.text(derived) if derived else displayed(item)
+            element.textContent = text
+            element.setAttribute(
+                "aria-label", f"{cell_label(*pos)} {text or '空欄'}" + (" 集計結果" if derived else "")
+            )
+            element.setAttribute("aria-readonly", str(bool(derived)).lower())
+            element.setAttribute("data-pivot-output", str(bool(derived)).lower())
+            self.rendered_values[pos] = (element, item, derived)
+        self.handles()
+        self.update_mixed()
+        self.update_formula()
+        if node("grid-table-status").closest("details").open:
+            self.data_controls.refresh()
+        if node("grid-pivot-status").closest("details").open:
+            self.pivot_controls.refresh()
+        if node("grid-rule-info").closest("details").open:
+            self.rule_controls.refresh()
+        self.refresh_chart()
+        self.message(
+            f"{self.grid.selection} 選択中・{len(current['rows'])}行 × {len(current['columns'])}列"
+            + ("。狭幅の固定表示を縮小しています。保存寸法は変更しません。" if self.compressed else "")
+        )
+        focus = node("grid-scroll").querySelector('[role="gridcell"][tabindex="0"]')
+        if focus:
+            focus.focus()
+
     def finish_cell(self, dr=0, dc=0):
-        self.grid.write(str(node("grid-value").value), kind=str(node("grid-value-kind").value))
+        if self.calculation_pending is not None:
+            self.message("計算処理中です。中断または完了を待ってください。")
+            return
+        text = str(node("grid-value").value)
+        kind = str(node("grid-value-kind").value)
+        if len(self.grid.sheet["cells"]) < 200:
+            self.finish_value(text, kind, dr, dc)
+            return
+        token = object()
+        self.calculation_pending = token
+        self.message("計算中…")
+        node("grid-cell-editor").setAttribute("aria-busy", "true")
+        node("grid-calculation-cancel").hidden = False
+        # Allow a paint/abort before bounded synchronous calculation. The candidate is independent;
+        # a newer edit/cancellation never gets overwritten by an earlier queued operation.
+        asyncio.ensure_future(
+            self.calculate(token, self.grid, self.grid.sheet["id"], self.grid.active, text, kind, dr, dc)
+        )
+
+    async def calculate(self, token, grid, sheet, active, text, kind, dr, dc):
+        await asyncio.sleep(0.016)
+        if self.calculation_pending is not token:
+            return
+        try:
+            if (
+                self.grid is not grid
+                or grid.sheet["id"] != sheet
+                or not node("native-grid-dialog").open
+                or grid.active != active
+                or str(node("grid-value").value) != text
+                or str(node("grid-value-kind").value) != kind
+            ):
+                raise ValueError("計算前に入力が変わりました。新しい入力を保持しています。再試行してください。")
+            self.finish_value(text, kind, dr, dc)
+        except (ValueError, KeyError, IndexError) as exc:
+            self.message(str(exc))
+        finally:
+            if self.calculation_pending is token:
+                self.calculation_pending = None
+                node("grid-cell-editor").removeAttribute("aria-busy")
+                node("grid-calculation-cancel").hidden = True
+
+    def stop_calculation(self, _=None):
+        self.calculation_pending = None
+        node("grid-cell-editor").removeAttribute("aria-busy")
+        node("grid-calculation-cancel").hidden = True
+        self.message("計算を中断しました。入力を保持しています。再試行できます。")
+
+    def finish_value(self, text, kind, dr, dc):
+        prior = self.grid.sheet
+        active, anchor = self.grid.active, self.grid.anchor
+        self.message("計算中…")
+        self.grid.write(text, kind=kind)
         node("grid-cell-editor").hidden = True
         if dc:
             self.grid.tab(dc)
-        else:
+        elif dr or self.grid.anchor != self.grid.active:
             self.grid.move(dr, dc)
-        self.render()
+        self.refresh_values(prior, active, anchor)
 
     def cancel_cell(self, _event=None):
+        self.stop_calculation()
         node("grid-cell-editor").hidden = True
         self.composing = False
         self.render()
@@ -814,7 +943,11 @@ class Editor:
             return
         sheet = self.grid.sheet
         if self.formula_cache_sheet is not sheet:
-            if self.grid.table.get("layout_version"):
+            saved = self.grid.render_diagnostics
+            if saved is not None and saved[0] is sheet:
+                self.formula_cache = saved[1]
+                self.cross_links = saved[2]
+            elif self.grid.table.get("layout_version"):
                 _, all_problems, self.cross_links = workbook_engine.recalculate(self.grid.table)
                 sid = sheet["id"]
                 local = {
@@ -861,11 +994,12 @@ class Editor:
                 if p[0] != sheet["id"] and (sheet["id"], *active) in inputs
             )
         )
-        for cell in node("grid-scroll").querySelectorAll("[data-grid-row][data-grid-column]"):
-            pos = cell_position(cell)
-            cell.setAttribute(
-                "data-formula-reference", "source" if pos in refs else "dependent" if pos in dependents else ""
-            )
+        highlights = {p: "source" for p in refs}
+        highlights.update({p: "dependent" for p in dependents if p not in highlights})
+        for pos in self.formula_highlights.keys() | highlights.keys():
+            if self.formula_highlights.get(pos) != highlights.get(pos) and pos in self.rendered_values:
+                self.rendered_values[pos][0].setAttribute("data-formula-reference", highlights.get(pos, ""))
+        self.formula_highlights = highlights
 
     def filter_functions(self, _event):
         query = str(node("grid-function-query").value).strip().casefold()
@@ -1252,6 +1386,8 @@ class Editor:
             or self.formula_dirty
         ):
             raise ValueError("セルの確定または取消を先に実行してください。")
+        if not apply and self.calculation_pending is not None:
+            self.stop_calculation()
         self.positions[self.grid.table["id"]] = self.grid.sheet_index, self.grid.active, self.grid.anchor
         if apply:
             self.commit(self.grid.table)
@@ -1302,9 +1438,9 @@ class Editor:
                 t.label("シート名（追加・改名・複製）", for_="grid-sheet-name")
                 t.input(id="grid-sheet-name", type="text")
                 t.label("追加するシートの行数", for_="grid-sheet-rows")
-                t.input(id="grid-sheet-rows", type="number", min=1, max=1000, value=10)
+                t.input(id="grid-sheet-rows", type="number", min=1, max=LIMITS["row"], value=10)
                 t.label("追加するシートの列数", for_="grid-sheet-columns")
-                t.input(id="grid-sheet-columns", type="number", min=1, max=100, value=5)
+                t.input(id="grid-sheet-columns", type="number", min=1, max=LIMITS["column"], value=5)
                 for label, action in (
                     ("シートを追加", "add"),
                     ("シート名を変更", "rename"),
@@ -1358,6 +1494,9 @@ class Editor:
                 t.select(id="grid-function-choice", on_change=self.safe(self.function_help))
                 t.p(id="grid-function-help", role="status")
                 t.button("関数の入力例を挿入", type="button", on_click=self.safe(self.insert_function))
+            with t.details(on_toggle=self.safe(self.refresh_chart)):
+                t.summary("関連グラフの更新プレビュー")
+                t.div(id="grid-live-charts", aria_label="未保存の同じ表のグラフ結果")
             t.p("矢印で移動、Shift＋矢印で範囲選択、Enter/F2で編集、Alt＋Enterで改行。")
             with t.div(classes="row"):
                 t.button(
@@ -1497,6 +1636,13 @@ class Editor:
                     ):
                         t.option(label, value=kind)
                 t.button("セル入力を確定", type="button", on_click=self.safe(lambda _: self.finish_cell()))
+                t.button(
+                    "計算を中断（入力を保持）",
+                    id="grid-calculation-cancel",
+                    hidden=True,
+                    type="button",
+                    on_click=self.stop_calculation,
+                )
                 t.button("セル入力を取消", type="button", on_click=self.cancel_cell)
             with t.details(id="grid-batch-controls", on_toggle=self.safe(self.batch_toggle)):
                 t.summary("コピー・連続入力・検索置換")
@@ -1530,7 +1676,7 @@ class Editor:
                     t.option("下", value="down")
                     t.option("右", value="right")
                 t.label("追加する行または列の数", for_="grid-fill-count")
-                t.input(id="grid-fill-count", type="number", min=1, max=1000, value=1)
+                t.input(id="grid-fill-count", type="number", min=1, max=LIMITS["row"], value=1)
                 with t.label():
                     t.input(id="grid-fill-series", type="checkbox")
                     t.span("数値・日付の連続値（オフは複製）")

@@ -104,6 +104,35 @@ def test_native_validation_boundaries_and_atomicity():
         g.paste_range(parse_tsv("100\t2"), "all")
     assert g.sheet == before
     rules.require_valid(g.sheet)
+    # 規則更新はIDを維持し、存在しない規則や上限超過を拒否する。
+    g.select(0, 0)
+    rule = g.sheet["validation_rules"][0]
+    identifier = rule["id"]
+    g.rule_set("validation_rules", validation("integer", value("number", 1), value("number", 101)), identifier)
+    assert g.sheet["validation_rules"][0]["id"] == identifier
+    g.write("101", kind="number")
+    assert g.cell()["input"]["value"] == 101
+    before = copy.deepcopy(g.table)
+    with pytest.raises(ValueError, match="規則の種類"):
+        g.rule_set("unknown", {})
+    with pytest.raises(ValueError, match="解除する規則"):
+        g.rule_remove("validation_rules", "missing")
+    g.rule_move("validation_rules", identifier, -1)
+    assert g.table == before
+    limited = Grid(new_table(DOC, "規則上限", 5, 5))
+    for i in range(20):
+        limited.select(i // 5, i % 5)
+        limited.rule_set("validation_rules", validation("length", value("number", 0), value("number", 5)))
+    before = copy.deepcopy(limited.table)
+    with pytest.raises(ValueError, match="20件"):
+        limited.rule_set("validation_rules", validation("length", value("number", 0), value("number", 5)))
+    assert limited.table == before
+    limited.sheet_add("規則なし")
+    limited.choose_sheet(0)
+    before = copy.deepcopy(limited.table)
+    with pytest.raises(ValueError, match="規則・保護"):
+        limited.sheet_delete()
+    assert limited.table == before
 
 
 def test_native_conditional_format_order_and_protection():

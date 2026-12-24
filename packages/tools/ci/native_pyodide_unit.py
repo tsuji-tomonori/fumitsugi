@@ -21,6 +21,7 @@ TOOLS = {
     "packages/tools/testing/frontend_coverage_boot.py",
     "packages/tools/testing/frontend_pyodide_unit.py",
     "packages/tools/testing/frontend_pyodide_unit.cjs",
+    "packages/tools/testing/frontend_browser_coverage.cjs",
 }
 WHEELS = {"sqlite3", "coverage"}
 SCOPE = "Pyodide WASM standalone (Node host), not browser UI or CPython"
@@ -110,6 +111,11 @@ def summarize(receipt, source, files, lock, checkout):
     # combineの共通の実行位置検査だけを使い、ブラウザーの指標へ流用しない。
     full = combine([receipt])
     verify_checkout(full, checkout=checkout)
+    for name in runner.BRANCHLESS:
+        runner.validate_branchless(committed(checkout, source["sha"], receipt["source_inventory"][name]["source"]))
+        row = receipt["files"][name]
+        if row["num_branches"] != 0 or row["covered_lines"] <= 0:
+            raise ValueError("Wasm純処理の分岐なし正本の実行位置が不一致。")
     full["scope"] = SCOPE
     limits = tomllib.loads((checkout / "pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     counts = {metric: {"covered": 0, "total": 0} for metric in ("line", "branch")}

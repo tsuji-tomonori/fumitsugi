@@ -34,6 +34,7 @@ SUITES = {
     ),
     "tests/test_native_spreadsheets.py": ("表計算の版・認可・永続化", ("backend", "database")),
     "tests/test_native_spreadsheet_floor.py": ("共同互換性床・切戻し検査", ("tools", "backend", "infra")),
+    "tests/test_native_capacity.py": ("表計算の容量・性能母集団・保存再送", ("frontend", "backend", "model")),
     "tests/test_spreadsheet_export.py": ("公開表の出力・範囲・式・印刷と画像", ("frontend", "model")),
     "tests/test_spreadsheet_import.py": ("Excel・CSVの型変換・容量・実行しないパーサー", ("frontend", "model")),
     "tests/test_native_sheets.py": ("複数シート・数式依存・版保存", ("frontend", "backend", "model")),
@@ -117,6 +118,8 @@ SUITES = {
     "tests/e2e/markdown-intake.cjs": ("原文と添付の取り込みE2E", ("frontend", "backend")),
     "tests/e2e/native_batch193.cjs": ("表計算の一括貼付・連続入力・検索置換と版保存", ("frontend", "backend")),
     "tests/e2e/native_borders190.cjs": ("表計算の共有辺・斜線・描画・版保存", ("frontend", "backend")),
+    "tests/e2e/native_perf205.cjs": ("表計算の描画・派生集計・通信回復の実測", ("frontend", "backend")),
+    "tests/e2e/native_perf_runner.cjs": ("性能候補の二幅各30実測・機密除外", ("frontend", "backend", "tools")),
     "tests/e2e/native_export204.cjs": ("公開表の出力・PDF・版権限境界の実操作", ("frontend", "backend")),
     "tests/e2e/native_export_runner.cjs": ("公開表の出力を二幅の実ブラウザーで測定", ("frontend", "backend")),
     "tests/e2e/native_import203.cjs": (
