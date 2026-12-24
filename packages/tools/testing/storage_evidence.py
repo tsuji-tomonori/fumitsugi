@@ -10,9 +10,20 @@ ROUTE_KEY = "storage_route97"
 RECEIPTS = {
     NODE + "test_committed_outbox": ("storage_trace97", "receipts", 4),
     NODE + "test_migration": ("storage_migration97", "receipt", 1),
+    NODE + "test_archived_document_revoked_during_read": ("storage_archive148", "archive_receipt", 1),
 }
 
 EXPECTED = {
+    "storage_archive148": {
+        "allowed": {"commit": True, "changed": 2, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}},
+        "denied": {"commit": False, "changed": 0, "mutations": {}},
+        "allowed_status": 200,
+        "denied_status": 403,
+        "read_renewals": 1,
+        "denied_rollbacks": 2,
+        "external_group_updates": 1,
+        "originals_unchanged": True,
+    },
     "storage_trace97": {
         "submit": dict(
             commit=True,
@@ -117,6 +128,14 @@ def receipt(values, node):
     observed = {int(line) for line in values.get("assertion_line", [])}
     if not expected_lines <= observed:
         raise ValueError("保存先検査式が未実行です。")
+    if key == "storage_archive148":
+        return [
+            "#### 公開履歴の再認可と保存先（QA-148）",
+            "実HTTP・別接続の合成SQLite。固定旧版の原本を読み終えた時点で、別の許可されたHTTPが編集資格を更新する。",
+            f"- 正常HTTP {actual['allowed_status']}：読取り再開 {actual['read_renewals']} 回、確定監査本体・索引 {actual['allowed']['changed']} 行。",
+            f"- 外部の組織変更 {actual['external_group_updates']} 行後に旧版取得 HTTP {actual['denied_status']}：拒否側の確定差分 {actual['denied']['changed']} 行、ROLLBACK {actual['denied_rollbacks']} 回。",
+            "- 旧版・現行版の原本を変更せず、拒否側の新規監査なし。実DSQLの並行性や最終認可後の競合を一般証明するものではない。",
+        ]
     if key == "storage_migration97":
         return [
             "#### 移行の検査（OPS-006）",

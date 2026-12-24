@@ -789,3 +789,30 @@ def test_remaining_lifecycle96_inventory(tmp_path, expected_error):
     write(bad)
     with expected_error(ValueError, match="検索票"):
         extract_remaining96(path)
+
+
+def test_archive96(tmp_path, monkeypatch, request, expected_error):
+    """固定公開履歴の役割・失効・公開事実・版所有を独立期待と実HTTP/監査行・不変原本で照合する。"""
+    from copy import deepcopy
+
+    from packages.tools.testing.archive_policy96 import validate
+    from tests.archive_policy96 import replay
+
+    rows = replay(tmp_path, monkeypatch)
+    assert validate(rows) == rows
+    for bad in (rows[:-1], rows + [rows[0]]):
+        with expected_error(ValueError, match="観測ケース"):
+            validate(bad)
+    wrong = deepcopy(rows)
+    wrong[0]["allowed"] = not wrong[0]["allowed"]
+    with expected_error(ValueError, match="独立期待値"):
+        validate(wrong)
+    wrong = deepcopy(rows)
+    wrong[0]["facts"]["archive"].pop("published")
+    with expected_error(ValueError, match="属性"):
+        validate(wrong)
+    wrong = deepcopy(rows)
+    wrong[0]["changed"].append("doc")
+    with expected_error(ValueError, match="確定行"):
+        validate(wrong)
+    request.node.user_properties.append(("archive_observations96", json.dumps(rows, ensure_ascii=False)))

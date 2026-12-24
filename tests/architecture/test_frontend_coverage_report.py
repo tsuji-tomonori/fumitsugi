@@ -404,7 +404,7 @@ def test_browser_coverage_parallel_receipts(expected_error):
     from packages.tools.ci.browser_coverage import WORKFLOWS, check_timing, run_scenarios, scenario_plan
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     (script,) = [
         step["run"] for step in steps if "python -m packages.tools.ci.browser_coverage" in step.get("run", "")
     ]
@@ -473,3 +473,923 @@ def test_extended_browser_fixtures_are_isolated(tmp_path):
             assert env["WIKI_DB"] == str(scenario / "measured" / "fixture.sqlite")
         expected = {"approval_graph": True} if mode == "approval-graph" else {}
         assert calls == [("baseline", 8045, expected), ("measured", 8044, expected)]
+
+
+def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_error):
+    """同一の配布版で表計算有効の全局面と無効版を別に記録し、欠落・別実行・水増しを拒む。"""
+    from copy import deepcopy
+
+    from packages.tools.build_frontend import SHARED_MODELS, SOURCE
+    from packages.tools.ci import browser_coverage
+    from packages.tools.ci import native_spreadsheet_browser as native
+    from packages.tools.ci import native_spreadsheet_coverage as measure
+
+    # 店舗や本番ではなく、計測照合器を検証するための既知の位置を持つ合成Git正本。
+    by_file = {}
+    for phase in {phase for phases in measure.PHASES.values() for phase in phases}:
+        for _, (name, expression) in measure.expected_anchors(phase).items():
+            by_file.setdefault(name, set()).add(expression)
+    by_file.setdefault("native_formula.py", set()).add("return cache")
+    by_file.setdefault("spreadsheet_formula.py", set()).add("return 1")
+    by_file.setdefault("spreadsheet_data_table.py", set()).add("return 1")
+    # 分母には全操作で計測されないファイルも含める。
+    by_file["native_unvisited.py"] = {"return 0"}
+    by_file["unvisited.py"] = {"return 0"}
+    paths = {
+        name: (next((path for path in SHARED_MODELS if path.name == name), SOURCE / name)) for name in by_file
+    }
+    positions = {}
+    for name, path in paths.items():
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        lines = ["# synthetic positions", *sorted(by_file[name]), "# additional statement"]
+        file.write_text("\n".join(lines) + "\n")
+        positions[name] = {expression: index for index, expression in enumerate(lines, 1)}
+    (tmp_path / "pyproject.toml").write_text("[tool.fumitsugi.coverage]\nline=90\nbranch=85\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "source",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], text=True).strip()
+    source = {"sha": sha, "run": "fixture", "event": "push", "repository": "fixture/repo", "pr": ""}
+    files = {name: hashlib.sha256((tmp_path / path).read_bytes()).hexdigest() for name, path in paths.items()}
+    lock = {
+        "packages": {
+            name: {"file_name": name + ".whl", "sha256": "a" * 64} for name in browser_coverage.WHEEL_NAMES
+        }
+    }
+    lock_bytes = json.dumps(lock).encode()
+    files[browser_coverage.LOCK.as_posix()] = hashlib.sha256(lock_bytes).hexdigest()
+    from packages.tools.ci.native_distribution import DERIVED, product_files
+
+    files.update({name: hashlib.sha256(name.encode()).hexdigest() for name in DERIVED})
+    digest = native.fingerprint(files)
+
+    def measured(*, on):
+        rows = {}
+        for name, mapping in positions.items():
+            statements = set(mapping.values())
+            last = max(statements)
+            branches = {(2, last), (2, -1)}
+            selected = statements - {last} if on else {last}
+            covered = {(2, last)} if on else {(2, -1)}
+            if name in {"unvisited.py", "native_unvisited.py"}:
+                selected = covered = set()
+            rows[name] = file_row(statements, selected, branches, covered)
+        return {
+            "trace_schema": 2,
+            "sha": sha,
+            "distribution": digest,
+            "browser": "141.0.7390.37",
+            "standard_build_unchanged": True,
+            "external_browser_requests": 0,
+            "runtime": "3.12.7",
+            "platform": "emscripten",
+            "coverage_version": "7.4.4",
+            "trace_core": "pytrace",
+            "excluded": {},
+            "source_inventory": {
+                name: {"source": path.as_posix(), "sha256": files[name]} for name, path in paths.items()
+            },
+            "measured": sorted(set(rows) - {"unvisited.py", "native_unvisited.py"}),
+            "files": rows,
+            "totals": {
+                key: sum(row[key] for row in rows.values())
+                for key in ("covered_lines", "num_statements", "covered_branches", "num_branches")
+            },
+            "production_gate": "not evaluated",
+        }
+
+    baseline = {
+        "source": source,
+        "distribution": digest,
+        "browser": "Chromium 141.0.7390.37",
+        "externalRequests": 0,
+        "pageErrors": 0,
+        "capability": "native-spreadsheet-187-202",
+        "guideGapCases": native.GUIDE_GAP_CASES,
+        "gridCases": native.GRID_CASES,
+        "cases": native.CASES,
+        "http": {"personalSaved": 200, "personalConflict": 409, "publicationConflict": 409},
+        "gridObservations": {"fixture": "real acceptance report validated elsewhere", "pasteBounds": "5000/100KB"},
+        "borderCases": native.BORDER_CASES,
+        "mergeCases": native.MERGE_CASES,
+        "formatCases": native.FORMAT_CASES,
+        "batchCases": native.BATCH_CASES,
+        "borderObservations": native.BORDER_OBSERVATIONS,
+        "mergeObservations": native.MERGE_OBSERVATIONS,
+        "formatObservations": native.FORMAT_OBSERVATIONS,
+        "batchObservations": native.BATCH_OBSERVATIONS,
+        "formulaCases": native.FORMULA_CASES,
+        "formulaObservations": native.FORMULA_OBSERVATIONS,
+        "functionCases": native.FUNCTION_CASES,
+        "functionObservations": native.FUNCTION_OBSERVATIONS,
+        "dataCases": native.DATA_CASES,
+        "dataObservations": native.DATA_OBSERVATIONS,
+        "pivotCases": native.PIVOT_CASES,
+        "pivotObservations": native.PIVOT_OBSERVATIONS,
+        "chartCases": native.CHART_CASES,
+        "chartObservations": native.CHART_OBSERVATIONS,
+        "reviewCases": native.REVIEW_CASES,
+        "reviewObservations": native.REVIEW_OBSERVATIONS,
+        "reviewBrowser": "Chromium 141.0.7390.37",
+        "sheetCases": native.SHEETS_CASES,
+        "sheetObservations": native.SHEETS_OBSERVATIONS,
+        "sheetBrowser": "Chromium 141.0.7390.37",
+        "rulesCases": native.RULES_CASES,
+        "rulesObservations": native.RULES_OBSERVATIONS,
+        "rulesBrowser": "Chromium 141.0.7390.37",
+        "evidenceCases": native.EVIDENCE_CASES,
+        "evidenceObservations": native.EVIDENCE_OBSERVATIONS,
+        "evidenceBrowser": "Chromium 141.0.7390.37",
+    }
+    stages = {}
+    for stage, phases in measure.PHASES.items():
+        entries = {}
+        for phase in phases:
+            anchors = measure.expected_anchors(phase)
+            entries[phase] = measured(on=True) | {
+                "workflow": "native-spreadsheet",
+                "scope": "native-on / " + phase,
+                "feature_flag": "on-for-fixture",
+                "feature_flag_observed": True,
+                "flow_trace": {
+                    label: {"source": paths[name].as_posix(), "line": positions[name][fragment]}
+                    for label, (name, fragment) in anchors.items()
+                },
+            }
+        stages[stage] = {
+            "stage": stage,
+            "observations": measure.expected_observations(stage, baseline),
+            "receipts": entries,
+        }
+    normal_receipts = {}
+    for mode, phases in browser_coverage.WORKFLOWS.items():
+        row = measured(on=False) | {"workflow": mode, "scope": mode}
+        if mode == "usage" or mode in browser_coverage.EXTENDED_PHASES:
+            row["baseline_matched"] = True
+        normal_receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
+    normal_report = browser_coverage.summarize(normal_receipts, sha, files, tmp_path)
+    normal = {"receipts": normal_receipts, "report": normal_report, "timing": timing_fixture(normal_report)}
+    report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
+    bundle = {"source": source, "stages": stages, "report": report}
+    assert measure.check_report(bundle, source, files, tmp_path, baseline, normal) == report
+    assert len(report["native"]["stages"]) == 121
+    assert (
+        stages["sheets-1280"]["observations"]["sheetCases"] + stages["sheets-320"]["observations"]["sheetCases"]
+        == native.SHEETS_CASES
+    )
+    assert (
+        stages["rules-1280"]["observations"]["rulesCases"] + stages["rules-320"]["observations"]["rulesCases"]
+        == native.RULES_CASES
+    )
+    assert (
+        stages["evidence-1280"]["observations"]["evidenceCases"]
+        + stages["evidence-320"]["observations"]["evidenceCases"]
+        == native.EVIDENCE_CASES
+    )
+    assert (
+        stages["review-1280"]["observations"]["reviewCases"] + stages["review-320"]["observations"]["reviewCases"]
+        == native.REVIEW_CASES
+    )
+    assert (
+        stages["base"]["observations"]["gridCases"] + stages["bounds"]["observations"]["gridCases"]
+        == native.GRID_CASES
+    )
+    assert (
+        stages["base"]["observations"]["gridObservations"] | stages["bounds"]["observations"]["gridObservations"]
+        == baseline["gridObservations"]
+    )
+    assert (
+        report["native"]["totals"]["line"]["total"]
+        == report["normal"]["totals"]["line"]["total"]
+        == report["union"]["totals"]["line"]["total"]
+    )
+    assert "unvisited.py" not in report["native_sources"]["files"]
+    assert report["native_sources"]["files"]["native_unvisited.py"]["counts"]["branch"] == {
+        "covered": 0,
+        "total": 2,
+    }
+    assert report["native_sources"]["files"]["native_unvisited.py"]["missing_branches"] == [[2, -1], [2, 3]]
+    assert report["native"]["files"]["unvisited.py"]["branch"] == {"covered": 0, "total": 2}
+    assert report["union"]["totals"]["branch"]["covered"] > report["native"]["totals"]["branch"]["covered"]
+    assert report["union"]["files"]["unvisited.py"]["line"]["covered"] == 0
+    assert report["verdict"]["normal"]["branch"]["status"] == "未達"
+    assert (
+        measure.verdict({"totals": {"line": {"covered": 90, "total": 100}}}, {"line": 90})["line"]["status"]
+        == "合格"
+    )
+    assert (
+        measure.verdict({"totals": {"branch": {"covered": 84, "total": 100}}}, {"branch": 85})["branch"]["status"]
+        == "未達"
+    )
+
+    for change, message in (
+        (lambda value: value["stages"].pop("functions"), "工程または通常版"),
+        (lambda value: value["stages"].pop("pivot"), "工程または通常版"),
+        (lambda value: value["stages"].pop("chart"), "工程または通常版"),
+        (lambda value: value["stages"]["review-320"]["observations"]["reviewCases"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["sheets-320"]["observations"]["sheetCases"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["rules-320"]["observations"]["rulesCases"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["evidence-320"]["observations"]["evidenceCases"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["bounds"]["observations"]["gridObservations"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["base"]["receipts"].pop("base-editor"), "工程・通常版"),
+        (lambda value: value["stages"]["base"]["observations"].update(pageErrors=1), "工程・通常版"),
+        (lambda value: value["stages"]["base"]["receipts"]["base-reader"].update(feature_flag="off"), "有効状態"),
+        (lambda value: value["stages"]["base"]["receipts"]["base-reader"].update(sha="a" * 40), "有効状態"),
+        (lambda value: value["stages"]["base"]["receipts"]["base-reader"]["flow_trace"].clear(), "操作位置が不足"),
+        (
+            lambda value: value["stages"]["base"]["receipts"]["base-reader"]["flow_trace"]["公開表の描画"].update(
+                line=1
+            ),
+            "操作位置が未実行",
+        ),
+        (lambda value: value["stages"]["base"]["receipts"]["base-reader"]["files"].pop("unvisited.py"), "欠落"),
+        (lambda value: value["stages"]["base"]["receipts"]["base-reader"].update(runtime="3.13.2"), "計測環境"),
+        (lambda value: value["report"]["native"]["totals"]["branch"].update(covered=999), "集計"),
+        (lambda value: value["source"].update(run="other"), "実行元"),
+    ):
+        broken = deepcopy(bundle)
+        change(broken)
+        with expected_error(ValueError, match=message):
+            measure.check_report(broken, source, files, tmp_path, baseline, normal)
+
+    # 別jobの成果物を実際に再読込して、配布jobの生成元・試行と入力バイトの照合を検査する。
+    distribution_root = tmp_path / "distribution"
+    inputs = {
+        "build/frontend.json": json.dumps({"sha": sha, "files": files}).encode(),
+        native.REPORT.as_posix(): json.dumps(baseline).encode(),
+        browser_coverage.REPORT.as_posix(): json.dumps(normal).encode(),
+        ("build/verified-site/" + browser_coverage.LOCK.as_posix()): lock_bytes,
+    }
+    for name, data in inputs.items():
+        path = distribution_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    manifest = {
+        "source": source,
+        "files": {name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()},
+    }
+    (distribution_root / "distribution.json").write_text(json.dumps(manifest))
+    producer = {"artifact": "21", "attempt": "2", "digest": "sha256:" + "c" * 64}
+    timing = {
+        "stages": {stage: 10 for stage in measure.PHASES},
+        "wall_ms": len(measure.PHASES) * 10 + 10,
+        "wheels": {
+            name: {"file": row["file_name"], "sha256": row["sha256"], "cache_hit": True}
+            for name, row in lock["packages"].items()
+        },
+    }
+    sealed = measure.sealed(stages, timing, source, tmp_path, distribution_root, producer, 3)
+    assert sealed["attempt"] == 3 and sealed["distribution_producer"]["artifact"] == "21"
+    assert measure.check_sealed(sealed, source, tmp_path, distribution_root, producer, 3) == report
+    assert any("有効・表計算専用" in line for line in measure.markdown(report))
+    for modified in (
+        producer | {"artifact": "22"},
+        producer | {"digest": "sha256:" + "d" * 64},
+        producer | {"attempt": "3"},
+    ):
+        with expected_error(ValueError, match="生成元・元データ"):
+            measure.check_sealed(sealed, source, tmp_path, distribution_root, modified, 3)
+    with expected_error(ValueError, match="試行"):
+        measure.check_sealed(sealed, source, tmp_path, distribution_root, producer, 2)
+    with expected_error(ValueError, match="生成元・試行"):
+        measure.sealed(stages, timing, source, tmp_path, distribution_root, producer | {"attempt": "4"}, 3)
+    broken = deepcopy(sealed)
+    broken["inputs_sha256"]["normal"] = "b" * 64
+    with expected_error(ValueError, match="元データ"):
+        measure.check_sealed(broken, source, tmp_path, distribution_root, producer, 3)
+    broken = deepcopy(sealed)
+    broken["timing"]["stages"].pop("data")
+    with expected_error(ValueError, match="実行時間"):
+        measure.check_sealed(broken, source, tmp_path, distribution_root, producer, 3)
+    broken = deepcopy(sealed)
+    broken["timing"]["wheels"]["coverage"]["sha256"] = "b" * 64
+    with expected_error(ValueError, match="固定依存"):
+        measure.check_sealed(broken, source, tmp_path, distribution_root, producer, 3)
+    path = distribution_root / browser_coverage.REPORT
+    path.write_bytes(path.read_bytes() + b"\n")
+    with expected_error(ValueError, match="入力が改変"):
+        measure.check_sealed(sealed, source, tmp_path, distribution_root, producer, 3)
+
+    # 通常ONが存在しないcoreでも生計測を先行できる。統合時のみ通常ONとの全操作照合を要求。
+    from shutil import copytree
+
+    core_root = tmp_path / "core"
+    copytree(distribution_root, core_root)
+    (core_root / browser_coverage.REPORT).write_bytes(inputs[browser_coverage.REPORT.as_posix()])
+    (core_root / native.REPORT).unlink()
+    core_manifest = deepcopy(manifest)
+    core_manifest["attempt"] = 3
+    del core_manifest["files"][native.REPORT.as_posix()]
+    core_bytes = json.dumps(core_manifest).encode()
+    (core_root / "distribution-core.json").write_bytes(core_bytes)
+    raw = measure.raw_sealed(stages, timing, source, tmp_path, core_root, producer, 3)
+    assert raw["baseline_matched"] is False and "native" not in raw["inputs_sha256"]
+    assert raw["measurements"]["report"] == report
+    combined_root = tmp_path / "combined"
+    copytree(core_root, combined_root)
+    (combined_root / "distribution-core.json").write_bytes(core_bytes)
+    independent_baseline = baseline | {"distribution": native.fingerprint(product_files(files))}
+    independent_bytes = json.dumps(independent_baseline).encode()
+    (combined_root / native.REPORT).write_bytes(independent_bytes)
+    combined_manifest = deepcopy(manifest)
+    combined_manifest["files"][native.REPORT.as_posix()] = hashlib.sha256(independent_bytes).hexdigest()
+    combined_manifest["files"]["distribution-core.json"] = hashlib.sha256(core_bytes).hexdigest()
+    (combined_root / "distribution.json").write_text(json.dumps(combined_manifest))
+    final = measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
+    assert final["baseline_matched"] is True and final["measurements"]["report"] == report
+    assert final["baseline_inputs_sha256"]["core"] == raw["inputs_sha256"]["distribution"]
+    # 2つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全19stage/121局面へ統合する。
+    assert len(measure.partition()) == 19
+    assert sum(len(phases) for phases in measure.PHASES.values()) == 121
+    assert not (measure.partition("a") & measure.partition("b"))
+    assert measure.partition("a") | measure.partition("b") == measure.partition()
+    with expected_error(ValueError, match="分割工程"):
+        measure.partition("unknown")
+    from unittest.mock import patch
+
+    with patch.dict(measure.PARTS, {"a": measure.PARTS["a"] | {"border"}}):
+        with expected_error(ValueError, match="欠落・重複"):
+            measure.partition()
+    with patch.dict(measure.PHASES, {"bounds": measure.PHASES["bounds"] | {"base-editor"}}):
+        with expected_error(ValueError, match="欠落・重複"):
+            measure.partition()
+    core_producer = producer | {"attempt": "3"}
+    origins = {
+        "a": {"artifact": "31", "digest": "sha256:" + "e" * 64, "attempt": "3"},
+        "b": {"artifact": "32", "digest": "sha256:" + "f" * 64, "attempt": "3"},
+    }
+    parts = {
+        key: measure.raw_part(
+            key,
+            {name: stages[name] for name in measure.partition(key)},
+            timing
+            | {
+                "stages": {name: 10 for name in measure.partition(key)},
+                "wall_ms": len(measure.partition(key)) * 10 + 10,
+            },
+            source,
+            tmp_path,
+            core_root,
+            core_producer,
+            3,
+        )
+        for key in ("a", "b")
+    }
+    for key, record in parts.items():
+        path = tmp_path / (key + ".json")
+        path.write_bytes(measure.canonical_record(record))
+        assert measure.read_canonical_record(path) == record
+        assert record["baseline_matched"] is False and record["source"] == source
+        assert set(record["stages"]) == measure.partition(key)
+        assert record["locations"]["totals"]["line"]["total"] == report["native"]["totals"]["line"]["total"]
+    bad_path = tmp_path / "not-canonical.json"
+    bad_path.write_bytes(measure.canonical_record(parts["a"]) + b" ")
+    with expected_error(ValueError, match="元データ"):
+        measure.read_canonical_record(bad_path)
+    merged = measure.merge_parts(parts, origins, source, tmp_path, core_root, core_producer, 3)
+    assert merged["baseline_matched"] is False
+    assert merged["measurements"]["report"] == report
+    assert merged["timing"]["wall_ms"] == sum(part["timing"]["wall_ms"] for part in parts.values())
+    assert merged["timing_scope"] == "sum of runner work; not parallel elapsed wall time"
+    for key in parts:
+        assert merged["parts"][key]["sha256"] == hashlib.sha256(measure.canonical_record(parts[key])).hexdigest()
+    proven = measure.finalize_parts(
+        merged, origins, source, tmp_path, combined_root, combined_root, core_producer, 3
+    )
+    assert proven["baseline_matched"] is True and proven["measurements"]["report"] == report
+    assert proven["parts"] == merged["parts"]
+    # 実CLIの収集/結合/最終報告を通す。ブラウザー計測だけ既知の合成観測へ差し替え、
+    # 引数・厳密なGit版・現在試行・元artifact照合と実ファイル生成は製品入口のまま検査する。
+    import os
+
+    cli_env = {
+        "VERIFIED_COMMIT": source["sha"],
+        "GITHUB_RUN_ID": source["run"],
+        "GITHUB_REPOSITORY": source["repository"],
+        "GITHUB_EVENT_NAME": source["event"],
+        "PR_NUMBER": source["pr"],
+        "GITHUB_RUN_ATTEMPT": "3",
+        "DISTRIBUTION_PRODUCER": json.dumps(core_producer),
+        "PART_PRODUCERS": json.dumps(origins),
+    }
+    old_cwd = Path.cwd()
+    cli_merged = tmp_path / "cli-merged.json"
+    cli_final = tmp_path / "cli-final.json"
+    cli_part = tmp_path / "cli-part-a.json"
+    try:
+        os.chdir(tmp_path)
+        with patch.dict(os.environ, cli_env):
+            collected_args = [
+                "native_spreadsheet_coverage",
+                str(tmp_path / "wheels"),
+                "--distribution",
+                str(core_root),
+                "--collect-part",
+                "a",
+                "--output",
+                str(cli_part),
+            ]
+            with (
+                patch.object(sys, "argv", collected_args),
+                patch.object(measure, "inventory", return_value=measure.core_inputs(core_root, source)[0]),
+                patch.object(
+                    measure, "collect", return_value=(parts["a"]["stages"], parts["a"]["timing"])
+                ) as collector,
+            ):
+                measure.main()
+                collector.assert_called_once_with(tmp_path / "wheels", "a")
+            assert measure.read_canonical_record(cli_part) == parts["a"]
+            merge_args = [
+                "native_spreadsheet_coverage",
+                "--distribution",
+                str(core_root),
+                "--output",
+                str(cli_merged),
+                "--merge-part-a",
+                str(cli_part),
+                "--merge-part-b",
+                str(tmp_path / "b.json"),
+            ]
+            with patch.object(sys, "argv", merge_args[:-2]):
+                with expected_error(SystemExit):
+                    measure.main()
+            assert not cli_merged.exists()
+            with patch.object(sys, "argv", merge_args):
+                measure.main()
+            assert measure.read_canonical_record(cli_merged) == merged
+            final_args = [
+                "native_spreadsheet_coverage",
+                "--distribution",
+                str(combined_root),
+                "--baseline-distribution",
+                str(combined_root),
+                "--output",
+                str(cli_merged),
+                "--check-attempt",
+                "3",
+                "--final-output",
+                str(cli_final),
+            ]
+            with patch.object(sys, "argv", final_args):
+                del os.environ["PART_PRODUCERS"]
+                with expected_error(ValueError, match="現在の生成元が不足"):
+                    measure.main()
+                os.environ["PART_PRODUCERS"] = json.dumps(origins)
+                measure.main()
+            assert measure.read_canonical_record(cli_final) == proven
+    finally:
+        os.chdir(old_cwd)
+    for modified, message in (
+        ({"a": origins["a"]}, "生成元が不足"),
+        (origins | {"b": origins["a"]}, "生成元が重複"),
+        (origins | {"b": origins["b"] | {"digest": origins["a"]["digest"]}}, "生成元が重複"),
+        (origins | {"b": origins["b"] | {"attempt": "2"}}, "試行が不正"),
+        (origins | {"a": origins["a"] | {"artifact": core_producer["artifact"]}}, "生成元が重複"),
+    ):
+        with expected_error(ValueError, match=message):
+            measure.merge_parts(parts, modified, source, tmp_path, core_root, core_producer, 3)
+    with expected_error(ValueError, match="工程原本が不足"):
+        measure.merge_parts({"a": parts["a"]}, origins, source, tmp_path, core_root, core_producer, 3)
+    with expected_error(ValueError, match="工程原本が不正"):
+        measure.merge_parts(
+            {"a": parts["b"], "b": parts["a"]}, origins, source, tmp_path, core_root, core_producer, 3
+        )
+    bad_part = deepcopy(parts["a"])
+    bad_part["stages"].pop("base")
+    with expected_error(ValueError, match="工程が不足"):
+        measure.merge_parts(parts | {"a": bad_part}, origins, source, tmp_path, core_root, core_producer, 3)
+    with expected_error(ValueError, match="試行が不正"):
+        measure.merge_parts(parts, origins, source, tmp_path, core_root, core_producer | {"attempt": "2"}, 3)
+    bad_part = deepcopy(parts["a"])
+    bad_part["source"]["run"] = "other-run"
+    bad_part["attempt"] = 2
+    with expected_error(ValueError, match="原本・実行元"):
+        measure.merge_parts(parts | {"a": bad_part}, origins, source, tmp_path, core_root, core_producer, 3)
+    with expected_error(ValueError, match="配布元の試行"):
+        measure.raw_part(
+            "a",
+            parts["a"]["stages"],
+            parts["a"]["timing"],
+            source,
+            tmp_path,
+            core_root,
+            core_producer | {"attempt": "4"},
+            4,
+        )
+    wrong = deepcopy(merged)
+    wrong["parts"]["a"]["sha256"] = "0" * 64
+    with expected_error(ValueError, match="生成元・元データ・合成結果"):
+        measure.finalize_parts(wrong, origins, source, tmp_path, combined_root, combined_root, core_producer, 3)
+    wrong = deepcopy(raw)
+    wrong["baseline_matched"] = True
+    with expected_error(ValueError, match="生成元・元データ・集計結果"):
+        measure.finalize_raw(wrong, source, tmp_path, combined_root, combined_root, producer, 3)
+    with expected_error(ValueError, match="試行"):
+        measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 2)
+    bad = deepcopy(independent_baseline)
+    bad["gridCases"] = []
+    bad_bytes = json.dumps(bad).encode()
+    (combined_root / native.REPORT).write_bytes(bad_bytes)
+    combined_manifest["files"][native.REPORT.as_posix()] = hashlib.sha256(bad_bytes).hexdigest()
+    (combined_root / "distribution.json").write_text(json.dumps(combined_manifest))
+    with expected_error(ValueError, match="通常版"):
+        measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
+
+    # 新jobは正式reportsの必須入力。過去の3生成元台帳を置き換えない。
+    from packages.tools.ci.artifact_source import report_sources
+
+    keys = ("acceptance", "distribution", "scale", "architecture", "replay", "references", "native-coverage")
+    outputs = {
+        key: {"result": "success", "outputs": {"artifact": str(i), "attempt": "1", "digest": "a" * 64}}
+        for i, key in enumerate(keys, 1)
+    }
+    selected = report_sources(outputs, 3, require_native=True)
+    assert set(selected["jobs"]) == {"acceptance", "distribution", "scale"}
+    assert selected["native_coverage"]["artifact"] == "7"
+    with expected_error(ValueError, match="表計算計測の生成元が不足"):
+        report_sources(
+            {key: value for key, value in outputs.items() if key != "native-coverage"}, 3, require_native=True
+        )
+    with expected_error(ValueError, match="生成元の失敗"):
+        report_sources(
+            outputs | {"native-coverage": outputs["native-coverage"] | {"result": "failure"}},
+            3,
+            require_native=True,
+        )
+    invalid = deepcopy(outputs)
+    invalid["native-coverage"]["outputs"]["artifact"] = outputs["distribution"]["outputs"]["artifact"]
+    with expected_error(ValueError, match="生成元が重複"):
+        report_sources(invalid, 3, require_native=True)
+
+    import yaml
+
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    staged = jobs["native-coverage"]
+    parts = ("native-coverage-a", "native-coverage-b")
+    assert staged["needs"] == ["distribution-core", *parts] and staged["timeout-minutes"] == 10
+    assert {"native-coverage", *parts} <= set(jobs["reports"]["needs"])
+    assert set(jobs["G5"]["needs"]) == {"reports", "native-pyodide-unit", "native-coverage", *parts}
+    for name in parts:
+        part_job = jobs[name]
+        assert part_job["needs"] == ["distribution-core"] and part_job["timeout-minutes"] == 25
+        assert any(
+            step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-core.outputs.artifact }}"
+            and step.get("with", {}).get("digest-mismatch") == "error"
+            for step in part_job["steps"]
+        )
+        assert any(
+            step.get("with", {}).get("artifact-ids") == "${{ needs." + name + ".outputs.artifact }}"
+            and step.get("with", {}).get("digest-mismatch") == "error"
+            for step in staged["steps"]
+        )
+    assert any(
+        step.get("with", {}).get("digest-mismatch") == "error"
+        and step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-core.outputs.artifact }}"
+        for step in staged["steps"]
+    )
+    assert any(
+        step.get("with", {}).get("digest-mismatch") == "error"
+        and step.get("with", {}).get("artifact-ids") == "${{ needs.native-coverage.outputs.artifact }}"
+        for step in jobs["reports"]["steps"]
+    )
+    assert any(step.get("env", {}).get("NATIVE_PRODUCER_REQUIRED") == "1" for step in jobs["reports"]["steps"])
+    pure = {"result": "success", "outputs": {"artifact": "8", "attempt": "3", "digest": "b" * 64}}
+    full = outputs | {"native-pyodide-unit": pure}
+    selected = report_sources(full, 3, require_native=True, require_native_pure=True)
+    assert selected["native_pure_unit"] == pure["outputs"]
+    with expected_error(ValueError, match="Wasm純処理の生成元が不足"):
+        report_sources(outputs, 3, require_native=True, require_native_pure=True)
+    for edits, message in (
+        ({"attempt": "2"}, "過去試行"),
+        ({"artifact": "7"}, "重複"),
+        ({"digest": "bad"}, "ハッシュ"),
+    ):
+        with expected_error(ValueError, match=message):
+            report_sources(
+                full | {"native-pyodide-unit": pure | {"outputs": pure["outputs"] | edits}},
+                3,
+                require_native=True,
+                require_native_pure=True,
+            )
+    with expected_error(ValueError, match="生成元の失敗"):
+        report_sources(full | {"native-pyodide-unit": pure | {"result": "failure"}}, 3, require_native_pure=True)
+    assert any(
+        step.get("env", {}).get("NATIVE_PURE_PRODUCER_REQUIRED") == "1" for step in jobs["reports"]["steps"]
+    )
+    # 中間の2生成元は別artifact/現在試行を要求。旧台帳の3基本producerは維持。
+    split = deepcopy(full)
+    split["native-coverage"]["outputs"]["attempt"] = "3"
+    for idx, name in enumerate(parts, 9):
+        split[name] = {
+            "result": "success",
+            "outputs": {"artifact": str(idx), "digest": ("c" if idx == 9 else "d") * 64, "attempt": "3"},
+        }
+    selected = report_sources(split, 3, require_native=True, require_native_pure=True, require_native_parts=True)
+    assert selected["native_coverage_parts"] == {name.rsplit("-", 1)[-1]: split[name]["outputs"] for name in parts}
+    assert set(selected["jobs"]) == {"acceptance", "distribution", "scale"}
+    for missing in (*parts, "native-coverage"):
+        with expected_error(ValueError, match="生成元が不足"):
+            report_sources(
+                {key: value for key, value in split.items() if key != missing}, 3, require_native_parts=True
+            )
+    with expected_error(ValueError, match="生成元が不足"):
+        report_sources(full, 3, require_native_parts=True)
+    for name, edits, message in (
+        (parts[0], {"attempt": "2"}, "過去試行"),
+        (parts[1], {"artifact": "9"}, "重複"),
+        (parts[1], {"digest": "bad"}, "ハッシュ"),
+        (parts[1], {"digest": "c" * 64}, "ハッシュが重複"),
+        (parts[1], {"digest": split["native-coverage"]["outputs"]["digest"]}, "ハッシュが重複"),
+        ("native-coverage", {"attempt": "2"}, "結合の過去試行"),
+    ):
+        broken = deepcopy(split)
+        broken[name]["outputs"].update(edits)
+        with expected_error(ValueError, match=message):
+            report_sources(broken, 3, require_native_parts=True)
+    with expected_error(ValueError, match="生成元の失敗"):
+        report_sources(split | {parts[0]: split[parts[0]] | {"result": "failure"}}, 3, require_native_parts=True)
+    assert any(
+        step.get("env", {}).get("NATIVE_PART_PRODUCERS_REQUIRED") == "1" for step in jobs["reports"]["steps"]
+    )
+    pure_job = jobs["native-pyodide-unit"]
+    assert pure_job["needs"] == ["distribution-core"]
+    assert pure_job["timeout-minutes"] == 10
+    assert any("frontend_pyodide_unit.cjs" in step.get("run", "") for step in pure_job["steps"])
+    assert any(
+        step.get("with", {}).get("artifact-ids") == "${{ needs.native-pyodide-unit.outputs.artifact }}"
+        and step.get("with", {}).get("digest-mismatch") == "error"
+        for step in jobs["reports"]["steps"]
+    )
+
+
+def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expected_error):
+    """独立Wasm純処理は全配布分母と実行fixtureを照合し、別環境・欠測・品質未達を拒む。"""
+    import ast
+    import os
+    import sys
+    from copy import deepcopy
+    from unittest.mock import patch
+
+    from packages.tools.build_frontend import SHARED_MODELS, SOURCE
+    from packages.tools.ci import native_pyodide_unit as unit
+    from packages.tools.ci import native_spreadsheet_browser as native
+    from packages.tools.testing import frontend_pyodide_unit as runner
+
+    with expected_error(ValueError, match="バックエンド依存"):
+        runner.FixtureImports().visit(ast.parse("from packages.backend.src.spreadsheet import Workbook"))
+    with expected_error(ValueError, match="未対応のpytest"):
+        runner.FixtureImports().visit(ast.parse("pytest.skip('should fail')"))
+    mixed = tmp_path / "mixed"
+    mixed.mkdir()
+    mixed_fixture = mixed / "test_native_rules.py"
+    integration_imports = (
+        "from packages.backend.src.spreadsheet import Workbook\n"
+        "from tests.test_native_spreadsheets import approve, create, database, login, payload, submit, view\n"
+        "from tests.test_native_spreadsheets import table_client as table_client\n"
+    )
+    pure_test = "def test_pure():\n    assert 1 + 2 == 3\n"
+    skipped_rules = {name for name in runner.EXCLUDED if name.startswith("test_native_rules.")}
+    excluded_tests = "".join(
+        f"def {name.split('.')[1]}():\n    raise AssertionError('integration only')\n"
+        for name in sorted(skipped_rules)
+    )
+    mixed_fixture.write_text(integration_imports + pure_test + excluded_tests)
+    with patch.dict(sys.modules):
+        module, excluded = runner.fixture_module("test_native_rules", expected_error, mixed)
+        assert excluded == skipped_rules and len(excluded) == 2
+        assert module.test_pure() is None
+    mixed_fixture.write_text(
+        integration_imports.replace("Workbook", "Workbook, unknown") + pure_test + excluded_tests
+    )
+    with expected_error(ValueError, match="入力規則・複数シート結合import"):
+        runner.fixture_module("test_native_rules", expected_error, mixed)
+    sheet_fixture = mixed / "test_native_sheets.py"
+    sheet_imports = "from packages.backend.src import native_evidence\n" + integration_imports
+    excluded_sheets = {name for name in runner.EXCLUDED if name.startswith("test_native_sheets.")}
+    sheet_exclusions = "".join(
+        f"def {name.split('.')[1]}():\n    raise AssertionError('integration only')\n"
+        for name in sorted(excluded_sheets)
+    )
+    sheet_fixture.write_text(sheet_imports + pure_test + sheet_exclusions)
+    with patch.dict(sys.modules):
+        module, excluded = runner.fixture_module("test_native_sheets", expected_error, mixed)
+        assert excluded == excluded_sheets and len(excluded) == 2
+        assert module.test_pure() is None
+    sheet_fixture.write_text(
+        sheet_imports.replace("native_evidence", "native_evidence, unknown") + pure_test + sheet_exclusions
+    )
+    with expected_error(ValueError, match="複数シート結合import"):
+        runner.fixture_module("test_native_sheets", expected_error, mixed)
+    transformed = runner.FixtureImports().visit(
+        ast.parse("from packages.model.src import spreadsheet_formula as f")
+    )
+    assert (
+        isinstance(transformed.body[0], ast.Import) and transformed.body[0].names[0].name == "spreadsheet_formula"
+    )
+    paths = {
+        name: next((path for path in SHARED_MODELS if path.name == name), SOURCE / name)
+        for name in (*runner.PURE, "native_ui.py")
+    }
+    for name, path in paths.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("if True: result = 1\n")
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    for module in runner.MODULES:
+        (tests / (module + ".py")).write_text(
+            "def test_bad(expected_error):\n    with expected_error(ValueError):\n        raise ValueError()\n"
+            "def helper():\n    return True\n"
+        )
+    for excluded in runner.EXCLUDED:
+        module, name = excluded.split(".")
+        with (tests / (module + ".py")).open("a") as target:
+            target.write(f"def {name}():\n    raise AssertionError('excluded integration')\n")
+    for path in unit.TOOLS:
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("# fixture measurement tool\n")
+    (tmp_path / "pyproject.toml").write_text("[tool.fumitsugi.coverage]\nline=90\nbranch=85\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "source",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], text=True).strip()
+    source = {"sha": sha, "repository": "example/project", "run": "123", "pr": "", "event": "push"}
+    files = {name: hashlib.sha256((tmp_path / path).read_bytes()).hexdigest() for name, path in paths.items()}
+    lock = {
+        "info": {"python": "3.12.7"},
+        "packages": {
+            name: {"file_name": name + ".whl", "sha256": "a" * 64, "version": "7.4.4"} for name in unit.WHEELS
+        },
+    }
+    hashes, ids, negatives = unit.fixture_plan(tmp_path, sha)
+    assert ids == negatives == {module + ".test_bad" for module in runner.MODULES}
+    rows = {
+        name: file_row(
+            {1}, {1} if name in runner.PURE else set(), {(1, -1)}, {(1, -1)} if name in runner.PURE else set()
+        )
+        for name in paths
+    }
+    data = {
+        "scope": unit.SCOPE,
+        "workflow": "native-pure-unit",
+        "trace_schema": 2,
+        "sha": sha,
+        "distribution": native.fingerprint(files),
+        "production_gate": "not evaluated",
+        "browser": "not a browser; Node 24.24.0",
+        "standard_build_unchanged": True,
+        "external_browser_requests": 0,
+        "runtime": "3.12.7",
+        "platform": "emscripten",
+        "coverage_version": "7.4.4",
+        "trace_core": "pytrace",
+        "network_policy": "fixed-local-only",
+        "flow_trace": {},
+        "source_inventory": {
+            name: {"source": path.as_posix(), "sha256": files[name]} for name, path in paths.items()
+        },
+        "excluded": {},
+        "pure_sources": sorted(runner.PURE),
+        "measured": sorted(runner.PURE),
+        "fixture_hashes": hashes,
+        "excluded_fixtures": runner.EXCLUDED,
+        "observations": [{"id": name, "rejections": ["ValueError"], "status": "success"} for name in sorted(ids)],
+        "tools": {path: hashlib.sha256((tmp_path / path).read_bytes()).hexdigest() for path in unit.TOOLS},
+        "wheels": {
+            name: {"file": item["file_name"], "sha256": item["sha256"]} for name, item in lock["packages"].items()
+        },
+        "files": rows,
+        "totals": {
+            key: sum(row[key] for row in rows.values())
+            for key in ("covered_lines", "num_statements", "covered_branches", "num_branches")
+        },
+    }
+    report = unit.summarize(data, source, files, lock, tmp_path)
+    assert report["full"]["totals"]["line"]["total"] == len(paths)
+    assert report["pure"]["totals"]["line"]["total"] == len(runner.PURE)
+    assert set(report["unexecuted_in_pure"]) == {"native_ui.py"}
+    assert report["expected_errors"] == len(ids)
+    unit.enforce(report)
+    from packages.tools.ci import browser_coverage
+    from packages.tools.ci.native_distribution import CORE
+
+    distribution_root = tmp_path / "core-distribution"
+    inputs = {
+        "build/frontend.json": {"sha": sha, "files": files},
+        browser_coverage.REPORT.as_posix(): {},
+        (Path("build/verified-site") / browser_coverage.LOCK).as_posix(): lock,
+    }
+    digests = {}
+    for name, value in inputs.items():
+        path = distribution_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+        digests[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest_path = distribution_root / f"{CORE}.json"
+    manifest = {"source": source, "attempt": 3, "files": digests}
+    manifest_path.write_text(json.dumps(manifest))
+    producer = {"artifact": "11", "digest": "b" * 64, "attempt": "3"}
+    receipt = unit.sealed(data, source, tmp_path, distribution_root, producer, 3)
+    assert unit.check(receipt, source, tmp_path, distribution_root, producer, 3) == report
+    with expected_error(ValueError, match="生成元・試行・元データ"):
+        unit.check(receipt | {"report": {}}, source, tmp_path, distribution_root, producer, 3)
+    with expected_error(ValueError, match="生成元の成果物"):
+        unit.sealed(data, source, tmp_path, distribution_root, producer | {"attempt": "2"}, 3)
+    manifest_path.write_text(json.dumps(manifest | {"attempt": 2}))
+    with expected_error(ValueError, match="過去試行"):
+        unit.sealed(data, source, tmp_path, distribution_root, producer, 3)
+    manifest_path.write_text(json.dumps(manifest))
+    raw = tmp_path / "raw-pure.json"
+    raw.write_text(json.dumps(data))
+    sealed_path = tmp_path / "sealed-pure.json"
+    argv = ["native_pyodide_unit", "--distribution", str(distribution_root), "--output", str(sealed_path)]
+    env = {
+        "VERIFIED_COMMIT": sha,
+        "GITHUB_REPOSITORY": source["repository"],
+        "GITHUB_RUN_ID": source["run"],
+        "PR_NUMBER": source["pr"],
+        "GITHUB_EVENT_NAME": source["event"],
+        "GITHUB_RUN_ATTEMPT": "3",
+        "DISTRIBUTION_PRODUCER": json.dumps(producer),
+    }
+    old_cwd = Path.cwd()
+    try:
+        os.chdir(tmp_path)
+        with patch.dict(os.environ, env):
+            with patch.object(sys, "argv", argv):
+                with expected_error(SystemExit):
+                    unit.main()
+            with patch.object(sys, "argv", argv + ["--receipt", str(raw)]):
+                unit.main()
+            assert json.loads(sealed_path.read_text()) == receipt
+            with patch.object(sys, "argv", argv + ["--check-attempt", "3"]):
+                unit.main()
+            with patch.object(sys, "argv", argv + ["--check-attempt", "2"]):
+                with expected_error(ValueError, match="試行が不一致"):
+                    unit.main()
+    finally:
+        os.chdir(old_cwd)
+    (distribution_root / browser_coverage.REPORT).write_text('{"tampered": true}')
+    with expected_error(ValueError, match="配布入力が改変"):
+        unit.check(receipt, source, tmp_path, distribution_root, producer, 3)
+    for change, message in (
+        (lambda row: row.update(browser="Chromium 141"), "実行環境"),
+        (lambda row: row.update(network_policy="download"), "実行環境"),
+        (lambda row: row["observations"].pop(), "fixture"),
+        (lambda row: row["observations"][0]["rejections"].clear(), "期待例外"),
+        (lambda row: row["fixture_hashes"].clear(), "fixture"),
+        (lambda row: row["tools"].clear(), "計測器"),
+        (lambda row: row["wheels"].clear(), "固定wheel"),
+        (lambda row: row["pure_sources"].pop(), "配布在庫"),
+        (lambda row: row["files"].pop("native_ui.py"), "欠落"),
+        (lambda row: row["totals"].update(num_statements=0), "合計"),
+    ):
+        broken = deepcopy(data)
+        change(broken)
+        with expected_error(ValueError, match=message):
+            unit.summarize(broken, source, files, lock, tmp_path)
+    failed = deepcopy(data)
+    name = runner.PURE[0]
+    failed["files"][name] = file_row({1}, set(), {(1, -1)}, set())
+    failed["totals"]["covered_lines"] -= 1
+    failed["totals"]["covered_branches"] -= 1
+    observed = unit.summarize(failed, source, files, lock, tmp_path)
+    # 同じ分母で1件だけ未実行ならC0/C1下限内。未達では分母を変更せず拒否する。
+    if len(runner.PURE) >= 10:
+        unit.enforce(observed)
+    for name in runner.PURE[1:4]:
+        failed["files"][name] = file_row({1}, set(), {(1, -1)}, set())
+        failed["totals"]["covered_lines"] -= 1
+        failed["totals"]["covered_branches"] -= 1
+    with expected_error(ValueError, match="独立品質未達"):
+        unit.enforce(unit.summarize(failed, source, files, lock, tmp_path))

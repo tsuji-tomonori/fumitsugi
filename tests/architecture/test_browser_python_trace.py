@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 
 import pytest
 
@@ -206,3 +207,67 @@ def test_browser_python_sources_keep_distinct_relative_paths(trace, expected_err
     (dest / paths[1]).unlink()
     missing = run(arguments, cwd=root, check=False, capture_output=True, text=True)
     assert missing.returncode == 1 and "配布Python在庫の不一致" in missing.stderr
+
+
+def test_browser_formula_uses_exact_shared_source(trace, expected_error):
+    """APIとブラウザーで単一の副作用なし数式正本を使い、偽の同名コピーを拒否する。"""
+    from packages.tools.build_frontend import (
+        DIST,
+        SHARED_CHART,
+        SHARED_DISPLAY,
+        SHARED_FORMULA,
+        SHARED_FUNCTIONS,
+        SHARED_LAYOUT,
+        SHARED_PIVOT,
+        SHARED_RULES,
+        SHARED_TABLES,
+        SHARED_WORKBOOK,
+        copy_python_sources,
+    )
+
+    root, _, _, _ = trace
+    (root / SOURCE / "native_formula.py").write_text("import spreadsheet_formula\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    formula = root / SHARED_FORMULA
+    formula.parent.mkdir(parents=True)
+    formula.write_text("value = 42\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_FUNCTIONS).write_text("value = 43\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_TABLES).write_text("value = 44\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_PIVOT).write_text("value = 45\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_CHART).write_text("value = 46\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_DISPLAY).write_text("value = 47\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_RULES).write_text("value = 48\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_LAYOUT).write_text("value = 49\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_WORKBOOK).write_text("value = 50\n")
+    files = copy_python_sources(root / DIST, root)
+    assert files["/spreadsheet_layout.py"] == "./spreadsheet_layout.py"
+    assert files["/spreadsheet_workbook.py"] == "./spreadsheet_workbook.py"
+    assert files["/spreadsheet_rules.py"] == "./spreadsheet_rules.py"
+    assert files["/spreadsheet_display.py"] == "./spreadsheet_display.py"
+    assert files["/spreadsheet_chart.py"] == "./spreadsheet_chart.py"
+    assert files["/spreadsheet_pivot.py"] == "./spreadsheet_pivot.py"
+    assert files["/spreadsheet_formula.py"] == "./spreadsheet_formula.py"
+    assert files["/spreadsheet_functions.py"] == "./spreadsheet_functions.py"
+    assert files["/spreadsheet_data_table.py"] == "./spreadsheet_data_table.py"
+    assert (root / DIST / formula.name).read_bytes() == formula.read_bytes()
+    assert inventory(root)[formula.name]["sha256"] == sha256(formula.read_bytes()).hexdigest()
+    (root / SOURCE / formula.name).write_text("value = 0\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)

@@ -730,7 +730,21 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         condition_items(tmp_path, current, {"sha": "old"})
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
     from packages.tools.ci.native_guide_index import check as check_isolated
-    from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES
+    from packages.tools.ci.native_spreadsheet_browser import (
+        BATCH_CASES,
+        BORDER_CASES,
+        CASES,
+        CHART_CASES,
+        DATA_CASES,
+        FORMAT_CASES,
+        FORMULA_CASES,
+        FUNCTION_CASES,
+        GRID_CASES,
+        GUIDE_GAP_CASES,
+        JOINT_CASES,
+        MERGE_CASES,
+        PIVOT_CASES,
+    )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
     from tests.distribution_fixtures import native_guide_evidence
 
@@ -741,6 +755,17 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         "feature_flag": "on-for-fixture",
         "cases": CASES,
         "gridCases": GRID_CASES,
+        "borderCases": BORDER_CASES,
+        "mergeCases": MERGE_CASES,
+        "formatCases": FORMAT_CASES,
+        "formulaCases": FORMULA_CASES,
+        "functionCases": FUNCTION_CASES,
+        "dataCases": DATA_CASES,
+        "pivotCases": PIVOT_CASES,
+        "chartCases": CHART_CASES,
+        "batchCases": BATCH_CASES,
+        "guideGapCases": GUIDE_GAP_CASES,
+        "jointCases": JOINT_CASES,
     }
     (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
     check_isolated(native_receipt, source, native_dir)
@@ -814,6 +839,11 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     from tests.distribution_fixtures import native_guide_evidence
 
     native_guide_evidence(tmp_path / NATIVE_GUIDES)
+    from packages.tools.build_frontend import DIST
+
+    # 別のnative producerも合成時の配布資材を持つ。空の配布元は許さない。
+    (tmp_path / DIST).mkdir(parents=True)
+    (tmp_path / DIST / "release.json").write_bytes((site / "release.json").read_bytes())
     listed = files(tmp_path, "distribution")
     assert {str(path.relative_to(tmp_path)) for path in (tmp_path / NATIVE_GUIDES).iterdir()} <= set(listed)
     captures = sorted(tablet.iterdir())

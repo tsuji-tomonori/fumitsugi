@@ -3,7 +3,16 @@
 import json
 
 from js import Event, document
+from native_chart_ui import ChartControls, update_chart_blocks, update_reader_charts
+from native_data_model import data_engine, layout_engine, pivot_engine, rule_engine
+from native_data_ui import Controls as DataControls
+from native_data_ui import append
+from native_format import display
+from native_grid import Grid, cell_label
 from native_grid_ui import Editor as GridEditor
+from native_merges import Merges
+from native_pivot_ui import draw_result, render_results
+from native_rule_ui import append_decorations, draw_decorations, rule_style
 from native_state import element, lookup, pending
 from native_tables import (
     candidates,
@@ -23,41 +32,184 @@ def cell_text(cell):
     return "" if value is None else str(value)
 
 
-def grid(table):
-    for sheet in table["sheets"]:
-        cells = {(cell["row"], cell["column"]): cell for cell in sheet["cells"]}
-        yield (
-            sheet["name"],
-            [
-                [
-                    cell_text(cells.get((row["id"], col["id"]), {}))
-                    for col in sheet["columns"]
-                    if not col.get("hidden")
-                ]
-                for row in sheet["rows"]
-                if not row.get("hidden")
-            ],
+def redraw_reader_table(sheet, identifier, book=None, table_id=None, table_context=None):
+    update_reader_charts(book, table_id, sheet, table_context)
+    target = document.getElementById(identifier)
+    target.replaceChildren()
+    rows = data_engine.visible_rows(sheet)
+    cols = [c for c, item in enumerate(sheet["columns"]) if not item.get("hidden")]
+    merges = Merges(sheet)
+    results, pivots = pivot_engine.observations(sheet, table_context)
+    overlay = rule_engine.appearance(sheet)
+    panel = document.getElementById(identifier + "-pivots")
+    if panel is not None:
+        panel.replaceChildren()
+        for config in sheet.get("pivot_views", []):
+            result = results[config["id"]]
+            source = pivot_engine.source_sheet(sheet, config, table_context) if not result.get("error") else sheet
+            draw_result(append(panel, "div"), source, result)
+    body = append(target, "tbody")
+    for r in rows:
+        tr = append(body, "tr")
+        for c in cols:
+            layout = merges.layout(r, c, rows, cols)
+            if layout is None:
+                continue
+            rect, rr, cc = layout
+            ar, ac = rect[0], rect[2]
+            item = merges.borders.cell(ar, ac)
+            label = cell_label(ar, ac)
+            if rect[0] != rect[1] or rect[2] != rect[3]:
+                label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
+            td = append(
+                tr,
+                "td",
+                pivot_engine.text(pivots[(ar, ac)]) if (ar, ac) in pivots else display(item),
+                data_native_row=ar,
+                data_native_column=ac,
+                rowspan=len(rr),
+                colspan=len(cc),
+                aria_label=f"{label} {display(item)}",
+            )
+            td.style.cssText = (
+                merges.format(rect, rr, cc, rows, cols) + ";" + rule_style(item, overlay.get((ar, ac), {}))
+            )
+            append_decorations(td, overlay.get((ar, ac), {}), append)
+
+
+def reader_grid(grid, index):
+    if grid.sheet_index != index:
+        grid.choose_sheet(index)
+    return grid
+
+
+def redraw_reader_workbook(grid, book, scope):
+    table = grid.table
+    for index, sheet in enumerate(table["sheets"]):
+        key = scope + "-table-" + table["id"].replace("/", "-") + "-" + str(index)
+        if document.getElementById(key):
+            redraw_reader_table(sheet, key, book, table["id"], table)
+
+
+def select_reader_sheet(event, identifier):
+    parent = event.currentTarget.closest("[data-native-table]")
+    for pane in parent.querySelectorAll("[data-reader-sheet-view]"):
+        pane.hidden = str(pane.getAttribute("data-reader-sheet-view")) != identifier
+    for button in parent.querySelectorAll("[data-reader-sheet-tab]"):
+        button.setAttribute(
+            "aria-pressed", str(str(button.getAttribute("data-reader-sheet-tab")) == identifier).lower()
         )
 
 
-def draw_table(table):
-    from editor import inline
-
+def draw_table(table, book=None, scope="reader", *, reference=None):
     with t.div(classes="table-scroll native-table", tabindex="0", data_native_table=table["id"]):
         t.strong(table["name"])
-        for name, rows in grid(table):
-            t.small(name)
-            with t.table():
-                for row in rows:
-                    with t.tr():
-                        for cell in row:
-                            with t.td():
-                                for kind, text in inline(cell):
-                                    if kind == "strong_mark":
-                                        with t.mark():
-                                            t.strong(text)
-                                    else:
-                                        getattr(t, kind)(text)
+        configured = table.get("layout_version") == 1
+        temporary = Grid(table) if any(s.get("data_tables") for s in table["sheets"]) else None
+        selected = table.get("initial_sheet")
+        if (
+            configured
+            and reference
+            and reference.get("table") == table["id"]
+            and reference.get("sheet") in {s["id"] for s in layout_engine.visible(table)}
+        ):
+            selected = reference["sheet"]
+        if configured:
+            with t.div(classes="row", aria_label="表示するシート"):
+                for item in layout_engine.visible(table):
+                    t.button(
+                        item["name"],
+                        type="button",
+                        aria_pressed=str(item["id"] == selected).lower(),
+                        data_reader_sheet_tab=item["id"],
+                        on_click=lambda e, identifier=item["id"]: select_reader_sheet(e, identifier),
+                    )
+        for index, sheet in enumerate(table["sheets"]):
+            if configured and sheet.get("hidden"):
+                continue
+            with t.div(data_reader_sheet_view=sheet["id"], hidden=bool(configured and selected != sheet["id"])):
+                t.small(sheet["name"])
+                if sheet.get("calculation_at"):
+                    t.small(
+                        "計算時点（UTC）: " + sheet["calculation_at"] + " / " + sheet["calculation_zone"],
+                        data_formula_clock="true",
+                    )
+                if scope == "archive" and (sheet.get("pivots") or sheet.get("charts")):
+                    t.p("旧形式の集計・グラフは検証済み描画を保存していません。セルの保存値だけを表示します。")
+                rows = data_engine.visible_rows(sheet)
+                cols = [c for c, item in enumerate(sheet["columns"]) if not item.get("hidden")]
+                merges = Merges(sheet)
+                overlay = rule_engine.appearance(sheet)
+                if any(sheet.get(g) for g in rule_engine.GROUPS):
+                    t.p("セル保護・非表示は閲覧権限を意味しません。")
+                identifier = scope + "-table-" + table["id"].replace("/", "-") + "-" + str(index)
+                if sheet.get("data_tables") and scope != "archive":
+                    controls = DataControls(
+                        identifier + "-view",
+                        lambda g=temporary, i=index: reader_grid(g, i),
+                        lambda g=temporary: redraw_reader_workbook(g, book, scope),
+                        temporary=True,
+                    )
+                    controls.controls()
+                pivots = pivot_engine.observations(sheet, table)[1]
+                if sheet.get("pivot_views"):
+                    with t.div(id=identifier + "-pivots"):
+                        render_results(sheet, table)
+                with t.table(id=identifier):
+                    for r in rows:
+                        with t.tr():
+                            for c in cols:
+                                layout = merges.layout(r, c, rows, cols)
+                                if layout is None:
+                                    continue
+                                rect, rr, cc = layout
+                                ar, ac = rect[0], rect[2]
+                                item = merges.borders.cell(ar, ac)
+                                style = (
+                                    merges.format(rect, rr, cc, rows, cols)
+                                    + ";"
+                                    + rule_style(item, overlay.get((ar, ac), {}))
+                                )
+                                if background := ({**(item.get("style") or {}), **overlay.get((ar, ac), {})}).get(
+                                    "background"
+                                ):
+                                    style += ";background-color:" + background
+                                if (align := (item.get("style") or {}).get("alignment")) in (
+                                    "left",
+                                    "right",
+                                    "center",
+                                ):
+                                    style += ";text-align:" + align
+                                label = cell_label(ar, ac)
+                                if rect[0] != rect[1] or rect[2] != rect[3]:
+                                    label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
+                                marked = (
+                                    reference
+                                    and reference["kind"] != "chart"
+                                    and reference["table"] == table["id"]
+                                    and reference["sheet"] == sheet["id"]
+                                    and (reference["row"], reference["column"]) == (ar, ac)
+                                )
+                                quote = (
+                                    {"data_reader_quote": True, "data_native_citation": True, "tabindex": "-1"}
+                                    if marked
+                                    else {}
+                                )
+                                with t.td(
+                                    style=style,
+                                    **quote,
+                                    data_native_row=ar,
+                                    data_native_column=ac,
+                                    rowspan=len(rr),
+                                    colspan=len(cc),
+                                    aria_label=f"{label} {display(item)}",
+                                ):
+                                    t.span(
+                                        pivot_engine.text(pivots[(ar, ac)])
+                                        if (ar, ac) in pivots
+                                        else display(item)
+                                    )
+                                    draw_decorations(overlay.get((ar, ac), {}))
 
 
 def controls(doc, book, editor, latest_href, enabled):
@@ -115,10 +267,10 @@ def controls(doc, book, editor, latest_href, enabled):
             element("body").dispatchEvent(Event.new("input", bubbles_options()))
         else:
             editor.apply(text, rebuild=rebuild)
-            if not rebuild:
-                from ui import bubbles_options
+            from ui import bubbles_options
 
-                element("native-book").dispatchEvent(Event.new("input", bubbles_options()))
+            element("native-book").dispatchEvent(Event.new("input", bubbles_options()))
+        update_chart_blocks(current)
         refresh()
 
     def guard(fn):
@@ -209,7 +361,21 @@ def controls(doc, book, editor, latest_href, enabled):
             rebuild=rebuild,
         )
 
-    grid_editor = GridEditor(update_table, editor.native_inline.restore)
+    def chart_guard():
+        if pending():
+            raise ValueError("編集中のセルを確定または取り消してください。")
+
+    chart_controls = ChartControls(doc, lambda: current, source, cursor, save_state, chart_guard)
+    grid_editor = GridEditor(
+        update_table,
+        editor.native_inline.restore,
+        chart_controls.selected_range,
+        lambda table, sheet: [
+            c["title"]
+            for c in (current or {}).get("chart_views", [])
+            if c["table"] == table and c["sheet"] == sheet
+        ],
+    )
     editor.native_inline.commit = lambda table: update_table(table, rebuild=False)
     editor.native_inline.expand = grid_editor.open
 
@@ -283,4 +449,5 @@ def controls(doc, book, editor, latest_href, enabled):
         t.textarea(id="native-export", readonly=True)
         t.button("閉じる", type="button", on_click=lambda _: element("native-export-dialog").close())
 
+    chart_controls.controls()
     grid_editor.controls()

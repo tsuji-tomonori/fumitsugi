@@ -13,6 +13,7 @@ AUDIT_SEARCH = "document=<document>&page=1&limit=20"
 AUDIT_EXPORT = "document=<document>&as_of=<time>&snapshot=<snapshot>"
 ACTIONS = {
     "versions-view": Counter({("GET", DOC + "/versions", 200, ""): 1}),
+    "archive-view": Counter({("GET", DOC + "/versions/{revision}", 200, ""): 1}),
     "audit-search": Counter({("GET", "/api/audit-records", 200, AUDIT_SEARCH): 1}),
     "audit-export": Counter({("POST", "/api/audit-export", 200, AUDIT_EXPORT): 1}),
     "audit-invalid": Counter(),
@@ -34,6 +35,7 @@ SCREENS = {
     **dict.fromkeys(
         (
             "versions-view",
+            "archive-view",
             "approval-preview",
             "publication-cancel",
             "publication-stop",
@@ -50,6 +52,7 @@ SCREENS = {
 }
 # SQL書込の必要・許容範囲と確定物理行差分（下記のfixtureは単一プロジェクト、旧形式承認経路）。
 WRITES = {
+    "archive-view": {"INSERT audit", "INSERT audit-trace"},
     "audit-export": {"INSERT audit-export"},
     "bulletin-send": {"INSERT bulletin"},
     "publication-stop": {"UPDATE doc", "INSERT audit", "INSERT audit-trace"},
@@ -61,6 +64,7 @@ WRITES = {
 FENCES = {"UPDATE policy", "UPDATE group"}
 REQUIRED_READS = {
     "versions-view": {"SELECT doc", "SELECT rev", "SELECT audit"},
+    "archive-view": {"SELECT doc", "SELECT rev", "SELECT audit", "SELECT group"},
     "audit-search": {"SELECT doc", "SELECT audit", "SELECT governance"},
     "audit-export": {"SELECT doc", "SELECT audit", "SELECT governance"},
     "bulletin-preview": {"SELECT governance", "SELECT group"},
@@ -77,6 +81,7 @@ REQUIRED_READS = {
     "notice-read": {"SELECT governance", "SELECT group", "SELECT bulletin", "SELECT read-receipt"},
 }
 DELTA = {
+    "archive-view": {"C audit", "C audit-trace"},
     "audit-export": {"C audit-export"},
     "bulletin-send": {"C bulletin"},
     "publication-stop": {"U doc", "C audit", "C audit-trace"},
@@ -134,10 +139,10 @@ def checked_admin_actions(events, checks):
             if screen != SCREENS[action]:
                 raise ValueError(f"別画面に付け替えられています。{action}")
             writes = {q for q in queries if not q.startswith("SELECT ")}
-            if method == "GET" and writes or not writes <= allowed:
+            if (method == "GET" and writes and action != "archive-view") or not writes <= allowed:
                 raise ValueError(f"業務更新先が不一致です。{action}")
             seen |= writes
-            if method != "GET" or action in ("versions-view", "audit-search"):
+            if method != "GET" or action in ("versions-view", "archive-view", "audit-search"):
                 reads.update(query for query in queries if query.startswith("SELECT "))
         if expected != seen or not REQUIRED_READS.get(action, set()) <= reads:
             raise ValueError(f"必要なSQL更新が不足しています。{action}")
@@ -155,6 +160,7 @@ def report_rows(events, checks):
     checked_admin_actions(events, checks)
     labels = {
         "versions-view": "公開履歴の読込",
+        "archive-view": "実公開の固定版を選択し、対象版の読取監査を確定",
         "audit-search": "監査記録の検索・検索票取得",
         "audit-export": "同じ監査検索票で記録出力",
         "audit-invalid": "監査要求ID不正・送信拒否",

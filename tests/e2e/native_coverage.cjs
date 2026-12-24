@@ -1,0 +1,110 @@
+// Native feature ON fixtures only. Ordinary browser tests follow the same local route guard.
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const enabled=Boolean(process.env.FUMITSUGI_NATIVE_COVERAGE_OUTPUT);
+const receipts={};
+const flagContexts=new WeakSet();
+let harness,plan,distribution;
+
+async function route(context,origin,external){
+  const allowed=new URL(origin).origin;
+  if(enabled){
+    harness ||= require("../../packages/tools/testing/frontend_browser_coverage.cjs");
+    plan ||= harness.distributionPlan();
+    distribution ||= harness.distributionFingerprint();
+    const identity=await context.request.get(allowed+"/api/me",{headers:{Authorization:"Bearer browser-fixture"}});
+    assert.equal(identity.status(),200);
+    assert.equal((await identity.json()).native_spreadsheets,true,"native fixture flag must be ON");
+    flagContexts.add(context);
+    return harness.isolate(context,true,external,allowed);
+  }
+  await context.route("**/*",route=>{
+    if(new URL(route.request().url()).origin===allowed)return route.continue();
+    external.push(route.request().url());return route.abort();
+  });
+}
+
+const editAnchors={
+  "base-editor":{"native_table_ui.py":[['text = replace_table(source(), candidate, table)',"Markdown表の変換"],['message("変換を取り消しました。本文を変更していません。")',"変換取消"],['save_state(text, data, remember=False)',"操作を戻す"]]},
+  border:{"native_grid_ui.py":[['self.grid.borders(mode, self.pen_value() if mode != "none" else None)',"罫線の確定"]]},
+  merge:{"native_grid_ui.py":[['self.grid.merge(mode, center, confirmed=True)',"結合の確定"]]},
+  format:{"native_grid_ui.py":[['self.grid.format(self.format_patch())',"書式の確定"]]},
+  batch:{"native_grid_ui.py":[['self.grid.paste_range(data, "values")',"TSVの値貼付"]]},
+  formula:{"native_grid_ui.py":[['self.grid.write(str(node("grid-formula-text").value), kind="formula")',"数式の確定"]]},
+  data:{"native_data_ui.py":[['self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)',"明細の並べ替え"],['self.current_grid().append_named(self.selected()["id"])',"明細行の追加"],['self.current_grid().filter_named(item["id"], cond, temporary=self.temporary)',"明細の絞り込み"]]},
+  chart:{"native_chart_ui.py":[['self.status("グラフを反映しました。")',"グラフの確定"],['svg_node(node, "title", {}, label)',"SVG図形の描画"]],"spreadsheet_chart.py":[['return {"items": items, "series": chart["series"], "warnings": sorted(set(issues))}',"元データを集計"]]},
+  pivot:{"native_pivot_ui.py":[["self.grid().save_pivot(config)","集計の確定"]],"spreadsheet_pivot.py":[["included.append(sheet[\"rows\"][r][\"id\"])","根拠明細の集計"]]},
+  functions:{"native_grid_ui.py":[['self.grid.write(str(node("grid-formula-text").value), kind="formula")',"関数の確定"]],"spreadsheet_functions.py":[['spec = FUNCTIONS[name]',"関数の評価"]]},
+};
+async function checkpoint(phase,page){
+  if(!enabled)return;
+  assert.ok(flagContexts.has(page.context()),"native ON identity was not observed for this context");
+  assert.ok(!Object.hasOwn(receipts,phase),"duplicate native coverage checkpoint "+phase);
+  const report=JSON.parse(await page.evaluate(()=>window.fumiCoverageReport()));
+  let steps={};
+  const family=phase.split("-")[0];
+  if(phase==="base-editor")steps=editAnchors["base-editor"];
+  else if(phase.endsWith("-edited"))steps=editAnchors[family]||{};
+  else if(phase.startsWith("grid-input-bounds"))steps={"native_grid_ui.py":[["self.grid.structure(axis, action)","行列の境界操作"]]};
+  else if(phase==="grid-paste-bounds-1280")steps={"native_grid_ui.py":[['self.grid.paste_range(data, "values")',"TSVの値貼付"]],"native_batch.py":[['raise ValueError("貼り付けるデータは100KB以内です。")',"容量超過を拒否"],['raise ValueError("貼り付ける行列数の上限です。")',"入力範囲超過を拒否"]]};
+  else if(phase.startsWith("grid-"))steps={"native_grid_ui.py":[['self.grid.write(str(node("grid-value").value), kind=str(node("grid-value-kind").value))',"セル入力の確定"]]};
+  else if(phase==="guide-gaps-editor")steps={"native_table_ui.py":[['save_state(*change_table(source(), current, str(element("native-existing").value), "delete"))',"表配置の削除"]]};
+  else if(phase.startsWith("data-")&&phase.endsWith("-reader"))steps={"native_data_ui.py":[['self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)',"閲覧時のみ並べ替え"]],"native_table_ui.py":[["target.replaceChildren()","一時表示の再描画"]]};
+  else if(phase.startsWith("pivot-")&&phase.endsWith("-source-restore"))steps={"native_grid_ui.py":[["self.grid.undo()","操作の復元"]]};
+  else if(phase.startsWith("pivot-")&&phase.endsWith("-reader"))steps={"spreadsheet_data_table.py":[['item["filters"] = []',"閲覧時のみ絞り込み解除"]],"spreadsheet_pivot.py":[['included.append(sheet["rows"][r]["id"])',"根拠明細の集計"]]};
+  else if(phase.startsWith("chart-")&&phase.endsWith("-reader"))steps={"native_data_ui.py":[['self.current_grid().filter_named(item["id"], cond, temporary=self.temporary)',"閲覧時のみ絞り込み"]],"native_chart_ui.py":[['svg_node(node, "title", {}, label)',"SVG図形の描画"]]};
+  else if(phase.includes("-reader"))steps={"native_table_ui.py":[['t.span(',"公開表の描画"]]};
+  if(family==="review"){
+    if(phase.endsWith("-submitted"))steps={"native_grid_ui.py":[['self.grid.write(str(node("grid-formula-text").value), kind="formula")',"数式の確定"]],"workspace.py":[['notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',"公開申請の実行"]]};
+    else if(phase.endsWith("-rejected")||phase.endsWith("-approved"))steps={"publication_review.py":[['with t.details(data_native_change=change["kind"]):',"表計算差分を確認"]],"workspace.py":[['reason = None if accept else value("vote-reason").strip()',"承認・差戻し操作"]]};
+    else if(phase.endsWith("-archive"))steps={"workspace.py":[['state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',"固定公開版履歴の実取得"]]};
+  }
+  if(family==="sheets"){
+    if(phase.endsWith("-add"))steps={"native_grid.py":[["self.replace_layout(layout_engine.add(self.table, identifier, name, rows, columns), identifier)","シートを追加"]],"spreadsheet_layout.py":[["changed.update(layout_version=1, initial_sheet=changed[\"sheets\"][0][\"id\"])","シート配置を初期化"]]};
+    if(phase.endsWith("-reference"))steps={"native_grid_ui.py":[["text = engine.qualified_address(source[\"name\"], target, True)","名前付き範囲参照"]],"spreadsheet_workbook.py":[["return calc.evaluate((\"range\", formula.address(r1, c1), formula.address(r2, c2)))","別シートの範囲を評価"]],"native_grid.py":[["changed = layout_engine.rename(self.table, identifier, name)","改名した数式参照を更新"]]};
+    if(phase.endsWith("-layout"))steps={"native_grid_ui.py":[["self.grid.sheet_hide(not self.grid.sheet.get(\"hidden\"))","シートを表示・非表示"],["self.grid.sheet_delete(self.chart_refs(self.grid.table[\"id\"], self.sheet_removal))","削除確認の実操作"]],"native_grid.py":[["self.replace_layout(layout_engine.initial(self.table, identifier), identifier)","初期表示シートを選択"]]};
+    if(phase.endsWith("-pivot"))steps={"native_pivot_ui.py":[["raise ValueError(\"集計元シートの範囲を確認してください。\")","範囲外の参照を拒否"],["self.source[\"source_sheet\"] = source[\"id\"]","別シートを集計元に設定"],["self.grid().save_pivot(config)","集計定義を確定"]]};
+    if(phase.endsWith("-chart"))steps={"spreadsheet_chart.py":[["result = pivot.compute(sheet, p, table)","異なるシートのピボットを描画"],['rect = data.table(sheet, chart["named"])["range"] if chart.get("named") else chart["range"]',"名前付き明細をグラフへ接続"]],"native_chart_ui.py":[["append(parent, \"h4\", chart[\"title\"])","グラフの実値を取得"],["self.save(text, result)","グラフを本文に確定"]]};
+    if(phase.endsWith("-recalc"))steps={"native_grid.py":[["raise ValueError(\"集計元のシートは参照するピボットを変更してから削除してください。\")","参照中のシート削除を拒否"]],"spreadsheet_workbook.py":[["calc.cells[pos][\"result\"] = results[pos]","別シートの式を再計算"]]};
+    if(phase.endsWith("-submitted"))steps={"workspace.py":[["notify(\"公開申請中…\" if state[\"view\"].get(\"publication_plan\") else \"即時公開中…\")","全シート版を公開申請"]],"native_inline_ui.py":[["tabs = append(block, \"div\", aria_label=\"表のシートタブ\",","本文内シート切替を描画"]]};
+    if(phase.endsWith("-reader"))steps={"native_table_ui.py":[["pane.hidden = str(pane.getAttribute(\"data-reader-sheet-view\")) != identifier","公開版シート切替"]]};
+  }
+  if(family==="rules"){
+    if(phase.endsWith("-validation"))steps={"native_grid.py":[["rule_engine.check_edit(self.sheet, sheet, attempted)","違反候補の検査"]],"spreadsheet_rules.py":[["changed.add(data.cell_address(rm[r], cm[c]))","実入力位置を照合"]]};
+    if(phase.endsWith("-warn"))steps={"native_rule_ui.py":[["saved = self.grid().rule_set(group, config, current)","入力規則を設定"]],"spreadsheet_rules.py":[["return \"、\".join(","警告の表示文生成"]]};
+    if(phase.endsWith("-format"))steps={"native_grid_ui.py":[["append_decorations(cell, overlay.get((ar, ac), {}), add)","条件書式の描画"]],"spreadsheet_rules.py":[["target[\"bar\"] = round(abs(value[\"value\"]) * 100 / maximum, 2) if maximum else 0","データバーの算定"]]};
+    if(phase.endsWith("-protected"))steps={"native_grid.py":[["raise ValueError(\"保護セルを含む操作は実行できません。解除してから操作してください。\")","保護セルを含む操作を拒否"]]};
+    if(phase.endsWith("-unlocked"))steps={"native_rule_ui.py":[["self.grid().rule_remove(self.group(), text(\"existing\"))","明示的な解除操作"]],"native_grid.py":[["target.setdefault(\"removed_rules\", []).append(identifier)","解除履歴を保存"]]};
+    if(phase.endsWith("-save-refused"))steps={"workspace.py":[['state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)',"作業版の保存要求"]],"session.py":[['message = (await response.json())["detail"]',"保存時の応答を確認"]]};
+    if(phase.endsWith("-submitted"))steps={"native_inline_ui.py":[["overlay = rule_engine.appearance(sheet)","作業版の規則を再描画"]],"workspace.py":[["notify(\"公開申請中…\" if state[\"view\"].get(\"publication_plan\") else \"即時公開中…\")","公開申請の実行"]]};
+    if(phase.endsWith("-reader"))steps={"native_table_ui.py":[["draw_decorations(overlay.get((ar, ac), {}))","公開版の条件書式描画"]],"spreadsheet_rules.py":[["target[\"bar\"] = round(abs(value[\"value\"]) * 100 / maximum, 2) if maximum else 0","公開版のデータバー算定"]]};
+  }
+  if(family==="evidence"){
+    if(phase.endsWith("-cell"))steps={"reader_ai.py":[['state["reader_native"] = ref',"セル根拠の引用"]],"spreadsheet_display.py":[['result = {"JPY": "¥", "USD": "$", "EUR": "€", "GBP": "£"}[parts[1]] + result',"通貨書式を適用"]],"native_table_ui.py":[["t.span(","セルの描画"]]};
+    else if(phase.endsWith("-chart"))steps={"reader_ai.py":[['state["reader_native"] = ref',"グラフ根拠の引用"]],"native_chart_ui.py":[['t.td("欠測" if value is None else str(value), **quote)',"系列値の描画"]]};
+    else if(phase.endsWith("-pivot"))steps={"reader_ai.py":[['state["reader_native"] = ref',"集計根拠の引用"]],"spreadsheet_pivot.py":[['included.append(sheet["rows"][r]["id"])',"根拠明細の集計"]]};
+    else if(phase.endsWith("-stale")||phase.endsWith("-revoked"))steps={"reader_ai.py":[['state.update(message="引用した版を参照できません。別の版への切り替えは行いません。", error=True)',"旧版引用を拒否"]],"reader_state.py":[['turn.update(result=None, unavailable=True)',"失効スニペットを消去"]]};
+  }
+  const required=["app.py","session.py","ui.py",...((family==="review"&&(phase.endsWith("-rejected")||phase.endsWith("-approved")))?[]:["native_table_ui.py"]),...Object.keys(steps)];
+  harness.checkedReport(report,plan,[...new Set(required)]);
+  receipts[phase]={
+    trace_schema:2,sha:harness.sha,distribution,workflow:"native-spreadsheet",
+    scope:"native-on / "+phase,standard_build_unchanged:true,external_browser_requests:0,
+    source_inventory:plan,excluded:harness.excluded,
+    production_gate:"not evaluated",feature_flag:"on-for-fixture",feature_flag_observed:true,
+    ...harness.traceReceipt(report,plan,steps),
+  };
+}
+function finish(stage,observations){
+  if(!enabled)return;
+  assert.ok(Object.keys(receipts).length>0);
+  assert.equal(harness.distributionFingerprint(),distribution);
+  assert.equal(observations.externalRequests,0);
+  assert.equal(observations.pageErrors,0);
+  const browser=observations.browser.replace(/^Chromium /,"");
+  for(const receipt of Object.values(receipts))receipt.browser=browser;
+  fs.writeFileSync(process.env.FUMITSUGI_NATIVE_COVERAGE_OUTPUT,JSON.stringify({
+    stage,observations,receipts,
+  },null,2)+"\n",{flag:"wx"});
+}
+module.exports={route,checkpoint,finish};

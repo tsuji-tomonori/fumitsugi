@@ -40,7 +40,25 @@ def definitions(checkout=Path(".")):
         raise ValueError("隔離操作案内の条件・画像の重複や不足があります。")
     sources = "\n".join(
         (checkout / name).read_text(encoding="utf-8")
-        for name in ("tests/e2e/native_tables.cjs", "tests/e2e/native_grid189.cjs")
+        for name in (
+            "tests/e2e/native_tables.cjs",
+            "tests/e2e/native_grid189.cjs",
+            "tests/e2e/native_borders190.cjs",
+            "tests/e2e/native_merge191.cjs",
+            "tests/e2e/native_format192.cjs",
+            "tests/e2e/native_batch193.cjs",
+            "tests/e2e/native_formula194.cjs",
+            "tests/e2e/native_functions195.cjs",
+            "tests/e2e/native_data196.cjs",
+            "tests/e2e/native_pivot197.cjs",
+            "tests/e2e/native_chart198.cjs",
+            "tests/e2e/native_review199.cjs",
+            "tests/e2e/native_evidence200.cjs",
+            "tests/e2e/native_rules201.cjs",
+            "tests/e2e/native_sheets202.cjs",
+            "tests/e2e/native_guide_gaps100.cjs",
+            "tests/e2e/native_joint100.cjs",
+        )
     )
     if any(not re.search(r'capture\([^,]+,\s*"' + re.escape(image) + r'"\s*,', sources) for image in captures):
         raise ValueError("隔離操作案内に対応する実際の撮影箇所がありません。")
@@ -86,7 +104,30 @@ def hashes(directory, checkout=Path(".")):
 
 def check(receipt, source, directory, checkout=Path(".")):
     rows, _ = definitions(checkout)
-    cases = set(receipt["cases"]) | set(receipt["gridCases"])
+    cases = set().union(
+        *(
+            receipt[name]
+            for name in (
+                "cases",
+                "gridCases",
+                "borderCases",
+                "mergeCases",
+                "formatCases",
+                "batchCases",
+                "formulaCases",
+                "functionCases",
+                "dataCases",
+                "pivotCases",
+                "chartCases",
+                "reviewCases",
+                "evidenceCases",
+                "rulesCases",
+                "sheetCases",
+                "guideGapCases",
+                "jointCases",
+            )
+        )
+    )
     if (
         receipt["source"] != source
         or receipt["scope"] != "isolated-synthetic-only"

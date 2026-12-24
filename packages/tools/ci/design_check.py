@@ -5,9 +5,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+import yaml
+
 from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
 from packages.tools.ci.browser_runs import RUN_RECEIPT
 from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
+from packages.tools.ci.evidence_inputs import check_actual, check_declared, check_distribution
 from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
 from packages.tools.ci.provenance import digest
 from packages.tools.testing.evidence import report
@@ -32,6 +35,10 @@ INPUTS = (
     BROWSER_TRACE.name,
     BROWSER_COVERAGE.name,
     NATIVE_BROWSER.name,
+    "native-browser-inputs.json",
+    "distribution-producers.json",
+    "native-spreadsheet-coverage.json",
+    "native-pyodide-unit.json",
     "native-guides",
     "reachability.json",
     "encoder.json",
@@ -45,6 +52,15 @@ INPUTS = (
     "synthetic-lifecycle-template.json",
     "synthetic-lifecycle.json",
 )
+
+
+def validate_raw(root, artifact):
+    """正式workflowの成果物一覧と生成直前のraw配置を照合する。"""
+    workflow = Path(__file__).resolve().parents[3] / ".github/workflows/check.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    expected = check_declared(INPUTS, jobs)
+    check_actual(root, expected)
+    check_distribution(root, artifact, jobs)
 
 
 def contents(root):
@@ -83,7 +99,9 @@ def check(out):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--design"]:
+    if len(sys.argv) == 3 and sys.argv[1] == "--inputs":
+        validate_raw(Path("build/evidence"), Path(sys.argv[2]))
+    elif sys.argv[1:] == ["--design"]:
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             for dest in (first, second):
                 generate(False, Path(dest))

@@ -70,21 +70,41 @@ def test_evidence_fan_in():
     ]
     assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
-    browser_jobs = [jobs["distribution"], deploy["jobs"]["deploy"]]
+    browser_jobs = [jobs["distribution-core"], jobs["native-browser"], deploy["jobs"]["deploy"]]
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
-    sources = ("distribution", "acceptance", "scale", "architecture", "replay", "references")
-    assert all(not jobs[name].get("needs") for name in sources)
-    assert set(jobs["reports"]["needs"]) == set(sources)
-    assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]
+    sources = (
+        "distribution",
+        "acceptance",
+        "scale",
+        "architecture",
+        "replay",
+        "references",
+        "native-coverage",
+        "native-pyodide-unit",
+    )
+    assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-core", "native-browser"))
+    assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
+    assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
+    parts = ("native-coverage-a", "native-coverage-b")
+    assert jobs["native-pyodide-unit"]["needs"] == ["distribution-core"]
+    assert all(
+        jobs[name]["needs"] == ["distribution-core"] and jobs[name]["timeout-minutes"] == 25 for name in parts
+    )
+    assert jobs["native-coverage"]["needs"] == ["distribution-core", *parts]
+    assert jobs["native-coverage"]["timeout-minutes"] == 10
+    assert {"distribution-core", "native-browser", "distribution"} <= set(jobs["G4"]["needs"])
+    assert set(jobs["reports"]["needs"]) == set(sources) | set(parts)
+    assert set(jobs["G5"]["needs"]) == {"reports", "native-pyodide-unit", "native-coverage", *parts}
+    assert "G5" in jobs["test"]["needs"]
     downloads = [
         step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
     ]
     assert {item["artifact-ids"] for item in downloads} == {
         "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
-    for name in (*sources, "reports"):
+    for name in (*sources, *parts, "reports"):
         identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
         [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]

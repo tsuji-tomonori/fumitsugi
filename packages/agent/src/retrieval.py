@@ -34,6 +34,14 @@ def terms(text):
     return Counter(words)
 
 
+def evidence_key(hit):
+    base = (hit["document"], hit["revision"], hit["section"])
+    ref = hit.get("native")
+    if not ref:
+        return base
+    return (*base, ref["kind"], ref["table"], ref["sheet"], ref["row"], ref["column"], ref["target"])
+
+
 def rank(query, sections):
     query_terms = terms(query)
     if not query_terms or not sections:
@@ -58,6 +66,8 @@ def rank(query, sections):
 
 
 def sentence_fragments(hit, *, without_links=False):
+    if hit.get("native"):
+        return [{**hit, "title": "", "heading": ""}]
     sentences = (sentence.strip() for sentence in re.split(r"(?<=[。！？])|\n", hit["text"]))
     return [
         {**hit, "title": "", "heading": "", "text": sentence}
@@ -95,7 +105,24 @@ def extract(query, hits):
             return citation(*next(pair for pair in deadlines if pair[0] is matched[0]))
     else:
         for hit in hits:
-            matches = rank(query, sentence_fragments(hit, without_links=asks_when))
+            matches = rank(query, [hit] if hit.get("native") else sentence_fragments(hit, without_links=asks_when))
             if matches:
+                if hit.get("native"):
+                    # 値が異なる同名表・同じ見出しの曖昧な質問を、任意の一セルで断定しない。
+                    query_words = terms(query).keys()
+                    matched = query_words & terms(hit["title"] + " " + hit["heading"] + " " + hit["text"]).keys()
+                    alternatives = [
+                        other
+                        for other in hits
+                        if other.get("native")
+                        and evidence_key(other) != evidence_key(hit)
+                        and (
+                            query_words
+                            & terms(other["title"] + " " + other["heading"] + " " + other["text"]).keys()
+                        )
+                        >= matched
+                    ]
+                    if alternatives:
+                        return {"answer": UNKNOWN, "citations": [], "status": "根拠不足"}
                 return citation(matches[0], hit)
     return {"answer": UNKNOWN, "citations": [], "status": "根拠不足"}

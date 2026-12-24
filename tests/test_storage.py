@@ -1791,6 +1791,129 @@ def test_workspace_metrics_pages(client, request, checked_response, monkeypatch)
     request.node.user_properties.append(("workspace_views141", json.dumps(receipt, sort_keys=True)))
 
 
+def test_archived_document_revoked_during_read(client, monkeypatch, tmp_path, request):
+    """公開履歴の旧版読取と監査確定の間で編集資格が失効した場合に、原本を返さず監査を増やさない。"""
+    import json
+    import sqlite3
+
+    from packages.tools.testing.storage_trace import Observer, changed, object_snapshot, snapshot
+    from tests.test_governance import session111
+
+    for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    with sqlite3.connect(tmp_path / "wiki.db") as db:
+        db.execute("PRAGMA journal_mode=WAL")
+
+    owner, writer = "archive-owner", "archive-writer"
+    group = {"kind": "プロジェクト", "name": "旧版確認", "leaders": [owner], "members": [writer]}
+    status, created, _ = session111(owner, "/api/groups", method="POST", body=group, admin=True)
+    assert status == 201
+    project = created["id"]
+    status, doc, _ = session111(owner, "/api/documents", method="POST", body={"project": project}, admin=True)
+    assert status == 201
+    key = doc["id"]
+    path = "/api/documents/" + key
+    old_content = {"title": "確定旧版", "sections": [{"heading": "手順", "text": "合成原本旧版"}]}
+    status, first, _ = session111(
+        owner, path + "/revisions", method="POST", body=old_content | {"expected": doc["sequence"]}, admin=True
+    )
+    assert status == 201 and first["published"]
+    revision = first["published"]
+    new_content = {"title": "現行版", "sections": [{"heading": "手順", "text": "合成原本新版"}]}
+    status, second, _ = session111(
+        owner, path + "/revisions", method="POST", body=new_content | {"expected": first["sequence"]}, admin=True
+    )
+    assert status == 201 and second["published"] != revision
+    archive = path + "/versions/" + revision
+    observer = Observer(monkeypatch, record_sites=True)
+    before, objects = snapshot(), object_snapshot()
+    with observer.capture():
+        status, result, _ = session111(writer, archive)
+    assert status == 200 and result["id"] == revision and result["sections"] == old_content["sections"]
+    allowed_status = status
+    after = snapshot()
+    expected = changed(before, after)
+    assert sorted(kind for kind, _ in expected) == ["audit", "audit-trace"]
+    # 正常時にも原本読み取り後の再認可へ到達し、SQLを増やさず許可された監査だけを確定する。
+    assert ("ROLLBACK", None, None) in observer.native and observer.native.count(("BEGIN", None, None)) == 2, (
+        "[archive-refresh] 読み取った版の権限を再確認する"
+    )
+    accepted = observer.receipt(before, after, expected, allow_read_renewal=True)
+    assert accepted["changed"] == 2
+    renewed = observer.native.count(("ROLLBACK", None, None))
+    [event] = [after[pair][1] for pair in expected if pair[0] == "audit"]
+    assert (event["actor"], event["document"], event["revision"], event["kind"]) == (
+        writer,
+        key,
+        revision,
+        "公開履歴閲覧",
+    )
+    index = event["trace"].replace("-", "") + "/" + event["id"].removeprefix("y/")
+    assert after["audit-trace", index][1] == {"id": index, "event": event["id"]}
+    assert object_snapshot() == objects
+
+    original_read = store.Objects.read
+    external = []
+    external_updates = []
+
+    def revoke_after_read(self, ref):
+        result = original_read(self, ref)
+        if ref == revision and not external:
+            # The separate, authorized HTTP transaction commits while the archive's reader holds a read snapshot.
+            observer.active = False
+            try:
+                before_revoke = snapshot()
+                status, updated, _ = session111(
+                    owner,
+                    "/api/groups/" + project,
+                    method="PUT",
+                    body=group | {"members": [], "expected": created["generation"]},
+                    admin=True,
+                )
+                after_revoke = snapshot()
+                assert status == 200 and updated["members"] == []
+                assert changed(before_revoke, after_revoke) == {("group", project)}
+                assert after_revoke["group", project][0] == before_revoke["group", project][0] + 1
+                external.append(after_revoke)
+                external_updates.append(len(changed(before_revoke, after_revoke)))
+            finally:
+                observer.active = True
+        return result
+
+    monkeypatch.setattr(store.Objects, "read", revoke_after_read)
+    with observer.capture():
+        status, rejected, _ = session111(writer, archive)
+    assert status == 403 and rejected == {"detail": "公開履歴の閲覧権限がありません。"}
+    assert len(external) == 1 and snapshot() == external[0]
+    denied = observer.receipt(external[0], snapshot(), set(), rollback=True)
+    assert denied["mutations"] == {}
+    assert observer.native.count(("ROLLBACK", None, None)) == 2
+    assert object_snapshot() == objects
+    assert "合成原本旧版" not in str(rejected)
+
+    archive_receipt = {
+        "allowed": accepted,
+        "denied": denied,
+        "allowed_status": allowed_status,
+        "denied_status": status,
+        "read_renewals": renewed,
+        "denied_rollbacks": observer.native.count(("ROLLBACK", None, None)),
+        "external_group_updates": external_updates[0],
+        "originals_unchanged": object_snapshot() == objects,
+    }
+    assert archive_receipt == {
+        "allowed": {"commit": True, "changed": 2, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}},
+        "denied": {"commit": False, "changed": 0, "mutations": {}},
+        "allowed_status": 200,
+        "denied_status": 403,
+        "read_renewals": 1,
+        "denied_rollbacks": 2,
+        "external_group_updates": 1,
+        "originals_unchanged": True,
+    }
+    request.node.user_properties.append(("storage_archive148", json.dumps(archive_receipt, sort_keys=True)))
+
+
 def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
     """執筆・審査と利用状況の先頭・中間・末尾で認可済み候補だけをSQLで取得し、旧順序、必須索引、読取行と返却量を検査する。"""
     import json

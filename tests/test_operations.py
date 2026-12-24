@@ -387,6 +387,7 @@ def test_production_receipt(expected_error):
 
 def test_alias_source_history(expected_error):
     """関数別の保持版と配備元を結び、未知の旧版を区別し、誤った切戻し先・別SHAと機密値を拒否する。"""
+    from packages.infra.approval_graph_floor import reader_contract
     from packages.tools.ci.alias_history import PREFIXES, collect, verified
 
     sha = "a" * 40
@@ -425,6 +426,27 @@ def test_alias_source_history(expected_error):
     assert formats["approval_graph_format"] == formats["native_spreadsheet_format"] == 1
     assert formats["approval_graph_enabled"] is formats["native_spreadsheet_enabled"] is False
     assert "private-value" not in json.dumps(formats)
+    contract = reader_contract(Path(__file__).resolve().parents[1])
+    variables = functions.get_function_configuration.return_value["Environment"]["Variables"]
+    variables.update(
+        FUMITSUGI_NATIVE_SPREADSHEET_FORMAT="2",
+        FUMITSUGI_SHARED_READER_SHA256=contract,
+        FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN="0",
+        FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN="0",
+    )
+    latest = collect(cfn, functions, sha)["functions"]["Api"]
+    assert latest["approval_graph_format"] == 1 and latest["native_spreadsheet_format"] == 2
+    assert latest["reader_contract"] == contract and "private-value" not in json.dumps(latest)
+    del variables["FUMITSUGI_SHARED_READER_SHA256"]
+    with expected_error(ValueError, match="読取り契約"):
+        collect(cfn, functions, sha)
+    variables["FUMITSUGI_SHARED_READER_SHA256"] = contract
+    variables["FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"] = "7"
+    with expected_error(ValueError, match="有効化証跡"):
+        collect(cfn, functions, sha)
+    variables.update(FUMITSUGI_APPROVAL_GRAPH_ENABLED="1")
+    assert collect(cfn, functions, sha)["functions"]["Api"]["approval_graph_activation_run"] == 7
+    variables.update(FUMITSUGI_APPROVAL_GRAPH_ENABLED="0", FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN="0")
     for expected, pins in ((sha, {"Api": 8}), ("b" * 40, {})):
         with expected_error(ValueError):
             verified(old, current, expected, pins, "12")
@@ -440,7 +462,7 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     import json
     from zipfile import ZipFile
 
-    from packages.infra.approval_graph_floor import coordinated_configuration, graph_configuration
+    from packages.infra.approval_graph_floor import coordinated_configuration, graph_configuration, reader_contract
     from packages.tools.ci.approval_graph_rollout import (
         gate,
         get_proof,
@@ -450,7 +472,12 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
         verify_run,
     )
 
-    floor = {"version": 9, "source_sha": "a" * 40, "production_run": 70}
+    floor = {
+        "version": 9,
+        "source_sha": "a" * 40,
+        "production_run": 70,
+        "reader_contract": reader_contract(Path(__file__).resolve().parents[1]),
+    }
     default = {"enabled": False, "floor": None, "activation_run": None}
     registered = {"enabled": False, "floor": floor, "activation_run": None}
     active = {"enabled": True, "floor": floor, "activation_run": 71}
@@ -633,7 +660,13 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     before.write_text(json.dumps({"release_sha": None, "functions": {}}))
     rollout(before, output, repository)
     assert json.loads(output.read_text())["enabled"] == {"approval_graph": False, "native_spreadsheet": False}
-    joint_api = fixture_api | {"native_spreadsheet_format": 1, "native_spreadsheet_enabled": False}
+    joint_api = fixture_api | {
+        "native_spreadsheet_format": 2,
+        "native_spreadsheet_enabled": False,
+        "reader_contract": floor["reader_contract"],
+        "approval_graph_activation_run": None,
+        "native_spreadsheet_activation_run": None,
+    }
     joint_before = {
         "release_sha": floor["source_sha"],
         "functions": {"Api": joint_api},

@@ -90,6 +90,14 @@ CASES = [
         "[activity-scope] 同じ要求の範囲外履歴を返さない",
     ),
     (
+        "QA-148",
+        "backend/src/api.py",
+        'handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")',
+        "handoff = handoff",
+        "storage",
+        "[archive-refresh] 読み取った版の権限を再確認する",
+    ),
+    (
         "QA-114",
         "backend/src/wiki.py",
         'self.fence(doc)\n        doc["sequence"] += 1\n        return self.db.put("doc", doc)',
@@ -281,6 +289,7 @@ def main():
                 "QA-114": 97,
                 "QA-149": 122,
                 "QA-151": 123,
+                "QA-148": 199,
                 "PUB-035": 85,
                 "ACCESS-040": 86,
                 "OPS-051": 126,

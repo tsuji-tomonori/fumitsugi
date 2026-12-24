@@ -8,17 +8,129 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
-from packages.tools.build_frontend import DIST, inventory
+from packages.tools.build_frontend import (
+    DIST,
+    SHARED_CHART,
+    SHARED_DISPLAY,
+    SHARED_FORMULA,
+    SHARED_FUNCTIONS,
+    SHARED_LAYOUT,
+    SHARED_PIVOT,
+    SHARED_RULES,
+    SHARED_TABLES,
+    SHARED_WORKBOOK,
+    inventory,
+)
 from packages.tools.ci.native_guide_index import CAPTURE, DIRECTORY, MAP, hashes
 from packages.tools.ci.native_guide_index import check as check_guide
 
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
+SHEETS_SCRIPT = Path("tests/e2e/native_sheets202.cjs")
+SHEETS_RUNNER = Path("tests/e2e/native_sheets_runner.cjs")
+SHEETS_CASES = ["sheets-1280", "sheets-320"]
+SHEETS_OBSERVATIONS = {
+    "layout": "tabs/add/rename/duplicate/move/hide/show/delete-cancel/initial/selection",
+    "reference": "cross-cell/named-formula/rename/recalculation/pivot/source-delete-rejection",
+    "chart": "cross-sheet-pivot/named-range; SVG22/20; two-persisted-ids; reader-table",
+    "storage": "draft/pending-old/approval-new/reader-tabs/revoked403",
+}
+RULES_SCRIPT = Path("tests/e2e/native_rules201.cjs")
+RULES_RUNNER = Path("tests/e2e/native_rules_runner.cjs")
+RULES_CASES = ["rules-1280", "rules-320"]
+RULES_OBSERVATIONS = {
+    "validation": "0/1/99/100/blank; rejection keeps input; warning accepted",
+    "format": "base restored; color/icon/bar; protection atomic paste/delete/replace",
+    "storage": "explicit unlock/relock; draft/reopen; approval immutable old; new reader; revoked403",
+}
+EVIDENCE_SCRIPT = Path("tests/e2e/native_evidence200.cjs")
+EVIDENCE_RUNNER = Path("tests/e2e/native_evidence_runner.cjs")
+EVIDENCE_MODEL = Path("packages/backend/src/native_evidence.py")
+EVIDENCE_CASES = ["evidence-1280", "evidence-320"]
+EVIDENCE_OBSERVATIONS = {
+    "citation": "cell/formatted; pivot/source-range; chart/series; exact-focus; chat-retained",
+    "visibility": "same-named-docs; hidden exclusion; pending old/approved new; stale404; revoked404",
+}
+REVIEW_SCRIPT = Path("tests/e2e/native_review199.cjs")
+REVIEW_RUNNER = Path("tests/e2e/native_review_runner.cjs")
+REVIEW_MODEL = Path("packages/backend/src/native_review.py")
+REVIEW_CASES = ["review-1280", "review-320"]
+REVIEW_OBSERVATIONS = {
+    "review": "same-value-formula-diff; clock; error-publish422/draft-kept; rejection/second-approved; immutable-archive",
+    "storage": "reader-old404; editor-history-only; revoked403/unpublished404",
+}
+CHART_SCRIPT = Path("tests/e2e/native_chart198.cjs")
+CHART_CASES = ["chart-1280", "chart-320"]
+CHART_OBSERVATIONS = {
+    "chart": "seven-SVG-types; keyboard-mark/title; series3500→4000; table-and-alt; move/duplicate/delete/resize; invalid-width/axis",
+    "storage": "body/draft/reopen/PC-320-publication/print/synthetic-reader-filter; originals/previous-version",
+}
+PIVOT_SCRIPT = Path("tests/e2e/native_pivot197.cjs")
+PIVOT_CASES = ["pivot-1280", "pivot-320"]
+PIVOT_OBSERVATIONS = {
+    "pivot": "sum3500-count2-average1750; month; collapse; zero-rows; output-collision; visible-filter; source-deleted-retained/undo",
+    "storage": "draft/reopen/PC-320-publication/reader-temporary-no-write; immutable-source",
+}
+DATA_SCRIPT = Path("tests/e2e/native_data196.cjs")
+DATA_CASES = ["data-table-1280", "data-table-320"]
+DATA_OBSERVATIONS = {
+    "data": "named-range; stable-typed-sort; AND-filter/count; SUM6500/SUBTOTAL3500; hidden109; append/formula/style",
+    "storage": "draft/reopen/publish; temporary-reader/filter/sort/no-write; duplicate-header-rejected",
+}
+FUNCTION_SCRIPT = Path("tests/e2e/native_functions195.cjs")
+FUNCTION_CASES = ["functions-1280", "functions-320"]
+FUNCTION_OBSERVATIONS = {
+    "catalog": "41-identifiers; Japanese-purpose/argument/example; SUMIFS3500/XLOOKUP-fallback; lazy/shape-error",
+    "storage": "recorded-UTC/JST; immutable-draft/publication/read; revoked403",
+}
+FORMULA_SCRIPT = Path("tests/e2e/native_formula194.cjs")
+FORMULA_CASES = ["formula-1280", "formula-320"]
+FORMULA_OBSERVATIONS = {
+    "calculation": "relative/absolute; DAG; range; cycle; REF; cut/axis; pending/limit",
+    "storage": "managed-cache422; error-publication422/draft-kept/corrected; draft/reopen/publish/read; revoked403; downgrade409/safe-restore",
+}
+GUIDE_GAP_SCRIPT = Path("tests/e2e/native_guide_gaps100.cjs")
+GUIDE_ATOMIC_FIXTURE = Path("tests/e2e/native_atomic_fixture100.py")
+JOINT_SCRIPT = Path("tests/e2e/native_joint100.cjs")
+JOINT_CASES = ["joint-off-reads-old", "joint-off-rejects-legacy", "joint-off-finishes-existing-stages"]
+GUIDE_GAP_CASES = [
+    "placement-duplicate-move-delete",
+    "foreign-reference-before-save",
+    "formula-structure-protected",
+    "atomic-object-write-retry",
+]
+BATCH_SCRIPT = Path("tests/e2e/native_batch193.cjs")
+BATCH_CASES = ["batch-1280", "batch-320"]
+BATCH_OBSERVATIONS = {
+    "batch": "clipboard/TSV; literal; transpose/cut/format/paste/clear; fill-handle; search/replace/undo/redo; invalid-atomic",
+    "storage": "typed-values/draft/reopen/publish; revoked403; old-version-new-revision",
+}
+FORMAT_SCRIPT = Path("tests/e2e/native_format192.cjs")
+FORMAT_CASES = ["format-1280", "format-320"]
+FORMAT_OBSERVATIONS = {
+    "display": "percent/currency/zero/text/date/time; raw-entry; mixed/partial/copy/reset",
+    "storage": "typed-values/draft/reopen/reader/print; revoked403; old-version-new-revision",
+}
+MERGE_SCRIPT = Path("tests/e2e/native_merge191.cjs")
+MERGE_CASES = ["merge-1280", "merge-320"]
+MERGE_OBSERVATIONS = {
+    "selection": "rectangle/anchor/keyboard/touch; cancel/explicit-discard/undo/redo; overlap-rejected",
+    "edges": "inner-hidden/outer-edited/restored; pixel-color; print-media",
+    "storage": "inline/preview/draft/reopen/publish; revoked403; old-version-new-revision",
+}
+BORDER_SCRIPT = Path("tests/e2e/native_borders190.cjs")
+BORDER_CASES = ["border-1280", "border-320"]
+BORDER_OBSERVATIONS = {
+    "edges": "shared-single; neighbor-eraser/undo/redo; pen",
+    "draw": "CSS/SVG; pixel-color at 100/125-percent; print-media",
+    "storage": "body/preview/draft/reopen/publish; revoked403; old-version-new-revision",
+}
 GRID_CASES = [
     "grid-1280",
     "grid-390",
@@ -54,13 +166,90 @@ def check_report(report, source, files, checkout=Path("."), *, guide_directory=D
         report["source"] != source
         or report["distribution"] != fingerprint(files)
         or report["script"] != sha256((checkout / SCRIPT).read_bytes()).hexdigest()
-        or report["capability"] != "native-spreadsheet-187-189"
+        or report["capability"] != "native-spreadsheet-187-202"
+        or report["sheetCases"] != SHEETS_CASES
+        or report["sheetObservations"] != SHEETS_OBSERVATIONS
+        or report["sheetBrowser"] != report["browser"]
+        or report["sheets_script"] != sha256((checkout / SHEETS_SCRIPT).read_bytes()).hexdigest()
+        or report["sheets_runner"] != sha256((checkout / SHEETS_RUNNER).read_bytes()).hexdigest()
+        or report["layout_model"] != sha256((checkout / SHARED_LAYOUT).read_bytes()).hexdigest()
+        or files.get(SHARED_LAYOUT.name) != report["layout_model"]
+        or report["workbook_model"] != sha256((checkout / SHARED_WORKBOOK).read_bytes()).hexdigest()
+        or files.get(SHARED_WORKBOOK.name) != report["workbook_model"]
+        or report["rulesCases"] != RULES_CASES
+        or report["rulesObservations"] != RULES_OBSERVATIONS
+        or report["rulesBrowser"] != report["browser"]
+        or report["rules_script"] != sha256((checkout / RULES_SCRIPT).read_bytes()).hexdigest()
+        or report["rules_runner"] != sha256((checkout / RULES_RUNNER).read_bytes()).hexdigest()
+        or report["rules_model"] != sha256((checkout / SHARED_RULES).read_bytes()).hexdigest()
+        or files.get(SHARED_RULES.name) != report["rules_model"]
+        or report["evidenceCases"] != EVIDENCE_CASES
+        or report["evidenceObservations"] != EVIDENCE_OBSERVATIONS
+        or report["evidenceBrowser"] != report["browser"]
+        or report["evidence_script"] != sha256((checkout / EVIDENCE_SCRIPT).read_bytes()).hexdigest()
+        or report["evidence_runner"] != sha256((checkout / EVIDENCE_RUNNER).read_bytes()).hexdigest()
+        or report["evidence_model"] != sha256((checkout / EVIDENCE_MODEL).read_bytes()).hexdigest()
+        or report["display_model"] != sha256((checkout / SHARED_DISPLAY).read_bytes()).hexdigest()
+        or files.get(SHARED_DISPLAY.name) != report["display_model"]
+        or report["reviewCases"] != REVIEW_CASES
+        or report["reviewObservations"] != REVIEW_OBSERVATIONS
+        or report["reviewBrowser"] != report["browser"]
+        or report["review_script"] != sha256((checkout / REVIEW_SCRIPT).read_bytes()).hexdigest()
+        or report["review_runner"] != sha256((checkout / REVIEW_RUNNER).read_bytes()).hexdigest()
+        or report["review_model"] != sha256((checkout / REVIEW_MODEL).read_bytes()).hexdigest()
+        or report["chartCases"] != CHART_CASES
+        or report["chartObservations"] != CHART_OBSERVATIONS
+        or report["chart_script"] != sha256((checkout / CHART_SCRIPT).read_bytes()).hexdigest()
+        or report["chart_model"] != sha256((checkout / SHARED_CHART).read_bytes()).hexdigest()
+        or files.get(SHARED_CHART.name) != report["chart_model"]
+        or report["pivotCases"] != PIVOT_CASES
+        or report["pivotObservations"] != PIVOT_OBSERVATIONS
+        or report["pivot_script"] != sha256((checkout / PIVOT_SCRIPT).read_bytes()).hexdigest()
+        or report["pivot_model"] != sha256((checkout / SHARED_PIVOT).read_bytes()).hexdigest()
+        or files.get(SHARED_PIVOT.name) != report["pivot_model"]
+        or report["dataCases"] != DATA_CASES
+        or report["dataObservations"] != DATA_OBSERVATIONS
+        or report["data_script"] != sha256((checkout / DATA_SCRIPT).read_bytes()).hexdigest()
+        or report["data_model"] != sha256((checkout / SHARED_TABLES).read_bytes()).hexdigest()
+        or files.get(SHARED_TABLES.name) != report["data_model"]
+        or report["functionCases"] != FUNCTION_CASES
+        or report["functionObservations"] != FUNCTION_OBSERVATIONS
+        or report["function_script"] != sha256((checkout / FUNCTION_SCRIPT).read_bytes()).hexdigest()
+        or report["function_model"] != sha256((checkout / SHARED_FUNCTIONS).read_bytes()).hexdigest()
+        or files.get(SHARED_FUNCTIONS.name) != report["function_model"]
+        or report["formulaCases"] != FORMULA_CASES
+        or report["formulaObservations"] != FORMULA_OBSERVATIONS
+        or report["formula_script"] != sha256((checkout / FORMULA_SCRIPT).read_bytes()).hexdigest()
+        or report["formula_model"] != sha256((checkout / SHARED_FORMULA).read_bytes()).hexdigest()
+        or files.get(SHARED_FORMULA.name) != report["formula_model"]
+        or report["guideGapCases"] != GUIDE_GAP_CASES
+        or report["jointCases"] != JOINT_CASES
+        or report["joint_script"] != sha256((checkout / JOINT_SCRIPT).read_bytes()).hexdigest()
+        or type(report["jointExternalRequests"]) is not int
+        or report["jointExternalRequests"] != 0
+        or type(report["jointPageErrors"]) is not int
+        or report["jointPageErrors"] != 0
+        or report["guide_gap_script"] != sha256((checkout / GUIDE_GAP_SCRIPT).read_bytes()).hexdigest()
+        or report["guide_atomic_fixture"] != sha256((checkout / GUIDE_ATOMIC_FIXTURE).read_bytes()).hexdigest()
+        or report["batchCases"] != BATCH_CASES
+        or report["batchObservations"] != BATCH_OBSERVATIONS
+        or report["batch_script"] != sha256((checkout / BATCH_SCRIPT).read_bytes()).hexdigest()
+        or report["formatCases"] != FORMAT_CASES
+        or report["formatObservations"] != FORMAT_OBSERVATIONS
+        or report["format_script"] != sha256((checkout / FORMAT_SCRIPT).read_bytes()).hexdigest()
+        or report["mergeCases"] != MERGE_CASES
+        or report["mergeObservations"] != MERGE_OBSERVATIONS
+        or report["merge_script"] != sha256((checkout / MERGE_SCRIPT).read_bytes()).hexdigest()
+        or report["borderCases"] != BORDER_CASES
+        or report["borderObservations"] != BORDER_OBSERVATIONS
+        or report["border_script"] != sha256((checkout / BORDER_SCRIPT).read_bytes()).hexdigest()
         or report["gridCases"] != GRID_CASES
         or report["gridObservations"]
         != {
             "touchHandles": "both-ends-CDP",
             "ime": "trusted-composition-start-and-Enter; synthetic-insertText-end",
             "inlineEditor": "1280/390/320; literal/IME/cancel/pending/no-write/revoked/expand-position",
+            "pasteBounds": "5000 sparse/5002 reject; 5000 dense bytes reject; 100000/100001 input bytes; atomic/readback",
             "revokedWrite": 403,
             "restore": "new-version-same-table-and-body",
         }
@@ -79,56 +268,137 @@ def check_report(report, source, files, checkout=Path("."), *, guide_directory=D
     check_guide(report, source, guide_directory, checkout)
 
 
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@contextmanager
+def server_at(env, logfile):
+    port = env["FUMITSUGI_TEST_PORT"]
+    with logfile.open("w", encoding="utf-8") as log:
+        server = subprocess.Popen([sys.executable, "-m", "tests.e2e.server"], env=env, stdout=log, stderr=log)
+        try:
+            opener = build_opener(ProxyHandler({}))
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError("検証用のサーバーが終了しました。")
+                try:
+                    with opener.open(f"http://127.0.0.1:{port}/", timeout=0.4) as response:
+                        if response.status == 200:
+                            break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("検証用のサーバーが応答しません。")
+            yield
+        finally:
+            if server.poll() is None:
+                server.terminate()
+                try:
+                    server.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
+
+
+def observed_cases(script, env):
+    result = subprocess.run(["node", str(script)], env=env, capture_output=True, text=True, timeout=180)
+    if result.returncode:
+        raise RuntimeError(result.stderr)
+    return json.loads(result.stdout.splitlines()[-1])
+
+
 def run(source, output=REPORT):
     before = inventory(DIST)
     with tempfile.TemporaryDirectory(prefix="native-spreadsheet-browser-") as temp:
         root = Path(temp)
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
         env = {name: os.environ[name] for name in SAFE_ENV if name in os.environ} | {
-            "FUMITSUGI_TEST_PORT": str(port),
+            "FUMITSUGI_TEST_PORT": str(free_port()),
             "FUMITSUGI_NATIVE_SPREADSHEETS": "1",
             "FUMITSUGI_NATIVE_GUIDE_DIR": str(root / "native-guides"),
+            "FUMITSUGI_NATIVE_GUIDE_ATOMIC": "1",
             "AWS_EC2_METADATA_DISABLED": "true",
             "AWS_CONFIG_FILE": str(root / "no-aws-config"),
             "AWS_SHARED_CREDENTIALS_FILE": str(root / "no-aws-credentials"),
             "WIKI_DB": str(root / "fixture.sqlite"),
             "WIKI_OBJECTS": str(root / "objects"),
         }
-        with (root / "server.log").open("w", encoding="utf-8") as log:
-            server = subprocess.Popen([sys.executable, "-m", "tests.e2e.server"], env=env, stdout=log, stderr=log)
-            try:
-                opener = build_opener(ProxyHandler({}))
-                for _ in range(100):
-                    if server.poll() is not None:
-                        raise RuntimeError("検証用のサーバーが終了しました。")
-                    try:
-                        with opener.open(f"http://127.0.0.1:{port}/", timeout=0.4) as response:
-                            if response.status == 200:
-                                break
-                    except OSError:
-                        time.sleep(0.1)
-                else:
-                    raise RuntimeError("検証用のサーバーが応答しません。")
-                result = subprocess.run(
-                    ["node", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=180
-                )
-                if result.returncode:
-                    raise RuntimeError(result.stderr)
-                observed = json.loads(result.stdout.splitlines()[-1])
-                guide_images = hashes(root / "native-guides")
-                if DIRECTORY.exists():
-                    raise ValueError("既存の隔離操作案内の証跡は上書きしません。")
-                shutil.copytree(root / "native-guides", DIRECTORY)
-            finally:
-                if server.poll() is None:
-                    server.terminate()
-                    try:
-                        server.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        server.kill()
-                        server.wait()
+        with server_at(env, root / "server.log"):
+            observed = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "base"})
+            advanced = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "advanced"})
+            if observed["browser"] != advanced["browser"]:
+                raise ValueError("同じ隔離工程で異なるブラウザーが使われました。")
+            observed |= advanced
+            formula = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "formula"})
+            if observed["browser"] != formula["browser"]:
+                raise ValueError("数式の隔離工程で異なるブラウザーが使われました。")
+            observed |= formula
+            functions = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "functions"})
+            if observed["browser"] != functions["browser"]:
+                raise ValueError("関数の隔離工程で異なるブラウザーが使われました。")
+            observed |= functions
+            data = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "data"})
+            if observed["browser"] != data["browser"]:
+                raise ValueError("明細テーブルの隔離工程で異なるブラウザーが使われました。")
+            observed |= data
+            pivot = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "pivot"})
+            if observed["browser"] != pivot["browser"]:
+                raise ValueError("ピボット集計の隔離工程で異なるブラウザーが使われました。")
+            observed |= pivot
+            chart = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "chart"})
+            if observed["browser"] != chart["browser"]:
+                raise ValueError("グラフの隔離工程で異なるブラウザーが使われました。")
+            observed |= chart
+            review = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "review"})
+            if observed["browser"] != review["browser"]:
+                raise ValueError("公開審査の隔離工程で異なるブラウザーが使われました。")
+            observed |= review
+            evidence = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "evidence"})
+            if observed["browser"] != evidence["browser"]:
+                raise ValueError("引用の隔離工程で異なるブラウザーが使われました。")
+            observed |= evidence
+            rules = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "rules"})
+            if observed["browser"] != rules["browser"]:
+                raise ValueError("入力規則の隔離工程で異なるブラウザーが使われました。")
+            observed |= rules
+            sheets = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "sheets"})
+            if observed["browser"] != sheets["browser"]:
+                raise ValueError("シートの隔離工程で異なるブラウザーが使われました。")
+            observed |= sheets
+            observed["capability"] = "native-spreadsheet-187-202"
+        # 共同OFFは同じソース・別の合成DBの隔離工程。通常の180秒制限を延ばさない。
+        joint = env | {
+            "WIKI_DB": str(root / "joint.sqlite"),
+            "WIKI_OBJECTS": str(root / "joint-objects"),
+            "FUMITSUGI_NATIVE_GUIDE_ATOMIC": "0",
+        }
+        on = joint | {
+            "FUMITSUGI_TEST_PORT": str(free_port()),
+            "FUMITSUGI_APPROVAL_GRAPH_ENABLED": "1",
+            "FUMITSUGI_NATIVE_SPREADSHEETS": "1",
+        }
+        with ExitStack() as stages:
+            stages.enter_context(server_at(on, root / "joint-on.log"))
+            off = joint | {
+                "FUMITSUGI_TEST_PORT": str(free_port()),
+                "FUMITSUGI_APPROVAL_GRAPH_ENABLED": "0",
+                "FUMITSUGI_NATIVE_SPREADSHEETS": "0",
+            }
+            stages.enter_context(server_at(off, root / "joint-off.log"))
+            observed |= observed_cases(
+                JOINT_SCRIPT,
+                joint
+                | {
+                    "FUMITSUGI_JOINT_ON_PORT": on["FUMITSUGI_TEST_PORT"],
+                    "FUMITSUGI_JOINT_OFF_PORT": off["FUMITSUGI_TEST_PORT"],
+                },
+            )
+        guide_images = hashes(root / "native-guides")
+        if DIRECTORY.exists():
+            raise ValueError("既存の隔離操作案内の証跡は上書きしません。")
+        shutil.copytree(root / "native-guides", DIRECTORY)
     if inventory(DIST) != before:
         raise ValueError("配布資材が検証中に変更されました。")
     report = observed | {
@@ -136,6 +406,37 @@ def run(source, output=REPORT):
         "distribution": fingerprint(before),
         "script": sha256(SCRIPT.read_bytes()).hexdigest(),
         "grid_script": sha256(GRID_SCRIPT.read_bytes()).hexdigest(),
+        "guide_gap_script": sha256(GUIDE_GAP_SCRIPT.read_bytes()).hexdigest(),
+        "guide_atomic_fixture": sha256(GUIDE_ATOMIC_FIXTURE.read_bytes()).hexdigest(),
+        "joint_script": sha256(JOINT_SCRIPT.read_bytes()).hexdigest(),
+        "border_script": sha256(BORDER_SCRIPT.read_bytes()).hexdigest(),
+        "merge_script": sha256(MERGE_SCRIPT.read_bytes()).hexdigest(),
+        "format_script": sha256(FORMAT_SCRIPT.read_bytes()).hexdigest(),
+        "batch_script": sha256(BATCH_SCRIPT.read_bytes()).hexdigest(),
+        "formula_script": sha256(FORMULA_SCRIPT.read_bytes()).hexdigest(),
+        "formula_model": sha256(SHARED_FORMULA.read_bytes()).hexdigest(),
+        "function_script": sha256(FUNCTION_SCRIPT.read_bytes()).hexdigest(),
+        "function_model": sha256(SHARED_FUNCTIONS.read_bytes()).hexdigest(),
+        "data_script": sha256(DATA_SCRIPT.read_bytes()).hexdigest(),
+        "data_model": sha256(SHARED_TABLES.read_bytes()).hexdigest(),
+        "pivot_script": sha256(PIVOT_SCRIPT.read_bytes()).hexdigest(),
+        "pivot_model": sha256(SHARED_PIVOT.read_bytes()).hexdigest(),
+        "chart_script": sha256(CHART_SCRIPT.read_bytes()).hexdigest(),
+        "chart_model": sha256(SHARED_CHART.read_bytes()).hexdigest(),
+        "review_script": sha256(REVIEW_SCRIPT.read_bytes()).hexdigest(),
+        "review_runner": sha256(REVIEW_RUNNER.read_bytes()).hexdigest(),
+        "review_model": sha256(REVIEW_MODEL.read_bytes()).hexdigest(),
+        "evidence_script": sha256(EVIDENCE_SCRIPT.read_bytes()).hexdigest(),
+        "evidence_runner": sha256(EVIDENCE_RUNNER.read_bytes()).hexdigest(),
+        "evidence_model": sha256(EVIDENCE_MODEL.read_bytes()).hexdigest(),
+        "display_model": sha256(SHARED_DISPLAY.read_bytes()).hexdigest(),
+        "rules_script": sha256(RULES_SCRIPT.read_bytes()).hexdigest(),
+        "rules_runner": sha256(RULES_RUNNER.read_bytes()).hexdigest(),
+        "rules_model": sha256(SHARED_RULES.read_bytes()).hexdigest(),
+        "sheets_script": sha256(SHEETS_SCRIPT.read_bytes()).hexdigest(),
+        "sheets_runner": sha256(SHEETS_RUNNER.read_bytes()).hexdigest(),
+        "layout_model": sha256(SHARED_LAYOUT.read_bytes()).hexdigest(),
+        "workbook_model": sha256(SHARED_WORKBOOK.read_bytes()).hexdigest(),
         "scope": "isolated-synthetic-only",
         "feature_flag": "on-for-fixture",
         "guide_images": guide_images,
@@ -153,5 +454,5 @@ if __name__ == "__main__":
 
     result = run(identity())
     print(
-        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['gridCases'])}/{len(CASES) + len(GRID_CASES)} 成功。本番有効化なし。"
+        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES)} 成功。本番有効化なし。"
     )

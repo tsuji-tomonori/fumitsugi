@@ -71,6 +71,64 @@ def test_expanded_pure_unit_boundaries():
     original = "~~~text\n|表|\n|---|\n~~~ 開いたまま\n終わり"
     assert list(editor.visual_blocks(original)) == [("raw", original, None)]
 
+    # 執筆時のリンク表現と読取側の安全なURL・引用位置は、通信を使わず別の期待値で照合する。
+    assert editor.external_href("https://example.test:65535/guide") == "https://example.test:65535/guide"
+    for invalid in ("https://example.test:0/", "https://example.test:65536/", "https://[broken/"):
+        assert editor.external_href(invalid) is None
+    assert editor.external_href("https://name@example.test/path") is None
+    assert editor.external_href("https://example.test/path" + chr(127)) is None
+    assert editor.inline_link("参照", "./旅 費 (合成).xlsx") == "[参照](<./旅 費 (合成).xlsx>)"
+    assert editor.inline_link("公開仕様", "https://example.test/guide") == "[公開仕様](https://example.test/guide)"
+    for label, target in (
+        (" ", "https://example.test/guide"),
+        ("壊れた]", "https://example.test/guide"),
+        ("参照", ""),
+        ("参照", "./."),
+        ("参照", "./../secret"),
+    ):
+        assert editor.inline_link(label, target) is None
+    assert list(
+        editor.visual_inline(
+            "前**太字**[参照](https://example.test/guide)[資料](<./旅 費.xlsx>)[拒否](javascript:alert)後"
+        )
+    ) == [
+        ("span", "前", None),
+        ("strong", "太字", None),
+        ("link", "参照", "https://example.test/guide"),
+        ("link", "資料", "./旅 費.xlsx"),
+        ("span", "[拒否](javascript:alert)", None),
+        ("span", "後", None),
+    ]
+    source = "A**BC**D==E==F"
+    # 原文位置0〜14から表示位置ABCDEFへ。開閉記号は表示幅を持たない。
+    assert [editor.display_offset(source, offset) for offset in range(len(source) + 1)] == [
+        0,
+        1,
+        1,
+        1,
+        2,
+        3,
+        3,
+        3,
+        4,
+        4,
+        4,
+        5,
+        5,
+        5,
+        6,
+    ]
+    assert editor.quote_range("**==中==**", "**==") is None
+    assert editor.quote_range("前後", "前", 1) is None
+    assert editor.quote_range("前**中**後", "**中", 0, 6) == (1, 2)
+    assert editor.structured_quote("平文", "平文", "ul") == (0, 2)
+    assert editor.structured_quote("平文", "平文", "h3") == (0, 2)
+    assert editor.table_quotes("|A|B|", "|A|B|") == [(0, 1), (0, 1)]
+    assert editor.table_quotes("区切りなし", "区切りなし") == []
+    assert list(editor.visual_blocks("|A|\n|---|\n|B|")) == [
+        ("table", "|A|\n|---|\n|B|", [["---"], [["A"], ["B"]]])
+    ]
+
     requested = []
 
     async def request(path, *, binary):
@@ -1180,9 +1238,88 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     routes = request_contract.route_inventory(specification)
     cases = body_contract.body_inventory(specification)
     schemas = specification["components"]["schemas"]
-    assert len(routes) == 57
+    assert len(routes) == 58
+    assert routes["GET", "/api/documents/{key}/versions/{revision}"] is None
     assert len(body_contract.SAMPLES) == 22
-    assert len(body_contract.reachable_schemas(schemas)) == 38
+    # OpenAPIのrequestBodyを独立に走査して、固定の到達スキーマ母集団と照合する。
+    # body_inventoryの固定指紋と到達母集団の同時削除を見逃さない。
+    expected_schemas = {
+        "AccessVote",
+        "AnswerQuery",
+        "ApprovalPreview-Input",
+        "ApprovalStage",
+        "Attachment",
+        "Axis",
+        "Border",
+        "Bulletin",
+        "Cell",
+        "Chart",
+        "ConfirmChange",
+        "Document",
+        "Evaluation",
+        "ExpectedGeneration",
+        "Fact",
+        "Group",
+        "InquiryAction",
+        "Invitation",
+        "MetadataField",
+        "OrganizationChange",
+        "PersonalDraft",
+        "Pivot",
+        "Placement",
+        "ProfileUpdate",
+        "PublicationControl",
+        "Query",
+        "Range",
+        "Revision",
+        "RouteSettings",
+        "Rule",
+        "Section",
+        "Sheet",
+        "ShelfChange",
+        "Style",
+        "Table",
+        "Value",
+        "Vote",
+        "Workbook",
+    }
+    expected_schemas.update({"DataFilter", "NamedDataTable"})  # #196
+    expected_schemas.update({"PivotAxis", "PivotDestination", "PivotValue", "PivotView"})  # #197
+    expected_schemas.update({"ChartPlacement", "ChartSeries", "ChartView"})  # #198
+    expected_schemas.update({"Protection", "ValidationRule", "ConditionalRule"})  # #201
+    assert len(expected_schemas) == 50
+
+    def direct_references(value):
+        if isinstance(value, dict):
+            ref = value.get("$ref")
+            if ref is not None:
+                assert ref.startswith("#/components/schemas/")
+                yield ref.rsplit("/", 1)[1]
+            for item in value.values():
+                yield from direct_references(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from direct_references(item)
+
+    requests = [
+        operation["requestBody"]["content"]["application/json"]["schema"]
+        for path in specification["paths"].values()
+        for operation in path.values()
+        if isinstance(operation, dict) and "requestBody" in operation
+    ]
+    roots = {root for request in requests for root in direct_references(request)}
+    assert len(requests) == 26 and len(roots) == 22
+    assert roots == body_contract.SAMPLES.keys()
+    reached = set(roots)
+    pending = list(roots)
+    while pending:
+        for target in direct_references(schemas[pending.pop()]):
+            if target not in reached:
+                reached.add(target)
+                pending.append(target)
+    assert reached == expected_schemas
+    assert body_contract.reachable_schemas(schemas) == expected_schemas
+    assert body_contract.SCHEMA_DIGESTS.keys() == expected_schemas
     assert len(cases) == len({case.key for case in cases}) == 394
     assert routes["POST", "/api/documents/{key}/revisions"] == "Revision"
     assert routes["PUT", "/api/documents/{key}/personal-draft"] == "PersonalDraft"
@@ -1260,6 +1397,22 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     altered["components"]["schemas"]["Revision"]["properties"]["sections"]["items"]["$ref"] = (
         "#/components/schemas/Fact"
     )
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_contract.body_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["DataFilter"]["properties"]["values"]["maxItems"] += 1
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_contract.body_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["PivotView"]["properties"]["values"]["maxItems"] += 1
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_contract.body_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["ChartView"]["properties"]["series"]["maxItems"] += 1
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_contract.body_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["ValidationRule"]["properties"]["choices"]["maxItems"] += 1
     with expected_error(ValueError, match="本文入力スキーマの境界"):
         body_contract.body_inventory(altered)
     invalid_error = {"loc": ["body", 0], "msg": "拒否", "type": "value_error"}

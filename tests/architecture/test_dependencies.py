@@ -58,10 +58,69 @@ BROWSER_EDGES = {
     ("native_table_ui", "native_grid_ui"),
     ("native_grid_ui", "native_grid"),
     ("native_grid", "native_tables"),
+    ("native_grid", "native_borders"),
+    ("native_grid", "native_merges"),
+    ("native_grid", "native_format"),
+    ("native_grid", "native_batch"),
+    ("native_grid", "native_formula"),
+    ("native_grid", "native_data_model"),
+    ("native_batch", "native_data_model"),
+    ("native_grid_ui", "native_data_model"),
+    ("native_grid_ui", "native_data_ui"),
+    ("native_grid_ui", "native_pivot_ui"),
+    ("native_chart_ui", "native_data_model"),
+    ("native_chart_ui", "native_data_ui"),
+    ("native_chart_ui", "native_formula"),
+    ("native_chart_ui", "native_tables"),
+    ("native_table_ui", "native_chart_ui"),
+    ("workspace", "native_chart_ui"),
+    ("rich_editor", "native_chart_ui"),
+    ("native_table_ui", "native_pivot_ui"),
+    ("native_pivot_ui", "native_data_model"),
+    ("native_pivot_ui", "native_data_ui"),
+    ("native_pivot_ui", "native_grid"),
+    ("native_pivot_ui", "native_format"),
+    ("native_pivot_ui", "native_formula"),
+    ("native_pivot_ui", "native_tables"),
+    ("native_table_ui", "native_data_ui"),
+    ("native_data_ui", "native_data_model"),
+    ("native_data_ui", "native_format"),
+    ("native_data_ui", "native_tables"),
+    ("native_inline_ui", "native_data_model"),
+    ("native_table_ui", "native_data_model"),
+    ("native_inline_ui", "native_formula"),
+    ("native_grid_ui", "native_formula"),
+    ("native_inline_ui", "native_formula"),
+    ("native_batch", "native_formula"),
+    ("native_grid_ui", "native_batch"),
+    ("native_batch", "native_tables"),
+    ("native_batch", "native_format"),
+    ("native_batch", "native_merges"),
+    ("native_batch", "native_borders"),
+    ("native_grid_ui", "native_format"),
+    ("native_inline_ui", "native_format"),
+    ("native_table_ui", "native_format"),
+    ("native_grid_ui", "native_merges"),
+    ("native_inline_ui", "native_merges"),
+    ("native_table_ui", "native_merges"),
+    ("native_table_ui", "native_grid"),
+    ("native_merges", "native_borders"),
+    ("native_tables", "native_merges"),
+    ("native_grid_ui", "native_borders"),
+    ("native_inline_ui", "native_borders"),
+    ("native_table_ui", "native_borders"),
+    ("workspace", "native_inline_ui"),
     ("intake_ui", "markdown_import"),
     ("reader_ai", "editor"),
     ("rich_editor", "editor"),
     ("ui", "reader_state"),
+    ("native_grid_ui", "native_rule_ui"),
+    ("native_inline_ui", "native_rule_ui"),
+    ("native_table_ui", "native_rule_ui"),
+    ("native_rule_ui", "native_data_model"),
+    ("native_rule_ui", "native_format"),
+    ("native_rule_ui", "native_tables"),
+    ("native_formula", "native_data_model"),
 }
 
 
@@ -87,6 +146,26 @@ def violations(path, source, screens):
             or (top == "packages" and target not in DEPENDENCIES[owner] | {owner})
             or (top in FRAMEWORK_OWNERS and owner not in FRAMEWORK_OWNERS[top] | {"tools"})
         )
+        if path == BROWSER / "native_data_model.py" and name in {
+            "packages.model.src.spreadsheet_data_table",
+            "packages.model.src.spreadsheet_pivot",
+            "packages.model.src.spreadsheet_chart",
+            "packages.model.src.spreadsheet_rules",
+            "packages.model.src.spreadsheet_layout",
+            "packages.model.src.spreadsheet_workbook",
+        }:
+            forbidden = False
+        if path == BROWSER / "native_format.py" and name in {
+            "packages.model.src.spreadsheet_display.FORMAT",
+            "packages.model.src.spreadsheet_display.display",
+            "packages.model.src.spreadsheet_display.raw_text",
+        }:
+            forbidden = False
+        if path == BROWSER / "native_formula.py" and name in {
+            "packages.model.src.spreadsheet_formula",
+            "packages.model.src.spreadsheet_formula.*",
+        }:
+            forbidden = False  # 同一バイトを配布する副作用なしの数式正本だけ。
         if owner in {"agent", "backend", "database", "model"} and top == "packages":
             forbidden |= tail.split(".")[1:2] == ["encoder"] or path.parts[2] == "encoder"
         if owner == "model" and path.parts[2] == "src":

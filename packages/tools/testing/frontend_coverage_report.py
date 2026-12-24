@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from packages.tools.build_frontend import SOURCE
+from packages.tools.build_frontend import SHARED_MODELS, SOURCE
 from packages.tools.testing.coverage_gate import METRICS, coverage_points, inventory, verify_file_details
 
 SOURCE_FIELDS = ("sha", "distribution", "browser", "source_inventory", "excluded")
@@ -51,9 +51,13 @@ def valid_source(receipt):
     for name, entry in source["source_inventory"].items():
         path = Path(entry["source"])
         if (
-            not path.is_relative_to(SOURCE)
+            not (
+                path in SHARED_MODELS
+                and name == path.name
+                or path.is_relative_to(SOURCE)
+                and path.relative_to(SOURCE).as_posix() == name
+            )
             or ".." in path.parts
-            or path.relative_to(SOURCE).as_posix() != name
             or path.suffix != ".py"
             or not re.fullmatch("[0-9a-f]{64}", entry["sha256"])
         ):
@@ -190,6 +194,8 @@ def verify_checkout(result, checkout=None):
         [*git, "ls-tree", "-r", "-z", "--name-only", commit, "--", SOURCE.as_posix()]
     )
     actual = {path for path in tracked.decode().split("\0") if path.endswith(".py")}
+    if (SOURCE / "native_formula.py").as_posix() in actual:
+        actual.update(path.as_posix() for path in SHARED_MODELS)
     inventory = result["source_inventory"]
     sources = {entry["source"] for entry in inventory.values()}
     if not actual or actual != sources:

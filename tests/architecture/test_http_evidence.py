@@ -1474,7 +1474,12 @@ def test_negative_http_receipts_are_independent(expected_error, monkeypatch):
     with expected_error(ValueError, match="認証資格情報を同時に必要"):
         negative_operations(changed)
 
-    from packages.tools.testing.http_trace import BODY_FIELD_BOUNDARIES, POSITIVE_CONTRACT, TARGET_CONTRACT
+    from packages.tools.testing.http_trace import (
+        BODY_FIELD_BOUNDARIES,
+        NATIVE_BODY_CONTRACT,
+        POSITIVE_CONTRACT,
+        TARGET_CONTRACT,
+    )
     from packages.tools.testing.request_contract import validation_body
 
     valid_error = {
@@ -1543,6 +1548,18 @@ def test_negative_http_receipts_are_independent(expected_error, monkeypatch):
     with monkeypatch.context() as isolated:
         isolated.setitem(
             CASE_OPERATIONS,
+            NATIVE_BODY_CONTRACT,
+            {
+                k: op
+                for k, op in CASE_OPERATIONS[NATIVE_BODY_CONTRACT].items()
+                if k != "personal-draft-normalized-byte-over"
+            },
+        )
+        with expected_error(ValueError, match="表計算のHTTP境界検査が未登録"):
+            negative_operations(spec)
+    with monkeypatch.context() as isolated:
+        isolated.setitem(
+            CASE_OPERATIONS,
             POSITIVE_CONTRACT,
             {k: op for k, op in CASE_OPERATIONS[POSITIVE_CONTRACT].items() if k != "contact-true"},
         )
@@ -1586,7 +1603,7 @@ def test_catalog_view_compatibility_contract(expected_error, monkeypatch):
     spec = app.openapi()
     catalog_view_compatibility(spec)
     routes = route_inventory(spec)
-    assert len(routes) == 57 and routes["GET", "/api/catalog"] is None
+    assert len(routes) == 58 and routes["GET", "/api/catalog"] is None
     assert routes["GET", "/api/me"] is None
     assert len(CATALOG_VIEW_RECEIPTS) == 23
     negative_operations(spec)

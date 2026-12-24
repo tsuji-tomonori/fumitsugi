@@ -304,13 +304,13 @@ def test_encoder_unit_guard(tmp_path, expected_error):
         check_report(ROOT, bad, probe, source)
 
     workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
     assert script.index("build_encoder") < script.index("encoder_probe.py") < script.index("encoder_unit")
     paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
     assert {REPORT.as_posix(), PROBE.as_posix()} <= set(paths)
-    assert "distribution" in workflow["jobs"]["G4"]["needs"]
-    check_extracted_distribution(tmp_path, report, probe, paths, workflow["jobs"]["reports"]["steps"])
+    assert {"distribution-core", "native-browser", "distribution"} <= set(workflow["jobs"]["G4"]["needs"])
+    check_extracted_distribution(tmp_path, report, probe, workflow["jobs"]["reports"]["steps"], expected_error)
 
 
 def lambda_receipt(revision, source, limits):
@@ -414,7 +414,9 @@ def test_lambda_build_coverage_keeps_runtime_and_unit_separate(tmp_path, expecte
     assert (checkout / "build/dsql-layer.zip").read_bytes() == b"fixture layer"
     with expected_error(ValueError, match="上書きしません"):
         install_build(stage, checkout, {"layer_sha256": sha(b"fixture layer")})
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution"]["steps"]
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution-core"][
+        "steps"
+    ]
     run = next(row["run"] for row in steps if "npx --yes aws-cdk" in row.get("run", ""))
     assert run.index("lambda_build_coverage --install-build") < run.index("aws-cdk")
     upload = next(row["with"]["path"].splitlines() for row in steps if row.get("id") == "upload")
@@ -536,7 +538,9 @@ def test_frontend_build_coverage_guard(tmp_path, expected_error):
     (tmp_path / TARGET).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, frontend)
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution"]["steps"]
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution-core"][
+        "steps"
+    ]
     build = next(step["run"] for step in steps if "frontend_build_coverage build" in step.get("run", ""))
     reproduce = next(step["run"] for step in steps if "frontend_build_coverage reproduce" in step.get("run", ""))
     assert "frontend_build_coverage finalize" in reproduce and "--offline" in reproduce
@@ -545,7 +549,7 @@ def test_frontend_build_coverage_guard(tmp_path, expected_error):
     assert REPORT.as_posix() in upload
 
 
-def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
+def check_extracted_distribution(tmp_path, report, probe, report_steps, expected_error):
     import json
     import os
     import subprocess
@@ -554,7 +558,19 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
 
     import yaml
 
-    from packages.tools.build_frontend import inventory
+    from packages.tools.build_frontend import (
+        SHARED_CHART,
+        SHARED_DISPLAY,
+        SHARED_FORMULA,
+        SHARED_FUNCTIONS,
+        SHARED_LAYOUT,
+        SHARED_MODELS,
+        SHARED_PIVOT,
+        SHARED_RULES,
+        SHARED_TABLES,
+        SHARED_WORKBOOK,
+        inventory,
+    )
     from packages.tools.ci.browser_coverage import EXTENDED_PHASES, WORKFLOWS, summarize
     from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
     from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
@@ -565,7 +581,61 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from packages.tools.ci.native_guide_index import CAPTURE as NATIVE_GUIDE_CAPTURE
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDE_DIRECTORY
     from packages.tools.ci.native_guide_index import MAP as NATIVE_GUIDE_MAP
-    from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES, GRID_SCRIPT
+    from packages.tools.ci.native_spreadsheet_browser import (
+        BATCH_CASES,
+        BATCH_OBSERVATIONS,
+        BATCH_SCRIPT,
+        BORDER_CASES,
+        BORDER_OBSERVATIONS,
+        BORDER_SCRIPT,
+        CASES,
+        CHART_CASES,
+        CHART_OBSERVATIONS,
+        CHART_SCRIPT,
+        DATA_CASES,
+        DATA_OBSERVATIONS,
+        DATA_SCRIPT,
+        EVIDENCE_CASES,
+        EVIDENCE_MODEL,
+        EVIDENCE_OBSERVATIONS,
+        EVIDENCE_RUNNER,
+        EVIDENCE_SCRIPT,
+        FORMAT_CASES,
+        FORMAT_OBSERVATIONS,
+        FORMAT_SCRIPT,
+        FORMULA_CASES,
+        FORMULA_OBSERVATIONS,
+        FORMULA_SCRIPT,
+        FUNCTION_CASES,
+        FUNCTION_OBSERVATIONS,
+        FUNCTION_SCRIPT,
+        GRID_CASES,
+        GRID_SCRIPT,
+        GUIDE_ATOMIC_FIXTURE,
+        GUIDE_GAP_CASES,
+        GUIDE_GAP_SCRIPT,
+        JOINT_CASES,
+        JOINT_SCRIPT,
+        MERGE_CASES,
+        MERGE_OBSERVATIONS,
+        MERGE_SCRIPT,
+        PIVOT_CASES,
+        PIVOT_OBSERVATIONS,
+        PIVOT_SCRIPT,
+        REVIEW_CASES,
+        REVIEW_MODEL,
+        REVIEW_OBSERVATIONS,
+        REVIEW_RUNNER,
+        REVIEW_SCRIPT,
+        RULES_CASES,
+        RULES_OBSERVATIONS,
+        RULES_RUNNER,
+        RULES_SCRIPT,
+        SHEETS_CASES,
+        SHEETS_OBSERVATIONS,
+        SHEETS_RUNNER,
+        SHEETS_SCRIPT,
+    )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
     from packages.tools.ci.native_spreadsheet_browser import SCRIPT as NATIVE_SCRIPT
     from packages.tools.testing.encoder_journey import FIXTURE
@@ -611,8 +681,40 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         GRID_SCRIPT,
         NATIVE_GUIDE_MAP,
         NATIVE_GUIDE_CAPTURE,
+        BORDER_SCRIPT,
+        MERGE_SCRIPT,
+        FORMAT_SCRIPT,
+        BATCH_SCRIPT,
+        GUIDE_GAP_SCRIPT,
+        GUIDE_ATOMIC_FIXTURE,
+        JOINT_SCRIPT,
+        FORMULA_SCRIPT,
+        FUNCTION_SCRIPT,
+        DATA_SCRIPT,
+        PIVOT_SCRIPT,
+        CHART_SCRIPT,
+        REVIEW_SCRIPT,
+        REVIEW_RUNNER,
+        REVIEW_MODEL,
+        EVIDENCE_SCRIPT,
+        EVIDENCE_RUNNER,
+        EVIDENCE_MODEL,
+        SHEETS_SCRIPT,
+        SHEETS_RUNNER,
+        RULES_SCRIPT,
+        RULES_RUNNER,
+        SHARED_LAYOUT,
+        SHARED_WORKBOOK,
+        SHARED_RULES,
+        SHARED_DISPLAY,
+        SHARED_CHART,
+        SHARED_TABLES,
+        SHARED_PIVOT,
+        SHARED_FORMULA,
+        SHARED_FUNCTIONS,
         BROWSER_SOURCE / "app.py",
         BROWSER_SOURCE / "workspace.py",
+        BROWSER_SOURCE / "native_formula.py",
         *(Path(name) for name in FRONTEND_INPUTS),
     ):
         output = checkout / path
@@ -672,8 +774,23 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     tablet_journey_evidence(checkout / "build/evidence/demo-intake/tablet-journey")
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
-        shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
+        shutil.copyfile(
+            checkout / (next((path for path in SHARED_MODELS if path.name == name), BROWSER_SOURCE / name)),
+            checkout / "build/verified-site" / name,
+        )
+    from packages.tools.build_frontend import DIST
+    from packages.tools.ci.native_distribution import CORE, INPUTS, NATIVE, product_files
+
+    for image in FILES:
+        source_guide = checkout / "build/evidence/screenshots/guide-images" / image
+        target = checkout / "build/verified-site/guide-images" / image
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_guide, target)
     site_files = inventory(checkout / "build/verified-site")
+    for name in product_files(site_files):
+        target = checkout / DIST / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(checkout / "build/verified-site" / name, target)
     write("build/frontend.json", {"sha": source["sha"], "files": site_files})
     frontend_measurement = frontend_build_receipt(
         checkout, source, (checkout / "build/frontend.json").read_bytes()
@@ -693,14 +810,84 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         {
             **native_guides,
             "source": source,
-            "distribution": fingerprint.hexdigest(),
+            "distribution": sha256(
+                "\n".join(
+                    f"{name} {digest}" for name, digest in sorted(product_files(site_files).items())
+                ).encode()
+            ).hexdigest(),
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
-            "capability": "native-spreadsheet-187-189",
+            "capability": "native-spreadsheet-187-202",
+            "sheetCases": SHEETS_CASES,
+            "sheetObservations": SHEETS_OBSERVATIONS,
+            "sheetBrowser": "Chromium 141.0.0.0",
+            "sheets_script": sha256((checkout / SHEETS_SCRIPT).read_bytes()).hexdigest(),
+            "sheets_runner": sha256((checkout / SHEETS_RUNNER).read_bytes()).hexdigest(),
+            "layout_model": sha256((checkout / SHARED_LAYOUT).read_bytes()).hexdigest(),
+            "workbook_model": sha256((checkout / SHARED_WORKBOOK).read_bytes()).hexdigest(),
+            "rulesCases": RULES_CASES,
+            "rulesObservations": RULES_OBSERVATIONS,
+            "rulesBrowser": "Chromium 141.0.0.0",
+            "rules_script": sha256((checkout / RULES_SCRIPT).read_bytes()).hexdigest(),
+            "rules_runner": sha256((checkout / RULES_RUNNER).read_bytes()).hexdigest(),
+            "rules_model": sha256((checkout / SHARED_RULES).read_bytes()).hexdigest(),
+            "evidenceCases": EVIDENCE_CASES,
+            "evidenceObservations": EVIDENCE_OBSERVATIONS,
+            "evidenceBrowser": "Chromium 141.0.0.0",
+            "evidence_script": sha256((checkout / EVIDENCE_SCRIPT).read_bytes()).hexdigest(),
+            "evidence_runner": sha256((checkout / EVIDENCE_RUNNER).read_bytes()).hexdigest(),
+            "evidence_model": sha256((checkout / EVIDENCE_MODEL).read_bytes()).hexdigest(),
+            "display_model": sha256((checkout / SHARED_DISPLAY).read_bytes()).hexdigest(),
+            "reviewCases": REVIEW_CASES,
+            "reviewObservations": REVIEW_OBSERVATIONS,
+            "reviewBrowser": "Chromium 141.0.0.0",
+            "review_script": sha256((checkout / REVIEW_SCRIPT).read_bytes()).hexdigest(),
+            "review_runner": sha256((checkout / REVIEW_RUNNER).read_bytes()).hexdigest(),
+            "review_model": sha256((checkout / REVIEW_MODEL).read_bytes()).hexdigest(),
+            "chartCases": CHART_CASES,
+            "chartObservations": CHART_OBSERVATIONS,
+            "chart_script": sha256((checkout / CHART_SCRIPT).read_bytes()).hexdigest(),
+            "chart_model": sha256((checkout / SHARED_CHART).read_bytes()).hexdigest(),
+            "pivotCases": PIVOT_CASES,
+            "pivotObservations": PIVOT_OBSERVATIONS,
+            "pivot_script": sha256((checkout / PIVOT_SCRIPT).read_bytes()).hexdigest(),
+            "pivot_model": sha256((checkout / SHARED_PIVOT).read_bytes()).hexdigest(),
+            "dataCases": DATA_CASES,
+            "dataObservations": DATA_OBSERVATIONS,
+            "data_script": sha256((checkout / DATA_SCRIPT).read_bytes()).hexdigest(),
+            "data_model": sha256((checkout / SHARED_TABLES).read_bytes()).hexdigest(),
+            "functionCases": FUNCTION_CASES,
+            "functionObservations": FUNCTION_OBSERVATIONS,
+            "function_script": sha256((checkout / FUNCTION_SCRIPT).read_bytes()).hexdigest(),
+            "function_model": sha256((checkout / SHARED_FUNCTIONS).read_bytes()).hexdigest(),
+            "formulaCases": FORMULA_CASES,
+            "formulaObservations": FORMULA_OBSERVATIONS,
+            "formula_script": sha256((checkout / FORMULA_SCRIPT).read_bytes()).hexdigest(),
+            "formula_model": sha256((checkout / SHARED_FORMULA).read_bytes()).hexdigest(),
+            "guideGapCases": GUIDE_GAP_CASES,
+            "guide_gap_script": sha256((checkout / GUIDE_GAP_SCRIPT).read_bytes()).hexdigest(),
+            "guide_atomic_fixture": sha256((checkout / GUIDE_ATOMIC_FIXTURE).read_bytes()).hexdigest(),
+            "jointCases": JOINT_CASES,
+            "joint_script": sha256((checkout / JOINT_SCRIPT).read_bytes()).hexdigest(),
+            "jointExternalRequests": 0,
+            "jointPageErrors": 0,
+            "batchCases": BATCH_CASES,
+            "batchObservations": BATCH_OBSERVATIONS,
+            "batch_script": sha256((checkout / BATCH_SCRIPT).read_bytes()).hexdigest(),
+            "formatCases": FORMAT_CASES,
+            "formatObservations": FORMAT_OBSERVATIONS,
+            "format_script": sha256((checkout / FORMAT_SCRIPT).read_bytes()).hexdigest(),
+            "mergeCases": MERGE_CASES,
+            "mergeObservations": MERGE_OBSERVATIONS,
+            "merge_script": sha256((checkout / MERGE_SCRIPT).read_bytes()).hexdigest(),
+            "borderCases": BORDER_CASES,
+            "borderObservations": BORDER_OBSERVATIONS,
+            "border_script": sha256((checkout / BORDER_SCRIPT).read_bytes()).hexdigest(),
             "gridCases": GRID_CASES,
             "gridObservations": {
                 "touchHandles": "both-ends-CDP",
                 "ime": "trusted-composition-start-and-Enter; synthetic-insertText-end",
                 "inlineEditor": "1280/390/320; literal/IME/cancel/pending/no-write/revoked/expand-position",
+                "pasteBounds": "5000 sparse/5002 reject; 5000 dense bytes reject; 100000/100001 input bytes; atomic/readback",
                 "revokedWrite": 403,
                 "restore": "new-version-same-table-and-body",
             },
@@ -722,12 +909,22 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
             "production_gate": "not evaluated",
             "distribution": fingerprint.hexdigest(),
             "source_inventory": {
-                name: {"source": (BROWSER_SOURCE / name).as_posix(), "sha256": data["sha256"]}
+                name: {
+                    "source": (
+                        next((path for path in SHARED_MODELS if path.name == name), BROWSER_SOURCE / name)
+                    ).as_posix(),
+                    "sha256": data["sha256"],
+                }
                 for name, data in browser_files.items()
             },
             "measured": list(browser_files),
             "files": {name: file_row({1, 2}, {1}, {(1, 2), (1, -1)}, {(1, 2)}) for name in browser_files},
-            "totals": {"num_statements": 4, "covered_lines": 2, "num_branches": 4, "covered_branches": 2},
+            "totals": {
+                "num_statements": 2 * len(browser_files),
+                "covered_lines": len(browser_files),
+                "num_branches": 2 * len(browser_files),
+                "covered_branches": len(browser_files),
+            },
         }
         if mode == "usage" or mode in EXTENDED_PHASES:
             row["baseline_matched"] = True
@@ -754,18 +951,177 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         "GITHUB_RUN_ID": source["run"],
         "SOURCE_RUN": source["run"],
         "GITHUB_EVENT_NAME": "push",
+        "GITHUB_RUN_ATTEMPT": "1",
         "PR_NUMBER": "",
         "RUNNER_TEMP": str(run),
+        "CORE_PRODUCER": json.dumps({"artifact": "11", "digest": "a" * 64, "attempt": "1"}),
+        "NATIVE_BROWSER_PRODUCER": json.dumps({"artifact": "12", "digest": "b" * 64, "attempt": "1"}),
     }
     producer = [sys.executable, "-m", "packages.tools.ci.provenance"]
-    subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env, check=True)
-    subprocess.run([*producer, "check", "distribution", "."], cwd=checkout, env=env, check=True)
 
-    def extract(archive, destination):
+    def extract(archive, destination, *, changes=None):
+        origin = env | (changes or {})
+        # 実際の独立artifactの内容を別々に収録し、結合CLIで元と全量を照合する。
+        (checkout / INPUTS).unlink(missing_ok=True)
+        roots = {}
+        for group in (CORE, NATIVE):
+            subprocess.run([*producer, "stamp", group, "."], cwd=checkout, env=origin, check=True)
+            manifest_source = checkout / (group + ".json")
+            records = json.loads(manifest_source.read_text())["files"]
+            folder = archive.parent / (archive.stem + "-" + group)
+            folder.mkdir()
+            for name in (*records, group + ".json"):
+                target = folder / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(checkout / name, target)
+            roots[group] = folder
+        combined = archive.parent / (archive.stem + "-assembled")
+        assemble = [
+            sys.executable,
+            "-m",
+            "packages.tools.ci.native_distribution",
+            str(roots[CORE]),
+            str(roots[NATIVE]),
+            str(combined),
+        ]
+
+        # 欠測、過去試行、重複producer、別source/assetを前段で拒否し出力も作らない。
+        for override in (
+            {"NATIVE_BROWSER_PRODUCER": json.dumps({"artifact": "12", "digest": "b" * 64, "attempt": "2"})},
+            {"NATIVE_BROWSER_PRODUCER": origin["CORE_PRODUCER"]},
+            {"GITHUB_RUN_ID": "18"},
+            {"GITHUB_RUN_ATTEMPT": "2"},
+        ):
+            bad = subprocess.run(assemble, cwd=checkout, env=origin | override, capture_output=True, text=True)
+            assert bad.returncode != 0 and not combined.exists(), bad.stderr
+        path = roots[NATIVE] / NATIVE_BROWSER
+        prior = path.read_bytes()
+        path.unlink()
+        missing = subprocess.run(assemble, cwd=checkout, env=origin, capture_output=True, text=True)
+        assert missing.returncode != 0 and not combined.exists()
+        path.write_bytes(prior)
+        # 隔離producer側のmanifest/receiptを整合させて改変しても、通常製品の全bytesと一致しなければ拒否。
+        from packages.tools.ci.native_spreadsheet_browser import fingerprint as native_fingerprint
+        from packages.tools.ci.provenance import digest
+
+        inputs_path = roots[NATIVE] / INPUTS
+        native_path = roots[NATIVE] / f"{NATIVE}.json"
+        input_bytes, manifest_bytes = inputs_path.read_bytes(), native_path.read_bytes()
+        modified = json.loads(input_bytes)
+        asset = roots[NATIVE] / DIST / "app.py"
+        original_asset = asset.read_bytes()
+        asset.write_bytes(original_asset + b"\n# changed native product")
+        modified["files"]["app.py"] = digest(asset)
+        inputs_path.write_text(json.dumps(modified))
+        observed = json.loads(prior)
+        observed["distribution"] = native_fingerprint(modified["files"])
+        path.write_text(json.dumps(observed))
+        wrong = json.loads(manifest_bytes)
+        for item in (INPUTS, NATIVE_BROWSER, DIST / "app.py"):
+            wrong["files"][item.as_posix()] = digest(roots[NATIVE] / item)
+        native_path.write_text(json.dumps(wrong))
+        mismatch = subprocess.run(assemble, cwd=checkout, env=origin, capture_output=True, text=True)
+        assert mismatch.returncode != 0 and "製品資材全量が不一致" in mismatch.stderr and not combined.exists()
+        inputs_path.write_bytes(input_bytes)
+        path.write_bytes(prior)
+        native_path.write_bytes(manifest_bytes)
+        asset.write_bytes(original_asset)
+
+        # PR側では同じ結合入口を現在のCPythonからも実行し、独立したファイル検査の位置を記録する。
+        from unittest.mock import patch
+
+        from packages.tools.ci import native_distribution as fan
+        from packages.tools.ci.provenance import manifest as manifest_check
+
+        actual_source = source | {"event": origin["GITHUB_EVENT_NAME"], "pr": origin["PR_NUMBER"]}
+        core_out, native_out = (json.loads(origin[key]) for key in ("CORE_PRODUCER", "NATIVE_BROWSER_PRODUCER"))
+        with patch.dict(os.environ, origin):
+            if changes:
+                (checkout / INPUTS).unlink()
+                manifest_check(NATIVE, checkout, actual_source, checkout=checkout)
+                with expected_error(ValueError, match="成果物ID・digest・試行"):
+                    fan.producer(native_out | {"artifact": "0"}, 1)
+                with expected_error(ValueError, match="派生画像または版標識"):
+                    fan.product_files(site_files | {"guide-images/unregistered.png": "a" * 64})
+                with expected_error(ValueError, match="派生画像または版標識"):
+                    fan.product_files(product_files(site_files))
+                with expected_error(ValueError, match="製品資材が空"):
+                    fan.product_files({name: value for name, value in site_files.items() if name in fan.DERIVED})
+                with expected_error(ValueError, match="生成元が重複"):
+                    fan.assemble(
+                        roots[CORE], roots[NATIVE], combined, actual_source, checkout, core_out, core_out, 1
+                    )
+                with expected_error(ValueError, match="展開元・出力先を分離"):
+                    fan.assemble(
+                        roots[CORE], roots[NATIVE], checkout, actual_source, checkout, core_out, native_out, 1
+                    )
+                with expected_error(ValueError, match="版・製品資材一覧"):
+                    fan.input_inventory(roots[NATIVE], actual_source | {"run": "different"})
+                with patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "0"}):
+                    with expected_error(ValueError, match="試行が不正"):
+                        fan.attempt()
+                derived = checkout / DIST / "release.json"
+                derived.write_text("{}")
+                with expected_error(ValueError, match="派生資材が混入"):
+                    fan.input_inventory(checkout, actual_source, stamp=True)
+                derived.unlink()
+                asset.write_bytes(original_asset + b"changed")
+                with expected_error(ValueError, match="実資材全量が不一致"):
+                    fan.native_assets(roots[NATIVE], actual_source, checkout)
+                asset.write_bytes(original_asset)
+                with expected_error(ValueError, match="過去試行を採用"):
+                    fan.assemble(
+                        roots[CORE],
+                        roots[NATIVE],
+                        combined,
+                        actual_source,
+                        checkout,
+                        core_out | {"attempt": "2"},
+                        native_out | {"attempt": "2"},
+                        2,
+                    )
+                old_cwd = Path.cwd()
+                try:
+                    os.chdir(checkout)
+                    with patch.object(sys, "argv", assemble[2:]):
+                        fan.main()
+                finally:
+                    os.chdir(old_cwd)
+                with expected_error(ValueError, match="上書きしません"):
+                    fan.assemble(
+                        roots[CORE], roots[NATIVE], combined, actual_source, checkout, core_out, native_out, 1
+                    )
+            else:
+                subprocess.run(assemble, cwd=checkout, env=origin, check=True)
+            with expected_error(ValueError, match="版・実行・試行が不一致"):
+                fan.combined_record(combined, actual_source, checkout, expected_attempt=2)
+            with expected_error(ValueError, match="成果物が不一致"):
+                fan.combined_record(combined, actual_source, checkout, expected_producers=(native_out, core_out))
+            fan.combined_record(combined, actual_source, checkout, expected_attempt=1)
+            original_producer = (combined / fan.PRODUCERS).read_bytes()
+            record = json.loads(original_producer)
+            duplicate = record | {"native": record["core"]}
+            (combined / fan.PRODUCERS).write_text(json.dumps(duplicate))
+            with expected_error(ValueError, match="生成元が重複"):
+                fan.combined_record(combined, actual_source, checkout)
+            wrong = record | {"manifests": dict.fromkeys(record["manifests"], "0" * 64)}
+            (combined / fan.PRODUCERS).write_text(json.dumps(wrong))
+            with expected_error(ValueError, match="正本manifestが不一致"):
+                fan.combined_record(combined, actual_source, checkout)
+            old_native = (combined / f"{NATIVE}.json").read_bytes()
+            (combined / f"{NATIVE}.json").write_text(json.dumps(json.loads(old_native) | {"attempt": 2}))
+            wrong = record | {
+                "manifests": record["manifests"] | {NATIVE: digest(combined / f"{NATIVE}.json")},
+            }
+            (combined / fan.PRODUCERS).write_text(json.dumps(wrong))
+            with expected_error(ValueError, match="過去試行を採用"):
+                fan.combined_record(combined, actual_source, checkout)
+            (combined / f"{NATIVE}.json").write_bytes(old_native)
+            (combined / fan.PRODUCERS).write_bytes(original_producer)
         with ZipFile(archive, "w") as bundle:
-            for path in map(checkout.joinpath, upload):
-                for file in (p for p in path.rglob("*") if p.is_file()) if path.is_dir() else (path,):
-                    bundle.write(file, file.relative_to(checkout).as_posix())
+            for path in combined.rglob("*"):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(combined).as_posix())
         with ZipFile(archive) as bundle:
             bundle.extractall(destination)
         assert not (destination / SOURCE).exists() and not (destination / "pyproject.toml").exists()
@@ -840,8 +1196,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
             assert result.returncode == 0, result.stderr
 
     source_files = {name: (reports / name).read_bytes() for name in git("ls-files").splitlines()}
-    run_reports({"GITHUB_RUN_ID": "18"}, "配布元・ロック・実行版が一致しません")
-    run_reports({"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9"}, "配布元・ロック・実行版が一致しません")
+    run_reports({"GITHUB_RUN_ID": "18"}, "配布結合の版・実行・試行が不一致")
+    run_reports({"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9"}, "配布結合の版・実行・試行が不一致")
     frontend = extracted / "build/frontend.json"
     original_frontend = frontend.read_bytes()
     stale = json.loads(original_frontend) | {"sha": "0" * 40}
@@ -958,7 +1314,6 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         json.loads((checkout / NATIVE_BROWSER).read_text())
         | {"source": source | {"event": "pull_request", "pr": "9"}},
     )
-    subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
     pr_run = tmp_path / "pr-run"
     pr_run.mkdir()
     subprocess.run(
@@ -967,9 +1322,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         env=env | {"RUNNER_TEMP": str(pr_run)},
         check=True,
     )
-    extract(tmp_path / "pr-distribution.zip", pr_run / "verified-distribution")
+    extract(tmp_path / "pr-distribution.zip", pr_run / "verified-distribution", changes=pr_env)
     pr_env["RUNNER_TEMP"] = str(pr_run)
-    run_reports(pr_env | {"PR_NUMBER": "10"}, "配布元・ロック・実行版が一致しません")
+    run_reports(pr_env | {"PR_NUMBER": "10"}, "配布結合の版・実行・試行が不一致")
     run_reports(pr_env)
     assert json.loads((reports / REPORT).read_text())["source"]["pr"] == "9"
 

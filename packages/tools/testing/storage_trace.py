@@ -101,7 +101,10 @@ class Observer:
                 while frame:
                     filename = Path(frame.f_code.co_filename)
                     if "/packages/backend/src/" in str(filename) or "/packages/database/src/" in str(filename):
-                        target.add((filename.name, frame.f_code.co_name, frame.f_lineno, kind, verb))
+                        names = frame.f_code.co_qualname.split(".<locals>.")
+                        # 台帳はクラス名を除き、入れ子の関数名は保持している。
+                        function = ".".join([names[0].rsplit(".", 1)[-1], *names[1:]])
+                        target.add((filename.name, function, frame.f_lineno, kind, verb))
                     frame = frame.f_back
             finally:
                 del frame

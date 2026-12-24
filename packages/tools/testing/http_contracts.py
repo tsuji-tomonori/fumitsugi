@@ -6,25 +6,37 @@ from collections import defaultdict
 from xml.etree import ElementTree
 
 from packages.tools.design_docs import save
-from packages.tools.testing.body_contract import body_inventory
+from packages.tools.testing.body_contract import (
+    LAYOUT_BOUNDARIES,
+    NATIVE_BOUNDARIES,
+    RULE_BOUNDARIES,
+    body_inventory,
+)
 from packages.tools.testing.evidence import item_name
 from packages.tools.testing.http_trace import (
     ALL_BROWSER_PROOF,
     ALL_FAILURE,
     ALL_STOPPED,
+    ARCHIVE_CONTRACT,
     BODY_FIELD_BOUNDARIES,
     CASE_OPERATIONS,
     CATALOG_VIEW_CONTRACT,
+    CITATION_CONTRACT,
     CONCURRENT_CASE,
+    LAYOUT_BODY_CONTRACT,
+    NATIVE_BODY_CONTRACT,
     PARAMETER_CONTRACT,
     POSITIVE_CONTRACT,
+    RULE_BODY_CONTRACT,
     TARGET_CONTRACT,
     case_operations,
     render,
 )
 from packages.tools.testing.parameter_contract import inventory
 from packages.tools.testing.request_contract import (
+    ARCHIVE_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
+    CITATION_RECEIPTS,
     DECLARED_ONLY_404,
     DECLARED_ONLY_422,
     DEPENDENCY_503,
@@ -78,6 +90,10 @@ def negative_operations(spec):
     if (proof_case, "handoff-body") not in required.get((*proof_route[:2], 422), set()):
         raise ValueError("回答問い合わせの本文禁止検査が未登録です。")
     if {
+        key: operation.route for key, operation in CASE_OPERATIONS[NATIVE_BODY_CONTRACT].items()
+    } != NATIVE_BOUNDARIES:
+        raise ValueError("表計算のHTTP境界検査が未登録です。")
+    if {
         key: operation.route for key, operation in CASE_OPERATIONS[POSITIVE_CONTRACT].items()
     } != POSITIVE_RECEIPTS:
         raise ValueError("正常側・連絡先照合のHTTP検査が未登録です。")
@@ -85,6 +101,22 @@ def negative_operations(spec):
         key: operation.route for key, operation in CASE_OPERATIONS.get(CATALOG_VIEW_CONTRACT, {}).items()
     } != CATALOG_VIEW_RECEIPTS:
         raise ValueError("新旧一覧の互換・権限境界のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ARCHIVE_CONTRACT, {}).items()
+    } != ARCHIVE_RECEIPTS:
+        raise ValueError("公開履歴の権限・版・派生証跡のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(CITATION_CONTRACT, {}).items()
+    } != CITATION_RECEIPTS:
+        raise ValueError("本文・表計算の引用互換・権限境界のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(RULE_BODY_CONTRACT, {}).items()
+    } != RULE_BOUNDARIES:
+        raise ValueError("表計算規則のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(LAYOUT_BODY_CONTRACT, {}).items()
+    } != LAYOUT_BOUNDARIES:
+        raise ValueError("表計算配置のHTTP検査が未登録です。")
     for case in body_inventory(spec):
         if (BODY_FIELD_BOUNDARIES, case.key) not in required.get((case.method, case.path, 422), set()):
             raise ValueError(f"本文入力の境界検査が未登録です: {case.key}")

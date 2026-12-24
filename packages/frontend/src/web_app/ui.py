@@ -263,7 +263,11 @@ async def perform(fn, args, trigger=None, *, keep_view=False, preserve_on_error=
             toolbar := document.querySelector(".view-modes")
         ):
             area = mark.getBoundingClientRect()
-            if area.top < toolbar.getBoundingClientRect().bottom or area.bottom > window.innerHeight:
+            if (
+                mark.hasAttribute("data-native-citation")
+                or area.top < toolbar.getBoundingClientRect().bottom
+                or area.bottom > window.innerHeight
+            ):
                 mark.focus()
                 mark.scrollIntoView()
     elif (restore := state.pop("restore_scroll", None)) is not None:
@@ -827,6 +831,7 @@ async def visit(href, history=False, *, citation=False, recover_created=False):
         guide_role=params.get("role", ""),
         denied=False,
         reader_excerpt=None,
+        reader_native=None,
         reader_focus=None,
         restore_list_link=None,
     )

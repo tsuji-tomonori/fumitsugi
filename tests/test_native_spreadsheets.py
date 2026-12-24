@@ -114,6 +114,60 @@ def workbook(document, amount=2000):
     }
 
 
+def managed_workbook(document, amount=2000):
+    """公開用の同じ二表・式・集計・グラフを、偽のcacheを使わず正しい値で構成する。"""
+    from packages.model.src.spreadsheet_chart import fields
+    from packages.model.src.spreadsheet_formula import recalculate
+
+    result = workbook(document, amount)
+    result["chart_views"] = []
+    result["chart_placements"] = []
+    for table in result["tables"]:
+        sheet = table["sheets"][0]
+        sheet["cells"][1]["input"]["value"] = amount / 1000
+        sheet["pivots"] = []
+        sheet["charts"] = []
+        sheet["calculation_version"] = 1
+        sheet["rows"].extend({"id": f"r{i}"} for i in range(3, 9))
+        sheet["columns"].append({"id": "c3"})
+        sheet["pivot_views"] = [
+            {
+                "id": "pivot",
+                "source": {"first_row": "r1", "last_row": "r2", "first_column": "c1", "last_column": "c2"},
+                "destination": {"row": "r4", "column": "c1"},
+                "rows": [{"column": "c1", "group": "value", "direction": "asc"}],
+                "columns": [],
+                "values": [{"column": "c2", "aggregate": "sum", "ratio": "none"}],
+                "filters": [],
+                "scope": "all",
+                "row_depth": 1,
+                "column_depth": 0,
+            }
+        ]
+        table["sheets"][0] = recalculate(sheet)[0]
+        chart = {
+            "id": document + "/chart-" + table["id"].split("/")[-1],
+            "table": table["id"],
+            "sheet": "sheet",
+            "pivot": "pivot",
+            "scope": "all",
+            "orientation": "columns",
+        }
+        series = fields(result, chart)
+        chart.update(
+            kind="bar",
+            category=series[0][0],
+            series=[
+                {"field": series[1][0], "name": "金額", "color": "#2458b8", "stroke": "solid", "marker": "circle"}
+            ],
+            title="月別",
+            alt="旅費集計",
+        )
+        result["chart_views"].append(chart)
+        result["chart_placements"].append({"section": 1, "chart": chart["id"]})
+    return result
+
+
 def payload(doc, table=None):
     data = {
         "title": "旅費精算",
@@ -124,6 +178,15 @@ def payload(doc, table=None):
     }
     if table is not None:
         data["spreadsheet"] = table
+        if table.get("chart_views"):
+            from packages.frontend.src.web_app.native_tables import chart_marker, marker
+
+            data["sections"][0]["text"] = "\n".join(
+                [
+                    *[marker(t["id"]) for t in table["tables"]],
+                    *[chart_marker(c["id"]) for c in table["chart_views"]],
+                ]
+            )
     return data
 
 
@@ -181,7 +244,7 @@ def test_native_spreadsheet_revision_roundtrip(table_client, monkeypatch, tmp_pa
 
     login("owner")
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
-    native = workbook(doc["id"])
+    native = managed_workbook(doc["id"])
     # 閲覧承認により文書世代が変わる場合は作業版の最新世代を基準とする。
     with store.transaction() as db:
         doc = db.get("doc", doc["id"])
@@ -191,7 +254,7 @@ def test_native_spreadsheet_revision_roundtrip(table_client, monkeypatch, tmp_pa
     draft = view(client, pending, True).json()
     canonical = Workbook.model_validate(native).model_dump()
     assert draft["id"] == pending["draft"] and draft["spreadsheet"] == canonical
-    assert draft["sections"] == [{"heading": "明細", "text": ""}] and draft["attachments"] == []
+    assert draft["sections"] == payload(doc, native)["sections"] and draft["attachments"] == []
     login("reader")
     assert view(client, pending, True).status_code == 403
     assert view(client, pending).json()["id"] == legacy
@@ -202,7 +265,7 @@ def test_native_spreadsheet_revision_roundtrip(table_client, monkeypatch, tmp_pa
     old_id = first["id"]
     old_bytes = (tmp_path / "objects" / old_id).read_bytes()
     login("owner")
-    revised = workbook(doc["id"], amount=2500)
+    revised = managed_workbook(doc["id"], amount=2500)
     next_version = submit(client, doc, payload(doc, revised))
     assert next_version.status_code == 201
     pending = next_version.json()
@@ -319,14 +382,14 @@ def test_native_spreadsheet_atomic_retry(table_client, monkeypatch, tmp_path, st
     client = table_client
     doc = create(client, approval=False)
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
-    initial_data = workbook(doc["id"])
+    initial_data = managed_workbook(doc["id"])
     initial = submit(client, doc, payload(doc, initial_data))
     assert initial.status_code == 201, initial.text
     doc = initial.json()
     old_id = doc["published"]
     before = database()
     old_bytes = (tmp_path / "objects" / old_id).read_bytes()
-    revised = payload(doc, workbook(doc["id"], amount=3000))
+    revised = payload(doc, managed_workbook(doc["id"], amount=3000))
     with monkeypatch.context() as m:
         if stage == "object":
             original_save = store.Objects.save
@@ -375,7 +438,7 @@ def test_native_spreadsheet_draft_and_recovery(table_client, monkeypatch, tmp_pa
     """本人の表付き下書きを世代で保護し、旧クライアント・無効化時・破損時の空表上書きを防ぐ。"""
     client = table_client
     doc = create(client, approval=False)
-    native = workbook(doc["id"])
+    native = managed_workbook(doc["id"])
     native_payload = payload(doc, native)
     assert submit(client, doc, native_payload).status_code == 409
     assert database()["rev"] == []
@@ -399,7 +462,7 @@ def test_native_spreadsheet_draft_and_recovery(table_client, monkeypatch, tmp_pa
     login("reader")
     assert client.get(route).status_code == 403
     login("owner")
-    changed = {**draft, "generation": 1, "spreadsheet": workbook(doc["id"], 5000)}
+    changed = {**draft, "generation": 1, "spreadsheet": managed_workbook(doc["id"], 5000)}
     assert client.put(route, json=changed).status_code == 200
     before_conflict = database()
     assert client.put(route, json=draft).status_code == 409
@@ -441,7 +504,7 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
     """共同床の実配備確認までは配備版でflagを指定しても活性化せず、旧クライアントの省略を拒否する。"""
     client = table_client
     doc = create(client, approval=False)
-    native = workbook(doc["id"])
+    native = managed_workbook(doc["id"])
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
     from packages.backend.src.spreadsheet import native_enabled
 
@@ -475,3 +538,609 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
         == 409
     )
     assert database() == before
+
+
+def test_native_managed_formula_authoritative_http(table_client, monkeypatch):
+    """同じ式正本で再計算し、虚偽結果・遅延結果・旧形式への降格をHTTPと確定行で拒否する。"""
+    from packages.model.src.spreadsheet_formula import recalculate
+
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    client = table_client
+    doc = create(client, approval=False)
+    data = workbook(doc["id"])
+    data["tables"] = data["tables"][:1]
+    data["placements"] = data["placements"][:1]
+    sheet = data["tables"][0]["sheets"][0]
+    sheet["pivots"] = []
+    sheet["charts"] = []
+    sheet["calculation_version"] = 1
+    data["tables"][0]["sheets"][0] = recalculate(sheet)[0]
+    result = submit(client, doc, payload(doc, data))
+    assert result.status_code == 201, result.text
+    doc = result.json()
+    existing = view(client, doc).json()["spreadsheet"]
+    assert existing["tables"][0]["sheets"][0]["cells"][2]["result"]["value"] == 2000
+    before = database()
+    for change in ("forged-result", "stale-result", "downgrade", True, 1.0, 2, "1", None):
+        bad = copy.deepcopy(existing)
+        target = bad["tables"][0]["sheets"][0]
+        if change == "forged-result":
+            target["cells"][2]["result"]["value"] = 999
+        elif change == "stale-result":
+            target["cells"][1]["input"]["value"] = 3
+        elif change == "downgrade":
+            target.pop("calculation_version")
+        else:
+            target["calculation_version"] = change
+        failure = submit(client, doc, payload(doc, bad))
+        assert failure.status_code == (409 if change == "downgrade" or change is None else 422), failure.text
+        after = database()
+        assert {k: after[k] for k in ("doc", "rev", "personal-draft")} == {
+            k: before[k] for k in ("doc", "rev", "personal-draft")
+        }
+    valid = copy.deepcopy(existing)
+    changed = valid["tables"][0]["sheets"][0]
+    changed["cells"][1]["input"]["value"] = 3
+    valid["tables"][0]["sheets"][0] = recalculate(changed)[0]
+    accepted = submit(client, doc, payload(doc, valid))
+    assert accepted.status_code == 201, accepted.text
+    latest = view(client, accepted.json()).json()["spreadsheet"]
+    assert latest["tables"][0]["sheets"][0]["cells"][2]["result"]["value"] == 3000
+    assert latest["tables"][0]["id"] == existing["tables"][0]["id"]
+
+
+def test_native_clock_formula_revision_snapshot_http(table_client, monkeypatch):
+    """計算時点・時刻帯を公開版に固定し、欠落・未来・偽結果を実HTTPで拒否する。"""
+    from packages.model.src.spreadsheet_formula import recalculate
+
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    client = table_client
+    doc = create(client, approval=False)
+    data = workbook(doc["id"])
+    data["tables"] = data["tables"][:1]
+    data["placements"] = data["placements"][:1]
+    sheet = data["tables"][0]["sheets"][0]
+    sheet["pivots"] = []
+    sheet["charts"] = []
+    sheet.update(calculation_version=1, calculation_at="2000-02-29T15:00:00Z", calculation_zone="Asia/Tokyo")
+    sheet["cells"][2]["formula"] = "=NOW()"
+    data["tables"][0]["sheets"][0] = recalculate(sheet)[0]
+    result = submit(client, doc, payload(doc, data))
+    assert result.status_code == 201, result.text
+    doc = result.json()
+    saved = view(client, doc).json()["spreadsheet"]
+    assert saved["tables"][0]["sheets"][0]["cells"][2]["result"] == {
+        "kind": "datetime",
+        "value": "2000-03-01T00:00:00",
+    }
+    assert view(client, doc).json()["spreadsheet"] == saved
+    before = database()
+    for mode in ("missing", "wrong-zone", "future", "forged", "orphan", "bad-time"):
+        proposed = copy.deepcopy(saved)
+        candidate = proposed["tables"][0]["sheets"][0]
+        if mode == "missing":
+            candidate.pop("calculation_at")
+        elif mode == "wrong-zone":
+            candidate["calculation_zone"] = "Europe/London"
+        elif mode == "future":
+            candidate["calculation_at"] = "2999-12-31T15:00:00Z"
+            proposed["tables"][0]["sheets"][0] = recalculate(candidate)[0]
+        elif mode == "forged":
+            candidate["cells"][2]["result"]["value"] = "2000-02-29T15:00:00"
+        elif mode == "orphan":
+            candidate.pop("calculation_version")
+        else:
+            candidate["calculation_at"] = "2000-02-29T24:00:00Z"
+        failure = submit(client, doc, payload(doc, proposed))
+        assert failure.status_code == 422, failure.text
+        after = database()
+        assert {k: after[k] for k in ("doc", "rev", "personal-draft")} == {
+            k: before[k] for k in ("doc", "rev", "personal-draft")
+        }
+
+
+def test_native_value_schema_contract():
+    """値のkind別の制約と正規化後UTF8容量をOpenAPI正本に露出し、型契約を維持する。"""
+    from packages.backend.src.spreadsheet import DATETIME_PATTERN, MAX_BYTES, TIME_PATTERN, VALUE_TYPES, Value
+
+    schema = Value.model_json_schema()
+    observed = {
+        item["if"]["properties"]["kind"]["const"]: item["then"]["properties"]["value"] for item in schema["allOf"]
+    }
+    assert observed == VALUE_TYPES
+    assert observed["blank"] == {"type": "null"}
+    assert observed["text"]["maxLength"] == 8000 and observed["error"]["maxLength"] == 8000
+    assert observed["number"] == {"type": "number", "minimum": -(10**15), "maximum": 10**15}
+    assert observed["boolean"] == {"type": "boolean"}
+    assert observed["time"]["pattern"] == TIME_PATTERN and observed["datetime"]["pattern"] == DATETIME_PATTERN
+    assert observed["date"]["x-calendar-validation"] == "date.fromisoformat"
+    assert Value.model_validate({"kind": "date", "value": "20240229"}).value == "20240229"
+    assert Workbook.model_json_schema()["x-normalized-max-bytes"] == MAX_BYTES == 100_000
+    from packages.backend.src.spreadsheet import Sheet
+
+    clock = Sheet.model_json_schema()
+    assert {tuple(item["if"]["required"]): tuple(item["then"]["required"]) for item in clock["allOf"]} == {
+        ("calculation_at",): ("calculation_zone", "calculation_version"),
+        ("calculation_zone",): ("calculation_at", "calculation_version"),
+    }
+    assert clock["x-clock-formula"]["future_tolerance_seconds"] == 300
+
+
+def test_native_named_data_table_http(table_client, monkeypatch):
+    """明細の範囲・条件・式を正本の版と一体で保存し、偽cache・不正見出し・定義降格を拒否する。"""
+    from packages.frontend.src.web_app.native_grid import Grid
+    from tests.test_spreadsheet_data_table import model
+
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    client = table_client
+    doc = create(client, approval=False)
+    grid, identifier = model()
+    grid.table["id"] = doc["id"] + "/data"
+    data = {
+        "format_version": 1,
+        "document": doc["id"],
+        "tables": [grid.table],
+        "placements": [{"section": 1, "table": grid.table["id"]}],
+    }
+    result = submit(client, doc, payload(doc, data))
+    assert result.status_code == 201, result.text
+    doc = result.json()
+    original = view(client, doc).json()["spreadsheet"]
+    original_sheet = original["tables"][0]["sheets"][0]
+    assert original_sheet["data_tables"][0]["id"] == identifier
+    before = database()
+    sales = {
+        "column": original_sheet["columns"][0]["id"],
+        "mode": "values",
+        "values": [{"kind": "text", "value": "営業"}],
+    }
+    for mode in ("header", "stale", "formula-filter", "downgrade"):
+        bad = copy.deepcopy(original)
+        sheet = bad["tables"][0]["sheets"][0]
+        if mode == "header":
+            sheet["cells"][0]["input"] = {"kind": "blank", "value": None}
+        elif mode == "stale":
+            sheet["data_tables"][0]["filters"] = [sales]  # フィルター適用後のSUBTOTALに更新していない。
+        elif mode == "formula-filter":
+            sheet["data_tables"][0]["filters"] = [
+                {"column": sheet["columns"][4]["id"], "mode": "number", "lower": {"kind": "number", "value": 1}}
+            ]
+        else:
+            sheet.pop("data_tables")
+        failure = submit(client, doc, payload(doc, bad))
+        assert failure.status_code == (409 if mode == "downgrade" else 422), failure.text
+        after = database()
+        assert {k: after[k] for k in ("doc", "rev", "personal-draft")} == {
+            k: before[k] for k in ("doc", "rev", "personal-draft")
+        }
+    editor = Grid(original["tables"][0])
+    editor.filter_named(identifier, sales)
+    editor.sort_named(
+        identifier, [{"column": original_sheet["columns"][4]["id"], "kind": "number", "direction": "asc"}]
+    )
+    changed = copy.deepcopy(original)
+    changed["tables"][0] = editor.table
+    accepted = submit(client, doc, payload(doc, changed))
+    assert accepted.status_code == 201, accepted.text
+    latest = view(client, accepted.json()).json()["spreadsheet"]
+    reader = Grid(latest["tables"][0])
+    assert reader.cell(5, 3)["result"]["value"] == 6500
+    assert reader.cell(5, 4)["result"]["value"] == 3500
+    reader.filter_named(identifier, clear_all=True, temporary=True)
+    assert reader.cell(5, 4)["result"]["value"] == 6500
+    assert view(client, accepted.json()).json()["spreadsheet"] == latest
+
+
+def test_native_pivot_revision_http(table_client, monkeypatch):
+    """同じ原本・版・権限下の集計定義、出力衝突、旧形式、改変をHTTPで検証する。"""
+    from packages.frontend.src.web_app.native_grid import Grid
+    from packages.model.src.spreadsheet_pivot import observations
+    from tests.test_spreadsheet_pivot import fixture
+
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    client = table_client
+    doc = create(client, approval=False)
+    grid, cfg = fixture()
+    grid.table["id"] = doc["id"] + "/pivot"
+    grid.save_pivot(cfg)
+    book = {
+        "format_version": 1,
+        "document": doc["id"],
+        "tables": [grid.table],
+        "placements": [{"section": 1, "table": grid.table["id"]}],
+    }
+    result = submit(client, doc, payload(doc, book))
+    assert result.status_code == 201, result.text
+    doc = result.json()
+    original = view(client, doc).json()["spreadsheet"]
+    sheet = original["tables"][0]["sheets"][0]
+    assert observations(sheet)[0]["pivot"]["matrix"][0][1]["value"] == 3500
+    before = database()
+    for mode in ("destination", "direct", "downgrade", "unknown"):
+        bad = copy.deepcopy(original)
+        s = bad["tables"][0]["sheets"][0]
+        if mode == "destination":
+            s["pivot_views"][0]["destination"]["row"] = s["rows"][0]["id"]
+        elif mode == "direct":
+            s["cells"].append(
+                {
+                    "row": s["rows"][8]["id"],
+                    "column": s["columns"][0]["id"],
+                    "input": {"kind": "text", "value": "上書き"},
+                }
+            )
+        elif mode == "unknown":
+            s["pivot_views"][0]["values"][0]["column"] = "missing"
+        else:
+            s.pop("pivot_views")
+        res = submit(client, doc, payload(doc, bad))
+        assert res.status_code == (409 if mode == "downgrade" else 422), res.text
+        assert {k: database()[k] for k in ("doc", "rev", "personal-draft")} == {
+            k: before[k] for k in ("doc", "rev", "personal-draft")
+        }
+    editor = Grid(original["tables"][0])
+    editor.select(1, 3)
+    editor.write("2000", kind="number")
+    change = copy.deepcopy(original)
+    change["tables"][0] = editor.table
+    accepted = submit(client, doc, payload(doc, change))
+    assert accepted.status_code == 201, accepted.text
+    latest = view(client, accepted.json()).json()["spreadsheet"]
+    assert observations(latest["tables"][0]["sheets"][0])[0]["pivot"]["matrix"][0][1]["value"] == 4500
+    assert observations(sheet)[0]["pivot"]["matrix"][0][1]["value"] == 3500
+    login("unknown")
+    assert submit(client, accepted.json(), payload(accepted.json(), change)).status_code == 403
+
+
+def test_native_chart_version_and_placement_http(table_client, monkeypatch):
+    """本文・グラフの同一版、本文移動、欠損・旧形式拒否、明示削除を実HTTPとDBで確認する。"""
+    from packages.frontend.src.web_app.native_grid import Grid
+    from packages.frontend.src.web_app.native_tables import chart_marker, marker
+    from packages.model.src.spreadsheet_chart import observation
+    from tests.test_spreadsheet_chart import chart_fixture
+
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    client = table_client
+    doc = create(client, approval=False)
+    grid, book, conf, _ = chart_fixture()
+    table_id = doc["id"] + "/source"
+    chart_id = doc["id"] + "/chart"
+    grid.table["id"] = table_id
+    book.update(
+        document=doc["id"],
+        tables=[grid.table],
+        placements=[{"section": 1, "table": table_id}],
+        chart_views=[conf | {"id": chart_id, "table": table_id}],
+        chart_placements=[{"section": 1, "chart": chart_id}],
+    )
+
+    def body(document, workbook, section=1, marker_chart=True):
+        item = payload(document, workbook)
+        item["sections"] = [
+            {
+                "heading": "明細",
+                "text": marker(table_id)
+                + "\n"
+                + (chart_marker(chart_id) if marker_chart and section == 1 else "前"),
+            },
+            {"heading": "次節", "text": chart_marker(chart_id) if marker_chart and section == 2 else "後"},
+        ]
+        return item
+
+    created = submit(client, doc, body(doc, book))
+    assert created.status_code == 201, created.text
+    doc = created.json()
+    original = view(client, doc).json()["spreadsheet"]
+    assert observation(original, original["chart_views"][0])["items"][0]["values"] == [3500]
+    before = database()
+    for mode in ("placement", "foreign", "axis", "removed"):
+        bad = copy.deepcopy(original)
+        if mode == "placement":
+            bad["chart_placements"][0]["section"] = 2
+        elif mode == "foreign":
+            bad["chart_views"][0]["table"] = "e" * 32 + "/foreign"
+        elif mode == "axis":
+            bad["chart_views"][0]["y_max"] = 10
+        else:
+            bad.pop("chart_views")
+            bad.pop("chart_placements")
+        res = submit(client, doc, body(doc, bad, marker_chart=mode != "removed"))
+        assert res.status_code == (409 if mode == "removed" else 422), res.text
+        assert {key: database()[key] for key in ("doc", "rev", "personal-draft")} == {
+            key: before[key] for key in ("doc", "rev", "personal-draft")
+        }
+    updated = copy.deepcopy(original)
+    editor = Grid(updated["tables"][0])
+    editor.select(1, 3)
+    editor.write("1500", kind="number")
+    updated["tables"][0] = editor.table
+    updated["chart_placements"][0]["section"] = 2
+    moved = submit(client, doc, body(doc, updated, section=2))
+    assert moved.status_code == 201, moved.text
+    doc = moved.json()
+    latest = view(client, doc).json()["spreadsheet"]
+    assert observation(latest, latest["chart_views"][0])["items"][0]["values"] == [4000]
+    assert observation(original, original["chart_views"][0])["items"][0]["values"] == [3500]
+    removed = copy.deepcopy(latest)
+    removed.pop("chart_views")
+    removed.pop("chart_placements")
+    removed["removed_charts"] = [chart_id]
+    accepted = submit(client, doc, body(doc, removed, marker_chart=False))
+    assert accepted.status_code == 201, accepted.text
+    final = view(client, accepted.json()).json()["spreadsheet"]
+    assert final["tables"] == latest["tables"]
+    assert not final.get("chart_views")
+
+
+def test_native_publish_blocks_unmanaged_errors_and_draft_kept(table_client, monkeypatch):
+    """計算エラーと未計算を新規公開で拒否する一方、同じ下書きと確定版・保存行を保持する。"""
+    from packages.model.src.spreadsheet_formula import recalculate
+
+    client = table_client
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    doc = create(client, approval=False)
+    valid = managed_workbook(doc["id"])
+    published = submit(client, doc, payload(doc, valid))
+    assert published.status_code == 201, published.text
+    doc = published.json()
+    original = view(client, doc).json()["spreadsheet"]
+    changed = copy.deepcopy(original)
+    sheet = changed["tables"][0]["sheets"][0]
+    sheet["cells"][2]["formula"] = "=1/0"
+    changed["tables"][0]["sheets"][0] = recalculate(sheet)[0]
+    route = f"/api/documents/{doc['id']}/personal-draft"
+    text = "## 明細\n" + payload(doc, changed)["sections"][0]["text"]
+    saved = client.put(
+        route,
+        json={
+            "title": "エラーを修正中",
+            "text": text,
+            "expected": doc["sequence"],
+            "generation": 0,
+            "spreadsheet": changed,
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    draft = saved.json()
+    before = database()
+    failed = submit(client, doc, payload(doc, changed))
+    assert failed.status_code == 422, failed.text
+    assert "#DIV/0!" in failed.json()["detail"] and "B2" in failed.json()["detail"]
+    assert database() == before
+    assert client.get(route).json()["draft"] == draft
+    assert view(client, doc).json()["spreadsheet"] == original
+    # 未管理・誤った旧式は新規文書にも書込めないが、型定義の旧形式は読取互換を保つ。
+    other = create(client, approval=False)
+    invalid = workbook(other["id"], amount=999)
+    failure = submit(client, other, payload(other, invalid))
+    assert failure.status_code == 422
+    assert "未検証の数式" in failure.json()["detail"]
+
+
+def test_native_review_same_amount_approval_rejection_and_archive(table_client, monkeypatch):
+    """同額の式変更、差戻し、再承認、固定履歴、現在の権限と読取監査を実HTTPで照合する。"""
+    from packages.model.src.spreadsheet_formula import recalculate
+
+    client = table_client
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    doc = create(client, restricted=True)
+    first = submit(client, doc, payload(doc, managed_workbook(doc["id"])))
+    assert first.status_code == 201, first.text
+    doc = approve(client, first.json())
+    published_id = doc["published"]
+    old = view(client, doc).json()["spreadsheet"]
+    login("reader")
+    grant = client.post(f"/api/documents/{doc['id']}/access-requests").json()
+    login("lead")
+    assert (
+        client.post(
+            f"/api/access-requests/{grant['id']}/votes", json={"expected": grant["generation"], "accept": True}
+        ).status_code
+        == 200
+    )
+    login("owner")
+    with store.transaction() as db:
+        doc = db.get("doc", doc["id"])
+    changed = copy.deepcopy(old)
+    sheet = changed["tables"][0]["sheets"][0]
+    sheet["cells"][2]["formula"] = "=A2*500+A2*500"
+    sheet["cells"].append(
+        {
+            "row": "r2",
+            "column": "c3",
+            "input": {"kind": "blank", "value": None},
+            "formula": "=NOW()",
+            "result": {"kind": "datetime", "value": "2001-01-01T09:00:00"},
+        }
+    )
+    sheet.update(calculation_at="2001-01-01T00:00:00Z", calculation_zone="Asia/Tokyo")
+    changed["tables"][0]["sheets"][0] = recalculate(sheet)[0]
+    next_ = submit(client, doc, payload(doc, changed))
+    assert next_.status_code == 201, next_.text
+    pending = next_.json()
+    login("lead")
+    diff = view(client, pending, True).json()["publication_comparison"]["spreadsheet_changes"]
+    same = next(c for c in diff if c["kind"] == "セル" and c["target"].endswith("B2"))
+    assert same["before"]["formula"] == "=A2*1000" and same["after"]["formula"] == "=A2*500+A2*500"
+    assert same["before"]["result"] == same["after"]["result"] == {"kind": "number", "value": 2000}
+    assert any(c["kind"] == "計算時点" for c in diff)
+    login("reader")
+    assert view(client, pending).json()["spreadsheet"] == old
+    path = f"/api/documents/{doc['id']}/versions/"
+    assert client.get(path + published_id).status_code == 403
+    login("lead")
+    assert client.get(path + pending["draft"]).status_code == 404
+    # 承認中の再編集と取下げで公開版を変えない。
+    login("owner")
+    replaced = submit(client, pending, payload(pending, changed))
+    assert replaced.status_code == 201, replaced.text
+    replaced_doc = replaced.json()
+    login("lead")
+    stale = client.post(
+        f"/api/documents/{doc['id']}/votes",
+        json={"revision": pending["draft"], "expected": pending["sequence"], "accept": True},
+    )
+    assert stale.status_code == 409
+    login("owner")
+    withdrawal = client.post(f"/api/documents/{doc['id']}/withdrawal", json={"expected": replaced_doc["sequence"]})
+    assert withdrawal.status_code == 200, withdrawal.text
+    withdrawn = withdrawal.json()
+    login("reader")
+    assert view(client, withdrawn).json()["spreadsheet"] == old
+    login("owner")
+    resubmitted = submit(client, withdrawn, payload(withdrawn, changed))
+    assert resubmitted.status_code == 201, resubmitted.text
+    pending = resubmitted.json()
+    login("lead")
+    denied = client.post(
+        f"/api/documents/{doc['id']}/votes",
+        json={
+            "revision": pending["draft"],
+            "expected": pending["sequence"],
+            "accept": False,
+            "reason": "変更を確認",
+        },
+    )
+    assert denied.status_code == 200, denied.text
+    rejected = denied.json()
+    login("reader")
+    assert view(client, rejected).json()["spreadsheet"] == old
+    login("owner")
+    again = submit(client, rejected, payload(rejected, changed))
+    assert again.status_code == 201, again.text
+    approved = approve(client, again.json())
+    current = view(client, approved).json()["spreadsheet"]
+    assert current == Workbook.model_validate(changed).model_dump()
+    archive = client.get(path + published_id)
+    assert archive.status_code == 200
+    assert archive.json()["spreadsheet"] == old
+    assert archive.json()["id"] == published_id
+    assert any(
+        a["kind"] == "公開履歴閲覧" and a["revision"] == published_id and a["actor"] == "owner"
+        for a in database()["audit"]
+    )
+    login("reader")
+    assert view(client, approved).json()["spreadsheet"] == current
+    assert client.get(f"/api/documents/{doc['id']}", params={"revision": published_id}).status_code == 404
+    login("editor")
+    assert client.get(path + published_id).status_code == 200
+    login("owner")
+    group = next(g for g in client.get("/api/groups").json() if g["id"] == doc["project"])
+    removed = client.put(
+        f"/api/groups/{group['id']}",
+        json={
+            "kind": group["kind"],
+            "name": group["name"],
+            "leaders": group["leaders"],
+            "members": [],
+            "expected": group["generation"],
+        },
+    )
+    assert removed.status_code == 200, removed.text
+    login("editor")
+    assert client.get(path + published_id).status_code == 403
+
+
+def test_native_legacy_publication_read_is_not_recomputed(table_client, monkeypatch, tmp_path):
+    """配備済み旧版をそのまま読み、旧式の虚偽結果を新規公開として再利用しない。"""
+    from packages.backend.src.spreadsheet import digest
+
+    client = table_client
+    doc = create(client, approval=False)
+    published = submit(client, doc, payload(doc))
+    assert published.status_code == 201
+    doc = published.json()
+    revision = doc["published"]
+    legacy = Workbook.model_validate(workbook(doc["id"], amount=999)).model_dump()
+    path = tmp_path / "objects" / revision
+    body = json.loads(path.read_bytes())
+    body["spreadsheet"] = legacy
+    path.write_text(json.dumps(body, ensure_ascii=False))
+    with store.transaction() as db:
+        rev = db.get("rev", revision)
+        rev["spreadsheet_digest"] = digest(legacy)
+        db.put("rev", rev)
+    before = path.read_bytes()
+    snapshot = view(client, doc)
+    assert snapshot.status_code == 200, snapshot.text
+    assert snapshot.json()["spreadsheet"] == legacy
+    assert client.get(f"/api/documents/{doc['id']}/versions/{revision}").json()["spreadsheet"] == legacy
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    failure = submit(client, doc, payload(doc, legacy))
+    assert failure.status_code == 422
+    assert path.read_bytes() == before
+
+
+def test_native_derivation_digest_fixed_and_tamper_rejected(table_client, monkeypatch, tmp_path):
+    """新規公開の派生方式・結果指紋を固定し、改変や未知計算方式と旧版互換を区別する。"""
+    from packages.backend.src import native_review
+
+    client = table_client
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    doc = create(client, approval=False)
+    published = submit(client, doc, payload(doc, managed_workbook(doc["id"])))
+    assert published.status_code == 201, published.text
+    doc = published.json()
+    revision = doc["published"]
+    target = tmp_path / "objects" / revision
+    original = target.read_bytes()
+    body = json.loads(original)
+    native = body["spreadsheet"]
+    receipt = native_review.derivation_receipt(native)
+    assert body["native_derivation"] == receipt
+    with store.transaction() as db:
+        row = db.get("rev", revision)
+        assert row["native_derivation"] == receipt
+    assert view(client, doc).json()["spreadsheet"] == native
+    with monkeypatch.context() as other:
+        other.setitem(native_review.DERIVATIONS, 1, lambda _: "f" * 64)
+        assert view(client, doc).status_code == 409
+        assert client.get(f"/api/documents/{doc['id']}/versions/{revision}").status_code == 409
+    for marker in ({"version": True, "digest": receipt["digest"]}, {"version": 1, "digest": "a" * 64}, None):
+        modified = copy.deepcopy(body)
+        if marker is None:
+            modified.pop("native_derivation")
+        else:
+            modified["native_derivation"] = marker
+        target.write_text(json.dumps(modified, ensure_ascii=False))
+        assert view(client, doc).status_code == 409
+    unknown = {"version": 2, "digest": receipt["digest"]}
+    target.write_text(json.dumps(body | {"native_derivation": unknown}, ensure_ascii=False))
+    with store.transaction() as db:
+        altered = db.get("rev", revision)
+        altered["native_derivation"] = unknown
+        db.put("rev", altered)
+    assert view(client, doc).status_code == 409
+    target.write_bytes(original)
+    with store.transaction() as db:
+        restored = db.get("rev", revision)
+        restored["native_derivation"] = row["native_derivation"]
+        db.put("rev", restored)
+    updated = submit(client, doc, payload(doc, managed_workbook(doc["id"], 3000)))
+    assert updated.status_code == 201, updated.text
+    next_id = updated.json()["published"]
+    next_body = json.loads((tmp_path / "objects" / next_id).read_bytes())
+    assert next_body["native_derivation"] != receipt
+    assert target.read_bytes() == original
+    assert client.get(f"/api/documents/{doc['id']}/versions/{revision}").json()["spreadsheet"] == native
+
+    approval = create(client, approval=True)
+    proposed = submit(client, approval, payload(approval, managed_workbook(approval["id"])))
+    assert proposed.status_code == 201
+    pending = proposed.json()
+    staged = tmp_path / "objects" / pending["draft"]
+    safe_bytes = staged.read_bytes()
+    safe_body = json.loads(safe_bytes)
+    modified = safe_body | {"native_derivation": {"version": 1, "digest": "a" * 64}}
+    staged.write_text(json.dumps(modified, ensure_ascii=False))
+    login("lead")
+    before_vote = database()
+    refused = client.post(
+        f"/api/documents/{approval['id']}/votes",
+        json={"revision": pending["draft"], "expected": pending["sequence"], "accept": True},
+    )
+    assert refused.status_code == 409
+    assert database() == before_vote
+    staged.write_bytes(safe_bytes)
+    approved = approve(client, pending)
+    assert approved["published"] == pending["draft"]

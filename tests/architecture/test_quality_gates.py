@@ -435,6 +435,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         reviews,
         "packages/backend/src/event_log.py",
         "packages/model/src/decision.py",
+        "packages/model/src/spreadsheet_formula.py",
+        "packages/model/src/spreadsheet_functions.py",
+        "packages/model/src/spreadsheet_data_table.py",
+        "packages/model/src/spreadsheet_pivot.py",
+        "packages/model/src/spreadsheet_chart.py",
         "packages/database/src/store.py",
         frontend,
         tools,
@@ -468,6 +473,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/crypto_inventory.py",
         "packages/tools/ci/artifact_source.py",
         "packages/tools/ci/design_check.py",
+        "packages/tools/ci/evidence_inputs.py",
         "packages/tools/ci/formal_scope.py",
         "packages/tools/ci/requirements.py",
         "packages/tools/ci/sanitize_evidence.py",
@@ -542,8 +548,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (2340, 2600),
-            "branch": (2210, 2600),
+            "line": (2430, 2700),
+            "branch": (2295, 2700),
         }
         import runpy
         import sys
@@ -571,7 +577,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 2339/2600",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 2429/2700",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -774,7 +780,7 @@ def test_browser_run_inventory(tmp_path, expected_error):
     from packages.tools.ci.design_check import INPUTS, copy_inputs
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution"]["steps"])
+    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution-core"]["steps"])
     assert script.count("-m packages.tools.ci.browser_runs") == 1
     assert not any(command[0] in script for command in COMMANDS.values())
 
@@ -2522,7 +2528,7 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
             browser(command, Mock(), waits.append, report=report)
         assert report.read_bytes() == before
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     assert any(
         step.get("env", {}).get("BROWSER_DOWNLOAD_REPORT") == "build/browser-download.json" for step in steps
     )
@@ -2569,7 +2575,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert calls == list(urls)
 
     # 使用するキャッシュは取得資材のみ。同じキーでもビルド・E2E・計測は必ず行う。
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     (asset_cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
     settings = asset_cache["with"]
     assert settings["path"].splitlines() == ["build/vendor", "${{ runner.temp }}/pyodide-coverage-wheels"]
@@ -2584,3 +2590,252 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     ):
         (step,) = [step for step in following if step.get("name") == name]
         assert "if" not in step
+
+
+def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, monkeypatch):
+    """artifactのraw入力契約と台帳を独立照合し、正式生成前の欠測・余剰・誤分類を拒否する。"""
+    import runpy
+    import sys
+    from copy import deepcopy
+
+    from packages.tools.ci import design_check
+    from packages.tools.ci.evidence_inputs import (
+        check_actual,
+        check_declared,
+        check_distribution,
+        names_for,
+        projection,
+    )
+
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    expected = check_declared(design_check.INPUTS, jobs)
+    required = {
+        "native-browser-inputs.json",
+        "distribution-producers.json",
+        "native-spreadsheet-browser.json",
+        "native-guides",
+        "native-spreadsheet-coverage.json",
+        "native-pyodide-unit.json",
+        "reachability.json",
+    }
+    assert required <= expected.keys()
+    assert expected["native-guides"] == "directory"
+    assert expected["reachability.json"] == "file"
+    part_names = ("native-coverage-a", "native-coverage-b")
+    assert (
+        not {"native-spreadsheet-coverage-part-a.json", "native-spreadsheet-coverage-part-b.json"}
+        & expected.keys()
+    )
+    for part in part_names:
+        bad = deepcopy(jobs)
+        bad["reports"]["needs"].remove(part)
+        with expected_error(ValueError, match="生成元が不足"):
+            check_declared(design_check.INPUTS, bad)
+        bad = deepcopy(jobs)
+        del bad[part]
+        with expected_error(ValueError, match="分割の生成元が不足"):
+            check_declared(design_check.INPUTS, bad)
+        bad = deepcopy(jobs)
+        bad[part]["steps"][-1]["with"]["path"] = "build/evidence/misplaced.json"
+        with expected_error(ValueError, match="分割の生成元契約"):
+            check_declared(design_check.INPUTS, bad)
+        bad = deepcopy(jobs)
+        download = next(
+            step
+            for step in bad["native-coverage"]["steps"]
+            if step.get("with", {}).get("artifact-ids") == "${{ needs." + part + ".outputs.artifact }}"
+        )
+        download["with"]["digest-mismatch"] = "warn"
+        with expected_error(ValueError, match="分割の取得契約"):
+            check_declared(design_check.INPUTS, bad)
+    for job, message in (("native-coverage", "結合検査が不足"), ("reports", "公開前照合が不足")):
+        broken = deepcopy(jobs)
+        step = next(step for step in broken[job]["steps"] if "PART_PRODUCERS" in step.get("env", {}))
+        del step["env"]["PART_PRODUCERS"]
+        with expected_error(ValueError, match=message):
+            check_declared(design_check.INPUTS, broken)
+    broken = deepcopy(jobs)
+    broken["native-coverage"]["needs"].remove("native-coverage-b")
+    with expected_error(ValueError, match="中間成果物を結合する契約"):
+        check_declared(design_check.INPUTS, broken)
+    with expected_error(ValueError, match="余分.*native-spreadsheet-coverage-part-a.json"):
+        check_declared((*design_check.INPUTS, "native-spreadsheet-coverage-part-a.json"), jobs)
+    for name in expected:
+        with expected_error(ValueError, match=name):
+            check_declared(tuple(key for key in design_check.INPUTS if key != name), jobs)
+    with expected_error(ValueError, match="重複"):
+        check_declared((*design_check.INPUTS, "reachability.json"), jobs)
+    # 生成済みの設計資料や結果をrawへ混ぜると再生成を省略できるため、台帳登録を拒む。
+    with expected_error(ValueError, match="余分.*coverage.md"):
+        check_declared((*design_check.INPUTS, "coverage.md"), jobs)
+
+    # producerに新しい正式receiptが追加された場合、手元のraw一覧を根拠に合格にしない。
+    expanded = deepcopy(jobs)
+    upload = next(step for step in expanded["architecture"]["steps"] if step.get("id") == "coverage_upload")
+    upload["with"]["path"] += "\nbuild/formal-scope.json"
+    assert names_for(expanded)["formal-scope.json"] == "file"
+    with expected_error(ValueError, match="欠落.*formal-scope.json"):
+        check_declared(design_check.INPUTS, expanded)
+    assert check_declared((*design_check.INPUTS, "formal-scope.json"), expanded)["formal-scope.json"] == "file"
+
+    for change, message in (
+        (lambda j: j["reports"]["needs"].remove("references"), "生成元が不足"),
+        (lambda j: j["reports"]["needs"].append("acceptance"), "生成元が不足または重複"),
+        (lambda j: j["distribution"]["needs"].pop(), "独立生成元が不足"),
+        (lambda j: j["references"]["outputs"].update(artifact="wrong"), "成果物IDが不足"),
+        (lambda j: j["references"]["steps"].pop(), "uploadが不足"),
+        (lambda j: j["reports"]["needs"].append("missing-job"), "jobが不足"),
+        (
+            lambda j: j["references"]["steps"][-1]["with"].update(
+                path="build/evidence/reachability.json\nbuild/evidence/reachability.json"
+            ),
+            "pathが空または重複",
+        ),
+        (lambda j: j["references"]["steps"][-1]["with"].update({"if-no-files-found": "warn"}), "欠測拒否"),
+        (lambda j: j["references"]["steps"][-1]["with"].update(path="build/evidence/../unsafe"), "名前が不正"),
+        (lambda j: j["references"]["steps"][-1]["with"].update(path="build/old-report.json"), "未分類のpath"),
+        (
+            lambda j: j["references"]["steps"][-1]["with"].update(path="build/evidence/native-guides"),
+            "名前が不正または重複",
+        ),
+    ):
+        broken = deepcopy(jobs)
+        change(broken)
+        with expected_error(ValueError, match=message):
+            check_declared(design_check.INPUTS, broken)
+
+    root = tmp_path / "build/evidence"
+    with expected_error(ValueError, match="配置先が不正"):
+        check_actual(root, expected)
+    root.mkdir(parents=True)
+    for name, kind in expected.items():
+        path = root / name
+        if kind == "directory":
+            path.mkdir()
+            (path / "fixture.txt").write_bytes(b"original")
+        else:
+            path.write_bytes(b"raw")
+    check_actual(root, expected)
+    import hashlib
+
+    artifact = tmp_path / "verified-artifact"
+    artifact.mkdir()
+    _, owners = projection(jobs)
+    distributed = {
+        name for name, owner in owners.items() if owner in {"distribution", "distribution-core", "native-browser"}
+    }
+    distributed_files = {
+        "build/evidence/" + path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in root.rglob("*")
+        if path.is_file() and path.relative_to(root).parts[0] in distributed
+    }
+    manifest = artifact / "distribution.json"
+    with expected_error(ValueError, match="manifestがありません"):
+        check_distribution(root, artifact, jobs)
+    manifest.write_text(json.dumps({"files": distributed_files}))
+    design_check.validate_raw(root, artifact)
+    nested = root / "native-guides/fixture.txt"
+    nested.unlink()
+    with expected_error(ValueError, match="native-guides/fixture.txt"):
+        check_distribution(root, artifact, jobs)
+    nested.write_bytes(b"modified")
+    with expected_error(ValueError, match="native-guides/fixture.txt"):
+        check_distribution(root, artifact, jobs)
+    nested.write_bytes(b"original")
+    extra_distributed = root / "native-guides/extra.png"
+    extra_distributed.write_bytes(b"unexpected")
+    with expected_error(ValueError, match="native-guides/extra.png"):
+        check_distribution(root, artifact, jobs)
+    extra_distributed.unlink()
+    manifest.write_text(
+        json.dumps(
+            {
+                "files": {
+                    key: value
+                    for key, value in distributed_files.items()
+                    if key != "build/evidence/distribution-producers.json"
+                }
+            }
+        )
+    )
+    with expected_error(ValueError, match="生成元契約"):
+        check_distribution(root, artifact, jobs)
+    manifest.write_text(
+        json.dumps({"files": distributed_files | {"build/evidence/native-guides/../bad": "a" * 64}})
+    )
+    with expected_error(ValueError, match="manifest名またはハッシュ"):
+        check_distribution(root, artifact, jobs)
+    manifest.write_text(json.dumps({"files": distributed_files}))
+    # 正式CLIの--inputsも同じ正本に従い、生成処理を実行しない。
+    with monkeypatch.context() as local:
+        local.chdir(tmp_path)
+        local.setattr(sys, "argv", ["design_check", "--inputs", str(artifact)])
+        runpy.run_module("packages.tools.ci.design_check", run_name="__main__")
+
+    for missing in required:
+        path = root / missing
+        alternate = tmp_path / missing
+        path.rename(alternate)
+        with expected_error(ValueError, match=missing):
+            check_actual(root, expected)
+        alternate.rename(path)
+    extra = root / "unclassified-raw.json"
+    extra.write_bytes(b"new")
+    with expected_error(ValueError, match=extra.name):
+        check_actual(root, expected)
+    extra.unlink()
+    guide = root / "native-guides"
+    (guide / "fixture.txt").unlink()
+    guide.rmdir()
+    guide.write_bytes(b"not a directory")
+    with expected_error(ValueError, match="native-guides"):
+        check_actual(root, expected)
+    guide.unlink()
+    guide.mkdir()
+    (guide / "fixture.txt").write_bytes(b"original")
+    (guide / "shortcut").symlink_to(root / "reachability.json")
+    with expected_error(ValueError, match="native-guides"):
+        check_actual(root, expected)
+    (guide / "shortcut").unlink()
+    original = root / "reachability.json"
+    original.unlink()
+    original.symlink_to(root / "native-spreadsheet-browser.json")
+    with expected_error(ValueError, match="reachability.json"):
+        check_actual(root, expected)
+    original.unlink()
+    original.write_bytes(b"raw")
+
+    # 再生成側はrawの全バイトを保持し、生成資料についても従来の完全比較を適用する。
+    rebuilt = tmp_path / "rebuilt"
+    rebuilt.mkdir()
+    design_check.copy_inputs(root, rebuilt)
+    design_check.compare(root, rebuilt)
+    for name in (
+        "native-browser-inputs.json",
+        "distribution-producers.json",
+        "native-pyodide-unit.json",
+        "native-guides/fixture.txt",
+    ):
+        target = rebuilt / name
+        before = target.read_bytes()
+        target.write_bytes(before + b"modified")
+        with expected_error(ValueError, match=name):
+            design_check.compare(root, rebuilt)
+        target.write_bytes(before)
+    for parent in (root, rebuilt):
+        (parent / "coverage.md").write_bytes(b"generated")
+    design_check.compare(root, rebuilt)
+    (rebuilt / "coverage.md").write_bytes(b"altered")
+    with expected_error(ValueError, match="coverage.md"):
+        design_check.compare(root, rebuilt)
+
+    run = next(
+        step["run"]
+        for step in jobs["reports"]["steps"]
+        if "packages.tools.ci.design_check --inputs" in step.get("run", "")
+    )
+    assert (
+        run.index("design_check --inputs")
+        < run.index("packages.tools.ci.requirements")
+        < run.index("design_check\n")
+    )

@@ -47,6 +47,7 @@ OWNERS = {
     "workspace.save": ("編集・承認", "手動送信"),
     "workspace.keep_personal": ("編集・承認", "手動送信"),
     "workspace.show_versions": ("編集・承認", "手動読込"),
+    "workspace.show_archived_version": ("編集・承認", "公開済み履歴の固定版を明示選択・再読込"),
     "workspace.change_publication": ("編集・承認", "手動送信"),
     "workspace.withdraw_submission": ("編集・承認", "手動送信"),
     "workspace.vote": ("編集・承認", "手動送信"),

@@ -32,10 +32,12 @@ from markdown_import import (
     reader_ranges,
     validate_sections,
 )
+from native_chart_ui import draw_chart, raw_chart
+from native_inline_ui import render as render_native
 from native_state import form_book, submission_data
 from native_table_ui import controls as native_controls
 from native_table_ui import draw_table
-from native_tables import marker_locations, source_with_markers
+from native_tables import all_locations, source_with_markers
 from navigation import address
 from organization_inputs import eligible_parents, leader_error
 from publication_review import render_comparison
@@ -191,10 +193,8 @@ def preview(event):
                 child.setAttribute("class", "attachment-link")
                 child.setAttribute("title", f"添付：{attachment}")
 
-    append("h3", value("title"))
-    for section in draft:
-        append("h4", section["heading"])
-        for tag, entries in blocks(section["text"]):
+    def draw_text(source):
+        for tag, entries in blocks(source):
             if tag == "table":
                 wrapper = document.createElement("div")
                 wrapper.className = "table-scroll"
@@ -221,6 +221,24 @@ def preview(event):
                     node.appendChild(parent)
                 for kind, text in pieces:
                     append_inline(parent, kind, text, allow_links=tag != "pre")
+
+    append("h3", value("title"))
+    tables = {table["id"]: table for table in native[1]["tables"]} if native and native[1] else {}
+    charts = {chart["id"]: chart for chart in native[1].get("chart_views", [])} if native and native[1] else {}
+    for section in draft:
+        append("h4", section["heading"])
+        pos = 0
+        for start, end, identifier, is_chart in all_locations(section["text"]) if tables or charts else []:
+            draw_text(section["text"][pos:start])
+            block = document.createElement("div")
+            block.className = "native-preview"
+            target.appendChild(block)
+            if is_chart:
+                raw_chart(block, native[1], charts[identifier])
+            else:
+                render_native(block, tables[identifier], False)
+            pos = end
+        draw_text(section["text"][pos:])
 
 
 def cover_candidates(doc, kept, uploads):
@@ -487,7 +505,13 @@ async def load_personal():
 
 
 async def show_versions(key):
+    state["history_detail"] = None
     state["versions"] = await request("documents/" + key + "/versions")
+
+
+async def show_archived_version(key, revision):
+    state["history_detail"] = None
+    state["history_detail"] = await request("documents/" + key + "/versions/" + revision)
 
 
 PUBLICATION_CONFIRMATIONS = {
@@ -583,7 +607,7 @@ async def download(key, name, work, revision=None):
 
 
 def draw_inline_links(kind, text, doc, work, selected=None):
-    parts = list(reader_ranges(text, doc["attachments"], external_href)) if kind == "span" else []
+    parts = list(reader_ranges(text, doc.get("attachments", []), external_href)) if kind == "span" else []
     if not any(link_kind for _, link_kind, _, _ in parts):
         return False
 
@@ -634,7 +658,7 @@ def draw_body_section(section, excerpt, doc, work):
                 draw_body_pieces(entries, structured_quote(source, excerpt, tag), doc, work)
 
 
-def content(doc, work=False, *, show_attachments=True, show_revision=True):
+def content(doc, work=False, *, show_attachments=True, show_revision=True, scope="reader"):
     if work and doc["title"]:
         t.h2(doc["title"])
     if doc.get("metadata"):
@@ -649,20 +673,24 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True):
             if targeted:
                 t.p("引用した節", classes="badge")
             excerpt = state.get("reader_excerpt") if targeted else None
+            reference = state.get("reader_native") if targeted else None
             book = doc.get("spreadsheet")
             if book:
                 tables = {table["id"]: table for table in book["tables"]}
                 shown, pos = set(), 0
-                for start, end, identifier in marker_locations(section["text"]):
+                charts = {chart["id"]: chart for chart in book.get("chart_views", [])}
+                for start, end, identifier, is_chart in all_locations(section["text"]):
                     draw_body_section({"text": section["text"][pos:start]}, excerpt, doc, work)
-                    if identifier in tables:
-                        draw_table(tables[identifier])
+                    if is_chart and identifier in charts:
+                        draw_chart(book, charts[identifier], scope, reference=reference)
+                    elif identifier in tables:
+                        draw_table(tables[identifier], book, scope, reference=reference)
                         shown.add(identifier)
                     pos = end
                 draw_body_section({"text": section["text"][pos:]}, excerpt, doc, work)
                 for ref in book["placements"]:
                     if ref["section"] == i and ref["table"] not in shown:
-                        draw_table(tables[ref["table"]])
+                        draw_table(tables[ref["table"]], book, scope, reference=reference)
             else:
                 draw_body_section(section, excerpt, doc, work)
     if show_attachments:
@@ -946,6 +974,12 @@ def edit_page():
                     + "　"
                     + (version["reason"] or "改訂理由なし")
                 )
+                button("この公開版の内容を確認", show_archived_version, settings_doc["id"], version["id"])
+            archived = state.get("history_detail")
+            if archived and archived["document"] == settings_doc["id"]:
+                with t.section(aria_label="公開履歴の固定版", data_archive_revision=archived["id"]):
+                    t.h3("公開履歴の固定版（編集・再計算なし）")
+                    content(archived, work=True, show_attachments=False, scope="archive")
             if doc.get("can_configure"):
                 t.p("通常の改訂では閲覧権を維持します。掲載停止や閲覧範囲変更後は再承認が必要です。")
                 for action in (

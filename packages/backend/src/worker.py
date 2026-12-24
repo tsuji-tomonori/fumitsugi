@@ -7,6 +7,7 @@
 import os
 
 from packages.agent.src.embeddings import model_used, vectors
+from packages.backend.src import native_evidence
 from packages.backend.src.event_log import Failure, Operation, emit, scope
 from packages.database.src.store import Objects, transaction
 
@@ -18,11 +19,27 @@ def process(key):
             return
         doc = db.get("doc", job["document"])
         if doc and doc["published"] == key:
-            sections = Objects().read(key)["sections"]
+            rev = db.get("rev", key)
+            native_source = {}
+            if rev and rev.get("spreadsheet_digest"):
+                body, book = native_evidence.book_for(Objects(), rev)
+                sections = native_evidence.public_text(body["sections"])
+                native_source = {
+                    "native_source": rev.get("native_derivation"),
+                    "native_projection": native_evidence.index_receipt(list(native_evidence.projections(book))),
+                }
+            else:
+                sections = native_evidence.public_text(Objects().read(key)["sections"])
             embeddings = vectors([s["heading"] + " " + s["text"] for s in sections], "検索文書: ")
             db.put(
                 "index",
-                {"id": key, "sections": sections, "model_embeddings": embeddings, "encoder": model_used.get()},
+                {
+                    "id": key,
+                    "sections": sections,
+                    "model_embeddings": embeddings,
+                    "encoder": model_used.get(),
+                    **native_source,
+                },
             )
             db.put("notice", {"id": key, "document": doc["id"]})
         db.remove("outbox", key)
