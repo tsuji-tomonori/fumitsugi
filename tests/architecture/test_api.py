@@ -152,6 +152,10 @@ def test_response_schema_contract(expected_error):
     assert ChangeImpact.model_validate(extended).model_dump() == extended
     profile = {"id": "reader", "name": "利用者", "display_name": "本人", "generation": 1}
     assert OwnProfileContact.model_validate(profile).model_dump() == profile
+    assert (
+        OwnProfileContact.model_validate(profile | {"contact_status": None, "verified_contact": None}).model_dump()
+        == profile
+    )
     assert OwnProfileContact.model_validate(profile | {"contact_status": "未確認"}).model_dump() == profile | {
         "contact_status": "未確認"
     }
@@ -160,8 +164,10 @@ def test_response_schema_contract(expected_error):
     for invalid in (
         {"contact_status": "推測"},
         {"contact_status": "確認済み"},
+        {"contact_status": "確認済み", "verified_contact": None},
         {"contact_status": "未確認", "verified_contact": "reader@example.invalid"},
         {"verified_contact": "reader@example.invalid"},
+        {"contact_status": None, "verified_contact": "reader@example.invalid"},
         {"contact_status": "確認済み", "verified_contact": "not-an-address"},
         {"contact_status": "確認済み", "verified_contact": "a" * 254 + "@x.jp"},
         {"contact_status": "確認済み", "verified_contact": True},

@@ -598,7 +598,6 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "packages/backend/src/responses/common.py",
             "packages/backend/src/responses/knowledge.py",
             "packages/backend/src/responses/documents.py",
-            "packages/backend/src/responses/governance.py",
         ):
             package_files[branchless]["summary"] = dict(
                 num_statements=1, covered_lines=1, num_branches=0, covered_branches=0

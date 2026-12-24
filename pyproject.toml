@@ -167,7 +167,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.testing.body_contract",
     "packages.tools.testing.request_contract"
 ]
-branchless = { "packages.agent.src.candidates" = "候補の選別と順位はsimilarに委譲し、識別子の写像だけを行う。", "packages.backend.src.responses.common" = "共通・エラー応答は宣言型であり、型と余剰項目の判定はPydanticに委譲する。", "packages.backend.src.responses.knowledge" = "知識・引用・規程応答の宣言型であり、厳密型と列挙の判定はPydanticに委譲する。", "packages.backend.src.responses.documents" = "文書・版・個人下書きの宣言型であり、省略可能な項目と厳密型をPydanticで判定する。", "packages.backend.src.responses.governance" = "本人・組織・承認経路の宣言型であり、省略可能な項目と厳密型をPydanticで判定する。" }
+branchless = { "packages.agent.src.candidates" = "候補の選別と順位はsimilarに委譲し、識別子の写像だけを行う。", "packages.backend.src.responses.common" = "共通・エラー応答は宣言型であり、型と余剰項目の判定はPydanticに委譲する。", "packages.backend.src.responses.knowledge" = "知識・引用・規程応答の宣言型であり、厳密型と列挙の判定はPydanticに委譲する。", "packages.backend.src.responses.documents" = "文書・版・個人下書きの宣言型であり、省略可能な項目と厳密型をPydanticで判定する。" }
 tests = [
     "tests/architecture/test_infrastructure.py::test_infra_in_process",
     "tests/architecture/test_infrastructure.py::test_isolated_recovery",
