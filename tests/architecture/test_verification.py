@@ -72,6 +72,7 @@ def test_evidence_fan_in():
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     browser_jobs = [
         jobs["distribution-capture"],
+        jobs["distribution-guides"],
         jobs["distribution-core"],
         jobs["native-browser"],
         deploy["jobs"]["deploy"],
@@ -90,8 +91,9 @@ def test_evidence_fan_in():
         "native-pyodide-unit",
     )
     assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-capture", "native-browser"))
-    assert jobs["distribution-core"]["needs"] == ["distribution-capture"]
-    assert jobs["distribution-capture"]["timeout-minutes"] == 25
+    assert jobs["distribution-guides"]["needs"] == ["distribution-capture"]
+    assert jobs["distribution-core"]["needs"] == ["distribution-capture", "distribution-guides"]
+    assert jobs["distribution-capture"]["timeout-minutes"] == jobs["distribution-guides"]["timeout-minutes"] == 25
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
     parts = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
@@ -105,7 +107,13 @@ def test_evidence_fan_in():
     )
     assert jobs["native-coverage"]["needs"] == ["distribution-core", *parts]
     assert jobs["native-coverage"]["timeout-minutes"] == 10
-    assert {"distribution-core", "native-browser", "distribution"} <= set(jobs["G4"]["needs"])
+    assert {
+        "distribution-capture",
+        "distribution-guides",
+        "distribution-core",
+        "native-browser",
+        "distribution",
+    } <= set(jobs["G4"]["needs"])
     assert set(jobs["reports"]["needs"]) == set(sources) | set(parts)
     assert set(jobs["G5"]["needs"]) == {"reports", "native-pyodide-unit", "native-coverage", *parts}
     assert "G5" in jobs["test"]["needs"]
@@ -115,7 +123,7 @@ def test_evidence_fan_in():
     assert {item["artifact-ids"] for item in downloads} == {
         "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
-    for name in (*sources, *parts, "reports", "distribution-capture", "distribution-core"):
+    for name in (*sources, *parts, "reports", "distribution-capture", "distribution-guides", "distribution-core"):
         identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
         [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]
@@ -134,7 +142,17 @@ def test_evidence_fan_in():
     assert "build/privacy-control.png" in capture_upload["with"]["path"]
     assert any("core_capture seal ." in step.get("run", "") for step in capture["steps"])
     assert any("core_capture import " in step.get("run", "") for step in core["steps"])
-    assert any("core_capture verify ." in step.get("run", "") for step in core["steps"])
+    assert any("core_capture verify " in step.get("run", "") for step in core["steps"])
+    for name, source in (
+        ("distribution-guides", "distribution-capture"),
+        ("distribution-core", "distribution-guides"),
+    ):
+        [download] = [
+            step
+            for step in jobs[name]["steps"]
+            if step.get("with", {}).get("artifact-ids") == "${{ needs." + source + ".outputs.artifact }}"
+        ]
+        assert download["with"]["digest-mismatch"] == "error"
     assert all(
         step["env"]["CAPTURE_PRODUCER"] == "${{ toJSON(needs.distribution-capture.outputs) }}"
         for step in core["steps"]

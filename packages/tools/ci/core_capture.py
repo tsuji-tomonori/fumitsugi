@@ -1,6 +1,7 @@
 """通常ブラウザー生成元を封印し、同じ原本の画像検査と配布計測を別runnerで完結する。"""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -14,6 +15,9 @@ from packages.tools.ci.screen_privacy import verify as verify_privacy
 
 CAPTURE = Path("distribution-capture.json")
 PROOF = Path("distribution-capture-proof.json")
+IMPORTED = Path("build/core-capture-import.json")
+GUIDES = Path("distribution-guides.json")
+HTTP_LOG = Path("build/evidence/browser.jsonl")
 CONTROL = "build/privacy-control.png"
 SITE = Path("build/verified-site")
 IMAGE_DIRS = ("build/evidence/screenshots", "build/evidence/demo-review", "build/evidence/demo-intake")
@@ -53,7 +57,7 @@ def file_hashes(root, names):
 
 
 def validate_browser(root, checkout, source, current):
-    from packages.tools.ci.browser_runs import PORTS, RUN_RECEIPT, check_receipt
+    from packages.tools.ci.browser_runs import CAPTURE_STAGES, PORTS, RUN_RECEIPT, check_receipt
     from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
     from packages.tools.ci.browser_trace import check_report
     from packages.tools.testing.frontend_build_coverage import REPORT, verify_receipt
@@ -73,9 +77,13 @@ def validate_browser(root, checkout, source, current):
     if record["attempt"] != current:
         raise ValueError("通常撮影の配布再生成の試行が異なります。")
     verify_receipt(record, checkout, source, frontend)
-    check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source)
+    check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source, CAPTURE_STAGES)
     check_report(
-        json.loads((root / TRACE_REPORT).read_text()), source, checkout, json.loads(frontend)["files"], PORTS
+        json.loads((root / TRACE_REPORT).read_text()),
+        source,
+        checkout,
+        json.loads(frontend)["files"],
+        {stage: PORTS[stage] for stage in CAPTURE_STAGES},
     )
 
 
@@ -123,8 +131,21 @@ def copy_verified(root, checkout, names):
             shutil.copyfileobj(src, dest)
 
 
+def encoded(data, *, sort=True, ascii=False):
+    return (json.dumps(data, ensure_ascii=ascii, sort_keys=sort, indent=2) + "\n").encode()
+
+
+def import_record(record, origin):
+    return {
+        "source": record["source"],
+        "attempt": record["attempt"],
+        "producer": origin,
+        "capture_sha256": hashlib.sha256(encoded(record)).hexdigest(),
+    }
+
+
 def import_capture(root, checkout, source, origin, current):
-    producer(origin, current)
+    origin = producer(origin, current)
     if root.resolve().is_relative_to(checkout.resolve()) or checkout.resolve().is_relative_to(root.resolve()):
         raise ValueError("通常撮影の展開元とcheckoutを分離してください。")
     record = check_capture(root, checkout, source, current, extracted=True)
@@ -143,6 +164,135 @@ def import_capture(root, checkout, source, origin, current):
     if inventory(checkout / DIST) != base:
         raise ValueError("通常製品の合成入力が撮影元と異なります。")
 
+    imported = import_record(record, origin)
+    if imported["capture_sha256"] != digest(checkout / CAPTURE):
+        raise ValueError("通常撮影の原本manifestのバイトが異なります。")
+    write_new(checkout / IMPORTED, imported)
+
+
+def verify_import(root, record, origin):
+    imported = import_record(record, origin)
+    path = root / IMPORTED
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or json.loads(path.read_text()) != imported
+        or imported["capture_sha256"] != digest(root / CAPTURE)
+    ):
+        raise ValueError("通常撮影の取得時と検査時の生成元・原本が異なります。")
+    return imported
+
+
+def guide_input(root, checkout, source, origin, current):
+    """同一の撮影・配布原本だけでガイド検査を起動する。"""
+    import_capture(root, checkout, source, origin, current)
+    shutil.copyfile(checkout / SITE / "release.json", checkout / DIST / "release.json")
+
+
+def guide_reports(root, receipt, trace, source, checkout, *, stages):
+    from packages.tools.ci.browser_runs import PORTS, check_receipt
+    from packages.tools.ci.browser_trace import check_report
+
+    check_receipt(receipt, source, stages)
+    check_report(
+        trace,
+        source,
+        checkout,
+        json.loads((root / "build/frontend.json").read_text())["files"],
+        {stage: PORTS[stage] for stage in stages},
+    )
+
+
+def seal_guides(root, checkout, source, origin, current, directory):
+    from packages.tools.ci.browser_runs import GUIDE_STAGES, RUN_RECEIPT
+    from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
+
+    origin = producer(origin, current)
+    record = check_capture(root, checkout, source, current, extracted=False)
+    imported = verify_import(root, record, origin)
+    if inventory(root / DIST) != json.loads((root / "build/frontend.json").read_text())["files"]:
+        raise ValueError("案内検査で配布原本が変化しました。")
+    receipt = json.loads((directory / RUN_RECEIPT.name).read_text())
+    trace = json.loads((directory / TRACE_REPORT.name).read_text())
+    guide_reports(root, receipt, trace, source, checkout, stages=GUIDE_STAGES)
+    http = (directory / HTTP_LOG.name).read_text()
+    validate_http(http)
+    write_new(root / GUIDES, {"imported": imported, "receipt": receipt, "trace": trace, "http": http})
+
+
+def validate_http(rows):
+    if (
+        not rows.endswith("\n")
+        or not rows.splitlines()
+        or any(not isinstance(row, list) or len(row) not in (5, 7) for row in map(json.loads, rows.splitlines()))
+    ):
+        raise ValueError("案内の実HTTP観測が不足または不正です。")
+
+
+def read_guides(directory, record, origin, guide_origin, source, current):
+    guide_origin = producer(guide_origin, current)
+    if origin["artifact"] == guide_origin["artifact"] or origin["digest"].removeprefix("sha256:") == guide_origin[
+        "digest"
+    ].removeprefix("sha256:"):
+        raise ValueError("案内と通常撮影の成果物が重複しています。")
+    if directory.is_symlink() or {p.name for p in directory.iterdir()} != {GUIDES.name}:
+        raise ValueError("案内の成果物に欠落・余剰があります。")
+    path = directory / GUIDES
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("案内の成果物は実ファイルが必要です。")
+    data = json.loads(path.read_text())
+    if (
+        set(data) != {"imported", "receipt", "trace", "http"}
+        or data["imported"] != import_record(record, origin)
+        or data["imported"]["source"] != source
+        or hashlib.sha256(encoded(data)).hexdigest() != digest(path)
+    ):
+        raise ValueError("案内と通常撮影の版・生成元・原本が異なります。")
+    return {"producer": guide_origin, "data": data, "sha256": digest(path)}
+
+
+def combine_reports(root, checkout, source, record, guide, *, check):
+    from packages.tools.ci.browser_runs import CAPTURE_STAGES, COMMANDS, GUIDE_STAGES, RUN_RECEIPT
+    from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
+
+    receipt = json.loads((root / RUN_RECEIPT).read_text())
+    trace = json.loads((root / TRACE_REPORT).read_text())
+    data = guide["data"]
+    validate_http(data["http"])
+    http = (root / HTTP_LOG).read_bytes()
+    suffix = data["http"].encode()
+    if check and not http.endswith(suffix):
+        raise ValueError("案内のHTTP観測が結合版と異なります。")
+    primary_http = http[: -len(suffix)] if check else http
+    extra, extra_trace = data["receipt"], data["trace"]
+    guide_reports(root, extra, extra_trace, source, checkout, stages=GUIDE_STAGES)
+    if check:
+        # 最終結合版から元の四工程を復元し、最初のproducerが封印したbyte hashで照合。
+        primary = receipt | {"stages": [row for row in receipt["stages"] if row["id"] in CAPTURE_STAGES]}
+        primary_trace = trace | {"stages": {stage: trace["stages"][stage] for stage in CAPTURE_STAGES}}
+    else:
+        primary, primary_trace = receipt, trace
+    guide_reports(root, primary, primary_trace, source, checkout, stages=CAPTURE_STAGES)
+    if (
+        record["files"][RUN_RECEIPT.as_posix()] != hashlib.sha256(encoded(primary, sort=False)).hexdigest()
+        or record["files"][TRACE_REPORT.as_posix()]
+        != hashlib.sha256(encoded(primary_trace, ascii=True)).hexdigest()
+        or record["files"][HTTP_LOG.as_posix()] != hashlib.sha256(primary_http).hexdigest()
+        or primary_trace["inventory"] != extra_trace["inventory"]
+    ):
+        raise ValueError("通常撮影の実行・遷移記録が原本と異なります。")
+    combined = primary | {"stages": primary["stages"] + extra["stages"]}
+    combined_trace = primary_trace | {"stages": primary_trace["stages"] | extra_trace["stages"]}
+    guide_reports(root, combined, combined_trace, source, checkout, stages=tuple(COMMANDS))
+    if check:
+        if receipt != combined or trace != combined_trace:
+            raise ValueError("全ブラウザー工程の結合が異なります。")
+    else:
+        (root / RUN_RECEIPT).write_bytes(encoded(combined, sort=False))
+        (root / TRACE_REPORT).write_bytes(encoded(combined_trace, ascii=True))
+        (root / HTTP_LOG).write_bytes(primary_http + suffix)
+    return {RUN_RECEIPT.as_posix(), TRACE_REPORT.as_posix(), HTTP_LOG.as_posix()}
+
 
 def privacy_inventory(record):
     return {
@@ -155,9 +305,11 @@ def privacy_inventory(record):
     }
 
 
-def verify(root, checkout, source, origin, current):
+def verify(root, checkout, source, origin, current, guides, guide_origin):
     origin = producer(origin, current)
     record = check_capture(root, checkout, source, current, extracted=False)
+    imported = verify_import(root, record, origin)
+    guide = read_guides(guides, record, origin, guide_origin, source, current)
     expected = json.loads((root / "build/frontend.json").read_text())["files"]
     base = product_files(expected)
     if inventory(root / DIST) != base:
@@ -175,7 +327,17 @@ def verify(root, checkout, source, origin, current):
             shutil.copyfileobj(src, dest)
     if inventory(root / DIST) != expected:
         raise ValueError("独立ブラウザー計測の配布資材が撮影元と異なります。")
-    write_new(root / PROOF, {"capture": record, "producer": origin, "privacy": privacy_inventory(record)})
+    combine_reports(root, checkout, source, record, guide, check=False)
+    write_new(
+        root / PROOF,
+        {
+            "capture": record,
+            "producer": origin,
+            "privacy": privacy_inventory(record),
+            "imported": imported,
+            "guides": guide,
+        },
+    )
 
 
 def check_proof(root, checkout, source, current):
@@ -184,16 +346,32 @@ def check_proof(root, checkout, source, current):
     proof = json.loads((root / PROOF).read_text())
     record = proof["capture"]
     origin = producer(proof["producer"], current)
+    guide = proof["guides"]
+    guide_origin = producer(guide["producer"], current)
+    if (
+        set(guide) != {"producer", "data", "sha256"}
+        or guide["producer"] != guide_origin
+        or guide_origin["artifact"] == origin["artifact"]
+        or guide_origin["digest"].removeprefix("sha256:") == origin["digest"].removeprefix("sha256:")
+        or set(guide["data"]) != {"imported", "receipt", "trace", "http"}
+        or guide["data"]["imported"] != import_record(record, origin)
+        or guide["sha256"] != hashlib.sha256(encoded(guide["data"])).hexdigest()
+    ):
+        raise ValueError("案内の結合証跡が異なります。")
+    replaced = combine_reports(root, checkout, source, record, guide, check=True)
     observed = dict(record["files"])
     sample_hash = observed.pop(CONTROL)
     if (
-        set(proof) != {"capture", "producer", "privacy"}
+        set(proof) != {"capture", "producer", "privacy", "imported", "guides"}
+        or proof["imported"] != import_record(record, origin)
         or proof["producer"] != origin
         or set(record) != {"source", "attempt", "files"}
         or record["source"] != source
         or record["attempt"] != current
         or not re.fullmatch(r"[a-f0-9]{64}", sample_hash)
-        or observed != file_hashes(root, capture_files(root, checkout, control=False))
+        or observed.keys() != capture_files(root, checkout, control=False)
+        or {name: value for name, value in observed.items() if name not in replaced}
+        != file_hashes(root, observed.keys() - replaced)
         or proof["privacy"] != privacy_inventory(record)
         or not proof["privacy"]["images"]
     ):
@@ -202,7 +380,7 @@ def check_proof(root, checkout, source, current):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("seal", "import", "verify"))
+    parser.add_argument("action", choices=("seal", "import", "verify", "guide-input", "seal-guides"))
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     checkout, source, current = Path.cwd(), identity(), attempt()
@@ -212,8 +390,13 @@ def main():
         origin = json.loads(os.environ["CAPTURE_PRODUCER"])
         if args.action == "import":
             import_capture(args.root, checkout, source, origin, current)
+        elif args.action == "guide-input":
+            guide_input(args.root, checkout, source, origin, current)
+        elif args.action == "seal-guides":
+            seal_guides(checkout, checkout, source, origin, current, args.root)
         else:
-            verify(args.root, checkout, source, origin, current)
+            guide_origin = json.loads(os.environ["GUIDES_PRODUCER"])
+            verify(checkout, checkout, source, origin, current, args.root, guide_origin)
 
 
 if __name__ == "__main__":

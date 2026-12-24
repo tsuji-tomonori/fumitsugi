@@ -18,7 +18,16 @@ GATES = {
     "G1": ("references",),
     "G2": ("architecture",),
     "G3": ("quint", "lean", "replay"),
-    "G4": ("quality", "acceptance", "distribution-core", "native-browser", "distribution", "scale"),
+    "G4": (
+        "quality",
+        "acceptance",
+        "distribution-capture",
+        "distribution-guides",
+        "distribution-core",
+        "native-browser",
+        "distribution",
+        "scale",
+    ),
     "G5": (
         "reports",
         "native-pyodide-unit",

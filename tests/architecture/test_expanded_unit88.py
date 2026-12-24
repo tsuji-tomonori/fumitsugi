@@ -1125,6 +1125,17 @@ if 'NODE_V8_COVERAGE' in os.environ:
     assert verified["source"] == source and verified["stages"]["portal"]["versions"] == ["3.12.7"]
     assert verified["inventory"]["app.py"]["sha256"] == hashlib.sha256((src / "app.py").read_bytes()).hexdigest()
     assert json.loads((recorded / "intake.json").read_text())["traced"]
+    # 実CLIの分割入口は一方の実測をもう一方に混ぜない。
+    for part, stages in (("capture", browser_runs.CAPTURE_STAGES), ("guides", browser_runs.GUIDE_STAGES)):
+        reports = root / part
+        invoke(browser_runs, "--trace", "--part", part, "--report-directory", reports)
+        assert (
+            tuple(row["id"] for row in json.loads((reports / browser_runs.RUN_RECEIPT.name).read_text())["stages"])
+            == stages
+        )
+        assert set(json.loads((reports / browser_trace.REPORT.name).read_text())["stages"]) == set(stages)
+    with expected_error(SystemExit):
+        invoke(browser_runs, "--part", "guides", "--guide-ranges")
     invoke(browser_trace)
     assert "| portal | 3.12.7 | 2/2 | 4 |" in capsys.readouterr().out
     with expected_error(ValueError, match="分割数"):

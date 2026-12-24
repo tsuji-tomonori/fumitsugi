@@ -1369,6 +1369,7 @@ def check_browser_retries(tmp_path, expected_error):
     browser_jobs = {
         "check": {
             "distribution-capture",
+            "distribution-guides",
             "distribution-core",
             "native-browser",
             "native-coverage-a",
@@ -3007,6 +3008,7 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     for job, report in (
         ("distribution-capture", "build/browser-download.json"),
+        ("distribution-guides", "build/guide-browser-download.json"),
         ("distribution-core", "build/browser-coverage-download.json"),
     ):
         steps = workflow["jobs"][job]["steps"]

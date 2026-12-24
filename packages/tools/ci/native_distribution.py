@@ -84,8 +84,10 @@ def producer(out, expected):
 def distinct_capture(root, core, native, current):
     from packages.tools.ci.core_capture import PROOF
 
-    capture = producer(json.loads((root / PROOF).read_text())["producer"], current)
-    identities = (capture, core, native)
+    proof = json.loads((root / PROOF).read_text())
+    capture = producer(proof["producer"], current)
+    guides = producer(proof["guides"]["producer"], current)
+    identities = (capture, guides, core, native)
     if len({item["artifact"] for item in identities}) != len(identities) or len(
         {item["digest"].removeprefix("sha256:") for item in identities}
     ) != len(identities):

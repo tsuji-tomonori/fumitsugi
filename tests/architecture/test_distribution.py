@@ -1062,6 +1062,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         "build/evidence/browser.jsonl",
     ):
         write(name, {})
+    (checkout / "build/evidence/browser.jsonl").write_text('["initial","GET","/api/catalog",200,[]]\n')
     from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
     from tests.distribution_fixtures import capacity_evidence
 
@@ -1104,6 +1105,23 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
 
         capture_source = source | {"event": origin["GITHUB_EVENT_NAME"], "pr": origin["PR_NUMBER"]}
         capture_origin = {"artifact": "13", "digest": "c" * 64, "attempt": "1"}
+        guide_origin = {"artifact": "14", "digest": "d" * 64, "attempt": "1"}
+        # 四工程の撮影原本と一工程の案内実測を独立に封印する合成fixture。
+        full = json.loads((checkout / RUN_RECEIPT).read_text())
+        full_trace = json.loads((checkout / BROWSER_TRACE).read_text())
+        primary = full | {"stages": [row for row in full["stages"] if row["id"] != "guides"]}
+        guide = full | {"workers": 1, "stages": [row for row in full["stages"] if row["id"] == "guides"]}
+        primary_trace = full_trace | {
+            "stages": {key: row for key, row in full_trace["stages"].items() if key != "guides"}
+        }
+        guide_trace = full_trace | {"stages": {"guides": full_trace["stages"]["guides"]}}
+        (checkout / RUN_RECEIPT).write_bytes(capture.encoded(primary, sort=False))
+        (checkout / BROWSER_TRACE).write_bytes(capture.encoded(primary_trace, ascii=True))
+        guide_http = '["initial","GET","/api/me",200,[]]\n'
+        # 繰返しextractで案内HTTP行を二重追加しない。
+        http = (checkout / capture.HTTP_LOG).read_bytes()
+        if http.endswith(guide_http.encode()):
+            (checkout / capture.HTTP_LOG).write_bytes(http[: -len(guide_http.encode())])
         recovery = {
             "source": capture_source,
             "environment": "ローカル配布E2E",
@@ -1142,16 +1160,51 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             with expected_error(ValueError, match="原本"):
                 capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
             altered.write_bytes(original)
-        capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+        capture.guide_input(captured_root, imported, capture_source, capture_origin, 1)
+        # 実guide_checkがコピーする元画像。配布全バイトを案内封印時にも照合。
+        shutil.copytree(imported / "build/evidence/screenshots/guide-images", imported / DIST / "guide-images")
+        guide_reports = archive.parent / (archive.stem + "-guide-reports")
+        guide_reports.mkdir()
+        (guide_reports / RUN_RECEIPT.name).write_bytes(capture.encoded(guide, sort=False))
+        (guide_reports / BROWSER_TRACE.name).write_bytes(capture.encoded(guide_trace, ascii=True))
+        (guide_reports / capture.HTTP_LOG.name).write_text(guide_http)
         if changes is None:
+            (guide_reports / capture.HTTP_LOG.name).write_text("")
+            with expected_error(ValueError, match="HTTP観測"):
+                capture.seal_guides(imported, imported, capture_source, capture_origin, 1, guide_reports)
+            (guide_reports / capture.HTTP_LOG.name).write_text(guide_http)
+        capture.seal_guides(imported, imported, capture_source, capture_origin, 1, guide_reports)
+        guide_archive = archive.parent / (archive.stem + "-guide-archive")
+        guide_archive.mkdir()
+        shutil.move(imported / capture.GUIDES, guide_archive / capture.GUIDES)
+        # core側は案内資材をまだ含まない基底製品を合成する。
+        shutil.rmtree(imported / DIST / "guide-images")
+        (imported / DIST / "release.json").unlink()
+        if changes is None:
+            for wrong_guide_origin in (guide_origin | {"attempt": "2"}, capture_origin):
+                with expected_error(ValueError, match="成果物"):
+                    capture.verify(
+                        imported, imported, capture_source, capture_origin, 1, guide_archive, wrong_guide_origin
+                    )
+            guide_file = guide_archive / capture.GUIDES
+            guide_bytes = guide_file.read_bytes()
+            guide_data = json.loads(guide_bytes)
+            guide_file.write_bytes(
+                capture.encoded(guide_data | {"imported": guide_data["imported"] | {"capture_sha256": "0" * 64}})
+            )
+            with expected_error(ValueError, match="原本"):
+                capture.verify(imported, imported, capture_source, capture_origin, 1, guide_archive, guide_origin)
+            guide_file.write_bytes(guide_bytes)
             with expected_error(ValueError, match="上書き"):
                 capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
             with patch.object(capture, "verify_privacy", side_effect=ValueError("OCR fixture blocked")):
                 with expected_error(ValueError, match="OCR fixture blocked"):
-                    capture.verify(imported, imported, capture_source, capture_origin, 1)
+                    capture.verify(
+                        imported, imported, capture_source, capture_origin, 1, guide_archive, guide_origin
+                    )
             assert not (imported / capture.PROOF).exists()
         with patch.object(capture, "verify_privacy") as ocr:
-            capture.verify(imported, imported, capture_source, capture_origin, 1)
+            capture.verify(imported, imported, capture_source, capture_origin, 1, guide_archive, guide_origin)
             assert [call.args for call in ocr.call_args_list] == [
                 (imported / folder, imported / capture.CONTROL) for folder in capture.IMAGE_DIRS
             ]
@@ -1166,6 +1219,8 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 capture.check_proof(imported, imported, capture_source, 1)
             proof_file.write_bytes(original)
         shutil.copyfile(imported / capture.PROOF, checkout / capture.PROOF)
+        for name in (RUN_RECEIPT, BROWSER_TRACE, capture.HTTP_LOG):
+            shutil.copyfile(imported / name, checkout / name)
         roots = {}
         for group in (CORE, NATIVE):
             subprocess.run([*producer, "stamp", group, "."], cwd=checkout, env=origin, check=True)

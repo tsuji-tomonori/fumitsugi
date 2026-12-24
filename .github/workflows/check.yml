@@ -316,8 +316,8 @@ jobs:
           lifecycle_server=$!
           trap 'kill "$server" "$lifecycle_server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace
-          python -m packages.tools.ci.browser_trace >> "$GITHUB_STEP_SUMMARY"
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace --part capture
+          cp -a build/evidence/screenshots/guide-images packages/frontend/dist/guide-images
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage reproduce "$RUNNER_TEMP/frontend-build-coverage"
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage finalize "$RUNNER_TEMP/frontend-build-coverage" >> "$GITHUB_STEP_SUMMARY"
       - name: 画面操作の中間原本を同じ版で封印
@@ -346,8 +346,63 @@ jobs:
             build/evidence/browser-python-trace.json
             build/evidence/frontend-build-coverage.json
             build/privacy-control.png
-  distribution-core:
+  distribution-guides:
     needs: [distribution-capture]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: ロック済み依存を取得
+        run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-capture.outputs.artifact }}
+          path: ${{ runner.temp }}/distribution-capture
+          digest-mismatch: error
+      - name: 撮影元の画面と全案内画像を照合
+        env:
+          CAPTURE_PRODUCER: ${{ toJSON(needs.distribution-capture.outputs) }}
+        run: .venv/bin/python -m packages.tools.ci.core_capture guide-input "$RUNNER_TEMP/distribution-capture"
+      - name: 全案内の明暗・原画・赤枠・役割別入口を実際に確認
+        env:
+          BROWSER_DOWNLOAD_REPORT: build/guide-browser-download.json
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          mv build/evidence/browser.jsonl "$RUNNER_TEMP/capture-browser.jsonl"
+          FUMITSUGI_APPROVAL_GRAPH_ENABLED=1 TRACE_BROWSER=1 RECORD_BROWSER=1 WIKI_DB="$RUNNER_TEMP/guide.sqlite" WIKI_OBJECTS="$RUNNER_TEMP/guide-objects" .venv/bin/python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-guide-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --trace --part guides --report-directory "$RUNNER_TEMP/guide-reports"
+          mv build/evidence/browser.jsonl "$RUNNER_TEMP/guide-reports/browser.jsonl"
+          mv "$RUNNER_TEMP/capture-browser.jsonl" build/evidence/browser.jsonl
+      - name: 全案内の実行記録と元画像の同一性を封印
+        env:
+          CAPTURE_PRODUCER: ${{ toJSON(needs.distribution-capture.outputs) }}
+        run: .venv/bin/python -m packages.tools.ci.core_capture seal-guides "$RUNNER_TEMP/guide-reports"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: guide-browser-download-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: build/guide-browser-download.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: distribution-guides-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: distribution-guides.json
+  distribution-core:
+    needs: [distribution-capture, distribution-guides]
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
@@ -372,6 +427,11 @@ jobs:
           artifact-ids: ${{ needs.distribution-capture.outputs.artifact }}
           path: ${{ runner.temp }}/distribution-capture
           digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-guides.outputs.artifact }}
+          path: ${{ runner.temp }}/distribution-guides
+          digest-mismatch: error
       - name: 同版画面操作原本を独立照合して復元
         env:
           CAPTURE_PRODUCER: ${{ toJSON(needs.distribution-capture.outputs) }}
@@ -391,9 +451,11 @@ jobs:
       - name: 全画面OCRと同一の配布原本を検査
         env:
           CAPTURE_PRODUCER: ${{ toJSON(needs.distribution-capture.outputs) }}
+          GUIDES_PRODUCER: ${{ toJSON(needs.distribution-guides.outputs) }}
         run: |
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
-          .venv/bin/python -m packages.tools.ci.core_capture verify .
+          .venv/bin/python -m packages.tools.ci.core_capture verify "$RUNNER_TEMP/distribution-guides"
+          .venv/bin/python -m packages.tools.ci.browser_trace >> "$GITHUB_STEP_SUMMARY"
       - name: 独立した画面計測のブラウザーを準備
         env:
           BROWSER_DOWNLOAD_REPORT: build/browser-coverage-download.json
@@ -951,7 +1013,7 @@ jobs:
   G4:
     outputs:
       accepted: ${{ needs.acceptance.outputs.artifact }}
-    needs: [quality, acceptance, distribution-core, native-browser, distribution, scale]
+    needs: [quality, acceptance, distribution-capture, distribution-guides, distribution-core, native-browser, distribution, scale]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -959,7 +1021,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'length == 6 and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'length == 8 and all(.[]; .result == "success")' <<< "$RESULTS"
   G5:
     outputs:
       verified: ${{ needs.reports.outputs.artifact }}
