@@ -88,6 +88,7 @@ async function displayedGuideImage(locator,expected,id,timeout=15000){
 }
 module.exports={pngInfo,expectedGuideImage,displayedGuideImage};
 if(require.main===module) (async()=>{
+  const {chromium}=require("playwright");
 
   const browser=await chromium.launch({headless:true});
   const portal="http://127.0.0.1:"+(process.env.FUMITSUGI_TEST_PORT||"8042")+"/";
