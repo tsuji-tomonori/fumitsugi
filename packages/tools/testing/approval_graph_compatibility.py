@@ -9,8 +9,84 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from uuid import UUID
 
 DRIVER = Path(__file__).resolve()
+
+
+def audit_storage_has_index(store):
+    capabilities = [callable(getattr(store, name, None)) for name in ("record_audit", "audit_index_key")]
+    assert capabilities[0] == capabilities[1], "監査原本と索引の仕様を確認できません。"
+    return capabilities[0]
+
+
+def read_observation(before, after, status, document, revision, indexed):
+    rows_before, objects_before = before
+    rows_after, objects_after = after
+    old = {tuple(row) for row in rows_before}
+    new = {tuple(row) for row in rows_after}
+    expected = (2 if indexed else 1) if status == 200 else 0
+    extra = new - old
+    assert old <= new and objects_before == objects_after and len(extra) == expected, (
+        "読取り前後の確定行・原本が期待と一致しません。"
+    )
+    if not expected:
+        return 0
+    by_kind = {row[0]: row for row in extra}
+    assert set(by_kind) == ({"audit", "audit-trace"} if indexed else {"audit"}), (
+        "監査原本または索引の追加種別が不正です。"
+    )
+    _, key, version, payload = by_kind["audit"]
+    receipt = json.loads(payload)
+    assert version == 1 and receipt["id"] == key and receipt["kind"] == "作業版閲覧"
+    assert receipt["document"] == document and receipt["revision"] == revision and receipt["actor"] == "owner"
+    if indexed:
+        assert key.startswith("y/")
+        trace = receipt["trace"]
+        assert str(UUID(trace)) == trace
+        _, index_key, index_version, index_payload = by_kind["audit-trace"]
+        assert index_version == 1 and index_key == trace.replace("-", "") + "/" + key.removeprefix("y/")
+        assert json.loads(index_payload) == {"id": index_key, "event": key}
+    return expected
+
+
+def read_observation_contract():
+    # 旧版の1行と索引対応版の2行を、実測と同じ型の固定負例で区別する。
+    row = ("doc", "doc", 1, "{}")
+    before = ([row], {"body": "unchanged"})
+    audit = {
+        "id": "y/doc/event",
+        "kind": "作業版閲覧",
+        "actor": "owner",
+        "document": "doc",
+        "revision": "rev",
+        "trace": "00000000-0000-4000-8000-000000000001",
+    }
+    event = ("audit", audit["id"], 1, json.dumps(audit))
+    index_key = "00000000000040008000000000000001/doc/event"
+    index = ("audit-trace", index_key, 1, json.dumps({"id": index_key, "event": audit["id"]}))
+
+    def result(*rows):
+        return ([row, *rows], before[1])
+
+    assert read_observation(before, result(event), 200, "doc", "rev", False) == 1
+    assert read_observation(before, result(event, index), 200, "doc", "rev", True) == 2
+    assert read_observation(before, before, 409, "doc", "rev", True) == 0
+    for after, status, indexed in (
+        (result(event), 200, True),
+        (result(event, index), 200, False),
+        (result(event, ("audit-trace", index_key, 1, json.dumps({"id": index_key, "event": "wrong"}))), 200, True),
+        (result(event, ("audit-trace", "wrong", 1, index[3])), 200, True),
+        (result(event, index), 409, True),
+        (([event, index, ("doc", "doc", 2, "{}")], before[1]), 200, True),
+        (([row, event, index], {"body": "changed"}), 200, True),
+    ):
+        try:
+            read_observation(before, after, status, "doc", "rev", indexed)
+        except AssertionError:
+            pass
+        else:
+            raise ValueError("誤った監査原本・索引または拒否時副作用を受け入れました。")
 
 
 def step(folder, action):
@@ -18,7 +94,7 @@ def step(folder, action):
     from fastapi.testclient import TestClient
 
     from packages.backend.src.api import app, principal
-    from packages.database.src.store import transaction
+    from packages.database.src.store import Store, transaction
 
     state_path = folder / "graph-state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
@@ -36,19 +112,7 @@ def step(folder, action):
         }
         return rows, objects
 
-    def read_observation(before, after, status):
-        rows_before, objects_before = before
-        rows_after, objects_after = after
-        old = {tuple(row) for row in rows_before}
-        new = {tuple(row) for row in rows_after}
-        expected = 1 if status == 200 else 0
-        extra = new - old
-        assert old <= new and objects_before == objects_after and len(extra) == expected
-        for kind, _key, _version, payload in extra:
-            receipt = json.loads(payload)
-            assert kind == "audit" and receipt["kind"] == "作業版閲覧"
-            assert receipt["document"] == state["pub_id"] and receipt["actor"] == "owner"
-        return expected
+    indexed = audit_storage_has_index(Store)
 
     with TestClient(app, raise_server_exceptions=False) as client:
 
@@ -138,7 +202,9 @@ def step(folder, action):
             doc_path = "/api/documents/" + state["pub_id"]
             current = client.get(doc_path + "?workspace=true")
             after_read = snapshot()
-            audits = read_observation(before, after_read, current.status_code)
+            audits = read_observation(
+                before, after_read, current.status_code, state["pub_id"], state["pending"]["draft"], indexed
+            )
             before = after_read
             impact = http(
                 "POST", "/api/organization-changes/preview", {"action": "削除", "target": state["condition"]}
@@ -165,6 +231,7 @@ def step(folder, action):
                 "delete_references": impact["references"],
                 "rejected_operations_unchanged": True,
                 "read_audit": audits,
+                "audit_index": indexed,
             }
         else:
             doc_path = "/api/documents/" + state["pub_id"]
@@ -172,7 +239,7 @@ def step(folder, action):
             before = snapshot()
             view = http("GET", doc_path + "?workspace=true")
             after_read = snapshot()
-            read_observation(before, after_read, 200)
+            audits = read_observation(before, after_read, 200, state["pub_id"], state["pending"]["draft"], indexed)
             before = after_read
             assert view["settings"]["published"] == state["original"]
             assert view["settings"]["draft"] == state["pending"]["draft"]
@@ -265,11 +332,14 @@ def step(folder, action):
                 "publication": "joined",
                 "access": "joined",
                 "storage": "verified",
+                "read_audit": audits,
+                "audit_index": indexed,
             }
     state_path.write_text(json.dumps(state))
 
 
 def compare(base):
+    read_observation_contract()
     with tempfile.TemporaryDirectory(prefix="fumitsugi-graph-") as tmp:
         folder = Path(tmp)
         old = folder / "old"
