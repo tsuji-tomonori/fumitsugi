@@ -543,8 +543,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (2340, 2600),
-            "branch": (2210, 2600),
+            "line": (2430, 2700),
+            "branch": (2295, 2700),
         }
         import runpy
         import sys
@@ -572,7 +572,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 2339/2600",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 2429/2700",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -1311,9 +1311,10 @@ def check_browser_retries(tmp_path, expected_error):
         ("deploy", "deploy"),
     ):
         workflow = yaml.safe_load(Path(f".github/workflows/{name}.yml").read_text())
+        command = ".venv/bin/" + expected if job in {"distribution-guides", "distribution-core"} else expected
         assert (
             sum(
-                expected in map(str.strip, step.get("run", "").splitlines())
+                command in map(str.strip, step.get("run", "").splitlines())
                 for step in workflow["jobs"][job]["steps"]
             )
             == 1
