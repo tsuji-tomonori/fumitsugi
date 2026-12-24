@@ -6,7 +6,7 @@ from pathlib import Path
 from packages.tools.design_docs import api_docs, boundary_docs, database_docs, formal_docs, infra_docs
 
 
-def test_generated_design(tmp_path, expected_error):
+def test_generated_design(tmp_path, expected_error, monkeypatch):
     """仕様の変更がAPI詳細・スキーマ・DB定義・インフラ設定の各資料に反映される。"""
     spec = {
         "paths": {
@@ -100,7 +100,74 @@ def test_generated_design(tmp_path, expected_error):
     target.write_text(changed)
     with expected_error(ValueError, match="ループが登録と異なります"):
         sources(tmp_path)
-    (tmp_path / "tests/formal/publication.qnt").unlink()
+    target.write_text(original)
+
+    # SQLはStoreに集約し、動的種別と宣言された物理表を登録から消さない。
+    from packages.tools.testing import storage_inventory as inventory
+
+    target = tmp_path / "packages/backend/src/activity.py"
+    original = target.read_text()
+    for code, expected in (
+        ('wiki.db.sql("SELECT 1")', "共通Store外のSQL"),
+        ('wiki.db.get(other_kind, "example")', "動的レコード種別が未登録"),
+        ("alias: object = wiki.db", "保存先の別名"),
+        ('getattr(wiki.db, "get")', "反射呼出し"),
+        ('wiki.db.get(kind="doc", key="example")', "読取り・SQL呼出し"),
+    ):
+        target.write_text(original + f"\ndef surprise(wiki, other_kind): {code}\n")
+        with expected_error(ValueError, match=expected):
+            sources(tmp_path)
+    changed = original.replace('else "favorite"', 'else "doc"')
+    assert changed != original
+    target.write_text(changed)
+    with expected_error(ValueError, match="個人別の動的レコード種別"):
+        sources(tmp_path)
+    target.write_text(original)
+    target = tmp_path / "packages/backend/src/api.py"
+    original = target.read_text()
+    changed = original.replace('w.configure("field",', 'w.configure("doc",')
+    assert changed != original
+    target.write_text(changed)
+    with expected_error(ValueError, match="設定の動的レコード種別"):
+        sources(tmp_path)
+    target.write_text(original)
+    assert sources(tmp_path) == sources()
+    with monkeypatch.context() as isolated:
+        invalid = inventory.SCHEMA.replace("PRIMARY KEY (kind, id)", "PRIMARY KEY (id)")
+        assert invalid != inventory.SCHEMA
+        isolated.setattr(inventory, "SCHEMA", invalid)
+        with expected_error(ValueError, match="物理表の定義か主キー"):
+            physical_schema()
+    with monkeypatch.context() as isolated:
+        isolated.setitem(inventory.INVARIANTS, "unreferenced", "実装に対応しない類型")
+        with expected_error(ValueError, match="実装のない参照"):
+            sources(tmp_path)
+
+    # 存在するモデルだけでなく、登録した証明義務と実装検査のassertが必要。
+    for testpath in {item[3] for item in inventory.FORMAL.values()}:
+        shutil.copy2(Path(testpath), tmp_path / testpath)
+    assert formal_references(tmp_path) == inventory.FORMAL
+    model = tmp_path / "tests/formal/publication.qnt"
+    original = model.read_text()
+    for name, replacement in (("val safe =", "val different ="), ("run interruptionTest =", "run different =")):
+        changed = original.replace(name, replacement)
+        assert changed != original
+        model.write_text(changed)
+        with expected_error(ValueError, match="形式検査の参照"):
+            formal_references(tmp_path)
+    model.write_text(original)
+    implementation = tmp_path / "tests/test_storage.py"
+    original = implementation.read_text()
+    implementation.write_text("def test_publication_interruptions():\n    pass\n")
+    with expected_error(ValueError, match="実装検査の関数か検査式"):
+        formal_references(tmp_path)
+    implementation.write_text(original)
+    with monkeypatch.context() as isolated:
+        isolated.delitem(inventory.FORMAL_SCOPE, "doc")
+        with expected_error(ValueError, match="形式対応の範囲"):
+            formal_references(tmp_path)
+    assert formal_references(tmp_path) == inventory.FORMAL
+    model.unlink()
     with expected_error(FileNotFoundError):
         formal_references(tmp_path)
     infra_docs(

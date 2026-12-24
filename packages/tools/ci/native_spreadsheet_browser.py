@@ -17,8 +17,10 @@ from packages.tools.build_frontend import (
     DIST,
     SHARED_CHART,
     SHARED_DISPLAY,
+    SHARED_EXPORT,
     SHARED_FORMULA,
     SHARED_FUNCTIONS,
+    SHARED_IMPORT,
     SHARED_LAYOUT,
     SHARED_PIVOT,
     SHARED_RULES,
@@ -28,10 +30,29 @@ from packages.tools.build_frontend import (
 )
 from packages.tools.ci.native_guide_index import CAPTURE, DIRECTORY, MAP, hashes
 from packages.tools.ci.native_guide_index import check as check_guide
+from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
+from packages.tools.ci.native_print_evidence import hashes as print_hashes
 
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
+EXPORT_SCRIPT = Path("tests/e2e/native_export204.cjs")
+EXPORT_RUNNER = Path("tests/e2e/native_export_runner.cjs")
+EXPORT_FIXTURE = Path("tests/e2e/native_export_fixture.json")
+EXPORT_CASES = ["export-1280", "export-320"]
+EXPORT_OBSERVATIONS = {
+    "export": "visible-range/columns; xlsx-formulas/styles/merge/values; CSV utf8/cp932/injection; pivot values/SVG",
+    "print": "actual Chromium PDF multi-page/repeated Japanese header/long text/merge/no hidden",
+    "security": "fresh same-revision no-store GET before export; stale/revoked no output; no writes",
+}
+IMPORT_SCRIPT = Path("tests/e2e/native_import203.cjs")
+IMPORT_RUNNER = Path("tests/e2e/native_import_runner.cjs")
+IMPORT_FIXTURE = Path("tests/e2e/native_import_fixture.json")
+IMPORT_CASES = ["import-1280", "import-320"]
+IMPORT_OBSERVATIONS = {
+    "preview": "xlsx-sheet/range/typed-values/date/style/borders/merge/width/formula/cache/loss-confirm; utf8/cp932-csv/typed/literal",
+    "storage": "corrupt/cancel no-write; attachments retained; draft/pending-old/approved-reader/revoked403",
+}
 SHEETS_SCRIPT = Path("tests/e2e/native_sheets202.cjs")
 SHEETS_RUNNER = Path("tests/e2e/native_sheets_runner.cjs")
 SHEETS_CASES = ["sheets-1280", "sheets-320"]
@@ -158,7 +179,9 @@ def fingerprint(files):
     return sha256("\n".join(f"{name} {value}" for name, value in sorted(files.items())).encode()).hexdigest()
 
 
-def check_report(report, source, files, checkout=Path("."), *, guide_directory=DIRECTORY):
+def check_report(
+    report, source, files, checkout=Path("."), *, guide_directory=DIRECTORY, print_directory=PRINT_DIRECTORY
+):
     """通常ブラウザーの分母を変更せず、同一ソースと配布物の能力別実測だけを認める。"""
     import re
 
@@ -166,7 +189,23 @@ def check_report(report, source, files, checkout=Path("."), *, guide_directory=D
         report["source"] != source
         or report["distribution"] != fingerprint(files)
         or report["script"] != sha256((checkout / SCRIPT).read_bytes()).hexdigest()
-        or report["capability"] != "native-spreadsheet-187-202"
+        or report["capability"] != "native-spreadsheet-187-204"
+        or report["exportCases"] != EXPORT_CASES
+        or report["exportObservations"] != EXPORT_OBSERVATIONS
+        or report["exportBrowser"] != report["browser"]
+        or report["export_script"] != sha256((checkout / EXPORT_SCRIPT).read_bytes()).hexdigest()
+        or report["export_runner"] != sha256((checkout / EXPORT_RUNNER).read_bytes()).hexdigest()
+        or report["export_fixture"] != sha256((checkout / EXPORT_FIXTURE).read_bytes()).hexdigest()
+        or report["export_model"] != sha256((checkout / SHARED_EXPORT).read_bytes()).hexdigest()
+        or files.get(SHARED_EXPORT.name) != report["export_model"]
+        or report["importCases"] != IMPORT_CASES
+        or report["importObservations"] != IMPORT_OBSERVATIONS
+        or report["importBrowser"] != report["browser"]
+        or report["import_script"] != sha256((checkout / IMPORT_SCRIPT).read_bytes()).hexdigest()
+        or report["import_runner"] != sha256((checkout / IMPORT_RUNNER).read_bytes()).hexdigest()
+        or report["import_fixture"] != sha256((checkout / IMPORT_FIXTURE).read_bytes()).hexdigest()
+        or report["import_model"] != sha256((checkout / SHARED_IMPORT).read_bytes()).hexdigest()
+        or files.get(SHARED_IMPORT.name) != report["import_model"]
         or report["sheetCases"] != SHEETS_CASES
         or report["sheetObservations"] != SHEETS_OBSERVATIONS
         or report["sheetBrowser"] != report["browser"]
@@ -266,6 +305,8 @@ def check_report(report, source, files, checkout=Path("."), *, guide_directory=D
     ):
         raise ValueError("ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません。")
     check_guide(report, source, guide_directory, checkout)
+    if report["print_artifacts"] != print_hashes(print_directory):
+        raise ValueError("隔離印刷のPDFと抽出内容のhashが一致しません。")
 
 
 def free_port():
@@ -304,7 +345,13 @@ def server_at(env, logfile):
 
 
 def observed_cases(script, env):
-    result = subprocess.run(["node", str(script)], env=env, capture_output=True, text=True, timeout=180)
+    result = subprocess.run(
+        ["node", str(script)],
+        env=env | {"FUMITSUGI_BROWSER_PYTHON": sys.executable},
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
     if result.returncode:
         raise RuntimeError(result.stderr)
     return json.loads(result.stdout.splitlines()[-1])
@@ -319,6 +366,7 @@ def run(source, output=REPORT):
             "FUMITSUGI_NATIVE_SPREADSHEETS": "1",
             "FUMITSUGI_NATIVE_GUIDE_DIR": str(root / "native-guides"),
             "FUMITSUGI_NATIVE_GUIDE_ATOMIC": "1",
+            "FUMITSUGI_EXPORT_PDF_DIR": str(root / "native-print"),
             "AWS_EC2_METADATA_DISABLED": "true",
             "AWS_CONFIG_FILE": str(root / "no-aws-config"),
             "AWS_SHARED_CREDENTIALS_FILE": str(root / "no-aws-credentials"),
@@ -367,7 +415,15 @@ def run(source, output=REPORT):
             if observed["browser"] != sheets["browser"]:
                 raise ValueError("シートの隔離工程で異なるブラウザーが使われました。")
             observed |= sheets
-            observed["capability"] = "native-spreadsheet-187-202"
+            imported = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "import"})
+            if observed["browser"] != imported["browser"]:
+                raise ValueError("ファイル取込みの隔離工程で異なるブラウザーが使われました。")
+            observed |= imported
+            exported = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "export"})
+            if observed["browser"] != exported["browser"]:
+                raise ValueError("公開表出力の隔離工程で異なるブラウザーが使われました。")
+            observed |= exported
+            observed["capability"] = "native-spreadsheet-187-204"
         # 共同OFFは同じソース・別の合成DBの隔離工程。通常の180秒制限を延ばさない。
         joint = env | {
             "WIKI_DB": str(root / "joint.sqlite"),
@@ -399,6 +455,10 @@ def run(source, output=REPORT):
         if DIRECTORY.exists():
             raise ValueError("既存の隔離操作案内の証跡は上書きしません。")
         shutil.copytree(root / "native-guides", DIRECTORY)
+        printed = print_hashes(root / "native-print")
+        if PRINT_DIRECTORY.exists():
+            raise ValueError("既存の隔離印刷の証跡を上書きしません。")
+        shutil.copytree(root / "native-print", PRINT_DIRECTORY)
     if inventory(DIST) != before:
         raise ValueError("配布資材が検証中に変更されました。")
     report = observed | {
@@ -437,9 +497,18 @@ def run(source, output=REPORT):
         "sheets_runner": sha256(SHEETS_RUNNER.read_bytes()).hexdigest(),
         "layout_model": sha256(SHARED_LAYOUT.read_bytes()).hexdigest(),
         "workbook_model": sha256(SHARED_WORKBOOK.read_bytes()).hexdigest(),
+        "import_script": sha256(IMPORT_SCRIPT.read_bytes()).hexdigest(),
+        "import_runner": sha256(IMPORT_RUNNER.read_bytes()).hexdigest(),
+        "import_fixture": sha256(IMPORT_FIXTURE.read_bytes()).hexdigest(),
+        "import_model": sha256(SHARED_IMPORT.read_bytes()).hexdigest(),
+        "export_script": sha256(EXPORT_SCRIPT.read_bytes()).hexdigest(),
+        "export_runner": sha256(EXPORT_RUNNER.read_bytes()).hexdigest(),
+        "export_fixture": sha256(EXPORT_FIXTURE.read_bytes()).hexdigest(),
+        "export_model": sha256(SHARED_EXPORT.read_bytes()).hexdigest(),
         "scope": "isolated-synthetic-only",
         "feature_flag": "on-for-fixture",
         "guide_images": guide_images,
+        "print_artifacts": printed,
         "guide_map": sha256(MAP.read_bytes()).hexdigest(),
         "guide_capture": sha256(CAPTURE.read_bytes()).hexdigest(),
     }
@@ -454,5 +523,5 @@ if __name__ == "__main__":
 
     result = run(identity())
     print(
-        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES)} 成功。本番有効化なし。"
+        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES)} 成功。本番有効化なし。"
     )

@@ -662,7 +662,11 @@ def test_native_value_schema_contract():
     assert {tuple(item["if"]["required"]): tuple(item["then"]["required"]) for item in clock["allOf"]} == {
         ("calculation_at",): ("calculation_zone", "calculation_version"),
         ("calculation_zone",): ("calculation_at", "calculation_version"),
+        ("table_formula",): ("calculation_version",),
     }
+    cross_sheet = next(item for item in clock["allOf"] if item["if"]["required"] == ["table_formula"])
+    assert cross_sheet["if"]["properties"] == {"table_formula": {"const": True}}
+    assert cross_sheet["then"]["properties"] == {"calculation_version": {"type": "integer", "const": 1}}
     assert clock["x-clock-formula"]["future_tolerance_seconds"] == 300
 
 

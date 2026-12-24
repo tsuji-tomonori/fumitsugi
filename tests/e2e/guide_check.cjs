@@ -57,12 +57,19 @@ const assert=require("node:assert/strict");
     assert.deepEqual(new Set(Object.keys(guideFollowups)),new Set(guideIds));
     const guideInstructions=require("./condition_guide_map.json").manual_steps;
     assert.deepEqual(new Set(Object.keys(guideInstructions)),new Set(guideIds));
-    for (const id of guideIds) {
-      const [role, heading, route] = guideFollowups[id];
-      const step = page.locator('li[data-step="'+id+'"]');
-      assert.equal(await step.locator("xpath=ancestor::details[1]/summary").innerText(),role,id);
-      await step.evaluate(el => el.closest("details.panel").open = true);
-      assert.equal(await step.locator("p").innerText(),guideInstructions[id],id);
+    const checkedRoutes = new Set();
+    async function checkRoute(step,id,heading,route) {
+      const destination = step.getByRole("link",{name:heading+"を開く",exact:true});
+      assert.equal(await destination.getAttribute("href"),route,id);
+      await destination.click();
+      await page.waitForURL(portal+route);
+      await page.getByRole("heading",{level:1,name:heading,exact:true}).waitFor();
+      assert.ok(!checkedRoutes.has(id),"案内の入口試験が重複: "+id);
+      checkedRoutes.add(id);
+      await go("操作ガイド");
+    }
+    const checkedImages = new Set();
+    async function checkImages(step,id) {
       for (const mode of ["light","dark"]) {
         await page.getByLabel("表示モード").selectOption(mode);
         const shot = step.locator(".guide-"+mode);
@@ -85,18 +92,9 @@ const assert=require("node:assert/strict");
         });
         assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
       }
-      const destination = step.getByRole("link",{name:heading+"を開く",exact:true});
-      assert.equal(await destination.getAttribute("href"),route,id);
-      await destination.click();
-      await page.waitForURL(portal+route);
-      await page.getByRole("heading",{level:1,name:heading,exact:true}).waitFor();
-      await go("操作ガイド");
+      assert.ok(!checkedImages.has(id),"案内の画像検査が重複: "+id);
+      checkedImages.add(id);
     }
-    await switchActor("reader-fixture");
-    await go("操作ガイド");
-    assert.equal(await page.locator('li[data-step="metadata"],li[data-step="group"]').count(),0);
-    assert.equal(await page.locator("[data-step=org-transfer]").count(),0);
-    assert.equal(await page.locator("[data-step='100-inquiry-response'],[data-step='100-audit-export']").count(),0);
     async function roleGuideLinks(role) {
       for (const [id,[expected,heading,route]] of Object.entries(guideFollowups)) {
         if (role !== expected) continue;
@@ -105,15 +103,17 @@ const assert=require("node:assert/strict");
         await step.evaluate(el=>el.closest("details.panel").open = true);
         assert.equal(await step.locator("xpath=ancestor::details[1]/summary").innerText(),role,id);
         assert.equal(await step.locator("p").innerText(),guideInstructions[id],id);
-        assert.equal(await step.getByRole("link",{name:heading+"を開く",exact:true}).getAttribute("href"),route,id);
+        await checkImages(step,id);
+        await checkRoute(step,id,heading,route);
       }
     }
+    await roleGuideLinks("管理者");
+    await switchActor("reader-fixture");
+    await go("操作ガイド");
+    assert.equal(await page.locator('li[data-step="metadata"],li[data-step="group"]').count(),0);
+    assert.equal(await page.locator("[data-step=org-transfer]").count(),0);
+    assert.equal(await page.locator("[data-step='100-inquiry-response'],[data-step='100-audit-export']").count(),0);
     await roleGuideLinks("閲覧する人");
-    const readerGuide = page.locator('li[data-step="inquiry"]');
-    await readerGuide.evaluate(el => el.closest("details.panel").open = true);
-    await readerGuide.getByRole("link",{name:"操作履歴を開く",exact:true}).click();
-    await page.waitForURL(portal+guideFollowups.inquiry[2]);
-    await page.getByRole("heading",{level:1,name:"操作履歴",exact:true}).waitFor();
     await switchActor("editor-fixture");
     await go("操作ガイド");
     await roleGuideLinks("執筆する人");
@@ -124,12 +124,8 @@ const assert=require("node:assert/strict");
     await go("操作ガイド");
     await roleGuideLinks("監査担当");
     assert.equal(await page.locator("[data-step=org-transfer],[data-step='100-inquiry-response']").count(),0);
-    const auditGuide=page.locator("[data-step='100-audit-export']");
-    await auditGuide.evaluate(el=>el.closest("details.panel").open=true);
-    await auditGuide.getByRole("link",{name:"閲覧状況を開く",exact:true}).click();
-    await page.waitForURL(portal+guideFollowups["100-audit-export"][2]);
-    await page.getByRole("heading",{name:"閲覧状況",level:1,exact:true}).waitFor();
-
+    assert.deepEqual([...checkedRoutes].sort(),[...guideIds].sort(),"[guide-role-routes-all] 本人の役割で全入口を開く");
+    assert.deepEqual([...checkedImages].sort(),[...guideIds].sort(),"[guide-role-images-all] 本人の役割で全原画・赤枠を確認");
     console.log("役割別案内確認",guideIds.length);
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

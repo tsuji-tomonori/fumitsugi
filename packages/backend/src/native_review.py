@@ -29,7 +29,7 @@ def compare(before, after):
     before, after = before or {}, after or {}
     changes = []
 
-    def emit(kind, label, old, new):
+    def record_change(kind, label, old, new):
         if old != new:
             changes.append({"kind": kind, "target": label, "before": old, "after": new})
 
@@ -37,21 +37,21 @@ def compare(before, after):
     for identifier in sorted(old_tables.keys() | new_tables.keys()):
         old, new = old_tables.get(identifier), new_tables.get(identifier)
         if old is None or new is None:
-            emit("表", (new or old)["name"], old, new)
+            record_change("表", (new or old)["name"], old, new)
             continue
         label = old["name"] if old["name"] == new["name"] else old["name"] + " → " + new["name"]
-        emit("表名", label, old["name"], new["name"])
-        emit("シート順・表示", label, [s["id"] for s in old["sheets"]], [s["id"] for s in new["sheets"]])
-        emit("本文の初期シート", label, old.get("initial_sheet"), new.get("initial_sheet"))
+        record_change("表名", label, old["name"], new["name"])
+        record_change("シート順・表示", label, [s["id"] for s in old["sheets"]], [s["id"] for s in new["sheets"]])
+        record_change("本文の初期シート", label, old.get("initial_sheet"), new.get("initial_sheet"))
         old_sheets, new_sheets = named(old["sheets"]), named(new["sheets"])
         for sid in sorted(old_sheets.keys() | new_sheets.keys()):
             a, b = old_sheets.get(sid), new_sheets.get(sid)
             key = label + " / " + (b or a)["name"]
             if a is None or b is None:
-                emit("シート", key, a, b)
+                record_change("シート", key, a, b)
                 continue
-            emit("シート名", key, a["name"], b["name"])
-            emit("シート非表示", key, a.get("hidden", False), b.get("hidden", False))
+            record_change("シート名", key, a["name"], b["name"])
+            record_change("シート非表示", key, a.get("hidden", False), b.get("hidden", False))
             for field, kind in (
                 ("rows", "行"),
                 ("columns", "列"),
@@ -68,7 +68,7 @@ def compare(before, after):
                 ("calculation_at", "計算時点"),
                 ("calculation_zone", "時刻帯"),
             ):
-                emit(kind, key, a.get(field), b.get(field))
+                record_change(kind, key, a.get(field), b.get(field))
             aa, bb = cell_values(a), cell_values(b)
             for pos in sorted(aa.keys() | bb.keys()):
                 prior, next_ = aa.get(pos), bb.get(pos)
@@ -76,7 +76,7 @@ def compare(before, after):
                 new_pos = cell_ref(b, pos) if next_ is not None else ""
                 if prior != next_ or old_pos != new_pos:
                     target = key + " / " + (old_pos + " → " + new_pos if old_pos != new_pos else old_pos)
-                    emit(
+                    record_change(
                         "セル",
                         target,
                         ({"位置": old_pos, **prior} if prior is not None else None),
@@ -103,20 +103,22 @@ def compare(before, after):
 
             ap, bp = pivot_results(a, old), pivot_results(b, new)
             for pivot in sorted(ap.keys() | bp.keys()):
-                emit("ピボット結果", key + " / " + pivot, ap.get(pivot), bp.get(pivot))
-    emit("本文の表配置", "本文", before.get("placements", []), after.get("placements", []))
-    emit("本文のグラフ配置", "本文", before.get("chart_placements", []), after.get("chart_placements", []))
+                record_change("ピボット結果", key + " / " + pivot, ap.get(pivot), bp.get(pivot))
+    record_change("本文の表配置", "本文", before.get("placements", []), after.get("placements", []))
+    record_change(
+        "本文のグラフ配置", "本文", before.get("chart_placements", []), after.get("chart_placements", [])
+    )
     old_charts, new_charts = named(before.get("chart_views", [])), named(after.get("chart_views", []))
     for identifier in sorted(old_charts.keys() | new_charts.keys()):
         a, b = old_charts.get(identifier), new_charts.get(identifier)
         label = (b or a)["title"]
-        emit("グラフ設定", label, a, b)
+        record_change("グラフ設定", label, a, b)
 
         def series(book, chart):
             result = charts.observation(book, chart)
             return {"error": result.get("error"), "items": result.get("items"), "warnings": result.get("warnings")}
 
-        emit("グラフ系列", label, series(before, a) if a else None, series(after, b) if b else None)
+        record_change("グラフ系列", label, series(before, a) if a else None, series(after, b) if b else None)
     return changes
 
 

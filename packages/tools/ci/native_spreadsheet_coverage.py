@@ -49,6 +49,19 @@ PHASES = {
     "formula": family("formula", second_reload=True),
     "functions": family("functions", second_reload=True, reader_reload=True),
     **{
+        f"export-{width}": {
+            f"export-{width}-{phase}" for phase in ("preview", "formats", "print", "chart", "stale", "revoked")
+        }
+        for width in (1280, 320)
+    },
+    **{
+        f"import-{width}": {
+            f"import-{width}-{phase}"
+            for phase in ("corrupt", "preview", "accepted", "csv-cancel", "submitted", "reader")
+        }
+        for width in (1280, 320)
+    },
+    **{
         f"sheets-{width}": {
             f"sheets-{width}-{phase}"
             for phase in ("add", "reference", "layout", "pivot", "recalc", "chart", "submitted", "reader")
@@ -102,7 +115,18 @@ PHASES = {
 # Each runner has its own isolated DB and Chromium. Keep the two explicit groups
 # balanced by the historical independent stage timings, not by reducing scope.
 PARTS = {
-    "a": {"base", "bounds", "pivot", "chart", "rules-1280", "review-1280", "evidence-1280", "sheets-1280"},
+    "a": {
+        "base",
+        "bounds",
+        "pivot",
+        "chart",
+        "rules-1280",
+        "review-1280",
+        "evidence-1280",
+        "sheets-1280",
+        "import-1280",
+        "export-1280",
+    },
     "b": {
         "border",
         "merge",
@@ -115,6 +139,8 @@ PARTS = {
         "review-320",
         "evidence-320",
         "sheets-320",
+        "import-320",
+        "export-320",
     },
 }
 
@@ -145,6 +171,8 @@ OBSERVATIONS["pivot"] = {"pivotCases", "pivotObservations"}
 OBSERVATIONS["chart"] = {"chartCases", "chartObservations"}
 for width in (1280, 320):
     OBSERVATIONS[f"review-{width}"] = {"reviewCases", "reviewObservations", "reviewBrowser"}
+    OBSERVATIONS[f"export-{width}"] = {"exportCases", "exportObservations", "exportBrowser"}
+    OBSERVATIONS[f"import-{width}"] = {"importCases", "importObservations", "importBrowser"}
     OBSERVATIONS[f"sheets-{width}"] = {"sheetCases", "sheetObservations", "sheetBrowser"}
     OBSERVATIONS[f"rules-{width}"] = {"rulesCases", "rulesObservations", "rulesBrowser"}
     OBSERVATIONS[f"evidence-{width}"] = {"evidenceCases", "evidenceObservations", "evidenceBrowser"}
@@ -205,6 +233,101 @@ ANCHORS = {
 
 
 def expected_anchors(phase):
+    if phase.startswith("export-"):
+        if phase.endswith("-preview"):
+            return {
+                "公開版の再照会": ("session.py", 'options["cache"] = "no-store"'),
+                "非表示・未選択範囲を除外": (
+                    "spreadsheet_export.py",
+                    "rows, cols = visible_coords(sheet, bounds, columns)",
+                ),
+                "同意のない出力を拒否": (
+                    "native_export_ui.py",
+                    'raise ValueError("プレビューの変換内容を確認し、同意してください。")',
+                ),
+            }
+        if phase.endswith("-formats"):
+            return {
+                "Excelの原本バイトを生成": ("spreadsheet_export.py", "return stream.getvalue()"),
+                "CSV式注入を保護": ("spreadsheet_export.py", 'return "\'" + raw'),
+                "CSV文字コードを適用": (
+                    "spreadsheet_export.py",
+                    'return target.getvalue().encode(encoding, errors="strict")',
+                ),
+            }
+        if phase.endswith("-print"):
+            return {
+                "改ページの見出しを繰り返す": ("spreadsheet_export.py", "body.insert(0, 0)"),
+                "実ブラウザー印刷を開始": ("native_export_ui.py", "window.print()"),
+            }
+        if phase.endswith("-chart"):
+            return {
+                "画像原本を生成": ("spreadsheet_export.py", 'elt(root, "title", text=chart["title"])'),
+                "実SVGのZIP格納": ("native_export_ui.py", 'zip_.writestr(f"chart-{i}.svg", svg_bytes(chart))'),
+            }
+        if phase.endswith("-stale"):
+            return {
+                "旧版を再照会": ("session.py", 'options["cache"] = "no-store"'),
+                "旧版の出力を拒否": (
+                    "native_export_ui.py",
+                    'self.status(str(exc) or "取得できません。文書を開き直してください。")',
+                ),
+            }
+        if phase.endswith("-revoked"):
+            return {
+                "失効時を再照会": ("session.py", 'options["cache"] = "no-store"'),
+                "再読込後の出力を拒否": (
+                    "native_export_ui.py",
+                    'self.status(str(exc) or "取得できません。文書を開き直してください。")',
+                ),
+            }
+    if phase.startswith("import-"):
+        if phase.endswith("-corrupt"):
+            return {
+                "破損ファイルの拒否": (
+                    "native_import_ui.py",
+                    'self.status(str(exc) or "ファイルを解析できません。")',
+                )
+            }
+        if phase.endswith("-preview"):
+            return {
+                "実Excelの値と損失の変換": ("spreadsheet_import.py", "return candidate(sheet, issues, blocked)"),
+                "全セルの値をプレビュー": (
+                    "native_import_ui.py",
+                    'self.node("preview").textContent = "\\n".join(lines)',
+                ),
+            }
+        if phase.endswith("-accepted"):
+            return {
+                "未同意で変換を拒否": (
+                    "spreadsheet_import.py",
+                    'raise ValueError("未対応項目と値の変換を確認し、同意または中止してください。")',
+                ),
+                "同意後に新しい表を挿入": ("native_import_ui.py", "self.insert(table)"),
+            }
+        if phase.endswith("-csv-cancel"):
+            return {
+                "CSVの型と値を確定": ("spreadsheet_import.py", "return candidate(sheet, issues)"),
+                "取消時の原本保持": (
+                    "native_import_ui.py",
+                    'self.status("取り込みを取り消しました。本文と添付は変更していません。")',
+                ),
+            }
+        if phase.endswith("-submitted"):
+            return {
+                "取込表の容量上限": ("native_table_ui.py", "check_workbook_size(placed)"),
+                "公開申請を実行": (
+                    "workspace.py",
+                    'notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',
+                ),
+            }
+        if phase.endswith("-reader"):
+            return {
+                "承認済み表の表示": (
+                    "native_table_ui.py",
+                    'with t.div(classes="table-scroll native-table", tabindex="0", data_native_table=table["id"]):',
+                )
+            }
     if phase.startswith("sheets-"):
         if phase.endswith("-add"):
             return {
@@ -545,6 +668,14 @@ def native_sources(report, receipts, limits):
 def expected_observations(stage, baseline):
     """同一の通常版の観測結果を、計測だけ分割した工程へ重複なく配る。"""
     values = {name: baseline[name] for name in COMMON | OBSERVATIONS[stage]}
+    if stage.startswith("export-"):
+        if baseline["exportCases"] != native.EXPORT_CASES or baseline["exportBrowser"] != baseline["browser"]:
+            raise ValueError("通常版の表出力・ブラウザーが不一致です。")
+        values["exportCases"] = [stage]
+    if stage.startswith("import-"):
+        if baseline["importCases"] != native.IMPORT_CASES or baseline["importBrowser"] != baseline["browser"]:
+            raise ValueError("通常版の表取込・ブラウザーが不一致です。")
+        values["importCases"] = [stage]
     if stage.startswith("sheets-"):
         if baseline["sheetCases"] != native.SHEETS_CASES or baseline["sheetBrowser"] != baseline["browser"]:
             raise ValueError("通常版の複数シート・ブラウザーが不一致です。")
@@ -682,6 +813,8 @@ def collect(wheels, part=None):
                 evidence = stage.startswith("evidence-")
                 rules = stage.startswith("rules-")
                 sheets = stage.startswith("sheets-")
+                imported = stage.startswith("import-")
+                exported = stage.startswith("export-")
                 observed = native.observed_cases(
                     native.REVIEW_RUNNER
                     if review
@@ -691,12 +824,18 @@ def collect(wheels, part=None):
                     if rules
                     else native.SHEETS_RUNNER
                     if sheets
+                    else native.IMPORT_RUNNER
+                    if imported
+                    else native.EXPORT_RUNNER
+                    if exported
                     else native.SCRIPT,
                     env
                     | {
                         "FUMITSUGI_NATIVE_STAGE": stage,
                         "FUMITSUGI_NATIVE_COVERAGE_OUTPUT": str(output),
                         **({"FUMITSUGI_NATIVE_REVIEW_WIDTH": stage.removeprefix("review-")} if review else {}),
+                        **({"FUMITSUGI_NATIVE_EXPORT_WIDTH": stage.removeprefix("export-")} if exported else {}),
+                        **({"FUMITSUGI_NATIVE_IMPORT_WIDTH": stage.removeprefix("import-")} if imported else {}),
                         **({"FUMITSUGI_NATIVE_SHEETS_WIDTH": stage.removeprefix("sheets-")} if sheets else {}),
                         **({"FUMITSUGI_NATIVE_RULES_WIDTH": stage.removeprefix("rules-")} if rules else {}),
                         **(

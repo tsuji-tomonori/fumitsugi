@@ -1927,6 +1927,225 @@
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
       ]
+    },
+    {
+      "screens": "Excel・CSVの取込元と新規表名",
+      "sites": [
+        "native_import_ui:controls:input:'native-import-file'",
+        "native_import_ui:controls:input:'native-import-name'",
+        "native_import_ui:controls:input:'native-import-loss'"
+      ],
+      "inputs": [
+        "native-import-file",
+        "native-import-name",
+        "native-import-loss"
+      ],
+      "form_fields": [],
+      "contract": "ExcelまたはCSVを1ファイル（拡張子xlsx/csv、1〜5,000,000bytes）。ZIP展開12,000,000bytes・512部品・展開比250以内、CRC/暗号/マクロ/外部定義を検査し、外部通信・実行を行わない。表名1〜200文字。既知値/書式の損失は位置と影響を表示し明示同意、確定値不明の式や上限超過は同意しても取込不可。取消は本文・元ファイル・添付を変更しない。",
+      "non_form_reason": "ブラウザー内の新規表プレビューであり生ファイルはAPIへ送らず、確定時に既存Workbookの型と保存上限で検査する。元添付の追加や削除とは別操作。",
+      "evidence": [
+        "tests/e2e/native_import203.cjs#n(\"file\").setInputFiles",
+        "tests/e2e/native_import203.cjs#n(\"name\").fill(\"検証表\")",
+        "tests/e2e/native_import203.cjs#n(\"loss\").check()",
+        "tests/e2e/native_import203.cjs#ファイル取込を取消",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_security_bounds_and_no_unknown_cache"
+      ],
+      "remaining": [
+        "実端末のファイルピッカー・各OS差・全境界の実UI・公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "Excelの対象シート・セル範囲",
+      "sites": [
+        "native_import_ui:controls:select:'native-import-sheet'",
+        "native_import_ui:controls:input:'native-import-range'"
+      ],
+      "inputs": [
+        "native-import-sheet",
+        "native-import-range"
+      ],
+      "form_fields": [],
+      "contract": "OPC内部に解決された存在するシート。A1またはA1:B2形式、昇順、1,000行/100列/5,000セル・8,000文字以内。結合の一部・外部や未対応数式は位置と影響を明示し、既知値のみ変換、値が不明なら拒否する。値・日付/時刻・罫線・結合・列幅・対応式を型付き保存。",
+      "non_form_reason": "解析済みファイルに対するローカル条件であり、プレビュー時の条件と確定時の条件が一致する場合のみWorkbookに挿入する。",
+      "evidence": [
+        "tests/e2e/native_import203.cjs#n(\"sheet\").selectOption(\"別シート\")",
+        "tests/e2e/native_import203.cjs#n(\"range\").fill(\"A1:D4\")",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_xlsx_styles_formula_and_loss",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_security_bounds_and_no_unknown_cache"
+      ],
+      "remaining": [
+        "全型・範囲最大値の個別実UI、実OS IME、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "CSVの文字コード・区切り・見出し・各列の型",
+      "sites": [
+        "native_import_ui:controls:select:'native-import-encoding'",
+        "native_import_ui:controls:select:'native-import-delimiter'",
+        "native_import_ui:controls:input:'native-import-header'",
+        "native_import_ui:columns:import-column-select:f'native-import-column-{i + 1}' | (i, name) in enumerate(rows[0])"
+      ],
+      "inputs": [
+        "native-import-encoding",
+        "native-import-delimiter",
+        "native-import-header",
+        "native-import-column-*"
+      ],
+      "form_fields": [],
+      "contract": "UTF-8（BOM）/CP932の厳密デコード、カンマ/タブ/セミコロン、引用符内改行・区切りを保持し矩形のみ許可。全列にtext/number/date/time/datetime/boolean型を選択、見出しは文字列。先頭ゼロ、数式に見える文字列、不正型値を実行・0化せず元文字列の保持と同意を要求。列1〜100、行1〜1,000、5,000セル、1セル8,000文字・100KBの正規化上限。",
+      "non_form_reason": "CSVファイルのプレビュー設定で、生ファイルは送信せずWorkbookの型付きセル値へ変換し確定前に照合する。",
+      "evidence": [
+        "tests/e2e/native_import203.cjs#n(\"encoding\").selectOption",
+        "tests/e2e/native_import203.cjs#n(\"header\").uncheck()",
+        "tests/e2e/native_import203.cjs#n(\"delimiter\").selectOption(\"semicolon\")",
+        "tests/e2e/native_import203.cjs#native-import-column-2\").selectOption(\"number\")",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_csv_encodings_typed_literals"
+      ],
+      "remaining": [
+        "全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "読者の公開版・表・シート・範囲・出力列",
+      "sites": [
+        "native_export_ui:controls:select:'native-export-table'",
+        "native_export_ui:controls:select:'native-export-sheet'",
+        "native_export_ui:controls:input:'native-export-range'",
+        "native_export_ui:controls:input:'native-export-columns'"
+      ],
+      "inputs": [
+        "native-export-table",
+        "native-export-sheet",
+        "native-export-range",
+        "native-export-columns"
+      ],
+      "form_fields": [],
+      "contract": "表示している公開版の文書ID・版IDで毎回no-store再取得、失効/旧版は拒否。存在する表・可視シート・範囲（A1またはA1:B2、1,000行/100列/5,000セル内）、範囲内の順序付き重複なし出力列。非表示/未選択行列・範囲外の原値を除き、依存式は表示値に固定・警告。",
+      "non_form_reason": "得られた許可済み公開版をブラウザー内で選択・射影する。バイナリ生成は保存操作でなく、APIは表示版確認のGETのみ。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"table\").selectOption",
+        "tests/e2e/native_export204.cjs#n(\"sheet\").locator(\"option\").count()",
+        "tests/e2e/native_export204.cjs#n(\"range\").fill(\"A1:D7\")",
+        "tests/e2e/native_export204.cjs#n(\"columns\").fill(\"A,B,D\")",
+        "tests/e2e/native_export204.cjs#cacheTrace.every",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_visible_projection_and_formula_scope",
+        "tests/e2e/native_export204.cjs#n(\"sheet\").selectOption"
+      ],
+      "remaining": [
+        "全選択組合せと実端末・OSの保存先・公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
+    },
+    {
+      "screens": "ExcelとCSV・ピボット・グラフ出力条件",
+      "sites": [
+        "native_export_ui:controls:select:'native-export-formula'",
+        "native_export_ui:controls:input:'native-export-' + key | (key, text) in (('pivots', '集計は表示値として出力'), ('charts', '範囲内グラフは画像として出力'))",
+        "native_export_ui:controls:select:'native-export-encoding'",
+        "native_export_ui:controls:select:'native-export-delimiter'"
+      ],
+      "inputs": [
+        "native-export-formula",
+        "native-export-pivots",
+        "native-export-charts",
+        "native-export-encoding",
+        "native-export-delimiter"
+      ],
+      "form_fields": [],
+      "contract": "Excelは対応式保持/値のみ（非管理・隠れた依存や範囲外は警告と固定値）、書式・罫線・結合を対象範囲に限る。集計は表示済み値・隠れ原明細なし、画像は範囲内可視原明細のSVG。CSVはUTF-8 BOM/CP932、カンマ・タブ・セミコロン、引用符改行を保持、式風文字列にアポストロフィを付け、数値符号は変更しない。",
+      "non_form_reason": "公開版を読む権限を再検証した後にローカル生成する出力条件。版と元表は変更せず、CSV/Excel/画像の生成に外部通信は不要。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"formula\").selectOption(\"value\")",
+        "tests/e2e/native_export204.cjs#n(\"pivots\").check()",
+        "tests/e2e/native_export204.cjs#n(\"charts\").check()",
+        "tests/e2e/native_export204.cjs#n(\"encoding\").selectOption(\"cp932\")",
+        "tests/e2e/native_export204.cjs#n(\"delimiter\").selectOption(\"semicolon\")",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_excel_roundtrip_csv_injection",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_pivot_chart_scope_and_image"
+      ],
+      "remaining": [
+        "全書式・可能式組合せの実機確認、実OSダウンロード、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
+    },
+    {
+      "screens": "印刷・PDFページ条件",
+      "sites": [
+        "native_export_ui:controls:select:'native-export-paper'",
+        "native_export_ui:controls:select:'native-export-orientation'",
+        "native_export_ui:controls:input:'native-export-margin'",
+        "native_export_ui:controls:input:'native-export-' + key | (key, text) in (('fit', '用紙の横幅に合わせる'), ('repeat', '各ページに1行目の見出しを繰り返す'))",
+        "native_export_ui:controls:input:'native-export-breaks'"
+      ],
+      "inputs": [
+        "native-export-paper",
+        "native-export-orientation",
+        "native-export-margin",
+        "native-export-fit",
+        "native-export-repeat",
+        "native-export-breaks"
+      ],
+      "form_fields": [],
+      "contract": "A4/A3/Letter、縦/横、余白5〜30mm整数。横幅収容か合わせる選択。改ページ開始は選択後の2行目以降、重複なし昇順、結合分断禁止。先頭見出し繰り返しは縦結合を跨がない。プレビューと印刷の射影・用紙条件同一で、長い文字と罫線・結合・許可画像を同じデータから出す。",
+      "non_form_reason": "表示版の再認可後に同じローカル射影から印刷範囲・ページを構成する。OS印刷/PDF保存はブラウザー自身の操作。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"orientation\").selectOption(\"landscape\")",
+        "tests/e2e/native_export204.cjs#n(\"margin\").fill(\"12\")",
+        "tests/e2e/native_export204.cjs#n(\"breaks\").fill(\"4\")",
+        "tests/e2e/native_export204.cjs#locator(\"thead\").count()",
+        "tests/e2e/native_export204.cjs#pdfText=execFileSync(\"pdftotext\"",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_print_plan_and_errors",
+        "tests/e2e/native_export204.cjs#n(\"paper\").selectOption(\"A3\")",
+        "tests/e2e/native_export204.cjs#n(\"fit\").uncheck()",
+        "tests/e2e/native_export204.cjs#n(\"repeat\").uncheck()"
+      ],
+      "remaining": [
+        "実物理プリンタ・OS印刷ダイアログ、全用紙組合せ、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
+    },
+    {
+      "screens": "出力変換・除外の同意",
+      "sites": [
+        "native_export_ui:controls:input:'native-export-ack'"
+      ],
+      "inputs": [
+        "native-export-ack"
+      ],
+      "form_fields": [],
+      "contract": "同一版・同一出力条件のプレビュー後、値固定・非表示除外・非対応書式やCSV型損失・画像への変換の確認を明示同意。条件変更・失効・版変更時はプレビュー同意を無効化し、新しい取得と出力確定を拒否する。",
+      "non_form_reason": "ローカルの出力承認であり、外部送信と版の編集・公開には使わない。取得のたびに許可を確認する。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"ack\").check()",
+        "tests/e2e/native_export204.cjs#assert.equal(downloads.length,0)",
+        "tests/e2e/native_export204.cjs#assert.equal(downloads.length,before)",
+        "tests/e2e/native_export204.cjs#window.printCalls),0",
+        "tests/e2e/native_export204.cjs#cacheTrace.every"
+      ],
+      "remaining": [
+        "各条件変更の組合せ・実端末、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
     }
   ]
 }

@@ -1,0 +1,100 @@
+const coverage=require("./native_coverage.cjs");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const {execFileSync}=require("node:child_process");
+const fixture=require("./native_export_fixture.json");
+function unzipStored(buf){
+  const result={};let pos=0;
+  while(pos+30<=buf.length&&buf.readUInt32LE(pos)===0x04034b50){
+    const size=buf.readUInt32LE(pos+18),length=buf.readUInt16LE(pos+26),extra=buf.readUInt16LE(pos+28),start=pos+30+length+extra;
+    assert.equal(buf.readUInt16LE(pos+8),0);result[buf.toString("utf8",pos+30,pos+30+length)]=buf.subarray(start,start+size);pos=start+size;
+  }
+  return result;
+}
+module.exports=async function nativeExport204(browser,origin,width,external,errors,capture=async()=>{}){
+  const mobile=width!==1280,context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,acceptDownloads:true});
+  try{
+    await coverage.route(context,origin,external);
+    const owner={Authorization:"Bearer browser-fixture"},writer={Authorization:"Bearer editor-fixture"},reviewer={Authorization:"Bearer review-fixture"},reader={Authorization:"Bearer reader-fixture"};
+    async function request(resource,method="GET",data,headers=owner){return context.request.fetch(origin+"api/"+resource,{method,data,headers})}
+    async function api(resource,method="GET",data,headers=owner){const r=await request(resource,method,data,headers);assert.ok(r.ok(),resource+" "+r.status()+" "+await r.text());return r.json()}
+    const groupData={kind:"プロジェクト",name:"公開表出力204 "+width,leaders:["reviewer"],members:["writer"]};
+    const group=await api("groups","POST",groupData),doc=await api("documents","POST",{project:group.id,steps:["project_leader"]},writer),resource="documents/"+doc.id;
+    const book=JSON.parse(JSON.stringify(fixture).replaceAll("a".repeat(32),doc.id));
+    const title="公開表出力204 "+width,sections=[{heading:"帳票",text:"前\n"+book.tables.map(t=>"<!--表計算:"+t.id+"-->").join("\n")+"\n<!--グラフ:"+book.chart_views[0].id+"-->\n後"}];
+    const first=await api(resource+"/revisions","POST",{expected:doc.sequence,title,sections,spreadsheet:book},writer);
+    let current=await api(resource+"/votes","POST",{revision:first.draft,expected:first.sequence,accept:true},reviewer);
+    const old=await api(resource,"GET",undefined,reader);
+    const page=await context.newPage(),downloads=[],writes=[];page.on("pageerror",e=>errors.push(e.message));page.on("console",msg=>{if(msg.type()==="error")console.error(width,msg.text())});
+    page.on("download",d=>downloads.push(d));page.on("request",r=>{if(r.url().includes("/api/documents/")&&r.method()!=="GET")writes.push(r.url())});
+    await page.addInitScript(()=>{localStorage.setItem("access","reader-fixture");window.exportTrace=[];window.printCalls=0;const fetch0=window.fetch.bind(window);window.fetch=(input,init)=>{const u=typeof input==="string"?input:input.url;if(String(u).includes("/api/documents/")&&String(u).includes("revision="))window.exportTrace.push({url:String(u),cache:init?.cache||input?.cache});return fetch0(input,init)};window.print=()=>{window.printCalls++}});
+    await page.goto(origin+"#document/"+doc.id);const button=n=>page.getByRole("button",{name:n,exact:true}),n=k=>page.locator("#native-export-"+k);
+    await page.getByText("表の出力・印刷",{exact:true}).waitFor({timeout:60000});await page.getByText("表の出力・印刷",{exact:true}).click();
+    assert.equal(await n("table").locator("option").count(),2);assert.equal(await n("sheet").locator("option").count(),1);
+    await n("sheet").selectOption(book.tables[0].sheets[0].id);await n("paper").selectOption("A3");await n("paper").selectOption("A4");await n("fit").uncheck();await n("fit").check();await n("repeat").uncheck();await n("repeat").check();await n("range").fill("A1:D7");await n("columns").fill("A,B,D");await n("orientation").selectOption("landscape");await n("margin").fill("12");await n("breaks").fill("4");
+    async function preview(){const response=page.waitForResponse(r=>r.url().includes(resource+"?revision="));await button("出力・印刷プレビューを作成").click();assert.equal((await response).status(),200);await n("status").getByText("対象版と出力内容を確認しました。変換内容に同意して出力してください。",{exact:true}).waitFor()}
+    await preview();
+    assert.equal(await n("preview").getAttribute("data-export-revision"),old.id);
+    assert.equal(await n("preview").locator(".native-export-page").count(),2);
+    assert.equal(await n("preview").locator("thead").count(),2);
+    const text=await n("preview").innerText(),issue=await n("issues").innerText();
+    assert.match(text,/結合の原文/);assert.match(text,/最後まで印刷されます/);assert.doesNotMatch(text,/秘密行|秘密列/);assert.match(issue,/範囲外|非表示/);assert.match(issue,/別シート/);
+    await n("issues").evaluate(el=>el.scrollIntoView({block:"center"}));
+    if(mobile)await capture(page,"native-export-warnings-320",n("issues"));else await capture(page,"native-export-warnings",n("issues"));
+    if(mobile)await capture(page,"native-export-range-320",n("columns"));else await capture(page,"native-export-range",n("columns"));
+    await button("Excelを取得").click();await n("status").getByText(/同意してください/).waitFor();assert.equal(downloads.length,0);
+    await coverage.checkpoint("export-"+width+"-preview",page);
+    if(mobile)await capture(page,"native-export-consent-required-320",n("status"));else await capture(page,"native-export-consent-required",n("status"));
+    await n("ack").check();
+    async function download(label){const event=page.waitForEvent("download");await button(label).click();const d=await event;return fs.readFileSync(await d.path())}
+    const excel=unzipStored(await download("Excelを取得")),xml=excel["xl/worksheets/sheet1.xml"].toString("utf8");
+    assert.match(xml,/<f>SUM\(B2,B3\)<\/f>/);assert.match(xml,/inlineStr/);assert.match(xml,/<mergeCell ref="A5:B5"/);assert.doesNotMatch(xml,/秘密行|秘密列|別資料/);
+    const styles=excel["xl/styles.xml"].toString("utf8");assert.match(styles,/double/);assert.match(styles,/FF123456/);
+    if(mobile)await capture(page,"native-export-excel-320",button("Excelを取得"));else await capture(page,"native-export-excel",button("Excelを取得"));
+    const csv=(await download("CSVを取得")).toString("utf8");assert.match(csv,/'=1\+2/);assert.match(csv,/"改行\nカンマ,あり"/);assert.doesNotMatch(csv,/秘密行|秘密列/);
+    await n("encoding").evaluate(el=>el.scrollIntoView({block:"center"}));
+    if(mobile)await capture(page,"native-export-csv-320",n("encoding"));else await capture(page,"native-export-csv",n("encoding"));
+    await n("encoding").selectOption("cp932");await n("delimiter").selectOption("semicolon");
+    await n("delimiter").evaluate(el=>el.scrollIntoView({block:"center"}));
+    if(mobile)await capture(page,"native-export-cp932-320",n("delimiter"));else await capture(page,"native-export-cp932",n("delimiter"));await preview();await n("ack").check();
+    const cp=await download("CSVを取得");assert.equal(cp.includes(Buffer.from("見出し","utf8")),false);assert.ok(cp.includes(Buffer.from(";","ascii")));
+    await n("formula").selectOption("value");await preview();await n("ack").check();assert.doesNotMatch(unzipStored(await download("Excelを取得"))["xl/worksheets/sheet1.xml"].toString("utf8"),/<f>/);
+    await coverage.checkpoint("export-"+width+"-formats",page);
+    await n("formula").evaluate(el=>el.scrollIntoView({block:"center"}));
+    if(mobile)await capture(page,"native-export-value-320",n("formula"));else await capture(page,"native-export-value",n("formula"));
+    // 実PDFはプレビューの同じ射影・明示改ページ・見出しから生成する。テキストを実抽出する。
+    await button("印刷・PDFへ").click();await page.waitForFunction(()=>window.printCalls===1&&document.body.dataset.nativeExportPrint==="true");
+    if(mobile)await capture(page,"native-export-print-320",n("preview").locator(".native-export-page").first());else await capture(page,"native-export-print",n("preview").locator(".native-export-page").first());
+    const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
+    const pdfText=execFileSync("pdftotext",["-layout","-","-"],{input:pdf}).toString("utf8"),compact=pdfText.replace(/\s+/g,"");
+    assert.ok(pdfText.split("\f").filter(x=>x.trim()).length>=2);
+    assert.ok((compact.match(/見出し/g)||[]).length>=2,compact);
+    assert.match(compact,/最後まで印刷されます/);assert.match(compact,/結合の原文/);assert.doesNotMatch(compact,/秘密行|秘密列/);
+    await coverage.checkpoint("export-"+width+"-print",page);
+    if(process.env.FUMITSUGI_EXPORT_PDF_DIR){fs.mkdirSync(process.env.FUMITSUGI_EXPORT_PDF_DIR,{recursive:true});fs.writeFileSync(process.env.FUMITSUGI_EXPORT_PDF_DIR+"/export-"+width+".pdf",pdf);fs.writeFileSync(process.env.FUMITSUGI_EXPORT_PDF_DIR+"/export-"+width+".txt",pdfText)}
+    await n("table").selectOption(book.tables[1].id);await n("range").fill("A1:R20");await n("columns").fill("");await n("breaks").fill("");await n("pivots").check();await n("charts").check();await preview();
+    assert.equal(await n("preview").locator("img").count(),1);assert.match(await n("preview").innerText(),/3500/);
+    if(mobile)await capture(page,"native-export-chart-320",n("preview").locator("img"));else await capture(page,"native-export-chart",n("preview").locator("img"));await n("ack").check();
+    const images=unzipStored(await download("グラフ画像を取得"));assert.match(images["chart-1.svg"].toString("utf8"),/3500/);
+    if(mobile)await capture(page,"native-export-chart-download-320",button("グラフ画像を取得"));else await capture(page,"native-export-chart-download",button("グラフ画像を取得"));
+    await button("印刷・PDFへ").click();await page.waitForFunction(()=>window.printCalls===2&&[...document.querySelectorAll("#native-export-print-sheet img")].length===1&&[...document.querySelectorAll("#native-export-print-sheet img")].every(i=>i.complete&&i.naturalWidth>0));
+    const chartPdf=await page.pdf({preferCSSPageSize:true,printBackground:true}),chartText=execFileSync("pdftotext",["-layout","-","-"],{input:chartPdf}).toString("utf8").replace(/\s+/g,"");
+    assert.match(chartText,/3500/);assert.match(chartText,/総計/);assert.match(chartText,/売上/);
+    if(process.env.FUMITSUGI_EXPORT_PDF_DIR){fs.writeFileSync(process.env.FUMITSUGI_EXPORT_PDF_DIR+"/export-chart-"+width+".pdf",chartPdf);fs.writeFileSync(process.env.FUMITSUGI_EXPORT_PDF_DIR+"/export-chart-"+width+".txt",chartText)}
+    assert.deepEqual(writes,[]);assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+    const cacheTrace=await page.evaluate(()=>window.exportTrace);assert.ok(cacheTrace.length>=8,JSON.stringify(cacheTrace));assert.ok(cacheTrace.every(r=>r.url.includes("revision="+old.id)&&r.cache==="no-store"),JSON.stringify(cacheTrace));
+    await coverage.checkpoint("export-"+width+"-chart",page);
+    // 同じ閲覧タブを残して公開版更新。古い版のダウンロードは新たに生成しない。
+    const next=await api(resource+"/revisions","POST",{expected:current.sequence,title:title+" 新版",sections,spreadsheet:book},writer);current=await api(resource+"/votes","POST",{revision:next.draft,expected:next.sequence,accept:true},reviewer);
+    let before=downloads.length;await button("Excelを取得").click();await n("status").getByText(/参照|版|取得/).last().waitFor();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);
+    await coverage.checkpoint("export-"+width+"-stale",page);
+    if(mobile)await capture(page,"native-export-stale-320",n("status"));else await capture(page,"native-export-stale",n("status"));
+    await page.reload();await page.getByText("表の出力・印刷",{exact:true}).waitFor({timeout:60000});await page.getByText("表の出力・印刷",{exact:true}).click();await n("range").fill("A1:D2");await preview();await n("ack").check();
+    const noAccess=await api("groups","POST",{kind:"部署",name:"限定 "+width,leaders:["reviewer"],members:["writer"]});
+    await api(resource+"/settings","PUT",{project:group.id,steps:["project_leader"],viewers:[noAccess.id],expected:current.sequence},writer);
+    before=downloads.length;await button("印刷・PDFへ").click();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);assert.equal(await page.evaluate(()=>window.printCalls),0);
+    await coverage.checkpoint("export-"+width+"-revoked",page);
+    if(mobile)await capture(page,"native-export-revoked-320",n("status"));else await capture(page,"native-export-revoked",n("status"));
+    await page.close();return "export-"+width;
+  }finally{await context.close()}
+};

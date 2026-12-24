@@ -10,6 +10,7 @@ from pathlib import Path
 from packages.tools.build_frontend import DIST, inventory
 from packages.tools.ci.guide_images import FILES as GUIDE_IMAGES
 from packages.tools.ci.native_guide_index import DIRECTORY as GUIDES
+from packages.tools.ci.native_print_evidence import DIRECTORY as PRINTS
 from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
 from packages.tools.ci.native_spreadsheet_browser import check_report
 
@@ -90,6 +91,7 @@ def native_assets(root, source, checkout, *, stamp=False):
         data["files"],
         checkout,
         guide_directory=root / GUIDES,
+        print_directory=root / PRINTS,
     )
     return data
 

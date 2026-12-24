@@ -24,8 +24,18 @@ SUITES = {
     "tests/test_operations.py": ("単体", ("backend",)),
     "tests/test_publication.py": ("状態遷移・実装再生", ("backend", "model", "database")),
     "tests/test_publication_scope_journey.py": ("公開版・閲覧範囲の利用経路", ("backend", "agent", "database")),
+    "tests/test_tabular_export_contract.py": (
+        "公開表の選択範囲・秘匿・出力/印刷・版再確認",
+        ("frontend", "backend", "model", "database"),
+    ),
+    "tests/test_tabular_import_contract.py": (
+        "表ファイルの形式・容量・型変換・原本と版の保全",
+        ("frontend", "backend", "model", "database"),
+    ),
     "tests/test_native_spreadsheets.py": ("表計算の版・認可・永続化", ("backend", "database")),
     "tests/test_native_spreadsheet_floor.py": ("共同互換性床・切戻し検査", ("tools", "backend", "infra")),
+    "tests/test_spreadsheet_export.py": ("公開表の出力・範囲・式・印刷と画像", ("frontend", "model")),
+    "tests/test_spreadsheet_import.py": ("Excel・CSVの型変換・容量・実行しないパーサー", ("frontend", "model")),
     "tests/test_native_sheets.py": ("複数シート・数式依存・版保存", ("frontend", "backend", "model")),
     "tests/test_native_rules.py": ("表計算の入力規則・条件書式・保護と版保存", ("frontend", "backend", "model")),
     "tests/test_native_evidence.py": (
@@ -107,6 +117,13 @@ SUITES = {
     "tests/e2e/markdown-intake.cjs": ("原文と添付の取り込みE2E", ("frontend", "backend")),
     "tests/e2e/native_batch193.cjs": ("表計算の一括貼付・連続入力・検索置換と版保存", ("frontend", "backend")),
     "tests/e2e/native_borders190.cjs": ("表計算の共有辺・斜線・描画・版保存", ("frontend", "backend")),
+    "tests/e2e/native_export204.cjs": ("公開表の出力・PDF・版権限境界の実操作", ("frontend", "backend")),
+    "tests/e2e/native_export_runner.cjs": ("公開表の出力を二幅の実ブラウザーで測定", ("frontend", "backend")),
+    "tests/e2e/native_import203.cjs": (
+        "Excel・CSVファイル取込プレビュー・版保存の実操作",
+        ("frontend", "backend"),
+    ),
+    "tests/e2e/native_import_runner.cjs": ("ファイル取込を二幅の実ブラウザーで測定", ("frontend", "backend")),
     "tests/e2e/native_sheets202.cjs": ("複数シート管理・数式参照と集計の実操作", ("frontend", "backend")),
     "tests/e2e/native_sheets_runner.cjs": ("シートの検証を二幅の実ブラウザーで測定", ("frontend", "backend")),
     "tests/e2e/native_rules201.cjs": ("入力規則・警告・条件書式・保護の実操作", ("frontend", "backend")),

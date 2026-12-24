@@ -45,6 +45,10 @@ BROWSER_EDGES = {
     ("workspace", "rich_editor"),
     ("workspace", "native_tables"),
     ("workspace", "native_table_ui"),
+    ("workspace", "native_export_ui"),
+    ("native_export_ui", "native_borders"),
+    ("native_export_ui", "native_data_ui"),
+    ("native_export_ui", "native_format"),
     ("rich_editor", "native_tables"),
     ("workspace", "native_state"),
     ("rich_editor", "native_state"),
@@ -56,6 +60,8 @@ BROWSER_EDGES = {
     ("native_table_ui", "native_tables"),
     ("native_table_ui", "editor"),
     ("native_table_ui", "native_grid_ui"),
+    ("native_table_ui", "native_import_ui"),
+    ("native_import_ui", "native_state"),
     ("native_grid_ui", "native_grid"),
     ("native_grid", "native_tables"),
     ("native_grid", "native_borders"),
@@ -288,6 +294,35 @@ def test_packaged_references():
     assert ("feature", "app") in cycles and ("app", "feature._hidden") in private
     assert not unused
     assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]
+
+    # 実配布先へ登録された共有正本と、条件付きimportの明示的な再公開だけをたどる。
+    from packages.tools.ci.reachability import analyze, resource_graph, shared_browser_paths
+
+    bridge = root + "bridge.py"
+    model = "packages/model/src/shared.py"
+    other = "packages/model/src/unregistered.py"
+    build = "packages/tools/build_frontend.py"
+    modules = {
+        entry: "from feature import invoke\ninvoke()\n",
+        feature: "from bridge import engine\ndef invoke(): return engine.used()\n",
+        bridge: "if __package__:\n from packages.model.src import shared as engine\nelse:\n import shared as engine\n",
+        model: "def used(): return 1\ndef unused(): return 2\n",
+        other: "def used(): return 3\n",
+    }
+    explicit = modules | {build: 'SHARED = Path("packages/model/src/shared.py")\nSHARED_MODELS = (SHARED,)\n'}
+    assert shared_browser_paths(explicit) == {model}
+    lost, cycles, private, orphan = analyze(modules, {"app"}, shared={model})
+    assert "packages.model.src.shared.used" not in lost
+    assert "packages.model.src.shared.unused" in lost
+    assert "packages.model.src.unregistered.used" in lost
+    assert not cycles and not private and "packages.model.src.unregistered" in orphan
+    assert model in resource_graph(explicit)[0][bridge]
+    # 配布未登録の短縮名は解決できない。たとえ同じファイル名が存在しても孤立を隠さない。
+    assert "packages.model.src.shared.used" in analyze(modules, {"app"})[0]
+    invalid = modules | {bridge: "def local():\n from packages.model.src import shared as engine\n"}
+    assert "packages.model.src.shared.used" in analyze(invalid, {"app"}, shared={model})[0]
+    wrong = modules | {bridge: modules[bridge].replace("import shared as engine", "import unregistered as engine")}
+    assert "packages.model.src.shared.used" in analyze(wrong, {"app"}, shared={model})[0]
 
 
 def test_cdk_script_import_resolution():

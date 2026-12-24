@@ -3,6 +3,7 @@
 import argparse
 import json
 import shutil
+import struct
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -16,17 +17,35 @@ FILES = {
 }
 
 
+def png_dimensions(path):
+    if not path.is_file() or path.is_symlink():
+        raise ValueError(f"実画面の画像がありません。{path.name}")
+    data = path.read_bytes()
+    if (
+        len(data) <= 32
+        or not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+        or not data.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")
+    ):
+        raise ValueError(f"PNG形式ではありません: {path.name}")
+    dimensions = struct.unpack(">II", data[16:24])
+    if not all(dimensions):
+        raise ValueError(f"PNG形式の画像寸法が不正です: {path.name}")
+    return dimensions
+
+
 def manifest(directory):
-    if {p.name for p in directory.iterdir()} != FILES:
+    if not directory.is_dir() or directory.is_symlink() or {p.name for p in directory.iterdir()} != FILES:
         raise ValueError("手順の画像が不足しているか、余分な画像があります。")
-    hashes = {}
+    hashes, dimensions = {}, {}
     for name in sorted(FILES):
-        data = (directory / name).read_bytes()
-        if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) <= 32:
-            raise ValueError(f"PNG形式ではありません: {name}")
-        hashes[name] = sha256(data).hexdigest()
+        path = directory / name
+        dimensions[name] = png_dimensions(path)
+        hashes[name] = sha256(path.read_bytes()).hexdigest()
     if len(set(hashes.values())) != len(hashes):
         raise ValueError("手順・テーマ・枠の異なる画像が重複しています。")
+    for name, size in dimensions.items():
+        if name.endswith("-original.png") and dimensions[name.replace("-original.png", "-marked.png")] != size:
+            raise ValueError("原画と赤枠の画像寸法が一致しません。")
     return hashes
 
 

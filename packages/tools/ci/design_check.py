@@ -40,6 +40,7 @@ INPUTS = (
     "native-spreadsheet-coverage.json",
     "native-pyodide-unit.json",
     "native-guides",
+    "native-print",
     "reachability.json",
     "encoder.json",
     "capacity.json",

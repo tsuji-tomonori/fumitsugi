@@ -3,7 +3,7 @@ const path=require("node:path");
 const assert=require("node:assert/strict");
 const rows=require("./native_guide_map.json");
 function nativeCapture(scope="native"){
-  assert.ok(["native","base","advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets","joint"].includes(scope));
+  assert.ok(["native","base","advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets","import","export","joint"].includes(scope));
   const advanced=new Set(["UI-195","UI-196","UI-197","UI-198","UI-199","UI-200"]);
   const formula=new Set(["UI-201","UI-202","UI-203","UI-204"]);
   const functions=new Set(["UI-206","UI-207","UI-208","UI-209"]);
@@ -14,6 +14,8 @@ function nativeCapture(scope="native"){
   const evidence=new Set(["UI-234","UI-235"]);
   const rules=new Set(["UI-238","UI-239","UI-240"]);
   const sheets=new Set(["UI-244","UI-245","UI-247","UI-248"]);
+  const imported=new Set(["UI-253","UI-254","UI-255"]);
+  const exported=new Set(["UI-259","UI-260","UI-261","UI-262"]);
   const included=id=>scope==="joint"?id==="ACCESS-048":
     scope==="formula"?formula.has(id):
     scope==="functions"?functions.has(id):
@@ -24,7 +26,9 @@ function nativeCapture(scope="native"){
     scope==="evidence"?evidence.has(id):
     scope==="rules"?rules.has(id):
     scope==="sheets"?sheets.has(id):
-    id!=="ACCESS-048"&&(scope==="native"||(scope==="advanced"?advanced.has(id):!advanced.has(id)&&!formula.has(id)&&!functions.has(id)&&!data.has(id)&&!pivot.has(id)&&!chart.has(id)&&!review.has(id)&&!evidence.has(id)&&!rules.has(id)&&!sheets.has(id)));
+    scope==="import"?imported.has(id):
+    scope==="export"?exported.has(id):
+    id!=="ACCESS-048"&&(scope==="native"||(scope==="advanced"?advanced.has(id):!advanced.has(id)&&!formula.has(id)&&!functions.has(id)&&!data.has(id)&&!pivot.has(id)&&!chart.has(id)&&!review.has(id)&&!evidence.has(id)&&!rules.has(id)&&!sheets.has(id)&&!imported.has(id)&&!exported.has(id)));
   const expected=new Set(Object.entries(rows).filter(([id])=>included(id)).flatMap(([,row])=>row.images));
   const directory=process.env.FUMITSUGI_NATIVE_GUIDE_DIR, captured=new Set();
   if(!directory) return {capture:async()=>{},complete:()=>{}};

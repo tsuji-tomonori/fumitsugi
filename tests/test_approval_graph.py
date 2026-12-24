@@ -616,6 +616,160 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
     assert (old_file.read_bytes(), new_file.read_bytes()) == original_bytes
 
 
+def test_joint_off_native_layout_reader(client, monkeypatch, tmp_path):
+    """複数シートの新形式を両機能停止後も読み、版・式・集計・グラフ・非表示・権限を保ち暗黙の変更を拒む。"""
+    from copy import deepcopy
+
+    from packages.backend.src import native_evidence
+    from packages.backend.src.native_review import derivation_receipt
+    from packages.backend.src.spreadsheet import Workbook
+    from packages.model.src import spreadsheet_chart as charts
+    from packages.model.src import spreadsheet_layout as layout
+    from packages.model.src import spreadsheet_pivot as pivots
+    from tests.test_native_sheets import cross_pivot_chart, select_sheet
+    from tests.test_native_spreadsheets import payload
+
+    project, _, _ = seed(client, monkeypatch)
+    monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    created = request(client, "POST", "/api/documents", {"project": project}, 201)
+    key = created["id"]
+    url = "/api/documents/" + key
+    grid, source, target, old_book = cross_pivot_chart(key)
+    old_book = deepcopy(old_book)
+    old_canonical = Workbook.model_validate(old_book).model_dump()
+    old = request(client, "POST", url + "/revisions", payload(created, old_book), 201)
+    assert old["published"] and not old["draft"]
+    stages = [
+        {"id": "a", "assignee": "person/review-a"},
+        {"id": "b", "assignee": "person/review-b"},
+        {"id": "join", "assignee": "person/lead", "after": ["a", "b"]},
+    ]
+    configured = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "expected": old["sequence"],
+            "project": project,
+            "steps": stages,
+            "request_access": True,
+            "access_steps": stages,
+        },
+    )
+    select_sheet(grid, source)
+    grid.select(1, 1)
+    grid.write("40", kind="number")
+    grid.sheet_hide(True)
+    new_book = deepcopy(old_book)
+    new_book["tables"][0] = grid.table
+    new_canonical = Workbook.model_validate(new_book).model_dump()
+    draft = request(client, "POST", url + "/revisions", payload(configured, new_book), 201)
+    revisions = [old["published"], draft["draft"]]
+    assert draft["published"] == revisions[0] and revisions[0] != revisions[1]
+    paths = [tmp_path / "objects" / i for i in revisions]
+    originals = [p.read_bytes() for p in paths]
+    receipts = [derivation_receipt(book) for book in (old_canonical, new_canonical)]
+    with transaction() as db:
+        digests = [db.get("rev", i)["spreadsheet_digest"] for i in revisions]
+        assert [db.get("rev", i)["native_derivation"] for i in revisions] == receipts
+    assert digests[0] != digests[1] and receipts[0] != receipts[1]
+    assert [json.loads(raw)["native_derivation"] for raw in originals] == receipts
+    login("reader")
+    access = request(client, "POST", url + "/access-requests", {}, 201)
+    request(client, "GET", url, status=404)
+
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "0")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "0")
+    login("owner")
+    assert request(client, "GET", "/api/me") == {"subject": "owner", "auditor": False, "admin": False}
+
+    def check_layout(response, which, amount, hidden):
+        book = response["spreadsheet"]
+        assert response["id"] == revisions[which]
+        assert book == [old_canonical, new_canonical][which]
+        table = book["tables"][0]
+        assert table["layout_version"] == 1 and len(table["sheets"]) == 2
+        assert layout.sheet(table, source).get("hidden", False) is hidden
+        assert {s["id"] for s in table["sheets"]} == {source, target}
+        sheet = layout.sheet(table, target)
+        assert sheet["cells"][0]["formula"] == "=SUM('明細 1'!'明細 範囲')"
+        assert sheet["cells"][0]["result"]["value"] == amount + 20
+        pivot = pivots.compute(sheet, sheet["pivot_views"][0], table)
+        assert pivot["matrix"][-1][1]["value"] == amount + 20
+        chart = charts.compute(book, book["chart_views"][0])
+        assert [row["values"] for row in chart["items"]] == [[amount], [20]]
+        projections = list(native_evidence.projections(book))
+        derived = [row["native"] for row in projections if row["native"]["kind"] in {"pivot", "chart"}]
+        if hidden:
+            assert not derived and all(row["native"]["sheet"] != source for row in projections)
+        else:
+            assert {row["kind"] for row in derived} == {"pivot", "chart"}
+            assert all(row["source_sheet"] == source for row in derived)
+
+    check_layout(request(client, "GET", url), 0, 10, False)
+    check_layout(request(client, "GET", url + "?workspace=true"), 1, 40, True)
+
+    def approve(stage, current):
+        login("lead" if stage == "join" else "review-" + stage)
+        return request(
+            client,
+            "POST",
+            url + "/votes",
+            {
+                "revision": revisions[1],
+                "expected": current["sequence"],
+                "accept": True,
+                "stage_id": key + "/" + stage,
+            },
+        )
+
+    for stage in ("a", "b"):
+        draft = approve(stage, draft)
+        assert draft["published"] == revisions[0]
+        login("owner")
+        check_layout(request(client, "GET", url), 0, 10, False)
+    final = approve("join", draft)
+    assert final["published"] == revisions[1] and final["draft"] is None
+    login("owner")
+    check_layout(request(client, "GET", url), 1, 40, True)
+    check_layout(request(client, "GET", url + "/versions/" + revisions[0]), 0, 10, False)
+    before = snapshot(tmp_path)
+    request(client, "POST", url + "/revisions", payload(final), 409)
+    request(client, "POST", url + "/revisions", payload(final, old_book), 409)
+    assert snapshot(tmp_path) == before
+    for stage in ("b", "a", "join"):
+        login("lead" if stage == "join" else "review-" + stage)
+        access = request(
+            client,
+            "POST",
+            "/api/access-requests/" + access["id"] + "/votes",
+            {
+                "expected": access["generation"],
+                "accept": True,
+                "stage_id": key + "/" + stage,
+            },
+        )
+        login("reader")
+        if stage != "join":
+            request(client, "GET", url, status=404)
+    assert access["status"] == "承認済み"
+    check_layout(request(client, "GET", url), 1, 40, True)
+    before = snapshot(tmp_path)
+    request(client, "GET", url + "/versions/" + revisions[0], status=403)
+    request(client, "POST", url + "/revisions", payload(final, new_book), 403)
+    login("outsider")
+    request(client, "GET", url, status=404)
+    assert snapshot(tmp_path) == before
+    with transaction() as db:
+        assert db.get("doc", key)["published"] == revisions[1]
+        assert [db.get("rev", i)["spreadsheet_digest"] for i in revisions] == digests
+        assert [db.get("rev", i)["native_derivation"] for i in revisions] == receipts
+    assert [p.read_bytes() for p in paths] == originals
+
+
 @pytest.mark.parametrize("structured", [False, True])
 @pytest.mark.parametrize("channel", ["publication", "access"])
 @pytest.mark.parametrize(

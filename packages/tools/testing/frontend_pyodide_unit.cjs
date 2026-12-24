@@ -8,8 +8,9 @@ const harness = require("./frontend_browser_coverage.cjs");
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const dist = path.resolve("packages/frontend/dist");
 const assets = path.join(dist,"vendor/pyodide");
-const modules = ["test_native_table_editor","test_native_grid","test_spreadsheet_formula","test_spreadsheet_functions","test_spreadsheet_data_table","test_spreadsheet_pivot","test_spreadsheet_chart","test_native_rules","test_native_sheets"];
-const pure = ["native_batch.py","native_borders.py","native_data_model.py","native_format.py","native_formula.py","native_grid.py","native_merges.py","native_tables.py","spreadsheet_chart.py","spreadsheet_data_table.py","spreadsheet_display.py","spreadsheet_formula.py","spreadsheet_functions.py","spreadsheet_layout.py","spreadsheet_pivot.py","spreadsheet_rules.py","spreadsheet_workbook.py"];
+const modules = ["test_native_table_editor","test_native_grid","test_spreadsheet_formula","test_spreadsheet_functions","test_spreadsheet_data_table","test_spreadsheet_pivot","test_spreadsheet_chart","test_native_rules","test_native_sheets","test_spreadsheet_import","test_spreadsheet_export"];
+const fixtureAssets = ["tests/e2e/native_import_fixture.json","tests/e2e/native_export_fixture.json"];
+const pure = ["native_batch.py","native_borders.py","native_data_model.py","native_format.py","native_formula.py","native_grid.py","native_merges.py","native_tables.py","spreadsheet_chart.py","spreadsheet_data_table.py","spreadsheet_display.py","spreadsheet_export.py","spreadsheet_formula.py","spreadsheet_functions.py","spreadsheet_import.py","spreadsheet_layout.py","spreadsheet_pivot.py","spreadsheet_rules.py","spreadsheet_workbook.py"];
 
 function committed(file){
   const data=fs.readFileSync(file);
@@ -43,6 +44,9 @@ async function run(wheels,output){
   }
   const fixtures=Object.fromEntries(modules.map(name=>[name,committed("tests/"+name+".py")]));
   for(const [name,data] of Object.entries(fixtures))py.FS.writeFile("/fixtures/"+name+".py",data);
+  const fixtureFiles=Object.fromEntries(fixtureAssets.map(name=>[name,committed(name)]));
+  for(const [name,data] of Object.entries(fixtureFiles)){py.FS.mkdirTree(path.posix.dirname("/product/"+name));py.FS.writeFile("/product/"+name,data);}
+
   const boot="packages/tools/testing/frontend_coverage_boot.py",runner="packages/tools/testing/frontend_pyodide_unit.py";
   py.FS.writeFile("/frontend_coverage_boot.py",committed(boot));
   py.FS.writeFile("/frontend_pyodide_unit.py",committed(runner));
@@ -51,7 +55,7 @@ async function run(wheels,output){
   // Whole distribution inventory is touched. Native pure sources must all actually execute.
   assert.deepEqual(report.pure_sources,pure);
   assert.deepEqual(report.measured_before_touch,pure);
-  assert.deepEqual(report.fixture_hashes,Object.fromEntries(Object.entries(fixtures).map(([name,data])=>[name,digest(data)])));
+  assert.deepEqual(report.fixture_hashes,Object.fromEntries(Object.entries({...fixtures,...fixtureFiles}).map(([name,data])=>[name,digest(data)])));
   harness.checkedReport(report,inventory,pure);
   assert.equal(harness.distributionFingerprint(),distribution);
   const result={

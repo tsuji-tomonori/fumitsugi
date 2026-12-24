@@ -401,6 +401,11 @@ jobs:
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
           node tests/e2e/privacy_control.cjs
           .venv/bin/python -m packages.tools.ci.native_spreadsheet_browser >> "$GITHUB_STEP_SUMMARY"
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
@@ -417,6 +422,7 @@ jobs:
             packages/frontend/dist
             build/evidence/native-spreadsheet-browser.json
             build/evidence/native-guides
+            build/evidence/native-print
   distribution:
     needs: [distribution-core, native-browser]
     outputs:
@@ -487,6 +493,11 @@ jobs:
           cp -a "$source/build/verified-site" packages/frontend/dist
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
           .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
             "$RUNNER_TEMP/pyodide-coverage-wheels" --distribution "$source" --collect-part a --output build/evidence/native-spreadsheet-coverage-part-a.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -530,6 +541,11 @@ jobs:
           cp -a "$source/build/verified-site" packages/frontend/dist
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
           .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
             "$RUNNER_TEMP/pyodide-coverage-wheels" --distribution "$source" --collect-part b --output build/evidence/native-spreadsheet-coverage-part-b.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

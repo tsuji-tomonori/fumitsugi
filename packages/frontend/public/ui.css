@@ -458,3 +458,32 @@ button.danger:focus-visible { outline-color: var(--error); }
     .native-table, .native-inline-scroll {overflow: visible;}
     .native-table td, .native-inline-scroll td {print-color-adjust: exact;}
 }
+
+/* File preview is a bounded, independently scrollable pane; long cell values do not widen the editor. */
+#native-import-tools { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#native-import-tools input, #native-import-tools select { max-width: 100%; min-width: 0; }
+#native-import-preview, #native-import-issues {
+    white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 24rem;
+    border: 1px solid var(--line); padding: var(--gap); max-width: 100%;
+}
+
+/* Explicit public-version export preview and its print-media copy. */
+#native-export-tools { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#native-export-issues { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow:auto; }
+#native-export-preview { overflow:auto; max-width:100%; }
+.native-export-page { box-sizing:border-box; border:1px solid var(--line); padding:var(--gap); margin-block:var(--gap); background:var(--surface); color:var(--ink); }
+.native-export-page table { border-collapse:collapse; table-layout:fixed; }
+.native-export-page th, .native-export-page td { border:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; vertical-align:top; }
+.native-export-page img {max-width:100%;height:auto;}
+#native-export-print-sheet {display:none;}
+@media print {
+  body[data-native-export-print] > :not(#native-export-print-sheet) {display:none!important;}
+  body[data-native-export-print] #native-export-print-sheet {display:block;}
+  body[data-native-export-print] {margin:0!important;padding:0!important;}
+  #native-export-print-sheet .native-export-page {break-after:page; border:0; padding:0; margin:0; }
+  #native-export-print-sheet .native-export-page:last-child {break-after:auto;}
+  #native-export-print-sheet table {print-color-adjust:exact; overflow:visible;}
+  #native-export-print-sheet tr {break-inside:avoid;}
+  #native-export-print-sheet thead {display:table-header-group;}
+  #native-export-print-sheet img {break-inside:avoid;}
+}

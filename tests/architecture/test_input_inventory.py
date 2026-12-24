@@ -117,6 +117,12 @@ def inputs(module, source):
                     and node.args[0].value in {"input", "select", "textarea"}
                 ):
                     kind, key = "DOM", node.args[0]
+                    if (
+                        module == "native_import_ui"
+                        and self.scope == ["columns"]
+                        and node.args[0].value == "select"
+                    ):
+                        kind, key = "import-column-select", self.bindings[-1].get("key", ast.Constant("id無し"))
                 elif (
                     fn.attr == "setAttribute"
                     and node.args
@@ -237,6 +243,19 @@ def test_input_inventory_matches_declarations():
     assert sum(rule.values()) == 1
     with pytest.raises(ValueError, match="未登録入力.*choices"):
         require_inventory(changed_rule, rule)
+    imported = inputs(
+        "native_import_ui",
+        "def columns(self):\n    for i, name in enumerate(rows[0]):\n"
+        '        key = f"native-import-column-{i + 1}"\n        document.createElement("select")\n',
+    )
+    changed_import = inputs(
+        "native_import_ui",
+        "def columns(self):\n    for i, name in enumerate(rows[0]):\n"
+        '        key = f"another-column-{i + 1}"\n        document.createElement("select")\n',
+    )
+    assert sum(imported.values()) == 1
+    with pytest.raises(ValueError, match="未登録入力.*column"):
+        require_inventory(changed_import, imported)
     assert sum(direct.values()) == 3
     with pytest.raises(ValueError, match="未登録入力.*contenteditable"):
         require_inventory(direct, Counter())

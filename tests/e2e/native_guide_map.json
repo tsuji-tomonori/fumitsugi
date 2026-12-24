@@ -838,5 +838,128 @@
       "sheets-320"
     ],
     "gap": "承認前旧版、承認後の同一版、権限失効403を実HTTPで照合。"
+  },
+  "UI-253": {
+    "role": "執筆する人",
+    "guide": "CSVを選び、文字コードと区切り・見出し・列の型を指定してプレビューします。先頭ゼロの識別子と式に見える文字列を元の文字として確認できます。",
+    "images": [
+      "native-import-utf8",
+      "native-import-utf8-320",
+      "native-import-cp932",
+      "native-import-cp932-320",
+      "native-import-csv-preview",
+      "native-import-csv-preview-320"
+    ],
+    "cases": [
+      "import-1280",
+      "import-320"
+    ],
+    "gap": "両文字コードで取り込んだ表の全セルが一致。型・文字コード・区切り、データ範囲の負例は純モデル。"
+  },
+  "UI-254": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "Excelのシートとセル範囲を選び、プレビューで数値・書式・数式を確認します。取り込めない内容を一覧で確認し、同意して新規表を作成します。承認後の公開表で同じ値を確認します。",
+    "images": [
+      "native-import-other-sheet",
+      "native-import-other-sheet-320",
+      "native-import-xlsx-preview",
+      "native-import-xlsx-preview-320",
+      "native-import-loss",
+      "native-import-loss-320",
+      "native-import-applied",
+      "native-import-applied-320",
+      "native-import-reader",
+      "native-import-reader-320"
+    ],
+    "cases": [
+      "import-1280",
+      "import-320"
+    ],
+    "gap": "合成XLSXの元ファイルと添付の不変性、保存版と承認前後の一致をHTTPで検査。"
+  },
+  "UI-255": {
+    "role": "執筆する人",
+    "guide": "破損したファイルの取り込みは拒否され、未対応内容の同意前には新しい表を作成しません。取り込みを取消しても、作業中の本文・表を保持します。",
+    "images": [
+      "native-import-damaged",
+      "native-import-damaged-320",
+      "native-import-refused",
+      "native-import-refused-320",
+      "native-import-cancelled",
+      "native-import-cancelled-320"
+    ],
+    "cases": [
+      "import-1280",
+      "import-320"
+    ],
+    "gap": "不正ZIP/XML・資源制限・マクロ・不正キャッシュ等の拒否は純モデルで網羅。画面は破損・同意拒否・取消の合成実試験。"
+  },
+  "UI-259": {
+    "role": "閲覧する人",
+    "guide": "公開文書で「表の出力・印刷」を開き、対象の表・シート・範囲・列を選択します。対象版と非表示箇所の除外、変換内容を確認します。以前の公開版や閲覧権限を失った場合は出力できません。",
+    "images": [
+      "native-export-range",
+      "native-export-range-320",
+      "native-export-warnings",
+      "native-export-warnings-320",
+      "native-export-stale",
+      "native-export-stale-320",
+      "native-export-revoked",
+      "native-export-revoked-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "出力前に指定版をno-storeで再取得し、一致する公開版と権限を照合。旧版・権限失効後は出力0件。"
+  },
+  "UI-260": {
+    "role": "閲覧する人",
+    "guide": "変換内容に同意してExcelまたはCSVを取得します。CSVの文字コード・区切りと、Excelの数式を式または値として扱うかを選択できます。",
+    "images": [
+      "native-export-consent-required",
+      "native-export-consent-required-320",
+      "native-export-excel",
+      "native-export-excel-320",
+      "native-export-csv",
+      "native-export-csv-320",
+      "native-export-cp932",
+      "native-export-cp932-320",
+      "native-export-value",
+      "native-export-value-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "実ダウンロードのExcel XML・CSVバイトで結合・書式・型・CSV式注入防止・非表示除外を検査。OSの保存先への書込み完了とは区別。"
+  },
+  "UI-261": {
+    "role": "閲覧する人",
+    "guide": "ピボットおよびグラフを対象範囲に含めてプレビューし、グラフ画像を取得します。",
+    "images": [
+      "native-export-chart",
+      "native-export-chart-320",
+      "native-export-chart-download",
+      "native-export-chart-download-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "実SVG画像ZIP・集計値3500と印刷の図表を確認。"
+  },
+  "UI-262": {
+    "role": "閲覧する人",
+    "guide": "用紙・方向・余白・改ページ・見出しなどを指定し、印刷プレビューを確認してPDFへ進みます。",
+    "images": [
+      "native-export-print",
+      "native-export-print-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "実Chromium PDFと独立抽出テキストで改ページ・反復見出し・末尾・結合・グラフ集計・非表示除外を検査し、両幅の原本を保全。"
   }
 }

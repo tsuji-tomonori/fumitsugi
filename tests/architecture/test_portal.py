@@ -30,14 +30,20 @@ def test_required_fields_match_models():
     contract = editor_contract()
     inputs = {}
     for path in FRONT.glob("*.py"):
-        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and call.func.id in {"choices", "field"}
-            ):
+        module = ast.parse(path.read_text(encoding="utf-8"))
+        shared_fields = {
+            alias.asname or alias.name
+            for node in module.body
+            if isinstance(node, ast.ImportFrom) and node.module == "ui"
+            for alias in node.names
+            if alias.name in {"field", "choices"}
+        }
+        # 表計算のChartControls.fieldなど別部品は独自の接頭辞を持つ。
+        # 同じ短いローカル引数を、共通フォームのDOM契約として誤って上書きしない。
+        for call in ast.walk(module):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in shared_fields:
                 if call.args and isinstance(call.args[0], ast.Constant):
-                    inputs[call.args[0].value] = any(
+                    required = any(
                         k.arg == "required"
                         and (
                             (isinstance(k.value, ast.Constant) and k.value.value is True)
@@ -45,10 +51,11 @@ def test_required_fields_match_models():
                         )
                         for k in call.keywords
                     )
+                    inputs.setdefault(call.args[0].value, set()).add(required)
     for model, keys in bindings.items():
         for key, attr in keys.items():
             definition = contract["FORM_FIELDS"][key]
-            assert inputs[key] == model.model_fields[attr].is_required() == definition["required"], key
+            assert inputs[key] == {model.model_fields[attr].is_required()} == {definition["required"]}, key
             property_schema = model.model_json_schema()["properties"][attr]
             assert definition["maximum"] == property_schema.get("maxLength")
             assert definition["pattern"] == property_schema.get("pattern")
@@ -673,6 +680,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         (lambda bad: bad["manual_steps"].update({"search": "別の操作"}), "操作ガイド"),
         (lambda bad: bad["public_steps"].pop("100-login"), "公開ログイン手順"),
         (lambda bad: bad["user"]["ACCESS-001"].pop("public_guide"), "公開ログイン手順"),
+        (lambda bad: bad["user"]["ACCESS-001"].pop("followups"), "観測点"),
         (lambda bad: bad["guide_aliases"].update({"org-transfer": ["UI-084"]}), "共通の操作案内"),
         (lambda bad: bad["user"]["UI-084"]["followups"][0].__setitem__(2, "存在しない観測点"), "観測点"),
         (lambda bad: bad["legacy_screens"].update({"余剰": ["PUB-001"]}), "実画面"),
@@ -704,9 +712,12 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         verify_browser(tmp_path, screens, {"sha": "old"})
     with pytest.raises(ValueError, match="実画面"):
         verify_browser(tmp_path, screens, source)
+    from tests.distribution_fixtures import _png, guide_image_evidence
+
     (tmp_path / "screenshots").mkdir()
-    for shot in screens:
-        (tmp_path / "screenshots" / f"{shot}.png").touch()
+    for index, shot in enumerate(sorted(screens)):
+        (tmp_path / "screenshots" / f"{shot}.png").write_bytes(_png(320 + index, 80))
+    guide_image_evidence(tmp_path / "screenshots" / "guide-images")
     assert verify_browser(tmp_path, screens, source) == receipt
     from packages.tools.ci import provenance
 
@@ -736,14 +747,20 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         CASES,
         CHART_CASES,
         DATA_CASES,
+        EVIDENCE_CASES,
+        EXPORT_CASES,
         FORMAT_CASES,
         FORMULA_CASES,
         FUNCTION_CASES,
         GRID_CASES,
         GUIDE_GAP_CASES,
+        IMPORT_CASES,
         JOINT_CASES,
         MERGE_CASES,
         PIVOT_CASES,
+        REVIEW_CASES,
+        RULES_CASES,
+        SHEETS_CASES,
     )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
     from tests.distribution_fixtures import native_guide_evidence
@@ -766,6 +783,12 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         "batchCases": BATCH_CASES,
         "guideGapCases": GUIDE_GAP_CASES,
         "jointCases": JOINT_CASES,
+        "reviewCases": REVIEW_CASES,
+        "evidenceCases": EVIDENCE_CASES,
+        "rulesCases": RULES_CASES,
+        "sheetCases": SHEETS_CASES,
+        "importCases": IMPORT_CASES,
+        "exportCases": EXPORT_CASES,
     }
     (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
     check_isolated(native_receipt, source, native_dir)
@@ -777,6 +800,9 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
     assert "](screenshots/search.png)" in report
     assert "受入テスト結果：合格" in report
+    assert "screenshots/guide-images/search-light-original.png" in report
+    assert "screenshots/guide-images/search-dark-marked.png" in report
+    assert "個別ブラウザー観測点未登録" in report
     conditions["UI-084"]["cases"][0]["item"] = conditions["UI-085"]["cases"][0]["item"]
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
     with pytest.raises(ValueError, match="対応"):
@@ -816,9 +842,9 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     directory.mkdir(parents=True)
     for key in json.loads(Path("tests/e2e/screens.json").read_text()):
         (screenshots / f"{key}.png").touch()
-    header = bytes.fromhex("89504e470d0a1a0a")
-    for name in FILES:
-        (directory / name).write_bytes(header + bytes(32) + name.encode())
+    from tests.distribution_fixtures import guide_image_evidence
+
+    guide_image_evidence(directory)
     assert set(manifest(directory)) == FILES
     from packages.tools.build_frontend import inventory
 
@@ -836,9 +862,60 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
         (intake / f"145-import-{scene}.png").touch()
     tablet = tablet_journey_evidence(intake / "tablet-journey")
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
-    from tests.distribution_fixtures import native_guide_evidence
+    from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
+    from packages.tools.ci.native_print_evidence import hashes as print_hashes
+    from tests.distribution_fixtures import native_guide_evidence, native_print_fixture
 
     native_guide_evidence(tmp_path / NATIVE_GUIDES)
+    print_dir = tmp_path / PRINT_DIRECTORY
+    accepted_prints = native_print_fixture(print_dir)["print_artifacts"]
+    # このテストは合成原本の構造検査であり、実PDFの生成には別Chrome工程が必須。
+    assert print_hashes(print_dir) == accepted_prints
+    sample = print_dir / "export-1280.pdf"
+    original = sample.read_bytes()
+    sample.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        print_hashes(print_dir)
+    sample.symlink_to(print_dir / "export-320.pdf")
+    with pytest.raises(ValueError, match="通常ファイル"):
+        print_hashes(print_dir)
+    sample.unlink()
+    for corrupt in (b"wrong bytes", b"%PDF-1.4\nmissing end"):
+        sample.write_bytes(corrupt)
+        with pytest.raises(ValueError, match="PDF形式"):
+            print_hashes(print_dir)
+    sample.write_bytes(original)
+    report_text = print_dir / "export-1280.txt"
+    original_text = report_text.read_bytes()
+    for corrupt_text in (
+        "見出し 秘密行",
+        "見出し 結合の原文\f最後まで印刷されます",
+        "見出し 結合の原文\f見出し",
+        "見出し\f見出し 最後まで印刷されます",
+        original_text.decode() + "秘密行",
+        original_text.decode() + "秘密列",
+    ):
+        report_text.write_text(corrupt_text, encoding="utf-8")
+        with pytest.raises(ValueError, match="抽出証跡"):
+            print_hashes(print_dir)
+    report_text.write_bytes(original_text)
+    chart_text = print_dir / "export-chart-320.txt"
+    chart_original = chart_text.read_bytes()
+    for corrupt_chart in ("売上 総計", "売上 3500", "総計 3500"):
+        chart_text.write_text(corrupt_chart, encoding="utf-8")
+        with pytest.raises(ValueError, match="グラフと集計"):
+            print_hashes(print_dir)
+    chart_text.write_bytes(chart_original)
+    assert print_hashes(print_dir) == accepted_prints
+    link = tmp_path / "linked-print"
+    link.symlink_to(print_dir, target_is_directory=True)
+    with pytest.raises(ValueError, match="不足"):
+        print_hashes(link)
+    extra = print_dir / "unknown.pdf"
+    extra.touch()
+    with pytest.raises(ValueError, match="不足"):
+        print_hashes(print_dir)
+    extra.unlink()
     from packages.tools.build_frontend import DIST
 
     # 別のnative producerも合成時の配布資材を持つ。空の配布元は許さない。
@@ -1649,3 +1726,87 @@ def test_writer_external_link_guide_contract(expected_error):
         broken["portal"][path] = source.replace(f'"{shot}"', '"missing-image"')
         with expected_error(ValueError, match=shot):
             validate_recent_guides(manifest, guides, followups, broken)
+
+
+def test_guide_report_image_and_role_entry_contract(tmp_path):
+    """条件固有の観測点と指定役割の入口を維持し、原画・赤枠・実画面の欠測や形式・寸法不一致を拒否する。"""
+    from copy import deepcopy
+
+    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT
+    from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.guide_traceability import (
+        MAP,
+        WORKFLOW_CHECKPOINTS,
+        browser_sources,
+        load,
+        validate_workflow_checkpoints,
+        verify_browser,
+    )
+    from tests.distribution_fixtures import _png, guide_image_evidence
+
+    source = {"sha": "fixture", "run": "1"}
+    receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": key, "result": "成功", "elapsed_ms": 1} for key in COMMANDS],
+    }
+    (tmp_path / RUN_RECEIPT.name).write_text(json.dumps(receipt))
+    images = tmp_path / "screenshots"
+    guide = guide_image_evidence(images / "guide-images")
+    primary = images / "one.png"
+    primary.write_bytes(_png(390, 80))
+    screens = {"one": "fixture"}
+    assert verify_browser(tmp_path, screens, source) == receipt
+    primary.write_bytes(b"")
+    with pytest.raises(ValueError, match="PNG形式"):
+        verify_browser(tmp_path, screens, source)
+    primary.write_bytes(_png(390, 80))
+    extra = images / "unknown.png"
+    extra.write_bytes(_png(391, 80))
+    with pytest.raises(ValueError, match="欠落・余剰"):
+        verify_browser(tmp_path, screens, source)
+    extra.unlink()
+    selected = next(name for name in sorted(FILES) if name.endswith("-marked.png"))
+    path = guide / selected
+    original = path.read_bytes()
+    path.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        verify_browser(tmp_path, screens, source)
+    path.symlink_to(guide / selected.replace("-marked.png", "-original.png"))
+    with pytest.raises(ValueError, match="画像がありません"):
+        verify_browser(tmp_path, screens, source)
+    path.unlink()
+    path.write_bytes(_png(8000, 80))
+    with pytest.raises(ValueError, match="画像寸法"):
+        verify_browser(tmp_path, screens, source)
+    path.write_bytes(original)
+    assert verify_browser(tmp_path, screens, source) == receipt
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    validate_workflow_checkpoints(manifest, sources)
+    for cid, refs in WORKFLOW_CHECKPOINTS.items():
+        bad = deepcopy(manifest)
+        bad["outside"][cid] = "誤分類"
+        bad["user"].pop(cid)
+        with pytest.raises(ValueError, match=cid):
+            validate_workflow_checkpoints(bad, sources)
+        bad = deepcopy(manifest)
+        bad["user"][cid]["followups"].remove(list(refs[0]))
+        with pytest.raises(ValueError, match=cid):
+            validate_workflow_checkpoints(bad, sources)
+        stage, file, marker = refs[0]
+        broken = deepcopy(sources)
+        broken[stage][Path(file)] = broken[stage][Path(file)].replace(marker, "missing")
+        affected = next(key for key, definitions in WORKFLOW_CHECKPOINTS.items() if refs[0] in definitions)
+        with pytest.raises(ValueError, match=affected):
+            validate_workflow_checkpoints(manifest, broken)
+
+    script = Path("tests/e2e/guide_check.cjs").read_text()
+    role_flow = script[script.index("async function roleGuideLinks") :]
+    assert 'await roleGuideLinks("管理者")' in role_flow
+    assert "await checkImages(step,id)" in role_flow
+    assert "await checkRoute(step,id,heading,route)" in role_flow
+    assert "await destination.click()" in script
+    assert "[guide-role-routes-all]" in script
+    assert "assert.deepEqual([...checkedRoutes].sort(),[...guideIds].sort()" in script

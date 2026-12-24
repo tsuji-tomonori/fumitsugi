@@ -11,7 +11,7 @@ from packages.database.src import store
 from packages.model.src.spreadsheet_chart import fields
 from packages.model.src.spreadsheet_formula import recalculate
 from tests.test_native_spreadsheets import approve, create, login, managed_workbook, payload, submit
-from tests.test_native_spreadsheets import table_client as table_client  # noqa: F401
+from tests.test_native_spreadsheets import table_client as table_client
 
 
 def fixture_book(document, amount):

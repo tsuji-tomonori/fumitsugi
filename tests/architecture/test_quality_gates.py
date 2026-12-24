@@ -431,6 +431,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         infra,
         shared,
         backend,
+        "packages/backend/src/catalog.py",
         agent,
         reviews,
         "packages/backend/src/event_log.py",
@@ -1050,15 +1051,25 @@ def check_browser_retries(tmp_path, expected_error):
         'python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright"'
         " install chromium --with-deps"
     )
-    for name, job in (("check", "distribution"), ("deploy", "deploy")):
+    browser_jobs = {
+        "check": {"distribution-core", "native-browser", "native-coverage-a", "native-coverage-b"},
+        "deploy": {"deploy"},
+    }
+    for name, jobs in browser_jobs.items():
         workflow = yaml.safe_load(Path(f".github/workflows/{name}.yml").read_text())
-        assert (
-            sum(
-                expected in map(str.strip, step.get("run", "").splitlines())
-                for step in workflow["jobs"][job]["steps"]
-            )
-            == 1
-        )
+        installs = {
+            job: [
+                line.strip()
+                for step in definition.get("steps", [])
+                for line in step.get("run", "").splitlines()
+                if "install chromium" in line
+            ]
+            for job, definition in workflow["jobs"].items()
+        }
+        assert {job for job, commands in installs.items() if commands} == jobs
+        for job in jobs:
+            command = expected if job in {"distribution-core", "deploy"} else ".venv/bin/" + expected
+            assert installs[job] == [command], job
 
     tool = str(tmp_path / "node_modules/.bin/playwright")
     command = [tool, "install", "chromium", "--with-deps"]
@@ -1719,6 +1730,16 @@ def test_coverage_inventory(expected_error):
         ("assert True", "定数の検査"),
         ("assert x == x", "自己比較"),
         ("assert item.name==item.name", "自己比較"),
+        ("assert x == x == x", "自己比較"),
+        ("assert x is x is x", "自己比較"),
+        ("assert observed or True", "定数の検査"),
+        ("assert not (observed and False)", "定数の検査"),
+        ("assert (value == expected) or True", "定数の検査"),
+        ("assert [0]", "定数の検査"),
+        ("assert (0,)", "定数の検査"),
+        ("assert {0}", "定数の検査"),
+        ("assert {'field': 0}", "定数の検査"),
+        ("if observed or True:\n    observe()\nelse:\n    assert fallback", "到達しない検査式: 4"),
         ("assert not False", "定数の検査"),
         ("assert 40 < 45", "定数の検査"),
         ("assert 45 >= 40", "定数の検査"),
@@ -1757,6 +1778,11 @@ def test_coverage_inventory(expected_error):
         "with pytest.raises(ValueError): parse('bad')",
         "with pytest.raises(AssertionError): assert False",
         "assert observe() or True",
+        "assert item.value or True",
+        "assert [observe()]",
+        "assert observed or fallback",
+        "assert {} or observed",
+        "assert x == x == expected",
         "assert observe() == observe()",
         "assert 7 > observed",
         "assert observed is not None",
@@ -2395,6 +2421,11 @@ def session_test_misattributions(gateway, implementation):
             ),
         ),
         (
+            "互換性床用の配布資材を実際のソースから取得しないfixtureで明示対応にしない",
+            "ACCESS-018",
+            altered(gateway, "shutil.copyfile(root / filename, destination)", "destination.write_text('sample')"),
+        ),
+        (
             "使用しないメソッドと無関係なassertで明示対応にしない",
             "ACCESS-001",
             """def test_browser_session_exchange():
@@ -2614,12 +2645,14 @@ def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, 
         "distribution-producers.json",
         "native-spreadsheet-browser.json",
         "native-guides",
+        "native-print",
         "native-spreadsheet-coverage.json",
         "native-pyodide-unit.json",
         "reachability.json",
     }
     assert required <= expected.keys()
     assert expected["native-guides"] == "directory"
+    assert expected["native-print"] == "directory"
     assert expected["reachability.json"] == "file"
     part_names = ("native-coverage-a", "native-coverage-b")
     assert (

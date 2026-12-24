@@ -14,12 +14,14 @@ module.exports = async function sharedPalette(page) {
     .native-grid-scroll th { position: sticky; z-index: var(--layer-grid-cell); }
     .native-grid-scroll td.grid-fixed { z-index: var(--layer-grid-header); }
     .grid-range-handle { z-index: 5; }
+    .grid-fill-handle { z-index: var(--layer-grid-header); }
+    .grid-fill-handle { z-index: var(--layer-grid-handle); }
     .ordinary-sticky { position: sticky; z-index: var(--layer-grid-header); }
     #suggestions { z-index: var(--layer-grid-cell); }
     .override-grid-layer { --layer-grid-header: 1; }
   `);
   assert.deepEqual(layerProbe.map(value=>value.split(" / ")[0]),[
-    ".native-grid-scroll th", ".native-grid-scroll td.grid-fixed", ".grid-range-handle",
+    ".native-grid-scroll th", ".native-grid-scroll td.grid-fixed", ".grid-range-handle", ".grid-fill-handle",
     ".ordinary-sticky", "#suggestions", ".override-grid-layer",
   ],"[ui-grid-layers-negative-controls]");
 
@@ -82,6 +84,7 @@ async function paletteErrors(page,probe="") {
       ".native-grid-scroll th":"--layer-grid-header",
       ".native-grid-scroll td.grid-fixed":"--layer-grid-cell",
       ".grid-range-handle":"--layer-grid-handle",
+      ".grid-fill-handle":"--layer-grid-handle",
     })[selector];
     for (const {selectorText:selector,style} of rules) {
       for (const key of [...style,...(style.backgroundColor ? [] : ["background"])]) {

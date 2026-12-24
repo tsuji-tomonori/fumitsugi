@@ -31,7 +31,10 @@ MODULES = (
     "test_spreadsheet_chart",
     "test_native_rules",
     "test_native_sheets",
+    "test_spreadsheet_import",
+    "test_spreadsheet_export",
 )
+FIXTURE_ASSETS = ("tests/e2e/native_import_fixture.json", "tests/e2e/native_export_fixture.json")
 PURE = (
     "native_batch.py",
     "native_borders.py",
@@ -44,8 +47,10 @@ PURE = (
     "spreadsheet_chart.py",
     "spreadsheet_data_table.py",
     "spreadsheet_display.py",
+    "spreadsheet_export.py",
     "spreadsheet_formula.py",
     "spreadsheet_functions.py",
+    "spreadsheet_import.py",
     "spreadsheet_layout.py",
     "spreadsheet_pivot.py",
     "spreadsheet_rules.py",
@@ -281,7 +286,10 @@ def run():
             "coverage_version": __version__,
             "trace_core": os.environ["COVERAGE_CORE"],
             "pure_sources": sorted(PURE),
-            "fixture_hashes": {name: digest((fixture_root / (name + ".py")).read_bytes()) for name in MODULES},
+            "fixture_hashes": (
+                {name: digest((fixture_root / (name + ".py")).read_bytes()) for name in MODULES}
+                | {name: digest(Path(name).read_bytes()) for name in FIXTURE_ASSETS}
+            ),
             "excluded_fixtures": EXCLUDED,
             "observations": observations,
         }

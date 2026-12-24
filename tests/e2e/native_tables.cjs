@@ -12,7 +12,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     const scope=process.env.FUMITSUGI_NATIVE_STAGE||"native";
     const measuredFamily=["border","merge","format","batch"].includes(scope);
     const measured=Boolean(process.env.FUMITSUGI_NATIVE_COVERAGE_OUTPUT);
-    assert.ok(["native","base","advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets"].includes(scope)||measured&&(measuredFamily||scope==="bounds"));
+    assert.ok(["native","base","advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets","import","export"].includes(scope)||measured&&(measuredFamily||scope==="bounds"));
     const {capture,complete}=require("./native_guide_capture.cjs").nativeCapture(measuredFamily?"advanced":scope==="bounds"?"base":scope);
     const external=[],errors=[];
     if(scope==="bounds"){
@@ -22,8 +22,8 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
       const result={gridCases,gridObservations:{pasteBounds},browser:"Chromium "+browser.version(),externalRequests:0,pageErrors:0};
       coverage.finish(scope,result);console.log(JSON.stringify(result));return;
     }
-    if(["advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets"].includes(scope)||measuredFamily){
-      const advancedResult=scope==="advanced"||measuredFamily ? await advancedCases(browser,origin,external,errors,capture,measuredFamily?scope:null) : scope==="formula" ? await formulaCases(browser,origin,external,errors,capture) : scope==="functions" ? await functionCases(browser,origin,external,errors,capture) : scope==="data" ? await dataCases(browser,origin,external,errors,capture) : scope==="pivot" ? await pivotCases(browser,origin,external,errors,capture) : scope==="chart" ? await chartCases(browser,origin,external,errors,capture) : scope==="review" ? await reviewCases(browser,origin,external,errors,capture) : scope==="evidence" ? await evidenceCases(browser,origin,external,errors,capture) : scope==="rules" ? await rulesCases(browser,origin,external,errors,capture) : await sheetsCases(browser,origin,external,errors,capture);
+    if(["advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets","import","export"].includes(scope)||measuredFamily){
+      const advancedResult=scope==="advanced"||measuredFamily ? await advancedCases(browser,origin,external,errors,capture,measuredFamily?scope:null) : scope==="formula" ? await formulaCases(browser,origin,external,errors,capture) : scope==="functions" ? await functionCases(browser,origin,external,errors,capture) : scope==="data" ? await dataCases(browser,origin,external,errors,capture) : scope==="pivot" ? await pivotCases(browser,origin,external,errors,capture) : scope==="chart" ? await chartCases(browser,origin,external,errors,capture) : scope==="review" ? await reviewCases(browser,origin,external,errors,capture) : scope==="evidence" ? await evidenceCases(browser,origin,external,errors,capture) : scope==="rules" ? await rulesCases(browser,origin,external,errors,capture) : scope==="sheets" ? await sheetsCases(browser,origin,external,errors,capture) : scope==="import" ? await importCases(browser,origin,external,errors,capture) : await exportCases(browser,origin,external,errors,capture);
       complete();assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
       const result={...advancedResult,browser:"Chromium "+browser.version(),externalRequests:0,pageErrors:0};
       coverage.finish(scope,result);
@@ -151,11 +151,13 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     const evidenceResult=scope==="base"?{}:await evidenceCases(browser,origin,external,errors,capture);
     const rulesResult=scope==="base"?{}:await rulesCases(browser,origin,external,errors,capture);
     const sheetsResult=scope==="base"?{}:await sheetsCases(browser,origin,external,errors,capture);
+    const importResult=scope==="base"?{}:await importCases(browser,origin,external,errors,capture);
+    const exportResult=scope==="base"?{}:await exportCases(browser,origin,external,errors,capture);
     complete();
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     const result={
-      capability:"native-spreadsheet-187-202",guideGapCases,...advancedResult,...formulaResult,...functionResult,...dataResult,...pivotResult,...chartResult,...reviewResult,...evidenceResult,...rulesResult,...sheetsResult,gridCases,browser:"Chromium "+browser.version(),
+      capability:"native-spreadsheet-187-204",guideGapCases,...advancedResult,...formulaResult,...functionResult,...dataResult,...pivotResult,...chartResult,...reviewResult,...evidenceResult,...rulesResult,...sheetsResult,...importResult,...exportResult,gridCases,browser:"Chromium "+browser.version(),
       cases:["select-convert","cancel","undo","source-visual","markdown-export","personal-save",
         "personal-conflict-keeps-input","publication-conflict-keeps-input","reader-native-table"],
       http:{personalSaved:200,personalConflict:409,publicationConflict:409},
@@ -253,4 +255,16 @@ async function sheetsCases(browser,origin,external,errors,capture){
     const flow=require("./native_sheets202.cjs"),sheetCases=[];
     for(const width of [1280,320])sheetCases.push(await flow(browser,origin,width,external,errors,capture));
     return {sheetCases,sheetObservations:{layout:"tabs/add/rename/duplicate/move/hide/show/delete-cancel/initial/selection",reference:"cross-cell/named-formula/rename/recalculation/pivot/source-delete-rejection",chart:"cross-sheet-pivot/named-range; SVG22/20; two-persisted-ids; reader-table",storage:"draft/pending-old/approval-new/reader-tabs/revoked403"},sheetBrowser:"Chromium "+browser.version()};
+}
+
+async function importCases(browser,origin,external,errors,capture){
+    const flow=require("./native_import203.cjs"),importCases=[];
+    for(const width of [1280,320])importCases.push(await flow(browser,origin,width,external,errors,capture));
+    return {importCases,importObservations:{preview:"xlsx-sheet/range/typed-values/date/style/borders/merge/width/formula/cache/loss-confirm; utf8/cp932-csv/typed/literal",storage:"corrupt/cancel no-write; attachments retained; draft/pending-old/approved-reader/revoked403"},importBrowser:"Chromium "+browser.version()};
+}
+
+async function exportCases(browser,origin,external,errors,capture){
+    const flow=require("./native_export204.cjs"),exportCases=[];
+    for(const width of [1280,320])exportCases.push(await flow(browser,origin,width,external,errors,capture));
+    return {exportCases,exportObservations:{export:"visible-range/columns; xlsx-formulas/styles/merge/values; CSV utf8/cp932/injection; pivot values/SVG",print:"actual Chromium PDF multi-page/repeated Japanese header/long text/merge/no hidden",security:"fresh same-revision no-store GET before export; stale/revoked no output; no writes"},exportBrowser:"Chromium "+browser.version()};
 }

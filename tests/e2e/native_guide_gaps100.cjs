@@ -1,5 +1,6 @@
 const coverage=require("./native_coverage.cjs");
 const assert=require("node:assert/strict");
+const {execFileSync}=require("node:child_process");
 
 // 旧版の実体を作成し、許される表配置と禁止操作を同じ隔離APIで照合する。
 // 保存競合・部分保存・共同OFFはそれぞれ別の試験であり、この工程の成功に含めない。
@@ -19,7 +20,7 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     const doc=await api("documents",201,"POST",{project:project.id});
     const path="documents/"+doc.id,id=doc.id+"/original";
     const marker=key=>"<!--表計算:"+key+"-->";
-    const table={id,name:"合成の表",sheets:[{id:"sheet",name:"金額",
+    const table={id,name:"合成の表",sheets:[{id:"sheet",name:"金額",calculation_version:1,
       rows:[{id:"r1"},{id:"r2"}],columns:[{id:"c1"},{id:"c2"}],
       cells:[{row:"r1",column:"c1",input:{kind:"text",value:"001"}},{
         row:"r2",column:"c2",input:{kind:"blank",value:null},formula:"=1+2",result:{kind:"number",value:3},
@@ -92,23 +93,47 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     assert.deepEqual((await api(path,200)).spreadsheet,initial.spreadsheet);
     await body.fill(original);
 
-    // UI-193: 未対応数式の構造変更を拒み、元の結果も本文も保存前の状態に保つ。
-    await existing.selectOption(id);
-    await button("表計算を編集").click();
-    const grid=page.locator("#native-grid-dialog");
+    // UI-193: 新規出版では未検証式を許さず、合成初版だけを旧形式として準備する。
+    // 現行の正常な公開版を使う別の配置・中断試験と混ぜない。
+    const legacyDoc=await api("documents",201,"POST",{project:project.id});
+    const legacyPath="documents/"+legacyDoc.id,legacyId=legacyDoc.id+"/original";
+    const legacySections=[{heading:"明細",text:"合成の旧数式\n"+marker(legacyId)}];
+    const legacyTable={...table,id:legacyId};
+    const legacyBook={format_version:1,document:legacyDoc.id,tables:[legacyTable],placements:[{section:1,table:legacyId}]};
+    const legacySaved=await api(legacyPath+"/revisions",201,"POST",{title:"合成・旧数式100",expected:legacyDoc.sequence,sections:legacySections,spreadsheet:legacyBook});
+    const python=process.env.FUMITSUGI_BROWSER_PYTHON||".venv/bin/python";
+    const legacyHash=action=>execFileSync(python,["-m","tests.e2e.native_atomic_fixture100",action,legacyDoc.id,legacySaved.published],{encoding:"utf8"}).trim();
+    const legacyDigest=legacyHash("prepare"),legacyInitial=await api(legacyPath,200);
+    assert.equal(legacyInitial.spreadsheet.tables[0].sheets[0].calculation_version,undefined);
+    const legacyPage=await context.newPage();
+    legacyPage.on("pageerror",error=>errors.push(error.message));
+    await legacyPage.addInitScript(()=>localStorage.setItem("access","browser-fixture"));
+    await legacyPage.goto(origin+"#/workspace/"+legacyDoc.id);
+    const legacyBody=legacyPage.locator("#body");await legacyBody.waitFor({timeout:60000});
+    const legacyOriginal=await legacyBody.inputValue(), legacyState=()=>legacyPage.locator("#native-book").inputValue().then(JSON.parse);
+    const legacyBefore=await legacyState(),legacyWrites=[];
+    legacyPage.on("request",request=>{if(new URL(request.url()).pathname.startsWith("/api/"+legacyPath)&&request.method()!=="GET")legacyWrites.push(request.url())});
+    const legacyButton=name=>legacyPage.getByRole("button",{name,exact:true});
+    await legacyPage.locator("#native-tools > summary").click();
+    await legacyPage.locator("#native-existing").selectOption(legacyId);
+    await legacyButton("表計算を編集").click();
+    const grid=legacyPage.locator("#native-grid-dialog");
     const value=grid.locator('[data-grid-row="1"][data-grid-column="1"]');
     await value.waitFor();assert.equal(await value.innerText(),"3");
     await grid.getByText("行の操作",{exact:true}).click();
-    await button("行を挿入").click();
-    const denied=page.locator("#grid-message");assert.match(await denied.innerText(),/参照/);
+    await legacyButton("行を挿入").click();
+    const denied=legacyPage.locator("#grid-message");assert.match(await denied.innerText(),/参照/);
     assert.equal(await grid.locator('[data-grid-row="2"][data-grid-column="1"]').count(),0);
     assert.equal(await value.innerText(),"3");
-    await capture(page,"native-protected-formula",denied);
-    await button("本文へ反映して戻る").click();
-    assert.deepEqual(await book(),originalBook);
-    assert.equal(await body.inputValue(),original);
-    assert.deepEqual(writes,[]);
-    assert.deepEqual((await api(path,200)).spreadsheet,initial.spreadsheet);
+    await capture(legacyPage,"native-protected-formula",denied);
+    await legacyButton("本文へ反映して戻る").click();
+    assert.deepEqual(await legacyState(),legacyBefore);assert.equal(await legacyBody.inputValue(),legacyOriginal);
+    assert.deepEqual(legacyWrites,[]);
+    assert.deepEqual((await api(legacyPath,200)).spreadsheet,legacyInitial.spreadsheet);
+    const refused=await api(legacyPath+"/revisions",422,"POST",{title:"合成・旧数式の再公開",expected:legacySaved.sequence,sections:legacyInitial.sections.map(({heading,text})=>({heading,text})),spreadsheet:legacyInitial.spreadsheet});
+    assert.match(refused.detail,/未検証の数式/);assert.equal(legacyHash("verify"),legacyDigest);
+    assert.equal((await api(legacyPath,200)).id,legacyInitial.id);
+    await legacyPage.close();
     // PUB-189: 実ファイル保存後の合成中断をバックエンドで一度起こし、旧公開と再試行を照合。
     const revisedBody=original.replace("## 明細","## 合成・表保存中断100")+"\n障害対象の版";
     await body.fill(revisedBody);

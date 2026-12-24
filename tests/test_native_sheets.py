@@ -182,14 +182,14 @@ def with_pivot(g, source, target, named):
     return config
 
 
-def cross_pivot_chart():
-    g, source, target, named = fixture_book()
+def cross_pivot_chart(document=DOC):
+    g, source, target, named = fixture_book(document)
     cfg = with_pivot(g, source, target, named)
     observed = pivots.compute(g.sheet, cfg, g.table)
     assert observed["matrix"][-1][1]["value"] == 30
-    b = book(g)
+    b = book(g, document)
     base = {
-        "id": DOC + "/chart",
+        "id": document + "/chart",
         "table": g.table["id"],
         "sheet": target,
         "range": None,

@@ -193,6 +193,10 @@ def test_expanded_pure_unit_boundaries():
     with pytest.raises(ValueError, match="各節"):
         native_tables.collect("## 空", native_tables.empty_book(document), document)
 
+    from packages.frontend.src.web_app.native_formula import formula_text
+
+    assert formula_text({}) == "" and formula_text({"formula": None}) == ""
+    assert formula_text({"formula": "=SUM('明細'!A1)"}) == "=SUM('明細'!A1)"
     grid = Grid(table)
     with pytest.raises(ValueError, match="戻せる"):
         grid.undo()
@@ -227,10 +231,15 @@ def test_expanded_pure_unit_boundaries():
     grid.write("最初")
     grid.choose_sheet(1)
     assert grid.cell() == {} and grid.selection == "A1"
+    grid.undo()
+    assert grid.table == multi and grid.sheet_index == 0 and grid.cell() == {}
     with pytest.raises(ValueError, match="戻せる"):
         grid.undo()
+    grid.redo()
+    assert grid.sheet_index == 1 and grid.cell() == {}
     grid.choose_sheet(0)
     assert grid.cell()["input"]["value"] == "最初"
+    assert grid.table["sheets"][1] == multi["sheets"][1]
 
 
 def test_expanded_backend_unit_boundaries(monkeypatch):
@@ -1538,3 +1547,157 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     monkeypatch.setattr(sys, "argv", [str(script), str(junit)])
     with expected_error(ValueError, match="HTTP契約の観測結果が不足"):
         runpy.run_path(str(script), run_name="__main__")
+
+
+def test_catalog_independent_unit88():
+    """認可済み候補・版別メタデータ・作業と監査のページを独立した権限境界の単体で照合する。"""
+    from packages.backend.src.catalog import page, spaces_for
+
+    groups = [
+        {"id": "dept", "name": "部署", "kind": "部署", "is_member": True},
+        {"id": "p", "name": "同名", "kind": "プロジェクト", "parent": "dept", "is_member": False},
+        {"id": "q", "name": "同名", "kind": "プロジェクト", "is_member": False},
+        {"id": "tag", "name": "公開分類", "kind": "属性値", "is_member": False},
+    ]
+
+    def document(identifier, project="p", **changes):
+        row = {
+            "id": identifier,
+            "project": project,
+            "owner": "other",
+            "published": "rev-" + identifier,
+            "draft": None,
+            "allowed": True,
+            "visible": True,
+            "work": False,
+            "pending": False,
+            "metadata": ["tag", "private-tag"],
+        }
+        return row | changes
+
+    documents = [document(f"p{i:02}", owner="reader" if i == 0 else "other") for i in range(13)]
+    documents[1] = document("p01", visible=False)
+    documents[2] = document("p02", metadata=["private-tag"])
+    documents[3] = document("p03", work=True, pending=False)
+    documents[4] = document("p04", work=True, pending=True)
+    documents.extend(
+        [
+            document("q00", "q", metadata=["tag"]),
+            document("q01", "q", paused=True, work=True, pending=True),
+            document("q02", "q", published=None, draft="private-draft", work=True),
+            document("q03", "q", allowed=False, work=True, pending=True),
+            document("q04", "unlisted", owner="reader", metadata=[]),
+        ]
+    )
+    documents = sorted(documents, key=lambda row: row["id"])
+    records = {row["published"]: {"metadata": row["metadata"]} for row in documents if row["published"]}
+
+    class DB:
+        def __init__(self, project_member):
+            self.windows = []
+            self.prefetches = []
+            self.memberships = ["dept", "p"] if project_member else ["dept"]
+
+        def window(self, kind, cursor, limit, *, memberships):
+            assert (kind, limit, memberships) == ("doc", 100, self.memberships)
+            self.windows.append(cursor)
+            return [doc for doc in documents if doc["id"] > cursor][:7]
+
+        def prefetch(self, kind, keys):
+            self.prefetches.append((kind, tuple(keys)))
+
+    class Wiki:
+        def __init__(self, admin=False, auditor=False, project_member=False):
+            self.db = DB(project_member)
+            self.project_member = project_member
+            self.me = "reader"
+            self.admin = admin
+            self.auditor = auditor
+            self.summaries = []
+            self.lookups = []
+
+        def groups(self):
+            return [
+                row | {"is_member": True} if self.project_member and row["id"] == "p" else row for row in groups
+            ]
+
+        def audience(self, doc):
+            return doc["allowed"]
+
+        def visible(self, doc):
+            return doc["visible"]
+
+        def requires_access(self, doc):
+            return not doc["visible"]
+
+        def access_id(self, doc):
+            return "access-" + doc["id"]
+
+        def work_revision(self, doc):
+            return doc["draft"] if doc["work"] else None
+
+        def scopes(self, doc):
+            return ["dept"] if doc["project"] == "p" else [doc["project"]]
+
+        def member(self, key):
+            return key == "dept"
+
+        def row(self, kind, key):
+            assert kind == "rev"
+            self.lookups.append(key)
+            return records[key]
+
+        def listing(self, *, source, labels, workspace=False, metadata=""):
+            assert set(labels) == {"dept", "p", "q", "tag"}
+            self.summaries.append(tuple(doc["id"] for doc in source))
+            return [
+                {"id": doc["id"], "progress": {"can_vote": doc["pending"]} if workspace else None}
+                for doc in source
+                if not workspace or (doc["work"] and (not metadata or metadata in doc["metadata"]))
+            ]
+
+    wiki = Wiki()
+    assert list(spaces_for("p", {row["id"]: row for row in groups})) == ["p", "dept"]
+    assert list(spaces_for("a", {"a": {"parent": "b"}, "b": {"parent": "a"}})) == ["a", "b"]
+    assert list(spaces_for("unknown", {})) == []
+
+    def ids(result):
+        return [row["id"] for row in result["rows"]]
+
+    references = ["p00", "p01", "q01", "q03", "q04"]
+    initial = page(wiki, 1, "", "", references)
+    assert (initial["number"], initial["total"], ids(initial)) == (1, 15, [f"p{i:02}" for i in range(10)])
+    assert wiki.db.windows == ["", "p06", "q00", "q04"]
+    assert wiki.summaries == [tuple(f"p{i:02}" for i in range(10))]
+    assert initial["permitted"] == [
+        {"id": "p00", "revision": "rev-p00", "project": "p", "metadata": ["tag"]},
+        {"id": "q04", "revision": "rev-q04", "project": None, "metadata": []},
+    ]
+    assert initial["spaces"] == ["dept", "p", "q"] and initial["work"] and initial["metrics"]
+    final = page(Wiki(), 5, "", "", [])
+    assert (final["number"], final["total"], ids(final)) == (2, 15, ["p10", "p11", "p12", "q00", "q04"])
+    scoped = page(Wiki(), 1, "", "dept", [])
+    assert scoped["total"] == 13 and ids(scoped) == [f"p{i:02}" for i in range(10)]
+    hidden = page(Wiki(), 1, "", "missing", [])
+    assert (hidden["number"], hidden["total"], hidden["rows"]) == (1, 0, [])
+    summary = page(Wiki(), 0, "", "", ["q00"])
+    assert (summary["number"], summary["total"], summary["rows"]) == (0, 0, [])
+    assert [row["id"] for row in summary["permitted"]] == ["q00"]
+    member = Wiki(project_member=True)
+    assert page(member, 0, "", "", [])["work"] is True and member.db.prefetches == []
+    tag_wiki = Wiki()
+    tagged = page(tag_wiki, 1, "tag", "dept", [])
+    assert tagged["total"] == 11 and ids(tagged) == ["p00", *[f"p{i:02}" for i in range(3, 12)]]
+    assert ("access", ("access-p01",)) in tag_wiki.db.prefetches
+    forbidden_tag = page(Wiki(), 1, "private-tag", "", [])
+    assert forbidden_tag["total"] == 0 and forbidden_tag["rows"] == []
+    workspace = page(Wiki(), 1, "", "", [], view="workspace")
+    assert workspace["pending_total"] == 2 and workspace["total"] == 4
+    assert ids(workspace) == ["p04", "q01", "p03", "q02"]
+    workspace_scoped = page(Wiki(), 1, "tag", "dept", [], view="workspace")
+    assert workspace_scoped["pending_total"] == 1 and ids(workspace_scoped) == ["p04", "p03"]
+    metrics = page(Wiki(), 1, "", "", [], view="metrics")
+    assert metrics["total"] == 2 and ids(metrics) == ["p00", "q04"]
+    managed = page(Wiki(admin=True), 2, "", "", [], view="metrics")
+    assert managed["total"] == 14 and ids(managed) == ["p10", "p11", "p12", "q04"]
+    assert page(Wiki(auditor=True), 0, "", "", ["q00"])["metrics"] is True

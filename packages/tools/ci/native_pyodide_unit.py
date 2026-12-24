@@ -53,6 +53,7 @@ def fixture_plan(checkout, source):
                 for call in ast.walk(node)
             ):
                 negatives.add(name)
+    hashes.update({name: sha256(committed(checkout, source, name)).hexdigest() for name in runner.FIXTURE_ASSETS})
     return hashes, ids, negatives
 
 

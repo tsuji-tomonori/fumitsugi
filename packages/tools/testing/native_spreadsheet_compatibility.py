@@ -32,6 +32,7 @@ def synthetic_book(document, amount):
                 {
                     "id": "sheet",
                     "name": "明細",
+                    "calculation_version": 1,
                     "rows": [{"id": "r1"}, {"id": "r2"}],
                     "columns": [{"id": "c1"}, {"id": "c2"}],
                     "cells": [
@@ -40,7 +41,7 @@ def synthetic_book(document, amount):
                             "row": "r2",
                             "column": "c2",
                             "input": {"kind": "blank", "value": None},
-                            "formula": "=1+2",
+                            "formula": f"=1+{amount - 1}",
                             "result": {"kind": "number", "value": amount},
                         },
                     ],
@@ -194,6 +195,22 @@ def actor_step(folder, action):
             assert stored() == before
         elif action == "on":
             assert client.get("/api/me").json()["native_spreadsheets"] is True
+            # 旧候補の未管理式や虚偽キャッシュは、新規公開を許可せず既存原本を保持する。
+            before = stored(all_rows=True)
+            old_objects = {file.name: sha(file.read_bytes()) for file in objects.iterdir() if file.is_file()}
+            unmanaged = synthetic_book(key, 3)
+            unmanaged["tables"][0]["sheets"][0].pop("calculation_version")
+            rejected = revision(unmanaged, title="未管理式の公開")
+            assert rejected.status_code == 422 and "未検証の数式" in rejected.json()["detail"]
+            assert stored(all_rows=True) == before
+            forged = synthetic_book(key, 3)
+            forged["tables"][0]["sheets"][0]["cells"][1]["result"]["value"] = 4
+            rejected = revision(forged, title="虚偽キャッシュの公開")
+            assert rejected.status_code == 422 and isinstance(rejected.json()["detail"], list)
+            assert stored(all_rows=True) == before
+            assert {
+                file.name: sha(file.read_bytes()) for file in objects.iterdir() if file.is_file()
+            } == old_objects
             result = revision(synthetic_book(key, 3), title="表付き初版")
             result.raise_for_status()
             pending = result.json()
@@ -203,7 +220,10 @@ def actor_step(folder, action):
             state["native"] = current["id"]
             state["book"] = current["spreadsheet"]
             assert len(state["book"]["tables"]) == 2
-            assert state["book"]["tables"][0]["sheets"][0]["cells"][1]["result"]["value"] == 3
+            first_sheet = state["book"]["tables"][0]["sheets"][0]
+            assert first_sheet["calculation_version"] == 1
+            assert first_sheet["cells"][1]["formula"] == "=1+2"
+            assert first_sheet["cells"][1]["result"]["value"] == 3
             sheet = state["book"]["tables"][1]["sheets"][0]
             assert (sheet["calculation_at"], sheet["calculation_zone"], sheet["calculation_version"]) == (
                 "2000-02-29T15:00:00Z",
@@ -256,7 +276,10 @@ def actor_step(folder, action):
             assert reader()["spreadsheet"] == state["book"]
             work = client.get(path + "?workspace=true")
             work.raise_for_status()
-            assert work.json()["spreadsheet"]["tables"][0]["sheets"][0]["cells"][1]["result"]["value"] == 4
+            work_sheet = work.json()["spreadsheet"]["tables"][0]["sheets"][0]
+            assert work_sheet["calculation_version"] == 1
+            assert work_sheet["cells"][1]["formula"] == "=1+3"
+            assert work_sheet["cells"][1]["result"]["value"] == 4
             state["pending_book"] = work.json()["spreadsheet"]
             assert state["pending_book"]["tables"][1]["sheets"][0]["cells"][5]["result"] == {
                 "kind": "number",

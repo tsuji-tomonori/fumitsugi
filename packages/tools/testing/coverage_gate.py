@@ -150,6 +150,11 @@ def static_truth(expr):
     """評価が必要な式に達する前に確定する場合だけ、真偽を返す。"""
     if isinstance(expr, ast.Constant):
         return bool(expr.value)
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set, ast.Dict)):
+        try:
+            return bool(ast.literal_eval(expr))
+        except ValueError, TypeError:
+            return None
     if isinstance(expr, ast.Compare):
         return literal_comparison(expr)
     if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
@@ -157,11 +162,37 @@ def static_truth(expr):
         return None if value is None else not value
     if isinstance(expr, ast.BoolOp):
         stop = isinstance(expr.op, ast.Or)
+        unknown = False
         for operand in expr.values:
             value = static_truth(operand)
-            if value is None or value is stop:
+            if value is stop:
                 return value
-        return not stop
+            if value is None:
+                # 変数だけの検査を後段のTrue/Falseで無効にする式と、実呼出しの例外検査を区別する。
+                if not all(
+                    isinstance(
+                        part,
+                        (
+                            ast.Name,
+                            ast.Load,
+                            ast.Constant,
+                            ast.BoolOp,
+                            ast.boolop,
+                            ast.UnaryOp,
+                            ast.Not,
+                            ast.Compare,
+                            ast.cmpop,
+                            ast.List,
+                            ast.Tuple,
+                            ast.Set,
+                            ast.Dict,
+                        ),
+                    )
+                    for part in ast.walk(operand)
+                ):
+                    return None
+                unknown = True
+        return None if unknown else not stop
     return None
 
 
@@ -205,10 +236,9 @@ def check_assertions(source):
             raise ValueError(f"定数の検査: {node.lineno}")
         if (
             isinstance(expr, ast.Compare)
-            and len(expr.ops) == 1
-            and isinstance(expr.ops[0], (ast.Eq, ast.Is))
+            and all(isinstance(op, (ast.Eq, ast.Is)) for op in expr.ops)
             and not any(isinstance(n, ast.Call) for n in ast.walk(expr))
-            and ast.dump(expr.left) == ast.dump(expr.comparators[0])
+            and all(ast.dump(expr.left) == ast.dump(term) for term in expr.comparators)
         ):
             raise ValueError(f"自己比較: {node.lineno}")
 

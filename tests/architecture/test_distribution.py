@@ -561,8 +561,10 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from packages.tools.build_frontend import (
         SHARED_CHART,
         SHARED_DISPLAY,
+        SHARED_EXPORT,
         SHARED_FORMULA,
         SHARED_FUNCTIONS,
+        SHARED_IMPORT,
         SHARED_LAYOUT,
         SHARED_MODELS,
         SHARED_PIVOT,
@@ -600,6 +602,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         EVIDENCE_OBSERVATIONS,
         EVIDENCE_RUNNER,
         EVIDENCE_SCRIPT,
+        EXPORT_CASES,
+        EXPORT_FIXTURE,
+        EXPORT_OBSERVATIONS,
+        EXPORT_RUNNER,
+        EXPORT_SCRIPT,
         FORMAT_CASES,
         FORMAT_OBSERVATIONS,
         FORMAT_SCRIPT,
@@ -614,6 +621,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         GUIDE_ATOMIC_FIXTURE,
         GUIDE_GAP_CASES,
         GUIDE_GAP_SCRIPT,
+        IMPORT_CASES,
+        IMPORT_FIXTURE,
+        IMPORT_OBSERVATIONS,
+        IMPORT_RUNNER,
+        IMPORT_SCRIPT,
         JOINT_CASES,
         JOINT_SCRIPT,
         MERGE_CASES,
@@ -699,10 +711,18 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         EVIDENCE_SCRIPT,
         EVIDENCE_RUNNER,
         EVIDENCE_MODEL,
+        EXPORT_SCRIPT,
+        EXPORT_RUNNER,
+        EXPORT_FIXTURE,
+        IMPORT_SCRIPT,
+        IMPORT_RUNNER,
+        IMPORT_FIXTURE,
         SHEETS_SCRIPT,
         SHEETS_RUNNER,
         RULES_SCRIPT,
         RULES_RUNNER,
+        SHARED_EXPORT,
+        SHARED_IMPORT,
         SHARED_LAYOUT,
         SHARED_WORKBOOK,
         SHARED_RULES,
@@ -802,13 +822,16 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
-    from tests.distribution_fixtures import native_guide_evidence
+    from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
+    from tests.distribution_fixtures import native_guide_evidence, native_print_fixture
 
     native_guides = native_guide_evidence(checkout / NATIVE_GUIDE_DIRECTORY, checkout)
+    printed = native_print_fixture(checkout / PRINT_DIRECTORY)
     write(
         NATIVE_BROWSER,
         {
             **native_guides,
+            **printed,
             "source": source,
             "distribution": sha256(
                 "\n".join(
@@ -816,7 +839,21 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 ).encode()
             ).hexdigest(),
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
-            "capability": "native-spreadsheet-187-202",
+            "capability": "native-spreadsheet-187-204",
+            "exportCases": EXPORT_CASES,
+            "exportObservations": EXPORT_OBSERVATIONS,
+            "exportBrowser": "Chromium 141.0.0.0",
+            "export_script": sha256((checkout / EXPORT_SCRIPT).read_bytes()).hexdigest(),
+            "export_runner": sha256((checkout / EXPORT_RUNNER).read_bytes()).hexdigest(),
+            "export_fixture": sha256((checkout / EXPORT_FIXTURE).read_bytes()).hexdigest(),
+            "export_model": sha256((checkout / SHARED_EXPORT).read_bytes()).hexdigest(),
+            "importCases": IMPORT_CASES,
+            "importObservations": IMPORT_OBSERVATIONS,
+            "importBrowser": "Chromium 141.0.0.0",
+            "import_script": sha256((checkout / IMPORT_SCRIPT).read_bytes()).hexdigest(),
+            "import_runner": sha256((checkout / IMPORT_RUNNER).read_bytes()).hexdigest(),
+            "import_fixture": sha256((checkout / IMPORT_FIXTURE).read_bytes()).hexdigest(),
+            "import_model": sha256((checkout / SHARED_IMPORT).read_bytes()).hexdigest(),
             "sheetCases": SHEETS_CASES,
             "sheetObservations": SHEETS_OBSERVATIONS,
             "sheetBrowser": "Chromium 141.0.0.0",
@@ -1000,6 +1037,15 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         missing = subprocess.run(assemble, cwd=checkout, env=origin, capture_output=True, text=True)
         assert missing.returncode != 0 and not combined.exists()
         path.write_bytes(prior)
+        printed_pdf = roots[NATIVE] / PRINT_DIRECTORY / "export-1280.pdf"
+        printed_bytes = printed_pdf.read_bytes()
+        printed_pdf.unlink()
+        missing_print = subprocess.run(assemble, cwd=checkout, env=origin, capture_output=True, text=True)
+        assert missing_print.returncode != 0 and not combined.exists()
+        printed_pdf.write_bytes(printed_bytes.replace(b"fixture", b"tampered"))
+        wrong_print = subprocess.run(assemble, cwd=checkout, env=origin, capture_output=True, text=True)
+        assert wrong_print.returncode != 0 and not combined.exists()
+        printed_pdf.write_bytes(printed_bytes)
         # 隔離producer側のmanifest/receiptを整合させて改変しても、通常製品の全bytesと一致しなければ拒否。
         from packages.tools.ci.native_spreadsheet_browser import fingerprint as native_fingerprint
         from packages.tools.ci.provenance import digest
@@ -1528,11 +1574,14 @@ def test_encoder_journey_evidence_guard(expected_error):
         validate_report(ROOT, probe | {"journey": probe["journey"] | {"wrong_rate": 0.2}}, source)
     assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for _, _, _, _, digest in build_encoder.ASSETS)
 
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"][
-        "distribution"
-    ]["steps"]
-    script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["distribution-core"]["steps"]
+    scripts = [item["run"] for item in steps if "build_encoder" in item.get("run", "")]
+    assert len(scripts) == 1
+    script = scripts[0]
     assert script.index("encoder_probe.py") < script.index("encoder_journey") < script.index("encoder_unit")
+    assert "distribution-core" in jobs["distribution"]["needs"]
+    assert "distribution" in jobs["reports"]["needs"]
 
 
 def test_encoder_journey_archive_guard(expected_error):

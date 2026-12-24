@@ -10,6 +10,7 @@ from native_data_ui import append
 from native_format import display
 from native_grid import Grid, cell_label
 from native_grid_ui import Editor as GridEditor
+from native_import_ui import FileImport, check_workbook_size
 from native_merges import Merges
 from native_pivot_ui import draw_result, render_results
 from native_rule_ui import append_decorations, draw_decorations, rule_style
@@ -17,6 +18,7 @@ from native_state import element, lookup, pending
 from native_tables import (
     candidates,
     change_table,
+    collect,
     empty_book,
     from_markdown,
     line_insert,
@@ -449,5 +451,14 @@ def controls(doc, book, editor, latest_href, enabled):
         t.textarea(id="native-export", readonly=True)
         t.button("閉じる", type="button", on_click=lambda _: element("native-export-dialog").close())
 
+    def insert_import(table):
+        data = current or empty_book(doc)
+        new = {**data, "tables": [*data["tables"], table]}
+        text = line_insert(source(), cursor(), table["id"])
+        _, placed = collect(text, new, doc)
+        check_workbook_size(placed)
+        save_state(text, new)
+
+    FileImport(doc, insert_import, chart_guard).controls()
     chart_controls.controls()
     grid_editor.controls()

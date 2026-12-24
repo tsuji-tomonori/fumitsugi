@@ -202,13 +202,17 @@ def files(root, group, *, checkout=Path(".")):
         from packages.tools.build_frontend import DIST, inventory
         from packages.tools.ci.native_distribution import GUIDES, INPUTS, NATIVE_REPORT
         from packages.tools.ci.native_guide_index import hashes as native_guide_hashes
+        from packages.tools.ci.native_print_evidence import DIRECTORY as PRINTS
+        from packages.tools.ci.native_print_evidence import hashes as print_hashes
 
         native_images = native_guide_hashes(root / GUIDES, checkout)
+        printed = print_hashes(root / PRINTS)
         return [
             INPUTS.as_posix(),
             NATIVE_REPORT.as_posix(),
             *((DIST / name).as_posix() for name in sorted(inventory(root / DIST))),
             *((GUIDES / name).as_posix() for name in sorted(native_images)),
+            *((PRINTS / name).as_posix() for name in sorted(printed)),
         ]
     if group == "distribution":
         from packages.tools.ci.native_distribution import CORE, NATIVE, PRODUCERS

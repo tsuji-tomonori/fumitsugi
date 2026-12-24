@@ -23,8 +23,10 @@ def test_screen_route_inventory(tmp_path, expected_error):
     assert any(row[4:6] == ("GET", "/api/catalog") and row[1] == "画面遷移時の自動読込" for row in rows)
     assert any(row[4:6] == ("GET", "/api/audit-records") and "手動検索" in row[1] for row in rows)
     assert any(
-        row[0]=="編集・承認" and "固定版" in row[1] and row[3]=="show_archived_version"
-        and row[4:6]==("GET","/api/documents/{key}/versions/{revision}")
+        row[0] == "編集・承認"
+        and "固定版" in row[1]
+        and row[3] == "show_archived_version"
+        and row[4:6] == ("GET", "/api/documents/{key}/versions/{revision}")
         for row in rows
     )
     assert any(

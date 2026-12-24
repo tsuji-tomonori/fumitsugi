@@ -11,7 +11,7 @@ const dist = "packages/frontend/dist";
 const sourceRoot = "packages/frontend/src/web_app";
 const sources = git("ls-tree","-r","-z","--name-only",sha,"--",sourceRoot)
   .toString().split("\0").filter(file => file.endsWith(".py"));
-const sharedModels = ["packages/model/src/spreadsheet_formula.py","packages/model/src/spreadsheet_functions.py","packages/model/src/spreadsheet_data_table.py","packages/model/src/spreadsheet_pivot.py","packages/model/src/spreadsheet_chart.py","packages/model/src/spreadsheet_display.py","packages/model/src/spreadsheet_rules.py","packages/model/src/spreadsheet_layout.py","packages/model/src/spreadsheet_workbook.py"];
+const sharedModels = ["packages/model/src/spreadsheet_formula.py","packages/model/src/spreadsheet_functions.py","packages/model/src/spreadsheet_data_table.py","packages/model/src/spreadsheet_pivot.py","packages/model/src/spreadsheet_chart.py","packages/model/src/spreadsheet_display.py","packages/model/src/spreadsheet_rules.py","packages/model/src/spreadsheet_layout.py","packages/model/src/spreadsheet_workbook.py","packages/model/src/spreadsheet_import.py","packages/model/src/spreadsheet_export.py"];
 if(sources.includes(sourceRoot+"/native_formula.py")){
   for(const source of sharedModels){
     assert.equal(git("ls-tree","-r","--name-only",sha,"--",source).toString().trim(),source);

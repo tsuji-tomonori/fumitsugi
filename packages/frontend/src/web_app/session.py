@@ -46,9 +46,11 @@ def origin():
     return str(window.location.origin) + "/"
 
 
-async def request(path, method="GET", data=None, *, binary=False, answer_proof=None):
+async def request(path, method="GET", data=None, *, binary=False, answer_proof=None, fresh=False):
     access = current_access()
     options = {"method": method, "headers": {"Authorization": "Bearer " + str(access or "")}}
+    if fresh:
+        options["cache"] = "no-store"
     if answer_proof:
         options["headers"]["X-Fumitsugi-Answer"] = answer_proof
     if data is not None:

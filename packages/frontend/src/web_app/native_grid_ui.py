@@ -6,7 +6,7 @@ from native_borders import border_value, css
 from native_data_model import data_engine, layout_engine, pivot_engine, rule_engine, workbook_engine
 from native_data_ui import Controls as DataControls
 from native_format import FIELDS, display, edit_kind, raw_text
-from native_formula import diagnostics, engine, protected
+from native_formula import diagnostics, engine, formula_text, protected
 from native_grid import AXES, SIZES, Grid, cell_label, column_label, displayed, shown
 from native_merges import Merges
 from native_pivot_ui import PivotControls
@@ -832,7 +832,7 @@ class Editor:
         label = cell_label(*active)
         if not self.formula_dirty:
             self.formula_target = active
-            node("grid-formula-text").value = self.grid.cell(*active).get("formula") or ""
+            node("grid-formula-text").value = formula_text(self.grid.cell(*active))
         node("grid-formula-clock").textContent = (
             "計算時点（UTC）: " + sheet["calculation_at"] + " / " + sheet["calculation_zone"]
             if sheet.get("calculation_at")

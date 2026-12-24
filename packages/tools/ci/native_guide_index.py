@@ -56,6 +56,8 @@ def definitions(checkout=Path(".")):
             "tests/e2e/native_evidence200.cjs",
             "tests/e2e/native_rules201.cjs",
             "tests/e2e/native_sheets202.cjs",
+            "tests/e2e/native_import203.cjs",
+            "tests/e2e/native_export204.cjs",
             "tests/e2e/native_guide_gaps100.cjs",
             "tests/e2e/native_joint100.cjs",
         )
@@ -123,6 +125,8 @@ def check(receipt, source, directory, checkout=Path(".")):
                 "evidenceCases",
                 "rulesCases",
                 "sheetCases",
+                "importCases",
+                "exportCases",
                 "guideGapCases",
                 "jointCases",
             )

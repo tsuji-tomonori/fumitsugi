@@ -88,6 +88,10 @@ def test_evidence_fan_in():
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
     parts = ("native-coverage-a", "native-coverage-b")
+    for name in ("native-browser", *parts):
+        commands = "\n".join(step.get("run", "") for step in jobs[name]["steps"])
+        assert "pdftotext" in commands and "poppler-utils" in commands
+        assert "fonts-noto-cjk" in commands and "fc-list :lang=ja" in commands
     assert jobs["native-pyodide-unit"]["needs"] == ["distribution-core"]
     assert all(
         jobs[name]["needs"] == ["distribution-core"] and jobs[name]["timeout-minutes"] == 25 for name in parts

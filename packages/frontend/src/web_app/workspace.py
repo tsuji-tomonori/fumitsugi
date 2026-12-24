@@ -33,6 +33,7 @@ from markdown_import import (
     validate_sections,
 )
 from native_chart_ui import draw_chart, raw_chart
+from native_export_ui import Export
 from native_inline_ui import render as render_native
 from native_state import form_book, submission_data
 from native_table_ui import controls as native_controls
@@ -693,6 +694,8 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
                         draw_table(tables[ref["table"]], book, scope, reference=reference)
             else:
                 draw_body_section(section, excerpt, doc, work)
+    if not work and scope == "reader" and doc.get("spreadsheet") and doc.get("id"):
+        Export(doc, request, save_attachment).controls()
     if show_attachments:
         attachment_list(doc, work)
 

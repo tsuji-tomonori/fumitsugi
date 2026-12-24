@@ -45,7 +45,7 @@ line = 90
 branch = 85
 
 [tool.fumitsugi.unit]
-modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
+modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.backend.src.catalog", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate",
     "packages.agent.src.retrieval",
     "packages.agent.src.semantic",
     "packages.backend.src.browser_session",

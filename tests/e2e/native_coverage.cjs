@@ -59,6 +59,22 @@ async function checkpoint(phase,page){
     else if(phase.endsWith("-rejected")||phase.endsWith("-approved"))steps={"publication_review.py":[['with t.details(data_native_change=change["kind"]):',"表計算差分を確認"]],"workspace.py":[['reason = None if accept else value("vote-reason").strip()',"承認・差戻し操作"]]};
     else if(phase.endsWith("-archive"))steps={"workspace.py":[['state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',"固定公開版履歴の実取得"]]};
   }
+  if(family==="export"){
+    if(phase.endsWith("-preview"))steps={"session.py":[["options[\"cache\"] = \"no-store\"","公開版の再照会"]],"spreadsheet_export.py":[["rows, cols = visible_coords(sheet, bounds, columns)","非表示・未選択範囲を除外"]],"native_export_ui.py":[["raise ValueError(\"プレビューの変換内容を確認し、同意してください。\")","同意のない出力を拒否"]]};
+    if(phase.endsWith("-formats"))steps={"spreadsheet_export.py":[["return stream.getvalue()","Excelの原本バイトを生成"],["return \"'\" + raw","CSV式注入を保護"],["return target.getvalue().encode(encoding, errors=\"strict\")","CSV文字コードを適用"]]};
+    if(phase.endsWith("-print"))steps={"spreadsheet_export.py":[["body.insert(0, 0)","改ページの見出しを繰り返す"]],"native_export_ui.py":[["window.print()","実ブラウザー印刷を開始"]]};
+    if(phase.endsWith("-chart"))steps={"spreadsheet_export.py":[["elt(root, \"title\", text=chart[\"title\"])","画像原本を生成"]],"native_export_ui.py":[["zip_.writestr(f\"chart-{i}.svg\", svg_bytes(chart))","実SVGのZIP格納"]]};
+    if(phase.endsWith("-stale"))steps={"session.py":[["options[\"cache\"] = \"no-store\"","旧版を再照会"]],"native_export_ui.py":[["self.status(str(exc) or \"取得できません。文書を開き直してください。\")","旧版の出力を拒否"]]};
+    if(phase.endsWith("-revoked"))steps={"session.py":[["options[\"cache\"] = \"no-store\"","失効時を再照会"]],"native_export_ui.py":[["self.status(str(exc) or \"取得できません。文書を開き直してください。\")","再読込後の出力を拒否"]]};
+  }
+  if(family==="import"){
+    if(phase.endsWith("-corrupt"))steps={"native_import_ui.py":[["self.status(str(exc) or \"ファイルを解析できません。\")","破損ファイルの拒否"]]};
+    if(phase.endsWith("-preview"))steps={"spreadsheet_import.py":[["return candidate(sheet, issues, blocked)","実Excelの値と損失の変換"]],"native_import_ui.py":[["self.node(\"preview\").textContent = \"\\n\".join(lines)","全セルの値をプレビュー"]]};
+    if(phase.endsWith("-accepted"))steps={"spreadsheet_import.py":[["raise ValueError(\"未対応項目と値の変換を確認し、同意または中止してください。\")","未同意で変換を拒否"]],"native_import_ui.py":[["self.insert(table)","同意後に新しい表を挿入"]]};
+    if(phase.endsWith("-csv-cancel"))steps={"spreadsheet_import.py":[["return candidate(sheet, issues)","CSVの型と値を確定"]],"native_import_ui.py":[["self.status(\"取り込みを取り消しました。本文と添付は変更していません。\")","取消時の原本保持"]]};
+    if(phase.endsWith("-submitted"))steps={"native_table_ui.py":[["check_workbook_size(placed)","取込表の容量上限"]],"workspace.py":[["notify(\"公開申請中…\" if state[\"view\"].get(\"publication_plan\") else \"即時公開中…\")","公開申請を実行"]]};
+    if(phase.endsWith("-reader"))steps={"native_table_ui.py":[["with t.div(classes=\"table-scroll native-table\", tabindex=\"0\", data_native_table=table[\"id\"]):","承認済み表の表示"]]};
+  }
   if(family==="sheets"){
     if(phase.endsWith("-add"))steps={"native_grid.py":[["self.replace_layout(layout_engine.add(self.table, identifier, name, rows, columns), identifier)","シートを追加"]],"spreadsheet_layout.py":[["changed.update(layout_version=1, initial_sheet=changed[\"sheets\"][0][\"id\"])","シート配置を初期化"]]};
     if(phase.endsWith("-reference"))steps={"native_grid_ui.py":[["text = engine.qualified_address(source[\"name\"], target, True)","名前付き範囲参照"]],"spreadsheet_workbook.py":[["return calc.evaluate((\"range\", formula.address(r1, c1), formula.address(r2, c2)))","別シートの範囲を評価"]],"native_grid.py":[["changed = layout_engine.rename(self.table, identifier, name)","改名した数式参照を更新"]]};

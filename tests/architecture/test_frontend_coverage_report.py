@@ -579,7 +579,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         "browser": "Chromium 141.0.7390.37",
         "externalRequests": 0,
         "pageErrors": 0,
-        "capability": "native-spreadsheet-187-202",
+        "capability": "native-spreadsheet-187-204",
         "guideGapCases": native.GUIDE_GAP_CASES,
         "gridCases": native.GRID_CASES,
         "cases": native.CASES,
@@ -606,6 +606,12 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         "reviewCases": native.REVIEW_CASES,
         "reviewObservations": native.REVIEW_OBSERVATIONS,
         "reviewBrowser": "Chromium 141.0.7390.37",
+        "exportCases": native.EXPORT_CASES,
+        "exportObservations": native.EXPORT_OBSERVATIONS,
+        "exportBrowser": "Chromium 141.0.7390.37",
+        "importCases": native.IMPORT_CASES,
+        "importObservations": native.IMPORT_OBSERVATIONS,
+        "importBrowser": "Chromium 141.0.7390.37",
         "sheetCases": native.SHEETS_CASES,
         "sheetObservations": native.SHEETS_OBSERVATIONS,
         "sheetBrowser": "Chromium 141.0.7390.37",
@@ -647,7 +653,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
     bundle = {"source": source, "stages": stages, "report": report}
     assert measure.check_report(bundle, source, files, tmp_path, baseline, normal) == report
-    assert len(report["native"]["stages"]) == 121
+    assert len(report["native"]["stages"]) == 145
     assert (
         stages["sheets-1280"]["observations"]["sheetCases"] + stages["sheets-320"]["observations"]["sheetCases"]
         == native.SHEETS_CASES
@@ -703,6 +709,8 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         (lambda value: value["stages"].pop("chart"), "工程または通常版"),
         (lambda value: value["stages"]["review-320"]["observations"]["reviewCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["sheets-320"]["observations"]["sheetCases"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["import-320"]["observations"]["importCases"].clear(), "工程・通常版"),
+        (lambda value: value["stages"]["export-320"]["observations"]["exportCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["rules-320"]["observations"]["rulesCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["evidence-320"]["observations"]["evidenceCases"].clear(), "工程・通常版"),
         (lambda value: value["stages"]["bounds"]["observations"]["gridObservations"].clear(), "工程・通常版"),
@@ -813,9 +821,9 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     final = measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
     assert final["baseline_matched"] is True and final["measurements"]["report"] == report
     assert final["baseline_inputs_sha256"]["core"] == raw["inputs_sha256"]["distribution"]
-    # 2つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全19stage/121局面へ統合する。
-    assert len(measure.partition()) == 19
-    assert sum(len(phases) for phases in measure.PHASES.values()) == 121
+    # 2つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全23stage/145局面へ統合する。
+    assert len(measure.partition()) == 23
+    assert sum(len(phases) for phases in measure.PHASES.values()) == 145
     assert not (measure.partition("a") & measure.partition("b"))
     assert measure.partition("a") | measure.partition("b") == measure.partition()
     with expected_error(ValueError, match="分割工程"):
@@ -1220,6 +1228,10 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
         module, name = excluded.split(".")
         with (tests / (module + ".py")).open("a") as target:
             target.write(f"def {name}():\n    raise AssertionError('excluded integration')\n")
+    for name in runner.FIXTURE_ASSETS:
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('{"fixture": "synthetic"}')
     for path in unit.TOOLS:
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1252,6 +1264,9 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
         },
     }
     hashes, ids, negatives = unit.fixture_plan(tmp_path, sha)
+    assert hashes.keys() == set(runner.MODULES) | set(runner.FIXTURE_ASSETS)
+    for name in runner.FIXTURE_ASSETS:
+        assert hashes[name] == hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
     assert ids == negatives == {module + ".test_bad" for module in runner.MODULES}
     rows = {
         name: file_row(
@@ -1368,6 +1383,8 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
         (lambda row: row["observations"].pop(), "fixture"),
         (lambda row: row["observations"][0]["rejections"].clear(), "期待例外"),
         (lambda row: row["fixture_hashes"].clear(), "fixture"),
+        (lambda row: row["fixture_hashes"].pop("tests/e2e/native_import_fixture.json"), "fixture"),
+        (lambda row: row["fixture_hashes"].pop("tests/e2e/native_export_fixture.json"), "fixture"),
         (lambda row: row["tools"].clear(), "計測器"),
         (lambda row: row["wheels"].clear(), "固定wheel"),
         (lambda row: row["pure_sources"].pop(), "配布在庫"),

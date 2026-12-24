@@ -103,6 +103,19 @@ def demo_review_evidence(directory: Path, source: str):
     return directory
 
 
+def guide_image_evidence(directory):
+    """原画と赤枠が同寸法・異なるバイト列である合成PNGを登録する。"""
+    from packages.tools.ci.guide_images import FILES
+
+    directory.mkdir(parents=True, exist_ok=True)
+    originals = sorted(name for name in FILES if name.endswith("-original.png"))
+    for index, filename in enumerate(originals):
+        width, height = 390 + index, 80
+        (directory / filename).write_bytes(_png(width, height, 0))
+        (directory / filename.replace("-original.png", "-marked.png")).write_bytes(_png(width, height, 1))
+    return directory
+
+
 def native_guide_evidence(directory, checkout=Path(".")):
     """構造検査の合成画像。実ブラウザー画像と混同しない。"""
     from hashlib import sha256
@@ -198,3 +211,18 @@ def capacity_evidence(root, source):
         "同時実行": None,
     }
     return record
+
+
+def native_print_fixture(directory):
+    """manifestの構造検査用ダミー。実PDFの生成・抽出はChromium工程で別に確認する。"""
+    from packages.tools.ci.native_print_evidence import hashes
+
+    directory.mkdir(parents=True)
+    for width in (1280, 320):
+        (directory / f"export-{width}.pdf").write_bytes(f"%PDF-1.4\nfixture {width}\n%%EOF\n".encode())
+        (directory / f"export-{width}.txt").write_text(
+            "見出し 結合の原文\f見出し 最後まで印刷されます\f", encoding="utf-8"
+        )
+        (directory / f"export-chart-{width}.pdf").write_bytes(f"%PDF-1.4\nchart fixture {width}\n%%EOF\n".encode())
+        (directory / f"export-chart-{width}.txt").write_text("売上 総計 3500\f", encoding="utf-8")
+    return {"print_artifacts": hashes(directory)}
