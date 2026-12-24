@@ -269,6 +269,56 @@ CASE_OPERATIONS = {
             "absent-attachment": ("GET", ATTACHMENT, 404),
         }.items()
     },
+    "tests/test_storage.py::test_catalog_pages": {
+        "capability": Operation(
+            "新APIの一覧能力を本人情報と同時に明示する",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "reader", "auditor": False, "admin": False, "catalog_paging": True}',
+        ),
+        "legacy": Operation(
+            "旧APIは閲覧範囲の文書と公開版の全量を順序通り返す",
+            ("GET", "/api/documents", 200),
+            '[(row["id"], row["revision"]) for row in response.json()] == visible',
+        ),
+        **{
+            name: Operation(
+                "権限適用後の総件数とページの文書を照合する：" + name,
+                ("GET", "/api/catalog", 200),
+                "seen == (actual, len(visible), visible[(actual - 1) * 10 : actual * 10])",
+            )
+            for name in ("first", "middle", "last", "clamp")
+        },
+        "filtered": Operation(
+            "メタデータとスペースの積集合を返す",
+            ("GET", "/api/catalog", 200),
+            "seen == (len(tags), tags[20:30])",
+        ),
+        "empty": Operation(
+            "範囲外の件数は0と空配列",
+            ("GET", "/api/catalog", 200),
+            '(body["number"], body["total"], body["rows"]) == (1, 0, [])',
+        ),
+        "reference": Operation(
+            "許可された版の引用可否だけを返す",
+            ("GET", "/api/catalog", 200),
+            "seen == ([scoped[0]], [], True, True)",
+        ),
+        "revoked": Operation(
+            "掲載停止・所属解除後の残存範囲と引用拒否を返す",
+            ("GET", "/api/catalog", 200),
+            'seen == (len(remaining), [], remaining[(body["number"] - 1) * 10 :])',
+        ),
+        "locked": Operation(
+            "閲覧申請対象の題名だけを返し版・メタデータ・引用資格は返さない",
+            ("GET", "/api/catalog", 200),
+            'seen == (1, [(locked["id"], None, {}, True)], [], False)',
+        ),
+        "outside-reviewer": Operation(
+            "所属外の承認担当者にも現時点の作業入口を示す",
+            ("GET", "/api/catalog", 200),
+            'body["work"] is True and body["rows"] == []',
+        ),
+    },
     "tests/test_storage.py::test_document_windows": {
         **{
             f"{name}-{key}": operation

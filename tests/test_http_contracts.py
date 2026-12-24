@@ -501,7 +501,7 @@ def test_openapi_parameters(client, checked_response):
             "trace": "00000000-0000-4000-a000-000000000001",
             "name": "file.txt",
         }
-        for key, (invalid, error_type) in zip(parameter.keys, parameter.failures, strict=True):
+        for index, (key, (invalid, error_type)) in enumerate(zip(parameter.keys, parameter.failures, strict=True)):
             path_values = defaults.copy()
             params = {}
             options = {"json": {"label": "項目", "visibility": "全員"}} if parameter.method == "PUT" else {}
@@ -510,7 +510,7 @@ def test_openapi_parameters(client, checked_response):
             elif invalid is not None:
                 params[parameter.name] = invalid
             path = parameter.path.format(**path_values)
-            location = [parameter.location, parameter.name]
+            location = parameter.location_for(index)
             with checked_response(key, path, params=params, **options) as response:
                 body = response.json()
                 seen = (

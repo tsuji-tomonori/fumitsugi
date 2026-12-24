@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { mkdir } = require("node:fs/promises");
 const { join } = require("node:path");
 
-module.exports = async function inquiryReplyRecovery(browser, portal, evidence) {
+module.exports = async function inquiryReplyRecovery(browser, portal, evidence, guideCapture) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const reporter="reader-fixture", reviewer="review-fixture", successor="browser-fixture";
   const context=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
@@ -183,6 +183,7 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
           assert.equal(await hint.textContent(),"200文字以内で入力してください。");
           assert.equal(await reply.evaluate(el=>el===document.activeElement),true);
           assert.deepEqual(invalidWrites,[],"[inquiry-answer-length-no-write]");
+          if(guideCapture && width===1280 && mode==="light") await guideCapture(page,"100-inquiry-limit",reply);
           await reply.fill("合成・修正した回答");
           assert.equal(await hint.isVisible(),false,label);
           assert.equal(await reply.getAttribute("aria-invalid"),null,label);

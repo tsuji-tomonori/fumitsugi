@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function bulletinInputs(browser, portal) {
+module.exports = async function bulletinInputs(browser, portal, guideCapture) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const context = await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
   const owner = "browser-fixture", member = "reader-fixture", other = "editor-fixture";
@@ -18,7 +18,9 @@ module.exports = async function bulletinInputs(browser, portal) {
       kind:"部署",name:groupName,leaders:["browser-user"],members:["reader"],
     });
     const notices = async actor => (await call(actor,"messages")).items.filter(row=>row.kind==="周知" && row.title===title);
-    await context.addInitScript(token=>localStorage.setItem("access",token),owner);
+    await context.addInitScript(({token,origin})=>{
+        if(window.top===window && location.origin===origin) localStorage.setItem("access",token);
+      },{token:owner,origin:new URL(portal).origin});
     const page = await context.newPage(), calls = [];
     const isBulletin = request => request.method()==="POST" && new URL(request.url()).pathname==="/api/bulletins";
     page.on("request",request=>{if(isBulletin(request))calls.push(request.postDataJSON());});
@@ -93,6 +95,7 @@ module.exports = async function bulletinInputs(browser, portal) {
         await page.locator("#bulletin-title[aria-invalid=true]:focus").waitFor();
         assert.equal(await input.inputValue(),written);
         assert.equal(calls.length,before,"[bulletin-codepoint-limit] 201文字は確認通信を送らない");
+        if(guideCapture) await guideCapture(page,"100-bulletin-limit",input);
       } else {
         const checked = nextResponse();
         await exactButton("対象と内容を確認").click();

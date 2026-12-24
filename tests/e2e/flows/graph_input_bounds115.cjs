@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function graphInputBounds(page, panel, key, commitButton, groupIds) {
+module.exports = async function graphInputBounds(page, panel, key, commitButton, groupIds, stageCount=false) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   assert.equal(new Set(groupIds).size,33);
   const rows=panel.locator("#"+key+"-graph-rows fieldset");
@@ -55,7 +55,42 @@ module.exports = async function graphInputBounds(page, panel, key, commitButton,
     assert.equal(await error.innerText(),"");
     for(const name of fields) assert.equal(await controls[name].inputValue(),original[name]);
     assert.deepEqual(writes,[],"[graph-corrected-input-still-unsaved]");
+    if(stageCount){
+      const before=await rows.count();
+      const add=panel.locator("#"+key+"-add-stage");
+      for(let n=before;n<32;n++){
+        await add.press("Enter");
+        assert.equal(await rows.count(),n+1);
+      }
+      assert.equal(await error.innerText(),"");
+      await add.press("Enter");
+      assert.equal(await rows.count(),32,"[graph-stage-count-bound] 33段階目は追加しない");
+      assert.equal(await error.innerText(),"32段階以内にしてください。");
+      assert.deepEqual(writes,[],"[graph-stage-count-no-write]");
+      for(let n=32;n>before;n--){
+        await rows.last().getByRole("button",{name:"この段階を削除"}).press("Enter");
+      }
+      assert.equal(await error.innerText(),"");
+      assert.equal(await rows.count(),before);
+      for(const name of fields) assert.equal(await controls[name].inputValue(),original[name]);
+      assert.deepEqual(writes,[],"[graph-stage-count-restored]");
+    }
   }finally{
     page.off("request",observe);
+  }
+};
+
+// UIは実保存済み経路を無効化時にも保持する。バックエンドの機能停止・書込拒否は
+// test_joint_graph_native_off_transition が実APIで検査する。
+module.exports.readOnly = async function readOnly(panel,key,stored) {
+  const hidden=panel.locator("#"+key);
+  assert.equal(await hidden.isDisabled(),true);
+  assert.equal(await hidden.isHidden(),true);
+  assert.equal(await hidden.inputValue(),stored.join("\n"),"[graph-disabled-retains-stored]");
+  assert.equal(await panel.locator("#"+key+"-mode").count(),0);
+  assert.equal(await panel.locator("#"+key+"-add-stage").count(),0);
+  for(const token of stored){
+    const id=JSON.parse(token.slice("stage:".length)).id;
+    await panel.locator("ol.stages li").filter({hasText:new RegExp("^"+id+"：")}).first().waitFor();
   }
 };

@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const {mkdir} = require("node:fs/promises");
+const {mkdir,readFile} = require("node:fs/promises");
 const {join} = require("node:path");
 
 const {textContrast} = require("./shared_palette116.cjs");
@@ -229,7 +229,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.equal(operations.filter(name=>name==="回答参照").length,1);
     assert.equal(await audit.getByText(term,{exact:true}).count(),0);
     await periodLabel(auditorPage,start,end).waitFor();
-    await checkpoint?.("auditor-detail",auditorPage);
+    await checkpoint?.("auditor-detail",auditorPage,a.id);
 
     const day = "2100-01-01";
     const future = rowsFor(await collect(auditorPage,day,day),[a,b]);
@@ -291,14 +291,115 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.deepEqual(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents(),operations);
     await api(editor,a.resource+"/publication",200,{action:"再公開",expected:paused.sequence});
     assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[expectedA]);
+    const beforeMove=await api(auditor,a.resource+"/audit",200);
+    async function leave(group) {
+      const response=await fixtures.request.put(new URL("api/groups/"+group.id,origin).href,{
+        headers:{Authorization:"Bearer "+admin},data:{kind:group.kind,name:group.name,leaders:group.leaders,
+          members:[],expected:group.generation}
+      });
+      assert.equal(response.status(),200,await response.text());
+      assert.deepEqual((await response.json()).members,[]);
+    }
+    await leave(audience);
+    const singleAffiliation=(await collect(auditorPage,start,end)).map(cells);
+    assert.deepEqual(singleAffiliation,[expectedA],
+      "[usage-single-affiliation] 兼務先に残る利用者を一人として維持する");
+    await leave(overlap);
+    await group("部署","集計試験・異動先",["reader"]);
+    await api(reader,a.resource,404);
+    const moved=[titleA,"2","0","0","0","0"];
+    const afterMove=(await collect(auditorPage,start,end)).map(cells);
+    assert.deepEqual(afterMove,[moved],
+      "[usage-membership-move] 現在の権限外となった人の利用を集計から除く");
+    assert.deepEqual(await visibleRow(auditorPage,titleA).getByRole("cell").allTextContents(),moved);
+    const auditAgain=auditorPage.waitForResponse(reply=>new URL(reply.url()).pathname==="/api/"+a.resource+"/audit");
+    await selector.getByRole("button",{name:"閲覧明細",exact:true}).click();
+    const retained=await auditAgain;
+    assert.equal(retained.status(),200);
+    const retainedRows=await retained.json();
+    assert.deepEqual(retainedRows,beforeMove,"[usage-membership-history] 所属異動前の監査履歴を維持する");
+    await audit.waitFor();
+    await audit.getByRole("row").nth(beforeMove.length).waitFor();
+    const screenKinds=(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents()).toSorted();
+    assert.deepEqual(screenKinds,beforeMove.map(row=>row.kind).toSorted(),"[usage-membership-history-screen] 監査の表示も維持する");
+    await periodLabel(auditorPage,start,end).waitFor();
+    // Compare semantic records between independent fixtures; actual IDs/dates
+    // remain subject to the full same-run equality assertion above.
+    const stableAudit=rows=>rows.map(row=>[row.actor,row.kind,row.source??""])
+      .toSorted((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    const membershipMove={singleAffiliation,afterMove,auditBefore:stableAudit(beforeMove),
+      auditAfter:stableAudit(retainedRows),screenKinds};
+    await checkpoint?.("after-membership-move",auditorPage,a.id);
     return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),metrics:metricsValues,
-      operations:operations.toSorted(),retry:true,screenshots};
+      operations:operations.toSorted(),retry:true,screenshots,membershipMove};
   } finally {
     await Promise.all(contexts.map(context=>context.close()));
     await fixtures.close();
   }
 };
 
+
+// OPS-051: 集計期間から監査の独立した検索条件を設定し、同じ検索票の全行を出力する。
+module.exports.auditExport=async function auditExport(page,document,guideCapture) {
+  const panel=page.locator("#audit-filters");
+  if(await panel.getAttribute("open")===null)await panel.locator("summary").click();
+  const start=await page.locator("#period-start").inputValue(),end=await page.locator("#period-end").inputValue();
+  await page.locator("#audit-start").fill(start);
+  await page.locator("#audit-end").fill(end);
+  await page.locator("#audit-document").fill(document);
+  await page.locator("#audit-trace").fill("");
+  await page.locator("#audit-operation").fill("");
+  const action=panel.getByRole("button",{name:"監査記録を出力",exact:true});
+  let uncheckedPosts=0,uncheckedDownloads=0;
+  const observeRequest=request=>{if(new URL(request.url()).pathname==="/api/audit-export")uncheckedPosts++};
+  const observeDownload=()=>uncheckedDownloads++;
+  page.on("request",observeRequest);page.on("download",observeDownload);
+  try {
+    await action.click();
+    await page.getByRole("alert").filter({hasText:"監査記録を検索し直してください。"}).waitFor();
+    assert.deepEqual([uncheckedPosts,uncheckedDownloads],[0,0],"[usage-audit-search-required]");
+  }finally{page.off("request",observeRequest);page.off("download",observeDownload)}
+  const query=async (button,number,snapshot)=>{
+    const [reply]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-records"&&r.request().method()==="GET"),button.click()]);
+    assert.equal(reply.status(),200);
+    const params=new URL(reply.url()).searchParams;
+    assert.deepEqual([params.get("document"),params.get("start"),params.get("end"),params.get("page")],[document,start||null,end||null,String(number)]);
+    assert.equal(params.get("snapshot"),snapshot?.snapshot??null);
+    assert.equal(params.get("as_of"),snapshot?.as_of??null);
+    const data=await reply.json();
+    await panel.getByRole("heading",{name:"監査記録の検索結果",exact:true}).waitFor();
+    await panel.getByText(`${data.total}件・${data.page}/${data.pages}ページ`,{exact:true}).waitFor();
+    assert.equal(data.page,number);assert.ok(data.snapshot&&data.as_of);
+    if(snapshot)assert.deepEqual([data.total,data.pages,data.snapshot,data.as_of],[snapshot.total,snapshot.pages,snapshot.snapshot,snapshot.as_of]);
+    return data;
+  };
+  const first=await query(panel.getByRole("button",{name:"監査記録を検索",exact:true}),1);
+  const expected=[...first.rows];
+  assert.ok(first.total>0,"指定文書・期間に実測済みの閲覧履歴がある");
+  for(let number=2;number<=first.pages;number++){
+    const next=await query(panel.getByRole("button",{name:"次の監査ページ",exact:true}),number,first);
+    expected.push(...next.rows);
+  }
+  assert.equal(new Set(expected.map(row=>row.id)).size,first.total);
+  if(guideCapture)await guideCapture(page,"100-audit-export",action);
+  const [returned,file]=await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-export"&&r.request().method()==="POST"),
+    page.waitForEvent("download"),action.click(),
+  ]);
+  assert.equal(returned.status(),200);
+  const params=new URL(returned.url()).searchParams;
+  assert.deepEqual([params.get("document"),params.get("start"),params.get("end"),params.get("as_of"),params.get("snapshot")],
+    [document,start||null,end||null,first.as_of,first.snapshot],"[usage-audit-export-snapshot]");
+  assert.deepEqual([await page.locator("#period-start").inputValue(),await page.locator("#period-end").inputValue(),
+    await page.locator("#audit-start").inputValue(),await page.locator("#audit-end").inputValue()],[start,end,start,end]);
+  const rows=await returned.json(),bytes=await readFile(await file.path());
+  assert.equal(file.suggestedFilename(),"audit.json");assert.ok(bytes.length>0);
+  assert.deepEqual(rows,expected,"[usage-audit-export-all-pages]");
+  assert.ok(rows.every(row=>row.document===document));
+  assert.deepEqual(JSON.parse(bytes.toString("utf8")),rows,"[usage-audit-export-file]");
+  await page.getByText("監査記録を"+rows.length+"件出力しました。",{exact:true}).waitFor();
+  return {count:rows.length,pages:first.pages,as_of:first.as_of,snapshot:first.snapshot,bytes:bytes.length};
+};
 
 // OPS-051 / UI-003: 名簿の閲覧範囲を持つ監査担当で、同じ集計画面の開閉と長い所属名を検査する。
 async function checkLongGroup(page,capture) {

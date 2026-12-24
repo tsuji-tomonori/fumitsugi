@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const {mkdir} = require("node:fs/promises");
+const {mkdir,readFile} = require("node:fs/promises");
 const {join} = require("node:path");
 
 const title = "表示切替を確認する長い文書";
@@ -7,6 +7,8 @@ const sectionTitle = "出張の精算";
 const quote = "旅費精算は帰着後8営業日以内です。";
 const deepQuote = "代替の備品代は毎月20日までに精算します。";
 const paragraph = "この段落は表示切替の確認に使う合成テキストです。".repeat(2);
+const attachmentName = "読み順の確認.txt";
+const attachmentBytes = Buffer.from("読み順を検証する合成の添付ファイル。");
 
 async function publishLongDocument(browser, origin) {
   const context = await browser.newContext();
@@ -29,7 +31,9 @@ async function publishLongDocument(browser, origin) {
       heading,text:i===3?"短い節にも目次から移動できます。":(i===1 ? quote+"\n\n==文書の重要箇所==\n\n" : "")+
         Array.from({length:31},(_,j)=>paragraph+" "+i+"/"+j).join("\n\n")+(i===1 ? "\n\n"+deepQuote : ""),
     }));
-    const saved = await post("editor","documents/"+doc.id+"/revisions",{expected:doc.sequence,title,sections});
+    const saved = await post("editor","documents/"+doc.id+"/revisions",{expected:doc.sequence,title,sections,
+      attachments:[{name:attachmentName,data:attachmentBytes.toString("base64")}],
+    });
     assert.match(saved.published,/^[a-f0-9]{32}$/);
     return {id:doc.id, revision:saved.published};
   } finally {
@@ -62,6 +66,58 @@ async function capture(page, name) {
   assert.doesNotMatch(await page.locator("body").innerText(), /[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
   await mkdir(dir,{recursive:true});
   await page.screenshot({path:join(dir,name+".png"),animations:"disabled"});
+}
+
+async function bodyFirst(page, doc, width, touch) {
+  const card = page.locator(".reader-card"), side = page.locator("#reader-side");
+  const heading = card.getByRole("heading",{name:title,level:1,exact:true});
+  const first = card.locator("#read-section-1 h3");
+  assert.ok(await card.evaluate(node =>
+    node.compareDocumentPosition(document.getElementById("reader-side")) & Node.DOCUMENT_POSITION_FOLLOWING),
+    "[reader-body-before-side-dom] 読み上げ順・フォーカス順も本文を先にする");
+  const [bodyRect, sideRect] = await Promise.all([card.boundingBox(),side.boundingBox()]);
+  if (!touch) {
+    assert.ok(bodyRect.x+bodyRect.width < sideRect.x,"PCでは補助情報を本文の右側に保つ");
+    assert.equal(await page.getByRole("button",{name:"添付ファイルへ移動"}).isVisible(),false);
+    return;
+  }
+  assert.ok(bodyRect.y+bodyRect.height <= sideRect.y,
+    "[reader-body-before-side] 狭幅では本文を先に読む");
+  const titleRect = await heading.boundingBox(), firstRect = await first.boundingBox();
+  assert.ok(titleRect.y>=0 && titleRect.y+titleRect.height<=850 &&
+    firstRect.y+firstRect.height<=850,"[reader-first-screen] タイトルと本文の最初の節が最初の画面に見える");
+  await capture(page,width+"-reading-first");
+  const controls = [
+    page.getByRole("button",{name:"プレビュー",exact:true}),
+    page.getByRole("button",{name:"原文",exact:true}),
+    page.getByRole("button",{name:"目次を開く",exact:true}),
+    page.getByRole("button",{name:"AIを開く",exact:true}),
+    page.getByRole("button",{name:"添付ファイルへ移動",exact:true}),
+  ];
+  await controls[0].focus();
+  for (const control of controls.slice(1)) {
+    await page.keyboard.press("Tab");
+    assert.ok(await control.evaluate(node=>node===document.activeElement),"本文表示→目次→AI→添付の順");
+    await clickable(control,"本文を読み始めた位置から補助情報を開ける");
+  }
+  const fileHeading = side.getByRole("heading",{name:"添付ファイル",exact:true});
+  await controls.at(-1).press("Enter");
+  await fileHeading.waitFor();
+  assert.ok(await fileHeading.evaluate(node=>node===document.activeElement));
+  await clickable(fileHeading,"長い本文の末尾にある添付へ直接移動");
+  await page.keyboard.press("Tab");
+  const file = side.getByRole("button",{name:"添付 · "+attachmentName,exact:true});
+  assert.ok(await file.evaluate(node=>node===document.activeElement));
+  await capture(page,width+"-reading-attachment-focus");
+  const request = page.waitForRequest(req=>new URL(req.url()).pathname.endsWith("/attachments/"+encodeURIComponent(attachmentName)));
+  const download = page.waitForEvent("download");
+  await file.press("Enter");
+  assert.equal(new URL((await request).url()).searchParams.get("revision"),doc.revision);
+  const item = await download;
+  assert.equal(item.suggestedFilename(),attachmentName);
+  assert.deepEqual(await readFile(await item.path()),attachmentBytes);
+  await page.getByText("「"+attachmentName+"」を取得し、ブラウザーでダウンロードを開始しました。",{exact:true}).waitFor();
+  await page.evaluate(()=>window.scrollTo(0,0));
 }
 
 async function drawerFlow(page, doc, width, heading, raw, preview) {
@@ -182,7 +238,7 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
   return {rawY, afterEscape, afterToc, afterReply, cited};
 }
 
-async function checkLongQuestion(page, doc, width) {
+async function checkLongQuestion(page, doc, width, guideCapture) {
   const mobile = width===390;
   const panel = page.locator("#reader-panel-ai");
   if (mobile) {
@@ -217,6 +273,7 @@ async function checkLongQuestion(page, doc, width) {
     assert.deepEqual(await turns.allTextContents(),history);
     assert.equal(page.url(),location);
     await capture(page,width+"-reader-question-too-long");
+    if(guideCapture && width===1440) await guideCapture(page,"100-reader-question-limit",focus);
     await focus.fill("旅費精算");
     const answer = page.waitForResponse(out=>isAnswer(out.request()));
     await ask.click();
@@ -239,7 +296,39 @@ async function checkLongQuestion(page, doc, width) {
   }
 }
 
-async function readerAnchorFlow(browser, origin) {
+async function compactReader(browser, origin, doc) {
+  const context = await browser.newContext({locale:"ja-JP",viewport:{width:320,height:640},hasTouch:true,isMobile:true});
+  try {
+    await context.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+    const page = await context.newPage();
+    await page.goto(new URL("#document/"+doc.id,origin).href);
+    await page.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    const launcher = page.getByRole("button",{name:"目次を開く",exact:true});
+    await launcher.tap();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button",{name:sectionTitle,exact:true}).tap();
+    await dialog.waitFor({state:"hidden"});
+    const heading = page.locator("#read-section-2 h3"), original = page.locator("[data-source-section='1']");
+    const toolbar = page.locator(".view-modes");
+    const toolbarHeight = await toolbar.evaluate(node=>node.getBoundingClientRect().height);
+    assert.ok(toolbarHeight>96,"[reader-compact-wrap] 320pxで操作バーが折り返された条件を再現");
+    const before = await exposed(heading,"320px: 目次から開いた本文");
+    const raw = page.getByRole("button",{name:"原文",exact:true});
+    await clickable(raw,"折り返された操作バーでも原文へ切替可能");
+    await raw.tap();
+    const source = await exposed(original,"320px: 原文の同じ節");
+    assert.ok(Math.abs(before-source)<=3,"[reader-compact-position] 折り返し時も同じ節を保つ");
+    await page.getByRole("button",{name:"プレビュー",exact:true}).tap();
+    const after = await exposed(heading,"320px: プレビューの同じ節");
+    assert.ok(Math.abs(before-after)<=3);
+    await capture(page,"320-reading-first-compact-citation");
+    return {width:320,toolbarHeight,before,source,after};
+  } finally { await context.close(); }
+}
+
+
+async function readerAnchorFlow(browser, origin, guideCapture) {
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const doc = await publishLongDocument(browser,origin);
   const positions = [];
@@ -257,6 +346,7 @@ async function readerAnchorFlow(browser, origin) {
       await page.getByRole("heading",{name:title,level:1,exact:true}).waitFor();
       assert.equal(await page.evaluate(()=>innerWidth),width);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await bodyFirst(page,doc,width,touch);
       const toc = page.locator(".reading-toc");
       if (touch) {
         const summary = toc.locator("summary");
@@ -363,13 +453,14 @@ async function readerAnchorFlow(browser, origin) {
           `[reader-toc-last] ${width}:${endY} -> ${endPreviewY} -> ${endAgain}`);
       }
 
-      if (width===1440 || width===390) await checkLongQuestion(page,doc,width);
+      if (width===1440 || width===390) await checkLongQuestion(page,doc,width,guideCapture);
 
       positions.push({width,height:850,touch,before,original:originalY,after,mid,rawMid:rawMid.y,citationY,highlightY,deepY,drawer});
     } finally {
       await context.close();
     }
   }
+  positions.push(await compactReader(browser,origin,doc));
   return positions;
 }
 

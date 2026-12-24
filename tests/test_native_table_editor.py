@@ -105,6 +105,25 @@ def test_native_table_conversion_guards():
     maximum = new_table(DOC, "表", 1000, 100)["sheets"][0]
     assert len(maximum["rows"]) == 1000 and len(maximum["columns"]) == 100
 
+    def source(rows, columns, value="x"):
+        line = "|" + "|".join([value] * columns) + "|"
+        separator = "|" + "|".join(["---"] * columns) + "|"
+        return "\n".join([line, separator, *([line] * (rows - 1))])
+
+    assert len(candidates(source(1000, 1))[0]["rows"]) == 1000
+    assert not candidates(source(1001, 1))
+    assert len(candidates(source(1, 100))[0]["rows"][0]) == 100
+    assert not candidates(source(1, 101))
+    valid = from_markdown(DOC, "5,000セル", candidates(source(50, 100))[0])
+    assert len(valid["sheets"][0]["cells"]) == 5000
+    too_many = candidates(source(51, 100))[0]
+    with pytest.raises(ValueError, match="5,000個"):
+        from_markdown(DOC, "5,100セル", too_many)
+    with pytest.raises(ValueError, match="8,000文字"):
+        from_markdown(DOC, "長すぎる値", candidates(source(1, 1, "😀" * 8001))[0])
+    valid_text = from_markdown(DOC, "8,000文字", candidates(source(1, 1, "😀" * 8000))[0])
+    assert valid_text["sheets"][0]["cells"][0]["input"]["value"] == "😀" * 8000
+
 
 def test_native_table_export_preserves_original():
     """数式は表示値としてMarkdownに書き出し、ネイティブ表のデータは変更しない。"""

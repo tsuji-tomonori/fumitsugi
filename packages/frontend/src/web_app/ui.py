@@ -1,5 +1,6 @@
 import asyncio
 import re
+from urllib.parse import urlencode
 
 from editor_contract import FORM_FIELDS
 from js import Event, Object, document, window
@@ -7,8 +8,10 @@ from navigation import (
     access_detail_available,
     address,
     board_page,
+    catalog_support,
     decode,
     document_page,
+    legacy_catalog,
     menu,
     share_text,
     space_index,
@@ -712,9 +715,39 @@ async def visit(href, history=False, *, citation=False):
         positions[state["url"]] = (top, bool(filters and filters.open), opened)
         if len(positions) > 25:
             del positions[next(iter(positions))]
-    me, groups, documents, work = await asyncio.gather(
-        request("me"), request("groups"), request("documents"), request("documents?workspace=true")
+    tag, query, shelf, space = (params.get(name, "") for name in ("tag", "q", "shelf", "space"))
+    raw_number = params.get("p", "1")
+    requested = max(1, int(raw_number)) if raw_number.isdecimal() and len(raw_number) <= 8 else 1
+    catalog_list = page == "文書" and not key
+    plain = catalog_list and not query and shelf not in ("お気に入り", "最近")
+    hits = await document_hits(query) if catalog_list and query else []
+    references = {hit["document"] for hit in hits}
+    references.update(
+        hit["document"]
+        for turn in state.get("reader_turns", ())
+        for hit in (turn.get("result") or {}).get("citations", ())
     )
+    if old_page == "文書" and (previous_view := (state.get("view") or {}).get("document")):
+        references.add(previous_view)
+    options = [("references", ref) for ref in sorted(references)]
+    if plain:
+        options.extend((("number", requested), ("metadata", tag), ("space", space)))
+    me, groups = await asyncio.gather(request("me?catalog=true"), request("groups"))
+    supported = catalog_support(me)
+    work = []
+    if supported:
+        catalog = await request("catalog?" + urlencode(options))
+        if page == "編集・承認":
+            work = await request(
+                "documents?workspace=true"
+                + ("&document=" + key if key and valid_detail(page, key, params) else "")
+            )
+        elif page == "操作履歴" and params.get("board"):
+            work = await request("documents?workspace=true")
+    else:
+        public, work = await asyncio.gather(request("documents"), request("documents?workspace=true"))
+        catalog = legacy_catalog(me, groups, public, work, requested if plain else 0, tag, space, references)
+    documents = catalog["permitted"]
     projects = [g for g in groups if g["kind"] == "プロジェクト" and g["is_member"]]
     if state.get("me", {}).get("subject") != me.get("subject"):
         positions.clear()
@@ -734,9 +767,23 @@ async def visit(href, history=False, *, citation=False):
                 return False
             href = address("文書")
             page, key, params = decode(href)
+            # 旧版の拒否後に詳細用の参照情報を一覧行として使わない。
+            tag = query = shelf = space = ""
+            requested = 1
+            plain = True
+            if supported:
+                catalog = await request("catalog?number=1")
+            else:
+                public, work = await asyncio.gather(request("documents"), request("documents?workspace=true"))
+                catalog = legacy_catalog(me, groups, public, work, 1, "", "", set())
     state["me"] = me
-    sections = menu(me, projects, work, documents)
-    spaces = space_index(groups, documents)
+    sections = menu(me, projects, [{}] if catalog["work"] else [], [{"can_view_metrics": catalog["metrics"]}])
+    spaces = dict(
+        sorted(
+            ((g["id"], (g["name"], set())) for g in groups if g["id"] in catalog["spaces"]),
+            key=lambda item: (item[1][0], item[0]),
+        )
+    )
     previous = state.get("url", "")
     next_page = dict(
         page=page,
@@ -763,7 +810,8 @@ async def visit(href, history=False, *, citation=False):
         projects=projects,
         sections=sections,
         spaces=spaces,
-        docs=documents,
+        docs=[],
+        catalog_page=None,
         dirty=False,
         number=1,
         guide_role=params.get("role", ""),
@@ -775,46 +823,46 @@ async def visit(href, history=False, *, citation=False):
     if page not in [p for pages in sections.values() for p in pages]:
         next_page.update(denied=True, page=page or "画面が見つかりません")
     elif page == "文書" and not key:
-        tag, query = params.get("tag", ""), params.get("q", "")
-        shelf = params.get("shelf", "")
-        if shelf in ("お気に入り", "最近"):
-            documents = await request("shelf?kind=" + shelf)
-        space = params.get("space", "")
-        members = spaces.get(space, ("", set()))[1]
-        next_page.update(shelf=shelf, space=space)
-        filtered = [
-            row
-            for row in documents
-            if (not tag or tag in row.get("metadata", {})) and (not space or row["id"] in members)
-        ]
-        next_page.update(query=query, metadata_filter=tag, docs=filtered)
-        if query:
-            hits = await document_hits(query)
-            permitted = {
-                (row["id"], row["revision"])
-                for row in filtered
-                if row["revision"] and not row.get("requires_request")
-            }
-            next_page["result"] = [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
-        number = params.get("p", "1")
-        requested = int(number) if number.isdecimal() and len(number) <= 8 else 1
-        rows = filtered if next_page["result"] is None else next_page["result"]
-        number, _, _ = document_page(rows, requested)
-        next_page["number"] = number
+        next_page.update(shelf=shelf, space=space, query=query, metadata_filter=tag)
+        if plain:
+            number = catalog["number"]
+            next_page.update(docs=catalog["rows"], catalog_page=catalog, number=number)
+        else:
+            if shelf in ("お気に入り", "最近"):
+                candidates = await request("shelf?kind=" + shelf)
+            else:
+                candidates = documents
+            members = space_index(groups, candidates).get(space, ("", set()))[1]
+            filtered = [
+                row
+                for row in candidates
+                if (not tag or tag in row.get("metadata", {})) and (not space or row["id"] in members)
+            ]
+            next_page["docs"] = filtered
+            if query:
+                permitted = {
+                    (row["id"], row["revision"])
+                    for row in filtered
+                    if row["revision"] and not row.get("requires_request")
+                }
+                next_page["result"] = [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
+            rows = filtered if next_page["result"] is None else next_page["result"]
+            number, _, _ = document_page(rows, requested)
+            next_page["number"] = number
         if number < requested:
             page_before_clamp = href
             href = address("文書", tag=tag, q=query, p=number if number > 1 else None, shelf=shelf, space=space)
     elif page == "編集・承認":
         next_page["docs"] = work
     elif page == "公開通知":
-        from urllib.parse import urlencode
-
         next_page["cursor"] = params.get("after", "")
         next_page["docs"] = await request("notices?" + urlencode(dict(after=next_page["cursor"], limit=11)))
         try:
             next_page["feed"] = await request("messages")
         except ServiceUnavailable:
             next_page["feed_load_failed"] = True
+    elif page == "閲覧状況":
+        next_page["docs"] = await request("documents")
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
     elif page == "操作履歴":

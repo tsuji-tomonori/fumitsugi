@@ -18,8 +18,9 @@ COMMANDS = {
     "intake": ("tests/e2e/markdown-intake.cjs",),
     "portal": ("tests/e2e/portal.cjs",),
     "demo": ("tests/e2e/demo_review.cjs",),
+    "guides": ("tests/e2e/guide_check.cjs",),
 }
-PORTS = {"lifecycle": "8043", "intake": "8043", "portal": "8042", "demo": "8043"}
+PORTS = {"lifecycle": "8043", "intake": "8043", "portal": "8042", "demo": "8043", "guides": "8042"}
 
 
 def check_receipt(receipt, source):
@@ -64,7 +65,7 @@ def run(source, workers, report=RUN_RECEIPT, runner=execute):
         with ThreadPoolExecutor(max_workers=2) as pool:
             other = pool.submit(chain, "lifecycle", "intake")
             rows = chain("portal") + other.result()
-    rows += chain("demo")
+    rows += chain("demo", "guides")
     receipt = {"source": source, "workers": workers, "stages": rows}
     check_receipt(receipt, source)
     by_id = {row["id"]: row for row in rows}

@@ -8,9 +8,9 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.request import urlopen
 
-from packages.frontend.src.web_app.guide import GUIDES
+from packages.frontend.src.web_app.guide import GUIDES, PUBLIC_GUIDES
 
-IDS = [key for steps in GUIDES.values() for _, key, _ in steps]
+IDS = [key for steps in GUIDES.values() for _, key, _ in steps] + list(PUBLIC_GUIDES)
 FILES = {
     f"{key}-{mode}-{kind}.png" for key in IDS for mode in ("light", "dark") for kind in ("original", "marked")
 }

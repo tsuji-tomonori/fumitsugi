@@ -6,7 +6,7 @@
 
 import os
 
-from packages.agent.src.embeddings import vectors
+from packages.agent.src.embeddings import model_used, vectors
 from packages.backend.src.event_log import Failure, Operation, emit, scope
 from packages.database.src.store import Objects, transaction
 
@@ -20,7 +20,10 @@ def process(key):
         if doc and doc["published"] == key:
             sections = Objects().read(key)["sections"]
             embeddings = vectors([s["heading"] + " " + s["text"] for s in sections], "検索文書: ")
-            db.put("index", {"id": key, "sections": sections, "embeddings": embeddings})
+            db.put(
+                "index",
+                {"id": key, "sections": sections, "model_embeddings": embeddings, "encoder": model_used.get()},
+            )
             db.put("notice", {"id": key, "document": doc["id"]})
         db.remove("outbox", key)
 

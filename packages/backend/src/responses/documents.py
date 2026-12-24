@@ -32,6 +32,23 @@ class DocumentSummary(Output):
     sequence: int
 
 
+class PermittedVersion(Output):
+    id: str
+    revision: str
+    project: str | None
+    metadata: list[str]
+
+
+class CatalogPage(Output):
+    number: int
+    total: int
+    rows: list[DocumentSummary]
+    spaces: list[str]
+    work: bool
+    metrics: bool
+    permitted: list[PermittedVersion]
+
+
 class SectionContent(Output):
     heading: str
     text: str

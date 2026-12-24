@@ -54,6 +54,20 @@ def test_native_grid_selection_and_values():
     assert grid.cell()["input"]["value"] == "😀" * 8000
     grid.write("1000000000000000", True)
     assert grid.cell()["input"] == {"kind": "number", "value": 10**15}
+    # 5000セルは編集モデルの上限。ワークブック全体の100KB保存上限とは別。
+    maximum = Grid(new_table(DOC, "セル上限", 51, 100))
+    maximum.sheet["cells"] = [
+        {"row": row["id"], "column": col["id"], "input": {"kind": "blank", "value": None}}
+        for row in maximum.sheet["rows"][:50]
+        for col in maximum.sheet["columns"]
+    ]
+    maximum.select(50, 0)
+    with pytest.raises(ValueError, match="セルの上限"):
+        maximum.write("増やさない")
+    assert len(maximum.sheet["cells"]) == 5000
+    maximum.select(0, 0)
+    maximum.write("既存セルは更新可能")
+    assert len(maximum.sheet["cells"]) == 5000
 
 
 def test_native_grid_axis_and_dimensions():

@@ -77,5 +77,25 @@ def main():
     assert [row["rank"] for row in results[:2]] == report["baseline"]["rank"]
 
 
+def serve(root):
+    """同じ配布物だけを使用し、合成HTTP再生から実推論を呼び出す。"""
+    sys.path.insert(0, str(root))
+    import handler
+    import numpy
+    import onnxruntime
+    import tokenizers
+
+    assert all(
+        Path(module.__file__).resolve().is_relative_to(root)
+        for module in (handler, numpy, onnxruntime, tokenizers)
+    )
+    for line in sys.stdin:
+        result = handler.handler(json.loads(line), None)
+        print(json.dumps(result), flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--serve":
+        serve(Path(sys.argv[2]).resolve())
+    else:
+        main()

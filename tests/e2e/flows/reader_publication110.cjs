@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {join} = require("node:path");
 
-module.exports = async function readerPublication(browser, portal, width, team, api, evidence, captures) {
+module.exports = async function readerPublication(browser, portal, width, team, api, evidence, captures, guideCapture) {
   const reader="reader-fixture", writer="editor-fixture", reviewer="review-fixture";
   const ctx=await browser.newContext({locale:"ja-JP",viewport:{width,height:900}});
   try {
@@ -74,8 +74,11 @@ module.exports = async function readerPublication(browser, portal, width, team, 
     await attachment(initial.published);
     assert.ok(!(await state.locator("body").innerText()).includes("合成・受付の手順"));
     if(evidence&&width===390) {
-      await state.screenshot({path:join(evidence,"110-reader-current.png"),fullPage:true,animations:"disabled"});
-      captures.push("110-reader-current");
+      if(guideCapture) await guideCapture(state,"110-reader-current",badge);
+      else {
+        await state.screenshot({path:join(evidence,"110-reader-current.png"),fullPage:true,animations:"disabled"});
+        captures.push("110-reader-current");
+      }
     }
     const stop=await api(resource+"/publication",writer,200,"POST",{action:"掲載停止",expected:released.sequence});
     await denied(released.published);

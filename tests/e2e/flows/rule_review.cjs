@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 module.exports = async function ruleReview({switchActor, currentPage, go, checkpoint=async()=>{}, capture=async()=>{},
   ruleTitle="復旧手順の確認", query="復旧", quote="復旧には手順書を使います。",
-  documentTitle, projectName}) {
+  documentTitle, projectName,checkThreeValues=false}) {
   const button = name => currentPage().getByRole("button",{name,exact:true});
   await switchActor("browser-fixture");
   await go("レビュー");
@@ -62,6 +62,7 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
     assert.deepEqual([await titleInput.inputValue(),await projectInput.inputValue(),await checksInput.inputValue()],
       [editedTitle,editedProject,editedChecks],"[rule-cancel-keeps-input]");
     assert.deepEqual(writes,[],"[rule-cancel-no-mutation]");
+    await capture("100-rule-discard",page.getByText("入力内容を保持しました。編集を続けられます。",{exact:true}));
     const returned=page.waitForResponse(res=>new URL(res.url()).pathname==="/api/me" && res.ok());
     await decision(true);
     await returned;
@@ -251,5 +252,36 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
   assert.equal((await identity.textContent()).trim().split("　")[1],id);
   assert.equal(await proof.innerText(),initialProof);
   await checkpoint("replayed",page);
-  return {verdict:await result.innerText(),proof:initialProof};
+  const verifiedVerdict=await result.innerText();
+  if(checkThreeValues){
+    await capture("100-replayed-grounding",proof);
+    // A fresh evaluation, not a client-side substitution: persist both other verdicts.
+    for(const [holds,expected] of [["no","NG"],["?","根拠不足"]]){
+      await go("文書"); await go("レビュー");
+      await review.click();
+      await truth.waitFor();
+      await truth.selectOption(holds);
+      if(holds==="no"){
+        await source.selectOption(chosen); await quotation.fill(quote);
+      }
+      const saved=page.waitForResponse(res=>res.request().method()==="POST"&&
+        /^\/api\/rules\/[^/]+\/reviews$/.test(new URL(res.url()).pathname));
+      await button("判定を確定").click();
+      const response=await saved;
+      assert.ok(response.ok());
+      const persisted=await response.json();
+      assert.equal(persisted.verdict,expected);
+      const outcome=page.getByRole("heading",{name:expected,exact:true});
+      await outcome.waitFor();
+      if(holds==="no"){
+        assert.equal(response.request().postDataJSON().facts[0].holds,false);
+        await page.locator("article .quote").filter({hasText:quote}).waitFor();
+      }else{
+        assert.deepEqual(response.request().postDataJSON().facts,[]);
+        await page.getByText("確認済みの根拠がありません。",{exact:true}).waitFor();
+        await capture("100-three-valued",outcome);
+      }
+    }
+  }
+  return {verdict:verifiedVerdict,proof:initialProof};
 };

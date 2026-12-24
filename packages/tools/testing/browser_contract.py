@@ -9,7 +9,14 @@ from threading import Lock
 from packages.database.src.store import SCHEMA, Store
 from packages.frontend.src.web_app.navigation import PATHS
 from packages.tools.design_docs import save
+from packages.tools.testing.admin_actions99 import ACTIONS as ADMIN_ACTIONS
+from packages.tools.testing.admin_actions99 import query_shape as admin_query
+from packages.tools.testing.admin_actions99 import report_rows as admin_rows
 from packages.tools.testing.browser_actions import ACTIONS, describe_actions
+from packages.tools.testing.reader_actions99 import ACTIONS as READER_ACTIONS
+from packages.tools.testing.reader_actions99 import query_shape
+from packages.tools.testing.reader_actions99 import report_rows as reader_rows
+from packages.tools.testing.screen_routes import report_rows as screen_route_rows
 from packages.tools.testing.screen_source import source_rows
 
 KINDS = set(
@@ -60,10 +67,21 @@ def observe(app):
                 value = [screen, scope["method"], route.path_format, status, sorted(current.get())]
                 action = dict(scope["headers"]).get(b"x-test-action", b"").decode("ascii")
                 if action:
-                    if action not in ACTIONS:
+                    if action not in ACTIONS and action not in READER_ACTIONS and action not in ADMIN_ACTIONS:
                         raise ValueError("未登録の画面操作です。")
                     query = scope["query_string"].decode("ascii")
-                    if query not in ("", "workspace=true"):
+                    if action in READER_ACTIONS:
+                        query = query_shape(query)
+                    elif action in ADMIN_ACTIONS:
+                        query = admin_query(query)
+                    elif (
+                        re.fullmatch(r"workspace=true&document=[0-9a-f]{32}", query)
+                        and route.path_format == "/api/documents"
+                    ):
+                        query = "workspace=true&document={key}"
+                    elif query not in ("", "workspace=true") and not (
+                        query == "catalog=true" and route.path_format == "/api/me"
+                    ):
                         raise ValueError("未登録の画面操作の照会条件です。")
                     value.extend([action, query])
                 with lock, Path("build/evidence/browser.jsonl").open("a", encoding="utf-8") as output:
@@ -158,6 +176,18 @@ def report(out, spec):
     ]:
         visible = menu(dict(admin=admin, auditor=auditor), projects, work, [])
         rows.append(f"- {role}　{'、'.join(page for pages in visible.values() for page in pages)}")
-    rows.extend(describe_actions(spec, events, checks))
+    writer_checks = [row for row in checks if row.get("action") in ACTIONS]
+    reader_checks = [row for row in checks if row.get("action") in READER_ACTIONS]
+    admin_checks = [row for row in checks if row.get("action") in ADMIN_ACTIONS]
+    if len(writer_checks) + len(reader_checks) + len(admin_checks) != len(checks) or any(
+        len(row) == 7 and row[5] not in (*ACTIONS, *READER_ACTIONS, *ADMIN_ACTIONS) for row in events
+    ):
+        raise ValueError("未登録の画面操作の証跡です。")
+    rows.extend(
+        describe_actions(spec, [row for row in events if len(row) != 7 or row[5] in ACTIONS], writer_checks)
+    )
+    rows.extend(reader_rows(events, reader_checks))
+    rows.extend(admin_rows(events, admin_checks))
+    rows.extend(screen_route_rows(spec, events))
     rows.extend(source_rows())
     save(out / "browser-contract.md", rows)

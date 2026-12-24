@@ -52,6 +52,8 @@ class Calls(ast.NodeVisitor):
         self.stack = []
         self.controls = []
         self.requests = []
+        self.raw_requests = []
+        self.state = []
         self.parents = []
         self.guards = []
 
@@ -90,6 +92,20 @@ class Calls(ast.NodeVisitor):
                 return parent.arg or "**kwargs"
         return "式／戻り値不使用"
 
+    def visit_Subscript(self, node):
+        if isinstance(node.value, ast.Name) and node.value.id == "state":
+            action = "更新" if isinstance(node.ctx, ast.Store) else "読込"
+            self.state.append(
+                (
+                    f"{self.path}:{node.lineno}",
+                    ".".join(self.stack) or "module",
+                    action,
+                    expression(node.slice),
+                    " and ".join(self.guards) or "—",
+                )
+            )
+        self.generic_visit(node)
+
     def visit_Call(self, node):
         name = ast.unparse(node.func)
         column = f"{self.path}:{node.lineno}"
@@ -97,12 +113,39 @@ class Calls(ast.NodeVisitor):
         guard = " and ".join(self.guards) or "—"
         keywords = {word.arg: word.value for word in node.keywords}
         if name == "request":
-            route = expression(node.args[0] if node.args else keywords.get("path"))
-            method = expression(
-                node.args[1] if len(node.args) > 1 else keywords.get("method") or ast.Constant("GET")
-            )
+            route_node = node.args[0] if node.args else keywords.get("path")
+            method_node = node.args[1] if len(node.args) > 1 else keywords.get("method") or ast.Constant("GET")
             data = expression(node.args[2] if len(node.args) > 2 else keywords.get("data"))
-            self.requests.append((column, owner, method, route, data, self.result_target(), guard))
+            target = self.result_target()
+            self.requests.append(
+                (column, owner, expression(method_node), expression(route_node), data, target, guard)
+            )
+            # 照合にはMarkdown用の置換・省略をしていない完全な式を使う。
+            self.raw_requests.append(
+                (column, owner, ast.unparse(method_node), ast.unparse(route_node), data, target, guard)
+            )
+        if name in ("state.get", "state.setdefault", "state.update", "state.pop"):
+            items = (
+                [expression(node.args[0])]
+                if node.args and name != "state.update"
+                else [k for k in keywords if k] or [expression(arg) for arg in node.args]
+            )
+            self.state.extend((column, owner, name, item, guard) for item in items)
+        if (
+            name in ("add", "append")
+            and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value
+            in ("button", "input", "select", "textarea", "a", "td", "th", "dialog", "p", "img", "table")
+        ):
+            label = expression(node.args[2]) if len(node.args) > 2 else "—"
+            attributes = "、".join(
+                f"{key}={expression(value)}"
+                for key, value in sorted(keywords.items(), key=lambda item: item[0] or "")
+            )
+            self.controls.append(
+                (column, owner, name + "(" + node.args[1].value + ")", label, attributes or "—", guard)
+            )
         if name in CONTROLS:
             label = expression(node.args[0] if node.args else keywords.get("id"))
             events = {
@@ -119,12 +162,13 @@ class Calls(ast.NodeVisitor):
 
 def source_rows(root=ROOT):
     pages = registration(root)
-    controls, requests = [], []
+    controls, requests, states = [], [], []
     for path in sorted(root.rglob("*.py")):
         calls = Calls(path.relative_to(root).as_posix())
         calls.visit(ast.parse(path.read_text()))
         controls.extend(calls.controls)
         requests.extend(calls.requests)
+        states.extend(calls.state)
     if not controls or not requests:
         raise ValueError("画面部品か通信のコード在庫が空です。")
     rows = [
@@ -160,4 +204,16 @@ def source_rows(root=ROOT):
         ]
     )
     rows.extend("|" + "|".join(row) + "|" for row in requests)
+    rows.extend(
+        [
+            "",
+            "### 画面状態の読込・更新のソース",
+            "",
+            "stateへのアクセス式と条件をコードから列挙する。式が動的な場合はそのまま表示し、固定の状態値や読み出した情報を推定しない。",
+            "",
+            "|ソース|操作関数|操作|状態キー／式|分岐|",
+            "|---|---|---|---|---|",
+        ]
+    )
+    rows.extend("|" + "|".join(row) + "|" for row in states)
     return rows

@@ -245,11 +245,13 @@
       "non_form_reason": "",
       "evidence": [
         "tests/e2e/portal.cjs#publish-order",
-        "tests/e2e/portal.cjs#read-order"
+        "tests/e2e/portal.cjs#read-order",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-length-kept]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-server-rejected]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-choice-cancel-no-write]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-saved-readback]"
       ],
-      "remaining": [
-        "各行201字と実在しない担当者の拒否/入力復元、個別条件の取消と保存再取得。"
-      ],
+      "remaining": [],
       "operations": [
         "PUT /api/approval-policy"
       ]
@@ -270,11 +272,13 @@
       "evidence": [
         "tests/e2e/markdown-intake.cjs#取り込んで編集",
         "tests/e2e/flows/intake_retry145.cjs#setInputFiles",
-        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]"
+        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]",
+        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-input-retained]",
+        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-no-request]",
+        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-created-once]",
+        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-published-once]"
       ],
-      "remaining": [
-        "取り込み時のファイル・本文の全境界を一括照合。"
-      ],
+      "remaining": [],
       "operations": [
         "POST /api/documents",
         "POST /api/documents/{key}/revisions",
@@ -502,11 +506,13 @@
       "non_form_reason": "各route_input呼出し元の生成契約を使う既存順次方式。並列方式の宣言は別項目。",
       "evidence": [
         "tests/e2e/flows/document_guard115.cjs#[document-guard-retains-route]",
-        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]"
+        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-length-kept]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-server-rejected]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-choice-cancel-no-write]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-saved-readback]"
       ],
-      "remaining": [
-        "全体・組織・文書で要素境界と取消の区別。"
-      ],
+      "remaining": [],
       "operations": []
     },
     {
@@ -592,11 +598,13 @@
         "tests/e2e/flows/collection_limits115.cjs#viewers",
         "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]",
         "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-once]",
-        "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-cancel]"
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-cancel]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-length-kept]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-server-rejected]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-choice-cancel-no-write]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[legacy-route-saved-readback]"
       ],
-      "remaining": [
-        "承認経路の行長・担当者誤り、条件単独の取消と保存読戻し。"
-      ],
+      "remaining": [],
       "operations": [
         "POST /api/groups",
         "PUT /api/groups/{key}",
@@ -663,11 +671,12 @@
         "tests/e2e/flows/collection_limits115.cjs#doc-metadata",
         "tests/e2e/flows/draft_feedback145.cjs#revision-reason",
         "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-before-request]",
-        "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-readback]"
+        "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-readback]",
+        "tests/e2e/flows/publication_retry115.cjs#[publication-503-all-input-retained]",
+        "tests/e2e/flows/publication_retry115.cjs#[publication-503-no-business-change]",
+        "tests/e2e/flows/editor_limits115.cjs#[publication-503-corrected-same-request]"
       ],
-      "remaining": [
-        "公開確定503等の既存直接編集の異常復元の全組合せ。"
-      ],
+      "remaining": [],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
@@ -686,11 +695,11 @@
       "non_form_reason": "Document.projectの必須選択を所属情報で制限。",
       "evidence": [
         "tests/e2e/portal.cjs#project",
-        "tests/e2e/flows/document_guard115.cjs#project"
+        "tests/e2e/flows/document_guard115.cjs#project",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-list]",
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]"
       ],
-      "remaining": [
-        "設定変更の取消と一覧位置の戻り・付加属性条件。"
-      ],
+      "remaining": [],
       "operations": [
         "POST /api/documents"
       ]
@@ -921,10 +930,19 @@
         "tests/e2e/flows/graph_input_bounds115.cjs#[graph-predecessor-duplicate]",
         "tests/e2e/flows/graph_input_bounds115.cjs#[graph-predecessor-unknown]",
         "tests/e2e/flows/graph_input_bounds115.cjs#[graph-condition-bound-",
-        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-corrected-input-still-unsaved]"
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-corrected-input-still-unsaved]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-stage-count-bound]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-stage-count-no-write]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-stage-count-restored]",
+        "tests/e2e/flows/approval_graph105.cjs#boundGroups,true",
+        "tests/e2e/flows/approval_graph_layers105.cjs#page,panel,\"read-order\"",
+        "tests/e2e/flows/approval_graph_layers105.cjs#page,panel,\"access-order\"",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-disabled-retains-stored]",
+        "tests/e2e/flows/approval_graph105.cjs#[graph-disabled-no-write]",
+        "tests/test_approval_graph.py#test_joint_graph_native_off_transition"
       ],
       "remaining": [
-        "32段階の追加上限、閲覧承認側の個別入力境界、無効化時の読取専用表示を同一版で確認する。"
+        "公式CI同一版の全体実行・本番有効化は未確認。"
       ],
       "operations": [
         "PUT /api/approval-policy",
@@ -979,7 +997,7 @@
         "native-export（読取専用）"
       ],
       "form_fields": [],
-      "contract": "表名1–200、行1–1000、列1–100、文書に属する表ID、配置の整合、表計算全体100 KB以内。変換列の選択は候補表の現在内容に対応。本文と表を同一版/個人下書きに保存。",
+      "contract": "表名1–200、行1–1000、列1–100、文書に属する表ID、配置の整合、表計算全体100 KB以内。変換列の選択は候補表の現在内容に対応。本文と表を同一版/個人下書きに保存。 Markdown変換は行1–1000・列1–100・5,000セル・各値8,000コードポイントを検査。",
       "non_form_reason": "隠し正本と書出し欄・候補選択は生成契約外のローカル構造であり、APIではWorkbookと本文の整合を検証。",
       "evidence": [
         "tests/e2e/native_tables.cjs#native-name",
@@ -988,10 +1006,19 @@
         "tests/e2e/native_grid189.cjs#[native-name-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-create-axis-before-request]",
         "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
-        "tests/test_native_table_editor.py#maximum = new_table"
+        "tests/test_native_table_editor.py#maximum = new_table",
+        "tests/e2e/native_grid189.cjs#[native-max-axes-created]",
+        "tests/e2e/native_grid189.cjs#[native-max-axes-http-readback]",
+        "tests/test_native_table_editor.py#5,000セル",
+        "tests/e2e/native_grid189.cjs#[native-markdown-axes-retained]",
+        "tests/e2e/native_grid189.cjs#[native-markdown-cell-bound-retained]",
+        "tests/e2e/native_grid189.cjs#[native-markdown-invalid-no-write]",
+        "tests/e2e/native_grid189.cjs#[native-markdown-oversize-no-persist]",
+        "tests/e2e/native_grid189.cjs#[native-markdown-oversize-undo]",
+        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]"
       ],
       "remaining": [
-        "上限1000行/100列の実画面による挿入・変換、正式CIの同一対象版と本番有効化は未実施。"
+        "公式CI同一版の全体実行・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1024,10 +1051,15 @@
         "tests/e2e/native_grid189.cjs#[native-grid-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-grid-number-boundary]",
         "tests/e2e/native_grid189.cjs#[native-grid-freeze-retained]",
-        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]"
+        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
+        "tests/e2e/native_grid189.cjs#[native-max-axes-rejection-unchanged]",
+        "tests/e2e/native_grid189.cjs#[native-max-axes-http-readback]",
+        "tests/test_native_grid.py#5000セルは編集モデル",
+        "tests/e2e/native_grid189.cjs#[native-markdown-oversize-no-persist]",
+        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]"
       ],
       "remaining": [
-        "1000行/100列・5000セルの増設上限、実OSのIME、正式CI証跡と本番有効化は未確認。"
+        "5,000セル境界は編集モデル、Markdown一括変換の拒否・100KB保存契約は実ブラウザーで確認。直接グリッド5,000セル入力・実OSのIME・公式CI・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1052,10 +1084,11 @@
         "tests/e2e/native_grid189.cjs#inlineIme",
         "tests/e2e/native_grid189.cjs#[native-inline-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-inline-codepoint-boundary]",
-        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]"
+        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
+        "tests/e2e/native_grid189.cjs#[native-inline-number-boundary]"
       ],
       "remaining": [
-        "実OSのIME、本文内の型別全入力境界、本番有効化と公式CIは未確認。"
+        "実OSのIME、本番有効化・公式CIは未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",

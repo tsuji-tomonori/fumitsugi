@@ -105,7 +105,7 @@ module.exports.reviewFocus = async (page,title) => {
 };
 
 // ACCESS-042: 閲覧の差戻し理由は任意。入力した場合は同じ申請に正規化して保持する。
-module.exports.rejectionReason = async (browser, portal) => {
+module.exports.rejectionReason = async (browser, portal, guideCapture) => {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const fixture = await browser.newContext();
   try {
@@ -169,6 +169,7 @@ module.exports.rejectionReason = async (browser, portal) => {
         assert.ok(await reason.evaluate(input=>input===document.activeElement));
         assert.equal(await reason.inputValue(),excessive);
         assert.deepEqual(received,[],"[access-return-reason-before-request]");
+        if(guideCapture && width===1280) await guideCapture(page,"100-access-return-limit",reason);
         const pending = (await api("access-requests","reader-fixture",200)).find(item=>item.id===request.id);
         assert.deepEqual([pending.status,pending.generation],[request.status,request.generation]);
         await reason.fill(entered);

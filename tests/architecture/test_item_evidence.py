@@ -83,6 +83,8 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
     ElementTree.ElementTree(suite).write(result)
     with expected_error(ValueError, match="観測結果"):
         evidence.report(tmp_path)
+    with expected_error(ValueError, match="観測結果"):
+        evidence.validate_cases(tmp_path)
     ElementTree.SubElement(props, "property", name="observation", value="GET /api/me → HTTP 401")
     ElementTree.ElementTree(suite).write(result)
     # 画面を参照する一般のケースでは、説明文だけを HTTP 実測には数えない。
@@ -104,11 +106,14 @@ def test_item_evidence(tmp_path, monkeypatch, expected_error):
     ElementTree.ElementTree(suite).write(result)
     with expected_error(ValueError, match="操作別"):
         evidence.report(tmp_path)
+    with expected_error(ValueError, match="操作別"):
+        evidence.validate_cases(tmp_path)
     for key, values in sample.items():
         if key != "nodeid":
             for value in reversed(values):
                 props.insert(0, ElementTree.Element("property", name=key, value=value))
     ElementTree.ElementTree(suite).write(result)
+    assert evidence.validate_cases(tmp_path) == 1
     with expected_error(FileNotFoundError):
         evidence.report(tmp_path)
     import base64

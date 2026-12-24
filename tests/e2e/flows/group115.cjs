@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async (page) => {
+module.exports = async (page, guideCapture) => {
   const title = "入力上限を確かめる合成の組織";
   const groupEndpoint = "/api/groups";
   const groupWrite = r => new URL(r.url()).pathname === groupEndpoint && r.method() === "POST";
@@ -81,6 +81,7 @@ module.exports = async (page) => {
       assert.equal(await page.getByText(pending,{exact:true}).count(),0);
       await open();
       assert.equal(await name.inputValue(),before.name,"[group-cancel-keeps-saved]");
+      if(guideCapture) await guideCapture(page,"100-group-cancel",name);
       const reread = await page.request.get(new URL(groupEndpoint,page.url()).href,{
         headers:{Authorization:"Bearer browser-fixture"},
       });

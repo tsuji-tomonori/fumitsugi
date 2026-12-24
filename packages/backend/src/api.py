@@ -19,7 +19,16 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.candidates import rank_keys, section_key
 from packages.agent.src.retrieval import extract
-from packages.backend.src import activity, directory, insights, messages, organization_changes, outbox, spreadsheet
+from packages.backend.src import (
+    activity,
+    catalog,
+    directory,
+    insights,
+    messages,
+    organization_changes,
+    outbox,
+    spreadsheet,
+)
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
@@ -151,13 +160,14 @@ W = Depends(session, scope="function")
 
 
 @app.get("/api/me", response_model=gov_out.Identity, response_model_exclude_none=True)
-def me(w: Wiki = W):
+def me(w: Wiki = W, catalog: bool = False):
     return {
         "subject": w.me,
         "auditor": w.auditor,
         "admin": w.admin,
         "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,
         "native_spreadsheets": True if spreadsheet.native_enabled() else None,
+        **({"catalog_paging": True} if catalog else {}),
     }
 
 
@@ -299,8 +309,23 @@ def documents(
     w: Wiki = W,
     limit: Annotated[int | None, Parameter(ge=1, le=100)] = None,
     after: str = "",
+    document: DocumentKey | None = None,
 ):
+    if document:
+        doc = w.db.get("doc", document)
+        return w.listing(workspace, metadata, [doc] if doc else [])
     return w.page(limit, after, workspace, metadata) if limit or after else w.listing(workspace, metadata)
+
+
+@app.get("/api/catalog", response_model=docs_out.CatalogPage)
+def catalog_page(
+    w: Wiki = W,
+    number: Annotated[int, Parameter(ge=0, le=99999999)] = 0,
+    metadata: str = "",
+    space: str = "",
+    references: Annotated[list[DocumentKey] | None, Parameter(max_length=200)] = None,
+):
+    return catalog.page(w, number, metadata, space, references or [])
 
 
 @app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])

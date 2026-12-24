@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports=async function nativeGrid189(browser, origin, width, external, errors) {
+module.exports=async function nativeGrid189(browser, origin, width, external, errors,capture=async()=>{}) {
   const mobile=width!==1280;
   const context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile});
   try{
@@ -180,6 +180,7 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     assert.equal(await cell(1,1).innerText(),"日本語\n=1+2");
     assert.equal(await input.isVisible(),false);
     assert.equal(await cell(2,1).getAttribute("tabindex"),"0");
+    if(width===1280) await capture(page,"native-grid-edit",cell(1,1));
     await select(1,1);
     await dialog.getByText("行の操作",{exact:true}).click();
     // 削除の取消では寸法・値を変更しない。
@@ -233,6 +234,7 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
       await button("列を非表示").tap();
       assert.equal(await cell(2,2).count(),0);
     }
+    if(width===1280) await capture(page,"native-grid-axis",grid);
     await button("拡大・標準を切り替える").click();
     assert.equal(await dialog.evaluate(e=>e.classList.contains("native-grid-expanded")),true);
     assert.ok(await dialog.evaluate(e=>e.getBoundingClientRect().width <= innerWidth));
@@ -366,7 +368,7 @@ module.exports.permissionRestore=async function permissionRestore(browser,origin
 };
 
 // 表計算の入力上限はJavaScriptのUTF-16長ではなく、保存契約のUnicode文字数で照合する。
-module.exports.inputBounds=async function nativeInputBounds(page){
+module.exports.inputBounds=async function nativeInputBounds(page,capture=async()=>{}){
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   const button=name=>page.getByRole("button",{name,exact:true});
   const book=async()=>JSON.parse(await page.locator("#native-book").inputValue());
@@ -390,6 +392,7 @@ module.exports.inputBounds=async function nativeInputBounds(page){
     await create.click();
     await page.locator("#native-status").filter({hasText:"表名は200文字以内"}).waitFor();
     assert.equal(await name.inputValue(),badName);
+    await capture(page,"native-grid-input-name",name);
     assert.deepEqual(await book(),initialBook);
     assert.equal(await body.inputValue(),initialBody);
     await name.fill(validName);
@@ -423,6 +426,18 @@ module.exports.inputBounds=async function nativeInputBounds(page){
     await page.locator("#rich-status").filter({hasText:"8,000文字以内"}).waitFor();
     assert.equal(await input.inputValue(),over);
     assert.deepEqual(await book(),beforeInline);
+    await inline.locator("select").selectOption("number");
+    await input.fill("1000000000000001");
+    await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
+    await page.locator("#rich-status").filter({hasText:"数値として入力できません"}).waitFor();
+    assert.equal(await input.inputValue(),"1000000000000001");
+    assert.deepEqual(await book(),beforeInline);
+    await input.fill("1000000000000000");
+    await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
+    assert.equal((await book()).tables.find(table=>table.id===originalId).sheets[0].cells.find(cell=>cell.row==="r1"&&cell.column==="c1").input.value,1000000000000000,"[native-inline-number-boundary]");
+    await inline.getByRole("button").click();
+    input=inline.locator("textarea");
+    await inline.locator("select").selectOption("text");
     await input.fill(exact);
     await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
     assert.equal((await book()).tables.find(table=>table.id===originalId).sheets[0].cells.find(cell=>cell.row==="r1"&&cell.column==="c1").input.value,exact,"[native-inline-codepoint-boundary]");
@@ -439,6 +454,7 @@ module.exports.inputBounds=async function nativeInputBounds(page){
     await button("セル入力を確定").click();
     await page.locator("#grid-message").filter({hasText:"8,000文字以内"}).waitFor();
     assert.equal(await input.inputValue(),over,"[native-grid-codepoint-retained]");
+    await capture(page,"native-grid-input-cell",input);
     await input.fill(exact);
     await button("セル入力を確定").click();
     assert.equal(await cell(1,0).innerText(),exact,"[native-grid-codepoint-boundary]");
@@ -448,6 +464,7 @@ module.exports.inputBounds=async function nativeInputBounds(page){
     await button("セル入力を確定").click();
     await page.locator("#grid-message").filter({hasText:"数値として入力できません"}).waitFor();
     assert.equal(await input.inputValue(),"1000000000000001");
+    await capture(page,"native-grid-input-number",input);
     await input.fill("1000000000000000");
     await button("セル入力を確定").click();
     assert.equal(await cell(1,1).innerText(),"1000000000000000","[native-grid-number-boundary]");
@@ -461,6 +478,7 @@ module.exports.inputBounds=async function nativeInputBounds(page){
         await dimension.fill(bad);await button(label+"の寸法を設定").click();
         await page.locator("#grid-message").filter({hasText:"寸法は1〜2000px"}).waitFor();
         assert.equal(await dimension.inputValue(),bad);
+        if(axis==="row"&&bad==="0") await capture(page,"native-grid-input-dimension",dimension);
       }
       await dimension.fill(axis==="row"?"1":"2000");await button(label+"の寸法を設定").click();
       for(const bad of ["-1",String(length+1)]){
@@ -485,7 +503,7 @@ module.exports.inputBounds=async function nativeInputBounds(page){
 };
 
 // Isolated revision and draft preserve both valid Unicode boundaries and normalized defaults.
-module.exports.boundsSave=async function boundsSave(browser,origin,width,external,errors){
+module.exports.boundsSave=async function boundsSave(browser,origin,width,external,errors,capture=async()=>{}){
   const context=await browser.newContext({locale:"ja-JP",viewport:{width,height:900},isMobile:width===390,hasTouch:width===390});
   try{
     await context.route("**/*",route=>{
@@ -507,7 +525,7 @@ module.exports.boundsSave=async function boundsSave(browser,origin,width,externa
     await page.addInitScript(()=>localStorage.setItem("access","browser-fixture"));
     await page.goto(origin+"#/workspace/"+doc.id);
     await page.locator("#body").waitFor();
-    await module.exports.inputBounds(page);
+    await module.exports.inputBounds(page,width===1280?capture:undefined);
     const expected=JSON.parse(await page.locator("#native-book").inputValue()),text=await page.locator("#body").inputValue();
     const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
     await page.getByRole("button",{name:"下書きを保存",exact:true}).click();
@@ -530,6 +548,103 @@ module.exports.boundsSave=async function boundsSave(browser,origin,width,externa
     assert.equal(Array.from(sheet.cells.find(c=>c.row==="r1"&&c.column==="c1").input.value).length,8000);
     assert.equal(Array.from(sheet.cells.find(c=>c.row==="r2"&&c.column==="c1").input.value).length,8000);
     assert.equal(Array.from(read.spreadsheet.tables.at(-1).name).length,200);
+
+    // 行列の最大値は、64KBのセル入力と混在させず100KBの別制約と混同しない。
+    const huge=await api("documents","POST",{project:project.id});
+    const loaded=page.waitForResponse(r=>r.request().method()==="GET"&&new URL(r.url()).pathname==="/api/documents/"+huge.id+"/personal-draft");
+    await page.goto(origin+"#/workspace/"+huge.id);
+    assert.equal((await loaded).status(),200);
+    await page.waitForFunction(()=>document.getElementById("title")?.value==="");
+    await page.locator("#title").fill("最大行列の実境界");
+    await page.locator("#body").fill("## 最大行列\n合成表の行列数を確認する");
+    await page.locator("#native-tools summary").click();
+    await page.locator("#native-name").fill("行列の上限");
+    await page.locator("#native-rows").fill("1000");
+    await page.locator("#native-columns").fill("100");
+    await page.getByRole("button",{name:"カーソル位置に表計算を挿入",exact:true}).click();
+    const maxBook=JSON.parse(await page.locator("#native-book").inputValue());
+    const maxSheet=maxBook.tables[0].sheets[0];
+    assert.deepEqual([maxSheet.rows.length,maxSheet.columns.length],[1000,100],"[native-max-axes-created]");
+    await page.locator("#native-existing").selectOption(maxBook.tables[0].id);
+    await page.getByRole("button",{name:"表計算を編集",exact:true}).click();
+    const grid=page.locator("#grid-scroll [role=grid]");
+    assert.equal(await grid.getAttribute("aria-rowcount"),"1001");
+    assert.equal(await grid.getAttribute("aria-colcount"),"101");
+    assert.ok(await grid.locator("[data-grid-row][data-grid-column]").count()<=360);
+    for(const label of ["行","列"]){
+      await page.locator("#native-grid-dialog").getByText(label+"の操作",{exact:true}).click();
+      await page.getByRole("button",{name:label+"を挿入",exact:true}).click();
+      await page.locator("#grid-message").filter({hasText:"行列数の上限"}).waitFor();
+    }
+    await page.getByRole("button",{name:"表の編集を取消",exact:true}).click();
+    assert.deepEqual(JSON.parse(await page.locator("#native-book").inputValue()),maxBook,"[native-max-axes-rejection-unchanged]");
+    const maximumSaved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
+    await page.getByRole("button",{name:"下書きを保存",exact:true}).click();
+    assert.equal((await maximumSaved).status(),200);
+    const maxRead=(await api("documents/"+huge.id+"/personal-draft")).draft.spreadsheet.tables[0].sheets[0];
+    assert.deepEqual([maxRead.rows.length,maxRead.columns.length],[1000,100],"[native-max-axes-http-readback]");
+    if(width===1280)await module.exports.markdownBounds(page,origin,api,project.id);
     return "grid-input-bounds-"+width;
   }finally{await context.close();}
+};
+
+// 実画面の変換候補・変換前拒否・100KB保存契約の拒否後保持は別々に観測する。
+module.exports.markdownBounds=async function markdownBounds(page,origin,api,project){
+  const doc=await api("documents","POST",{project});
+  const resource="documents/"+doc.id;
+  const loaded=page.waitForResponse(r=>r.request().method()==="GET"&&new URL(r.url()).pathname==="/api/"+resource+"/personal-draft");
+  await page.goto(origin+"#/workspace/"+doc.id);assert.equal((await loaded).status(),200);
+  await page.locator("#title").fill("Markdown変換の実境界");
+  await page.locator("#native-tools summary").click();
+  const body=page.locator("#body"),book=page.locator("#native-book");
+  const before=await book.inputValue(),oldDraft=await api(resource+"/personal-draft");
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const source=(rows,cols,value="x")=>{
+    const line="|"+Array(cols).fill(value).join("|")+"|";
+    const separator="|"+Array(cols).fill("---").join("|")+"|";
+    return ["## 合成",line,separator,...Array(rows-1).fill(line)].join("\n");
+  };
+  const writes=[];
+  const observe=r=>{if(new URL(r.url()).pathname.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))writes.push(r.method());};
+  page.on("request",observe);
+  try{
+    for(const [rows,cols] of [[1001,1],[1,101]]){
+      const invalid=source(rows,cols);await body.fill(invalid);
+      await button("変換候補を更新").click();
+      await page.locator("#native-status").filter({hasText:"変換候補 0件"}).waitFor();
+      assert.equal(await body.inputValue(),invalid,"[native-markdown-axes-retained]");
+      assert.equal(await book.inputValue(),before);
+    }
+    for(const [invalid,message] of [[source(51,100),"5,000個"],[source(1,1,"😀".repeat(8001)),"8,000文字"]]){
+      await body.fill(invalid);await button("変換候補を更新").click();
+      await page.locator("#native-candidate").selectOption("0");
+      await button("表計算に変換").click();
+      await page.locator("#native-status").filter({hasText:message}).waitFor();
+      assert.equal(await page.locator("#native-confirm").isVisible(),false);
+      assert.equal(await body.inputValue(),invalid,"[native-markdown-cell-bound-retained]");
+      assert.equal(await book.inputValue(),before);
+    }
+    assert.deepEqual(writes,[],"[native-markdown-invalid-no-write]");
+    const oversized=source(1000,1);await body.fill(oversized);
+    await button("変換候補を更新").click();await page.locator("#native-candidate").selectOption("0");
+    await button("表計算に変換").click();await button("変換を確定").click();
+    const local=await book.inputValue(),localBody=await body.inputValue();
+    assert.equal(JSON.parse(local).tables[0].sheets[0].rows.length,1000);
+    const rejected=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
+    await button("下書きを保存").click();const failure=await rejected;
+    assert.equal(failure.status(),422);assert.match(await failure.text(),/100 KB/);
+    assert.equal(await book.inputValue(),local);assert.equal(await body.inputValue(),localBody);
+    assert.deepEqual(await api(resource+"/personal-draft"),oldDraft,"[native-markdown-oversize-no-persist]");
+    await button("表計算の操作を元に戻す").click();
+    assert.equal(await body.inputValue(),oversized,"[native-markdown-oversize-undo]");
+    await body.fill(source(1,100));await button("変換候補を更新").click();await page.locator("#native-candidate").selectOption("0");
+    await button("表計算に変換").click();await button("変換を確定").click();
+    const persisted=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
+    await button("下書きを保存").click();assert.equal((await persisted).status(),200);
+    const draft=(await api(resource+"/personal-draft")).draft.spreadsheet;
+    assert.equal(draft.tables.length,1);
+    assert.equal(draft.tables[0].sheets[0].columns.length,100,"[native-markdown-corrected-http-readback]");
+    assert.equal(draft.tables[0].sheets[0].cells.length,100);
+    assert.deepEqual(writes,["PUT","PUT"]);
+  }finally{page.off("request",observe);}
 };

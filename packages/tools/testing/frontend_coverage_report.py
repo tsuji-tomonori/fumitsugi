@@ -15,7 +15,23 @@ RUNTIME_FIELDS = ("runtime", "platform", "coverage_version", "trace_core")
 DETAILS = ("executed_lines", "missing_lines", "excluded_lines", "executed_branches", "missing_branches")
 LIFECYCLE_PHASES = {"publication", "request", "approval", "revocation-owner", "revocation-viewer", "returned"}
 RULE_REVIEW_PHASES = {"proposed", "approved", "evaluated", "replayed"}
-USAGE_PHASES = {"owner-metrics", "auditor-detail"}
+USAGE_PHASES = {"owner-metrics", "auditor-detail", "after-membership-move"}
+EXTENDED_PHASES = {
+    "approval-graph": {
+        "graph-settings",
+        "publication-s2",
+        "publication-s1",
+        "publication-s3",
+        "access-s2",
+        "access-s1",
+        "policy-graph",
+        "group-graph",
+        "layer-trial",
+    },
+    "input-validation": {"selection-limit", "editor-limit", "document-route"},
+    "role-boundaries": {"reader-role", "auditor-role", "writer-role", "reviewer-role"},
+    "management-recovery": {"audit-snapshot", "rule-proposal-retry", "metadata-retry", "bulletin-preview"},
+}
 
 
 def valid_source(receipt):
@@ -64,6 +80,32 @@ def snapshots(receipt):
         phases = receipt.get("phases", {})
         if set(phases) != USAGE_PHASES or receipt.get("baseline_matched") is not True:
             raise ValueError("利用集計・閲覧明細の役割別計測または通常版との比較が不足しています。")
+        observations = receipt.get("observations")
+        move = observations.get("membershipMove") if isinstance(observations, dict) else None
+        if not isinstance(move, dict):
+            raise ValueError("所属異動後の利用集計・監査履歴の実観測が不足しています。")
+        prior, retained, screen = move.get("auditBefore"), move.get("auditAfter"), move.get("screenKinds")
+        if (
+            set(move) != {"singleAffiliation", "afterMove", "auditBefore", "auditAfter", "screenKinds"}
+            or move.get("singleAffiliation") != [["運搬記録の利用集計", "3", "1", "2", "1", "1"]]
+            or move.get("afterMove") != [["運搬記録の利用集計", "2", "0", "0", "0", "0"]]
+            or not isinstance(prior, list)
+            or not all(
+                isinstance(row, list) and len(row) == 3 and all(isinstance(item, str) for item in row)
+                for row in prior
+            )
+            or retained != prior
+            or screen != sorted(row[1] for row in prior)
+            or screen.count("閲覧") != 2
+            or screen.count("回答参照") != 1
+            or sum(row[2] == "検索" for row in prior) != 1
+        ):
+            raise ValueError("所属異動後の利用集計・監査履歴の実観測が不足しています。")
+        return {(scope, phase): data for phase, data in phases.items()}
+    if receipt.get("workflow") in EXTENDED_PHASES:
+        phases = receipt.get("phases", {})
+        if set(phases) != EXTENDED_PHASES[receipt["workflow"]] or receipt.get("baseline_matched") is not True:
+            raise ValueError("追加導線の局面または通常版との比較が不足しています。")
         return {(scope, phase): data for phase, data in phases.items()}
     if "phases" in receipt:
         if set(receipt["phases"]) != {"saved", "restored"}:

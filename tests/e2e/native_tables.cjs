@@ -7,6 +7,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
 (async()=>{
   const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
   try {
+    const {capture,complete}=require("./native_guide_capture.cjs").nativeCapture();
     const context=await browser.newContext({viewport:{width:1280,height:1000},locale:"ja-JP"});
     const external=[];
     const errors=[];
@@ -44,6 +45,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     await page.locator("#native-confirm").waitFor();
     assert.match(await page.locator("#native-confirm-preview").innerText(),/text = 001/);
     assert.match(await page.locator("#native-confirm-preview").innerText(),/text = =1\+2/);
+    await capture(page,"native-convert-preview",page.locator("#native-confirm-preview"));
     await button("変換を取消").click();
     assert.equal(await body.inputValue(),source);
     assert.equal(await book(),null);
@@ -66,6 +68,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     assert.equal(await body.inputValue(),text);
     await button("Markdownを書き出す").click();
     assert.match(await page.locator("#native-export").inputValue(),/001/);
+    await capture(page,"native-markdown-export",page.locator("#native-export"));
     await page.locator("#native-export-dialog").getByRole("button",{name:"閉じる"}).click();
     assert.deepEqual(await book(),native);
     const saved=page.waitForResponse(r=>r.url().endsWith("/personal-draft") && r.request().method()==="PUT");
@@ -90,6 +93,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     assert.equal((await book()).tables[0].id,native.tables[0].id);
     assert.equal((await api("documents/"+doc.id+"/personal-draft")).draft.title,"先に保存した作業");
     assert.equal(await page.getByRole("link",{name:"最新版を別タブで確認（この入力を保持）"}).getAttribute("target"),"_blank");
+    await capture(page,"native-draft-conflict",page.getByRole("link",{name:"最新版を別タブで確認（この入力を保持）"}));
     // 公開側の競合も実HTTPで発生させる。
     const published = await api("documents/"+doc.id+"/revisions","POST",{
       title:"先行公開",expected:doc.sequence,sections:[{heading:"明細",text:text.split("\n").slice(1).join("\n")}],
@@ -112,11 +116,13 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     assert.match(await reader.locator(".reader-section .native-table").innerText(),/001/);
     assert.equal(await reader.locator(".reader-section .native-table").count(),1);
     assert.match(await reader.locator(".reader-section").innerText(),/残す/);
+    await capture(reader,"native-reader-table",reader.locator(".reader-section .native-table"));
     const gridFlow=require("./native_grid189.cjs");
     const gridCases=[];
-    for(const width of [1280,390,320])gridCases.push(await gridFlow(browser,origin,width,external,errors));
+    for(const width of [1280,390,320])gridCases.push(await gridFlow(browser,origin,width,external,errors,capture));
     gridCases.push(...await gridFlow.permissionRestore(browser,origin,external,errors));
-    for(const width of [1280,390])gridCases.push(await gridFlow.boundsSave(browser,origin,width,external,errors));
+    for(const width of [1280,390])gridCases.push(await gridFlow.boundsSave(browser,origin,width,external,errors,capture));
+    complete();
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({

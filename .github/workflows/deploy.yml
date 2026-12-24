@@ -43,7 +43,7 @@ jobs:
     needs: verify-merge
     if: needs.verify-merge.outputs.merged == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     outputs:
       run_id: ${{ steps.verified.outputs.run_id }}
     permissions:
@@ -54,7 +54,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for attempt in {1..100}; do
+          # Verify includes producer jobs, reports, final verdict and evidence publication.
+          # A slow successful main must not be treated as a failed verification at 25 minutes.
+          for attempt in {1..180}; do
             result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA")
             state=$(jq -ers --arg sha "$GITHUB_SHA" '
               if length != 1 or (.[0].workflow_runs | type) != "array" then error("Invalid Verify response")

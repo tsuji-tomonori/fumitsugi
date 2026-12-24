@@ -91,7 +91,8 @@ def roster(wiki, key, limit=None, offset=0):
 
     require(wiki.admin or wiki.member(root) or manages(root), 404, "所属一覧が見つかりません。")
     result = []
-    for group in groups.values():
+    ordered_groups = sorted(groups.values(), key=lambda group: (group["id"] != key, group["name"], group["id"]))
+    for group in ordered_groups:
         direct = group["id"] == key
         if not direct and (
             key not in {g["id"] for g in lineage(group)}
@@ -107,6 +108,9 @@ def roster(wiki, key, limit=None, offset=0):
             )
             if not visible_profile and wiki.me not in group["leaders"]:
                 continue
+            if offset:
+                offset -= 1
+                continue
             result.append(
                 {
                     "subject": subject,
@@ -117,8 +121,10 @@ def roster(wiki, key, limit=None, offset=0):
                     "role": "リーダー" if subject in group["leaders"] else "メンバー",
                 }
             )
-    result.sort(key=lambda r: (r["membership"] != "直接", r["source"], r["group"], r["subject"]))
-    result = result[offset:][:limit]
+            if limit is not None and len(result) >= limit:
+                break
+        if limit is not None and len(result) >= limit:
+            break
     wiki.db.prefetch("profile", (p["subject"] for p in result if p["show_profile"]))
     stopped = set(administrators(wiki.db).get("disabled", []))
     for person in result:

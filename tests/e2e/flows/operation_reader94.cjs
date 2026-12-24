@@ -120,6 +120,7 @@ module.exports = async function operationReader({portal,context,switchActor,curr
     assert.ok(missing.request_id&&missing.inquiry_proof);
     await view.getByRole("heading",{name:"根拠不足",exact:true}).waitFor();
     assert.equal(handoffs,0);
+    await capture("100-answer-insufficient",view.getByRole("button",{name:"この回答について運営に問い合わせる",exact:true}));
     const ticket=view.waitForResponse(r=>r.request().method()==="POST"&&
       r.url()===portal+"api/activity/"+missing.request_id+"/inquiries?scope=self");
     await view.getByRole("button",{name:"この回答について運営に問い合わせる",exact:true}).click();
@@ -179,7 +180,7 @@ module.exports = async function operationReader({portal,context,switchActor,curr
     "from packages.backend.src.worker import process",
     "process(sys.argv[1])",
   ].join("\n"),noticeRev.published]);
-  async function checkNotice(actor,member,id) {
+  async function checkNotice(actor,member) {
     await switchActor(actor,portal+"#/documents");
     const browserPage=currentPage();
     const loaded=browserPage.waitForResponse(r=>r.url().startsWith(portal+"api/notices?")&&r.request().method()==="GET");
@@ -197,8 +198,9 @@ module.exports = async function operationReader({portal,context,switchActor,curr
     const label=entry.getByText(names.join(" · "),{exact:true});
     await label.waitFor();
     if(!member)assert.ok(!(await browserPage.locator("body").innerText()).includes(privateName));
-    await capture(id,label);
+    if(member) await capture("94-notice-member",label);
+    else await capture("94-notice-outsider",label);
   }
-  await checkNotice(writer,true,"94-notice-member");
-  await checkNotice(reader,false,"94-notice-outsider");
+  await checkNotice(writer,true);
+  await checkNotice(reader,false);
 };

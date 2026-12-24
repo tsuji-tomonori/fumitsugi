@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const {mkdir} = require("node:fs/promises");
 const {join} = require("node:path");
 
-module.exports = async function noticeTabs(browser, portal, evidence) {
+module.exports = async function noticeTabs(browser, portal, evidence, guideCapture) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const reviewer = await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});
   const reader = await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
@@ -111,6 +111,10 @@ module.exports = async function noticeTabs(browser, portal, evidence) {
     if (!evidence) return [];
     await mkdir(evidence,{recursive:true});
     const id = "109-notice-tab-read";
+    if(guideCapture) {
+      await guideCapture(companion,"109-notice-tab-read",row(companion,pending));
+      return [];
+    }
     await companion.screenshot({path:join(evidence,id+".png"),animations:"disabled"});
     return [id];
   } finally {

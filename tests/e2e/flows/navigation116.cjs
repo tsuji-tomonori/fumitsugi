@@ -56,18 +56,18 @@ module.exports = async (page, capture) => {
 };
 
 // UI-003: 兼務とは別に、一般閲覧者と監査のみの実画面でも同じ利用者メニューを確認する。
-module.exports.accountRoles = (browser,portal,capture) => accountRoles(browser,portal,capture,[
+module.exports.accountRoles = (browser,portal,capture,options={}) => accountRoles(browser,portal,capture,[
   ["reader","reader-fixture",false,false,"documents","文書"],
   ["auditor","reader-fixture-auditor",false,true,"documents","文書"],
-]);
+],options.accountWidths,options.routeWidths);
 
 // UI-003: 執筆者と審査担当も、その役割の業務画面で狭幅の開閉を確認する。
-module.exports.accountWorkRoles = (browser,portal,capture) => accountRoles(browser,portal,capture,[
+module.exports.accountWorkRoles = (browser,portal,capture,options={}) => accountRoles(browser,portal,capture,[
   ["writer","editor-fixture",false,false,"workspace","編集・承認"],
   ["reviewer","review-fixture",true,false,"requests","閲覧申請"],
-],[320,390]);
+],options.accountWidths||[320,390],options.routeWidths);
 
-async function accountRoles(browser,portal,capture,roles,widths) {
+async function accountRoles(browser,portal,capture,roles,widths,routeWidths) {
   for (const [role,token,admin,auditor,route,title] of roles) {
     const context = await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
     try {
@@ -105,7 +105,7 @@ async function accountRoles(browser,portal,capture,roles,widths) {
       for (const [kind,path,heading,side,sidePath] of roleRoutes[role]) {
         if (path !== route) await page.goto(new URL("#/"+path,portal).href);
         await page.getByRole("heading",{name:heading,exact:true,level:1}).waitFor();
-        await roleNavigation(page,kind,heading,path,side,sidePath,capture);
+        await roleNavigation(page,kind,heading,path,side,sidePath,capture,routeWidths);
       }
     } finally {
       await context.close();
@@ -114,7 +114,7 @@ async function accountRoles(browser,portal,capture,roles,widths) {
 }
 
 // UI-003: 各役割の業務画面で、開閉・現在位置・実寸・文字の見え方を同じ条件で照合する。
-async function roleNavigation(page,role,heading,path,sideName,sidePath,capture) {
+async function roleNavigation(page,role,heading,path,sideName,sidePath,capture,widths=[320,390,768,1280]) {
   const menu = page.getByRole("button",{name:"メニュー",exact:true});
   const side = page.getByRole("navigation",{name:"目的別ナビ"});
   const current = side.locator('a[aria-current="page"]');
@@ -150,7 +150,7 @@ async function roleNavigation(page,role,heading,path,sideName,sidePath,capture) 
     for (const mode of ["light","dark"]) {
       await theme.selectOption(mode);
       assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
-      for (const width of [320,390,768,1280]) {
+      for (const width of widths) {
         const label = "[ui-role-current] "+role+" "+width+"px "+mode;
         await page.setViewportSize({width,height:844});
         if (width<781) {

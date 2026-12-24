@@ -73,7 +73,11 @@ def test_generated_design(tmp_path, expected_error):
         shutil.copytree(Path(name), tmp_path / name)
     target = tmp_path / "packages/backend/src/worker.py"
     original = target.read_text()
-    target.write_text(original.replace('db.put("index"', 'db.put("unregistered"'))
+    import re
+
+    changed, count = re.subn(r'db\.put\(\s*"index"', 'db.put("unregistered"', original, count=1)
+    assert count == 1
+    target.write_text(changed)
     with expected_error(ValueError, match="未登録"):
         sources(tmp_path)
     target.write_text(original.replace("conn.execute(SCHEMA)", 'conn.execute("DROP TABLE entries")'))
@@ -90,10 +94,10 @@ def test_generated_design(tmp_path, expected_error):
         sources(tmp_path)
     target.write_text(original)
     target = tmp_path / "packages/backend/src/verification_cleanup.py"
-    before = target.read_text()
-    mutant = before.replace('("outbox", "notice", "index", "rev")', '("outbox", "notice", "index", "doc")')
-    assert mutant != before
-    target.write_text(mutant)
+    original = target.read_text()
+    changed = original.replace('("outbox", "notice", "index", "rev")', '("outbox", "notice", "index", "doc")')
+    assert changed != original
+    target.write_text(changed)
     with expected_error(ValueError, match="ループが登録と異なります"):
         sources(tmp_path)
     (tmp_path / "tests/formal/publication.qnt").unlink()

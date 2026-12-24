@@ -196,7 +196,12 @@ def generate(require_infra=False, out=Path("build/evidence")):
                 *browser_coverage_summary(json.loads((out / BROWSER_COVERAGE.name).read_text())["report"]),
             ],
         )
-    guide = ["# 役割別クイックスタート"]
+    from packages.tools.ci.guide_traceability import write as write_guide_traceability
+
+    write_guide_traceability(
+        out, json.loads((out / "requirements.json").read_text(encoding="utf-8")), verify=require_infra
+    )
+    guide = ["# 役割別クイックスタート", "", "[全受入条件と役割別の画面索引](guide-traceability.md)"]
     for role, steps in GUIDES.items():
         guide.extend(["", f"## {role}"])
         for number, (page, key, instruction) in enumerate(steps, 1):
@@ -208,6 +213,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
                 raise ValueError(f"操作案内の画像がありません。{picture}")
     save(out / "quickstart.md", guide)
     links.append(("役割別クイックスタート", "quickstart.md"))
+    links.append(("全受入条件と操作ガイド・画面追試", "guide-traceability.md"))
     for title, filename in (
         ("受入条件別の証跡", "evidence.md"),
         ("条件ID別の合否・実行元", "condition-results.json"),

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -12,6 +13,8 @@ from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
 from packages.tools.build_frontend import DIST, inventory
+from packages.tools.ci.native_guide_index import CAPTURE, DIRECTORY, MAP, hashes
+from packages.tools.ci.native_guide_index import check as check_guide
 
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
@@ -43,7 +46,7 @@ def fingerprint(files):
     return sha256("\n".join(f"{name} {value}" for name, value in sorted(files.items())).encode()).hexdigest()
 
 
-def check_report(report, source, files, checkout=Path(".")):
+def check_report(report, source, files, checkout=Path("."), *, guide_directory=DIRECTORY):
     """通常ブラウザーの分母を変更せず、同一ソースと配布物の能力別実測だけを認める。"""
     import re
 
@@ -73,6 +76,7 @@ def check_report(report, source, files, checkout=Path(".")):
         or report["pageErrors"] != 0
     ):
         raise ValueError("ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません。")
+    check_guide(report, source, guide_directory, checkout)
 
 
 def run(source, output=REPORT):
@@ -85,6 +89,7 @@ def run(source, output=REPORT):
         env = {name: os.environ[name] for name in SAFE_ENV if name in os.environ} | {
             "FUMITSUGI_TEST_PORT": str(port),
             "FUMITSUGI_NATIVE_SPREADSHEETS": "1",
+            "FUMITSUGI_NATIVE_GUIDE_DIR": str(root / "native-guides"),
             "AWS_EC2_METADATA_DISABLED": "true",
             "AWS_CONFIG_FILE": str(root / "no-aws-config"),
             "AWS_SHARED_CREDENTIALS_FILE": str(root / "no-aws-credentials"),
@@ -112,6 +117,10 @@ def run(source, output=REPORT):
                 if result.returncode:
                     raise RuntimeError(result.stderr)
                 observed = json.loads(result.stdout.splitlines()[-1])
+                guide_images = hashes(root / "native-guides")
+                if DIRECTORY.exists():
+                    raise ValueError("既存の隔離操作案内の証跡は上書きしません。")
+                shutil.copytree(root / "native-guides", DIRECTORY)
             finally:
                 if server.poll() is None:
                     server.terminate()
@@ -129,6 +138,9 @@ def run(source, output=REPORT):
         "grid_script": sha256(GRID_SCRIPT.read_bytes()).hexdigest(),
         "scope": "isolated-synthetic-only",
         "feature_flag": "on-for-fixture",
+        "guide_images": guide_images,
+        "guide_map": sha256(MAP.read_bytes()).hexdigest(),
+        "guide_capture": sha256(CAPTURE.read_bytes()).hexdigest(),
     }
     check_report(report, source, before)
     output.parent.mkdir(parents=True, exist_ok=True)

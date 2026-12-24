@@ -147,8 +147,8 @@ def text_boundary(node, offset):
     return None
 
 
-def format_selection(active, block, span):
-    if span.collapsed:
+def format_selection(active, block, span, *, caret=False):
+    if span.collapsed and not caret:
         return None
     cell = list(block.querySelectorAll('[contenteditable="true"]')).index(active) if active != block else None
     return (
@@ -168,6 +168,7 @@ class RichEditor:
         self.position = -1
         self.saved_selection = None
         self.composing = False
+        self.composition_snapshot = None
         self.native_inline = InlineEditor(self.announce)
 
     @property
@@ -281,12 +282,35 @@ class RichEditor:
             self.native_inline.composing = True
             return
         self.composing = True
+        self.composition_snapshot = None
+        active = self.editable_at(event.target)
+        if active:
+            block = active.closest("[data-rich-block]")
+            index = int(block.dataset.richIndex)
+            selection = window.getSelection()
+            saved = None
+            if selection.rangeCount:
+                span = selection.getRangeAt(0)
+                if self.editable_at(span.startContainer) == active == self.editable_at(span.endContainer):
+                    saved = format_selection(active, block, span, caret=True)
+            self.composition_snapshot = (str(self.source.value), index, saved)
 
     def composition_end(self, event):
         if event.target.closest("[data-inline-table]"):
             self.native_inline.composing = False
             return
         self.composing = False
+        snapshot = self.composition_snapshot
+        self.composition_snapshot = None
+        if snapshot is not None and event.data == "":
+            # A cancelled native replacement may already have removed its selection.
+            # The input handler deliberately did not commit intermediate IME text.
+            markdown, index, saved = snapshot
+            current = str(self.source.value)
+            self.apply(current, rebuild=True, remember=False)
+            if current != markdown or not saved or not self.restore_format_selection(index, saved):
+                self.focus_block(index)
+            return
         self.sync(event)
 
     def track_selection(self, _event=None):

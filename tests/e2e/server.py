@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from packages.backend.src import browser_session
 from packages.backend.src.api import app, principal
+from tests.e2e.model_fixture100 import install as install_model_fixture
 
 PORT = int(os.environ.get("FUMITSUGI_TEST_PORT", "8042"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
@@ -34,10 +35,14 @@ def browser_actor(request: Request):
             "requestContext": {"authorizer": {"jwt": {"claims": {"sub": subject, "token_use": "access"}}}}
         }
         return principal(request)
-    return accounts[request.headers["authorization"]]
+    account = accounts.get(request.headers.get("authorization"))
+    if account is None:
+        return principal(request)
+    return account
 
 
 app.dependency_overrides[principal] = browser_actor
+install_model_fixture()
 if os.environ.get("RECORD_BROWSER") == "1":
     from packages.tools.testing.browser_contract import observe
 
@@ -175,6 +180,10 @@ if __name__ == "__main__":
     )
     from packages.database.src.store import transaction
 
+    if os.environ.get("RECORD_BROWSER") == "1":
+        from tests.e2e.trace99_invite import install
+
+        install()
     with transaction(write=True) as db:
         if not db.get("profile", "reader"):
             db.put("profile", {"id": "reader", "name": "検証利用者", "display_name": "閲覧担当"})

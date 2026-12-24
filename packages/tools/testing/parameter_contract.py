@@ -11,6 +11,11 @@ class Parameter(NamedTuple):
     schema: dict
     required: bool
     failures: tuple
+    failure_locations: tuple[tuple[int, ...], ...] = ()
+
+    def location_for(self, index):
+        suffix = self.failure_locations[index] if self.failure_locations else ()
+        return [self.location, self.name, *suffix]
 
     @property
     def keys(self):
@@ -26,8 +31,8 @@ EXPORT = "/api/audit-export"
 AUDIT_RECORDS = "/api/audit-records"
 
 
-def query(method, path, name, schema, failures, *, required=False):
-    return Parameter(method, path, "query", name, schema, required, tuple(failures))
+def query(method, path, name, schema, failures, *, required=False, failure_locations=()):
+    return Parameter(method, path, "query", name, schema, required, tuple(failures), failure_locations)
 
 
 def optional(schema):
@@ -57,6 +62,23 @@ PARAMETERS = (
     ),
     *(query("GET", route, "limit", LIMIT, LIMIT_ERRORS) for route in (ROSTER, "/api/documents", "/api/notices")),
     query("GET", ROSTER, "offset", {"type": "integer", "minimum": 0}, (("-1", "greater_than_equal"),)),
+    query("GET", "/api/me", "catalog", {"type": "boolean"}, BOOLEAN_ERRORS),
+    query("GET", "/api/documents", "document", REVISION, REVISION_ERRORS),
+    query(
+        "GET",
+        "/api/catalog",
+        "number",
+        {"type": "integer", "minimum": 0, "maximum": 99999999},
+        (("-1", "greater_than_equal"), ("100000000", "less_than_equal"), ("one", "int_parsing")),
+    ),
+    query(
+        "GET",
+        "/api/catalog",
+        "references",
+        optional({"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{32}$"}, "maxItems": 200}),
+        ((["a" * 31], "string_pattern_mismatch"), (["a" * 32] * 201, "too_long")),
+        failure_locations=((0,), ()),
+    ),
     *(
         query("GET", route, "workspace", {"type": "boolean"}, BOOLEAN_ERRORS)
         for route in ("/api/documents", DOCUMENT, ATTACHMENT)

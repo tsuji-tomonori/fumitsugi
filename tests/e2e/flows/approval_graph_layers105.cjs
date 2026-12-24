@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 
 // 実際の全体設定・部署設定から継承した並列経路を文書で試行し、旧申請を別経路で確定させない。
-module.exports = async function graphLayers105(browser, portal, captureOn) {
+module.exports = async function graphLayers105(browser, portal, captureOn, {widths=[1280,390]} = {}) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   const owner="browser-fixture", reviewer="review-fixture", writer="editor-fixture", reader="reader-fixture";
@@ -44,7 +44,7 @@ module.exports = async function graphLayers105(browser, portal, captureOn) {
       const group=await api("groups","POST",{kind:"部署",name:"合成・継承条件数の境界 "+i,leaders:["browser-user"]},owner,201);
       boundGroups.push(group.id);
     }
-    for(const width of [1280,390]){
+    for(const width of widths){
       await policy();
       const dept=await api("groups","POST",{kind:"部署",name:"合成・承認上位部署 "+width,leaders:["browser-user"],
         members:["reader","reviewer","writer"]},owner,201);
@@ -78,6 +78,7 @@ module.exports = async function graphLayers105(browser, portal, captureOn) {
         await serial.fill("person/reviewer");
         await graph(panel,"publish-order",["person/reviewer","person/writer"],dept.id);
         await graph(panel,"read-order",["person/reviewer","person/writer"],dept.id);
+        if(width===1280) await require("./graph_input_bounds115.cjs")(page,panel,"read-order",panel.getByRole("button",{name:"全体の経路を保存",exact:true}),boundGroups);
         await require("./graph_input_bounds115.cjs")(page,panel,"publish-order",panel.getByRole("button",{name:"全体の経路を保存",exact:true}),boundGroups);
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/approval-policy");
         await panel.getByRole("button",{name:"全体の経路を保存",exact:true}).press("Enter");
@@ -115,6 +116,12 @@ module.exports = async function graphLayers105(browser, portal, captureOn) {
         await field(panel,"step-order",1,"assignee").fill("person/writer");
         await require("./graph_input_bounds115.cjs")(page,panel,"step-order",panel.getByRole("button",{name:"保存",exact:true}),boundGroups);
         await panel.locator("#step-order-graph-rows fieldset").last().getByRole("button",{name:"この段階を削除"}).press("Enter");
+        if(width===1280){
+          await panel.locator("#access-order-add-stage").press("Enter");
+          await field(panel,"access-order",1,"assignee").fill("person/reviewer");
+          await require("./graph_input_bounds115.cjs")(page,panel,"access-order",panel.getByRole("button",{name:"保存",exact:true}),boundGroups);
+          await panel.locator("#access-order-graph-rows fieldset").last().getByRole("button",{name:"この段階を削除"}).press("Enter");
+        }
         const writes=[];
         page.on("request",req=>{if(req.method()==="PUT"&&new URL(req.url()).pathname==="/api/groups/"+dept.id)writes.push(req.postDataJSON());});
         await field(panel,"step-order",0,"after").fill("s1");

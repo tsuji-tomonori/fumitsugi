@@ -38,6 +38,53 @@ def space_index(groups, documents):
     return dict(sorted(spaces.items(), key=lambda item: (item[1][0], item[0])))
 
 
+def catalog_support(identity):
+    core = {"subject", "auditor", "admin"}
+    optional = {"approval_graph_enabled", "native_spreadsheets"}
+    valid_identity = (
+        core <= set(identity)
+        and isinstance(identity["subject"], str)
+        and bool(identity["subject"])
+        and isinstance(identity["auditor"], bool)
+        and isinstance(identity["admin"], bool)
+        and all(identity.get(key) is None or type(identity[key]) is bool for key in optional)
+    )
+    if valid_identity and identity.get("catalog_paging") is True:
+        return True
+    # 既知の旧版は capability の照会を無視して通常の本人情報を返す。
+    # 拒否応答や未知の能力宣言を旧版の証拠にしない。
+    if valid_identity and set(identity) <= core | optional:
+        return False
+    raise ValueError("文書一覧の互換性を確認できません。")
+
+
+def legacy_catalog(me, groups, public, work, number, metadata, space, references):
+    spaces = space_index(groups, public)
+    members = spaces.get(space, ("", set()))[1]
+    filtered = (
+        [
+            row
+            for row in public
+            if (not metadata or metadata in row.get("metadata", {})) and (not space or row["id"] in members)
+        ]
+        if number
+        else []
+    )
+    actual, _, rows = document_page(filtered, number) if number else (0, 0, [])
+    permitted = [
+        row for row in public if row["id"] in references and row["revision"] and not row.get("requires_request")
+    ]
+    return dict(
+        number=actual,
+        total=len(filtered),
+        rows=rows,
+        spaces=list(spaces),
+        work=bool(work),
+        metrics=me["auditor"] or any(row.get("can_view_metrics") for row in public),
+        permitted=permitted,
+    )
+
+
 def address(page, key="", **params):
     if page == "文書" and key and not params:
         return "#document/" + key

@@ -76,6 +76,7 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
           if (directory) await page.screenshot({path:path.join(directory,width+"-"+stage+".png"),fullPage:true,animations:"disabled"});
         }
         await screenshot("01-review");
+        if(captureOn && width===1280) await captureOn(page,"100-review-diff",comparison);
         await page.emulateMedia({forcedColors:"active"});
         assert.equal(await page.evaluate(()=>matchMedia("(forced-colors: active)").matches),true);
         assert.equal(await comparison.getByRole("heading",{name:"− 削除",exact:true}).count(),3);
@@ -146,7 +147,10 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
         assert.equal(submissions,0,"[review-return-reason-before-request]");
         const stillPending=await api(resource,200,"reader-fixture");
         assert.equal(stillPending.id,oldPublished.id);
-        if (captureOn) await captureOn(page,"145-return-reason-limit-"+width,reasonError);
+        if (captureOn) {
+          if(width===1280) await captureOn(page,"145-return-reason-limit-1280",reasonError);
+          else await captureOn(page,"145-return-reason-limit-390",reasonError);
+        }
         const note="添付の計測値と一致する締切を確認してください。";
         await reason.fill(note);
         await reasonError.waitFor({state:"hidden"});

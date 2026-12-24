@@ -215,7 +215,11 @@ def main():
         "cases": cases,
         "coverage": observed,
     }
-    for metric, (count, total, limit) in check_report(root, report, json.loads(PROBE.read_text()), source).items():
+    from packages.tools.testing.encoder_journey import validate_report
+
+    probe = json.loads(PROBE.read_text())
+    validate_report(root, probe, source)
+    for metric, (count, total, limit) in check_report(root, report, probe, source).items():
         print(f"encoder {metric}: {count}/{total} ({count * 100 / total:.2f}%, threshold {limit}%)")
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

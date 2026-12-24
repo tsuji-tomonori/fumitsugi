@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import os
@@ -5,9 +6,11 @@ from contextvars import ContextVar
 from time import monotonic
 
 usage = ContextVar("inference_usage", default=None)
+model_used = ContextVar("encoder_model_used", default=None)
 
 
 def vectors(texts, prefix):
+    model_used.set(None)
     data = usage.get()
     stats = dict(outcome="失敗", batches=0, characters=0, elapsed_ms=0, version=None)
     started = monotonic()
@@ -16,6 +19,8 @@ def vectors(texts, prefix):
             raise ValueError("1回の推論は50節以内です。")
         result = encode(texts, prefix, stats)
         stats["outcome"] = "成功" if result else "未設定"
+        if result and stats["version"]:
+            model_used.set(hashlib.sha256((os.environ["ENCODER"] + ":" + stats["version"]).encode()).hexdigest())
         return result
     finally:
         stats["elapsed_ms"] = round((monotonic() - started) * 1000)
@@ -40,8 +45,11 @@ def encode(texts, prefix, stats):
         stats["characters"] += sum(map(len, payload["texts"]))
         result = client.invoke(FunctionName=name, Payload=json.dumps(payload).encode())
         version = result.get("ExecutedVersion", "")
-        stats["version"] = version if version.isdecimal() and len(version) <= 18 else None
+        version = version if isinstance(version, str) and version.isdecimal() and len(version) <= 18 else None
         with result["Payload"] as stream:
+            if i and stats["version"] != version:
+                raise ValueError("推論の実行版が分割中に変更されました。")
+            stats["version"] = version
             if result.get("FunctionError"):
                 raise RuntimeError("埋め込みモデルの推論に失敗しました。")
             batch = json.loads(stream.read())
@@ -74,6 +82,10 @@ def similar(query, sections, scores):
     for s in sections:
         key = s["revision"], s["section"]
         candidate = scores.get(key)
+        if isinstance(candidate, dict):
+            candidate = (
+                candidate["values"] if model_used.get() and candidate["model"] == model_used.get() else None
+            )
         cosine = 0
         if valid_vector(candidate) and len(candidate) == len(q[0]):
             cosine = sum(a * b for a, b in zip(q[0], candidate, strict=True))
