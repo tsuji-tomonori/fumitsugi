@@ -536,6 +536,32 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             positions = [line for line in sources[name].read_text().splitlines() if expression in line]
             assert len(positions) == 1, (phase, label, name, positions)
 
+    # 装飾文字列のspanを通常セルの描画として数えない。実ソースの関数所属と
+    # JS計測側の選択式も照合し、元のセル値描画の観測を維持する。
+    import ast
+
+    native_source = sources["native_table_ui.py"].read_text()
+    lines = native_source.splitlines()
+    functions = {node.name: node for node in ast.parse(native_source).body if isinstance(node, ast.FunctionDef)}
+
+    def cell_span(function):
+        return [
+            node.lineno
+            for node in ast.walk(functions[function])
+            if isinstance(node, ast.Call) and ast.unparse(node) == "t.span(text)"
+        ]
+
+    [cell_line] = cell_span("draw_table")
+    [decoration_line] = cell_span("draw_marked_runs")
+    assert cell_line != decoration_line
+    assert measure.PUBLIC_CELL_DRAW in lines[cell_line - 1]
+    assert measure.PUBLIC_CELL_DRAW not in lines[decoration_line - 1]
+    assert [index for index, line in enumerate(lines, 1) if measure.PUBLIC_CELL_DRAW in line] == [cell_line]
+    script = Path("tests/e2e/native_coverage.cjs").read_text()
+    assert f'const publicCellDraw="{measure.PUBLIC_CELL_DRAW}";' in script
+    assert script.count("publicCellDraw,") == 7
+    assert '["t.span(",' not in script and "['t.span('," not in script
+
     # 店舗や本番ではなく、計測照合器を検証するための既知の位置を持つ合成Git正本。
     by_file = {}
     for phase in {phase for phases in measure.PHASES.values() for phase in phases}:

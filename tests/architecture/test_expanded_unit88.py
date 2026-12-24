@@ -1678,6 +1678,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
 def test_catalog_independent_unit88():
     """認可済み候補・版別メタデータ・作業と監査のページを独立した権限境界の単体で照合する。"""
     from packages.backend.src.catalog import page, spaces_for
+    from packages.backend.src.governance import Governance
 
     groups = [
         {"id": "dept", "name": "部署", "kind": "部署", "is_member": True},
@@ -1716,12 +1717,22 @@ def test_catalog_independent_unit88():
         ]
     )
     documents = sorted(documents, key=lambda row: row["id"])
-    records = {row["published"]: {"metadata": row["metadata"]} for row in documents if row["published"]}
+    records = {
+        row["published"]: {
+            "id": row["published"],
+            "document": row["id"],
+            "status": "公開済み",
+            "metadata": row["metadata"],
+        }
+        for row in documents
+        if row["published"]
+    }
 
     class DB:
         def __init__(self, project_member):
             self.windows = []
             self.prefetches = []
+            self.lookups = []
             self.memberships = ["dept", "p"] if project_member else ["dept"]
 
         def window(self, kind, cursor, limit, *, memberships):
@@ -1732,7 +1743,14 @@ def test_catalog_independent_unit88():
         def prefetch(self, kind, keys):
             self.prefetches.append((kind, tuple(keys)))
 
+        def get(self, kind, key):
+            assert kind == "rev"
+            self.lookups.append(key)
+            return records.get(key)
+
     class Wiki:
+        publication_record = Governance.publication_record
+
         def __init__(self, admin=False, auditor=False, project_member=False):
             self.db = DB(project_member)
             self.project_member = project_member
@@ -1740,7 +1758,7 @@ def test_catalog_independent_unit88():
             self.admin = admin
             self.auditor = auditor
             self.summaries = []
-            self.lookups = []
+            self.lookups = self.db.lookups
 
         def groups(self):
             return [
@@ -1769,9 +1787,7 @@ def test_catalog_independent_unit88():
             return key == "dept"
 
         def row(self, kind, key):
-            assert kind == "rev"
-            self.lookups.append(key)
-            return records[key]
+            return self.db.get(kind, key)
 
         def listing(self, *, source, labels, workspace=False, metadata=""):
             assert set(labels) == {"dept", "p", "q", "tag"}
@@ -2473,6 +2489,7 @@ def _audit_metrics_independent_boundaries(expected_error, monkeypatch):
 
     from packages.backend.src import insights
     from packages.backend.src.errors import Problem
+    from packages.backend.src.governance import Governance
 
     at = "2026-12-30T15:00:00+00:00"
     previous = "2026-12-30T14:59:59+00:00"
@@ -2490,7 +2507,7 @@ def _audit_metrics_independent_boundaries(expected_error, monkeypatch):
             "time": time,
             "kind": kind,
             "trace": "trace",
-            "revision": "v",
+            "revision": "v" if doc == "public" else "hidden-v",
             **extra,
         }
         for id_, doc, actor, time, kind, extra in (
@@ -2521,10 +2538,13 @@ def _audit_metrics_independent_boundaries(expected_error, monkeypatch):
             ],
             "doc": [
                 {"id": "public", "project": "p", "owner": "admin", "published": "v"},
-                {"id": "hidden", "project": "q", "owner": "other", "published": "v"},
+                {"id": "hidden", "project": "q", "owner": "other", "published": "hidden-v"},
                 {"id": "draft", "project": "p", "owner": "admin", "published": None},
             ],
-            "rev": [{"id": "v", "title": "公開"}],
+            "rev": [
+                {"id": "v", "document": "public", "status": "公開済み", "title": "公開"},
+                {"id": "hidden-v", "document": "hidden", "status": "公開済み", "title": "非表示"},
+            ],
             "audit": rows,
             "decision": [
                 {
@@ -2556,6 +2576,8 @@ def _audit_metrics_independent_boundaries(expected_error, monkeypatch):
     )
 
     class MetricsActor(UnitActor):
+        publication_record = Governance.publication_record
+
         def visible(self, doc):
             return self.me in {"admin", "reader", "lead", "disabled"} and doc["project"] == "p"
 
@@ -3322,7 +3344,7 @@ def _approval_decision_unit(expected_error, monkeypatch):
         {
             "group": rows,
             "doc": [document],
-            "rev": [{"id": "published", "title": "公開"}],
+            "rev": [{"id": "published", "document": "doc", "status": "公開済み", "title": "公開"}],
             "profile": [{"id": "reader"}],
         }
     )
@@ -3478,6 +3500,7 @@ def _approval_decision_unit(expected_error, monkeypatch):
     db.put("doc", candidate)
     pending_rev = {
         "id": "draft",
+        "document": "doc",
         "author": "reader",
         "status": "承認待ち",
         "steps": owner.steps(candidate, applicant="reader"),
@@ -4593,7 +4616,16 @@ def test_release_monthly_evidence_unit(tmp_path, monkeypatch, expected_error, ca
         printing.hashes(directory)
     native_print_fixture(directory)
     expected = {p.name: sha256(p.read_bytes()).hexdigest() for p in directory.iterdir()}
-    assert len(expected) == 8 and printing.hashes(directory) == expected
+    assert (
+        set(expected)
+        == {
+            f"{kind}-{width}.{extension}"
+            for kind in ("export", "export-chart", "emphasis-print")
+            for width in (1280, 320)
+            for extension in ("pdf", "txt")
+        }
+        and printing.hashes(directory) == expected
+    )
     link = tmp_path / "linked"
     link.symlink_to(directory, target_is_directory=True)
     with expected_error(ValueError, match="不足"):
@@ -7612,6 +7644,7 @@ def test_scale_and_log_inventory_independent_unit(monkeypatch, expected_error, c
 
 def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
     """合成テンプレートの受け口・通知対象・実出力式・秘密非転載を正負で照合する。"""
+    import json
     from pathlib import Path
 
     from packages.tools import log_inventory as logs
@@ -7649,7 +7682,66 @@ def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
         }
     }
     records = template["Resources"]
-    records["Report"]["Properties"]["Environment"] = {"Variables": {"FAILURE_LOG_GROUP": {"Ref": "Group"}}}
+    records["Report"]["Properties"]["Environment"] = {
+        "Variables": {"FAILURE_LOG_GROUP": {"Ref": "Group"}, "DELIVERY_ARN": {"Ref": "Flow"}}
+    }
+    records["Report"]["Properties"]["Role"] = {"Fn::GetAtt": ["ReportRole", "Arn"]}
+    delivery = {
+        "StartAt": "SendFailure",
+        "States": {
+            "SendFailure": {
+                "End": True,
+                "Retry": [{"ErrorEquals": ["SNS.InternalError", "SNS.Throttled"], "MaxAttempts": 3}],
+                "Type": "Task",
+                "Resource": "arn:PARTITION:states:::sns:publish",
+                "Parameters": {
+                    "TopicArn": "TOPIC",
+                    "Message.$": "$.message",
+                    "Subject": "文継の処理で障害が発生しました",
+                },
+            }
+        },
+    }
+    before, rest = json.dumps(delivery, ensure_ascii=False).split("PARTITION")
+    middle, after = rest.split("TOPIC")
+    records.update(
+        {
+            "Permission": resource(
+                "AWS::Lambda::Permission",
+                Action="lambda:InvokeFunction",
+                FunctionName={"Fn::GetAtt": ["Report", "Arn"]},
+                Principal="logs.amazonaws.com",
+                SourceArn={"Fn::GetAtt": ["Group", "Arn"]},
+            ),
+            "Flow": resource(
+                "AWS::StepFunctions::StateMachine",
+                StateMachineType="STANDARD",
+                RoleArn={"Fn::GetAtt": ["FlowRole", "Arn"]},
+                DefinitionString={
+                    "Fn::Join": ["", [before, {"Ref": "AWS::Partition"}, middle, {"Ref": "Topic"}, after]]
+                },
+            ),
+            "Topic": resource("AWS::SNS::Topic"),
+            "ReportRole": resource("AWS::IAM::Role"),
+            "FlowRole": resource("AWS::IAM::Role"),
+            "ReportPolicy": resource(
+                "AWS::IAM::Policy",
+                Roles=[{"Ref": "ReportRole"}],
+                PolicyDocument={
+                    "Statement": [
+                        {"Action": "states:StartExecution", "Effect": "Allow", "Resource": {"Ref": "Flow"}}
+                    ]
+                },
+            ),
+            "FlowPolicy": resource(
+                "AWS::IAM::Policy",
+                Roles=[{"Ref": "FlowRole"}],
+                PolicyDocument={
+                    "Statement": [{"Action": "sns:Publish", "Effect": "Allow", "Resource": {"Ref": "Topic"}}]
+                },
+            ),
+        }
+    )
     records["Api"]["Properties"]["Environment"] = {"Variables": {"SECRET": "synthetic-not-a-log-value"}}
     spec = {"paths": {"/api/example": {"get": {}, "post": {}}, "/api/other": {"head": {}}}}
     root = Path.cwd()
@@ -7698,6 +7790,17 @@ def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
     )
     invalid(lambda r: r["Worker"]["Properties"].pop("LoggingConfig"), "掲載先")
     invalid(lambda r: r["Report"]["Properties"].pop("Environment"), "通知元グループ")
+    invalid(lambda r: r.pop("Permission"), "配送権限")
+    invalid(lambda r: r["Permission"]["Properties"].update(SourceArn="*"), "配送権限")
+    invalid(lambda r: r["Flow"]["Properties"].update(StateMachineType="EXPRESS"), "配送権限")
+    invalid(
+        lambda r: r["ReportPolicy"]["Properties"]["PolicyDocument"]["Statement"][0].update(Resource="*"),
+        "配送権限",
+    )
+    invalid(
+        lambda r: r["FlowPolicy"]["Properties"]["PolicyDocument"]["Statement"][0].update(Action="sns:*"),
+        "配送権限",
+    )
     invalid(lambda r: r["Route"]["Properties"].update(Target={"Ref": "Integration"}), "統合先")
     invalid(lambda r: r["Integration"]["Properties"].update(IntegrationType="HTTP"), "統合先")
     invalid(lambda r: r["Alias"]["Properties"].update(FunctionName={"Ref": "Absent"}), "関数が不明")

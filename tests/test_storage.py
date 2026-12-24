@@ -1462,7 +1462,15 @@ def test_catalog_pages(checked_response, monkeypatch, request):
                 document["viewers"] = [hidden["id"]]
             db.put("doc", document)
             db.put(
-                "rev", dict(id=revision, title=f"合成文書 {i}", number=1, metadata=[tag_id] if i % 3 == 0 else [])
+                "rev",
+                dict(
+                    id=revision,
+                    document=key,
+                    status="公開済み",
+                    title=f"合成文書 {i}",
+                    number=1,
+                    metadata=[tag_id] if i % 3 == 0 else [],
+                ),
             )
             if i % 3 != 2:
                 db.put("notice", dict(id=revision, document=key))

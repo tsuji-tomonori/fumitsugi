@@ -2097,6 +2097,42 @@ def test_independent_unit_coverage_cannot_be_offset(
     with expected_error(ValueError, match="単体パッケージの計測範囲外: packages/model/encoder/handler.py"):
         verify_measurements(report, limits, set(files), is_unit=True)
 
+    # 同一の計測原本に複数の下限違反があれば最初の1件だけで停止しない。
+    # 合格基準は不変で、合格ファイル・パッケージを不足として表示しない。
+    from packages.tools.testing.coverage_gate import require_floors
+
+    backend = "packages/backend/src/reviews.py"
+    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
+    files[backend] = coverage_samples(totals | dict(covered_lines=79, covered_branches=69))
+    files[frontend] = coverage_samples(totals | dict(covered_lines=89, covered_branches=84))
+    with expected_error(ValueError) as caught:
+        verify_measurements(
+            {"meta": {"branch_coverage": True}, "files": files},
+            limits,
+            set(files),
+            independent={backend, frontend},
+            is_unit=True,
+        )
+    assert str(caught.value).splitlines() == [
+        "backend line: 179/200 が 90％を下回っています。",
+        "backend branch: 169/200 が 85％を下回っています。",
+        f"{backend} line: 79/100 が 90％を下回っています。",
+        f"{backend} branch: 69/100 が 85％を下回っています。",
+        f"{frontend} line: 89/100 が 90％を下回っています。",
+        f"{frontend} branch: 84/100 が 85％を下回っています。",
+    ]
+    require_floors("fixture", {"line": (90, 100), "branch": (85, 100)}, limits)
+    with expected_error(ValueError) as single:
+        require_floors("fixture", {"line": (89, 100), "branch": (85, 100)}, limits)
+    assert str(single.value) == "fixture line: 89/100 が 90％を下回っています。"
+    with expected_error(ValueError) as both:
+        require_floors("fixture", {"line": (0, 0), "branch": (84, 100)}, limits)
+    assert str(both.value).splitlines() == [
+        "fixture line: 測定の分母がありません。",
+        "fixture branch: 84/100 が 85％を下回っています。",
+    ]
+
 
 def test_registered_branchless_unit(tmp_path, monkeypatch, expected_error, coverage_samples):
     """明示登録した分岐なし正本だけを実Coverage.pyと静的解析で照合し、C0不足・偽の0分岐・欠落を拒む。"""

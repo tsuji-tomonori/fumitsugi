@@ -88,13 +88,22 @@ def verify_file_details(path, data):
             raise ValueError(f"計測明細と件数が不一致: {path} {covered} / {total}")
 
 
-def require_floors(name, counts, limits):
-    """計測値が存在し、丸めずに行と分岐の下限を満たすことを確認する。"""
+def floor_violations(name, counts, limits):
+    """分母の欠落および丸めない行・分岐の下限未達をすべて列挙する。"""
+    problems = []
     for metric, (covered, total) in counts.items():
         if not total:
-            raise ValueError(f"{name} {metric}: 測定の分母がありません。")
-        if covered * 100 < limits[metric] * total:
-            raise ValueError(f"{name} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+            problems.append(f"{name} {metric}: 測定の分母がありません。")
+        elif covered * 100 < limits[metric] * total:
+            problems.append(f"{name} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
+    return problems
+
+
+def require_floors(name, counts, limits):
+    """計測値が存在し、丸めずに行と分岐の下限を満たすことを確認する。"""
+    problems = floor_violations(name, counts, limits)
+    if problems:
+        raise ValueError("\n".join(problems))
 
 
 def branchless_receipt(path, data, reason):
@@ -164,8 +173,9 @@ def verify_measurements(report, limits, expected, *, independent=(), branchless=
         unit_scope(normalized, ())
         verify_file_details(path, data)
     results = measurements(files, is_unit=is_unit)
+    problems = []
     for package, counts in results.items():
-        require_floors(package, counts, limits)
+        problems.extend(floor_violations(package, counts, limits))
     by_path = {path.replace(chr(92), "/"): data for path, data in files.items()}
     for path in sorted(independent):
         data = by_path.get(path)
@@ -174,11 +184,17 @@ def verify_measurements(report, limits, expected, *, independent=(), branchless=
         row = data["summary"]
         if path in branchless:
             branchless_receipt(path, data, branchless[path])
-            require_floors(path, {"line": (row["covered_lines"], row["num_statements"])}, limits)
-        else:
-            require_floors(
-                path, {metric: (row[ran], row[total]) for metric, (ran, total) in METRICS.items()}, limits
+            problems.extend(
+                floor_violations(path, {"line": (row["covered_lines"], row["num_statements"])}, limits)
             )
+        else:
+            problems.extend(
+                floor_violations(
+                    path, {metric: (row[ran], row[total]) for metric, (ran, total) in METRICS.items()}, limits
+                )
+            )
+    if problems:
+        raise ValueError("\n".join(problems))
     return results
 
 

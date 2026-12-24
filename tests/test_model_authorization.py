@@ -553,7 +553,7 @@ def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplo
             elif change == "replace":
                 original = other.get("doc", path.split("/")[-1])
                 latest = update(Wiki(other, Objects(), "owner"), original, "新しい手順")
-                Wiki(other, None, "approver").vote(latest["id"], latest["draft"], True, latest["sequence"])
+                Wiki(other, Objects(), "approver").vote(latest["id"], latest["draft"], True, latest["sequence"])
         changed.append(grant)
         old(db)
 

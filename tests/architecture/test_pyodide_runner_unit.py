@@ -306,7 +306,7 @@ print(json.dumps({'runtime': sys.implementation.name, 'version': sys.version,
                   'imports': {name: value.__name__ for name, value in aliases.items()}}))
 """
     environment = {key: value for key, value in os.environ.items() if key != "COVERAGE_PROCESS_START"}
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(  # noqa: S603 # 固定のPython実行ファイルと検査スクリプトを引数配列で起動するため
         [sys.executable, "-c", script, str(source), str(receipt)],
         check=True,
         capture_output=True,
