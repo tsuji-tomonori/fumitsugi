@@ -9,6 +9,8 @@ from threading import Lock
 from packages.database.src.store import SCHEMA, Store
 from packages.frontend.src.web_app.navigation import PATHS
 from packages.tools.design_docs import save
+from packages.tools.testing.browser_actions import ACTIONS, describe_actions
+from packages.tools.testing.screen_source import source_rows
 
 KINDS = set(
     "bulletin read-receipt audit-export personal-draft personal-draft-file audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
@@ -53,8 +55,16 @@ def observe(app):
             route = scope.get("route")
             if route and status:
                 label = dict(scope["headers"]).get(b"x-test-screen", b"").decode("ascii")
-                screen = label if label in PATHS.values() else "initial"
+                screen = label if label in {*PATHS.values(), "fixture"} else "initial"
                 value = [screen, scope["method"], route.path_format, status, sorted(current.get())]
+                action = dict(scope["headers"]).get(b"x-test-action", b"").decode("ascii")
+                if action:
+                    if action not in ACTIONS:
+                        raise ValueError("未登録の画面操作です。")
+                    query = scope["query_string"].decode("ascii")
+                    if query not in ("", "workspace=true"):
+                        raise ValueError("未登録の画面操作の照会条件です。")
+                    value.extend([action, query])
                 with lock, Path("build/evidence/browser.jsonl").open("a", encoding="utf-8") as output:
                     output.write(json.dumps(value) + "\n")
         finally:
@@ -70,16 +80,19 @@ def matrix(spec, events):
         for method, op in methods.items()
         if "operationId" in op
     }
-    screens = {slug: page for page, slug in PATHS.items()} | {"initial": "初期表示・再読込"}
+    screens = {slug: page for page, slug in PATHS.items()} | {
+        "initial": "初期表示・再読込・未分類",
+        "fixture": "合成準備（画面なし）",
+    }
     seen = set()
     result = set()
-    for screen, method, path, status, queries in events:
+    for screen, method, path, status, queries, *action in events:
         op = routes[method, path]
         if not op.get("x-fumitsugi-permission") or not 200 <= status < 600:
             raise ValueError("認可か応答が未登録です。")
         if any(q.split()[-1] not in KINDS for q in queries):
             raise ValueError("未登録の保存先です。")
-        if 200 <= status < 300:
+        if 200 <= status < 300 and screen != "fixture":
             seen.add((method, path))
         result.add((screens[screen], method, path, status, "、".join(queries) or "SQLなし"))
     for key in (
@@ -95,7 +108,11 @@ def matrix(spec, events):
 
 
 def report(out, spec):
-    events = [json.loads(row) for row in (out / "browser.jsonl").read_text().splitlines()]
+    records = [json.loads(row) for row in (out / "browser.jsonl").read_text().splitlines()]
+    events = [row for row in records if isinstance(row, list)]
+    checks = [row for row in records if isinstance(row, dict)]
+    if len(events) + len(checks) != len(records) or any(len(row) not in (5, 7) for row in events):
+        raise ValueError("画面通信記録の形式が不正です。")
     [table] = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
     [keys] = re.findall(r"PRIMARY KEY \(([^)]+)\)", SCHEMA)
     rows = [
@@ -140,4 +157,6 @@ def report(out, spec):
     ]:
         visible = menu(dict(admin=admin, auditor=auditor), projects, work, [])
         rows.append(f"- {role}　{'、'.join(page for pages in visible.values() for page in pages)}")
+    rows.extend(describe_actions(spec, events, checks))
+    rows.extend(source_rows())
     save(out / "browser-contract.md", rows)

@@ -8,12 +8,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
 const travel = {
   groupName: "経理部（受入用）", title: "国内出張ガイド", heading: "精算期限",
   originalDeadline: "帰着後5営業日以内", revisedDeadline: "帰着後3営業日以内",
-  question: "出張の精算はいつまで？", sheet: "旅費精算書.xlsx", link: "旅費精算書を添付から確認", cell: 5,
+  question: "出張の精算はいつまで？", sheet: "旅費精算書.xlsx", link: "旅費精算書を添付から確認", cell: 5, revisedCell: 3,
 };
 const inspection = {
   groupName: "保全部（受入用）", title: "設備点検ガイド", heading: "報告期限",
   originalDeadline: "点検後7営業日以内", revisedDeadline: "点検後2営業日以内",
-  question: "設備点検の報告はいつまで？", sheet: "設備点検票.xlsx", link: "設備点検票を添付から確認", cell: 7,
+  question: "設備点検の報告はいつまで？", sheet: "設備点検票.xlsx", link: "設備点検票を添付から確認", cell: 7, revisedCell: 2,
 };
 
 function workbookFixture(cell) {
@@ -242,14 +242,15 @@ if (require.main === module) {
           const imported = await markdownIntake(page,portal,screenshots,scenario,{
             narrow:!!browserOptions.isMobile,fixedViewport,
           });
-          await sameDocumentRevision(browser,page,portal,imported,browserOptions,evidenceFolder);
+          await sameDocumentRevision(browser,page,portal,{...imported,revisedContents:workbookFixture(scenario.revisedCell)},
+            browserOptions,evidenceFolder);
           return imported;
         } finally { await page.close(); }
       }
       async function runTablet(evidenceFolder) {
         const tablet = {viewport:{width:820,height:1180},isMobile:true,hasTouch:true};
         const scenario = {...travel,groupName:"旅費確認（820px受入用）",title:"出張の精算案内（820px受入用）",
-          originalDeadline:"帰着後8営業日以内",revisedDeadline:"帰着後4営業日以内",cell:11};
+          originalDeadline:"帰着後8営業日以内",revisedDeadline:"帰着後4営業日以内",cell:11,revisedCell:4};
         await journey(scenario,tablet,undefined,true,evidenceFolder);
         console.log("合成Chromium 820px：取り込み・承認・同じ版の引用と添付を確認");
       }

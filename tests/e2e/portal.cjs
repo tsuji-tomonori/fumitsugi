@@ -711,6 +711,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#metadata-filter").selectOption({label:"運用"});
     await button("検索").click();
     await page.waitForURL(/tag=/);
+    await require("./flows/search_input115.cjs")(page,capture);
     await take(12,".filters");
     await take(13,"article .entry");
     for (const [id,selector] of [[1,".workspace"],[2,"#purpose"],[3,".mast"],[4,".context"],[18,".work-area"]])
@@ -1314,6 +1315,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/access_stages116.cjs").rejectionReason(browser, portal);
     await require("./flows/bulletin115.cjs")(browser, portal);
     await require("./flows/profile_input115.cjs")(browser, portal);
+    await require("./flows/operation_trace99.cjs")(browser, portal);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();
