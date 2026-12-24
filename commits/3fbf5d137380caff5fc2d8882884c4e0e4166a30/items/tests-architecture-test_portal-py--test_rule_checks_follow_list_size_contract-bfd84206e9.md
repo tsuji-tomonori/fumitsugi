@@ -1,0 +1,25 @@
+# 規程の観点が件数・1行の上限を超えるか重複するとき、修正欄を示し、送信せず入力を保つ。
+
+検査項目 `tests/architecture/test_portal.py::test_rule_checks_follow_list_size_contract`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L296 maximum == 24 == contract["maximum_items"] → 24 == 24
+L297 definition["uniqueItems"] is contract["unique_items"] is True → True is True
+L298 definition["items"]["maxLength"] == contract["maximum_item_length"] == 200 → 200 == 200
+L299 len(Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum)]).checks) == maximum → 24 == 24
+L302 failure.value.errors()[0]["loc"] == ("checks",) → ('checks',) == ('checks',)
+L307 'multiline=True, required=True, line_unit="件"' in review → 'multiline=True, required=True, line_unit="件"' in 'from editor_contract import FORM_FIELDS\nfrom js import Event, document\nfrom puepy import t\nfrom session import req...lif rule["author"] != state["me"]["subject"]:\n                button("規程を承認", approve, rule["id"], style="primary")\n'
+L309 "[rule-limit-focus]" in evidence and "[rule-limit-no-mutation]" in evidence → ('[rule-limit-focus]' in 'const assert = require("node:assert/strict");\n\nmodule.exports = async function ruleReview({switchActor, currentPage...alProof);\n  await checkpoint("replayed",page);\n  return {verdict:await result.innerText(),proof:initialProof};\n};\n' and '[rule-limit-no-mutation]' in 'const assert = require("node:assert/strict");\n\nmodule.exports = async function ruleReview({switch
+L310 "[rule-item-length-no-mutation]" in evidence and "[rule-duplicate-no-mutation]" in evidence → ('[rule-item-length-no-mutation]' in 'const assert = require("node:assert/strict");\n\nmodule.exports = async function ruleReview({switchActor, currentPage...alProof);\n  await checkpoint("replayed",page);\n  return {verdict:await result.innerText(),proof:initialProof};\n};\n' and '[rule-duplicate-no-mutation]' in 'const assert = require("node:assert/strict");\n\nmodule.exports = async function ru
+L312 screens["115-rule-checks-duplicate"].startswith("UI-075：") → True
+```
