@@ -1428,6 +1428,60 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     altered["paths"].pop("/api/profile")
     with expected_error(ValueError, match="公開HTTP操作・入力の母集団差分"):
         request_contract.route_inventory(altered)
+    # 旧一覧の任意入力、公開版・引用・履歴の読取り応答を独立単体で拒否する。
+    # 既存の実HTTP受入の成功と、公開契約そのものの不正変更の検出は別の検査。
+    for changed_value in ("workspace", None):
+        altered = deepcopy(specification)
+        view = next(p for p in altered["paths"]["/api/catalog"]["get"]["parameters"] if p["name"] == "view")
+        if changed_value is None:
+            altered["paths"]["/api/catalog"]["get"]["parameters"].remove(view)
+        else:
+            view["schema"]["default"] = changed_value
+        with expected_error(ValueError, match="一覧viewの公開既定値"):
+            request_contract.route_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["CatalogPage"]["required"].append("pending_total")
+    with expected_error(ValueError, match="一覧の承認待ち件数"):
+        request_contract.route_inventory(altered)
+    altered = deepcopy(specification)
+    altered["paths"]["/api/me"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] = {
+        "$ref": "#/components/schemas/CatalogPage"
+    }
+    with expected_error(ValueError, match="一覧能力の本人応答"):
+        request_contract.route_inventory(altered)
+    for capability in ("catalog_paging", "catalog_views"):
+        altered = deepcopy(specification)
+        altered["components"]["schemas"]["Identity"]["properties"][capability]["anyOf"][0]["const"] = False
+        with expected_error(ValueError, match="一覧能力の任意・真値限定"):
+            request_contract.route_inventory(altered)
+
+    # 引用要素の消失・意図しない汎用配列への付け替えを検出する。
+    for name in ("Citation", "NativeCitation", "Answer"):
+        altered = deepcopy(specification)
+        altered["components"]["schemas"].pop(name)
+        with expected_error(ValueError, match=f"本文・表計算の引用応答形状.*{name}"):
+            request_contract.route_inventory(altered)
+    for path in ("/api/search", "/api/answers"):
+        altered = deepcopy(specification)
+        altered["paths"][path]["post"]["responses"]["200"]["content"]["application/json"]["schema"] = {
+            "type": "object"
+        }
+        with expected_error(ValueError, match="検索と回答の引用応答契約"):
+            request_contract.route_inventory(altered)
+    # バージョン識別子の入力制約を緩め、あるいは固定版の差分応答を欠落させない。
+    altered = deepcopy(specification)
+    revision = next(
+        p for p in altered["paths"][request_contract.ARCHIVE]["get"]["parameters"] if p["name"] == "revision"
+    )
+    revision["schema"].pop("pattern")
+    with expected_error(ValueError, match="公開履歴の入力・応答契約"):
+        request_contract.route_inventory(altered)
+    for name, required in (("ArchivedVersion", "sections"), ("PublicationComparison", "changes")):
+        altered = deepcopy(specification)
+        altered["components"]["schemas"][name]["required"].remove(required)
+        with expected_error(ValueError, match=f"公開履歴・審査差分の応答形状.*{name}"):
+            request_contract.route_inventory(altered)
+    assert request_contract.route_inventory(specification) == routes
     with monkeypatch.context() as local:
         local.delitem(body_contract.FORM_FIELDS, "ProfileUpdate")
         with expected_error(ValueError, match="入力モデルの母集団"):
