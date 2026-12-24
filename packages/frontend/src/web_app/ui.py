@@ -702,7 +702,7 @@ async def public_document(key, params):
     return view
 
 
-async def visit(href, history=False, *, citation=False):
+async def visit(href, history=False, *, citation=False, recover_created=False):
     page, key, params = decode(href)
     page_before_clamp = None
     old_page, old_key, old_params = decode(state.get("url") or address("文書"))
@@ -937,6 +937,54 @@ async def visit(href, history=False, *, citation=False):
             next_page["board_return"] = parent_url
         elif page == "編集・承認" and parent_page == "編集・承認" and not parent_key:
             next_page["work_return"] = parent_url
+    if key and not next_page["denied"]:
+        if not valid_detail(page, key, params):
+            next_page["denied"] = True
+        else:
+            try:
+                if page == "閲覧申請":
+                    task = next(
+                        (
+                            r
+                            for r in next_page["requests"]
+                            if r["id"] == key and access_detail_available(r["status"])
+                        ),
+                        None,
+                    )
+                    next_page["requests"] = [task] if task else []
+                    if not task:
+                        raise ValueError("この承認タスクを開けません。")
+                elif page == "編集・承認":
+                    row = next((r for r in work if r["id"] == key), None)
+                    if params.get("revision") and (not row or row.get("revision") != params["revision"]):
+                        raise ValueError("この承認タスクを開けません。")
+                    if not row:
+                        raise ValueError("この作業版を開く権限がありません。")
+                    if not row["revision"]:
+                        next_page["view"] = dict(
+                            id=None,
+                            title="",
+                            sections=[],
+                            attachments=[],
+                            settings=row["settings"],
+                            can_configure=row.get("can_configure", False),
+                            publication_plan=row.get("publication_plan"),
+                            publication_route=row.get("publication_route"),
+                        )
+                    else:
+                        next_page["view"] = await request("documents/" + key + "?workspace=true")
+                    if next_page["view"].get("editable", True):
+                        next_page["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
+                else:
+                    view = quoted if quoted is not None else await public_document(key, params)
+                    next_page["reader_focus"] = view.get("section_index")
+                    next_page["view"] = view
+            except ValueError as exc:
+                if recover_created and isinstance(exc, ServiceUnavailable):
+                    raise
+                next_page.update(denied=True, message=str(exc), error=True)
+    if recover_created and next_page["denied"]:
+        raise ResourceUnavailable("作成済みの文書を開けませんでした。")
     state.update(next_page)
     if params.get("board") and page == "操作履歴":
         state["list_url"] = href
@@ -954,46 +1002,6 @@ async def visit(href, history=False, *, citation=False):
         state.update(url=href, index=history_index(window.history.state))
     else:
         record(href or address("文書"), replace=not previous or page_before_clamp == previous)
-    if key and not state["denied"]:
-        if not valid_detail(page, key, params):
-            state["denied"] = True
-        else:
-            try:
-                if page == "閲覧申請":
-                    task = next(
-                        (r for r in state["requests"] if r["id"] == key and access_detail_available(r["status"])),
-                        None,
-                    )
-                    state["requests"] = [task] if task else []
-                    if not task:
-                        raise ValueError("この承認タスクを開けません。")
-                elif page == "編集・承認":
-                    row = next((r for r in work if r["id"] == key), None)
-                    if params.get("revision") and (not row or row.get("revision") != params["revision"]):
-                        raise ValueError("この承認タスクを開けません。")
-                    if not row:
-                        raise ValueError("この作業版を開く権限がありません。")
-                    if not row["revision"]:
-                        state["view"] = dict(
-                            id=None,
-                            title="",
-                            sections=[],
-                            attachments=[],
-                            settings=row["settings"],
-                            can_configure=row.get("can_configure", False),
-                            publication_plan=row.get("publication_plan"),
-                            publication_route=row.get("publication_route"),
-                        )
-                    else:
-                        state["view"] = await request("documents/" + key + "?workspace=true")
-                    if state["view"].get("editable", True):
-                        state["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
-                else:
-                    view = quoted if quoted is not None else await public_document(key, params)
-                    state["reader_focus"] = view.get("section_index")
-                    state["view"] = view
-            except ValueError as exc:
-                state.update(denied=True, message=str(exc), error=True)
     return not state["denied"] and (not citation or quoted is not None)
 
 
@@ -1028,8 +1036,8 @@ def section_pager(page, result):
                     link(label, address(page, p=target), current=target == number and label.isdecimal())
 
 
-async def open_doc(row, workspace=False):
-    await visit(address("編集・承認" if workspace else "文書", row["id"]))
+async def open_doc(row, workspace=False, *, recover_created=False):
+    await visit(address("編集・承認" if workspace else "文書", row["id"]), recover_created=recover_created)
 
 
 def citation(hit):

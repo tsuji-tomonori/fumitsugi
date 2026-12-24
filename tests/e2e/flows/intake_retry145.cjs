@@ -156,6 +156,8 @@ async function intakeRetry(browser, origin, workbook) {
     await expectOpeningFailure;
     await status.filter({hasText:"文書は作成済みです。同じ条件で文書を開き直してください。"}).waitFor();
     assert.equal((await status.innerText()).trim(),"文書は作成済みです。同じ条件で文書を開き直してください。");
+    assert.equal(page.url(),new URL("#/workspace",origin).href,"復帰前に作成済み文書URLへ移動しない");
+    assert.equal(await page.locator("#project").inputValue(),project);
     assert.deepEqual(writes.map(row=>[row.method,row.path]),[["POST","/api/documents"]]);
     assert.equal(await queue.getByRole("listitem").count(),4);
     assert.equal(await queue.getByText(/読み込み済み/).count(),4);

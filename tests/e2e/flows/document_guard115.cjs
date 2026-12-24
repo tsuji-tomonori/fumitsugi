@@ -108,6 +108,21 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
   const workspace=new URL("#/workspace",portal).href;
   const createButton=page=>page.getByRole("button",{name:"執筆を始める",exact:true});
   const waitText=(page,text)=>page.getByText(text,{exact:true}).waitFor();
+  async function expectOutcome(page,button,text){
+    // 同じ案内が続く場合も、今回の操作のbusy終了を観測してから入力を変える。
+    await button.evaluate(el=>{
+      window.createRecoveryCompleted=false;
+      const observer=new MutationObserver(records=>{
+        if(records.some(record=>record.oldValue==="true")&&!el.hasAttribute("aria-busy")){
+          window.createRecoveryCompleted=true;observer.disconnect();
+        }
+      });
+      observer.observe(el,{attributes:true,attributeFilter:["aria-busy"],attributeOldValue:true});
+    });
+    await button.click();
+    await page.waitForFunction(()=>window.createRecoveryCompleted===true);
+    await waitText(page,text);
+  }
   const docGet=url=>url.pathname==="/api/documents"&&url.searchParams.get("workspace")==="true"&&/^[0-9a-f]{32}$/.test(url.searchParams.get("document")||"");
   const postDoc=r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/documents";
   try{
@@ -122,13 +137,13 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     const posts=[];page.on("request",r=>{if(r.method()==="POST"&&new URL(r.url()).pathname==="/api/documents")posts.push(r.postDataJSON());});
     const postUrl=new URL("api/documents",portal).href;
     await page.route(postUrl,route=>route.fulfill({status:503,json:{detail:"合成の作成受付障害です。"}}),{times:1});
-    await button.click();await waitText(page,"文書作成の結果を確認できませんでした。作業版一覧をご確認ください。");
+    await expectOutcome(page,button,"文書作成の結果を確認できませんでした。作業版一覧をご確認ください。");
     assert.equal(await project.inputValue(),first.id);assert.equal(await stages.inputValue(),"admin");
     // 事前に合成503を返したのでこの試験でだけ未作成と確認できる。実際の5xx結果は不明。
     assert.equal(posts.length,1);assert.deepEqual(await list(),before,"[create-post-503-no-persist]");
     if(guideCapture)await guideCapture(page,"100-create-uncertain",page.getByText("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。",{exact:true}));
     page.once("dialog",dialog=>dialog.dismiss());
-    await button.click();await waitText(page,"文書作成の再実行を中止しました。入力内容を保持しています。");
+    await expectOutcome(page,button,"文書作成の再実行を中止しました。入力内容を保持しています。");
     assert.equal(posts.length,1,"[create-uncertain-retry-cancel-no-post]");
 
     await page.route(docGet,route=>route.fulfill({status:503,json:{detail:"合成の取得障害です。"}}),{times:1});
@@ -145,10 +160,10 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     assert.ok(after.some(d=>d.id===result.id));
     if(guideCapture)await guideCapture(page,"100-create-known-retry",button);
     await project.selectOption(alternate.id);
-    await button.click();await waitText(page,"文書は作成済みです。元の条件で文書を開いてから設定を変更してください。");
+    await expectOutcome(page,button,"文書は作成済みです。元の条件で文書を開いてから設定を変更してください。");
     assert.equal(posts.length,2,"[create-changed-project-no-repeat]");
     await project.selectOption(first.id);await stages.fill("");
-    await button.click();await waitText(page,"文書は作成済みです。元の条件で文書を開いてから設定を変更してください。");
+    await expectOutcome(page,button,"文書は作成済みです。元の条件で文書を開いてから設定を変更してください。");
     assert.equal(posts.length,2,"[create-changed-conditions-no-repeat]");
     await stages.fill("admin");
     const opened=page.waitForResponse(r=>docGet(new URL(r.url()))&&new URL(r.url()).searchParams.get("document")===result.id&&r.status()===200);
@@ -190,6 +205,8 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     const ownDoc=await (await writerCreated).json();const denied=await writerDenied;
     assert.deepEqual(await denied.json(),[]);
     await waitText(writePage,"作成済みの文書を開けませんでした。");
+    assert.equal(writePage.url(),workspace,"拒否後は開けない文書URLへ移動しない");
+    assert.equal(await writePage.locator("#project").inputValue(),alternate.id);
     assert.equal(writerPosts.length,1,"[create-access-lost-no-repeat]");
     if(guideCapture)await guideCapture(writePage,"100-create-recovery-denied",writePage.getByText("作成済みの文書を開けませんでした。",{exact:true}));
     assert.equal((await list()).length,before.length+3);

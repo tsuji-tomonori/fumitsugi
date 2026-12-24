@@ -12,6 +12,8 @@ import boto3
 
 from packages.backend.src.operations import api_result, notify
 
+FIXTURE_STREAM = "2026/12/25/fixture-stream[1][0123456789abcdef0123456789abcdef]"
+
 
 def test_api_trace(caplog):
     """同じ認証セッションの操作を照合でき、ログにはトークンや認証クレーム原文が残らない。"""
@@ -35,7 +37,8 @@ def test_error_notification(monkeypatch):
     monkeypatch.setattr(boto3, "client", lambda name, **kwargs: client)
     monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
     monkeypatch.setenv("DELIVERY_ARN", "test-flow")
-    batch = {"logGroup": "/operations", "logStream": "runtime/01", "logEvents": []}
+    monkeypatch.setenv("FAILURE_LOG_GROUP", "/operations")
+    batch = {"logGroup": "/operations", "logStream": FIXTURE_STREAM, "logEvents": []}
 
     def send(kind):
         data = json.dumps({**batch, "messageType": kind}).encode()
@@ -101,10 +104,11 @@ def test_failure_batch_resume(monkeypatch):
     monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
     monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
     monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+    monkeypatch.setenv("FAILURE_LOG_GROUP", "/fixture/operations")
     batch = {
         "messageType": "DATA_MESSAGE",
         "logGroup": "/fixture/operations",
-        "logStream": "fixture-stream",
+        "logStream": FIXTURE_STREAM,
         "logEvents": [
             message("api", first, first, 1000000),
             message("index", second, worker, 2000000),
@@ -276,7 +280,7 @@ def test_publication_log_chain(wiki, caplog, monkeypatch, expected_error):
     data = {
         "messageType": "DATA_MESSAGE",
         "logGroup": "/log",
-        "logStream": "worker",
+        "logStream": FIXTURE_STREAM,
         "logEvents": [{"id": "123", "message": json.dumps({"message": events[-1].model_dump_json()})}],
     }
     for key, value in {"AWS_REGION": "test", "DELIVERY_ARN": "test"}.items():
@@ -798,7 +802,7 @@ def test_incident_batch_summary(monkeypatch):
     batch = {
         "messageType": "DATA_MESSAGE",
         "logGroup": "/fixture/operations",
-        "logStream": "synthetic-stream",
+        "logStream": FIXTURE_STREAM,
     }
 
     def typed(event_id, operation, request, trace, stamp, category):
@@ -1014,7 +1018,7 @@ def test_incident_source_and_order(monkeypatch, caplog, expected_error):
             {
                 "messageType": "DATA_MESSAGE",
                 "logGroup": log_group,
-                "logStream": "fixture-stream",
+                "logStream": FIXTURE_STREAM,
                 "logEvents": items,
             }
         )
@@ -1049,3 +1053,67 @@ def test_incident_source_and_order(monkeypatch, caplog, expected_error):
     )
     send(rows)
     assert actual() == notices
+
+
+def test_incident_stream_metadata_boundary(monkeypatch):
+    """通知の出力先は設定されたロググループとLambdaが生成する形式に限定し、異常な短い名前とクエリを転記しない。"""
+    from packages.backend.src.operations import NOTICE_MAX_BYTES
+
+    client = Mock()
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", "synthetic-delivery")
+    group = "/fixture/operations"
+    monkeypatch.setenv("FAILURE_LOG_GROUP", group)
+    request = "00000000-0000-4000-a000-000000000163"
+    batch = {
+        "messageType": "DATA_MESSAGE",
+        "logGroup": group,
+        "logEvents": [
+            {
+                "id": "one",
+                "timestamp": 1_000_000,
+                "message": json.dumps({"level": "ERROR", "requestId": request}),
+            },
+        ],
+    }
+
+    def send(stream, **change):
+        client.reset_mock()
+        data = json.dumps(batch | {"logStream": stream} | change).encode()
+        notify({"awslogs": {"data": base64.b64encode(gzip.compress(data)).decode()}}, None)
+        if not client.start_execution.called:
+            return None
+        payload = client.start_execution.call_args.kwargs
+        return payload["name"], json.loads(payload["input"])["message"]
+
+    name, normal = send(FIXTURE_STREAM)
+    assert "/log-events/" in normal and "fixture-stream" in normal
+    assert "start$3D700000$26end$3D1300000" in normal
+    latest = "2026/12/25/fixture-stream[$LATEST][01234567-89ab-cdef-0123-456789abcdef]"
+    latest_name, message = send(latest)
+    assert latest_name == name and "/log-events/" in message and "$24LATEST" in message
+    for invalid in (
+        "short-document-question-token",
+        "signature=secret42",
+        FIXTURE_STREAM + "?token=secret42",
+        FIXTURE_STREAM.replace("12/25", "02/30"),
+        FIXTURE_STREAM.replace("[1]", "[zero]"),
+        FIXTURE_STREAM.replace("[1]", "[" + "1" * 512 + "]"),
+        FIXTURE_STREAM.replace("fixture-stream", "a" * 65),
+        FIXTURE_STREAM.replace("0123456789abcdef0123456789abcdef", "short"),
+        None,
+        1,
+    ):
+        rejected_name, summary = send(invalid)
+        assert rejected_name == name and "/log-events/" not in summary
+        assert "$2Ffixture$2Foperations" in summary and "700000〜1300000" in summary
+        assert request in summary and "secret42" not in summary and "short-document-question-token" not in summary
+        assert len(summary.encode()) <= NOTICE_MAX_BYTES
+    assert send(FIXTURE_STREAM, logGroup="/fixture/secret42") is None
+    # 旧設定（購読元記録なし）では通知・識別子は維持するが、任意のロググループをリンクへコピーしない。
+    monkeypatch.delenv("FAILURE_LOG_GROUP")
+    unchanged, summary = send(FIXTURE_STREAM)
+    assert unchanged == name and "cloudwatch/home" not in summary and request in summary
+    _, summary = send(FIXTURE_STREAM, logGroup="short-document-question-token")
+    assert "short-document-question-token" not in summary and "cloudwatch/home" not in summary

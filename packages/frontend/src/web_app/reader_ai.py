@@ -2,7 +2,7 @@
 
 import asyncio
 
-from editor import inline
+from editor import inline, unique_quote
 from js import document, window
 from navigation import address
 from puepy import t
@@ -68,7 +68,7 @@ async def select_citation(result, hit):
     state.pop("reader_drawer", None)
     view = state["view"]
     section = view["sections"][hit["section"] - 1]
-    if result["answer"] in section["text"]:
+    if unique_quote(section["text"], result["answer"]):
         state["reader_excerpt"] = result["answer"]
 
 
@@ -137,24 +137,28 @@ def reader_panel(doc):
             t.p(classes="reader-answer-feedback", data_reader_answer_feedback=True, aria_hidden="true")
 
 
-def draw_evidence(pieces, excerpt, render=None):
-    target = "".join(text for _, text in inline(excerpt)) if excerpt else ""
-    start = "".join(text for _, text in pieces).find(target) if target else -1
-    end = start + len(target)
+def draw_evidence(pieces, bounds, render=None):
+    length = sum(len(text) for _, text in pieces)
+    start, end = bounds if bounds and 0 <= bounds[0] < bounds[1] <= length else (-1, -1)
     position = 0
     for kind, text in pieces:
         lead, last = max(0, start - position), min(len(text), end - position)
-        if start < 0 or last <= lead:
-            if render and render(kind, text):
-                pass
-            elif kind == "strong_mark":
+        selected = (lead, last) if start >= 0 and lead < last else None
+        if render and render(kind, text, selected):
+            pass
+        elif not selected:
+            if kind == "strong_mark":
                 with t.strong():
                     t.mark(text)
             else:
                 getattr(t, kind)(text)
         elif kind == "strong_mark":
             with t.strong():
-                t.mark(text, data_reader_quote=True, tabindex="-1")
+                if lead:
+                    t.mark(text[:lead])
+                t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
+                if last < len(text):
+                    t.mark(text[last:])
         else:
             with getattr(t, kind)():
                 if lead:

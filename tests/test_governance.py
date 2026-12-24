@@ -2799,3 +2799,176 @@ def test_stopped_contact_session(client, monkeypatch, tmp_path):
         assert row["actor"] == "remaining-admin" and row["command"]["target"] == target
         assert db.get("profile", target)["disabled"] is True
         assert not db.get("profile", peer).get("disabled")
+
+
+def test_invitation_profile_rejoin_boundary(client, monkeypatch, caplog):
+    """同名者の招待再送、本人訂正の別タブ、連絡先の同期失敗、停止と新しい主体での再参加を実セッションと確定行で照合する。"""
+    import io
+    import json
+    from unittest.mock import Mock
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src import directory
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import Objects, transaction
+
+    first, peer, rejoined, admin = "old-111", "peer-111", "new-111", "admin-111"
+    email, peer_email = "first111@example.invalid", "peer111@example.invalid"
+    original = {"email": email, "name": "同名", "display_name": "同じ表示"}
+    identity, function = Mock(), Mock()
+    subjects = {email: first, peer_email: peer}
+    accounts = {}
+    ambiguous_result = True
+
+    def attributes(address):
+        return [
+            {"Name": k, "Value": v}
+            for k, v in {
+                "sub": subjects[address],
+                "email": address,
+                "email_verified": "true",
+                "name": original["name"],
+                "nickname": original["display_name"],
+                "custom:private": "外部非公開",
+            }.items()
+        ]
+
+    def create(**options):
+        address = options["Username"]
+        if address in accounts:
+            raise ClientError({"Error": {"Code": "UsernameExistsException"}}, "AdminCreateUser")
+        accounts[address] = attributes(address)
+        return {"User": {"Attributes": accounts[address]}}
+
+    def get(**options):
+        return {"Enabled": True, "UserAttributes": accounts[options["Username"]]}
+
+    def invoke(**options):
+        nonlocal ambiguous_result
+        data = json.loads(options["Payload"])
+        result = directory.provision(data, None)
+        if ambiguous_result:
+            ambiguous_result = False
+            return {"FunctionError": "Unhandled"}
+        return {"Payload": io.BytesIO(json.dumps(result, ensure_ascii=False).encode())}
+
+    identity.admin_create_user.side_effect = create
+    identity.admin_get_user.side_effect = get
+    function.invoke.side_effect = invoke
+    monkeypatch.setenv("POOL", "synthetic-only")
+    monkeypatch.setenv("INVITE_FUNCTION", "synthetic-only")
+    monkeypatch.setattr(
+        boto3, "client", lambda service, **kw: {"cognito-idp": identity, "lambda": function}[service]
+    )
+
+    def rows():
+        with transaction() as db:
+            return {
+                (kind, key): (version, data)
+                for kind, key, version, data in db.sql(
+                    "SELECT kind,id,version,payload FROM entries ORDER BY kind,id"
+                ).fetchall()
+            }
+
+    def call(subject, method, path, body=None, *, elevated=False, username=None):
+        status, value, _ = session111(subject, path, method=method, body=body, admin=elevated, username=username)
+        return status, value
+
+    before = rows()
+    # 外部の作成成功後に応答だけ消失しても、再試行で同じ識別子を取得する。
+    assert call(admin, "POST", "/api/invitations", original, elevated=True)[0] == 503
+    assert email in accounts and rows() == before
+    for subject, address in ((first, email), (peer, peer_email)):
+        code, invited = call(admin, "POST", "/api/invitations", original | {"email": address}, elevated=True)
+        assert (code, invited) == (201, {"id": subject, "name": "同名", "display_name": "同じ表示"})
+    before = rows()
+    assert call(admin, "POST", "/api/invitations", original, elevated=True)[0] == 201
+    assert rows() == before
+    with transaction(write=True) as db:
+        seed = Wiki(db, Objects(), admin, admin=True)
+        team = group(seed, "部署", leaders=[first], members=[peer, admin])
+        project = group(seed, leaders=[admin], members=[first, peer])
+        document = update(seed, doc(seed, project, viewers=[team["id"]], access_steps=["delegate/" + team["id"]]))
+        db.put("profile", db.get("profile", first) | {"private": "旧主体限定"})
+        db.put("profile", db.get("profile", peer) | {"private": "別人限定"})
+    change_route = "/api/organization-changes"
+
+    def apply(command):
+        code, ticket = call(admin, "POST", change_route + "/preview", command, elevated=True)
+        assert code == 200
+        code, event = call(
+            admin, "POST", change_route, {"change": command, "receipt": ticket["receipt"]}, elevated=True
+        )
+        assert code == 200
+        return ticket, event
+
+    apply({"action": "付与", "target": first})
+    code, left = call(first, "GET", "/api/profile")
+    code2, right = call(first, "GET", "/api/profile")
+    assert (code, code2, left, right) == (200, 200, left, left) and left["generation"] == 0
+    before = rows()
+    revised = {"name": "訂正氏名", "display_name": "新表示", "expected": left["generation"]}
+    code, saved = call(first, "PUT", "/api/profile", revised)
+    assert (code, saved) == (200, {"id": first, "name": "訂正氏名", "display_name": "新表示", "generation": 1})
+    after = rows()
+    assert after.keys() == before.keys()
+    assert {key for key in before if before[key] != after[key]} == {("profile", first)}
+    assert call(first, "PUT", "/api/profile", revised | {"display_name": "別タブ"}) == (
+        409,
+        {"detail": PROFILE_CONFLICT},
+    )
+    assert call(admin, "POST", "/api/invitations", original, elevated=True)[0] == 409
+    assert rows() == after
+
+    identity.admin_get_user.side_effect = ClientError({"Error": {"Code": "ThrottlingException"}}, "AdminGetUser")
+    assert call(first, "GET", "/api/profile?contact=true", username=email)[0] == 503
+    identity.admin_get_user.side_effect = get
+    code, verified = call(first, "GET", "/api/profile?contact=true", username=email)
+    assert (code, verified) == (200, saved | {"contact_status": "確認済み", "verified_contact": email})
+    assert call(first, "GET", "/api/profile?contact=true", username=peer_email)[0] == 503
+    assert rows() == after
+
+    stop = {"action": "利用停止", "target": first}
+    ticket, stopped = apply(stop)
+    assert ticket["sole"] == [team["id"]] and ticket["admin_retained"] == admin
+    assert stopped["actor"] == admin and stopped["command"]["target"] == first
+    before = rows()
+    assert call(admin, "POST", change_route, {"change": stop, "receipt": ticket["receipt"]}, elevated=True) == (
+        200,
+        stopped,
+    )
+    assert call(first, "GET", "/api/me", elevated=True) == (403, {"detail": PROFILE_SUSPENDED})
+    assert call(admin, "POST", "/api/invitations", original, elevated=True)[0] == 409
+    assert rows() == before
+
+    # 外部識別子の再発行を合成。表示名やメールが同じでも旧subの権限・停止・監査は継承しない。
+    subjects[email] = rejoined
+    accounts[email] = attributes(email)
+    code, invited = call(admin, "POST", "/api/invitations", original, elevated=True)
+    assert (code, invited["id"]) == (201, rejoined)
+    after = rows()
+    assert after.keys() - before.keys() == {("profile", rejoined)}
+    assert {key: after[key] for key in before} == before
+    assert call(rejoined, "GET", "/api/me") == (200, {"subject": rejoined, "admin": False, "auditor": False})
+    assert call(rejoined, "GET", "/api/groups/" + team["id"] + "/members")[0] == 404
+    assert call(rejoined, "GET", "/api/documents/" + document["id"])[0] == 404
+    assert call(rejoined, "POST", change_route + "/preview", stop)[0] == 403
+    code, contact = call(rejoined, "GET", "/api/profile?contact=true", username=email)
+    assert (code, contact["id"], contact["verified_contact"]) == (200, rejoined, email)
+    assert call(first, "GET", "/api/profile?contact=true", username=email, elevated=True)[0] == 403
+    code, namesake = call(peer, "GET", "/api/profile")
+    assert (code, namesake) == (200, {"id": peer, "name": "同名", "display_name": "同じ表示", "generation": 0})
+    assert call(admin, "GET", "/api/me", elevated=True)[1]["admin"] is True
+    with transaction() as db:
+        assert db.get("org-audit", ticket["receipt"]) == stopped
+        assert db.get("profile", first)["private"] == "旧主体限定"
+        assert db.get("profile", first)["disabled"] is True
+        assert db.get("profile", peer)["private"] == "別人限定"
+        assert "private" not in db.get("profile", rejoined)
+        roles = db.get("governance", "administrators")
+        assert first in roles["disabled"] and roles["roles"][first] is False and rejoined not in roles["roles"]
+        assert all(rejoined not in row["leaders"] + row["members"] for row in db.rows("group"))
+    assert all(secret not in repr(rows()) for secret in (email, peer_email, "外部非公開"))
+    assert all(secret not in caplog.text for secret in (email, peer_email, "外部非公開", "旧主体限定", "別人限定"))

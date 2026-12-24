@@ -3,7 +3,16 @@ import base64
 
 from approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
-from editor import blocks, sections, suggestions, validate_title
+from editor import (
+    blocks,
+    external_href,
+    sections,
+    source_blocks,
+    structured_quote,
+    suggestions,
+    table_quotes,
+    validate_title,
+)
 from editor_contract import (
     BODY_REQUIRED,
     COVER_MAX_BYTES,
@@ -20,6 +29,7 @@ from markdown_import import (
     draft_attachment_names,
     missing_links,
     name_key,
+    reader_ranges,
     validate_sections,
 )
 from native_state import form_book, submission_data
@@ -89,7 +99,7 @@ async def created_document(project, pending):
 
 async def open_created_document(obj):
     try:
-        await open_doc(obj, True)
+        await open_doc(obj, True, recover_created=True)
     except ServiceUnavailable as exc:
         raise ValueError("文書は作成済みです。同じ条件で文書を開き直してください。") from exc
     doc = state.get("view")
@@ -572,43 +582,56 @@ async def download(key, name, work, revision=None):
         raise ResourceUnavailable(UNAVAILABLE) from exc
 
 
-def draw_attachment_inline(kind, text, doc, work):
-    parts = list(attachment_spans(text, doc["attachments"])) if kind == "span" else []
-    if not any(name for _, _, name in parts):
+def draw_inline_links(kind, text, doc, work, selected=None):
+    parts = list(reader_ranges(text, doc["attachments"], external_href)) if kind == "span" else []
+    if not any(link_kind for _, link_kind, _, _ in parts):
         return False
-    for tag, label, name in parts:
-        if not name:
-            getattr(t, tag)(label)
+
+    for label, link_kind, target, (first, last) in parts:
+        start, end = (max(first, selected[0]), min(last, selected[1])) if selected else (0, 0)
+        quoted = start == first and end == last
+        if not link_kind:
+            draw_evidence([("span", label)], (start - first, end - first) if start < end else None)
+        elif link_kind == "external":
+            t.a(
+                label,
+                href=target,
+                target="_blank",
+                rel="noopener noreferrer",
+                **({"data_reader_quote": True} if quoted else {}),
+            )
         elif work:
-            button(label, download, doc["document"], name, work, doc.get("id"), style="attachment-link")
+            button(label, download, doc["document"], target, work, doc.get("id"), style="attachment-link")
         else:
-            reader_attachment_button(name, doc, inline_label=label)
+            reader_attachment_button(target, doc, inline_label=label, quoted=quoted)
     return True
 
 
-def draw_body_pieces(pieces, excerpt, doc, work):
-    draw_evidence(pieces, excerpt, render=lambda kind, text: draw_attachment_inline(kind, text, doc, work))
+def draw_body_pieces(pieces, bounds, doc, work):
+    draw_evidence(
+        pieces, bounds, render=lambda kind, text, selected: draw_inline_links(kind, text, doc, work, selected)
+    )
 
 
 def draw_body_section(section, excerpt, doc, work):
-    for tag, entries in blocks(section["text"]):
+    for tag, entries, source in source_blocks(section["text"]):
         if tag == "table":
             with t.div(classes="table-scroll", tabindex="0"), t.table():
-                for j, row in enumerate(entries):
+                for j, (row, raw) in enumerate(zip(entries, source, strict=True)):
                     with t.tr():
-                        for cell in row:
+                        for cell, bounds in zip(row, table_quotes(raw, excerpt), strict=True):
                             with t.td() if j else t.th(scope="col"):
-                                draw_body_pieces(cell, excerpt, doc, work)
+                                draw_body_pieces(cell, bounds, doc, work)
             continue
         with getattr(t, tag)():
             if tag in ("ol", "ul"):
-                for pieces in entries:
+                for pieces, raw in zip(entries, source, strict=True):
                     with t.li():
-                        draw_body_pieces(pieces, excerpt, doc, work)
+                        draw_body_pieces(pieces, structured_quote(raw, excerpt, tag), doc, work)
             elif tag == "pre":
-                draw_evidence(entries, excerpt)
+                draw_evidence(entries, structured_quote(source, excerpt, tag))
             else:
-                draw_body_pieces(entries, excerpt, doc, work)
+                draw_body_pieces(entries, structured_quote(source, excerpt, tag), doc, work)
 
 
 def content(doc, work=False, *, show_attachments=True, show_revision=True):
@@ -646,7 +669,7 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True):
         attachment_list(doc, work)
 
 
-def reader_attachment_button(name, doc, *, inline_label=None):
+def reader_attachment_button(name, doc, *, inline_label=None, quoted=False):
     def click(event):
         event.preventDefault()
         trigger = event.currentTarget
@@ -688,6 +711,7 @@ def reader_attachment_button(name, doc, *, inline_label=None):
         type="button",
         classes="attachment-link" if inline_label else "",
         on_click=click,
+        **({"data_reader_quote": True} if quoted else {}),
     )
     t.small(
         classes="reader-file-status",

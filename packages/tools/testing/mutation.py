@@ -84,8 +84,8 @@ CASES = [
     (
         "OPS-063",
         "backend/src/activity.py",
-        'elif event["document"] not in allowed:',
-        "elif False:",
+        'if (event["actor"] == wiki.me if scope == "self" else event["document"] in allowed)',
+        'if (event["actor"] == wiki.me if scope == "self" else True)',
         "governance",
         "[activity-scope] 同じ要求の範囲外履歴を返さない",
     ),

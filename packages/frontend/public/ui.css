@@ -263,7 +263,7 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reader-answer-feedback[data-answer-error="true"] { color: var(--error); }
 .reader-section { scroll-margin-block-start: 1rem; }
 .reader-section.citation-selected { border-inline-start: .25rem solid var(--focus); padding-inline-start: .75rem; }
-.reader-section mark { background: var(--highlight); color: var(--ink); }
+.reader-section mark, .reader-section .attachment-link[data-reader-quote], .reader-section a[data-reader-quote] { background: var(--highlight); color: var(--ink); }
 .reader-file-meta { overflow-wrap: anywhere; }
 .reader-file-status:not([hidden]) { display: block; margin-block: .25rem .5rem; color: var(--muted); }
 .reader-file-status:is([data-file-transfer="failed"], [data-file-transfer="unavailable"]) { color: var(--error); }

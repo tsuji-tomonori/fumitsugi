@@ -1789,3 +1789,133 @@ def test_workspace_metrics_pages(client, request, checked_response, monkeypatch)
     denied = client.get("/api/documents", params={"workspace": True, "document": key})
     assert denied.status_code == 200 and denied.json() == []
     request.node.user_properties.append(("workspace_views141", json.dumps(receipt, sort_keys=True)))
+
+
+def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
+    """執筆・審査と利用状況の先頭・中間・末尾で認可済み候補だけをSQLで取得し、旧順序、必須索引、読取行と返却量を検査する。"""
+    import json
+    from collections import Counter
+    from math import ceil
+    from time import perf_counter
+
+    from packages.backend.src.api import app, principal
+    from packages.backend.src.wiki import Wiki
+    from tests.test_http_contracts import db_snapshot
+    from tests.test_publication import doc, group, update
+
+    actor = "reviewer165"
+    samples = 11
+    with store.transaction(True) as db:
+        w = Wiki(db, store.Objects(), "owner", admin=True)
+        visible_scope = group(w, "部署", members=[actor])
+        hidden_scope = group(w, "部署", name="非公開")
+        project = group(w, members=[actor])
+        visible = []
+        for i in range(43):
+            pending = i < 13
+            item = update(
+                w,
+                doc(w, project, viewers=[visible_scope["id"]], steps=["person/" + actor] if pending else []),
+            )
+            assert bool(item["draft"]) == pending
+            visible.append(item["id"])
+        assert len(set(visible)) == 43
+        for i in range(162):
+            key, rev = f"{1000 + i:032x}", f"{3000 + i:032x}"
+            db.put(
+                "doc",
+                {
+                    "id": key,
+                    "project": project["id"],
+                    "owner": "owner",
+                    "viewers": [hidden_scope["id"]],
+                    "published": rev,
+                    "draft": None,
+                    "sequence": 1,
+                    "steps": [],
+                },
+            )
+            db.put("rev", {"id": rev, "title": "非公開の合成文書", "number": 1})
+        params = ("doc", "", json.dumps([visible_scope["id"], project["id"]]), 100)
+        plan = db.conn.execute("EXPLAIN QUERY PLAN " + store.CATALOG_SQLITE, params).fetchall()
+
+    assert any("SEARCH entries USING INDEX" in line[-1] and "kind=? AND id>?" in line[-1] for line in plan)
+    assert all("TEMP B-TREE FOR ORDER BY" not in line[-1] for line in plan)
+    app.dependency_overrides[principal] = lambda: (actor, True, False)
+    before = db_snapshot()
+    decode, sql = store.Store.decode, store.Store.sql
+    reads, decoded = Counter(), Counter()
+    statements = []
+
+    def note_decode(db, kind, row):
+        reads[kind] += 1
+        decoded[kind] += len(row[2].encode())
+        return decode(db, kind, row)
+
+    def note_sql(db, query, args=()):
+        statements.append((query, args))
+        return sql(db, query, args)
+
+    monkeypatch.setattr(store.Store, "decode", note_decode)
+    monkeypatch.setattr(store.Store, "sql", note_sql)
+
+    def sample(path, params):
+        results, elapsed, bodies = [], [], []
+        for _ in range(samples):
+            reads.clear()
+            decoded.clear()
+            statements.clear()
+            start = perf_counter()
+            response = client.get(path, params=params)
+            elapsed.append((perf_counter() - start) * 1000)
+            assert response.status_code == 200 and "非公開の合成文書" not in response.text
+            assert all(q.startswith("SELECT ") for q, _ in statements)
+            results.append(
+                {
+                    "sql_count": len(statements),
+                    "decoded_rows": dict(reads),
+                    "decoded_bytes": dict(decoded),
+                    "response_bytes": len(response.content),
+                    "doc_sql": [q for q, args in statements if args and args[0] == "doc"],
+                }
+            )
+            bodies.append(response.json())
+        assert all(item == results[0] for item in results) and all(body == bodies[0] for body in bodies)
+        return bodies[0], results[0] | {
+            "samples": samples,
+            "p95_ms": round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
+        }
+
+    receipt = {"dataset_documents": 205, "permitted_candidates": 43, "plan": plan, "dsql_execution": False}
+    for view in ("workspace", "metrics"):
+        old, old_cost = sample("/api/documents", {"workspace": view == "workspace"})
+        if view == "workspace":
+            pending = [row for row in old if (row.get("progress") or {}).get("can_vote")]
+            expected = pending + [row for row in old if row not in pending]
+            assert len(pending) == 13 and len(expected) == 43
+        else:
+            expected = [row for row in old if row["can_view_metrics"]]
+            assert len(expected) == 30
+        assert old_cost["decoded_rows"]["doc"] == 205
+        pages = []
+        page_count = ceil(len(expected) / 10)
+        for wanted in (1, ceil(page_count / 2), page_count):
+            body, cost = sample("/api/catalog", {"view": view, "number": wanted})
+            page = expected[(wanted - 1) * 10 : wanted * 10]
+            assert (body["number"], body["total"], body["rows"]) == (wanted, len(expected), page)
+            assert cost["decoded_rows"]["doc"] == len(visible) < old_cost["decoded_rows"]["doc"]
+            assert cost["decoded_bytes"]["doc"] < old_cost["decoded_bytes"]["doc"]
+            assert cost["doc_sql"] == [store.CATALOG_SQLITE, store.CATALOG_SQLITE]
+            assert cost["response_bytes"] < old_cost["response_bytes"]
+            if view == "metrics":
+                assert cost["decoded_rows"]["rev"] == len(page)
+            else:
+                # 審査の優先順・正確な総件数を判定するための許可候補の版読取は明示する。
+                assert cost["decoded_rows"]["rev"] == len(visible)
+                assert body["pending_total"] == 13
+            pages.append({"page": wanted, **cost})
+        receipt[view] = {"legacy": old_cost, "pages": pages, "all_eligible_revision_reads": view == "workspace"}
+    assert db_snapshot() == before
+    request.node.user_properties.append(
+        ("workspace_sql165", json.dumps(receipt, ensure_ascii=False, sort_keys=True))
+    )

@@ -5,6 +5,8 @@ import gzip
 import hashlib
 import json
 import os
+import re
+from datetime import date
 from urllib.parse import quote
 
 from packages.backend.src.event_log import Event, Failure, Operation, active, emit, identifier, scope, session_id
@@ -59,16 +61,42 @@ def incident_message(batch, incident, region):
     else:
         text += "調査時間帯：記録なし\n"
     text += "ログの原文は閲覧権限のある運用担当者だけが確認してください。\n"
-    # 配備元の固定グループとAWSのログストリーム名だけを転記する。異常に長い値にはリンクを付けない。
-    locations = (batch.get("logGroup"), batch.get("logStream"))
-    if all(isinstance(value, str) and 0 < len(value) <= 512 for value in locations):
-        group, stream = (quote(value, safe="").replace("%", "$") for value in locations)
-        url = f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/log-group/{group}/log-events/{stream}"
+    # 固定された購読グループだけをURLへ転記し、不明なストリームはグループと時刻で調べる。
+    group = os.environ.get("FAILURE_LOG_GROUP")
+    fallback = text + "ログのリンクを生成できません。運用担当者が該当ロググループを確認してください。"
+    if not group or group != batch.get("logGroup") or not re.fullmatch(r"[A-Za-z0-9_./#-]{1,512}", group):
+        return fallback
+    encoded = quote(group, safe="").replace("%", "$")
+    base = f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}#logsV2:log-groups/log-group/{encoded}"
+    stream = batch.get("logStream")
+    if lambda_log_stream(stream):
+        url = base + "/log-events/" + quote(stream, safe="").replace("%", "$")
         if stamps:
             url += f"$3Fstart$3D{start}$26end$3D{end}"
         if len((text + url).encode()) <= NOTICE_MAX_BYTES:
             return text + url
-    return text + "ログのリンクを生成できません。運用担当者が該当ロググループを確認してください。"
+    group_link = fallback + "\n" + base
+    return group_link if len(group_link.encode()) <= NOTICE_MAX_BYTES else fallback
+
+
+def lambda_log_stream(value):
+    # Lambdaカスタムグループ: YYYY/MM/DD/<function_name>[<version>][<execution_environment_GUID>]
+    # https://docs.aws.amazon.com/lambda/latest/dg/monitoring-cloudwatchlogs-loggroups.html
+    if not isinstance(value, str) or not 0 < len(value) <= 512:
+        return False
+    match = re.fullmatch(
+        r"(\d{4})/(\d{2})/(\d{2})/[A-Za-z0-9_-]{1,64}\[(?:\$LATEST|[1-9][0-9]*)\]"
+        r"\[(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})\]",
+        value,
+        flags=re.ASCII,
+    )
+    if match is None:
+        return False
+    try:
+        date(*map(int, match.groups()))
+    except ValueError:
+        return False
+    return True
 
 
 def notify(event, context):

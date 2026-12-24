@@ -599,6 +599,24 @@ def test_guide_steps_have_browser_evidence():
             r'(?:capture\((?:[^,\n]+,\s*)?|(?:captureOn|guideCapture)\([^,]+,\s*)"' + re.escape(key) + r'"\s*,',
             script,
         ), key
+    # 監査出力は利用集計とは別の期間を使い、検索票を取得してから実際の全行を保存する。
+    instruction = next(text for _, key, text in GUIDES["監査担当"] if key == "100-audit-export")
+    assert "監査用の開始日・終了日" in instruction
+    assert instruction.index("「監査記録を検索」") < instruction.index("「監査記録を出力」")
+    assert "同じ検索時点" in instruction
+    portal = Path("tests/e2e/portal.cjs").read_text()
+    helper = Path("tests/e2e/flows/usage126.cjs").read_text().split("module.exports.auditExport=", 1)[1]
+    assert 'require("./flows/usage126.cjs").auditExport(auditorPage,document,captureOn)' in portal
+    assert helper.index('"監査記録を検索"') < helper.index('page.waitForEvent("download")')
+    assert all(
+        marker in helper
+        for marker in (
+            "[usage-audit-search-required]",
+            "[usage-audit-export-snapshot]",
+            "[usage-audit-export-all-pages]",
+            "[usage-audit-export-file]",
+        )
+    )
 
 
 def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeypatch):
@@ -1233,8 +1251,8 @@ def test_document_create_recovery_contract():
             raise ServiceUnavailable("作成不能")
         return obj
 
-    async def open_doc(data, workspace):
-        assert workspace
+    async def open_doc(data, workspace, *, recover_created):
+        assert workspace and recover_created
         opened.append(data["id"])
         if faults["open"]:
             raise ServiceUnavailable("取得不能")
@@ -1371,3 +1389,133 @@ def test_recent_product_guide_guard(expected_error):
         broken_sources["portal"][path] = broken_sources["portal"][path].replace(f'"{shot}"', '"別の撮影"')
         with expected_error(ValueError, match=shot):
             validate_recent_guides(manifest, guides, followups, broken_sources)
+
+
+def test_structured_quote_projection():
+    """引用原文を見出し・箇条書き・表・コード・添付の表示位置へ一意に対応させ、曖昧な引用は節だけを示す。"""
+    from packages.frontend.src.web_app.editor import (
+        blocks,
+        source_blocks,
+        structured_quote,
+        table_quotes,
+        unique_quote,
+    )
+    from packages.frontend.src.web_app.markdown_import import attachment_ranges, attachment_spans
+
+    def visible(pieces, bounds):
+        text = "".join(value for _, value in pieces)
+        return text[slice(*bounds)] if bounds is not None else ""
+
+    for raw, excerpt, expected in (
+        ("- **印刷の提出は4営業日以内。** 続き", "- **印刷の提出は4営業日以内。", "印刷の提出は4営業日以内。"),
+        ("1. 確認書を提出する。 次", "1. 確認書を提出する。", "確認書を提出する。"),
+        ("## 提出期限です。", "## 提出期限です。", "提出期限です。"),
+        ("期限 **期限**", "**期限**", "期限"),
+        ("==**先頭 原文 後尾**==", "原文", "原文"),
+        ("> 監査票の提出は毎月10日です。", "> 監査票の提出は毎月10日です。", "> 監査票の提出は毎月10日です。"),
+        (
+            "\x60\x60\x60settings\n**コードの確認値は42です。**\n\x60\x60\x60",
+            "**コードの確認値は42です。",
+            "**コードの確認値は42です。",
+        ),
+    ):
+        [(tag, entries, source)] = source_blocks(raw)
+        assert blocks(raw) == [(tag, entries)]
+        if tag in ("ol", "ul"):
+            [entries], [source] = entries, source
+        bounds = structured_quote(source, excerpt, tag)
+        assert visible(entries, bounds) == expected
+    assert structured_quote("期限 **期限**", "**期限**", "p") == (3, 5), "同じ表示文字の手前側を誤って強調しない"
+    assert unique_quote("確認です。\n確認です。", "確認です。") is None
+    assert unique_quote("aaa", "aa") is None
+    assert unique_quote("他の節の原文です。", "この節の引用") is None
+    assert unique_quote("本文", "") is None
+    table = "|項目|条件|\n|---|---|\n|点検|**点検証明は7営業日以内。**|\n|確認|A\\|B|"
+    [(tag, rows, raw_rows)] = source_blocks(table)
+    assert tag == "table" and blocks(table) == [(tag, rows)]
+    assert raw_rows == ["|項目|条件|", "|点検|**点検証明は7営業日以内。**|", "|確認|A\\|B|"]
+    excerpt = "|点検|**点検証明は7営業日以内。"
+    assert [
+        visible(cell, bounds) for cell, bounds in zip(rows[1], table_quotes(raw_rows[1], excerpt), strict=True)
+    ] == [
+        "点検",
+        "点検証明は7営業日以内。",
+    ]
+    assert table_quotes(raw_rows[0], excerpt) == [None, None]
+    assert table_quotes(raw_rows[2], excerpt) == [None, None]
+    assert [
+        visible(cell, bounds) for cell, bounds in zip(rows[2], table_quotes(raw_rows[2], r"A\|B"), strict=True)
+    ] == ["", "A|B"]
+    assert table_quotes(raw_rows[2], "|B") == [None, None], "エスケープ途中を表示上の根拠にしない"
+    text = "添付資料は[照合票](./照合票.txt)です。"
+    labels = list(attachment_ranges(text, ["照合票.txt"]))
+    assert labels == [("添付資料は", None, (0, 5)), ("照合票", "照合票.txt", (6, 9)), ("です。", None, (21, 24))]
+    assert [(label, name) for _, label, name in attachment_spans(text, ["照合票.txt"])] == [
+        (label, name) for label, name, _ in labels
+    ]
+    flow = Path("tests/e2e/flows/reader_structured_quote157.cjs").read_text()
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    assert entry.count('require("./flows/reader_structured_quote157.cjs")') == 1
+    assert "[structured-quote-exact]" in flow and "[structured-quote-ambiguous]" in flow
+    assert "[structured-quote-attachment]" in flow and "[1280,390]" in flow
+
+
+def test_reader_external_link_contract():
+    """編集時の安全なHTTPリンクだけを原文と対応づけて表示し、認証情報・危険形式・コード・画像は文字として保つ。"""
+    from packages.frontend.src.web_app.editor import external_href, inline_link
+    from packages.frontend.src.web_app.markdown_import import reader_ranges
+
+    allowed = ("https://example.test/guide?mode=read", "http://example.test:8443/path", "https://例.example/a")
+    for href in allowed:
+        assert external_href(href) == href
+        assert inline_link("参照", href) == f"[参照]({href})"
+    invalid = (
+        "javascript:alert",
+        "ftp://example.test/x",
+        "data:text/html,x",
+        "//example.test",
+        "https://name@example.test/x",
+        "https://user:password@example.test/x",
+        "https://example.test:99999/x",
+        "https://[broken/x",
+        "https://example.test/\n",
+        "https://example.test\\other",
+        "https://example.test/<tag>",
+        "https://example.test/\x00",
+    )
+    for href in invalid:
+        assert external_href(href) is None
+        assert inline_link("参照", href) is None
+    source = "前[参照](https://example.test/guide?mode=read)後[添付](./資料.xlsx)"
+    ranges = list(reader_ranges(source, ["資料.xlsx"], external_href))
+    assert [(label, kind, href) for label, kind, href, _ in ranges] == [
+        ("前", None, None),
+        ("参照", "external", allowed[0]),
+        ("後", None, None),
+        ("添付", "attachment", "資料.xlsx"),
+    ]
+    for label, _, _, (start, end) in ranges:
+        assert source[start:end] == label
+    for source in (
+        *[f"[参照]({href})" for href in invalid],
+        "\x60[コード](https://example.test/code)\x60",
+        "![画像](https://example.test/p.png)",
+        r"\[エスケープ](https://example.test/x)",
+        "[存在しない添付](./none.xlsx)",
+    ):
+        assert list(reader_ranges(source, ["資料.xlsx"], external_href)) == [
+            (source, None, None, (0, len(source)))
+        ]
+    flow = Path("tests/e2e/flows/reader_external_link160.cjs").read_text()
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    assert entry.count('require("./flows/reader_external_link160.cjs")') == 1
+    assert all(
+        marker in flow
+        for marker in (
+            "[external-link-safe-only]",
+            "[external-link-no-embed]",
+            "[external-link-no-automatic-fetch]",
+            "[external-link-citation]",
+            "[external-link-explicit-popup]",
+        )
+    )
