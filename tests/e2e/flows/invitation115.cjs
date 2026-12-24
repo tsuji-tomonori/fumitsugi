@@ -58,7 +58,12 @@ module.exports = async (page, capture) => {
     }
     await assertRequiredMark();
     assert.equal(await email.getAttribute("inputmode"), "email");
-    assert.equal(await email.getAttribute("maxlength"), "254");
+    assert.equal(await email.getAttribute("maxlength"), null);
+    assert.equal(await email.getAttribute("data-max-characters"), "254");
+    for(const control of [name,display]){
+      assert.equal(await control.getAttribute("maxlength"),null);
+      assert.equal(await control.getAttribute("data-max-characters"),"200");
+    }
     await send.press("Enter");
     await validation.getByRole("button", {name:"メールアドレス", exact:true}).waitFor();
     assert.equal(await form.locator('[aria-invalid="true"]').count(),3);
@@ -119,9 +124,34 @@ module.exports = async (page, capture) => {
       simulateCancelWrite = false;
     }
     await summary.click();
+    // URL/配送ではなく入力契約を照合する合成値。すべての招待通信は上記interceptで止めている。
+    Object.assign(info,{
+      email:"a".repeat(64)+"@"+"b".repeat(63)+"."+"c".repeat(63)+"."+"d".repeat(53)+".invalid",
+      name:"𠮷".repeat(200),
+      display_name:"𠮷".repeat(199)+"名",
+    });
+    assert.equal(info.email.length,254);
+    assert.equal(Array.from(info.name).length,200);
+    assert.equal(Array.from(info.display_name).length,200);
     await email.fill(info.email);
     await name.fill(info.name);
     await display.fill(info.display_name);
+    for(const [control,key,max] of [[email,"email",254],[name,"name",200],[display,"display_name",200]]){
+      const invalid=info[key]+(key==="email"?"x":"𠮷");
+      await control.fill("");
+      await control.focus();
+      await page.keyboard.insertText(invalid);
+      assert.equal(await control.inputValue(),invalid);
+      await send.press("Enter");
+      await page.locator("#validation-for-invite-"+key).getByText(max+"文字以内で入力してください。",{exact:true}).waitFor();
+      assert.equal(await control.inputValue(),invalid);
+      assert.equal(await control.evaluate(el=>el===document.activeElement),true);
+      assert.equal(attempts.length,0,"[invite-over-limit-before-request]");
+      if(key==="name") await capture("115-invite-length",form);
+      await control.fill(info[key]);
+    }
+    assert.deepEqual(await Promise.all([email.inputValue(),name.inputValue(),display.inputValue()]),[info.email,info.name,info.display_name]);
+    assert.equal(await validation.isVisible(),false);
     await send.press("Enter");
     await page.getByRole("alert").filter({hasText:failed}).waitFor();
     assert.deepEqual(await Promise.all([email.inputValue(),name.inputValue(),display.inputValue()]),[info.email,info.name,info.display_name]);
@@ -149,7 +179,7 @@ module.exports = async (page, capture) => {
     const success=page.getByText("利用者を招待しました。", {exact:true});
     await success.waitFor();
     await send.waitFor({state:"hidden"});
-    assert.deepEqual(attempts,[info,info]);
+    assert.deepEqual(attempts,[info,info],"[invite-boundary-once]");
     await capture("94-invite-accepted",success);
   } finally {
     await Promise.allSettled(paused.map(route => route.abort()));

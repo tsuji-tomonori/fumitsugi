@@ -176,21 +176,35 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
   await truth.selectOption("?");
   assert.equal(await quotation.inputValue(),tooLong);
   assert.equal(await page.locator("#validation").isVisible(),false);
-  await quotation.fill(quote);
+  const wrongQuote = "合成文書に存在しない引用（修正確認）";
+  await quotation.fill(wrongQuote);
   await truth.selectOption("yes");
+  const rejectFact=page.waitForResponse(res=>res.request().method()==="POST"&&
+    /^\/api\/rules\/[^/]+\/reviews$/.test(new URL(res.url()).pathname));
+  await button("判定を確定").click();
+  assert.equal((await rejectFact).status(),422,"[fact-backend-rejected]");
+  await page.getByRole("alert").filter({hasText:"引用が指定の節と一致しません。"}).waitFor();
+  assert.deepEqual([await source.inputValue(),await quotation.inputValue(),await truth.inputValue()],
+    [chosen,wrongQuote,"yes"],"[fact-backend-input-retained]");
+  assert.equal(writesForFact.length,1);
+  assert.equal(await page.getByText(/^レビューID　/).count(),0);
+  await requiredFact(true);
+  await capture("115-review-rejected",quotation);
+  await quotation.fill(quote);
   const result = page.getByRole("heading",{name:"OK",exact:true});
   const persisted=page.waitForResponse(res=>res.request().method()==="POST" &&
     /^\/api\/rules\/[^/]+\/reviews$/.test(new URL(res.url()).pathname));
   await button("判定を確定").click();
   assert.ok((await persisted).ok());
   await result.waitFor();
-  assert.equal(writesForFact.length,1,"[fact-corrected-write-once]");
-  assert.equal(writesForFact[0].facts.length,1);
-  assert.equal(writesForFact[0].facts[0].holds,true);
-  assert.equal(writesForFact[0].facts[0].quote,quote);
-  assert.equal(writesForFact[0].facts[0].check,query);
-  assert.ok(writesForFact[0].facts[0].document && writesForFact[0].facts[0].revision);
-  assert.ok(writesForFact[0].facts[0].section>=1);
+  assert.equal(writesForFact.length,2,"[fact-corrected-write-once]");
+  assert.equal(writesForFact[0].facts[0].quote,wrongQuote);
+  assert.equal(writesForFact[1].facts.length,1);
+  assert.equal(writesForFact[1].facts[0].holds,true);
+  assert.equal(writesForFact[1].facts[0].quote,quote);
+  assert.equal(writesForFact[1].facts[0].check,query);
+  assert.ok(writesForFact[1].facts[0].document && writesForFact[1].facts[0].revision);
+  assert.ok(writesForFact[1].facts[0].section>=1);
   page.off("request",observeFact);
   const identity = page.getByText(/^レビューID　/);
   const id = (await identity.textContent()).trim().split("　")[1];
@@ -203,8 +217,35 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
   await go("レビュー");
   await result.waitFor({state:"hidden"});
   await page.getByText("過去の判定を再現",{exact:true}).click();
-  await page.locator("#review-id").fill(id);
+  const replayField=page.locator("#review-id");
+  const replayRequests=[];
+  const observeReplay=req=>{
+    if(req.method()==="GET"&&new URL(req.url()).pathname.startsWith("/api/reviews/"))replayRequests.push(new URL(req.url()).pathname);
+  };
+  page.on("request",observeReplay);
   await button("再現する").click();
+  await page.locator("#validation-for-review-id").waitFor();
+  assert.equal(await replayField.evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual(replayRequests,[],"[replay-empty-no-request]");
+  const unknown="0".repeat(32);
+  assert.notEqual(id,unknown);
+  await replayField.fill(unknown);
+  const rejectedReplay=page.waitForResponse(resp=>resp.request().method()==="GET"&&
+    new URL(resp.url()).pathname==="/api/reviews/"+unknown);
+  await button("再現する").click();
+  assert.equal((await rejectedReplay).status(),404,"[replay-backend-rejected]");
+  await page.getByRole("alert").waitFor();
+  assert.equal(await replayField.inputValue(),unknown,"[replay-backend-input-retained]");
+  assert.ok(await replayField.isVisible());
+  assert.equal(await result.count(),0);
+  await capture("115-replay-rejected",replayField);
+  await replayField.fill(id);
+  const correctedReplay=page.waitForResponse(resp=>resp.request().method()==="GET"&&
+    new URL(resp.url()).pathname==="/api/reviews/"+id);
+  await button("再現する").click();
+  assert.equal((await correctedReplay).status(),200);
+  assert.deepEqual(replayRequests,["/api/reviews/"+unknown,"/api/reviews/"+id],"[replay-corrected-once]");
+  page.off("request",observeReplay);
   await result.waitFor();
   await proof.waitFor();
   assert.equal((await identity.textContent()).trim().split("　")[1],id);

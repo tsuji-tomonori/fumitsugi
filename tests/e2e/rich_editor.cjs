@@ -314,6 +314,7 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
     el.dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));
    },[prefix,length]);
   }
+  await require("./flows/link_input115.cjs")(page);
   await select(3,1);
   const session=await actor.newCDPSession(page);
   await session.send("Input.imeSetComposition",{text:"3",selectionStart:1,selectionEnd:1});

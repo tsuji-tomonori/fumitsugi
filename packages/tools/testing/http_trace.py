@@ -14,7 +14,7 @@ from packages.tools.testing.authorization_cases import CASES, CONDITIONS
 from packages.tools.testing.parameter_contract import PARAMETERS
 
 FIELDS = frozenset(
-    "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict".split()
+    "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict rows pages decision reason_recorded result".split()
 )
 STATES = frozenset(
     (
@@ -36,7 +36,7 @@ STATES = frozenset(
 WITHHELD_STATUS = frozenset({401, 403, 404})
 WITHHELD_BODY = "本文非掲載"
 VERDICTS = frozenset({"OK", "NG", "根拠不足"})
-PERIOD_ROUTES = frozenset({("GET", "/api/usage"), ("POST", "/api/audit-export")})
+PERIOD_ROUTES = frozenset({("GET", "/api/usage"), ("GET", "/api/audit-records"), ("POST", "/api/audit-export")})
 PERIOD_KEYS = frozenset({"start", "end"})
 
 
@@ -1082,11 +1082,13 @@ CASE_OPERATIONS = {
             "合成招待の利用者と氏名・表示名が指定どおりである",
             ("POST", "/api/invitations", 201),
             "response.json() == invited",
+            postcondition='json.loads(function.invoke.call_args.kwargs["Payload"]) == body',
         ),
         "repeat-invite": Operation(
             "合成招待を再試行しても同じ利用者と氏名・表示名が返る",
             ("POST", "/api/invitations", 201),
             "response.json() == invited",
+            postcondition='json.loads(function.invoke.call_args.kwargs["Payload"]) == body',
         ),
         "invite-conflict": Operation(
             "登録済みの利用者情報と異なる招待は確定しない",
@@ -1927,6 +1929,73 @@ CASE_OPERATIONS = {
             "公開対象外には公開版名も件数も表示しない",
             ("GET", "/api/messages", 200),
             'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
+    },
+    "tests/test_governance.py::test_audit_scope_snapshot": {
+        "first-page": Operation(
+            "検索時点に属する同一要求の許可範囲を最初の頁で返す",
+            ("GET", "/api/audit-records", 200),
+            '(first["total"], first["page"], first["pages"]) == (5, 1, 3)',
+        ),
+        "second-page": Operation(
+            "検索時点より新しい追加を混ぜず次頁を返す",
+            ("GET", "/api/audit-records", 200),
+            '(second["total"], second["page"], second["snapshot"]) == (5, 2, first["snapshot"])',
+        ),
+        "third-page": Operation(
+            "同じ検索の最終頁を返す",
+            ("GET", "/api/audit-records", 200),
+            '(third["total"], third["page"], len(third["rows"])) == (5, 3, 1)',
+        ),
+        "snapshot-export": Operation(
+            "全ページと同一の許可範囲を出力する", ("POST", "/api/audit-export", 200), "response.json() == seen"
+        ),
+        "combined-filter": Operation(
+            "要求ID・文書・操作・期間を合わせて判断記録を照合する",
+            ("GET", "/api/audit-records", 200),
+            'response.json()["rows"] == [judgment]',
+            audit_period=(("start", "2026-12-02"), ("end", "2026-12-02")),
+        ),
+        "jst-boundary": Operation(
+            "日本時間の開始日を含め終了日の翌日を含めない",
+            ("GET", "/api/audit-records", 200),
+            '{row["id"] for row in response.json()["rows"]} == {row["id"] for row in selected[:-1]}',
+            audit_period=(("start", "2026-12-02"), ("end", "2026-12-02")),
+        ),
+        "late-commit": Operation(
+            "検索時点内に遅れて確定した行の追加を検知する",
+            ("GET", "/api/audit-records", 409),
+            "response.json() == conflict",
+        ),
+        "lost-page": Operation(
+            "対象所属から外れた旧検索の次頁を拒否する",
+            ("GET", "/api/audit-records", 409),
+            "response.json() == conflict",
+        ),
+        "lost-export": Operation(
+            "対象所属から外れた旧検索の出力を拒否する",
+            ("POST", "/api/audit-export", 409),
+            "response.json() == conflict",
+        ),
+        "current-scope": Operation(
+            "検索をやり直すと現在許可された文書だけを返す",
+            ("GET", "/api/audit-records", 200),
+            '{row["document"] for row in current["rows"]} == {"a"}',
+        ),
+        "current-export": Operation(
+            "最新の検索範囲に限って出力する",
+            ("POST", "/api/audit-export", 200),
+            'response.json() == current["rows"]',
+        ),
+        "ordinary-list": Operation(
+            "監査権限のない利用者の検索を拒否する",
+            ("GET", "/api/audit-records", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
+        "ordinary-export": Operation(
+            "監査権限のない利用者の出力を拒否する",
+            ("POST", "/api/audit-export", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
         ),
     },
     "tests/test_governance.py::test_usage_and_audit_export": {
@@ -3296,7 +3365,19 @@ def safe(value, key=""):
         return value
     if (
         key
-        in {"sequence", "expected", "generation", "number", "section", "total", "count", "limit", "offset", "page"}
+        in {
+            "sequence",
+            "expected",
+            "generation",
+            "number",
+            "section",
+            "total",
+            "count",
+            "limit",
+            "offset",
+            "page",
+            "pages",
+        }
         and type(value) is int
         and 0 <= value < 10**8
     ):

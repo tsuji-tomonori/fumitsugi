@@ -1,6 +1,7 @@
 """検査の選定、受入IDと公開操作の照合、マージ判定。"""
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -114,31 +115,123 @@ def reason_changed(old, new, body):
         raise ValueError("PR本文に「受入変更理由：」と変更内容の根拠を記載してください。")
 
 
+def validate_impact_declaration(body, records, tests, previous=None, previous_tests=None, changed_tests=()):
+    """PR本文の機能変更・影響なし宣言と、登録された要件・検査先を照合する。"""
+    declarations = []
+    for line in body.splitlines():
+        if match := re.fullmatch(r"要件への影響[：:][ \t]*(.*)", line):
+            if match.group(1).strip() not in {"機能追加", "機能変更"}:
+                raise ValueError("要件への影響は機能追加または機能変更を指定してください。")
+            declarations.append((match.group(1).strip(), ""))
+        elif match := re.fullmatch(r"要件への影響なし[：:][ \t]*(.*)", line):
+            why = match.group(1).strip()
+            if not why or why in {"なし", "不明", "影響なし", "-", "N/A"}:
+                raise ValueError("要件への影響なしの具体的な根拠が必要です。")
+            declarations.append(("影響なし", why))
+    if len(declarations) != 1:
+        raise ValueError("PR本文の要件への影響宣言は一つだけ必要です。")
+    classification, why = declarations[0]
+    operations = {op for record in records.values() for op in record.get("operations", [])}
+    old_operations = {op for record in (previous or {}).values() for op in record.get("operations", [])}
+    if classification == "影響なし":
+        if previous is not None and operations != old_operations:
+            raise ValueError("公開操作の追加・廃止・変更を影響なしと記載できません。")
+        if previous is not None:
+
+            def business(registry):
+                return {
+                    key: {name: value for name, value in record.items() if name not in {"conditions", "retired"}}
+                    for key, record in registry.items()
+                }
+
+            if business(records) != business(previous):
+                raise ValueError("要件の目的・前提などの変更を影響なしと記載できません。")
+        if re.search(r"^要件対応[：:]", body, re.M):
+            raise ValueError("影響なしの宣言と要件対応を混在できません。")
+        return {"classification": classification, "reason": why, "links": {}}
+    current_points = {node.rpartition("::")[-1]: node for node in tests}
+    registered = {
+        cid: current_points.get(name)
+        for record in records.values()
+        for cid, name in record["conditions"].items()
+        if name is not None
+    }
+    links = {}
+    for line in body.splitlines():
+        if match := re.fullmatch(
+            r"要件対応[：:][ \t]*([A-Z]+-[0-9]{3})[ \t]+(tests/[^\s]+::test_\w+)[ \t]*", line
+        ):
+            cid, node = match.groups()
+            if cid in links or registered.get(cid) != node:
+                raise ValueError(f"PR本文の要件対応と登録された検査先が不一致: {cid}")
+            links[cid] = node
+        elif line.startswith(("要件対応：", "要件対応:")):
+            raise ValueError("要件対応は固定条件IDと対応するテストノードを指定してください。")
+    if not links:
+        raise ValueError("機能追加・変更には要件対応と検査先が必要です。")
+    old_ids = {cid for record in (previous or {}).values() for cid in record["conditions"]}
+    if previous is not None:
+        required = set(registered) - old_ids
+        if classification == "機能追加" and not required:
+            raise ValueError("機能追加には新しい受入IDが必要です。")
+        if previous_tests is not None:
+            previous_points = {node.rpartition("::")[-1]: node for node in previous_tests}
+            for record in previous.values():
+                for cid, name in record["conditions"].items():
+                    if cid not in registered or name is None:
+                        continue
+                    old_node, new_node = previous_points.get(name), registered[cid]
+                    if old_node != new_node or previous_tests.get(old_node) != tests.get(new_node):
+                        required.add(cid)
+        required.update(cid for cid, node in registered.items() if node in changed_tests)
+        if missing := required - links.keys():
+            raise ValueError(f"新規・変更受入IDの要件対応が不足: {sorted(missing)}")
+    return {"classification": classification, "reason": why, "links": links}
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], encoding="utf-8")
+
+
+def acceptance_bodies(source, path):
+    return {
+        f"{path}::{node.name}": ast.dump(node, include_attributes=False)
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+    }
 
 
 def references():
     from packages.backend.src.api import app
 
     paths = sorted(Path("tests").rglob("test_*.py"))
-    current = {}
+    current, current_bodies = {}, {}
     for path in paths:
-        current.update(acceptance(path.read_text(), str(path)))
+        source = path.read_text()
+        current.update(acceptance(source, str(path)))
+        current_bodies.update(acceptance_bodies(source, str(path)))
     out = Path("build/evidence")
     out.mkdir(parents=True, exist_ok=True)
     trace(out, current, verify=True)
     base = os.getenv("PR_BASE")
     previous = None
-    old = {}
-    if base:
-        from packages.tools.ci.reachability import check
+    old, old_bodies = {}, {}
+    from packages.tools.ci.reachability import check
 
-        check(base, git)
+    producer = attempt = None
+    if os.getenv("VERIFIED_COMMIT"):
+        from packages.tools.ci.provenance import identity
+
+        producer = identity()
+        attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    check(base, git, out / "reachability.json", producer=producer, attempt=attempt)
+    if base:
         originals = git("ls-tree", "-r", "--name-only", base, "--", "tests").splitlines()
         for path in originals:
             if Path(path).match("test_*.py"):
-                old.update(acceptance(git("show", f"{base}:{path}"), path))
+                source = git("show", f"{base}:{path}")
+                old.update(acceptance(source, path))
+                old_bodies.update(acceptance_bodies(source, path))
         if git("ls-tree", base, "--", str(CATALOG.relative_to(Path.cwd()))):
             from packages.tools.ci.registry import read_catalog
 
@@ -146,7 +239,10 @@ def references():
         elif git("ls-tree", base, "--", "packages/tools/ci/conditions.json"):
             previous = json.loads(git("show", f"{base}:packages/tools/ci/conditions.json"))
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-        reason_changed((old, previous), (current, catalog()), event["pull_request"]["body"] or "")
+        body = event["pull_request"]["body"] or ""
+        reason_changed((old, previous), (current, catalog()), body)
+        modified = {node for node, syntax in current_bodies.items() if old_bodies.get(node) != syntax}
+        validate_impact_declaration(body, catalog(), current, previous, old, modified)
     validate_registry(catalog(), public_operations(app.routes), previous)
     paths = git("diff", "--name-only", f"{base}...HEAD").splitlines() if base else ["*"]
     formal_scope.verify(catalog(), current, old, set(paths), lambda path: git("show", f"{base}:{path}"))

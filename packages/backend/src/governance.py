@@ -564,5 +564,11 @@ class Governance:
             row.update(status="差戻し", rejected_by=self.me)
             self.record_rejection(row, current)
         row["generation"] += 1
-        self.event("閲覧承認" if accept else "閲覧差戻し", doc, doc["published"], applicant=row["author"])
+        self.event(
+            "閲覧承認" if accept else "閲覧差戻し",
+            doc,
+            doc["published"],
+            applicant=row["author"],
+            **({} if accept else {"decision_key": "access/" + key + "/" + str(expected + 1)}),
+        )
         return self.db.put("access", row)

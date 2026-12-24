@@ -102,8 +102,8 @@ def typed_cell(text, numeric):
 def from_markdown(document, name, candidate, numeric_columns=()):
     rows = candidate["rows"]
     width = len(rows[0])
-    if not name.strip() or len(name) > 200 or not all(1 <= column <= width for column in numeric_columns):
-        raise ValueError("表名と数値列を確認してください。")
+    if not all(1 <= column <= width for column in numeric_columns):
+        raise ValueError("数値列は表の列範囲内で指定してください。")
     table = new_table(document, name, len(rows), width)
     sheet = table["sheets"][0]
     for index, values in enumerate(rows):
@@ -123,8 +123,14 @@ def from_markdown(document, name, candidate, numeric_columns=()):
 
 
 def new_table(document, name, rows, columns):
-    if not name.strip() or len(name) > 200 or not 1 <= rows <= 1000 or not 1 <= columns <= 100:
-        raise ValueError("表名・行数・列数を確認してください。")
+    if not name.strip():
+        raise ValueError("表名を入力してください。")
+    if len(name) > 200:
+        raise ValueError("表名は200文字以内で入力してください。")
+    if not 1 <= rows <= 1000:
+        raise ValueError("行数は1〜1000行です。")
+    if not 1 <= columns <= 100:
+        raise ValueError("列数は1〜100列です。")
     return {
         "id": document + "/" + uuid4().hex,
         "name": name.strip(),

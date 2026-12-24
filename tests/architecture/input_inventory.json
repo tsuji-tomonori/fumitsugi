@@ -1,0 +1,1066 @@
+{
+  "scope": "配布するPython画面の入力宣言。ホスト認証画面は対象外。静的台帳の一致を実試験の合格と混同せず、remainingの項目を未検証として残す。",
+  "entries": [
+    {
+      "screens": "タスク・問い合わせ",
+      "sites": [
+        "app:task_board:field:'reply-' + row['id'] | (kind, row) in cards"
+      ],
+      "inputs": [
+        "reply-{id}"
+      ],
+      "form_fields": [
+        "inquiry-answer"
+      ],
+      "contract": "POST /api/inquiry-threads/{key}：回答時だけ1–200字必須。空欄と201字を送らず、訂正後に同じタスクを確認。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/inquiry_reply108.cjs#reply-"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/inquiry-threads/{key}"
+      ]
+    },
+    {
+      "screens": "閲覧状況・監査",
+      "sites": [
+        "app:dashboard:input:'period-' + key | (key, label) in (('start', '開始日'), ('end', '終了日'))"
+      ],
+      "inputs": [
+        "period-start",
+        "period-end"
+      ],
+      "form_fields": [],
+      "contract": "GET /api/usage, documents/{key}/metrics, /audit：独立した利用集計期間。日付は任意、空欄省略、開始日≤終了日、日本時間。",
+      "non_form_reason": "HTTP query date を dashboard_inputs.py で検証。",
+      "evidence": [
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-period-before-request]",
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-corrected-requests]",
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-filters-optional]"
+      ],
+      "remaining": [],
+      "operations": [
+        "GET /api/usage",
+        "GET /api/documents/{key}/metrics",
+        "GET /api/documents/{key}/audit"
+      ]
+    },
+    {
+      "screens": "所属組織の監査検索・同一検索の出力",
+      "sites": [
+        "app:audit_panel:field:'audit-' + key | (key, label) in (('trace', '要求ID'), ('document', '文書ID'), ('operation', '操作名'))"
+      ],
+      "inputs": [
+        "audit-trace",
+        "audit-document",
+        "audit-operation"
+      ],
+      "form_fields": [],
+      "contract": "GET /api/audit-records・POST /api/audit-export：traceは任意UUID、document/operationは任意文字列。検索時の受領票で同一結果を出力。503後は条件を保持し再検索、再出力する。",
+      "non_form_reason": "HTTP query。trace形式は dashboard_inputs.py、他の2項目は任意文字列。",
+      "evidence": [
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-trace-before-request]",
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-corrected-requests]",
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-audit-snapshot-before-request]"
+      ],
+      "remaining": [],
+      "operations": [
+        "GET /api/audit-records",
+        "POST /api/audit-export"
+      ]
+    },
+    {
+      "screens": "所属組織の監査期間",
+      "sites": [
+        "app:audit_panel:input:'audit-' + key | (key, label) in (('start', '監査開始日'), ('end', '監査終了日'))"
+      ],
+      "inputs": [
+        "audit-start",
+        "audit-end"
+      ],
+      "form_fields": [],
+      "contract": "GET /api/audit-records と POST /api/audit-export：利用集計とは独立の監査期間。開始日≤終了日、日本時間。空欄は指定なし。",
+      "non_form_reason": "監査専用のHTTP query日付を dashboard_inputs.py の検査を再利用して送信前に検証。",
+      "evidence": [
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-audit-period-before-request]",
+        "tests/e2e/flows/dashboard_inputs115.cjs#[dashboard-filters-optional]"
+      ],
+      "remaining": [],
+      "operations": [
+        "GET /api/audit-records",
+        "POST /api/audit-export"
+      ]
+    },
+    {
+      "screens": "周知",
+      "sites": [
+        "app:notifications:choices:'audience-id'",
+        "app:notifications:field:'bulletin-title'"
+      ],
+      "inputs": [
+        "audience-id",
+        "bulletin-title"
+      ],
+      "form_fields": [
+        "audience-id",
+        "bulletin-title"
+      ],
+      "contract": "周知の確認・送信：対象と内容は必須1–200字、確認票を照合し確定時だけ送信。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/bulletin115.cjs#[bulletin-invalid-no-preview]",
+        "tests/e2e/flows/bulletin115.cjs#[bulletin-cancel-no-send]",
+        "tests/e2e/flows/bulletin115.cjs#[bulletin-once]",
+        "tests/e2e/flows/bulletin115.cjs#[bulletin-codepoint-limit]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/bulletins"
+      ]
+    },
+    {
+      "screens": "文書一覧検索",
+      "sites": [
+        "app:documents:field:'search'",
+        "app:documents:choices:'metadata-filter'"
+      ],
+      "inputs": [
+        "search",
+        "metadata-filter"
+      ],
+      "form_fields": [
+        "search"
+      ],
+      "contract": "POST /api/search：Query.query 最大200、空欄は送信しない。属性絞込みはURL/queryの表示条件。",
+      "non_form_reason": "metadata-filterはリスト取得/検索の任意条件。",
+      "evidence": [
+        "tests/e2e/flows/search_input115.cjs#search",
+        "tests/e2e/flows/list_return112.cjs#search",
+        "tests/e2e/flows/search_retry115.cjs#[list-search-503-input]",
+        "tests/e2e/flows/search_retry115.cjs#[list-search-503-tag]",
+        "tests/e2e/flows/search_retry115.cjs#[list-search-503-position]",
+        "tests/e2e/flows/search_retry115.cjs#[list-search-503-retry-once]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/search",
+        "GET /api/documents"
+      ]
+    },
+    {
+      "screens": "公開文書への質問",
+      "sites": [
+        "app:populate:field:'question'"
+      ],
+      "inputs": [
+        "question"
+      ],
+      "form_fields": [
+        "question"
+      ],
+      "contract": "POST /api/answers：Query.query 必須1–200字、訂正時のみ送信。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/portal.cjs#question-before-request",
+        "tests/e2e/flows/question_example113.cjs#[question-example-keep-input]",
+        "tests/e2e/flows/question_example113.cjs#[question-example-retry-once]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/answers"
+      ]
+    },
+    {
+      "screens": "閲覧承認",
+      "sites": [
+        "governance_ui:access_card:field:reason_key | reason_key='reason-' + row['id']"
+      ],
+      "inputs": [
+        "reason-{id}"
+      ],
+      "form_fields": [
+        "access-reason"
+      ],
+      "contract": "POST /api/access-requests/{key}/votes：理由任意1–200字、版競合防止。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/access_stages116.cjs#[access-return-reason-bound]",
+        "tests/e2e/flows/access_stages116.cjs#[access-return-reason-before-request]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/access-requests/{key}/votes"
+      ]
+    },
+    {
+      "screens": "属性の定義",
+      "sites": [
+        "governance_ui:configuration:field:'field-key'",
+        "governance_ui:configuration:field:'field-label'",
+        "governance_ui:configuration:choices:'field-scope'"
+      ],
+      "inputs": [
+        "field-key",
+        "field-label",
+        "field-scope"
+      ],
+      "form_fields": [
+        "field-key",
+        "field-label",
+        "field-scope"
+      ],
+      "contract": "PUT /api/metadata/{key}：新規キー英小文字1–63、ラベル必須1–200、公開範囲は三択、更新時は現行版とキー固定。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/portal.cjs#[metadata-key-before-request]",
+        "tests/e2e/portal.cjs#[metadata-label-before-request]",
+        "tests/e2e/flows/form_retry115.cjs#[metadata-error-input-retained]",
+        "tests/e2e/flows/form_retry115.cjs#[metadata-cancel-no-write]",
+        "tests/e2e/flows/form_retry115.cjs#[metadata-corrected-once]",
+        "tests/e2e/flows/form_retry115.cjs#[metadata-conflict-denied]",
+        "tests/e2e/flows/form_retry115.cjs#[metadata-conflict-retained]",
+        "tests/e2e/flows/form_retry115.cjs#[metadata-conflict-current]"
+      ],
+      "remaining": [],
+      "operations": [
+        "PUT /api/metadata/{key}"
+      ]
+    },
+    {
+      "screens": "全体承認経路",
+      "sites": [
+        "governance_ui:configuration:route_input:'publish-order'",
+        "governance_ui:configuration:route_input:'read-order'"
+      ],
+      "inputs": [
+        "publish-order",
+        "read-order"
+      ],
+      "form_fields": [
+        "publish-order",
+        "read-order"
+      ],
+      "contract": "PUT /api/approval-policy：公開・閲覧経路は任意最大32段、要素1–200字、ロールはAPIが照合。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/portal.cjs#publish-order",
+        "tests/e2e/portal.cjs#read-order"
+      ],
+      "remaining": [
+        "各行201字と実在しない担当者の拒否/入力復元、個別条件の取消と保存再取得。"
+      ],
+      "operations": [
+        "PUT /api/approval-policy"
+      ]
+    },
+    {
+      "screens": "Markdown取り込み",
+      "sites": [
+        "intake_ui:import_form:input:'import-files'",
+        "intake_ui:draw_imported_files:input:f'import-file-{index}' | (index, file) in enumerate(intake['files'])"
+      ],
+      "inputs": [
+        "import-files",
+        "import-file-{index}"
+      ],
+      "form_fields": [],
+      "contract": "Markdown/添付の選択はローカル。IMPORT_LIMITSで検証後の文書作成・版保存のみAPI操作。未選択・不適合は送信しない。",
+      "non_form_reason": "生成IMPORT_LIMITSとローカル選択。",
+      "evidence": [
+        "tests/e2e/markdown-intake.cjs#取り込んで編集",
+        "tests/e2e/flows/intake_retry145.cjs#setInputFiles",
+        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]"
+      ],
+      "remaining": [
+        "取り込み時のファイル・本文の全境界を一括照合。"
+      ],
+      "operations": [
+        "POST /api/documents",
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "文書内の質問",
+      "sites": [
+        "reader_ai:reader_panel:select:'reader-scope'",
+        "reader_ai:reader_panel:field:'reader-question'"
+      ],
+      "inputs": [
+        "reader-scope",
+        "reader-question"
+      ],
+      "form_fields": [
+        "reader-question"
+      ],
+      "contract": "POST /api/answers：質問必須1–200字、文書IDは任意（現在文書が既定、公開文書全体なら省略）。",
+      "non_form_reason": "reader-scopeはAnswerQuery.documentへの選択変換。",
+      "evidence": [
+        "tests/e2e/flows/reader_anchor145.cjs#[reader-question-keeps-original]",
+        "tests/e2e/flows/reader_anchor145.cjs#[reader-question-before-request]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/answers"
+      ]
+    },
+    {
+      "screens": "規程判定",
+      "sites": [
+        "review_ui:reviews:choices:f'source-{i}' | (i, check) in enumerate(rule['checks'])",
+        "review_ui:reviews:field:f'quote-{i}' | (i, check) in enumerate(rule['checks'])",
+        "review_ui:reviews:choices:f'truth-{i}' | (i, check) in enumerate(rule['checks'])"
+      ],
+      "inputs": [
+        "source-{i}",
+        "quote-{i}",
+        "truth-{i}"
+      ],
+      "form_fields": [
+        "source",
+        "quote"
+      ],
+      "contract": "POST /api/rules/{key}/reviews：yes/noでFactのdocument/revision/sectionと引用1–1500必須、?ではFactなし。",
+      "non_form_reason": "truthは判定のローカル選択からFactへの条件変換。",
+      "evidence": [
+        "tests/e2e/flows/rule_review.cjs#quote-",
+        "tests/e2e/flows/rule_review.cjs#truth-",
+        "tests/e2e/flows/rule_review.cjs#[fact-backend-rejected]",
+        "tests/e2e/flows/rule_review.cjs#[fact-backend-input-retained]",
+        "tests/e2e/flows/review_authority115.cjs#[review-old-source-denied]",
+        "tests/e2e/flows/review_authority115.cjs#[review-denied-source-removed]",
+        "tests/e2e/flows/review_authority115.cjs#[review-new-source-confirmed-once]",
+        "tests/e2e/flows/review_authority115.cjs#[review-rights-loss-denied]",
+        "tests/e2e/flows/review_authority115.cjs#[review-rights-loss-filtered]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/rules/{key}/reviews"
+      ]
+    },
+    {
+      "screens": "規程の提案",
+      "sites": [
+        "review_ui:reviews:field:'rule-title'",
+        "review_ui:reviews:choices:'rule-project'",
+        "review_ui:reviews:field:'checks'"
+      ],
+      "inputs": [
+        "rule-title",
+        "rule-project",
+        "checks"
+      ],
+      "form_fields": [
+        "rule-title",
+        "rule-project",
+        "checks"
+      ],
+      "contract": "POST /api/rules：題名・所属プロジェクト必須、観点1–24、各行1–200字、重複禁止。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/rule_review.cjs#[rule-required]",
+        "tests/e2e/flows/rule_review.cjs#[rule-cancel-keeps-input]",
+        "tests/e2e/flows/rule_review.cjs#[rule-item-length-no-mutation]",
+        "tests/e2e/flows/rule_review.cjs#[rule-duplicate-no-mutation]",
+        "tests/e2e/flows/form_retry115.cjs#[rule-title-codepoint-retention]",
+        "tests/e2e/flows/form_retry115.cjs#[rule-title-before-request]",
+        "tests/e2e/flows/form_retry115.cjs#[rule-proposal-keep-input]",
+        "tests/e2e/flows/form_retry115.cjs#[rule-proposal-retry-once]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/rules"
+      ]
+    },
+    {
+      "screens": "過去判定の再生",
+      "sites": [
+        "review_ui:reviews:field:'review-id'"
+      ],
+      "inputs": [
+        "review-id"
+      ],
+      "form_fields": [],
+      "contract": "GET /api/reviews/{key}：判定IDで既存判定・根拠を再読込。",
+      "non_form_reason": "API pathは判定ID。",
+      "evidence": [
+        "tests/e2e/flows/rule_review.cjs#review-id",
+        "tests/e2e/flows/rule_review.cjs#[replay-empty-no-request]",
+        "tests/e2e/flows/rule_review.cjs#[replay-backend-input-retained]",
+        "tests/e2e/flows/rule_review.cjs#[replay-corrected-once]",
+        "tests/e2e/flows/review_authority115.cjs#[replay-rights-loss-denied]",
+        "tests/e2e/flows/review_authority115.cjs#[replay-denied-proof-removed]",
+        "tests/e2e/flows/review_authority115.cjs#[replay-rights-restored]"
+      ],
+      "remaining": [],
+      "operations": [
+        "GET /api/reviews/{key}"
+      ]
+    },
+    {
+      "screens": "リッチエディター",
+      "sites": [
+        "rich_editor:editable:DOM:'contenteditable'",
+        "rich_editor:make_link:prompt:'リンク先の https://、http:// または ./添付ファイル名を入力'"
+      ],
+      "inputs": [
+        "contenteditable",
+        "リンク先入力（window.prompt）"
+      ],
+      "form_fields": [],
+      "contract": "整形操作とリンク入力はローカル。本文をMarkdownへ変換してRevision/PersonalDraft保存の検査対象とする。",
+      "non_form_reason": "本文の編集支援。",
+      "evidence": [
+        "tests/e2e/rich_editor.cjs#rich-body",
+        "tests/e2e/flows/editor_limits115.cjs#[editor-section-before-request]",
+        "tests/e2e/flows/link_input115.cjs#[link-input-cancel-source]",
+        "tests/e2e/flows/link_input115.cjs#[link-input-invalid-source]",
+        "tests/e2e/flows/link_input115.cjs#[link-input-corrected]",
+        "tests/e2e/flows/link_input115.cjs#[link-input-no-writes]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "ヘッダー検索",
+      "sites": [
+        "shell:header:input:'screen-search'"
+      ],
+      "inputs": [
+        "screen-search"
+      ],
+      "form_fields": [
+        "screen-search"
+      ],
+      "contract": "POST /api/search：空欄・IME未確定は送信せず、最大200コードポイント。検索原文を送信。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/search_input115.cjs#screen-search",
+        "tests/e2e/flows/header_search_ime145.cjs#変換中のキー操作はIMEに渡す"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/search"
+      ]
+    },
+    {
+      "screens": "表示モード",
+      "sites": [
+        "shell:header:select:'表示モード'"
+      ],
+      "inputs": [
+        "表示モード"
+      ],
+      "form_fields": [],
+      "contract": "light/dark等の表示設定。APIの業務更新ではない。",
+      "non_form_reason": "localStorage表示設定。",
+      "evidence": [
+        "tests/e2e/portal.cjs#表示モード"
+      ],
+      "remaining": [],
+      "operations": []
+    },
+    {
+      "screens": "共通入力部品",
+      "sites": [
+        "ui:field:textarea:key",
+        "ui:field:input:key",
+        "ui:choices:select:key"
+      ],
+      "inputs": [
+        "field(key): textarea",
+        "field(key): input",
+        "choices(key): select"
+      ],
+      "form_fields": [],
+      "contract": "生成FORM_FIELDSを必須・文字数・件数・行長・正規表現に接続。呼出し元が入力値の契約を指定。",
+      "non_form_reason": "個々の業務項目は呼出し元の行に登録。",
+      "evidence": [
+        "tests/e2e/portal.cjs#[group-dictionary-bound]",
+        "tests/e2e/flows/invitation115.cjs#[invite-required-marker]",
+        "tests/e2e/flows/profile_input115.cjs#[profile-full-unicode-input]"
+      ],
+      "remaining": [],
+      "operations": []
+    },
+    {
+      "screens": "承認経路選択部品",
+      "sites": [
+        "ui:sequential_input:choices:key + '-choice'",
+        "ui:sequential_input:field:key"
+      ],
+      "inputs": [
+        "{key}-choice",
+        "{key}"
+      ],
+      "form_fields": [],
+      "contract": "承認担当の追加選択はローカル。各要素をRouteSettings.steps/access_stepsの行へ追加する。",
+      "non_form_reason": "各route_input呼出し元の生成契約を使う既存順次方式。並列方式の宣言は別項目。",
+      "evidence": [
+        "tests/e2e/flows/document_guard115.cjs#[document-guard-retains-route]",
+        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]"
+      ],
+      "remaining": [
+        "全体・組織・文書で要素境界と取消の区別。"
+      ],
+      "operations": []
+    },
+    {
+      "screens": "閲覧承認省略の選択",
+      "sites": [
+        "ui:auto_values:choices:'auto-values'"
+      ],
+      "inputs": [
+        "auto-values"
+      ],
+      "form_fields": [
+        "auto-values"
+      ],
+      "contract": "RouteSettings.auto_valuesは任意最大32件。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/collection_limits115.cjs#auto-values",
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-policy-once]",
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-policy-cancel]",
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-once]",
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-cancel]"
+      ],
+      "remaining": [],
+      "operations": [
+        "PUT /api/approval-policy",
+        "POST /api/groups",
+        "PUT /api/groups/{key}",
+        "POST /api/documents",
+        "PUT /api/documents/{key}/settings"
+      ]
+    },
+    {
+      "screens": "カバー・添付",
+      "sites": [
+        "workspace:cover_picker:select:'cover-attachment'",
+        "workspace:edit_page:choices:'keep-files'",
+        "workspace:edit_page:input:'files'"
+      ],
+      "inputs": [
+        "cover-attachment",
+        "keep-files",
+        "files"
+      ],
+      "form_fields": [],
+      "contract": "Revision/PersonalDraft attachments最大5、1件base64 700000以下、合計1MB、名1–100・重複不可。カバーは任意250KB、PNG内容はサーバー検査。既存添付は保持選択。",
+      "non_form_reason": "生成IMPORT_LIMITS/COVER_MAX_BYTESと添付PII保護。",
+      "evidence": [
+        "tests/e2e/flows/editor_limits115.cjs#[editor-file-before-publication]",
+        "tests/e2e/flows/editor_limits115.cjs#[editor-file-before-draft]",
+        "tests/e2e/flows/editor_limits115.cjs#[editor-cover-before-request]",
+        "tests/e2e/cover_reader.cjs#cover_attachment",
+        "tests/e2e/flows/cover_input115.cjs#[cover-server-",
+        "tests/e2e/flows/cover_input115.cjs#[cover-server-rejected-no-change]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "閲覧範囲・文書公開設定",
+      "sites": [
+        "workspace:restrictions:choices:'viewers'",
+        "workspace:restrictions:route_input:'step-order'",
+        "workspace:restrictions:route_input:'access-order'",
+        "workspace:restrictions:choices:'read-mode'"
+      ],
+      "inputs": [
+        "viewers",
+        "step-order",
+        "access-order",
+        "read-mode"
+      ],
+      "form_fields": [
+        "viewers",
+        "step-order",
+        "access-order"
+      ],
+      "contract": "Group/Document.viewer最大32、承認経路最大32・各200字、request_access事前承認boolean初期false。",
+      "non_form_reason": "read-modeはDocument.request_accessのboolean変換。",
+      "evidence": [
+        "tests/e2e/flows/collection_limits115.cjs#viewers",
+        "tests/e2e/flows/document_guard115.cjs#[document-guard-no-write]",
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-once]",
+        "tests/e2e/flows/collection_limits115.cjs#[selection-count-group-cancel]"
+      ],
+      "remaining": [
+        "承認経路の行長・担当者誤り、条件単独の取消と保存読戻し。"
+      ],
+      "operations": [
+        "POST /api/groups",
+        "PUT /api/groups/{key}",
+        "POST /api/documents",
+        "PUT /api/documents/{key}/settings"
+      ]
+    },
+    {
+      "screens": "公開承認の差戻し",
+      "sites": [
+        "workspace:edit_page:field:'vote-reason'"
+      ],
+      "inputs": [
+        "vote-reason"
+      ],
+      "form_fields": [
+        "vote-reason"
+      ],
+      "contract": "POST /api/documents/{key}/votes：差戻し時だけUIで理由1–200字必須、承認時は省略。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/review_diff145.cjs#vote-reason",
+        "tests/e2e/flows/review_diff145.cjs#[review-return-reason-keeps-text]",
+        "tests/e2e/flows/review_diff145.cjs#[review-return-reason-before-request]",
+        "tests/e2e/flows/review_diff145.cjs#[return-reason-unavailable]",
+        "tests/e2e/flows/review_diff145.cjs#[return-reason-retained]",
+        "tests/e2e/flows/review_diff145.cjs#[return-reason-retry-once]",
+        "tests/e2e/flows/publication_return_cancel115.cjs#[return-reason-cancelled]",
+        "tests/e2e/flows/publication_return_cancel115.cjs#[return-cancel-preserves-request]",
+        "tests/e2e/flows/publication_return_cancel115.cjs#[return-cancel-no-request]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/documents/{key}/votes"
+      ]
+    },
+    {
+      "screens": "直接編集・個人下書き",
+      "sites": [
+        "workspace:edit_page:field:'title'",
+        "workspace:edit_page:field:'body'",
+        "workspace:edit_page:choices:'doc-metadata'",
+        "workspace:edit_page:field:'revision-reason'"
+      ],
+      "inputs": [
+        "title",
+        "body",
+        "doc-metadata",
+        "revision-reason"
+      ],
+      "form_fields": [
+        "title",
+        "body",
+        "doc-metadata",
+        "revision-reason"
+      ],
+      "contract": "Revision題名1–200、節1–50、見出し1–200、節1–8000、本文50000UTF8バイト。PersonalDraftは節未完成を許容し本文50000UTF8。属性任意32、理由任意1–200。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/editor_limits115.cjs#[editor-section-before-request]",
+        "tests/e2e/flows/editor_limits115.cjs#[editor-unfinished-draft-once]",
+        "tests/e2e/flows/editor_limits115.cjs#[editor-publication-corrected-once]",
+        "tests/e2e/flows/publication_control110.cjs#[personal-draft-byte-limit]",
+        "tests/e2e/flows/collection_limits115.cjs#doc-metadata",
+        "tests/e2e/flows/draft_feedback145.cjs#revision-reason",
+        "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-before-request]",
+        "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-readback]"
+      ],
+      "remaining": [
+        "公開確定503等の既存直接編集の異常復元の全組合せ。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "文書作成",
+      "sites": [
+        "workspace:edit_page:choices:'project'"
+      ],
+      "inputs": [
+        "project"
+      ],
+      "form_fields": [],
+      "contract": "POST /api/documents：所属プロジェクト1件必須。未所属は選べない。",
+      "non_form_reason": "Document.projectの必須選択を所属情報で制限。",
+      "evidence": [
+        "tests/e2e/portal.cjs#project",
+        "tests/e2e/flows/document_guard115.cjs#project"
+      ],
+      "remaining": [
+        "設定変更の取消と一覧位置の戻り・付加属性条件。"
+      ],
+      "operations": [
+        "POST /api/documents"
+      ]
+    },
+    {
+      "screens": "組織管理変更",
+      "sites": [
+        "workspace:change_controls:choices:'change-action'",
+        "workspace:change_controls:field:'change-target'",
+        "workspace:change_controls:choices:'change-parent'"
+      ],
+      "inputs": [
+        "change-action",
+        "change-target",
+        "change-parent"
+      ],
+      "form_fields": [
+        "change-target"
+      ],
+      "contract": "POST /api/organization-changes/preview, /organization-changes：action五択、target必須1–200、移管時だけparent必須、確認票と一致。",
+      "non_form_reason": "action/parentはOrganizationChangeの条件付き選択。",
+      "evidence": [
+        "tests/e2e/flows/operation_evidence94.cjs#change-parent",
+        "tests/e2e/flows/org_delete_actions116.cjs#[org-action-clearance]",
+        "tests/e2e/portal.cjs#[org-transfer-no-mutation]",
+        "tests/e2e/portal.cjs#[org-transfer-required]",
+        "tests/test_governance.py#apply(wiki, command, initial[",
+        "tests/test_governance.py#apply(wiki, command, current[",
+        "tests/test_governance.py#apply(wiki, alternate, stale[",
+        "tests/test_governance.py#role-mismatch",
+        "tests/e2e/flows/organization_change_retry115.cjs#[organization-change-failure-no-state-change]",
+        "tests/e2e/flows/operation_evidence94.cjs#readChange"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/organization-changes/preview",
+        "POST /api/organization-changes"
+      ]
+    },
+    {
+      "screens": "本人プロフィール",
+      "sites": [
+        "workspace:organizations:field:'my-name'",
+        "workspace:organizations:field:'my-display'"
+      ],
+      "inputs": [
+        "my-name",
+        "my-display"
+      ],
+      "form_fields": [
+        "my-name",
+        "my-display"
+      ],
+      "contract": "PUT /api/profile：氏名/表示名1–200、既存値の変更はexpected版一致。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/profile_input115.cjs#[profile-oversize-no-update]",
+        "tests/e2e/flows/profile_cancel116.cjs#my-display",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-keep-input]"
+      ],
+      "remaining": [],
+      "operations": [
+        "PUT /api/profile"
+      ]
+    },
+    {
+      "screens": "利用者招待",
+      "sites": [
+        "workspace:organizations:field:'invite-email'",
+        "workspace:organizations:field:'invite-name'",
+        "workspace:organizations:field:'invite-display_name'"
+      ],
+      "inputs": [
+        "invite-email",
+        "invite-name",
+        "invite-display_name"
+      ],
+      "form_fields": [
+        "invite-email",
+        "invite-name",
+        "invite-display_name"
+      ],
+      "contract": "POST /api/invitations：メール形式最大254・氏名・表示名1–200の全必須。 合成ブラウザー応答・模擬招待サービスによる保存照合。実メール配送はこの試験の対象外。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/invitation115.cjs#[invite-required-marker]",
+        "tests/e2e/flows/invitation115.cjs#[invite-format]",
+        "tests/e2e/flows/invitation115.cjs#[invite-no-mutation]",
+        "tests/e2e/flows/invitation115.cjs#[invite-once]",
+        "tests/e2e/flows/invitation115.cjs#[invite-over-limit-before-request]",
+        "tests/e2e/flows/invitation115.cjs#[invite-boundary-once]",
+        "tests/test_governance.py#test_directory_invitation",
+        "tests/test_governance.py#function.invoke.assert_not_called()",
+        "tests/test_governance.py#assert json.loads(function.invoke.call_args.kwargs"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/invitations"
+      ]
+    },
+    {
+      "screens": "組織作成・変更",
+      "sites": [
+        "workspace:organizations:choices:'kind'",
+        "workspace:organizations:field:'name'",
+        "workspace:organizations:choices:'parent'",
+        "workspace:organizations:field:'leaders'",
+        "workspace:organizations:field:'members'"
+      ],
+      "inputs": [
+        "kind",
+        "name",
+        "parent",
+        "leaders",
+        "members"
+      ],
+      "form_fields": [
+        "kind",
+        "name",
+        "leaders",
+        "members"
+      ],
+      "contract": "POST/PUT /api/groups：name/kind必須1–200、リーダー1–64、メンバー0–1000、各1–200。新規の親種別/権限限定、既存kind/parent不変、非管理者本人リーダー必須。",
+      "non_form_reason": "Group.parentは親種別・認可条件に従う。",
+      "evidence": [
+        "tests/e2e/flows/organization_inputs115.cjs#[org-parent-candidates]",
+        "tests/e2e/flows/organization_inputs115.cjs#[org-parent-immutable]",
+        "tests/e2e/flows/organization_inputs115.cjs#[org-self-leader-before-request]",
+        "tests/e2e/flows/organization_inputs115.cjs#[org-self-leader-corrected]",
+        "tests/e2e/flows/group115.cjs#[group-cancel-avoids-writes]",
+        "tests/e2e/flows/organization_inputs115.cjs#[org-existing-parent-retained]",
+        "tests/e2e/flows/organization_inputs115.cjs#[org-existing-self-leader-before-request]",
+        "tests/e2e/flows/organization_inputs115.cjs#[org-existing-self-leader-corrected]",
+        "tests/e2e/flows/hidden_parent115.cjs#[hidden-parent-not-in-visible-groups]",
+        "tests/e2e/flows/hidden_parent115.cjs#[hidden-parent-name-protected]",
+        "tests/e2e/flows/hidden_parent115.cjs#[hidden-parent-retains-id]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/groups",
+        "PUT /api/groups/{key}"
+      ]
+    },
+    {
+      "screens": "属性値の辞書",
+      "sites": [
+        "workspace:organizations:field:key | (key, label) in (('aliases', '別名'), ('keywords', '判定語'), ('exclusions', '除外語'))"
+      ],
+      "inputs": [
+        "aliases",
+        "keywords",
+        "exclusions"
+      ],
+      "form_fields": [
+        "aliases",
+        "keywords",
+        "exclusions"
+      ],
+      "contract": "Group.aliases/keywords/exclusionsは任意各32、要素1–200字。分類値にだけ表示・送信。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/portal.cjs#[group-dictionary-bound]",
+        "tests/e2e/portal.cjs#[group-dictionary-item-bound]",
+        "tests/e2e/flows/dictionary_edit115.cjs#[dictionary-edit-bound-retained]",
+        "tests/e2e/flows/dictionary_edit115.cjs#[dictionary-edit-before-request]",
+        "tests/e2e/flows/dictionary_edit115.cjs#[dictionary-edit-cancel-readback]",
+        "tests/e2e/flows/dictionary_edit115.cjs#[dictionary-edit-corrected-once]",
+        "tests/e2e/flows/dictionary_edit115.cjs#[dictionary-edit-saved-readback]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/groups",
+        "PUT /api/groups/{key}"
+      ]
+    },
+    {
+      "screens": "文書承認経路の試行",
+      "sites": [
+        "workspace:approval_preview_controls:field:'approval-preview-applicant'"
+      ],
+      "inputs": [
+        "approval-preview-applicant"
+      ],
+      "form_fields": [
+        "approval-preview-applicant"
+      ],
+      "contract": "POST /api/documents/{key}/approval-preview: 申請者IDは1–200文字、本人または管理者。試行は設定や版を保存しない。",
+      "non_form_reason": "",
+      "evidence": [
+        "tests/e2e/flows/approval_preview105.cjs#approval-preview-applicant",
+        "tests/test_approval_preview.py#approval_preview",
+        "tests/e2e/flows/approval_preview_input115.cjs#[preview-applicant-bound-retained]",
+        "tests/e2e/flows/approval_preview_input115.cjs#[preview-applicant-before-request]",
+        "tests/e2e/flows/approval_preview_input115.cjs#[preview-applicant-boundary-domain-rejected]",
+        "tests/e2e/flows/approval_preview_input115.cjs#[preview-applicant-correction-only]"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/documents/{key}/approval-preview"
+      ]
+    },
+    {
+      "screens": "全体・組織・文書の並列承認経路",
+      "sites": [
+        "approval_ui:editor:input:k | (name, label, _initial) in (('id', '段階ID', ''), ('assignee', '承認担当（役割・組織IDまたは person/利用者ID）', ''), ('after', '先行段階ID（空欄は開始段階）', ''), ('when_any', '適用する所属・役職ID（いずれか）', ''), ('unless_any', '省略する所属・役職ID（いずれか）', '')); k=f'{key}-{index}-{name}'",
+        "approval_ui:editor:input:name | (name, label, _initial) in (('id', '段階ID', ''), ('assignee', '承認担当（役割・組織IDまたは person/利用者ID）', ''), ('after', '先行段階ID（空欄は開始段階）', ''), ('when_any', '適用する所属・役職ID（いずれか）', ''), ('unless_any', '省略する所属・役職ID（いずれか）', ''))",
+        "approval_ui:editor:select:key + '-mode'",
+        "approval_ui:editor:textarea:key"
+      ],
+      "inputs": [
+        "方式",
+        "{key}-{index}-id",
+        "assignee",
+        "after",
+        "when_any",
+        "unless_any",
+        "無効化時の既存経路（隠し欄）"
+      ],
+      "form_fields": [],
+      "contract": "順次／構造化PlanStageを別々に検証。段階最大32、段階ID一意・担当・先行・適用/除外条件それぞれを検証し循環・未知担当を拒否。無効化時は既存経路を変更しない。",
+      "non_form_reason": "構造化経路をフォームから生成し、グラフ行の検査をapproval_uiとAPIで共有。テンプレートの5入力名も静的列挙。",
+      "evidence": [
+        "tests/e2e/flows/approval_graph105.cjs#data-graph-field",
+        "tests/e2e/flows/approval_graph_layers105.cjs#data-graph-field",
+        "tests/test_approval_graph.py#test_parallel_access_graph",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-id-bound]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-assignee-bound]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-predecessor-duplicate]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-predecessor-unknown]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-condition-bound-",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-corrected-input-still-unsaved]"
+      ],
+      "remaining": [
+        "32段階の追加上限、閲覧承認側の個別入力境界、無効化時の読取専用表示を同一版で確認する。"
+      ],
+      "operations": [
+        "PUT /api/approval-policy",
+        "PUT /api/groups/{key}",
+        "PUT /api/documents/{key}/settings",
+        "POST /api/documents/{key}/approval-preview"
+      ]
+    },
+    {
+      "screens": "承認実行段階の選択",
+      "sites": [
+        "approval_ui:stage_selection:select:key"
+      ],
+      "inputs": [
+        "{key}（判断する承認段階）"
+      ],
+      "form_fields": [],
+      "contract": "実行時に現在許可された段階IDから選ぶ。未選択や古い申請・許可外の段階は拒否。",
+      "non_form_reason": "投票可能な段階から候補を生成し実APIのstageに渡す。",
+      "evidence": [
+        "tests/e2e/flows/approval_graph105.cjs#stage",
+        "tests/test_approval_graph.py#test_parallel_access_graph",
+        "tests/e2e/flows/stage_selection_cancel115.cjs#[graph-stage-selection-cancelled]",
+        "tests/e2e/flows/approval_graph105.cjs#/access-requests/"
+      ],
+      "remaining": [],
+      "operations": [
+        "POST /api/documents/{key}/votes",
+        "POST /api/access-requests/{key}/votes"
+      ]
+    },
+    {
+      "screens": "本文へのネイティブ表計算挿入・変換",
+      "sites": [
+        "native_table_ui:controls:input:'native-columns'",
+        "native_table_ui:controls:input:'native-name'",
+        "native_table_ui:controls:input:'native-numeric'",
+        "native_table_ui:controls:input:'native-rows'",
+        "native_table_ui:controls:select:'native-candidate'",
+        "native_table_ui:controls:select:'native-existing'",
+        "native_table_ui:controls:textarea:'native-book'",
+        "native_table_ui:controls:textarea:'native-export'"
+      ],
+      "inputs": [
+        "native-book（隠し正本）",
+        "native-name",
+        "native-rows",
+        "native-columns",
+        "native-candidate",
+        "native-numeric",
+        "native-existing",
+        "native-export（読取専用）"
+      ],
+      "form_fields": [],
+      "contract": "表名1–200、行1–1000、列1–100、文書に属する表ID、配置の整合、表計算全体100 KB以内。変換列の選択は候補表の現在内容に対応。本文と表を同一版/個人下書きに保存。",
+      "non_form_reason": "隠し正本と書出し欄・候補選択は生成契約外のローカル構造であり、APIではWorkbookと本文の整合を検証。",
+      "evidence": [
+        "tests/e2e/native_tables.cjs#native-name",
+        "tests/test_native_spreadsheets.py#workbook",
+        "tests/e2e/native_grid189.cjs#[native-name-codepoint-retained]",
+        "tests/e2e/native_grid189.cjs#[native-name-codepoint-boundary]",
+        "tests/e2e/native_grid189.cjs#[native-create-axis-before-request]",
+        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
+        "tests/test_native_table_editor.py#maximum = new_table"
+      ],
+      "remaining": [
+        "上限1000行/100列の実画面による挿入・変換、正式CIの同一対象版と本番有効化は未実施。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算セル・行列・固定範囲編集",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-frozen-' + axis | (axis, label) in (('row', '行'), ('column', '列'))",
+        "native_grid_ui:controls:input:'grid-size-' + axis | (axis, label) in (('row', '行'), ('column', '列'))",
+        "native_grid_ui:controls:select:'grid-sheet'",
+        "native_grid_ui:controls:select:'grid-value-kind'",
+        "native_grid_ui:controls:textarea:'grid-value'"
+      ],
+      "inputs": [
+        "grid-sheet",
+        "grid-value",
+        "grid-value-kind",
+        "grid-size-row/column",
+        "grid-frozen-row/column"
+      ],
+      "form_fields": [],
+      "contract": "入力型は文字列/数値。行列IDとシート参照の一意性・寸法1–2000px・固定範囲・最大件数を検証し、表計算正本と本文を同じ保存契約へ渡す。",
+      "non_form_reason": "グリッドの編集欄はローカル編集操作、Workbookの型付き契約を利用。",
+      "evidence": [
+        "tests/e2e/native_grid189.cjs#grid-value",
+        "tests/test_native_grid.py#grid",
+        "tests/e2e/native_grid189.cjs#[native-grid-codepoint-retained]",
+        "tests/e2e/native_grid189.cjs#[native-grid-codepoint-boundary]",
+        "tests/e2e/native_grid189.cjs#[native-grid-number-boundary]",
+        "tests/e2e/native_grid189.cjs#[native-grid-freeze-retained]",
+        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]"
+      ],
+      "remaining": [
+        "1000行/100列・5000セルの増設上限、実OSのIME、正式CI証跡と本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "本文内の表計算セル編集",
+      "sites": [
+        "native_inline_ui:start:DOM-select:f'{label} 入力の型' | label=cell_label(*grid.active)",
+        "native_inline_ui:start:DOM-textarea:f'{label} セル入力' | label=cell_label(*grid.active)"
+      ],
+      "inputs": [
+        "動的セル入力",
+        "入力の型"
+      ],
+      "form_fields": [],
+      "contract": "文字列または数値を選択し本文の同じセルIDへ反映。未確定時は保存・切替を拒否し、取消で元の値、行列位置を維持。",
+      "non_form_reason": "DOMヘルパーで動的に作成する編集部品。Workbookの型付き契約を用いる。",
+      "evidence": [
+        "tests/e2e/native_grid189.cjs#inlineInput",
+        "tests/e2e/native_grid189.cjs#inlineIme",
+        "tests/e2e/native_grid189.cjs#[native-inline-codepoint-retained]",
+        "tests/e2e/native_grid189.cjs#[native-inline-codepoint-boundary]",
+        "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]"
+      ],
+      "remaining": [
+        "実OSのIME、本文内の型別全入力境界、本番有効化と公式CIは未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    }
+  ]
+}

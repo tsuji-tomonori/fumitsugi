@@ -116,6 +116,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     const gridCases=[];
     for(const width of [1280,390,320])gridCases.push(await gridFlow(browser,origin,width,external,errors));
     gridCases.push(...await gridFlow.permissionRestore(browser,origin,external,errors));
+    for(const width of [1280,390])gridCases.push(await gridFlow.boundsSave(browser,origin,width,external,errors));
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({

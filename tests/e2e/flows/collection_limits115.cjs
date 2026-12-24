@@ -117,6 +117,86 @@ module.exports = async (browser,portal,capture=async()=>{}) => {
     await same(viewers,[corrected[0]]);
     await same(auto,corrected);
     assert.deepEqual(sorted((await api("documents/"+saved.id+"/personal-draft")).draft.metadata),sorted(corrected));
+
+    // 同じ複数選択部品でも全体設定・組織設定の保存経路は別。実APIと再取得を照合する。
+    const baselinePolicy=await api("approval-policy");
+    try {
+      await page.goto(new URL("#/settings",portal).href);
+      const policyForm=page.locator("details").filter({has:page.getByText("全体の承認経路",{exact:true})});
+      await policyForm.locator("summary").click();
+      writes.length=0;
+      await auto.selectOption(tags);
+      await noWrite(auto,button("全体の経路を保存"),"115-selection-policy");
+      await auto.selectOption(corrected);
+      const response=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/approval-policy");
+      await button("全体の経路を保存").click();
+      const policySaved=await response;
+      assert.equal(policySaved.status(),200);
+      await page.getByText("全体の承認経路を保存しました。",{exact:true}).waitFor();
+      assert.equal(writes.length,1,"[selection-count-policy-once]");
+      const policyAfter=await api("approval-policy");
+      assert.deepEqual(sorted(policyAfter.auto_values),sorted(corrected));
+      assert.deepEqual([policyAfter.steps,policyAfter.access_steps],[baselinePolicy.steps,baselinePolicy.access_steps]);
+      await policyForm.locator("summary").click();
+      await same(auto,corrected);
+      writes.length=0;
+      await auto.selectOption(tags);
+      page.once("dialog",dialog=>dialog.accept());
+      const cancel=policyForm.getByRole("link",{name:"入力を中止",exact:true});
+      const reread=page.waitForResponse(r=>r.request().method()==="GET"&&new URL(r.url()).pathname==="/api/approval-policy");
+      await cancel.click();
+      assert.equal((await reread).status(),200);
+      await cancel.waitFor({state:"hidden"});
+      await policyForm.locator("summary").click();
+      await same(auto,corrected);
+      assert.deepEqual(writes,[],"[selection-count-policy-cancel]");
+      assert.deepEqual(await api("approval-policy"),policyAfter);
+    } finally {
+      const current=await api("approval-policy");
+      if(current.generation!==baselinePolicy.generation){
+        const {id,generation,...beforeValues}=baselinePolicy;
+        await api("approval-policy","PUT",{...beforeValues,expected:current.generation});
+      }
+    }
+    await page.goto(new URL("#/organization",portal).href);
+    const group=page.locator(".entry").filter({has:page.getByText("合成・選択件数の文書",{exact:true})});
+    await group.getByRole("button",{name:"設定",exact:true}).click();
+    const groupForm=page.locator("#group-settings");
+    const groupConditions=groupForm.locator("details").filter({has:page.locator("#viewers")});
+    await groupConditions.locator("summary").click();
+    writes.length=0;
+    await viewers.selectOption(tags);
+    await noWrite(viewers,button("保存"),"115-selection-group-viewers");
+    await viewers.selectOption(corrected);
+    await auto.selectOption(tags);
+    await noWrite(auto,button("保存"),"115-selection-group-auto");
+    await same(viewers,corrected);
+    await auto.selectOption(corrected);
+    const [savedGroup]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/groups/"+project.id),
+      button("保存").click(),
+    ]);
+    assert.equal(savedGroup.status(),200);
+    await page.getByText("組織の設定を保存しました。",{exact:true}).waitFor();
+    assert.equal(writes.length,1,"[selection-count-group-once]");
+    const groupAfter=(await api("groups")).find(g=>g.id===project.id);
+    assert.deepEqual(sorted(groupAfter.viewers),sorted(corrected));
+    assert.deepEqual(sorted(groupAfter.auto_values),sorted(corrected));
+    await group.getByRole("button",{name:"設定",exact:true}).click();
+    await groupConditions.locator("summary").click();
+    await same(viewers,corrected);
+    await same(auto,corrected);
+    writes.length=0;
+    await viewers.selectOption(tags);
+    page.once("dialog",dialog=>dialog.accept());
+    await groupForm.getByRole("link",{name:"入力を中止",exact:true}).click();
+    await group.getByRole("button",{name:"設定",exact:true}).click();
+    await groupConditions.locator("summary").click();
+    await same(viewers,corrected);
+    assert.deepEqual(writes,[],"[selection-count-group-cancel]");
+    assert.deepEqual((await api("groups")).find(g=>g.id===project.id),groupAfter);
+    // 未保存の設定はないことを確認した上で、別の文書で公開版の属性限界を実測する。
+    await require("./metadata_publication115.cjs")(page,api,project.id,tags);
   } finally {
     await context.close();
   }

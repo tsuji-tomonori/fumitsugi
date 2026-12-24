@@ -105,6 +105,31 @@ module.exports = async function organizationInputs(browser,portal,capture=async(
     const result=await savedEditor.json();
     const fromAPI=(await api("groups","GET",undefined,200,"editor-fixture")).find(g=>g.id===result.id);
     assert.deepEqual([fromAPI.kind,fromAPI.parent,fromAPI.leaders],["プロジェクト",owned.id,["writer","other"]]);
+
+    // 新規の親候補では認可されない上位部署でも、現行の親は変更せずに編集できる。
+    const child=await create("プロジェクト","合成・既存の親を保持する組織",["writer"],other.id);
+    await editor.reload();
+    const existingEntry=editor.locator(".entry").filter({has:editor.getByText(child.name,{exact:true})});
+    await existingEntry.getByRole("button",{name:"設定",exact:true}).click();
+    assert.ok(await ekind.isDisabled()&&await eparent.isDisabled());
+    assert.equal(await eparent.inputValue(),other.id,"[org-existing-parent-retained]");
+    await eleaders.fill("other");
+    const updateRequests=[];
+    editor.on("request",r=>{if(r.method()==="PUT"&&new URL(r.url()).pathname==="/api/groups/"+child.id)updateRequests.push(r.postDataJSON());});
+    await esave.click();
+    await editor.locator("#validation-for-leaders").getByText("自分をリーダーに含めてください。",{exact:true}).waitFor();
+    assert.equal(await eleaders.inputValue(),"other");
+    assert.equal(await eparent.inputValue(),other.id);
+    assert.deepEqual(updateRequests,[],"[org-existing-self-leader-before-request]");
+    await eleaders.fill("writer\nother");
+    const updateResponse=editor.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/groups/"+child.id);
+    await esave.click();
+    const actualUpdate=await updateResponse;
+    assert.equal(actualUpdate.status(),200);
+    assert.equal(updateRequests.length,1);
+    const childAfter=(await api("groups","GET",undefined,200,"editor-fixture")).find(g=>g.id===child.id);
+    assert.deepEqual([childAfter.kind,childAfter.parent,childAfter.leaders],["プロジェクト",other.id,["writer","other"]],"[org-existing-self-leader-corrected]");
+    await require("./hidden_parent115.cjs")(editor,api,child,other);
   } finally {
     for(const context of contexts)await context.close();
     await fixture.close();

@@ -333,6 +333,7 @@ def test_rule_proposal_can_discard_without_submitting():
     } == {
         "validate",
         "cancel",
+        "preserve_on_error",
     }
     evidence = Path("tests/e2e/flows/rule_review.cjs").read_text(encoding="utf-8")
     for assertion in ("[rule-cancel-keeps-input]", "[rule-discard-clears-only-draft]", "[rule-no-mutation]"):
@@ -415,6 +416,13 @@ def test_review_return_uses_vote_reason_length():
     assert contract["accept"] is False and contract["required"] is True
     assert Vote(revision="draft", accept=True).reason is None
 
+    for marker in ("return-reason-unavailable", "return-reason-retained", "return-reason-retry-once"):
+        assert f"[{marker}]" in Path("tests/e2e/flows/review_diff145.cjs").read_text()
+    assert (
+        'button("差し戻す", vote, False, validate_inline="vote-reason", preserve_on_error=True)'
+        in (FRONT / "workspace.py").read_text()
+    )
+
 
 def test_revision_reason_uses_optional_api_contract():
     """改訂理由を任意とし、下書きと改訂申請の共通の長さに従う。"""
@@ -438,18 +446,37 @@ def test_revision_reason_uses_optional_api_contract():
 
 def test_invitation_input_contract():
     """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
+    from pydantic import ValidationError
+
     from packages.backend.src.schemas import Invitation
     from packages.tools.build_frontend import editor_contract
 
     compiled = editor_contract()["FORM_FIELDS"]["invite-email"]
     fields = Invitation.model_json_schema()["properties"]["email"]
     assert compiled["pattern"] == fields["pattern"] and compiled["maximum"] == fields["maxLength"]
+    boundary = {
+        "email": "a" * 64 + "@" + "b" * 63 + "." + "c" * 63 + "." + "d" * 53 + ".invalid",
+        "name": "𠮷" * 200,
+        "display_name": "𠮷" * 199 + "名",
+    }
+    assert Invitation(**boundary).model_dump() == boundary
+    assert len(boundary["email"]) == 254
+    for key in boundary:
+        with pytest.raises(ValidationError):
+            Invitation(**(boundary | {key: boundary[key] + ("x" if key == "email" else "𠮷")}))
     assert "data_input_pattern" in (FRONT / "ui.py").read_text(encoding="utf-8")
     assert 'input_mode="email"' in (FRONT / "workspace.py").read_text(encoding="utf-8")
     script = Path("tests/e2e/flows/invitation115.cjs").read_text(encoding="utf-8")
     assert all(
         script.count(f"[{key}]") == 1
-        for key in ("invite-empty-cancel", "invite-format", "invite-no-mutation", "invite-once")
+        for key in (
+            "invite-empty-cancel",
+            "invite-format",
+            "invite-no-mutation",
+            "invite-once",
+            "invite-over-limit-before-request",
+            "invite-boundary-once",
+        )
     )
     assert 'require("./flows/invitation115.cjs")' in Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
 

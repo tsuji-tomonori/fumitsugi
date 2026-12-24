@@ -14,7 +14,7 @@ FRONT = Path("packages/frontend/src/web_app")
 
 
 def test_search_input_contract():
-    """2つの検索欄は空欄のまま使え、200文字を超えた入力は保持して通信せず、修正した検索語だけを送る。"""
+    """2つの検索欄は空欄のまま使え、200文字を超えた入力は保持して通信せず、取得失敗の後も一覧位置を保って再試行できる。"""
     schema = Query.model_json_schema()
     fields = editor_contract()["FORM_FIELDS"]
     for key in ("search", "screen-search"):
@@ -51,7 +51,8 @@ def test_search_input_contract():
         and len(call.args) >= 2
         and ast.unparse(call.args[1]) == "filter_documents"
     ]
-    assert {kw.arg: ast.literal_eval(kw.value) for kw in button.keywords}["validate"] is True
+    options = {kw.arg: ast.literal_eval(kw.value) for kw in button.keywords}
+    assert options["validate"] is True and options["preserve_on_error"] is True
     module = ast.parse((FRONT / "shell.py").read_text())
     (input_call,) = [
         call
@@ -70,6 +71,11 @@ def test_search_input_contract():
     for key in ("list-search", "header-search"):
         for condition in ("before-request", "corrected-once", "empty-no-request"):
             assert f"[{key}-{condition}]" in flow
+    listing = Path("tests/e2e/flows/list_return112.cjs").read_text()
+    assert 'await require("./search_retry115.cjs")(page,width,scope.id);' in listing
+    retry = Path("tests/e2e/flows/search_retry115.cjs").read_text()
+    for condition in ("route", "input", "tag", "results", "position", "retry-once"):
+        assert f"[list-search-503-{condition}]" in retry
     screens = json.loads(Path("tests/e2e/screens.json").read_text())
     for key in ("115-list-search-invalid", "115-header-search-invalid"):
         assert screens[key].startswith("UI-084：")

@@ -53,6 +53,7 @@ tests = [
     "tests/test_storage.py::test_store_records", "tests/test_storage.py::test_store_concurrency",
     "tests/test_storage.py::test_aws_adapters", "tests/test_storage.py::test_migration",
     "tests/test_storage.py::test_document_listing_query_budget",
+    "tests/test_storage.py::test_audit_trace_lookup",
     "tests/architecture/test_markdown_intake.py",
     "tests/architecture/test_http_evidence.py::test_package_coverage_gate",
     "tests/architecture/test_quality_gates.py::test_coverage_inventory",

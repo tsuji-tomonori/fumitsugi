@@ -179,10 +179,9 @@ class Wiki(Governance):
         from uuid import uuid4
 
         context = active.get()
-        return self.db.put(
-            "audit",
+        return self.db.record_audit(
             {
-                "id": "z/" + doc["id"] + "/" + uid(),
+                "id": "y/" + doc["id"] + "/" + uid(),
                 "actor": self.me,
                 "time": now(),
                 "kind": kind,

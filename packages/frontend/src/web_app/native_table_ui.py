@@ -241,7 +241,7 @@ def controls(doc, book, editor, latest_href, enabled):
         t.summary("表計算の挿入・変換")
         t.p("Markdown原文で挿入位置を選択します。既存表は対象を選び、変換前に確認できます。")
         t.label("表名", for_="native-name")
-        t.input(id="native-name", value="表", maxlength=200)
+        t.input(id="native-name", value="表", aria_describedby="native-status")
         with t.div(classes="row"):
             t.label("行数", for_="native-rows")
             t.input(id="native-rows", type="number", min=1, max=1000, value=3)

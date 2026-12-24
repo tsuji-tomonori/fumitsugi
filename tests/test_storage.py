@@ -280,10 +280,10 @@ def test_committed_outbox(client, monkeypatch, expected_error, tmp_path, request
     with monkeypatch.context() as patch:
         receipts = trace_publication(client, patch, tmp_path)
     assert {name: (row["commit"], row["changed"]) for name, row in receipts.items()} == {
-        "submit": (True, 5),
+        "submit": (True, 6),
         "stale": (False, 0),
         "denied": (False, 0),
-        "approve": (True, 7),
+        "approve": (True, 9),
         "worker-interrupt": (False, 0),
         "worker": (True, 3),
         "duplicate": (True, 0),
@@ -299,9 +299,9 @@ def test_committed_outbox(client, monkeypatch, expected_error, tmp_path, request
 
 def test_publication_interruptions(client, monkeypatch, expected_error):
     """本文・版・決裁・送信・索引・通知の各中断後に別接続から確定版とキューを照合する。"""
-    from packages.backend.src.outbox import unreferenced
     from packages.backend.src.wiki import Wiki
     from packages.tools.testing.interruptions import STEPS
+    from tests.storage_trace97 import unreferenced
     from tests.test_publication import doc, group, update
 
     objects = store.Objects()
@@ -426,3 +426,100 @@ def test_document_windows(checked_response):
         assert response.json() == [roster[1]]
     with checked_response("members-all", path) as response:
         assert response.json() == roster
+
+
+def test_audit_trace_lookup(wiki):
+    """要求IDの新規索引と旧監査を統合し、他の新規監査の走査を避け、削除と失敗を原子的に反映する。"""
+    import json
+    from uuid import UUID
+
+    db = wiki.db
+    trace, other = str(UUID(int=1)), str(UUID(int=2))
+
+    def event(key, document, trace_id):
+        return {
+            "id": key,
+            "document": document,
+            "trace": trace_id,
+            "kind": "閲覧",
+            "actor": "reader",
+            "time": "2026-12-01T15:00:00+00:00",
+        }
+
+    former = [
+        event("legacy", "doc", trace),
+        event("z/doc/old", "doc", trace),
+        event("z/other/old", "other", other),
+    ]
+    for row in former:
+        db.put("audit", row)
+    current = event("y/doc/current", "doc", trace)
+    db.record_audit(current)
+    assert len(db.audit_index_key(event("y/" + "a" * 32 + "/" + "b" * 32, "a" * 32, trace))) == 98
+    import pytest
+
+    with pytest.raises(ValueError, match="索引のキー"):
+        db.record_audit(event("z/doc/not-indexed", "doc", trace))
+    for i in range(2000):
+        db.record_audit(event(f"y/other/new{i}", "other", other))
+
+    # 新旧の監査を同じ要求IDで取得する。旧版の文書別検索にも新形式を返す。
+    assert set(row["id"] for row in db.indexed_audit(trace)) == {"legacy", "z/doc/old", current["id"]}
+    from packages.database.src.store import AUDIT_RANGE, LEGACY_AUDIT, TRACE_RANGE
+
+    legacy_reader = [
+        row
+        for query, args in ((AUDIT_RANGE, ("z/doc/", "z/doc0")), (LEGACY_AUDIT, ("z/",)))
+        for (payload,) in db.sql(query, args)
+        if (row := json.loads(payload))["document"] == "doc"
+    ]
+    assert {row["id"] for row in legacy_reader} == {row["id"] for row in db.document_audit("doc")}
+    assert len(legacy_reader) == 3
+    prefix = trace.replace("-", "")
+    plan = db.sql("EXPLAIN QUERY PLAN " + TRACE_RANGE, (prefix + "/", prefix + "0")).fetchall()
+    assert any("INDEX" in row[-1] and "kind=? AND id>?" in row[-1] for row in plan), plan
+    work = 0
+
+    def step():
+        nonlocal work
+        work += 1
+        return 0
+
+    db.conn.set_progress_handler(step, 1)
+    try:
+        assert len(list(db.indexed_audit(trace))) == 3
+    finally:
+        db.conn.set_progress_handler(None, 0)
+    assert work < 600, work
+    # 所属内監査の認可をイベント件数に比例する文書の個別照会で行わない。
+    from packages.backend.src.activity import history
+
+    db.put("group", dict(id="mine", leaders=["owner"], members=[], parent=None))
+    db.put("group", dict(id="outside", leaders=["other"], members=[], parent=None))
+    db.put("doc", dict(id="doc", project="mine"))
+    db.put("doc", dict(id="other", project="outside"))
+    wiki.auditor = True
+    statements = []
+    db.conn.set_trace_callback(statements.append)
+    try:
+        assert len(history(wiki, "organization")) == 3
+    finally:
+        db.conn.set_trace_callback(None)
+    selects = [sql for sql in statements if sql.startswith("SELECT ")]
+    assert len(selects) <= 4 and not any("kind='doc' AND id=" in query for query in selects), selects
+    assert list(db.indexed_audit(str(UUID(int=3)))) == []
+    db.remove("audit", current["id"])
+    assert db.get("audit-trace", db.audit_index_key(current)) is None
+    assert {row["id"] for row in db.indexed_audit(trace)} == {"legacy", "z/doc/old"}
+    # 索引書き込みで失敗しても、監査だけが残らない。
+    from packages.database.src.store import Conflict, transaction
+
+    collision = event("y/another/new1", "another", other)
+    index = {"id": db.audit_index_key(collision), "event": "y/other/new1"}
+    db.put("audit-trace", index)
+    db.conn.commit()
+    with pytest.raises(Conflict), transaction(True) as batch:
+        batch.record_audit(collision)
+    with transaction() as read:
+        assert read.get("audit", collision["id"]) is None
+        assert read.get("audit-trace", index["id"]) == index

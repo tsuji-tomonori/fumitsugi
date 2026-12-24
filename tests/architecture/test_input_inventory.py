@@ -1,0 +1,188 @@
+"""画面入力の宣言箇所と契約・観測根拠の台帳を照合する。
+
+この検査の合格は台帳の完全性だけを意味する。未検証欄は試験成功ではない。
+"""
+
+import ast
+import json
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from packages.backend.src.api import app
+from packages.tools.build_frontend import editor_contract
+
+FRONT = Path("packages/frontend/src/web_app")
+INVENTORY = Path("tests/architecture/input_inventory.json")
+
+
+def names(node):
+    return {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
+
+
+def inputs(module, source):
+    tree = ast.parse(source)
+    constants = {
+        node.targets[0].id: node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+    }
+
+    class Finder(ast.NodeVisitor):
+        def __init__(self):
+            self.scope = []
+            self.loops = []
+            self.bindings = []
+            self.found = Counter()
+
+        def visit_FunctionDef(self, node):
+            self.scope.append(node.name)
+            self.bindings.append({})
+            self.generic_visit(node)
+            self.bindings.pop()
+            self.scope.pop()
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_For(self, node):
+            self.loops.append(node)
+            self.generic_visit(node)
+            self.loops.pop()
+
+        def visit_Assign(self, node):
+            if self.bindings:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        self.bindings[-1][target.id] = node.value
+            self.generic_visit(node)
+
+        def visit_Call(self, node):
+            fn = node.func
+            kind = key = None
+            if isinstance(fn, ast.Name) and fn.id in {"field", "choices", "route_input"} and node.args:
+                kind, key = fn.id, node.args[0]
+            elif (
+                isinstance(fn, ast.Name)
+                and (module, fn.id) in {("native_inline_ui", "append"), ("native_grid_ui", "add")}
+                and len(node.args) >= 2
+                and isinstance(node.args[1], ast.Constant)
+                and node.args[1].value in {"input", "select", "textarea"}
+            ):
+                kind = "DOM-" + node.args[1].value
+                fields = {item.arg: item.value for item in node.keywords}
+                key = fields.get("id", fields.get("aria_label", ast.Constant("id無し")))
+            elif isinstance(fn, ast.Attribute):
+                if (
+                    isinstance(fn.value, ast.Name)
+                    and fn.value.id == "t"
+                    and fn.attr in {"input", "select", "textarea"}
+                ):
+                    kind = fn.attr
+                    fields = {item.arg: item.value for item in node.keywords}
+                    key = fields.get(
+                        "id", fields.get("data_graph_field", fields.get("aria_label", ast.Constant("id無し")))
+                    )
+                elif (
+                    fn.attr == "createElement"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value in {"input", "select", "textarea"}
+                ):
+                    kind, key = "DOM", node.args[0]
+                elif (
+                    fn.attr == "setAttribute"
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value == "contenteditable"
+                ):
+                    kind, key = "DOM", node.args[0]
+                elif isinstance(fn.value, ast.Name) and fn.value.id == "window" and fn.attr == "prompt":
+                    kind, key = "prompt", node.args[0] if node.args else ast.Constant("引数無し")
+            if kind is not None:
+                assert key is not None
+                signature = f"{module}:{'.'.join(self.scope)}:{kind}:{ast.unparse(key)}"
+                # 動的IDの列挙元を含める。ループへの新規固定値追加も台帳に反映が必要。
+                referenced = names(key)
+                if isinstance(fn, ast.Attribute):
+                    for argument in node.keywords:
+                        if argument.arg == "data_graph_field":
+                            referenced |= names(argument.value)
+                contexts = []
+                for loop in self.loops:
+                    if referenced & names(loop.target):
+                        iteration = loop.iter
+                        if isinstance(iteration, ast.Name) and iteration.id in constants:
+                            iteration = constants[iteration.id]
+                        contexts.append(ast.unparse(loop.target) + " in " + ast.unparse(iteration))
+                if self.bindings:
+                    for name in sorted(referenced):
+                        if name in self.bindings[-1]:
+                            contexts.append(name + "=" + ast.unparse(self.bindings[-1][name]))
+                if contexts:
+                    signature += " | " + "; ".join(contexts)
+                self.found[signature] += 1
+            self.generic_visit(node)
+
+    finder = Finder()
+    finder.visit(tree)
+    return finder.found
+
+
+def require_inventory(actual, declared):
+    if actual != declared:
+        raise ValueError(
+            f"未登録入力: {sorted((actual - declared).elements())}; 余分な登録: {sorted((declared - actual).elements())}"
+        )
+
+
+def test_input_inventory_matches_declarations():
+    """入力宣言と台帳を双方向に照合し、実試験の根拠と未検証事項を区別する。"""
+    entries = json.loads(INVENTORY.read_text())["entries"]
+    actual = Counter()
+    for path in FRONT.rglob("*.py"):
+        actual.update(inputs(str(path.relative_to(FRONT).with_suffix("")).replace("/", "."), path.read_text()))
+    declared = Counter(site for entry in entries for site in entry["sites"])
+    assert all(count == 1 for count in declared.values()), "入力宣言の台帳重複"
+    require_inventory(actual, declared)
+    fields = editor_contract()["FORM_FIELDS"]
+    contracted = {key for entry in entries for key in entry["form_fields"]}
+    assert contracted == fields.keys(), f"生成契約の未登録・余剰: {contracted ^ fields.keys()}"
+    paths = app.openapi()["paths"]
+    for entry in entries:
+        assert entry["operations"] or entry["non_form_reason"]
+        for operation in entry["operations"]:
+            method, path = operation.split(" ", 1)
+            assert method.lower() in paths.get(path, {}), f"HTTP契約の変更・削除: {operation}"
+        assert entry["contract"] and entry["inputs"] and entry["screens"]
+        assert entry["form_fields"] or entry["non_form_reason"], entry["screens"]
+        assert isinstance(entry["remaining"], list)
+        assert entry["evidence"] or entry["remaining"], entry["screens"]
+        for evidence in entry["evidence"]:
+            path, observation = evidence.rsplit("#", 1)
+            assert path.startswith("tests/"), evidence
+            assert observation in Path(path).read_text(), f"観測根拠の変更・削除: {evidence}"
+
+    # 負例: 宣言の追加・削除・動的候補の拡張を見逃さない。
+    baseline = inputs("sample", 'def show():\n    field("example", "入力")\n')
+    added = inputs("sample", 'def show():\n    field("example", "入力")\n    field("another", "追加")\n')
+    with pytest.raises(ValueError, match="未登録入力.*another"):
+        require_inventory(added, baseline)
+    with pytest.raises(ValueError, match="余分な登録.*example"):
+        require_inventory(Counter(), baseline)
+    first = inputs(
+        "sample", 'def show():\n    for key in ("start", "end"):\n        t.input(id="period-" + key)\n'
+    )
+    updated = inputs(
+        "sample", 'def show():\n    for key in ("start", "end", "extra"):\n        t.input(id="period-" + key)\n'
+    )
+    with pytest.raises(ValueError, match="未登録入力.*extra"):
+        require_inventory(updated, first)
+    direct = inputs(
+        "sample",
+        'def show():\n    document.createElement("input")\n    node.setAttribute("contenteditable", "true")\n'
+        '    window.prompt("追加入力")\n',
+    )
+    assert sum(direct.values()) == 3
+    with pytest.raises(ValueError, match="未登録入力.*contenteditable"):
+        require_inventory(direct, Counter())

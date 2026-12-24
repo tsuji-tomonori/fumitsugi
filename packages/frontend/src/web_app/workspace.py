@@ -877,7 +877,7 @@ def edit_page():
                         )
                         with t.div(classes="row"):
                             button("この版を承認", vote, True, style="primary")
-                            button("差し戻す", vote, False, validate_inline="vote-reason")
+                            button("差し戻す", vote, False, validate_inline="vote-reason", preserve_on_error=True)
         if not doc.get("editable", True):
             return
         if settings_doc["published"]:
@@ -1232,9 +1232,11 @@ def organizations():
             change_controls()
             with t.details(classes="panel", data_edit="true", data_collapse_on_cancel="true"):
                 t.summary("利用者を招待")
-                field("invite-email", "メールアドレス", "", required=True, input_mode="email")
-                field("invite-name", "氏名", "", required=True)
-                field("invite-display_name", "表示名", "", required=True)
+                field(
+                    "invite-email", "メールアドレス", "", required=True, input_mode="email", count_characters=True
+                )
+                field("invite-name", "氏名", "", required=True, count_characters=True)
+                field("invite-display_name", "表示名", "", required=True, count_characters=True)
                 button("招待を送る", invite_person, validate=True, cancel=True)
         labels = {f["id"]: f["label"] for f in state["fields"]}
         for g in state["groups"]:

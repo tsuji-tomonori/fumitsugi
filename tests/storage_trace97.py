@@ -40,7 +40,14 @@ def trace_publication(client, monkeypatch, tmp_path):
         }
         assert sorted(v["kind"] for v in rows.values()) == sorted(expected_events)
         assert all(v["actor"] == actor and v["revision"] == revision for v in rows.values())
-        return set(rows)
+        expected = set(rows)
+        for row in rows.values():
+            # 監査本体から独立に要求ID索引キーを構成。対象以外の索引を許可行に加えない。
+            identifier = row["trace"].replace("-", "") + "/" + row["id"].removeprefix("y/")
+            pair = ("audit-trace", identifier)
+            assert pair not in before and after[pair] == (1, {"id": identifier, "event": row["id"]})
+            expected.add(pair)
+        return expected
 
     before = snapshot()
     objects_before = object_snapshot()
@@ -216,3 +223,13 @@ def migration_resume(monkeypatch, tmp_path, expected_error):
         "permission_after_retry": migration.permission,
         "preserved_rows": len(existing()),
     }
+
+
+def unreferenced(db, revisions):
+    """障害試験で保存した候補のうち、DBに参照が残らないものを照合する。"""
+    candidates = set(revisions)
+    for kind in ("rev", "index", "outbox", "notice"):
+        candidates.difference_update(row["id"] for row in db.rows(kind))
+    for record in db.rows("doc"):
+        candidates.difference_update(record.get(key) for key in ("draft", "published", "latest"))
+    return candidates

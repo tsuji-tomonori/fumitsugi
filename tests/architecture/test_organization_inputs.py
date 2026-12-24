@@ -33,6 +33,9 @@ def test_organization_input_contract():
         "org-parent-immutable",
         "org-self-leader-before-request",
         "org-self-leader-corrected",
+        "org-existing-parent-retained",
+        "org-existing-self-leader-before-request",
+        "org-existing-self-leader-corrected",
     ):
         assert f"[{marker}]" in flow
     assert (

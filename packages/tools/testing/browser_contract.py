@@ -13,7 +13,7 @@ from packages.tools.testing.browser_actions import ACTIONS, describe_actions
 from packages.tools.testing.screen_source import source_rows
 
 KINDS = set(
-    "bulletin read-receipt audit-export personal-draft personal-draft-file audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
+    "bulletin read-receipt audit-export audit-trace personal-draft personal-draft-file audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
 )
 current = ContextVar("queries", default=None)
 lock = Lock()
@@ -23,7 +23,8 @@ def sql_kind(sql, params):
     op = sql.strip().split()[0].upper()
     if op not in ("SELECT", "INSERT", "UPDATE", "DELETE") or not re.search(r"\bentries\b", sql):
         raise ValueError("未登録のSQL操作です。")
-    kind = "audit" if "kind='audit'" in sql else params[1 if op == "UPDATE" else 0]
+    literal = re.search(r"kind='(audit|audit-trace)'", sql)
+    kind = literal.group(1) if literal else params[1 if op == "UPDATE" else 0]
     if kind not in KINDS:
         raise ValueError("未登録のデータ種別です。")
     return op + " " + kind

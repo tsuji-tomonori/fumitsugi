@@ -358,7 +358,7 @@ def test_native_spreadsheet_atomic_retry(table_client, monkeypatch, tmp_path, st
     assert submit(client, doc, revised).status_code == 409
     assert database() == before_conflict
     assert len(before_conflict["rev"]) == 2
-    from packages.backend.src.outbox import unreferenced
+    from tests.storage_trace97 import unreferenced
 
     candidates = {path.name for path in (tmp_path / "objects").iterdir()}
     with store.transaction() as db:

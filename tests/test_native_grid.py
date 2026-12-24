@@ -21,7 +21,7 @@ def fixture():
 
 
 def test_native_grid_selection_and_values():
-    """選択範囲を拡張し、日本語・改行・文字列の型を維持し、消去を元に戻せる。"""
+    """選択範囲を拡張し、文字列と数値の入力境界・型を維持し、消去を元に戻せる。"""
     grid = fixture()
     assert [column_label(i) for i in (0, 25, 26, 99)] == ["A", "Z", "AA", "CV"]
     assert cell_label(9, 26) == "AA10"
@@ -46,11 +46,18 @@ def test_native_grid_selection_and_values():
     with pytest.raises(ValueError, match="数値"):
         grid.write("001", True)
     with pytest.raises(ValueError, match="8,000"):
-        grid.write("a" * 8001)
+        grid.write("😀" * 8001)
+    grid.write("😀" * 8000)
+    assert grid.cell()["input"]["value"] == "😀" * 8000
+    with pytest.raises(ValueError, match="数値"):
+        grid.write("1000000000000001", True)
+    assert grid.cell()["input"]["value"] == "😀" * 8000
+    grid.write("1000000000000000", True)
+    assert grid.cell()["input"] == {"kind": "number", "value": 10**15}
 
 
 def test_native_grid_axis_and_dimensions():
-    """行列を挿入・移動・削除し、IDに結び付いた値と寸法・固定を保って元に戻せる。"""
+    """行列を挿入・移動・削除し、値と寸法・固定の正当な境界を維持する。"""
     grid = fixture()
     table_id = grid.table["id"]
     original_cell = copy.deepcopy(grid.cell())
@@ -78,6 +85,19 @@ def test_native_grid_axis_and_dimensions():
     grid.undo()
     assert grid.cell() == original_cell
     assert grid.table["id"] == table_id
+    for axis in ("row", "column"):
+        before = copy.deepcopy(grid.table)
+        for size in (0, 2001):
+            with pytest.raises(ValueError, match="寸法"):
+                grid.resize(axis, size)
+        for count in (-1, len(grid.sheet[axis + "s"]) + 1):
+            with pytest.raises(ValueError, match="固定"):
+                grid.freeze(axis, count)
+        assert grid.table == before
+        grid.resize(axis, 1)
+        grid.resize(axis, 2000)
+        grid.freeze(axis, len(grid.sheet[axis + "s"]))
+        assert all(item["frozen"] for item in grid.sheet[axis + "s"])
 
 
 def test_native_grid_protects_references_and_format():

@@ -1315,11 +1315,12 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
 
     producers = {
         key: {"result": "success", "outputs": {"artifact": str(i), "digest": "a" * 64, "attempt": "1"}}
-        for i, key in enumerate(("acceptance", "distribution", "scale", "architecture", "replay"), 1)
+        for i, key in enumerate(("acceptance", "distribution", "scale", "architecture", "replay", "references"), 1)
     }
     selected = report_sources(producers, 2)
     assert selected["provenance_coverage"] == producers["architecture"]["outputs"]
     assert selected["tools_cli_coverage"] == producers["replay"]["outputs"]
+    assert selected["reachability"] == producers["references"]["outputs"]
     assert set(selected["jobs"]) == {"acceptance", "distribution", "scale"}
     for missing in ("architecture", "replay"):
         with expected_error(ValueError, match="独立計測の生成元が不足"):
@@ -1328,15 +1329,34 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     invalid["replay"]["outputs"]["artifact"] = invalid["architecture"]["outputs"]["artifact"]
     with expected_error(ValueError, match="独立計測の生成元が重複"):
         report_sources(invalid, 2)
+    with expected_error(ValueError, match="到達性の生成元が不足"):
+        report_sources({key: job for key, job in producers.items() if key != "references"}, 2)
     for edits, msg in (({"artifact": "2"}, "重複"), ({"attempt": "3"}, "別試行"), ({"digest": ""}, "ハッシュ")):
         invalid = deepcopy(producers)
         invalid["architecture"]["outputs"].update(edits)
         with expected_error(ValueError, match=msg):
             report_sources(invalid, 2)
 
+    for edits, msg in (({"artifact": "4"}, "重複"), ({"attempt": "3"}, "別試行"), ({"digest": ""}, "ハッシュ")):
+        invalid = deepcopy(producers)
+        invalid["references"]["outputs"].update(edits)
+        with expected_error(ValueError, match=msg):
+            report_sources(invalid, 2)
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
     reports = jobs["reports"]
-    assert "architecture" in reports["needs"]
+    assert {"architecture", "references"} <= set(reports["needs"])
+    assert jobs["references"]["outputs"]["artifact"] == "${{ steps.reachability_upload.outputs.artifact-id }}"
+    reference_download = [
+        step["with"]
+        for step in reports["steps"]
+        if step.get("with", {}).get("artifact-ids") == "${{ needs.references.outputs.artifact }}"
+    ]
+    assert len(reference_download) == 1 and reference_download[0]["digest-mismatch"] == "error"
+    reference_check = next(
+        step for step in reports["steps"] if "packages.tools.ci.reachability" in step.get("run", "")
+    )
+    assert reference_check["env"]["PRODUCER_ATTEMPT"] == "${{ needs.references.outputs.attempt }}"
+    assert reference_check["run"].index("--check-attempt") < reference_check["run"].index("cp --")
     assert jobs["architecture"]["outputs"]["artifact"] == "${{ steps.coverage_upload.outputs.artifact-id }}"
     downloaded = [
         step["with"]

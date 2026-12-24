@@ -429,6 +429,7 @@ PROFILE_SUSPENDED = "このアカウントの利用は停止されています�
 def test_directory_invitation(checked_response, monkeypatch):
     """招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。"""
     import io
+    import json
     from unittest.mock import Mock
 
     import boto3
@@ -444,7 +445,12 @@ def test_directory_invitation(checked_response, monkeypatch):
     function = Mock()
     monkeypatch.setattr(boto3, "client", lambda service, **kwargs: function)
     monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
-    body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
+    body = {
+        "email": "a" * 64 + "@" + "b" * 63 + "." + "c" * 63 + "." + "d" * 53 + ".invalid",
+        "name": "𠮷" * 200,
+        "display_name": "𠮷" * 199 + "名",
+    }
+    assert len(body["email"]) == 254
     for missing in body:
         incomplete = {k: v for k, v in body.items() if k != missing}
         with checked_response("invite-without-" + missing, "/api/invitations", json=incomplete) as response:
@@ -462,6 +468,7 @@ def test_directory_invitation(checked_response, monkeypatch):
         function.invoke.return_value = {"Payload": io.BytesIO(b'{"subject":"member"}')}
         with checked_response(key, "/api/invitations", json=body) as response:
             assert response.json() == invited
+            assert json.loads(function.invoke.call_args.kwargs["Payload"]) == body
     before = snapshot()
     function.invoke.return_value = {"Payload": io.BytesIO(b'{"conflict":true}')}
     with checked_response("invite-conflict", "/api/invitations", json=body) as response:
@@ -1139,6 +1146,17 @@ def test_access_withdrawal(client, checked_response):
         assert seen == ("閲覧承認依頼", key, "運用手順", 1)
     with transaction() as db:
         assert {r["status"] for r in db.rows("access-history")} == {"差戻し", "取下げ"}
+        from packages.backend.src.insights import audit_rows
+        from packages.backend.src.wiki import Wiki
+
+        [event] = audit_rows(
+            Wiki(db, None, "owner", True), None, None, None, path.rsplit("/", 1)[-1], "閲覧差戻し"
+        )
+        decision_key = "access/" + key + "/" + str(returned["generation"])
+        assert event["decision"]["id"] == decision_key
+        assert event["decision"]["reason_recorded"] and event["decision"]["actor"] == "approver"
+        assert db.get("decision", decision_key)["reason"] == reject["reason"]
+        assert reject["reason"] not in str(event)
 
 
 def test_publication_withdrawal(client, checked_response):
@@ -1215,6 +1233,16 @@ def test_publication_withdrawal(client, checked_response):
     login("outside")
     with checked_response("published-document-outsider", "/api/messages") as response:
         assert response.json() == {"items": [], "unread": 0, "pending": 0}
+    from packages.backend.src.insights import audit_rows
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import transaction
+
+    with transaction() as db:
+        [event] = audit_rows(Wiki(db, None, "owner", True), None, None, None, document, "差戻し")
+        assert event["revision"] == reject["revision"] and event["revision"] != ready["draft"]
+        assert event["decision"]["id"] == "publication/" + reject["revision"]
+        assert event["decision"]["reason_recorded"] and event["decision"]["actor"] == "approver"
+        assert reject["reason"] not in str(event)
 
 
 def test_dictionary_scope(wiki, expected_error):
@@ -2177,3 +2205,135 @@ def test_suspension_approval_impact(wiki, expected_error, checked_response, monk
         assert not db.get("profile", "peer").get("disabled")
         saved = db.get("doc", review["id"])
         assert saved["published"] is None and saved["sequence"] == advanced["sequence"]
+
+
+def test_audit_scope_snapshot(client, checked_response):
+    """監査担当は要求ID・文書・日本時間の日付・操作で絞り、全ページと出力を同じ認可と検索時点で照合する。途中失効・遅延確定は取り直す。"""
+    from datetime import datetime, timedelta
+    from uuid import UUID
+
+    from packages.database.src.store import transaction
+
+    actor = ["auditor", True, False]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    trace = str(UUID(int=1))
+    moment = "2026-12-01T15:00:00+00:00"
+    next_day = "2026-12-02T15:00:00+00:00"
+
+    def audit(key, document, time=moment, kind="閲覧", **extra):
+        return dict(
+            id=key,
+            document=document,
+            revision="version-1",
+            trace=trace,
+            kind=kind,
+            actor="reader",
+            time=time,
+            **extra,
+        )
+
+    selected = [
+        audit("old-a", "a"),
+        audit("z/a/old", "a"),
+        audit("y/a/new", "a", kind="閲覧差戻し", decision_key="access/one/2", applicant="applicant"),
+        audit("y/b/new", "b"),
+        audit("y/b/boundary", "b", time=next_day),
+    ]
+    excluded = audit("y/c/outside", "c")
+    with transaction(True) as db:
+        for name, people in (("g1", ["auditor"]), ("g2", ["auditor"]), ("g3", ["other"])):
+            db.put("group", dict(id=name, leaders=[], members=people, parent=None))
+        for name, group in (("a", "g1"), ("b", "g2"), ("c", "g3")):
+            db.put("doc", dict(id=name, project=group))
+        db.put(
+            "decision",
+            dict(
+                id="access/one/2",
+                author="applicant",
+                actor="reader",
+                time=moment,
+                reason="Bearer private-token",
+            ),
+        )
+        for row in selected + [excluded]:
+            if row["id"].startswith("y/"):
+                db.record_audit(row)
+            else:
+                db.put("audit", row)
+    # 同じ時刻の ID が異なる行を複数ページで読む。別組織の同一要求IDは含まれない。
+    query = {"trace": trace, "limit": 2}
+    list_path = "/api/audit-records"
+    export_path = "/api/audit-export"
+    with checked_response("first-page", list_path, params=query) as response:
+        first = response.json()
+        assert (first["total"], first["page"], first["pages"]) == (5, 1, 3)
+    snapshot = {"trace": trace, "as_of": first["as_of"], "snapshot": first["snapshot"]}
+    # 初回ページの後に確定した正常な追加は検索時点より新しく、ページに混入しない。
+    later = datetime.fromisoformat(first["as_of"]) + timedelta(microseconds=1)
+    with transaction(True) as db:
+        db.record_audit(audit("y/a/later", "a", time=later.isoformat()))
+    with checked_response("second-page", list_path, params={**snapshot, "page": 2, "limit": 2}) as response:
+        second = response.json()
+        assert (second["total"], second["page"], second["snapshot"]) == (5, 2, first["snapshot"])
+    with checked_response("third-page", list_path, params={**snapshot, "page": 3, "limit": 2}) as response:
+        third = response.json()
+        assert (third["total"], third["page"], len(third["rows"])) == (5, 3, 1)
+    seen = first["rows"] + second["rows"] + third["rows"]
+    assert [row["id"] for row in seen] == [
+        row["id"] for row in sorted(selected, key=lambda item: (item["time"], item["id"]), reverse=True)
+    ]
+    assert len({row["id"] for row in seen}) == 5
+    with checked_response("snapshot-export", export_path, params=snapshot) as response:
+        assert response.json() == seen
+    [judgment] = [row for row in seen if row["decision"]]
+    assert judgment["decision"] == dict(
+        id="access/one/2",
+        actor="reader",
+        time=moment,
+        result="閲覧差戻し",
+        reason_recorded=True,
+    )
+    assert judgment["revision"] == "version-1" and judgment["reason_recorded"]
+    assert "Bearer private-token" not in str(seen) and "applicant" not in str(seen)
+    filtered = dict(trace=trace, document="a", operation="閲覧差戻し", start="2026-12-02", end="2026-12-02")
+    with checked_response("combined-filter", list_path, params=filtered) as response:
+        assert response.json()["rows"] == [judgment]
+    with checked_response(
+        "jst-boundary", list_path, params={"trace": trace, "start": "2026-12-02", "end": "2026-12-02"}
+    ) as response:
+        assert {row["id"] for row in response.json()["rows"]} == {row["id"] for row in selected[:-1]}
+    # 同時刻で遅れて確定する行は静かに混入・脱落させず、再検索を要求する。
+    conflict = {"detail": "監査範囲または記録が変わりました。検索し直してください。"}
+    with transaction(True) as db:
+        db.record_audit(audit("y/a/late-commit", "a"))
+    with checked_response("late-commit", list_path, params={**snapshot, "page": 2}) as response:
+        assert response.json() == conflict
+    with transaction(True) as db:
+        db.remove("audit", "y/a/late-commit")
+        group = db.get("group", "g2")
+        group["members"] = []
+        db.put("group", group)
+    # 次頁と出力で認可を再計算し、一部だけ失効した旧検索も拒否する。再検索は許可範囲だけ。
+    with checked_response("lost-page", list_path, params={**snapshot, "page": 2}) as response:
+        assert response.json() == conflict
+    with checked_response("lost-export", export_path, params=snapshot) as response:
+        assert response.json() == conflict
+    with checked_response("current-scope", list_path, params={"trace": trace}) as response:
+        current = response.json()
+        assert {row["document"] for row in current["rows"]} == {"a"}
+    with checked_response(
+        "current-export",
+        export_path,
+        params={"trace": trace, "as_of": current["as_of"], "snapshot": current["snapshot"]},
+    ) as response:
+        assert response.json() == current["rows"]
+    actor[:] = ["reader", False, False]
+    with checked_response("ordinary-list", list_path, params={"trace": trace}) as response:
+        assert response.json() == {"detail": INQUIRY_NO_PERMISSION}
+    with checked_response("ordinary-export", export_path, params={"trace": trace}) as response:
+        assert response.json() == {"detail": INQUIRY_NO_PERMISSION}
+    with transaction() as db:
+        exports = db.rows("audit-export")
+        assert len(exports) == 2 and sorted(row["count"] for row in exports) == [4, 5]
+        assert all(row["actor"] == "auditor" and row["snapshot"] and row["trace"] for row in exports)
+        assert "Bearer private-token" not in str(exports)

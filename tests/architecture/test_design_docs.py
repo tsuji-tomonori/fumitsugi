@@ -34,6 +34,12 @@ def test_generated_design(tmp_path, expected_error):
     assert physical_schema()[0][-1] == 1
     assert physical_schema()[1][-1] == 2
     assert ("outbox", "D", "worker.py") in {(r[0], r[1], r[2]) for r in sources()}
+    indexed = {(r[0], r[1], r[2], r[3]) for r in sources()}
+    assert {
+        ("audit-trace", "C/U", "store.py", "record_audit"),
+        ("audit-trace", "D", "store.py", "remove"),
+        ("audit-trace", "R", "insights.py", "audit_rows"),
+    } <= indexed
     assert "migration" not in formal_references()
     assert "物理表・論理レコードの登録" in (tmp_path / "crud.md").read_text()
 
@@ -74,10 +80,20 @@ def test_generated_design(tmp_path, expected_error):
     with expected_error(ValueError, match="登録が不一致"):
         sources(tmp_path)
     target.write_text(original)
-    target = tmp_path / "packages/backend/src/outbox.py"
-    target.write_text(
-        target.read_text().replace('("rev", "index", "outbox", "notice")', '("rev", "index", "outbox", "doc")')
-    )
+    target = tmp_path / "packages/database/src/store.py"
+    original = target.read_text()
+    target.write_text(original.replace('self.put("audit-trace"', 'self.put("unregistered"'))
+    with expected_error(ValueError, match="未登録"):
+        sources(tmp_path)
+    target.write_text(original.replace("self.sql(TRACE_RANGE,", "self.sql(AUDIT_RANGE,"))
+    with expected_error(ValueError, match="登録が不一致"):
+        sources(tmp_path)
+    target.write_text(original)
+    target = tmp_path / "packages/backend/src/verification_cleanup.py"
+    before = target.read_text()
+    mutant = before.replace('("outbox", "notice", "index", "rev")', '("outbox", "notice", "index", "doc")')
+    assert mutant != before
+    target.write_text(mutant)
     with expected_error(ValueError, match="ループが登録と異なります"):
         sources(tmp_path)
     (tmp_path / "tests/formal/publication.qnt").unlink()
@@ -163,7 +179,7 @@ def test_log_dictionary_and_writers(tmp_path):
 def test_browser_contract(expected_error):
     """合成画面とSQLの対応では未登録の更新先、認可の欠落と主要な成功通信の欠測を拒否する。"""
     from packages.backend.src.api import app
-    from packages.tools.testing.browser_actions import ACTIONS, STATES, WRITES, checked_actions
+    from packages.tools.testing.browser_actions import ACTIONS, DOC, STATES, WRITES, checked_actions
     from packages.tools.testing.browser_contract import matrix, sql_kind
     from packages.tools.testing.screen_source import source_rows
 
@@ -193,7 +209,15 @@ def test_browser_contract(expected_error):
         requests = [list(route) for route in routes.elements()]
         checks.append({"action": action, "requests": requests, "storage_checked": True, "state": STATES[action]})
         observed.extend(
-            ["workspace", *row[:3], sorted(WRITES[action]) if row[0] != "GET" else [], action, row[3]]
+            [
+                "workspace",
+                *row[:3],
+                sorted(WRITES[action])
+                if row[0] != "GET"
+                else (["INSERT audit", "INSERT audit-trace"] if row[1] == DOC else []),
+                action,
+                row[3],
+            ]
             for row in requests
         )
     assert checked_actions(observed, checks) == ACTIONS
@@ -204,6 +228,7 @@ def test_browser_contract(expected_error):
     assert "|button|'執筆を始める'|arguments=create_doc" in source
     for change in (
         lambda rows: rows.pop(),
+        lambda rows: next(row for row in rows if row[1:3] == ["GET", DOC])[4].remove("INSERT audit-trace"),
         lambda rows: next(row for row in rows if row[1:3] == ["GET", "/api/groups"])[4].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[-1] == "workspace=true").__setitem__(-1, ""),
         lambda rows: rows.append(

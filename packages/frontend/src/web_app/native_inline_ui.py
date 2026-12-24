@@ -111,7 +111,7 @@ class InlineEditor:
         cell.setAttribute("data-native-editing", "true")
         cell.replaceChildren()
         label = cell_label(*grid.active)
-        textarea = append(cell, "textarea", aria_label=f"{label} セル入力", rows=2, maxlength=8000)
+        textarea = append(cell, "textarea", aria_label=f"{label} セル入力", rows=2)
         textarea.value = displayed(item)
         kind = append(cell, "select", aria_label=f"{label} 入力の型")
         append(kind, "option", "文字列", value="text")

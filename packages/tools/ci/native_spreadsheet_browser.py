@@ -16,7 +16,15 @@ from packages.tools.build_frontend import DIST, inventory
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
-GRID_CASES = ["grid-1280", "grid-390", "grid-320", "grid-permission-revoked", "grid-restore-old-version"]
+GRID_CASES = [
+    "grid-1280",
+    "grid-390",
+    "grid-320",
+    "grid-permission-revoked",
+    "grid-restore-old-version",
+    "grid-input-bounds-1280",
+    "grid-input-bounds-390",
+]
 CASES = [
     "select-convert",
     "cancel",

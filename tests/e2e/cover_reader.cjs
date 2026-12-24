@@ -37,6 +37,13 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     await page.goto(origin+"/#/workspace/"+doc.id);
     await page.locator("#title").fill(title);
     await page.locator("#body").fill("## 精算期限\n帰着後3営業日以内に提出します。");
+    await require("./flows/cover_input115.cjs")(page,name,async()=>{
+      const list=await (await actor.request.get(origin+"/api/documents?workspace=true",{headers})).json();
+      const row=list.find(entry=>entry.id===doc.id);
+      assert.ok(row);
+      const draft=await (await actor.request.get(origin+"/api/documents/"+doc.id+"/personal-draft",{headers})).json();
+      return {row,draft};
+    });
     await page.locator("#files").setInputFiles({name,mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
     await page.getByLabel("カバー画像",{exact:true}).selectOption(name);
     if (await button("新版を保存").count()) {

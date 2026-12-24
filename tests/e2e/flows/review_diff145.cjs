@@ -96,6 +96,11 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
         const rejection=status.getByRole("button",{name:"差し戻す",exact:true});
         const reason=status.getByRole("textbox",{name:"差戻し理由",exact:true});
         const reasonError=status.locator("#validation-for-vote-reason");
+        await require("./publication_return_cancel115.cjs")(page,reason,async()=>{
+          const view=await api(resource+"?workspace=true&revision="+proposal.draft,200);
+          const published=await api(resource,200,"reader-fixture");
+          return {id:view.id,settings:view.settings,progress:view.progress,decision:view.decision,published};
+        },"/api/"+resource+"/votes");
         let submissions=0;
         page.on("request",req=>{ if(req.method()==="POST" && new URL(req.url()).pathname==="/api/"+resource+"/votes") submissions++; });
         assert.equal(await reason.getAttribute("maxlength"),null);
@@ -147,14 +152,32 @@ module.exports = async function reviewDiff(browser, portal, captureOn) {
         await reasonError.waitFor({state:"hidden"});
         assert.equal(await reason.getAttribute("aria-invalid"),null);
         assert.equal(await reason.getAttribute("aria-describedby"),null);
-        const received=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+resource+"/votes");
+        // 通信失敗は差戻し確定ではない。理由・旧公開版・承認待ちを保って再試行できる。
+        const votePath="/api/"+resource+"/votes";
+        await page.route(url=>url.pathname===votePath,route=>route.fulfill({
+          status:503,json:{detail:"差戻しの一時的な障害です。"},
+        }),{times:1});
+        const rejected=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===votePath);
+        await rejection.press("Enter");
+        assert.equal((await rejected).status(),503,"[return-reason-unavailable]");
+        await page.getByRole("alert").filter({hasText:"差戻しの一時的な障害です。"}).waitFor();
+        assert.equal(await reason.inputValue(),note,"[return-reason-retained]");
+        assert.equal(await rejection.isEnabled(),true);
+        assert.equal(submissions,1);
+        const afterFailure=await api(resource,200,"reader-fixture");
+        assert.equal(afterFailure.id,base.published);
+        assert.deepEqual(afterFailure.sections,first);
+        const awaiting=await api(resource+"?workspace=true&revision="+proposal.draft,200);
+        assert.equal(awaiting.settings.sequence,proposalView.settings.sequence);
+        assert.equal(awaiting.progress.status,proposalView.progress.status);
+        const received=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===votePath);
         await rejection.press("Enter");
         const response=await received;
         assert.equal(response.status(),200);
         assert.deepEqual(response.request().postDataJSON(),{
           revision:proposal.draft, accept:false, expected:proposalView.settings.sequence, reason:note,
         });
-        assert.equal(submissions,1);
+        assert.equal(submissions,2,"[return-reason-retry-once]");
         const stillPublished=await api(resource,200,"reader-fixture");
         assert.equal(stillPublished.id,base.published);
         assert.deepEqual(stillPublished.sections,first);

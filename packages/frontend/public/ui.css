@@ -155,6 +155,9 @@ table { width: 100%; border-collapse: collapse; background: var(--surface); }
 th, td { text-align: left; padding: .55rem; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); }
 .access-stages th { white-space: nowrap; }
+.audit-records { min-width: 68rem; }
+.audit-records th { white-space: nowrap; }
+.audit-records td:first-child { min-width: 10rem; }
 .access-stages :is(th, td) { padding-inline: calc(var(--gap) / 3); }
 .metric { font-size: 2rem; font-weight: 700; }
 .quote { padding-left: .8rem; border-left: 3px solid var(--edge); }

@@ -1,7 +1,7 @@
 from editor_contract import FORM_FIELDS
 from js import Event, document
 from puepy import t
-from session import request
+from session import ResourceUnavailable, request
 from ui import bubbles_options, button, choices, field, navigate, state, value, words
 
 
@@ -19,11 +19,38 @@ async def approve(key):
     await navigate("レビュー")
 
 
-async def prepare(rule):
+async def load_candidates(rule):
     candidates = {}
     for check in rule["checks"]:
         candidates[check] = await request("search", "POST", {"query": check})
-    state.update(view=rule, result=None, candidates=candidates)
+    return candidates
+
+
+async def prepare(rule):
+    state.update(view=rule, result=None, candidates=await load_candidates(rule), fact_draft=[])
+
+
+async def refresh_candidates(rule):
+    # 新しい取得結果が確認できるまでは旧候補を見せず、選択は引き継がない。
+    clear_denied_candidates(rule)
+    state["candidates"] = await load_candidates(rule)
+
+
+def clear_denied_candidates(rule):
+    # 認可または公開版の不一致を確認した後は、以前取得した候補本文を表示し続けない。
+    state["fact_draft"] = [
+        {"quote": value(f"quote-{i}"), "truth": value(f"truth-{i}")} for i, _check in enumerate(rule["checks"])
+    ]
+    state["candidates"] = {check: [] for check in rule["checks"]}
+    for node in document.querySelectorAll("[data-review-candidate]"):
+        node.remove()
+    for i, _check in enumerate(rule["checks"]):
+        source = document.getElementById(f"source-{i}")
+        source.replaceChildren()
+        empty = document.createElement("option")
+        empty.value = ""
+        empty.textContent = "根拠の候補を再取得してください"
+        source.appendChild(empty)
 
 
 async def evaluate(rule):
@@ -46,19 +73,28 @@ async def evaluate(rule):
                 "section": source["section"],
             }
         )
-    state["result"] = await request("rules/" + rule["id"] + "/reviews", "POST", {"facts": facts})
+    try:
+        state["result"] = await request("rules/" + rule["id"] + "/reviews", "POST", {"facts": facts})
+    except ResourceUnavailable:
+        clear_denied_candidates(rule)
+        raise
     state["view"] = None
     state["dirty"] = False
+    state["fact_draft"] = []
 
 
 async def replay():
+    # 新たな取得で拒否された場合、以前の判定結果を取得成功のように残さない。
+    state["result"] = None
+    if previous := document.getElementById("review-result"):
+        previous.remove()
     state["result"] = await request("reviews/" + value("review-id"))
     state["view"] = None
     state["dirty"] = False
 
 
 def verdict(result):
-    with t.div(classes="panel"):
+    with t.div(classes="panel", id="review-result"):
         t.h2(result["verdict"])
         t.p("レビューID　" + result["id"])
         for row in result["trace"]:
@@ -109,8 +145,13 @@ def reviews():
         verdict(result)
     if rule := state["view"]:
         t.h2(rule["title"])
-        with t.div(data_edit="true"):
+        dirty = {"data_dirty": "true"} if state["dirty"] else {}
+        draft = state.get("fact_draft") or []
+        with t.div(data_edit="true", **dirty):
+            button("根拠の候補を再取得", refresh_candidates, rule, preserve_on_error=True)
             for i, check in enumerate(rule["checks"]):
+                entered = draft[i] if i < len(draft) else {"quote": "", "truth": "?"}
+                required = entered["truth"] in ("yes", "no")
                 with t.div(classes="panel", on_change=lambda e, n=i: fact_requirement(e, n)):
                     t.h3(check)
                     hits = state["candidates"][check]
@@ -122,32 +163,43 @@ def reviews():
                             for j, h in enumerate(hits)
                         ],
                         optional=True,
+                        required=required,
                     )
                     for j, h in enumerate(hits):
-                        with t.details():
+                        with t.details(data_review_candidate="true"):
                             t.summary(f"{h['title']} · {h['heading']}")
                             t.p(h["text"])
-                    field(f"quote-{i}", "判断に使う原文の引用", count_characters=True, conditional=True)
+                    field(
+                        f"quote-{i}",
+                        "判断に使う原文の引用",
+                        entered["quote"],
+                        count_characters=True,
+                        conditional=True,
+                        required=required,
+                        maxlength=FORM_FIELDS["quote"]["maximum"] if required else None,
+                    )
                     choices(
                         f"truth-{i}",
                         "レビュー担当者の確認",
                         [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
-                        "?",
+                        entered["truth"],
                     )
-            button("判定を確定", evaluate, rule, style="primary", validate=True, cancel=True)
+            button(
+                "判定を確定", evaluate, rule, style="primary", validate=True, cancel=True, preserve_on_error=True
+            )
         return
     with t.details(classes="panel", data_edit="true", data_collapse_on_cancel="true"):
         t.summary("レビュー規程を提案")
-        field("rule-title", "規程名", required=True)
+        field("rule-title", "規程名", required=True, count_characters=True)
         choices(
             "rule-project", "担当プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True
         )
         field("checks", "満たすべき観点（1行に1件）", multiline=True, required=True, line_unit="件")
-        button("承認を依頼", propose, style="primary", validate=True, cancel=True)
+        button("承認を依頼", propose, style="primary", validate=True, cancel=True, preserve_on_error=True)
     with t.details(classes="panel"):
         t.summary("過去の判定を再現")
         field("review-id", "レビューID", required=True)
-        button("再現する", replay, validate=True)
+        button("再現する", replay, validate=True, preserve_on_error=True)
     for rule in state["rules"]:
         with t.div(classes="entry"):
             t.strong(rule["title"])

@@ -22,7 +22,7 @@ def fingerprint(key, revision, sequence):
         digest.update(json.dumps([kind, row, version, value]).encode())
         if (kind, row) in (("doc", key), ("rev", revision)):
             facts[kind] = json.loads(value)
-        if kind == "audit" and row.startswith("z/" + key + "/"):
+        if kind == "audit" and row.startswith(("y/" + key + "/", "z/" + key + "/")):
             event = json.loads(value)
             if event["kind"] == "承認":
                 votes.append((event["actor"], event["revision"]))

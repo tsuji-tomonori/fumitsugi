@@ -190,7 +190,7 @@ def test_source_safety():
 
 def test_packaged_references():
     """画面の短縮名と別名を解決し、移動では増えない孤立・相互再帰・循環・非公開参照を検出する。"""
-    from packages.tools.ci.reachability import analyze, regression
+    from packages.tools.ci.reachability import regression
 
     root = "packages/frontend/src/web_app/"
     entry = root + "app.py"
@@ -210,19 +210,43 @@ def test_packaged_references():
     assert not unused
     assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]
 
-    # CDKの実在する両入口だけを解決し、未参照定義を到達済みにしない。
 
-    prefix = "packages/infra/"
-    entry = prefix + "app.py"
-    source = prefix + "floor.py"
-    files = {
-        entry: "if __package__:\n    from .floor import verify\nelse:\n    from floor import verify\nverify()",
-        source: "def verify(): detail()\ndef detail(): pass\ndef unused(): pass",
+def test_cdk_script_import_resolution():
+    """CDK appの実在する兄弟モジュールを両起動経路からたどり、任意のスクリプト名や不一致の別名を入口にしない。"""
+    from packages.tools.ci.reachability import analyze
+
+    entry = "packages/infra/app.py"
+    floor = "packages/infra/approval_graph_floor.py"
+    actual = {name: Path(name).read_text(encoding="utf-8") for name in (entry, floor)}
+    lost, cycles, private, orphan = analyze(actual, {"packages.infra.app"})
+    assert not lost and not cycles and not private and not orphan
+    paired = (
+        "if __package__:\n"
+        "    from .floor import deploy as setup\n"
+        "else:\n"
+        "    from floor import deploy as setup\n"
+        "def start(): setup()\n"
+        "start()\n"
+    )
+    base = {entry: paired, "packages/infra/floor.py": "def deploy(): check()\ndef check(): pass"}
+    assert analyze(base, {"packages.infra.app"}) == (set(), set(), set(), set())
+    extra = base | {
+        entry: paired + "from unrelated import anything\nanything()\n",
+        "packages/infra/unrelated.py": "def anything(): pass",
+        "packages/infra/script.py": paired,
     }
-    roots = {"packages.infra.app"}
-    assert analyze(files, roots) == ({"packages.infra.floor.unused"}, set(), set(), set())
-    changed = files | {entry: files[entry].replace("from floor import verify", "from other import verify")}
-    assert "packages.infra.floor" in analyze(changed, roots)[-1]
-    assert "packages.infra.floor" in analyze({source: files[source]}, roots)[-1]
-    unrelated = {source: files[source], prefix + "not_entry.py": files[entry]}
-    assert "packages.infra.floor" in analyze(unrelated, {"packages.infra.not_entry"})[-1]
+    inactive, _, _, modules = analyze(extra, {"packages.infra.app"})
+    assert {"packages.infra.unrelated.anything", "packages.infra.script.start"} <= inactive
+    assert {"packages.infra.unrelated", "packages.infra.script"} <= modules
+    mismatch = base | {
+        entry: paired.replace("from floor import deploy as setup", "from floor import deploy as unrelated")
+    }
+    assert "packages.infra.floor.deploy" in analyze(mismatch, {"packages.infra.app"})[0]
+    unused_function = base | {"packages/infra/floor.py": base["packages/infra/floor.py"] + "\ndef unused(): pass"}
+    assert analyze(unused_function, {"packages.infra.app"})[0] == {"packages.infra.floor.unused"}
+    assert (
+        "packages.infra.floor"
+        in analyze({key: value for key, value in base.items() if key != entry}, {"packages.infra.app"})[-1]
+    )
+    wrong_module = {"packages/infra/script.py": paired, "packages/infra/floor.py": base["packages/infra/floor.py"]}
+    assert "packages.infra.floor.deploy" in analyze(wrong_module, {"packages.infra.script"})[0]

@@ -70,7 +70,7 @@ def test_native_table_placement_operations():
 
 
 def test_native_table_conversion_guards():
-    """コードブロック・壊れた表・選択後の変更・異文書・不明な参照を自動変換しない。"""
+    """コードブロック・壊れた表・異文書・不明な参照と表名・行列の範囲外入力を拒否する。"""
     assert candidates("```md\n" + TABLE + "\n```") == []
     assert candidates(TABLE + "\n|列|ずれ|") == []
     first = candidates(SOURCE)[0]
@@ -93,6 +93,17 @@ def test_native_table_conversion_guards():
         from_markdown(DOC, "表", first, [9])
     with pytest.raises(ValueError, match="表名"):
         new_table(DOC, "", 3, 3)
+    with pytest.raises(ValueError, match="200文字"):
+        new_table(DOC, "😀" * 201, 1, 1)
+    assert new_table(DOC, "😀" * 200, 1, 1)["name"] == "😀" * 200
+    for rows in (0, 1001):
+        with pytest.raises(ValueError, match="行数"):
+            new_table(DOC, "表", rows, 1)
+    for columns in (0, 101):
+        with pytest.raises(ValueError, match="列数"):
+            new_table(DOC, "表", 1, columns)
+    maximum = new_table(DOC, "表", 1000, 100)["sheets"][0]
+    assert len(maximum["rows"]) == 1000 and len(maximum["columns"]) == 100
 
 
 def test_native_table_export_preserves_original():

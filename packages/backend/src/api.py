@@ -8,7 +8,7 @@ import base64
 import hmac
 import json
 import os
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
@@ -443,16 +443,34 @@ def usage_summary(start: date | None = None, end: date | None = None, w: Wiki = 
     return insights.report(w, start, end)
 
 
-@app.post("/api/audit-export", response_model=list[docs_out.ExportedEvent])
+@app.get("/api/audit-records", response_model=docs_out.AuditPage, responses=CONFLICT)
+def audit_records(
+    start: date | None = None,
+    end: date | None = None,
+    trace: UUID | None = None,
+    document: str | None = None,
+    operation: str | None = None,
+    as_of: datetime | None = None,
+    snapshot: str | None = None,
+    page: Annotated[int, Parameter(ge=1)] = 1,
+    limit: Annotated[int, Parameter(ge=1, le=100)] = 50,
+    w: Wiki = W,
+):
+    return insights.audit_page(w, start, end, trace, document, operation, as_of, snapshot, page, limit)
+
+
+@app.post("/api/audit-export", response_model=list[docs_out.ExportedEvent], responses=CONFLICT)
 def audit_export(
     start: date | None = None,
     end: date | None = None,
     trace: UUID | None = None,
     document: str | None = None,
     operation: str | None = None,
+    as_of: datetime | None = None,
+    snapshot: str | None = None,
     w: Wiki = W,
 ):
-    return insights.export(w, start, end, trace, document, operation)
+    return insights.export(w, start, end, trace, document, operation, as_of, snapshot)
 
 
 @app.get("/api/documents/{key}/personal-draft", response_model=docs_out.DraftLookup)

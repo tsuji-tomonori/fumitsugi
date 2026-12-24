@@ -94,6 +94,7 @@ module.exports = async (page) => {
     } finally {
       page.off("request",watchCancel);
     }
+    await require("./dictionary_edit115.cjs")(page);
 
   } finally {
     page.off("request",watch);

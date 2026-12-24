@@ -106,11 +106,20 @@ def test_collection_input_limits():
         Rule(project="project", title="規程", checks=["字" * 201])
 
     flow = Path("tests/e2e/flows/collection_limits115.cjs").read_text()
-    for key in ("no-write", "create-once", "draft-once", "edit-once"):
+    for key in (
+        "no-write",
+        "create-once",
+        "draft-once",
+        "edit-once",
+        "policy-once",
+        "policy-cancel",
+        "group-once",
+        "group-cancel",
+    ):
         assert f"[selection-count-{key}]" in flow
     portal = Path("tests/e2e/portal.cjs").read_text()
     assert 'await require("./flows/collection_limits115.cjs")(browser, portal, captureOn);' in portal
     screens = json.loads(Path("tests/e2e/screens.json").read_text())
-    for key in ("viewers", "auto-values", "metadata"):
+    for key in ("viewers", "auto-values", "metadata", "policy", "group-viewers", "group-auto"):
         assert screens[f"115-selection-{key}"].startswith("UI-086：")
         assert f'"115-selection-{key}"' in flow

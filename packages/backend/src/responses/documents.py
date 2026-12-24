@@ -140,9 +140,27 @@ class Usage(Metrics):
     arrivals: int
 
 
+class AuditDecision(Output):
+    id: str
+    actor: str
+    time: str
+    result: str
+    reason_recorded: bool
+
+
 class ExportedEvent(AuditEvent):
     trace: str | None
     reason_recorded: bool | None = None
+    decision: AuditDecision | None = None
+
+
+class AuditPage(Output):
+    rows: list[ExportedEvent]
+    total: int
+    page: int
+    pages: int
+    as_of: str
+    snapshot: str
 
 
 class DraftAttachment(Output):

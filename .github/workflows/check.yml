@@ -17,6 +17,10 @@ env:
   VERIFIED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 jobs:
   references:
+    outputs:
+      artifact: ${{ steps.reachability_upload.outputs.artifact-id }}
+      digest: ${{ steps.reachability_upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -32,6 +36,14 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: uv run --locked python -m packages.tools.ci.gates references
+      - name: 到達性の比較結果と検証元を保存
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: reachability_upload
+        with:
+          name: reachability-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/reachability.json
   architecture:
     outputs:
       artifact: ${{ steps.coverage_upload.outputs.artifact-id }}
@@ -381,7 +393,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
-    needs: [acceptance, distribution, scale, architecture, replay]
+    needs: [acceptance, distribution, scale, architecture, replay, references]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -436,6 +448,19 @@ jobs:
           source="$RUNNER_TEMP/verified-tools-cli/tools-cli-coverage.json"
           python -m packages.tools.testing.tools_cli_coverage --report "$source" --check-attempt "$PRODUCER_ATTEMPT"
           cp -- "$source" build/evidence/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.references.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-reachability
+          digest-mismatch: error
+      - name: 到達性の基準・実行・試行・差分を独立照合して証跡に追加
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PRODUCER_ATTEMPT: ${{ needs.references.outputs.attempt }}
+        run: |
+          source="$RUNNER_TEMP/verified-reachability/reachability.json"
+          uv run --locked python -m packages.tools.ci.reachability "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source" build/evidence/reachability.json
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         env:
           PRODUCERS: ${{ toJSON(needs) }}

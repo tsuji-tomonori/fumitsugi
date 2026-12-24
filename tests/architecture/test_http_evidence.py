@@ -1208,7 +1208,17 @@ def check_withdrawal_and_audit(expected_error, junit):
     correct = usage_sample(node)
     add_case(suite, correct)
     ElementTree.ElementTree(suite).write(junit)
-    assert node in response_matrix(spec, junit)[0][3]["200"]
+    with expected_error(ValueError, match="snapshot-export"):
+        response_matrix(spec, junit)
+    snapshot_node = "tests/test_governance.py::test_audit_scope_snapshot"
+    snapshot = operation_sample(
+        snapshot_node,
+        outputs={"snapshot-export": [{}] * 5, "current-export": [{}] * 4},
+        queries={key: b"start=2026-12-02&end=2026-12-02" for key in ("combined-filter", "jst-boundary")},
+    )
+    add_case(suite, snapshot)
+    ElementTree.ElementTree(suite).write(junit)
+    assert {node, snapshot_node} <= response_matrix(spec, junit)[0][3]["200"]
 
 
 def check_period_evidence(expected_error):
