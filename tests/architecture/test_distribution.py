@@ -1188,8 +1188,11 @@ def test_encoder_journey_evidence_guard(expected_error):
         validate_report(ROOT, probe | {"journey": probe["journey"] | {"wrong_rate": 0.2}}, source)
     assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for _, _, _, _, digest in build_encoder.ASSETS)
 
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"][
-        "distribution"
-    ]["steps"]
-    script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["distribution-core"]["steps"]
+    scripts = [item["run"] for item in steps if "build_encoder" in item.get("run", "")]
+    assert len(scripts) == 1
+    script = scripts[0]
     assert script.index("encoder_probe.py") < script.index("encoder_journey") < script.index("encoder_unit")
+    assert "distribution-core" in jobs["distribution"]["needs"]
+    assert "distribution" in jobs["reports"]["needs"]
