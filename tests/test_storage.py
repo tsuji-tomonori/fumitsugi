@@ -55,7 +55,7 @@ def test_aws_adapters(monkeypatch):
     conn.execute.assert_called_once_with("select x where id=%s", ("x",))
 
 
-def test_migration(monkeypatch, expected_error):
+def test_migration(monkeypatch, expected_error, tmp_path, request):
     """移行は許可した実行ロールだけに再実行可能な権限を付ける。"""
     db = MagicMock()
     monkeypatch.setattr(store, "connect", lambda admin: db)
@@ -71,6 +71,22 @@ def test_migration(monkeypatch, expected_error):
     assert statements.count("CREATE ROLE fumitsugi_app WITH LOGIN") == 1
     assert all("ON SCHEMA public" not in sql for sql in statements)
     assert statements.count("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.entries TO fumitsugi_app") == 2
+
+    import json
+
+    from tests.storage_trace97 import migration_resume
+
+    with monkeypatch.context() as patch:
+        receipt = migration_resume(patch, tmp_path, expected_error)
+    assert receipt == {
+        "ddl_attempts": 2,
+        "role_creations": 1,
+        "iam_grants": 2,
+        "failure_seen": True,
+        "permission_after_retry": True,
+        "preserved_rows": 1,
+    }
+    request.node.user_properties.append(("storage_migration97", json.dumps(receipt, sort_keys=True)))
 
 
 def test_worker_retries(monkeypatch):
@@ -213,7 +229,7 @@ def test_wiki_scale_distribution_and_budget():
             enforce({**first["search"], metric: budget + 1}, first["budgets"])
 
 
-def test_committed_outbox(client, monkeypatch, expected_error):
+def test_committed_outbox(client, monkeypatch, expected_error, tmp_path, request):
     """未確定の本文を公開せず、送信失敗と重複配送の後も公開監査・索引・通知を一度だけ残す。"""
     from unittest.mock import Mock
 
@@ -258,6 +274,27 @@ def test_committed_outbox(client, monkeypatch, expected_error):
         assert [row["id"] for row in db.rows("index")] == [key]
         assert [row["id"] for row in db.rows("notice")] == [key], "確定版の通知"
         assert [row["revision"] for row in db.rows("audit") if row["kind"] == "公開"] == [key]
+
+    from tests.storage_trace97 import trace_publication
+
+    with monkeypatch.context() as patch:
+        receipts = trace_publication(client, patch, tmp_path)
+    assert {name: (row["commit"], row["changed"]) for name, row in receipts.items()} == {
+        "submit": (True, 5),
+        "stale": (False, 0),
+        "denied": (False, 0),
+        "approve": (True, 7),
+        "worker-interrupt": (False, 0),
+        "worker": (True, 3),
+        "duplicate": (True, 0),
+    }
+    assert receipts["worker"]["mutations"] == {"DELETE outbox": 1, "INSERT index": 1, "INSERT notice": 1}
+    assert receipts["worker-interrupt"]["mutations"] == {"INSERT index": 1}
+    assert receipts["denied"]["mutations"] == {"UPDATE group": 1, "UPDATE policy": 1}
+
+    import json
+
+    request.node.user_properties.append(("storage_trace97", json.dumps(receipts, sort_keys=True)))
 
 
 def test_publication_interruptions(client, monkeypatch, expected_error):

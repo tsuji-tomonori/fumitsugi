@@ -113,7 +113,7 @@ def linked_file_problems(body, attachment_names, source_index):
     ]
 
 
-def check_files(files, limits):
+def check_files(files, limits, *, intake=True):
     markdown, errors, seen, total = [], [], set(), 0
     limit = limits["text_bytes"] + 4 * (limits["title"] + 8 + limits["sections"] * (limits["heading"] + 8))
     count = 0
@@ -124,7 +124,7 @@ def check_files(files, limits):
         seen.add(key)
         if not re.fullmatch(limits["attachment_pattern"], name) or name in (".", ".."):
             errors.append(FileProblem(name, "ファイル名を変更してください。", index))
-        if key.endswith(".md"):
+        if intake and key.endswith(".md"):
             markdown.append((name, index))
             if size > limit:
                 errors.append(FileProblem(name, f"Markdownが大きすぎます（{limit:,}バイトまで）。", index))
@@ -136,7 +136,7 @@ def check_files(files, limits):
             if 4 * ((size + 2) // 3) > limits["attachment_base64"]:
                 size_limit = 3 * (limits["attachment_base64"] // 4)
                 errors.append(FileProblem(name, f"添付1件は{size_limit:,}バイト以内です。", index))
-    if len(markdown) != 1:
+    if intake and len(markdown) != 1:
         for name, index in markdown or [("Markdown", None)]:
             errors.append(FileProblem(name, ".mdファイルを1件だけ選んでください。", index))
     if total > limits["attachment_bytes"]:
@@ -156,7 +156,14 @@ def outline(text, parse_sections, limits):
     body = "\n".join(lines[start + 1 :]).lstrip("\n")
     if body and not body.startswith("## "):
         body = "## 概要\n" + body
-    sections = parse_sections(body)
+    validate_sections(parse_sections(body), limits)
+    return title, body
+
+
+def validate_sections(sections, limits):
+    """取り込みと公開で節数・文字数・本文のバイト数を同じ契約から照合する。"""
+    if not sections:
+        raise ValueError("本文を入力してください。")
     if len(sections) > limits["sections"]:
         raise ValueError(f"本文は{limits['sections']}節以内です。")
     for section in sections:
@@ -166,4 +173,3 @@ def outline(text, parse_sections, limits):
             raise ValueError(f"各節の本文は{limits['section']}文字以内です。")
     if sum(len(section["text"].encode("utf-8")) for section in sections) > limits["text_bytes"]:
         raise ValueError(f"本文は{limits['text_bytes']:,}バイト以内です。")
-    return title, body

@@ -6,7 +6,7 @@ from pathlib import Path
 from packages.tools.design_docs import api_docs, boundary_docs, database_docs, formal_docs, infra_docs
 
 
-def test_generated_design(tmp_path):
+def test_generated_design(tmp_path, expected_error):
     """仕様の変更がAPI詳細・スキーマ・DB定義・インフラ設定の各資料に反映される。"""
     spec = {
         "paths": {
@@ -29,6 +29,60 @@ def test_generated_design(tmp_path):
     assert "PRIMARY KEY (kind, id)" in (tmp_path / "database.md").read_text(encoding="utf-8")
     assert "`wiki.metrics`" in (tmp_path / "crud.md").read_text(encoding="utf-8")
     assert "| `outbox` | 削除 | `worker.process` |" in (tmp_path / "crud.md").read_text(encoding="utf-8")
+    from packages.tools.testing.storage_inventory import formal_references, physical_schema, sources
+
+    assert physical_schema()[0][-1] == 1
+    assert physical_schema()[1][-1] == 2
+    assert ("outbox", "D", "worker.py") in {(r[0], r[1], r[2]) for r in sources()}
+    assert "migration" not in formal_references()
+    assert "物理表・論理レコードの登録" in (tmp_path / "crud.md").read_text()
+
+    from packages.tools.testing.storage_evidence import EXPECTED, RECEIPTS, direct_assertions, receipt
+    from packages.tools.testing.storage_trace import checked, native_operation
+
+    for node, (key, _, _) in RECEIPTS.items():
+        values = {key: [json.dumps(EXPECTED[key])], "assertion_line": list(map(str, direct_assertions(node)))}
+        assert receipt(values, node)
+        with expected_error(ValueError, match="欠落"):
+            receipt({}, node)
+        with expected_error(ValueError, match="期待"):
+            receipt(values | {key: [json.dumps({})]}, node)
+        with expected_error(ValueError, match="未実行"):
+            receipt(values | {"assertion_line": []}, node)
+    insert = ("INSERT", "doc", "key")
+    assert native_operation("INSERT INTO entries(kind,id,version,payload) VALUES('doc','key',1,'a''b')") == insert
+    assert native_operation("UPDATE unrelated SET version=1") == ("UNREGISTERED", None, None)
+    committed = {("doc", "key"): (1, {"id": "key"})}
+    assert checked([insert], [insert, ("COMMIT", None, None)], {}, committed, set(committed))["changed"] == 1
+    with expected_error(ValueError, match="一致しません"):
+        checked([insert], [("INSERT", "rev", "key"), ("COMMIT", None, None)], {}, committed, set(committed))
+    with expected_error(ValueError, match="差分"):
+        checked([insert], [insert, ("COMMIT", None, None)], {}, committed, set())
+    with expected_error(ValueError, match="拒否"):
+        checked([], [("COMMIT", None, None)], {}, {}, set(), rollback=True)
+
+    import shutil
+
+    for name in ("packages/backend/src", "packages/database/src", "tests/formal"):
+        shutil.copytree(Path(name), tmp_path / name)
+    target = tmp_path / "packages/backend/src/worker.py"
+    original = target.read_text()
+    target.write_text(original.replace('db.put("index"', 'db.put("unregistered"'))
+    with expected_error(ValueError, match="未登録"):
+        sources(tmp_path)
+    target.write_text(original.replace("conn.execute(SCHEMA)", 'conn.execute("DROP TABLE entries")'))
+    with expected_error(ValueError, match="登録が不一致"):
+        sources(tmp_path)
+    target.write_text(original)
+    target = tmp_path / "packages/backend/src/outbox.py"
+    target.write_text(
+        target.read_text().replace('("rev", "index", "outbox", "notice")', '("rev", "index", "outbox", "doc")')
+    )
+    with expected_error(ValueError, match="ループが登録と異なります"):
+        sources(tmp_path)
+    (tmp_path / "tests/formal/publication.qnt").unlink()
+    with expected_error(FileNotFoundError):
+        formal_references(tmp_path)
     infra_docs(
         tmp_path, {"Resources": {"Worker": {"Type": "AWS::Lambda::Function", "Properties": {"Timeout": 45}}}}
     )

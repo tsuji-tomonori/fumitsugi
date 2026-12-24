@@ -256,7 +256,11 @@ def test_document_question_preserves_over_limit_input():
 def test_group_cancel_preserves_saved_settings():
     """保存前の組織編集を破棄するか確認し、中止しても更新せず一覧から元の値を開ける。"""
     source = (FRONT / "workspace.py").read_text(encoding="utf-8")
-    assert 'button("保存", save_group, group, style="primary", validate=True, cancel=True)' in source
+    assert (
+        '"保存", save_group, group, style="primary", validate=lambda: group_input_validation(group), cancel=True'
+        in source
+    )
+    assert 'return validation(document.getElementById("group-settings"), errors)' in source
     flow = Path("tests/e2e/flows/group115.cjs").read_text(encoding="utf-8")
     for marker in ("keeps-draft", "keeps-saved", "avoids-writes"):
         assert f"[group-cancel-{marker}]" in flow

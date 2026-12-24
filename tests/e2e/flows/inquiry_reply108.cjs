@@ -266,6 +266,7 @@ module.exports = async function inquiryReplyRecovery(browser, portal, evidence) 
     assert.ok(await board.evaluate(el=>document.activeElement===el),
       "[inquiry-visible-fallback] 対象が消えたらタスク一覧の見出しへ戻る");
     await savedOnce(goneKey,goneAnswer);
+    captures.push(...await require("./inquiry_race108.cjs")(browser,portal,evidence));
     return captures;
   } finally {
     await context.close();

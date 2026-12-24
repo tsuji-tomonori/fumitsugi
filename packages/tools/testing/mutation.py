@@ -146,6 +146,8 @@ def main():
             shutil.copy("packages/tools/testing/publication_replay.py", target)
             shutil.copy("packages/tools/testing/authorization_cases.py", target)
             shutil.copy("packages/tools/testing/http_trace.py", target)
+            shutil.copy("packages/tools/testing/storage_trace.py", target)
+            shutil.copy("packages/tools/testing/storage_inventory.py", target)
             path = folder / "packages" / filename
             text = path.read_text(encoding="utf-8")
             if text.count(original) != 1:

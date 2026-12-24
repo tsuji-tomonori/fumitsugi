@@ -1,7 +1,7 @@
 from js import window
 from navigation import access_detail_available, address
 from puepy import t
-from session import StaleDecision, request
+from session import ResourceUnavailable, StaleDecision, request
 from ui import (
     auto_values,
     button,
@@ -11,6 +11,7 @@ from ui import (
     field,
     link,
     navigate,
+    render,
     route_input,
     selected,
     state,
@@ -24,8 +25,23 @@ async def apply_access(key):
     await navigate("閲覧申請")
 
 
+async def refresh_stale_access(row):
+    row["actions_stale"] = True
+    row["can_vote"] = row["can_revoke"] = False
+    try:
+        await navigate("閲覧申請")
+    except Exception:
+        render()
+        raise
+    state["message"] = "申請状態または操作権限が変わりました。最新の申請を表示しました。"
+
+
 async def withdraw_access(row):
-    await request("access-requests/" + row["id"] + "/withdrawal", "POST", {"expected": row["generation"]})
+    try:
+        await request("access-requests/" + row["id"] + "/withdrawal", "POST", {"expected": row["generation"]})
+    except (StaleDecision, ResourceUnavailable) as _:
+        await refresh_stale_access(row)
+        return
     await navigate("閲覧申請")
     state["message"] = "閲覧申請を取り下げました。"
 
@@ -41,15 +57,28 @@ async def vote_access(row, accept):
                 "reason": None if accept else value("reason-" + row["id"]).strip() or None,
             },
         )
-    except StaleDecision:
-        await navigate("閲覧申請")
-        state["message"] = "他の担当者が更新しました。最新の承認状況を表示しました。"
+    except (StaleDecision, ResourceUnavailable) as exc:
+        row["can_vote"] = False
+        try:
+            await navigate("閲覧申請")
+        except Exception:
+            render()
+            raise
+        state["message"] = (
+            "承認権限が変わりました。最新の承認状況を表示しました。"
+            if isinstance(exc, ResourceUnavailable)
+            else "他の担当者が更新しました。最新の承認状況を表示しました。"
+        )
         return
     await navigate("閲覧申請")
 
 
 async def revoke(row):
-    await request("access-requests/" + row["id"] + "/revocation", "POST", {"expected": row["generation"]})
+    try:
+        await request("access-requests/" + row["id"] + "/revocation", "POST", {"expected": row["generation"]})
+    except (StaleDecision, ResourceUnavailable) as _:
+        await refresh_stale_access(row)
+        return
     await navigate("閲覧申請")
     state["message"] = "閲覧承認を取り消しました。"
 
@@ -95,7 +124,11 @@ def access_card(row):
                 button("取消を確定", revoke, row, style="danger")
         if row.get("decision"):
             t.p("差戻し理由　" + row["decision"]["reason"])
-        if row["status"] == "承認待ち" and row["author"] == state["me"]["subject"]:
+        if (
+            row["status"] == "承認待ち"
+            and row["author"] == state["me"]["subject"]
+            and not row.get("actions_stale")
+        ):
             button("閲覧申請を取り下げる", withdraw_access, row)
         if row["can_vote"]:
             reason_key = "reason-" + row["id"]

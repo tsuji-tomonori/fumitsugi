@@ -594,6 +594,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#doc-metadata").selectOption({label:"運用"});
     assert.equal(await page.locator("#title").evaluate(el => el.required), true);
     const titleField = page.locator("#title");
+    // 題名だけの必須・ARIA検証では、独立した本文契約を満たす有効な節を先に入力する。
+    await page.locator("#body").fill("## 運用\n運用手順");
+    assert.equal(await titleField.inputValue(),"");
     await titleField.evaluate(el => {
       const guide=document.createElement("span");
       guide.id="test-title-guide"; guide.hidden=true;
@@ -611,7 +614,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide validation-for-title");
     assert.equal(await page.locator("#validation-for-title").textContent(),"必須項目です。入力してください。");
     await take(21,"#validation");
-    await page.locator("#validation button").click();
+    assert.equal(await page.locator("#validation button").count(),1);
+    await page.locator("#validation button[data-field=title]").click();
     assert.equal(await page.locator(":focus").getAttribute("id"),"title");
     await page.locator("#title").fill("　 ");
     assert.equal(await page.locator("#validation").isVisible(),true,
@@ -1318,6 +1322,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/operation_trace99.cjs")(browser, portal);
     await require("./flows/approval_preview105.cjs")(browser, portal, captureOn);
     await require("./flows/collection_limits115.cjs")(browser, portal, captureOn);
+    await require("./flows/editor_limits115.cjs")(browser, portal, captureOn);
+    await require("./flows/dashboard_inputs115.cjs")(browser, portal, captureOn);
+    await require("./flows/organization_inputs115.cjs")(browser, portal, captureOn);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

@@ -6,6 +6,7 @@
 
 import asyncio
 
+from dashboard_inputs import filter_errors
 from governance_ui import access_page, apply_access, configuration
 from guide import GUIDES
 from js import document, window
@@ -44,6 +45,7 @@ from ui import (
     perform,
     render,
     state,
+    validation,
     value,
     visit,
 )
@@ -282,6 +284,13 @@ def activity_page():
         button("問い合わせ受付一覧", show_inquiries)
 
 
+def dashboard_validation(download=False):
+    period = {key: value("period-" + key) for key in ("start", "end")}
+    errors = filter_errors(period["start"], period["end"], value("audit-trace") if download else "")
+    container = document.getElementById("usage-filters" if download else "period-fields")
+    return validation(container, errors)
+
+
 async def stats(row, detail):
     path = "documents/" + row["id"]
     from urllib.parse import urlencode
@@ -324,9 +333,9 @@ async def summarize(download=False):
     state["period"] = period
     params = {k: v for k, v in period.items() if v}
     if download:
-        for key in ("operation", "trace", "document"):
-            if selected := value("audit-" + key):
-                params[key] = selected
+        filters = {key: value("audit-" + key) for key in ("operation", "trace", "document")}
+        state["audit_filters"] = filters
+        params.update({key: selected for key, selected in filters.items() if selected})
         rows = await request("audit-export?" + urlencode(params), "POST")
         anchor = document.createElement("a")
         anchor.download = "audit.json"
@@ -350,19 +359,20 @@ def dashboard():
     with t.div(classes="row"):
         for days in (7, 30):
             t.button(f"直近{days}日", type="button", on_click=lambda _, d=days: period_preset(d))
-    with t.div(classes="row"):
-        for key, label in (("start", "開始日"), ("end", "終了日")):
-            with t.div():
-                t.label(label + "（日本時間）", for_="period-" + key)
-                t.input(type="date", id="period-" + key, value=state.get("period", {}).get(key, ""))
-    button("文書横断で集計", summarize)
-    if state["me"]["auditor"] or state["me"]["admin"]:
-        with t.details(classes="panel"):
-            t.summary("所属組織の監査を出力")
-            t.p("開始日の午前0時から終了日の翌日午前0時未満（日本時間）。空欄は指定なし。")
-            for key, label in (("trace", "要求ID"), ("document", "文書ID"), ("operation", "操作名")):
-                field("audit-" + key, label)
-            button("監査記録を出力", summarize, True)
+    with t.div(id="usage-filters"):
+        with t.div(classes="row", id="period-fields"):
+            for key, label in (("start", "開始日"), ("end", "終了日")):
+                with t.div():
+                    t.label(label + "（日本時間）", for_="period-" + key)
+                    t.input(type="date", id="period-" + key, value=state.get("period", {}).get(key, ""))
+        button("文書横断で集計", summarize, validate=dashboard_validation)
+        if state["me"]["auditor"] or state["me"]["admin"]:
+            with t.details(classes="panel", open=bool(state.get("audit_filters"))):
+                t.summary("所属組織の監査を出力")
+                t.p("開始日の午前0時から終了日の翌日午前0時未満（日本時間）。空欄は指定なし。")
+                for key, label in (("trace", "要求ID"), ("document", "文書ID"), ("operation", "操作名")):
+                    field("audit-" + key, label, (state.get("audit_filters") or {}).get(key, ""))
+                button("監査記録を出力", summarize, True, validate=lambda: dashboard_validation(True))
     if state.get("usage") is not None:
         t.h2("文書別の利用状況", id="usage-title")
         t.p("現在の名簿・所属から閲覧可能な人を対象に集計します。検索経由は検索結果から開いた回数です。")
@@ -433,9 +443,9 @@ def dashboard():
         with t.div(classes="entry"):
             t.strong(row["title"])
             with t.div(classes="row"):
-                button("集計", stats, row, False)
+                button("集計", stats, row, False, validate=dashboard_validation)
                 if state["me"]["auditor"]:
-                    button("閲覧明細", stats, row, True)
+                    button("閲覧明細", stats, row, True, validate=dashboard_validation)
 
 
 async def shelf_change(key, revision, action):

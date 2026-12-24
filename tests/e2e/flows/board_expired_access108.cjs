@@ -175,6 +175,8 @@ async function boardStatus(principal, origin, evidence) {
       await page.getByText("該当するタスクはありません。",{exact:true}).waitFor();
       assert.deepEqual(await visible(page),[]);
     } finally { await other.close(); }
+    captures.push(...await require("./board_role_revoked108.cjs")(principal,origin,evidence));
+    captures.push(...await require("./board_stale_actions108.cjs")(principal,origin,evidence));
     return captures;
   } finally { await fixture.close(); }
 }

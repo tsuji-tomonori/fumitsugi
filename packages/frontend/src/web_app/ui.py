@@ -284,8 +284,13 @@ def focus_field(item):
     item.focus()
 
 
-def validation(container):
-    invalid = [item for item in container.querySelectorAll("input,textarea,select") if invalid_field(item)]
+def validation(container, extra=None):
+    extra = extra or {}
+    invalid = [
+        item
+        for item in container.querySelectorAll("input,textarea,select")
+        if invalid_field(item) or str(item.id) in extra
+    ]
     summary = document.getElementById("validation")
     for previous in summary.querySelectorAll("button[data-field]"):
         if item := document.getElementById(previous.dataset.field):
@@ -322,6 +327,8 @@ def validation(container):
             hint.textContent = "同じ項目を一度ずつ指定してください。"
         elif maximum := exceeded_character_limit(item):
             hint.textContent = f"{maximum}文字以内で入力してください。"
+        if message := extra.get(str(item.id)):
+            hint.textContent = message
         row.appendChild(link)
         row.appendChild(hint)
         summary.appendChild(row)
@@ -339,7 +346,10 @@ def button(label, fn, *args, style="", element_id=None, validate=False, validate
             return
         if validate_inline and not inline_validation(document.getElementById(validate_inline), show=True):
             return
-        if validate:
+        if callable(validate):
+            if not validate():
+                return
+        elif validate:
             container = (
                 event.currentTarget.closest(validate)
                 if isinstance(validate, str)
@@ -446,7 +456,7 @@ def field(
         t.input(id=key, value=initial, required=required, disabled=disabled, **attrs)
 
 
-def choices(key, label, options, current=None, multi=False, optional=False, required=False):
+def choices(key, label, options, current=None, multi=False, optional=False, required=False, disabled=False):
     attrs = {}
     if spec := FORM_FIELDS.get(key):
         required = spec["required"]
@@ -454,7 +464,7 @@ def choices(key, label, options, current=None, multi=False, optional=False, requ
             attrs["data_max_selected"] = maximum
     input_label(key, label, required)
     current = current if isinstance(current, list) else [current]
-    with t.select(id=key, multiple=multi, required=required, **attrs):
+    with t.select(id=key, multiple=multi, required=required, disabled=disabled, **attrs):
         if optional:
             t.option("指定なし", value="", selected=not any(current))
         for val, name in options:
@@ -657,6 +667,7 @@ async def visit(href, history=False, *, citation=False):
         use_personal=False,
         versions=None,
         usage=None,
+        audit_filters=None,
         result=None,
         message="",
         query="",
