@@ -3,12 +3,12 @@
 from packages.backend.src.schemas import Revision
 from packages.frontend.src.web_app.editor import sections
 from packages.frontend.src.web_app.markdown_import import (
-    attachment_spans,
     check_files,
     draft_attachment_names,
     linked_file_problems,
     missing_links,
     outline,
+    reader_ranges,
 )
 from packages.tools.build_frontend import editor_contract
 
@@ -32,13 +32,15 @@ def test_markdown_intake(expected_error):
     assert missing_links(body, []) == [("添付/" + name, "リンク先の添付を追加してください。")]
     assert not missing_links(body, [name])
     assert len(missing_links(body + "\n[別](./別用途/旅費%20精算書.xlsx)", [name])) == 2
-    assert list(attachment_spans("[取得](<./添付/旅費 精算書.xlsx>)", [name])) == [("span", "取得", name)]
+    assert list(reader_ranges("[取得](<./添付/旅費 精算書.xlsx>)", [name])) == [
+        ("取得", "attachment", name, (1, 3))
+    ]
     for text in (
         "[例](https://example.invalid/旅費%20精算書.xlsx)",
         "[例](../旅費%20精算書.xlsx)",
         "`[例](旅費%20精算書.xlsx)`",
     ):
-        assert list(attachment_spans(text, [name])) == [("span", text, None)]
+        assert list(reader_ranges(text, [name])) == [(text, None, None, (0, len(text)))]
     assert check_files([("出張.md", 500), (name, 525000)], limits) == []
     oversized = check_files([("出張.md", 500), (name, 525001)], limits)
     assert [(problem.name, problem.index) for problem in oversized] == [(name, 1)]
@@ -95,7 +97,7 @@ def test_markdown_intake(expected_error):
     with expected_error(ValueError, match="本文は.*バイト以内"):
         outline("# 文書名\n" + long_body, sections, limits)
     invalid_link = "[資料](<./%FF.xlsx>)"
-    assert list(attachment_spans(invalid_link, ["資料.xlsx"])) == [("span", invalid_link, None)]
+    assert list(reader_ranges(invalid_link, ["資料.xlsx"])) == [(invalid_link, None, None, (0, len(invalid_link)))]
 
 
 def test_intake_missing_attachment_recovery():
@@ -108,7 +110,7 @@ def test_intake_missing_attachment_recovery():
     assert not linked_file_problems(body, duplicate, 1)
     (other,) = linked_file_problems(body + "\n[行程](./旅行程.xlsx)", duplicate, 1)
     assert (other.name, other.choose) == ("旅行程.xlsx", True)
-    assert list(attachment_spans(body, duplicate)) == [("span", body, None)]
+    assert list(reader_ranges(body, duplicate)) == [(body, None, None, (0, len(body)))]
     mixed = linked_file_problems(body + "\n[別の資料](./旧版/旅費.xlsx)\n[行程](./旅行程.xlsx)", ["旅費.xlsx"], 1)
     assert {(problem.name, problem.index, problem.choose) for problem in mixed} == {
         ("添付/旅費.xlsx", 1, False),
@@ -123,7 +125,10 @@ def test_intake_preview_attachment_names():
     text = "[現行](./手順.pdf) [精算](./精算表.xlsx) [補足](./補足.md)"
     names = draft_attachment_names(["手順.pdf"], [imported], iter(["補足.md"]))
     assert names == ["手順.pdf", "精算表.xlsx", "補足.md"]
-    assert [name for _, _, name in attachment_spans(text, names) if name] == names
+    assert [name for _, kind, name, _ in reader_ranges(text, names) if kind == "attachment"] == names
     unchecked = draft_attachment_names(["手順.pdf"], [], iter(["補足.md"]))
-    assert [name for _, _, name in attachment_spans(text, unchecked) if name] == ["手順.pdf", "補足.md"]
+    assert [name for _, kind, name, _ in reader_ranges(text, unchecked) if kind == "attachment"] == [
+        "手順.pdf",
+        "補足.md",
+    ]
     assert missing_links(text, unchecked) == [("精算表.xlsx", "リンク先の添付を追加してください。")]

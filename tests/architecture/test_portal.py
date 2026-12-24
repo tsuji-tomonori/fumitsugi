@@ -1693,7 +1693,7 @@ def test_structured_quote_projection():
         table_quotes,
         unique_quote,
     )
-    from packages.frontend.src.web_app.markdown_import import attachment_ranges, attachment_spans
+    from packages.frontend.src.web_app.markdown_import import reader_ranges
 
     def visible(pieces, bounds):
         text = "".join(value for _, value in pieces)
@@ -1741,11 +1741,13 @@ def test_structured_quote_projection():
     ] == ["", "A|B"]
     assert table_quotes(raw_rows[2], "|B") == [None, None], "エスケープ途中を表示上の根拠にしない"
     text = "添付資料は[照合票](./照合票.txt)です。"
-    labels = list(attachment_ranges(text, ["照合票.txt"]))
-    assert labels == [("添付資料は", None, (0, 5)), ("照合票", "照合票.txt", (6, 9)), ("です。", None, (21, 24))]
-    assert [(label, name) for _, label, name in attachment_spans(text, ["照合票.txt"])] == [
-        (label, name) for label, name, _ in labels
+    labels = list(reader_ranges(text, ["照合票.txt"]))
+    assert labels == [
+        ("添付資料は", None, None, (0, 5)),
+        ("照合票", "attachment", "照合票.txt", (6, 9)),
+        ("です。", None, None, (21, 24)),
     ]
+    assert [text[start:end] for _, _, _, (start, end) in labels] == [label for label, _, _, _ in labels]
     # 通常文字・既存の強調文字・強調なしのDOMと引用属性を独立に確かめる。
     from contextlib import contextmanager
     from types import SimpleNamespace

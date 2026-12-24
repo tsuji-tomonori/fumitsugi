@@ -72,16 +72,6 @@ def reader_ranges(text, names, external=None):
         yield text[position:], None, None, (position, len(text))
 
 
-def attachment_ranges(text, names):
-    for label, _, name, position in reader_ranges(text, names):
-        yield label, name, position
-
-
-def attachment_spans(text, names):
-    for label, name, _ in attachment_ranges(text, names):
-        yield "span", label, name
-
-
 def body_lines(text):
     fence = ""
     for line in text.splitlines():
