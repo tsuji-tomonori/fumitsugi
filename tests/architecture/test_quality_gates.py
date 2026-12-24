@@ -1277,6 +1277,8 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     inputs = {
         "provenance-coverage-raw.json": data,
         "provenance-coverage.json": (json.dumps(accepted, ensure_ascii=False, indent=2) + "\n").encode(),
+        "reachability.json": b'{"source":{"sha":"reachable"}}',
+        "native-spreadsheet-browser.json": b'{"source":{"sha":"native-browser"}}',
     }
     for name, contents in inputs.items():
         (actual / name).write_bytes(contents)
