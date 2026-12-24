@@ -6,8 +6,6 @@ import io
 import json
 from zipfile import ZipFile
 
-import pytest
-
 from packages.tools.ci.native_spreadsheet_floor import FEATURES, configuration, gate, read_proof, verify_after
 
 REPOSITORY = "fixture/fumitsugi"
@@ -103,59 +101,59 @@ def test_joint_native_floor_stages():
     verify_after(config(FLOOR), {"Api": 2}, rolled)
 
 
-def test_joint_native_floor_rejects_unsafe():
+def test_joint_native_floor_rejects_unsafe(expected_error):
     """別々の床、早すぎる活性化、床の削除・置換・旧版pin、片機能ONの切戻しを拒否する。"""
     unregistered = snapshot(2, FLOOR["source_sha"])
     registered = snapshot(3, "b" * 40, FLOOR)
     live = snapshot(4, "c" * 40, FLOOR, native_spreadsheet=True)
     bad = config(FLOOR)
     bad["native_spreadsheet"]["floor"]["version"] = 3
-    with pytest.raises(ValueError, match="同一"):
+    with expected_error(ValueError, match="同一"):
         configuration(bad, {})
-    with pytest.raises(ValueError, match="先に"):
+    with expected_error(ValueError, match="先に"):
         gate(config(FLOOR, native_spreadsheet=11), {}, unregistered, registration=proof(11, unregistered))
-    with pytest.raises(ValueError, match="G6"):
+    with expected_error(ValueError, match="G6"):
         gate(config(FLOOR), {}, unregistered)
     other = copy.deepcopy(unregistered)
     other["functions"]["Api"]["code_sha256"] = "different-code"
-    with pytest.raises(ValueError, match="G6"):
+    with expected_error(ValueError, match="G6"):
         gate(config(FLOOR), {}, unregistered, registration=proof(11, other))
     for malformed in (True, 0, "2"):
         broken = config(FLOOR | {"version": malformed})
-        with pytest.raises(ValueError, match="互換性床"):
+        with expected_error(ValueError, match="互換性床"):
             configuration(broken, {})
 
-    with pytest.raises(ValueError, match="解除"):
+    with expected_error(ValueError, match="解除"):
         gate(config(), {}, live)
-    with pytest.raises(ValueError, match="解除"):
+    with expected_error(ValueError, match="解除"):
         gate(config(FLOOR | {"version": 3}), {}, live)
     for pins in ({"Api": 1}, {"Api": 4}):
-        with pytest.raises(ValueError, match="切戻し"):
+        with expected_error(ValueError, match="切戻し"):
             gate(config(FLOOR), pins, live)
-    with pytest.raises(ValueError, match="両機能OFF"):
+    with expected_error(ValueError, match="両機能OFF"):
         gate(config(FLOOR, native_spreadsheet=12), {"Api": 2}, live)
-    with pytest.raises(ValueError, match="G6"):
+    with expected_error(ValueError, match="G6"):
         gate(
             config(FLOOR, native_spreadsheet=12),
             {},
             registered,
             activation={"native_spreadsheet": proof(11, unregistered)},
         )
-    with pytest.raises(ValueError, match="下回る"):
+    with expected_error(ValueError, match="下回る"):
         gate(config(FLOOR), {}, snapshot(1, "a" * 40, FLOOR))
-    with pytest.raises(ValueError, match="両保存形式"):
+    with expected_error(ValueError, match="両保存形式"):
         stale = snapshot(3, "b" * 40, FLOOR)
         stale["functions"]["Api"].pop("native_spreadsheet_format")
         gate(config(FLOOR), {}, stale)
-    with pytest.raises(ValueError, match="配備後"):
+    with expected_error(ValueError, match="配備後"):
         verify_after(config(FLOOR), {"Api": 2}, snapshot(3, "b" * 40, FLOOR))
-    with pytest.raises(ValueError, match="配備後"):
+    with expected_error(ValueError, match="配備後"):
         verify_after(config(FLOOR), {"Api": 2}, snapshot(2, "b" * 40, FLOOR))
-    with pytest.raises(ValueError, match="配備後"):
+    with expected_error(ValueError, match="配備後"):
         verify_after(config(FLOOR), {}, live)
 
 
-def test_joint_native_floor_evidence_identity():
+def test_joint_native_floor_evidence_identity(expected_error):
     """成功していないG6、別の実行・試行・SHA、失効または不一致の成果物を採用しない。"""
     previous = snapshot(2, FLOOR["source_sha"])
     run, jobs, meta, archive = bundle(11, previous)
@@ -167,11 +165,11 @@ def test_joint_native_floor_evidence_identity():
         {"conclusion": "failure"},
         {"head_branch": "feature"},
     ):
-        with pytest.raises(ValueError, match="本番配備"):
+        with expected_error(ValueError, match="本番配備"):
             read_proof(run | mutation, jobs, meta, archive, **kwargs)
     for mutation in ({"conclusion": "failure"}, {"run_attempt": 1}, {"run_id": 12}):
-        with pytest.raises(ValueError, match="G6"):
+        with expected_error(ValueError, match="G6"):
             read_proof(run, [jobs[0] | mutation], meta, archive, **kwargs)
     for mutation in ({"expired": True}, {"digest": "sha256:invalid"}, {"name": "live-versions-other"}):
-        with pytest.raises(ValueError, match="ダイジェスト"):
+        with expected_error(ValueError, match="ダイジェスト"):
             read_proof(run, jobs, meta | mutation, archive, **kwargs)
