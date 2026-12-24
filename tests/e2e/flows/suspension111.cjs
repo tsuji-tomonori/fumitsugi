@@ -197,6 +197,19 @@ module.exports = async function suspension111(browser, portal, evidence,guideCap
     assert.equal(roster.find(row=>row.subject===target).status,"利用停止");
     assert.equal(roster.find(row=>row.subject===peer).status,"有効");
     assert.deepEqual([roster.find(row=>row.subject===target).name,roster.find(row=>row.subject===peer).name],[names.name,names.name]);
+    // 同じ氏名・表示名の停止者と有効な利用者を、実画面のIDと利用状態で区別する。
+    const membership=operator.locator(".entry").filter({has:operator.getByText(delegated.name,{exact:true})});
+    const membersRead=operator.waitForResponse(res=>new URL(res.url()).pathname==="/api/groups/"+delegated.id+"/members" && res.request().method()==="GET");
+    await membership.getByRole("button",{name:"所属一覧",exact:true}).press("Enter");
+    assert.equal((await membersRead).status(),200);
+    const rosterTable=membership.getByRole("table",{name:"所属一覧",exact:true});
+    await rosterTable.waitFor();
+    assert.deepEqual(await rosterTable.getByRole("columnheader").allTextContents(),["所属区分","所属先","氏名","表示名","利用者ID","役割","利用状態"]);
+    for(const [subject,role,status] of [[target,"リーダー","利用停止"],[peer,"メンバー","有効"]]){
+      const row=rosterTable.getByRole("row").filter({has:operator.getByRole("cell",{name:subject,exact:true})});
+      await row.waitFor();
+      assert.deepEqual(await row.getByRole("cell").allTextContents(),["直接",delegated.name,names.name,names.display_name,subject,role,status]);
+    }
     assert.equal((await api(peerToken,"profile",200)).display_name,names.display_name);
     const requests=await api(reader,"access-requests",200);
     for(const id of [pending.id,approved.id]) assert.equal(requests.find(row=>row.id===id).status,"再申請が必要");

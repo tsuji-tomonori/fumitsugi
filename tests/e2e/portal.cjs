@@ -384,10 +384,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator(".entry").filter({hasText:"開発"}).getByRole("button",{name:"所属一覧"}).click();
     const roster=page.getByRole("table",{name:"所属一覧"});
     await roster.getByRole("row").filter({hasText:"writer"}).waitFor();
-    assert.deepEqual(await roster.getByRole("columnheader").allTextContents(),["所属区分","所属先","氏名","表示名","利用者ID","役割"]);
+    assert.deepEqual(await roster.getByRole("columnheader").allTextContents(),["所属区分","所属先","氏名","表示名","利用者ID","役割","利用状態"]);
     const direct=roster.getByRole("row").filter({hasText:"writer"});
     assert.ok((await direct.textContent()).includes("直接"));
     assert.equal(await direct.getByRole("cell",{name:"writer",exact:true}).count(),1);
+    const directCells=await direct.getByRole("cell").allTextContents();
+    assert.equal(directCells.length,7);
+    assert.deepEqual([directCells[0],directCells[1],directCells[4],directCells[5],directCells[6]],["直接","開発","writer","メンバー","有効"]);
+    assert.ok(await roster.getByRole("columnheader").evaluateAll(cells=>cells.every(cell=>cell.scope==="col")));
     await capture("100-roster-identity",roster);
     await button("部署・プロジェクト・属性値を作成").click();
     await page.locator("#kind").selectOption("部署");

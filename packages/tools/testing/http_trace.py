@@ -270,16 +270,6 @@ CASE_OPERATIONS = {
         }.items()
     },
     "tests/test_storage.py::test_catalog_pages": {
-        "locked": Operation(
-            "閲覧申請対象の題名だけを返し版・メタデータ・引用資格は返さない",
-            ("GET", "/api/catalog", 200),
-            'seen == (1, [(locked["id"], None, {}, True)], [], False)',
-        ),
-        "outside-reviewer": Operation(
-            "所属外の承認担当者にも現時点の作業入口を示す",
-            ("GET", "/api/catalog", 200),
-            'body["work"] is True and body["rows"] == []',
-        ),
         "capability": Operation(
             "新APIの一覧能力を本人情報と同時に明示する",
             ("GET", "/api/me", 200),
@@ -317,6 +307,16 @@ CASE_OPERATIONS = {
             "掲載停止・所属解除後の残存範囲と引用拒否を返す",
             ("GET", "/api/catalog", 200),
             'seen == (len(remaining), [], remaining[(body["number"] - 1) * 10 :])',
+        ),
+        "locked": Operation(
+            "閲覧申請対象の題名だけを返し版・メタデータ・引用資格は返さない",
+            ("GET", "/api/catalog", 200),
+            'seen == (1, [(locked["id"], None, {}, True)], [], False)',
+        ),
+        "outside-reviewer": Operation(
+            "所属外の承認担当者にも現時点の作業入口を示す",
+            ("GET", "/api/catalog", 200),
+            'body["work"] is True and body["rows"] == []',
         ),
     },
     "tests/test_storage.py::test_document_windows": {
