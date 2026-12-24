@@ -937,54 +937,61 @@ async def visit(href, history=False, *, citation=False, recover_created=False):
             next_page["board_return"] = parent_url
         elif page == "編集・承認" and parent_page == "編集・承認" and not parent_key:
             next_page["work_return"] = parent_url
-    if key and not next_page["denied"]:
-        if not valid_detail(page, key, params):
-            next_page["denied"] = True
-        else:
-            try:
-                if page == "閲覧申請":
-                    task = next(
-                        (
-                            r
-                            for r in next_page["requests"]
-                            if r["id"] == key and access_detail_available(r["status"])
-                        ),
-                        None,
-                    )
-                    next_page["requests"] = [task] if task else []
-                    if not task:
-                        raise ValueError("この承認タスクを開けません。")
-                elif page == "編集・承認":
-                    row = next((r for r in work if r["id"] == key), None)
-                    if params.get("revision") and (not row or row.get("revision") != params["revision"]):
-                        raise ValueError("この承認タスクを開けません。")
-                    if not row:
-                        raise ValueError("この作業版を開く権限がありません。")
-                    if not row["revision"]:
-                        next_page["view"] = dict(
-                            id=None,
-                            title="",
-                            sections=[],
-                            attachments=[],
-                            settings=row["settings"],
-                            can_configure=row.get("can_configure", False),
-                            publication_plan=row.get("publication_plan"),
-                            publication_route=row.get("publication_route"),
+
+    async def load_detail(destination):
+        if key and not destination["denied"]:
+            if not valid_detail(page, key, params):
+                destination["denied"] = True
+            else:
+                try:
+                    if page == "閲覧申請":
+                        task = next(
+                            (
+                                r
+                                for r in destination["requests"]
+                                if r["id"] == key and access_detail_available(r["status"])
+                            ),
+                            None,
                         )
+                        destination["requests"] = [task] if task else []
+                        if not task:
+                            raise ValueError("この承認タスクを開けません。")
+                    elif page == "編集・承認":
+                        row = next((r for r in work if r["id"] == key), None)
+                        if params.get("revision") and (not row or row.get("revision") != params["revision"]):
+                            raise ValueError("この承認タスクを開けません。")
+                        if not row:
+                            raise ValueError("この作業版を開く権限がありません。")
+                        if not row["revision"]:
+                            destination["view"] = dict(
+                                id=None,
+                                title="",
+                                sections=[],
+                                attachments=[],
+                                settings=row["settings"],
+                                can_configure=row.get("can_configure", False),
+                                publication_plan=row.get("publication_plan"),
+                                publication_route=row.get("publication_route"),
+                            )
+                        else:
+                            destination["view"] = await request("documents/" + key + "?workspace=true")
+                        if destination["view"].get("editable", True):
+                            destination["personal"] = (await request("documents/" + key + "/personal-draft"))[
+                                "draft"
+                            ]
                     else:
-                        next_page["view"] = await request("documents/" + key + "?workspace=true")
-                    if next_page["view"].get("editable", True):
-                        next_page["personal"] = (await request("documents/" + key + "/personal-draft"))["draft"]
-                else:
-                    view = quoted if quoted is not None else await public_document(key, params)
-                    next_page["reader_focus"] = view.get("section_index")
-                    next_page["view"] = view
-            except ValueError as exc:
-                if recover_created and isinstance(exc, ServiceUnavailable):
-                    raise
-                next_page.update(denied=True, message=str(exc), error=True)
-    if recover_created and next_page["denied"]:
-        raise ResourceUnavailable("作成済みの文書を開けませんでした。")
+                        view = quoted if quoted is not None else await public_document(key, params)
+                        destination["reader_focus"] = view.get("section_index")
+                        destination["view"] = view
+                except ValueError as exc:
+                    if recover_created and isinstance(exc, ServiceUnavailable):
+                        raise
+                    destination.update(denied=True, message=str(exc), error=True)
+
+    if recover_created:
+        await load_detail(next_page)
+        if next_page["denied"]:
+            raise ResourceUnavailable("作成済みの文書を開けませんでした。")
     state.update(next_page)
     if params.get("board") and page == "操作履歴":
         state["list_url"] = href
@@ -1002,6 +1009,8 @@ async def visit(href, history=False, *, citation=False, recover_created=False):
         state.update(url=href, index=history_index(window.history.state))
     else:
         record(href or address("文書"), replace=not previous or page_before_clamp == previous)
+    if not recover_created:
+        await load_detail(state)
     return not state["denied"] and (not citation or quoted is not None)
 
 
