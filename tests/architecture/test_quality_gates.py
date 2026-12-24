@@ -705,7 +705,7 @@ def test_browser_run_inventory(tmp_path, expected_error):
     from packages.tools.ci.design_check import INPUTS, copy_inputs
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution"]["steps"])
+    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution-core"]["steps"])
     assert script.count("-m packages.tools.ci.browser_runs") == 1
     assert not any(command[0] in script for command in COMMANDS.values())
 
@@ -968,7 +968,7 @@ def check_browser_retries(tmp_path, expected_error):
         'python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright"'
         " install chromium --with-deps"
     )
-    for name, job in (("check", "distribution"), ("deploy", "deploy")):
+    for name, job in (("check", "distribution-core"), ("check", "native-browser"), ("deploy", "deploy")):
         workflow = yaml.safe_load(Path(f".github/workflows/{name}.yml").read_text())
         assert (
             sum(
@@ -2446,7 +2446,7 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
             browser(command, Mock(), waits.append, report=report)
         assert report.read_bytes() == before
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     assert any(
         step.get("env", {}).get("BROWSER_DOWNLOAD_REPORT") == "build/browser-download.json" for step in steps
     )
@@ -2493,7 +2493,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert calls == list(urls)
 
     # 使用するキャッシュは取得資材のみ。同じキーでもビルド・E2E・計測は必ず行う。
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     (asset_cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
     settings = asset_cache["with"]
     assert settings["path"].splitlines() == ["build/vendor", "${{ runner.temp }}/pyodide-coverage-wheels"]

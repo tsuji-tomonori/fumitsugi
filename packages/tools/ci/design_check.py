@@ -32,6 +32,8 @@ INPUTS = (
     BROWSER_TRACE.name,
     BROWSER_COVERAGE.name,
     NATIVE_BROWSER.name,
+    "native-browser-inputs.json",
+    "distribution-producers.json",
     "native-guides",
     "reachability.json",
     "encoder.json",

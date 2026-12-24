@@ -775,6 +775,10 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     from tests.distribution_fixtures import native_guide_evidence
 
     native_guide_evidence(tmp_path / NATIVE_GUIDES)
+    from packages.tools.build_frontend import DIST
+
+    (tmp_path / DIST).mkdir(parents=True)
+    (tmp_path / DIST / "app.py").write_text("synthetic=1")
     listed = files(tmp_path, "distribution")
     assert {str(path.relative_to(tmp_path)) for path in (tmp_path / NATIVE_GUIDES).iterdir()} <= set(listed)
     captures = sorted(tablet.iterdir())

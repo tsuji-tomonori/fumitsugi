@@ -69,6 +69,7 @@ SUITES = {
     "tests/e2e/portal.cjs": ("認証後ブラウザーE2E", ("frontend", "backend")),
     "tests/e2e/guide_capture.cjs": ("操作案内の原画・赤枠・参照", ("frontend", "tools")),
     "tests/e2e/guide_check.cjs": ("操作案内の条件別撮影照合", ("frontend", "tools")),
+    "tests/e2e/privacy_control.cjs": ("隔離証跡OCRの陽性対照", ("frontend", "tools")),
     "tests/e2e/native_guide_capture.cjs": ("表計算隔離案内の撮影照合", ("frontend", "tools")),
     "tests/e2e/comparison.cjs": ("項目別画面比較", ("frontend",)),
     "tests/e2e/browser_trace.cjs": ("ブラウザーのPython観測", ("frontend", "tools")),

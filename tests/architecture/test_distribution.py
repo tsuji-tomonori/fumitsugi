@@ -273,7 +273,7 @@ def test_encoder_unit_guard(tmp_path, expected_error):
         check_report(ROOT, bad, probe, source)
 
     workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
-    steps = workflow["jobs"]["distribution"]["steps"]
+    steps = workflow["jobs"]["distribution-core"]["steps"]
     script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
     assert script.index("build_encoder") < script.index("encoder_probe.py") < script.index("encoder_unit")
     paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
@@ -383,7 +383,9 @@ def test_lambda_build_coverage_keeps_runtime_and_unit_separate(tmp_path, expecte
     assert (checkout / "build/dsql-layer.zip").read_bytes() == b"fixture layer"
     with expected_error(ValueError, match="上書きしません"):
         install_build(stage, checkout, {"layer_sha256": sha(b"fixture layer")})
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution"]["steps"]
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution-core"][
+        "steps"
+    ]
     run = next(row["run"] for row in steps if "npx --yes aws-cdk" in row.get("run", ""))
     assert run.index("lambda_build_coverage --install-build") < run.index("aws-cdk")
     upload = next(row["with"]["path"].splitlines() for row in steps if row.get("id") == "upload")
@@ -505,7 +507,9 @@ def test_frontend_build_coverage_guard(tmp_path, expected_error):
     (tmp_path / TARGET).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, frontend)
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution"]["steps"]
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution-core"][
+        "steps"
+    ]
     build = next(step["run"] for step in steps if "frontend_build_coverage build" in step.get("run", ""))
     reproduce = next(step["run"] for step in steps if "frontend_build_coverage reproduce" in step.get("run", ""))
     assert "frontend_build_coverage finalize" in reproduce and "--offline" in reproduce
@@ -523,7 +527,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
 
     import yaml
 
-    from packages.tools.build_frontend import inventory
+    from packages.tools.build_frontend import DIST, inventory
     from packages.tools.ci.browser_coverage import EXTENDED_PHASES, WORKFLOWS, summarize
     from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
     from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
@@ -531,6 +535,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.native_distribution import CORE, INPUTS, NATIVE, product_files
     from packages.tools.ci.native_guide_index import CAPTURE as NATIVE_GUIDE_CAPTURE
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDE_DIRECTORY
     from packages.tools.ci.native_guide_index import MAP as NATIVE_GUIDE_MAP
@@ -640,6 +645,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     write("build/verified-site/release.json", {"sha": source["sha"]})
     for name in browser_files:
         shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
+    shutil.copytree(
+        checkout / "build/evidence/screenshots/guide-images", checkout / "build/verified-site/guide-images"
+    )
     site_files = inventory(checkout / "build/verified-site")
     write("build/frontend.json", {"sha": source["sha"], "files": site_files})
     frontend_measurement = frontend_build_receipt(
@@ -655,12 +663,20 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from tests.distribution_fixtures import native_guide_evidence
 
     native_guides = native_guide_evidence(checkout / NATIVE_GUIDE_DIRECTORY, checkout)
+    native_files = product_files(site_files)
+    native_fingerprint = sha256(
+        "\n".join(f"{name} {value}" for name, value in sorted(native_files.items())).encode()
+    ).hexdigest()
+    for name in native_files:
+        target = checkout / DIST / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(checkout / "build/verified-site" / name, target)
     write(
         NATIVE_BROWSER,
         {
             **native_guides,
             "source": source,
-            "distribution": fingerprint.hexdigest(),
+            "distribution": native_fingerprint,
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
             "capability": "native-spreadsheet-187-189",
             "gridCases": GRID_CASES,
@@ -716,27 +732,74 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         "GITHUB_SHA": source["sha"],
         "GITHUB_REPOSITORY": source["repository"],
         "GITHUB_RUN_ID": source["run"],
+        "GITHUB_RUN_ATTEMPT": "1",
         "SOURCE_RUN": source["run"],
         "GITHUB_EVENT_NAME": "push",
         "PR_NUMBER": "",
         "RUNNER_TEMP": str(run),
     }
     producer = [sys.executable, "-m", "packages.tools.ci.provenance"]
-    subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env, check=True)
-    subprocess.run([*producer, "check", "distribution", "."], cwd=checkout, env=env, check=True)
 
-    def extract(archive, destination):
+    def assemble_and_extract(archive, destination, *, overrides=None, negative=False):
+        run_env = env | (overrides or {})
+        (checkout / INPUTS).unlink(missing_ok=True)
+        roots = {}
+        for group in (CORE, NATIVE):
+            subprocess.run([*producer, "stamp", group, "."], cwd=checkout, env=run_env, check=True)
+            manifest = checkout / (group + ".json")
+            folder = archive.parent / (archive.stem + "-" + group)
+            folder.mkdir()
+            roots[group] = folder
+            for name in (*json.loads(manifest.read_text())["files"], manifest.name):
+                target = folder / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(checkout / name, target)
+        combined = archive.parent / (archive.stem + "-combined")
+        combine = [
+            sys.executable,
+            "-m",
+            "packages.tools.ci.native_distribution",
+            str(roots[CORE]),
+            str(roots[NATIVE]),
+            str(combined),
+        ]
+        origin = run_env | {
+            "CORE_PRODUCER": json.dumps({"artifact": "11", "digest": "a" * 64, "attempt": "1"}),
+            "NATIVE_BROWSER_PRODUCER": json.dumps({"artifact": "12", "digest": "b" * 64, "attempt": "1"}),
+        }
+        if negative:
+            for changed in (
+                {"GITHUB_RUN_ATTEMPT": "2"},
+                {"GITHUB_RUN_ID": "18"},
+                {"NATIVE_BROWSER_PRODUCER": origin["CORE_PRODUCER"]},
+            ):
+                bad = subprocess.run(combine, cwd=checkout, env=origin | changed, capture_output=True, text=True)
+                assert bad.returncode != 0 and not combined.exists(), bad.stderr
+            target = roots[NATIVE] / NATIVE_BROWSER
+            original = target.read_bytes()
+            target.unlink()
+            bad = subprocess.run(combine, cwd=checkout, env=origin, capture_output=True, text=True)
+            assert bad.returncode != 0 and not combined.exists(), bad.stderr
+            target.write_bytes(original)
+            asset = roots[NATIVE] / DIST / "app.py"
+            original_asset = asset.read_bytes()
+            asset.write_bytes(original_asset + b"changed product")
+            bad = subprocess.run(combine, cwd=checkout, env=origin, capture_output=True, text=True)
+            assert bad.returncode != 0 and not combined.exists(), bad.stderr
+            asset.write_bytes(original_asset)
+        subprocess.run(combine, cwd=checkout, env=origin, check=True)
+        subprocess.run([*producer, "check", "distribution", str(combined)], cwd=checkout, env=origin, check=True)
         with ZipFile(archive, "w") as bundle:
-            for path in map(checkout.joinpath, upload):
-                for file in (p for p in path.rglob("*") if p.is_file()) if path.is_dir() else (path,):
-                    bundle.write(file, file.relative_to(checkout).as_posix())
+            for path in combined.rglob("*"):
+                if path.is_file():
+                    bundle.write(path, path.relative_to(combined).as_posix())
         with ZipFile(archive) as bundle:
             bundle.extractall(destination)
         assert not (destination / SOURCE).exists() and not (destination / "pyproject.toml").exists()
 
-    assert not (run / "verified-distribution").exists()
     extracted = run / "verified-distribution"
-    extract(tmp_path / "distribution.zip", extracted)
+    assert not extracted.exists()
+    assemble_and_extract(tmp_path / "distribution.zip", extracted, negative=True)
 
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     script = next(
@@ -789,8 +852,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
             assert result.returncode == 0, result.stderr
 
     source_files = {name: (reports / name).read_bytes() for name in git("ls-files").splitlines()}
-    run_reports({"GITHUB_RUN_ID": "18"}, "配布元・ロック・実行版が一致しません")
-    run_reports({"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9"}, "配布元・ロック・実行版が一致しません")
+    run_reports({"GITHUB_RUN_ID": "18"}, "配布結合の版・実行・試行が不一致")
+    run_reports({"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9"}, "配布結合の版・実行・試行が不一致")
     frontend = extracted / "build/frontend.json"
     original_frontend = frontend.read_bytes()
     stale = json.loads(original_frontend) | {"sha": "0" * 40}
@@ -901,7 +964,6 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         json.loads((checkout / NATIVE_BROWSER).read_text())
         | {"source": source | {"event": "pull_request", "pr": "9"}},
     )
-    subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
     pr_run = tmp_path / "pr-run"
     pr_run.mkdir()
     subprocess.run(
@@ -910,9 +972,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         env=env | {"RUNNER_TEMP": str(pr_run)},
         check=True,
     )
-    extract(tmp_path / "pr-distribution.zip", pr_run / "verified-distribution")
+    assemble_and_extract(tmp_path / "pr-distribution.zip", pr_run / "verified-distribution", overrides=pr_env)
     pr_env["RUNNER_TEMP"] = str(pr_run)
-    run_reports(pr_env | {"PR_NUMBER": "10"}, "配布元・ロック・実行版が一致しません")
+    run_reports(pr_env | {"PR_NUMBER": "10"}, "配布結合の版・実行・試行が不一致")
     run_reports(pr_env)
     assert json.loads((reports / REPORT).read_text())["source"]["pr"] == "9"
 
