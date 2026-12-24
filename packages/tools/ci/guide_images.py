@@ -44,8 +44,10 @@ def manifest(directory):
     if len(set(hashes.values())) != len(hashes):
         raise ValueError("手順・テーマ・枠の異なる画像が重複しています。")
     for name, size in dimensions.items():
-        if name.endswith("-original.png") and dimensions[name.replace("-original.png", "-marked.png")] != size:
-            raise ValueError("原画と赤枠の画像寸法が一致しません。")
+        if name.endswith("-original.png"):
+            marked = dimensions[name.replace("-original.png", "-marked.png")]
+            if marked != size:
+                raise ValueError(f"原画と赤枠の画像寸法が一致しません。{name}: {size} != {marked}")
     return hashes
 
 

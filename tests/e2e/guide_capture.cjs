@@ -7,6 +7,43 @@ const stages=require("./screen_stages.json");
 function expected(stage) {
   return new Set(Object.keys(screens).filter(id=>(stages[id]||"portal")===stage));
 }
+// fullPage撮影中に非同期描画でページの高さや対象の位置が変化した場合は、
+// 不一致の2枚を成果物にせず、同じ画面の実描画が安定した時点で撮り直す。
+async function capturePair(page,target,id,mode) {
+  const geometry=()=>target.evaluate(async element=>{
+    await document.fonts.ready;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const {x,y,width,height}=element.getBoundingClientRect();
+    const root=document.documentElement,body=document.body;
+    return {x:x+scrollX,y:y+scrollY,width,height,scrollX,scrollY,
+      viewport:[innerWidth,innerHeight],document:[root.scrollWidth,root.scrollHeight,body.scrollWidth,body.scrollHeight]};
+  });
+  const dimensions=png=>[png.readUInt32BE(16),png.readUInt32BE(20)];
+  const initial=await target.evaluate(el=>[el.style.getPropertyValue("outline"),el.style.getPropertyPriority("outline")]);
+  const restore=()=>target.evaluate((el,[value,priority])=>el.style.setProperty("outline",value,priority),initial);
+  let observation;
+  for(let attempt=1;attempt<=3;attempt++){
+    await target.waitFor({state:"visible"});
+    const before=await geometry();
+    const original=await page.screenshot({fullPage:true,animations:"disabled"});
+    const middle=await geometry();
+    let marked,after;
+    try{
+      await target.evaluate(el=>el.style.setProperty("outline","3px solid #b42318"));
+      marked=await page.screenshot({fullPage:true,animations:"disabled"});
+      after=await geometry();
+    } finally { await restore(); }
+    const originalSize=dimensions(original),markedSize=dimensions(marked);
+    observation={id,mode,attempt,before,middle,after,originalSize,markedSize};
+    if(JSON.stringify(before)===JSON.stringify(middle)&&JSON.stringify(middle)===JSON.stringify(after)&&
+        originalSize[0]===markedSize[0]&&originalSize[1]===markedSize[1]){
+      assert.ok(!original.equals(marked),id+" "+mode+" 赤枠が画面に反映されません");
+      return [original,marked];
+    }
+    console.log("guide capture layout changed",JSON.stringify(observation));
+  }
+  assert.fail("原画と赤枠の実画面が安定しません: "+JSON.stringify(observation));
+}
 function createCapture(stage,captured=new Set()) {
   fs.mkdirSync("build/evidence/screenshots",{recursive:true});
   const guideIds=JSON.parse(require("node:child_process").execFileSync(
@@ -71,11 +108,9 @@ function createCapture(stage,captured=new Set()) {
           });
           assert.deepEqual(issues,[],id+" "+mode);
           const prefix = path.join(guideDir,id+"-"+mode);
-          await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
-          await target.evaluate(element => element.style.outline = "3px solid #b42318");
-          await page.screenshot({path:prefix+"-marked.png",fullPage:true,animations:"disabled"});
-          assert.ok(!fs.readFileSync(prefix+"-original.png").equals(fs.readFileSync(prefix+"-marked.png")),id+" 赤枠が画面に反映されません");
-          await target.evaluate(element => element.style.removeProperty("outline"));
+          const [original,marked]=await capturePair(page,target,id,mode);
+          fs.writeFileSync(prefix+"-original.png",original);
+          fs.writeFileSync(prefix+"-marked.png",marked);
         }
         await page.locator("html").evaluate((root,value) => value===null?root.removeAttribute("data-mode"):root.setAttribute("data-mode",value),previous);
       }
@@ -87,4 +122,4 @@ function createCapture(stage,captured=new Set()) {
 
   return {captureOn,captured,complete:()=>assert.deepEqual(captured,expected(stage))};
 }
-module.exports={createCapture,expected};
+module.exports={createCapture,expected,capturePair};
