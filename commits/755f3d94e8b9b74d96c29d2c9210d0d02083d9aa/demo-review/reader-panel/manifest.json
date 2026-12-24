@@ -1,0 +1,88 @@
+{
+  "base": "755f3d94e8b9b74d96c29d2c9210d0d02083d9aa",
+  "overlaySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "browser": "Chromium 141.0.7390.37",
+  "input": "実SQLite／合成データ",
+  "evidence": [
+    {
+      "name": "two-questions",
+      "image": "two-questions.png",
+      "sha256": "e792ba9d994b611a4c3c77b892688a4c767a9303568072d1f8c5feb9a33d85d3",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#document/3a1b32027ba442c6bbc4607b73c4257c"
+    },
+    {
+      "name": "exact-second-section",
+      "image": "exact-second-section.png",
+      "sha256": "e5cf2ad408754963a1f5e111fdf4fcbb2ce619dabdf3d471652c59b83e5d6101",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/3a1b32027ba442c6bbc4607b73c4257c?revision=fab9074318b143428274c69caf807d71&section=2"
+    },
+    {
+      "name": "no-evidence",
+      "image": "no-evidence.png",
+      "sha256": "36fab3fd428d76731c03e4487c44e6f4c8b877337275224ee78e6dacd8b11668",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/3a1b32027ba442c6bbc4607b73c4257c?revision=fab9074318b143428274c69caf807d71&section=2"
+    },
+    {
+      "name": "deadline-keeps-question",
+      "image": "deadline-keeps-question.png",
+      "sha256": "e2d14a2d6168ed64f1d0abeca5f0d45505a6b7c7510e4cd68c512aa4aba12848",
+      "viewport": {
+        "width": 1440,
+        "height": 600
+      },
+      "url": "#/documents/3a1b32027ba442c6bbc4607b73c4257c?revision=fab9074318b143428274c69caf807d71&section=2"
+    },
+    {
+      "name": "unavailable-other-document",
+      "image": "unavailable-other-document.png",
+      "sha256": "ea0f67fb33256fef399b9266063b2677c3b76538b41ef1256ca937a616ddeb11",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "#/documents/3a1b32027ba442c6bbc4607b73c4257c?revision=fab9074318b143428274c69caf807d71&section=2"
+    },
+    {
+      "name": "drawer-deadline-390",
+      "image": "drawer-deadline-390.png",
+      "sha256": "da028aa690e3bfeada623daeca484a548016d2f109c450c714a72985c254c4c4",
+      "viewport": {
+        "width": 390,
+        "height": 560
+      },
+      "url": "#document/3a1b32027ba442c6bbc4607b73c4257c"
+    },
+    {
+      "name": "drawer-deadline-820",
+      "image": "drawer-deadline-820.png",
+      "sha256": "c8a1084fac1f87384b17da24951eb2502f796946521c4c68c1e1ce9278074f23",
+      "viewport": {
+        "width": 820,
+        "height": 600
+      },
+      "url": "#document/3a1b32027ba442c6bbc4607b73c4257c"
+    },
+    {
+      "name": "revoked-current-revision",
+      "image": "revoked-current-revision.png",
+      "sha256": "ddb8397c6e24b1809121c6fc69bfa3f0bedb356948f1894fbb23ea0fcecf4ba4",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "#/documents"
+    }
+  ]
+}
