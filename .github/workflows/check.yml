@@ -379,7 +379,7 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --trace --part guides --report-directory "$RUNNER_TEMP/guide-reports"
+          FUMITSUGI_GUIDE_ISOLATED=1 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --trace --part guides --report-directory "$RUNNER_TEMP/guide-reports"
           mv build/evidence/browser.jsonl "$RUNNER_TEMP/guide-reports/browser.jsonl"
           mv "$RUNNER_TEMP/capture-browser.jsonl" build/evidence/browser.jsonl
       - name: 全案内の実行記録と元画像の同一性を封印

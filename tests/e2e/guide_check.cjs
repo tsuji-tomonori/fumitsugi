@@ -86,12 +86,64 @@ async function displayedGuideImage(locator,expected,id,timeout=15000){
   }
   throw new Error("案内の実画像が読み込めません: "+id+" "+JSON.stringify({expected,decodeErrors,last}));
 }
-module.exports={pngInfo,expectedGuideImage,displayedGuideImage};
+// 分離された案内runnerのDBにはportalの操作fixtureがない。実APIで同じ役割の所属だけを作り、
+// 画面の許可判定を変更せず、読者・監査担当への余分な権限を与えない。
+async function seedGuideRoles(portal,request=fetch){
+  const origin=new URL(portal);
+  assert.equal(origin.protocol,"http:");
+  assert.equal(origin.hostname,"127.0.0.1");
+  assert.ok(origin.port && origin.pathname==="/" && !origin.username && !origin.password && !origin.search && !origin.hash);
+  const actors=[
+    ["browser-fixture","browser-user",true,true,true],
+    ["editor-fixture","writer",false,false,true],
+    ["review-fixture","reviewer",false,true,true],
+    ["reader-fixture","reader",false,false,false],
+    ["reader-fixture-auditor","usage-auditor",true,false,false]
+  ];
+  const call=async(token,method,path,status,body)=>{
+    const response=await request(new URL(path,origin),{method,redirect:"error",
+      headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json","X-Test-Screen":"fixture"},
+      ...(body===undefined?{}:{body:JSON.stringify(body)})});
+    assert.equal(response.status,status,method+" "+path);
+    return response.json();
+  };
+  for(const [token,subject,auditor,admin] of actors){
+    const identity=await call(token,"GET","/api/me",200);
+    assert.deepEqual([identity.subject,identity.auditor,identity.admin],[subject,auditor,admin]);
+  }
+  const admin=actors[0][0];
+  assert.deepEqual(await call(admin,"GET","/api/groups",200),[],"案内の合成DBは新規でなければならない");
+  const settings={kind:"プロジェクト",name:"案内検証用",leaders:["browser-user","reviewer"],members:["writer"]};
+  const created=await call(admin,"POST","/api/groups",201,settings);
+  assert.match(created.id,/^[0-9a-f]{32}$/);
+  assert.equal(created.generation,1);
+  assert.deepEqual([created.kind,created.name,created.leaders,created.members],
+    [settings.kind,settings.name,settings.leaders,settings.members]);
+  const before=await call(admin,"GET","/api/groups",200);
+  assert.equal(before.length,1);
+  assert.equal(before[0].id,created.id);
+  for(const [token,_,__,___,member] of actors){
+    const visible=await call(token,"GET","/api/groups",200);
+    const project=visible.find(group=>group.id===created.id);
+    if(member){
+      assert.equal(project?.kind,"プロジェクト");
+      assert.equal(project?.is_member,true);
+    }else assert.equal(project,undefined,"非所属の読者・監査担当へプロジェクトを付与しない");
+  }
+  // 編集者は所属済みだがリーダーではない。非所属者も含め、既存組織の権限編集を拒否する。
+  for(const token of ["editor-fixture","reader-fixture","reader-fixture-auditor"]){
+    await call(token,"PUT","/api/groups/"+created.id,403,{...settings,expected:created.generation,members:["writer","reader"]});
+  }
+  assert.deepEqual(await call(admin,"GET","/api/groups",200),before,"拒否後に所属が更新されていない");
+  return created.id;
+}
+module.exports={pngInfo,expectedGuideImage,displayedGuideImage,seedGuideRoles};
 if(require.main===module) (async()=>{
   const {chromium}=require("playwright");
 
-  const browser=await chromium.launch({headless:true});
   const portal="http://127.0.0.1:"+(process.env.FUMITSUGI_TEST_PORT||"8042")+"/";
+  if(process.env.FUMITSUGI_GUIDE_ISOLATED==="1") await seedGuideRoles(portal);
+  const browser=await chromium.launch({headless:true});
   const context=await browser.newContext({locale:"ja-JP"});
   let page;
   const guideDir="build/evidence/screenshots/guide-images";

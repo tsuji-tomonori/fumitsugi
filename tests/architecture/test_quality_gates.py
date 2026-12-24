@@ -2871,3 +2871,13 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert not any("actions/cache@" in step.get("uses", "") for step in guide_steps)
     assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
     assert any("core_capture seal-guides" in step.get("run", "") for step in guide_steps)
+    (guide_run,) = [step["run"] for step in guide_steps if "--part guides" in step.get("run", "")]
+    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --part guides" in guide_run
+    assert 'WIKI_DB="$RUNNER_TEMP/guide.sqlite"' in guide_run
+    assert 'WIKI_OBJECTS="$RUNNER_TEMP/guide-objects"' in guide_run
+    assert all(
+        "FUMITSUGI_GUIDE_ISOLATED" not in step.get("run", "")
+        for name, job in workflow["jobs"].items()
+        if name != "distribution-guides"
+        for step in job.get("steps", [])
+    )
