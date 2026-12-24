@@ -67,9 +67,16 @@ from aws_cdk import (
 from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 
+if __package__:
+    from .approval_graph_floor import GRAPH_FORMAT, deployment_configuration
+else:
+    from approval_graph_floor import GRAPH_FORMAT, deployment_configuration
+
 
 class PortalStack(Stack):
-    def __init__(self, scope, name, *, asset_root=Path("."), pins_file=None, **kwargs):
+    def __init__(
+        self, scope, name, *, asset_root=Path("."), pins_file=None, graph_file=None, native_file=None, **kwargs
+    ):
         super().__init__(scope, name, **kwargs)
         site, body, evidence = [
             s3.Bucket(
@@ -169,6 +176,21 @@ class PortalStack(Stack):
             or any(type(v) is not int or v < 1 for v in pins.values())
         ):
             raise ValueError("切り戻す関数と公開済みの正の版番号を1組指定してください。")
+        graph_file = (
+            graph_file
+            if graph_file is not None
+            else Path(__file__).resolve().parents[2] / "deploy/approval-graph.json"
+        )
+        native_file = (
+            native_file
+            if native_file is not None
+            else Path(__file__).resolve().parents[2] / "deploy/native-spreadsheet.json"
+        )
+        formats = deployment_configuration(graph_file, native_file, pins)
+        approval_graph = formats["approval_graph"]
+        native = formats["native_spreadsheet"]
+        CfnOutput(self, "ApprovalGraphFloor", value=json.dumps(approval_graph["floor"], sort_keys=True))
+        CfnOutput(self, "NativeSpreadsheetFloor", value=json.dumps(native["floor"], sort_keys=True))
         encoder = fn.Function(
             self,
             "JapaneseEncoder",
@@ -216,7 +238,15 @@ class PortalStack(Stack):
             "packages.backend.src.api.handler",
             role=role,
             layers=[database_layer],
-            environment={**env, "QUEUE_URL": queue.queue_url, "ORIGIN_SECRET": origin_key},
+            environment={
+                **env,
+                "QUEUE_URL": queue.queue_url,
+                "ORIGIN_SECRET": origin_key,
+                "FUMITSUGI_APPROVAL_GRAPH_FORMAT": str(GRAPH_FORMAT),
+                "FUMITSUGI_APPROVAL_GRAPH_ENABLED": "1" if approval_graph["enabled"] else "0",
+                "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": str(GRAPH_FORMAT),
+                "FUMITSUGI_NATIVE_SPREADSHEETS": "0",
+            },
         )
         worker = function(
             "IndexHandler",

@@ -34,6 +34,18 @@ def collect(cfn, functions, site_sha):
         if origin is not None:
             marker(origin)
         aliases[key] = {"version": version, "source_sha": origin, "code_sha256": config["CodeSha256"]}
+        if key == "Api":
+            variables = config.get("Environment", {}).get("Variables", {})
+            for feature, format_key, enabled_key in (
+                ("approval_graph", "FUMITSUGI_APPROVAL_GRAPH_FORMAT", "FUMITSUGI_APPROVAL_GRAPH_ENABLED"),
+                ("native_spreadsheet", "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT", "FUMITSUGI_NATIVE_SPREADSHEETS"),
+            ):
+                if variables.get(format_key) == "1":
+                    enabled = variables.get(enabled_key)
+                    if enabled not in ("0", "1"):
+                        raise ValueError(f"公開中の{feature}の有効化状態を確認できません。")
+                    aliases[key][feature + "_format"] = 1
+                    aliases[key][feature + "_enabled"] = enabled == "1"
     return {"release_sha": site_sha, "functions": aliases}
 
 
@@ -67,7 +79,16 @@ def snapshot(first=False):
         raise ValueError("公開入口を確認してください。")
     with urlopen(url.rstrip("/") + "/release.json?run=" + os.environ["GITHUB_RUN_ID"], timeout=20) as reply:
         sha = json.load(reply)["sha"]
-    return collect(cfn, boto3.client("lambda"), sha)
+    current = collect(cfn, boto3.client("lambda"), sha)
+    for feature, output in (
+        ("approval_graph", "ApprovalGraphFloor"),
+        ("native_spreadsheet", "NativeSpreadsheetFloor"),
+    ):
+        floors = [item["OutputValue"] for item in stack["Outputs"] if item["OutputKey"] == output]
+        if len(floors) > 1:
+            raise ValueError("公開中の共同互換性床を特定できません。")
+        current[feature + "_floor"] = json.loads(floors[0]) if floors else None
+    return current
 
 
 if __name__ == "__main__":
@@ -88,6 +109,14 @@ if __name__ == "__main__":
             json.loads(Path("deploy/rollback.json").read_text()),
             os.environ["GITHUB_RUN_ID"],
         )
+        from packages.infra.approval_graph_floor import deployment_configuration
+        from packages.tools.ci.native_spreadsheet_floor import verify_after
+
+        pins = json.loads(Path("deploy/rollback.json").read_text())
+        config = deployment_configuration(
+            Path("deploy/approval-graph.json"), Path("deploy/native-spreadsheet.json"), pins
+        )
+        verify_after(config, pins, snapshot_data)
         (args.directory / "verified.json").write_text(json.dumps(result, sort_keys=True, indent=2))
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             out.write("直前の検証済み配備と関数別の切戻し先\n\n")

@@ -9,6 +9,20 @@ module.exports = async function sharedPalette(page) {
     "@keyframes hint { from { color: rgb(18 104 94); } to { color: var(--brand-fill); } }");
   assert.equal(sample.length,1,"[ui-keyframe-palette]");
   assert.ok(sample[0].startsWith("@keyframes hint 0% / color:"),"[ui-keyframe-color]");
+  // グリッド内のlayerだけを拡張する。通常の固定見出し・検索候補の規則は維持する。
+  const layerProbe = await paletteErrors(page, `
+    .native-grid-scroll th { position: sticky; z-index: var(--layer-grid-cell); }
+    .native-grid-scroll td.grid-fixed { z-index: var(--layer-grid-header); }
+    .grid-range-handle { z-index: 5; }
+    .ordinary-sticky { position: sticky; z-index: var(--layer-grid-header); }
+    #suggestions { z-index: var(--layer-grid-cell); }
+    .override-grid-layer { --layer-grid-header: 1; }
+  `);
+  assert.deepEqual(layerProbe.map(value=>value.split(" / ")[0]),[
+    ".native-grid-scroll th", ".native-grid-scroll td.grid-fixed", ".grid-range-handle",
+    ".ordinary-sticky", "#suggestions", ".override-grid-layer",
+  ],"[ui-grid-layers-negative-controls]");
+
   assert.deepEqual(await paintSyntaxErrors(page),[],"[ui-common-paint-syntax]");
   const controls = `
     .shared { border: var(--gap) solid var(--edge); outline: 2px solid var(--focus); }
@@ -54,10 +68,21 @@ async function paletteErrors(page,probe="") {
     const root = rules.find(rule=>rule.selectorText===":root").style;
     const palette = new Set([...root].filter(key=>key.startsWith("--") &&
       CSS.supports("color",root.getPropertyValue(key))));
-    const layers = new Set(["--layer-sticky","--layer-suggestions"]);
+    const normalLayers = new Set(["--layer-sticky","--layer-suggestions"]);
+    const gridLayers = new Set(["--layer-grid-cell","--layer-grid-handle","--layer-grid-header"]);
+    const layers = new Set([...normalLayers,...gridLayers]);
     const problems = [];
-    const [sticky,suggestions] = [...layers].map(name=>Number(root.getPropertyValue(name)));
+    const [sticky,suggestions] = [...normalLayers].map(name=>Number(root.getPropertyValue(name)));
+    const [gridCell,gridHandle,gridHeader] = [...gridLayers].map(name=>Number(root.getPropertyValue(name)));
     if (![sticky,suggestions].every(Number.isInteger) || sticky<=0 || sticky>=suggestions) problems.push("検索候補は固定見出しより手前に表示する");
+    if (![gridCell,gridHandle,gridHeader].every(Number.isInteger) ||
+        !(sticky<gridCell && gridCell<=gridHandle && gridHandle<gridHeader && gridHeader<suggestions))
+      problems.push("グリッドの固定セルと選択ハンドルはグリッド見出しより背面に表示する");
+    const gridLayer = selector => ({
+      ".native-grid-scroll th":"--layer-grid-header",
+      ".native-grid-scroll td.grid-fixed":"--layer-grid-cell",
+      ".grid-range-handle":"--layer-grid-handle",
+    })[selector];
     for (const {selectorText:selector,style} of rules) {
       for (const key of [...style,...(style.backgroundColor ? [] : ["background"])]) {
         const value = style.getPropertyValue(key).trim();
@@ -67,8 +92,10 @@ async function paletteErrors(page,probe="") {
         if (key.startsWith("--")) {
           if (selector!==":root" && (palette.has(key) || layers.has(key) || CSS.supports("color",value))) issue();
         } else if (key==="z-index") {
-          if (!layers.has(variable) || (selector.includes("#suggestions") && variable!=="--layer-suggestions") ||
-              (style.position==="sticky" && variable!=="--layer-sticky")) issue();
+          const expected = gridLayer(selector);
+          if (expected ? variable!==expected :
+              (!normalLayers.has(variable) || (selector.includes("#suggestions") && variable!=="--layer-suggestions") ||
+               (style.position==="sticky" && variable!=="--layer-sticky"))) issue();
         } else if (key==="box-shadow") {
           const token = /var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1];
           if (value!=="none" && (!palette.has(token) || value.includes(","))) issue();

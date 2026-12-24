@@ -4,6 +4,7 @@ import base64
 import gzip
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -410,12 +411,265 @@ def test_alias_source_history(expected_error):
     current = collect(cfn, functions, sha)
     saved = verified(old, current, sha, {"Api": 9}, "12")
     assert "private-value" not in json.dumps(saved) and saved["rollback"]["release_sha"] == "b" * 40
+    functions.get_function_configuration.return_value["Environment"]["Variables"].update(
+        FUMITSUGI_APPROVAL_GRAPH_FORMAT="1",
+        FUMITSUGI_APPROVAL_GRAPH_ENABLED="0",
+        FUMITSUGI_NATIVE_SPREADSHEET_FORMAT="1",
+        FUMITSUGI_NATIVE_SPREADSHEETS="0",
+    )
+    formats = collect(cfn, functions, sha)["functions"]["Api"]
+    assert formats["approval_graph_format"] == formats["native_spreadsheet_format"] == 1
+    assert formats["approval_graph_enabled"] is formats["native_spreadsheet_enabled"] is False
+    assert "private-value" not in json.dumps(formats)
     for expected, pins in ((sha, {"Api": 8}), ("b" * 40, {})):
         with expected_error(ValueError):
             verified(old, current, expected, pins, "12")
     functions.get_alias.return_value["RoutingConfig"] = {"AdditionalVersionWeights": {"8": 0.1}}
     with expected_error(ValueError, match="一意"):
         collect(cfn, functions, sha)
+
+
+def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
+    """並列承認の対応版と本番証跡を先に固定し、床登録前の活性化・旧版への切戻し・証跡の流用を拒む。"""
+    import hashlib
+    import io
+    import json
+    from zipfile import ZipFile
+
+    from packages.infra.approval_graph_floor import coordinated_configuration, graph_configuration
+    from packages.tools.ci.approval_graph_rollout import (
+        gate,
+        get_proof,
+        verify_after,
+        verify_archive,
+        verify_g6,
+        verify_run,
+    )
+
+    floor = {"version": 9, "source_sha": "a" * 40, "production_run": 70}
+    default = {"enabled": False, "floor": None, "activation_run": None}
+    registered = {"enabled": False, "floor": floor, "activation_run": None}
+    active = {"enabled": True, "floor": floor, "activation_run": 71}
+    fixture_api = {
+        "version": "9",
+        "source_sha": floor["source_sha"],
+        "code_sha256": "fixture-code",
+        "approval_graph_format": 1,
+        "approval_graph_enabled": False,
+    }
+    first = {"release_sha": floor["source_sha"], "functions": {"Api": fixture_api}, "approval_graph_floor": None}
+    proof = {"verified": first, "production_run": "70"}
+    shared = {"approval_graph": registered, "native_spreadsheet": registered}
+    dormant = dict.fromkeys(shared, default)
+    assert coordinated_configuration(shared, {}) == floor
+    assert coordinated_configuration(shared, {"Api": 9}) == floor
+    assert coordinated_configuration(dormant, {"Api": 2}) is None
+    assert coordinated_configuration(shared | {"native_spreadsheet": active}, {}) == floor
+    for config, pins in (
+        ({"approval_graph": registered}, {}),
+        (shared | {"native_spreadsheet": default}, {}),
+        (shared | {"native_spreadsheet": registered | {"floor": floor | {"version": 10}}}, {}),
+        (shared | {"native_spreadsheet": registered | {"floor": floor | {"source_sha": "c" * 40}}}, {}),
+        (shared | {"native_spreadsheet": registered | {"floor": floor | {"production_run": 71}}}, {}),
+        (shared | {"native_spreadsheet": active}, {"Api": 9}),
+        (shared | {"approval_graph": active}, {"Api": 9}),
+        (shared, {"Api": 10}),
+        (shared, {"Unknown": 1}),
+        (shared, {"Api": True}),
+        (shared, {"Api": 9, "Worker": 3}),
+    ):
+        with expected_error(ValueError):
+            coordinated_configuration(config, pins)
+    assert graph_configuration(default, {"Api": 2}) == default
+    assert gate(default, {}, {"release_sha": None, "functions": {}})["result"] == "未活性"
+    assert gate(registered, {}, first, proof=proof)["floor"] == floor
+    prior_registration = {
+        "release_sha": "b" * 40,
+        "functions": {"Api": fixture_api | {"version": "10", "source_sha": "b" * 40}},
+        "approval_graph_floor": floor,
+    }
+    activation = {"verified": prior_registration, "production_run": "71"}
+    assert gate(active, {}, prior_registration, activation_proof=activation)["enabled"]
+    deployed = {
+        **prior_registration,
+        "functions": {
+            "Api": prior_registration["functions"]["Api"] | {"version": "11", "approval_graph_enabled": True}
+        },
+    }
+    verify_after(active, {}, deployed)
+    assert gate(active, {}, deployed)["enabled"]
+    assert gate(registered, {"Api": 9}, deployed)["enabled"] is False
+    rolled_back = {**prior_registration, "functions": {"Api": fixture_api}}
+    verify_after(registered, {"Api": 9}, rolled_back)
+    assert gate(registered, {}, rolled_back)["floor"] == floor
+    verify_after(default, {"Api": 2}, {"functions": {"Api": {"version": "2"}}})
+
+    for bad, pins in (
+        ({}, {}),
+        ({**default, "enabled": 1}, {}),
+        ({**registered, "floor": []}, {}),
+        ({**registered, "floor": floor | {"version": True}}, {}),
+        ({**registered, "floor": floor | {"source_sha": "invalid"}}, {}),
+        ({**default, "enabled": True, "activation_run": 71}, {}),
+        ({**active, "activation_run": None}, {}),
+        ({**registered, "activation_run": 71}, {}),
+        (registered, {"Api": 8}),
+        (registered, {"Api": 10}),
+        (active, {"Api": 9}),
+    ):
+        with expected_error(ValueError):
+            graph_configuration(bad, pins)
+    for config, pins, live, receipt, activation_receipt in (
+        (active, {}, first, proof, None),
+        (registered, {}, first, None, None),
+        (registered, {"Worker": 3}, first, proof, None),
+        (registered, {}, first | {"release_sha": "c" * 40}, proof, None),
+        (registered, {}, first | {"functions": {"Api": fixture_api | {"code_sha256": "other"}}}, proof, None),
+        (registered, {}, first | {"functions": {"Api": fixture_api | {"approval_graph_format": 0}}}, proof, None),
+        (active, {}, prior_registration, None, None),
+        (active, {}, prior_registration, None, activation | {"production_run": "99"}),
+        (default, {}, rolled_back, None, None),
+        (registered | {"floor": floor | {"version": 8}}, {}, rolled_back, None, None),
+        (registered, {}, rolled_back | {"functions": {"Api": fixture_api | {"version": "8"}}}, None, None),
+        (registered, {}, rolled_back | {"functions": {"Api": fixture_api | {"source_sha": "f" * 40}}}, None, None),
+    ):
+        with expected_error(ValueError):
+            gate(config, pins, live, proof=receipt, activation_proof=activation_receipt)
+    for current in (
+        deployed | {"approval_graph_floor": None},
+        deployed | {"functions": {"Api": fixture_api}},
+        deployed | {"functions": {"Api": fixture_api | {"version": "8", "approval_graph_enabled": True}}},
+    ):
+        with expected_error(ValueError):
+            verify_after(active, {}, current)
+
+    repository = "tsuji-tomonori/fumitsugi"
+    run = {
+        "id": 70,
+        "head_sha": floor["source_sha"],
+        "head_branch": "main",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        "path": ".github/workflows/deploy.yml",
+        "repository": {"full_name": repository},
+        "run_attempt": 2,
+    }
+    name = verify_run(run, repository, floor)
+    assert name == "live-versions-" + floor["source_sha"] + "-2"
+    for key, value in (
+        ("conclusion", "failure"),
+        ("head_sha", "d" * 40),
+        ("path", ".github/workflows/check.yml"),
+        ("repository", {"full_name": "other/repo"}),
+        ("run_attempt", 0),
+        ("head_branch", "feature"),
+    ):
+        with expected_error(ValueError):
+            verify_run(run | {key: value}, repository, floor)
+    g6 = {
+        "name": "G6 配備・本番確認・証跡",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 70,
+        "run_attempt": 2,
+    }
+    verify_g6([g6])
+    for jobs in ([], [g6, g6], [g6 | {"conclusion": "skipped"}], [g6 | {"status": "in_progress"}]):
+        with expected_error(ValueError, match="G6"):
+            verify_g6(jobs)
+    buffer = io.BytesIO()
+    with ZipFile(buffer, "w") as zip:
+        zip.writestr("verified.json", json.dumps(proof))
+    raw = buffer.getvalue()
+    metadata = {"name": name, "digest": "sha256:" + hashlib.sha256(raw).hexdigest(), "expired": False, "id": 5}
+    assert verify_archive(raw, metadata, name) == proof
+    for change in ({"expired": True}, {"digest": "sha256:other"}, {"name": "other"}):
+        with expected_error(ValueError):
+            verify_archive(raw, metadata | change, name)
+    commands = []
+
+    def gh_command(command, timeout):
+        commands.append(command)
+        path = command[-1]
+        if path.endswith("/runs/70"):
+            return json.dumps(run).encode()
+        if path.endswith("/runs/70/attempts/2/jobs"):
+            return json.dumps([{"jobs": [g6]}]).encode()
+        if path.endswith("/runs/70/artifacts"):
+            return json.dumps([{"artifacts": [metadata]}]).encode()
+        assert path.endswith("/artifacts/5/zip")
+        return raw
+
+    monkeypatch.setattr("subprocess.check_output", gh_command)
+    assert get_proof(repository, floor) == proof
+    assert len(commands) == 4
+    assert get_proof(repository, floor, joint=True) == proof
+    assert len(commands) == 8
+    deploy = Path(".github/workflows/deploy.yml").read_text()
+    assert deploy.index("-m packages.tools.ci.approval_graph_rollout") < deploy.index("deploy --parameters")
+    assert "approval-graph-gate-" in deploy
+    source = json.loads(Path("deploy/approval-graph.json").read_text())
+    assert graph_configuration(source, json.loads(Path("deploy/rollback.json").read_text())) == source
+    # 実際にdeploy.ymlが呼ぶ入口でも、共同床と表計算の本番ON拒否を使う。
+    from packages.tools.ci.approval_graph_rollout import run as rollout
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "deploy").mkdir()
+    before = tmp_path / "previous.json"
+    output = tmp_path / "gate.json"
+    monkeypatch.setenv("GITHUB_SHA", "e" * 40)
+    (tmp_path / "deploy/rollback.json").write_text("{}")
+
+    def save_config(graph, native):
+        (tmp_path / "deploy/approval-graph.json").write_text(json.dumps(graph))
+        (tmp_path / "deploy/native-spreadsheet.json").write_text(json.dumps(native))
+
+    save_config(default, default)
+    before.write_text(json.dumps({"release_sha": None, "functions": {}}))
+    rollout(before, output, repository)
+    assert json.loads(output.read_text())["enabled"] == {"approval_graph": False, "native_spreadsheet": False}
+    joint_api = fixture_api | {"native_spreadsheet_format": 1, "native_spreadsheet_enabled": False}
+    joint_before = {
+        "release_sha": floor["source_sha"],
+        "functions": {"Api": joint_api},
+        "approval_graph_floor": None,
+        "native_spreadsheet_floor": None,
+    }
+    joint_registered = {
+        "release_sha": "b" * 40,
+        "functions": {"Api": joint_api | {"version": "10", "source_sha": "b" * 40}},
+        "approval_graph_floor": floor,
+        "native_spreadsheet_floor": floor,
+    }
+    fetched = []
+
+    def receipt(repo, requested, *, joint=False):
+        assert repo == repository and joint is True
+        fetched.append(requested)
+        return {
+            "verified": joint_before if requested["production_run"] == 70 else joint_registered,
+            "production_run": str(requested["production_run"]),
+        }
+
+    monkeypatch.setattr("packages.tools.ci.approval_graph_rollout.get_proof", receipt)
+    save_config(registered, registered)
+    before.write_text(json.dumps(joint_before))
+    rollout(before, output, repository)
+    result = json.loads(output.read_text())
+    assert result["floor"] == floor and result["enabled"] == {"approval_graph": False, "native_spreadsheet": False}
+    assert fetched == [floor]
+    before.write_text(json.dumps(joint_registered))
+    save_config(active, registered)
+    rollout(before, output, repository)
+    assert json.loads(output.read_text())["enabled"] == {"approval_graph": True, "native_spreadsheet": False}
+    assert fetched[-1] == {"source_sha": "b" * 40, "production_run": 71}
+    save_config(registered, active)
+    with expected_error(ValueError, match="本番編集"):
+        rollout(before, output, repository)
+    save_config(registered, default)
+    with expected_error(ValueError, match="同一"):
+        rollout(before, output, repository)
 
 
 def test_incident_tracking():

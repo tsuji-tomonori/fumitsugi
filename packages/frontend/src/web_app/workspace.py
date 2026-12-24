@@ -22,6 +22,10 @@ from markdown_import import (
     name_key,
     validate_sections,
 )
+from native_state import submission_data
+from native_table_ui import controls as native_controls
+from native_table_ui import draw_table
+from native_tables import marker_locations, source_with_markers
 from navigation import address
 from organization_inputs import eligible_parents, leader_error
 from publication_review import render_comparison
@@ -117,7 +121,8 @@ def preview(event):
         return
     target.replaceChildren()
     try:
-        draft = sections(value("body"))
+        native = submission_data(value("body"), (state.get("view") or {}).get("settings", {}).get("id"))
+        draft = native[0] if native else sections(value("body"))
     except ValueError as exc:
         target.textContent = str(exc)
         return
@@ -311,7 +316,8 @@ async def collect_attachments(*, submitting=False):
 async def save():
     view = state["view"]
     doc = view["settings"]
-    draft = sections(value("body"))
+    native = submission_data(value("body"), doc["id"])
+    draft = native[0] if native else sections(value("body"))
     validate_sections(draft, IMPORT_LIMITS)
     attachments = await collect_attachments(submitting=True)
     await request(
@@ -322,6 +328,7 @@ async def save():
             "title": validate_title(value("title"), TITLE_MAX),
             "reason": value("revision-reason") or None,
             "sections": draft,
+            **({"spreadsheet": native[1]} if native else {}),
             "expected_route": view.get("publication_route"),
             "attachments": attachments,
             "cover_attachment": str(document.getElementById("cover-attachment").value) or None,
@@ -345,10 +352,12 @@ async def keep_personal():
     try:
         settings = state["view"]["settings"]
         attachments = await collect_attachments()
+        native = submission_data(text, settings["id"])
         body = dict(
             title=value("title"),
             text=text,
             reason=value("revision-reason") or None,
+            **({"spreadsheet": native[1]} if native else {}),
             generation=(state.get("personal") or {}).get("generation", 0),
             expected=settings["sequence"],
             attachments=attachments,
@@ -356,6 +365,10 @@ async def keep_personal():
             cover_attachment=str(document.getElementById("cover-attachment").value) or None,
         )
         state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
+    except StaleDecision as exc:
+        raise ValueError(
+            f"保存が競合しました。本文と表の入力はこの画面に残っています。最新版を別タブで確認してください。{exc}"
+        ) from exc
     except ServiceUnavailable as exc:
         raise ValueError(f"下書きの保存を確認できませんでした。入力内容はこの画面に残っています。{exc}") from exc
     state["view"].pop("intake", None)
@@ -388,6 +401,10 @@ async def confirm_submission():
     status.focus()
     try:
         await save()
+    except StaleDecision as exc:
+        raise ValueError(
+            f"保存が競合しました。本文と表の入力はこの画面に残っています。最新版を別タブで確認してください。{exc}"
+        ) from exc
     finally:
         status.hidden = True
         status.textContent = ""
@@ -576,7 +593,23 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True):
             t.h3(f"§{i} {section['heading']}")
             if targeted:
                 t.p("引用した節", classes="badge")
-            draw_body_section(section, state.get("reader_excerpt") if targeted else None, doc, work)
+            excerpt = state.get("reader_excerpt") if targeted else None
+            book = doc.get("spreadsheet")
+            if book:
+                tables = {table["id"]: table for table in book["tables"]}
+                shown, pos = set(), 0
+                for start, end, identifier in marker_locations(section["text"]):
+                    draw_body_section({"text": section["text"][pos:start]}, excerpt, doc, work)
+                    if identifier in tables:
+                        draw_table(tables[identifier])
+                        shown.add(identifier)
+                    pos = end
+                draw_body_section({"text": section["text"][pos:]}, excerpt, doc, work)
+                for ref in book["placements"]:
+                    if ref["section"] == i and ref["table"] not in shown:
+                        draw_table(tables[ref["table"]])
+            else:
+                draw_body_section(section, excerpt, doc, work)
     if show_attachments:
         attachment_list(doc, work)
 
@@ -875,6 +908,7 @@ def edit_page():
             button("自分の作業を読み込む", load_personal)
         saved = (state.get("personal") or {}) if state.get("use_personal") else {}
         intake = doc.get("intake", {})
+        native = saved.get("spreadsheet") if saved else doc.get("spreadsheet")
         editor_attrs = {"data_dirty": "true"} if intake else {}
         with t.div(classes="panel", on_input=preview, on_change=refresh_cover, data_edit="true", **editor_attrs):
             field(
@@ -890,12 +924,19 @@ def edit_page():
                 "本文（各節を「## 見出し」で開始）",
                 saved.get("text")
                 or intake.get("body")
-                or "\n".join("## " + s["heading"] + "\n" + s["text"] for s in doc["sections"])
+                or source_with_markers(doc["sections"], native)
                 or "## 概要\n",
                 True,
                 required=BODY_REQUIRED,
             )
-            rich_controls()
+            rich = rich_controls()
+            native_controls(
+                settings_doc["id"],
+                native,
+                rich,
+                address("編集・承認", settings_doc["id"]),
+                state["me"].get("native_spreadsheets", False),
+            )
             tags = [(g["id"], g["name"]) for g in state["groups"] if g["kind"] not in ("部署", "プロジェクト")]
             metadata = (
                 saved.get("metadata") if saved.get("metadata") is not None else list(doc.get("metadata", {}))
@@ -1057,7 +1098,26 @@ async def preview_admin_change():
 
 async def commit_admin_change():
     command, impact = state["change_preview"]
-    await request("organization-changes", "POST", {"change": command, "receipt": impact["receipt"]})
+    try:
+        await request("organization-changes", "POST", {"change": command, "receipt": impact["receipt"]})
+    except StaleDecision:
+        state["change_preview"] = None
+        try:
+            state["change_preview"] = (command, await request("organization-changes/preview", "POST", command))
+        except Exception:
+            render()
+            raise
+        state["message"] = "影響範囲が変わりました。最新の内容を確認してから確定してください。"
+        return
+    except ResourceUnavailable:
+        state["change_preview"] = None
+        try:
+            await navigate("組織")
+        except Exception:
+            render()
+            raise
+        state["message"] = "管理権限を確認してください。"
+        return
     await navigate("組織")
     state["message"] = "管理変更を記録しました。"
 
@@ -1089,6 +1149,15 @@ def change_controls():
                 t.p("既存セッションも次の照会から停止します。再招待だけでは解除されません。")
                 t.p(f"引継ぎが必要な単独リーダーの組織 {len(impact['sole'])}件　" + "、".join(impact["sole"]))
                 t.p(f"担当中の問い合わせ {len(impact['tickets'])}件　関連する閲覧申請 {len(impact['pending'])}件")
+                for key, label in (
+                    ("reviews", "担当する公開審査"),
+                    ("pending", "関連する閲覧申請のID"),
+                    ("grants", "再評価する承認済み閲覧権"),
+                    ("admin_possible", "Cognito管理者属性が未確認の審査候補"),
+                ):
+                    rows = impact.get(key)
+                    t.p(f"{label} 未確認" if rows is None else f"{label} {len(rows)}件　" + "、".join(rows))
+                t.p("操作中の管理者：" + (impact.get("admin_retained") or "未確認") + " は利用を継続します。")
             else:
                 t.p(f"設定・規程からの参照 {impact['references']}件")
             style = "danger" if command["action"] in ("削除", "利用停止") else ""
@@ -1111,13 +1180,21 @@ def membership_table(rows):
     with t.div(classes="table-scroll"), t.table():
         t.caption("所属一覧")
         with t.thead(), t.tr():
-            for label in ("所属区分", "所属先", "氏名", "表示名", "利用者ID", "役割"):
+            for label in ("所属区分", "所属先", "氏名", "表示名", "利用者ID", "役割", "利用状態"):
                 t.th(label, scope="col")
         with t.tbody():
             for row in rows:
                 with t.tr():
-                    for field_name in ("membership", "source", "name", "display_name", "subject", "role"):
-                        t.td(row[field_name] or "未登録")
+                    for field_name in (
+                        "membership",
+                        "source",
+                        "name",
+                        "display_name",
+                        "subject",
+                        "role",
+                        "status",
+                    ):
+                        t.td(row.get(field_name) or "未登録")
 
 
 async def load_profile():

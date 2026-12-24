@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from packages.backend.src.spreadsheet import Workbook, validate_sections
+
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 DocumentKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Keys = Annotated[list[Text], Field(max_length=32)]
@@ -103,7 +105,7 @@ class ApprovalPreview(Input):
 
 class Section(Input):
     heading: Text
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=8000)]
 
 
 AttachmentName = Annotated[str, StringConstraints(pattern=r"^[^/\\\x00-\x1f]{1,100}$")]
@@ -135,6 +137,7 @@ class Revision(Input):
     expected: int
     sections: Annotated[list[Section], Field(min_length=1, max_length=50)]
     expected_route: Annotated[list[Text | PlanStage], Field(max_length=320)] | None = None
+    spreadsheet: Workbook | None = None
     attachments: Annotated[list[Attachment], Field(max_length=5)] = []
     cover_attachment: AttachmentName | None = Field(
         default=None, description="この版の静止PNG添付のファイル名。指定しない場合はカバーを表示しません。"
@@ -142,6 +145,10 @@ class Revision(Input):
 
     @model_validator(mode="after")
     def check_size(self):
+        validate_sections(
+            [s.model_dump() for s in self.sections],
+            self.spreadsheet.model_dump() if self.spreadsheet is not None else None,
+        )
         if sum(len(s.text.encode()) for s in self.sections) > 50000:
             raise ValueError("本文は50 KB以内にしてください。")
         check_attachments(self.attachments)
@@ -246,6 +253,7 @@ class PersonalDraft(Input):
     reason: Text | None = None
     expected: int
     generation: int
+    spreadsheet: Workbook | None = None
     attachments: Annotated[list[Attachment], Field(max_length=5)] | None = None
     metadata: Keys | None = None
     cover_attachment: AttachmentName | None = None

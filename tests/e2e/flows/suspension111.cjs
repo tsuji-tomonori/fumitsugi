@@ -1,0 +1,157 @@
+const assert = require("node:assert/strict");
+const {mkdir} = require("node:fs/promises");
+const {join} = require("node:path");
+
+module.exports = async function suspension111(browser, portal, evidence) {
+  assert.equal(new URL(portal).hostname,"127.0.0.1");
+  const admin="browser-fixture", writer="editor-fixture", reader="reader-fixture";
+  const targetToken="suspension-fixture", peerToken="suspension-peer-fixture", target="suspend-reviewer", peer="suspend-peer";
+  const fixture=await browser.newContext(), screenshots=[];
+  const contexts=[];
+  const change={action:"利用停止",target};
+  async function api(token,path,status,method="GET",data) {
+    const reply=await fixture.request.fetch(new URL("api/"+path,portal).href,{method,data,headers:{Authorization:"Bearer "+token}});
+    assert.equal(reply.status(),status,method+" "+path+" "+await reply.text());
+    return reply.json();
+  }
+  async function capture(page,id) {
+    if (!evidence) return;
+    assert.doesNotMatch(await page.locator("body").innerText(),/Bearer\s+\S+|(?:suspension|browser|editor|reader)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await mkdir(evidence,{recursive:true});
+    await page.screenshot({path:join(evidence,id+".png"),animations:"disabled"});
+    screenshots.push(id);
+  }
+  try {
+    const names={name:"合成同名",display_name:"同じ表示名"};
+    for(const token of [targetToken,peerToken]) {
+      const current=await api(token,"profile",200);
+      await api(token,"profile",200,"PUT",{...names,expected:current.generation});
+    }
+    const enable={action:"付与",target};
+    const enabling=await api(admin,"organization-changes/preview",200,"POST",enable);
+    await api(admin,"organization-changes",200,"POST",{change:enable,receipt:enabling.receipt});
+    const delegated=await api(admin,"groups",201,"POST",{
+      kind:"部署",name:"合成・停止時の委任先",leaders:[target],members:["reader",peer],
+    });
+    const project=await api(admin,"groups",201,"POST",{
+      kind:"プロジェクト",name:"合成・停止時の審査",leaders:["writer"],
+    });
+    async function revision(steps,accessSteps) {
+      const doc=await api(writer,"documents",201,"POST",{project:project.id,steps,access_steps:accessSteps});
+      const path="documents/"+doc.id;
+      let revision=await api(writer,path+"/revisions",201,"POST",{
+        title:"合成・停止前の版",expected:doc.sequence,sections:[{heading:"合成",text:"確認用本文"}],
+      });
+      if (revision.draft) {
+        const work=await api(writer,path+"?workspace=true",200);
+        if (work.progress.assignee==="管理者") revision=await api(admin,path+"/votes",200,"POST",{
+          expected:revision.sequence,revision:revision.draft,accept:true,
+        });
+      }
+      return {id:doc.id,path,revision};
+    }
+    const direct=await revision(["person/"+target,"person/"+peer],[]);
+    assert.ok(direct.revision.draft);
+    const accessDoc=await revision([],["delegate/"+delegated.id]);
+    const approvedDoc=await revision([],["delegate/"+delegated.id]);
+    async function apply(doc) {
+      assert.ok(doc.revision.published);
+      let grant=await api(reader,doc.path+"/access-requests",201,"POST");
+      if (grant.steps[grant.votes.length]==="admin") grant=await api(admin,"access-requests/"+grant.id+"/votes",200,"POST",{
+        expected:grant.generation,accept:true,
+      });
+      assert.equal(grant.steps[grant.votes.length],delegated.id);
+      return grant;
+    }
+    const pending=await apply(accessDoc);
+    const grant=await apply(approvedDoc);
+    const approved=await api(targetToken,"access-requests/"+grant.id+"/votes",200,"POST",{expected:grant.generation,accept:true});
+    assert.equal(approved.status,"承認済み");
+    await api(reader,approvedDoc.path,200);
+    async function open(token,width,same) {
+      const context=same||await browser.newContext({locale:"ja-JP",viewport:{width,height:900},extraHTTPHeaders:{"X-Test-Screen":"organization"}});
+      if(!same) {contexts.push(context);await context.addInitScript(t=>localStorage.setItem("access",t),token);}
+      const page=await context.newPage();
+      await page.goto(new URL("#/organization",portal).href);
+      await page.getByRole("heading",{name:"組織",exact:true}).waitFor();
+      return {page,context};
+    }
+    // 二つの既存タブを同じトークンに束縛する。
+    const first=await open(targetToken,390), second=await open(targetToken,390,first.context);
+    for(const {page} of [first,second]) {
+      await page.getByRole("button",{name:"自分のプロフィールを確認",exact:true}).press("Enter");
+      await page.locator("#my-display").waitFor();
+      await page.locator("#my-display").fill("停止後に保存されない名前");
+    }
+    const operator=(await open(admin,1280)).page;
+    await operator.getByText("組織と管理権限の変更",{exact:true}).press("Enter");
+    await operator.locator("#change-action").selectOption("利用停止");
+    await operator.locator("#change-target").fill(target);
+    async function responseFor(page,action,path,status) {
+      const received=page.waitForResponse(res=>new URL(res.url()).pathname==="/api/"+path && ["POST","PUT"].includes(res.request().method()));
+      await action.press("Enter");
+      const reply=await received;
+      assert.equal(reply.status(),status,await reply.text());
+      return reply.json();
+    }
+    const before=await responseFor(operator,operator.getByRole("button",{name:"影響範囲を確認",exact:true}),"organization-changes/preview",200);
+    const panel=operator.getByRole("heading",{name:"管理変更の確認",exact:true}).locator("..");
+    await panel.waitFor();
+    assert.ok(before.documents.includes(direct.id),"[suspension-direct-impact] 所属外の直接担当");
+    assert.ok(before.reviews.includes(direct.id));
+    assert.ok(before.pending.includes(pending.id),"[suspension-delegated-impact] 委任担当の未処理申請");
+    assert.ok(before.grants.includes(approved.id),"[suspension-grant-impact] 以前の承認済み閲覧権");
+    assert.equal(before.admin_retained,"browser-user");
+    await panel.getByText(new RegExp("^担当する公開審査 "+before.reviews.length+"件")).waitFor();
+    await capture(operator,"111-suspension-impact");
+    // 画面を開いたまま対象者が第1段階を確定する。同じ文書IDでも状態が変わるので旧影響票を拒否する。
+    const voted=await api(targetToken,direct.path+"/votes",200,"POST",{
+      expected:direct.revision.sequence,revision:direct.revision.draft,accept:true,
+    });
+    assert.ok(voted.draft);
+    const refreshed=operator.waitForResponse(res=>new URL(res.url()).pathname==="/api/organization-changes/preview"&&res.request().method()==="POST");
+    await responseFor(operator,operator.getByRole("button",{name:"変更を確定",exact:true}),"organization-changes",409);
+    const after=await (await refreshed).json();
+    assert.notEqual(after.receipt,before.receipt);
+    assert.ok(after.reviews.includes(direct.id));
+    await operator.getByText("影響範囲が変わりました。最新の内容を確認してから確定してください。",{exact:true}).waitFor();
+    await capture(operator,"111-suspension-stale-impact");
+    const applied=await responseFor(operator,operator.getByRole("button",{name:"変更を確定",exact:true}),"organization-changes",200);
+    assert.equal(applied.actor,"browser-user");assert.equal(applied.id,after.receipt);
+    assert.deepEqual(applied.impact,after);
+    await operator.getByText("管理変更を記録しました。",{exact:true}).waitFor();
+    const again=await api(admin,"organization-changes",200,"POST",{change,receipt:after.receipt});
+    assert.deepEqual(again,applied);
+    assert.equal((await api(admin,"me",200)).admin,true);
+    // 旧トークンを保持した1つ目のタブは実403で閉じ、別タブの旧操作も共有ストレージの失効で閉じる。
+    let attempted=0;second.page.on("request",req=>{if(new URL(req.url()).pathname==="/api/profile"&&req.method()==="PUT")attempted++;});
+    const denied=await responseFor(first.page,first.page.getByRole("button",{name:"プロフィールを保存",exact:true}),"profile",403);
+    assert.equal(denied.detail,"このアカウントの利用は停止されています。");
+    await first.page.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
+    assert.equal(await first.page.locator("#my-display").count(),0);
+    await capture(first.page,"111-suspension-session");
+    await second.page.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
+    assert.equal(await second.page.getByRole("button",{name:"プロフィールを保存",exact:true}).count(),0);
+    assert.equal(attempted,0);
+    await capture(second.page,"111-suspension-other-tab");
+    const roster=await api(admin,"groups/"+delegated.id+"/members",200);
+    assert.equal(roster.find(row=>row.subject===target).status,"利用停止");
+    assert.equal(roster.find(row=>row.subject===peer).status,"有効");
+    assert.deepEqual([roster.find(row=>row.subject===target).name,roster.find(row=>row.subject===peer).name],[names.name,names.name]);
+    assert.equal((await api(peerToken,"profile",200)).display_name,names.display_name);
+    const requests=await api(reader,"access-requests",200);
+    for(const id of [pending.id,approved.id]) assert.equal(requests.find(row=>row.id===id).status,"再申請が必要");
+    await api(reader,approvedDoc.path,404);
+    await api(reader,accessDoc.path+"/access-requests",409,"POST");
+    await api(peerToken,direct.path+"/votes",409,"POST",{expected:voted.sequence,revision:voted.draft,accept:true});
+    await api(targetToken,"me",403);
+    return screenshots;
+  } finally {await Promise.all(contexts.map(context=>context.close()));await fixture.close();}
+};
+
+if(require.main===module) (async()=>{
+  const browser=await require("playwright").chromium.launch();
+  try{await module.exports(browser,"http://127.0.0.1:"+process.env.FUMITSUGI_TEST_PORT+"/",process.env.FUMITSUGI_SUSPENSION_EVIDENCE_DIR);}
+  finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

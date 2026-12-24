@@ -31,9 +31,16 @@ SESSION_CHECK_SHAPES = {
     "ACCESS-018": (
         ("template", "synthesize", "prepare_synthesis"),
         ("json", "os", "shutil", "subprocess", "sys", "pytest", "Path", "Template"),
-        "270cdd749e7133a01befa169f957dd21926982dce9167d08af5091c62ef45f79",
+        (
+            "270cdd749e7133a01befa169f957dd21926982dce9167d08af5091c62ef45f79",
+            # 並列承認の設定・補助モジュールも合成用の隔離checkoutへコピーする版。
+            # 認証設定の検査本体・実テンプレート読み戻しは従来どおり。
+            "4135c81d14b91dda02b3d3dd7800f2ada985fd52faa81ee03c0fd55fca5082a3",
+            # 共同床の表計算設定ファイルも合成環境に追加する版。他の検査条件は同一。
+            "796690469ee577507f29a9b45741b73a52af1e142459bec4a69e87f182473425",
+        ),
     ),
-    "ACCESS-001": ((), ("json", "Mock"), "a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef"),
+    "ACCESS-001": ((), ("json", "Mock"), ("a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef",)),
 }
 STORAGE_FIELDS = {
     "AWS::S3::Bucket": {"PublicAccessBlockConfiguration", "VersioningConfiguration", "DeletionPolicy"},
@@ -583,7 +590,7 @@ def session_asserts(sha, snapshot, cid, methods):
     if not check or check[:2] != (name, SESSION_TESTS[cid]) or not methods or set(methods) - {"POST", "DELETE"}:
         return False
     fixtures, globals_, expected = SESSION_CHECK_SHAPES[cid]
-    return session_check_shape(version_text(sha, filename) or "", name, fixtures, globals_) == expected
+    return session_check_shape(version_text(sha, filename) or "", name, fixtures, globals_) in expected
 
 
 def session_revision(sha):

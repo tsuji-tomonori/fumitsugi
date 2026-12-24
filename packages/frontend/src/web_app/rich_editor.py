@@ -2,6 +2,10 @@
 
 from editor import inline_link, visual_blocks, visual_inline
 from js import Event, document, window
+from native_inline_ui import InlineEditor
+from native_inline_ui import render as render_native
+from native_state import lookup, pending
+from native_tables import MARKER
 from puepy import t
 from pyodide.ffi import create_proxy
 from ui import bubbles_options
@@ -94,6 +98,8 @@ def read_inline(parent):
 def read_block(block):
     kind = str(block.dataset.richBlock)
     if kind == "raw":
+        if block.hasAttribute("data-native-marker"):
+            return str(block.getAttribute("data-native-marker"))
         return str(block.textContent)
     if (
         block.hasAttribute("data-rich-blank")
@@ -162,6 +168,7 @@ class RichEditor:
         self.position = -1
         self.saved_selection = None
         self.composing = False
+        self.native_inline = InlineEditor(self.announce)
 
     @property
     def source(self):
@@ -180,7 +187,11 @@ class RichEditor:
         self.current = []
         self.saved_selection = None
         for kind, raw, content in visual_blocks(source):
-            if kind == "raw":
+            if kind == "raw" and (match := MARKER.fullmatch(raw)) and (table := lookup(match[1])):
+                node = add(self.surface, "div", data_rich_block="raw", data_native_marker=raw, tabindex=0)
+                box = document.getElementById("native-book")
+                render_native(node, table, str(box.dataset.nativeEnabled) == "true")
+            elif kind == "raw":
                 node = add(
                     self.surface, "pre", raw, data_rich_block=kind, aria_label="原文の記法を保持", tabindex=0
                 )
@@ -230,6 +241,9 @@ class RichEditor:
             self.mount(markdown)
 
     def toggle(self, event):
+        if pending():
+            self.announce("編集中のセルを確定または取り消してください。")
+            return
         opening = self.surface.hidden
         self.surface.hidden = not opening
         self.source.hidden = opening
@@ -248,6 +262,8 @@ class RichEditor:
         self.announce("整形編集では未対応の記法を変更しません。原文で編集できます。" if opening else "")
 
     def sync(self, event=None):
+        if event and event.target.closest("[data-inline-table]"):
+            return
         if self.composing or (event and getattr(event, "isComposing", False)):
             return
         active = self.editable_at(event.target) if event else None
@@ -260,10 +276,16 @@ class RichEditor:
         self.apply("\n".join(self.current))
         self.track_selection()
 
-    def composition_start(self, _event):
+    def composition_start(self, event):
+        if event.target.closest("[data-inline-table]"):
+            self.native_inline.composing = True
+            return
         self.composing = True
 
     def composition_end(self, event):
+        if event.target.closest("[data-inline-table]"):
+            self.native_inline.composing = False
+            return
         self.composing = False
         self.sync(event)
 
@@ -305,6 +327,9 @@ class RichEditor:
 
     def format(self, action):
         def run(_event):
+            if pending():
+                self.announce("編集中のセルを確定または取り消してください。")
+                return
             if self.composing:
                 return
             current = self.selection()
@@ -404,6 +429,9 @@ class RichEditor:
 
     def history_action(self, offset):
         def run(_event):
+            if pending():
+                self.announce("編集中のセルを確定または取り消してください。")
+                return
             target = self.position + offset
             if not self.composing and 0 <= target < len(self.history):
                 current = self.selection()
@@ -418,6 +446,8 @@ class RichEditor:
         return run
 
     def before_input(self, event):
+        if event.target.closest("[data-inline-table]"):
+            return
         target = self.editable_at(event.target)
         kind = str(event.inputType)
         if kind in ("historyUndo", "historyRedo"):
@@ -432,6 +462,8 @@ class RichEditor:
             event.stopPropagation()
 
     def keydown(self, event):
+        if self.native_inline.key(event):
+            return
         if self.composing or event.isComposing:
             return
         key = str(event.key).lower()
@@ -449,6 +481,8 @@ class RichEditor:
             self.history_action(1 if key == "y" or event.shiftKey else -1)(event)
 
     def plaintext(self, event):
+        if event.target.closest("[data-inline-table]"):
+            return
         event.preventDefault()
         data = event.clipboardData
         if not data or self.composing:
@@ -499,6 +533,7 @@ def rich_controls():
         hidden=True,
         aria_keyshortcuts="Alt+F10",
         on_input=editor.sync,
+        on_click=editor.native_inline.click,
         on_beforeinput=editor.before_input,
         on_keydown=editor.keydown,
         on_keyup=editor.track_selection,
@@ -508,3 +543,5 @@ def rich_controls():
         on_compositionstart=editor.composition_start,
         on_compositionend=editor.composition_end,
     )
+
+    return editor

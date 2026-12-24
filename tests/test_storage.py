@@ -418,6 +418,7 @@ def test_document_windows(checked_response):
             "membership": "直接",
             "name": None,
             "display_name": None,
+            "status": "有効",
         }
         for subject, role in (("lead", "リーダー"), ("owner", "リーダー"), ("reader", "メンバー"))
     ]

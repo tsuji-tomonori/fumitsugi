@@ -1,3 +1,7 @@
+from typing import Literal
+
+from pydantic import Field
+
 from packages.backend.src.responses.common import Output
 from packages.backend.src.schemas import OrganizationChange
 
@@ -7,6 +11,7 @@ class Identity(Output):
     auditor: bool
     admin: bool
     approval_graph_enabled: bool | None = None
+    native_spreadsheets: bool | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FieldDefinition(Output):
@@ -85,6 +90,7 @@ class Membership(Output):
     group: str
     membership: str
     role: str
+    status: Literal["有効", "利用停止"] = "有効"
 
 
 class VisibleGroup(GroupSummary):
@@ -130,6 +136,15 @@ class ChangeImpact(Output):
     groups: list[str]
     documents: list[str]
     references: int
+    sole: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    tickets: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    pending: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    reviews: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    grants: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    admin_possible: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    admin_retained: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    basis: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    profile_generation: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ChangeAudit(Output):

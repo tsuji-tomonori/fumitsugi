@@ -174,6 +174,12 @@ jobs:
         if: steps.current.outputs.deploy == 'true'
         run: uv run --all-groups --locked python -m packages.tools.ci.alias_history before "$RUNNER_TEMP/aliases"
 
+      - name: 並列承認・表計算の共同互換性床と有効化前証跡を照合
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --all-groups --locked python -m packages.tools.ci.approval_graph_rollout "$RUNNER_TEMP/aliases/previous.json" "$RUNNER_TEMP/aliases/graph-gate.json"
+
       - name: 検証に成功した配布物を特定
         id: source
         if: steps.current.outputs.deploy == 'true'
@@ -265,6 +271,12 @@ jobs:
       - name: 本番検証済みの関数版と配備元を照合
         if: steps.current.outputs.deploy == 'true' && steps.smoke.outputs.lifecycle_sha == github.sha
         run: uv run --all-groups --locked python -m packages.tools.ci.alias_history after "$RUNNER_TEMP/aliases"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          name: approval-graph-gate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aliases/graph-gate.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.current.outputs.deploy == 'true'
         with:

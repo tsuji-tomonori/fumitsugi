@@ -240,19 +240,37 @@ class Governance:
     def requires_access(self, doc):
         return doc.get("request_access", False) or bool(self.steps(doc, "access_steps"))
 
+    def assignee_candidates(self, step, doc):
+        if step == "admin":
+            # Cognito 由来の管理者全員の名簿は保持していない。
+            return None
+        if step.startswith("person/"):
+            return {step[7:]}
+        if step == "department":
+            return {
+                subject for group in self.scopes(doc) if group["kind"] == "部署" for subject in group["leaders"]
+            }
+        if step in ("provider", "project_leader"):
+            project = self.row("group", doc["project"])
+            return set(project["leaders"]) | (set(project["members"]) if step == "provider" else set())
+        return set(self.row("group", step)["leaders"])
+
     def assigned(self, step, doc, subject):
         if subject in administrators(self.db).get("disabled", []):
             return False
-        if step == "admin":
-            return subject == self.me and self.admin
-        if step.startswith("person/"):
-            return subject == step[7:]
-        if step == "department":
-            return any(subject in g["leaders"] for g in self.scopes(doc) if g["kind"] == "部署")
-        if step in ("provider", "project_leader"):
-            project = self.row("group", doc["project"])
-            return subject in project["leaders"] or (step == "provider" and subject in project["members"])
-        return subject in self.row("group", step)["leaders"]
+        candidates = self.assignee_candidates(step, doc)
+        return subject == self.me and self.admin if candidates is None else subject in candidates
+
+    def active_route(self, doc, steps, applicant=None):
+        disabled = set(administrators(self.db).get("disabled", []))
+        if not disabled:
+            return True
+        return all(
+            not candidates.intersection(disabled)
+            or any(self.audience_for(doc, actor) for actor in candidates - disabled - {applicant})
+            for step in steps
+            if (candidates := self.assignee_candidates(graph.assignee(step), doc)) is not None
+        )
 
     def reviews_route(self, doc, item, route):
         current = set(self.steps(doc, route, item["author"]))
@@ -260,7 +278,8 @@ class Governance:
 
     def prior_voter(self, step, doc, voter):
         if step == "admin":
-            return administrators(self.db)["roles"].get(voter, True)
+            roles = administrators(self.db)
+            return voter not in roles.get("disabled", []) and roles["roles"].get(voter, True)
         return self.assigned(step, doc, voter)
 
     def route_assigned(self, step, doc, subject):
@@ -276,7 +295,9 @@ class Governance:
         except Problem:
             return False
         for stage_id, role, voter in entries:
-            if not self.prior_voter(role, doc, voter):
+            if not self.prior_voter(role, doc, voter) or not self.audience_for(doc, voter):
+                return False
+            if stage_id is not None and voter in administrators(self.db).get("disabled", []):
                 return False
             if (
                 stage_id is not None
@@ -286,8 +307,23 @@ class Governance:
                 return False
         return True
 
+    def pending_route_available(self, doc, item):
+        steps = graph.unvoted(item)
+        if graph.graph_plan(item["steps"]):
+            return not self.blocked_stages(doc, steps, item["author"])
+        disabled = set(administrators(self.db).get("disabled", []))
+        return self.active_route(doc, steps, item["author"]) and all(
+            not candidates or any(self.audience_for(doc, actor) for actor in candidates - disabled)
+            for step in steps
+            if (candidates := self.assignee_candidates(step, doc)) is not None
+        )
+
     def valid_route(self, doc, item, route):
-        return self.steps(doc, route, item["author"]) == item["steps"] and self.voted_by_current(doc, item)
+        return (
+            self.steps(doc, route, item["author"]) == item["steps"]
+            and self.voted_by_current(doc, item)
+            and self.pending_route_available(doc, item)
+        )
 
     def active_stage(self, item, stage_id, expected):
         if not graph.graph_plan(item["steps"]):
@@ -419,6 +455,7 @@ class Governance:
         require(
             not self.blocked_stages(doc, steps, self.me), 422, "承認できる担当者がいない段階を確認してください。"
         )
+        require(self.active_route(doc, steps, self.me), 409, "利用停止した担当者の承認経路を確認してください。")
         row = {
             "id": key,
             "document": doc["id"],

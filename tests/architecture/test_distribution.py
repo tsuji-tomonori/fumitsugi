@@ -531,6 +531,9 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES, GRID_SCRIPT
+    from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
+    from packages.tools.ci.native_spreadsheet_browser import SCRIPT as NATIVE_SCRIPT
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
     from packages.tools.testing.frontend_build_coverage import INPUTS as FRONTEND_INPUTS
     from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
@@ -568,6 +571,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         Path(ENTRY),
         *(next((ROOT / pkg).glob("*.py")).relative_to(ROOT) for pkg in RUNTIME),
         Path("tests/e2e/screens.json"),
+        NATIVE_SCRIPT,
+        GRID_SCRIPT,
         BROWSER_SOURCE / "app.py",
         BROWSER_SOURCE / "workspace.py",
         *(Path(name) for name in FRONTEND_INPUTS),
@@ -642,6 +647,31 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
+    write(
+        NATIVE_BROWSER,
+        {
+            "source": source,
+            "distribution": fingerprint.hexdigest(),
+            "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
+            "capability": "native-spreadsheet-187-189",
+            "gridCases": GRID_CASES,
+            "gridObservations": {
+                "touchHandles": "both-ends-CDP",
+                "ime": "trusted-composition-start-and-Enter; synthetic-insertText-end",
+                "inlineEditor": "1280/390/320; literal/IME/cancel/pending/no-write/revoked/expand-position",
+                "revokedWrite": 403,
+                "restore": "new-version-same-table-and-body",
+            },
+            "grid_script": sha256((checkout / GRID_SCRIPT).read_bytes()).hexdigest(),
+            "scope": "isolated-synthetic-only",
+            "feature_flag": "on-for-fixture",
+            "browser": "Chromium 141.0.0.0",
+            "cases": CASES,
+            "http": {"personalSaved": 200, "personalConflict": 409, "publicationConflict": 409},
+            "externalRequests": 0,
+            "pageErrors": 0,
+        },
+    )
     raw = {}
     for mode, phases in WORKFLOWS.items():
         row = coverage_receipt(mode, {1, 2}, {(2, 3)}) | {
@@ -781,6 +811,11 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     tablet.write_bytes(_png(820, 1250))
     run_reports(message="版・実行元・内容の不一致")
     tablet.write_bytes(original_tablet)
+    native = extracted / NATIVE_BROWSER
+    native_original = native.read_bytes()
+    native.write_text(json.dumps(json.loads(native_original) | {"cases": CASES[:-1]}))
+    run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
+    native.write_bytes(native_original)
     run_receipt = extracted / RUN_RECEIPT
     original_receipt = run_receipt.read_bytes()
     incomplete = json.loads(original_receipt)
@@ -846,6 +881,11 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
             source | {"event": "pull_request", "pr": "9"},
             (checkout / "build/frontend.json").read_bytes(),
         ),
+    )
+    write(
+        NATIVE_BROWSER,
+        json.loads((checkout / NATIVE_BROWSER).read_text())
+        | {"source": source | {"event": "pull_request", "pr": "9"}},
     )
     subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
     pr_run = tmp_path / "pr-run"

@@ -22,6 +22,9 @@
   --reader-ai-soft: light-dark(#f3edff, #302444);
   --highlight: light-dark(#ffedb8, #554011);
   --layer-sticky: 1;
+  --layer-grid-cell: 2;
+  --layer-grid-handle: 2;
+  --layer-grid-header: 3;
   --layer-suggestions: 4;
   --gap: 16px;
   --space: 24px;
@@ -298,3 +301,118 @@ button.danger:focus-visible { outline-color: var(--error); }
 .approval-graph-arrow { text-align: center; color: var(--muted); margin: 0; }
 [id$="-graph-rows"] > fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 6px; margin: .5rem 0; }
 .approval-graph-caption { margin: 0; font-weight: 650; color: var(--brand-ink); }
+
+/* Native grid: scroll is limited to the sheet, not the surrounding document. */
+#native-grid-dialog {
+    width: min(92vw, 880px);
+    max-width: 96vw;
+    max-height: 92vh;
+    overflow: auto;
+}
+#native-grid-dialog.native-grid-expanded {
+    width: 96vw;
+    max-width: 96vw;
+}
+.native-grid-scroll {
+    overflow: auto;
+    isolation: isolate;
+    max-width: 100%;
+    max-height: 46vh;
+    scroll-padding: 32px 0 0 44px;
+    border: 1px solid currentColor;
+}
+.native-grid-scroll table {
+    width: max-content;
+    min-width: max-content;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+}
+.native-grid-scroll th,
+.native-grid-scroll td {
+    border: 1px solid currentColor;
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.native-grid-scroll th {
+    position: sticky;
+    z-index: var(--layer-grid-header);
+    background: var(--surface);
+    color: var(--ink);
+    min-width: 44px;
+    height: 32px;
+}
+.native-grid-scroll thead th {
+    top: 0;
+}
+.native-grid-scroll tbody th {
+    left: 0;
+}
+.native-grid-scroll td.grid-fixed {
+    background: var(--surface);
+    color: var(--ink);
+    z-index: var(--layer-grid-cell);
+}
+.native-grid-scroll td[aria-selected="true"] {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+.native-grid-scroll td:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -3px;
+}
+.grid-resize {
+    touch-action: none;
+    min-width: 24px;
+    padding: 0 4px;
+    margin-left: 4px;
+    cursor: ew-resize;
+}
+#native-grid-dialog details .row {
+    flex-wrap: wrap;
+}
+#native-grid-dialog input[type="number"] {
+    width: 6rem;
+    min-width: 0;
+}
+
+#native-grid-dialog .row {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.native-grid-scroll td {
+    position: relative;
+}
+.grid-range-handle {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--focus);
+    touch-action: none;
+    z-index: var(--layer-grid-handle);
+    cursor: grab;
+}
+.grid-range-handle.anchor {
+    top: 0;
+    left: 0;
+}
+.grid-range-handle.focus {
+    bottom: 0;
+    right: 0;
+}
+
+.rich-body [data-native-marker] {max-width: 100%; min-width: 0;}
+.native-inline-scroll {overflow-x: auto; max-width: 100%;}
+.native-inline-scroll table {width: max-content; min-width: 100%;}
+.native-inline-scroll td {min-width: 6rem; max-width: 11rem; vertical-align: top;}
+.native-inline-cell {width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); background: var(--surface); border: 1px solid var(--line);}
+.native-inline-cell:focus-visible {outline: 2px solid var(--focus);}
+.native-inline-scroll [data-native-editing] textarea,
+.native-inline-scroll [data-native-editing] select {width: 100%; min-width: 0;}
+.native-inline-scroll td[aria-selected="true"] {outline: 2px solid var(--focus); outline-offset: -2px;}

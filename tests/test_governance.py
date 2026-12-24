@@ -523,6 +523,41 @@ def check_invitation_identity(wiki, svc):
     assert {key: wiki.db.rows(key) for key in before} == before
     assert not wiki.row("profile", second["id"]).get("disabled")
     assert all("@" not in str(profile) for profile in before["profile"])
+    from botocore.exceptions import EndpointConnectionError
+
+    for malformed in (
+        b"not-json",
+        b"{}",
+        b'{"subject":""}',
+        b'{"subject":42}',
+        b'{"subject":"private@example.invalid"}',
+    ):
+        svc.invoke.return_value = {"Payload": io.BytesIO(malformed)}
+        with pytest.raises(Problem) as failure:
+            invite(wiki, body)
+        assert failure.value.code == 503
+        assert {key: wiki.db.rows(key) for key in before} == before
+    svc.invoke.side_effect = EndpointConnectionError(endpoint_url="https://example.invalid")
+    with pytest.raises(Problem) as failure:
+        invite(wiki, body)
+    assert failure.value.code == 503
+    assert {key: wiki.db.rows(key) for key in before} == before
+    svc.invoke.side_effect = None
+    # 返された同じsubだけが再登録される。別の同名者や停止済み主体を復活させない。
+    result(second["id"])
+    assert invite(wiki, body.model_copy(update={"email": "second@example.invalid"})) == second
+    assert {key: wiki.db.rows(key) for key in before} == before
+    # 同じ連絡先が新しいsubに再割当された場合、旧主体の停止・所属・権限を引き継がない。
+    result("rejoined")
+    resumed = invite(wiki, body)
+    assert resumed["id"] == "rejoined" != first["id"]
+    assert not wiki.row("profile", resumed["id"]).get("disabled")
+    from packages.backend.src.organization_changes import administrators
+
+    roles = administrators(wiki.db)
+    assert first["id"] in roles["disabled"] and resumed["id"] not in roles.get("roles", {})
+    assert all(resumed["id"] not in g["members"] + g["leaders"] for g in wiki.db.rows("group"))
+    assert all("@" not in str(profile) for profile in wiki.db.rows("profile"))
 
 
 def test_cognito_invitation_retry(monkeypatch, expected_error):
@@ -1927,3 +1962,86 @@ def test_personal_draft_attachments(client, checked_response):
     with checked_response("read-cleared-files", draft) as response:
         saved = response.json()["draft"]
         assert (saved["generation"], saved["attachments"]) == (3, [])
+
+
+def test_suspension_approval_impact(wiki, expected_error):
+    """停止前に所属外の審査・委任・既承認の影響を照合し、古い票と停止後の経路を拒否する。同名の別人と残る管理者の操作を保持する。"""
+    from packages.backend.src.directory import roster
+    from packages.backend.src.organization_changes import administrators, apply, preview
+    from packages.backend.src.schemas import OrganizationChange
+
+    wiki.admin = True
+    user = "target"
+    for subject in (user, "peer"):
+        wiki.db.put("profile", dict(id=subject, name="同名", display_name="同じ表示", private="非公開"))
+    department = group(wiki, "部署", leaders=[user], members=["reader", "peer"])
+    alternate = group(wiki, "部署", leaders=[user, "peer"], members=["reader"])
+    project = group(wiki)
+    direct = update(wiki, doc(wiki, project, steps=["person/" + user, "person/peer"]))
+    waiting_doc = update(wiki, doc(wiki, project, access_steps=["delegate/" + department["id"]]))
+    granted_doc = update(wiki, doc(wiki, project, access_steps=["delegate/" + department["id"]]))
+    shared_doc = update(wiki, doc(wiki, project, access_steps=[alternate["id"]]))
+    admin_doc = update(wiki, doc(wiki, project, steps=["admin"]))
+    wiki.me, wiki.admin = "reader", False
+    waiting = wiki.request_access(waiting_doc["id"])
+    granted = wiki.request_access(granted_doc["id"])
+    shared = wiki.request_access(shared_doc["id"])
+    wiki.me = user
+    approved = wiki.access_vote(granted["id"], granted["generation"], True)
+    wiki.me = "reader"
+    assert wiki.read(granted_doc["id"])["id"] == granted_doc["published"]
+    wiki.me, wiki.admin = "owner", True
+    change = OrganizationChange(action="利用停止", target=user)
+    uncertain = preview(wiki, change)
+    assert admin_doc["id"] in uncertain["admin_possible"] and admin_doc["id"] not in uncertain["reviews"]
+    grant_role = OrganizationChange(action="付与", target=user)
+    apply(wiki, grant_role, preview(wiki, grant_role)["receipt"])
+    old = preview(wiki, change)
+    assert old["admin_possible"] == []
+    assert set(old["reviews"]) == {direct["id"], admin_doc["id"]}
+    assert set(old["pending"]) == {waiting["id"], shared["id"]}
+    assert old["grants"] == [approved["id"]]
+    assert old["sole"] == [department["id"]]
+    assert old["admin_retained"] == "owner"
+    wiki.me = user
+    advanced = wiki.vote(direct["id"], direct["draft"], True, expected=direct["sequence"])
+    wiki.me = "owner"
+    latest = preview(wiki, change)
+    assert latest["reviews"] == old["reviews"] and latest["basis"] != old["basis"]
+    with expected_error(Problem, match="影響範囲"):
+        apply(wiki, change, old["receipt"])
+    committed = apply(wiki, change, latest["receipt"])
+    assert apply(wiki, change, latest["receipt"]) == committed
+    assert committed["actor"] == "owner" and committed["command"]["target"] == user
+    assert len([row for row in wiki.db.rows("org-audit") if row["command"]["action"] == "利用停止"]) == 1
+    roles = administrators(wiki.db)
+    assert user in roles["disabled"] and roles["roles"][user] is False
+    assert wiki.row("profile", user)["disabled"]
+    assert not wiki.row("profile", "peer").get("disabled")
+    names = {row["subject"]: row for row in roster(wiki, department["id"])}
+    assert names[user]["status"] == "利用停止" and names["peer"]["status"] == "有効"
+    assert names[user]["name"] == names["peer"]["name"] == "同名"
+    assert all("private" not in row for row in names.values())
+    with expected_error(Problem, match="停止"):
+        preview(wiki, OrganizationChange(action="付与", target=user))
+    wiki.me = user  # 保持していた管理者属性だけでは、停止済みの主体は管理変更できない。
+    with expected_error(Problem):
+        preview(wiki, OrganizationChange(action="利用停止", target="peer"))
+    with expected_error(Problem):
+        apply(wiki, change, latest["receipt"])
+    wiki.me, wiki.admin = "reader", False
+    current = {row["id"]: row for row in wiki.access_requests()}
+    assert current[waiting["id"]]["status"] == current[approved["id"]]["status"] == "再申請が必要"
+    assert current[shared["id"]]["status"] == "承認待ち"
+    assert not wiki.visible(wiki.row("doc", granted_doc["id"]))
+    with expected_error(Problem, match="利用停止"):
+        wiki.request_access(waiting_doc["id"])
+    wiki.me = "peer"
+    assert wiki.access_vote(shared["id"], shared["generation"], True)["status"] == "承認済み"
+    with expected_error(Problem, match="承認者"):
+        wiki.vote(direct["id"], advanced["draft"], True, expected=advanced["sequence"])
+    wiki.me, wiki.admin = "owner", True
+    unchanged = wiki.row("doc", direct["id"])
+    assert unchanged["published"] is None and unchanged["sequence"] == advanced["sequence"]
+    with expected_error(Problem, match="利用停止"):
+        update(wiki, unchanged)

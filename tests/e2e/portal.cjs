@@ -1330,6 +1330,11 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/organization_inputs115.cjs")(browser, portal, captureOn);
     await require("./flows/approval_graph105.cjs")(browser, portal, captureOn);
     await require("./flows/approval_graph_layers105.cjs")(browser, portal, captureOn);
+    const suspensionScreens = await require("./flows/suspension111.cjs")(browser, portal, "build/evidence/screenshots");
+    for (const scene of suspensionScreens) {
+      assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
+      captured.add(scene);
+    }
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

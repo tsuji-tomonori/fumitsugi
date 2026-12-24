@@ -45,6 +45,12 @@
   "tests/test_governance.py::test_personal_shelf": [
     "94-favorites"
   ],
+  "tests/test_governance.py::test_suspension_approval_impact": [
+    "111-suspension-impact",
+    "111-suspension-stale-impact",
+    "111-suspension-session",
+    "111-suspension-other-tab"
+  ],
   "tests/test_governance.py::test_profile_suspension": [
     "94-profile-saved"
   ],

@@ -43,6 +43,21 @@ BROWSER_EDGES = {
     ("workspace", "publication_review"),
     ("workspace", "reader_ai"),
     ("workspace", "rich_editor"),
+    ("workspace", "native_tables"),
+    ("workspace", "native_table_ui"),
+    ("rich_editor", "native_tables"),
+    ("workspace", "native_state"),
+    ("rich_editor", "native_state"),
+    ("rich_editor", "native_inline_ui"),
+    ("native_inline_ui", "native_state"),
+    ("native_inline_ui", "native_grid"),
+    ("native_table_ui", "native_state"),
+    ("native_state", "native_tables"),
+    ("native_table_ui", "native_tables"),
+    ("native_table_ui", "editor"),
+    ("native_table_ui", "native_grid_ui"),
+    ("native_grid_ui", "native_grid"),
+    ("native_grid", "native_tables"),
     ("intake_ui", "markdown_import"),
     ("reader_ai", "editor"),
     ("rich_editor", "editor"),
@@ -125,6 +140,18 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
+        ("frontend/src/web_app/native_tables.py", "from native_table_ui import controls", True),
+        ("frontend/src/web_app/native_table_ui.py", "from workspace import save", True),
+        ("frontend/src/web_app/rich_editor.py", "from native_tables import MARKER", False),
+        ("frontend/src/web_app/rich_editor.py", "from native_inline_ui import InlineEditor", False),
+        ("frontend/src/web_app/native_inline_ui.py", "from native_state import lookup, pending", False),
+        ("frontend/src/web_app/native_grid_ui.py", "from native_grid import Grid", False),
+        ("frontend/src/web_app/native_state.py", "from native_tables import collect", False),
+        ("frontend/src/web_app/native_table_ui.py", "from native_state import lookup", False),
+        ("frontend/src/web_app/native_grid_ui.py", "from native_inline_ui import render", True),
+        ("frontend/src/web_app/native_inline_ui.py", "from native_table_ui import lookup", True),
+        ("frontend/src/web_app/native_state.py", "from native_table_ui import controls", True),
+        ("frontend/src/web_app/native_inline_ui.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
         ("frontend/src/web_app/app.py", "from workspace import content", False),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
@@ -133,7 +160,7 @@ def test_package_dependencies(owner):
 )
 def test_dependency_rule_examples(file, source, invalid):
     """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
-    screens = {"app", "editor", "rich_editor", "ui", "workspace", "review_ui", "organization_inputs"}
+    screens = {p.stem for p in (PACKAGES.parent / BROWSER).glob("*.py")}
     errors = list(violations(Path("packages") / file, source, screens))
     assert bool(errors) == invalid
     if errors:

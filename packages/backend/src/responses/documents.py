@@ -1,6 +1,9 @@
 from typing import Literal
 
+from pydantic import Field
+
 from packages.backend.src.responses.common import Output
+from packages.backend.src.spreadsheet import Workbook
 
 
 class DocumentRecord(Output):
@@ -58,6 +61,7 @@ class DocumentVersion(Output):
     number: int
     status: str
     sections: list[SectionContent]
+    spreadsheet: Workbook | None = Field(default=None, exclude_if=lambda value: value is None)
     attachments: list[str]
     attachment_details: list[AttachmentDetails]
     cover: CoverImage | None = None
@@ -155,6 +159,7 @@ class SavedDraft(Output):
     attachments: list[DraftAttachment] = []
     metadata: list[str] | None = None
     cover_attachment: str | None = None
+    spreadsheet: Workbook | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class DraftLookup(Output):

@@ -4,6 +4,7 @@ import json
 import os
 
 from packages.backend.src.errors import Problem, require
+from packages.backend.src.organization_changes import administrators
 
 
 def provision(event, context):
@@ -38,19 +39,33 @@ def provision(event, context):
 def invite(wiki, invitation):
     import boto3
     from botocore.config import Config
+    from botocore.exceptions import BotoCoreError, ClientError
 
     require(wiki.admin)
-    response = boto3.client(
-        "lambda", config=Config(connect_timeout=2, read_timeout=14, retries={"total_max_attempts": 1})
-    ).invoke(
-        FunctionName=os.environ["INVITE_FUNCTION"],
-        Payload=json.dumps(invitation.model_dump()).encode(),
-    )
-    if response.get("FunctionError"):
-        raise Problem(503, "招待の結果を取得できません。同じ内容で再度お試しください。")
-    identity = json.load(response["Payload"])
+    unavailable = "招待の結果を取得できません。同じ内容で再度お試しください。"
+    try:
+        response = boto3.client(
+            "lambda", config=Config(connect_timeout=2, read_timeout=14, retries={"total_max_attempts": 1})
+        ).invoke(
+            FunctionName=os.environ["INVITE_FUNCTION"],
+            Payload=json.dumps(invitation.model_dump()).encode(),
+        )
+        require(not response.get("FunctionError"), 503, unavailable)
+        identity = json.load(response["Payload"])
+    except (BotoCoreError, ClientError, KeyError, TypeError, ValueError) as exc:
+        raise Problem(503, unavailable) from exc
+    require(isinstance(identity, dict), 503, unavailable)
     require(not identity.get("conflict"), 409, "登録済みの利用者情報と一致しません。")
-    profile = {"id": identity["subject"], "name": invitation.name, "display_name": invitation.display_name}
+    subject = identity.get("subject")
+    require(
+        isinstance(subject, str)
+        and 0 < len(subject) <= 100
+        and subject.isascii()
+        and all(char.isalnum() or char in "-_" for char in subject),
+        503,
+        unavailable,
+    )
+    profile = {"id": subject, "name": invitation.name, "display_name": invitation.display_name}
     if current := wiki.db.get("profile", profile["id"]):
         require(
             not current.get("disabled") and all(current[k] == v for k, v in profile.items()),
@@ -105,7 +120,9 @@ def roster(wiki, key, limit=None, offset=0):
     result.sort(key=lambda r: (r["membership"] != "直接", r["source"], r["group"], r["subject"]))
     result = result[offset:][:limit]
     wiki.db.prefetch("profile", (p["subject"] for p in result if p["show_profile"]))
+    stopped = set(administrators(wiki.db).get("disabled", []))
     for person in result:
+        person["status"] = "利用停止" if person["subject"] in stopped else "有効"
         data = (wiki.db.get("profile", person["subject"]) or {}) if person.pop("show_profile") else {}
         person.update(name=data.get("name"), display_name=data.get("display_name"))
     return result

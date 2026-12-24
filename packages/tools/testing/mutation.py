@@ -18,12 +18,28 @@ CASES = [
         "[graph-before-root] 上位承認より先に投票できない",
     ),
     (
+        "PUB-051",
+        "backend/src/governance.py",
+        "or not self.audience_for(doc, voter)",
+        "or False",
+        "approval_graph",
+        "[graph-prior-audience]",
+    ),
+    (
         "ACCESS-045",
         "backend/src/governance.py",
         'and not any(voter in g["leaders"] + g["members"] for g in self.db.rows("group"))',
         "and False",
         "approval_graph",
         "[graph-prior-eligibility] 承認済み担当者の資格喪失後は合流できない",
+    ),
+    (
+        "ACCESS-048",
+        "backend/src/spreadsheet.py",
+        "require(proposed is not None, 409,",
+        "require(True, 409,",
+        "approval_graph",
+        "[joint-old-client-native] 旧クライアントは表を消せない",
     ),
     (
         "ACCESS-044",
@@ -153,7 +169,9 @@ def main():
     results = []
     for cid, filename, original, mutant, suite, reason in CASES:
         test = records[cid.split("-")[0]]["conditions"][cid]
-        node = f"tests/test_{suite}.py::{test}" + {"PUB-051": "[a]", "ACCESS-045": "[b]"}.get(cid, "")
+        node = f"tests/test_{suite}.py::{test}" + {"PUB-051": "[a]", "ACCESS-045": "[b]", "ACCESS-048": "[a]"}.get(
+            cid, ""
+        )
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             for package in ("backend", "model", "agent", "database"):
@@ -183,6 +201,7 @@ def main():
             issue = {
                 "PUB-051": 105,
                 "ACCESS-045": 105,
+                "ACCESS-048": 105,
                 "ACCESS-044": 105,
                 "PUB-035": 85,
                 "ACCESS-040": 86,

@@ -26,7 +26,7 @@ LAYOUT = {
     "backend": ("src",),
     "database": ("src",),
     "frontend": ("src", "public"),
-    "infra": ("app.py",),
+    "infra": ("app.py", "approval_graph_floor.py"),
     "model": ("src", "encoder"),
     "tools": ("ci", "testing", "vendor"),
 }

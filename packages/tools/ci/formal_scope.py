@@ -6,6 +6,7 @@ from pathlib import Path
 BINDINGS = {
     "PUB-051": ("tests/formal/approval_graph.qnt",),
     "ACCESS-045": ("tests/formal/approval_graph.qnt",),
+    "ACCESS-047": ("tests/formal/suspension.qnt", "tests/formal/approval_graph.qnt", "tests/formal/admin.qnt"),
     "PUB-038": ("tests/formal/publication.qnt",),
     "ACCESS-042": ("tests/formal/access.qnt",),
     "PUB-037": ("tests/formal/publication.qnt", "packages/tools/testing/interruptions.py"),

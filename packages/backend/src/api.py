@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse, Response
 
 from packages.agent.src.candidates import rank_keys, section_key
 from packages.agent.src.retrieval import extract
-from packages.backend.src import activity, directory, insights, messages, organization_changes, outbox
+from packages.backend.src import activity, directory, insights, messages, organization_changes, outbox, spreadsheet
 from packages.backend.src.browser_session import COOKIE, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
@@ -157,6 +157,7 @@ def me(w: Wiki = W):
         "auditor": w.auditor,
         "admin": w.admin,
         "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,
+        "native_spreadsheets": True if spreadsheet.native_enabled() else None,
     }
 
 
