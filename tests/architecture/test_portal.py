@@ -899,26 +899,42 @@ assert.throws(()=>pngInfo(Buffer.concat([image,Buffer.from("extra")]),"extra"));
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const {capturePair}=require("./tests/e2e/guide_capture.cjs");
 const images=process.argv.slice(1).map(p=>fs.readFileSync(p));
-async function run(continuous){
-  let height=900,calls=0,outline="1px solid blue",priority="important";
-  const element={getBoundingClientRect:()=>({x:1,y:2,width:10,height:15}),style:{
+async function run(continuous,movement="none"){
+  let height=900,calls=0,frames=0,outline="1px solid blue",priority="important";
+  const element={getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
     getPropertyValue:()=>outline,getPropertyPriority:()=>priority,
     setProperty:(_,value,next="")=>{outline=value;priority=next;}
   }};
   const geometry={scrollWidth:1280,get scrollHeight(){return height;}};
   global.document={fonts:{ready:Promise.resolve()},documentElement:geometry,body:geometry};
-  Object.assign(global,{scrollX:0,scrollY:0,innerWidth:1280,innerHeight:720,requestAnimationFrame:f=>f()});
+  Object.assign(global,{scrollX:0,scrollY:0,innerWidth:1280,innerHeight:720,requestAnimationFrame:f=>{
+    frames++;
+    if(movement==="never"||(movement==="settles"&&frames<=8))global.scrollY++;
+    f();
+  },window:{scrollTo:position=>{
+    assert.equal(position.behavior,"instant");
+    if(movement!=="no-restore"){global.scrollX=position.left;global.scrollY=position.top;}
+  }}});
   const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(element,...args)};
   const page={screenshot:async options=>{
     assert.deepEqual(options,{fullPage:true,animations:"disabled"});
     const marked=outline==="3px solid #b42318";
     assert.equal(marked,calls%2===1);
+    if(movement==="settles")assert.equal(global.scrollY,8,"移動中の画面を撮影してはいけない");
+    if(movement==="capture-scroll")assert.equal(global.scrollY,0,"同じ実座標で開始する");
     const result=images[(height===900?0:2)+Number(marked)];
     calls++;
-    if(continuous||calls===1)height=height===900?901:900;
+    if(continuous||(movement==="none"&&calls===1))height=height===900?901:900;
+    if(movement==="capture-scroll"||movement==="no-restore")global.scrollY+=40;
     return result;
   }};
-  if(continuous){
+  if(movement==="never"){
+    await assert.rejects(()=>capturePair(page,target,"moving","dark"),/moving.*dark.*frames.*120/);
+    assert.equal(calls,0);
+  } else if(movement==="settles"||movement==="capture-scroll"){
+    assert.deepEqual(await capturePair(page,target,"settled","light"),images.slice(0,2));
+    assert.equal(calls,2);
+  } else if(continuous||movement==="no-restore"){
     await assert.rejects(()=>capturePair(page,target,"unstable","dark"),/unstable.*dark.*attempt.*3/);
     assert.equal(calls,6);
   } else {
@@ -927,7 +943,9 @@ async function run(continuous){
   }
   assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");
 }
-(async()=>{await run(false);await run(true)})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await run(false);await run(true);await run(false,"settles");await run(false,"never");
+  await run(false,"capture-scroll");await run(false,"no-restore")})()
+  .catch(e=>{console.error(e);process.exitCode=1});
 """,
             str(valid_png),
             str(stable_marked),
