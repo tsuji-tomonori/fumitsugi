@@ -868,7 +868,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     write(FRONTEND_BUILD_REPORT, frontend_measurement)
     from hashlib import sha256
 
-    from tests.architecture.test_frontend_coverage_report import file_row, timing_fixture
+    from tests.architecture.test_frontend_coverage_report import file_row, membership_move_fixture, timing_fixture
     from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
@@ -1052,6 +1052,8 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         }
         if mode == "usage" or mode in EXTENDED_PHASES:
             row["baseline_matched"] = True
+        if mode == "usage":
+            row["observations"] = membership_move_fixture()
         raw[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     summary = summarize(raw, source["sha"], site_files, checkout)
     write(BROWSER_COVERAGE, {"receipts": raw, "report": summary, "timing": timing_fixture(summary)})

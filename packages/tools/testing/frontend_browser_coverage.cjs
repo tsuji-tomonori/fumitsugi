@@ -206,6 +206,12 @@ const usageSteps={
     ['data = await request(path + ("/audit" if detail else "/metrics")',"文書の期間付き閲覧明細を読む"],
     ['t.p(f"閲覧明細', "承認された範囲の閲覧明細を表示する"],
   ]},
+  "after-membership-move":{"app.py":[
+    ['state["usage"] = await request("usage?" + urlencode(params))',"所属変更後の利用集計を再取得する"],
+    ['t.td(str(row[k]))',"現在の所属で集計した実数値を表示する"],
+    ['data = await request(path + ("/audit" if detail else "/metrics")',"異動前を含む閲覧明細を再取得する"],
+    ['t.td(audit_time(item[key]) if key == "time" else item[key])',"保持した監査履歴の実行を表示する"],
+  ]},
 };
 
 const extendedSteps = {

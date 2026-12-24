@@ -259,6 +259,28 @@ def timing_fixture(report, workers=1):
     }
 
 
+def membership_move_fixture():
+    """架空のusage証跡に所属異動・監査明細の必須観測を明示する。"""
+    audit_rows = [
+        ["reader", "回答参照", ""],
+        ["reader", "閲覧", ""],
+        ["reader", "閲覧", "検索"],
+        ["writer", "保存", ""],
+        ["writer", "公開", ""],
+        ["writer", "再公開", ""],
+        ["writer", "掲載停止", ""],
+    ]
+    return {
+        "membershipMove": {
+            "singleAffiliation": [["運搬記録の利用集計", "3", "1", "2", "1", "1"]],
+            "afterMove": [["運搬記録の利用集計", "2", "0", "0", "0", "0"]],
+            "auditBefore": audit_rows,
+            "auditAfter": [list(row) for row in audit_rows],
+            "screenKinds": sorted(entry[1] for entry in audit_rows),
+        }
+    }
+
+
 def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, expected_error):
     """閉じた証跡に既存と追加導線の実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
     from copy import deepcopy
@@ -277,6 +299,8 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
         }
         if mode == "usage" or mode in EXTENDED_PHASES:
             row["baseline_matched"] = True
+        if mode == "usage":
+            row["observations"] = membership_move_fixture()
         receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     verified = []
     monkeypatch.setattr(
@@ -288,10 +312,14 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     bundle = {"receipts": receipts, "report": report, "timing": timing_fixture(report)}
     assert check_report(bundle, sha, files, root) == report
     assert verified == [(sha, root), (sha, root)]
-    assert len(report["stages"]) == 17 + sum(len(phases) for phases in EXTENDED_PHASES.values())
+    assert len(report["stages"]) == 18 + sum(len(phases) for phases in EXTENDED_PHASES.values())
     for mode, phases in EXTENDED_PHASES.items():
         assert {phase for scope, phase in report["stages"] if scope == mode} == phases
-    assert {phase for scope, phase in report["stages"] if scope == "usage"} == {"owner-metrics", "auditor-detail"}
+    assert {phase for scope, phase in report["stages"] if scope == "usage"} == {
+        "owner-metrics",
+        "auditor-detail",
+        "after-membership-move",
+    }
 
     missing = deepcopy(bundle)
     del missing["receipts"]["rule-review"]
@@ -301,7 +329,7 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     del missing["receipts"]["rule-review"]["phases"]["replayed"]
     with expected_error(ValueError, match="再現の計測に不足"):
         check_report(missing, sha, files, root)
-    for missing_input in ("owner-metrics", "auditor-detail", "baseline_matched"):
+    for missing_input in ("owner-metrics", "auditor-detail", "after-membership-move", "baseline_matched"):
         missing = deepcopy(bundle)
         row = missing["receipts"]["usage"]
         if missing_input == "baseline_matched":
@@ -310,6 +338,20 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
             del row["phases"][missing_input]
         with expected_error(ValueError, match="利用集計・閲覧明細の役割別計測"):
             check_report(missing, sha, files, root)
+    for field in ("singleAffiliation", "afterMove", "auditBefore", "auditAfter", "screenKinds"):
+        missing = deepcopy(bundle)
+        del missing["receipts"]["usage"]["observations"]["membershipMove"][field]
+        with expected_error(ValueError, match="所属異動後"):
+            check_report(missing, sha, files, root)
+    for field, values in (
+        ("afterMove", [["運搬記録の利用集計", "3", "1", "2", "1", "1"]]),
+        ("auditAfter", [["reader", "閲覧", "検索"]]),
+        ("screenKinds", ["閲覧"]),
+    ):
+        altered = deepcopy(bundle)
+        altered["receipts"]["usage"]["observations"]["membershipMove"][field] = values
+        with expected_error(ValueError, match="所属異動後"):
+            check_report(altered, sha, files, root)
     for mode in EXTENDED_PHASES:
         broken = deepcopy(bundle)
         broken["receipts"][mode]["baseline_matched"] = False
@@ -726,6 +768,8 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         row = measured(on=False) | {"workflow": mode, "scope": mode}
         if mode == "usage" or mode in browser_coverage.EXTENDED_PHASES:
             row["baseline_matched"] = True
+        if mode == "usage":
+            row["observations"] = membership_move_fixture()
         normal_receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     normal_report = browser_coverage.summarize(normal_receipts, sha, files, tmp_path)
     normal = {"receipts": normal_receipts, "report": normal_report, "timing": timing_fixture(normal_report)}
