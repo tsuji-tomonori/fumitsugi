@@ -762,7 +762,32 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     site.mkdir()
     (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
+    # 実Nodeの配布画像検査はヘッダーだけでなく、実PNGの全チャンクCRC・寸法・終端を照合する。
+    import subprocess
+
     from tests.distribution_fixtures import _png, demo_review_evidence, tablet_journey_evidence
+
+    valid_png = tmp_path / "actual.png"
+    valid_png.write_bytes(_png(1280, 900))
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict"),fs=require("node:fs");
+const {pngInfo}=require("./tests/e2e/guide_check.cjs");
+const image=fs.readFileSync(process.argv[1]);
+assert.deepEqual(pngInfo(image,"valid"),{width:1280,height:900});
+assert.throws(()=>pngInfo(Buffer.alloc(8),"header"),/PNG署名/);
+assert.throws(()=>pngInfo(image.subarray(0,-5),"truncated"),/PNG画像データ欠落/);
+const damaged=Buffer.from(image);damaged[40]^=1;
+assert.throws(()=>pngInfo(damaged,"corrupt"),/PNG CRC/);
+assert.throws(()=>pngInfo(Buffer.concat([image,Buffer.from("extra")]),"extra"));
+""",
+            str(valid_png),
+        ],
+        check=True,
+    )
 
     review = demo_review_evidence(tmp_path / "build/evidence/demo-review", "a" * 40)
     reader_panel = review / "reader-panel"
