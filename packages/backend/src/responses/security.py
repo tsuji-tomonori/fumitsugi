@@ -15,6 +15,8 @@ def session_contract(build, routes):
         annotate(spec, routes)
         if validation := spec["components"]["schemas"].get("HTTPValidationError"):
             validation.update(required=["detail"], additionalProperties=False)
+        if validation_item := spec["components"]["schemas"].get("ValidationError"):
+            validation_item["additionalProperties"] = False
         error = {"$ref": "#/components/schemas/ErrorDetail"}
         for methods in spec["paths"].values():
             for operation in methods.values():

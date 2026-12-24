@@ -23,7 +23,8 @@ ACTIONS = {
     "preview": Counter(),
     "cancel": Counter(),
     "draft": Counter({("PUT", DRAFT, 200, ""): 1}),
-    "submit": AUTO + Counter({("POST", REV, 201, ""): 1, ("GET", "/api/documents", 200, "workspace=true"): 1}),
+    "submit": AUTO
+    + Counter({("POST", REV, 201, ""): 1, ("GET", "/api/catalog", 200, "view=workspace&number=1"): 1}),
 }
 # 文書の論理版、個人下書き世代、保存済みの版数、公開版の有無、申請中の版の有無
 STATES = {

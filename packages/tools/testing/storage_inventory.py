@@ -79,6 +79,7 @@ STORE_SQL = {
     ("prefetch", "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})"),
     ("rows", "SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id"),
     ("window", "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?"),
+    ("window", "CATALOG_SQLITE if self.sqlite else CATALOG_DSQL"),
     ("document_audit", "AUDIT_RANGE"),
     ("document_audit", "LEGACY_AUDIT"),
     ("document_audit", "AUDIT_BETWEEN"),
@@ -115,7 +116,186 @@ FORMAL = {
     ),
     "access": ("access.qnt", "safe", "staleRevokeTest", "tests/test_governance.py", "test_revoke_document_access"),
     "governance": ("admin.qnt", "safe", "staleTest", "tests/test_governance.py", "test_admin_role_change"),
+    "audit": (
+        "storage_records.qnt",
+        "safe",
+        "linkedDecisionTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "audit-trace": (
+        "storage_records.qnt",
+        "safe",
+        "auditAtomicTest",
+        "tests/test_storage.py",
+        "test_audit_trace_lookup",
+    ),
+    "access-history": (
+        "storage_records.qnt",
+        "safe",
+        "historyReapplyTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "decision": (
+        "storage_records.qnt",
+        "safe",
+        "linkedDecisionTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "personal-draft": (
+        "storage_records.qnt",
+        "safe",
+        "draftIsolationTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "personal-draft-file": (
+        "storage_records.qnt",
+        "safe",
+        "draftIsolationTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "favorite": (
+        "storage_records.qnt",
+        "safe",
+        "favoriteIsolationTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "hidden-view": (
+        "storage_records.qnt",
+        "safe",
+        "hiddenIsolationTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "read-receipt": (
+        "storage_records.qnt",
+        "safe",
+        "receiptIsolationTest",
+        "tests/test_storage.py",
+        "test_storage_record_model_replay",
+    ),
+    "audit-export": (
+        "storage_governance.qnt",
+        "safe",
+        "auditExportTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "bulletin": (
+        "storage_governance.qnt",
+        "safe",
+        "bulletinTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "field": (
+        "storage_governance.qnt",
+        "safe",
+        "settingsTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "group": (
+        "storage_governance.qnt",
+        "safe",
+        "groupOrgTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "inquiry": (
+        "storage_governance.qnt",
+        "safe",
+        "inquiryTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "inquiry-audit": (
+        "storage_governance.qnt",
+        "safe",
+        "inquiryTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "inquiry-notice": (
+        "storage_governance.qnt",
+        "safe",
+        "inquiryTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "notice": ("storage_governance.qnt", "safe", "noticeTest", "tests/test_storage.py", "test_committed_outbox"),
+    "org-audit": (
+        "storage_governance.qnt",
+        "safe",
+        "groupOrgTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "policy": (
+        "storage_governance.qnt",
+        "safe",
+        "settingsTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "profile": (
+        "storage_governance.qnt",
+        "safe",
+        "profileTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "review": (
+        "storage_governance.qnt",
+        "safe",
+        "reviewTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
+    "rule": (
+        "storage_governance.qnt",
+        "safe",
+        "reviewTest",
+        "tests/test_storage.py",
+        "test_storage_governance_model_replay",
+    ),
 }
+FORMAL_SCOPE = {
+    "doc": "有限の公開・中断と公開済み版の保持",
+    "rev": "有限の二段承認と版公開",
+    "outbox": "公開確定と再配送",
+    "index": "公開中断と索引追従",
+    "access": "単一申請の失効・古い世代",
+    "governance": "管理者変更時の最後の管理者保護",
+    "audit": "一申請の理由付き判断の主体・対象・イベント対応",
+    "audit-trace": "有限イベント二件、本体と索引の原子的登録・削除・衝突",
+    "access-history": "一申請の再申請前の取下げ・差戻し世代の保持",
+    "decision": "一申請の拒否又は理由付き承認の判断・監査対応",
+    "personal-draft": "二人・一文書・世代競合と公開原本の独立",
+    "personal-draft-file": "二人・一文書・添付枠の独立と消去",
+    "favorite": "二人・一文書・本人のお気に入り解除",
+    "hidden-view": "二人・一文書・本人だけの履歴非表示",
+    "read-receipt": "二人・一通知・既読状態の独立",
+    "audit-export": "二要求の取得認可・空の出力と成功時の取得記録",
+    "bulletin": "一組織・一受取人群の確認、送信再試行と所属失効",
+    "field": "一項目の管理者設定・業務世代競合",
+    "group": "一組織の親固定・権限と世代競合、削除票",
+    "inquiry": "一受付の本人、二担当者の交代・回答・確認",
+    "inquiry-audit": "一受付の世代と各担当者の監査遷移の対応",
+    "inquiry-notice": "一受付の回答だけが本人通知を生成し、確認で非表示",
+    "notice": "一文書の確定公開に対するworker通知・再配送",
+    "org-audit": "一組織の古い削除票の拒否・確定票再送",
+    "policy": "一全体方針の管理者設定・業務世代競合",
+    "profile": "二人の本人設定・世代競合と別人の保全",
+    "review": "一規程・一文書二版の公開版引用・評価・旧版の保持",
+    "rule": "一規程・一組織の提案者と承認者の分離、評価条件",
+}
+FORMAL_UNREGISTERED = {}
 
 
 def physical_schema():
@@ -259,6 +439,8 @@ def sources(root=Path(".")):
 
 
 def formal_references(root=Path(".")):
+    if set(FORMAL_SCOPE) != FORMAL.keys() or set(FORMAL_UNREGISTERED) != INVARIANTS.keys() - FORMAL.keys():
+        raise ValueError("形式対応の範囲と未登録種別の理由が不一致です。")
     for kind, (filename, invariant, run, testpath, testname) in FORMAL.items():
         if kind not in INVARIANTS:
             raise ValueError("形式検査のレコード種別が未登録です。")
@@ -278,6 +460,9 @@ def report_rows(root=Path(__file__).resolve().parents[3]):
     physical_schema()
     calls = sources(root)
     formal_references(root)
+    from packages.tools.testing.storage_routes import check_writers
+
+    check_writers(root)
     by_kind = defaultdict(list)
     for record in calls:
         by_kind[record[0]].append(record)
@@ -287,6 +472,7 @@ def report_rows(root=Path(__file__).resolve().parents[3]):
         "",
         "SQLiteのDDLから物理表・列・主キーを照合。version は物理的な排他制御、payload内の世代・文書更新番号は業務上の状態。",
         "kindごとの不変条件は業務の検査対象で、DDLだけで保証する条件や全操作の形式証明ではない。",
+        "形式対応は記載した有限の状態・操作・観測に限る。任意のユーザー数、全SQL経路、組織階層、承認図、実DSQL並行性・移行・障害復元の一般証明ではない。",
         "",
         "| 論理種別 | 検査対象の不変条件 | 操作 | 形式仕様の関連範囲 |",
         "|---|---|---|---|",
@@ -294,7 +480,9 @@ def report_rows(root=Path(__file__).resolve().parents[3]):
     for kind, invariant in INVARIANTS.items():
         related = FORMAL.get(kind)
         reference = (
-            f"{related[0]}:{related[1]}/{related[2]} · {related[-1]}" if related else "個別形式対応は未登録"
+            f"{related[0]}:{related[1]}/{related[2]} · {related[-1]}（{FORMAL_SCOPE[kind]}）"
+            if related
+            else f"個別形式対応は未登録：{FORMAL_UNREGISTERED[kind]}"
         )
         operations = "・".join(sorted({r[1] for r in by_kind[kind]}))
         rows.append(f"|`{kind}`|{invariant}|{operations}|{reference}|")

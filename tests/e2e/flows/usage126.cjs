@@ -123,6 +123,8 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     const start = "2000-01-01";
     const end = "2099-12-31";
     const ownerPage = await open(editor,390);
+    const ownerChoice = ownerPage.locator(".entry").filter({has:ownerPage.getByText(titleA,{exact:true})});
+    await require("./paged_entry141.cjs")(ownerPage,ownerChoice);
     const first = rowsFor(await collect(ownerPage,start,end),[a,b]);
     assert.equal(first.length,2);
     for (const [doc,expected] of [[a,expectedA],[b,expectedB]]) {
@@ -150,7 +152,6 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.equal(await ownerPage.locator("#period-end").inputValue(),end);
     await checkUsageReadability(ownerPage,"retry",id=>capture(ownerPage,id));
     assert.deepEqual(rowsFor(await collect(ownerPage,start,end),[a,b]),first);
-    const ownerChoice = ownerPage.locator(".entry").filter({has:ownerPage.getByText(titleA,{exact:true})});
     const metricResponse = ownerPage.waitForResponse(response=>{
       const url = new URL(response.url());
       return url.pathname==="/api/"+a.resource+"/metrics" && url.searchParams.get("by_group")==="true" &&

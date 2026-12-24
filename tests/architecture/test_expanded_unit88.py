@@ -1161,3 +1161,227 @@ if 'FUMITSUGI_E2E_TRACE' in os.environ:
     with expected_error(ValueError, match="索引のリンク"):
         recover_evidence.recover(artifact, archive, merged_source, [pull])
     assert external.read_text() == "保持"
+
+
+def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_error):
+    """公開HTTP全経路の独立入力台帳、拒否の対応先、未実測応答の表示を別々に照合する。"""
+    import runpy
+    import sys
+    from collections import Counter
+    from pathlib import Path
+    from xml.etree import ElementTree as ET
+
+    from packages.backend.src.api import app
+    from packages.tools.testing import body_contract, http_contracts, request_contract
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, boundary_operations
+    from tests.architecture.test_http_evidence import add_case, boundary_sample, operation_sample
+
+    specification = app.openapi()
+    routes = request_contract.route_inventory(specification)
+    cases = body_contract.body_inventory(specification)
+    schemas = specification["components"]["schemas"]
+    assert len(routes) == 57
+    assert len(body_contract.SAMPLES) == 22
+    assert len(body_contract.reachable_schemas(schemas)) == 38
+    assert len(cases) == len({case.key for case in cases}) == 394
+    assert routes["POST", "/api/documents/{key}/revisions"] == "Revision"
+    assert routes["PUT", "/api/documents/{key}/personal-draft"] == "PersonalDraft"
+    assert routes["GET", "/api/profile"] is None
+    assert not request_contract.DECLARED_ONLY_404.keys() & set(request_contract.MISSING_TARGETS)
+    assert len(request_contract.DECLARED_ONLY_404) == 24
+    assert request_contract.DEPENDENCY_503 == {("GET", "/api/profile"), ("POST", "/api/invitations")}
+
+    # 各ケースは独立コピーから1項目だけを除去・置換し、他の入力と元台帳を変更しない。
+    samples = deepcopy(body_contract.SAMPLES)
+    kinds = Counter()
+    for case in cases:
+        body = case.body()
+        reference = samples[case.model]
+        assert case.location[:2] == ["body", case.field]
+        if case.invalid.label == "required":
+            assert case.field in reference and set(body) == set(reference) - {case.field}
+        else:
+            assert case.field in body and body[case.field] == case.invalid.value
+            assert set(body) == set(reference) | {case.field}
+        assert {k: v for k, v in body.items() if k != case.field} == {
+            k: v for k, v in reference.items() if k != case.field
+        }
+        kinds[case.invalid.label] += 1
+        if case.invalid.label == "required":
+            # 次のケースの正常形を汚染しない。
+            body["unexpected"] = True
+    assert body_contract.SAMPLES == samples
+    assert kinds["required"] > 0 and kinds["count-over"] > 0 and kinds["length-over"] > 0
+    required = next(c for c in cases if c.key == "PUT-/api/profile-name-required")
+    assert required.location == ["body", "name"] and required.body() == {"expected": 0, "display_name": "表示名"}
+    nested = next(c for c in cases if c.key == "POST-/api/documents/{key}/revisions-sections-text-over")
+    assert nested.location == ["body", "sections", 0, "text"] and len(nested.body()["sections"][0]["text"]) == 8001
+    copy = nested.body()
+    copy["sections"][0]["text"] = "変更"
+    assert len(nested.body()["sections"][0]["text"]) == 8001
+    assert [e.label for e in body_contract.string_errors(3, allow_empty=True)] == ["length-over", "non-string"]
+    assert [e.label for e in body_contract.list_errors(2, "x", minimum=True)] == [
+        "count-over",
+        "empty",
+        "non-array",
+    ]
+
+    unused = deepcopy(specification)
+    unused["paths"]["/api/profile"]["parameters"] = {"description": "非操作"}
+    assert request_contract.route_inventory(unused) == routes
+    altered = deepcopy(specification)
+    altered["paths"]["/api/profile"]["get"]["responses"]["500"]["content"] = {}
+    with expected_error(ValueError, match="共通HTTP応答契約の変更"):
+        request_contract.route_inventory(altered)
+    altered = deepcopy(specification)
+    altered["paths"].pop("/api/profile")
+    with expected_error(ValueError, match="公開HTTP操作・入力の母集団差分"):
+        request_contract.route_inventory(altered)
+    with monkeypatch.context() as local:
+        local.delitem(body_contract.FORM_FIELDS, "ProfileUpdate")
+        with expected_error(ValueError, match="入力モデルの母集団"):
+            body_contract.body_inventory(specification)
+
+    # スキーマと期待値のどちらも同じ変更をして偽合格させない。不変の固定fingerprintへ照合する。
+    for name, key, value in (
+        ("ProfileUpdate", "additionalProperties", True),
+        ("Revision", "required", ["title", "sections"]),
+        ("Group", "properties", {}),
+    ):
+        altered = deepcopy(specification)
+        altered["components"]["schemas"][name][key] = value
+        with expected_error(ValueError, match="本文入力の必須項目"):
+            body_contract.body_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["Section"]["properties"]["text"]["maxLength"] += 1
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_contract.body_inventory(altered)
+    altered = deepcopy(specification)
+    altered["components"]["schemas"]["Revision"]["properties"]["sections"]["items"]["$ref"] = (
+        "#/components/schemas/Fact"
+    )
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        body_contract.body_inventory(altered)
+    invalid_error = {"loc": ["body", 0], "msg": "拒否", "type": "value_error"}
+    assert request_contract.validation_body({"detail": [invalid_error]})
+    assert request_contract.validation_body({"detail": [invalid_error | {"ctx": {}, "input": None}]})
+    for value in (
+        {"detail": "拒否"},
+        {"detail": [None]},
+        {"detail": [invalid_error | {"loc": "body"}]},
+        {"detail": [invalid_error | {"msg": None}]},
+        {"detail": [invalid_error | {"type": 1}]},
+        {"detail": [invalid_error | {"ctx": False}]},
+        {"detail": [invalid_error | {"loc": [False]}]},
+    ):
+        assert not request_contract.validation_body(value)
+
+    original_order = {name: tuple(operations) for name, operations in CASE_OPERATIONS.items()}
+    # #115の本人限定問い合わせは、本文の有無とヘッダー契約を混同しない。
+    proof_path = "/api/activity/{trace}/inquiries"
+    proof = specification["paths"][proof_path]["post"]
+    assert proof["x-answer-proof"] == {
+        "scope": "self",
+        "bound_to": ["subject", "trace"],
+        "invalid_status": 404,
+        "request_body": False,
+    }
+    assert routes["POST", proof_path] is None and "requestBody" not in proof
+    for key, value in (("name", "X-Other"), ("required", True), ("schema", {"type": "string"})):
+        edited = deepcopy(specification)
+        header = next(row for row in edited["paths"][proof_path]["post"]["parameters"] if row["in"] == "header")
+        header[key] = value
+        with expected_error(ValueError, match="回答問い合わせの証明ヘッダー"):
+            request_contract.route_inventory(edited)
+    node = "tests/test_governance.py::test_answer_handoff_requires_owner"
+    for key, status in (
+        ("handoff-other", 404),
+        ("handoff-no-proof", 404),
+        ("handoff-empty-proof", 404),
+        ("handoff-wrong-proof", 404),
+        ("handoff-other-scope", 404),
+        ("handoff-body", 422),
+    ):
+        assert (node, key) in http_contracts.negative_operations(specification)[("POST", proof_path, status)]
+        with monkeypatch.context() as local:
+            local.setitem(
+                CASE_OPERATIONS, node, {name: op for name, op in CASE_OPERATIONS[node].items() if name != key}
+            )
+            reason = "回答問い合わせの本文禁止検査" if status == 422 else "回答問い合わせの証明境界"
+            with expected_error(ValueError, match=reason):
+                http_contracts.negative_operations(specification)
+
+    # 宣言済みでも営業上の404や依存先503の受入登録を消すと許さない。
+    for target, message in (
+        (("GET", "/api/documents/{key}", 404), "対象の404契約が未登録"),
+        (("POST", "/api/invitations", 503), "依存先の503契約が未登録"),
+        (("PUT", "/api/profile", 409), "公開した競合検査が未登録"),
+    ):
+        with monkeypatch.context() as local:
+            removed = [
+                (node, key)
+                for node, operations in CASE_OPERATIONS.items()
+                for key, operation in operations.items()
+                if operation.route == target
+            ]
+            assert removed
+            for node, key in removed:
+                local.setitem(
+                    CASE_OPERATIONS, node, {name: op for name, op in CASE_OPERATIONS[node].items() if name != key}
+                )
+            with expected_error(ValueError, match=message):
+                http_contracts.negative_operations(specification)
+
+    assert {name: tuple(operations) for name, operations in CASE_OPERATIONS.items()} == original_order
+    assert (
+        request_contract.unmeasured_reason("GET", "/api/profile", "404")
+        == "宣言のみ・個別未実測（本人情報が未登録でも既定値を返す）"
+    )
+    assert request_contract.unmeasured_reason("GET", "/api/profile", "503") == "宣言のみ・個別未実測"
+    assert (
+        request_contract.unmeasured_reason("GET", "/api/catalog", "503")
+        == "宣言のみ・個別未実測（全操作への共通障害応答定義。個別依存先503は未登録）"
+    )
+    assert request_contract.unmeasured_reason("GET", "/api/documents/{key}", "404") == "宣言のみ・個別未実測"
+
+    # 実際のOpenAPIの一操作を対象に、通常の証跡読取器で独立fixtureを読む。全57実HTTPの代用にはしない。
+    path = "/api/invitations"
+    spec = {"paths": {path: {"post": deepcopy(specification["paths"][path]["post"]), "parameters": []}}}
+    suite = ET.Element("testsuite")
+    ET.SubElement(suite, "testcase")  # 期待するnodeidがない実行を採用しない。
+    for status, name in ((401, "test_login_required"), (422, "test_invalid_body")):
+        node = f"tests/test_http_contracts.py::{name}[POST-{path}]"
+        route = ("POST", path, status)
+        add_case(suite, boundary_sample(node, route, boundary_operations(node)["boundary"]))
+    invited = {"id": "synthetic-ref", "name": "synthetic-name"}
+    invitation = operation_sample(
+        "tests/test_governance.py::test_directory_invitation",
+        outputs={"invite": invited, "repeat-invite": invited, "invited-member": [invited, invited]},
+    )
+    add_case(suite, invitation)
+    junit = tmp_path / "tests.xml"
+    ET.ElementTree(suite).write(junit)
+    http_contracts.contract_docs(tmp_path, spec)
+    report = (tmp_path / "http-contracts.md").read_text()
+    unmeasured = [line for line in report.splitlines() if "宣言のみ・個別未実測" in line]
+    assert any(
+        "| 404 |  | 宣言のみ・個別未実測（本人照合先の異常は別の503・競合409） | — |" in line
+        for line in unmeasured
+    )
+    assert any(
+        "| 503 |" in line and "[test_directory_invitation]" in line and "未実測" not in line
+        for line in report.splitlines()
+    )
+    assert any(
+        "| 201 | ○ |" in line and "[invite]" in line and "[repeat-invite]" in line for line in report.splitlines()
+    )
+    unsupported = {"paths": {"/api/absent": {"get": {"operationId": "unknown", "responses": {"200": {}}}}}}
+    with expected_error(ValueError, match="操作別の代表検査が未登録"):
+        http_contracts.response_matrix(unsupported, junit)
+    with expected_error(ValueError, match="HTTP契約の観測結果が不足"):
+        http_contracts.response_matrix({"paths": {}}, junit)
+    # 実CLIに不完全な入力を渡した場合、実OpenAPI全量のうち欠測した操作を列挙して停止する。
+    script = Path(http_contracts.__file__).resolve()
+    monkeypatch.setattr(sys, "argv", [str(script), str(junit)])
+    with expected_error(ValueError, match="HTTP契約の観測結果が不足"):
+        runpy.run_path(str(script), run_name="__main__")

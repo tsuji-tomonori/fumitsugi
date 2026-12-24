@@ -130,7 +130,7 @@ def invalid_field(item):
         or exceeded_character_limit(item) is not None
         or exceeded_selection_limit(item) is not None
         or repeated_lines(item)
-        or bool(value and pattern and re.fullmatch(str(pattern), value) is None)
+        or bool(value and pattern and re.search(str(pattern), value) is None)
     )
 
 
@@ -707,10 +707,10 @@ async def visit(href, history=False, *, citation=False):
     page_before_clamp = None
     old_page, old_key, old_params = decode(state.get("url") or address("文書"))
     positions = state.setdefault("positions", {})
-    if not old_key and (old_page == "文書" or old_params.get("board")) and state.get("url"):
+    if not old_key and (old_page in ("文書", "編集・承認") or old_params.get("board")) and state.get("url"):
         filters = document.querySelector(".filters")
         board_detail = old_page == "操作履歴" and old_params.get("board") and page in ("編集・承認", "閲覧申請")
-        opened = href if key and (old_page == page == "文書" or board_detail) else None
+        opened = href if key and (old_page == page and page in ("文書", "編集・承認") or board_detail) else None
         top = state.get("scroll_before_notice", window.scrollY) if opened else window.scrollY
         positions[state["url"]] = (top, bool(filters and filters.open), opened)
         if len(positions) > 25:
@@ -735,9 +735,18 @@ async def visit(href, history=False, *, citation=False):
     me, groups = await asyncio.gather(request("me?catalog=true"), request("groups"))
     supported = catalog_support(me)
     work = []
+    section_page = None
     if supported:
         catalog = await request("catalog?" + urlencode(options))
-        if page == "編集・承認":
+        paged_view = me.get("catalog_views") is True
+        if paged_view and not key and page in ("編集・承認", "閲覧状況"):
+            section_page = await request(
+                "catalog?"
+                + urlencode({"view": "workspace" if page == "編集・承認" else "metrics", "number": requested})
+            )
+            if page == "編集・承認":
+                work = section_page["rows"]
+        elif page == "編集・承認":
             work = await request(
                 "documents?workspace=true"
                 + ("&document=" + key if key and valid_detail(page, key, params) else "")
@@ -812,6 +821,7 @@ async def visit(href, history=False, *, citation=False):
         spaces=spaces,
         docs=[],
         catalog_page=None,
+        section_page=section_page,
         dirty=False,
         number=1,
         guide_role=params.get("role", ""),
@@ -862,7 +872,7 @@ async def visit(href, history=False, *, citation=False):
         except ServiceUnavailable:
             next_page["feed_load_failed"] = True
     elif page == "閲覧状況":
-        next_page["docs"] = await request("documents")
+        next_page["docs"] = section_page["rows"] if section_page is not None else await request("documents")
     elif page == "レビュー":
         next_page["rules"] = await request("rules")
     elif page == "操作履歴":
@@ -906,6 +916,9 @@ async def visit(href, history=False, *, citation=False):
         next_page["fields"] = await request("metadata")
         if page == "メタデータ・承認設定":
             next_page["policy"] = await request("approval-policy")
+    if section_page is not None and section_page["number"] < requested:
+        page_before_clamp = href
+        href = address(page, p=section_page["number"] if section_page["number"] > 1 else None)
     if page_before_clamp is not None:
         position = positions.pop(page_before_clamp, None)
         next_page.update(restore_scroll=0, filters_open=position[1] if position else True)
@@ -914,22 +927,25 @@ async def visit(href, history=False, *, citation=False):
     else:
         next_page["filters_open"] = True
     next_page["board_return"] = None
+    next_page["work_return"] = None
     if key and page in ("閲覧申請", "編集・承認"):
         parent_url = (
             str(getattr(window.history.state, "parent", "") or "") if history or not previous else previous
         )
-        parent_page, _, details = decode(parent_url)
+        parent_page, parent_key, details = decode(parent_url)
         if parent_page == "操作履歴" and details.get("board"):
             next_page["board_return"] = parent_url
+        elif page == "編集・承認" and parent_page == "編集・承認" and not parent_key:
+            next_page["work_return"] = parent_url
     state.update(next_page)
     if params.get("board") and page == "操作履歴":
         state["list_url"] = href
-    if page == "文書" and not key:
-        state["list_url"] = href or address("文書")
+    if page in ("文書", "編集・承認") and not key:
+        state["list_url"] = href or address(page)
     elif key:
         parent = getattr(window.history.state, "parent", "") if history or not previous else previous
         parent_page, parent_key, _ = decode(str(parent or ""))
-        state["list_url"] = (
+        state["list_url"] = next_page["work_return"] or (
             str(parent) if parent and parent_page in ("公開通知", "文書") and not parent_key else address("文書")
         )
     if history:
@@ -991,8 +1007,25 @@ async def copy_link(title, page, key, revision=None):
 
 
 async def navigate(page):
-    target = state.get("board_return") if page == state.get("page") else None
+    target = (state.get("board_return") or state.get("work_return")) if page == state.get("page") else None
     await visit(target or address(page))
+
+
+def section_pager(page, result):
+    count = result["total"]
+    number = result["number"]
+    last = max(1, (count + 9) // 10)
+    t.p(
+        f"{count}件" + (f"　{number} / {last} ページ" if last > 1 else ""),
+        classes="count",
+        data_section_page=number,
+    )
+    if last > 1:
+        with t.nav(aria_label="ページ送り", classes="row"):
+            positions = sorted({1, last, number - 1, number, number + 1})
+            for label, target in [("前へ", number - 1), *((str(n), n) for n in positions), ("次へ", number + 1)]:
+                if 1 <= target <= last:
+                    link(label, address(page, p=target), current=target == number and label.isdecimal())
 
 
 async def open_doc(row, workspace=False):

@@ -15,7 +15,14 @@
       "contract": "POST /api/inquiry-threads/{key}：回答時だけ1–200字必須。空欄と201字を送らず、訂正後に同じタスクを確認。",
       "non_form_reason": "",
       "evidence": [
-        "tests/e2e/flows/inquiry_reply108.cjs#reply-"
+        "tests/e2e/flows/inquiry_reply108.cjs#reply-",
+        "tests/e2e/flows/inquiry_reply108.cjs#[ticket-draft-on-retry]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-handoff-no-old-draft]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-reply-field-error]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-preserve-unicode]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-length-no-write]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-single-post]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-single-notice]"
       ],
       "remaining": [],
       "operations": [
@@ -267,7 +274,7 @@
         "import-file-{index}"
       ],
       "form_fields": [],
-      "contract": "Markdown/添付の選択はローカル。IMPORT_LIMITSで検証後の文書作成・版保存のみAPI操作。未選択・不適合は送信しない。",
+      "contract": "Markdown/添付の選択はローカル。IMPORT_LIMITSで検証後の文書作成・版保存のみAPI操作。未選択・不適合は送信しない。 直接作成と取り込みは同じ作成済みID・条件・結果不明の状態を共有する。",
       "non_form_reason": "生成IMPORT_LIMITSとローカル選択。",
       "evidence": [
         "tests/e2e/markdown-intake.cjs#取り込んで編集",
@@ -276,7 +283,9 @@
         "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-input-retained]",
         "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-no-request]",
         "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-created-once]",
-        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-published-once]"
+        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-published-once]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-retry-no-post]",
+        "tests/architecture/test_portal.py#test_document_create_recovery_contract"
       ],
       "remaining": [],
       "operations": [
@@ -302,7 +311,11 @@
       "non_form_reason": "reader-scopeはAnswerQuery.documentへの選択変換。",
       "evidence": [
         "tests/e2e/flows/reader_anchor145.cjs#[reader-question-keeps-original]",
-        "tests/e2e/flows/reader_anchor145.cjs#[reader-question-before-request]"
+        "tests/e2e/flows/reader_anchor145.cjs#[reader-question-before-request]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-drawer-deadline]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-drawer-cleared]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-deadline-inline]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-deadline-cleared]"
       ],
       "remaining": [],
       "operations": [
@@ -691,13 +704,23 @@
         "project"
       ],
       "form_fields": [],
-      "contract": "POST /api/documents：所属プロジェクト1件必須。未所属は選べない。",
+      "contract": "POST /api/documents：所属プロジェクト1件必須。未所属は選べない。 作成確定後に一覧詳細取得に失敗した場合は同一IDの再取得のみ、別プロジェクト・経路では明示拒否する。送信結果が不明なら文書一覧を確認してから再試行を明示選択し、取消なら入力保持・送信0。",
       "non_form_reason": "Document.projectの必須選択を所属情報で制限。",
       "evidence": [
         "tests/e2e/portal.cjs#project",
         "tests/e2e/flows/document_guard115.cjs#project",
         "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-list]",
-        "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]"
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]",
+        "tests/e2e/flows/document_guard115.cjs#[create-post-503-no-persist]",
+        "tests/e2e/flows/document_guard115.cjs#[create-uncertain-retry-cancel-no-post]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-one-document]",
+        "tests/e2e/flows/document_guard115.cjs#[create-changed-project-no-repeat]",
+        "tests/e2e/flows/document_guard115.cjs#[create-changed-conditions-no-repeat]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-retry-no-post]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-retry-no-additional-document]",
+        "tests/e2e/flows/document_guard115.cjs#[create-new-form-normal-once]",
+        "tests/e2e/flows/document_guard115.cjs#[create-forbidden-no-write]",
+        "tests/e2e/flows/document_guard115.cjs#[create-access-lost-no-repeat]"
       ],
       "remaining": [],
       "operations": [
@@ -758,7 +781,12 @@
       "evidence": [
         "tests/e2e/flows/profile_input115.cjs#[profile-oversize-no-update]",
         "tests/e2e/flows/profile_cancel116.cjs#my-display",
-        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-keep-input]"
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-keep-input]",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-no-overwrite]",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-contact-keeps-dirty]",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-contact-read-only]",
+        "tests/e2e/flows/profile_cancel116.cjs#[profile-dirty-cancel]",
+        "tests/e2e/flows/profile_cancel116.cjs#[profile-no-update]"
       ],
       "remaining": [],
       "operations": [

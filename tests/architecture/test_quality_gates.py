@@ -476,6 +476,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/browser_runs.py",
         "packages/tools/ci/browser_trace.py",
         "packages/tools/ci/recover_evidence.py",
+        "packages/tools/testing/http_contracts.py",
+        "packages/tools/testing/body_contract.py",
+        "packages/tools/testing/request_contract.py",
     ]
     full = [*unit, runtime]
     for name in full:
@@ -539,8 +542,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (2070, 2300),
-            "branch": (1955, 2300),
+            "line": (2340, 2600),
+            "branch": (2210, 2600),
         }
         import runpy
         import sys
@@ -568,7 +571,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 2069/2300",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 2339/2600",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -679,9 +682,16 @@ def test_dependency_artifacts(tmp_path, expected_error):
         provenance.manifest("verification", tmp_path, source, check=True)
 
 
-def test_quint_shard_plan(expected_error):
+def test_quint_shard_plan(tmp_path, expected_error):
     """差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。"""
-    from packages.tools.ci.quint_checks import commands, verify_shards
+    from packages.tools.ci.quint_checks import (
+        commands,
+        implementation_bindings,
+        implementation_nodes,
+        passing_tests,
+        storage_bindings,
+        verify_shards,
+    )
     from packages.tools.ci.suite_layout import SUITES
 
     for path in ("packages/database/src/store.py", "packages/backend/src/api.py", ".github/workflows/check.yml"):
@@ -694,6 +704,65 @@ def test_quint_shard_plan(expected_error):
     for invalid in (results[1:], results + [results[0]], [{**results[0], "exit_codes": [1]}, *results[1:]]):
         with expected_error(ValueError):
             verify_shards(models, invalid)
+
+    from packages.tools.testing.storage_inventory import FORMAL, INVARIANTS
+
+    sha = "a" * 40
+    assert passing_tests(
+        "  ok interruptionTest passed 1 test(s)\n  failed fakeTest passed 1 test(s)\n  ok zeroTest passed 0 test(s)"
+    ) == ["interruptionTest"]
+    for row in results:
+        row["passed_tests"] = sorted(
+            {test for model, _, test, _, _ in FORMAL.values() if row["model"] == "tests/formal/" + model}
+        )
+    report = {"sha": sha, "shards": results}
+    seen = storage_bindings(report, sha)
+    assert (
+        set(seen["verified"]) == FORMAL.keys() and set(seen["unregistered"]) == INVARIANTS.keys() - FORMAL.keys()
+    )
+    with expected_error(ValueError, match="SHA"):
+        storage_bindings(report | {"sha": "b" * 40}, sha)
+    with expected_error(ValueError, match="欠落"):
+        storage_bindings(report | {"shards": results[1:]}, sha)
+    incomplete = [
+        {**row, "passed_tests": []} if row["model"] == "tests/formal/publication.qnt" else row for row in results
+    ]
+    with expected_error(ValueError, match="形式検査の実行が欠落"):
+        storage_bindings(report | {"shards": incomplete}, sha)
+
+    from xml.etree import ElementTree
+
+    from packages.tools.testing.condition_results import CHECKS, check_inventory
+
+    suite = ElementTree.Element("testsuite")
+    for node in implementation_nodes():
+        case = ElementTree.SubElement(suite, "testcase")
+        props = ElementTree.SubElement(case, "properties")
+        ElementTree.SubElement(props, "property", name="nodeid", value=node)
+        for kind, points in check_inventory(node, {}).items():
+            for line in sorted(points):
+                ElementTree.SubElement(props, "property", name=CHECKS[kind], value=str(line))
+    junit = tmp_path / "storage.xml"
+    ElementTree.ElementTree(suite).write(junit)
+    assert set(implementation_bindings(junit, sha, sha)["tests"]) == set(implementation_nodes())
+    with expected_error(ValueError, match="SHA"):
+        implementation_bindings(junit, "b" * 40, sha)
+    last = suite[-1]
+    suite.remove(last)
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="欠落"):
+        implementation_bindings(junit, sha, sha)
+    suite.append(last)
+    skipped = ElementTree.SubElement(last, "skipped")
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="欠落"):
+        implementation_bindings(junit, sha, sha)
+    last.remove(skipped)
+    props = last.find("properties")
+    props.remove(props.find('property[@name="assertion_line"]'))
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="欠落"):
+        implementation_bindings(junit, sha, sha)
 
 
 def test_browser_run_inventory(tmp_path, expected_error):

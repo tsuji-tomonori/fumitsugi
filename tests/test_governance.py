@@ -938,12 +938,29 @@ def test_answer_handoff_requires_owner(checked_response):
         assert db.rows("answer-receipt") == []
     path = f"/api/activity/{trace}/inquiries?scope=self"
     headers = {"X-Fumitsugi-Answer": result["inquiry_proof"]}
+
+    def snapshot():
+        with transaction() as db:
+            return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
+    unchanged = snapshot()
     actor[0] = "other"
     with checked_response("handoff-other", path, headers=headers) as response:
         assert response.json() == {"detail": INQUIRY_NO_EVENT}
+        assert snapshot() == unchanged
     actor[0] = "reader"
+    for key, target, options in (
+        ("handoff-no-proof", path, {}),
+        ("handoff-empty-proof", path, {"headers": {"X-Fumitsugi-Answer": ""}}),
+        ("handoff-wrong-proof", path, {"headers": {"X-Fumitsugi-Answer": "not-proof"}}),
+        ("handoff-other-scope", path.replace("scope=self", "scope=organization"), {"headers": headers}),
+    ):
+        with checked_response(key, target, **options) as response:
+            assert response.json() == {"detail": INQUIRY_NO_EVENT}
+            assert snapshot() == unchanged
     with checked_response("handoff-body", path, headers=headers, json={"question": "送信しない"}) as response:
         assert response.json() == {"detail": INQUIRY_NO_BODY}
+        assert snapshot() == unchanged
     with checked_response("handoff-owner", path, headers=headers) as response:
         inquiry = response.json()
         seen = inquiry["reporter"], inquiry["trace"], inquiry["status"]
@@ -2207,8 +2224,8 @@ def test_suspension_approval_impact(wiki, expected_error, checked_response, monk
         assert saved["published"] is None and saved["sequence"] == advanced["sequence"]
 
 
-def test_audit_scope_snapshot(client, checked_response):
-    """監査担当は要求ID・文書・日本時間の日付・操作で絞り、全ページと出力を同じ認可と検索時点で照合する。途中失効・遅延確定は取り直す。"""
+def test_audit_scope_snapshot(client, checked_response, monkeypatch, tmp_path):
+    """監査担当は要求ID・文書・日付・操作で実際の承認判断と版を照合し、許可された全頁と出力を同じ時点で読む。途中失効・遅延確定は取り直す。"""
     from datetime import datetime, timedelta
     from uuid import UUID
 
@@ -2337,3 +2354,448 @@ def test_audit_scope_snapshot(client, checked_response):
         assert len(exports) == 2 and sorted(row["count"] for row in exports) == [4, 5]
         assert all(row["actor"] == "auditor" and row["snapshot"] and row["trace"] for row in exports)
         assert "Bearer private-token" not in str(exports)
+
+    # 静的な合成行の照合だけでなく、実際の公開・閲覧の二段判断が作る記録を検査する。
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "actual-judgment.db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "actual-judgment-objects"))
+    actor[:] = ["owner", False, True]
+    group_input = {
+        "kind": "プロジェクト",
+        "name": "判断記録の合成組織",
+        "leaders": ["owner", "first-reviewer", "second-reviewer"],
+        "members": ["auditor"],
+    }
+    with checked_response("actual-group", "/api/groups", json=group_input) as response:
+        real_group = response.json()
+        assert real_group["name"] == group_input["name"]
+    steps = ["person/first-reviewer", "person/second-reviewer"]
+    doc_input = {"project": real_group["id"], "steps": steps, "request_access": True, "access_steps": steps}
+    with checked_response("actual-document", "/api/documents", json=doc_input) as response:
+        created = response.json()
+        assert created["project"] == real_group["id"]
+    real_path = "/api/documents/" + created["id"]
+    draft_input = {
+        "expected": created["sequence"],
+        "title": "判断記録の合成文書",
+        "sections": [{"heading": "合成本文", "text": "本文の秘密を監査へ出さない"}],
+    }
+    with checked_response("actual-draft", real_path + "/revisions", json=draft_input) as response:
+        pending = response.json()
+        assert pending["draft"] and pending["published"] is None
+    publication_reason, access_reason, rejection_reason = (
+        "公開判断の合成非公開理由",
+        "閲覧判断の合成非公開理由",
+        "差戻しの合成非公開理由",
+    )
+    actor[:] = ["first-reviewer", False, False]
+    vote = {
+        "expected": pending["sequence"],
+        "revision": pending["draft"],
+        "accept": True,
+        "reason": publication_reason,
+    }
+    with checked_response("actual-first-publication", real_path + "/votes", json=vote) as response:
+        first_approval = response.json()
+        assert first_approval["published"] is None
+    actor[:] = ["second-reviewer", False, False]
+    vote = {"expected": first_approval["sequence"], "revision": pending["draft"], "accept": True}
+    with checked_response("actual-final-publication", real_path + "/votes", json=vote) as response:
+        final_approval = response.json()
+        assert final_approval["published"] == pending["draft"]
+    actor[:] = ["reader", False, False]
+    with checked_response("actual-access-request", real_path + "/access-requests") as response:
+        access = response.json()
+        assert access["status"] == "承認待ち"
+    access_path = "/api/access-requests/" + access["id"] + "/votes"
+    actor[:] = ["first-reviewer", False, False]
+    with checked_response(
+        "actual-first-access",
+        access_path,
+        json={"expected": access["generation"], "accept": True, "reason": access_reason},
+    ) as response:
+        first_access = response.json()
+        assert first_access["status"] == "承認待ち"
+    actor[:] = ["second-reviewer", False, False]
+    with checked_response(
+        "actual-final-access", access_path, json={"expected": first_access["generation"], "accept": True}
+    ) as response:
+        final_access = response.json()
+        assert final_access["status"] == "承認済み"
+    actor[:] = ["owner", False, True]
+    with checked_response(
+        "actual-new-draft", real_path + "/revisions", json={**draft_input, "expected": final_approval["sequence"]}
+    ) as response:
+        later_draft = response.json()
+        assert later_draft["draft"] != final_approval["published"]
+    actor[:] = ["first-reviewer", False, False]
+    vote = {
+        "expected": later_draft["sequence"],
+        "revision": later_draft["draft"],
+        "accept": False,
+        "reason": rejection_reason,
+    }
+    with checked_response("actual-return", real_path + "/votes", json=vote) as response:
+        returned = response.json()
+        assert returned["published"] == final_approval["published"] and returned["draft"] is None
+
+    with transaction() as db:
+        candidate_events = {
+            (e["kind"], e["actor"]): e
+            for e in db.rows("audit")
+            if e["document"] == created["id"] and e["kind"] in ("承認", "閲覧承認", "差戻し")
+        }
+        expected_decisions = [
+            ("承認", "first-reviewer", pending["draft"], publication_reason),
+            ("閲覧承認", "first-reviewer", pending["draft"], access_reason),
+            ("差戻し", "first-reviewer", later_draft["draft"], rejection_reason),
+        ]
+        assert len(candidate_events) == 5
+        assert len(db.rows("decision")) == 3
+        for kind, subject, revision, reason in expected_decisions:
+            e = candidate_events[kind, subject]
+            saved = db.get("decision", e["decision_key"])
+            assert saved["reason"] == reason and saved["reason_recorded"] is True
+            assert (saved["event"], saved["document"], saved["revision"], saved["result"]) == (
+                e["id"],
+                created["id"],
+                revision,
+                kind,
+            )
+            assert e["actor"] == saved["actor"] == subject
+        for kind in ("承認", "閲覧承認"):
+            e = candidate_events[kind, "second-reviewer"]
+            assert e["reason_recorded"] is False and "decision_key" not in e
+    actor[:] = ["auditor", True, False]
+    actual_query = {"document": created["id"], "trace": candidate_events["承認", "first-reviewer"]["trace"]}
+    with checked_response("actual-decision-audit", list_path, params=actual_query) as response:
+        actual = response.json()
+        assert len(actual["rows"]) == 1 and actual["rows"][0]["decision"]["reason_recorded"] is True
+    decision_row = actual["rows"][0]
+    assert (decision_row["revision"], decision_row["kind"], decision_row["actor"]) == (
+        pending["draft"],
+        "承認",
+        "first-reviewer",
+    )
+    assert publication_reason not in str(actual) and draft_input["sections"][0]["text"] not in str(actual)
+    with checked_response(
+        "actual-decision-export",
+        export_path,
+        params={**actual_query, "as_of": actual["as_of"], "snapshot": actual["snapshot"]},
+    ) as response:
+        assert response.json() == actual["rows"]
+    # 同じ担当者の別版の判断レコードを誤って結び付けても、理由を記録済みと扱わない。
+    with transaction(True) as db:
+        bad = db.get("decision", decision_row["decision"]["id"])
+        db.put("decision", {**bad, "revision": later_draft["draft"]})
+    with checked_response("actual-mismatched-decision", list_path, params=actual_query) as response:
+        mismatch = response.json()["rows"][0]
+        assert mismatch["decision"] is None and mismatch["reason_recorded"] is None
+    with transaction(True) as db:
+        db.get("decision", bad["id"])
+        db.put("decision", bad)
+    actor[:] = ["outsider", True, False]
+    with checked_response("actual-other-organization", list_path, params=actual_query) as response:
+        assert response.json()["rows"] == []
+
+
+def test_activity_trace_summary(client):
+    """同じ要求IDでも本人・所属監査に許可された履歴だけを時刻順に投影し、他人・範囲外・失効後の調査を拒否する。"""
+    from uuid import uuid4
+
+    from packages.database.src.store import transaction
+
+    actor = ["owner", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+
+    def post(route, body):
+        response = client.post(route, json=body)
+        assert response.status_code == 201
+        return response.json()
+
+    permitted = post(
+        "/api/groups", {"kind": "プロジェクト", "name": "合成監査", "leaders": ["owner"], "members": ["auditor"]}
+    )
+    hidden = post("/api/groups", {"kind": "プロジェクト", "name": "別監査", "leaders": ["owner"]})
+    doc, other_doc = [post("/api/documents", {"project": group["id"]}) for group in (permitted, hidden)]
+    trace, other_trace = str(uuid4()), str(uuid4())
+    expected = [
+        {"kind": "閲覧", "time": "2026-12-01T00:02:00+00:00", "trace": trace},
+        {"kind": "公開", "time": "2026-12-01T00:01:00+00:00", "trace": trace},
+    ]
+    secret = "fixture-private-document-question-token-signature"
+    rows = [
+        (expected[0], doc["id"], "reader"),
+        (expected[1], doc["id"], "reader"),
+        (expected[0] | {"time": "2026-12-01T03:00:00+00:00"}, other_doc["id"], "other"),
+        (expected[0] | {"trace": other_trace}, doc["id"], "reader"),
+    ]
+    with transaction(write=True) as db:
+        for event, document, subject in rows:
+            db.put(
+                "audit",
+                {
+                    "id": "z/" + document + "/" + str(uuid4()),
+                    **event,
+                    "document": document,
+                    "actor": subject,
+                    "revision": secret,
+                    "question": secret,
+                },
+            )
+    path = "/api/activity/" + trace
+    actor[:] = ["reader", False, False]
+    response = client.get(path)
+    assert response.status_code == 200 and response.json() == expected
+    assert client.get(path + "?scope=organization").status_code == 403
+    actor[:] = ["auditor", True, False]
+    response = client.get(path + "?scope=organization")
+    assert response.status_code == 200 and response.json() == expected, (
+        "[activity-scope] 同じ要求の範囲外履歴を返さない"
+    )
+    assert secret not in response.text and other_trace not in response.text
+    actor[:] = ["outsider", True, False]
+    assert client.get(path + "?scope=organization").status_code == 404
+    actor[:] = ["owner", False, True]
+    result = client.put(
+        "/api/groups/" + permitted["id"],
+        json={
+            "expected": permitted["generation"],
+            "kind": "プロジェクト",
+            "name": "合成監査",
+            "leaders": ["owner"],
+            "members": [],
+        },
+    )
+    assert result.status_code == 200
+    actor[:] = ["auditor", True, False]
+    assert client.get(path + "?scope=organization").status_code == 404, "[activity-revoked] 現在の所属で調査を拒否"
+
+
+def session111(actor, path, *, method="GET", body=None, username=None, admin=False, cookie=None):
+    """API Gateway が認証した合成クレームを、実セッション入口に渡す。"""
+    import json
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from packages.backend.src.api import handler
+    from packages.backend.src.browser_session import COOKIE, proof
+
+    route, _, query = path.partition("?")
+    token = "synthetic-account-" + actor
+    claims = {
+        "sub": actor,
+        "token_use": "access",
+        "cognito:groups": '["admins"]' if admin else "[]",
+    }
+    if username is not None:
+        claims["username"] = username
+    event = {
+        "version": "2.0",
+        "routeKey": "ANY /api/{proxy+}",
+        "rawPath": route,
+        "rawQueryString": query,
+        "headers": {
+            "authorization": "Bearer " + token,
+            "content-type": "application/json",
+            "x-fumitsugi-origin": "synthetic-test-origin",
+        },
+        "cookies": [COOKIE + "=" + (proof(token) if cookie is None else cookie)],
+        "requestContext": {
+            "http": {"method": method, "path": route, "sourceIp": "127.0.0.1"},
+            "authorizer": {"jwt": {"claims": claims}},
+        },
+        "isBase64Encoded": False,
+    }
+    if body is not None:
+        event["body"] = json.dumps(body, ensure_ascii=False)
+    result = handler(event, SimpleNamespace(aws_request_id=str(uuid4())))
+    return result["statusCode"], json.loads(result["body"]), result["headers"]
+
+
+def test_verified_profile_contact(client, monkeypatch, caplog):
+    """本人が必要なときだけ確認済みの連絡先を照合し、未確認・別人・取得失敗を開示せず、同期で氏名や所属を上書きしない。"""
+    import io
+    import json
+    from unittest.mock import Mock
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src.directory import provision
+    from packages.database.src.store import transaction
+
+    original = dict(
+        id="contact-owner", name="本人が訂正した氏名", display_name="同名", generation=2, private="限定"
+    )
+    other = dict(id="contact-peer", name="同名利用者", display_name="同名", generation=1, private="別人限定")
+    with transaction(write=True) as db:
+        db.put("profile", original)
+        db.put("profile", other)
+
+    def snapshot():
+        with transaction() as db:
+            return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
+    before = snapshot()
+    route = "/api/profile"
+    address = "verified-contact@example.invalid"
+    identity = Mock()
+    function = Mock()
+
+    def provider(subject="contact-owner", verified="true", enabled=True, email=address):
+        identity.admin_get_user.return_value = {
+            "Enabled": enabled,
+            "UserAttributes": [
+                {"Name": k, "Value": v}
+                for k, v in {
+                    "sub": subject,
+                    "email": email,
+                    "email_verified": verified,
+                    "name": "旧氏名",
+                    "nickname": "旧表示名",
+                    "custom:private": "外部限定",
+                }.items()
+            ],
+        }
+
+    def invoke(**options):
+        data = json.loads(options["Payload"])
+        assert data == {"operation": "verified_contact", "username": "identity-owner", "subject": "contact-owner"}
+        try:
+            result = provision(data, None)
+        except ClientError:
+            return {"FunctionError": "Unhandled"}
+        return {"Payload": io.BytesIO(json.dumps(result).encode())}
+
+    function.invoke.side_effect = invoke
+    monkeypatch.setenv("POOL", "synthetic-pool")
+    monkeypatch.setenv("INVITE_FUNCTION", "synthetic-directory")
+    monkeypatch.setattr(
+        boto3, "client", lambda service, **kw: {"cognito-idp": identity, "lambda": function}[service]
+    )
+    provider()
+    status, body, _ = session111(original["id"], route, username="identity-owner")
+    expected = {k: v for k, v in original.items() if k != "private"}
+    assert (status, body, function.invoke.call_count) == (200, expected, 0)
+    status, body, headers = session111(
+        original["id"],
+        route + "?contact=true&username=contact-peer&subject=contact-peer",
+        username="identity-owner",
+    )
+    assert (status, body, headers["cache-control"]) == (
+        200,
+        expected | {"contact_status": "確認済み", "verified_contact": address},
+        "private, no-store",
+    )
+    identity.admin_get_user.assert_called_once_with(UserPoolId="synthetic-pool", Username="identity-owner")
+    assert not identity.admin_create_user.called
+    for verified, mail in (("false", address), ("TRUE", address), ("true", "invalid")):
+        provider(verified=verified, email=mail)
+        status, body, _ = session111(original["id"], route + "?contact=true", username="identity-owner")
+        assert (status, body) == (200, expected | {"contact_status": "未確認"}), (
+            "[contact-verified-only] 確認されていない連絡先は返さない"
+        )
+    for mismatch in ({"subject": other["id"]}, {"enabled": False}):
+        provider(**mismatch)
+        status, body, _ = session111(original["id"], route + "?contact=true", username="identity-owner")
+        assert (status, body) == (503, {"detail": "確認済みの連絡先を取得できません。"})
+    provider()
+    identity.admin_get_user.side_effect = ClientError({"Error": {"Code": "ThrottlingException"}}, "AdminGetUser")
+    status, body, _ = session111(original["id"], route + "?contact=true", username="identity-owner")
+    assert (status, body) == (503, {"detail": "確認済みの連絡先を取得できません。"})
+    identity.admin_get_user.side_effect = None
+    calls = function.invoke.call_count
+    status, body, _ = session111(original["id"], route + "?contact=true")
+    assert (status, body, function.invoke.call_count) == (
+        503,
+        {"detail": "確認済みの連絡先を取得できません。"},
+        calls,
+    )
+    status, body, _ = session111(
+        original["id"], route + "?contact=true", username="identity-owner", cookie="invalid"
+    )
+    assert (status, function.invoke.call_count) == (401, calls)
+    assert snapshot() == before
+    assert all(value not in caplog.text for value in (address, "identity-owner", "外部限定"))
+
+
+def test_stopped_contact_session(client, monkeypatch, tmp_path):
+    """利用停止前に発行された同じセッションでも、停止確定後の本人情報・委任・文書操作を拒み、連絡先照合中の停止も反映する。"""
+    import io
+    import json
+    import sqlite3
+    from unittest.mock import Mock
+
+    import boto3
+
+    from packages.database.src.store import transaction
+
+    target = "stopping111"
+    peer = "namesake111"
+    with sqlite3.connect(tmp_path / "wiki.db") as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+    for actor in (target, peer):
+        status, body, _ = session111(
+            actor, "/api/profile", method="PUT", body={"name": "同名", "display_name": "同じ表示", "expected": 0}
+        )
+        assert (status, body["id"], body["generation"]) == (200, actor, 1)
+    status, before, _ = session111(target, "/api/me", admin=True)
+    assert (status, before["subject"], before["admin"]) == (200, target, True)
+    change = {"action": "利用停止", "target": target}
+    route = "/api/organization-changes"
+    status, preview, _ = session111("remaining-admin", route + "/preview", method="POST", body=change, admin=True)
+    assert (status, preview["admin_retained"]) == (200, "remaining-admin")
+    calls = Mock()
+    monkeypatch.setenv("INVITE_FUNCTION", "directory")
+
+    def stop_during_lookup(**kwargs):
+        status, audit, _ = session111(
+            "remaining-admin",
+            route,
+            method="POST",
+            body={"change": change, "receipt": preview["receipt"]},
+            admin=True,
+        )
+        assert (status, audit["id"], audit["command"]["target"]) == (200, preview["receipt"], target)
+        return {
+            "Payload": io.BytesIO(json.dumps({"subject": target, "contact": "stopped@example.invalid"}).encode())
+        }
+
+    calls.invoke.side_effect = stop_during_lookup
+    monkeypatch.setattr(boto3, "client", lambda service, **kw: calls)
+    status, body, _ = session111(target, "/api/profile?contact=true", username="old-token", admin=True)
+    assert (status, body) == (403, {"detail": "このアカウントの利用は停止されています。"}), (
+        "[contact-stop-recheck] 連絡先照合中に確定した停止を再評価"
+    )
+    assert calls.invoke.call_count == 1
+
+    def snapshot():
+        with transaction() as db:
+            return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
+    stopped = snapshot()
+    paths = [
+        ("GET", "/api/me", None),
+        ("GET", "/api/profile?contact=true", None),
+        ("PUT", "/api/profile", {"name": "変更", "display_name": "上書き", "expected": 1}),
+        ("GET", "/api/catalog", None),
+        ("GET", "/api/groups", None),
+        ("GET", "/api/access-requests", None),
+        ("GET", "/api/documents/" + "a" * 32, None),
+        ("POST", "/api/access-requests/" + "a" * 32 + "/votes", {"expected": 1, "accept": True}),
+        ("POST", "/api/invitations", {"email": "old@example.invalid", "name": "旧", "display_name": "旧"}),
+    ]
+    for method, path, data in paths:
+        status, body, _ = session111(target, path, method=method, body=data, admin=True, username="old-token")
+        assert (status, body) == (403, {"detail": "このアカウントの利用は停止されています。"})
+    assert calls.invoke.call_count == 1
+    assert snapshot() == stopped
+    status, body, _ = session111(peer, "/api/profile")
+    assert (status, body["id"], body["generation"]) == (200, peer, 1)
+    status, body, _ = session111("remaining-admin", "/api/me", admin=True)
+    assert (status, body["admin"]) == (200, True)
+    with transaction() as db:
+        row = db.get("org-audit", preview["receipt"])
+        assert row["actor"] == "remaining-admin" and row["command"]["target"] == target
+        assert db.get("profile", target)["disabled"] is True
+        assert not db.get("profile", peer).get("disabled")

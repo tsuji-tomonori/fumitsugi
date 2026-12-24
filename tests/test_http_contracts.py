@@ -33,12 +33,14 @@ def test_login_required(client, method, path, boundary_http_assertions):
 )
 def test_invalid_body(client, method, path, boundary_http_assertions):
     """定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。"""
+    from packages.tools.testing.request_contract import validation_body
+
     app.dependency_overrides[principal] = lambda: ("staff", False, False)
     response = client.request(method, example_path(path), json={"unexpected": True})
     with boundary_http_assertions():
         assert response.status_code == 422
         body = response.json()
-        known = any(
+        known = validation_body(body) and any(
             error["loc"] == ["body", "unexpected"] and error["type"] == "extra_forbidden"
             for error in body["detail"]
         )
@@ -450,6 +452,7 @@ def db_snapshot():
 def test_openapi_parameters(client, checked_response):
     """OpenAPIに制約を持つURL入力の正常・最小最大・不正境界を照合し、拒否時のJSONと全保存行の不変を確認する。"""
     from packages.tools.testing.parameter_contract import PARAMETERS, inventory
+    from packages.tools.testing.request_contract import validation_body
 
     inventory(app.openapi())
     project, url, revision = contract_fixture(client)
@@ -516,7 +519,7 @@ def test_openapi_parameters(client, checked_response):
                 seen = (
                     response.headers["content-type"],
                     set(body),
-                    [(row["loc"], row["type"]) for row in body["detail"]],
+                    [(row["loc"], row["type"]) for row in body["detail"]] if validation_body(body) else [],
                 )
                 assert seen == ("application/json", {"detail"}, [(location, error_type)])
                 assert db_snapshot() == before
@@ -695,3 +698,336 @@ def test_openapi_private_errors(client, checked_response):
             )
             assert seen == expected, "[private-document-existence] 非公開文書と不存在の区別を公開しない"
             assert db_snapshot() == before
+
+
+def test_openapi_all_stopped(client, checked_response):
+    """利用停止確定後の全公開操作を実HTTPで拒否し、本人・管理者を問わず保存行が変化しないことを確認する。"""
+    from packages.tools.testing.request_contract import ROUTES, operation_key, route_inventory
+
+    route_inventory(app.openapi())
+    actor = ["stopped-contract", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    initial = client.put("/api/profile", json={"name": "受入検査", "display_name": "合成", "expected": 0})
+    assert initial.status_code == 200
+    assert client.get("/api/me").status_code == 200
+    actor[:] = ["retained-admin", False, True]
+    change = {"action": "利用停止", "target": "stopped-contract"}
+    preview = client.post("/api/organization-changes/preview", json=change)
+    assert preview.status_code == 200
+    stopped = client.post(
+        "/api/organization-changes", json={"change": change, "receipt": preview.json()["receipt"]}
+    )
+    assert stopped.status_code == 200
+    actor[:] = ["stopped-contract", False, True]
+    before = db_snapshot()
+    expected = ("application/json", {"detail": "このアカウントの利用は停止されています。"})
+    for method, path, model in ROUTES:
+        options = {"json": {}} if model else {}
+        if path == "/api/profile" and method == "GET":
+            options["params"] = {"contact": True}
+        with checked_response(operation_key(method, path, 403), example_path(path), **options) as response:
+            seen = response.headers["content-type"], response.json()
+            assert seen == expected
+            assert db_snapshot() == before
+
+
+def test_openapi_all_failure(client, monkeypatch, request, http_assertions):
+    """全公開操作が共通DB開始障害時に内部情報を隠した500応答を返し、永続状態を変更しない。"""
+    from importlib import import_module
+
+    from fastapi.testclient import TestClient
+
+    from packages.tools.testing.http_trace import ALL_FAILURE, CASE_OPERATIONS, observe
+    from packages.tools.testing.request_contract import ROUTES, operation_key, route_inventory
+
+    route_inventory(app.openapi())
+    actor = ["failure-contract", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    before = db_snapshot()
+
+    def unavailable(**_options):
+        raise RuntimeError("private-database-fixture")
+
+    module = import_module("packages.backend.src.api")
+    monkeypatch.setattr(module, "transaction", unavailable)
+    properties = request.node.user_properties
+    expected = ("application/json", {"detail": "処理中に障害が発生しました。"}, False)
+    with TestClient(observe(app, properties), raise_server_exceptions=False) as transport:
+        for method, path, model in ROUTES:
+            options = {"json": {}} if model else {}
+            if path == "/api/profile" and method == "GET":
+                options["params"] = {"contact": True}
+            number = len(properties)
+            response = transport.request(method, example_path(path), **options)
+            (recorded,) = [value for name, value in properties[number:] if name == "http_trace"]
+            key = operation_key(method, path, 500)
+            operation = CASE_OPERATIONS[ALL_FAILURE][key]
+            observed_status = response.status_code
+            with http_assertions(key, operation, recorded):
+                assert observed_status == operation.route[2]
+                seen = (
+                    response.headers["content-type"],
+                    response.json(),
+                    "private-database-fixture" in response.text,
+                )
+                assert seen == expected
+                assert db_snapshot() == before
+
+
+def test_openapi_all_body_fields(client, checked_response):
+    """固定した全本文入力モデルの必須・長さ・型・列挙・入れ子の不正境界を各HTTP操作で拒否し、保存行を変更しない。"""
+    from packages.tools.testing.body_contract import body_inventory
+    from packages.tools.testing.request_contract import validation_body
+
+    app.dependency_overrides[principal] = lambda: ("contract", False, True)
+    before = db_snapshot()
+    expected = ("application/json", {"detail"}, True)
+    for case in body_inventory(app.openapi()):
+        with checked_response(case.key, example_path(case.path), json=case.body()) as response:
+            body = response.json()
+            found = any(
+                error["loc"][: len(case.location)] == case.location and error["type"] == case.invalid.error
+                for error in body["detail"]
+            )
+            seen = response.headers["content-type"], set(body), found and validation_body(body)
+            assert seen == expected
+            assert db_snapshot() == before
+
+
+def test_openapi_positive_and_contact(client, checked_response, monkeypatch):
+    """正常な最大値・旧入力互換性と連絡先取得の明示条件・依存先障害を実HTTPの応答・ヘッダー・副作用で照合する。"""
+    from importlib import import_module
+
+    from packages.backend.src import directory
+
+    project, url, revision = contract_fixture(client)
+    identifier = revision["id"]
+    name = "字" * 200
+    expected = ("manager", name, "表示", 1)
+    with checked_response(
+        "profile-padded-max",
+        "/api/profile",
+        json={"name": " " + name + " ", "display_name": " 表示 ", "expected": 0},
+    ) as response:
+        body = response.json()
+        seen = body["id"], body["name"], body["display_name"], body["generation"]
+        assert seen == expected
+    profile = body
+    module = import_module("packages.backend.src.api")
+    monkeypatch.setattr(module, "jwt_claims", lambda request: {"username": "synthetic-subject"})
+    address = "contract@example.invalid"
+    requests = []
+    provider = {"subject": "manager", "contact": address}
+
+    def directory_call(data, unavailable):
+        requests.append(data)
+        return provider
+
+    monkeypatch.setattr(directory, "directory_request", directory_call)
+    before = db_snapshot()
+    expected = (profile, "private, no-store", [])
+    with checked_response("contact-false", "/api/profile", params={"contact": False}) as response:
+        seen = response.json(), response.headers["cache-control"], requests
+        assert seen == expected
+    expected = (
+        profile | {"contact_status": "確認済み", "verified_contact": address},
+        "private, no-store",
+        [{"operation": "verified_contact", "username": "synthetic-subject", "subject": "manager"}],
+    )
+    with checked_response("contact-true", "/api/profile", params={"contact": True}) as response:
+        seen = response.json(), response.headers["cache-control"], requests
+        assert seen == expected
+    provider["subject"] = "other-person"
+    expected = ("application/json", {"detail": "確認済みの連絡先を取得できません。"}, False)
+    with checked_response("contact-unavailable", "/api/profile", params={"contact": True}) as response:
+        seen = response.headers["content-type"], response.json(), address in response.text
+        assert seen == expected
+        assert db_snapshot() == before
+
+    for key, enabled, expected in (
+        ("identity-catalog-true", True, ("manager", True)),
+        ("identity-catalog-false", False, ("manager", None)),
+    ):
+        with checked_response(key, "/api/me", params={"catalog": enabled}) as response:
+            body = response.json()
+            seen = body["subject"], body.get("catalog_paging")
+            assert seen == expected
+    expected = (0, 0, [], [(identifier, revision["published"])])
+    with checked_response(
+        "catalog-zero-maxrefs",
+        "/api/catalog",
+        params=[("number", 0), *(("references", identifier) for _ in range(200))],
+    ) as response:
+        body = response.json()
+        seen = (
+            body["number"],
+            body["total"],
+            body["rows"],
+            [(row["id"], row["revision"]) for row in body["permitted"]],
+        )
+        assert seen == expected
+    expected = (1, 1, [identifier])
+    with checked_response("catalog-page-max", "/api/catalog", params={"number": 99999999}) as response:
+        body = response.json()
+        seen = body["number"], body["total"], [row["id"] for row in body["rows"]]
+        assert seen == expected
+    expected = [identifier]
+    with checked_response(
+        "document-filter", "/api/documents", params={"document": identifier, "workspace": True}
+    ) as response:
+        seen = [row["id"] for row in response.json()]
+        assert seen == expected
+    expected = (revision["published"], identifier, project)
+    with checked_response("workspace-true", url, params={"workspace": True}) as response:
+        body = response.json()
+        seen = body["id"], body["settings"]["id"], body["settings"]["project"]
+        assert seen == expected
+    original = client.get(url)
+    assert original.status_code == 200
+    expected = []
+    with checked_response("favorite-empty", "/api/shelf", params={"kind": "お気に入り"}) as response:
+        seen = response.json()
+        assert seen == expected
+    expected = [identifier]
+    with checked_response("recent-read", "/api/shelf", params={"kind": "最近"}) as response:
+        seen = [row["id"] for row in response.json()]
+        assert seen == expected
+    from packages.database.src.store import transaction
+
+    # 合成された通知対象は公開済みのこの文書だけ。
+    with transaction(write=True) as db:
+        if db.get("notice", revision["published"]) is None:
+            db.put("notice", {"id": revision["published"]})
+    for key, limit in (("notice-min", 1), ("notice-max", 100)):
+        with checked_response(key, "/api/notices", params={"limit": limit}) as response:
+            seen = [row["id"] for row in response.json()]
+            assert seen == expected
+
+    unpadded = client.post("/api/search", json={"query": "本文"})
+    assert unpadded.status_code == 200
+    assert any(
+        row["document"] == identifier and row["revision"] == revision["published"] for row in unpadded.json()
+    )
+    expected = unpadded.json()
+    with checked_response("search-padded", "/api/search", json={"query": " 本文 "}) as response:
+        seen = response.json()
+        assert seen == expected
+
+
+def test_openapi_missing_target_and_preview(client, checked_response):
+    """不存在の対象・参照先の404と古い世代の承認試行409を全保存行の不変・訂正後の正常な応答まで照合する。"""
+    from copy import deepcopy
+
+    from packages.tools.testing.body_contract import SAMPLES
+    from packages.tools.testing.request_contract import MISSING_TARGETS, ROUTES, operation_key
+
+    project, url, revision = contract_fixture(client)
+    missing = "f" * 32
+    models = {(method, path): model for method, path, model in ROUTES}
+    before = db_snapshot()
+    expected = ("application/json", {"detail": "対象が見つかりません。"})
+    for method, path in MISSING_TARGETS:
+        model = models[method, path]
+        command = deepcopy(SAMPLES[model]) if model else None
+        if path == "/api/groups":
+            command["parent"] = missing
+        elif path in {"/api/documents", "/api/rules"}:
+            command["project"] = missing
+        elif path in {"/api/bulletins", "/api/organization-changes/preview"}:
+            command["target"] = missing
+        elif path == "/api/organization-changes":
+            command["change"]["target"] = missing
+        options = {"json": command} if model else {}
+        with checked_response(
+            operation_key(method, path, 404), path.replace("{key}", missing), **options
+        ) as response:
+            seen = response.headers["content-type"], response.json()
+            assert seen == expected
+            assert db_snapshot() == before
+
+    command = {"applicant": "manager", "settings": {"project": project, "expected": revision["sequence"] - 1}}
+    expected = ("application/json", {"detail": "文書の設定が更新されています。"})
+    with checked_response("stale-preview", url + "/approval-preview", json=command) as response:
+        seen = response.headers["content-type"], response.json()
+        assert seen == expected
+        assert db_snapshot() == before
+    command["settings"]["expected"] = revision["sequence"]
+    expected = ([], [], True, True)
+    with checked_response("current-preview", url + "/approval-preview", json=command) as response:
+        plan = response.json()["candidate"]
+        seen = plan["publication"], plan["access"], plan["audience"], plan["editor"]
+        assert seen == expected
+        assert db_snapshot() == before
+
+
+def test_openapi_browser_proof_boundaries(client, request, http_assertions):
+    """同じ合成本人の認証クレームでも、ブラウザー証明不足・別トークンの証明は全操作で拒否する。
+
+    Gatewayが検証済みとする合成クレームだけをASGI入口に設定し、製品のprincipalを差し替えない。
+    CognitoによるJWT署名そのものの検証をこの試験で行ったとはみなさない。
+    """
+    from fastapi.testclient import TestClient
+
+    from packages.backend.src.browser_session import COOKIE, proof
+    from packages.database.src.store import transaction
+    from packages.tools.testing.body_contract import SAMPLES
+    from packages.tools.testing.http_trace import ALL_BROWSER_PROOF, CASE_OPERATIONS, observe
+    from packages.tools.testing.request_contract import ROUTES, operation_key, route_inventory
+
+    route_inventory(app.openapi())
+    actor = "proof-contract"
+    token = "synthetic-access-for-proof"
+    bearer = {"Authorization": "Bearer " + token}
+    matched = bearer | {"Cookie": COOKIE + "=" + proof(token)}
+    wrong = bearer | {"Cookie": COOKIE + "=" + proof("synthetic-other-access")}
+    with transaction(write=True) as db:
+        db.put("profile", {"id": actor, "name": "合成名", "display_name": "合成表示", "generation": 1})
+
+    async def gateway(scope, receive, send):
+        if scope["type"] == "http":
+            scope["aws.event"] = {
+                "requestContext": {
+                    "authorizer": {
+                        "jwt": {"claims": {"sub": actor, "token_use": "access", "cognito:groups": '["admins"]'}}
+                    }
+                }
+            }
+        await app(scope, receive, send)
+
+    properties = request.node.user_properties
+    operations = CASE_OPERATIONS[ALL_BROWSER_PROOF]
+    with TestClient(observe(gateway, properties)) as transport:
+        number = len(properties)
+        response = transport.get("/api/profile", headers=matched)
+        (recorded,) = [value for name, value in properties[number:] if name == "http_trace"]
+        operation = operations["valid-browser-proof"]
+        observed_status = response.status_code
+        expected = actor, "合成名", 1
+        with http_assertions("valid-browser-proof", operation, recorded):
+            assert observed_status == operation.route[2]
+            body = response.json()
+            seen = body["id"], body["name"], body["generation"]
+            assert seen == expected
+        before = db_snapshot()
+        expected = ("application/json", {"detail": "再度ログインしてください。"}, False, False)
+        for method, path, model in ROUTES:
+            options = {"json": SAMPLES[model]} if model else {}
+            concrete = path.replace("{key}", "a" * 32).replace("{trace}", "00000000-0000-4000-8000-000000000001")
+            concrete = concrete.replace("{name}", "file.txt")
+            for case, headers in (("missing-cookie", bearer), ("mismatched-cookie", wrong)):
+                number = len(properties)
+                response = transport.request(method, concrete, headers=headers, **options)
+                (recorded,) = [value for name, value in properties[number:] if name == "http_trace"]
+                key = operation_key(method, path, 401) + ":" + case
+                operation = operations[key]
+                observed_status = response.status_code
+                with http_assertions(key, operation, recorded):
+                    assert observed_status == operation.route[2]
+                    seen = (
+                        response.headers["content-type"],
+                        response.json(),
+                        "set-cookie" in response.headers,
+                        "content-disposition" in response.headers,
+                    )
+                    assert seen == expected
+                    assert db_snapshot() == before

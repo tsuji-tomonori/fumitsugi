@@ -90,6 +90,134 @@ def associations(active, manifest, screens, followups, links):
     return linked
 
 
+# 新しい利用者操作は、関連する案内を同時に消しても検査分母から漏らさない。
+RECENT_PRODUCT_STEPS = (
+    (
+        "100-workspace-page-bounded",
+        "QA-141",
+        "writer",
+        "workspace",
+        "catalog_views141.cjs",
+        "[workspace-paged-count]",
+        ("10件", "次へ"),
+    ),
+    (
+        "100-workspace-page-return",
+        "QA-141",
+        "writer",
+        "workspace",
+        "catalog_views141.cjs",
+        "[workspace-paged-return]",
+        ("作業版一覧へ戻る", "同じページ"),
+    ),
+    (
+        "100-workspace-pending-first",
+        "QA-141",
+        "approver",
+        "workspace",
+        "catalog_views141.cjs",
+        "[workspace-paged-pending-first]",
+        ("自分が判断できる公開承認", "合計"),
+    ),
+    (
+        "100-metrics-page-bounded",
+        "QA-141",
+        "auditor",
+        "activity",
+        "catalog_views141.cjs",
+        "[metrics-paged-count]",
+        ("現在の権限", "次へ"),
+    ),
+    (
+        "100-create-uncertain",
+        "QA-134",
+        "writer",
+        "workspace",
+        "document_guard115.cjs",
+        "[create-uncertain-retry-cancel-no-post]",
+        ("結果を確認できない", "作業版一覧", "中止"),
+    ),
+    (
+        "100-create-known-retry",
+        "QA-134",
+        "writer",
+        "workspace",
+        "document_guard115.cjs",
+        "[create-known-commit-retry-no-post]",
+        ("作成済み", "同じ文書", "新しい文書は作成しません"),
+    ),
+    (
+        "100-create-recovery-denied",
+        "QA-134",
+        "writer",
+        "workspace",
+        "document_guard115.cjs",
+        "[create-access-lost-no-repeat]",
+        ("開けない", "別の文書として再作成しません"),
+    ),
+    (
+        "100-rich-ime-cancel",
+        "QA-133",
+        "writer",
+        "workspace",
+        "editor_structure145.cjs",
+        "[rich-ime-cancel-preserves]",
+        ("変換前の文字", "選択範囲", "元に戻す", "やり直す"),
+    ),
+    (
+        "100-rich-structure-tools",
+        "QA-133",
+        "writer",
+        "workspace",
+        "editor_structure145.cjs",
+        "[rich-structure-controls]",
+        ("小見出し", "箇条書き", "番号付きリスト", "標準"),
+    ),
+    (
+        "100-rich-table-row",
+        "QA-133",
+        "writer",
+        "workspace",
+        "editor_structure145.cjs",
+        "[rich-table-row]",
+        ("表を挿入", "表の行を追加", "元の値"),
+    ),
+    (
+        "100-rich-raw-preserved",
+        "QA-133",
+        "writer",
+        "workspace",
+        "editor_structure145.cjs",
+        "[rich-fence-save]",
+        ("原文のまま", "Markdown原文", "下書きを保存", "自分の作業を読み込む"),
+    ),
+)
+
+
+def validate_recent_guides(manifest, guides, followups, sources):
+    for shot, cid, role, slug, file, marker, cues in RECENT_PRODUCT_STEPS:
+        guide = guides.get(shot)
+        row = manifest["user"].get(cid, {})
+        path = Path("tests/e2e/flows") / file
+        source = sources["portal"].get(path, "")
+        expected_ref = ["portal", path.as_posix(), marker]
+        if (
+            not guide
+            or guide[0] != ROLES[role]
+            or PATHS.get(guide[1]) != slug
+            or followups.get(shot) != [ROLES[role], guide[1], address(guide[1]), cid]
+            or shot not in row.get("screens", ())
+            or shot not in row.get("guide", ())
+            or manifest["manual_steps"].get(shot) != guide[2]
+            or not all(cue in guide[2] for cue in cues)
+            or not any(location[:2] == [role, slug] for location in row.get("locations", ()))
+            or expected_ref not in row.get("followups", ())
+            or marker not in source
+            or not re.search(r'guideCapture\([^,]+,\s*"' + re.escape(shot) + r'"\s*,', source)
+        ):
+            raise ValueError(f"利用者操作の案内・画面・条件別追試が不足または不一致です。{shot}")
+
+
 def validate(requirements, manifest=None, *, followups=None):
     manifest = load(MAP) if manifest is None else manifest
     screens = load(Path("tests/e2e/screens.json"))
@@ -113,6 +241,7 @@ def validate(requirements, manifest=None, *, followups=None):
         key: instructions for key, (_, _, instructions) in guides.items()
     }:
         raise ValueError("操作ガイドの登録に欠落または余剰があります。")
+    validate_recent_guides(manifest, guides, followups, sources)
     stages = load(Path("tests/e2e/screen_stages.json"))
     if set(stages) - set(screens) or set(stages.values()) - {"lifecycle", "intake", "demo"}:
         raise ValueError("実画面の工程登録に欠落または余剰があります。")

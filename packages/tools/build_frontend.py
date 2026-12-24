@@ -84,7 +84,9 @@ def editor_contract():
             if model is RouteSettings and attr in {"steps", "access_steps"}:
                 # 順次入力の1行は短い文字列。構造化段階や保存用のstage:文字列の上限を流用しない。
                 (items,) = (
-                    item for item in items["anyOf"] if item.get("type") == "string" and "pattern" not in item
+                    item
+                    for item in items["anyOf"]
+                    if item.get("type") == "string" and item.get("x-strip-whitespace") is True
                 )
             item_maximum = items.get("maxLength")
             fields[field] = dict(
@@ -124,7 +126,7 @@ def editor_contract():
         required=True,
         maximum=CUSTOM_METADATA_KEY_MAX,
         maximum_items=None,
-        pattern=CUSTOM_METADATA_KEY,
+        pattern=rf"^(?:{CUSTOM_METADATA_KEY})$",
         default=None,
         model=None,
         source="path",

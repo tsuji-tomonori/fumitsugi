@@ -1,0 +1,168 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {createHash}=require("node:crypto");
+const {execFileSync}=require("node:child_process");
+
+module.exports=async function readerJourney99(browser,origin){
+  assert.equal(new URL(origin).hostname,"127.0.0.1");
+  const python=process.env.FUMITSUGI_BROWSER_PYTHON||path.resolve(process.env.VIRTUAL_ENV||".venv","bin/python");
+  const snapshot=()=>JSON.parse(execFileSync(python,["-m","tests.e2e.reader99_snapshot"],{encoding:"utf8",maxBuffer:32*1024*1024}));
+  const expected=JSON.parse(execFileSync(python,["-c","import json; from packages.tools.testing.reader_journey99 import ACTIONS; print(json.dumps({k:list(v.elements()) for k,v in ACTIONS.items()}))"],{encoding:"utf8"}));
+  const fixture=await browser.newContext(), context=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:850}});
+  try{
+    async function post(token,resource,data,status=201){
+      const reply=await fixture.request.post(origin+"api/"+resource,{headers:{Authorization:"Bearer "+token,"X-Test-Screen":"fixture"},data});
+      assert.equal(reply.status(),status,resource+" "+await reply.text());return reply.json();
+    }
+    const writer="editor-fixture", reviewer="review-fixture", phrase="観測九九精算特有";
+    const oldTitle="照合99読者初版",newTitle="照合99読者新版";
+    const oldText=phrase+"の期限は帰着後8営業日以内です。",newText=phrase+"の期限は帰着後2営業日以内です。";
+    const group=await post(writer,"groups",{kind:"プロジェクト",name:"照合99読者操作",leaders:["writer","reviewer"],members:["reader"]});
+    const hiddenScope=await post(writer,"groups",{kind:"部署",name:"照合99閲覧不可",leaders:["writer"]});
+    const hiddenDoc=await post(writer,"documents",{project:group.id,viewers:[hiddenScope.id]});
+    await post(writer,"documents/"+hiddenDoc.id+"/revisions",{expected:hiddenDoc.sequence,title:"照合99非公開範囲",sections:[{heading:phrase,text:phrase+"の期限は非許可の99営業日です。"}]});
+    const doc=await post(writer,"documents",{project:group.id,steps:["project_leader"]});
+    const resource="documents/"+doc.id;
+    const first=await post(writer,resource+"/revisions",{expected:doc.sequence,title:oldTitle,sections:[{heading:phrase,text:oldText}]});
+    const firstPublished=await post(reviewer,resource+"/votes",{expected:first.sequence,revision:first.draft,accept:true},200);
+    const old=firstPublished.published;
+    const second=await post(writer,resource+"/revisions",{expected:firstPublished.sequence,title:newTitle,sections:[{heading:phrase,text:newText}]});
+    const newer=second.draft;
+    assert.equal(second.published,old);assert.ok(newer&&newer!==old);
+    await context.addInitScript(()=>{
+      localStorage.setItem("access","reader-fixture");
+      const original=window.fetch.bind(window);
+      window.fetch=(input,init)=>{
+        const url=new URL(input instanceof Request?input.url:input,location.href);
+        if(url.origin!==location.origin||!url.pathname.startsWith("/api/"))return original(input,init);
+        const headers=new Headers(init?.headers??(input instanceof Request?input.headers:{}));
+        headers.set("X-Test-Screen",location.hash.startsWith("#document/")?"documents":(location.hash.match(/^#\/([a-z-]+)/)||[])[1]||"initial");
+        if(sessionStorage.getItem("trace99-journey"))headers.set("X-Test-Action",sessionStorage.getItem("trace99-journey"));
+        return original(input,{...init,headers});
+      };
+    });
+    const page=await context.newPage();page.setDefaultTimeout(15000);page.on("console",m=>{if(m.type()==="error")console.error(m.text())});page.on("pageerror",e=>console.error(e));
+    const button=name=>page.getByRole("button",{name,exact:true});
+    const report="build/evidence/browser.jsonl";
+    const sortRows=rows=>rows.map(row=>JSON.stringify(row)).sort();
+    const favoriteKey=createHash("sha256").update("reader\0"+doc.id).digest("hex");
+    const difference=(before,after)=>[...new Set([...Object.keys(before.rows),...Object.keys(after.rows)])].filter(k=>JSON.stringify(before.rows[k])!==JSON.stringify(after.rows[k])).map(key=>({key,kind:key.split("/")[0],op:before.rows[key]?(after.rows[key]?"U":"D"):"C",before:before.rows[key],after:after.rows[key]}));
+    function canonical(req,res){
+      const url=new URL(req.url());let route=url.pathname;
+      if(route==="/api/"+resource)route="/api/documents/{key}";
+      if(route==="/api/shelf/"+doc.id)route="/api/shelf/{key}";
+      let query=url.search.slice(1);
+      if(url.searchParams.has("references")){assert.deepEqual(url.searchParams.getAll("references"),[doc.id]);assert.equal([...url.searchParams].length,1);query="references=<document>"}
+      else if(url.searchParams.has("revision")){assert.ok([old,newer].includes(url.searchParams.get("revision")));assert.equal([...url.searchParams].length,1);query="revision=<revision>"}
+      else if(url.searchParams.has("source")){assert.equal(url.searchParams.get("source"),"検索");query="source=検索"}
+      else if(url.searchParams.has("kind")){assert.equal(url.searchParams.get("kind"),"お気に入り");query="kind=お気に入り"}
+      return [req.method(),route,res.status(),query];
+    }
+    const same=(before,after,delta)=>{assert.deepEqual(delta,[]);assert.deepEqual(after.favorites,before.favorites)};
+    function audit(revision,kind,extra={}){return (before,after,delta)=>{
+      assert.deepEqual(delta.map(r=>r.op+" "+r.kind).sort(),["C audit","C audit-trace"]);
+      const record=delta.find(r=>r.kind==="audit").after[1];
+      assert.deepEqual([record.actor,record.document,record.revision,record.kind],["reader",doc.id,revision,kind]);
+      for(const [key,value] of Object.entries(extra))assert.equal(record[key],value);
+      const index=delta.find(r=>r.kind==="audit-trace").after[1];
+      assert.deepEqual(index,{id:record.trace.replaceAll("-","")+"/"+record.id.slice(2),event:record.id});
+      assert.deepEqual(after.favorites,before.favorites);
+    }}
+    function favorite(add){return (before,after,delta)=>{
+      const keys=["doc/"+doc.id,"group/"+group.id,"policy/workflow"];
+      assert.deepEqual(delta.map(r=>r.key).sort(),[...keys,"favorite/"+favoriteKey].sort());
+      for(const row of delta.filter(r=>keys.includes(r.key))){assert.equal(row.op,"U");assert.equal(row.after[0],row.before[0]+1);assert.deepEqual(row.after[1],row.before[1])}
+      const fav=delta.find(r=>r.kind==="favorite");assert.equal(fav.op,add?"C":"D");
+      const saved=(add?after:before).favorites[favoriteKey];assert.equal(saved.owner,"reader");assert.equal(saved.document,doc.id);assert.equal(saved.id,favoriteKey);
+      assert.equal(Boolean(after.favorites[favoriteKey]),add);
+      for(const key of new Set([...Object.keys(before.favorites),...Object.keys(after.favorites)]))if(key!==favoriteKey)assert.deepEqual(before.favorites[key],after.favorites[key]);
+    }}
+    async function action(name,perform,verify=same){
+      await page.waitForLoadState("networkidle");const before=snapshot(),requests=new Map();
+      const start=req=>{if(new URL(req.url()).origin===new URL(origin).origin&&new URL(req.url()).pathname.startsWith("/api/"))requests.set(req,null)};
+      const finish=res=>{if(requests.has(res.request()))requests.set(res.request(),res)};
+      await page.evaluate(name=>sessionStorage.setItem("trace99-journey",name),name);
+      page.on("request",start);page.on("response",finish);
+      try{
+        await perform();await page.waitForLoadState("networkidle");
+        const actual=[...requests].map(([req,res])=>{assert.ok(res,name+" 応答なし");assert.equal(req.headers()["x-test-action"],name);return canonical(req,res)});
+        assert.deepEqual(sortRows(actual),sortRows(expected[name]),name+" 通信区間");
+        const after=snapshot(),delta=difference(before,after);
+        assert.deepEqual(after.objects,before.objects);assert.deepEqual(after.invocations,before.invocations);
+        await verify(before,after,delta);
+        fs.appendFileSync(report,JSON.stringify({action:name,requests:actual,storage_checked:true,objects_unchanged:true,
+          delta:delta.map(row=>row.op+" "+row.kind).sort(),revision_matched:true})+"\n");
+        const evidenceDir=process.env.FUMITSUGI_READER99_SCREENSHOTS;
+        if(evidenceDir){fs.mkdirSync(evidenceDir,{recursive:true});await page.screenshot({path:path.join(evidenceDir,name+".png"),fullPage:true,animations:"disabled"})}
+        console.log(name+" "+JSON.stringify(actual)+" "+JSON.stringify(delta.map(r=>r.op+" "+r.kind)));
+      }finally{page.off("request",start);page.off("response",finish);await page.evaluate(()=>sessionStorage.removeItem("trace99-journey"))}
+    }
+    const readReply=(revision,source,status=200)=>page.waitForResponse(r=>{
+      const url=new URL(r.url());return url.pathname==="/api/"+resource&&r.status()===status&&url.searchParams.get("revision")===(revision??null)&&url.searchParams.get("source")===(source??null);
+    });
+    const heading=title=>page.getByRole("heading",{level:1,name:title,exact:true});
+    await page.goto(origin+"#/documents");await page.locator("#search").waitFor({timeout:60000});
+    await action("reader-search",async()=>{
+      await page.locator("#search").fill(phrase);const got=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/search");
+      await page.locator(".filters").getByRole("button",{name:"検索",exact:true}).click();
+      const response=await got;assert.deepEqual(response.request().postDataJSON(),{query:phrase});
+      const rows=await response.json();assert.deepEqual(rows.map(r=>[r.document,r.revision]),[[doc.id,old]]);
+      await page.getByRole("link",{name:"文書を開く",exact:true}).waitFor();assert.equal(await page.getByRole("link",{name:"文書を開く",exact:true}).count(),1);
+      assert.ok(!(await page.locator("article").textContent()).includes(newTitle));
+    });
+    await action("reader-search-open",async()=>{
+      const got=readReply(null,"検索");await page.getByRole("link",{name:"文書を開く",exact:true}).click();
+      const result=await (await got).json();assert.equal(result.id,old);assert.equal(result.sections[0].text,oldText);await heading(oldTitle).waitFor();
+    },audit(old,"閲覧",{source:"検索"}));
+    await action("reader-favorite-add",async()=>{
+      const reply=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/shelf/"+doc.id);await button("お気に入りに追加").click();
+      const result=await reply;assert.deepEqual(result.request().postDataJSON(),{revision:old,action:"追加"});assert.deepEqual(await result.json(),{favorite:true});
+      await page.getByText("お気に入りに追加しました。",{exact:true}).waitFor();
+    },favorite(true));
+    const panel=page.locator(".reader-ai");
+    async function question(revision,text){
+      if(!(await panel.evaluate(e=>e.open)))await panel.locator("summary").click();
+      await panel.getByRole("textbox",{name:"質問を入力"}).fill(phrase);
+      const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers");await panel.getByRole("button",{name:"質問する",exact:true}).click();
+      const response=await pending;assert.deepEqual(response.request().postDataJSON(),{query:phrase,document:doc.id});
+      const result=await response.json();assert.equal(result.answer,text);assert.equal(result.status,"引用");
+      assert.deepEqual(result.citations.map(c=>[c.document,c.revision,c.section]),[[doc.id,revision,1]]);
+      await panel.locator(".reader-turn").last().getByText(text,{exact:true}).waitFor();
+    }
+    async function cite(revision,text,title){
+      const ready=readReply(revision,null);await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).last().click();
+      const body=await (await ready).json();assert.equal(body.id,revision);assert.equal(body.sections[0].text,text);
+      await page.waitForURL(new RegExp("revision="+revision+"&section=1$"));await heading(title).waitFor();
+      await page.locator("#read-section-1 mark").getByText(text,{exact:true}).waitFor();
+    }
+    await action("reader-question-old",()=>question(old,oldText),audit(old,"回答参照",{section:1}));
+    await action("reader-cite-old",()=>cite(old,oldText,oldTitle),audit(old,"閲覧"));
+    const published=await post(reviewer,resource+"/votes",{expected:second.sequence,revision:newer,accept:true},200);assert.equal(published.published,newer);
+    await action("reader-cite-stale",async()=>{
+      const denied=readReply(old,null,404);await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).last().click();
+      const body=await (await denied).text();assert.ok(!body.includes(oldText)&&!body.includes(newText));
+      await page.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}).waitFor();
+      await page.waitForURL(/#\/documents$/);assert.equal(await page.getByText(oldText,{exact:true}).count(),0);
+    });
+    await action("reader-open-new",async()=>{
+      const got=readReply(null,null);await page.getByRole("link",{name:newTitle,exact:true}).click();
+      const body=await (await got).json();assert.equal(body.id,newer);assert.equal(body.sections[0].text,newText);await heading(newTitle).waitFor();
+    },audit(newer,"閲覧"));
+    await action("reader-question-new",()=>question(newer,newText),audit(newer,"回答参照",{section:1}));
+    await action("reader-cite-new",()=>cite(newer,newText,newTitle),audit(newer,"閲覧"));
+    await action("reader-favorite-list",async()=>{
+      const got=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/shelf");await page.getByRole("link",{name:"お気に入り",exact:true}).first().click();
+      const rows=await (await got).json();assert.deepEqual(rows.filter(r=>r.id===doc.id).map(r=>[r.id,r.revision]),[[doc.id,newer]]);
+      await page.getByRole("link",{name:newTitle,exact:true}).waitFor();
+    });
+    await action("reader-favorite-remove",async()=>{
+      const row=page.locator(".entry").filter({has:page.getByRole("link",{name:newTitle,exact:true})});
+      const got=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/shelf/"+doc.id);
+      await row.getByRole("button",{name:"解除",exact:true}).click();const reply=await got;
+      assert.deepEqual(reply.request().postDataJSON(),{revision:newer,action:"解除"});assert.deepEqual(await reply.json(),{favorite:false});
+      await page.getByText("お気に入りを解除しました。",{exact:true}).waitFor();assert.equal(await page.getByRole("link",{name:newTitle,exact:true}).count(),0);
+    },favorite(false));
+    return Object.keys(expected).length;
+  }finally{await fixture.close();await context.close()}
+};

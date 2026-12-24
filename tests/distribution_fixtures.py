@@ -120,3 +120,81 @@ def native_guide_evidence(directory, checkout=Path(".")):
         "guide_capture": sha256((checkout / CAPTURE).read_bytes()).hexdigest(),
         "guide_images": hashes(directory, checkout),
     }
+
+
+def capacity_evidence(root, source):
+    """合成LambdaディレクトリとZipの実サイズを配布テンプレートの参照へ結ぶ。"""
+    import json
+    from zipfile import ZipFile
+
+    from packages.tools.ci.capacity import RETAINED, asset_index, capacity_report, measure, sha_file
+
+    directory = root / "capacity-fixture"
+    code = directory / "code"
+    code.mkdir(parents=True, exist_ok=True)
+    (code / "module.py").write_bytes(b"xyz")
+    with ZipFile(directory / "layer.zip", "w") as layer:
+        layer.writestr("python/example.py", b"abcde")
+    (directory / "manifest.json").write_text(
+        json.dumps({"artifacts": {"asset": {"type": "cdk:asset-manifest", "properties": {"file": "files.json"}}}})
+    )
+    (directory / "files.json").write_text(
+        json.dumps(
+            {
+                "files": {
+                    "code": {
+                        "source": {"path": "code", "packaging": "zip"},
+                        "destinations": {"fixture": {"objectKey": "code.zip"}},
+                    },
+                    "layer": {
+                        "source": {"path": "layer.zip", "packaging": "file"},
+                        "destinations": {"fixture": {"objectKey": "layer.zip"}},
+                    },
+                }
+            }
+        )
+    )
+    tags = [{"Key": "Application", "Value": "Fumitsugi"}]
+
+    def resource(kind, owner, properties):
+        if kind == "AWS::S3::Bucket":
+            purpose = {"Site": "portal", "Documents": "revisions", "Evidence": "verification"}
+            properties = {"Tags": tags + [{"Key": "FumitsugiPurpose", "Value": purpose[owner]}]}
+        return {
+            "Type": kind,
+            "Metadata": {"FumitsugiConstruct": "Fumitsugi/" + owner + "/Resource"},
+            "Properties": properties,
+        }
+
+    owners = dict(zip(RETAINED, ("Site", "Documents", "Evidence", "Database", "Users"), strict=True))
+    resources = {
+        key: resource(
+            kind,
+            owners[key],
+            {"UserPoolTags": {"Application": "Fumitsugi"}} if kind == "AWS::Cognito::UserPool" else {"Tags": tags},
+        )
+        | {"DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain"}
+        for key, kind in RETAINED.items()
+    }
+    resources["Layer"] = resource(
+        "AWS::Lambda::LayerVersion", "DatabaseDependencies", {"Content": {"S3Key": "layer.zip"}}
+    )
+    resources["Api"] = resource(
+        "AWS::Lambda::Function",
+        "ApiHandler",
+        {"Code": {"S3Key": "code.zip"}, "Layers": [{"Ref": "Layer"}], "Tags": tags},
+    )
+    template = {"Resources": resources}
+    path = root / "cdk.out/Fumitsugi.template.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(template), encoding="utf-8")
+    record = capacity_report(
+        template, measure(template, directory, asset_index(directory)), source, sha_file(path)
+    )
+    assert record["observations"] == {
+        "スタック資源数": 7,
+        "最大関数サイズ（バイト）": 8,
+        "最大付属レイヤー数": 1,
+        "同時実行": None,
+    }
+    return record

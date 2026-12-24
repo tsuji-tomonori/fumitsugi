@@ -54,6 +54,42 @@ def test_required_fields_match_models():
             assert definition["pattern"] == property_schema.get("pattern")
             assert definition["maximum_items"] == property_schema.get("maxItems")
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
+    # JSON Schema の pattern は部分一致検索。実画面の関数を正本から取り出して、
+    # 非空白の短文を拒否しないこととアンカー指定の従来形式を維持することを確認。
+    import re
+    from types import SimpleNamespace
+
+    source = ast.parse((FRONT / "ui.py").read_text(encoding="utf-8"))
+    validator = next(
+        node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "invalid_field"
+    )
+    namespace = {
+        "re": re,
+        "exceeded_line_limit": lambda _item: None,
+        "exceeded_line_length": lambda _item: None,
+        "exceeded_character_limit": lambda _item: None,
+        "exceeded_selection_limit": lambda _item: None,
+        "repeated_lines": lambda _item: False,
+    }
+    exec(compile(ast.Module(body=[validator], type_ignores=[]), str(FRONT / "ui.py"), "exec"), namespace)
+
+    def invalid(field, value):
+        pattern = contract["FORM_FIELDS"][field]["pattern"]
+        item = SimpleNamespace(
+            value=value,
+            required=True,
+            matches=lambda _selector: False,
+            checkValidity=lambda: True,
+            getAttribute=lambda name: pattern if name == "data-input-pattern" else None,
+        )
+        return namespace["invalid_field"](item)
+
+    assert not invalid("title", "運用手順の説明")
+    assert invalid("title", "　 ")
+    assert not invalid("field-key", "example-key")
+    assert invalid("field-key", "Aexample-key") and invalid("field-key", "example-key!")
+    assert not invalid("invite-email", "sample@example.invalid")
+    assert invalid("invite-email", "x@sample@example.invalid")
     dictionary = Group.model_json_schema()["properties"]
     for key in ("aliases", "keywords", "exclusions"):
         definition = contract["FORM_FIELDS"][key]
@@ -177,12 +213,12 @@ def test_metadata_inputs_use_the_api_contract():
     path = fields["field-key"]
     assert path["source"] == "path" and path["operation"] == "PUT /api/metadata/{key}"
     assert path["attribute"] == "key" and path["model"] is None
-    assert path["pattern"] == CUSTOM_METADATA_KEY and path["maximum"] == CUSTOM_METADATA_KEY_MAX == 63
+    assert path["pattern"] == rf"^(?:{CUSTOM_METADATA_KEY})$" and path["maximum"] == CUSTOM_METADATA_KEY_MAX == 63
     assert MetadataField.model_fields.keys() == {"label", "visibility", "expected"}
     keys = app.openapi()["paths"]["/api/metadata/{key}"]["put"]["parameters"]
     key = next(item for item in keys if item["in"] == "path" and item["name"] == "key")
     assert key["required"] is path["required"] is True
-    assert key["schema"]["pattern"] == "^(部署|プロジェクト|" + path["pattern"] + ")$"
+    assert key["schema"]["pattern"] == "^(部署|プロジェクト|" + CUSTOM_METADATA_KEY + ")$"
     scope = fields["field-scope"]
     assert scope["model"] == MetadataField.__name__ and scope["attribute"] == "visibility"
     assert scope["required"] is MetadataField.model_fields["visibility"].is_required() is True
@@ -353,7 +389,10 @@ def test_document_creation_requires_member_project():
     workspace = (FRONT / "workspace.py").read_text(encoding="utf-8")
     assert 'choices("project", "プロジェクト", ' in workspace
     assert '[(g["id"], g["name"]) for g in state["projects"]], required=True)' in workspace
-    assert 'button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)' in workspace
+    assert (
+        'button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)'
+        in workspace
+    )
     ui = (FRONT / "ui.py").read_text(encoding="utf-8")
     assert 'g["kind"] == "プロジェクト" and g["is_member"]' in ui
     evidence = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
@@ -1165,6 +1204,85 @@ def test_publication_control_explains_each_effect():
     assert scenes["110-revision-grant"].startswith("PUB-048：")
 
 
+def test_document_create_recovery_contract():
+    """作成確定後の取得失敗で新たな作成要求を出さず、同条件だけで作成済み文書を開く。"""
+    import asyncio
+    from copy import deepcopy
+
+    class ServiceUnavailable(ValueError):
+        pass
+
+    source = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    names = {"created_document", "open_created_document", "create_doc", "prepare_import"}
+    functions = [item for item in source.body if isinstance(item, ast.AsyncFunctionDef) and item.name in names]
+    assert len(functions) == len(names)
+    from types import SimpleNamespace
+
+    proposed = {"steps": ["admin"], "access_steps": []}
+    sent, opened = [], []
+    confirmations = [False, True]
+    project = ["project"]
+    pending, state = {}, {}
+    obj = {"id": "created"}
+    faults = {"create": True, "open": True}
+
+    async def request(path, method, payload):
+        assert path == "documents" and method == "POST"
+        sent.append(deepcopy(payload))
+        if faults["create"]:
+            raise ServiceUnavailable("作成不能")
+        return obj
+
+    async def open_doc(data, workspace):
+        assert workspace
+        opened.append(data["id"])
+        if faults["open"]:
+            raise ServiceUnavailable("取得不能")
+        state.update(view={"settings": {"id": data["id"]}}, denied=False)
+
+    namespace = {
+        "request": request,
+        "open_doc": open_doc,
+        "conditions": lambda: deepcopy(proposed),
+        "value": lambda key: project[0] if key == "project" else None,
+        "state": state,
+        "ServiceUnavailable": ServiceUnavailable,
+        "window": SimpleNamespace(confirm=lambda _: confirmations.pop(0)),
+    }
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(FRONT / "workspace.py"), "exec"), namespace)
+
+    async def scenario():
+        with pytest.raises(ValueError, match="作成の結果を確認できません"):
+            await namespace["create_doc"](pending)
+        assert pending == {"uncertain": True} and len(sent) == 1
+        faults["create"] = False
+        with pytest.raises(ValueError, match="再実行を中止"):
+            await namespace["create_doc"](pending)
+        assert len(sent) == 1
+        with pytest.raises(ValueError, match="文書は作成済み"):
+            await namespace["create_doc"](pending)
+        assert pending["document"] == obj and len(sent) == 2
+        project[0] = "another"
+        with pytest.raises(ValueError, match="元の条件"):
+            await namespace["create_doc"](pending)
+        assert len(sent) == 2 and opened == ["created"]
+        project[0] = "project"
+        proposed["steps"] = []
+        with pytest.raises(ValueError, match="元の条件"):
+            await namespace["prepare_import"]("project", {}, pending)
+        assert len(sent) == 2
+        proposed["steps"] = ["admin"]
+        faults["open"] = False
+        await namespace["prepare_import"]("project", {"title": "合成"}, pending)
+        assert len(sent) == 2 and opened == ["created", "created"]
+        assert state["view"]["intake"] == {"title": "合成"}
+        fresh = {}
+        await namespace["create_doc"](fresh)
+        assert len(sent) == 3
+
+    asyncio.run(scenario())
+
+
 def test_editor_structure_contract():
     """編集の見出し・リスト・表の追加行と未対応原文を損なわず、PCと狭幅のIME取消・再保存をブラウザーで実行する。"""
     from packages.frontend.src.web_app.editor import blocks, sections, visual_blocks
@@ -1198,3 +1316,58 @@ def test_editor_structure_contract():
     assert 'Input.imeSetComposition",{text:"",selectionStart:0,selectionEnd:0}' in scenario
     assert "変換を取り消して選択前の原文を保持する" in scenario
     assert "[1280,390]" in scenario
+
+
+def test_recent_product_guide_guard(expected_error):
+    """作業版・閲覧状況のページ、作成復帰、整形原文の各業務案内と実追試の同時欠落や誤リンクを拒む。"""
+    from copy import deepcopy
+
+    from packages.tools.ci.guide_traceability import (
+        MAP,
+        RECENT_PRODUCT_STEPS,
+        browser_sources,
+        load,
+        validate_recent_guides,
+    )
+
+    manifest = load(MAP)
+    followups = load(Path("tests/e2e/guide_followups.json"))
+    guides = {shot: (role, page, instruction) for role, rows in GUIDES.items() for page, shot, instruction in rows}
+    sources = browser_sources()
+    assert len(RECENT_PRODUCT_STEPS) == 11
+    assert {row[1] for row in RECENT_PRODUCT_STEPS} == {"QA-133", "QA-134", "QA-141"}
+    validate_recent_guides(manifest, guides, followups, sources)
+    for shot, cid, role, slug, file, marker, cues in RECENT_PRODUCT_STEPS:
+        bad, steps, registered = deepcopy(manifest), guides.copy(), followups.copy()
+        # 正本・索引・表示案内を同時に削除しても、この機能の登録自体を必須にする。
+        for key in ("screens", "guide"):
+            bad["user"][cid][key].remove(shot)
+        bad["manual_steps"].pop(shot)
+        steps.pop(shot)
+        registered.pop(shot)
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(bad, steps, registered, sources)
+        bad = deepcopy(manifest)
+        bad["user"][cid]["followups"].remove(["portal", "tests/e2e/flows/" + file, marker])
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(bad, guides, followups, sources)
+        # 案内と索引が別の条件を指したり、注意事項の意味を同時に失ったりしてはいけない。
+        broken = deepcopy(followups)
+        broken[shot][-1] = "UI-001"
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, broken, sources)
+        bad, steps = deepcopy(manifest), guides.copy()
+        instruction = guides[shot][2].replace(cues[0], "別の操作")
+        bad["manual_steps"][shot] = instruction
+        steps[shot] = (*guides[shot][:2], instruction)
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(bad, steps, followups, sources)
+        broken_sources = deepcopy(sources)
+        path = Path("tests/e2e/flows") / file
+        broken_sources["portal"][path] = broken_sources["portal"][path].replace(marker, "別の観測")
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, followups, broken_sources)
+        broken_sources = deepcopy(sources)
+        broken_sources["portal"][path] = broken_sources["portal"][path].replace(f'"{shot}"', '"別の撮影"')
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, followups, broken_sources)

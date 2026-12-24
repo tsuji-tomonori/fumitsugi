@@ -69,6 +69,8 @@ jobs:
           uv run --locked coverage json --rcfile="$coverage_config" -o build/provenance-coverage-raw.json
           uv run --locked python -m packages.tools.testing.provenance_coverage build/provenance-coverage-raw.json build/provenance-coverage.json >> "$GITHUB_STEP_SUMMARY"
           PYTHONPATH="$PWD" uv run --locked packages/tools/testing/failure_delivery.py "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json"
+          cp -- "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json" build/synthetic-lifecycle-template.json
+          PYTHONPATH="$PWD" uv run --locked packages/tools/testing/synthetic_lifecycle.py build/synthetic-lifecycle-template.json build/synthetic-lifecycle.json >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.ci.design_check --design
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         id: coverage_upload
@@ -78,6 +80,8 @@ jobs:
           path: |
             build/provenance-coverage-raw.json
             build/provenance-coverage.json
+            build/synthetic-lifecycle-template.json
+            build/synthetic-lifecycle.json
   replay:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -106,8 +110,10 @@ jobs:
         run: |
           python -m packages.tools.testing.publication_replay
           uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay tests/test_storage.py::test_publication_interruptions
-          uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage
-          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay
+          uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage tests/test_model_authorization.py::test_lifecycle96_inventory tests/test_model_authorization.py::test_remaining_lifecycle96_inventory
+          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay tests/test_model_authorization.py::test_extended_lifecycle96 tests/test_model_authorization.py::test_remaining_lifecycle96
+      - name: 保存種別の形式対応を同じSHAの実HTTP・確定行と照合
+        run: uv run --locked python -m packages.tools.ci.quint_checks --implementation-only >> "$GITHUB_STEP_SUMMARY"
       - name: 両新形式の停止時に表付き版と承認・閲覧の整合性を再生
         run: uv run --locked pytest -q --junitxml=build/model-joint-graph-native.xml tests/test_approval_graph.py::test_joint_graph_native_off_transition
       - name: HTTPの実測をCedar候補と照合
@@ -122,8 +128,11 @@ jobs:
           if-no-files-found: error
           path: |
             build/model-*.xml
+            build/model-storage-binding.json
             build/cedar-observations.json
             build/cedar-operations96.json
+            build/cedar-lifecycle96.json
+            build/cedar-remaining96.json
             build/cedar-differences.json
             build/approval-graph-compatibility.json
             build/native-spreadsheet-compatibility.json
@@ -299,6 +308,7 @@ jobs:
           uv run --locked python -m packages.tools.testing.encoder_journey
           uv run --locked python -m packages.tools.testing.encoder_unit
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
+          uv run --locked python -m packages.tools.ci.capacity >> "$GITHUB_STEP_SUMMARY"
       - name: ブラウザーで公開・引用・閲覧集計を確認
         env:
           BROWSER_DOWNLOAD_REPORT: build/browser-download.json
@@ -364,6 +374,7 @@ jobs:
             build/evidence/native-spreadsheet-browser.json
             build/evidence/native-guides
             build/evidence/encoder.json
+            build/evidence/capacity.json
             build/evidence/encoder-unit-coverage.json
             build/evidence/lambda-build-coverage.json
             build/evidence/frontend-build-coverage.json
@@ -442,6 +453,10 @@ jobs:
             --check-attempt "$PRODUCER_ATTEMPT"
           mkdir -p build/evidence
           cp -- "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" build/evidence/
+          python -m packages.tools.testing.synthetic_lifecycle \
+            "$source/synthetic-lifecycle-template.json" "$source/synthetic-lifecycle.json" \
+            --check-attempt "$PRODUCER_ATTEMPT" --distribution cdk.out/Fumitsugi.template.json
+          cp -- "$source/synthetic-lifecycle-template.json" "$source/synthetic-lifecycle.json" build/evidence/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.replay.outputs.artifact }}

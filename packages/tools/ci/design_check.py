@@ -35,12 +35,15 @@ INPUTS = (
     "native-guides",
     "reachability.json",
     "encoder.json",
+    "capacity.json",
     "encoder-unit-coverage.json",
     LAMBDA_REPORT.name,
     "provenance-coverage-raw.json",
     "provenance-coverage.json",
     TOOLS_CLI_REPORT.name,
     FRONTEND_BUILD_REPORT.name,
+    "synthetic-lifecycle-template.json",
+    "synthetic-lifecycle.json",
 )
 
 

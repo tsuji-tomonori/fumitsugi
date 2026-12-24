@@ -777,3 +777,275 @@ def test_monthly_results(expected_error):
     rows.append(sample(1) | {"ms": 20})
     with expected_error(ValueError):
         report()
+
+
+def test_incident_batch_summary(monkeypatch):
+    """同一実行の重複障害だけをまとめて調査時間帯と安全な絞り込み先を示し、別相関・長大入力・通知元外を混入させない。"""
+    import hashlib
+
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src.operations import NOTICE_MAX_BYTES
+
+    ids = [f"00000000-0000-4000-a000-{n:012d}" for n in range(1, 6)]
+    request_id, other, worker, trace_a, trace_b = ids
+    secret = "fixture-document-question-signature-token"
+    client = Mock()
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+    monkeypatch.setenv("FAILURE_LOG_GROUP", "/fixture/operations")
+    batch = {
+        "messageType": "DATA_MESSAGE",
+        "logGroup": "/fixture/operations",
+        "logStream": "synthetic-stream",
+    }
+
+    def typed(event_id, operation, request, trace, stamp, category):
+        return {
+            "id": event_id,
+            "timestamp": stamp,
+            "message": json.dumps(
+                {
+                    "level": "ERROR",
+                    "message": json.dumps(
+                        {
+                            "operation": operation,
+                            "requestId": request,
+                            "trace": trace,
+                            "status": 503,
+                            "failure": category,
+                            "session": "c" * 24,
+                        }
+                    ),
+                    "question": secret,
+                    "document": secret,
+                    "signature": secret,
+                    "token": secret,
+                }
+            ),
+        }
+
+    rows = [
+        typed("first", "api", request_id, request_id, 1_000_000, "外部依存"),
+        typed("duplicate", "publication", request_id, request_id, 1_300_000, "非同期"),
+        typed("duplicate", "publication", request_id, request_id, 9_000_000, "非同期"),
+        typed("invalid-trace", "api", request_id, other, 9_000_000, "処理"),
+        typed("other", "api", other, other, 4_000_000, "処理"),
+        typed("index-a", "index", worker, trace_a, 5_000_000, "非同期"),
+        typed("index-b", "index", worker, trace_b, 6_000_000, "非同期"),
+        {
+            "id": "runtime",
+            "timestamp": 1_600_000,
+            "message": json.dumps(
+                {
+                    "record": {"status": "timeout", "requestId": request_id, "secret": secret},
+                }
+            ),
+        },
+        {"id": secret, "timestamp": True, "message": json.dumps({"level": "ERROR", "message": secret})},
+    ]
+
+    def send(items, **change):
+        data = json.dumps(batch | {"logEvents": items} | change).encode()
+        notify({"awslogs": {"data": base64.b64encode(gzip.compress(data)).decode()}}, None)
+
+    send(rows, logGroup="/fixture/reporter")
+    assert not client.start_execution.called, "[incident-reporter-boundary] 配送関数の障害は再通知しない"
+    send(rows)
+    notices = [call.kwargs for call in client.start_execution.call_args_list]
+    assert len(notices) == 5, "[incident-summary] 別実行は分離し重複行はまとめる"
+    by_key = {
+        tuple(key): json.loads(record["input"])["message"]
+        for key, record in zip(
+            (
+                [request_id],
+                [other],
+                [worker, trace_a],
+                [worker, trace_b],
+                [hashlib.sha256(secret.encode()).hexdigest()],
+            ),
+            notices,
+            strict=True,
+        )
+    }
+    for key, notice in zip(by_key, notices, strict=True):
+        assert notice["name"] == hashlib.sha256(json.dumps([batch["logGroup"], list(key)]).encode()).hexdigest()
+    summary = by_key[(request_id,)]
+    assert (
+        "障害ログ件数：3" in summary
+        and "処理" not in summary
+        and "外部依存" in summary
+        and "非同期" in summary
+        and "start$3D700000$26end$3D1900000" in summary
+    ), "[incident-same-trace] 異なる相関IDを混ぜない"
+    assert "タイムアウト" in summary and "start$3D700000$26end$3D1900000" in summary
+    assert "ログ内の絞り込み条件：" + f'"{request_id}"' in summary
+    assert all(value not in summary for value in ids[1:])
+    assert f'"{worker}" "{trace_a}"' in by_key[(worker, trace_a)] and trace_b not in by_key[(worker, trace_a)]
+    assert "時間帯：記録なし" in by_key[(hashlib.sha256(secret.encode()).hexdigest(),)]
+    assert "要求ID未記録" in by_key[(hashlib.sha256(secret.encode()).hexdigest(),)]
+    assert all(secret not in value and "c" * 24 not in value for value in by_key.values())
+    assert all(len(value.encode()) <= NOTICE_MAX_BYTES for value in by_key.values())
+    # 不正相関が先に届いても、正規の実行の観測内容は同じ。
+    client.reset_mock()
+    send([rows[3], *rows[:3], *rows[4:]])
+    assert [call.kwargs for call in client.start_execution.call_args_list] == notices, (
+        "[incident-first-trace] 不正相関の先着で正規ログを失わない"
+    )
+    # 同じ購読を再送しても旧版と同じ実行名・内容を使い、既配送を重複させない。
+    client.reset_mock()
+    client.start_execution.side_effect = ClientError(
+        {"Error": {"Code": "ExecutionAlreadyExists"}}, "StartExecution"
+    )
+    send(rows)
+    assert [call.kwargs for call in client.start_execution.call_args_list] == notices
+    client.reset_mock()
+    client.start_execution.side_effect = None
+    send([rows[0]] * 1000, logStream=secret * 1024)
+    (notice,) = client.start_execution.call_args_list
+    message = json.loads(notice.kwargs["input"])["message"]
+    assert "障害ログ件数：1" in message and "ログのリンクを生成できません" in message
+    assert secret not in message and len(message.encode()) <= NOTICE_MAX_BYTES
+
+
+def test_incident_source_and_order(monkeypatch, caplog, expected_error):
+    """正規のAPI・公開・索引ログだけを配信条件に沿ってまとめ、不正相関の順序・壊れた一行・再送で通知を失わない。"""
+    from hashlib import sha256
+
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src.event_log import Failure, Operation, emit, scope
+    from packages.backend.src.operations import NOTICE_MAX_BYTES
+    from packages.tools.log_inventory import subscription_terms
+
+    pattern = '{ ($.level = "ERROR") || ($.record.status = "error") || ($.record.status = "timeout") }'
+    assert subscription_terms(pattern) == {
+        ("level", "ERROR"),
+        ("record.status", "error"),
+        ("record.status", "timeout"),
+    }
+    for wrong in (
+        pattern.replace(' || ($.record.status = "timeout")', ""),
+        pattern.replace('$.level = "ERROR"', '$.level = "INFO"'),
+        pattern.replace(" || ", " && "),
+        pattern.replace('$.record.status = "error"', '$.record.status = "ERROR"'),
+        pattern.replace('$.record.status = "timeout"', '$.record.status = "error"'),
+    ):
+        with expected_error(ValueError, match="障害購読条件"):
+            subscription_terms(wrong)
+
+    request, other, worker = [f"00000000-0000-4000-a000-{value:012d}" for value in (101, 102, 103)]
+    secret = "fixture-private-document-question-signature-token"
+    with caplog.at_level(logging.INFO), scope(SimpleNamespace(aws_request_id=request), session="c" * 24):
+        api_event = emit(Operation.API, 503, Failure.DEPENDENCY)
+        publication = emit(Operation.PUBLICATION, 503, Failure.ASYNC)
+        normal = emit(Operation.API, 200)
+    with caplog.at_level(logging.INFO), scope(SimpleNamespace(aws_request_id=worker), trace=request):
+        indexed = emit(Operation.INDEX, 500, Failure.ASYNC)
+    with caplog.at_level(logging.INFO), scope(SimpleNamespace(aws_request_id=worker), trace=other):
+        indexed_other = emit(Operation.INDEX, 500, Failure.DATABASE)
+    assert (str(api_event.requestId), str(api_event.trace)) == (request, request)
+    assert (str(indexed.requestId), str(indexed.trace)) == (worker, request)
+    assert [item.levelno for item in caplog.records] == [
+        logging.ERROR,
+        logging.ERROR,
+        logging.INFO,
+        logging.ERROR,
+        logging.ERROR,
+    ]
+
+    def row(event, name, stamp, **changed):
+        value = event.model_dump(mode="json") | changed
+        return {
+            "id": name,
+            "timestamp": stamp,
+            "message": json.dumps(
+                {
+                    "level": "ERROR" if value["status"] >= 500 else "INFO",
+                    "message": json.dumps(value),
+                    "document": secret,
+                    "question": secret,
+                    "signature": secret,
+                    "token": secret,
+                }
+            ),
+        }
+
+    wrong_api = row(api_event, "wrong-api", 9_000_000, trace=other, failure="処理")
+    wrong_pub = row(publication, "wrong-pub", 8_000_000, trace=other, failure="タイムアウト")
+    good_api = row(api_event, "api", 1_000_000)
+    good_publication = row(publication, "publication", 1_300_000)
+    good_index = row(indexed, "index", 2_000_000)
+    good_index_other = row(indexed_other, "index-other", 4_000_000)
+    good_runtime = {
+        "id": "runtime",
+        "timestamp": 1_600_000,
+        "message": json.dumps({"record": {"status": "error", "requestId": request}, "document": secret}),
+    }
+    malformed = [
+        {"id": "broken-json", "message": "{" + secret},
+        {"id": "not-text", "message": None},
+        {"message": secret},
+        {"id": "", "message": secret},
+        None,
+    ]
+    rows = [
+        wrong_api,
+        wrong_pub,
+        *malformed,
+        good_api,
+        good_publication,
+        good_api,
+        row(normal, "normal", 9_000_000),
+        good_index,
+        good_index_other,
+        good_runtime,
+    ]
+    group = "/fixture/operations"
+    client = Mock()
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    monkeypatch.setenv("FAILURE_LOG_GROUP", group)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+
+    def send(items, log_group=group):
+        data = json.dumps(
+            {
+                "messageType": "DATA_MESSAGE",
+                "logGroup": log_group,
+                "logStream": "fixture-stream",
+                "logEvents": items,
+            }
+        )
+        notify({"awslogs": {"data": base64.b64encode(gzip.compress(data.encode())).decode()}}, None)
+
+    def actual():
+        return {call.kwargs["name"]: call.kwargs["input"] for call in client.start_execution.call_args_list}
+
+    def name(key):
+        return sha256(json.dumps([group, key]).encode()).hexdigest()
+
+    send(rows)
+    notices = actual()
+    assert set(notices) == {name([request]), name([worker, request]), name([worker, other])}
+    summary = json.loads(notices[name([request])])["message"]
+    assert f"要求ID：{request}\n相関ID：{request}\n" in summary
+    assert "障害ログ件数：3" in summary and "非同期" in summary and "外部依存" in summary and "処理" in summary
+    assert "タイムアウト" not in summary and other not in summary and worker not in summary
+    assert "start$3D700000$26end$3D1900000" in summary and f'"{request}"' in summary
+    assert other not in notices[name([worker, request])] and request not in notices[name([worker, other])]
+    assert all(secret not in item and "c" * 24 not in item for item in notices.values())
+    assert all(len(json.loads(item)["message"].encode()) <= NOTICE_MAX_BYTES for item in notices.values())
+
+    client.reset_mock()
+    send(list(reversed(rows)), "/fixture/reporter")
+    assert not client.start_execution.called
+    send(list(reversed(rows)))
+    assert actual() == notices
+    client.reset_mock()
+    client.start_execution.side_effect = ClientError(
+        {"Error": {"Code": "ExecutionAlreadyExists"}}, "StartExecution"
+    )
+    send(rows)
+    assert actual() == notices

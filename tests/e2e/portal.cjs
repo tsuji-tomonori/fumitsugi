@@ -230,7 +230,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await metaKey.getAttribute("data-max-characters"),"63");
     assert.equal(await scope.inputValue(),"所属者");
     await metaLabel.fill("業務分類");
-    for (const invalid of ["Category","a".repeat(64)]) {
+    for (const invalid of ["Category","category!","a".repeat(64)]) {
       await metaKey.fill("");
       await metaKey.focus();
       await page.keyboard.insertText(invalid);
@@ -601,7 +601,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.deepEqual(invalidWrites,[]);
     page.off("request",invalidRequest);
     await titleField.fill("運用手順");
-    assert.equal(await page.locator("#validation").isVisible(),false);
+    assert.equal(await titleField.getAttribute("data-input-pattern"),"\\S");
+    assert.equal(await page.locator("#validation").isVisible(),false,"[schema-pattern-normal-title]");
     assert.equal(await titleField.getAttribute("aria-invalid"),null);
     assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide");
     await titleField.evaluate(el => {
@@ -1201,6 +1202,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     comparison.verify();
     await require("./flows/reader_anchor145.cjs")(browser, portal, captureOn);
     await require("./flows/question_example113.cjs")(browser, portal);
+    await require("./flows/activity119.cjs")(browser, portal,undefined,captureOn);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
     await require("./flows/review_diff145.cjs")(browser, portal, captureOn);
     const boardScreens = await require("./flows/task_board_return108.cjs")(browser, portal, "build/evidence/screenshots");
@@ -1289,7 +1291,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await switchActor("browser-fixture");
     await go("組織");
     await require("./flows/group115.cjs")(page, captureOn);
-    await require("./flows/profile_conflict111.cjs")(browser, portal);
+    await require("./flows/profile_conflict111.cjs")(browser, portal,captureOn);
     await require("./flows/access_stages116.cjs").rejectionReason(browser, portal, captureOn);
     await require("./flows/bulletin115.cjs")(browser, portal, captureOn);
     await require("./flows/profile_input115.cjs")(browser, portal, captureOn);
@@ -1311,6 +1313,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/publication_integrity100.cjs")(browser,portal,captureOn,operationPython);
     await require("./flows/authorization_gap100.cjs")(browser,portal,captureOn);
     await require("./flows/knowledge_gap100.cjs")(browser,portal,captureOn);
+    const views141=await require("./flows/catalog_views141.cjs")(browser,portal,undefined,captureOn);
+    assert.deepEqual(views141.map(row=>[row.width,row.view]),[[1280,"workspace"],[1280,"metrics"],[390,"workspace"],[390,"metrics"]]);
     complete();
   } finally {
     await browser.close();

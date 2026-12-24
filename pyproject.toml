@@ -83,7 +83,10 @@ modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "
     "packages.tools.ci.gates",
     "packages.tools.ci.browser_runs",
     "packages.tools.ci.browser_trace",
-    "packages.tools.ci.recover_evidence"
+    "packages.tools.ci.recover_evidence",
+    "packages.tools.testing.http_contracts",
+    "packages.tools.testing.body_contract",
+    "packages.tools.testing.request_contract"
 ]
 tests = [
     "tests/architecture/test_infrastructure.py::test_infra_in_process",
@@ -135,4 +138,7 @@ tests = [
     "tests/architecture/test_quality_gates.py::test_browser_run_inventory",
     "tests/architecture/test_browser_python_trace.py",
     "tests/architecture/test_quality_gates.py::test_archive_recovery",
+    "tests/architecture/test_http_evidence.py::test_contract_evidence",
+    "tests/architecture/test_http_evidence.py::test_negative_http_receipts_are_independent",
+    "tests/architecture/test_http_evidence.py::test_conflict_receipts_require_each_operation",
 ]

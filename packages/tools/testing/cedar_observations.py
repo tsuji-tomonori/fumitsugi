@@ -6,7 +6,9 @@ from pathlib import Path
 from xml.etree.ElementTree import parse
 
 from packages.tools.testing.authorization_cases import ACTORS, CONDITIONS, STAGES
+from packages.tools.testing.lifecycle_policy96 import extract_lifecycle96
 from packages.tools.testing.operations_policy96 import extract_operations96
+from packages.tools.testing.remaining_policy96 import extract_remaining96
 
 
 def extract(path):
@@ -29,4 +31,12 @@ if __name__ == "__main__":
     Path("build/cedar-observations.json").write_text(json.dumps(extract("build/model-http.xml")))
     Path("build/cedar-operations96.json").write_text(
         json.dumps(extract_operations96("build/model-http.xml"), ensure_ascii=False)
+    )
+
+    Path("build/cedar-lifecycle96.json").write_text(
+        json.dumps(extract_lifecycle96("build/model-http.xml"), ensure_ascii=False)
+    )
+
+    Path("build/cedar-remaining96.json").write_text(
+        json.dumps(extract_remaining96("build/model-http.xml"), ensure_ascii=False)
     )

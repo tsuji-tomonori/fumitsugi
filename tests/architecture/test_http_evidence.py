@@ -538,6 +538,17 @@ def check_access_evidence(expected_error, junit):
     add_case(suite, operation_sample(METADATA_CASE, outputs=METADATA_OUTPUTS))
     targets = include_model_cases(suite, "setup-request")
     add_case(suite, operation_sample(SHELF_CASE, outputs=SHELF_OUTPUTS, queries=SHELF_QUERY))
+    audit_case = "tests/test_governance.py::test_audit_scope_snapshot"
+    audit_outputs = {
+        "actual-access-request": {"status": "承認待ち", "generation": 1},
+        "actual-first-access": {"status": "承認待ち", "generation": 2},
+        "actual-final-access": {"status": "承認済み", "generation": 3},
+        "snapshot-export": [{}] * 5,
+        "current-export": [{}] * 4,
+        "actual-decision-export": [{}],
+    }
+    audit_queries = dict.fromkeys(("combined-filter", "jst-boundary"), b"start=2026-12-02&end=2026-12-02")
+    add_case(suite, operation_sample(audit_case, outputs=audit_outputs, queries=audit_queries))
     for name, size, change in (
         ("publication_control", 32, {"reopened-request": {"status": "承認待ち", "generation": 1}}),
         ("personal_draft_attachments", 20, {"read-cleared-files": {"draft": {"generation": 2}}}),
@@ -554,7 +565,9 @@ def check_access_evidence(expected_error, junit):
     valid = add_case(suite, values)
     ElementTree.ElementTree(suite).write(junit)
     assert WITHDRAW_CASE in targets
-    assert response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE, METADATA_CASE, SHELF_CASE} | targets
+    assert (
+        response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE, METADATA_CASE, SHELF_CASE, audit_case} | targets
+    )
     suite.remove(valid)
     # 同じPOST・201で検査式と応答ダイジェストが揃っても、初回と再申請の結果は交換できない。
     for change in (
@@ -1390,7 +1403,7 @@ def test_negative_http_receipts_are_independent(expected_error, monkeypatch):
     expected = negative_operations(spec)
     checked = deepcopy(expected)
     assert missing_negative_receipts(expected, checked) == []
-    for status in (403, 404, 409, 422, 503):
+    for status in (401, 403, 404, 409, 422, 503):
         route = next(
             route
             for route, keys in expected.items()
@@ -1416,9 +1429,200 @@ def test_negative_http_receipts_are_independent(expected_error, monkeypatch):
     wrong["paths"]["/api/activity"]["get"]["parameters"].clear()
     with expected_error(ValueError, match="URL入力制約と境界検査の差分"):
         negative_operations(wrong)
+    from packages.tools.testing.http_trace import ALL_BROWSER_PROOF, ALL_FAILURE, ALL_STOPPED
+    from packages.tools.testing.request_contract import operation_key
+
+    for code, node in ((403, ALL_STOPPED), (500, ALL_FAILURE)):
+        with monkeypatch.context() as isolated:
+            isolated.setitem(
+                CASE_OPERATIONS,
+                node,
+                {
+                    k: op
+                    for k, op in CASE_OPERATIONS[node].items()
+                    if k != operation_key("GET", "/api/profile", code)
+                },
+            )
+            with expected_error(ValueError, match="共通HTTP拒否検査が未登録"):
+                negative_operations(spec)
+    for mode in ("missing-cookie", "mismatched-cookie"):
+        key = operation_key("GET", "/api/profile", 401) + ":" + mode
+        with monkeypatch.context() as isolated:
+            isolated.setitem(
+                CASE_OPERATIONS,
+                ALL_BROWSER_PROOF,
+                {k: op for k, op in CASE_OPERATIONS[ALL_BROWSER_PROOF].items() if k != key},
+            )
+            with expected_error(ValueError, match="ブラウザー証明の拒否検査が未登録"):
+                negative_operations(spec)
+    from packages.tools.testing.request_contract import DECLARED_ONLY_422, unmeasured_reason
+
+    assert len(DECLARED_ONLY_422) == 6
+    assert "個別422は未実測" in unmeasured_reason("GET", "/api/documents/{key}/versions", "422")
+    changed = deepcopy(spec)
+    changed["paths"]["/api/documents/{key}/versions"]["get"]["parameters"][0]["schema"]["maxLength"] = 32
+    with expected_error(ValueError, match="422の宣言のみの経路に入力制約の変更|URL入力制約"):
+        negative_operations(changed)
+    changed = deepcopy(spec)
+    changed["paths"]["/api/profile"]["put"]["requestBody"]["content"]["application/json"]["schema"]["$ref"] = (
+        "#/components/schemas/MetadataField"
+    )
+    with expected_error(ValueError, match="公開HTTP操作・入力の母集団差分"):
+        negative_operations(changed)
+    changed = deepcopy(spec)
+    changed["security"] = [{"accessToken": []}, {"browserSession": []}]
+    with expected_error(ValueError, match="認証資格情報を同時に必要"):
+        negative_operations(changed)
+
+    from packages.tools.testing.http_trace import BODY_FIELD_BOUNDARIES, POSITIVE_CONTRACT, TARGET_CONTRACT
+    from packages.tools.testing.request_contract import validation_body
+
+    valid_error = {
+        "detail": [{"loc": ["body", "items", 0], "type": "value_error", "msg": "境界", "ctx": {}, "input": ""}]
+    }
+    assert validation_body(valid_error)
+    for invalid in (
+        "not an object",
+        {"detail": []},
+        {"detail": valid_error["detail"], "other": True},
+        {"detail": [{"loc": ["body", True], "type": "value_error", "msg": "境界"}]},
+        {"detail": [{"loc": ["body"], "type": 1, "msg": "境界"}]},
+        {"detail": [{"loc": ["body"], "type": "value_error", "msg": "", "extra": True}]},
+    ):
+        assert not validation_body(invalid)
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["ValidationError"]["additionalProperties"] = True
+    with expected_error(ValueError, match="HTTPエラー本文"):
+        negative_operations(changed)
+    for key, message in (
+        (operation_key("GET", "/api/reviews/{key}", 404), "対象404の拒否検査が未登録"),
+        ("stale-preview", "承認経路試行の競合検査が未登録"),
+    ):
+        with monkeypatch.context() as isolated:
+            isolated.setitem(
+                CASE_OPERATIONS,
+                TARGET_CONTRACT,
+                {k: op for k, op in CASE_OPERATIONS[TARGET_CONTRACT].items() if k != key},
+            )
+            with expected_error(ValueError, match=message):
+                negative_operations(spec)
+
+    changed = deepcopy(spec)
+    inquiry = changed["paths"]["/api/activity/{trace}/inquiries"]["post"]
+    inquiry["parameters"] = [row for row in inquiry["parameters"] if row["in"] != "header"]
+    with expected_error(ValueError, match="回答問い合わせの証明ヘッダー"):
+        negative_operations(changed)
+    changed = deepcopy(spec)
+    changed["paths"]["/api/activity/{trace}/inquiries"]["post"]["x-answer-proof"]["invalid_status"] = 422
+    with expected_error(ValueError, match="回答問い合わせの証明ヘッダー"):
+        negative_operations(changed)
+    with monkeypatch.context() as isolated:
+        node = "tests/test_governance.py::test_answer_handoff_requires_owner"
+        isolated.setitem(
+            CASE_OPERATIONS, node, {k: op for k, op in CASE_OPERATIONS[node].items() if k != "handoff-empty-proof"}
+        )
+        with expected_error(ValueError, match="回答問い合わせの証明境界が未登録"):
+            negative_operations(spec)
+
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["Revision"]["required"].remove("title")
+    with expected_error(ValueError, match="本文入力の必須項目"):
+        negative_operations(changed)
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["Section"]["properties"]["text"]["maxLength"] += 1
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        negative_operations(changed)
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["Query"]["properties"]["query"].pop("pattern")
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        negative_operations(changed)
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["ApprovalStage"]["properties"]["id"]["pattern"] = ".*"
+    with expected_error(ValueError, match="本文入力スキーマの境界"):
+        negative_operations(changed)
+    with monkeypatch.context() as isolated:
+        isolated.setitem(
+            CASE_OPERATIONS,
+            POSITIVE_CONTRACT,
+            {k: op for k, op in CASE_OPERATIONS[POSITIVE_CONTRACT].items() if k != "contact-true"},
+        )
+        with expected_error(ValueError, match="正常側・連絡先照合のHTTP検査が未登録"):
+            negative_operations(spec)
+    with monkeypatch.context() as isolated:
+        key = next(iter(CASE_OPERATIONS[BODY_FIELD_BOUNDARIES]))
+        isolated.setitem(
+            CASE_OPERATIONS,
+            BODY_FIELD_BOUNDARIES,
+            {k: op for k, op in CASE_OPERATIONS[BODY_FIELD_BOUNDARIES].items() if k != key},
+        )
+        with expected_error(ValueError, match="本文入力の境界検査が未登録"):
+            negative_operations(spec)
+
     removed = next(
         key for key, operation in CASE_OPERATIONS[PARAMETER_CONTRACT].items() if operation.route[2] == 422
     )
-    monkeypatch.delitem(CASE_OPERATIONS[PARAMETER_CONTRACT], removed)
+    monkeypatch.setitem(
+        CASE_OPERATIONS,
+        PARAMETER_CONTRACT,
+        {k: op for k, op in CASE_OPERATIONS[PARAMETER_CONTRACT].items() if k != removed},
+    )
     with expected_error(ValueError, match="URL入力の境界検査が未登録です"):
         negative_operations(spec)
+
+
+def test_catalog_view_compatibility_contract(expected_error, monkeypatch):
+    """一覧の旧API利用者・新API利用者の契約を、生成OpenAPIから独立した期待値と照合する。"""
+    from copy import deepcopy
+
+    from packages.backend.src.api import app
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, CATALOG_VIEW_CONTRACT
+    from packages.tools.testing.request_contract import (
+        CATALOG_VIEW_RECEIPTS,
+        catalog_view_compatibility,
+        route_inventory,
+    )
+
+    spec = app.openapi()
+    catalog_view_compatibility(spec)
+    routes = route_inventory(spec)
+    assert len(routes) == 57 and routes["GET", "/api/catalog"] is None
+    assert routes["GET", "/api/me"] is None
+    assert len(CATALOG_VIEW_RECEIPTS) == 23
+    negative_operations(spec)
+    with monkeypatch.context() as local:
+        local.setitem(
+            CASE_OPERATIONS,
+            CATALOG_VIEW_CONTRACT,
+            {k: op for k, op in CASE_OPERATIONS[CATALOG_VIEW_CONTRACT].items() if k != "revoked-workspace"},
+        )
+        with expected_error(ValueError, match="新旧一覧の互換・権限境界のHTTP検査が未登録"):
+            negative_operations(spec)
+    for field, value in (("default", "workspace"), ("enum", ["public", "workspace"])):
+        changed = deepcopy(spec)
+        view = next(row for row in changed["paths"]["/api/catalog"]["get"]["parameters"] if row["name"] == "view")
+        view["schema"][field] = value
+        with expected_error(ValueError, match="一覧viewの公開既定値"):
+            route_inventory(changed)
+    changed = deepcopy(spec)
+    view = next(row for row in changed["paths"]["/api/catalog"]["get"]["parameters"] if row["name"] == "view")
+    view["required"] = True
+    with expected_error(ValueError, match="一覧viewの公開既定値"):
+        route_inventory(changed)
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["CatalogPage"]["required"].append("pending_total")
+    with expected_error(ValueError, match="一覧の承認待ち件数"):
+        route_inventory(changed)
+    changed = deepcopy(spec)
+    changed["components"]["schemas"]["CatalogPage"]["properties"]["pending_total"]["anyOf"][0]["type"] = "string"
+    with expected_error(ValueError, match="一覧の承認待ち件数"):
+        route_inventory(changed)
+    for capability in ("catalog_paging", "catalog_views"):
+        changed = deepcopy(spec)
+        changed["components"]["schemas"]["Identity"]["required"].append(capability)
+        with expected_error(ValueError, match="一覧能力の任意・真値限定"):
+            route_inventory(changed)
+        changed = deepcopy(spec)
+        changed["components"]["schemas"]["Identity"]["properties"][capability]["anyOf"][0].pop("const")
+        with expected_error(ValueError, match="一覧能力の任意・真値限定"):
+            route_inventory(changed)

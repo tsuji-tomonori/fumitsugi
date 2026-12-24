@@ -6,15 +6,36 @@ from collections import defaultdict
 from xml.etree import ElementTree
 
 from packages.tools.design_docs import save
+from packages.tools.testing.body_contract import body_inventory
 from packages.tools.testing.evidence import item_name
 from packages.tools.testing.http_trace import (
+    ALL_BROWSER_PROOF,
+    ALL_FAILURE,
+    ALL_STOPPED,
+    BODY_FIELD_BOUNDARIES,
     CASE_OPERATIONS,
+    CATALOG_VIEW_CONTRACT,
     CONCURRENT_CASE,
     PARAMETER_CONTRACT,
+    POSITIVE_CONTRACT,
+    TARGET_CONTRACT,
     case_operations,
     render,
 )
 from packages.tools.testing.parameter_contract import inventory
+from packages.tools.testing.request_contract import (
+    CATALOG_VIEW_RECEIPTS,
+    DECLARED_ONLY_404,
+    DECLARED_ONLY_422,
+    DEPENDENCY_503,
+    MISSING_TARGETS,
+    POSITIVE_RECEIPTS,
+    ROUTES,
+    STALE_PREVIEW,
+    operation_key,
+    route_inventory,
+    unmeasured_reason,
+)
 
 
 def success_operations():
@@ -42,6 +63,69 @@ def negative_operations(spec):
         missing = {(PARAMETER_CONTRACT, key) for key in keys} - required.get(route, set())
         if missing:
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
+    route_inventory(spec)
+    proof_case = "tests/test_governance.py::test_answer_handoff_requires_owner"
+    proof_route = ("POST", "/api/activity/{trace}/inquiries", 404)
+    for key in (
+        "handoff-other",
+        "handoff-no-proof",
+        "handoff-empty-proof",
+        "handoff-wrong-proof",
+        "handoff-other-scope",
+    ):
+        if (proof_case, key) not in required.get(proof_route, set()):
+            raise ValueError("回答問い合わせの証明境界が未登録です。")
+    if (proof_case, "handoff-body") not in required.get((*proof_route[:2], 422), set()):
+        raise ValueError("回答問い合わせの本文禁止検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS[POSITIVE_CONTRACT].items()
+    } != POSITIVE_RECEIPTS:
+        raise ValueError("正常側・連絡先照合のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(CATALOG_VIEW_CONTRACT, {}).items()
+    } != CATALOG_VIEW_RECEIPTS:
+        raise ValueError("新旧一覧の互換・権限境界のHTTP検査が未登録です。")
+    for case in body_inventory(spec):
+        if (BODY_FIELD_BOUNDARIES, case.key) not in required.get((case.method, case.path, 422), set()):
+            raise ValueError(f"本文入力の境界検査が未登録です: {case.key}")
+    for method, path in MISSING_TARGETS:
+        if (TARGET_CONTRACT, operation_key(method, path, 404)) not in required.get((method, path, 404), set()):
+            raise ValueError(f"対象404の拒否検査が未登録です: {method} {path}")
+    if (TARGET_CONTRACT, "stale-preview") not in required.get(STALE_PREVIEW, set()):
+        raise ValueError("承認経路試行の競合検査が未登録です。")
+    missing_422 = {
+        (method, path)
+        for method, path, _ in ROUTES
+        if "422" in spec["paths"][path][method.lower()]["responses"] and not required.get((method, path, 422))
+    }
+    if missing_422 != DECLARED_ONLY_422:
+        raise ValueError(f"422の個別検査と宣言のみの差分: {sorted(missing_422 ^ DECLARED_ONLY_422)}")
+    for method, path in DECLARED_ONLY_422:
+        operation = spec["paths"][path][method.lower()]
+        parameters = operation.get("parameters", [])
+        if (
+            "requestBody" in operation
+            or len(parameters) != 1
+            or parameters[0].get("name") != "key"
+            or parameters[0].get("in") != "path"
+            or parameters[0].get("required") is not True
+            or parameters[0].get("schema") != {"type": "string", "title": "Key"}
+        ):
+            raise ValueError(f"422の宣言のみの経路に入力制約の変更があります: {method} {path}")
+    for method, path, _ in ROUTES:
+        if (method, path) not in DECLARED_ONLY_404 and not required.get((method, path, 404)):
+            raise ValueError(f"対象の404契約が未登録です: {method} {path}")
+        if (method, path) in DEPENDENCY_503 and not required.get((method, path, 503)):
+            raise ValueError(f"依存先の503契約が未登録です: {method} {path}")
+        if "409" in spec["paths"][path][method.lower()]["responses"] and not required.get((method, path, 409)):
+            raise ValueError(f"公開した競合検査が未登録です: {method} {path}")
+        for proof in ("missing-cookie", "mismatched-cookie"):
+            key = operation_key(method, path, 401) + ":" + proof
+            if (ALL_BROWSER_PROOF, key) not in required.get((method, path, 401), set()):
+                raise ValueError(f"ブラウザー証明の拒否検査が未登録です: {method} {path} → {proof}")
+        for status, node in ((403, ALL_STOPPED), (500, ALL_FAILURE)):
+            if (node, operation_key(method, path, status)) not in required.get((method, path, status), set()):
+                raise ValueError(f"共通HTTP拒否検査が未登録です: {method} {path} → {status}")
     return required
 
 
@@ -131,13 +215,21 @@ def contract_docs(out, spec):
         "表には受入テストで実際に観測したその他の応答も掲載する。",
         "成功応答は各経路の代表操作について実測と検査式を照合する。同じ経路の準備操作すべてを個別に検査したものではない。",
         "全操作の401、本文・URLの入力境界、登録した拒否・競合・依存先障害もそれぞれの実測と検査式を照合する。",
-        "登録されていない拒否条件は観測されても必須条件の合格と扱わない。",
+        "登録されていない拒否条件は観測されても必須条件の合格と扱わない。共通応答として宣言されただけで観測がないものも区別する。",
         "",
         "| API仕様 | HTTP応答 | 必須 | 操作別の代表検査 | 観測したテストの証跡 |",
         "| --- | --- | --- | --- | --- |",
     ]
     for (method, path), operation, required, codes in response_matrix(spec, out / "tests.xml"):
-        for code, nodes in sorted(codes.items()):
+        declared = spec["paths"][path][method.lower()]["responses"]
+        for code in sorted(codes.keys() | declared.keys()):
+            nodes = codes.get(code, ())
+            if not nodes:
+                lines.append(
+                    f"| [{method} `{path}`](apis/{operation}.md) | {code} | "
+                    f"{'○' if code in required else ''} | {unmeasured_reason(method, path, code)} | — |"
+                )
+                continue
             links = ", ".join(
                 f"[{node.split('::')[-1].split('[')[0]}](items/{item_name(node)})" for node in sorted(nodes)
             )

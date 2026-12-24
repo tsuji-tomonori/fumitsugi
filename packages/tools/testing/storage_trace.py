@@ -1,5 +1,6 @@
 """合成SQLiteの実行SQLと、別接続から読み直した確定行を照合する。"""
 
+import inspect
 import json
 import os
 import re
@@ -35,7 +36,8 @@ def operation(statement, args):
         raise ValueError("未登録の物理表にアクセスしています。")
     verb = statement.split()[0].upper()
     if verb == "SELECT":
-        kind = "audit" if "kind='audit'" in statement else args[0]
+        literal = re.search(r"kind='([a-z-]+)'", statement)
+        kind = literal.group(1) if literal else args[0]
         key = None
     elif verb == "UPDATE":
         kind, key = args[1:3]
@@ -78,10 +80,13 @@ def native_operation(statement):
 class Observer:
     """SQLiteのトレースは値を残さずSQL種別とトランザクションだけを観測する。"""
 
-    def __init__(self, monkeypatch):
+    def __init__(self, monkeypatch, *, record_sites=False):
         self.active = False
         self.events = []
         self.native = []
+        self.sites = set()
+        self.calls = set()
+        self.record_sites = record_sites
         connect = store.connect
         sql = store.Store.sql
 
@@ -90,13 +95,46 @@ class Observer:
             conn.set_trace_callback(self.trace)
             return conn
 
+        def capture_stack(target, kind, verb):
+            frame = inspect.currentframe()
+            try:
+                while frame:
+                    filename = Path(frame.f_code.co_filename)
+                    if "/packages/backend/src/" in str(filename) or "/packages/database/src/" in str(filename):
+                        target.add((filename.name, frame.f_code.co_name, frame.f_lineno, kind, verb))
+                    frame = frame.f_back
+            finally:
+                del frame
+
         def sql_record(db, statement, args=()):
             if self.active:
-                self.events.append(operation(statement, args))
+                event = operation(statement, args)
+                self.events.append(event)
+                if self.record_sites:
+                    capture_stack(self.sites, event[1], event[0])
             return sql(db, statement, args)
 
         monkeypatch.setattr(store, "connect", open_db)
         monkeypatch.setattr(store.Store, "sql", sql_record)
+        if record_sites:
+
+            def wrapped(method, original):
+                def read(db, *args, **kwargs):
+                    if self.active:
+                        kinds = (
+                            (args[0],)
+                            if method not in ("document_audit", "indexed_audit")
+                            else (("audit", "audit-trace") if method == "indexed_audit" else ("audit",))
+                        )
+                        for kind in kinds:
+                            capture_stack(self.calls, kind, "CALL")
+                    return original(db, *args, **kwargs)
+
+                return read
+
+            for method in ("get", "rows", "window", "prefetch", "document_audit", "indexed_audit"):
+                if hasattr(store.Store, method):
+                    monkeypatch.setattr(store.Store, method, wrapped(method, getattr(store.Store, method)))
 
     def trace(self, statement):
         if self.active:
@@ -106,17 +144,28 @@ class Observer:
     def capture(self):
         self.events.clear()
         self.native.clear()
+        self.sites.clear()
+        self.calls.clear()
         self.active = True
         try:
             yield
         finally:
             self.active = False
 
-    def receipt(self, before, after, expected, *, rollback=False, attempted=()):
-        return checked(self.events, self.native, before, after, expected, rollback=rollback, attempted=attempted)
+    def receipt(self, before, after, expected, *, rollback=False, attempted=(), allow_read_renewal=False):
+        return checked(
+            self.events,
+            self.native,
+            before,
+            after,
+            expected,
+            rollback=rollback,
+            attempted=attempted,
+            allow_read_renewal=allow_read_renewal,
+        )
 
 
-def checked(events, native, before, after, expected, *, rollback=False, attempted=()):
+def checked(events, native, before, after, expected, *, rollback=False, attempted=(), allow_read_renewal=False):
     """別接続の行差分、SQL対象キー、物理版とCOMMIT/ROLLBACKを独立の期待値と比較する。"""
     crud = {"SELECT", "INSERT", "UPDATE", "DELETE"}
     verbs = [event[0] for event in native]
@@ -134,7 +183,16 @@ def checked(events, native, before, after, expected, *, rollback=False, attempte
         if before != after or "ROLLBACK" not in verbs or "COMMIT" in verbs:
             raise ValueError("拒否・障害時に確定行が変わりました。")
     else:
-        if "COMMIT" not in verbs or "ROLLBACK" in verbs or targets != set(expected):
+        if allow_read_renewal:
+            wrote = False
+            for verb in verbs:
+                if verb in {"INSERT", "UPDATE", "DELETE"}:
+                    wrote = True
+                elif verb == "ROLLBACK" and wrote:
+                    raise ValueError("読取りの再開前に未確定更新があります。")
+                elif verb in {"COMMIT", "ROLLBACK"}:
+                    wrote = False
+        if "COMMIT" not in verbs or ("ROLLBACK" in verbs and not allow_read_renewal) or targets != set(expected):
             raise ValueError("成功時に確定していない更新があります。")
         versions = {row: value[0] for row, value in before.items()}
         for verb, kind, key in mutations:

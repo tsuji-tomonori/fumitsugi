@@ -13,7 +13,7 @@ from editor_contract import (
     TITLE_REQUIRED,
 )
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
-from js import Event, Uint8Array, document
+from js import Event, Uint8Array, document, window
 from markdown_import import (
     attachment_spans,
     check_files,
@@ -51,6 +51,7 @@ from ui import (
     progress_summary,
     render,
     route_input,
+    section_pager,
     selected,
     state,
     validation,
@@ -59,23 +60,50 @@ from ui import (
 )
 
 
-async def create_doc():
-    obj = await request(
-        "documents",
-        "POST",
-        {"project": value("project"), **conditions()},
-    )
-    await open_doc({"id": obj["id"]}, True)
+async def created_document(project, pending):
+    proposed = {"project": project, **conditions()}
+    if pending.get("document") is not None:
+        if proposed != pending["command"]:
+            raise ValueError("文書は作成済みです。元の条件で文書を開いてから設定を変更してください。")
+        return pending["document"]
+    if pending.get("uncertain") and not window.confirm(
+        "前回の文書作成の結果が不明です。作業版一覧で重複がないことを確認して、再実行しますか？"
+    ):
+        raise ValueError("文書作成の再実行を中止しました。入力内容を保持しています。")
+    try:
+        obj = await request("documents", "POST", proposed)
+    except ServiceUnavailable as exc:
+        pending["uncertain"] = True
+        raise ValueError("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。") from exc
+    except ValueError:
+        # 認証・業務条件・入力エラーの明示的な拒否は再確認を要求しない。
+        raise
+    except Exception as exc:
+        pending["uncertain"] = True
+        raise ValueError("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。") from exc
+    # POST成功を確認したら、その後の画面取得障害では同じ文書を開く操作だけ再試行する。
+    pending.clear()
+    pending.update(command=proposed, document=obj)
+    return obj
+
+
+async def open_created_document(obj):
+    try:
+        await open_doc(obj, True)
+    except ServiceUnavailable as exc:
+        raise ValueError("文書は作成済みです。同じ条件で文書を開き直してください。") from exc
+    doc = state.get("view")
+    if not doc or doc["settings"]["id"] != obj["id"] or state.get("denied"):
+        raise ValueError("作成済みの文書を開けませんでした。")
+    return doc
+
+
+async def create_doc(pending):
+    await open_created_document(await created_document(value("project"), pending))
 
 
 async def prepare_import(project, intake, pending):
-    if project not in pending:
-        pending[project] = await request("documents", "POST", {"project": project, **conditions()})
-    obj = pending[project]
-    await open_doc(obj, True)
-    doc = state.get("view")
-    if not doc or doc["settings"]["id"] != obj["id"] or state.get("denied"):
-        raise ValueError("取り込み先の文書を開けませんでした。")
+    doc = await open_created_document(await created_document(project, pending))
     doc["intake"] = intake
     state["dirty"] = True
     state["message"] = "Markdownと添付を読み込みました。内容を確認して保存してください。"
@@ -983,19 +1011,28 @@ def edit_page():
         approval_preview_controls()
         return
     if state["projects"]:
+        pending_create = {}
         with t.details(classes="panel create", data_edit="true"):
             t.summary("文書を作成")
             choices("project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True)
             with t.details(on_input=update_summary):
                 t.summary(condition_summary({}))
                 restrictions({})
-            button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)
-            import_form(prepare_import, sections)
+            button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)
+            import_form(prepare_import, sections, pending_create)
     pending = [row for row in state["docs"] if (row.get("progress") or {}).get("can_vote")]
     others = [row for row in state["docs"] if row not in pending]
-    for heading, rows in (("自分が担当する公開承認", pending), ("作業版と公開承認の履歴", others)):
+    page = state.get("section_page")
+    if page:
+        section_pager("編集・承認", page)
+    pending_count = page["pending_total"] if page else len(pending)
+    other_count = page["total"] - pending_count if page else len(others)
+    for heading, rows, count in (
+        ("自分が担当する公開承認", pending, pending_count),
+        ("作業版と公開承認の履歴", others, other_count),
+    ):
         if rows:
-            t.h2(f"{heading}（{len(rows)}件）")
+            t.h2(f"{heading}（{count}件）")
         for row in rows:
             with t.div(classes="entry"):
                 link(row["title"], address("編集・承認", row["id"]), style="actionlink")
@@ -1205,6 +1242,22 @@ async def load_profile():
     state["profile"] = await request("profile")
 
 
+async def load_profile_contact():
+    profile = state["profile"]
+    profile.pop("verified_contact", None)
+    profile.pop("contact_status", None)
+    previous = document.getElementById("profile-contact-value")
+    if previous:
+        previous.textContent = "連絡先：確認中"
+    try:
+        state["profile"] = await request("profile?contact=true")
+    except Exception:
+        if previous:
+            previous.textContent = "連絡先：未確認"
+        raise
+    state["dirty"] = False
+
+
 async def save_profile(profile):
     await request(
         "profile",
@@ -1220,6 +1273,13 @@ def organizations():
     if group is None:
         button("自分のプロフィールを確認", load_profile, element_id="profile-open")
         if profile := state.get("profile"):
+            button("確認済みの連絡先を確認", load_profile_contact, element_id="profile-contact")
+            if "contact_status" in profile:
+                t.p(
+                    "連絡先：" + (profile.get("verified_contact") or "未確認"),
+                    classes="muted",
+                    id="profile-contact-value",
+                )
             with t.div(classes="panel", data_edit="true", id="profile-editor"):
                 field("my-name", "自分の氏名", profile["name"], count_characters=True)
                 field("my-display", "自分の表示名", profile["display_name"], count_characters=True)

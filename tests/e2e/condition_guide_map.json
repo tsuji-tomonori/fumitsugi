@@ -1529,10 +1529,19 @@
         ]
       ],
       "screens": [
-        "100-rich-table-change"
+        "100-rich-table-change",
+        "100-rich-table-row"
       ],
       "guide": [
-        "100-rich-table-change"
+        "100-rich-table-change",
+        "100-rich-table-row"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-table-row]"
+        ]
       ]
     },
     "UI-036": {
@@ -1633,10 +1642,40 @@
         "demo-rich-edit-empty-draft",
         "demo-rich-edit-mobile",
         "demo-rich-edit-pc",
-        "demo-rich-edit-tablet"
+        "demo-rich-edit-tablet",
+        "100-rich-ime-cancel",
+        "100-rich-structure-tools",
+        "100-rich-table-row",
+        "100-rich-raw-preserved"
       ],
       "guide": [
-        "demo-rich-edit-pc"
+        "demo-rich-edit-pc",
+        "100-rich-ime-cancel",
+        "100-rich-structure-tools",
+        "100-rich-table-row",
+        "100-rich-raw-preserved"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-ime-cancel-preserves]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-structure-controls]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-table-row]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-fence-save]"
+        ]
       ]
     },
     "UI-054": {
@@ -2723,6 +2762,199 @@
           "ページ遷移で全件取得に戻らない"
         ]
       ]
+    },
+    "ACCESS-053": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "自分のプロフィールで必要なときだけ連絡先を確認する"
+        ]
+      ],
+      "screens": [
+        "100-profile-contact-open",
+        "100-profile-contact-unconfirmed"
+      ],
+      "guide": [
+        "100-profile-contact-open",
+        "100-profile-contact-unconfirmed"
+      ]
+    },
+    "ACCESS-054": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "停止前に表示していたプロフィールを更新する"
+        ],
+        [
+          "admin",
+          "organization",
+          "利用停止を確定し旧セッションを失効させる"
+        ]
+      ],
+      "screens": [
+        "100-stopped-session"
+      ],
+      "guide": [
+        "100-stopped-session"
+      ]
+    },
+    "OPS-063": {
+      "locations": [
+        [
+          "admin",
+          "activity-history",
+          "自分の操作の要求IDから詳細を確認する"
+        ],
+        [
+          "auditor",
+          "activity-history",
+          "所属組織の監査で参照可能な要求IDを確認する"
+        ]
+      ],
+      "screens": [
+        "100-activity-self",
+        "100-activity-org",
+        "100-activity-revoked"
+      ],
+      "guide": [
+        "100-activity-self",
+        "100-activity-org",
+        "100-activity-revoked"
+      ]
+    },
+    "QA-133": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "日本語変換の取り消しと履歴を確認する"
+        ]
+      ],
+      "screens": [
+        "100-rich-ime-cancel",
+        "100-rich-structure-tools",
+        "100-rich-table-row",
+        "100-rich-raw-preserved"
+      ],
+      "guide": [
+        "100-rich-ime-cancel",
+        "100-rich-structure-tools",
+        "100-rich-table-row",
+        "100-rich-raw-preserved"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-ime-cancel-preserves]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-structure-controls]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-table-row]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-fence-save]"
+        ]
+      ]
+    },
+    "QA-134": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文書作成結果が不明なとき重複を確認する"
+        ]
+      ],
+      "screens": [
+        "100-create-uncertain",
+        "100-create-known-retry",
+        "100-create-recovery-denied"
+      ],
+      "guide": [
+        "100-create-uncertain",
+        "100-create-known-retry",
+        "100-create-recovery-denied"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[create-uncertain-retry-cancel-no-post]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[create-known-commit-retry-no-post]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[create-access-lost-no-repeat]"
+        ]
+      ]
+    },
+    "QA-141": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "作業版の件数とページを確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "担当する公開承認を一覧の先頭から確認する"
+        ],
+        [
+          "auditor",
+          "activity",
+          "閲覧状況の集計対象をページで確認する"
+        ]
+      ],
+      "screens": [
+        "100-workspace-page-bounded",
+        "100-workspace-page-return",
+        "100-workspace-pending-first",
+        "100-metrics-page-bounded"
+      ],
+      "guide": [
+        "100-workspace-page-bounded",
+        "100-workspace-page-return",
+        "100-workspace-pending-first",
+        "100-metrics-page-bounded"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[workspace-paged-count]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[workspace-paged-return]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[workspace-paged-pending-first]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[metrics-paged-count]"
+        ]
+      ]
     }
   },
   "outside": {
@@ -2859,6 +3091,7 @@
     "UI-058": "ガイド手順と正本条件を照合するCI検査。利用者向け画面そのものの操作ではない。",
     "KNOW-041": "索引と推論の実行版・分割中に版が替わった場合の内部比較。利用者が版を指定する操作はなく、語彙縮退の画面はKNOW-037で案内する。",
     "KNOW-042": "実配布モデル・ソース同一性・証跡欠落を拒否する配備検査。利用者の検索・引用画面はKNOW-002・038を案内する。",
+    "QA-145": "配布モデルの版・検索順位・誤案内・回答保留と公開時証跡の欠落を開発時に検査する。利用者操作はKNOW-006等に紐づける。",
     "OPS-058": "監査の要求ID索引の内部物理検索と原子的更新。監査画面はOPS-059で案内する。",
     "OPS-060": "並列承認を有効化する前の本番床・証跡・切戻しの運用検査。通常画面の操作ではない。",
     "OPS-187": "共同床と同一APIの配備順序および機能スイッチの運用条件。画面の操作ではない。",
@@ -2873,6 +3106,10 @@
     "QA-093": "HTTP本体の業務境界とOpenAPIの照合。画面の入力はUI-083・087・075で案内する。",
     "QA-094": "内部障害時のHTTP500・原子性・再実行を隔離した技術試験。",
     "QA-095": "HTTP403・404を直接呼ぶ境界および情報非開示の検査。",
+    "QA-118": "全公開APIで利用停止時の拒否とDB内部故障を合成HTTP・確定行で検査する開発品質条件。日常画面操作ではない。",
+    "QA-119": "OpenAPIの入力参照・認証条件・エラー母集団と実行証跡を照合する開発検査。日常画面操作ではない。",
+    "QA-120": "全本文入力モデルの必須・型・長さ・選択値とエラー応答の実HTTP検査。",
+    "QA-121": "URL入力の正常・上限と連絡先の取得条件・依存先障害の実HTTP契約検査。",
     "QA-096": "独立した全導線の並行計測の実行分母・時間・記録を照合する品質検査。",
     "QA-097": "ブラウザー依存ファイル取得の限定再試行と診断記録の検査。",
     "QA-098": "固定配布資材のハッシュ・キャッシュ再利用を確認する開発検査。",
@@ -2884,14 +3121,42 @@
     "QA-104": "追加ブラウザーの合成DB・機能flag・計測を分離する試験工程の検査。",
     "QA-110": "OpenAPI経路と画面起点の棚卸し・未観測の区別。利用者導線の独立CI検査。",
     "QA-111": "閲覧者の実通信受入とSQL・確定行を照合する品質ゲート。閲覧操作の案内は各ACCESS・KNOW条件に置く。",
+    "QA-131": "名簿・全体設定・組織変更の実通信と確定行を照合する品質ゲート。利用者操作は各ACCESS条件に置く。",
+    "QA-124": "閲覧申請の役割別操作と確定行・実通信を照合する品質ゲート。利用者操作は各ACCESS条件に置く。",
     "QA-112": "管理者・公開・通知の実通信とSQL・原本を照合する品質ゲート。利用者操作は各OPS・PUB条件に置く。",
     "QA-113": "CDK起動経路の兄弟モジュール import の解決と偽入口を拒否する依存・配備設計検査。利用者の業務画面操作ではない。",
+    "ACCESS-049": "認可の層横断検証。独立期待値と確定行を照合する開発工程が本条件の対象。文書・下書き・取消・監査の利用操作は既存の各業務条件で案内する。",
+    "ACCESS-050": "認可検証台帳・属性出所・全ケースを欠落や改変から守る開発検査であり、新規の画面操作はない。",
+    "ACCESS-051": "全HTTP入口の認可モデルと実行した行・本文・外部呼出しを照合する開発検証。既存の文書・通知・質問の業務導線とは区別する。",
+    "ACCESS-052": "HTTPルート一覧と認可試験記録の改変・欠落を拒む開発検査であり、利用者画面への追加操作はない。",
+    "OPS-061": "運用通知の同一相関・障害集約と安全な調査リンクの組立てを検査する運用処理。文継のログイン後画面操作ではない。",
+    "OPS-062": "ログ実装とAPI/CDK出力・運用台帳を照合する開発・運用検査。画面上の監査検索とは別。",
+    "OPS-064": "合成AWS資源の入口・本文・索引・ロール接続を検査する配備工程。新規の業務UIはない。",
+    "OPS-070": "CDKの全資源構築パス・用途・タグ・論理IDを管理するインフラ検査。利用者向け操作画面は対象外。",
+    "OPS-071": "配布ZIP・レイヤーの実サイズと資源の対応を検査する配備資材管理。利用者の画面操作ではない。",
+    "OPS-072": "AWS固定上限・アカウント割当・計測値を区別する運用容量検査。設定値を閲覧する文継画面はない。",
+    "QA-114": "業務HTTPの合成DB実行と許可された確定行・版・拒否副作用を比較する開発品質検査。各業務操作の案内は既存条件にある。",
+    "QA-146": "合成環境の本文とキュー設定、同一メッセージ再受信、現行関数参照、実配備G6との区別を検査する。",
+    "QA-149": "隔離復旧の転送中断・不一致・再試行の検査であり、通常の利用画面を対象にしない。",
+    "QA-151": "合成資源の管理タグと付属レイヤー数・配布ZIP内容を確認する構成・配備検査。",
+    "QA-143": "障害通知の相関・順序・購読条件と異常入力を照合する運用品質検査。画面操作はOPS-063で案内。",
+    "QA-139": "設定・組織・問い合わせ・周知・監査・規程評価の有限モデルと確定行を照合する開発品質検査。",
+    "QA-136": "保存形式の有限モデルとSQL確定行を対応させる品質検査。既存の処理案内は各業務条件に置く。",
+    "QA-115": "未登録更新、拒否後書込み、証跡欠落を検出する検証機構の条件。新規の画面操作はない。",
     "QA-116": "独立単体テストの正常値・境界・異常系による純粋ロジック検査。既存の文書・権限・表の画面案内とは別の品質指標。",
     "QA-117": "承認順・表紙画像・認可とエラーの純規則を開発時に独立単体計測する条件。利用者の操作手順ではない。",
+    "QA-122": "対象不存在・試行の世代競合と入力エラー本文の実HTTP・OpenAPI照合を開発時に行う条件。利用者の操作手順ではない。",
     "QA-123": "受入証跡・入力台帳・SQL観測・暗号資材の独立単体検査と欠測拒否。利用者の操作手順ではない。",
     "QA-126": "証跡生成・形式範囲・要求・公開前マスキングと実行元の独立単体検査。利用者の操作手順ではない。",
-    "QA-133": "整形編集の常設構造変更とIME取消・履歴・保存の追加品質検査。利用者への操作案内はUI-053に対応する。",
-    "QA-128": "品質ゲート・画面試験工程・証跡復旧の独立検査と異常時拒否。利用者の操作手順ではない。"
+    "QA-125": "検索・閲覧・AI引用・本人棚の実画面HTTPと確定行・原本を照合する開発検査。画面の操作案内は既存業務条件に紐づける。",
+    "QA-128": "品質ゲート・画面試験工程・証跡復旧の独立検査と異常時拒否。利用者の操作手順ではない。",
+    "QA-142": "一覧の旧既定値、能力通知、経路の独立契約と新旧の実操作証跡を照合する品質検査。操作案内は一覧の業務別条件に置く。",
+    "QA-140": "合成された有効な認証クレームについて、全操作のブラウザー証明の欠落・不一致を実HTTPで拒否し、保存行の不変性を確認する品質検査。",
+    "QA-130": "HTTP公開契約の全操作・本文スキーマ・拒否証跡の独立単体検査。利用者の操作手順ではない。",
+    "QA-129": "執筆・差戻し・取下げ・受付再公開・最終承認の全実HTTPと確定行を検査する品質ゲート。既存の業務条件の操作案内とは別。",
+    "QA-138": "文書・通知・検索・名簿の実HTTP候補削減・権限・索引実行計画の開発検査。利用者の操作案内はPUB-041・PUB-052等に紐づける。",
+    "QA-147": "新しい利用者の操作案内・個別実画面・実行観測の同時削除や誤リンクを拒否する品質検査。利用者操作はQA-133・QA-134・QA-141等に紐づける。",
+    "QA-154": "多数文書にわたる監査の実HTTP・実SQL計画と認可、旧形式、並行更新を開発時に独立検査する。利用者操作はOPS-059等に紐づける。"
   },
   "legacy_screens": {
     "document": [
@@ -3057,7 +3322,24 @@
     "115-review-old-source-denied": "判定に使った公開版が変更された場合は、古い根拠が消えます。引用と判定を保持したまま現在の根拠を取り直して訂正できます。",
     "115-review-rights-denied": "根拠の閲覧権を失った場合は過去の判定の内容を表示しません。要求した判定IDは保持されます。",
     "100-graph-remaining-approver": "順次・並列承認で担当グループの一人が利用停止されても有効な担当者が残っている未承認段階は処理できます。停止前に担当者が投じた無効な票を利用して公開や閲覧承認を確定することはできません。",
-    "100-catalog-page-bounded": "文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。"
+    "100-catalog-page-bounded": "文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。",
+    "100-profile-contact-open": "組織で自分のプロフィールを開き、「確認済みの連絡先を確認」を押します。本人の現在の確認済み情報だけを表示し、プロフィールの保存値は変更しません。",
+    "100-profile-contact-unconfirmed": "連絡先の取得に失敗したときは未確認と表示します。以前の確認値を現在の情報として残しません。必要なら再度照合してください。",
+    "100-stopped-session": "アカウントが利用停止になると、以前にログインしたタブでも操作が拒否されます。ログイン画面に戻り、古い入力からの操作は続けられません。",
+    "100-activity-self": "操作履歴の「操作の詳細」を押すと、同じ要求IDで参照可能な操作だけの件数と時間帯を表示します。必要ならこの要求IDで運営に問い合わせます。",
+    "100-activity-org": "所属組織の監査から操作の詳細を開くと、参照権限のある範囲の記録だけを同じ要求IDでまとめます。件数と操作時間帯を確認できます。",
+    "100-activity-revoked": "所属監査の権限を失った後は、以前の要求IDの明細を取得できません。現在参照できる操作履歴を確認します。",
+    "100-workspace-page-bounded": "編集・承認では、担当する公開承認が先に表示されます。10件ずつ表示するので、件数と現在のページを確認します。目的の文書がなければ「次へ」を押します。",
+    "100-workspace-page-return": "一覧から文書の作業版を開きます。「作業版一覧へ戻る」を押すと、開いたときと同じページへ戻ります。権限や件数が変わった場合は、現在利用できるページに移ります。",
+    "100-workspace-pending-first": "編集・承認の先頭に、自分が判断できる公開承認が表示されます。見出しの件数は担当する承認の合計です。文書を選び、判断時点の承認状況を確認します。",
+    "100-metrics-page-bounded": "閲覧状況には、現在の権限で集計できる公開文書が表示されます。件数とページを確認し、「次へ」で別の文書を探します。文書を選んで集計や閲覧明細を確認します。",
+    "100-create-uncertain": "文書作成の結果を確認できないと表示されたら、作業版一覧に同じ文書がないか確認します。判断できない間は再作成しません。「執筆を始める」で再実行する場合は、確認画面で中止することもできます。",
+    "100-create-known-retry": "文書は作成済みとの案内が出たら、作成時の条件をそのままにして「執筆を始める」を押します。同じ文書を開き直し、新しい文書は作成しません。条件の変更は文書を開いてから行います。",
+    "100-create-recovery-denied": "作成済みの文書を開けないと表示された場合は、所属と閲覧範囲を確認します。文書が作成済みの場合があるため、別の文書として再作成しません。必要なら所属先の管理者に確認してください。",
+    "100-rich-ime-cancel": "整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。",
+    "100-rich-structure-tools": "整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。",
+    "100-rich-table-row": "本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。",
+    "100-rich-raw-preserved": "整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。"
   },
   "guide_aliases": {
     "org-transfer": [
@@ -3071,6 +3353,19 @@
     ],
     "110-publication-controls": [
       "PUB-042"
+    ],
+    "100-rich-ime-cancel": [
+      "UI-053"
+    ],
+    "100-rich-structure-tools": [
+      "UI-053"
+    ],
+    "100-rich-table-row": [
+      "UI-053",
+      "UI-035"
+    ],
+    "100-rich-raw-preserved": [
+      "UI-053"
     ]
   }
 }

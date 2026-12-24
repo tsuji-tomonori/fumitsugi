@@ -589,3 +589,203 @@ def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplo
         outputs += response.text
     for protected in ("運用手順", "復旧手順を実行", "YWJj"):
         assert protected not in outputs
+
+
+def test_extended_lifecycle96(tmp_path, monkeypatch, request):
+    """最新の所属・旧属性・失効を、文書管理・個人下書き・閲覧取消・監査の独立期待値と実HTTP・確定行で照合する。"""
+    from tests.lifecycle_policy96 import replay
+
+    rows, inventory = replay(tmp_path, monkeypatch)
+    assert rows and inventory["excluded"]
+    request.node.user_properties.append(("lifecycle_observations96", json.dumps(rows, ensure_ascii=False)))
+    request.node.user_properties.append(("lifecycle_inventory96", json.dumps(inventory, ensure_ascii=False)))
+
+
+def test_lifecycle96_inventory(tmp_path, expected_error):
+    """追加認可の全ケース・属性取得元・独立期待値と未比較のHTTP操作一覧を改変や欠落から守る。"""
+    from copy import deepcopy
+    from xml.etree.ElementTree import Element, ElementTree, SubElement
+
+    from packages.tools.ci.objectives import catalog
+    from packages.tools.testing.lifecycle_policy96 import (
+        OPERATIONS,
+        expected_cases,
+        expected_status,
+        extract_lifecycle96,
+        inventory96,
+    )
+
+    ids = {cid for group in catalog().values() for cid in group["conditions"]}
+    assert {row[2] for row in OPERATIONS.values()} <= ids
+    inventory = inventory96(app.openapi())
+    assert inventory["total"] == len(inventory["covered"]) + len(inventory["excluded"])
+    candidates = expected_cases()
+    for operation in OPERATIONS:
+        assert {permit for (actor, op), permit in candidates.items() if operation == op} == {True, False}
+    # 抽出器だけの負例。確定行の実測は別のHTTP試験から受け取る。
+    rows = [
+        dict(
+            actor=actor,
+            operation=op,
+            expected=allowed,
+            allowed=allowed,
+            status=expected_status(actor, op),
+            screen=OPERATIONS[op][0],
+            route=OPERATIONS[op][1],
+            condition=OPERATIONS[op][2],
+            changed=[],
+            facts={
+                "tokenAdmin": False,
+                "tokenAuditor": False,
+                "currentAdmin": False,
+                "disabled": False,
+                "scopeGroups": ["team"],
+                "groups": {"team": {"leaders": [], "members": [], "viewers": []}},
+                "owner": "owner",
+                "epoch": 1,
+                "grant": None,
+                "accessRoute": ["project_leader"],
+            },
+        )
+        for (actor, op), allowed in candidates.items()
+    ]
+    path = tmp_path / "fixture.xml"
+
+    def write(values, scopes=inventory):
+        root = Element("testsuite")
+        item = SubElement(root, "testcase")
+        props = SubElement(item, "properties")
+        SubElement(props, "property", name="lifecycle_observations96", value=json.dumps(values))
+        SubElement(props, "property", name="lifecycle_inventory96", value=json.dumps(scopes))
+        ElementTree(root).write(path, encoding="utf-8")
+
+    write(rows)
+    assert extract_lifecycle96(path)["rows"] == rows
+    for bad in (rows[:-1], rows + [rows[0]]):
+        write(bad)
+        with expected_error(ValueError, match="ケース"):
+            extract_lifecycle96(path)
+    wrong = deepcopy(rows)
+    wrong[0]["allowed"] = not wrong[0]["allowed"]
+    write(wrong)
+    with expected_error(ValueError, match="独立期待値"):
+        extract_lifecycle96(path)
+    wrong = deepcopy(rows)
+    wrong[0]["facts"].pop("currentAdmin")
+    write(wrong)
+    with expected_error(ValueError, match="属性"):
+        extract_lifecycle96(path)
+    write(rows, inventory | {"excluded": []})
+    with expected_error(ValueError, match="一覧"):
+        extract_lifecycle96(path)
+
+
+def test_remaining_lifecycle96(tmp_path, monkeypatch, request):
+    """全HTTP操作の残りを本人・所属・通知受信者・引用の独立期待値と実入口・確定行・本文・外部呼出しで照合する。"""
+    from tests.remaining_policy96 import replay
+
+    rows = replay(tmp_path, monkeypatch)
+    assert rows
+    request.node.user_properties.append(("remaining_observations96", json.dumps(rows, ensure_ascii=False)))
+
+
+def test_remaining_lifecycle96_inventory(tmp_path, expected_error):
+    """現行の全HTTPルートを比較対象とし、残りの測定・権限属性・本文・外部呼出し記録の欠落や改変を拒否する。"""
+    from copy import deepcopy
+    from xml.etree.ElementTree import Element, ElementTree, SubElement
+
+    from packages.tools.ci.objectives import catalog
+    from packages.tools.testing.remaining_policy96 import (
+        OPERATIONS,
+        READS,
+        expected_cases,
+        expected_status,
+        extract_remaining96,
+        inventory,
+    )
+
+    ids = {cid for group in catalog().values() for cid in group["conditions"]}
+    assert {spec[2] for spec in OPERATIONS.values()} <= ids
+    scope = inventory(app.openapi())
+    assert scope["total"] == len(scope["covered"]) and not scope["excluded"]
+    unknown = deepcopy(app.openapi())
+    unknown["paths"]["/api/unclassified96"] = {"get": {}}
+    with expected_error(ValueError, match="全HTTP操作在庫"):
+        inventory(unknown)
+    rows = []
+    for (actor, op), allowed in expected_cases().items():
+        rows.append(
+            dict(
+                actor=actor,
+                operation=op,
+                expected=allowed,
+                allowed=allowed,
+                status=expected_status(actor, op),
+                screen=OPERATIONS[op][0],
+                route=OPERATIONS[op][1],
+                condition=OPERATIONS[op][2],
+                changed=[["profile", "fixture"]] if allowed and op not in READS else [],
+                objects=["fixture"] if allowed and op == "revision" else [],
+                external_calls=int(allowed and op == "invite"),
+                facts={
+                    "tokenAdmin": False,
+                    "tokenAuditor": False,
+                    "currentAdmin": False,
+                    "disabled": False,
+                    "scopeGroups": ["team"],
+                    "groups": {"team": {"leaders": [], "members": [], "viewers": []}},
+                    "owner": "owner",
+                    "epoch": 1,
+                    "grant": None,
+                    "accessRoute": ["project_leader"],
+                    "extra": {
+                        "verifiedSupervisors": [],
+                        "activityActor": "actor",
+                        "recipient": "reader",
+                        "draftAuthor": "owner",
+                        "approvedRule": True,
+                        "routeUsable": True,
+                        "catalogActive": True,
+                        "metadataGroup": "no-metadata-group",
+                        "snapshotIssuer": "upper-auditor",
+                        "snapshotCurrent": True,
+                        "snapshotHash": "a" * 64,
+                        "snapshotAsOf": "2026-12-24T00:00:00+00:00",
+                    },
+                },
+            )
+        )
+    path = tmp_path / "remaining.xml"
+
+    def write(values):
+        root = Element("testsuite")
+        props = SubElement(SubElement(root, "testcase"), "properties")
+        SubElement(props, "property", name="remaining_observations96", value=json.dumps(values))
+        ElementTree(root).write(path, encoding="utf-8")
+
+    write(rows)
+    assert extract_remaining96(path)["rows"] == rows
+    for bad in (rows[:-1], rows + [rows[0]]):
+        write(bad)
+        with expected_error(ValueError, match="ケース"):
+            extract_remaining96(path)
+    bad = deepcopy(rows)
+    bad[0]["facts"]["extra"].pop("approvedRule")
+    write(bad)
+    with expected_error(ValueError, match="取得元"):
+        extract_remaining96(path)
+    bad = deepcopy(rows)
+    bad[0]["external_calls"] = 1
+    write(bad)
+    with expected_error(ValueError, match="外部呼出し"):
+        extract_remaining96(path)
+    bad = deepcopy(rows)
+    bad[0]["objects"] = ["unexpected"]
+    write(bad)
+    with expected_error(ValueError, match="本文"):
+        extract_remaining96(path)
+    bad = deepcopy(rows)
+    bad[0]["facts"]["extra"]["snapshotHash"] = "invalid"
+    write(bad)
+    with expected_error(ValueError, match="検索票"):
+        extract_remaining96(path)

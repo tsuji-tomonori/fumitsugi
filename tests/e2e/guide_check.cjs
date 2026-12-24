@@ -65,11 +65,14 @@ const assert=require("node:assert/strict");
       assert.equal(await step.locator("p").innerText(),guideInstructions[id],id);
       for (const mode of ["light","dark"]) {
         await page.getByLabel("表示モード").selectOption(mode);
-        const shot = step.locator(".guide-shot:visible");
+        const shot = step.locator(".guide-"+mode);
         const original = shot.getByRole("link");
-        const opened = page.waitForEvent("popup");
-        await original.click();
-        const image = await opened;
+        await shot.waitFor({state:"visible"});
+        assert.equal(await original.getAttribute("href"),"/guide-images/"+id+"-"+mode+"-original.png");
+        // 遅延読込で表示位置が変わっても、実際に表示できる画像のリンクを押す。
+        await original.locator("img").evaluate(img=>img.decode());
+        await original.scrollIntoViewIfNeeded();
+        const [image] = await Promise.all([page.waitForEvent("popup"), original.click()]);
         await image.waitForLoadState();
         assert.equal(new URL(image.url()).pathname,"/guide-images/"+id+"-"+mode+"-original.png");
         assert.ok(await image.locator("img").evaluate(img => img.complete && img.naturalWidth > 0));

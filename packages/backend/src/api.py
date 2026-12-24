@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Path, Request
+from fastapi import Depends, FastAPI, Header, Path, Request
 from fastapi import Query as Parameter
 from fastapi.responses import JSONResponse, Response
 
@@ -95,14 +95,18 @@ async def conflict(_, exc):
     return JSONResponse({"detail": "同時に更新されました。再読み込みしてください。"}, status_code=409)
 
 
-def principal(request: Request):
-    claims = (
+def jwt_claims(request: Request):
+    return (
         request.scope.get("aws.event", {})
         .get("requestContext", {})
         .get("authorizer", {})
         .get("jwt", {})
         .get("claims", {})
     )
+
+
+def principal(request: Request):
+    claims = jwt_claims(request)
     if not claims.get("sub") or claims.get("token_use") != "access":
         raise Problem(401, "ログインが必要です。")
     scheme, _, access = request.headers.get("authorization", "").partition(" ")
@@ -126,7 +130,8 @@ def principal(request: Request):
 def session(request: Request, actor=Depends(principal)):
     pattern = request.scope["route"].path_format
     handoff = pattern in {"/api/search", "/api/answers"} or (
-        request.method == "GET" and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}"}
+        request.method == "GET"
+        and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}
     )
     read_only_preview = pattern == "/api/documents/{key}/approval-preview"
     with transaction(
@@ -167,13 +172,26 @@ def me(w: Wiki = W, catalog: bool = False):
         "admin": w.admin,
         "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,
         "native_spreadsheets": True if spreadsheet.native_enabled() else None,
-        **({"catalog_paging": True} if catalog else {}),
+        **({"catalog_paging": True, "catalog_views": True} if catalog else {}),
     }
 
 
-@app.get("/api/profile", response_model=gov_out.OwnProfile)
-def my_profile(w: Wiki = W):
-    return directory.own_profile(w)
+@app.get(
+    "/api/profile",
+    response_model=gov_out.OwnProfileContact,
+    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}},
+)
+def my_profile(request: Request, response: Response, contact: bool = False, w: Wiki = W):
+    response.headers["Cache-Control"] = "private, no-store"
+    if not contact:
+        return directory.own_profile(w)
+    address = directory.verified_contact(w, jwt_claims(request).get("username"))
+    # 外部確認中に利用停止が確定していれば、連絡先を含む応答は返さない。
+    w.refresh()
+    return directory.own_profile(w) | {
+        "contact_status": "確認済み" if address else "未確認",
+        "verified_contact": address,
+    }
 
 
 @app.put("/api/profile", response_model=gov_out.OwnProfile, responses=CONFLICT)
@@ -324,8 +342,9 @@ def catalog_page(
     metadata: str = "",
     space: str = "",
     references: Annotated[list[DocumentKey] | None, Parameter(max_length=200)] = None,
+    view: Literal["public", "workspace", "metrics"] = "public",
 ):
-    return catalog.page(w, number, metadata, space, references or [])
+    return catalog.page(w, number, metadata, space, references or [], view=view)
 
 
 @app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
@@ -406,11 +425,35 @@ def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self"
     return activity.history(w, scope, str(trace))
 
 
-@app.post("/api/activity/{trace}/inquiries", response_model=docs_out.Inquiry)
-def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+@app.post(
+    "/api/activity/{trace}/inquiries",
+    response_model=docs_out.Inquiry,
+    description="問い合わせ本文は受け付けません。履歴のない回答からは本人用の受付情報が必要です。",
+    openapi_extra={
+        "x-answer-proof": {
+            "scope": "self",
+            "bound_to": ["subject", "trace"],
+            "invalid_status": 404,
+            "request_body": False,
+        }
+    },
+)
+def submit_inquiry(
+    trace: UUID,
+    request: Request,
+    scope: Literal["self", "organization"] = "self",
+    w: Wiki = W,
+    answer_proof: Annotated[
+        str | None,
+        Header(
+            alias="X-Fumitsugi-Answer",
+            description="回答から発行された受付情報。誤った証明値や他人の値は履歴不存在として扱います。",
+        ),
+    ] = None,
+):
     if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
         raise Problem(422, "本文は受け付けません。")
-    return activity.inquire(w, str(trace), scope, request.headers.get("x-fumitsugi-answer"))
+    return activity.inquire(w, str(trace), scope, answer_proof)
 
 
 @app.get("/api/inquiries", response_model=list[docs_out.Inquiry])

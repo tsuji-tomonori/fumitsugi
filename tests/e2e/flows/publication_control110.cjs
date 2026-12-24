@@ -241,7 +241,9 @@ module.exports = async function publicationControl(browser, portal, evidence, gu
       if(guideCapture && width===1280) {
         // 更新完了後の一覧から同じ文書を開き直し、保存された範囲を画面で確かめる。
         await page.waitForURL(new URL("#/workspace",portal).href);
-        await page.getByRole("link",{name:title,exact:true}).click();
+        const item=page.getByRole("link",{name:title,exact:true});
+        await require("./paged_entry141.cjs")(page,item);
+        await item.click();
         await page.locator("#document-settings > summary").click();
         const viewers=page.locator("#viewers");
         await viewers.waitFor({state:"visible"});

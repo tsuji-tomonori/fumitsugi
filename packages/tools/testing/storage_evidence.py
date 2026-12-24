@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 NODE = "tests/test_storage.py::"
+ROUTE_NODE = NODE + "test_storage_route_journey"
+ROUTE_KEY = "storage_route97"
 RECEIPTS = {
     NODE + "test_committed_outbox": ("storage_trace97", "receipts", 4),
     NODE + "test_migration": ("storage_migration97", "receipt", 1),
@@ -58,7 +60,7 @@ EXPECTED = {
 
 def direct_assertions(node):
     path, name = node.split("::")
-    key, variable, count = RECEIPTS[node]
+    key, variable, count = (ROUTE_KEY, "result", 1) if node == ROUTE_NODE else RECEIPTS[node]
     source = ast.parse(Path(path).read_text())
     function = next((n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == name), None)
     if function is None:
@@ -75,7 +77,32 @@ def direct_assertions(node):
 
 
 def receipt(values, node):
-    saved = {key for key in values if key in EXPECTED}
+    saved = {key for key in values if key in EXPECTED or key == ROUTE_KEY}
+    if node == ROUTE_NODE:
+        from packages.tools.testing.storage_routes import read_scope, row_reference_scope, validate_receipt
+
+        if saved != {ROUTE_KEY} or len(values[ROUTE_KEY]) != 1:
+            raise ValueError("保存先検査証跡が欠落または重複しています。")
+        actual = json.loads(values[ROUTE_KEY][0])
+        measured, unreachable = validate_receipt(actual)
+        reads = read_scope(actual)
+        if not direct_assertions(node) <= {int(line) for line in values.get("assertion_line", [])}:
+            raise ValueError("保存先検査式が未実行です。")
+        rows = [
+            "#### 業務HTTP・非同期処理の実行SQLと確定行（QA-114）",
+            "合成SQLiteの実行SQLと独立した対象行・物理版・原本を照合。呼出し先の動的種別を別行に展開。実DSQLの動作保証ではない。",
+            f"- 静的登録：{actual['static']['kinds']}種別、{actual['static']['write_rows']}更新行のうち実測{measured}行。読取り静的{actual['static']['read_rows']}行：実SQL {reads['sql']}行、呼出しのみ（キャッシュ等）{reads['call_only']}行、Wiki.rowの実参照種別なし{reads['not_called_kind']}行、その他未実測{reads['unmeasured']}行。",
+            "- Wiki.row の未参照種別（他の読取り入口とは別）： " + "・".join(row_reference_scope()),
+            f"- 静的展開のみで到達しない更新：{unreachable[0][0]}:{unreachable[0][1]} ({unreachable[0][3]})。解除はお気に入りに限定。",
+            "",
+            "| 工程 | 入口 | HTTP等結果 | 確定差分行数 | SQL書込みの実測 |",
+            "|---|---|---:|---:|---|",
+        ]
+        for label, row in actual["routes"].items():
+            method, route, code = row["route"]
+            mutations = "・".join(f"{k}: {v}" for k, v in row["mutations"].items()) or "なし"
+            rows.append(f"|{label}|`{method} {route}`|{code}|{row['changed']}|{mutations}|")
+        return rows
     if node not in RECEIPTS:
         if saved:
             raise ValueError("保存先検査証跡の受入条件が不一致です。")
