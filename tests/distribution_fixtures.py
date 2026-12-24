@@ -7,14 +7,14 @@ from pathlib import Path
 from zlib import compress, crc32
 
 
-def _png(width, height):
+def _png(width, height, fill=0):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc32(kind + data))
 
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 1, 0, 0, 0, 0))
-        + chunk(b"IDAT", compress(bytes(((width + 7) // 8 + 1) * height)))
+        + chunk(b"IDAT", compress((b"\0" + bytes([fill]) * ((width + 7) // 8)) * height))
         + chunk(b"IEND", b"")
     )
 
@@ -101,3 +101,22 @@ def demo_review_evidence(directory: Path, source: str):
     )
     reader_panel_evidence(directory, source)
     return directory
+
+
+def native_guide_evidence(directory, checkout=Path(".")):
+    """構造検査の合成画像。実ブラウザー画像と混同しない。"""
+    from hashlib import sha256
+
+    from packages.tools.ci.native_guide_index import CAPTURE, MAP, hashes, names
+
+    directory.mkdir(parents=True)
+    originals = sorted(name for name in names(checkout) if name.endswith("-original.png"))
+    for index, filename in enumerate(originals):
+        width, height = 390 + index, 100
+        (directory / filename).write_bytes(_png(width, height, 0))
+        (directory / filename.replace("-original.png", "-marked.png")).write_bytes(_png(width, height, 1))
+    return {
+        "guide_map": sha256((checkout / MAP).read_bytes()).hexdigest(),
+        "guide_capture": sha256((checkout / CAPTURE).read_bytes()).hexdigest(),
+        "guide_images": hashes(directory, checkout),
+    }

@@ -63,7 +63,7 @@ async function manifestFor(browser, output, evidence) {
   await fs.writeFile(path.join(output,"manifest.json"),JSON.stringify(manifest,null,2));
 }
 
-async function checkDrawerDeadline(browser, doc, viewport, screenshot) {
+async function checkDrawerDeadline(browser, doc, viewport, screenshot,guideCapture) {
   const context = await browser.newContext({viewport,locale:"ja-JP"});
   try {
     await context.addInitScript(() => localStorage.setItem("access","reader-fixture"));
@@ -113,6 +113,7 @@ async function checkDrawerDeadline(browser, doc, viewport, screenshot) {
     assert.equal(await reader.field.inputValue(),"精算期限");
     assert.equal(await panel.locator(".reader-question").count(),1);
     assert.equal(page.url(),url);
+    if(guideCapture && viewport.width===390) await guideCapture(page,"100-reader-deadline-drawer",feedback);
     await screenshot(reader,"drawer-deadline-"+viewport.width);
     await page.keyboard.press("Escape");
     await dialog.waitFor({state:"hidden"});
@@ -129,7 +130,7 @@ async function checkDrawerDeadline(browser, doc, viewport, screenshot) {
   }
 }
 
-async function readerPanelFlow(browser, output) {
+async function readerPanelFlow(browser, output, guideCapture) {
   await fs.mkdir(output,{recursive:true});
   const evidence = [];
   const mismatches = [];
@@ -221,6 +222,7 @@ async function readerPanelFlow(browser, output) {
       assert.ok(await reader.button.isEnabled());
       assert.equal(await panel.locator(".reader-question").count(),3);
       assert.equal(await panel.getByRole("heading",{name:"根拠不足",exact:true}).count(),1);
+      if(guideCapture) await guideCapture(page,"100-reader-deadline-inline",feedback);
       await screenshot(reader,"deadline-keeps-question");
       const incoming = page.waitForResponse(r => new URL(r.url()).pathname === "/api/answers");
       await reader.button.click();
@@ -252,7 +254,7 @@ async function readerPanelFlow(browser, output) {
       await reader.context.close();
     }
 
-    await checkDrawerDeadline(browser,main,{width:390,height:560},screenshot);
+    await checkDrawerDeadline(browser,main,{width:390,height:560},screenshot,guideCapture);
     await checkDrawerDeadline(browser,main,{width:820,height:600},screenshot);
 
     const stale = await read(browser,main,{width:390,height:844});

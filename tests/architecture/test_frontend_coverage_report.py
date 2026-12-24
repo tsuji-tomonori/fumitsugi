@@ -260,10 +260,10 @@ def timing_fixture(report, workers=1):
 
 
 def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, expected_error):
-    """閉じた証跡に6導線と実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
+    """閉じた証跡に既存と追加導線の実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
     from copy import deepcopy
 
-    from packages.tools.ci.browser_coverage import WORKFLOWS, check_report, summarize
+    from packages.tools.ci.browser_coverage import EXTENDED_PHASES, WORKFLOWS, check_report, summarize
 
     files = {A: "c" * 64, B: "c" * 64}
     digest = hashlib.sha256("\n".join(f"{name} {value}" for name, value in sorted(files.items())).encode())
@@ -275,7 +275,7 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
             "distribution": digest.hexdigest(),
             "production_gate": "not evaluated",
         }
-        if mode == "usage":
+        if mode == "usage" or mode in EXTENDED_PHASES:
             row["baseline_matched"] = True
         receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     verified = []
@@ -288,7 +288,9 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     bundle = {"receipts": receipts, "report": report, "timing": timing_fixture(report)}
     assert check_report(bundle, sha, files, root) == report
     assert verified == [(sha, root), (sha, root)]
-    assert len(report["stages"]) == 17
+    assert len(report["stages"]) == 17 + sum(len(phases) for phases in EXTENDED_PHASES.values())
+    for mode, phases in EXTENDED_PHASES.items():
+        assert {phase for scope, phase in report["stages"] if scope == mode} == phases
     assert {phase for scope, phase in report["stages"] if scope == "usage"} == {"owner-metrics", "auditor-detail"}
 
     missing = deepcopy(bundle)
@@ -308,6 +310,11 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
             del row["phases"][missing_input]
         with expected_error(ValueError, match="利用集計・閲覧明細の役割別計測"):
             check_report(missing, sha, files, root)
+    for mode in EXTENDED_PHASES:
+        broken = deepcopy(bundle)
+        broken["receipts"][mode]["baseline_matched"] = False
+        with expected_error(ValueError, match="追加導線"):
+            check_report(broken, sha, files, root)
     foreign = deepcopy(bundle)
     foreign["receipts"]["reader"]["workflow"] = "editor-history"
     with expected_error(ValueError, match="導線・局面・用途"):
@@ -409,7 +416,7 @@ def test_browser_coverage_parallel_receipts(expected_error):
         rendezvous = Barrier(2) if workers == 2 else None
 
         def runner(mode, port):
-            if rendezvous is not None:
+            if rendezvous is not None and mode in tuple(WORKFLOWS)[:2]:
                 rendezvous.wait(timeout=3)
             sleep(0.02)
             return {"mode": mode, "port": port}
@@ -445,3 +452,24 @@ def test_browser_coverage_parallel_receipts(expected_error):
         scenario_plan(8044, 0)
     with expected_error(ValueError, match="予備ポート"):
         scenario_plan(65535, 1)
+
+
+def test_extended_browser_fixtures_are_isolated(tmp_path):
+    """追加導線では実測と通常版を別DBで動かし、並列承認の明示機能有効化をその導線だけに限定する。"""
+    from packages.tools.ci.browser_coverage import EXTENDED_PHASES, scenario_environment
+
+    for mode in EXTENDED_PHASES:
+        calls = []
+
+        @contextmanager
+        def server(root, port, **options):
+            calls.append((root.name, port, options))
+            yield {"WIKI_DB": str(root / "fixture.sqlite")}
+
+        scenario = tmp_path / mode
+        scenario.mkdir()
+        with scenario_environment(server, scenario, 8044, mode) as env:
+            assert env["FUMITSUGI_BASELINE_PORT"] == "8045"
+            assert env["WIKI_DB"] == str(scenario / "measured" / "fixture.sqlite")
+        expected = {"approval_graph": True} if mode == "approval-graph" else {}
+        assert calls == [("baseline", 8045, expected), ("measured", 8044, expected)]

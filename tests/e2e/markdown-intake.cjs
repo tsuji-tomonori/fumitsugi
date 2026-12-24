@@ -40,7 +40,7 @@ function workbookFixture(cell) {
   ].join("\n"), String(cell)]);
 }
 
-async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false, fixedViewport = false, checkpoint} = {}) {
+async function markdownIntake(page, portal, screenshots, scenario = travel, {narrow = false, fixedViewport = false, checkpoint,guideCapture} = {}) {
   const {groupName, title, heading, originalDeadline, sheet: filename, link, cell} = scenario;
   const api = async (endpoint, method = "GET", data) => {
     const response = await page.request.fetch(new URL("api/" + endpoint, portal).href, {
@@ -90,6 +90,7 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   await describesMissing();
   assert.deepEqual(writes, []);
   assert.equal(await queue.locator("li").count(), 1);
+  if (guideCapture) await guideCapture(page,"100-intake-missing",chooser);
   if (screenshots) {
     mkdirSync(screenshots, {recursive:true});
     const originalViewport = page.viewportSize();
@@ -135,6 +136,7 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   assert.equal(await page.locator("#project").inputValue(),group.id);
   assert.equal(await queue.getByText(/読み込み済み/).count(),1);
   assert.deepEqual(documentMutations,[],"[intake-duplicate-no-write]");
+  if (guideCapture) await guideCapture(page,"100-intake-duplicate",queue.locator("li").nth(2));
   await queue.getByRole("button", {name:filename+"（3件目）を外す",exact:true}).click();
   assert.equal(await queue.locator("li").count(), 2);
   if (screenshots) {
@@ -180,6 +182,7 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   const beforePreview = documentMutations.length;
   await previewButton.click();
   await importedPreview();
+  if (guideCapture) await guideCapture(page,"100-intake-preview",previewLink);
   if (screenshots) {
     const prior = page.viewportSize();
     await page.setViewportSize({width:390,height:844});
@@ -234,13 +237,13 @@ if (require.main === module) {
       const portal = `http://127.0.0.1:${process.env.FUMITSUGI_TEST_PORT || "8042"}/`;
       const {sameDocumentRevision} = require("./flows/same_document145.cjs");
       const narrow = {viewport:{width:390,height:844},isMobile:true,hasTouch:true};
-      async function journey(scenario, browserOptions, screenshots, fixedViewport = false, evidenceFolder) {
+      async function journey(scenario, browserOptions, screenshots, fixedViewport = false, evidenceFolder, guideCapture) {
         const page = await browser.newPage({locale:"ja-JP", ...browserOptions});
         page.on("pageerror", error => console.error(error.message));
         try {
           await page.addInitScript(() => localStorage.setItem("access", "browser-fixture"));
           const imported = await markdownIntake(page,portal,screenshots,scenario,{
-            narrow:!!browserOptions.isMobile,fixedViewport,
+            narrow:!!browserOptions.isMobile,fixedViewport,guideCapture,
           });
           await sameDocumentRevision(browser,page,portal,{...imported,revisedContents:workbookFixture(scenario.revisedCell)},
             browserOptions,evidenceFolder);
@@ -259,13 +262,15 @@ if (require.main === module) {
         return;
       }
       const comparison = process.env.UI_COMPARISON_DIR;
-      const original = await journey(travel,{},comparison);
+      const {captureOn,complete}=require("./guide_capture.cjs").createCapture("intake");
+      const original = await journey(travel,{},comparison,false,undefined,captureOn);
       const alternate = await journey(inspection,narrow);
       assert.notEqual(alternate.document,original.document);
       assert.notEqual(alternate.title,original.title);
       assert.notEqual(alternate.filename,original.filename);
       assert.notDeepEqual(alternate.contents,original.contents);
       await require("./flows/intake_retry145.cjs")(browser,portal,workbookFixture);
+      complete();
       if (comparison) {
         const tabletFolder = path.join(comparison,"tablet-journey");
         mkdirSync(tabletFolder);

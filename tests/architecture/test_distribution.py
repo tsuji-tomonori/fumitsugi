@@ -524,13 +524,16 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import yaml
 
     from packages.tools.build_frontend import inventory
+    from packages.tools.ci.browser_coverage import EXTENDED_PHASES, WORKFLOWS, summarize
     from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
-    from packages.tools.ci.browser_coverage import WORKFLOWS, summarize
     from packages.tools.ci.browser_runs import COMMANDS, PORTS, RUN_RECEIPT
     from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.native_guide_index import CAPTURE as NATIVE_GUIDE_CAPTURE
+    from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDE_DIRECTORY
+    from packages.tools.ci.native_guide_index import MAP as NATIVE_GUIDE_MAP
     from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES, GRID_SCRIPT
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
     from packages.tools.ci.native_spreadsheet_browser import SCRIPT as NATIVE_SCRIPT
@@ -573,6 +576,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         Path("tests/e2e/screens.json"),
         NATIVE_SCRIPT,
         GRID_SCRIPT,
+        NATIVE_GUIDE_MAP,
+        NATIVE_GUIDE_CAPTURE,
         BROWSER_SOURCE / "app.py",
         BROWSER_SOURCE / "workspace.py",
         *(Path(name) for name in FRONTEND_INPUTS),
@@ -647,9 +652,13 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
+    from tests.distribution_fixtures import native_guide_evidence
+
+    native_guides = native_guide_evidence(checkout / NATIVE_GUIDE_DIRECTORY, checkout)
     write(
         NATIVE_BROWSER,
         {
+            **native_guides,
             "source": source,
             "distribution": fingerprint.hexdigest(),
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
@@ -687,7 +696,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
             "files": {name: file_row({1, 2}, {1}, {(1, 2), (1, -1)}, {(1, 2)}) for name in browser_files},
             "totals": {"num_statements": 4, "covered_lines": 2, "num_branches": 4, "covered_branches": 2},
         }
-        if mode == "usage":
+        if mode == "usage" or mode in EXTENDED_PHASES:
             row["baseline_matched"] = True
         raw[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     summary = summarize(raw, source["sha"], site_files, checkout)
@@ -816,6 +825,11 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     native.write_text(json.dumps(json.loads(native_original) | {"cases": CASES[:-1]}))
     run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
     native.write_bytes(native_original)
+    isolated = next((extracted / NATIVE_GUIDE_DIRECTORY).glob("*.png"))
+    previous_isolated = isolated.read_bytes()
+    isolated.write_bytes(previous_isolated + b"changed")
+    run_reports(message="隔離操作案内の版・実行・能力別証跡・画像が一致しません")
+    isolated.write_bytes(previous_isolated)
     run_receipt = extracted / RUN_RECEIPT
     original_receipt = run_receipt.read_bytes()
     incomplete = json.loads(original_receipt)
@@ -1065,3 +1079,55 @@ def test_demo_distribution_requires_viewport_and_image(tmp_path, expected_error)
     manifest.symlink_to(copy)
     with expected_error(ValueError, match="不足"):
         demo_files(directory, source)
+
+
+def test_encoder_journey_evidence_guard(expected_error):
+    """実配布モデルの順位・原本引用・異版の縮退を同一ソースの証跡で検査し、欠落や異なるモデルの未検証を拒む。"""
+    import json
+    from copy import deepcopy
+
+    import yaml
+
+    from packages.tools.testing.encoder_journey import FIXTURE, expected_calls, validate_report
+
+    baseline = json.loads((ROOT / FIXTURE).read_text(encoding="utf-8"))
+    source = {"sha": "a" * 40, "run": "1"}
+    current = {k: baseline[k] for k in ("artifact", "healthy", "outage", "recovered")}
+    current["version_change"] = baseline["outage"]
+    probe = {
+        "hashes": current["artifact"],
+        "journey": {
+            "condition": "KNOW-041",
+            "source": source,
+            "baseline": baseline,
+            "current": current,
+            "calls": expected_calls(),
+            "wrong_rate": 0,
+        },
+    }
+    assert validate_report(ROOT, probe, source)
+    for key, bad in (
+        ("source", {"sha": "b" * 40}),
+        ("calls", expected_calls()[:-1]),
+        ("baseline", {}),
+        ("current", current | {"artifact": {}}),
+        ("condition", "KNOW-000"),
+    ):
+        with expected_error(ValueError, match="証跡"):
+            validate_report(ROOT, probe | {"journey": probe["journey"] | {key: bad}}, source)
+    with expected_error(ValueError, match="証跡"):
+        validate_report(ROOT, {"hashes": current["artifact"]}, source)
+    for key in ("healthy", "recovered", "outage", "version_change"):
+        bad = deepcopy(probe)
+        bad["journey"]["current"][key] = []
+        with expected_error(ValueError, match="受入条件"):
+            validate_report(ROOT, bad, source)
+    with expected_error(ValueError, match="受入条件"):
+        validate_report(ROOT, probe | {"journey": probe["journey"] | {"wrong_rate": 0.2}}, source)
+    assert all(re.fullmatch(r"[0-9a-f]{64}", digest) for _, _, _, _, digest in build_encoder.ASSETS)
+
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"][
+        "distribution"
+    ]["steps"]
+    script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
+    assert script.index("encoder_probe.py") < script.index("encoder_journey") < script.index("encoder_unit")

@@ -488,7 +488,7 @@ def test_reader_deadline_feedback():
     script = Path("tests/e2e/flows/reader_panel.cjs").read_text(encoding="utf-8")
     markers = ("reader-deadline-pending", "reader-deadline-inline", "reader-deadline-cleared")
     assert all(script.count(f"[{key}]") == 1 for key in markers)
-    assert 'await readerPanelFlow(browser,path.join(output,"reader-panel"))' in Path(
+    assert 'await readerPanelFlow(browser,path.join(output,"reader-panel"),captureOn)' in Path(
         "tests/e2e/demo_review.cjs"
     ).read_text(encoding="utf-8")
     assert READER_PANEL_VIEWPORTS["deadline-keeps-question"] == (1440, 600)
@@ -503,7 +503,7 @@ def test_drawer_deadline_feedback():
         assert script.count(f"[{marker}]") == 1
     assert READER_PANEL_VIEWPORTS["drawer-deadline-390"] == (390, 560)
     assert READER_PANEL_VIEWPORTS["drawer-deadline-820"] == (820, 600)
-    assert 'await readerPanelFlow(browser,path.join(output,"reader-panel"))' in Path(
+    assert 'await readerPanelFlow(browser,path.join(output,"reader-panel"),captureOn)' in Path(
         "tests/e2e/demo_review.cjs"
     ).read_text(encoding="utf-8")
 
@@ -548,17 +548,28 @@ def test_admin_move_destination_follows_action():
 def test_guide_steps_have_browser_evidence():
     """各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。"""
     screens = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
-    script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
+    import re
+
+    from packages.tools.ci.guide_traceability import browser_sources
+
+    script = "\n".join(source for files in browser_sources().values() for source in files.values())
     keys = [key for steps in GUIDES.values() for _, key, _ in steps]
     assert len(keys) == len(set(keys))
     for key in keys:
-        assert key in screens and f'capture("{key}",' in script, key
+        assert key in screens and re.search(
+            r'(?:capture\((?:[^,\n]+,\s*)?|(?:captureOn|guideCapture)\([^,]+,\s*)"' + re.escape(key) + r'"\s*,',
+            script,
+        ), key
 
 
-def test_guide_followups_match_registered_steps_and_conditions():
+def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeypatch):
     """役割ごとの案内を対応する画面・受入条件と照合し、案内を削除しても検査対象から外さない。"""
     from packages.frontend.src.web_app.navigation import address
     from packages.tools.ci.registry import catalog
+    from tests.e2e.model_fixture100_checks import verify_guide_model_fixture_only_changes_named_synthetic_inputs
+
+    with monkeypatch.context() as isolated:
+        verify_guide_model_fixture_only_changes_named_synthetic_inputs(isolated)
 
     followups = json.loads(Path("tests/e2e/guide_followups.json").read_text(encoding="utf-8"))
     active = {key for req in catalog().values() for key, test in req["conditions"].items() if test}
@@ -568,6 +579,134 @@ def test_guide_followups_match_registered_steps_and_conditions():
         assert actual[key] == (role, page), key
         assert address(page) == route, key
         assert condition in active, key
+
+    from copy import deepcopy
+
+    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT
+    from packages.tools.ci.guide_traceability import MAP, condition_items, load, validate, verify_browser, write
+    from packages.tools.ci.requirements import main
+
+    main(tmp_path)
+    requirements = load(tmp_path / "requirements.json")
+    current, manifest, screens, _, _, _ = validate(requirements)
+    assert manifest["user"]["UI-084"]["followups"]
+    assert manifest["user"]["UI-085"]["followups"]
+    assert manifest["user"]["UI-086"]["followups"]
+    assert manifest["user"]["ACCESS-044"]["locations"]
+    write(tmp_path, requirements)
+    report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
+    unfinished = any(
+        not row["screens"] or not (row["guide"] or row.get("public_guide")) for row in manifest["user"].values()
+    )
+    assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
+    assert "実行結果と画像は未確認" in report
+    assert all(f"### {cid}\n" in report for cid in manifest["user"])
+    assert all(f"| {cid}：" in report for cid in manifest["outside"])
+
+    cases = [
+        (lambda bad: bad["user"].pop("UI-084"), "分類"),
+        (lambda bad: bad["outside"].update({"UI-084": "誤分類"}), "分類"),
+        (lambda bad: bad["outside"].update({next(iter(bad["outside"])): ""}), "対象外"),
+        (lambda bad: bad["user"]["PUB-003"].update({"screens": ["search"]}), "誤リンク"),
+        (
+            lambda bad: bad["user"]["UI-084"].update({"locations": [["reader", "settings", "設定"]]}),
+            "入口|操作ガイド",
+        ),
+        (lambda bad: bad["user"]["PUB-003"].update({"screen_gap": "偽の不足"}), "不足理由"),
+        (lambda bad: bad["manual_steps"].update({"search": "別の操作"}), "操作ガイド"),
+        (lambda bad: bad["public_steps"].pop("100-login"), "公開ログイン手順"),
+        (lambda bad: bad["user"]["ACCESS-001"].pop("public_guide"), "公開ログイン手順"),
+        (lambda bad: bad["guide_aliases"].update({"org-transfer": ["UI-084"]}), "共通の操作案内"),
+        (lambda bad: bad["user"]["UI-084"]["followups"][0].__setitem__(2, "存在しない観測点"), "観測点"),
+        (lambda bad: bad["legacy_screens"].update({"余剰": ["PUB-001"]}), "実画面"),
+        (lambda bad: bad["user"]["UI-084"]["followups"].append(bad["user"]["UI-084"]["followups"][0]), "重複"),
+    ]
+    for change, error in cases:
+        bad = deepcopy(manifest)
+        change(bad)
+        with pytest.raises(ValueError, match=error):
+            validate(requirements, bad)
+    wrong = deepcopy(followups)
+    wrong["access-vote"][-1] = "ACCESS-009"
+    with pytest.raises(ValueError):
+        validate(requirements, manifest, followups=wrong)
+    duplicate = tmp_path / "duplicate.json"
+    duplicate.write_text('{"UI-084": {}, "UI-084": {}}')
+    with pytest.raises(ValueError, match="重複"):
+        load(duplicate)
+    assert MAP.is_file()
+    source = {"sha": "verified", "run": "1"}
+    receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": stage, "result": "成功", "elapsed_ms": 1} for stage in COMMANDS],
+    }
+    path = tmp_path / RUN_RECEIPT.name
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match="実行元"):
+        verify_browser(tmp_path, screens, {"sha": "old"})
+    with pytest.raises(ValueError, match="実画面"):
+        verify_browser(tmp_path, screens, source)
+    (tmp_path / "screenshots").mkdir()
+    for shot in screens:
+        (tmp_path / "screenshots" / f"{shot}.png").touch()
+    assert verify_browser(tmp_path, screens, source) == receipt
+    from packages.tools.ci import provenance
+
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    from packages.tools.testing.evidence import item_name
+
+    (tmp_path / "items").mkdir()
+    conditions = {}
+    for cid, (node, _) in current.items():
+        item = "items/" + item_name(node)
+        (tmp_path / item).touch()
+        conditions[cid] = {
+            "status": "合格",
+            "test": node.split("::")[-1],
+            "cases": [{"node": node, "result": "合格", "item": item}],
+        }
+    results_path = tmp_path / "condition-results.json"
+    results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
+    assert len(condition_items(tmp_path, current, source)) == len(current)
+    with pytest.raises(ValueError, match="版"):
+        condition_items(tmp_path, current, {"sha": "old"})
+    from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
+    from packages.tools.ci.native_guide_index import check as check_isolated
+    from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES
+    from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
+    from tests.distribution_fixtures import native_guide_evidence
+
+    native_dir = tmp_path / NATIVE_GUIDES.name
+    native_receipt = native_guide_evidence(native_dir) | {
+        "source": source,
+        "scope": "isolated-synthetic-only",
+        "feature_flag": "on-for-fixture",
+        "cases": CASES,
+        "gridCases": GRID_CASES,
+    }
+    (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
+    check_isolated(native_receipt, source, native_dir)
+    with pytest.raises(ValueError, match="隔離操作案内の版"):
+        check_isolated(native_receipt, {"sha": "old"}, native_dir)
+    write(tmp_path, requirements, verify=True)
+    report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
+    assert "全ブラウザー工程成功" in report
+    assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
+    assert "](screenshots/search.png)" in report
+    assert "受入テスト結果：合格" in report
+    conditions["UI-084"]["cases"][0]["item"] = conditions["UI-085"]["cases"][0]["item"]
+    results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
+    with pytest.raises(ValueError, match="対応"):
+        condition_items(tmp_path, current, source)
+    conditions["UI-084"]["status"] = "未実行"
+    results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
+    with pytest.raises(ValueError, match="未実行"):
+        condition_items(tmp_path, current, source)
+    receipt["stages"][0]["result"] = "失敗"
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match="完了していない"):
+        verify_browser(tmp_path, screens, source)
 
 
 def test_organization_move_guide_matches_preview():
@@ -581,7 +720,8 @@ def test_organization_move_guide_matches_preview():
     assert receipt["org-transfer"] == ["管理者", "組織", "#/organization", "ACCESS-027"]
     script = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
     assert 'capture("org-transfer",button("変更を取り消す"))' in script
-    assert 'assert.equal(await page.locator("[data-step=org-transfer]").count(),0)' in script
+    guide = Path("tests/e2e/guide_check.cjs").read_text(encoding="utf-8")
+    assert 'assert.equal(await page.locator("[data-step=org-transfer]").count(),0)' in guide
 
 
 def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
@@ -613,7 +753,12 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     for scene in ("desktop", "tablet", "mobile", "missing-attachment", "before-save-preview"):
         (intake / f"145-import-{scene}.png").touch()
     tablet = tablet_journey_evidence(intake / "tablet-journey")
+    from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
+    from tests.distribution_fixtures import native_guide_evidence
+
+    native_guide_evidence(tmp_path / NATIVE_GUIDES)
     listed = files(tmp_path, "distribution")
+    assert {str(path.relative_to(tmp_path)) for path in (tmp_path / NATIVE_GUIDES).iterdir()} <= set(listed)
     captures = sorted(tablet.iterdir())
     assert {str(path.relative_to(tmp_path)) for path in captures} <= set(listed)
     for path in captures:
@@ -759,10 +904,13 @@ def test_purpose_menu_matches_permissions_and_addresses():
         assert f'await require("./flows/navigation116.cjs").{flow}(browser,portal,captureOn)' in script
     assert 'await require("./flows/shared_palette116.cjs")(loginPage)' in script
     assert 'await require("./flows/background_layers116.cjs")(loginPage)' in script
-    assert 'await require("./flows/list_return112.cjs")(browser, portal)' in script
+    assert 'await require("./flows/list_return112.cjs")(browser, portal,captureOn)' in script
     lifecycle = Path("tests/e2e/lifecycle.cjs").read_text(encoding="utf-8")
     assert 'await localLifecycle(browser,"http://127.0.0.1:"' in lifecycle
-    assert 'await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint)' in lifecycle
+    assert (
+        'return await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint,guideCapture)'
+        in lifecycle
+    )
 
     reader = {"admin": False, "auditor": False}
     choices = menu(reader, [], [], [])
@@ -805,9 +953,24 @@ def test_task_share_routes(expected_error):
             share_text("https://example.invalid", "題", page, key, **params)
 
 
-def test_space_navigation_preserves_visible_scope():
+def test_space_navigation_preserves_visible_scope(expected_error):
     """閲覧可能な一覧の文書だけをスペースで絞り込み、同名の所属や非表示の上位組織と混同しない。"""
-    from packages.frontend.src.web_app.navigation import address, decode, space_index
+    from packages.frontend.src.web_app.navigation import address, catalog_support, decode, space_index
+
+    identity = {"subject": "reader", "admin": False, "auditor": False}
+    assert catalog_support(identity | {"catalog_paging": True})
+    assert not catalog_support(identity)
+    assert not catalog_support(identity | {"approval_graph_enabled": True})
+    assert not catalog_support(identity | {"approval_graph_enabled": True, "native_spreadsheets": True})
+    for malformed in (
+        identity | {"catalog_paging": False},
+        identity | {"catalog_paging": "1"},
+        identity | {"subject": ""},
+        identity | {"approval_graph_enabled": 1},
+        identity | {"unexpected": 1},
+    ):
+        with expected_error(ValueError, match="互換性"):
+            catalog_support(malformed)
 
     groups = [
         {"id": "department", "kind": "部署", "name": "公開部署"},
@@ -889,7 +1052,14 @@ def test_task_board():
 
 def test_rich_editor_roundtrip_contract():
     """空の節から書き始めても、見出し・リスト・表・強調・対応外の記法と相対リンクを原文に残す。"""
-    from packages.frontend.src.web_app.editor import blocks, inline, inline_link, visual_blocks, visual_inline
+    from packages.frontend.src.web_app.editor import (
+        blocks,
+        inline,
+        inline_link,
+        sections,
+        visual_blocks,
+        visual_inline,
+    )
 
     source = (
         "## 精算期限\n帰着後==**3営業日以内**==に提出する。\n"
@@ -915,6 +1085,26 @@ def test_rich_editor_roundtrip_contract():
     ):
         assert inline_link(label, url) is None
     assert list(visual_inline("[別の文書](../ファイル)")) == [("span", "[別の文書](../ファイル)", None)]
+
+    for fence in (
+        "```settings\n## 設定用見出し\nvalue = [1,2]\n```",
+        "~~~~md\n## 内部の見出し\n~~~\n## 閉じていない内部見出し\n~~~~",
+        "````md\n## 内部の見出し\n```\n~~~\n## 別の内部見出し\n`````",
+    ):
+        document = f"## 最初\n本文\n{fence}\n## 次の節\n次の本文"
+        assert sections(document) == [
+            {"heading": "最初", "text": "本文\n" + fence},
+            {"heading": "次の節", "text": "次の本文"},
+        ]
+        assert blocks(sections(document)[0]["text"])[1] == ("pre", [("span", fence)])
+    for unclosed in (
+        "```md\n## 未閉鎖\n本文",
+        "~~~~md\n~~~\n## 未閉鎖\n本文",
+        "````md\n~~~\n```\n## 未閉鎖\n本文",
+    ):
+        body = "本文\n" + unclosed
+        assert sections("## 節\n" + body) == [{"heading": "節", "text": body}]
+        assert blocks(body)[1] == ("pre", [("span", unclosed)])
 
 
 def test_notice_feed_is_visible_on_entry():
@@ -973,3 +1163,38 @@ def test_publication_control_explains_each_effect():
     scenes = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
     assert scenes["110-publication-paused"].startswith("PUB-048：")
     assert scenes["110-revision-grant"].startswith("PUB-048：")
+
+
+def test_editor_structure_contract():
+    """編集の見出し・リスト・表の追加行と未対応原文を損なわず、PCと狭幅のIME取消・再保存をブラウザーで実行する。"""
+    from packages.frontend.src.web_app.editor import blocks, sections, visual_blocks
+
+    original = (
+        "## 概要\n精算票を確認します。\n\n```settings\n## 設定用見出し\nvalue = [1,2]\n```\n> 変更しない注記"
+    )
+    paragraph = "精算票を確認します。"
+    for marker, tag in (("### ", "h3"), ("- ", "list"), ("1. ", "list"), ("## ", "h2"), ("", "p")):
+        source = original.replace(paragraph, marker + paragraph)
+        nodes = list(visual_blocks(source))
+        assert nodes[1][0] == tag
+        assert "\n".join(raw for _, raw, _ in nodes) == source
+        assert nodes[-2:] == [
+            ("raw", "```settings\n## 設定用見出し\nvalue = [1,2]\n```", None),
+            ("raw", "> 変更しない注記", None),
+        ]
+    for row in ("|||", "|交通費|領収書|"):
+        source = original.replace(paragraph, paragraph + "\n|項目|内容|\n|---|---|\n|入力|入力|\n" + row)
+        items = list(visual_blocks(source))
+        table = items[2]
+        assert table[0] == "table"
+        assert table[2][1][-1] == (["", ""] if row == "|||" else ["交通費", "領収書"])
+        assert "\n".join(raw for _, raw, _ in items) == source
+        section = sections(source)[0]
+        assert section["heading"] == "概要"
+        assert [kind for kind, _ in blocks(section["text"])] == ["p", "table", "pre", "p"]
+    entry = Path("tests/e2e/rich_editor.cjs").read_text()
+    scenario = Path("tests/e2e/flows/editor_structure145.cjs").read_text()
+    assert entry.count('require("./flows/editor_structure145.cjs")') == 1
+    assert 'Input.imeSetComposition",{text:"",selectionStart:0,selectionEnd:0}' in scenario
+    assert "変換を取り消して選択前の原文を保持する" in scenario
+    assert "[1280,390]" in scenario

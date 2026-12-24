@@ -229,7 +229,7 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.equal(operations.filter(name=>name==="回答参照").length,1);
     assert.equal(await audit.getByText(term,{exact:true}).count(),0);
     await periodLabel(auditorPage,start,end).waitFor();
-    await checkpoint?.("auditor-detail",auditorPage);
+    await checkpoint?.("auditor-detail",auditorPage,a.id);
 
     const day = "2100-01-01";
     const future = rowsFor(await collect(auditorPage,day,day),[a,b]);
@@ -291,6 +291,35 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
     assert.deepEqual(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents(),operations);
     await api(editor,a.resource+"/publication",200,{action:"再公開",expected:paused.sequence});
     assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[expectedA]);
+    const beforeMove=await api(auditor,a.resource+"/audit",200);
+    async function leave(group) {
+      const response=await fixtures.request.put(new URL("api/groups/"+group.id,origin).href,{
+        headers:{Authorization:"Bearer "+admin},data:{kind:group.kind,name:group.name,leaders:group.leaders,
+          members:[],expected:group.generation}
+      });
+      assert.equal(response.status(),200,await response.text());
+      assert.deepEqual((await response.json()).members,[]);
+    }
+    await leave(audience);
+    assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[expectedA],
+      "[usage-single-affiliation] 兼務先に残る利用者を一人として維持する");
+    await leave(overlap);
+    await group("部署","集計試験・異動先",["reader"]);
+    await api(reader,a.resource,404);
+    const moved=[titleA,"2","0","0","0","0"];
+    assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[moved],
+      "[usage-membership-move] 現在の権限外となった人の利用を集計から除く");
+    assert.deepEqual(await visibleRow(auditorPage,titleA).getByRole("cell").allTextContents(),moved);
+    const auditAgain=auditorPage.waitForResponse(reply=>new URL(reply.url()).pathname==="/api/"+a.resource+"/audit");
+    await selector.getByRole("button",{name:"閲覧明細",exact:true}).click();
+    const retained=await auditAgain;
+    assert.equal(retained.status(),200);
+    assert.deepEqual(await retained.json(),beforeMove,"[usage-membership-history] 所属異動前の監査履歴を維持する");
+    await audit.waitFor();
+    await audit.getByRole("row").nth(beforeMove.length).waitFor();
+    assert.deepEqual((await audit.getByRole("row").locator("td:nth-child(3)").allTextContents()).toSorted(),
+      beforeMove.map(row=>row.kind).toSorted(),"[usage-membership-history-screen] 監査の表示も維持する");
+    await checkpoint?.("after-membership-move",auditorPage,a.id);
     return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),metrics:metricsValues,
       operations:operations.toSorted(),retry:true,screenshots};
   } finally {

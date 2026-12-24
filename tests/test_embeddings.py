@@ -197,3 +197,100 @@ def test_inference_budget(monkeypatch, expected_error):
         assert embeddings.similar("質問", [], {"1": []}) == []
         assert emit(Operation.API, 200).inference.outcome == "縮退"
     assert emit(Operation.API, 200).inference is None
+
+
+def test_versioned_search_indexes(client, monkeypatch, expected_error):
+    """実行版を持つ索引だけを同じ関数版の質問と比較し、旧索引・版変更・分割中の切替・障害で語彙検索を保つ。"""
+    from packages.backend.src import worker
+    from packages.backend.src.api import app, principal
+    from packages.database.src import store
+
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.setenv("ENCODER", "synthetic-live")
+    active = "11"
+    calls = []
+    fail = False
+
+    class Client:
+        def invoke(self, FunctionName, Payload):
+            assert FunctionName == "synthetic-live"
+            texts = json.loads(Payload)["texts"]
+            calls.append(texts)
+            if fail:
+                raise TimeoutError()
+            return {
+                "ExecutedVersion": active,
+                "Payload": io.BytesIO(json.dumps([[1.0, 0.0]] * len(texts)).encode()),
+            }
+
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: Client())
+    app.dependency_overrides[principal] = lambda: ("owner", False, False)
+    project = client.post(
+        "/api/groups", json={"kind": "プロジェクト", "name": "運営", "leaders": ["owner"]}
+    ).json()
+    doc = client.post("/api/documents", json={"project": project["id"]}).json()
+    revision = client.post(
+        f"/api/documents/{doc['id']}/revisions",
+        json={"expected": doc["sequence"], "title": "手順", "sections": [{"heading": "復旧", "text": "切り戻し"}]},
+    )
+    assert revision.status_code == 201
+    ref = revision.json()["published"]
+    worker.process(ref)
+    with store.transaction() as db:
+        index = db.get("index", ref)
+        assert index["model_embeddings"] == [[1.0, 0.0]] and "embeddings" not in index
+        assert index["encoder"] == embeddings.model_used.get()
+    # 語彙のない質問も同一モデルでだけ検索候補となる。
+    app.dependency_overrides[principal] = lambda: ("reader", False, False)
+    search = "/api/search"
+    assert [row["revision"] for row in client.post(search, json={"query": "再稼働"}).json()] == [ref]
+    active = "12"
+    assert client.post(search, json={"query": "再稼働"}).json() == [], (
+        "[encoder-stale-index] 異なる版の密検索を拒む"
+    )
+    assert [row["revision"] for row in client.post(search, json={"query": "切り戻し"}).json()] == [ref]
+    active = "11"
+    fail = True
+    assert [row["revision"] for row in client.post(search, json={"query": "切り戻し"}).json()] == [ref]
+    assert client.post(search, json={"query": "再稼働"}).json() == []
+    fail = False
+    # 旧workerが保存した版識別子なしの索引は、原本を保持した語彙検索のみ。
+    with store.transaction(write=True) as db:
+        db.get("index", ref)
+        db.put("index", {"id": ref, "sections": index["sections"], "embeddings": [[1.0, 0.0]]})
+    previous_calls = len(calls)
+    assert client.post(search, json={"query": "再稼働"}).json() == []
+    assert [row["revision"] for row in client.post(search, json={"query": "切り戻し"}).json()] == [ref]
+    assert len(calls) == previous_calls
+    with store.transaction(write=True) as db:
+        db.get("index", ref)
+        db.put("index", index)
+    assert [row["revision"] for row in client.post(search, json={"query": "再稼働"}).json()] == [ref]
+    monkeypatch.setenv("ENCODER", "other-function")
+    # 同じ数値版であっても他関数のモデルを同一とみなさない。
+    original = Client.invoke
+
+    def other(self, FunctionName, Payload):
+        return original(self, "synthetic-live", Payload)
+
+    monkeypatch.setattr(Client, "invoke", other)
+    assert client.post(search, json={"query": "再稼働"}).json() == []
+
+    def unknown(*a, **k):
+        return {"Payload": io.BytesIO(b"[[1.0,0.0]]")}
+
+    monkeypatch.setattr(Client, "invoke", unknown)
+    assert embeddings.vectors(["本文"], "") == [[1.0, 0.0]] and embeddings.model_used.get() is None
+    versions = iter(("11", "12"))
+
+    def rotating(self, FunctionName, Payload):
+        texts = json.loads(Payload)["texts"]
+        return {
+            "ExecutedVersion": next(versions),
+            "Payload": io.BytesIO(json.dumps([[1.0]] * len(texts)).encode()),
+        }
+
+    monkeypatch.setattr(Client, "invoke", rotating)
+    with expected_error(ValueError, match="実行版"):
+        embeddings.vectors(["本文"] * 25, "")
+    assert embeddings.model_used.get() is None

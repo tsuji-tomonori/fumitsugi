@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function listReturn(browser, origin) {
+module.exports = async function listReturn(browser, origin,guideCapture) {
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture = await browser.newContext();
   try {
@@ -203,17 +203,26 @@ module.exports = async function listReturn(browser, origin) {
     try{
       const page=await deep.newPage();
       await page.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
-      const available=page.waitForResponse(value=>new URL(value.url()).pathname==="/api/documents"
-        && !new URL(value.url()).search);
+      const legacyLoads=[];
+      page.on("request",req=>{const url=new URL(req.url());
+        if(req.method()==="GET" && url.pathname==="/api/documents" && !url.search) legacyLoads.push(req.url());});
+      const available=page.waitForResponse(value=>new URL(value.url()).pathname==="/api/catalog"
+        && new URL(value.url()).searchParams.get("number")==="1");
       await page.goto(new URL("#/documents?space="+deepScope.id,origin).href);
-      assert.equal((await (await available).json()).filter(row=>row.project===deepScope.id).length,111);
+      const first=await (await available).json();
+      assert.deepEqual([first.total,first.rows.length,first.rows.every(row=>row.project===deepScope.id)],[111,10,true]);
       const count=page.locator("article .count");
       const pager=page.getByRole("navigation",{name:"ページ送り",exact:true});
       await count.filter({hasText:/111件\s*1 \/ 12 ページ/}).waitFor();
+      if(guideCapture) await guideCapture(page,"100-catalog-page-bounded",count);
       assert.equal(await pager.getByRole("link",{name:"10",exact:true}).count(),1,
         "[far-page-milestone] 先頭から節目の10ページへ直接移動できる");
       async function move(to, rows=10){
+        const response=page.waitForResponse(value=>new URL(value.url()).pathname==="/api/catalog"
+          && new URL(value.url()).searchParams.get("number")===String(to));
         await pager.getByRole("link",{name:String(to),exact:true}).press("Enter");
+        const data=await (await response).json();
+        assert.deepEqual([data.total,data.number,data.rows.length],[111,to,rows]);
         await count.filter({hasText:new RegExp("111件\\s*"+to+" / 12 ページ")}).waitFor();
         const params=new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
         assert.deepEqual([params.get("space"),params.get("p")],[deepScope.id,String(to)]);
@@ -223,13 +232,42 @@ module.exports = async function listReturn(browser, origin) {
       await move(11); // 近傍
       await move(12,1); // 最後
       assert.equal(await pager.getByRole("link",{name:"次へ",exact:true}).count(),0);
+      if(guideCapture) await guideCapture(page,"100-pagination-last",pager);
       await move(1); // 先頭
       assert.equal(await pager.getByRole("link",{name:"前へ",exact:true}).count(),0);
+      assert.deepEqual(legacyLoads,[],"ページ遷移で全件取得に戻らない");
+      for(const status of [403,404]) {
+        const detail="一覧の確認を拒否しました "+status;
+        await page.route(url=>url.pathname==="/api/catalog",route=>route.fulfill({status,json:{detail}}),{times:1});
+        await pager.getByRole("link",{name:"2",exact:true}).press("Enter");
+        await page.getByText(detail,{exact:true}).waitFor();
+        assert.deepEqual(legacyLoads,[],"能力がある新版の拒否を旧APIと誤認しない");
+        assert.ok(await count.filter({hasText:/111件\s*1 \/ 12 ページ/}).count());
+      }
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       console.log("UI-003: 390pxの111件で先頭→節目10→近傍11→最後12→先頭をキーボードで確認。");
     }finally{
       await deep.close();
     }
+    // 直前のAPIがcapability照会を無視する期間だけ、既存の読取経路を使う。
+    const old=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:800}});
+    try {
+      const page=await old.newPage();
+      await page.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+      await page.route(url=>url.pathname==="/api/me"&&url.searchParams.get("catalog")==="true",async route=>{
+        const actual=await route.fetch();const body=await actual.json();
+        assert.equal(body.catalog_paging,true);
+        delete body.catalog_paging;await route.fulfill({response:actual,json:body});
+      });
+      const received=[];
+      page.on("request",r=>{const u=new URL(r.url());if(u.pathname.startsWith("/api/"))received.push([r.method(),u.pathname,u.search]);});
+      await page.goto(new URL("#/documents?space="+deepScope.id+"&p=12",origin).href);
+      await page.locator("article .count").filter({hasText:/111件\s*12 \/ 12 ページ/}).waitFor();
+      assert.equal(await page.locator("article .entry").count(),1);
+      assert.ok(received.some(r=>r[1]==="/api/documents"&&r[2]===""));
+      assert.ok(received.some(r=>r[1]==="/api/documents"&&r[2]==="?workspace=true"));
+      assert.ok(received.every(r=>r[0]==="GET"&&r[1]!=="/api/catalog"));
+    }finally{await old.close();}
   } finally {
     await fixture.close();
   }

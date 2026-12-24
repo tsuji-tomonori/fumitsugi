@@ -102,6 +102,11 @@ def typed_cell(text, numeric):
 def from_markdown(document, name, candidate, numeric_columns=()):
     rows = candidate["rows"]
     width = len(rows[0])
+    # Markdown変換では空セルも配置を維持するため、変換前にシートのセル数を検査する。
+    if len(rows) * width > 5000:
+        raise ValueError("1シートのセル数は5,000個以内にしてください。")
+    if any(len(text) > 8000 for row in rows for text in row):
+        raise ValueError("セルの文字列は8,000文字以内にしてください。")
     if not all(1 <= column <= width for column in numeric_columns):
         raise ValueError("数値列は表の列範囲内で指定してください。")
     table = new_table(document, name, len(rows), width)

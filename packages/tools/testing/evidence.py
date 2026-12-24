@@ -125,6 +125,14 @@ def pages(out, requirements, screens):
         yield "browser-" + key, claim, proof
 
 
+def validate_cases(out=OUT):
+    """画面撮影を待たずに、受入実行・対応表・観測結果の同じ検査を先に完了する。"""
+    requirements = json.loads((out / "requirements.json").read_text(encoding="utf-8"))
+    screens = json.loads(SCREENS.read_text(encoding="utf-8"))
+    links = screen_links(requirements, screens)
+    return sum(1 for _ in cases(out, requirements, links))
+
+
 def report(out=OUT, *, check=False):
     requirements = json.loads((out / "requirements.json").read_text(encoding="utf-8"))
     screens = json.loads(SCREENS.read_text(encoding="utf-8"))
@@ -167,4 +175,12 @@ def report(out=OUT, *, check=False):
 
 
 if __name__ == "__main__":
-    report()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cases-only", action="store_true")
+    args = parser.parse_args()
+    if args.cases_only:
+        print(f"受入証跡の先行照合: {validate_cases()} 件")
+    else:
+        report()

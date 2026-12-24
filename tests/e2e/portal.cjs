@@ -9,6 +9,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
+    const {captureOn,captured,complete}=require("./guide_capture.cjs").createCapture("portal");
     const sample = await browser.newPage();
     await sample.setContent('<p style="font:48px Arial;background:white;color:black">reader@example.com</p>');
     await sample.locator("p").screenshot({path:"build/privacy-control.png"});
@@ -20,6 +21,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/shared_palette116.cjs")(loginPage);
     await require("./flows/background_layers116.cjs")(loginPage);
     await comparison.take(loginPage,35,loginPage.locator(".login"));
+    await captureOn(loginPage,"100-login",loginPage.getByRole("button",{name:"社内アカウントでログイン"}));
     await loginPage.getByRole("button", {name:"社内アカウントでログイン"}).click();
     await loginPage.getByRole("heading", {name:"質問",exact:true}).waitFor();
     const signedCookie = (await loginContext.cookies()).find(c => c.name === "__Host-fumitsugi-session");
@@ -38,11 +40,16 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       return (await response.json()).subject;
     });
     assert.equal(who,"second-reader");
-    const separate = await browser.newPage();
-    await separate.goto("http://127.0.0.1:8042/");
+    await secondTab.locator(".account-name").filter({hasText:"second-reader"}).waitFor();
+    await captureOn(secondTab,"100-account-switch",secondTab.locator(".account-name"));
+    const separate = await browser.newPage({viewport:{width:390,height:844}});
+    await separate.goto("http://127.0.0.1:8042/#/workspace");
     await separate.getByRole("heading",{name:"文継にログイン"}).waitFor();
+    assert.equal((await separate.request.get("http://127.0.0.1:8042/api/documents")).status(),401);
+    assert.equal(await separate.locator(".workspace").count(),0);
+    await captureOn(separate,"100-login-required",separate.locator(".login"));
     await separate.close();
-    await secondTab.route("**/api/me", route => route.fulfill({status:401,contentType:"application/json",body:"{}"}));
+    await secondTab.route(url => url.pathname === "/api/me", route => route.fulfill({status:401,contentType:"application/json",body:"{}"}));
     await secondTab.reload();
     await secondTab.getByText("ログインの有効期限が切れました。再度ログインしてください。",{exact:true}).waitFor();
     await loginPage.getByRole("heading",{name:"文継にログイン"}).waitFor();
@@ -84,65 +91,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       await page.locator(".workspace").waitFor();
     }
     await switchActor("browser-fixture");
-    const captured = new Set();
-    fs.mkdirSync("build/evidence/screenshots", {recursive: true});
-    const guideIds = JSON.parse(require("node:child_process").execFileSync(
-      process.env.VIRTUAL_ENV ? path.join(process.env.VIRTUAL_ENV,"bin/python") : "python",
-      ["-c","import json; from packages.tools.ci.guide_images import IDS; print(json.dumps(IDS))"], {encoding:"utf8"}));
-    const guideDir = "build/evidence/screenshots/guide-images";
-    fs.mkdirSync(guideDir,{recursive:true});
-    async function capture(id, target) {
-      return captureOn(page,id,target);
-    }
-    async function captureOn(page,id,target) {
-      assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
-      const collisions = await page.locator("article button:visible").evaluateAll(buttons => {
-        const boxes = buttons.map(button => [button.textContent, button.getBoundingClientRect()]);
-        return boxes.flatMap(([a,x], i) => boxes.slice(i+1).filter(([,y]) =>
-          Math.min(x.right,y.right) > Math.max(x.left,y.left) && Math.min(x.bottom,y.bottom) > Math.max(x.top,y.top)
-        ).map(([b]) => [a,b]));
-      });
-      assert.deepEqual(collisions, [], id);
-      const visible = await page.locator("body").innerText();
-      const values = await page.locator("input:visible,textarea:visible").evaluateAll(fields => fields.map(f => f.value));
-      assert.doesNotMatch([visible, ...values].join(" "), /(?:browser|reader|review|login)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
-      if (guideIds.includes(id)) {
-        await target.waitFor({state:"visible"});
-        const previous = await page.locator("html").getAttribute("data-mode");
-        for (const mode of ["light","dark"]) {
-          await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),mode);
-          const issues = await page.locator("article button:visible,article input:visible,article textarea:visible,article select:visible").evaluateAll(nodes => {
-            const luminance = color => {
-              const rgb = color.match(/[0-9.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
-              return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
-            };
-            const errors=[];
-            for (const element of nodes) {
-              if(element.required && element.labels?.length && !element.labels[0].querySelector(".required")) errors.push([element.id,"必須表示"]);
-              if(element.tagName!=="BUTTON" || element.disabled)continue;
-              if(!element.textContent.trim() && !element.getAttribute("aria-label")) errors.push([element.id,"読上げ名"]);
-              const fg=luminance(getComputedStyle(element).color);
-              let parent=element;
-              while(parent.parentElement && getComputedStyle(parent).backgroundColor==="rgba(0, 0, 0, 0)")parent=parent.parentElement;
-              const bg=luminance(getComputedStyle(parent).backgroundColor);
-              if((Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05)<4.5)errors.push([element.id,"コントラスト"]);
-            }
-            return errors;
-          });
-          assert.deepEqual(issues,[],id+" "+mode);
-          const prefix = path.join(guideDir,id+"-"+mode);
-          await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
-          await target.evaluate(element => element.style.outline = "3px solid #b42318");
-          await page.screenshot({path:prefix+"-marked.png",fullPage:true,animations:"disabled"});
-          await target.evaluate(element => element.style.removeProperty("outline"));
-        }
-        await page.locator("html").evaluate((root,value) => root.setAttribute("data-mode",value),previous);
-      }
-      if (target) await target.evaluate(element => element.style.outline = "3px solid #b42318");
-      await page.screenshot({path: `build/evidence/screenshots/${id}.png`, fullPage: true});
-      if (target) await target.evaluate(element => element.style.removeProperty("outline"));
-      captured.add(id);
-    }
+    async function capture(id,target) { return captureOn(page,id,target); }
     const take = (id, selector) => comparison.take(page,id,page.locator(selector).first());
     const groups = {"文書":"文書を探す","質問":"文書を探す","操作ガイド":"文書を探す",
       "メタデータ・承認設定":"組織・管理","組織":"組織・管理","閲覧状況":"組織・管理","操作履歴":"タスク",
@@ -189,6 +138,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.keyboard.press("Enter");
     assert.equal(await page.locator("#nav-toggle").getAttribute("aria-expanded"),"true");
     await take(6,"#purpose");
+    await capture("100-nav-current",page.locator("#purpose"));
     await page.keyboard.press("Tab");
     assert.equal(await page.locator(":focus").innerText(),"文書");
 
@@ -251,8 +201,9 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await page.getByRole("option",{name:/古い候補/}).count(),0);
     await require("./flows/header_search_ime145.cjs")(page,
       field => capture("145-header-search-ime", field));
+    await capture("100-guide-index",page.getByRole("heading",{name:"操作ガイド",exact:true}));
     await page.getByText("閲覧する人", {exact:true}).click();
-    await docLink("質問を開く").click();
+    await page.locator("[data-step=question]").getByRole("link",{name:"質問を開く",exact:true}).click();
     await page.locator("#question").waitFor();
     const sampleRequests=[];
     const observeSample=req=>{if(new URL(req.url()).pathname==="/api/answers")sampleRequests.push(req.method());};
@@ -290,6 +241,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(await metaKey.evaluate(el=>el===document.activeElement));
       assert.equal(await metaKey.inputValue(),invalid,"[metadata-key-preserves-invalid]");
       assert.deepEqual(definitions,[],"[metadata-key-before-request]");
+      if(invalid==="Category") await capture("100-metadata-key-limit",metaKey);
     }
     await metaKey.fill("category");
     await scope.selectOption("所属者と上長");
@@ -308,6 +260,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await metaKey.inputValue(),"category");
     assert.equal(await scope.inputValue(),"所属者と上長");
     assert.deepEqual(definitions,[],"[metadata-label-before-request]");
+    await capture("100-metadata-label-limit",metaLabel);
     await metaLabel.fill("業務分類");
     const createdMetadata=page.waitForResponse(r=>metadataWrite(r.request()));
     await button("項目を保存").click();
@@ -429,7 +382,13 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await capture("group", page.getByText("開発", {exact:true}));
     await require("./flows/invitation115.cjs")(page, capture);
     await page.locator(".entry").filter({hasText:"開発"}).getByRole("button",{name:"所属一覧"}).click();
-    await page.getByRole("table",{name:"所属一覧"}).getByRole("row").filter({hasText:"writer"}).waitFor();
+    const roster=page.getByRole("table",{name:"所属一覧"});
+    await roster.getByRole("row").filter({hasText:"writer"}).waitFor();
+    assert.deepEqual(await roster.getByRole("columnheader").allTextContents(),["所属区分","所属先","氏名","表示名","利用者ID","役割"]);
+    const direct=roster.getByRole("row").filter({hasText:"writer"});
+    assert.ok((await direct.textContent()).includes("直接"));
+    assert.equal(await direct.getByRole("cell",{name:"writer",exact:true}).count(),1);
+    await capture("100-roster-identity",roster);
     await button("部署・プロジェクト・属性値を作成").click();
     await page.locator("#kind").selectOption("部署");
     await page.locator("#name").fill("移管先部署（検証）");
@@ -458,6 +417,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await changePanel.click();
     await page.locator("#change-target").fill(project);
     assert.equal(await destinationField.evaluate(field => field.required && !!field.labels[0].querySelector(".required")),true,"[org-transfer-required]");
+    await capture("100-org-destination-required",destinationField);
     await button("影響範囲を確認").click();
     await page.locator("#validation-for-change-parent").waitFor();
     assert.deepEqual(observedChanges,[]);
@@ -615,6 +575,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await titleField.getAttribute("aria-invalid"),"true",
       "[field-validation-a11y] 入力欄を読み上げたとき未入力の状態を伝える");
     assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide validation-for-title");
+    await capture("100-title-validation-description",titleField);
     assert.equal(await page.locator("#validation-for-title").textContent(),"必須項目です。入力してください。");
     await take(21,"#validation");
     assert.equal(await page.locator("#validation button").count(),1);
@@ -696,6 +657,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     };
     page.on("request",recordPublication);
     const confirm=await openPublication(page);
+    await capture("100-publish-confirm",confirm.getByRole("button",{name:"即時公開する",exact:true}));
     const saved=page.waitForResponse(response=>response.request().method()==="POST"
       && /^\/api\/documents\/[^/]+\/revisions$/.test(new URL(response.url()).pathname));
     await confirm.getByRole("button",{name:"即時公開する",exact:true}).evaluate(node=>{node.click();node.click();});
@@ -713,11 +675,13 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.waitForURL(/space=/);
     await page.getByText("スペース： 開発",{exact:true}).waitFor();
     await docLink("運用手順").waitFor();
+    await capture("100-space-filter",page.getByText("スペース： 開発",{exact:true}));
     await page.locator("#purpose .primary-nav").getByRole("link",{name:"文書",exact:true}).click();
     await page.waitForURL(url=>!url.hash.includes("space="));
     await page.locator("#metadata-filter").selectOption({label:"運用"});
     await button("検索").click();
     await page.waitForURL(/tag=/);
+    await capture("100-metadata-filter",page.locator("#metadata-filter"));
     await require("./flows/search_input115.cjs")(page,capture);
     await take(12,".filters");
     await take(13,"article .entry");
@@ -765,6 +729,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
     await button("文書名とリンクをコピー").click();
     await page.getByText("✓ 文書名とリンクをコピーしました。").waitFor();
+    await capture("100-share-link",button("文書名とリンクをコピー"));
     await take(15,".notice");
     await button("閉じる").click();
     assert.equal(await page.getByText("✓ 文書名とリンクをコピーしました。").count(),0);
@@ -792,6 +757,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await question.inputValue(),tooLongQuestion,"[question-preserves-over-limit]");
     assert.equal(await page.locator("#question:focus").count(),1);
     assert.deepEqual(answerPosts,[],"[question-before-request]");
+    await capture("100-public-question-limit",question);
     await question.fill("復旧");
     await capture("question", question);
     await button("根拠を調べる").click();
@@ -920,6 +886,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
         assert.equal(await order.inputValue(),tooManyStages,"[policy-limit-keeps-order]");
         assert.equal(await orders[1-index].inputValue(),initialOrders[1-index]);
         assert.deepEqual(policyWrites,[],"[policy-limit-no-write]");
+        if(index===0) await capture("100-policy-order-limit",order);
         await order.fill(initialOrders[index]);
       }
     } finally {
@@ -984,11 +951,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await docLink("運用手順改訂").click();
     await page.getByRole("cell",{name:"承認待ち",exact:true}).waitFor();
     assert.equal(await button("この版を承認").count(),0);
-    await capture("approval", page.getByRole("cell",{name:"承認待ち",exact:true}));
+    await capture("100-self-approval-blocked", page.getByRole("cell",{name:"承認待ち",exact:true}));
     await switchActor("review-fixture");
     await go("編集・承認");
     await docLink("運用手順改訂").click();
     await page.getByText(/公開承認 .* 現在の担当：管理者 .* 承認または差戻し/).waitFor();
+    await capture("approval",button("この版を承認"));
     await button("公開承認の件名とリンクをコピー").click();
     await page.getByText("✓ 承認タスクの件名とリンクをコピーしました。",{exact:true}).waitFor();
     const [publicationSubject,publicationLink] = (await page.evaluate(() => navigator.clipboard.readText())).split("\n");
@@ -1013,7 +981,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await button("閲覧申請を取り下げる").click();
     await page.getByText("閲覧申請を取り下げました。",{exact:true}).waitFor();
     await button("再申請").waitFor();
-    await capture("94-access-withdrawn", page.getByText("閲覧申請を取り下げました。",{exact:true}));
+    await capture("94-access-withdrawn", button("再申請"));
     await button("再申請").click();
     await page.getByText("承認待ち（1/2段階・管理者）",{exact:true}).waitFor();
     await require("./flows/access_stages116.cjs")(page,"運用手順改訂");
@@ -1081,6 +1049,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/access_stages116.cjs").openRevocation(page);
     await button("取消を確定").click();
     await page.getByText("閲覧承認を取り消しました。").waitFor();
+    await capture("100-access-revoked",page.getByText("閲覧承認を取り消しました。",{exact:true}));
     await taskPage.reload();
     await taskPage.getByText("この承認タスクを開けません。",{exact:true}).waitFor();
     assert.equal(await taskPage.getByRole("heading",{name:"運用手順改訂"}).count(),0);
@@ -1107,7 +1076,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(7,"#purpose");
     await page.locator("#purpose a").first().focus();
     await take(25,"#purpose a:focus");
-    await require("./flows/rule_review.cjs")({switchActor,currentPage:()=>page,go,capture,
+    await require("./flows/rule_review.cjs")({switchActor,currentPage:()=>page,go,capture,checkThreeValues:true,
       checkpoint:async stage=>{
         if(stage==="approved") await capture("94-rule-approved",button("観点を確認"));
         if(stage==="evaluated" || stage==="replayed") {
@@ -1147,61 +1116,17 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#title").waitFor();
     assert.equal(await page.getByRole("button",{name:/^(公開申請へ|公開へ)$/}).count(),1);
     assert.equal(await button("条件を更新").count(),0);
-    fs.cpSync(guideDir,"packages/frontend/dist/guide-images",{recursive:true});
-    await switchActor("browser-fixture");
-    await go("操作ガイド");
-    const guideFollowups = require("./guide_followups.json");
-    assert.deepEqual(new Set(Object.keys(guideFollowups)),new Set(guideIds));
-    for (const id of guideIds) {
-      const [role, heading, route] = guideFollowups[id];
-      const step = page.locator('li[data-step="'+id+'"]');
-      assert.equal(await step.locator("xpath=ancestor::details[1]/summary").innerText(),role,id);
-      await step.evaluate(el => el.closest("details.panel").open = true);
-      assert.ok((await step.locator("p").innerText()).length > 0);
-      for (const mode of ["light","dark"]) {
-        await page.getByLabel("表示モード").selectOption(mode);
-        const shot = step.locator(".guide-shot:visible");
-        const original = shot.getByRole("link");
-        const opened = page.waitForEvent("popup");
-        await original.click();
-        const image = await opened;
-        await image.waitForLoadState();
-        assert.equal(new URL(image.url()).pathname,"/guide-images/"+id+"-"+mode+"-original.png");
-        assert.ok(await image.locator("img").evaluate(img => img.complete && img.naturalWidth > 0));
-        await image.close();
-        const details = shot.locator("details");
-        if (!await details.evaluate(el => el.open)) await details.locator("summary").click();
-        await details.locator("img").evaluate(async img => {
-          if (img.complete && !img.naturalWidth) img.src = img.src;
-          await img.decode();
-        });
-        assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
-      }
-      const destination = step.getByRole("link",{name:heading+"を開く",exact:true});
-      assert.equal(await destination.getAttribute("href"),route,id);
-      await destination.click();
-      await page.waitForURL(portal+route);
-      await page.getByRole("heading",{level:1,name:heading,exact:true}).waitFor();
-      await go("操作ガイド");
-    }
-    await switchActor("reader-fixture");
-    await go("操作ガイド");
-    assert.equal(await page.locator('li[data-step="metadata"],li[data-step="group"]').count(),0);
-    assert.equal(await page.locator("[data-step=org-transfer]").count(),0);
-    const readerGuide = page.locator('li[data-step="inquiry"]');
-    await readerGuide.evaluate(el => el.closest("details.panel").open = true);
-    await readerGuide.getByRole("link",{name:"操作履歴を開く",exact:true}).click();
-    await page.waitForURL(portal+guideFollowups.inquiry[2]);
-    await page.getByRole("heading",{level:1,name:"操作履歴",exact:true}).waitFor();
     await switchActor("review-fixture");
     await go("操作履歴");
     await button("自分のタスクを開く").click();
+    await capture("100-task-board",page.getByRole("heading",{name:"自分のタスク",exact:true}));
     const ticket=page.locator("[data-ticket]").filter({has:button("担当する")}).first();
     await ticket.waitFor();
     const ticketId=await ticket.getAttribute("data-ticket");
     const target=()=>page.locator('[data-ticket="'+ticketId+'"]');
     await ticket.getByRole("button",{name:"担当する",exact:true}).click();
     await page.locator("#reply-"+ticketId).fill("対応を確認しました");
+    await capture("100-inquiry-response", target().getByRole("button",{name:"回答を送る"}));
     await target().getByRole("button",{name:"回答を送る"}).click();
     await target().getByText("対応を確認しました").waitFor();
     await switchActor("browser-fixture");
@@ -1223,7 +1148,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await docLink("お気に入り").click();
     await docLink("運用手順改訂").waitFor();
     await button("解除").waitFor();
-    await capture("94-favorites", docLink("運用手順改訂"));
+    await capture("94-favorites", button("解除"));
     await page.locator(".filters summary").click();
     await docLink("運用手順改訂").click();
     await docLink("一覧に戻る").click();
@@ -1237,6 +1162,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await go("公開通知");
     await page.getByText("通知を読み込めませんでした。未読と要対応を確認から再試行できます。",{exact:true}).waitFor();
     assert.equal(await page.locator("#notice-count").count(),0,"[notice-unavailable-count] 未取得は0件と表示しない");
+    await capture("100-notice-retry",button("未読と要対応を確認"));
     await button("未読と要対応を確認").click();
     await page.getByText(/^未読 [0-9]+件　要対応 [0-9]+件$/).and(page.locator("#notice-count")).waitFor();
     await go("文書");
@@ -1255,16 +1181,16 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await page.locator("#my-display").waitFor();
     assert.equal(await page.locator("#my-display").inputValue(),"編集担当");
     await capture("94-profile-saved", page.locator("#my-display"));
-    for (const scene of await require("./rich_editor.cjs")(browser, portal)) {
+    for (const scene of await require("./rich_editor.cjs")(browser, portal, undefined, captureOn)) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
-    for (const scene of await require("./cover_reader.cjs")(browser, portal)) {
+    for (const scene of await require("./cover_reader.cjs")(browser, portal, undefined, captureOn)) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
     comparison.verify();
-    await require("./flows/reader_anchor145.cjs")(browser, portal);
+    await require("./flows/reader_anchor145.cjs")(browser, portal, captureOn);
     await require("./flows/question_example113.cjs")(browser, portal);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
     await require("./flows/review_diff145.cjs")(browser, portal, captureOn);
@@ -1273,28 +1199,59 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
       captured.add(id);
     }
-    const inquiryScreens = await require("./flows/inquiry_reply108.cjs")(browser, portal, "build/evidence/screenshots");
+    const inquiryScreens = await require("./flows/inquiry_reply108.cjs")(browser, portal, "build/evidence/screenshots", captureOn);
     for (const id of inquiryScreens) {
       assert.ok(Object.hasOwn(screens, id) && !captured.has(id), id);
       captured.add(id);
     }
-    await require("./flows/list_return112.cjs")(browser, portal);
-    const files = await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined, "build/evidence/screenshots");
+    await require("./flows/list_return112.cjs")(browser, portal,captureOn);
+    const files = await require("./flows/attachment_feedback145.cjs")(browser, portal, undefined, "build/evidence/screenshots", captureOn);
     for (const scene of files.screenshots) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
     await require("./flows/inline_attachment145.cjs")(browser, portal);
-    await require("./flows/document_guard115.cjs")(browser, portal);
-    await require("./flows/draft_feedback145.cjs")(browser, portal);
+    await require("./flows/document_guard115.cjs")(browser, portal, captureOn);
+    await require("./flows/markdown_bounds115.cjs")(browser, portal);
+    await require("./flows/legacy_route_bounds115.cjs")(browser, portal);
+    await require("./flows/draft_feedback145.cjs")(browser, portal,captureOn);
     await require("./flows/navigation116.cjs").accountRoles(browser,portal,captureOn);
     await require("./flows/navigation116.cjs").accountWorkRoles(browser,portal,captureOn);
-    const overview = await require("./flows/usage126.cjs")(browser, portal, "build/evidence/screenshots");
+    const overview = await require("./flows/usage126.cjs")(browser, portal, "build/evidence/screenshots",{
+      checkpoint:async (stage,auditorPage,document)=> {
+        if(stage==="after-membership-move") {
+          await captureOn(auditorPage,"100-usage-after-move",auditorPage.getByRole("table",{name:"文書別の利用状況",exact:true}).locator(".."));
+          return;
+        }
+        if(stage!=="auditor-detail") return;
+        const auditForm=auditorPage.locator("summary").and(auditorPage.getByText("所属組織の監査を出力",{exact:true}));
+        await auditForm.click();
+        await auditorPage.locator("#audit-document").fill(document);
+        const action=auditorPage.getByRole("button",{name:"監査記録を出力",exact:true});
+        await captureOn(auditorPage,"100-audit-export",action);
+        const response=auditorPage.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-export"
+          && r.request().method()==="POST");
+        const file=auditorPage.waitForEvent("download");
+        await action.click();
+        const returned=await response;
+        assert.equal(returned.status(),200);
+        const params=new URL(returned.url()).searchParams;
+        assert.equal(params.get("document"),document);
+        assert.equal(params.get("start"),await auditorPage.locator("#period-start").inputValue());
+        assert.equal(params.get("end"),await auditorPage.locator("#period-end").inputValue());
+        const rows=await returned.json();
+        const download=await file;
+        assert.equal(download.suggestedFilename(),"audit.json");
+        assert.ok(rows.length>0,"指定文書・期間に実測済みの閲覧履歴がある");
+        assert.deepEqual(JSON.parse(fs.readFileSync(await download.path(),"utf8")),rows);
+        await auditorPage.getByText("監査記録を"+rows.length+"件出力しました。",{exact:true}).waitFor();
+      }
+    });
     for (const scene of overview.screenshots) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
-    const auditScreens = await require("./flows/audit114.cjs")(browser, portal, "build/evidence/screenshots");
+    const auditScreens = await require("./flows/audit114.cjs")(browser, portal, "build/evidence/screenshots",captureOn);
     for (const scene of auditScreens) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
@@ -1304,12 +1261,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
-    const noticeScreens = await require("./flows/notice_tabs109.cjs")(browser, portal, "build/evidence/screenshots");
+    const noticeScreens = await require("./flows/notice_tabs109.cjs")(browser, portal, "build/evidence/screenshots", captureOn);
     for (const scene of noticeScreens) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
-    const publicationScreens = await require("./flows/publication_control110.cjs")(browser, portal, "build/evidence/screenshots");
+    const publicationScreens = await require("./flows/publication_control110.cjs")(browser, portal, "build/evidence/screenshots", captureOn);
     for (const scene of publicationScreens) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
@@ -1322,12 +1279,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/operation_reader94.cjs")(operationContext);
     await switchActor("browser-fixture");
     await go("組織");
-    await require("./flows/group115.cjs")(page);
+    await require("./flows/group115.cjs")(page, captureOn);
     await require("./flows/profile_conflict111.cjs")(browser, portal);
-    await require("./flows/access_stages116.cjs").rejectionReason(browser, portal);
-    await require("./flows/bulletin115.cjs")(browser, portal);
-    await require("./flows/profile_input115.cjs")(browser, portal);
-    await require("./flows/operation_trace99.cjs")(browser, portal);
+    await require("./flows/access_stages116.cjs").rejectionReason(browser, portal, captureOn);
+    await require("./flows/bulletin115.cjs")(browser, portal, captureOn);
+    await require("./flows/profile_input115.cjs")(browser, portal, captureOn);
+    await require("./flows/trace99_policy.cjs")(browser, portal);
     await require("./flows/approval_preview105.cjs")(browser, portal, captureOn);
     await require("./flows/collection_limits115.cjs")(browser, portal, captureOn);
     await require("./flows/editor_limits115.cjs")(browser, portal, captureOn);
@@ -1335,14 +1292,17 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/organization_inputs115.cjs")(browser, portal, captureOn);
     await require("./flows/approval_graph105.cjs")(browser, portal, captureOn);
     await require("./flows/approval_graph_layers105.cjs")(browser, portal, captureOn);
-    const suspensionScreens = await require("./flows/suspension111.cjs")(browser, portal, "build/evidence/screenshots");
+    const suspensionScreens = await require("./flows/suspension111.cjs")(browser, portal, "build/evidence/screenshots",captureOn);
     for (const scene of suspensionScreens) {
       assert.ok(Object.hasOwn(screens,scene) && !captured.has(scene),scene);
       captured.add(scene);
     }
     await require("./flows/form_retry115.cjs")(browser, portal, captureOn);
     await require("./flows/review_authority115.cjs")(browser, portal, captureOn);
-    assert.deepEqual(captured, new Set(Object.keys(screens)));
+    await require("./flows/publication_integrity100.cjs")(browser,portal,captureOn,operationPython);
+    await require("./flows/authorization_gap100.cjs")(browser,portal,captureOn);
+    await require("./flows/knowledge_gap100.cjs")(browser,portal,captureOn);
+    complete();
   } finally {
     await browser.close();
   }

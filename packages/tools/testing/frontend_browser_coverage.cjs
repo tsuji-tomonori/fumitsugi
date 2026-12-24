@@ -198,6 +198,53 @@ const usageSteps={
   ]},
 };
 
+const extendedSteps = {
+  "approval-graph": {
+    "graph-settings":{"approval_ui.py":[
+      ["mode.setCustomValidity(str(exc))","不正な並列経路を拒否する"],
+      ["control.focus()","並列図から段階へフォーカスする", "def editor(key, title, entries, roles, groups, sequential, state):"],
+      ["pane.dataset.converted = \"yes\"","順次経路を並列入力に移す"],
+    ]},
+    ...Object.fromEntries(["publication-s2","publication-s1","publication-s3"].map(stage=>[stage,{
+      "approval_ui.py":[['return {"stage_id": stage_id}',stage+"で担当段階を決定する"]],
+      "workspace.py":[['await request(',stage+"の公開判断を実送信する","async def vote(accept):"]],
+    }])),
+    ...Object.fromEntries(["access-s2","access-s1"].map(stage=>[stage,{
+      "approval_ui.py":[['return {"stage_id": stage_id}',stage+"で担当段階を決定する"]],
+      "governance_ui.py":[['await request(',stage+"の閲覧判断を実送信する","async def vote_access(row, accept):"]],
+    }])),
+    "policy-graph":{"approval_ui.py":[['graph_cards(target, draft, roles, editable=True, group_names=groups)',"全体設定の並列図を生成する"]],"ui.py":[['elif maximum := exceeded_line_length(item):',"旧順次経路の行長を検査する"]]},
+    "group-graph":{"approval_ui.py":[['mode.setCustomValidity(str(exc))',"組織の循環経路を拒否する"]]},
+    "layer-trial":{"workspace.py":[['result = await request(',"継承する全経路を試行する","async def try_approval_route():"]]},
+  },
+  "input-validation":{
+    "selection-limit":{"ui.py":[['elif maximum := exceeded_selection_limit(item):',"複数選択の件数超過を説明する"]]},
+    "editor-limit":{"workspace.py":[['raise ValueError("添付内容を確認してください。")',"公開／下書きの不正添付を拒否する"]]},
+    "document-route":{"ui.py":[['if maximum := exceeded_line_limit(item):',"順次経路の段数超過を説明する"]]},
+  },
+  "management-recovery":{
+    "audit-snapshot":{"app.py":[
+      ['state["audit_view"] = await request(',"監査結果を検索時点付きで取得する"],
+      ['anchor.download = "audit.json"',"検索時点の同一記録をファイルにする"],
+      ['state["audit_view"] = None',"失効した監査検索票の表示を消す","async def audit_download():"],
+    ]},
+    "rule-proposal-retry":{
+      "review_ui.py":[['await request(',"規程の提案を実送信する","async def propose():"]],
+      "ui.py":[['if document.querySelector(".workspace") and store.getItem("access"):',"提案失敗で入力をそのまま返す"]],
+    },
+    "metadata-retry":{
+      "governance_ui.py":[['await request(',"属性の競合と再試行を確認する","async def save_field(item):"]],
+      "ui.py":[['if document.querySelector(".workspace") and store.getItem("access"):',"処理失敗で入力をそのまま返す"]],
+    },
+    "bulletin-preview":{"app.py":[
+      ['preview = await request("bulletins", "POST", body)',"周知前に対象者を確認する"],
+      ['await request("bulletins", "POST", {**body, "receipt": preview["receipt"]})',"確認した周知だけ確定送信する"],
+    ]},
+  },
+  "role-boundaries":Object.fromEntries(["reader-role","auditor-role","writer-role","reviewer-role"].map(role=>[role,{
+    "navigation.py":[['return {',role+"の権限に応じたメニューを構成する","def menu(me, projects, work, documents):"]],
+  }])),
+};
 const workflowSteps = {
   reader:{single:readerSteps},
   "editor-history":editorSteps,
@@ -205,6 +252,7 @@ const workflowSteps = {
   lifecycle:lifecycleSteps,
   "rule-review":ruleReviewSteps,
   usage:usageSteps,
+  ...extendedSteps,
 };
 
 function flowTraceLocations(plan, steps) {
@@ -260,6 +308,85 @@ async function recordPhase(reports, measured, phase, page) {
   if (!measured) return;
   assert.ok(!Object.hasOwn(reports,phase),"同じ局面の重複計測");
   reports[phase]=JSON.parse(await page.evaluate(()=>window.fumiCoverageReport()));
+}
+
+// 実E2E導線を再利用し、各独立ページの終了前にPyodide内の実測を受け取る。
+async function extendedFlow(browser, measured, origin, mode) {
+  const reports={}, observations={}, external=[], errors=[];
+  const noCapture=async()=>{};
+  const normalize=value=>String(value).replace(/[a-f0-9]{32}/g,"{key}").replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/g,"{trace}");
+  async function scenario(phases, run) {
+    let index=0;
+    const adapter={
+      async newContext(options) {
+        const context=await browser.newContext(options);
+        await isolate(context,measured,external,origin);
+        const writes=[];
+        context.on("page",page=>{
+          page.on("pageerror",error=>errors.push(error.message));
+          page.on("response",response=>{
+            const url=new URL(response.url());
+            const method=response.request().method();
+            if(url.origin===origin && url.pathname.startsWith("/api/") && ["POST","PUT","DELETE","PATCH"].includes(method)){
+              writes.push([method,normalize(url.pathname),response.status()]);
+            }
+          });
+        });
+        const close=context.close.bind(context);
+        context.close=async()=>{
+          try{
+            const pages=context.pages();
+            if(pages.length){
+              assert.equal(pages.length,1,"追加計測のページが不明");
+              const phase=phases[index++];
+              assert.ok(phase && !Object.hasOwn(observations,phase),"追加計測の局面の重複");
+              observations[phase]={route:normalize(new URL(pages[0].url()).hash),writes};
+              await recordPhase(reports,measured,phase,pages[0]);
+            }
+          }finally{await close();}
+        };
+        return context;
+      },
+    };
+    await run(adapter);
+    assert.equal(index,phases.length,"追加計測の局面が不足");
+  }
+
+  if(mode==="approval-graph"){
+    const graph=require("../../../tests/e2e/flows/approval_graph105.cjs");
+    const layers=require("../../../tests/e2e/flows/approval_graph_layers105.cjs");
+    await scenario(["graph-settings","publication-s2","publication-s1","publication-s3","access-s2","access-s1"],
+      adapter=>graph(adapter,origin+"/",noCapture,{widths:[390]}));
+    await scenario(["policy-graph","group-graph","layer-trial"],
+      adapter=>layers(adapter,origin+"/",noCapture,{widths:[390]}));
+  }else if(mode==="input-validation"){
+    await scenario(["selection-limit"],adapter=>require("../../../tests/e2e/flows/collection_limits115.cjs")(adapter,origin+"/",noCapture));
+    await scenario(["editor-limit"],adapter=>require("../../../tests/e2e/flows/editor_limits115.cjs")(adapter,origin+"/",noCapture));
+    await scenario(["document-route"],adapter=>require("../../../tests/e2e/flows/document_guard115.cjs")(adapter,origin+"/"));
+  }else if(mode==="management-recovery"){
+    await scenario(["audit-snapshot"],adapter=>require("../../../tests/e2e/flows/audit114.cjs")(adapter,origin+"/"));
+    await scenario(["metadata-retry"],adapter=>require("../../../tests/e2e/flows/form_retry115.cjs")(
+      adapter,origin+"/",noCapture,async(page,observed)=>{
+        const phase="rule-proposal-retry";
+        assert.ok(!Object.hasOwn(observations,phase));
+        observations[phase]=observed;
+        await recordPhase(reports,measured,phase,page);
+      }));
+    await scenario(["bulletin-preview"],adapter=>require("../../../tests/e2e/flows/bulletin115.cjs")(adapter,origin+"/",noCapture));
+  }else{
+    const fixture=await browser.newContext();
+    try{
+      const group=await fixture.request.post(origin+"/api/groups",{data:{kind:"プロジェクト",name:"合成・役割境界",leaders:["writer"]},headers:{Authorization:"Bearer browser-fixture"}});
+      assert.equal(group.status(),201);
+    }finally{await fixture.close();}
+    const navigation=require("../../../tests/e2e/flows/navigation116.cjs");
+    const options={accountWidths:[390],routeWidths:[390,1280]};
+    await scenario(["reader-role","auditor-role"],adapter=>navigation.accountRoles(adapter,origin+"/",noCapture,options));
+    await scenario(["writer-role","reviewer-role"],adapter=>navigation.accountWorkRoles(adapter,origin+"/",noCapture,options));
+  }
+  assert.deepEqual(external,[],"外部のブラウザー通信を検出");
+  assert.deepEqual(errors,[],"ブラウザーで実行例外を検出");
+  return {observations,reports};
 }
 
 async function intakeFlow(browser, measured) {
@@ -512,7 +639,7 @@ function traceReceipt(report, plan, steps) {
     return;
   }
   assert.ok(wheels && output,"node frontend_browser_coverage.cjs <pinned-wheel-directory> <new-receipt.json> [reader|editor-history|markdown-intake|lifecycle|rule-review|usage]");
-  assert.ok(["reader","editor-history","markdown-intake","lifecycle","rule-review","usage"].includes(mode),"計測する導線が不明");
+  assert.ok(Object.hasOwn(workflowSteps,mode),"計測する導線が不明");
   assert.ok(!fs.existsSync(output),"計測結果の保存先は新規ファイルを指定してください。");
   const plan=distributionPlan();
   const distribution=distributionFingerprint();
@@ -525,7 +652,26 @@ function traceReceipt(report, plan, steps) {
       source_inventory:plan, excluded,
     };
     let evidence;
-    if (mode==="usage") {
+    if(Object.hasOwn(extendedSteps,mode)){
+      const port=Number(process.env.FUMITSUGI_BASELINE_PORT);
+      assert.ok(Number.isInteger(port)&&port>=1024&&port<=65535,"通常版の合成データ用ポートが不明");
+      const baselineOrigin="http://127.0.0.1:"+port;
+      assert.notEqual(base,baselineOrigin,"通常版と計測版の合成データを分離する");
+      const baseline=await extendedFlow(browser,false,baselineOrigin,mode);
+      const measured=await extendedFlow(browser,true,base,mode);
+      assert.deepEqual(measured.observations,baseline.observations,"通常版と計測版で実操作の応答が異なります");
+      assert.deepEqual(Object.keys(measured.reports),Object.keys(extendedSteps[mode]),"追加導線の局面が不足");
+      evidence={...common,scope:"local synthetic / "+mode,baseline_matched:true,
+        observations:measured.observations,aggregation:"none / isolated browser contexts",
+        phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
+          const essential=["app.py","session.py","ui.py",...Object.keys(extendedSteps[mode][phase])];
+          checkedReport(report,plan,essential);
+          return [phase,{...traceReceipt(report,plan,extendedSteps[mode][phase]),
+            rejected:checkRejectedReports(report,plan,essential,"app.py")}];
+        })),
+      };
+      console.log(sha,mode,Object.fromEntries(Object.entries(evidence.phases).map(([phase,r])=>[phase,r.totals])));
+    } else if (mode==="usage") {
       const port=Number(process.env.FUMITSUGI_USAGE_BASELINE_PORT);
       assert.ok(Number.isInteger(port) && port>=1024 && port<=65535,"通常版の合成データ用ポートが不明");
       const baselineOrigin="http://127.0.0.1:"+port;

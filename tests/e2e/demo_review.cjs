@@ -12,6 +12,8 @@ const {openPublication} = require("./flows/publication145.cjs");
 const url = "http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8043") + "/";
 const output = process.env.FUMITSUGI_DEMO_REVIEW_DIR || "build/evidence/demo-review";
 const demoSha = "3adb33d2737547f32dbb112eeb3853663648312a";
+const demoBlob = "b002b63e45088773afbaf3825bd4ec9b6ff97f1d";
+const demoHash = "d898f8f3f3bf1bf70bf3d77c3d62358b689d9fb64f1a5a47dcd0230f1e3ebb35";
 const scenes = {
   layout:[27.5,"共通ナビゲーション","UI-037"],
   intake:[2.3,"Markdown・添付の取り込み","UI-052"],
@@ -93,7 +95,11 @@ async function run(browser) {
   const references = {};
   const demo = await browser.newPage({viewport:{width:1440,height:810}});
   await demo.setContent('<html lang="ja"><body><canvas width="1920" height="1080"></canvas></body></html>');
-  await demo.addScriptTag({content:git("show", demoSha + ":demo/concept.js")});
+  // 深さ1のチェックアウトでも、提出されたデモと同一のバイト列だけを参照する。
+  const source = await fs.readFile("demo/concept.js");
+  assert.equal(git("hash-object","demo/concept.js"),demoBlob);
+  assert.equal(hash(source),demoHash);
+  await demo.addScriptTag({content:source.toString("utf8")});
   for (const [scene,[second,label]] of Object.entries(scenes)) {
     const still = await demo.evaluate(value => {
       render(value);
@@ -283,13 +289,15 @@ async function run(browser) {
       await checkPublishedReader("取下げ後");
     }
   }
-  await readerPanelFlow(browser,path.join(output,"reader-panel"));
+  const {captureOn,complete}=require("./guide_capture.cjs").createCapture("demo");
+  await readerPanelFlow(browser,path.join(output,"reader-panel"),captureOn);
+  complete();
   const head = git("rev-parse","HEAD");
   if(process.env.VERIFIED_COMMIT) assert.equal(process.env.VERIFIED_COMMIT,head);
   const evidence = {
     mode:process.env.VERIFIED_COMMIT ? "CIの合成データ" : "ローカルの合成データ",
     source:head,
-    demo:{sha:demoSha,scenes:references},
+    demo:{sha:demoSha,blob:demoBlob,sha256:demoHash,scenes:references},
     captured,
   };
   await fs.writeFile(path.join(output,"manifest.json"), JSON.stringify(evidence,null,2));

@@ -4,6 +4,7 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 import yaml
 
 from packages.backend.src.api import app
@@ -35,16 +36,20 @@ def test_generated_contracts(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes((ROOT / path).read_bytes())
     case = Path("tests/test_generated_example.py")
-    case.parent.mkdir()
+    shutil.copytree(ROOT / "tests", "tests", ignore=shutil.ignore_patterns("__pycache__"))
     claim = "追加した受入条件を仕様に反映する。"
     case.write_text(f'def test_example():\n    """{claim}"""\n    assert 1 + 1 == 2\n', encoding="utf-8")
-    shutil.copytree(ROOT / "tests/formal", "tests/formal")
+    with pytest.raises(ValueError, match="登録されていない受入テスト"):
+        generate()
+    case.unlink()
     generate()
     evidence = Path("build/evidence")
     assert "backend --> database" in (evidence / "architecture.md").read_text(encoding="utf-8")
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
-    assert requirements[f"{case.as_posix()}::test_example"] == claim
+    assert requirements["tests/architecture/test_verification.py::test_generated_contracts"]
+    assert not any(key.startswith(case.as_posix()) for key in requirements)
+    assert "[全受入条件と操作ガイド・画面追試](guide-traceability.md)" in (evidence / "README.md").read_text()
     assert "[形式仕様の検証条件](formal.md)" in (evidence / "README.md").read_text(encoding="utf-8")
     completion = (evidence / "completion.md").read_text(encoding="utf-8")
     assert "## distribution" in completion and "先行ジョブ：acceptance、distribution" in completion

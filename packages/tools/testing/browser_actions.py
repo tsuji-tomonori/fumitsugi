@@ -7,22 +7,23 @@ DRAFT = DOC + "/personal-draft"
 REV = DOC + "/revisions"
 AUTO = Counter(
     {
-        ("GET", "/api/me", 200, ""): 1,
+        ("GET", "/api/me", 200, "catalog=true"): 1,
         ("GET", "/api/groups", 200, ""): 1,
-        ("GET", "/api/documents", 200, ""): 1,
-        ("GET", "/api/documents", 200, "workspace=true"): 1,
+        ("GET", "/api/catalog", 200, ""): 1,
     }
 )
+SINGLE = Counter({("GET", "/api/documents", 200, "workspace=true&document={key}"): 1})
 ACTIONS = {
-    "create": AUTO + Counter({("POST", "/api/documents", 201, ""): 1, ("GET", DRAFT, 200, ""): 1}),
+    "create": AUTO + SINGLE + Counter({("POST", "/api/documents", 201, ""): 1, ("GET", DRAFT, 200, ""): 1}),
     "open": AUTO
+    + SINGLE
     + Counter(
         {("GET", "/api/me", 200, ""): 1, ("GET", DOC, 200, "workspace=true"): 1, ("GET", DRAFT, 200, ""): 1}
     ),
     "preview": Counter(),
     "cancel": Counter(),
     "draft": Counter({("PUT", DRAFT, 200, ""): 1}),
-    "submit": AUTO + Counter({("POST", REV, 201, ""): 1}),
+    "submit": AUTO + Counter({("POST", REV, 201, ""): 1, ("GET", "/api/documents", 200, "workspace=true"): 1}),
 }
 # 文書の論理版、個人下書き世代、保存済みの版数、公開版の有無、申請中の版の有無
 STATES = {
@@ -138,7 +139,7 @@ def describe_actions(spec, events, checks):
             "SQLiteのレコード種別は単一の entries 表上の論理区分。S3利用時の本文保存先は revisions/{revision} で、"
             "この試験は同じ Objects.save のローカル保存分岐を検査する。実AWSへの書込実績ではない。",
             "",
-            "未照合：他の画面の操作区間、通信失敗時の分岐はこの区間検査に含まない。上の実通信表を参照。",
+            "未照合：他の編集操作や通信失敗時の分岐はこの区間検査に含まない。添付取得の閲覧権限境界は別節で検査する。",
         ]
     )
     return rows

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-module.exports = async function draftFeedback(browser, origin) {
+module.exports = async function draftFeedback(browser, origin,guideCapture) {
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   const checks=[];
@@ -82,6 +82,7 @@ module.exports = async function draftFeedback(browser, origin) {
         await page.locator("#revision-reason[aria-invalid=true]:focus").waitFor();
         assert.equal(await reason.inputValue(),oversized);
         assert.deepEqual(writes,[],"[draft-reason-long-no-write]");
+        if(guideCapture && width===390) await guideCapture(page,"100-revision-reason-limit",reason);
         await reason.fill("");
         await reason.focus();
         await page.keyboard.insertText(value);

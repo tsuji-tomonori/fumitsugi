@@ -361,11 +361,20 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "検査器単体行不足",
         "画面単体欠測",
         "検査器単体欠測",
+        "新規単体欠測",
+        "新規個別分岐不足",
+        "空計画",
+        "重複計画",
+        "別実測元",
+        "対応条件なし",
     ],
 )
-def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, coverage_samples):
+def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, coverage_samples, capsys):
     """最終判定は部分実行・別版・未達と、測定対象の欠落や実行明細と集計値の不一致を拒否する。"""
-    from packages.tools.ci.acceptance_verdict import verdict
+    from packages.tools.ci import acceptance_verdict
+
+    verdict = acceptance_verdict.verdict
+    command = Path(acceptance_verdict.__file__).resolve()
 
     source = {"sha": "a" * 40}
     records = {"QA": {"conditions": {"QA-001": "test_example", "QA-002": None}}}
@@ -394,7 +403,16 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     conditions = summarize(records, plan, xml)
     if scenario == "条件欠落":
         del conditions["QA-001"]
-    (evidence / "condition-results.json").write_text(json.dumps({"source": source, "conditions": conditions}))
+    result_source = {"sha": "a" * 39 + "b"} if scenario == "別実測元" else source
+    (evidence / "condition-results.json").write_text(
+        json.dumps({"source": result_source, "conditions": conditions})
+    )
+    if scenario == "空計画":
+        (evidence / "test-plan.json").write_text("[]")
+    if scenario == "重複計画":
+        (evidence / "test-plan.json").write_text(json.dumps([*plan, plan[0]]))
+    if scenario == "対応条件なし":
+        (evidence / "test-plan.json").write_text(json.dumps([*plan, "a.py::test_unregistered"]))
     counts = dict(
         num_statements=100,
         num_branches=100,
@@ -420,6 +438,44 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/database/src/store.py",
         frontend,
         tools,
+        "packages/agent/src/retrieval.py",
+        "packages/agent/src/semantic.py",
+        "packages/backend/src/browser_session.py",
+        "packages/frontend/src/web_app/attachment_download.py",
+        "packages/frontend/src/web_app/dashboard_inputs.py",
+        "packages/frontend/src/web_app/editor.py",
+        "packages/frontend/src/web_app/native_grid.py",
+        "packages/frontend/src/web_app/native_tables.py",
+        "packages/frontend/src/web_app/navigation.py",
+        "packages/frontend/src/web_app/organization_inputs.py",
+        "packages/frontend/src/web_app/reader_state.py",
+        "packages/tools/testing/frontend_coverage_report.py",
+        "packages/tools/ci/registry.py",
+        "packages/tools/ci/source_policy.py",
+        "packages/tools/ci/suite_layout.py",
+        "packages/tools/testing/permission_inventory.py",
+        "packages/tools/testing/regression.py",
+        "packages/tools/testing/screen_source.py",
+        "packages/backend/src/approval_graph.py",
+        "packages/backend/src/cover_image.py",
+        "packages/backend/src/errors.py",
+        "packages/backend/src/responses/permissions.py",
+        "packages/backend/src/responses/security.py",
+        "packages/tools/ci/acceptance_verdict.py",
+        "packages/tools/testing/condition_results.py",
+        "packages/tools/testing/parameter_contract.py",
+        "packages/tools/testing/storage_inventory.py",
+        "packages/tools/testing/crypto_inventory.py",
+        "packages/tools/ci/artifact_source.py",
+        "packages/tools/ci/design_check.py",
+        "packages/tools/ci/formal_scope.py",
+        "packages/tools/ci/requirements.py",
+        "packages/tools/ci/sanitize_evidence.py",
+        "packages/tools/testing/provenance_coverage.py",
+        "packages/tools/ci/gates.py",
+        "packages/tools/ci/browser_runs.py",
+        "packages/tools/ci/browser_trace.py",
+        "packages/tools/ci/recover_evidence.py",
     ]
     full = [*unit, runtime]
     for name in full:
@@ -451,6 +507,11 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
                 del package_files[frontend]
             if scenario == "検査器単体欠測":
                 del package_files[tools]
+            if scenario == "新規単体欠測":
+                del package_files["packages/frontend/src/web_app/reader_state.py"]
+            if scenario == "新規個別分岐不足":
+                package_files["packages/frontend/src/web_app/native_grid.py"]["summary"]["covered_branches"] = 84
+                package_files["packages/frontend/src/web_app/navigation.py"]["summary"]["covered_branches"] = 100
         if scenario == "単体で対象外補填" and scope == unit:
             package_files[backend]["summary"]["covered_branches"] = 80
             package_files[runtime] = {"summary": counts | {"covered_branches": 100}}
@@ -474,13 +535,26 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         result = verdict(tmp_path, source, records, limits)
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["frontend"] == {
-            "line": (90, 100),
-            "branch": (85, 100),
+            "line": (810, 900),
+            "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (90, 100),
-            "branch": (85, 100),
+            "line": (2070, 2300),
+            "branch": (1955, 2300),
         }
+        import runpy
+        import sys
+
+        from packages.tools.ci import registry
+
+        monkeypatch.setattr(provenance, "identity", lambda: source)
+        monkeypatch.setattr(registry, "catalog", lambda: records)
+        monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+        monkeypatch.setattr(sys, "argv", [str(command), str(tmp_path)])
+        runpy.run_path(str(command), run_name="__main__")
+        cli = json.loads(capsys.readouterr().out)
+        assert cli["実行元"] == source and cli["実行件数"] == 2 and cli["試行"] == 2
+        assert cli["配備後確認"] == "未実行（統合SHAのDeploy to AWSで判定）"
     else:
         errors = {
             "検査式未実行": "受入条件の未達: .*検査式未実行",
@@ -493,10 +567,16 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "全体の行詳細不一致": r"^coverage.json: .*covered_lines",
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
-            "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 84/100",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 89/100",
+            "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 2069/2300",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
+            "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
+            "新規個別分岐不足": r"^unit-coverage.json: .*native_grid\.py branch: 84/100",
+            "空計画": "全件の実行計画",
+            "重複計画": "全件の実行計画",
+            "別実測元": "実行元または条件別",
+            "対応条件なし": "条件に対応しない",
         }
         with expected_error(ValueError, match=errors.get(scenario)):
             verdict(tmp_path, source, records, limits)
@@ -645,6 +725,8 @@ def test_browser_run_inventory(tmp_path, expected_error):
                 assert "lifecycle" in seen
             if name == "demo":
                 assert seen == {"lifecycle", "intake", "portal"}
+            if name == "guides":
+                assert seen == {"lifecycle", "intake", "portal", "demo"}
             seen.add(name)
             return 0
 
@@ -1638,6 +1720,20 @@ def test_requirement_catalog(expected_error):
     from packages.tools.ci.gates import reason_changed
 
     old = catalog([first])
+    # CSVやJSONへ退避した正本でも廃止理由と代替条件が失われない。
+    retired = catalog(
+        [
+            first._replace(
+                conditions=[["PUB-001", None], ["PUB-999", "test_new"]],
+                retirements=(("PUB-001", "承認の用語を更新", "PUB-999"),),
+            )
+        ]
+    )
+    assert retired["PUB"]["retired"] == {"PUB-001": {"reason": "承認の用語を更新", "alternative": "PUB-999"}}
+    assert read_catalog(json.dumps(retired)) == retired
+    with expected_error(ValueError, match="重複または空"):
+        catalog([first, first])
+    distinct(("公開版を読む。", "拒否した版を読まない。"))
     for field in ("actor", "term", "meaning", "prerequisite"):
         updated = catalog([first._replace(**{field: "変更した定義"})])
         assert updated[first.key][field] == "変更した定義"

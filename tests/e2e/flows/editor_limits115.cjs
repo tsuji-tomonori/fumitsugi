@@ -108,12 +108,20 @@ module.exports = async function editorLimits(browser,portal,capture=async()=>{})
     // 公開側の合計50,000バイトは見出しを含まない。下書きのraw textとは異なる。
     const boundary="## 一\n"+"字".repeat(8000)+"\n## 二\n"+"字".repeat(8000)+"\n## 三\n"+"a".repeat(2000);
     await body.fill(boundary);
+    await page.locator("#revision-reason").fill("公開の再試行を確認する");
+    const attempted=await require("./publication_retry115.cjs")(page,doc.id,async()=>{
+      const row=(await api("documents?workspace=true")).find(item=>item.id===doc.id);
+      assert.ok(row);
+      return {row,draft:await api("documents/"+doc.id+"/personal-draft")};
+    });
     const confirmed=page.waitForResponse(r=>r.request().method()==="POST" &&
       new URL(r.url()).pathname==="/api/documents/"+doc.id+"/revisions");
     await submitPublication(page);
-    assert.equal((await confirmed).status(),201);
+    const accepted=await confirmed;
+    assert.equal(accepted.status(),201);
+    assert.deepEqual(accepted.request().postDataJSON(),attempted,"[publication-503-corrected-same-request]");
     await page.getByText("公開しました。",{exact:true}).waitFor();
-    assert.equal(writes.length,2,"[editor-publication-corrected-once]");
+    assert.equal(writes.length,3,"[editor-publication-corrected-once] 下書き・失敗・確定各1回");
     const result=await api("documents/"+doc.id);
     assert.equal(result.title,validTitle);
     assert.equal(result.sections.length,3);

@@ -201,6 +201,8 @@ jobs:
           uv run --locked python -m packages.tools.ci.sanitize_evidence build/evidence/tests.xml
           uv run --locked python -m packages.tools.testing.condition_results
           test "$status" -eq 0
+          uv run --locked python -m packages.tools.ci.requirements
+          uv run --locked python -m packages.tools.testing.evidence --cases-only
           uv run --locked python -m packages.tools.testing.coverage_gate
           uv run --locked python -m packages.tools.testing.coverage_gate --unit
           uv run --locked python -m packages.tools.testing.mutation
@@ -294,6 +296,7 @@ jobs:
           uv run --locked python -m packages.tools.testing.lambda_build_coverage --install-build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.build_encoder
           .venv/bin/python -I -S packages/tools/testing/encoder_probe.py
+          uv run --locked python -m packages.tools.testing.encoder_journey
           uv run --locked python -m packages.tools.testing.encoder_unit
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
       - name: ブラウザーで公開・引用・閲覧集計を確認
@@ -323,7 +326,9 @@ jobs:
       - name: ネイティブ表計算の隔離Chromium試験（合成環境のみ有効）
         env:
           NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
-        run: .venv/bin/python -m packages.tools.ci.native_spreadsheet_browser >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          .venv/bin/python -m packages.tools.ci.native_spreadsheet_browser >> "$GITHUB_STEP_SUMMARY"
+          python -m packages.tools.ci.screen_privacy build/evidence/native-guides build/privacy-control.png
       - name: 独立した合成データで画面の行と分岐を計測
         env:
           NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
@@ -357,6 +362,7 @@ jobs:
             build/evidence/browser-python-trace.json
             build/evidence/browser-coverage.json
             build/evidence/native-spreadsheet-browser.json
+            build/evidence/native-guides
             build/evidence/encoder.json
             build/evidence/encoder-unit-coverage.json
             build/evidence/lambda-build-coverage.json

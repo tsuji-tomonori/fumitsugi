@@ -434,7 +434,7 @@ class Wiki(Governance):
         return None
 
     def page(self, limit, after="", workspace=False, metadata=None, notices=False):
-        groups = {g["id"]: g["name"] for g in self.groups()} if notices else {}
+        groups = {g["id"]: g["name"] for g in self.groups()}
         result = []
         batch = max(20, limit or 100)
         while True:
@@ -442,12 +442,16 @@ class Wiki(Governance):
             if not docs:
                 break
             after = docs[-1]["id"]
-            rows = self.listing(workspace, metadata, docs)
+            candidates = docs
             if notices:
-                originals = {d["id"]: d for d in docs}
-                self.db.prefetch("notice", (r["revision"] for r in rows))
+                candidates = [d for d in docs if d["published"] and not d.get("paused") and self.audience(d)]
+                self.db.prefetch("notice", (d["published"] for d in candidates))
+                candidates = [d for d in candidates if self.db.get("notice", d["published"])]
+            rows = self.listing(workspace, metadata, candidates, labels=groups)
+            if notices:
+                originals = {d["id"]: d for d in candidates}
                 for row in rows:
-                    if row["revision"] and self.db.get("notice", row["revision"]):
+                    if row["revision"]:
                         scopes = self.scopes(originals[row["id"]])
                         row["organizations"] = [groups[g["id"]] for g in scopes if g["id"] in groups]
                         result.append(row)
@@ -457,8 +461,8 @@ class Wiki(Governance):
                 break
         return result[:limit]
 
-    def listing(self, workspace=False, metadata=None, source=None):
-        groups = {g["id"]: g["name"] for g in self.groups()}
+    def listing(self, workspace=False, metadata=None, source=None, *, labels=None):
+        groups = labels if labels is not None else {g["id"]: g["name"] for g in self.groups()}
         rows = []
         documents = [doc for doc in (self.db.rows("doc") if source is None else source) if self.audience(doc)]
         self.db.prefetch(
@@ -614,8 +618,13 @@ class Wiki(Governance):
             rev = self.row("rev", doc["published"])
             index = self.db.get("index", rev["id"])
             sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
-            if scores is not None and index:
-                scores.update({(rev["id"], i): v for i, v in enumerate(index.get("embeddings", []), 1)})
+            if scores is not None and index and index.get("encoder"):
+                scores.update(
+                    {
+                        (rev["id"], i): {"model": index["encoder"], "values": v}
+                        for i, v in enumerate(index.get("model_embeddings", []), 1)
+                    }
+                )
             for i, section in enumerate(sections, 1):
                 yield {
                     "document": doc["id"],

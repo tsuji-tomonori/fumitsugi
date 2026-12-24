@@ -56,7 +56,7 @@ async function checkShelves(page, origin, title, visible) {
   }
 }
 
-async function observeReader({api, owner, viewer, title, document, revision}) {
+async function observeReader({api, owner, viewer, title, document, revision, guideCapture}) {
   assertLocal(owner);
   assertLocal(viewer);
   const resource = "/api/documents/"+document;
@@ -95,6 +95,7 @@ async function observeReader({api, owner, viewer, title, document, revision}) {
       await alert.getByText(unavailable,{exact:true}).waitFor();
       assert.equal(await alert.textContent(),unavailable,"[revoked-attachment-guidance] 再試行を促さず、取得拒否の詳細は表示しない");
       assert.equal(downloads,0);
+      if (guideCapture) await guideCapture(viewer,"100-revoked-midread",alert);
       await snapshot(viewer,"denied-same-attachment");
 
       await panel.getByRole("textbox",{name:"質問を入力"}).fill(question);
@@ -120,6 +121,7 @@ async function observeReader({api, owner, viewer, title, document, revision}) {
         assert.equal(await viewer.getByText(answer,{exact:true}).count(),0);
         assert.equal(await viewer.getByRole("button",{name:"添付 · "+name,exact:true}).count(),0);
         assert.equal(downloads,0);
+        if (guideCapture) await guideCapture(viewer,"100-revoked-citation",viewer.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}));
         await snapshot(viewer,"denied-same-citation");
       } finally {
         viewer.off("request",record);

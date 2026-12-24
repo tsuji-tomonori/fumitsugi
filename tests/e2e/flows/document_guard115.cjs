@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function documentGuard(browser, portal) {
+module.exports = async function documentGuard(browser, portal, guideCapture) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const context=await browser.newContext({locale:"ja-JP"});
   try {
@@ -68,6 +68,7 @@ module.exports = async function documentGuard(browser, portal) {
     );
     await reject(access,button("取り込んで編集"));
     assert.equal(await page.getByLabel("選択中のファイル").locator("li").count(),1);
+    if(guideCapture) await guideCapture(page,"100-document-create-guard",access);
     await access.fill("admin");
     const create=page.waitForResponse(r=>r.request().method()==="POST" && new URL(r.url()).pathname==="/api/documents");
     await button("取り込んで編集").click();

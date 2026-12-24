@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function profileInputs(browser, origin) {
+module.exports = async function profileInputs(browser, origin, guideCapture) {
   assert.equal(new URL(origin).hostname, "127.0.0.1");
   const context=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844}});
   try {
@@ -41,6 +41,7 @@ module.exports = async function profileInputs(browser, origin) {
     await page.locator("#my-display[aria-invalid=true]:focus").waitFor();
     assert.deepEqual(writes,[],"[profile-oversize-no-update]");
     assert.equal(await display.inputValue(),tooLong);
+    if(guideCapture) await guideCapture(page,"100-profile-limit",display);
     const goodDisplay="合成の表示名𠮷";
     await write(display," "+goodDisplay+" ");
     const completion=page.waitForResponse(response=>isWrite(response.request()));

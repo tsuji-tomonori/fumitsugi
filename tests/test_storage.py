@@ -523,3 +523,141 @@ def test_audit_trace_lookup(wiki):
     with transaction() as read:
         assert read.get("audit", collision["id"]) is None
         assert read.get("audit-trace", index["id"]) == index
+
+
+def test_catalog_pages(checked_response, monkeypatch):
+    """所属・停止・メタデータを適用した文書だけを件数とページに含め、版の読取と返却量をページに限定する。"""
+    from collections import Counter
+
+    from packages.backend.src.api import app, principal
+    from packages.backend.src.wiki import Wiki
+    from tests.test_publication import doc, group, update
+
+    visible, scoped, tags = [], [], []
+    tag_id = None
+    with store.transaction(True) as db:
+        w = Wiki(db, store.Objects(), "owner", admin=True)
+        scope = group(w, "部署", members=["reader"])
+        hidden = group(w, "部署", name="非表示範囲")
+        project = group(w, members=["reader"])
+        tag_id = scope["id"]
+        for i in range(215):
+            key, revision = f"{i + 1:032x}", f"{i + 1000:032x}"
+            allowed = i % 2 == 0 or i < 9
+            paused = i in (10, 12)
+            document = dict(
+                id=key,
+                project=project["id"],
+                owner="owner",
+                viewers=[] if i % 4 == 0 else [scope["id"]],
+                published=revision,
+                draft=None,
+                steps=[],
+                sequence=1,
+                paused=paused,
+            )
+            if not allowed:
+                document["viewers"] = [hidden["id"]]
+            db.put("doc", document)
+            db.put(
+                "rev", dict(id=revision, title=f"合成文書 {i}", number=1, metadata=[tag_id] if i % 3 == 0 else [])
+            )
+            if allowed and not paused:
+                visible.append((key, revision))
+                if document["viewers"]:
+                    scoped.append((key, revision))
+                if i % 3 == 0:
+                    tags.append((key, revision))
+        plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
+            ("doc", visible[90][0], 100),
+        ).fetchall()
+    assert any("INDEX" in row[-1] and "kind=? AND id>?" in row[-1] for row in plan)
+    assert len(visible) == 110
+    reads = Counter()
+    statements = []
+    decode, sql = store.Store.decode, store.Store.sql
+
+    def count_decode(db, kind, row):
+        reads[kind] += 1
+        return decode(db, kind, row)
+
+    def count_sql(db, statement, args=()):
+        statements.append((statement, args))
+        return sql(db, statement, args)
+
+    monkeypatch.setattr(store.Store, "decode", count_decode)
+    monkeypatch.setattr(store.Store, "sql", count_sql)
+    app.dependency_overrides[principal] = lambda: ("reader", False, False)
+    with checked_response("capability", "/api/me", params={"catalog": True}) as response:
+        assert response.json() == {"subject": "reader", "auditor": False, "admin": False, "catalog_paging": True}
+    reads.clear()
+    statements.clear()
+    with checked_response("legacy", "/api/documents") as response:
+        assert [(row["id"], row["revision"]) for row in response.json()] == visible
+        legacy_size = len(response.content)
+    assert reads["rev"] == len(visible) + 2  # Legacy listing reads paused revisions before excluding them.
+    for name, requested in (("first", 1), ("middle", 6), ("last", 11), ("clamp", 99)):
+        reads.clear()
+        statements.clear()
+        actual = min(requested, 11)
+        with checked_response(name, "/api/catalog", params={"number": requested}) as response:
+            body = response.json()
+            seen = body["number"], body["total"], [(row["id"], row["revision"]) for row in body["rows"]]
+            assert seen == (actual, len(visible), visible[(actual - 1) * 10 : actual * 10])
+        assert reads["rev"] == 10 and reads["doc"] == 215
+        assert len(response.content) * 5 < legacy_size
+        assert all("LIMIT" in statement for statement, args in statements if args and args[0] == "doc")
+    with checked_response(
+        "filtered", "/api/catalog", params={"number": 3, "metadata": tag_id, "space": project["id"]}
+    ) as response:
+        body = response.json()
+        seen = body["total"], [(row["id"], row["revision"]) for row in body["rows"]]
+        assert seen == (len(tags), tags[20:30])
+    with checked_response("empty", "/api/catalog", params={"number": 5, "space": hidden["id"]}) as response:
+        body = response.json()
+        assert (body["number"], body["total"], body["rows"]) == (1, 0, [])
+    chosen = scoped[0][0]
+    with checked_response(
+        "reference", "/api/catalog", params=[("references", chosen), ("references", f"{214:032x}")]
+    ) as response:
+        body = response.json()
+        seen = (
+            [(row["id"], row["revision"]) for row in body["permitted"]],
+            body["rows"],
+            body["work"],
+            project["id"] in body["spaces"],
+        )
+        assert seen == ([scoped[0]], [], True, True)
+    with store.transaction(True) as db:
+        record = db.get("group", scope["id"])
+        db.put("group", {**record, "members": []})
+        record = db.get("doc", visible[0][0])
+        db.put("doc", {**record, "paused": True})
+    remaining = [row for row in visible if row not in scoped and row != visible[0]]
+    with checked_response("revoked", "/api/catalog", params={"number": 99, "references": chosen}) as response:
+        body = response.json()
+        seen = body["total"], body["permitted"], [(row["id"], row["revision"]) for row in body["rows"]]
+        assert seen == (len(remaining), [], remaining[(body["number"] - 1) * 10 :])
+
+    # 一覧の閲覧申請対象は題名だけ。本文・版・メタデータ・引用資格は混ぜない。
+    with store.transaction(True) as db:
+        w = Wiki(db, store.Objects(), "owner", admin=True)
+        w.configure("field", "プロジェクト", {"label": "プロジェクト", "visibility": "全員", "expected": 0})
+        restricted = group(w, name="閲覧申請対象")
+        locked = update(w, doc(w, restricted, request_access=True, access_steps=["person/owner"]))
+        group(w, "部署", name="審査担当の所属", members=["reviewer"])
+        pending = update(w, doc(w, restricted, steps=["person/reviewer"]))
+        assert pending["draft"] and not pending["published"]
+    app.dependency_overrides[principal] = lambda: ("outsider", False, False)
+    with checked_response(
+        "locked", "/api/catalog", params={"number": 1, "space": restricted["id"], "references": locked["id"]}
+    ) as response:
+        body = response.json()
+        found = [(row["id"], row["revision"], row["metadata"], row["requires_request"]) for row in body["rows"]]
+        seen = body["total"], found, body["permitted"], body["work"]
+        assert seen == (1, [(locked["id"], None, {}, True)], [], False)
+    app.dependency_overrides[principal] = lambda: ("reviewer", False, False)
+    with checked_response("outside-reviewer", "/api/catalog") as response:
+        body = response.json()
+        assert body["work"] is True and body["rows"] == []

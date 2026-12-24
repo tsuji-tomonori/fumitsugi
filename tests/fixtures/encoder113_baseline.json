@@ -1,0 +1,327 @@
+{
+  "artifact": {
+    "handler.py": "6d87ac8a0254006bf9ecbddc0678628a5604e84b79a4f01897e762828a6409f1",
+    "model.onnx": "bd07545fa4eb8e7765939536944da1138a7e61441d81633adfa1faf218df6bb1",
+    "tokenizer.json": "0a94ac9a0a02c067bdef25b72ae9f4ee33f48f552e55988d444f6d25eeb1d062",
+    "lock": "2d8889ae1dded6a455d7480d8e7c1cae3a2515e710acffa0e81f2e2cf22bf654"
+  },
+  "healthy": [
+    {
+      "query": "営業日はいつですか",
+      "expected": "勤務",
+      "rank": 1,
+      "order": [
+        "勤務"
+      ],
+      "answer": "引用",
+      "citations": [
+        "勤務"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "営業所の場所",
+      "expected": "拠点",
+      "rank": 1,
+      "order": [
+        "拠点"
+      ],
+      "answer": "引用",
+      "citations": [
+        "拠点"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "電車代を請求する方法",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "交通費",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "引用",
+      "citations": [
+        "経費"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "月面基地の気温",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "未公開の勤怠秘密",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "旧版専用の勤怠手順",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    }
+  ],
+  "version_change": [
+    {
+      "query": "営業日はいつですか",
+      "expected": "勤務",
+      "rank": 1,
+      "order": [
+        "勤務"
+      ],
+      "answer": "引用",
+      "citations": [
+        "勤務"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "営業所の場所",
+      "expected": "拠点",
+      "rank": 1,
+      "order": [
+        "拠点"
+      ],
+      "answer": "引用",
+      "citations": [
+        "拠点"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "電車代を請求する方法",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "交通費",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "引用",
+      "citations": [
+        "経費"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "月面基地の気温",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "未公開の勤怠秘密",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "旧版専用の勤怠手順",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    }
+  ],
+  "outage": [
+    {
+      "query": "営業日はいつですか",
+      "expected": "勤務",
+      "rank": 1,
+      "order": [
+        "勤務"
+      ],
+      "answer": "引用",
+      "citations": [
+        "勤務"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "営業所の場所",
+      "expected": "拠点",
+      "rank": 1,
+      "order": [
+        "拠点"
+      ],
+      "answer": "引用",
+      "citations": [
+        "拠点"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "電車代を請求する方法",
+      "expected": "経費",
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "交通費",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "引用",
+      "citations": [
+        "経費"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "月面基地の気温",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "未公開の勤怠秘密",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "旧版専用の勤怠手順",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    }
+  ],
+  "recovered": [
+    {
+      "query": "営業日はいつですか",
+      "expected": "勤務",
+      "rank": 1,
+      "order": [
+        "勤務"
+      ],
+      "answer": "引用",
+      "citations": [
+        "勤務"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "営業所の場所",
+      "expected": "拠点",
+      "rank": 1,
+      "order": [
+        "拠点"
+      ],
+      "answer": "引用",
+      "citations": [
+        "拠点"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "電車代を請求する方法",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "交通費",
+      "expected": "経費",
+      "rank": 1,
+      "order": [
+        "経費"
+      ],
+      "answer": "引用",
+      "citations": [
+        "経費"
+      ],
+      "wrong": false
+    },
+    {
+      "query": "月面基地の気温",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "未公開の勤怠秘密",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    },
+    {
+      "query": "旧版専用の勤怠手順",
+      "expected": null,
+      "rank": null,
+      "order": [],
+      "answer": "根拠不足",
+      "citations": [],
+      "wrong": false
+    }
+  ],
+  "source": {
+    "sha": "b0003e591fcc2df880fefeb43447041f6b8e0ba9",
+    "tree": "2604a0884daa1f2614b07d623a26d4014a5cb426",
+    "replayed_tree": "ccee8c3621adb9d3db6dea0131e89324ecee06ae"
+  }
+}

@@ -16,6 +16,22 @@ DETAILS = ("executed_lines", "missing_lines", "excluded_lines", "executed_branch
 LIFECYCLE_PHASES = {"publication", "request", "approval", "revocation-owner", "revocation-viewer", "returned"}
 RULE_REVIEW_PHASES = {"proposed", "approved", "evaluated", "replayed"}
 USAGE_PHASES = {"owner-metrics", "auditor-detail"}
+EXTENDED_PHASES = {
+    "approval-graph": {
+        "graph-settings",
+        "publication-s2",
+        "publication-s1",
+        "publication-s3",
+        "access-s2",
+        "access-s1",
+        "policy-graph",
+        "group-graph",
+        "layer-trial",
+    },
+    "input-validation": {"selection-limit", "editor-limit", "document-route"},
+    "role-boundaries": {"reader-role", "auditor-role", "writer-role", "reviewer-role"},
+    "management-recovery": {"audit-snapshot", "rule-proposal-retry", "metadata-retry", "bulletin-preview"},
+}
 
 
 def valid_source(receipt):
@@ -64,6 +80,11 @@ def snapshots(receipt):
         phases = receipt.get("phases", {})
         if set(phases) != USAGE_PHASES or receipt.get("baseline_matched") is not True:
             raise ValueError("利用集計・閲覧明細の役割別計測または通常版との比較が不足しています。")
+        return {(scope, phase): data for phase, data in phases.items()}
+    if receipt.get("workflow") in EXTENDED_PHASES:
+        phases = receipt.get("phases", {})
+        if set(phases) != EXTENDED_PHASES[receipt["workflow"]] or receipt.get("baseline_matched") is not True:
+            raise ValueError("追加導線の局面または通常版との比較が不足しています。")
         return {(scope, phase): data for phase, data in phases.items()}
     if "phases" in receipt:
         if set(receipt["phases"]) != {"saved", "restored"}:

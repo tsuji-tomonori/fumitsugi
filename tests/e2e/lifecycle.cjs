@@ -44,7 +44,7 @@ async function api(page, path, status, method = "GET", body) {
   return result.body;
 }
 
-async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint) {
+async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, guideCapture) {
   advance("本人確認");
   const actors = await Promise.all([owner,approver,viewer].map(p => api(p,"me",200)));
   const [author, lead, reader] = actors.map(a => a.subject);
@@ -91,7 +91,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint) 
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor();
   assert.equal((await api(viewer,path,200)).document,doc.id);
   const observeRevocation = localProbe && await localProbe.observeReader({
-    api, owner, viewer, title:name, document:doc.id, revision:published.published,
+    api, owner, viewer, title:name, document:doc.id, revision:published.published, guideCapture,
   });
   advance("閲覧権限の失効");
   const revoked = localProbe ? await localProbe.revokeReading(owner,request.id)
@@ -140,7 +140,7 @@ async function main(config) {
     process.stdout.write(JSON.stringify({sha:config.sha, checks:["入口","公開承認","閲覧承認","実ナビ","失効","別タブ"]}));
   } finally { await browser.close(); }
 }
-async function localLifecycle(browser, origin, {name="FT-ローカル検証",prepare,checkpoint} = {}) {
+async function localLifecycle(browser, origin, {name="FT-ローカル検証",prepare,checkpoint,guideCapture} = {}) {
   assert.match(origin,/^http:\/\/127\.0\.0\.1:[0-9]+$/);
   const contexts = [];
   try {
@@ -154,7 +154,7 @@ async function localLifecycle(browser, origin, {name="FT-ローカル検証",pre
       await page.locator(".workspace").waitFor();
       return page;
     }));
-    return await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint);
+    return await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint,guideCapture);
   } finally { await Promise.all(contexts.map(context=>context.close())); }
 }
 
@@ -162,7 +162,9 @@ async function local() {
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
-    await localLifecycle(browser,"http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8042"));
+    const {captureOn,complete}=require("./guide_capture.cjs").createCapture("lifecycle");
+    await localLifecycle(browser,"http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8042"),{guideCapture:captureOn});
+    complete();
     console.log("公開・閲覧承認・同一版のAI引用と添付・閲覧権限取消を実ポータルで確認");
   } finally { await browser.close(); }
 }

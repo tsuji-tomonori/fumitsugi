@@ -42,6 +42,14 @@ CASES = [
         "[joint-old-client-native] 旧クライアントは表を消せない",
     ),
     (
+        "KNOW-041",
+        "agent/src/embeddings.py",
+        'model_used.get() and candidate["model"] == model_used.get()',
+        "True",
+        "embeddings",
+        "[encoder-stale-index] 異なる版の密検索を拒む",
+    ),
+    (
         "ACCESS-044",
         "backend/src/governance.py",
         "self.validate_routes(values, fence=False)",
@@ -203,6 +211,7 @@ def main():
                 "ACCESS-045": 105,
                 "ACCESS-048": 105,
                 "ACCESS-044": 105,
+                "KNOW-041": 113,
                 "PUB-035": 85,
                 "ACCESS-040": 86,
                 "OPS-051": 126,

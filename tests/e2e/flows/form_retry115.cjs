@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports=async function formRetry(browser,portal,capture=async()=>{}){
+module.exports=async function formRetry(browser,portal,capture=async()=>{},checkpoint=async()=>{}){
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const context=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});
   try {
@@ -13,7 +13,9 @@ module.exports=async function formRetry(browser,portal,capture=async()=>{}){
     };
     const project=await api("groups","POST",{kind:"プロジェクト",name:"合成・入力保持",leaders:["browser-user"]},201);
     const page=await context.newPage();
-    await page.addInitScript(()=>localStorage.setItem("access","browser-fixture"));
+    await page.addInitScript(origin=>{
+      if(window.top===window && location.origin===origin) localStorage.setItem("access","browser-fixture");
+    },new URL(portal).origin);
     const button=name=>page.getByRole("button",{name,exact:true});
     await page.goto(new URL("#/reviews",portal).href);
     await page.getByText("レビュー規程を提案",{exact:true}).click();
@@ -59,6 +61,7 @@ module.exports=async function formRetry(browser,portal,capture=async()=>{}){
     assert.deepEqual(writes.map(r=>r.postDataJSON()),Array(2).fill({title:validTitle,project:project.id,checks:["合成・本人確認"]}));
     assert.deepEqual((await api("rules")).find(r=>r.id===rule.id),rule);
     assert.equal(Array.from(rule.title).length,200);
+    await checkpoint(page,{failed:503,accepted:ruleResponse.status(),calls:writes.length,titleLength:Array.from(rule.title).length});
 
     const key="input-retry-field";
     const saved=await api("metadata/"+key,"PUT",{label:"合成・属性定義",visibility:"所属者",expected:0});

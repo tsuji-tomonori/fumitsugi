@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const {mkdir} = require("node:fs/promises");
 const {join} = require("node:path");
 
-module.exports = async function publicationControl(browser, portal, evidence) {
+module.exports = async function publicationControl(browser, portal, evidence, guideCapture) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const captures=[];
   for(const width of [390,1280]) {
@@ -124,8 +124,11 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       await checkHistory(false);
       if(evidence&&width===390) {
         await mkdir(evidence,{recursive:true});
-        await page.screenshot({path:join(evidence,"110-publication-controls.png"),fullPage:true,animations:"disabled"});
-        captures.push("110-publication-controls");
+        if(guideCapture) await guideCapture(page,"110-publication-controls",button("受付停止"));
+        else {
+          await page.screenshot({path:join(evidence,"110-publication-controls.png"),fullPage:true,animations:"disabled"});
+          captures.push("110-publication-controls");
+        }
       }
       await control("掲載停止",false);
       assert.deepEqual(writes,[],"[publication-cancel] 確認を取り消すと更新しない");
@@ -143,8 +146,11 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       await button("受付再開").waitFor();
       await checkHistory(true);
       if(evidence&&width===390) {
-        await page.screenshot({path:join(evidence,"110-publication-paused.png"),fullPage:true,animations:"disabled"});
-        captures.push("110-publication-paused");
+        if(guideCapture) await guideCapture(page,"110-publication-paused",button("再公開"));
+        else {
+          await page.screenshot({path:join(evidence,"110-publication-paused.png"),fullPage:true,animations:"disabled"});
+          captures.push("110-publication-paused");
+        }
       }
       await control("再公開");
       await api(resource,reader,404);
@@ -189,6 +195,7 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       assert.equal(await page.locator("#title").inputValue(),title);
       assert.equal(await page.locator("#revision-reason").inputValue(),reason);
       assert.deepEqual(draftPuts,[],"[personal-draft-before-request]");
+      if(guideCapture && width===1280) await guideCapture(page,"100-personal-draft-byte-limit",page.getByRole("alert").filter({hasText:"下書きの本文は50 KB以内にしてください。"}));
       const corrected="## 手順\n合成・午前の受付。";
       await draftBody.fill(corrected);
       await button("下書きを保存").click();
@@ -231,6 +238,16 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       assert.equal(update.status(),200);
       const configured=(await api(resource+"?workspace=true",writer,200)).settings;
       assert.deepEqual(configured.viewers,[narrow.id]);
+      if(guideCapture && width===1280) {
+        // 更新完了後の一覧から同じ文書を開き直し、保存された範囲を画面で確かめる。
+        await page.waitForURL(new URL("#/workspace",portal).href);
+        await page.getByRole("link",{name:title,exact:true}).click();
+        await page.locator("#document-settings > summary").click();
+        const viewers=page.locator("#viewers");
+        await viewers.waitFor({state:"visible"});
+        assert.deepEqual(await viewers.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[narrow.id]);
+        await guideCapture(page,"100-changed-scope",viewers);
+      }
       assert.equal(configured.published,current.published);
       assert.deepEqual(configured.access_steps,["project_leader"]);
       assert.deepEqual(configured.steps,[]);
@@ -241,7 +258,7 @@ module.exports = async function publicationControl(browser, portal, evidence) {
       assert.ok(again.generation>renewed.generation);
       await api(resource,reader,404);
       await approve(again);
-      await require("./reader_publication110.cjs")(browser, portal, width, team, api, evidence, captures);
+      await require("./reader_publication110.cjs")(browser, portal, width, team, api, evidence, captures, guideCapture);
       assert.equal((await api(resource,reader,200)).id,current.published);
     } finally {
       await Promise.all([context.close(),newcomer.close()]);

@@ -56,6 +56,8 @@ def guides():
     for role, steps in GUIDES.items():
         if role == "管理者" and not state["me"]["admin"]:
             continue
+        if role == "監査担当" and not (state["me"]["auditor"] or state["me"]["admin"]):
+            continue
         with t.details(classes="panel", open=role == state.get("guide_role")):
             t.summary(role)
             with t.ol():
@@ -580,8 +582,12 @@ async def shelf_change(key, revision, action):
 
 
 def list_page(rows):
-    count = len(rows)
-    number, last, visible = document_page(rows, state["number"])
+    if catalog := state.get("catalog_page"):
+        count = catalog["total"]
+        number, last, visible = catalog["number"], max(1, (count + 9) // 10), rows
+    else:
+        count = len(rows)
+        number, last, visible = document_page(rows, state["number"])
     t.p(f"{count}件" + (f"　{number} / {last} ページ" if last > 1 else ""), classes="count")
     if last > 1:
         with t.nav(aria_label="ページ送り", classes="row"):

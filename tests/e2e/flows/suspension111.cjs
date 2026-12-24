@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const {mkdir} = require("node:fs/promises");
 const {join} = require("node:path");
 
-module.exports = async function suspension111(browser, portal, evidence) {
+module.exports = async function suspension111(browser, portal, evidence,guideCapture) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const admin="browser-fixture", writer="editor-fixture", reader="reader-fixture";
   const targetToken="suspension-fixture", peerToken="suspension-peer-fixture", target="suspend-reviewer", peer="suspend-peer";
@@ -22,7 +22,11 @@ module.exports = async function suspension111(browser, portal, evidence) {
     await page.screenshot({path:join(evidence,id+".png"),animations:"disabled"});
     screenshots.push(id);
   }
+  const initialPolicy=await api(admin,"approval-policy",200);
+  const policyTerms={steps:initialPolicy.steps,access_steps:initialPolicy.access_steps,auto_values:initialPolicy.auto_values||[]};
+  const isolate=!!guideCapture&&Object.values(policyTerms).some(items=>items.length);
   try {
+    if(isolate) await api(admin,"approval-policy",200,"PUT",{steps:[],access_steps:[],auto_values:[],expected:initialPolicy.generation});
     const names={name:"合成同名",display_name:"同じ表示名"};
     for(const token of [targetToken,peerToken]) {
       const current=await api(token,"profile",200);
@@ -69,6 +73,40 @@ module.exports = async function suspension111(browser, portal, evidence) {
     const approved=await api(targetToken,"access-requests/"+grant.id+"/votes",200,"POST",{expected:grant.generation,accept:true});
     assert.equal(approved.status,"承認済み");
     await api(reader,approvedDoc.path,200);
+    let graphChecks=null;
+    if(guideCapture){
+      assert.equal((await api(admin,"me",200)).approval_graph_enabled,true);
+      // ACCESS-047: shared unvoted stage remains eligible after one leader is stopped,
+      // but an existing vote from the stopped actor invalidates later approval.
+      const alternatives=await api(admin,"groups",201,"POST",{
+        kind:"プロジェクト",name:"合成・停止後も残る審査者",leaders:[target,peer],members:[target,peer],
+      });
+      const remaining=[];
+      for(const structured of [false,true]){
+        const route=structured?[{id:"choice",assignee:alternatives.id}]:[alternatives.id];
+        const publication=await revision(route,[]);
+        const read=await revision([],route);
+        const request=await api(reader,read.path+"/access-requests",201,"POST");
+        assert.equal(request.status,"承認待ち");
+        remaining.push({structured,publication,read,request});
+      }
+      const staleGraph=await revision([{id:"a",assignee:"person/"+target},
+        {id:"b",assignee:"person/"+peer,after:["a"]}],[]);
+      const graphVote=await api(targetToken,staleGraph.path+"/votes",200,"POST",{
+        expected:staleGraph.revision.sequence,revision:staleGraph.revision.draft,accept:true,
+        stage_id:staleGraph.id+"/a",
+      });
+      assert.ok(graphVote.draft&&!graphVote.published);
+      const peerContext=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});
+      contexts.push(peerContext);
+      await peerContext.addInitScript(t=>localStorage.setItem("access",t),peerToken);
+      const stalePage=await peerContext.newPage();
+      await stalePage.goto(portal+"#/workspace/"+staleGraph.id+"?revision="+graphVote.draft);
+      await stalePage.locator("#publication-stage").selectOption(staleGraph.id+"/b");
+      const staleApprove=stalePage.getByRole("button",{name:"この版を承認",exact:true});
+      await staleApprove.waitFor();
+      graphChecks={remaining,staleGraph,stalePage,staleApprove,peerContext,graphVote};
+    }
     async function open(token,width,same) {
       const context=same||await browser.newContext({locale:"ja-JP",viewport:{width,height:900},extraHTTPHeaders:{"X-Test-Screen":"organization"}});
       if(!same) {
@@ -115,6 +153,7 @@ module.exports = async function suspension111(browser, portal, evidence) {
     assert.equal(before.admin_retained,"browser-user");
     await panel.getByText(new RegExp("^担当する公開審査 "+before.reviews.length+"件")).waitFor();
     await capture(operator,"111-suspension-impact");
+    if(guideCapture) await guideCapture(operator,"100-suspension-impact",panel);
     // 画面を開いたまま対象者が第1段階を確定する。同じ文書IDでも状態が変わるので旧影響票を拒否する。
     const voted=await api(targetToken,direct.path+"/votes",200,"POST",{
       expected:direct.revision.sequence,revision:direct.revision.draft,accept:true,
@@ -165,8 +204,50 @@ module.exports = async function suspension111(browser, portal, evidence) {
     await api(reader,accessDoc.path+"/access-requests",409,"POST");
     await api(peerToken,direct.path+"/votes",409,"POST",{expected:voted.sequence,revision:voted.draft,accept:true});
     await api(targetToken,"me",403);
+    if(graphChecks){
+      const {remaining,staleGraph,stalePage,staleApprove,peerContext}=graphChecks;
+      // The old graph vote keeps its evidence, but cannot finish at the remaining stage.
+      const staleDecision=stalePage.waitForResponse(res=>new URL(res.url()).pathname==="/api/"+staleGraph.path+"/votes");
+      await staleApprove.click();
+      assert.equal((await staleDecision).status(),409);
+      assert.equal((await api(writer,staleGraph.path+"?workspace=true",200)).settings.published,null);
+      // The group still contains another active, previously unvoted approver. Check both formats and channels.
+      for(const {structured,publication,read,request} of remaining){
+        const current=await api(peerToken,publication.path+"?workspace=true",200);
+        const page=await peerContext.newPage();
+        await page.goto(portal+"#/workspace/"+publication.id+"?revision="+current.id);
+        const approve=page.getByRole("button",{name:"この版を承認",exact:true});
+        await approve.waitFor();
+        if(structured) await page.locator("#publication-stage").selectOption(publication.id+"/choice");
+        if(structured && guideCapture) await guideCapture(page,"100-graph-remaining-approver",page.locator(".approval-graph").first());
+        const proved=page.waitForResponse(res=>new URL(res.url()).pathname==="/api/"+publication.path+"/votes");
+        await approve.press("Enter");
+        const decision=await proved;
+        assert.equal(decision.status(),200);
+        assert.equal((await decision.json()).published,current.id);
+        const accessPage=await peerContext.newPage();
+        await accessPage.goto(portal+"#/requests/"+request.id);
+        const accept=accessPage.getByRole("button",{name:"閲覧を承認",exact:true});
+        await accept.waitFor();
+        if(structured) await accessPage.locator("#access-stage-"+request.id).selectOption(read.id+"/choice");
+        const final=accessPage.waitForResponse(res=>new URL(res.url()).pathname==="/api/access-requests/"+request.id+"/votes");
+        await accept.press("Enter");
+        assert.equal((await final).status(),200);
+        assert.equal((await api(reader,read.path,200)).id,read.revision.published);
+        await Promise.all([page.close(),accessPage.close()]);
+      }
+    }
     return screenshots;
-  } finally {await Promise.all(contexts.map(context=>context.close()));await fixture.close();}
+  } finally {
+    try{
+      if(isolate){
+        const policy=await api(admin,"approval-policy",200);
+        await api(admin,"approval-policy",200,"PUT",{...policyTerms,expected:policy.generation});
+      }
+    }finally{
+      await Promise.all(contexts.map(context=>context.close()));await fixture.close();
+    }
+  }
 };
 
 if(require.main===module) (async()=>{

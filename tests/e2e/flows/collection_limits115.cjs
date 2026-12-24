@@ -49,7 +49,10 @@ module.exports = async (browser,portal,capture=async()=>{}) => {
       assert.ok(await control.evaluate(el=>el===document.activeElement));
       await same(control,expected);
       assert.deepEqual(writes,[],"[selection-count-no-write]");
-      if(id) await capture(page,id,control);
+      if(id==="115-selection-viewers") await capture(page,"115-selection-viewers",control);
+      else if(id==="115-selection-auto-values") await capture(page,"115-selection-auto-values",control);
+      else if(id==="115-selection-metadata") await capture(page,"115-selection-metadata",control);
+      else assert.equal(id,undefined);
     };
     await page.goto(new URL("#/workspace",portal).href);
     await page.locator("details.create > summary").click();

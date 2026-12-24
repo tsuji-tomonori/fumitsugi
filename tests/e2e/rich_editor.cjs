@@ -267,7 +267,7 @@ async function blankDraft(browser, origin, project, folder, screen) {
  } finally {await actor.close();}
 }
 
-module.exports = async function richEditor(browser, origin, folder="build/evidence/screenshots") {
+module.exports = async function richEditor(browser, origin, folder="build/evidence/screenshots", guideCapture) {
  origin = origin.replace(/\/$/, "");
  const actor = await browser.newContext({locale:"ja-JP", viewport:{width:1280,height:960}});
  try {
@@ -338,12 +338,14 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   assert.ok(formatted.includes("|:---|---:|"));
   await mode.click();
   const table=body.locator("table");
+  if(guideCapture) await guideCapture(page,"100-rich-table-change",table.getByRole("textbox",{name:"表のセル 2"}));
   await table.getByRole("textbox",{name:"表のセル 2"}).fill("請求書");
   await button("Markdown原文").click();
   assert.ok((await source.inputValue()).includes("|交通費|請求書|"));
   await mode.click();
   const screenshots = ["demo-rich-edit-pc","demo-rich-edit-tablet","demo-rich-edit-mobile","demo-rich-edit-empty-draft"];
-  await capture(page, folder, screenshots[0]);
+  if(guideCapture) await guideCapture(page,"demo-rich-edit-pc",body);
+  else await capture(page, folder, screenshots[0]);
   await page.setViewportSize({width:820,height:1180});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   await capture(page, folder, screenshots[1]);
@@ -363,6 +365,10 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   await mobileEditor(browser, origin, mobileDoc.id, folder, screenshots[2]);
   await blankDraft(browser, origin, project, folder, screenshots[3]);
   await require("./flows/editor_history145.cjs")(browser,origin);
-  return screenshots;
+  const structures=await require("./flows/editor_structure145.cjs")(browser,origin+"/");
+  assert.deepEqual(structures.map(row=>row.width),[1280,390]);
+  assert.ok(structures.every(row=>row.source_sha256===row.restored_sha256&&row.original_published&&row.save_status===200&&row.publication_status===201&&row.sections===1));
+  console.log("QA-133: 常設書式・表構造・IME取消・原文の再保存 "+JSON.stringify(structures));
+  return guideCapture?screenshots.slice(1):screenshots;
  } finally {await actor.close();}
 };

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-module.exports = async function attachmentFeedback(browser, portal, widths = [390, 820, 1440], screenshotsDir) {
+module.exports = async function attachmentFeedback(browser, portal, widths = [390, 820, 1440], screenshotsDir, guideCapture) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const seed = await browser.newContext();
   const evidence = process.env.FUMITSUGI_ATTACHMENT_FEEDBACK_DIR;
@@ -174,11 +174,14 @@ module.exports = async function attachmentFeedback(browser, portal, widths = [39
           await screenshot("04-unavailable");
           if (screenshotsDir && width===390) {
             const id = "145-attachment-unavailable";
-            await feedback.scrollIntoViewIfNeeded();
-            await feedback.evaluate(item=>item.style.outline="3px solid #b42318");
-            await page.screenshot({path:path.join(screenshotsDir,id+".png"),animations:"disabled"});
-            await feedback.evaluate(item=>item.style.removeProperty("outline"));
-            screenshots.push(id);
+            if(guideCapture) await guideCapture(page,"145-attachment-unavailable",feedback);
+            else {
+              await feedback.scrollIntoViewIfNeeded();
+              await feedback.evaluate(item=>item.style.outline="3px solid #b42318");
+              await page.screenshot({path:path.join(screenshotsDir,id+".png"),animations:"disabled"});
+              await feedback.evaluate(item=>item.style.removeProperty("outline"));
+              screenshots.push(id);
+            }
           }
         } finally {
           unblock();

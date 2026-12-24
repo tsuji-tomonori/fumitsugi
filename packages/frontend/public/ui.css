@@ -237,10 +237,15 @@ button.danger:focus-visible { outline-color: var(--error); }
 .reading-toc button { width: 100%; margin: .15rem 0; text-align: start; border: 0; }
 .source-section { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 @media (max-width: 1119px) {
-  .reading-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "body"; gap: var(--gap-none); }
-  .reader-drawer-launchers { display: flex; gap: var(--gap-inline); margin-inline-start: auto; }
+  .reading-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "body" "side"; gap: var(--gap); }
+  .view-modes { gap: var(--gap-inline); }
+  .view-modes button { padding-inline: .45rem; margin-inline-end: 0; }
+  .reader-drawer-launchers { display: flex; gap: var(--gap-tight); margin-inline-start: auto; }
   .reader-drawer-launchers button { min-width: 44px; padding-inline: .45rem; }
   #reader-open-ai { color: var(--ai-ink); }
+}
+@media (max-width: 360px) {
+  .reader-card { --reader-mode-clearance: 8rem; }
 }
 .reader-ai {
   padding: .85rem;

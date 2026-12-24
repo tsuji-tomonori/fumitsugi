@@ -70,5 +70,665 @@
     "組織",
     "#/organization",
     "ACCESS-027"
+  ],
+  "100-answer-insufficient": [
+    "閲覧する人",
+    "質問",
+    "#/questions",
+    "KNOW-036"
+  ],
+  "94-access-withdrawn": [
+    "閲覧する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-042"
+  ],
+  "94-favorites": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-039"
+  ],
+  "94-profile-saved": [
+    "閲覧する人",
+    "組織",
+    "#/organization",
+    "ACCESS-043"
+  ],
+  "94-rule-approved": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "KNOW-005"
+  ],
+  "100-audit-export": [
+    "監査担当",
+    "閲覧状況",
+    "#/activity",
+    "OPS-051"
+  ],
+  "100-inquiry-response": [
+    "管理者",
+    "操作履歴",
+    "#/activity-history",
+    "OPS-045"
+  ],
+  "100-notice-retry": [
+    "閲覧する人",
+    "公開通知",
+    "#/notices",
+    "UI-061"
+  ],
+  "94-reader-revoked": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "ACCESS-040"
+  ],
+  "94-after-revocation": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "KNOW-035"
+  ],
+  "94-notice-outsider": [
+    "閲覧する人",
+    "公開通知",
+    "#/notices",
+    "ACCESS-029"
+  ],
+  "94-current-citation": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "145-header-search-ime": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-056"
+  ],
+  "115-list-search-invalid": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-084"
+  ],
+  "115-header-search-invalid": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-084"
+  ],
+  "100-space-filter": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-037"
+  ],
+  "94-first-withdrawn": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-038"
+  ],
+  "94-personal-files": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-046"
+  ],
+  "94-owner-published": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-047"
+  ],
+  "105-route-trial-1280": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "ACCESS-044"
+  ],
+  "115-selection-viewers": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-086"
+  ],
+  "115-selection-auto-values": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-086"
+  ],
+  "115-selection-metadata": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-086"
+  ],
+  "94-leader-conflict": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-029"
+  ],
+  "145-return-reason-limit-1280": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-078"
+  ],
+  "115-rule-checks-duplicate": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-075"
+  ],
+  "115-review-quote-invalid": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-085"
+  ],
+  "94-invite-accepted": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "ACCESS-025"
+  ],
+  "115-invite-invalid": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "UI-063"
+  ],
+  "100-metadata-filter": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "ACCESS-009"
+  ],
+  "100-access-revoked": [
+    "承認する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-014"
+  ],
+  "94-role-revoked": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "ACCESS-028"
+  ],
+  "100-usage-after-move": [
+    "監査担当",
+    "閲覧状況",
+    "#/activity",
+    "OPS-053"
+  ],
+  "100-publish-confirm": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-001"
+  ],
+  "100-self-approval-blocked": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-036"
+  ],
+  "110-publication-paused": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-042"
+  ],
+  "145-cover-desktop": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-047"
+  ],
+  "110-publication-controls": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-048"
+  ],
+  "110-reader-current": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-049"
+  ],
+  "94-transfer-saved": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "QA-072"
+  ],
+  "100-nav-current": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-003"
+  ],
+  "100-task-board": [
+    "承認する人",
+    "操作履歴",
+    "#/activity-history",
+    "UI-036"
+  ],
+  "demo-rich-edit-pc": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
+  ],
+  "145-attachment-unavailable": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-055"
+  ],
+  "109-notice-tab-read": [
+    "閲覧する人",
+    "公開通知",
+    "#/notices",
+    "UI-062"
+  ],
+  "100-share-link": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "ACCESS-035"
+  ],
+  "100-review-diff": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-045"
+  ],
+  "100-bulletin-limit": [
+    "管理者",
+    "公開通知",
+    "#/notices",
+    "UI-068"
+  ],
+  "100-profile-limit": [
+    "閲覧する人",
+    "組織",
+    "#/organization",
+    "UI-069"
+  ],
+  "100-inquiry-limit": [
+    "管理者",
+    "操作履歴",
+    "#/activity-history",
+    "UI-070"
+  ],
+  "100-metadata-key-limit": [
+    "管理者",
+    "メタデータ・承認設定",
+    "#/settings",
+    "UI-072"
+  ],
+  "100-document-create-guard": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-073"
+  ],
+  "100-rule-discard": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-074"
+  ],
+  "100-metadata-label-limit": [
+    "管理者",
+    "メタデータ・承認設定",
+    "#/settings",
+    "UI-076"
+  ],
+  "100-policy-order-limit": [
+    "管理者",
+    "メタデータ・承認設定",
+    "#/settings",
+    "UI-077"
+  ],
+  "100-access-return-limit": [
+    "承認する人",
+    "閲覧申請",
+    "#/requests",
+    "UI-079"
+  ],
+  "100-public-question-limit": [
+    "閲覧する人",
+    "質問",
+    "#/questions",
+    "UI-080"
+  ],
+  "100-reader-question-limit": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-081"
+  ],
+  "100-group-cancel": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "UI-082"
+  ],
+  "100-personal-draft-byte-limit": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-083"
+  ],
+  "100-title-validation-description": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-057"
+  ],
+  "100-org-destination-required": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "UI-059"
+  ],
+  "100-rich-table-change": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-035"
+  ],
+  "100-revoked-citation": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "ACCESS-003"
+  ],
+  "100-revoked-midread": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "ACCESS-041"
+  ],
+  "100-intake-missing": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-064"
+  ],
+  "100-intake-duplicate": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-052"
+  ],
+  "100-intake-preview": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-065"
+  ],
+  "100-reader-deadline-inline": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-066"
+  ],
+  "100-reader-deadline-drawer": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-067"
+  ],
+  "100-revision-reason-limit": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-071"
+  ],
+  "100-pagination-last": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-041"
+  ],
+  "100-changed-scope": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-050"
+  ],
+  "100-guide-index": [
+    "閲覧する人",
+    "操作ガイド",
+    "#/guide",
+    "UI-002"
+  ],
+  "100-account-switch": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "ACCESS-023"
+  ],
+  "100-replayed-grounding": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "KNOW-004"
+  ],
+  "100-three-valued": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "KNOW-007"
+  ],
+  "100-roster-identity": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "ACCESS-024"
+  ],
+  "100-revision-conflict": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-002"
+  ],
+  "100-legacy-revision": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-034"
+  ],
+  "100-revision-body-limit": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-004"
+  ],
+  "100-removed-approver": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-007"
+  ],
+  "100-field-visibility": [
+    "承認する人",
+    "組織",
+    "#/organization",
+    "ACCESS-007"
+  ],
+  "100-reassigned-reviewer": [
+    "承認する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-010"
+  ],
+  "100-inherited-approval": [
+    "閲覧する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-011"
+  ],
+  "100-conditional-approval": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "ACCESS-012"
+  ],
+  "100-descendant-visibility": [
+    "閲覧する人",
+    "組織",
+    "#/organization",
+    "ACCESS-013"
+  ],
+  "100-semantic-search": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "KNOW-002"
+  ],
+  "100-fallback-grounding": [
+    "閲覧する人",
+    "質問",
+    "#/questions",
+    "KNOW-037"
+  ],
+  "100-candidate-boundary": [
+    "閲覧する人",
+    "質問",
+    "#/questions",
+    "KNOW-038"
+  ],
+  "100-dictionary-scope": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "KNOW-039"
+  ],
+  "100-deadline-ambiguity": [
+    "閲覧する人",
+    "質問",
+    "#/questions",
+    "KNOW-040"
+  ],
+  "105-graph-access-1280": [
+    "承認する人",
+    "閲覧申請",
+    "#/requests",
+    "ACCESS-045"
+  ],
+  "100-suspension-impact": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "ACCESS-046"
+  ],
+  "100-audit-snapshot": [
+    "監査担当",
+    "閲覧状況",
+    "#/activity",
+    "OPS-059"
+  ],
+  "105-graph-edit-1280": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-051"
+  ],
+  "105-graph-progress-1280": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "PUB-051"
+  ],
+  "115-editor-section-invalid": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-087"
+  ],
+  "115-editor-file-invalid": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-087"
+  ],
+  "115-dashboard-period-invalid": [
+    "監査担当",
+    "閲覧状況",
+    "#/activity",
+    "UI-088"
+  ],
+  "115-dashboard-trace-invalid": [
+    "監査担当",
+    "閲覧状況",
+    "#/activity",
+    "UI-088"
+  ],
+  "115-org-parent": [
+    "管理者",
+    "組織",
+    "#/organization",
+    "UI-089"
+  ],
+  "115-review-rejected": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-091"
+  ],
+  "115-replay-rejected": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-091"
+  ],
+  "115-rule-title-invalid": [
+    "執筆する人",
+    "レビュー",
+    "#/reviews",
+    "UI-092"
+  ],
+  "115-metadata-retry": [
+    "管理者",
+    "メタデータ・承認設定",
+    "#/settings",
+    "UI-092"
+  ],
+  "115-review-old-source-denied": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-093"
+  ],
+  "115-review-rights-denied": [
+    "承認する人",
+    "レビュー",
+    "#/reviews",
+    "UI-093"
+  ],
+  "100-graph-remaining-approver": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "ACCESS-047"
+  ],
+  "100-catalog-page-bounded": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "PUB-052"
   ]
 }

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const sample = "iVBORw0KGgoAAAANSUhEUgAAAWgAAAB4CAIAAABQJv+tAAAByklEQVR42u3csQ2AIBBAUWawdzVaXMCBGYDKBawsNbHAXM6XvAnI8YsLofRjALxSHAEgHIBwAMIBCAcgHADCAQgHIByAcADCASAcgHAAwgEIByAcAMIBCAcgHIBwAMIBCAeAcADCAQgHIByAcAAIByAcgHAAwnFn2WoyRgfhEA7hAOEQDhAO4QDhEA4QDuEA4RAO4QDhEA4QDuEA4Zhxk4UDhEM4QDiEA4RDOEA4hCNEONa9kYZwCIdwIByxwxG5ZcKBcAiHcCAcwiEcCIdwCAfCIRyWo8IhHMIhHOAdh3AIBwiHcIBwCAcIh3CAcAgHCIdwCAcIh3CAcAgHCIdwgHAIBwiHcAgHCIdwgHAIBwiHcIBwxLiowgHCIRwgHMJx8WuWH7qEQziEQziEw3JUOIRDOIRDOIQD4RAOhEM4hAPhEA7hAOEQDhAO4RAO+E84PmZ0EA7hEA4QDuEA4RAOEA7hAOEQDhAO4RAOEA7hAOEQDhAO4QDhEA4QDuEQDhAO4QDhEA7IGw5AOADhABAOQDgA4QCEAxAOAOEAhAMQDkA4AOEAEA5AOADhAIQDEA4A4QCEAxAOQDgA4QCEA0A4AOEAhAMQDkA4AJ6crmRkouqF31MAAAAASUVORK5CYII=";
-module.exports = async function coverReader(browser, origin, folder="build/evidence/screenshots") {
+module.exports = async function coverReader(browser, origin, folder="build/evidence/screenshots", guideCapture) {
   origin = origin.replace(/\/$/, "");
   const actor = await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});
   const headers = {Authorization:"Bearer browser-fixture", "X-Test-Screen":"documents"};
@@ -86,7 +86,8 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
       assert.doesNotMatch(await page.locator("body").innerText(), /(?:browser|reader|review|login)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
       await page.screenshot({path:folder+"/"+key+".png",fullPage:true,animations:"disabled"});
     };
-    await capture(keys[0]);
+    if(guideCapture) await guideCapture(page,"145-cover-desktop",image);
+    else await capture(keys[0]);
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await capture(keys[1]);
@@ -104,6 +105,6 @@ module.exports = async function coverReader(browser, origin, folder="build/evide
     await page.reload();
     await page.getByText("帰着後4営業日以内。",{exact:true}).waitFor();
     assert.equal(await page.locator(".reader-cover").count(),0);
-    return keys;
+    return guideCapture?keys.slice(1):keys;
   } finally {await actor.close();}
 };

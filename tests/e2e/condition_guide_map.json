@@ -1,0 +1,3076 @@
+{
+  "user": {
+    "ACCESS-001": {
+      "locations": [
+        [
+          "guest",
+          "login",
+          "社内アカウントでログインする"
+        ]
+      ],
+      "screens": [
+        "100-login"
+      ],
+      "guide": [],
+      "guide_gap": "ログイン前のため認証済み操作ガイドではなく公開手順として案内します。",
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "assert.ok(signedCookie && signedCookie.httpOnly && signedCookie.secure)"
+        ]
+      ],
+      "public_guide": [
+        "100-login"
+      ]
+    },
+    "ACCESS-003": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "閲覧権を失った文書と添付を開き直す"
+        ],
+        [
+          "reader",
+          "questions",
+          "検索と回答を確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "作業版を開き直す"
+        ]
+      ],
+      "screens": [
+        "100-revoked-citation"
+      ],
+      "guide": [
+        "100-revoked-citation"
+      ],
+      "followups": [
+        [
+          "lifecycle",
+          "tests/e2e/flows/revocation145.cjs",
+          "[revoked-attachment-guidance]"
+        ]
+      ]
+    },
+    "ACCESS-004": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "全体の承認経路を設定する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "最新経路で再提出する"
+        ]
+      ],
+      "screens": [
+        "metadata"
+      ],
+      "guide": [
+        "metadata"
+      ]
+    },
+    "ACCESS-006": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "部署・プロジェクトと所属を確認する"
+        ]
+      ],
+      "screens": [
+        "group"
+      ],
+      "guide": [
+        "group"
+      ]
+    },
+    "ACCESS-007": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "項目の公開範囲を設定する"
+        ],
+        [
+          "approver",
+          "organization",
+          "所属員のプロジェクトを確認する"
+        ]
+      ],
+      "screens": [
+        "100-field-visibility"
+      ],
+      "guide": [
+        "100-field-visibility"
+      ]
+    },
+    "ACCESS-008": {
+      "locations": [
+        [
+          "reader",
+          "requests",
+          "進捗と差戻しを確認し再申請する"
+        ],
+        [
+          "approver",
+          "requests",
+          "担当段階を承認する"
+        ],
+        [
+          "reader",
+          "documents",
+          "本文・添付を読む"
+        ]
+      ],
+      "screens": [
+        "access-approved",
+        "access-intermediate",
+        "access-pending",
+        "access-vote"
+      ],
+      "guide": [
+        "access-pending",
+        "access-vote"
+      ]
+    },
+    "ACCESS-009": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "属性で絞り込む"
+        ],
+        [
+          "admin",
+          "settings",
+          "属性の公開範囲を変更する"
+        ]
+      ],
+      "screens": [
+        "100-metadata-filter",
+        "access-pending",
+        "metadata"
+      ],
+      "guide": [
+        "100-metadata-filter"
+      ]
+    },
+    "ACCESS-010": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "承認担当者を変更する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "作業版を開き直す"
+        ],
+        [
+          "approver",
+          "requests",
+          "申請一覧を確認する"
+        ]
+      ],
+      "screens": [
+        "100-reassigned-reviewer"
+      ],
+      "guide": [
+        "100-reassigned-reviewer"
+      ]
+    },
+    "ACCESS-011": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "上位部署の閲覧承認を設定する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "文書の閲覧条件を設定する"
+        ],
+        [
+          "reader",
+          "requests",
+          "閲覧申請の経路を確認する"
+        ]
+      ],
+      "screens": [
+        "100-inherited-approval"
+      ],
+      "guide": [
+        "100-inherited-approval"
+      ]
+    },
+    "ACCESS-012": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "承認条件と委任を設定する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "閲覧承認を省略する所属・役職を設定する"
+        ]
+      ],
+      "screens": [
+        "100-conditional-approval"
+      ],
+      "guide": [
+        "100-conditional-approval"
+      ]
+    },
+    "ACCESS-013": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "配下の所属を確認する"
+        ],
+        [
+          "reader",
+          "organization",
+          "閲覧可能な項目だけを確認する"
+        ]
+      ],
+      "screens": [
+        "100-descendant-visibility"
+      ],
+      "guide": [
+        "100-descendant-visibility"
+      ]
+    },
+    "ACCESS-014": {
+      "locations": [
+        [
+          "approver",
+          "requests",
+          "既存の閲覧承認を取り消す"
+        ],
+        [
+          "reader",
+          "documents",
+          "本文・添付を再度開く"
+        ],
+        [
+          "reader",
+          "requests",
+          "再申請する"
+        ]
+      ],
+      "screens": [
+        "100-access-revoked",
+        "108-access-revoked-board"
+      ],
+      "guide": [
+        "100-access-revoked"
+      ]
+    },
+    "ACCESS-015": {
+      "locations": [
+        [
+          "guest",
+          "login",
+          "本人確認なしで業務画面へ進もうとする"
+        ]
+      ],
+      "screens": [
+        "100-login-required"
+      ],
+      "guide": [],
+      "guide_gap": "ログイン前のため認証済み操作ガイドではなく公開手順として案内します。",
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await separate.getByRole(\"heading\",{name:\"文継にログイン\"}).waitFor()"
+        ]
+      ],
+      "public_guide": [
+        "100-login-required"
+      ]
+    },
+    "ACCESS-023": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "別タブでログイン・ログアウトし画面を更新する"
+        ]
+      ],
+      "screens": [
+        "100-account-switch"
+      ],
+      "guide": [
+        "100-account-switch"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "assert.equal(who,\"second-reader\")"
+        ]
+      ]
+    },
+    "ACCESS-024": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "所属一覧と氏名・表示名を確認する"
+        ]
+      ],
+      "screens": [
+        "100-roster-identity"
+      ],
+      "guide": [
+        "100-roster-identity"
+      ]
+    },
+    "ACCESS-025": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "利用者を招待する"
+        ]
+      ],
+      "screens": [
+        "115-invite-invalid",
+        "94-invite-accepted"
+      ],
+      "guide": [
+        "94-invite-accepted"
+      ]
+    },
+    "ACCESS-027": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "組織の移管・削除前に影響を確認して確定する"
+        ]
+      ],
+      "screens": [
+        "org-transfer"
+      ],
+      "guide": [
+        "org-transfer"
+      ]
+    },
+    "ACCESS-028": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "管理権限を変更する"
+        ],
+        [
+          "admin",
+          "settings",
+          "設定を開き直す"
+        ]
+      ],
+      "screens": [
+        "94-role-revoked"
+      ],
+      "guide": [
+        "94-role-revoked"
+      ]
+    },
+    "ACCESS-029": {
+      "locations": [
+        [
+          "reader",
+          "notices",
+          "通知に表示される部署・プロジェクトを確認する"
+        ]
+      ],
+      "screens": [
+        "94-notice-member",
+        "94-notice-outsider"
+      ],
+      "guide": [
+        "94-notice-outsider"
+      ]
+    },
+    "ACCESS-035": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "共有URLで本文を開く"
+        ],
+        [
+          "writer",
+          "workspace",
+          "作業版への共有URLを開く"
+        ],
+        [
+          "approver",
+          "requests",
+          "閲覧承認への共有URLを開く"
+        ]
+      ],
+      "screens": [
+        "100-share-link"
+      ],
+      "guide": [
+        "100-share-link"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "assert.match(publicationLink"
+        ]
+      ]
+    },
+    "ACCESS-040": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "取消直後に同じ版の添付を開く"
+        ]
+      ],
+      "screens": [
+        "94-reader-revoked"
+      ],
+      "guide": [
+        "94-reader-revoked"
+      ]
+    },
+    "ACCESS-041": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "閲覧中に別接続の取消・改訂後を確認する"
+        ]
+      ],
+      "screens": [
+        "100-revoked-midread"
+      ],
+      "guide": [
+        "100-revoked-midread"
+      ],
+      "followups": [
+        [
+          "lifecycle",
+          "tests/e2e/flows/revocation145.cjs",
+          "[shelf-access-current]"
+        ]
+      ]
+    },
+    "ACCESS-042": {
+      "locations": [
+        [
+          "reader",
+          "requests",
+          "閲覧申請を取り下げ、理由と再申請を確認する"
+        ],
+        [
+          "approver",
+          "requests",
+          "申請を差し戻す"
+        ]
+      ],
+      "screens": [
+        "94-access-withdrawn"
+      ],
+      "guide": [
+        "94-access-withdrawn"
+      ]
+    },
+    "ACCESS-043": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "本人のプロフィールを保存する"
+        ],
+        [
+          "admin",
+          "organization",
+          "利用停止を確認する"
+        ]
+      ],
+      "screens": [
+        "94-profile-saved"
+      ],
+      "guide": [
+        "94-profile-saved"
+      ]
+    },
+    "ACCESS-044": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "未保存の条件で次回の公開・閲覧経路を試行する"
+        ]
+      ],
+      "screens": [
+        "105-graph-layer-trial-1280",
+        "105-graph-layer-trial-390",
+        "105-route-trial-1280",
+        "105-route-trial-390"
+      ],
+      "guide": [
+        "105-route-trial-1280"
+      ]
+    },
+    "KNOW-002": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "意味の近い公開文書を検索する"
+        ]
+      ],
+      "screens": [
+        "100-semantic-search"
+      ],
+      "guide": [
+        "100-semantic-search"
+      ]
+    },
+    "KNOW-003": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "根拠を調べる"
+        ]
+      ],
+      "screens": [
+        "question"
+      ],
+      "guide": [
+        "question"
+      ]
+    },
+    "KNOW-004": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "承認済み規程と根拠で判定する"
+        ]
+      ],
+      "screens": [
+        "100-replayed-grounding"
+      ],
+      "guide": [
+        "100-replayed-grounding"
+      ]
+    },
+    "KNOW-005": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "承認した規程の判定・再現を確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "文書を承認する"
+        ]
+      ],
+      "screens": [
+        "94-rule-approved",
+        "94-rule-evaluated",
+        "94-rule-replayed"
+      ],
+      "guide": [
+        "94-rule-approved"
+      ]
+    },
+    "KNOW-006": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "文書を検索し公開版を読む"
+        ],
+        [
+          "reader",
+          "questions",
+          "回答と引用を確認する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "文書を公開する"
+        ],
+        [
+          "auditor",
+          "activity",
+          "集計を確認する"
+        ],
+        [
+          "reader",
+          "notices",
+          "通知を確認する"
+        ]
+      ],
+      "screens": [
+        "145-returned-citation-1280",
+        "145-returned-citation-390",
+        "answer",
+        "group",
+        "metrics",
+        "search"
+      ],
+      "guide": [
+        "search"
+      ]
+    },
+    "KNOW-007": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "規程の観点を判定する"
+        ]
+      ],
+      "screens": [
+        "100-three-valued"
+      ],
+      "guide": [
+        "100-three-valued"
+      ]
+    },
+    "KNOW-035": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "権限変更前後に文書を検索する"
+        ],
+        [
+          "reader",
+          "questions",
+          "回答の引用を確認する"
+        ]
+      ],
+      "screens": [
+        "94-after-revocation"
+      ],
+      "guide": [
+        "94-after-revocation"
+      ]
+    },
+    "KNOW-036": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "根拠不足の回答から問い合わせる"
+        ]
+      ],
+      "screens": [
+        "100-answer-insufficient",
+        "94-answer-ticket"
+      ],
+      "guide": [
+        "100-answer-insufficient"
+      ]
+    },
+    "KNOW-037": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "推論障害時の回答と根拠を確認する"
+        ]
+      ],
+      "screens": [
+        "100-fallback-grounding"
+      ],
+      "guide": [
+        "100-fallback-grounding"
+      ]
+    },
+    "KNOW-038": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "許可された版・節だけが引用されることを確認する"
+        ]
+      ],
+      "screens": [
+        "100-candidate-boundary"
+      ],
+      "guide": [
+        "100-candidate-boundary"
+      ]
+    },
+    "KNOW-039": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "分類候補の辞書を設定する"
+        ],
+        [
+          "reader",
+          "documents",
+          "分類値を検索する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "本文から対象分類だけを提案する"
+        ]
+      ],
+      "screens": [
+        "100-dictionary-scope"
+      ],
+      "guide": [
+        "100-dictionary-scope"
+      ]
+    },
+    "KNOW-040": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "期限について質問する"
+        ],
+        [
+          "reader",
+          "documents",
+          "文書内で期限について質問する"
+        ]
+      ],
+      "screens": [
+        "100-deadline-ambiguity"
+      ],
+      "guide": [
+        "100-deadline-ambiguity"
+      ]
+    },
+    "OPS-030": {
+      "locations": [
+        [
+          "reader",
+          "activity-history",
+          "操作の詳細を開き要求IDで問い合わせる"
+        ],
+        [
+          "auditor",
+          "activity",
+          "所属の監査を確認する"
+        ]
+      ],
+      "screens": [
+        "inquiry"
+      ],
+      "guide": [
+        "inquiry"
+      ]
+    },
+    "OPS-045": {
+      "locations": [
+        [
+          "admin",
+          "activity-history",
+          "問い合わせに回答して完了する"
+        ],
+        [
+          "reader",
+          "notices",
+          "回答の通知を確認する"
+        ]
+      ],
+      "screens": [
+        "100-inquiry-response",
+        "108-inquiry-acknowledged",
+        "115-inquiry-empty-1280-dark",
+        "115-inquiry-empty-1280-light",
+        "115-inquiry-empty-390-dark",
+        "115-inquiry-empty-390-light"
+      ],
+      "guide": [
+        "100-inquiry-response"
+      ]
+    },
+    "OPS-051": {
+      "locations": [
+        [
+          "writer",
+          "activity",
+          "文書横断で集計する"
+        ],
+        [
+          "auditor",
+          "activity",
+          "閲覧明細と所属監査を確認して出力する"
+        ]
+      ],
+      "screens": [
+        "100-audit-export",
+        "usage-counts",
+        "usage-counts-1280-dark",
+        "usage-counts-1280-light",
+        "usage-counts-390-dark",
+        "usage-group-closed-narrow",
+        "usage-group-open-narrow",
+        "usage-retry",
+        "usage-retry-1280-dark",
+        "usage-retry-1280-light",
+        "usage-retry-390-dark",
+        "usage-scope"
+      ],
+      "guide": [
+        "100-audit-export"
+      ]
+    },
+    "OPS-053": {
+      "locations": [
+        [
+          "auditor",
+          "activity",
+          "異動後の集計範囲と所属監査履歴を確認する"
+        ]
+      ],
+      "screens": [
+        "100-usage-after-move",
+        "usage-scope"
+      ],
+      "guide": [
+        "100-usage-after-move"
+      ]
+    },
+    "PUB-001": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "版を保存して公開申請する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "承認して公開する"
+        ],
+        [
+          "reader",
+          "documents",
+          "旧版・新版を読む"
+        ]
+      ],
+      "screens": [
+        "100-publish-confirm",
+        "document"
+      ],
+      "guide": [
+        "100-publish-confirm"
+      ]
+    },
+    "PUB-002": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "改訂する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "古い審査対象を開いて判断する"
+        ]
+      ],
+      "screens": [
+        "100-revision-conflict"
+      ],
+      "guide": [
+        "100-revision-conflict"
+      ]
+    },
+    "PUB-003": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "編集一覧で承認段階を確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "担当の版を開いて判断する"
+        ]
+      ],
+      "screens": [
+        "approval",
+        "publication-list"
+      ],
+      "guide": [
+        "approval"
+      ]
+    },
+    "PUB-004": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "本文・添付を入力し修正する"
+        ]
+      ],
+      "screens": [
+        "100-revision-body-limit"
+      ],
+      "guide": [
+        "100-revision-body-limit"
+      ]
+    },
+    "PUB-007": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "管理権限を変更する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "残り段階を承認する"
+        ]
+      ],
+      "screens": [
+        "100-removed-approver"
+      ],
+      "guide": [
+        "100-removed-approver"
+      ]
+    },
+    "PUB-033": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "入力エラーを直して保存前プレビューを確認する"
+        ]
+      ],
+      "screens": [
+        "preview"
+      ],
+      "guide": [
+        "preview"
+      ]
+    },
+    "PUB-034": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "既存版を開いて改訂履歴を確認する"
+        ]
+      ],
+      "screens": [
+        "100-legacy-revision"
+      ],
+      "guide": [
+        "100-legacy-revision"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/publication_control110.cjs",
+          "assert.deepEqual(history.map(row=>[row.id,row.current])"
+        ]
+      ]
+    },
+    "PUB-036": {
+      "locations": [
+        [
+          "approver",
+          "workspace",
+          "担当の版を承認するか差し戻す"
+        ],
+        [
+          "writer",
+          "workspace",
+          "自分の承認待ちの版を開いて操作できないことを確認する"
+        ]
+      ],
+      "screens": [
+        "100-self-approval-blocked"
+      ],
+      "guide": [
+        "100-self-approval-blocked"
+      ]
+    },
+    "PUB-038": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "公開申請を取り下げ、差戻し理由を確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "古い申請を判断する"
+        ]
+      ],
+      "screens": [
+        "115-publication-return-empty-1280-dark",
+        "115-publication-return-empty-1280-light",
+        "115-publication-return-empty-390-dark",
+        "115-publication-return-empty-390-light",
+        "94-first-withdrawn"
+      ],
+      "guide": [
+        "94-first-withdrawn"
+      ]
+    },
+    "PUB-039": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "お気に入りと最近見た文書を確認し解除する"
+        ]
+      ],
+      "screens": [
+        "94-favorites"
+      ],
+      "guide": [
+        "94-favorites"
+      ]
+    },
+    "PUB-040": {
+      "locations": [
+        [
+          "admin",
+          "notices",
+          "通知対象を確認して送信する"
+        ],
+        [
+          "reader",
+          "notices",
+          "未読と要対応を確認する"
+        ],
+        [
+          "writer",
+          "notices",
+          "公開された版を開いて内容を確認する"
+        ]
+      ],
+      "screens": [
+        "109-notice-tab-read",
+        "notices"
+      ],
+      "guide": [
+        "notices"
+      ]
+    },
+    "PUB-041": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "文書一覧の範囲とページを確認する"
+        ],
+        [
+          "reader",
+          "notices",
+          "通知一覧を確認する"
+        ],
+        [
+          "admin",
+          "organization",
+          "名簿を確認する"
+        ]
+      ],
+      "screens": [
+        "100-pagination-last"
+      ],
+      "guide": [
+        "100-pagination-last"
+      ]
+    },
+    "PUB-042": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "個人下書きを保存し掲載停止・再公開する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開版と添付を確認する"
+        ],
+        [
+          "reader",
+          "questions",
+          "引用を確認する"
+        ],
+        [
+          "reader",
+          "notices",
+          "通知を確認する"
+        ]
+      ],
+      "screens": [
+        "110-publication-controls",
+        "110-publication-paused",
+        "110-revision-grant",
+        "94-personal-files"
+      ],
+      "guide": [
+        "110-publication-controls",
+        "110-publication-paused",
+        "94-personal-files"
+      ]
+    },
+    "PUB-045": {
+      "locations": [
+        [
+          "approver",
+          "workspace",
+          "申請版と公開版の差分を確認する"
+        ]
+      ],
+      "screens": [
+        "100-review-diff"
+      ],
+      "guide": [
+        "100-review-diff"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/review_diff145.cjs",
+          "assert.deepEqual([proposalView.publication_comparison.base,proposalView.publication_comparison.proposed]"
+        ]
+      ]
+    },
+    "PUB-046": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "添付付き個人下書きを保存して読み直す"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開版を確認する"
+        ]
+      ],
+      "screens": [
+        "94-personal-files"
+      ],
+      "guide": [
+        "94-personal-files"
+      ]
+    },
+    "PUB-047": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "添付からカバーを指定する"
+        ],
+        [
+          "reader",
+          "documents",
+          "版とカバーを確認する"
+        ]
+      ],
+      "screens": [
+        "145-cover-desktop",
+        "145-cover-mobile"
+      ],
+      "guide": [
+        "145-cover-desktop"
+      ]
+    },
+    "PUB-048": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "公開履歴と受付停止・掲載停止・再公開を確認する"
+        ],
+        [
+          "reader",
+          "documents",
+          "閲覧承認によるアクセスを確認する"
+        ]
+      ],
+      "screens": [
+        "110-publication-controls",
+        "110-publication-paused",
+        "110-revision-grant"
+      ],
+      "guide": [
+        "110-publication-controls",
+        "110-publication-paused"
+      ]
+    },
+    "PUB-049": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "現行版の公開日を確認する"
+        ]
+      ],
+      "screens": [
+        "110-reader-current"
+      ],
+      "guide": [
+        "110-reader-current"
+      ]
+    },
+    "PUB-050": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "通常改訂と閲覧範囲変更を行う"
+        ],
+        [
+          "reader",
+          "documents",
+          "閲覧権と添付を確認する"
+        ],
+        [
+          "reader",
+          "questions",
+          "検索と回答を確認する"
+        ],
+        [
+          "reader",
+          "notices",
+          "通知を確認する"
+        ],
+        [
+          "auditor",
+          "activity",
+          "所属監査を確認する"
+        ]
+      ],
+      "screens": [
+        "100-changed-scope"
+      ],
+      "guide": [
+        "100-changed-scope"
+      ]
+    },
+    "QA-029": {
+      "locations": [
+        [
+          "approver",
+          "workspace",
+          "同じ版に二つのタブから判断して結果を確認する"
+        ]
+      ],
+      "screens": [
+        "94-leader-conflict"
+      ],
+      "guide": [
+        "94-leader-conflict"
+      ]
+    },
+    "QA-047": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "上限の入力と添付を使って公開する"
+        ],
+        [
+          "reader",
+          "documents",
+          "添付を取得する"
+        ]
+      ],
+      "screens": [
+        "94-owner-downloaded",
+        "94-owner-published"
+      ],
+      "guide": [
+        "94-owner-published"
+      ]
+    },
+    "QA-072": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "移管先の必須入力を確認する"
+        ],
+        [
+          "admin",
+          "activity-history",
+          "問い合わせの回答本文を修正する"
+        ]
+      ],
+      "screens": [
+        "94-transfer-saved"
+      ],
+      "guide": [
+        "94-transfer-saved"
+      ]
+    },
+    "UI-001": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文書名・本文の必須入力を修正する"
+        ],
+        [
+          "admin",
+          "organization",
+          "組織の必須入力を修正する"
+        ],
+        [
+          "approver",
+          "reviews",
+          "規程の入力を修正する"
+        ]
+      ],
+      "screens": [
+        "115-inquiry-empty-1280-dark",
+        "115-inquiry-empty-1280-light",
+        "115-inquiry-empty-390-dark",
+        "115-inquiry-empty-390-light",
+        "title"
+      ],
+      "guide": [
+        "title"
+      ]
+    },
+    "UI-002": {
+      "locations": [
+        [
+          "reader",
+          "guide",
+          "操作案内を開く"
+        ]
+      ],
+      "screens": [
+        "100-guide-index"
+      ],
+      "guide": [
+        "100-guide-index"
+      ]
+    },
+    "UI-003": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "目的別ナビと一覧の復帰を確認する"
+        ],
+        [
+          "reader",
+          "organization",
+          "プロフィールを編集して中止する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "目的別ナビを開閉する"
+        ],
+        [
+          "approver",
+          "requests",
+          "現在の申請を確認する"
+        ],
+        [
+          "admin",
+          "settings",
+          "設定画面の現在位置を確認する"
+        ],
+        [
+          "auditor",
+          "activity",
+          "閲覧状況の現在位置を確認する"
+        ]
+      ],
+      "screens": [
+        "100-nav-current",
+        "116-account-320-closed-dark",
+        "116-account-320-closed-light",
+        "116-account-320-open-dark",
+        "116-account-320-open-light",
+        "116-account-390-closed-dark",
+        "116-account-390-closed-light",
+        "116-account-390-open-dark",
+        "116-account-390-open-light",
+        "116-account-781-closed-dark",
+        "116-account-781-closed-light",
+        "116-account-781-open-dark",
+        "116-account-781-open-light",
+        "116-account-900-closed-dark",
+        "116-account-900-closed-light",
+        "116-account-900-open-dark",
+        "116-account-900-open-light",
+        "116-account-auditor-320-closed-dark",
+        "116-account-auditor-320-closed-light",
+        "116-account-auditor-320-open-dark",
+        "116-account-auditor-320-open-light",
+        "116-account-auditor-390-closed-dark",
+        "116-account-auditor-390-closed-light",
+        "116-account-auditor-390-open-dark",
+        "116-account-auditor-390-open-light",
+        "116-account-auditor-781-closed-dark",
+        "116-account-auditor-781-closed-light",
+        "116-account-auditor-781-open-dark",
+        "116-account-auditor-781-open-light",
+        "116-account-auditor-900-closed-dark",
+        "116-account-auditor-900-closed-light",
+        "116-account-auditor-900-open-dark",
+        "116-account-auditor-900-open-light",
+        "116-account-reader-320-closed-dark",
+        "116-account-reader-320-closed-light",
+        "116-account-reader-320-open-dark",
+        "116-account-reader-320-open-light",
+        "116-account-reader-390-closed-dark",
+        "116-account-reader-390-closed-light",
+        "116-account-reader-390-open-dark",
+        "116-account-reader-390-open-light",
+        "116-account-reader-781-closed-dark",
+        "116-account-reader-781-closed-light",
+        "116-account-reader-781-open-dark",
+        "116-account-reader-781-open-light",
+        "116-account-reader-900-closed-dark",
+        "116-account-reader-900-closed-light",
+        "116-account-reader-900-open-dark",
+        "116-account-reader-900-open-light",
+        "116-account-reviewer-320-closed-dark",
+        "116-account-reviewer-320-closed-light",
+        "116-account-reviewer-320-open-dark",
+        "116-account-reviewer-320-open-light",
+        "116-account-reviewer-390-closed-dark",
+        "116-account-reviewer-390-closed-light",
+        "116-account-reviewer-390-open-dark",
+        "116-account-reviewer-390-open-light",
+        "116-account-writer-320-closed-dark",
+        "116-account-writer-320-closed-light",
+        "116-account-writer-320-open-dark",
+        "116-account-writer-320-open-light",
+        "116-account-writer-390-closed-dark",
+        "116-account-writer-390-closed-light",
+        "116-account-writer-390-open-dark",
+        "116-account-writer-390-open-light",
+        "116-nav-closed-dark",
+        "116-nav-closed-light",
+        "116-nav-open-dark",
+        "116-nav-open-light",
+        "116-role-nav-admin-closed-dark",
+        "116-role-nav-admin-closed-light",
+        "116-role-nav-admin-open-dark",
+        "116-role-nav-admin-open-light",
+        "116-role-nav-auditor-closed-dark",
+        "116-role-nav-auditor-closed-light",
+        "116-role-nav-auditor-open-dark",
+        "116-role-nav-auditor-open-light",
+        "116-role-nav-leader-closed-dark",
+        "116-role-nav-leader-closed-light",
+        "116-role-nav-leader-open-dark",
+        "116-role-nav-leader-open-light",
+        "116-role-nav-reader-closed-dark",
+        "116-role-nav-reader-closed-light",
+        "116-role-nav-reader-open-dark",
+        "116-role-nav-reader-open-light",
+        "116-role-nav-reviewer-closed-dark",
+        "116-role-nav-reviewer-closed-light",
+        "116-role-nav-reviewer-open-dark",
+        "116-role-nav-reviewer-open-light",
+        "116-role-nav-writer-closed-dark",
+        "116-role-nav-writer-closed-light",
+        "116-role-nav-writer-open-dark",
+        "116-role-nav-writer-open-light",
+        "usage-counts",
+        "usage-counts-1280-dark",
+        "usage-counts-1280-light",
+        "usage-counts-390-dark",
+        "usage-group-closed-narrow",
+        "usage-group-open-narrow",
+        "usage-retry",
+        "usage-retry-1280-dark",
+        "usage-retry-1280-light",
+        "usage-retry-390-dark"
+      ],
+      "guide": [
+        "100-nav-current"
+      ]
+    },
+    "UI-035": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "整形編集でMarkdown表を編集する"
+        ]
+      ],
+      "screens": [
+        "100-rich-table-change"
+      ],
+      "guide": [
+        "100-rich-table-change"
+      ]
+    },
+    "UI-036": {
+      "locations": [
+        [
+          "reader",
+          "activity-history",
+          "操作履歴のタスクを確認する"
+        ],
+        [
+          "approver",
+          "activity-history",
+          "審査カードへ戻る"
+        ],
+        [
+          "admin",
+          "activity-history",
+          "問い合わせに回答する"
+        ]
+      ],
+      "screens": [
+        "100-task-board",
+        "108-access-review-changed-board",
+        "108-access-revoked-board",
+        "108-access-role-lost-1280",
+        "108-access-role-lost-390",
+        "108-board-return-desktop",
+        "108-board-return-mobile",
+        "108-inquiry-acknowledged",
+        "108-inquiry-conflict-1280",
+        "108-inquiry-conflict-390",
+        "108-inquiry-race-1280",
+        "108-inquiry-race-390",
+        "108-inquiry-reply-kept",
+        "108-inquiry-result-focus-desktop",
+        "108-publication-role-lost-1280",
+        "108-publication-role-lost-390",
+        "108-stale-access-revoke",
+        "108-stale-access-withdraw",
+        "108-stale-publication-withdraw",
+        "115-publication-return-empty-1280-dark",
+        "115-publication-return-empty-1280-light",
+        "115-publication-return-empty-390-dark",
+        "115-publication-return-empty-390-light"
+      ],
+      "guide": [
+        "100-task-board"
+      ]
+    },
+    "UI-037": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "スペースから文書を探し、表示範囲を確認する"
+        ]
+      ],
+      "screens": [
+        "100-space-filter",
+        "145-reader-desktop",
+        "145-reader-mobile"
+      ],
+      "guide": [
+        "100-space-filter"
+      ]
+    },
+    "UI-052": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Markdownと添付を一括取り込みする"
+        ]
+      ],
+      "screens": [
+        "100-intake-duplicate"
+      ],
+      "guide": [
+        "100-intake-duplicate"
+      ],
+      "followups": [
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-duplicate-no-write]"
+        ]
+      ]
+    },
+    "UI-053": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "整形編集と原文を読み直して保存する"
+        ]
+      ],
+      "screens": [
+        "demo-rich-edit-empty-draft",
+        "demo-rich-edit-mobile",
+        "demo-rich-edit-pc",
+        "demo-rich-edit-tablet"
+      ],
+      "guide": [
+        "demo-rich-edit-pc"
+      ]
+    },
+    "UI-054": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "文書内AIで公開版と引用箇所を確認する"
+        ]
+      ],
+      "screens": [
+        "94-current-citation"
+      ],
+      "guide": [
+        "94-current-citation"
+      ]
+    },
+    "UI-055": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "添付を取得し失敗時に同じ版で再試行する"
+        ]
+      ],
+      "screens": [
+        "145-attachment-unavailable"
+      ],
+      "guide": [
+        "145-attachment-unavailable"
+      ]
+    },
+    "UI-056": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "ヘッダー検索に確定した文字を入力する"
+        ]
+      ],
+      "screens": [
+        "145-header-search-ime"
+      ],
+      "guide": [
+        "145-header-search-ime"
+      ]
+    },
+    "UI-057": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "入力エラーから修正欄へ戻る"
+        ],
+        [
+          "writer",
+          "workspace",
+          "入力エラーから修正欄へ戻る"
+        ],
+        [
+          "admin",
+          "organization",
+          "入力エラーから修正欄へ戻る"
+        ]
+      ],
+      "screens": [
+        "100-title-validation-description"
+      ],
+      "guide": [
+        "100-title-validation-description"
+      ]
+    },
+    "UI-059": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "移管先の条件を変更する"
+        ]
+      ],
+      "screens": [
+        "100-org-destination-required"
+      ],
+      "guide": [
+        "100-org-destination-required"
+      ]
+    },
+    "UI-060": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "操作ガイドの移管手順に沿って確認し取り消す"
+        ]
+      ],
+      "screens": [
+        "org-transfer"
+      ],
+      "guide": [
+        "org-transfer"
+      ]
+    },
+    "UI-061": {
+      "locations": [
+        [
+          "reader",
+          "notices",
+          "通知を開いて未読と要対応を確認する"
+        ]
+      ],
+      "screens": [
+        "100-notice-retry",
+        "notices-auto-count"
+      ],
+      "guide": [
+        "100-notice-retry"
+      ]
+    },
+    "UI-062": {
+      "locations": [
+        [
+          "reader",
+          "notices",
+          "二つのタブで既読の反映を確認する"
+        ]
+      ],
+      "screens": [
+        "109-notice-tab-read"
+      ],
+      "guide": [
+        "109-notice-tab-read"
+      ]
+    },
+    "UI-063": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "招待の入力を修正する"
+        ]
+      ],
+      "screens": [
+        "115-invite-invalid",
+        "115-invite-length"
+      ],
+      "guide": [
+        "115-invite-invalid"
+      ]
+    },
+    "UI-064": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "取り込み時に不足した添付を選択し直す"
+        ]
+      ],
+      "screens": [
+        "100-intake-missing"
+      ],
+      "guide": [
+        "100-intake-missing"
+      ],
+      "followups": [
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-missing-cleared]"
+        ]
+      ]
+    },
+    "UI-065": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "取り込みのプレビューで添付名を確認する"
+        ]
+      ],
+      "screens": [
+        "100-intake-preview"
+      ],
+      "guide": [
+        "100-intake-preview"
+      ],
+      "followups": [
+        [
+          "intake",
+          "tests/e2e/markdown-intake.cjs",
+          "[intake-preview-attachment]"
+        ]
+      ]
+    },
+    "UI-066": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "文書内の質問で期限時の案内を確認する"
+        ]
+      ],
+      "screens": [
+        "100-reader-deadline-inline"
+      ],
+      "guide": [
+        "100-reader-deadline-inline"
+      ],
+      "followups": [
+        [
+          "demo",
+          "tests/e2e/flows/reader_panel.cjs",
+          "[reader-deadline-cleared]"
+        ]
+      ]
+    },
+    "UI-067": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "狭い画面の会話欄で期限時の案内を確認する"
+        ]
+      ],
+      "screens": [
+        "100-reader-deadline-drawer"
+      ],
+      "guide": [
+        "100-reader-deadline-drawer"
+      ],
+      "followups": [
+        [
+          "demo",
+          "tests/e2e/flows/reader_panel.cjs",
+          "[reader-drawer-cleared]"
+        ]
+      ]
+    },
+    "UI-068": {
+      "locations": [
+        [
+          "admin",
+          "notices",
+          "通知の題名と対象を修正する"
+        ]
+      ],
+      "screens": [
+        "100-bulletin-limit"
+      ],
+      "guide": [
+        "100-bulletin-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/bulletin115.cjs",
+          "[bulletin-codepoint-limit]"
+        ]
+      ]
+    },
+    "UI-069": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "プロフィールの氏名と表示名を修正する"
+        ]
+      ],
+      "screens": [
+        "100-profile-limit"
+      ],
+      "guide": [
+        "100-profile-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/profile_input115.cjs",
+          "[profile-oversize-no-update]"
+        ]
+      ]
+    },
+    "UI-070": {
+      "locations": [
+        [
+          "admin",
+          "activity-history",
+          "問い合わせ回答を入力・修正する"
+        ]
+      ],
+      "screens": [
+        "100-inquiry-limit"
+      ],
+      "guide": [
+        "100-inquiry-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_reply108.cjs",
+          "[inquiry-answer-notice-before-commit]"
+        ]
+      ]
+    },
+    "UI-071": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "改訂理由を入力する"
+        ]
+      ],
+      "screens": [
+        "100-revision-reason-limit"
+      ],
+      "guide": [
+        "100-revision-reason-limit"
+      ]
+    },
+    "UI-072": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "メタデータの項目キーと公開範囲を修正する"
+        ]
+      ],
+      "screens": [
+        "100-metadata-key-limit"
+      ],
+      "guide": [
+        "100-metadata-key-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[metadata-key-before-request]"
+        ]
+      ]
+    },
+    "UI-073": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "所属プロジェクトと承認順を選んで執筆を始める"
+        ]
+      ],
+      "screens": [
+        "100-document-create-guard"
+      ],
+      "guide": [
+        "100-document-create-guard"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[document-guard-no-write]"
+        ]
+      ]
+    },
+    "UI-074": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "規程の未保存の提案を破棄する"
+        ]
+      ],
+      "screens": [
+        "100-rule-discard"
+      ],
+      "guide": [
+        "100-rule-discard"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[rule-cancel-no-mutation]"
+        ]
+      ]
+    },
+    "UI-075": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "規程の観点の個数を修正する"
+        ]
+      ],
+      "screens": [
+        "115-rule-checks-duplicate"
+      ],
+      "guide": [
+        "115-rule-checks-duplicate"
+      ]
+    },
+    "UI-076": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "項目名を修正する"
+        ]
+      ],
+      "screens": [
+        "100-metadata-label-limit"
+      ],
+      "guide": [
+        "100-metadata-label-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[metadata-label-before-request]"
+        ]
+      ]
+    },
+    "UI-077": {
+      "locations": [
+        [
+          "admin",
+          "settings",
+          "全体の承認順を修正する"
+        ]
+      ],
+      "screens": [
+        "100-policy-order-limit"
+      ],
+      "guide": [
+        "100-policy-order-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[policy-limit-no-write]"
+        ]
+      ]
+    },
+    "UI-078": {
+      "locations": [
+        [
+          "approver",
+          "workspace",
+          "公開版の差戻し理由を修正する"
+        ]
+      ],
+      "screens": [
+        "145-return-reason-limit-1280",
+        "145-return-reason-limit-390"
+      ],
+      "guide": [
+        "145-return-reason-limit-1280"
+      ]
+    },
+    "UI-079": {
+      "locations": [
+        [
+          "approver",
+          "requests",
+          "閲覧差戻し理由を入力する"
+        ]
+      ],
+      "screens": [
+        "100-access-return-limit"
+      ],
+      "guide": [
+        "100-access-return-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/access_stages116.cjs",
+          "[access-return-reason-before-request]"
+        ]
+      ]
+    },
+    "UI-080": {
+      "locations": [
+        [
+          "reader",
+          "questions",
+          "公開文書への質問を修正する"
+        ]
+      ],
+      "screens": [
+        "100-public-question-limit"
+      ],
+      "guide": [
+        "100-public-question-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[question-before-request]"
+        ]
+      ]
+    },
+    "UI-081": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "文書内の質問を修正する"
+        ]
+      ],
+      "screens": [
+        "100-reader-question-limit"
+      ],
+      "guide": [
+        "100-reader-question-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/reader_anchor145.cjs",
+          "[reader-question-before-request]"
+        ]
+      ]
+    },
+    "UI-082": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "編集を中止して保存済みの値を開く"
+        ]
+      ],
+      "screens": [
+        "100-group-cancel"
+      ],
+      "guide": [
+        "100-group-cancel"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/group115.cjs",
+          "[group-cancel-avoids-writes]"
+        ]
+      ]
+    },
+    "UI-083": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "個人下書きの本文を修正して保存する"
+        ]
+      ],
+      "screens": [
+        "100-personal-draft-byte-limit"
+      ],
+      "guide": [
+        "100-personal-draft-byte-limit"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/publication_control110.cjs",
+          "[personal-draft-before-request]"
+        ]
+      ]
+    },
+    "UI-084": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "文書一覧・ヘッダーの検索語を修正する"
+        ]
+      ],
+      "screens": [
+        "115-header-search-invalid",
+        "115-list-search-invalid"
+      ],
+      "guide": [
+        "115-header-search-invalid",
+        "115-list-search-invalid"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/search_input115.cjs",
+          "[list-search-before-request]"
+        ]
+      ]
+    },
+    "UI-085": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "規程の判定に必要な引用を修正する"
+        ]
+      ],
+      "screens": [
+        "115-review-quote-invalid",
+        "115-review-required"
+      ],
+      "guide": [
+        "115-review-quote-invalid"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-over-limit-before-request]"
+        ]
+      ]
+    },
+    "UI-086": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "閲覧先・承認省略・メタデータの選択を修正する"
+        ]
+      ],
+      "screens": [
+        "115-selection-auto-values",
+        "115-selection-group-auto",
+        "115-selection-group-viewers",
+        "115-selection-metadata",
+        "115-selection-policy",
+        "115-selection-viewers"
+      ],
+      "guide": [
+        "115-selection-auto-values",
+        "115-selection-metadata",
+        "115-selection-viewers"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/collection_limits115.cjs",
+          "[selection-count-no-write]"
+        ]
+      ]
+    },
+    "ACCESS-045": {
+      "locations": [
+        [
+          "approver",
+          "requests",
+          "並列段階を選択し閲覧承認する"
+        ]
+      ],
+      "screens": [
+        "105-graph-access-1280",
+        "105-graph-access-390"
+      ],
+      "guide": [
+        "105-graph-access-1280"
+      ]
+    },
+    "ACCESS-046": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "利用停止の影響を確認して確定する"
+        ],
+        [
+          "reader",
+          "documents",
+          "別タブで利用停止後の状態を確認する"
+        ]
+      ],
+      "screens": [
+        "100-suspension-impact",
+        "111-suspension-impact",
+        "111-suspension-other-tab",
+        "111-suspension-session",
+        "111-suspension-stale-impact"
+      ],
+      "guide": [
+        "100-suspension-impact"
+      ]
+    },
+    "ACCESS-047": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "停止・移管後の承認資格を確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "順次・並列の残る段階を承認する"
+        ],
+        [
+          "approver",
+          "requests",
+          "順次・並列の閲覧承認を確認する"
+        ]
+      ],
+      "screens": [
+        "100-graph-remaining-approver"
+      ],
+      "guide": [
+        "100-graph-remaining-approver"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "shared unvoted stage remains eligible"
+        ]
+      ]
+    },
+    "ACCESS-048": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "表付き公開版を機能停止後も読む"
+        ],
+        [
+          "writer",
+          "workspace",
+          "機能停止後の表付き原本を保つ"
+        ],
+        [
+          "approver",
+          "requests",
+          "並列承認を省略できないことを確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "OPS-059": {
+      "locations": [
+        [
+          "auditor",
+          "activity",
+          "検索時点・条件別の監査記録と全ページを出力する"
+        ]
+      ],
+      "screens": [
+        "100-audit-snapshot",
+        "114-audit-first-mobile",
+        "114-audit-revoked-desktop",
+        "114-audit-second-desktop",
+        "114-audit-trace-desktop"
+      ],
+      "guide": [
+        "100-audit-snapshot"
+      ]
+    },
+    "PUB-051": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "並列・条件分岐と合流を編集する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "自分の担当段階を個別に承認する"
+        ]
+      ],
+      "screens": [
+        "105-graph-edit-1280",
+        "105-graph-edit-390",
+        "105-graph-group-1280",
+        "105-graph-group-390",
+        "105-graph-policy-1280",
+        "105-graph-policy-390",
+        "105-graph-progress-1280",
+        "105-graph-progress-390"
+      ],
+      "guide": [
+        "105-graph-edit-1280",
+        "105-graph-progress-1280"
+      ]
+    },
+    "PUB-187": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "表付き本文を保存し承認を申請する"
+        ],
+        [
+          "reader",
+          "documents",
+          "表を含む同じ公開版を読む"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-188": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "不正な表参照を修正する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-189": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "部分保存の失敗後に入力を保持し再試行する"
+        ],
+        [
+          "reader",
+          "documents",
+          "旧公開版を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-190": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "本人の表付き下書きを保存・復元し競合を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-087": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "公開用の節・本文・添付上限の入力を訂正する"
+        ]
+      ],
+      "screens": [
+        "115-editor-cover-invalid",
+        "115-editor-file-invalid",
+        "115-editor-section-invalid"
+      ],
+      "guide": [
+        "115-editor-section-invalid",
+        "115-editor-file-invalid"
+      ]
+    },
+    "UI-088": {
+      "locations": [
+        [
+          "auditor",
+          "activity",
+          "期間と要求IDを訂正し集計・監査出力する"
+        ]
+      ],
+      "screens": [
+        "115-dashboard-period-invalid",
+        "115-dashboard-trace-invalid"
+      ],
+      "guide": [
+        "115-dashboard-period-invalid",
+        "115-dashboard-trace-invalid"
+      ]
+    },
+    "UI-089": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "種別と権限別の上位組織を選ぶ"
+        ],
+        [
+          "writer",
+          "organization",
+          "自分をリーダーから外せないことを確認する"
+        ]
+      ],
+      "screens": [
+        "115-org-immutable",
+        "115-org-leader",
+        "115-org-parent"
+      ],
+      "guide": [
+        "115-org-parent"
+      ]
+    },
+    "UI-091": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "誤った引用・判定IDを訂正する"
+        ]
+      ],
+      "screens": [
+        "115-replay-rejected",
+        "115-review-rejected"
+      ],
+      "guide": [
+        "115-review-rejected",
+        "115-replay-rejected"
+      ]
+    },
+    "UI-092": {
+      "locations": [
+        [
+          "writer",
+          "reviews",
+          "規程名の超過・提案失敗後に訂正する"
+        ],
+        [
+          "admin",
+          "settings",
+          "属性名の更新失敗後に入力を訂正する"
+        ]
+      ],
+      "screens": [
+        "115-metadata-retry",
+        "115-rule-title-invalid"
+      ],
+      "guide": [
+        "115-rule-title-invalid",
+        "115-metadata-retry"
+      ]
+    },
+    "UI-093": {
+      "locations": [
+        [
+          "approver",
+          "reviews",
+          "認可・版の失効後に古い根拠を除き再取得する"
+        ]
+      ],
+      "screens": [
+        "115-review-old-source-denied",
+        "115-review-rights-denied"
+      ],
+      "guide": [
+        "115-review-old-source-denied",
+        "115-review-rights-denied"
+      ]
+    },
+    "UI-187": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "選択した表をネイティブ表計算に変換する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-188": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "表を移動・複製・削除する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-189": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "不正な表や参照を変換できないことを確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-190": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "ネイティブ表をMarkdownへ書き出す"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-191": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "表のセル選択・値編集・消去・元に戻す"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-192": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "行・列と固定・寸法を操作する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-193": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "数式・結合・参照に影響する操作を拒否する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-052": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "所属・停止・メタデータを反映した文書一覧と件数を確認する"
+        ]
+      ],
+      "screens": [
+        "100-catalog-page-bounded"
+      ],
+      "guide": [
+        "100-catalog-page-bounded"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/list_return112.cjs",
+          "ページ遷移で全件取得に戻らない"
+        ]
+      ]
+    }
+  },
+  "outside": {
+    "ACCESS-002": "接続元・直接HTTP入力の境界検証。画面による入力修正はUI-001等を案内する。",
+    "ACCESS-005": "API Gatewayによるクレームの解釈。利用者の操作ではない。",
+    "ACCESS-016": "定義外のHTTP入力項目を直接送信する異常系。画面の入力制約とは異なる。",
+    "ACCESS-017": "OpenAPIの全経路登録・本人確認の静的契約。",
+    "ACCESS-018": "JWT/openidと別経路のインフラ境界。",
+    "ACCESS-019": "非公開S3と専用オリジンの配布・転送設定。",
+    "ACCESS-020": "配備後スモーク用の一時利用者作成・削除。",
+    "ACCESS-021": "配備後スモークの本人確認待ち判定の内部検査。",
+    "ACCESS-022": "配備後スモークの障害時片付け。",
+    "ACCESS-026": "招待のCognito外部連携と再送の内部境界。招待画面はACCESS-025を案内する。",
+    "ACCESS-030": "Quintと業務判定の形式再生。利用者が実行する画面操作ではない。",
+    "ACCESS-031": "形式ケースのHTTP・DB再生と外部処理回数の検査。",
+    "ACCESS-032": "形式モデルの全ケースと受入条件の対応検査。",
+    "ACCESS-033": "OpenAPIの権限台帳を生成・検査する開発作業。",
+    "KNOW-001": "エンコーダーの入力分割と推論障害の内部単体検査。",
+    "OPS-001": "個別Lambda版を切り戻す運用操作。文書ポータルの画面ではない。",
+    "OPS-002": "認証セッションとログ相関、秘密値除外の内部観測。",
+    "OPS-003": "障害通知とログを運用基盤で追う。文書ポータルの画面ではない。",
+    "OPS-004": "DB更新の競合・ロールバックの内部検証。",
+    "OPS-005": "AWSアダプターと資格情報・TLSの内部境界。",
+    "OPS-006": "移行用実行ロールと再実行可能性の配備検査。",
+    "OPS-007": "非同期索引の失敗だけを再配信する運用検証。",
+    "OPS-008": "監査索引・旧形式・規模のSQL計測。画面はOPS-051を案内する。",
+    "OPS-009": "一覧の個別SQL退行を検査する内部性能測定。",
+    "OPS-010": "関数別配備版と障害通知先のインフラ設定。",
+    "OPS-011": "バケットの非公開・世代管理・削除保護の設定。",
+    "OPS-012": "Lambda配布ソースの配置検査。",
+    "OPS-013": "固定モデルと語彙・重みの配布資材検査。",
+    "OPS-014": "保存レコードの版・文書別の整合性とキャッシュの検査。閲覧明細はOPS-051で案内する。",
+    "OPS-015": "DSQL接続依存とCAの配布物検査。",
+    "OPS-016": "配備後試験用の合成データ片付け。",
+    "OPS-017": "同じ配備版で本番確認を完走したか判定する運用ゲート。",
+    "OPS-018": "公開・索引・障害通知のログ相関検査。",
+    "OPS-019": "ログ辞書と共通ロガーの型・ソース検査。",
+    "OPS-020": "障害分類と機密値除外の内部判定。",
+    "OPS-039": "関数別保持版・配備元と切戻し先の台帳。",
+    "OPS-040": "バケット用途と暗号化・TLS・権限の設定検査。",
+    "OPS-041": "実配備の最小証跡の再読込および再送検査。",
+    "OPS-042": "規模とクエリの退行を合成データで測定する性能検査。",
+    "OPS-044": "暗号技術の合成設定・ソース台帳。",
+    "OPS-046": "配備障害と再実行の記録を照合する運用検査。",
+    "OPS-047": "モデル呼び出しの上限・失敗と縮退ログの内部検査。",
+    "OPS-048": "月次の応答・請求実績と未確定値を照合する運用検査。",
+    "OPS-049": "合成資源・関数の用途・割当とクォータの照合。",
+    "OPS-050": "隔離した復元先の構成と実復旧を検証する運用演習。",
+    "OPS-052": "配備後通し試験のHTTP応答・秘匿証跡の記録。",
+    "OPS-054": "合成テンプレートの資源依存の解析検査。",
+    "OPS-055": "障害通知の配送再開と重複防止の内部運用検査。",
+    "OPS-056": "API操作と配備先ログ経路の台帳検査。",
+    "OPS-057": "スタック・配備・本番確認の同版照合ゲート。",
+    "PUB-005": "索引キューの遅延配信の内部整合性。公開・画面表示はPUB-001で案内する。",
+    "PUB-006": "公開状態遷移のモデル再生と内部状態観測。画面操作はPUB-001、003を案内する。",
+    "PUB-031": "HTTP・DBの競合順の形式再生。利用者導線はPUB-002、036で案内する。",
+    "PUB-032": "世代を送らない旧HTTPクライアントの互換性。現画面の操作ではない。",
+    "PUB-035": "送信・索引・通知の内部outbox整合性。画面はPUB-040を案内する。",
+    "PUB-037": "永続化・キューの中断と再開を内部状態で再生する運用検証。",
+    "QA-001": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-002": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-003": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-004": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-005": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-006": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-007": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-008": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-009": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-010": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-011": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-012": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-013": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-014": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-015": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-016": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-017": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-018": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-019": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-020": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-021": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-022": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-023": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-024": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-025": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-026": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-027": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-028": "直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。",
+    "QA-030": "直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。",
+    "QA-031": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-032": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-033": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-034": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-035": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-036": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-037": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-038": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-039": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-040": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-041": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-042": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-043": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-044": "直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。",
+    "QA-045": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-046": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-048": "直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。",
+    "QA-049": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
+    "QA-050": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-051": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-052": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-053": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
+    "QA-054": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-055": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-056": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-057": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-058": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-059": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-060": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-061": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-062": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-063": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-064": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-065": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-066": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-067": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-068": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-069": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-070": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-071": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-073": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-074": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-075": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-076": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "UI-034": "ガイド画像の生成・掲載時に欠落や重複を拒否するCI検査。",
+    "UI-058": "ガイド手順と正本条件を照合するCI検査。利用者向け画面そのものの操作ではない。",
+    "KNOW-041": "索引と推論の実行版・分割中に版が替わった場合の内部比較。利用者が版を指定する操作はなく、語彙縮退の画面はKNOW-037で案内する。",
+    "KNOW-042": "実配布モデル・ソース同一性・証跡欠落を拒否する配備検査。利用者の検索・引用画面はKNOW-002・038を案内する。",
+    "OPS-058": "監査の要求ID索引の内部物理検索と原子的更新。監査画面はOPS-059で案内する。",
+    "OPS-060": "並列承認を有効化する前の本番床・証跡・切戻しの運用検査。通常画面の操作ではない。",
+    "OPS-187": "共同床と同一APIの配備順序および機能スイッチの運用条件。画面の操作ではない。",
+    "OPS-188": "共同床の危険な撤去・置換・旧版pinの拒否。画面の操作ではない。",
+    "OPS-189": "配備済みG6・ソース・実行・証跡の正当性検査。利用者の業務操作ではない。",
+    "PUB-194": "実配備された共同床の成立前の機能有効化拒否と旧クライアント書込保護。運用・HTTP互換性の検査。",
+    "UI-090": "入力正本・宣言・独立試験の台帳一致を検証する開発ゲート。利用者の入力操作はUI-087〜089・091〜093に対応する。",
+    "QA-077": "ツールCLIの実行文脈・同版・計測漏れを照合するCI検査。",
+    "QA-078": "フロントエンドのビルド・再生成と欠測、別分母の拒否を行うCI検査。",
+    "QA-091": "URL・OpenAPIパラメータ制約と全記録の不変性を照合するHTTP契約検査。",
+    "QA-092": "不正HTTPの応答・失敗時記録とOpenAPIの独立整合検査。",
+    "QA-093": "HTTP本体の業務境界とOpenAPIの照合。画面の入力はUI-083・087・075で案内する。",
+    "QA-094": "内部障害時のHTTP500・原子性・再実行を隔離した技術試験。",
+    "QA-095": "HTTP403・404を直接呼ぶ境界および情報非開示の検査。",
+    "QA-096": "独立した全導線の並行計測の実行分母・時間・記録を照合する品質検査。",
+    "QA-097": "ブラウザー依存ファイル取得の限定再試行と診断記録の検査。",
+    "QA-098": "固定配布資材のハッシュ・キャッシュ再利用を確認する開発検査。",
+    "QA-099": "配布対象のコード参照・別名解決と入口判定の静的検査。",
+    "QA-100": "CI・フック・HTML/CSS/Nodeと未利用画像の参照到達性の静的検査。",
+    "QA-101": "同一SHAでの到達性比較と未比較・合格の区別を検査する開発条件。",
+    "QA-102": "過去の実装変更・資材から当時のACへ逆引きする履歴管理の検査。",
+    "QA-103": "PRで根拠と変更対象・受入検査を宣言する開発ゲート。",
+    "QA-104": "追加ブラウザーの合成DB・機能flag・計測を分離する試験工程の検査。",
+    "QA-110": "OpenAPI経路と画面起点の棚卸し・未観測の区別。利用者導線の独立CI検査。",
+    "QA-111": "閲覧者の実通信受入とSQL・確定行を照合する品質ゲート。閲覧操作の案内は各ACCESS・KNOW条件に置く。",
+    "QA-112": "管理者・公開・通知の実通信とSQL・原本を照合する品質ゲート。利用者操作は各OPS・PUB条件に置く。",
+    "QA-113": "CDK起動経路の兄弟モジュール import の解決と偽入口を拒否する依存・配備設計検査。利用者の業務画面操作ではない。",
+    "QA-116": "独立単体テストの正常値・境界・異常系による純粋ロジック検査。既存の文書・権限・表の画面案内とは別の品質指標。",
+    "QA-117": "承認順・表紙画像・認可とエラーの純規則を開発時に独立単体計測する条件。利用者の操作手順ではない。",
+    "QA-123": "受入証跡・入力台帳・SQL観測・暗号資材の独立単体検査と欠測拒否。利用者の操作手順ではない。",
+    "QA-126": "証跡生成・形式範囲・要求・公開前マスキングと実行元の独立単体検査。利用者の操作手順ではない。",
+    "QA-133": "整形編集の常設構造変更とIME取消・履歴・保存の追加品質検査。利用者への操作案内はUI-053に対応する。",
+    "QA-128": "品質ゲート・画面試験工程・証跡復旧の独立検査と異常時拒否。利用者の操作手順ではない。"
+  },
+  "legacy_screens": {
+    "document": [
+      "PUB-001"
+    ],
+    "145-reader-desktop": [
+      "UI-037"
+    ],
+    "145-reader-mobile": [
+      "UI-037"
+    ],
+    "demo-rich-edit-pc": [
+      "UI-053"
+    ],
+    "demo-rich-edit-tablet": [
+      "UI-053"
+    ],
+    "demo-rich-edit-mobile": [
+      "UI-053"
+    ],
+    "demo-rich-edit-empty-draft": [
+      "UI-053"
+    ],
+    "publication-list": [
+      "PUB-003"
+    ],
+    "access-approved": [
+      "ACCESS-008"
+    ],
+    "access-intermediate": [
+      "ACCESS-008"
+    ]
+  },
+  "public_steps": {
+    "100-login": [
+      "ACCESS-001",
+      "社内アカウントでログインを押して本人確認を行います。ログインが成功すると、最初に開こうとした画面へ進みます。"
+    ],
+    "100-login-required": [
+      "ACCESS-015",
+      "ログインしていないときは、業務画面のURLを直接開いてもログイン画面が表示されます。社内アカウントで本人確認してから進みます。"
+    ]
+  },
+  "manual_steps": {
+    "100-semantic-search": "文書一覧で本文とは別の言い方で検索できます。意味の近い公開文書が候補として表示されます。参照できる文書から関連する内容を確認します。",
+    "100-fallback-grounding": "推論の一部が利用できない場合でも、公開文書の語句から根拠を確認できれば引用を表示します。根拠が見つからなければ根拠不足と表示します。",
+    "100-candidate-boundary": "公開文書への質問で、閲覧を許可された版と節だけが回答の引用に表示されます。引用先を開いて根拠の版と節を確認します。",
+    "100-dictionary-scope": "本文から分類候補を選択すると、自分が参照できる分類の別名や判定語から候補を表示します。除外語が含まれる分類は候補になりません。",
+    "100-deadline-ambiguity": "期限の質問では公開文書の根拠を確認します。期限を一つに特定できない場合は、根拠不足となり断定しません。",
+    "100-field-visibility": "上長は組織から所属員のプロジェクトを確認できます。所属者だけに公開される分類は、上長であっても該当の所属がなければ表示されません。",
+    "100-reassigned-reviewer": "担当者が変更された後は閲覧申請を開き直します。以前の担当者には対象申請や作業版が表示されず、承認できません。",
+    "100-inherited-approval": "文書が直接閲覧の設定でも、上位部署の必須承認を引き継ぐ場合は閲覧申請が必要です。承認の担当と状況を確認し、承認後に文書を開きます。",
+    "100-conditional-approval": "文書の公開条件・閲覧範囲から閲覧承認の担当と省略する役職・所属を設定します。上位の必須承認は省略されません。",
+    "100-descendant-visibility": "公開された地域などの分類値は組織から確認できます。分類値を参照できるだけでは所属員の名簿は表示できません。",
+    "100-revision-conflict": "承認途中で新版が提出されると、以前の版に対する承認は受け付けられません。最新の承認状況を確認し、改めて新しい申請版を判断します。",
+    "100-legacy-revision": "添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。",
+    "100-revision-body-limit": "本文は50 KB以内です。公開前に上限の案内を確認して修正します。修正中も公開済みの版は変わりません。",
+    "100-removed-approver": "途中で先行承認者の権限がなくなると、現在の担当者が承認しても公開されません。最新の承認状況を確認し、申請をやり直します。",
+    "100-replayed-grounding": "承認済み規程の判断では、参照する節と原文の引用を指定します。過去の判定の再現にレビューIDを入力すると、同じ版の根拠と結果を確認できます。",
+    "100-three-valued": "規程の観点ごとに適合・不適合・根拠不足を判断して確定します。必要な観点が適合ならOK、不適合があればNG、根拠を確認できない場合は根拠不足と表示されます。",
+    "100-roster-identity": "組織の所属一覧を開くと、所属区分・所属先・氏名・表示名・利用者ID・役割を別々に確認できます。氏名だけで利用者を判断せず、利用者IDで区別します。",
+    "100-guide-index": "操作ガイドを開いて、自分の役割の一覧を選びます。案内の図と実際の操作箇所、対象画面への入口を確認できます。",
+    "100-account-switch": "同じブラウザーの別タブでログイン・ログアウトすると、他のタブにも切り替えが反映されます。画面上部の利用者名が切り替わったことを確認します。",
+    "100-revoked-citation": "引用した版への閲覧権を取り消された場合、以前の引用を開き直しても取得できません。文書一覧に戻り、閲覧できる文書を選びます。",
+    "100-revoked-midread": "文書を開いたまま別の利用者に閲覧権を取り消された場合、同じ版の添付を取得できません。文書一覧から開き直します。",
+    "100-intake-missing": "Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。",
+    "100-intake-duplicate": "Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。",
+    "100-intake-preview": "取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。",
+    "100-reader-deadline-inline": "文書内で質問して応答期限が過ぎた場合、質問欄の近くに案内が表示されます。以前の回答と入力を保ったまま再試行できます。",
+    "100-reader-deadline-drawer": "狭い画面で文書のAIを開いて質問します。応答期限が過ぎた場合は会話欄の案内を確認し、入力と以前の回答を保ったまま再試行します。",
+    "100-revision-reason-limit": "改訂理由は200文字以内で入力します。超過すると修正が必要な欄を示して保存を止めます。理由を直すと下書きを保存できます。",
+    "100-pagination-last": "文書一覧のページ送りでは節目のページから最後まで移動できます。最後のページでは次へ、先頭のページでは前へが表示されません。",
+    "100-changed-scope": "文書の公開条件・閲覧範囲を開いて設定を更新します。公開版は変わりませんが、閲覧範囲を変更すると対象の利用者も改めて閲覧承認を受けます。",
+    "search": "文書名か本文の語句を入力し、「検索」を押します。",
+    "question": "質問を入力し、「根拠を調べる」で公開文書の引用を確認します。",
+    "100-answer-insufficient": "回答に根拠不足と表示された場合は、「この回答について運営に問い合わせる」を押します。要求IDで受け付けた案内を確認します。ボタンを押すだけで回答が確定するわけではありません。",
+    "access-pending": "文書の一覧で閲覧を申請した後、現在の担当者と承認状況を確認します。",
+    "94-access-withdrawn": "承認待ちの自分の申請で「閲覧申請を取り下げる」を押します。取り下げの完了を確認し、再び必要になったら「再申請」を押して新しい承認状況を確認します。",
+    "94-favorites": "文書を開き、「お気に入りに追加」を押します。文書一覧でお気に入りを開き、保存した文書を確認します。不要になったら「解除」を押します。最近開いた履歴から削除しても、お気に入りは消えません。",
+    "94-profile-saved": "「自分のプロフィールを確認」を押し、氏名と表示名を入力して「プロフィールを保存」を押します。更新後にもう一度開き、保存した表示名を確認します。",
+    "inquiry": "「操作の詳細」で対象の操作を開き、「この要求IDで運営に問い合わせる」を押します。",
+    "title": "文書を開き、文書名と節ごとの本文を入力します。",
+    "preview": "保存前のプレビューで見出しと本文を確認し、新版を保存します。",
+    "notices": "公開された版を開いて内容を確認します。",
+    "approval": "担当する文書の作業版を開き、内容を確認して承認または差し戻します。",
+    "access-vote": "申請者と承認経路を確認し、担当の段階で承認または差し戻します。",
+    "94-rule-approved": "承認済みの規程を選び、「観点を確認」を押します。入力した事実に対する判定と引用元を確認します。同じ版の記録から判定を再現します。",
+    "100-audit-export": "開始日と終了日を指定して「文書横断で集計」を押します。監査記録を確認する場合は「所属組織の監査を出力」を開き、文書IDなどで絞って「監査記録を出力」を押します。取得したaudit.jsonには権限を持つ所属の記録だけが含まれます。",
+    "100-inquiry-response": "「自分のタスクを開く」で受付中の問い合わせを探し、「担当する」を押します。回答を入力して「回答を送る」を押し、入力した回答が記録されたことを確認します。",
+    "metadata": "項目ごとの公開範囲と全体の承認経路を設定します。",
+    "group": "部署・プロジェクトを選び、所属とリーダーを確認します。",
+    "org-transfer": "「組織と管理権限の変更」で「移管」を選び、対象の組織IDと移管先部署を指定します。「影響範囲を確認」で配下組織・文書・参照を確認します。内容に問題がなければ「変更を確定」、保存しない場合は「変更を取り消す」を押します。",
+    "100-notice-retry": "通知を開くと未読と要対応の件数が別々に表示されます。取得できない場合は「未読と要対応を確認」を押して再取得します。",
+    "94-reader-revoked": "添付ファイルを取得するときに閲覧権を失っていたら、一覧から文書を開き直します。権限がなくなった版や添付は取得できません。",
+    "94-after-revocation": "文書一覧で語句を入力して検索します。閲覧承認が取り消された文書は、再検索しても表示されません。閲覧可能な文書の結果を確認します。",
+    "94-notice-outsider": "公開通知で文書名と所属の表示を確認します。参照できないプロジェクトの名称は表示されません。通知の表示だけで他の所属の権限が付与されるわけではありません。",
+    "94-current-citation": "文書を開き、文書の質問欄から「質問する」を押します。「引用した版と節を開く」を押すと回答で参照した版の節に移り、強調された本文を確認できます。",
+    "145-header-search-ime": "上部の検索欄に日本語を入力して変換を確定します。変換中のEnterでは画面が移動しません。候補が表示された後にEnterで選択します。",
+    "115-list-search-invalid": "文書一覧の検索欄は空欄でも利用できます。200文字を超える語句は入力を保ったまま修正を促すので、200文字以内に直して「検索」を押します。",
+    "115-header-search-invalid": "上部の検索欄も200文字以内です。超過した場合は表示された案内に従い語句を直します。変換を確定してから候補を選びます。",
+    "100-space-filter": "左側のスペースから閲覧可能な部署やプロジェクトを開きます。スペース名と絞り込まれた文書一覧を確認し、対象の文書を開きます。",
+    "94-first-withdrawn": "公開申請した本人が作業版から「公開申請を取り下げる」を押します。取下げの完了を確認し、その申請に対する古い承認操作ができなくなったことを確認します。",
+    "94-personal-files": "文書の本文と添付を選び、「下書きを保存」を押します。開き直したときは「自分の作業を読み込む」を押し、添付と編集内容が戻ることを確認します。",
+    "94-owner-published": "文書名は200文字以内で入力し、本文と添付を選びます。公開の確認を経て、公開完了の表示を確認します。公開版を開き直して添付を取得できます。",
+    "105-route-trial-1280": "文書の承認条件を編集し、「承認経路の試行」を開いて申請者を指定します。「保存せず承認経路を試行」で次回の条件と進行中の旧申請の経路を見比べます。試行だけでは保存されません。",
+    "115-selection-viewers": "執筆を始める前に閲覧先を選びます。32件を超えている場合は選択が残るので、32件以内に直して「執筆を始める」を押します。",
+    "115-selection-auto-values": "承認を省略する所属・役職の選択も32件以内です。選択上限の案内が出たら必要なものに絞り、修正した選択だけを保存します。",
+    "115-selection-metadata": "文書メタデータの選択は32件以内です。上限を超えた選択は送信されないので、修正してから下書きなどの保存操作を行います。",
+    "94-leader-conflict": "同じ申請を開いた別タブで判断が先に確定した場合、古い操作は受け付けられません。表示された最新の承認状況を読み直して、同じ操作を繰り返さないようにします。",
+    "145-return-reason-limit-1280": "公開申請を差し戻すときは理由を200文字以内で入力します。超過した入力は修正できるよう保持されます。承認するときに理由の入力は不要です。",
+    "115-rule-checks-duplicate": "レビュー規程の観点を入力し、重複や上限の案内が出たら修正します。入力した観点を見直してから「承認を依頼」を押します。",
+    "115-review-quote-invalid": "観点ごとに適合・不適合を判断するときは出典と引用を入力します。引用が1500文字を超えたら修正し、「判定を確定」を押します。未判断にした観点は出典や引用が必須ではありません。",
+    "94-invite-accepted": "組織の「利用者を招待」を開き、メールアドレス、氏名、表示名を入力します。「招待を送る」を押して受付の表示を確認します。",
+    "115-invite-invalid": "招待に使うメールアドレスの形式などを確認して、「招待を送る」を押します。修正案内が出たら該当欄を直します。保存しない場合は「入力を中止」を押します。",
+    "100-metadata-filter": "文書一覧の検索条件で表示を許可された分類を選び、「検索」を押します。アクセスできない属性や文書は結果に表示されません。",
+    "100-access-revoked": "承認済みの閲覧申請を取り消す前に対象を確認して「取消を確定」を押します。取り消された利用者はその版を開き直せなくなり、必要な場合は改めて閲覧申請します。",
+    "94-role-revoked": "管理権限を変更する際は対象者と影響範囲を確認します。管理権限を失った本人は設定画面を開き直しても管理操作を行えません。",
+    "100-usage-after-move": "「文書横断で集計」で現在の名簿に基づく利用状況を確認します。兼務者は一人として数えます。異動で閲覧範囲外になった人の利用数は集計には含めませんが、正当な監査担当が開く閲覧明細には過去の履歴が残ります。",
+    "100-publish-confirm": "文書の公開内容と承認条件を確認してから公開の確定操作を行います。自由編集は即時公開され、承認を必要とする場合は全段階が終わるまで旧版を公開します。",
+    "100-self-approval-blocked": "自分が申請した版の承認待ち状況は確認できますが、自分自身では公開承認できません。別の担当者が判断した後の古い承認操作も受け付けられません。",
+    "110-publication-paused": "「掲載停止」で公開版を非公開にします。添付・引用・通知からも参照できなくなります。「再公開」しても以前の個別閲覧承認は戻らないため、必要な閲覧承認を取り直します。",
+    "145-cover-desktop": "文書を開くと公開版に指定されたカバー画像を確認できます。閲覧可能な版の添付からのみ表示されます。画像が取得できない場合でも別の版のカバーに差し替わりません。",
+    "110-publication-controls": "「受付停止」は新規申請だけを止め、承認済みの閲覧は続きます。「掲載停止」は閲覧も止めます。確定前の影響範囲を確認し、受付再開と再公開を使い分けます。",
+    "110-reader-current": "現在公開されている文書を開き、版番号と公開日を確認します。作業中の改訂理由や旧版の日付は表示されません。",
+    "94-transfer-saved": "組織の変更で移管先の入力が不足していたら修正してから「影響範囲を確認」を押します。確定後に組織の設定を開き直し、上位組織が変更されていることを確認します。",
+    "100-nav-current": "狭い画面ではナビゲーションを開き、目的別のメニューから対象を選びます。画面が切り替わったら現在位置を示す選択状態を確認します。",
+    "100-task-board": "操作履歴から「自分のタスクを開く」を押し、申請や問い合わせを種別で絞り込みます。対象を開いて現在の担当や状態を確認し、更新後は最新のカードに戻ります。",
+    "demo-rich-edit-pc": "文書を整形編集で開き、見出しや文字の強調、表セルを編集します。「Markdown原文」で原文を確認し、整形編集に戻して保存します。",
+    "145-attachment-unavailable": "添付の取得が一時的に失敗した場合は同じボタンから再試行します。閲覧権を失って取得できない場合は文書一覧から開き直し、別の版の添付を取得しないようにします。",
+    "109-notice-tab-read": "同じ利用者の別タブで通知を既読にしても、未対応の申請は要対応として残ります。「対応する」を押して対象のタスクを確認します。",
+    "100-share-link": "公開文書を開いて「文書名とリンクをコピー」を押します。共有先の利用者がURLを開くと、許可される文書と版だけを表示します。承認タスクの共有も現在の権限に従います。",
+    "100-review-diff": "担当する公開承認を開き、公開承認の差分で現行版と申請版の削除・追加を見比べます。閲覧できない版や未承認版は閲覧者に公開されません。",
+    "100-bulletin-limit": "通知の題名は200文字以内で入力し、通知対象と内容を確認します。上限を超えた題名は切り落とさず保持され、修正するまで確認や送信を行いません。",
+    "100-profile-limit": "「自分のプロフィールを確認」で氏名・表示名を入力します。200文字を超えた欄を直してから「プロフィールを保存」を押し、開き直して値を確認します。",
+    "100-inquiry-limit": "問い合わせの回答本文は200文字以内で入力します。未入力や上限超過の入力を修正して「回答を送る」を押します。受付が確定するまで同じ回答を重複送信しません。",
+    "100-metadata-key-limit": "メタデータの項目キーは画面に案内する形式と長さに従います。違反した項目キーと公開範囲を確認し、修正して「項目を保存」を押します。",
+    "100-document-create-guard": "文書作成時は所属するプロジェクトを選び、承認経路を32段以内にします。指定が不正な場合はファイルや入力を保持して修正し、「取り込んで編集」を押します。",
+    "100-rule-discard": "未保存の規程の入力を中止するときは、破棄するか編集を続けるかを選びます。編集を続けると入力が残り、破棄を選ぶと保存せず一覧へ戻ります。",
+    "100-metadata-label-limit": "メタデータの項目名は200文字以内にします。上限違反でも項目名、項目キー、公開範囲を保持するので、項目名を修正して保存します。",
+    "100-policy-order-limit": "全体の承認経路の公開順・閲覧順を1行に1段、32段以内で入力します。超過した順序を修正して「全体の経路を保存」を押します。",
+    "100-access-return-limit": "「閲覧を差し戻す」ときの理由は任意で、入力する場合は200文字以内です。長すぎる理由は保持したまま修正を求め、修正した一度の判断だけを送ります。",
+    "100-public-question-limit": "公開文書への質問を200文字以内で入力します。上限を超えたら質問を切り落とさず修正を促すので、直して「根拠を調べる」を押します。",
+    "100-reader-question-limit": "文書内で質問するときも200文字以内です。超過した入力を修正して「質問する」を押します。失敗時も同じ文書と以前の回答を保持します。",
+    "100-group-cancel": "組織を編集中に中止を選ぶと、未保存の変更を破棄するか編集を続けるかを確認します。破棄後に開き直すと以前の保存値が表示されます。",
+    "100-personal-draft-byte-limit": "個人下書きの本文はUTF-8で50 KB以内です。超過すると本文、文書名、改訂理由を保持して修正を促します。直して「下書きを保存」を押します。",
+    "100-title-validation-description": "文書名などの必須入力を空欄にすると、該当欄の修正案内を表示します。修正すると入力欄の既存の操作案内だけを残し、エラー表示を解除します。",
+    "100-org-destination-required": "組織の移管でだけ移管先を指定します。移管先が未入力なら確定できません。移管以外の操作では移管先を指定しません。",
+    "100-rich-table-change": "整形編集の表でセルを選んで入力します。「Markdown原文」を開くと変更した表の内容を確認できます。公開時も編集した値を保持します。",
+    "105-graph-access-1280": "並列承認が有効な環境では、閲覧申請の図に自分が判断できる段階が表示されます。対象段階を選択し承認すると、残りの段階が終わるまで閲覧権は付与されません。",
+    "100-suspension-impact": "利用停止の影響範囲で所属外の審査、委任された申請、承認済みの閲覧権を照合します。確認中に内容が変わった場合は最新の影響範囲を取り直します。",
+    "100-audit-snapshot": "監査記録を要求ID・文書・期間・操作で絞ります。同じ検索時点の各ページを確認し、検索結果と同じ全記録を出力できます。権限を失った場合は検索し直します。",
+    "105-graph-edit-1280": "並列承認が有効な環境では、公開条件の承認経路を図で編集し、先行段階と適用条件を指定します。保存前に次回の承認経路を試行し、既存申請と区別します。",
+    "105-graph-progress-1280": "並列承認が有効な環境で公開申請を開くと、担当と先行段階を図で確認できます。自分が担当する有効な段階を選び、合流までの承認状況を確認します。",
+    "115-editor-section-invalid": "公開する本文の節数・各節の文字数・総バイト数を確認します。超過した項目は入力を保持して案内するので、訂正してから公開します。",
+    "115-editor-file-invalid": "添付の個数・ファイル名・1件と全体の容量を確認し、上限違反や重複があればファイル選択を訂正します。訂正前には下書きも公開版も更新しません。",
+    "115-dashboard-period-invalid": "閲覧の集計期間は開始日以前に終了しないよう入力します。終了日を訂正するまで集計や監査の出力は送信されません。",
+    "115-dashboard-trace-invalid": "監査の要求IDはUUID形式で入力します。形式を直すまでは文書や操作、期間の入力を保持したまま検索・出力を停止します。",
+    "115-org-parent": "組織の種別を選ぶと、有効な上位組織だけが表示されます。種別を変更すると一致しない親が解除されるので選び直します。",
+    "115-review-rejected": "規程判定で引用が原文に一致せず拒否された場合、選択した節、引用、判定を残して訂正できます。",
+    "115-replay-rejected": "存在しないレビューIDで過去の判定の再現に失敗した場合、IDを訂正して再実行できます。",
+    "115-rule-title-invalid": "規程名は200文字以内です。上限を超えた場合や提案が一時的に失敗した場合も入力した観点を保持し、直してから再試行します。",
+    "115-metadata-retry": "属性定義の更新が一時的に失敗したときは属性名と公開範囲の入力を保持します。案内を確認して再試行します。",
+    "115-review-old-source-denied": "判定に使った公開版が変更された場合は、古い根拠が消えます。引用と判定を保持したまま現在の根拠を取り直して訂正できます。",
+    "115-review-rights-denied": "根拠の閲覧権を失った場合は過去の判定の内容を表示しません。要求した判定IDは保持されます。",
+    "100-graph-remaining-approver": "順次・並列承認で担当グループの一人が利用停止されても有効な担当者が残っている未承認段階は処理できます。停止前に担当者が投じた無効な票を利用して公開や閲覧承認を確定することはできません。",
+    "100-catalog-page-bounded": "文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。"
+  },
+  "guide_aliases": {
+    "org-transfer": [
+      "UI-060"
+    ],
+    "94-personal-files": [
+      "PUB-042"
+    ],
+    "110-publication-paused": [
+      "PUB-048"
+    ],
+    "110-publication-controls": [
+      "PUB-042"
+    ]
+  }
+}

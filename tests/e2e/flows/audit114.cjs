@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const {mkdir,readFile} = require("node:fs/promises");
 const {join} = require("node:path");
 
-module.exports = async function audit114(browser,portal,evidence) {
+module.exports = async function audit114(browser,portal,evidence,guideCapture) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   const auditor="reader-fixture-auditor", admin="browser-fixture", writer="editor-fixture", reader="reader-fixture";
@@ -36,7 +36,9 @@ module.exports = async function audit114(browser,portal,evidence) {
     await api(writer,b.path,200);
     const context=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844},acceptDownloads:true,extraHTTPHeaders:{"X-Test-Screen":"activity-history"}});
     try {
-      await context.addInitScript(token=>localStorage.setItem("access",token),auditor);
+      await context.addInitScript(({token,origin})=>{
+        if(window.top===window && location.origin===origin) localStorage.setItem("access",token);
+      },{token:auditor,origin:new URL(portal).origin});
       const page=await context.newPage();
       await page.goto(new URL("#/activity-history?scope=organization",portal).href);
       const toggle=page.getByText("所属組織の監査を出力",{exact:true});
@@ -86,6 +88,7 @@ module.exports = async function audit114(browser,portal,evidence) {
       assert.equal(new Set([...first.rows,...second.rows].map(row=>row.id)).size,23);
       await page.setViewportSize({width:1280,height:900});
       await capture("114-audit-second-desktop");
+      if(guideCapture) await guideCapture(page,"100-audit-snapshot",result);
       const pending=page.waitForEvent("download");
       const exported=await request(download,"audit-export",200,"POST");
       const file=await pending;

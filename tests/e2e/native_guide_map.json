@@ -1,0 +1,131 @@
+{
+  "ACCESS-048": {
+    "role": "閲覧する人・執筆する人・承認する人",
+    "guide": "両機能を停止しても公開済みの表を読み、承認中の原本を保持します。旧版で表や承認段階を省略して書き換えられません。",
+    "images": [],
+    "cases": [],
+    "gap": "共同のOFF切替、旧クライアントとDAG・表の同時保護はtest_joint_graph_native_off_transitionの独立試験対象。現在のnative ON隔離画面にはOFF切替と両機能同時状態の画像がない。"
+  },
+  "PUB-187": {
+    "role": "閲覧する人・執筆する人",
+    "guide": "表を含む公開文書を開くと、本文と同じ版の表が表示されます。保存・公開前の入力は読者の版に混ぜません。",
+    "images": [
+      "native-reader-table"
+    ],
+    "cases": [
+      "reader-native-table",
+      "publication-conflict-keeps-input"
+    ],
+    "gap": "隔離画面は公開と競合時の同版保持。2同名表、承認前後の組合せは受入試験test_native_spreadsheet_revision_roundtripで別検査。"
+  },
+  "PUB-188": {
+    "role": "執筆する人",
+    "guide": "表の位置・セル・範囲・参照と本文の対応を確認して保存します。不明な形式や別文書の表は公開できません。",
+    "images": [],
+    "cases": [],
+    "gap": "不正形式・ID/範囲・別文書参照の全拒否はtest_native_spreadsheet_invalid_references。拒否の個別実画面は未登録。"
+  },
+  "PUB-189": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "部分保存の障害時は旧公開版を維持し、再試行しても同じ版を重複して公開しません。",
+    "images": [],
+    "cases": [],
+    "gap": "ストレージやDB確定中断の再実行はtest_native_spreadsheet_atomic_retryで隔離障害を注入。操作画面中断の個別画像は未登録。"
+  },
+  "PUB-190": {
+    "role": "執筆する人",
+    "guide": "表付き下書きを保存し、競合したときは手元の入力を失わず最新版を別タブで確認します。",
+    "images": [
+      "native-draft-conflict"
+    ],
+    "cases": [
+      "personal-save",
+      "personal-conflict-keeps-input"
+    ],
+    "gap": "隔離画面は本人の保存と競合の拒否。旧クライアント、機能OFF、破損時の上書き拒否はtest_native_spreadsheet_draft_and_recoveryで別検査。"
+  },
+  "UI-187": {
+    "role": "執筆する人",
+    "guide": "Markdown本文から変換候補を更新し、対象の表を選びます。変換前の表示で文字列と数値を照合して確定するか取り消します。",
+    "images": [
+      "native-convert-preview"
+    ],
+    "cases": [
+      "select-convert",
+      "cancel",
+      "undo",
+      "source-visual"
+    ],
+    "gap": ""
+  },
+  "UI-188": {
+    "role": "執筆する人",
+    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。",
+    "images": [],
+    "cases": [],
+    "gap": "表単位の移動・複製・削除の全操作はtest_native_table_placement_operations。現隔離ブラウザーには個別実画像が未登録。"
+  },
+  "UI-189": {
+    "role": "執筆する人",
+    "guide": "コードブロックや不正な形式、選択後に変更した表は変換しません。現在の本文から候補を取り直します。 表名は200文字以内、行数と列数は許容範囲内にしてください。超過した入力はそのまま訂正できます。",
+    "images": [
+      "native-grid-input-name"
+    ],
+    "cases": [
+      "grid-input-bounds-1280",
+      "grid-input-bounds-390"
+    ],
+    "gap": "表名の200文字境界と行列の範囲外入力は隔離画面で検証。コードブロック・壊れた表・異文書・不明な参照の個別画面は未登録、受入試験で別に検査。"
+  },
+  "UI-190": {
+    "role": "執筆する人",
+    "guide": "Markdownを書き出すと、表の表示値で原文を確認できます。書き出しによって保存済みのネイティブ表は変更しません。",
+    "images": [
+      "native-markdown-export"
+    ],
+    "cases": [
+      "markdown-export"
+    ],
+    "gap": "隔離画面では書き出しと元表不変を確認。数式表示値の詳細はtest_native_table_export_preserves_originalで別検査。"
+  },
+  "UI-191": {
+    "role": "執筆する人",
+    "guide": "セルまたは範囲を選択して日本語や改行を含む値を編集します。文字列001や数式に似た文字列は文字のまま保持できます。 セルの文字数上限は8,000文字です。数値型で許容範囲外の値を入力すると確定せず、その値を保ったまま訂正できます。",
+    "images": [
+      "native-grid-edit",
+      "native-grid-input-cell",
+      "native-grid-input-number"
+    ],
+    "cases": [
+      "grid-1280",
+      "grid-390",
+      "grid-320",
+      "grid-input-bounds-1280",
+      "grid-input-bounds-390"
+    ],
+    "gap": ""
+  },
+  "UI-192": {
+    "role": "執筆する人",
+    "guide": "行や列の挿入・移動・寸法・固定を変更して、既存セルが別のIDへ移らないことを確認します。本文へ反映して下書きに保存します。 行列の寸法は1〜2,000px、固定範囲は現在の行列数以下で入力します。",
+    "images": [
+      "native-grid-axis",
+      "native-grid-input-dimension"
+    ],
+    "cases": [
+      "grid-1280",
+      "grid-390",
+      "grid-320",
+      "grid-input-bounds-1280",
+      "grid-input-bounds-390"
+    ],
+    "gap": ""
+  },
+  "UI-193": {
+    "role": "執筆する人",
+    "guide": "数式や結合など既存の参照を壊す操作は受け付けません。元の表を保持したまま、許可された操作だけを行います。",
+    "images": [],
+    "cases": [],
+    "gap": "未対応数式・結合・参照の構造保護はtest_native_grid_protects_references_and_format。現隔離ブラウザーに禁止状態の個別実画像がない。"
+  }
+}

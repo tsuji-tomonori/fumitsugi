@@ -199,6 +199,10 @@ def files(root, group, *, checkout=Path(".")):
             "unit-coverage.json",
         ]
     if group == "distribution":
+        from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
+        from packages.tools.ci.native_guide_index import hashes as native_guide_hashes
+
+        native_images = native_guide_hashes(root / NATIVE_GUIDES, checkout)
         screens = json.loads((checkout / "tests/e2e/screens.json").read_text())
         directory = Path("build/evidence/screenshots")
         expected = {f"{key}.png" for key in screens} | {f"guide-images/{name}" for name in GUIDE_IMAGES}
@@ -246,6 +250,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser-python-trace.json",
             "build/evidence/browser-coverage.json",
             "build/evidence/native-spreadsheet-browser.json",
+            *((NATIVE_GUIDES / name).as_posix() for name in sorted(native_images)),
             "build/evidence/encoder.json",
             "build/evidence/encoder-unit-coverage.json",
             "build/evidence/lambda-build-coverage.json",
@@ -305,7 +310,15 @@ def manifest(group, root, source, check=False, *, checkout=None):
         check_browser_coverage(
             json.loads((root / BROWSER_COVERAGE).read_text()), source["sha"], frontend["files"], checkout
         )
-        check_native_browser(json.loads((root / NATIVE_BROWSER).read_text()), source, frontend["files"], checkout)
+        from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
+
+        check_native_browser(
+            json.loads((root / NATIVE_BROWSER).read_text()),
+            source,
+            frontend["files"],
+            checkout,
+            guide_directory=root / NATIVE_GUIDES,
+        )
     content = {
         "source": source,
         "files": {key: digest(root / key) for key in files(root, group, checkout=checkout or Path("."))},

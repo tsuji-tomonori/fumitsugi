@@ -62,7 +62,10 @@ module.exports = async function approvalPreview(browser, portal, captureOn) {
         assert.equal(await step.inputValue(),project.id);
         assert.deepEqual(writes,[["POST","/api/"+resource+"/approval-preview"]]);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-        if (captureOn) await captureOn(page,"105-route-trial-"+width,result);
+        if (captureOn) {
+          if(width===1280) await captureOn(page,"105-route-trial-1280",result);
+          else await captureOn(page,"105-route-trial-390",result);
+        }
         await step.fill("person/reviewer");
         assert.equal(await result.innerText(),"","[approval-preview-invalidated-on-edit]");
         await page.locator("#approval-preview-applicant").fill("reviewer");

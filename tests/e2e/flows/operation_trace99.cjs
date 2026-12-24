@@ -59,18 +59,25 @@ module.exports = async function operationTrace(browser, origin) {
           assert.equal(req.headers()["x-test-action"],name,"操作区間が一致");
           const p = new URL(req.url());
           const normalized = p.pathname.replace(new RegExp("(^/api/documents/)"+document+"(?=/|$)"),"$1{key}");
-          assert.ok(/^\/api\/(me|groups|documents(?:\/\{key\}(?:\/personal-draft|\/revisions)?)?)$/.test(normalized), "未登録の操作通信");
-          assert.ok(["","?workspace=true"].includes(p.search),"未登録の照会条件");
-          return [req.method(),normalized,status,p.search.slice(1)];
+          assert.ok(/^\/api\/(me|groups|catalog|documents(?:\/\{key\}(?:\/personal-draft|\/revisions)?)?)$/.test(normalized), "未登録の操作通信");
+          let query=p.search.slice(1);
+          if(p.searchParams.has("document")){
+            assert.equal(p.searchParams.get("document"),document,"対象の作業版だけを取得する");
+            assert.equal(query,"workspace=true&document="+document);
+            query="workspace=true&document={key}";
+          }
+          assert.ok(["","catalog=true","workspace=true","workspace=true&document={key}"].includes(query),"未登録の照会条件");
+          return [req.method(),normalized,status,query];
         });
         // Compare all browser requests, not just POSTs. Server-side report repeats the comparison independently.
-        const auto = [["GET","/api/me",200,""],["GET","/api/groups",200,""],["GET","/api/documents",200,""],["GET","/api/documents",200,"workspace=true"]];
+        const auto = [["GET","/api/me",200,"catalog=true"],["GET","/api/groups",200,""],["GET","/api/catalog",200,""]];
+        const one = ["GET","/api/documents",200,"workspace=true&document={key}"];
         const doc = "/api/documents/{key}", draft = doc+"/personal-draft";
         const expected = {
-          create:[...auto,["POST","/api/documents",201,""],["GET",draft,200,""]],
-          open:[...auto,["GET","/api/me",200,""],["GET",doc,200,"workspace=true"],["GET",draft,200,""]],
+          create:[...auto,one,["POST","/api/documents",201,""],["GET",draft,200,""]],
+          open:[...auto,one,["GET","/api/me",200,""],["GET",doc,200,"workspace=true"],["GET",draft,200,""]],
           preview:[],cancel:[],draft:[["PUT",draft,200,""]],
-          submit:[...auto,["POST",doc+"/revisions",201,""]],
+          submit:[...auto,["GET","/api/documents",200,"workspace=true"],["POST",doc+"/revisions",201,""]],
         };
         assert.deepEqual(rows.map(row=>JSON.stringify(row)).sort(),expected[name].map(row=>JSON.stringify(row)).sort(),name);
         await verify();

@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function approvalGraph(browser, portal, captureOn) {
+module.exports = async function approvalGraph(browser, portal, captureOn, {widths=[1280,390]} = {}) {
   assert.equal(new URL(portal).hostname, "127.0.0.1");
   const context = await browser.newContext();
   const owner = "browser-fixture", reviewer = "review-fixture", writer = "editor-fixture", reader = "reader-fixture";
@@ -28,7 +28,7 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
       const group=await api("groups","POST",{kind:"部署",name:"合成・条件数の境界 "+i,leaders:["browser-user"]});
       boundGroups.push(group.id);
     }
-    for (const width of [1280,390]) {
+    for (const width of widths) {
       const doc=await api("documents","POST",{project:project.id});
       const path="documents/"+doc.id;
       const content=(text)=>({title:"並列判断の合成文書 "+width,sections:[{heading:"手順",text}]});
@@ -88,6 +88,7 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
         const accessRows=settings.locator("#"+access+"-graph-rows fieldset");
         await accessRows.nth(0).locator('[data-graph-field="assignee"]').fill("person/reviewer");
         await accessRows.nth(1).locator('[data-graph-field="assignee"]').fill("person/writer");
+        if(width===1280) await require("./graph_input_bounds115.cjs")(page,settings,access,settings.getByRole("button",{name:"条件を更新"}),boundGroups,true);
         const trial=page.getByText("承認経路の試行",{exact:true});
         await trial.press("Enter");
         const result=page.locator("#approval-preview-result");
@@ -100,7 +101,7 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
         await result.getByText("次回申請（未保存の条件）・公開：",{exact:true}).waitFor();
         assert.deepEqual(writes,[]);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
-        if(captureOn) await captureOn(page,"105-graph-edit-"+width,diagram);
+        if(captureOn) { if(width===1280) await captureOn(page,"105-graph-edit-1280",diagram); else await captureOn(page,"105-graph-edit-390",diagram); }
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/"+path+"/settings");
         await settings.getByRole("button",{name:"条件を更新"}).press("Enter");
         const savedResponse=await saved;
@@ -111,6 +112,25 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
         assert.equal(configured.access_steps.length,2);
         const readback=await api(path+"?workspace=true");
         assert.deepEqual(readback.settings.steps,configured.steps);
+        if(width===1280){
+          // 実APIの保存結果は変更せず、無効化されたクライアント表示を独立に確認する。
+          await page.route("**/api/me",async route=>{
+            const actual=await route.fetch();
+            const data=await actual.json();
+            assert.equal(data.approval_graph_enabled,true);
+            delete data.approval_graph_enabled;
+            await route.fulfill({response:actual,json:data});
+          });
+          await page.reload();
+          await settings.locator("summary").press("Enter");
+          assert.equal(await settings.getByText("並列承認は現在設定できません。保存済みの経路は変更しません。",{exact:true}).count(),2);
+          const readOnly=require("./graph_input_bounds115.cjs").readOnly;
+          await readOnly(settings,order,configured.steps);
+          await readOnly(settings,access,configured.access_steps);
+          const after=await api(path+"?workspace=true");
+          assert.deepEqual(after.settings,readback.settings,"[graph-disabled-no-write]");
+          assert.equal(writes.length,1);
+        }
       } finally { await ctx.close(); }
 
       const proposal=await api(path+"/revisions","POST",{expected:configured.sequence,...content("新版の説明")});
@@ -125,7 +145,7 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
           await selection.selectOption(doc.id+"/"+stage);
           if(index===0) await require("./stage_selection_cancel115.cjs")(
             page,selection,doc.id+"/"+stage,choices,()=>api(path+"?workspace=true"),"/api/"+path+"/votes");
-          if(index===0 && captureOn) await captureOn(page,"105-graph-progress-"+width,page.locator(".approval-graph").first());
+          if(index===0 && captureOn) { if(width===1280) await captureOn(page,"105-graph-progress-1280",page.locator(".approval-graph").first()); else await captureOn(page,"105-graph-progress-390",page.locator(".approval-graph").first()); }
           const response=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+path+"/votes");
           await page.getByRole("button",{name:"この版を承認",exact:true}).press("Enter");
           const verified=await response;
@@ -144,7 +164,7 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
             page,selection,doc.id+"/"+stage,[doc.id+"/"+stage],
             async()=> (await api("access-requests","GET",undefined,token)).find(item=>item.id===request.id),
             "/api/access-requests/"+request.id+"/votes");
-          if(stage==="s2" && captureOn) await captureOn(page,"105-graph-access-"+width,page.locator(".approval-graph").first());
+          if(stage==="s2" && captureOn) { if(width===1280) await captureOn(page,"105-graph-access-1280",page.locator(".approval-graph").first()); else await captureOn(page,"105-graph-access-390",page.locator(".approval-graph").first()); }
           const response=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/access-requests/"+request.id+"/votes");
           await page.getByRole("button",{name:"閲覧を承認",exact:true}).press("Enter");
           const verified=await response;

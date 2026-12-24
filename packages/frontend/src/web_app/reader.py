@@ -53,15 +53,17 @@ def reading_position(panel):
     items = headings(panel)
     if not items.length:
         return None
+    # 折り返された表示切替バーでも、隠れた本文を現在位置と誤認しない。
+    line = max(96, document.querySelector(".view-modes").getBoundingClientRect().height + 16)
     # 短い最終節は、ページ末尾でも上の基準線までスクロールできない。
     last = items.item(items.length - 1)
     top = last.getBoundingClientRect().top
     section = last.closest(".reader-section") or last
-    if window.scrollY > 0 and top > 96 and section.getBoundingClientRect().bottom <= window.innerHeight:
+    if window.scrollY > 0 and top > line and section.getBoundingClientRect().bottom <= window.innerHeight:
         return items.length - 1, top
     current = 0
     for index, heading in enumerate(items):
-        if heading.getBoundingClientRect().top > 96:
+        if heading.getBoundingClientRect().top > line:
             break
         current = index
     return current, items.item(current).getBoundingClientRect().top
@@ -173,6 +175,14 @@ def choose_heading(state, index):
     jump_to(index)
 
 
+def reveal_attachments():
+    heading = document.querySelector("#reader-side [aria-label='文書の添付'] h3")
+    if heading:
+        heading.setAttribute("tabindex", "-1")
+        heading.focus()
+        heading.scrollIntoView()
+
+
 def drawer_controls(state, doc):
     with t.div(classes="reader-drawer-launchers"):
         for kind, label in (("toc", "目次"), ("ai", "AI")):
@@ -186,23 +196,19 @@ def drawer_controls(state, doc):
                 aria_controls="reader-drawer",
                 on_click=lambda _, name=kind: open_drawer(state, doc, name),
             )
+        if doc.get("attachments"):
+            t.button(
+                "添付",
+                id="reader-open-files",
+                type="button",
+                aria_label="添付ファイルへ移動",
+                aria_controls="reader-side",
+                on_click=lambda _: reveal_attachments(),
+            )
 
 
 def reader(doc, draw_content, draw_side, state):
     with t.div(classes="reading-layout"):
-        with t.aside(id="reader-side", classes="reading-side", aria_label="文書の補助情報"):
-            with t.details(
-                id="reader-panel-toc", classes="reading-toc panel", open=not window.matchMedia(NARROW).matches
-            ):
-                t.summary("目次")
-                with t.nav(aria_label="文書の目次"):
-                    for index, section in enumerate(doc["sections"]):
-                        t.button(
-                            section["heading"],
-                            type="button",
-                            on_click=lambda _, n=index: choose_heading(state, n),
-                        )
-            draw_side(doc)
         with t.div(classes="reading reader-card"):
             cover_image(doc)
             t.h1(doc["title"])
@@ -236,6 +242,19 @@ def reader(doc, draw_content, draw_side, state):
                 for index, section in enumerate(doc["sections"]):
                     with t.pre(classes="source-section", data_source_section=index):
                         t.code("## " + section["heading"] + "\n" + section["text"])
+        with t.aside(id="reader-side", classes="reading-side", aria_label="文書の補助情報"):
+            with t.details(
+                id="reader-panel-toc", classes="reading-toc panel", open=not window.matchMedia(NARROW).matches
+            ):
+                t.summary("目次")
+                with t.nav(aria_label="文書の目次"):
+                    for index, section in enumerate(doc["sections"]):
+                        t.button(
+                            section["heading"],
+                            type="button",
+                            on_click=lambda _, n=index: choose_heading(state, n),
+                        )
+            draw_side(doc)
     with t.dialog(
         id="reader-drawer", aria_labelledby="reader-drawer-title", on_cancel=lambda e: close_reader_key(e, state)
     ):

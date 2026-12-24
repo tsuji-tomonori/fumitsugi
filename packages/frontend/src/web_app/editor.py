@@ -134,7 +134,16 @@ def blocks(text):
 
 def sections(source):
     result = []
-    for block in source.split("\n## "):
+    section = []
+    chunks = []
+    for _, raw, _ in visual_blocks(source):
+        # フェンス全体は1つの原文ブロックなので内部の「##」を節として扱わない。
+        if section and raw.startswith("## ") and "\n" not in raw:
+            chunks.append("\n".join(section))
+            section = []
+        section.append(raw)
+    chunks.append("\n".join(section))
+    for block in chunks:
         heading, _, body = block.removeprefix("## ").partition("\n")
         if not heading.strip() or not body.strip():
             raise ValueError("各節に見出しと本文を入力してください。")

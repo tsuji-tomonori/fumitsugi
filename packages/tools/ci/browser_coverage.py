@@ -17,6 +17,7 @@ from urllib.request import ProxyHandler, build_opener, urlopen
 
 from packages.tools.build_frontend import DIST, inventory
 from packages.tools.testing.frontend_coverage_report import (
+    EXTENDED_PHASES,
     LIFECYCLE_PHASES,
     RULE_REVIEW_PHASES,
     USAGE_PHASES,
@@ -34,6 +35,7 @@ WORKFLOWS = {
     "lifecycle": LIFECYCLE_PHASES,
     "rule-review": RULE_REVIEW_PHASES,
     "usage": USAGE_PHASES,
+    **EXTENDED_PHASES,
 }
 WHEEL_NAMES = ("coverage", "sqlite3", "micropip", "packaging")
 MAX_WHEEL_BYTES = 16 * 1024 * 1024
@@ -43,7 +45,7 @@ RUNTIME_ENV = ("PATH", "NODE_PATH", "CHROMIUM_PATH", "PLAYWRIGHT_BROWSERS_PATH",
 
 
 @contextmanager
-def fixture(root, port):
+def fixture(root, port, *, approval_graph=False):
     """一つの導線専用のデータベースと添付置き場を使い、完了時に停止する。"""
     with socket.socket() as probe:
         probe.settimeout(0.2)
@@ -58,6 +60,8 @@ def fixture(root, port):
         "WIKI_DB": str(root / "fixture.sqlite"),
         "WIKI_OBJECTS": str(root / "objects"),
     }
+    if approval_graph:
+        env["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] = "1"
     with (root / "fixture.log").open("w", encoding="utf-8") as log:
         server = subprocess.Popen([sys.executable, "-m", "tests.e2e.server"], env=env, stdout=log, stderr=log)
         try:
@@ -170,7 +174,7 @@ def markdown(report):
 @contextmanager
 def scenario_environment(server, scenario, port, mode):
     """利用集計は通常版と計測版に別の合成データを使い、監査範囲を混ぜない。"""
-    if mode != "usage":
+    if mode != "usage" and mode not in EXTENDED_PHASES:
         with server(scenario, port) as env:
             yield env
         return
@@ -179,8 +183,10 @@ def scenario_environment(server, scenario, port, mode):
     baseline.mkdir()
     measured.mkdir()
     baseline_port = port + 1 if port < 65535 else port - 1
-    with server(baseline, baseline_port), server(measured, port) as env:
-        yield env | {"FUMITSUGI_USAGE_BASELINE_PORT": str(baseline_port)}
+    options = {"approval_graph": True} if mode == "approval-graph" else {}
+    key = "FUMITSUGI_USAGE_BASELINE_PORT" if mode == "usage" else "FUMITSUGI_BASELINE_PORT"
+    with server(baseline, baseline_port, **options), server(measured, port, **options) as env:
+        yield env | {key: str(baseline_port)}
 
 
 def scenario_plan(port, workers):
