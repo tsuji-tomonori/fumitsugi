@@ -190,7 +190,7 @@ def test_source_safety():
 
 def test_packaged_references():
     """画面の短縮名と別名を解決し、移動では増えない孤立・相互再帰・循環・非公開参照を検出する。"""
-    from packages.tools.ci.reachability import regression
+    from packages.tools.ci.reachability import analyze, regression
 
     root = "packages/frontend/src/web_app/"
     entry = root + "app.py"
@@ -209,3 +209,20 @@ def test_packaged_references():
     assert ("feature", "app") in cycles and ("app", "feature._hidden") in private
     assert not unused
     assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]
+
+    # CDKの実在する両入口だけを解決し、未参照定義を到達済みにしない。
+
+    prefix = "packages/infra/"
+    entry = prefix + "app.py"
+    source = prefix + "floor.py"
+    files = {
+        entry: "if __package__:\n    from .floor import verify\nelse:\n    from floor import verify\nverify()",
+        source: "def verify(): detail()\ndef detail(): pass\ndef unused(): pass",
+    }
+    roots = {"packages.infra.app"}
+    assert analyze(files, roots) == ({"packages.infra.floor.unused"}, set(), set(), set())
+    changed = files | {entry: files[entry].replace("from floor import verify", "from other import verify")}
+    assert "packages.infra.floor" in analyze(changed, roots)[-1]
+    assert "packages.infra.floor" in analyze({source: files[source]}, roots)[-1]
+    unrelated = {source: files[source], prefix + "not_entry.py": files[entry]}
+    assert "packages.infra.floor" in analyze(unrelated, {"packages.infra.not_entry"})[-1]

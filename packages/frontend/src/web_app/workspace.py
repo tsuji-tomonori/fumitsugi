@@ -22,7 +22,7 @@ from markdown_import import (
     name_key,
     validate_sections,
 )
-from native_state import submission_data
+from native_state import form_book, submission_data
 from native_table_ui import controls as native_controls
 from native_table_ui import draw_table
 from native_tables import marker_locations, source_with_markers
@@ -366,6 +366,8 @@ async def keep_personal():
         )
         state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
     except StaleDecision as exc:
+        if form_book() is None:
+            raise
         raise ValueError(
             f"保存が競合しました。本文と表の入力はこの画面に残っています。最新版を別タブで確認してください。{exc}"
         ) from exc
@@ -402,6 +404,8 @@ async def confirm_submission():
     try:
         await save()
     except StaleDecision as exc:
+        if form_book() is None:
+            raise
         raise ValueError(
             f"保存が競合しました。本文と表の入力はこの画面に残っています。最新版を別タブで確認してください。{exc}"
         ) from exc

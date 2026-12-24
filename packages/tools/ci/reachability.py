@@ -11,6 +11,32 @@ def module(path):
     return Path(path).stem if path.startswith("packages/frontend/src/web_app/") else path[:-3].replace("/", ".")
 
 
+def cdk_entry_imports(m, tree, sources):
+    """CDKの実際の二つの起動方式で同じ同階層モジュールを解決する。"""
+    result = {}
+    if m != "packages.infra.app":
+        return result
+    for branch in tree.body:
+        if (
+            not isinstance(branch, ast.If)
+            or not isinstance(branch.test, ast.Name)
+            or branch.test.id != "__package__"
+        ):
+            continue
+        relative = [node for node in branch.body if isinstance(node, ast.ImportFrom) and node.level == 1]
+        direct = [node for node in branch.orelse if isinstance(node, ast.ImportFrom) and node.level == 0]
+        for node in relative:
+            ref = m.rpartition(".")[0] + "." + (node.module or "")
+            if ref not in sources:
+                continue
+            for other in direct:
+                if node.module == other.module and [(a.name, a.asname) for a in node.names] == [
+                    (a.name, a.asname) for a in other.names
+                ]:
+                    result[node] = result[other] = ref + "."
+    return result
+
+
 def graph(files):
     sources = {module(path): ast.parse(text) for path, text in files.items() if path.endswith(".py")}
     names = {m + "." + n.name for m, tree in sources.items() for n in tree.body if isinstance(n, DEFS)}
@@ -20,10 +46,13 @@ def graph(files):
     roots = set()
     for m, tree in sources.items():
         aliases = {}
+        cdk_prefix = cdk_entry_imports(m, tree, sources)
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 for alias in node.names:
-                    prefix = node.module + "." if isinstance(node, ast.ImportFrom) and node.module else ""
+                    prefix = cdk_prefix.get(
+                        node, node.module + "." if isinstance(node, ast.ImportFrom) and node.module else ""
+                    )
                     ref = prefix + alias.name
                     base = ref if ref in sources else ref.rpartition(".")[0]
                     if base in sources and base != m:
