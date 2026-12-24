@@ -9,6 +9,7 @@ from packages.tools.testing.browser_actions import AUTO, DOC
 REF = "references=<document>"
 REV = "revision=<revision>"
 SEARCH = "source=検索"
+SPACE = "number=1&metadata=&space=<group>"
 SHELF = "kind=お気に入り"
 SHELF_ROUTE = "/api/shelf"
 SHELF_WRITE = "/api/shelf/{key}"
@@ -21,6 +22,9 @@ ACTIONS = {
     "reader-cite-old": REF_AUTO + Counter({("GET", DOC, 200, REV): 1}),
     "reader-cite-stale": REF_AUTO
     + Counter({("GET", DOC, 404, REV): 1, ("GET", "/api/catalog", 200, "number=1"): 1}),
+    "reader-open-space": AUTO
+    - Counter({("GET", "/api/catalog", 200, ""): 1})
+    + Counter({("GET", "/api/catalog", 200, SPACE): 1}),
     "reader-open-new": AUTO + Counter({("GET", DOC, 200, ""): 1}),
     "reader-question-new": Counter({("POST", "/api/answers", 200, ""): 1}),
     "reader-cite-new": REF_AUTO + Counter({("GET", DOC, 200, REV): 1}),
@@ -34,6 +38,14 @@ def query_shape(query):
     if query in ("", "catalog=true", "number=1"):
         return query
     params = parse_qs(query, keep_blank_values=True, strict_parsing=True)
+    if (
+        params.keys() == {"number", "metadata", "space"}
+        and params["number"] == ["1"]
+        and params["metadata"] == [""]
+        and len(params["space"]) == 1
+        and re.fullmatch(r"[a-f0-9]{32}", params["space"][0])
+    ):
+        return SPACE
     if params.keys() == {"source"} and params["source"] == ["検索"]:
         return SEARCH
     if params.keys() == {"kind"} and params["kind"] == ["お気に入り"]:
@@ -59,7 +71,9 @@ def expected_writes(action, route):
 
 
 def required_reads(route):
-    _, path, _, _ = route
+    _, path, _, query = route
+    if path == "/api/catalog" and query == SPACE:
+        return CORE_READS
     if path in ("/api/search", "/api/answers"):
         return CORE_READS | {"SELECT index"}
     if path == DOC:
@@ -112,7 +126,8 @@ def report_rows(events, checks):
         "reader-question-old": "改訂の承認待ちに旧公開版を質問",
         "reader-cite-old": "旧公開版の引用箇所を表示",
         "reader-cite-stale": "最終承認後に旧引用を拒否・一覧のみ復帰",
-        "reader-open-new": "一覧から新版の本文を表示",
+        "reader-open-space": "一覧から対象スペースを選んで該当新版の行を表示",
+        "reader-open-new": "対象スペースの一覧から新版の本文を表示",
         "reader-question-new": "最終承認後の新版を質問",
         "reader-cite-new": "新版の同一節を強調表示",
         "reader-favorite-list": "本人の棚と現在の公開版を表示",

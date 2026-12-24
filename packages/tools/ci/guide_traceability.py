@@ -514,7 +514,7 @@ def workflow_refs(*groups):
     paths = {"portal": "portal.cjs", "cover_reader": "cover_reader.cjs", "guide_check": "guide_check.cjs"}
     return tuple(
         (
-            "guides" if name == "guide_check" else "portal",
+            {"guide_check": "guides", "same_document145": "intake"}.get(name, "portal"),
             "tests/e2e/" + paths.get(name, f"flows/{name}.cjs"),
             marker,
         )
@@ -819,6 +819,7 @@ WORKFLOW_CHECKPOINTS.update(
                 "publication_control110",
                 "assert.deepEqual(history.map(row=>[row.id,row.current]),[[versions[1],true],[versions[0],false]])",
             ),
+            ("same_document145", "[demo145-owner-progress-api]", "[demo145-owner-stage-screen]"),
         ),
         "PUB-004": workflow_refs(
             (
@@ -1043,6 +1044,12 @@ WORKFLOW_CHECKPOINTS.update(
                 "assert.equal(page.url(),filteredUrl)",
                 'assert.equal(await page.locator("#metadata-filter option:checked").innerText(),"運用")',
             ),
+        ),
+        "UI-054": workflow_refs(
+            ("same_document145", "[demo145-citation-metadata-api]", "[demo145-trusted-touch]")
+        ),
+        "UI-055": workflow_refs(
+            ("same_document145", "[demo145-file-metadata-api]", "[demo145-touch-after-download-version]")
         ),
         "UI-056": workflow_refs(
             (

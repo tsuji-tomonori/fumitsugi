@@ -18,11 +18,29 @@ module.exports=async function readerJourney99(browser,origin){
     const writer="editor-fixture", reviewer="review-fixture", phrase="観測九九精算特有";
     const oldTitle="照合99読者初版",newTitle="照合99読者新版";
     const oldText=phrase+"の期限は帰着後8営業日以内です。",newText=phrase+"の期限は帰着後2営業日以内です。";
-    const group=await post(writer,"groups",{kind:"プロジェクト",name:"照合99読者操作",leaders:["writer","reviewer"],members:["reader"]});
+    // Catalogue pages are ordered by document ID, not newest revision. Build
+    // 11 independently scoped fixtures then choose the lexicographically largest
+    // ID as the target so the stale-citation fallback cannot accidentally find it
+    // on page one (random UUID order no longer makes this flow flaky).
+    const entries=[];
+    for(let i=0;i<11;i++){
+      const name="照合99読者操作"+String(i+1);
+      const group=await post(writer,"groups",{kind:"プロジェクト",name,leaders:["writer","reviewer"],members:["reader"]});
+      const doc=await post(writer,"documents",{project:group.id,steps:["project_leader"]});
+      entries.push({name,group,doc});
+    }
+    entries.sort((a,b)=>a.doc.id.localeCompare(b.doc.id));
+    const {name:groupName,group,doc}=entries.pop();
+    for(const [i,entry] of entries.entries()){
+      assert.ok(entry.doc.id<doc.id);
+      const distractor="documents/"+entry.doc.id;
+      const result=await post(writer,distractor+"/revisions",{expected:entry.doc.sequence,title:"照合99別文書"+String(i+1),sections:[{heading:"別手続",text:"対象とは別の公開文書です。"}]});
+      const live=await post(reviewer,distractor+"/votes",{expected:result.sequence,revision:result.draft,accept:true},200);
+      assert.equal(live.published,result.draft);
+    }
     const hiddenScope=await post(writer,"groups",{kind:"部署",name:"照合99閲覧不可",leaders:["writer"]});
     const hiddenDoc=await post(writer,"documents",{project:group.id,viewers:[hiddenScope.id]});
     await post(writer,"documents/"+hiddenDoc.id+"/revisions",{expected:hiddenDoc.sequence,title:"照合99非公開範囲",sections:[{heading:phrase,text:phrase+"の期限は非許可の99営業日です。"}]});
-    const doc=await post(writer,"documents",{project:group.id,steps:["project_leader"]});
     const resource="documents/"+doc.id;
     const first=await post(writer,resource+"/revisions",{expected:doc.sequence,title:oldTitle,sections:[{heading:phrase,text:oldText}]});
     const firstPublished=await post(reviewer,resource+"/votes",{expected:first.sequence,revision:first.draft,accept:true},200);
@@ -55,6 +73,11 @@ module.exports=async function readerJourney99(browser,origin){
       let query=url.search.slice(1);
       if(url.searchParams.has("references")){assert.deepEqual(url.searchParams.getAll("references"),[doc.id]);assert.equal([...url.searchParams].length,1);query="references=<document>"}
       else if(url.searchParams.has("revision")){assert.ok([old,newer].includes(url.searchParams.get("revision")));assert.equal([...url.searchParams].length,1);query="revision=<revision>"}
+      else if(url.searchParams.has("space")){
+        assert.equal(url.searchParams.get("number"),"1");assert.equal(url.searchParams.get("metadata"),"");
+        assert.deepEqual(url.searchParams.getAll("space"),[group.id]);assert.equal([...url.searchParams].length,3);
+        query="number=1&metadata=&space=<group>";
+      }
       else if(url.searchParams.has("source")){assert.equal(url.searchParams.get("source"),"検索");query="source=検索"}
       else if(url.searchParams.has("kind")){assert.equal(url.searchParams.get("kind"),"お気に入り");query="kind=お気に入り"}
       return [req.method(),route,res.status(),query];
@@ -167,10 +190,34 @@ module.exports=async function readerJourney99(browser,origin){
     await action("reader-cite-old",()=>cite(old,oldText,oldTitle),audit(old,"閲覧"));
     const published=await post(reviewer,resource+"/votes",{expected:second.sequence,revision:newer,accept:true},200);assert.equal(published.published,newer);
     await action("reader-cite-stale",async()=>{
-      const denied=readReply(old,null,404);await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).last().click();
+      const denied=readReply(old,null,404);
+      const fallback=page.waitForResponse(r=>{
+        const url=new URL(r.url());
+        return url.pathname==="/api/catalog"&&url.search==="?number=1";
+      });
+      await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).last().click();
       const body=await (await denied()).text();assert.ok(!body.includes(oldText)&&!body.includes(newText));
       await page.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}).waitFor();
+      const restored=await fallback;assert.equal(restored.status(),200);
+      const firstPage=await restored.json();assert.equal(firstPage.number,1);assert.ok(firstPage.total>=11);
+      assert.equal(firstPage.rows.length,10);assert.ok(firstPage.rows.every(row=>row.id!==doc.id));
       await page.waitForURL(/#\/documents$/);assert.equal(await page.getByText(oldText,{exact:true}).count(),0);
+      assert.equal(await page.getByRole("link",{name:newTitle,exact:true}).count(),0);
+    });
+    await action("reader-open-space",async()=>{
+      const space=page.locator(".space-nav").getByRole("link",{name:groupName,exact:true});
+      await space.waitFor();assert.equal(await space.count(),1);
+      assert.equal(await space.getAttribute("href"),"#/documents?space="+group.id);
+      const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/catalog");
+      await space.click();
+      const reply=await pending;assert.equal(reply.status(),200);
+      const url=new URL(reply.url());
+      assert.deepEqual(Object.fromEntries(url.searchParams),{number:"1",metadata:"",space:group.id});
+      const listed=await reply.json();assert.equal(listed.number,1);assert.equal(listed.total,1);
+      assert.deepEqual(listed.rows.map(row=>[row.id,row.revision,row.title]),[[doc.id,newer,newTitle]]);
+      await page.waitForURL(new RegExp("#/documents\\?space="+group.id+"$"));
+      await page.getByText("スペース： "+groupName,{exact:true}).waitFor();
+      await page.locator("article .entry").getByRole("link",{name:newTitle,exact:true}).waitFor();
     });
     await action("reader-open-new",async()=>{
       const target=page.locator("article .entry").getByRole("link",{name:newTitle,exact:true});

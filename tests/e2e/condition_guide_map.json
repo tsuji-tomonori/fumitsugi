@@ -1693,6 +1693,16 @@
           "portal",
           "tests/e2e/flows/publication_control110.cjs",
           "assert.deepEqual(history.map(row=>[row.id,row.current]),[[versions[1],true],[versions[0],false]])"
+        ],
+        [
+          "intake",
+          "tests/e2e/flows/same_document145.cjs",
+          "[demo145-owner-progress-api]"
+        ],
+        [
+          "intake",
+          "tests/e2e/flows/same_document145.cjs",
+          "[demo145-owner-stage-screen]"
         ]
       ]
     },
@@ -3045,6 +3055,16 @@
           "portal",
           "tests/e2e/flows/reader_external_link160.cjs",
           "[guide-160-external-citation-pc]"
+        ],
+        [
+          "intake",
+          "tests/e2e/flows/same_document145.cjs",
+          "[demo145-citation-metadata-api]"
+        ],
+        [
+          "intake",
+          "tests/e2e/flows/same_document145.cjs",
+          "[demo145-trusted-touch]"
         ]
       ]
     },
@@ -3081,6 +3101,16 @@
           "portal",
           "tests/e2e/flows/reader_structured_quote157.cjs",
           "[guide-157-quote-attachment-pc]"
+        ],
+        [
+          "intake",
+          "tests/e2e/flows/same_document145.cjs",
+          "[demo145-file-metadata-api]"
+        ],
+        [
+          "intake",
+          "tests/e2e/flows/same_document145.cjs",
+          "[demo145-touch-after-download-version]"
         ]
       ]
     },

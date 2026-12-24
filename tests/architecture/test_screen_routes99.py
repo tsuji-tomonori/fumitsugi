@@ -258,11 +258,16 @@ def test_reader_journey_receipt(expected_error):
     assert query_shape("references=" + "a" * 32) == "references=<document>"
     assert query_shape("revision=" + "b" * 32) == "revision=<revision>"
     assert query_shape("source=%E6%A4%9C%E7%B4%A2") == "source=検索"
+    assert query_shape("number=1&metadata=&space=" + "a" * 32) == "number=1&metadata=&space=<group>"
     for invalid in (
         "references=x",
         "revision=" + "a" * 32 + "&revision=" + "b" * 32,
         "workspace=true",
         "kind=他人",
+        "number=2&metadata=&space=" + "a" * 32,
+        "number=1&metadata=x&space=" + "a" * 32,
+        "number=1&metadata=&space=x",
+        "number=1&metadata=&space=" + "a" * 32 + "&space=" + "b" * 32,
     ):
         with expected_error(ValueError):
             query_shape(invalid)
@@ -297,6 +302,12 @@ def test_reader_journey_receipt(expected_error):
         lambda rows: next(row for row in rows if row[5] == "reader-cite-stale" and row[3] == 404).__setitem__(
             3, 200
         ),
+        lambda rows: next(row for row in rows if row[5] == "reader-open-space" and row[2] == "/api/catalog")[
+            4
+        ].remove("SELECT group"),
+        lambda rows: next(row for row in rows if row[5] == "reader-open-space" and row[2] == "/api/catalog")[
+            4
+        ].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[5] == "reader-question-new")[4].remove("SELECT rev"),
         lambda rows: next(row for row in rows if row[5] == "reader-favorite-remove" and row[1] == "PUT")[4].append(
             "DELETE doc"
