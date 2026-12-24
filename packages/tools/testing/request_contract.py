@@ -293,3 +293,28 @@ def validation_body(body):
             for error in body["detail"]
         )
     )
+
+
+# 本文オブジェクト内の型境界とは独立に、HTTP本文の外形・媒体・認証を検証する。
+ENVELOPE_VARIANTS = {
+    "missing": "missing",
+    "json-null": "model_attributes_type",
+    "json-array": "model_attributes_type",
+    "malformed-json": "json_invalid",
+    "plain-text": "model_attributes_type",
+    "no-content-type": "model_attributes_type",
+}
+
+
+def envelope_receipts():
+    return {
+        **{operation_key(method, path, 401) + ":anonymous": (method, path, 401) for method, path, _ in ROUTES},
+        **{
+            operation_key(method, path, 422) + ":" + variant: (method, path, 422)
+            for method, path, model in ROUTES
+            if model
+            for variant in ENVELOPE_VARIANTS
+        },
+        "legacy-profile-json": ("PUT", "/api/profile", 200),
+        "explicit-profile-json": ("PUT", "/api/profile", 200),
+    }

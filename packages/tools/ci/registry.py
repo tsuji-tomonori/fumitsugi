@@ -376,6 +376,7 @@ REGISTRY = (
             ["QA-118", "test_openapi_all_stopped"],
             ["QA-119", "test_openapi_all_failure"],
             ["QA-140", "test_openapi_browser_proof_boundaries"],
+            ["QA-182", "test_http_envelope_contract"],
             ["QA-142", "test_catalog_view_compatibility_contract"],
             ["QA-120", "test_openapi_all_body_fields"],
             ["QA-121", "test_openapi_positive_and_contact"],

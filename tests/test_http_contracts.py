@@ -1031,3 +1031,117 @@ def test_openapi_browser_proof_boundaries(client, request, http_assertions):
                     )
                     assert seen == expected
                     assert db_snapshot() == before
+
+
+def test_http_envelope_contract(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """各HTTP操作の認証と本文外形の不正を区別し、拒否で確定行・物体・応答ヘッダーを変更しない。"""
+    import hashlib
+    import json
+
+    from packages.tools.testing.body_contract import SAMPLES
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, ENVELOPE_CONTRACT
+    from packages.tools.testing.request_contract import ENVELOPE_VARIANTS, ROUTES, operation_key, route_inventory
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+    specification = app.openapi()
+    route_inventory(specification)
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in (tmp_path / "objects").glob("*")
+            if file.is_file()
+        }
+
+    def concrete(path):
+        return (
+            path.replace("{key}", "a" * 32)
+            .replace("{revision}", "b" * 32)
+            .replace("{trace}", "00000000-0000-4000-8000-000000000001")
+            .replace("{name}", "fixture.txt")
+        )
+
+    def headers(response):
+        return response.headers["content-type"], not any(
+            name in response.headers for name in ("set-cookie", "location", "content-disposition")
+        )
+
+    # すでに保存された文書と物体のある状態で拒否検査を行う。空DBでは副作用の漏れを見逃す。
+    contract_fixture(client)
+    initial = snapshot()
+    assert initial[0] and initial[1]
+    app.dependency_overrides.pop(principal, None)
+    before = snapshot()
+    expected = (("application/json", True), {"detail": "ログインが必要です。"})
+    for method, path, model in ROUTES:
+        options = {"json": SAMPLES[model]} if model else {}
+        with checked_response(
+            operation_key(method, path, 401) + ":anonymous", concrete(path), **options
+        ) as response:
+            seen = headers(response), response.json()
+            assert seen == expected
+            assert snapshot() == before
+
+    app.dependency_overrides[principal] = lambda: ("manager", False, True)
+    variants = {
+        "missing": {"headers": {"Content-Type": "application/json"}},
+        "json-null": {"headers": {"Content-Type": "application/json"}, "content": "null"},
+        "json-array": {"headers": {"Content-Type": "application/json"}, "content": "[]"},
+        "malformed-json": {"headers": {"Content-Type": "application/json"}, "content": '{"title":'},
+        "plain-text": {"headers": {"Content-Type": "text/plain"}, "content": "{}"},
+        "no-content-type": {"content": "{}"},
+    }
+    assert set(variants) == set(ENVELOPE_VARIANTS)
+    for method, path, model in ROUTES:
+        if not model:
+            continue
+        assert specification["paths"][path][method.lower()]["requestBody"]["required"] is True
+        for name, options in variants.items():
+            expected = ("application/json", True), {"detail"}, ENVELOPE_VARIANTS[name], True
+            with checked_response(
+                operation_key(method, path, 422) + ":" + name, concrete(path), **options
+            ) as response:
+                result = response.json()
+                detail = result["detail"]
+                seen = (
+                    headers(response),
+                    set(result),
+                    detail[0]["type"],
+                    len(detail) == 1 and detail[0]["loc"][0] == "body",
+                )
+                assert seen == expected
+                assert snapshot() == before
+
+    # 既存のapplication/json呼出と明示UTF-8 JSONの双方を入口から保存し、既存下書き等は更新しない。
+    profile = "/api/profile"
+    for generation, key, options in (
+        (0, "legacy-profile-json", {"headers": {"Content-Type": "application/json"}}),
+        (1, "explicit-profile-json", {"headers": {"Content-Type": "application/json; charset=utf-8"}}),
+    ):
+        expected = ("application/json", True), "契約保存", generation + 1
+        body = {"name": "契約保存", "display_name": "契約表示", "expected": generation}
+        with checked_response(
+            key, profile, content=json.dumps(body, ensure_ascii=False).encode(), **options
+        ) as response:
+            seen = headers(response), response.json()["name"], response.json()["generation"]
+            assert seen == expected
+        result = client.get(profile).json()
+        assert (result["name"], result["generation"]) == ("契約保存", generation + 1)
+    changed = snapshot()
+    assert changed[1] == before[1]
+    original_rows = {(r[0], r[1]): r for r in before[0]}
+    current_rows = {(r[0], r[1]): r for r in changed[0]}
+    assert {
+        key
+        for key in original_rows.keys() | current_rows.keys()
+        if original_rows.get(key) != current_rows.get(key)
+    } == {
+        ("profile", "manager"),
+    }
+    with monkeypatch.context() as local:
+        baseline = CASE_OPERATIONS[ENVELOPE_CONTRACT]
+        local.setitem(CASE_OPERATIONS, ENVELOPE_CONTRACT, dict(list(baseline.items())[1:]))
+        with expected_error(ValueError, match="HTTP本文外形・媒体・認証の検査が未登録"):
+            negative_operations(specification)

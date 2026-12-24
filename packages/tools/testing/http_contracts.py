@@ -16,6 +16,7 @@ from packages.tools.testing.http_trace import (
     CASE_OPERATIONS,
     CATALOG_VIEW_CONTRACT,
     CONCURRENT_CASE,
+    ENVELOPE_CONTRACT,
     PARAMETER_CONTRACT,
     POSITIVE_CONTRACT,
     TARGET_CONTRACT,
@@ -32,6 +33,7 @@ from packages.tools.testing.request_contract import (
     POSITIVE_RECEIPTS,
     ROUTES,
     STALE_PREVIEW,
+    envelope_receipts,
     operation_key,
     route_inventory,
     unmeasured_reason,
@@ -64,6 +66,10 @@ def negative_operations(spec):
         if missing:
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
     route_inventory(spec)
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ENVELOPE_CONTRACT, {}).items()
+    } != envelope_receipts():
+        raise ValueError("HTTP本文外形・媒体・認証の検査が未登録です。")
     proof_case = "tests/test_governance.py::test_answer_handoff_requires_owner"
     proof_route = ("POST", "/api/activity/{trace}/inquiries", 404)
     for key in (

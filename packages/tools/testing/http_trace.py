@@ -19,6 +19,7 @@ from packages.tools.testing.request_contract import (
     POSITIVE_RECEIPTS,
     ROUTES,
     STALE_PREVIEW,
+    envelope_receipts,
     operation_key,
 )
 
@@ -91,6 +92,7 @@ PRIVATE_ERRORS = "tests/test_http_contracts.py::test_openapi_private_errors"
 ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
 ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
 CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
+ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
 ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
 BODY_FIELD_BOUNDARIES = "tests/test_http_contracts.py::test_openapi_all_body_fields"
 POSITIVE_CONTRACT = "tests/test_http_contracts.py::test_openapi_positive_and_contact"
@@ -198,6 +200,15 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    ENVELOPE_CONTRACT: {
+        key: Operation(
+            "本文外形・媒体・認証・応答ヘッダーと確定差分を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before" if route[2] >= 400 else None,
+        )
+        for key, route in envelope_receipts().items()
+    },
     TARGET_CONTRACT: {
         **{
             operation_key(method, path, 404): Operation(
