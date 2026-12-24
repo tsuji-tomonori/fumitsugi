@@ -337,7 +337,9 @@ def test_encoder_unit_guard(tmp_path, expected_error):
     paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
     assert {REPORT.as_posix(), PROBE.as_posix()} <= set(paths)
     assert "distribution" in workflow["jobs"]["G4"]["needs"]
-    check_extracted_distribution(tmp_path, report, probe, paths, workflow["jobs"]["reports"]["steps"])
+    check_extracted_distribution(
+        tmp_path, report, probe, paths, workflow["jobs"]["reports"]["steps"], expected_error
+    )
 
 
 def lambda_receipt(revision, source, limits):
@@ -565,18 +567,20 @@ def test_frontend_build_coverage_guard(tmp_path, expected_error):
     (tmp_path / TARGET).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, frontend)
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution-core"][
-        "steps"
-    ]
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]
+    steps = jobs["distribution-capture"]["steps"]
     build = next(step["run"] for step in steps if "frontend_build_coverage build" in step.get("run", ""))
     reproduce = next(step["run"] for step in steps if "frontend_build_coverage reproduce" in step.get("run", ""))
     assert "frontend_build_coverage finalize" in reproduce and "--offline" in reproduce
     assert "frontend-build-coverage" in build
-    upload = next(step["with"]["path"].splitlines() for step in steps if step.get("id") == "upload")
-    assert REPORT.as_posix() in upload
+    for name in ("distribution-capture", "distribution-core"):
+        upload = next(
+            step["with"]["path"].splitlines() for step in jobs[name]["steps"] if step.get("id") == "upload"
+        )
+        assert REPORT.as_posix() in upload
 
 
-def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
+def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, expected_error):
     import json
     import os
     import subprocess
@@ -784,6 +788,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         "build/evidence/browser.jsonl",
     ):
         write(name, {})
+    (checkout / "build/evidence/browser.jsonl").write_text('["initial","GET","/api/catalog",200,[]]\n')
     from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
     from tests.distribution_fixtures import capacity_evidence
 
@@ -808,6 +813,130 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     def assemble_and_extract(archive, destination, *, overrides=None, negative=False):
         run_env = env | (overrides or {})
         (checkout / INPUTS).unlink(missing_ok=True)
+        # 実captureの分離・取得・OCR拒否と最終証跡を、隔離された合成rawで検証する。
+        from unittest.mock import patch
+
+        from packages.tools.ci import core_capture as capture
+        from tests.distribution_fixtures import _png
+
+        capture_source = source | {"event": run_env["GITHUB_EVENT_NAME"], "pr": run_env["PR_NUMBER"]}
+        capture_origin = {"artifact": "13", "digest": "c" * 64, "attempt": "1"}
+        guide_origin = {"artifact": "14", "digest": "d" * 64, "attempt": "1"}
+        # 四工程の撮影原本と一工程の案内実測を独立に封印する合成fixture。
+        full = json.loads((checkout / RUN_RECEIPT).read_text())
+        full_trace = json.loads((checkout / BROWSER_TRACE).read_text())
+        primary = full | {"stages": [row for row in full["stages"] if row["id"] != "guides"]}
+        guide = full | {"workers": 1, "stages": [row for row in full["stages"] if row["id"] == "guides"]}
+        primary_trace = full_trace | {
+            "stages": {key: row for key, row in full_trace["stages"].items() if key != "guides"}
+        }
+        guide_trace = full_trace | {"stages": {"guides": full_trace["stages"]["guides"]}}
+        (checkout / RUN_RECEIPT).write_bytes(capture.encoded(primary, sort=False))
+        (checkout / BROWSER_TRACE).write_bytes(capture.encoded(primary_trace, ascii=True))
+        guide_http = '["initial","GET","/api/me",200,[]]\n'
+        # 繰返しextractで案内HTTP行を二重追加しない。
+        http = (checkout / capture.HTTP_LOG).read_bytes()
+        if http.endswith(guide_http.encode()):
+            (checkout / capture.HTTP_LOG).write_bytes(http[: -len(guide_http.encode())])
+        recovery = {
+            "source": capture_source,
+            "environment": "ローカル配布E2E",
+            "observations": ["配布版一致", "版不一致を拒否", "切り戻し後の版一致"],
+            "browser_job": "distribution-capture",
+        }
+        write("build/evidence/recovery.json", recovery)
+        (checkout / capture.CONTROL).write_bytes(_png(1280, 720))
+        (checkout / capture.CAPTURE).unlink(missing_ok=True)
+        (checkout / capture.PROOF).unlink(missing_ok=True)
+        if negative:
+            write("build/evidence/recovery.json", recovery | {"browser_job": "distribution-core"})
+            with expected_error(ValueError, match="復旧実測生成元"):
+                capture.seal(checkout, checkout, capture_source, 1)
+            write("build/evidence/recovery.json", recovery)
+        capture.seal(checkout, checkout, capture_source, 1)
+        record = json.loads((checkout / capture.CAPTURE).read_text())
+        captured_root = archive.parent / (archive.stem + "-capture")
+        captured_root.mkdir()
+        capture.copy_verified(checkout, captured_root, {capture.CAPTURE.as_posix(), *record["files"]})
+        imported = archive.parent / (archive.stem + "-capture-checkout")
+        subprocess.run(["git", "clone", "-q", "--shared", str(checkout), str(imported)], check=True)
+        if negative:
+            with expected_error(ValueError, match="成果物ID・digest・試行"):
+                capture.import_capture(
+                    captured_root, imported, capture_source, capture_origin | {"attempt": "2"}, 1
+                )
+            extra = captured_root / "extra.txt"
+            extra.touch()
+            with expected_error(ValueError, match="欠落・余剰"):
+                capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+            extra.unlink()
+            altered = captured_root / "build/evidence/recovery.json"
+            original = altered.read_bytes()
+            altered.write_bytes(original + b" ")
+            with expected_error(ValueError, match="原本"):
+                capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+            altered.write_bytes(original)
+        capture.guide_input(captured_root, imported, capture_source, capture_origin, 1)
+        # 実guide_checkがコピーする元画像。配布全バイトを案内封印時にも照合。
+        shutil.copytree(imported / "build/evidence/screenshots/guide-images", imported / DIST / "guide-images")
+        guide_reports = archive.parent / (archive.stem + "-guide-reports")
+        guide_reports.mkdir()
+        (guide_reports / RUN_RECEIPT.name).write_bytes(capture.encoded(guide, sort=False))
+        (guide_reports / BROWSER_TRACE.name).write_bytes(capture.encoded(guide_trace, ascii=True))
+        (guide_reports / capture.HTTP_LOG.name).write_text(guide_http)
+        if negative:
+            (guide_reports / capture.HTTP_LOG.name).write_text("")
+            with expected_error(ValueError, match="HTTP観測"):
+                capture.seal_guides(imported, imported, capture_source, capture_origin, 1, guide_reports)
+            (guide_reports / capture.HTTP_LOG.name).write_text(guide_http)
+        capture.seal_guides(imported, imported, capture_source, capture_origin, 1, guide_reports)
+        guide_archive = archive.parent / (archive.stem + "-guide-archive")
+        guide_archive.mkdir()
+        shutil.move(imported / capture.GUIDES, guide_archive / capture.GUIDES)
+        # core側は案内資材をまだ含まない基底製品を合成する。
+        shutil.rmtree(imported / DIST / "guide-images")
+        (imported / DIST / "release.json").unlink()
+        if negative:
+            for wrong_guide_origin in (guide_origin | {"attempt": "2"}, capture_origin):
+                with expected_error(ValueError, match="成果物"):
+                    capture.verify(
+                        imported, imported, capture_source, capture_origin, 1, guide_archive, wrong_guide_origin
+                    )
+            guide_file = guide_archive / capture.GUIDES
+            guide_bytes = guide_file.read_bytes()
+            guide_data = json.loads(guide_bytes)
+            guide_file.write_bytes(
+                capture.encoded(guide_data | {"imported": guide_data["imported"] | {"capture_sha256": "0" * 64}})
+            )
+            with expected_error(ValueError, match="原本"):
+                capture.verify(imported, imported, capture_source, capture_origin, 1, guide_archive, guide_origin)
+            guide_file.write_bytes(guide_bytes)
+            with expected_error(ValueError, match="上書き"):
+                capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+            with patch.object(capture, "verify_privacy", side_effect=ValueError("OCR fixture blocked")):
+                with expected_error(ValueError, match="OCR fixture blocked"):
+                    capture.verify(
+                        imported, imported, capture_source, capture_origin, 1, guide_archive, guide_origin
+                    )
+            assert not (imported / capture.PROOF).exists()
+        with patch.object(capture, "verify_privacy") as ocr:
+            capture.verify(imported, imported, capture_source, capture_origin, 1, guide_archive, guide_origin)
+            assert [call.args for call in ocr.call_args_list] == [
+                (imported / folder, imported / capture.CONTROL) for folder in capture.IMAGE_DIRS
+            ]
+        capture.check_proof(imported, imported, capture_source, 1)
+        if negative:
+            proof_file = imported / capture.PROOF
+            original = proof_file.read_bytes()
+            proof = json.loads(original)
+            proof["privacy"]["images"].pop(next(iter(proof["privacy"]["images"])))
+            proof_file.write_text(json.dumps(proof))
+            with expected_error(ValueError, match="全画像OCR"):
+                capture.check_proof(imported, imported, capture_source, 1)
+            proof_file.write_bytes(original)
+        shutil.copyfile(imported / capture.PROOF, checkout / capture.PROOF)
+        for name in (RUN_RECEIPT, BROWSER_TRACE, capture.HTTP_LOG):
+            shutil.copyfile(imported / name, checkout / name)
         roots = {}
         for group in (CORE, NATIVE):
             subprocess.run([*producer, "stamp", group, "."], cwd=checkout, env=run_env, check=True)

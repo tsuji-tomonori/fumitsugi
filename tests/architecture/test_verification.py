@@ -70,15 +70,27 @@ def test_evidence_fan_in():
     ]
     assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
-    browser_jobs = [jobs["distribution-core"], jobs["native-browser"], deploy["jobs"]["deploy"]]
+    browser_jobs = [
+        jobs[name]
+        for name in ("distribution-capture", "distribution-guides", "distribution-core", "native-browser")
+    ] + [deploy["jobs"]["deploy"]]
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
     sources = ("distribution", "acceptance", "scale", "architecture", "replay", "references")
-    assert all(not jobs[name].get("needs") for name in (*sources[1:], "distribution-core", "native-browser"))
+    assert all(not jobs[name].get("needs") for name in (*sources[1:], "distribution-capture", "native-browser"))
+    assert jobs["distribution-guides"]["needs"] == ["distribution-capture"]
+    assert jobs["distribution-core"]["needs"] == ["distribution-capture", "distribution-guides"]
+    assert jobs["distribution-capture"]["timeout-minutes"] == jobs["distribution-guides"]["timeout-minutes"] == 25
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
-    assert {"distribution-core", "native-browser", "distribution"} <= set(jobs["G4"]["needs"])
+    assert {
+        "distribution-capture",
+        "distribution-guides",
+        "distribution-core",
+        "native-browser",
+        "distribution",
+    } <= set(jobs["G4"]["needs"])
     assert set(jobs["reports"]["needs"]) == set(sources)
     assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]
     downloads = [
@@ -87,12 +99,51 @@ def test_evidence_fan_in():
     assert {item["artifact-ids"] for item in downloads} == {
         "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
-    for name in (*sources, "distribution-core", "native-browser", "reports"):
+    for name in (
+        *sources,
+        "distribution-capture",
+        "distribution-guides",
+        "distribution-core",
+        "native-browser",
+        "reports",
+    ):
         identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
         [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]
         assert upload["with"]["name"].endswith("-${{ github.run_attempt }}")
     assert all("run-id" not in item and "repository" not in item for item in downloads)
+    capture = jobs["distribution-capture"]
+    core = jobs["distribution-core"]
+    [capture_upload] = [step for step in capture["steps"] if step.get("id") == "upload"]
+    [capture_download] = [
+        step
+        for step in core["steps"]
+        if step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-capture.outputs.artifact }}"
+    ]
+    assert capture_download["with"]["digest-mismatch"] == "error"
+    assert "distribution-capture.json" in capture_upload["with"]["path"]
+    assert "build/privacy-control.png" in capture_upload["with"]["path"]
+    assert any("core_capture seal ." in step.get("run", "") for step in capture["steps"])
+    assert any("core_capture import " in step.get("run", "") for step in core["steps"])
+    assert any("core_capture verify " in step.get("run", "") for step in core["steps"])
+    for name, source in (
+        ("distribution-guides", "distribution-capture"),
+        ("distribution-core", "distribution-guides"),
+    ):
+        [download] = [
+            step
+            for step in jobs[name]["steps"]
+            if step.get("with", {}).get("artifact-ids") == "${{ needs." + source + ".outputs.artifact }}"
+        ]
+        assert download["with"]["digest-mismatch"] == "error"
+    assert all(
+        step["env"]["CAPTURE_PRODUCER"] == "${{ toJSON(needs.distribution-capture.outputs) }}"
+        for step in core["steps"]
+        if "core_capture" in step.get("run", "")
+    )
+    [core_upload] = [step for step in core["steps"] if step.get("id") == "upload"]
+    assert "distribution-capture-proof.json" in core_upload["with"]["path"]
+    assert "build/privacy-control.png" not in core_upload["with"]["path"]
 
 
 def test_deploy_browser_preflight():
