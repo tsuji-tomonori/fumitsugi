@@ -1964,7 +1964,7 @@ def test_personal_draft_attachments(client, checked_response):
         assert (saved["generation"], saved["attachments"]) == (3, [])
 
 
-def test_suspension_approval_impact(wiki, expected_error):
+def test_suspension_approval_impact(wiki, expected_error, checked_response, monkeypatch, tmp_path):
     """停止前に所属外の審査・委任・既承認の影響を照合し、古い票と停止後の経路を拒否する。同名の別人と残る管理者の操作を保持する。"""
     from packages.backend.src.directory import roster
     from packages.backend.src.organization_changes import administrators, apply, preview
@@ -2045,3 +2045,135 @@ def test_suspension_approval_impact(wiki, expected_error):
     assert unchanged["published"] is None and unchanged["sequence"] == advanced["sequence"]
     with expected_error(Problem, match="利用停止"):
         update(wiki, unchanged)
+
+    # 直接操作の検査に加え、同等の独立合成状態をHTTP依存関係へ渡す。
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import Objects, transaction
+
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "http-suspension.db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "http-suspension-objects"))
+    with transaction(True) as db:
+        seed = Wiki(db, Objects(), "owner", admin=True)
+        for subject in (user, "peer"):
+            db.put("profile", dict(id=subject, name="同名", display_name="同じ表示", private="非公開"))
+        delegated = group(seed, "部署", leaders=[user], members=["reader", "peer"])
+        parallel = group(seed, "部署", leaders=[user, "peer"], members=["reader"])
+        project = group(seed)
+        review = update(seed, doc(seed, project, steps=["person/" + user, "person/peer"]))
+        waiting_doc = update(seed, doc(seed, project, access_steps=["delegate/" + delegated["id"]]))
+        granted_doc = update(seed, doc(seed, project, access_steps=["delegate/" + delegated["id"]]))
+        shared_doc = update(seed, doc(seed, project, access_steps=[parallel["id"]]))
+        admin_doc = update(seed, doc(seed, project, steps=["admin"]))
+        seed.me, seed.admin = "reader", False
+        waiting = seed.request_access(waiting_doc["id"])
+        granted = seed.request_access(granted_doc["id"])
+        shared = seed.request_access(shared_doc["id"])
+        seed.me = user
+        approved = seed.access_vote(granted["id"], granted["generation"], True)
+
+    def login(subject, admin=False):
+        app.dependency_overrides[principal] = lambda: (subject, False, admin)
+
+    route = "/api/organization-changes"
+    path = "/api/documents/" + review["id"]
+    approved_path = "/api/documents/" + granted_doc["id"]
+    public_change = {"action": "利用停止", "target": user}
+    login("reader")
+    with checked_response("impact-readable-before", approved_path) as response:
+        assert response.json()["id"] == granted_doc["published"]
+    login("owner", True)
+    with checked_response("impact-unknown-admin", route + "/preview", json=public_change) as response:
+        uncertain = response.json()
+        assert admin_doc["id"] in uncertain["admin_possible"] and admin_doc["id"] not in uncertain["reviews"]
+    grant = {"action": "付与", "target": user}
+    with checked_response("impact-grant-preview", route + "/preview", json=grant) as response:
+        grant_ticket = response.json()
+        assert grant_ticket["generation"] == 0
+    with checked_response(
+        "impact-grant", route, json={"change": grant, "receipt": grant_ticket["receipt"]}
+    ) as response:
+        assert response.json()["actor"] == "owner" and response.json()["command"]["target"] == user
+    with checked_response("impact-stop-preview", route + "/preview", json=public_change) as response:
+        before = response.json()
+        seen = (
+            set(before["reviews"]),
+            set(before["pending"]),
+            before["grants"],
+            before["sole"],
+            before["admin_retained"],
+        )
+        wanted = (
+            {review["id"], admin_doc["id"]},
+            {waiting["id"], shared["id"]},
+            [approved["id"]],
+            [delegated["id"]],
+            "owner",
+        )
+        assert seen == wanted
+    login(user, True)
+    vote = {"expected": review["sequence"], "revision": review["draft"], "accept": True}
+    with checked_response("impact-intervening-vote", path + "/votes", json=vote) as response:
+        advanced = response.json()
+        assert advanced["draft"] == review["draft"] and advanced["published"] is None
+    login("owner", True)
+    with checked_response(
+        "impact-old-ticket", route, json={"change": public_change, "receipt": before["receipt"]}
+    ) as response:
+        assert response.json() == {"detail": CHANGE_REFRESH}
+    with checked_response("impact-stop-refresh", route + "/preview", json=public_change) as response:
+        latest = response.json()
+        assert latest["reviews"] == before["reviews"] and latest["basis"] != before["basis"]
+    payload = {"change": public_change, "receipt": latest["receipt"]}
+    with checked_response("impact-stop", route, json=payload) as response:
+        applied = response.json()
+        seen = applied["id"], applied["actor"], applied["command"]["target"]
+        assert seen == (latest["receipt"], "owner", user)
+    with checked_response("impact-stop-repeat", route, json=payload) as response:
+        assert response.json() == applied
+    with checked_response("impact-retained-admin", "/api/me") as response:
+        assert response.json() == {"subject": "owner", "auditor": False, "admin": True}
+    with checked_response("impact-roster", "/api/groups/" + delegated["id"] + "/members") as response:
+        roster_rows = {row["subject"]: row for row in response.json()}
+        seen = roster_rows[user]["status"], roster_rows["peer"]["status"], "非公開" not in response.text
+        assert seen == ("利用停止", "有効", True)
+    # 停止前の認証情報を持つ同一主体でも、APIの現在権限の再評価で拒否する。
+    login(user, True)
+    with checked_response("impact-stopped-me", "/api/me") as response:
+        assert response.json() == {"detail": PROFILE_SUSPENDED}
+    with checked_response(
+        "impact-stopped-profile", "/api/profile", json={"name": "非保存", "display_name": "非保存", "expected": 0}
+    ) as response:
+        assert response.json() == {"detail": PROFILE_SUSPENDED}
+    with checked_response(
+        "impact-stopped-admin", route + "/preview", json={"action": "利用停止", "target": "peer"}
+    ) as response:
+        assert response.json() == {"detail": PROFILE_SUSPENDED}
+    login("reader")
+    with checked_response("impact-access-state", "/api/access-requests") as response:
+        statuses = {row["id"]: row["status"] for row in response.json()}
+        seen = statuses[waiting["id"]], statuses[approved["id"]], statuses[shared["id"]]
+        assert seen == ("再申請が必要", "再申請が必要", "承認待ち")
+    with checked_response("impact-readable-after", approved_path) as response:
+        assert response.json() == {"detail": "文書が見つかりません。"}
+    with checked_response("impact-attachment-after", approved_path + "/attachments/手順.txt") as response:
+        assert response.json() == {"detail": "文書が見つかりません。"}
+    with checked_response(
+        "impact-reapply-blocked", "/api/documents/" + waiting_doc["id"] + "/access-requests"
+    ) as response:
+        assert response.json() == {"detail": "利用停止した担当者の承認経路を確認してください。"}
+    login("peer")
+    with checked_response(
+        "impact-peer-continues",
+        "/api/access-requests/" + shared["id"] + "/votes",
+        json={"expected": shared["generation"], "accept": True},
+    ) as response:
+        assert response.json()["status"] == "承認済み"
+    vote["expected"] = advanced["sequence"]
+    with checked_response("impact-stale-review", path + "/votes", json=vote) as response:
+        assert response.json() == {"detail": "承認者が変更されました。再提出してください。"}
+    with transaction() as db:
+        assert len([row for row in db.rows("org-audit") if row["command"]["action"] == "利用停止"]) == 1
+        assert db.get("profile", user)["name"] == "同名" and db.get("profile", user)["disabled"]
+        assert not db.get("profile", "peer").get("disabled")
+        saved = db.get("doc", review["id"])
+        assert saved["published"] is None and saved["sequence"] == advanced["sequence"]

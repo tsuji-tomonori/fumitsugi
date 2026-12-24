@@ -1368,6 +1368,116 @@ CASE_OPERATIONS = {
             readout=("通知件数", 0),
         ),
     },
+    "tests/test_governance.py::test_suspension_approval_impact": {
+        "impact-readable-before": Operation(
+            "停止前に閲覧許可された版を読む",
+            ("GET", "/api/documents/{key}", 200),
+            'response.json()["id"] == granted_doc["published"]',
+        ),
+        "impact-unknown-admin": Operation(
+            "停止前の不明な管理者属性を可能性と確定審査に分ける",
+            ("POST", "/api/organization-changes/preview", 200),
+            'admin_doc["id"] in uncertain["admin_possible"] and admin_doc["id"] not in uncertain["reviews"]',
+            post_fact=("単独担当件数", 1),
+        ),
+        "impact-grant-preview": Operation(
+            "管理権限付与の確認票を得る",
+            ("POST", "/api/organization-changes/preview", 200),
+            'grant_ticket["generation"] == 0',
+        ),
+        "impact-grant": Operation(
+            "対象者への管理権限付与を確定する",
+            ("POST", "/api/organization-changes", 200),
+            'response.json()["actor"] == "owner" and response.json()["command"]["target"] == user',
+        ),
+        "impact-stop-preview": Operation(
+            "停止の公開審査・未処理閲覧・既承認・単独担当・残る管理者を照合する",
+            ("POST", "/api/organization-changes/preview", 200),
+            "seen == wanted",
+            post_fact=("単独担当件数", 1),
+        ),
+        "impact-intervening-vote": Operation(
+            "確認後に対象者が第一段階を承認する",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'advanced["draft"] == review["draft"] and advanced["published"] is None',
+        ),
+        "impact-old-ticket": Operation(
+            "判断が変化した古い停止確認票を拒否する",
+            ("POST", "/api/organization-changes", 409),
+            'response.json() == {"detail": CHANGE_REFRESH}',
+        ),
+        "impact-stop-refresh": Operation(
+            "対象件数が同じでも判断の変更を最新基礎へ反映する",
+            ("POST", "/api/organization-changes/preview", 200),
+            'latest["reviews"] == before["reviews"] and latest["basis"] != before["basis"]',
+            post_fact=("単独担当件数", 1),
+        ),
+        "impact-stop": Operation(
+            "最新確認票だけで利用停止を確定する",
+            ("POST", "/api/organization-changes", 200),
+            'seen == (latest["receipt"], "owner", user)',
+        ),
+        "impact-stop-repeat": Operation(
+            "同じ停止再送は同じ監査記録を返す",
+            ("POST", "/api/organization-changes", 200),
+            "response.json() == applied",
+        ),
+        "impact-retained-admin": Operation(
+            "操作者の管理権限を維持する",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "owner", "auditor": False, "admin": True}',
+        ),
+        "impact-roster": Operation(
+            "同名別人と停止対象を識別する",
+            ("GET", "/api/groups/{key}/members", 200),
+            'seen == ("利用停止", "有効", True)',
+        ),
+        "impact-stopped-me": Operation(
+            "停止後の古いセッションを拒否する",
+            ("GET", "/api/me", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "impact-stopped-profile": Operation(
+            "停止後は本人情報の保存を拒否する",
+            ("PUT", "/api/profile", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "impact-stopped-admin": Operation(
+            "停止後は管理権限付きの古い認証情報でも操作できない",
+            ("POST", "/api/organization-changes/preview", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "impact-access-state": Operation(
+            "停止で影響する委任と既承認の閲覧権だけを再申請へする",
+            ("GET", "/api/access-requests", 200),
+            'seen == ("再申請が必要", "再申請が必要", "承認待ち")',
+        ),
+        "impact-readable-after": Operation(
+            "以前の閲覧権で停止後の文書を読み出せない",
+            ("GET", "/api/documents/{key}", 404),
+            'response.json() == {"detail": "文書が見つかりません。"}',
+        ),
+        "impact-attachment-after": Operation(
+            "同じ停止済み閲覧権で添付を取得できない",
+            ("GET", "/api/documents/{key}/attachments/{name}", 404),
+            'response.json() == {"detail": "文書が見つかりません。"}',
+        ),
+        "impact-reapply-blocked": Operation(
+            "停止済みの担当だけで再申請できない",
+            ("POST", "/api/documents/{key}/access-requests", 409),
+            'response.json() == {"detail": "利用停止した担当者の承認経路を確認してください。"}',
+        ),
+        "impact-peer-continues": Operation(
+            "有効な別担当者の共有閲覧承認を維持する",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'response.json()["status"] == "承認済み"',
+        ),
+        "impact-stale-review": Operation(
+            "停止者の古い承認を引き継ぐ公開投票を拒否する",
+            ("POST", "/api/documents/{key}/votes", 409),
+            'response.json() == {"detail": "承認者が変更されました。再提出してください。"}',
+        ),
+    },
     "tests/test_governance.py::test_profile_suspension": {
         "first-profile": Operation(
             "一人目のプロフィールの初期世代を確認する",
