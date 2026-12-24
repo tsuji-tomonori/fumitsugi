@@ -1352,8 +1352,8 @@ def test_recent_product_guide_guard(expected_error):
     followups = load(Path("tests/e2e/guide_followups.json"))
     guides = {shot: (role, page, instruction) for role, rows in GUIDES.items() for page, shot, instruction in rows}
     sources = browser_sources()
-    assert len(RECENT_PRODUCT_STEPS) == 11
-    assert {row[1] for row in RECENT_PRODUCT_STEPS} == {"QA-133", "QA-134", "QA-141"}
+    assert len(RECENT_PRODUCT_STEPS) == 27
+    assert {row[1] for row in RECENT_PRODUCT_STEPS} == {"QA-133", "QA-134", "QA-141", "UI-053", "UI-054", "UI-055"}
     validate_recent_guides(manifest, guides, followups, sources)
     for shot, cid, role, slug, file, marker, cues in RECENT_PRODUCT_STEPS:
         bad, steps, registered = deepcopy(manifest), guides.copy(), followups.copy()
@@ -1581,3 +1581,41 @@ def test_reader_external_link_contract():
             "[external-link-explicit-popup]",
         )
     )
+
+
+def test_writer_external_link_guide_contract(expected_error):
+    """安全リンクを実際の執筆操作から同じ公開版へ保存し、案内の画面・役割・試験の欠落を拒否する。"""
+    from copy import deepcopy
+
+    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.tools.ci.guide_traceability import MAP, browser_sources, load, validate_recent_guides
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    followups = load(Path("tests/e2e/guide_followups.json"))
+    guides = {key: (role, page, instruction) for role, steps in GUIDES.items() for page, key, instruction in steps}
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    source = sources["portal"][Path("tests/e2e/flows/editor_external_link166.cjs")]
+    assert entry.count('require("./flows/editor_external_link166.cjs")(browser,portal,captureOn)') == 1
+    assert "assert.deepEqual(writerLinks,[1280,390])" in entry
+    assert all(
+        marker in source
+        for marker in (
+            "[writer-link-reject-preserves]",
+            "[writer-link-rich-raw]",
+            "[writer-link-reloaded]",
+            "[writer-link-publication]",
+            "[writer-link-no-automatic-fetch]",
+            'page.waitForEvent("dialog")',
+            'activate(button("リンク"))',
+            "await page.reload()",
+        )
+    )
+    for shot in ("166-writer-link-reloaded-pc", "166-writer-link-reloaded-mobile"):
+        assert followups[shot] == ["執筆する人", "編集・承認", "#/workspace", "UI-053"]
+        assert shot in manifest["user"]["UI-053"]["guide"]
+        broken = deepcopy(sources)
+        path = Path("tests/e2e/flows/editor_external_link166.cjs")
+        broken["portal"][path] = source.replace(f'"{shot}"', '"missing-image"')
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, followups, broken)

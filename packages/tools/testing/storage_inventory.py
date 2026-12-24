@@ -417,14 +417,81 @@ def dynamic_sources(root):
         raise ValueError("設定の動的レコード種別が登録と異なります。")
 
 
+def guard_call_shapes(tree, path):
+    """書込やSQLの別名呼出しを黙って対象外にせず、直接の登録可能な呼出しだけ許す。"""
+    writes = {method for method, operation in METHODS.items() if operation != "R"}
+    protected = writes | {"execute", "sql"}
+
+    def store_owner(node):
+        owner = ast.unparse(node)
+        return owner == "db" or owner.endswith(".db") or (path.name == "store.py" and owner == "self")
+
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and node.value is not None:
+            if isinstance(node.value, (ast.Name, ast.Attribute)) and store_owner(node.value):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if not all(store_owner(target) for target in targets):
+                    raise ValueError(f"保存先の別名が未登録です。{path.name}:{node.lineno}")
+        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Tuple, ast.List)):
+            for target in node.targets:
+                if isinstance(target, (ast.Tuple, ast.List)) and len(target.elts) == len(node.value.elts):
+                    for assigned, value in zip(target.elts, node.value.elts, strict=True):
+                        if (
+                            isinstance(value, (ast.Name, ast.Attribute))
+                            and store_owner(value)
+                            and not store_owner(assigned)
+                        ):
+                            raise ValueError(f"保存先の別名が未登録です。{path.name}:{node.lineno}")
+        if isinstance(node, ast.Attribute) and (
+            node.attr in protected or (node.attr in METHODS and store_owner(node.value))
+        ):
+            parent = parents.get(node)
+            if not isinstance(parent, ast.Call) or parent.func is not node:
+                raise ValueError(f"保存先の別名・非直接呼出しが未登録です。{path.name}:{node.lineno}")
+            if node.attr not in writes:
+                if not parent.args and (node.attr in {"execute", "sql"} or store_owner(node.value)):
+                    raise ValueError(f"保存先の読取り・SQL呼出しが未登録です。{path.name}:{node.lineno}")
+                continue
+            owner = ast.unparse(node.value)
+            decorator = parents.get(parent)
+            if (
+                path.name == "api.py"
+                and owner == "app"
+                and node.attr == "put"
+                and isinstance(decorator, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and parent in decorator.decorator_list
+            ):
+                continue
+            if not (parent.args and store_owner(node.value)):
+                raise ValueError(f"保存先の書込み呼出しが未登録です。{path.name}:{node.lineno}")
+        elif isinstance(node, ast.Call) and (
+            isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            or isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"__getattr__", "__getattribute__"}
+        ):
+            # 動的名称で保存先メソッドを取得すると、操作の登録を検証できない。
+            target = node.args[1] if isinstance(node.func, ast.Name) and len(node.args) >= 2 else None
+            if (
+                not isinstance(target, ast.Constant)
+                or not isinstance(target.value, str)
+                or target.value in protected
+                or (target.value in METHODS and store_owner(node.args[0]))
+            ):
+                raise ValueError(f"保存先の反射呼出しが未登録です。{path.name}:{node.lineno}")
+
+
 def sources(root=Path(".")):
     dynamic_sources(root)
     rows = []
     dynamic, direct, sql = set(), set(), set()
     for base in ("packages/backend/src", "packages/database/src"):
         for path in sorted((root / base).rglob("*.py")):
+            tree = ast.parse(path.read_text())
+            guard_call_shapes(tree, path)
             calls = Calls(path)
-            calls.visit(ast.parse(path.read_text()))
+            calls.visit(tree)
             rows.extend(calls.rows)
             dynamic |= calls.dynamic
             direct |= calls.direct

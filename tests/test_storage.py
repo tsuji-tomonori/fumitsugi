@@ -1919,3 +1919,47 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
     request.node.user_properties.append(
         ("workspace_sql165", json.dumps(receipt, ensure_ascii=False, sort_keys=True))
     )
+
+
+def test_storage_write_call_shapes(tmp_path, expected_error):
+    """書込み・SQLの未登録別名や動的呼出しを静的台帳から消さず、既存の実参照と正規API定義を維持する。"""
+    import shutil
+
+    from packages.tools.testing.storage_inventory import sources
+    from packages.tools.testing.storage_routes import check_writers
+
+    for base in ("packages/backend/src", "packages/database/src"):
+        shutil.copytree(base, tmp_path / base, ignore=shutil.ignore_patterns("__pycache__"))
+    baseline = sources(tmp_path)
+    assert baseline == sources() and check_writers(tmp_path) == check_writers()
+    target = tmp_path / "packages/backend/src/activity.py"
+    original = target.read_text()
+    for code in (
+        'alias = wiki.db; alias.put("doc", value)',
+        'alias = wiki.db; alias.get("doc", "other")',
+        'alias, item = (wiki.db, value); alias.get("doc", "other")',
+        'getter = wiki.db.get; getter("doc", "other")',
+        'getattr(wiki.db, "get")("doc", "other")',
+        'wiki.db.get(kind="doc", id="other")',
+        'actor.put("doc", value)',
+        'writer = wiki.db.put; writer("doc", value)',
+        'writer = db.remove; writer("doc", "other")',
+        'writer = db.sql; writer("DELETE FROM entries")',
+        'writer = conn.execute; writer("DELETE FROM entries")',
+        'getattr(wiki.db, "put")("doc", value)',
+        'getattr(alias, method)("doc", value)',
+        'alias.__getattribute__("put")("doc", value)',
+        'wiki.db.put(kind="doc", row=value)',
+        'wiki.db.remove(kind="doc", key="other")',
+        'wiki.db.sql(query="DELETE FROM entries")',
+        'conn.execute(query="DELETE FROM entries")',
+        'app.put("doc", value)',
+    ):
+        target.write_text(original + f"\ndef surprise(wiki, actor, value, db, conn, alias, method, app): {code}\n")
+        with expected_error(ValueError, match="未登録"):
+            check_writers(tmp_path)
+    target.write_text(original + '\ndef surprise(db, value): db.put("doc", value)\n')
+    with expected_error(ValueError, match="未登録または消失した更新箇所"):
+        check_writers(tmp_path)
+    target.write_text(original)
+    assert baseline == sources(tmp_path)

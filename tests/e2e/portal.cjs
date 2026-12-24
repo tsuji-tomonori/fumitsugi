@@ -1323,10 +1323,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/knowledge_gap100.cjs")(browser,portal,captureOn);
     const views141=await require("./flows/catalog_views141.cjs")(browser,portal,undefined,captureOn);
     assert.deepEqual(views141.map(row=>[row.width,row.view]),[[1280,"workspace"],[1280,"metrics"],[390,"workspace"],[390,"metrics"]]);
-    const structuredQuotes=await require("./flows/reader_structured_quote157.cjs")(browser,portal);
+    const structuredQuotes=await require("./flows/reader_structured_quote157.cjs")(browser,portal,undefined,captureOn);
     assert.equal(structuredQuotes.length,12);
-    const externalLinks=await require("./flows/reader_external_link160.cjs")(browser,portal);
+    const externalLinks=await require("./flows/reader_external_link160.cjs")(browser,portal,undefined,captureOn);
     assert.equal(externalLinks.length,2);
+    const writerLinks=await require("./flows/editor_external_link166.cjs")(browser,portal,captureOn);
+    assert.deepEqual(writerLinks,[1280,390]);
     complete();
   } finally {
     await browser.close();

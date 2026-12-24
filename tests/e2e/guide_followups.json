@@ -832,5 +832,101 @@
     "編集・承認",
     "#/workspace",
     "QA-133"
+  ],
+  "157-quote-list-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-list-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-table-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-table-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-ambiguous-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-ambiguous-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-code-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-code-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-blockquote-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-blockquote-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-attachment-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-055"
+  ],
+  "157-quote-attachment-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-055"
+  ],
+  "160-external-citation-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "160-external-citation-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "166-writer-link-reloaded-pc": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
+  ],
+  "166-writer-link-reloaded-mobile": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
   ]
 }

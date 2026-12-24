@@ -6,7 +6,7 @@ const invalid=["[危険](javascript:alert)","[別方式](ftp://example.test/x)",
   "[コード](https://example.test/code)","![画像](https://example.test/p.png)"];
 const text=[first,"[HTTP参照]("+http+")",...invalid.slice(0,3),"\x60"+invalid[3]+"\x60",invalid[4]].join("\n");
 
-module.exports=async function readerExternal160(browser,origin,folder=process.env.FUMITSUGI_EXTERNAL_LINK_DIR){
+module.exports=async function readerExternal160(browser,origin,folder=process.env.FUMITSUGI_EXTERNAL_LINK_DIR,guideCapture=async()=>{}){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   try{
@@ -77,6 +77,7 @@ module.exports=async function readerExternal160(browser,origin,folder=process.en
         assert.equal(page.url(),previous,"[external-link-explicit-popup]");
         assert.deepEqual(external,[href]);
         await popup.close();
+        if(touch){assert.ok(await link.isVisible(),"[guide-160-external-citation-mobile]");await guideCapture(page,"160-external-citation-mobile",link);} else {assert.ok(await link.isVisible(),"[guide-160-external-citation-pc]");await guideCapture(page,"160-external-citation-pc",link);}
         if(folder){
           assert.doesNotMatch(await page.locator("body").innerText(),/(?:browser|reader|review|login)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);
           fs.mkdirSync(folder,{recursive:true});await page.screenshot({path:path.join(folder,width+"-external.png"),fullPage:true,animations:"disabled"});

@@ -10,7 +10,7 @@ const cases=[
   {heading:"添付資料",text:"添付資料は[照合票](./照合票.txt)です。",query:"添付資料",answer:"添付資料は[照合票](./照合票.txt)です。",marks:["添付資料は","照合票","です。"],target:"p"},
 ];
 
-module.exports=async function structuredQuotes157(browser,origin,folder=process.env.FUMITSUGI_STRUCTURED_QUOTE_DIR){
+module.exports=async function structuredQuotes157(browser,origin,folder=process.env.FUMITSUGI_STRUCTURED_QUOTE_DIR,guideCapture=async()=>{}){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   try{
@@ -72,6 +72,30 @@ module.exports=async function structuredQuotes157(browser,origin,folder=process.
             await activate(link);const actual=await fileRequest;
             assert.equal(actual.status(),200);assert.equal(new URL(actual.url()).searchParams.get("revision"),doc.revision);
             assert.deepEqual(await actual.body(),bytes);assert.deepEqual(fs.readFileSync(await (await download).path()),bytes,"[structured-quote-attachment]");
+          }
+          if(i===0){
+            const target=marked.first().locator("xpath=ancestor::li[1]");
+            if(touch){assert.ok(await target.isVisible(),"[guide-157-quote-list-mobile]");await guideCapture(page,"157-quote-list-mobile",target);} else {assert.ok(await target.isVisible(),"[guide-157-quote-list-pc]");await guideCapture(page,"157-quote-list-pc",target);}
+          }
+          if(i===1){
+            const target=marked.first().locator("xpath=ancestor::tr[1]");
+            if(touch){assert.ok(await target.isVisible(),"[guide-157-quote-table-mobile]");await guideCapture(page,"157-quote-table-mobile",target);} else {assert.ok(await target.isVisible(),"[guide-157-quote-table-pc]");await guideCapture(page,"157-quote-table-pc",target);}
+          }
+          if(i===2){
+            const target=section;
+            if(touch){assert.ok(await target.isVisible(),"[guide-157-quote-ambiguous-mobile]");await guideCapture(page,"157-quote-ambiguous-mobile",target);} else {assert.ok(await target.isVisible(),"[guide-157-quote-ambiguous-pc]");await guideCapture(page,"157-quote-ambiguous-pc",target);}
+          }
+          if(i===3){
+            const target=marked.first().locator("xpath=ancestor::pre[1]");
+            if(touch){assert.ok(await target.isVisible(),"[guide-157-quote-code-mobile]");await guideCapture(page,"157-quote-code-mobile",target);} else {assert.ok(await target.isVisible(),"[guide-157-quote-code-pc]");await guideCapture(page,"157-quote-code-pc",target);}
+          }
+          if(i===4){
+            const target=marked.first().locator("xpath=ancestor::p[1]");
+            if(touch){assert.ok(await target.isVisible(),"[guide-157-quote-blockquote-mobile]");await guideCapture(page,"157-quote-blockquote-mobile",target);} else {assert.ok(await target.isVisible(),"[guide-157-quote-blockquote-pc]");await guideCapture(page,"157-quote-blockquote-pc",target);}
+          }
+          if(i===5){
+            const target=section.getByRole("button",{name:"照合票",exact:true});
+            if(touch){assert.ok(await target.isVisible(),"[guide-157-quote-attachment-mobile]");await guideCapture(page,"157-quote-attachment-mobile",target);} else {assert.ok(await target.isVisible(),"[guide-157-quote-attachment-pc]");await guideCapture(page,"157-quote-attachment-pc",target);}
           }
           if(folder){
             assert.doesNotMatch(await page.locator("body").innerText(),/(?:browser|reader|review|login)-fixture|[\w.+-]+@[\w.-]+\.[a-z]{2,}|Bearer\s+\S+/i);

@@ -1646,14 +1646,18 @@
         "100-rich-ime-cancel",
         "100-rich-structure-tools",
         "100-rich-table-row",
-        "100-rich-raw-preserved"
+        "100-rich-raw-preserved",
+        "166-writer-link-reloaded-pc",
+        "166-writer-link-reloaded-mobile"
       ],
       "guide": [
         "demo-rich-edit-pc",
         "100-rich-ime-cancel",
         "100-rich-structure-tools",
         "100-rich-table-row",
-        "100-rich-raw-preserved"
+        "100-rich-raw-preserved",
+        "166-writer-link-reloaded-pc",
+        "166-writer-link-reloaded-mobile"
       ],
       "followups": [
         [
@@ -1675,6 +1679,21 @@
           "portal",
           "tests/e2e/flows/editor_structure145.cjs",
           "[rich-fence-save]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[writer-link-reloaded]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[guide-166-writer-link-reloaded-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[guide-166-writer-link-reloaded-pc]"
         ]
       ]
     },
@@ -1687,10 +1706,111 @@
         ]
       ],
       "screens": [
-        "94-current-citation"
+        "94-current-citation",
+        "157-quote-list-pc",
+        "157-quote-list-mobile",
+        "157-quote-table-pc",
+        "157-quote-table-mobile",
+        "157-quote-ambiguous-pc",
+        "157-quote-ambiguous-mobile",
+        "157-quote-code-pc",
+        "157-quote-code-mobile",
+        "157-quote-blockquote-pc",
+        "157-quote-blockquote-mobile",
+        "160-external-citation-pc",
+        "160-external-citation-mobile"
       ],
       "guide": [
-        "94-current-citation"
+        "94-current-citation",
+        "157-quote-list-pc",
+        "157-quote-list-mobile",
+        "157-quote-table-pc",
+        "157-quote-table-mobile",
+        "157-quote-ambiguous-pc",
+        "157-quote-ambiguous-mobile",
+        "157-quote-code-pc",
+        "157-quote-code-mobile",
+        "157-quote-blockquote-pc",
+        "157-quote-blockquote-mobile",
+        "160-external-citation-pc",
+        "160-external-citation-mobile"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[structured-quote-exact]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[structured-quote-ambiguous]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_external_link160.cjs",
+          "[external-link-explicit-popup]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-list-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-list-pc]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-table-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-table-pc]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-ambiguous-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-ambiguous-pc]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-code-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-code-pc]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-blockquote-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-blockquote-pc]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_external_link160.cjs",
+          "[guide-160-external-citation-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_external_link160.cjs",
+          "[guide-160-external-citation-pc]"
+        ]
       ]
     },
     "UI-055": {
@@ -1702,10 +1822,31 @@
         ]
       ],
       "screens": [
-        "145-attachment-unavailable"
+        "145-attachment-unavailable",
+        "157-quote-attachment-pc",
+        "157-quote-attachment-mobile"
       ],
       "guide": [
-        "145-attachment-unavailable"
+        "145-attachment-unavailable",
+        "157-quote-attachment-pc",
+        "157-quote-attachment-mobile"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[structured-quote-attachment]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-attachment-mobile]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/reader_structured_quote157.cjs",
+          "[guide-157-quote-attachment-pc]"
+        ]
       ]
     },
     "UI-056": {
@@ -3143,6 +3284,7 @@
     "QA-151": "合成資源の管理タグと付属レイヤー数・配布ZIP内容を確認する構成・配備検査。",
     "QA-163": "障害通知に含めるログストリームの構文と固定配備元・秘密非転載を検査する開発条件。運用者の操作案内はOPS-063に紐づける。",
     "QA-143": "障害通知の相関・順序・購読条件と異常入力を照合する運用品質検査。画面操作はOPS-063で案内。",
+    "QA-167": "保存先の書込み・SQLを未登録の別名・反射で実行する静的漏れを拒否する開発検査。利用者の操作手順ではない。",
     "QA-139": "設定・組織・問い合わせ・周知・監査・規程評価の有限モデルと確定行を照合する開発品質検査。",
     "QA-136": "保存形式の有限モデルとSQL確定行を対応させる品質検査。既存の処理案内は各業務条件に置く。",
     "QA-115": "未登録更新、拒否後書込み、証跡欠落を検出する検証機構の条件。新規の画面操作はない。",
@@ -3162,7 +3304,8 @@
     "QA-147": "新しい利用者の操作案内・個別実画面・実行観測の同時削除や誤リンクを拒否する品質検査。利用者操作はQA-133・QA-134・QA-141等に紐づける。",
     "QA-154": "多数文書にわたる監査の実HTTP・実SQL計画と認可、旧形式、並行更新を開発時に独立検査する。利用者操作はOPS-059等に紐づける。",
     "QA-157": "引用の原文と整形表示の位置対応、重複した根拠の非強調、添付操作を独立検査する。利用者操作はUI-054・UI-055に紐づける。",
-    "QA-160": "外部リンクの表示と明示操作、危険なURL・埋込み・自動通信の拒否、原文と引用位置を独立検査する。利用者操作はUI-053・UI-054に紐づける。"
+    "QA-160": "外部リンクの表示と明示操作、危険なURL・埋込み・自動通信の拒否、原文と引用位置を独立検査する。利用者操作はUI-053・UI-054に紐づける。",
+    "QA-166": "整形編集での安全リンク作成・危険URL拒否・再保存・公開読取と原文同一性の開発検査。実ユーザー操作案内はUI-053に対応。"
   },
   "legacy_screens": {
     "document": [
@@ -3345,7 +3488,23 @@
     "100-rich-ime-cancel": "整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。",
     "100-rich-structure-tools": "整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。",
     "100-rich-table-row": "本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。",
-    "100-rich-raw-preserved": "整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。"
+    "100-rich-raw-preserved": "整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。 外部リンクの原文は[表示名](https://example.test/案内)の形式で記述します。リンクは公開版で参照先を確認し、明示的に開きます。危険な形式や認証情報を含むURLは文字のまま表示されます。",
+    "157-quote-list-pc": "箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（PC）",
+    "157-quote-list-mobile": "箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（スマートフォン）",
+    "157-quote-table-pc": "表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（PC）",
+    "157-quote-table-mobile": "表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（スマートフォン）",
+    "157-quote-ambiguous-pc": "同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（PC）",
+    "157-quote-ambiguous-mobile": "同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（スマートフォン）",
+    "157-quote-code-pc": "コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（PC）",
+    "157-quote-code-mobile": "コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（スマートフォン）",
+    "157-quote-blockquote-pc": "引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（PC）",
+    "157-quote-blockquote-mobile": "引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（スマートフォン）",
+    "157-quote-attachment-pc": "添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（PC）",
+    "157-quote-attachment-mobile": "添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（スマートフォン）",
+    "160-external-citation-pc": "外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（PC）",
+    "160-external-citation-mobile": "外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（スマートフォン）",
+    "166-writer-link-reloaded-pc": "整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（PC）",
+    "166-writer-link-reloaded-mobile": "整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（スマートフォン）"
   },
   "guide_aliases": {
     "org-transfer": [
