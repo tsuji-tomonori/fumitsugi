@@ -698,13 +698,15 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
                 "perfTraceMeasurements": [trace],
             }
         if stage.startswith("travel-"):
-            raw = deepcopy(next(row for row in baseline["journeyMeasurements"] if row["case"] == stage))
-            # An independent browser creates new ids for the same fixed scenario.
+            case, segment = stage.rsplit("-", 1)
+            raw = deepcopy(next(row for row in baseline["journeyMeasurements"] if row["case"] == case))
+            # Both segments have independent IDs while running all the same business assertions.
+            prefix = str(list(measure.TRAVEL_STAGES).index(stage) + 1)
             changes = {
-                raw["oldVersion"]: "a" * 32,
-                raw["newVersion"]: "b" * 32,
-                raw["document"]: "c" * 32,
-                raw["immediate"]["revision"]: "d" * 32,
+                raw["oldVersion"]: prefix + "a" * 31,
+                raw["newVersion"]: prefix + "b" * 31,
+                raw["document"]: prefix + "c" * 31,
+                raw["immediate"]["revision"]: prefix + "d" * 31,
             }
 
             def replace_ids(value):
@@ -717,6 +719,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
                 return value
 
             observed["journeyMeasurements"] = [replace_ids(raw)]
+            observed["journeyTraceSegment"] = segment
         stages[stage] = {"stage": stage, "observations": observed, "receipts": entries}
     normal_receipts = {}
     for mode, phases in browser_coverage.WORKFLOWS.items():
@@ -823,18 +826,35 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         ),
         (lambda value: value["stages"].pop("perf-1280-derived"), "工程"),
         (
-            lambda value: value["stages"]["travel-parent"]["observations"]["journeyMeasurements"][0][
+            lambda value: value["stages"]["travel-parent-before"]["observations"]["journeyMeasurements"][0][
                 "citation"
             ].update(revision="a" * 32),
             "引用の版",
         ),
         (
-            lambda value: value["stages"]["travel-independent"]["observations"]["journeyMeasurements"].clear(),
+            lambda value: value["stages"]["travel-independent-after"]["observations"][
+                "journeyMeasurements"
+            ].clear(),
             "シナリオ",
         ),
         (
-            lambda value: value["stages"]["travel-independent"]["receipts"].pop("travel-independent-touch-ime"),
+            lambda value: value["stages"]["travel-independent-after"]["receipts"].pop(
+                "travel-independent-touch-ime"
+            ),
             "工程・通常版",
+        ),
+        (lambda value: value["stages"].pop("travel-parent-after"), "工程"),
+        (
+            lambda value: value["stages"]["travel-parent-before"]["observations"].update(
+                journeyTraceSegment="after"
+            ),
+            "旅費業務計測",
+        ),
+        (
+            lambda value: value["stages"]["travel-parent-after"]["observations"].update(
+                journeyMeasurements=value["stages"]["travel-parent-before"]["observations"]["journeyMeasurements"]
+            ),
+            "独立計測",
         ),
         (lambda value: value["stages"].pop("perf-768-recovery"), "工程"),
         (lambda value: value["stages"]["rules-320"]["observations"]["rulesCases"].clear(), "工程・通常版"),
@@ -947,8 +967,8 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     final = measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
     assert final["baseline_matched"] is True and final["measurements"]["report"] == report
     assert final["baseline_inputs_sha256"]["core"] == raw["inputs_sha256"]["distribution"]
-    # 3つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全31stage/191局面へ統合する。
-    assert len(measure.partition()) == 31
+    # 3つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全33stage/191局面へ統合する。
+    assert len(measure.partition()) == 33
     assert sum(len(phases) for phases in measure.PHASES.values()) == 191
     assert not (measure.partition("a") & measure.partition("b"))
     assert not (measure.partition("a") & measure.partition("c"))

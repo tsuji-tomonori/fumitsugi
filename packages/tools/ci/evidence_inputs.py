@@ -17,6 +17,7 @@ OUTSIDE_EVIDENCE = {
     },
     "distribution-core": {
         "distribution-core.json",
+        "distribution-capture-proof.json",
         "build/verified-site",
         "build/frontend.json",
         "cdk.out/Fumitsugi.template.json",

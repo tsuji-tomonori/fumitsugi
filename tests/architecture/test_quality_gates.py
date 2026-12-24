@@ -838,7 +838,7 @@ def test_browser_run_inventory(tmp_path, expected_error):
     from packages.tools.ci.design_check import INPUTS, copy_inputs
 
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution-core"]["steps"])
+    script = "\n".join(step.get("run", "") for step in workflow["jobs"]["distribution-capture"]["steps"])
     assert script.count("-m packages.tools.ci.browser_runs") == 1
     assert not any(command[0] in script for command in COMMANDS.values())
 
@@ -1368,6 +1368,7 @@ def check_browser_retries(tmp_path, expected_error):
     )
     browser_jobs = {
         "check": {
+            "distribution-capture",
             "distribution-core",
             "native-browser",
             "native-coverage-a",
@@ -1389,7 +1390,7 @@ def check_browser_retries(tmp_path, expected_error):
         }
         assert {job for job, commands in installs.items() if commands} == jobs
         for job in jobs:
-            command = expected if job in {"distribution-core", "deploy"} else ".venv/bin/" + expected
+            command = expected if job in {"distribution-capture", "deploy"} else ".venv/bin/" + expected
             assert installs[job] == [command], job
 
     tool = str(tmp_path / "node_modules/.bin/playwright")
@@ -3004,14 +3005,13 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
             browser(command, Mock(), waits.append, report=report)
         assert report.read_bytes() == before
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
-    steps = workflow["jobs"]["distribution-core"]["steps"]
-    assert any(
-        step.get("env", {}).get("BROWSER_DOWNLOAD_REPORT") == "build/browser-download.json" for step in steps
-    )
-    assert any(
-        step.get("if") == "always()" and step.get("with", {}).get("path") == "build/browser-download.json"
-        for step in steps
-    )
+    for job, report in (
+        ("distribution-capture", "build/browser-download.json"),
+        ("distribution-core", "build/browser-coverage-download.json"),
+    ):
+        steps = workflow["jobs"][job]["steps"]
+        assert any(step.get("env", {}).get("BROWSER_DOWNLOAD_REPORT") == report for step in steps)
+        assert any(step.get("if") == "always()" and step.get("with", {}).get("path") == report for step in steps)
 
 
 def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
@@ -3050,22 +3050,39 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
         build_frontend.prepare()
     assert calls == list(urls)
 
-    # 使用するキャッシュは取得資材のみ。同じキーでもビルド・E2E・計測は必ず行う。
-    steps = workflow["jobs"]["distribution-core"]["steps"]
-    (asset_cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
-    settings = asset_cache["with"]
-    assert settings["path"].splitlines() == ["build/vendor", "${{ runner.temp }}/pyodide-coverage-wheels"]
-    assert "restore-keys" not in settings and "hashFiles" in settings["key"]
-    for filename in ("packages/tools/build_frontend.py", "packages/tools/ci/browser_coverage.py"):
-        assert filename in settings["key"]
-    following = steps[steps.index(asset_cache) + 1 :]
-    for name in (
-        "画面とLambdaをビルドしCDKを合成",
-        "ブラウザーで公開・引用・閲覧集計を確認",
-        "独立した合成データで画面の行と分岐を計測",
+    # 使用するキャッシュは取得資材のみ。二つの実行元の全ビルド・E2E・OCR・計測を保つ。
+    for job, cache_path, required in (
+        (
+            "distribution-capture",
+            "build/vendor",
+            (
+                "画面を固定資材からビルド",
+                "ブラウザーで公開・引用・閲覧集計を確認",
+                "画面操作の中間原本を同じ版で封印",
+            ),
+        ),
+        (
+            "distribution-core",
+            "${{ runner.temp }}/pyodide-coverage-wheels",
+            (
+                "同版画面操作原本を独立照合して復元",
+                "LambdaをビルドしCDKを合成",
+                "全画面OCRと同一の配布原本を検査",
+                "独立した合成データで画面の行と分岐を計測",
+            ),
+        ),
     ):
-        (step,) = [step for step in following if step.get("name") == name]
-        assert "if" not in step
+        steps = workflow["jobs"][job]["steps"]
+        (asset_cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
+        settings = asset_cache["with"]
+        assert settings["path"] == cache_path
+        assert "restore-keys" not in settings and "hashFiles" in settings["key"]
+        for filename in ("packages/tools/build_frontend.py", "packages/tools/ci/browser_coverage.py"):
+            assert filename in settings["key"]
+        following = steps[steps.index(asset_cache) + 1 :]
+        for name in required:
+            (step,) = [step for step in following if step.get("name") == name]
+            assert "if" not in step
 
 
 def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, monkeypatch):

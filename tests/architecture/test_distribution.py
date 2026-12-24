@@ -122,22 +122,38 @@ def test_encoder_assets():
     "case, observation",
     [
         ("問題なし", "Publication guide, step 1"),
+        ("旧Python", "Publication guide, step 1"),
         ("メール", "synthetic-screenshot@example.invalid"),
         ("認証値", "Bearer synthetic-placeholder"),
         ("固定の認証用文字列", "reader-fixture"),
         ("JWT形式", "eyJfixture.sample.invalid"),
         ("対照未検出", "Publication guide, step 1"),
         ("OCR失敗", "Publication guide, step 1"),
+        ("OCR時間切れ", "Publication guide, step 1"),
         ("画像なし", ""),
         ("出力先なし", ""),
     ],
-    ids=("clean", "email", "authorization", "fixture", "jwt", "control", "ocr-error", "no-images", "no-directory"),
+    ids=(
+        "clean",
+        "legacy-python",
+        "email",
+        "authorization",
+        "fixture",
+        "jwt",
+        "control",
+        "ocr-error",
+        "ocr-timeout",
+        "no-images",
+        "no-directory",
+    ),
 )
 def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, observation):
     """掲載画像がない場合や、対照の未検出、認証値やメールの写り込み、文字認識の失敗で配布前の検査を止める。"""
+    import os
     import runpy
     import subprocess
     import sys
+    from threading import Barrier
 
     dest = tmp_path / "screenshots"
     nested = dest / "guide-images"
@@ -150,14 +166,25 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
         path.touch()
 
     observed = []
+    simultaneous = Barrier(2)
+    if case == "旧Python":
+        monkeypatch.delattr(os, "process_cpu_count", raising=False)
+        monkeypatch.setattr(os, "cpu_count", lambda: 2)
+    else:
+        monkeypatch.setattr(os, "process_cpu_count", lambda: 2, raising=False)
 
-    def tesseract(args, *, capture_output, text, check, timeout):
+    def tesseract(args, *, capture_output, text, check, timeout, env):
         image = Path(args[1])
         observed.append(image)
         assert args == ["tesseract", str(image), "stdout", "-l", "eng"]
         assert capture_output and text and check and timeout == 60
+        assert env == os.environ | {"OMP_THREAD_LIMIT": "1", "OMP_NUM_THREADS": "1"}
+        if image != control:
+            simultaneous.wait(timeout=5)  # 正常・漏洩・OCR失敗のどの場合も2画像を実際に並行開始
         if case == "OCR失敗" and image == screenshot:
             raise subprocess.CalledProcessError(1, args)
+        if case == "OCR時間切れ" and image == screenshot:
+            raise subprocess.TimeoutExpired(args, timeout)
         output = {
             control: "No marker" if case == "対照未検出" else "control@example.invalid",
             overview: "Documents and revisions",
@@ -182,19 +209,19 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
         with expected_error(ValueError, match="合成メールの写り込みを検出できません"):
             run()
         assert observed == [control]
-    elif case == "OCR失敗":
-        with expected_error(subprocess.CalledProcessError):
+    elif case in ("OCR失敗", "OCR時間切れ"):
+        with expected_error(subprocess.CalledProcessError if case == "OCR失敗" else subprocess.TimeoutExpired):
             run()
-        assert observed == [control, overview, screenshot]
+        assert observed[0] == control and sorted(observed[1:]) == sorted([overview, screenshot])
     else:
-        if case == "問題なし":
+        if case in ("問題なし", "旧Python"):
             run()
         else:
             with expected_error(ValueError, match="掲載画像に認証値・メールの候補があります") as caught:
                 run()
             message = str(caught.value)
             assert screenshot.name in message and observation not in message
-        assert observed == [control, overview, screenshot]
+        assert observed[0] == control and sorted(observed[1:]) == sorted([overview, screenshot])
 
 
 def encoder_journey_fixture(source, hashes):
@@ -538,15 +565,17 @@ def test_frontend_build_coverage_guard(tmp_path, expected_error):
     (tmp_path / TARGET).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, frontend)
-    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution-core"][
-        "steps"
-    ]
+    jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]
+    steps = jobs["distribution-capture"]["steps"]
     build = next(step["run"] for step in steps if "frontend_build_coverage build" in step.get("run", ""))
     reproduce = next(step["run"] for step in steps if "frontend_build_coverage reproduce" in step.get("run", ""))
     assert "frontend_build_coverage finalize" in reproduce and "--offline" in reproduce
     assert "frontend-build-coverage" in build
-    upload = next(step["with"]["path"].splitlines() for step in steps if step.get("id") == "upload")
-    assert REPORT.as_posix() in upload
+    for name in ("distribution-capture", "distribution-core"):
+        upload = next(
+            step["with"]["path"].splitlines() for step in jobs[name]["steps"] if step.get("id") == "upload"
+        )
+        assert REPORT.as_posix() in upload
 
 
 def check_extracted_distribution(tmp_path, report, probe, report_steps, expected_error):
@@ -1036,10 +1065,17 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
 
     write(CAPACITY_REPORT, capacity_evidence(checkout, source))
 
+    # 実workflowのCLIを隔離checkoutで起動する。依存は既にロック同期した検査runner自身を使い、
+    # 合成checkoutに依存を再取得せず、同じインタープリターで証跡の実検査を行う。
+    (checkout / ".venv").symlink_to(Path(sys.prefix), target_is_directory=True)
     env = {
         **os.environ,
         "PYTHONPATH": str(ROOT),
         "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
+        "UV_PROJECT_ENVIRONMENT": sys.prefix,
+        "UV_NO_SYNC": "true",
+        "UV_OFFLINE": "true",
+        "UV_CACHE_DIR": str(tmp_path / "uv-cache"),
         "VERIFIED_COMMIT": source["sha"],
         "GITHUB_SHA": source["sha"],
         "GITHUB_REPOSITORY": source["repository"],
@@ -1058,6 +1094,76 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         origin = env | (changes or {})
         # 実際の独立artifactの内容を別々に収録し、結合CLIで元と全量を照合する。
         (checkout / INPUTS).unlink(missing_ok=True)
+        # 実captureの分離・取得・OCR拒否と最終証跡を、隔離された合成rawで検証する。
+        from unittest.mock import patch
+
+        from packages.tools.ci import core_capture as capture
+        from tests.distribution_fixtures import _png
+
+        capture_source = source | {"event": origin["GITHUB_EVENT_NAME"], "pr": origin["PR_NUMBER"]}
+        capture_origin = {"artifact": "13", "digest": "c" * 64, "attempt": "1"}
+        recovery = {
+            "source": capture_source,
+            "environment": "ローカル配布E2E",
+            "observations": ["配布版一致", "版不一致を拒否", "切り戻し後の版一致"],
+            "browser_job": "distribution-capture",
+        }
+        write("build/evidence/recovery.json", recovery)
+        (checkout / capture.CONTROL).write_bytes(_png(1280, 720))
+        (checkout / capture.CAPTURE).unlink(missing_ok=True)
+        (checkout / capture.PROOF).unlink(missing_ok=True)
+        if changes is None:
+            write("build/evidence/recovery.json", recovery | {"browser_job": "distribution-core"})
+            with expected_error(ValueError, match="復旧実測生成元"):
+                capture.seal(checkout, checkout, capture_source, 1)
+            write("build/evidence/recovery.json", recovery)
+        capture.seal(checkout, checkout, capture_source, 1)
+        record = json.loads((checkout / capture.CAPTURE).read_text())
+        captured_root = archive.parent / (archive.stem + "-capture")
+        captured_root.mkdir()
+        capture.copy_verified(checkout, captured_root, {capture.CAPTURE.as_posix(), *record["files"]})
+        imported = archive.parent / (archive.stem + "-capture-checkout")
+        subprocess.run(["git", "clone", "-q", "--shared", str(checkout), str(imported)], check=True)
+        if changes is None:
+            with expected_error(ValueError, match="成果物ID・digest・試行"):
+                capture.import_capture(
+                    captured_root, imported, capture_source, capture_origin | {"attempt": "2"}, 1
+                )
+            extra = captured_root / "extra.txt"
+            extra.touch()
+            with expected_error(ValueError, match="欠落・余剰"):
+                capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+            extra.unlink()
+            altered = captured_root / "build/evidence/recovery.json"
+            original = altered.read_bytes()
+            altered.write_bytes(original + b" ")
+            with expected_error(ValueError, match="原本"):
+                capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+            altered.write_bytes(original)
+        capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+        if changes is None:
+            with expected_error(ValueError, match="上書き"):
+                capture.import_capture(captured_root, imported, capture_source, capture_origin, 1)
+            with patch.object(capture, "verify_privacy", side_effect=ValueError("OCR fixture blocked")):
+                with expected_error(ValueError, match="OCR fixture blocked"):
+                    capture.verify(imported, imported, capture_source, capture_origin, 1)
+            assert not (imported / capture.PROOF).exists()
+        with patch.object(capture, "verify_privacy") as ocr:
+            capture.verify(imported, imported, capture_source, capture_origin, 1)
+            assert [call.args for call in ocr.call_args_list] == [
+                (imported / folder, imported / capture.CONTROL) for folder in capture.IMAGE_DIRS
+            ]
+        capture.check_proof(imported, imported, capture_source, 1)
+        if changes is None:
+            proof_file = imported / capture.PROOF
+            original = proof_file.read_bytes()
+            proof = json.loads(original)
+            proof["privacy"]["images"].pop(next(iter(proof["privacy"]["images"])))
+            proof_file.write_text(json.dumps(proof))
+            with expected_error(ValueError, match="全画像OCR"):
+                capture.check_proof(imported, imported, capture_source, 1)
+            proof_file.write_bytes(original)
+        shutil.copyfile(imported / capture.PROOF, checkout / capture.PROOF)
         roots = {}
         for group in (CORE, NATIVE):
             subprocess.run([*producer, "stamp", group, "."], cwd=checkout, env=origin, check=True)
@@ -1202,6 +1308,16 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             with expected_error(ValueError, match="成果物が不一致"):
                 fan.combined_record(combined, actual_source, checkout, expected_producers=(native_out, core_out))
             fan.combined_record(combined, actual_source, checkout, expected_attempt=1)
+            original_capture = (combined / capture.PROOF).read_bytes()
+            proof_data = json.loads(original_capture)
+            for duplicate in (
+                proof_data["producer"] | {"artifact": core_out["artifact"]},
+                proof_data["producer"] | {"digest": "sha256:" + native_out["digest"]},
+            ):
+                (combined / capture.PROOF).write_text(json.dumps(proof_data | {"producer": duplicate}))
+                with expected_error(ValueError, match="成果物が重複"):
+                    fan.combined_record(combined, actual_source, checkout, expected_attempt=1)
+            (combined / capture.PROOF).write_bytes(original_capture)
             original_producer = (combined / fan.PRODUCERS).read_bytes()
             record = json.loads(original_producer)
             duplicate = record | {"native": record["core"]}

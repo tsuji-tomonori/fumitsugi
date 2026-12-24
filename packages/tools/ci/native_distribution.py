@@ -81,6 +81,17 @@ def producer(out, expected):
     return {"artifact": str(out["artifact"]), "digest": out["digest"], "attempt": expected}
 
 
+def distinct_capture(root, core, native, current):
+    from packages.tools.ci.core_capture import PROOF
+
+    capture = producer(json.loads((root / PROOF).read_text())["producer"], current)
+    identities = (capture, core, native)
+    if len({item["artifact"] for item in identities}) != len(identities) or len(
+        {item["digest"].removeprefix("sha256:") for item in identities}
+    ) != len(identities):
+        raise ValueError("通常撮影・通常配布・隔離配布の成果物が重複しています。")
+
+
 def native_assets(root, source, checkout, *, stamp=False):
     data = input_inventory(root, source, stamp=stamp)
     if inventory(root / DIST) != data["files"]:
@@ -116,6 +127,7 @@ def combined_record(root, source, checkout, *, expected_attempt=None, expected_p
         raise ValueError("配布生成元が重複しています。")
     if expected_producers is not None and (core, native) != expected_producers:
         raise ValueError("配布生成元の成果物が不一致です。")
+    distinct_capture(root, core, native, current)
     paths = {name: root / f"{name}.json" for name in (CORE, NATIVE)}
     if record["manifests"] != {name: digest(path) for name, path in paths.items()}:
         raise ValueError("配布結合の正本manifestが不一致です。")
@@ -150,6 +162,7 @@ def assemble(core_root, native_root, output, source, checkout, core_out, native_
             if item in prepared:
                 raise ValueError("配布生成元に重複ファイルがあります。")
             prepared[item] = root / item
+    distinct_capture(core_root, core, native, current)
     full = json.loads((core_root / "build/frontend.json").read_text())["files"]
     data = input_inventory(native_root, source)
     if data["attempt"] != current or data["files"] != product_files(full):

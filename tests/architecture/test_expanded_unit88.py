@@ -4190,8 +4190,10 @@ def test_full_source_scope_inventory(expected_error):
 def test_incident_objective_independent_unit(tmp_path, monkeypatch, expected_error):
     """配備障害の起票再試行・受入条件の重複と欠落・掲載画像の機密検査を独立した外部境界で確認する。"""
     import json
+    import os
     import runpy
     import subprocess
+    import sys
 
     from packages.tools.ci import incident, objectives, screen_privacy
 
@@ -4262,7 +4264,13 @@ def test_incident_objective_independent_unit(tmp_path, monkeypatch, expected_err
     # OCR実機構ではなく、OCRから返った文字列を機密判定する実関数の単体境界。
     def ocr(args, **kwargs):
         assert args == ["tesseract", "synthetic.png", "stdout", "-l", "eng"]
-        assert kwargs == {"capture_output": True, "text": True, "check": True, "timeout": 60}
+        assert kwargs == {
+            "capture_output": True,
+            "text": True,
+            "check": True,
+            "timeout": 60,
+            "env": os.environ | {"OMP_THREAD_LIMIT": "1", "OMP_NUM_THREADS": "1"},
+        }
         return subprocess.CompletedProcess(args, 0, stdout=observation)
 
     monkeypatch.setattr(subprocess, "run", ocr)
@@ -4273,6 +4281,53 @@ def test_incident_objective_independent_unit(tmp_path, monkeypatch, expected_err
         ("Bearer fixture", True),
     ]:
         assert screen_privacy.inspect("synthetic.png") is blocked
+
+    # 独立単体で全画像・陽性対照・旧Python・失敗の境界を、別OCR文字列から検証する。
+    images = tmp_path / "ocr-images"
+    images.mkdir()
+    control = tmp_path / "positive.png"
+    clean = images / "clean.png"
+    other = images / "other.png"
+    for path in (control, clean, other):
+        path.touch()
+    texts = {str(control): "control@example.invalid", str(clean): "Clean", str(other): "Other"}
+    observed = []
+
+    def ocr_rows(args, **kwargs):
+        assert args == ["tesseract", args[1], "stdout", "-l", "eng"]
+        assert kwargs == {
+            "capture_output": True,
+            "text": True,
+            "check": True,
+            "timeout": 60,
+            "env": os.environ | {"OMP_THREAD_LIMIT": "1", "OMP_NUM_THREADS": "1"},
+        }
+        observed.append(args[1])
+        return subprocess.CompletedProcess(args, 0, stdout=texts[args[1]])
+
+    monkeypatch.setattr(subprocess, "run", ocr_rows)
+    with monkeypatch.context() as current:
+        current.setattr(os, "process_cpu_count", lambda: 16, raising=False)
+        current.setattr(sys, "argv", ["screen_privacy", str(images), str(control)])
+        runpy.run_module("packages.tools.ci.screen_privacy", run_name="__main__")
+    assert observed[0] == str(control) and sorted(observed[1:]) == sorted([str(clean), str(other)])
+    observed.clear()
+    with monkeypatch.context() as current:
+        current.delattr(os, "process_cpu_count", raising=False)
+        current.setattr(os, "cpu_count", lambda: None)
+        screen_privacy.verify(images, control)
+    assert observed == [str(control), str(clean), str(other)]
+    texts[str(other)] = "reader-fixture"
+    with expected_error(ValueError, match="other.png"):
+        screen_privacy.verify(images, control)
+    texts[str(control)] = "No positive marker"
+    with expected_error(ValueError, match="合成メール"):
+        screen_privacy.verify(images, control)
+    texts[str(control)] = "control@example.invalid"
+    clean.unlink()
+    other.unlink()
+    with expected_error(ValueError, match="掲載画像がありません"):
+        screen_privacy.verify(images, control)
 
 
 def test_release_monthly_evidence_unit(tmp_path, monkeypatch, expected_error, capsys):

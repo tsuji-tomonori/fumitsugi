@@ -21,10 +21,14 @@ function sheetValues(book,exp){
   assert.equal(book.chart_views[0].pivot,pivot.id);
   return {formulas,amounts,sourceRange:"A1:E4",mergedCaption:"A11:E11"};
 }
-module.exports=async function nativeTravel206(browser,origin,input,external,errors,capture=async()=>{}){
-  const width=input.width,mobile=width!==1280,context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile});
+const FIRST_TRACE=new Set(["markdown-convert","borders","merge-title","formula-copy","pivot-preview","chart-preview","personal-draft","initial-published"]);
+module.exports=async function nativeTravel206(browser,origin,input,external,errors,capture=async()=>{},traceSegment=null){
+  const width=input.width,mobile=width!==1280;
+  const createContext=()=>browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile});
+  assert.ok(traceSegment===null||["before","after"].includes(traceSegment),"invalid travel trace segment");
+  let context=await createContext();
   try{
-    await coverage.route(context,origin,external);
+    await coverage.route(context,origin,external,traceSegment!=="after");
     const owner={Authorization:"Bearer browser-fixture"},writer={Authorization:"Bearer editor-fixture"},reviewer={Authorization:"Bearer review-fixture"},reader={Authorization:"Bearer reader-fixture"};
     async function req(resource,method="GET",data,headers=owner){return context.request.fetch(origin+"api/"+resource,{method,data,headers})}
     async function api(resource,method="GET",data,headers=owner){const r=await req(resource,method,data,headers);assert.ok(r.ok(),resource+" "+r.status()+" "+await r.text());return r.json()}
@@ -40,7 +44,10 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     const click=async(r,c)=>mobile?cell(r,c).tap():cell(r,c).click();
     async function select(r,c,tr,tc){await click(r,c);if(mobile){await button("タッチ範囲の終点を選択").tap();await click(tr,tc)}else await cell(tr,tc).click({modifiers:["Shift"]})}
     const capturedBeforeAction=new Set(["markdown-convert","pivot-preview","chart-preview","reject-diff","approve-diff"]);
-    const checkpoint=name=>coverage.checkpoint("travel-"+input.id+"-"+name,page);
+    const checkpoint=name=>{
+      if(traceSegment!==null&&FIRST_TRACE.has(name)!==(traceSegment==="before"))return;
+      return coverage.checkpoint("travel-"+input.id+"-"+name,page);
+    };
     async function take(name,selector){
       stages.push(name);console.error("travel",input.id,name);await capture(name,page,selector);
       if(!capturedBeforeAction.has(name))await checkpoint(name);
@@ -139,6 +146,14 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
       return {drawnBorders,marks,pivotMatrix,revision};
     }
     const oldDraw=await readerView(before,oldVersion,"initial-published");await page.close();
+    // Both independent trace segments still exercise and assert the entire business journey.
+    // Only the selected half installs instrumentation; continue across the real published DB state.
+    if(traceSegment!==null){
+      await context.close();context=await createContext();
+      await coverage.route(context,origin,external,traceSegment==="after");
+      const boundary=await api(resource,"GET",undefined,reader);
+      assert.equal(boundary.id,oldVersion);assert.deepEqual(boundary.spreadsheet,original.spreadsheet);
+    }
     page=await actor("editor-fixture","#/workspace/"+doc.id);await body().waitFor({timeout:60000});await button("整形編集").click();await button("表を拡大表示").click();
     await click(3,2);await button("セルを編集").click();const value=page.locator("#grid-value");await value.fill(String(input.revisedQuantity));await button("セル入力を確定").click();
     assert.equal(await cell(3,4).innerText(),String(after.amounts[2]));

@@ -70,7 +70,12 @@ def test_evidence_fan_in():
     ]
     assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
-    browser_jobs = [jobs["distribution-core"], jobs["native-browser"], deploy["jobs"]["deploy"]]
+    browser_jobs = [
+        jobs["distribution-capture"],
+        jobs["distribution-core"],
+        jobs["native-browser"],
+        deploy["jobs"]["deploy"],
+    ]
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
@@ -84,7 +89,9 @@ def test_evidence_fan_in():
         "native-coverage",
         "native-pyodide-unit",
     )
-    assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-core", "native-browser"))
+    assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-capture", "native-browser"))
+    assert jobs["distribution-core"]["needs"] == ["distribution-capture"]
+    assert jobs["distribution-capture"]["timeout-minutes"] == 25
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
     parts = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
@@ -108,12 +115,57 @@ def test_evidence_fan_in():
     assert {item["artifact-ids"] for item in downloads} == {
         "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
-    for name in (*sources, *parts, "reports"):
+    for name in (*sources, *parts, "reports", "distribution-capture", "distribution-core"):
         identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
         [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]
         assert upload["with"]["name"].endswith("-${{ github.run_attempt }}")
     assert all("run-id" not in item and "repository" not in item for item in downloads)
+    capture = jobs["distribution-capture"]
+    core = jobs["distribution-core"]
+    [capture_upload] = [step for step in capture["steps"] if step.get("id") == "upload"]
+    [capture_download] = [
+        step
+        for step in core["steps"]
+        if step.get("with", {}).get("artifact-ids") == "${{ needs.distribution-capture.outputs.artifact }}"
+    ]
+    assert capture_download["with"]["digest-mismatch"] == "error"
+    assert "distribution-capture.json" in capture_upload["with"]["path"]
+    assert "build/privacy-control.png" in capture_upload["with"]["path"]
+    assert any("core_capture seal ." in step.get("run", "") for step in capture["steps"])
+    assert any("core_capture import " in step.get("run", "") for step in core["steps"])
+    assert any("core_capture verify ." in step.get("run", "") for step in core["steps"])
+    assert all(
+        step["env"]["CAPTURE_PRODUCER"] == "${{ toJSON(needs.distribution-capture.outputs) }}"
+        for step in core["steps"]
+        if "core_capture" in step.get("run", "")
+    )
+    [core_upload] = [step for step in core["steps"] if step.get("id") == "upload"]
+    assert "distribution-capture-proof.json" in core_upload["with"]["path"]
+    assert "build/privacy-control.png" not in core_upload["with"]["path"]
+
+    # The normalized storage contract uses the actual locked Pydantic Workbook.
+    for name in ("distribution", "native-coverage"):
+        job = jobs[name]
+        assert any(step.get("uses", "").startswith("astral-sh/setup-uv@") for step in job["steps"])
+        assert any(step.get("run") == "uv sync --locked --all-groups" for step in job["steps"])
+    checks = {
+        "native-browser": ".venv/bin/python -m packages.tools.ci.provenance stamp native-browser",
+        "distribution": ".venv/bin/python -m packages.tools.ci.native_distribution ",
+        "native-coverage": ".venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage ",
+        "reports": "uv run --locked --all-groups python -m packages.tools.ci.provenance stage-reports distribution ",
+    }
+    for name, command in checks.items():
+        assert any(command in step.get("run", "") for step in jobs[name]["steps"])
+    for module in ("native_spreadsheet_coverage", "native_pyodide_unit"):
+        assert any(
+            f"uv run --locked --all-groups python -m packages.tools.ci.{module}" in step.get("run", "")
+            for step in jobs["reports"]["steps"]
+        )
+    assert any(
+        ".venv/bin/python - <<'PY'" in step.get("run", "") and 'manifest("distribution"' in step.get("run", "")
+        for step in deploy["jobs"]["deploy"]["steps"]
+    )
 
 
 def test_deploy_browser_preflight():

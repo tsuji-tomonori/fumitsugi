@@ -39,11 +39,19 @@ def family(name, *, second_reload=False, reader_reload=False):
     return phases
 
 
+# Trace each half in its own browser run; both halves still execute the full
+# business journey and independently validate all 18 observations.
+TRAVEL_SEGMENTS = {
+    "before": native_travel_receipt.STAGES[:8],
+    "after": native_travel_receipt.STAGES[8:],
+}
+TRAVEL_STAGES = {
+    f"{case}-{segment}": {case + "-" + (device if phase == "device" else phase) for phase in phases}
+    for case, device in zip(native_travel_receipt.CASES, ("pc-focus", "touch-ime"), strict=True)
+    for segment, phases in TRAVEL_SEGMENTS.items()
+}
 PHASES = {
-    **{
-        case: {case + "-" + (device if phase == "device" else phase) for phase in native_travel_receipt.STAGES}
-        for case, device in zip(native_travel_receipt.CASES, ("pc-focus", "touch-ime"), strict=True)
-    },
+    **TRAVEL_STAGES,
     "base": BASE,
     "bounds": {"grid-input-bounds-1280", "grid-input-bounds-390", "grid-paste-bounds-1280"},
     "border": family("border"),
@@ -139,7 +147,8 @@ PARTS = {
         "sheets-1280",
         "import-1280",
         "export-1280",
-        "travel-parent",
+        "travel-parent-before",
+        "travel-parent-after",
     },
     "b": {
         "border",
@@ -155,7 +164,8 @@ PARTS = {
         "sheets-320",
         "import-320",
         "export-320",
-        "travel-independent",
+        "travel-independent-before",
+        "travel-independent-after",
     },
     "c": {
         f"perf-{width}-{operation}"
@@ -197,9 +207,9 @@ for width in (1280, 320):
     OBSERVATIONS[f"rules-{width}"] = {"rulesCases", "rulesObservations", "rulesBrowser"}
     OBSERVATIONS[f"evidence-{width}"] = {"evidenceCases", "evidenceObservations", "evidenceBrowser"}
 PERF_TRACE_SCOPE = "instrumented-not-production-p95"
-TRAVEL_RAW_KEYS = {"journeyMeasurements"}
-for case in native_travel_receipt.CASES:
-    OBSERVATIONS[case] = {"journeyCases", "journeyObservations", "journeyBrowser"} | TRAVEL_RAW_KEYS
+TRAVEL_RAW_KEYS = {"journeyMeasurements", "journeyTraceSegment"}
+for stage in TRAVEL_STAGES:
+    OBSERVATIONS[stage] = {"journeyCases", "journeyObservations", "journeyBrowser"} | TRAVEL_RAW_KEYS
 PERF_RAW_KEYS = {"perfTraceMeasurements", "perfTimingScope", "perfTraceOperation"}
 for width in native_perf_receipt.WIDTHS:
     for operation in ("input", "derived", "recovery"):
@@ -298,7 +308,7 @@ TRAVEL_ANCHORS = {
     },
     "initial-published": {
         "公開表の描画": ("native_table_ui.py", "t.span("),
-        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+        "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "pc-focus": {
         "セル選択をフォーカス": ("native_grid_ui.py", "event.target.focus()"),
@@ -310,7 +320,7 @@ TRAVEL_ANCHORS = {
     },
     "pending-old": {
         "公開表の描画": ("native_table_ui.py", "t.span("),
-        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+        "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "reject-diff": {
         "承認差分を描画": ("publication_review.py", 'with t.details(data_native_change=change["kind"]):'),
@@ -318,7 +328,7 @@ TRAVEL_ANCHORS = {
     },
     "rejected-old": {
         "公開表の描画": ("native_table_ui.py", "t.span("),
-        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+        "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "approve-diff": {
         "承認差分を描画": ("publication_review.py", 'with t.details(data_native_change=change["kind"]):'),
@@ -326,7 +336,7 @@ TRAVEL_ANCHORS = {
     },
     "updated-published": {
         "公開表の描画": ("native_table_ui.py", "t.span("),
-        "実グラフの描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
+        "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "search-current": {"公開版検索結果を実表示": ("shell.py", "show_options(items + found, message)")},
     "exact-citation": {
@@ -833,7 +843,7 @@ def expected_observations(stage, baseline):
             or baseline["journeyBrowser"] != baseline["browser"]
         ):
             raise ValueError("長い旅費業務の通常版が不一致です。")
-        values["journeyCases"] = [stage]
+        values["journeyCases"] = [stage.rsplit("-", 1)[0]]
     if stage.startswith("perf-"):
         if (
             baseline["perfCases"] != [f"perf-{width}" for width in native_perf_receipt.WIDTHS]
@@ -886,6 +896,7 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
     if set(stages) != required:
         raise ValueError("表計算計測の工程が不足または重複しています。")
     all_receipts = []
+    journey_documents = set()
     for stage, row in stages.items():
         desired = COMMON | OBSERVATIONS[stage]
         if (
@@ -899,9 +910,14 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
         comparable = row["observations"]
         if stage.startswith("travel-"):
-            if comparable["journeyCases"] != [stage]:
+            case, segment = stage.rsplit("-", 1)
+            if comparable["journeyCases"] != [case] or comparable["journeyTraceSegment"] != segment:
                 raise ValueError("旅費業務計測の工程が不一致です。")
-            native_travel_receipt.check_measurements(comparable["journeyMeasurements"], checkout, cases=[stage])
+            native_travel_receipt.check_measurements(comparable["journeyMeasurements"], checkout, cases=[case])
+            document = comparable["journeyMeasurements"][0]["document"]
+            if document in journey_documents:
+                raise ValueError("旅費業務の独立計測で同じ文書を再使用しています。")
+            journey_documents.add(document)
             if baseline is not None:
                 native_travel_receipt.check_measurements(baseline["journeyMeasurements"], checkout)
             # Each run has separate random ids; both receipts independently verify
@@ -1040,7 +1056,14 @@ def collect(wheels, part=None):
                     | {
                         "FUMITSUGI_NATIVE_STAGE": stage,
                         "FUMITSUGI_NATIVE_COVERAGE_OUTPUT": str(output),
-                        **({"FUMITSUGI_NATIVE_TRAVEL_CASE": stage.removeprefix("travel-")} if travel else {}),
+                        **(
+                            {
+                                "FUMITSUGI_NATIVE_TRAVEL_CASE": stage.rsplit("-", 1)[0].removeprefix("travel-"),
+                                "FUMITSUGI_NATIVE_TRAVEL_SEGMENT": stage.rsplit("-", 1)[1],
+                            }
+                            if travel
+                            else {}
+                        ),
                         **({"FUMITSUGI_NATIVE_REVIEW_WIDTH": stage.removeprefix("review-")} if review else {}),
                         **(
                             {

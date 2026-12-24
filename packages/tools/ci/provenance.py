@@ -287,6 +287,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/encoder-unit-coverage.json",
             "build/evidence/lambda-build-coverage.json",
             "build/evidence/frontend-build-coverage.json",
+            "distribution-capture-proof.json",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
             *((review / name).as_posix() for name in sorted(review_images)),
@@ -333,6 +334,7 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
         from packages.tools.ci.capacity import TEMPLATE as CAPACITY_TEMPLATE
         from packages.tools.ci.capacity import validate_report as validate_capacity
+        from packages.tools.ci.core_capture import check_proof
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
         from packages.tools.testing.frontend_build_coverage import verify_receipt
@@ -374,10 +376,11 @@ def manifest(group, root, source, check=False, *, checkout=None):
     }
     if group in ("distribution-core", "native-browser"):
         content["attempt"] = producer_attempt
-    if check:
-        if json.loads(path.read_text()) != content:
-            raise ValueError(f"版・実行元・内容の不一致: {group}")
-    else:
+    if check and json.loads(path.read_text()) != content:
+        raise ValueError(f"版・実行元・内容の不一致: {group}")
+    if group == "distribution-core":
+        check_proof(root, checkout, source, producer_attempt)
+    if not check:
         path.write_text(json.dumps(content, sort_keys=True, ensure_ascii=False, indent=2) + "\n")
     return content["files"]
 

@@ -549,6 +549,31 @@ def check_access_evidence(expected_error, junit):
     }
     audit_queries = dict.fromkeys(("combined-filter", "jst-boundary"), b"start=2026-12-02&end=2026-12-02")
     add_case(suite, operation_sample(audit_case, outputs=audit_outputs, queries=audit_queries))
+    from packages.tools.testing.http_trace import SCOPE_BOUNDARY_CONTRACT
+
+    event = {"kind": "閲覧", "trace": "synthetic-trace"}
+    inquiry = {"reporter": "synthetic-auditor", "trace": "synthetic-trace", "status": "受付"}
+    scope_outputs = {
+        "self-history-normal": [event],
+        "member-auditor-history": [event],
+        "member-auditor-inquiry": inquiry,
+        "member-auditor-inquiry-repeat": inquiry,
+        "owner-work-attachment": b"abc",
+        "different-actor-access-stage": {"author": "synthetic-other", "status": "承認待ち", "generation": 1},
+    }
+    scope_queries = {
+        key: b"scope=organization"
+        for key, operation in case_operations(SCOPE_BOUNDARY_CONTRACT).items()
+        if operation.route[1].startswith("/api/activity") and key != "self-history-normal"
+    }
+    scope = operation_sample(SCOPE_BOUNDARY_CONTRACT, outputs=scope_outputs, queries=scope_queries)
+    scope_case = add_case(suite, scope)
+    # 自分だけの承認段階では拒否後の原本不変も必須。成功側の別主体検査だけでは代用できない。
+    missing_scope = operation_sample(
+        SCOPE_BOUNDARY_CONTRACT, outputs=scope_outputs, queries=scope_queries, missing="self-blocked-access-stage"
+    )
+    with expected_error(ValueError, match="操作別"):
+        render(missing_scope, missing_scope["observation"])
     for name, size, change in (
         ("publication_control", 32, {"reopened-request": {"status": "承認待ち", "generation": 1}}),
         ("personal_draft_attachments", 20, {"read-cleared-files": {"draft": {"generation": 2}}}),
@@ -566,8 +591,14 @@ def check_access_evidence(expected_error, junit):
     ElementTree.ElementTree(suite).write(junit)
     assert WITHDRAW_CASE in targets
     assert (
-        response_matrix(spec, junit)[0][3]["201"] == {ACCESS_CASE, METADATA_CASE, SHELF_CASE, audit_case} | targets
+        response_matrix(spec, junit)[0][3]["201"]
+        == {ACCESS_CASE, METADATA_CASE, SHELF_CASE, audit_case, SCOPE_BOUNDARY_CONTRACT} | targets
     )
+    suite.remove(scope_case)
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="different-actor-access-stage"):
+        response_matrix(spec, junit)
+    suite.append(scope_case)
     suite.remove(valid)
     # 同じPOST・201で検査式と応答ダイジェストが揃っても、初回と再申請の結果は交換できない。
     for change in (
@@ -1458,9 +1489,26 @@ def test_negative_http_receipts_are_independent(expected_error, monkeypatch):
             )
             with expected_error(ValueError, match="ブラウザー証明の拒否検査が未登録"):
                 negative_operations(spec)
+    # 旧6経路のうち閲覧申請の422は、申請者自身しか承認できない実操作で測定済みとなった。
+    # 残る5宣言と新しく独立測定した1経路を区別し、どちらの台帳欠落も拒否する。
+    from packages.tools.testing.http_trace import SCOPE_BOUNDARY_CONTRACT
     from packages.tools.testing.request_contract import DECLARED_ONLY_422, unmeasured_reason
 
-    assert len(DECLARED_ONLY_422) == 6
+    assert DECLARED_ONLY_422 == {
+        ("GET", "/api/documents/{key}/personal-draft"),
+        ("GET", "/api/documents/{key}/versions"),
+        ("PUT", "/api/messages/{key}/read"),
+        ("POST", "/api/rules/{key}/approve"),
+        ("GET", "/api/reviews/{key}"),
+    }
+    route = ("POST", "/api/documents/{key}/access-requests", 422)
+    measured = (SCOPE_BOUNDARY_CONTRACT, "self-blocked-access-stage")
+    assert measured in expected[route] and route[:2] not in DECLARED_ONLY_422
+    broken = deepcopy(checked)
+    broken[route].remove(measured)
+    assert missing_negative_receipts(expected, broken) == [
+        f"POST {route[1]} → 422: 操作別の拒否・境界検査が未実行（{measured[1]}：{measured[0]}）"
+    ]
     assert "個別422は未実測" in unmeasured_reason("GET", "/api/documents/{key}/versions", "422")
     changed = deepcopy(spec)
     changed["paths"]["/api/documents/{key}/versions"]["get"]["parameters"][0]["schema"]["maxLength"] = 32
