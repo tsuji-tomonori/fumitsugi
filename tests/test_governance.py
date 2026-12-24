@@ -433,6 +433,12 @@ def test_directory_invitation(checked_response, monkeypatch):
 
     import boto3
 
+    from packages.database.src.store import transaction
+
+    def snapshot():
+        with transaction() as db:
+            return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
     actor = ["admin", False, True]
     app.dependency_overrides[principal] = lambda: tuple(actor)
     function = Mock()
@@ -445,8 +451,10 @@ def test_directory_invitation(checked_response, monkeypatch):
             issues = [(r["loc"], r["type"]) for r in response.json()["detail"]]
             assert issues == [(["body", missing], "missing")]
     actor[2] = False
+    before = snapshot()
     with checked_response("invite-not-admin", "/api/invitations", json=body) as response:
         assert response.json() == {"detail": DIRECTORY_RESTRICTED}
+        assert snapshot() == before
     function.invoke.assert_not_called()
     actor[2] = True
     invited = {"id": "member", "name": body["name"], "display_name": body["display_name"]}
@@ -454,13 +462,16 @@ def test_directory_invitation(checked_response, monkeypatch):
         function.invoke.return_value = {"Payload": io.BytesIO(b'{"subject":"member"}')}
         with checked_response(key, "/api/invitations", json=body) as response:
             assert response.json() == invited
+    before = snapshot()
     function.invoke.return_value = {"Payload": io.BytesIO(b'{"conflict":true}')}
     with checked_response("invite-conflict", "/api/invitations", json=body) as response:
         assert response.json() == {"detail": "登録済みの利用者情報と一致しません。"}
+        assert snapshot() == before
     function.invoke.return_value = {"FunctionError": "Unhandled"}
     with checked_response("invite-unavailable", "/api/invitations", json=body) as response:
         expected = "招待の結果を取得できません。同じ内容で再度お試しください。"
         assert response.json() == {"detail": expected}
+        assert snapshot() == before
     department = {"kind": "部署", "name": "試験部", "leaders": ["admin"], "members": ["member"]}
     with checked_response("invite-department", "/api/groups", json=department) as response:
         group_ = response.json()
@@ -475,7 +486,7 @@ def test_directory_invitation(checked_response, monkeypatch):
         assert response.json() == {"detail": expected}
 
     from packages.backend.src.wiki import Wiki
-    from packages.database.src.store import Objects, transaction
+    from packages.database.src.store import Objects
 
     with transaction(write=True) as db:
         check_invitation_identity(Wiki(db, Objects(), "admin", admin=True), function)

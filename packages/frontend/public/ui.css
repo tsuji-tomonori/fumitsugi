@@ -287,3 +287,14 @@ button.danger:focus-visible { outline-color: var(--error); }
 .rich-body [data-list-kind="number"]::before {content: attr(data-marker) " ";}
 .rich-body [data-rich-block="table"] {max-width: 100%; overflow-x: auto;}
 .rich-body td, .rich-body th {min-width: 4rem; white-space: normal;}
+
+.approval-graph { display: grid; gap: var(--gap-small); min-width: 0; }
+.approval-graph-lane { display: flex; flex-wrap: wrap; gap: var(--gap-small); min-width: 0; }
+.approval-graph-node {
+  flex: 1 1 11rem; min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+  white-space: pre-wrap; text-align: start; border: 1px solid var(--edge); border-radius: 8px;
+  background: var(--brand-wash); color: var(--ink); padding: .75rem;
+}
+.approval-graph-arrow { text-align: center; color: var(--muted); margin: 0; }
+[id$="-graph-rows"] > fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 6px; margin: .5rem 0; }
+.approval-graph-caption { margin: 0; font-weight: 650; color: var(--brand-ink); }

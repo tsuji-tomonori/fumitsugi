@@ -32,6 +32,9 @@ FRAMEWORK_OWNERS = {
 }
 BROWSER = Path("packages/frontend/src/web_app")
 BROWSER_EDGES = {
+    ("ui", "approval_ui"),
+    ("workspace", "approval_ui"),
+    ("governance_ui", "approval_ui"),
     ("workspace", "attachment_download"),
     ("workspace", "editor"),
     ("workspace", "intake_ui"),

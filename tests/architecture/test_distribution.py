@@ -390,6 +390,130 @@ def test_lambda_build_coverage_keeps_runtime_and_unit_separate(tmp_path, expecte
     assert REPORT.as_posix() in upload
 
 
+def frontend_build_receipt(checkout, source, frontend):
+    import hashlib
+
+    from packages.tools.testing.frontend_build_coverage import INPUTS, NEGATIVE, TARGET, TARGETS
+    from packages.tools.testing.tools_cli_coverage import aggregate, hashes
+
+    summary = dict(covered_lines=90, num_statements=100, covered_branches=85, num_branches=100)
+    stages = {
+        context: {
+            "meta": {"branch_coverage": True},
+            "files": {
+                TARGET: {
+                    "summary": summary.copy(),
+                    "executed_lines": list(range(1, 91)),
+                    "missing_lines": list(range(91, 101)),
+                    "excluded_lines": [],
+                    "executed_branches": [[n, n + 1] for n in range(1, 86)],
+                    "missing_branches": [[n, n + 1] for n in range(86, 101)],
+                    "contexts": {str(n): [context] for n in range(1, 91)},
+                }
+            },
+        }
+        for context in TARGETS
+    }
+    return {
+        "source": source,
+        "attempt": 1,
+        "hashes": hashes(checkout, source["sha"], INPUTS),
+        "frontend_sha256": hashlib.sha256(frontend).hexdigest(),
+        "status": {
+            context: {
+                "source": source,
+                "attempt": 1,
+                "status": 1 if context in NEGATIVE else 0,
+                "reason": NEGATIVE.get(context),
+            }
+            for context in TARGETS
+        },
+        "stages": stages,
+        "coverage": aggregate(stages, {"line": 90, "branch": 85}, TARGETS),
+    }
+
+
+def test_frontend_build_coverage_guard(tmp_path, expected_error):
+    """実配布・再生成・不正資材拒否の各局面を同版の生成物と照合し、CLIの欠測や異なる分母を拒否する。"""
+    import json
+    import subprocess
+    from copy import deepcopy
+
+    import yaml
+
+    from packages.tools.testing.frontend_build_coverage import INPUTS, REPORT, TARGET, TARGETS, verify_receipt
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for name in INPUTS:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, path)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], text=True).strip()
+    source = {"repository": "fixture/distribution", "sha": sha, "run": "17", "event": "push", "pr": ""}
+    frontend = json.dumps({"sha": sha, "files": {"app.py": "fixture"}}).encode()
+    accepted = frontend_build_receipt(tmp_path, source, frontend)
+    assert verify_receipt(accepted, tmp_path, source, frontend)["branch"] == {
+        "covered": 85,
+        "total": 100,
+        "minimum": 85,
+    }
+    with expected_error(ValueError, match="生成物が一致しません"):
+        verify_receipt(accepted, tmp_path, source, frontend + b"\n")
+    missing = deepcopy(accepted)
+    del missing["stages"]["frontend-reproduce"]
+    with expected_error(ValueError, match="局面が不足"):
+        verify_receipt(missing, tmp_path, source, frontend)
+    false_status = deepcopy(accepted)
+    false_status["status"]["frontend-link"]["status"] = 0
+    with expected_error(ValueError, match="拒否局面"):
+        verify_receipt(false_status, tmp_path, source, frontend)
+    wrong_context = deepcopy(accepted)
+    wrong_context["stages"]["frontend-reproduce"]["files"][TARGET]["contexts"]["1"] = ["frontend-build"]
+    with expected_error(ValueError, match="実行文脈"):
+        verify_receipt(wrong_context, tmp_path, source, frontend)
+    low = deepcopy(accepted)
+    for context in TARGETS:
+        row = low["stages"][context]["files"][TARGET]
+        row["summary"]["covered_branches"] = 84
+        row["missing_branches"].insert(0, row["executed_branches"].pop())
+    with expected_error(ValueError, match="build_frontend.py branch: 84/100"):
+        verify_receipt(low, tmp_path, source, frontend)
+    changed = deepcopy(accepted)
+    changed["coverage"][TARGET]["line"]["covered"] = 100
+    with expected_error(ValueError, match="集計値と明細"):
+        verify_receipt(changed, tmp_path, source, frontend)
+    mixed = deepcopy(accepted)
+    mixed["status"]["frontend-build"]["attempt"] = 2
+    with expected_error(ValueError, match="実行・拒否局面"):
+        verify_receipt(mixed, tmp_path, source, frontend)
+    (tmp_path / TARGET).write_text("changed = 1\n")
+    with expected_error(ValueError, match="確定コミットと実CLI入力"):
+        verify_receipt(accepted, tmp_path, source, frontend)
+    steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["distribution"]["steps"]
+    build = next(step["run"] for step in steps if "frontend_build_coverage build" in step.get("run", ""))
+    reproduce = next(step["run"] for step in steps if "frontend_build_coverage reproduce" in step.get("run", ""))
+    assert "frontend_build_coverage finalize" in reproduce and "--offline" in reproduce
+    assert "frontend-build-coverage" in build
+    upload = next(step["with"]["path"].splitlines() for step in steps if step.get("id") == "upload")
+    assert REPORT.as_posix() in upload
+
+
 def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     import json
     import os
@@ -408,6 +532,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
+    from packages.tools.testing.frontend_build_coverage import INPUTS as FRONTEND_INPUTS
+    from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
     from packages.tools.testing.lambda_build_coverage import ENTRY, RUNTIME, inputs
     from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
 
@@ -444,6 +570,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         Path("tests/e2e/screens.json"),
         BROWSER_SOURCE / "app.py",
         BROWSER_SOURCE / "workspace.py",
+        *(Path(name) for name in FRONTEND_INPUTS),
     ):
         output = checkout / path
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -505,9 +632,13 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         shutil.copyfile(checkout / BROWSER_SOURCE / name, checkout / "build/verified-site" / name)
     site_files = inventory(checkout / "build/verified-site")
     write("build/frontend.json", {"sha": source["sha"], "files": site_files})
+    frontend_measurement = frontend_build_receipt(
+        checkout, source, (checkout / "build/frontend.json").read_bytes()
+    )
+    write(FRONTEND_BUILD_REPORT, frontend_measurement)
     from hashlib import sha256
 
-    from tests.architecture.test_frontend_coverage_report import file_row
+    from tests.architecture.test_frontend_coverage_report import file_row, timing_fixture
     from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
@@ -529,7 +660,8 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
         if mode == "usage":
             row["baseline_matched"] = True
         raw[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
-    write(BROWSER_COVERAGE, {"receipts": raw, "report": summarize(raw, source["sha"], site_files, checkout)})
+    summary = summarize(raw, source["sha"], site_files, checkout)
+    write(BROWSER_COVERAGE, {"receipts": raw, "report": summary, "timing": timing_fixture(summary)})
     for name in (
         "build/evidence/recovery.json",
         "build/evidence/browser.jsonl",
@@ -675,6 +807,13 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     lambda_trace.write_text(json.dumps(lambda_measurement | {"source": "0" * 40}))
     run_reports(message="配布生成の測定が別のソース")
     lambda_trace.write_bytes(original_build)
+    frontend_trace = extracted / FRONTEND_BUILD_REPORT
+    original_frontend_build = frontend_trace.read_bytes()
+    incomplete = json.loads(original_frontend_build)
+    del incomplete["stages"]["frontend-reproduce"]
+    frontend_trace.write_text(json.dumps(incomplete))
+    run_reports(message="実CLIの局面が不足")
+    frontend_trace.write_bytes(original_frontend_build)
     assert not (reports / "build").exists() and not (reports / "cdk.out").exists()
 
     run_reports()
@@ -700,6 +839,14 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps):
     write(REPORT, report | {"source": source | {"event": "pull_request", "pr": "9"}})
     receipt(source | {"event": "pull_request", "pr": "9"})
     trace_receipt(source | {"event": "pull_request", "pr": "9"})
+    write(
+        FRONTEND_BUILD_REPORT,
+        frontend_build_receipt(
+            checkout,
+            source | {"event": "pull_request", "pr": "9"},
+            (checkout / "build/frontend.json").read_bytes(),
+        ),
+    )
     subprocess.run([*producer, "stamp", "distribution", "."], cwd=checkout, env=env | pr_env, check=True)
     pr_run = tmp_path / "pr-run"
     pr_run.mkdir()

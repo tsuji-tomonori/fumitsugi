@@ -24,7 +24,8 @@ def test_login_required(client, method, path, boundary_http_assertions):
     response = client.request(method, example_path(path))
     with boundary_http_assertions():
         assert response.status_code == 401
-        assert response.json()["detail"] == "ログインが必要です。"
+        seen = response.headers["content-type"], response.json()
+        assert seen == ("application/json", {"detail": "ログインが必要です。"})
 
 
 @pytest.mark.parametrize(
@@ -36,7 +37,13 @@ def test_invalid_body(client, method, path, boundary_http_assertions):
     response = client.request(method, example_path(path), json={"unexpected": True})
     with boundary_http_assertions():
         assert response.status_code == 422
-        assert any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])
+        body = response.json()
+        known = any(
+            error["loc"] == ["body", "unexpected"] and error["type"] == "extra_forbidden"
+            for error in body["detail"]
+        )
+        seen = response.headers["content-type"], set(body), known
+        assert seen == ("application/json", {"detail"}, True)
 
 
 def test_approval_and_review_contract(client, checked_http, checked_response):
@@ -409,3 +416,282 @@ def test_openapi_conditional_inputs(client, checked_response):
         confirmed = response.json()
         state = confirmed["id"], confirmed["status"], confirmed["generation"], confirmed["answer"]
         assert state == (receipt["id"], "完了", 3, "対応しました")
+
+
+def contract_fixture(client):
+    app.dependency_overrides[principal] = lambda: ("manager", False, True)
+    group = client.post("/api/groups", json={"name": "契約", "kind": "プロジェクト", "leaders": ["manager"]})
+    assert group.status_code == 201
+    project = group.json()["id"]
+    created = client.post("/api/documents", json={"project": project})
+    assert created.status_code == 201
+    doc = created.json()
+    url = "/api/documents/" + doc["id"]
+    revision = client.post(
+        url + "/revisions",
+        json={
+            "title": "旧版",
+            "expected": doc["sequence"],
+            "sections": [{"heading": "節", "text": "本文"}],
+            "attachments": [{"name": "file.txt", "data": "YWJj"}],
+        },
+    )
+    assert revision.status_code == 201
+    return project, url, revision.json()
+
+
+def db_snapshot():
+    from packages.database.src.store import transaction
+
+    with transaction() as db:
+        return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
+
+def test_openapi_parameters(client, checked_response):
+    """OpenAPIに制約を持つURL入力の正常・最小最大・不正境界を照合し、拒否時のJSONと全保存行の不変を確認する。"""
+    from packages.tools.testing.parameter_contract import PARAMETERS, inventory
+
+    inventory(app.openapi())
+    project, url, revision = contract_fixture(client)
+    expected = [revision["id"]]
+    for key, limit in (("list-min", 1), ("list-max", 100)):
+        with checked_response(key, "/api/documents", params={"limit": limit, "workspace": False}) as response:
+            seen = [row["id"] for row in response.json()]
+            assert seen == expected
+    expected = ["manager"]
+    for key, limit in (("roster-min", 1), ("roster-max", 100)):
+        with checked_response(
+            key, "/api/groups/" + project + "/members", params={"limit": limit, "offset": 0}
+        ) as response:
+            seen = [row["subject"] for row in response.json()]
+            assert seen == expected
+    metadata_key = "a" * 63
+    expected = (metadata_key, "項目", "全員")
+    with checked_response(
+        "valid-metadata-key", "/api/metadata/" + metadata_key, json={"label": "項目", "visibility": "全員"}
+    ) as response:
+        body = response.json()
+        seen = body["id"], body["label"], body["visibility"]
+        assert seen == expected
+    expected = (revision["published"], "旧版")
+    with checked_response(
+        "valid-revision", url, params={"revision": revision["published"], "source": "検索"}
+    ) as response:
+        body = response.json()
+        seen = body["id"], body["title"]
+        assert seen == expected
+    expected = (b"abc", "application/octet-stream", "private, no-store", "attachment; filename*=UTF-8''file.txt")
+    with checked_response(
+        "valid-attachment",
+        url + "/attachments/file.txt",
+        params={"revision": revision["published"], "purpose": "download"},
+    ) as response:
+        seen = (
+            response.content,
+            response.headers["content-type"],
+            response.headers["cache-control"],
+            response.headers["content-disposition"],
+        )
+        assert seen == expected
+
+    before = db_snapshot()
+    for parameter in PARAMETERS:
+        defaults = {
+            "key": project if "groups" in parameter.path else revision["id"],
+            "trace": "00000000-0000-4000-a000-000000000001",
+            "name": "file.txt",
+        }
+        for key, (invalid, error_type) in zip(parameter.keys, parameter.failures, strict=True):
+            path_values = defaults.copy()
+            params = {}
+            options = {"json": {"label": "項目", "visibility": "全員"}} if parameter.method == "PUT" else {}
+            if parameter.location == "path":
+                path_values[parameter.name] = invalid
+            elif invalid is not None:
+                params[parameter.name] = invalid
+            path = parameter.path.format(**path_values)
+            location = [parameter.location, parameter.name]
+            with checked_response(key, path, params=params, **options) as response:
+                body = response.json()
+                seen = (
+                    response.headers["content-type"],
+                    set(body),
+                    [(row["loc"], row["type"]) for row in body["detail"]],
+                )
+                assert seen == ("application/json", {"detail"}, [(location, error_type)])
+                assert db_snapshot() == before
+
+
+def test_openapi_body_business_constraints(client, checked_response):
+    """下書きのUTF-8サイズ・添付合計・名前重複と規程観点の個数・重複を実HTTPとOpenAPIで照合する。"""
+    import base64
+
+    schemas = app.openapi()["components"]["schemas"]
+    draft = schemas["PersonalDraft"]
+    checks = schemas["Rule"]["properties"]["checks"]
+    assert (draft["x-text-max-bytes"], draft["x-files-max-bytes"], draft["x-unique-attachment-names"]) == (
+        50000,
+        1000000,
+        True,
+    )
+    assert (checks["minItems"], checks["maxItems"], checks["uniqueItems"], checks["x-distinct-after-strip"]) == (
+        1,
+        24,
+        True,
+        True,
+    )
+    project, url, published = contract_fixture(client)
+    path = url + "/personal-draft"
+    text = "字" * 16666 + "ab"
+    body = dict(title="作業中", text=text, expected=published["sequence"], generation=0)
+    attachment = {"name": "file.txt", "data": "YWJj"}
+    # 各ファイルは上限内でも合計が1MBを超える。JSON文字数や一件上限だけでは防げない。
+    encoded = base64.b64encode(bytes(400000)).decode()
+    too_many_bytes = [{"name": f"{i}.txt", "data": encoded} for i in range(3)]
+    rule = dict(project=project, title="規程", checks=[str(i) for i in range(24)])
+    before = db_snapshot()
+    for key, target, data, location, error_type, reason in (
+        ("draft-byte-over", path, body | {"text": text + "c"}, ["body"], "value_error", "本文は50 KB以内"),
+        (
+            "draft-duplicate-name",
+            path,
+            body | {"attachments": [attachment, attachment]},
+            ["body"],
+            "value_error",
+            "添付名が重複",
+        ),
+        (
+            "draft-attachment-total",
+            path,
+            body | {"attachments": too_many_bytes},
+            ["body"],
+            "value_error",
+            "添付の合計は1 MB以内",
+        ),
+        (
+            "rule-duplicate",
+            "/api/rules",
+            rule | {"checks": ["a", " a "]},
+            ["body"],
+            "value_error",
+            "観点は一度ずつ",
+        ),
+        (
+            "rule-count",
+            "/api/rules",
+            rule | {"checks": [*rule["checks"], "24"]},
+            ["body", "checks"],
+            "too_long",
+            "at most 24",
+        ),
+    ):
+        expected = ("application/json", {"detail"}, [(location, error_type, True)])
+        with checked_response(key, target, json=data) as response:
+            problem = response.json()
+            seen = (
+                response.headers["content-type"],
+                set(problem),
+                [(row["loc"], row["type"], reason in row["msg"]) for row in problem["detail"]],
+            )
+            assert seen == expected
+            assert db_snapshot() == before
+
+    expected = (body["title"], text, 1, [attachment])
+    with checked_response("draft-byte-max", path, json=body | {"attachments": [attachment]}) as response:
+        saved = response.json()
+        seen = saved["title"], saved["text"], saved["generation"], saved["attachments"]
+        assert seen == expected
+    assert len(saved["text"].encode()) == 50000
+    readback = client.get(path)
+    assert readback.status_code == 200 and readback.json()["draft"] == saved
+    original = client.get(url)
+    assert original.status_code == 200 and (original.json()["id"], original.json()["title"]) == (
+        published["published"],
+        "旧版",
+    )
+    expected = (rule["title"], rule["checks"], project)
+    with checked_response("rule-count-max", "/api/rules", json=rule) as response:
+        created = response.json()
+        seen = created["title"], created["checks"], created["project"]
+        assert seen == expected
+
+
+def test_openapi_internal_failure(client, monkeypatch, request, http_assertions):
+    """内部障害が実HTTPの500になり、部分更新を残さず、再実行で初めて確定する。"""
+    from fastapi.testclient import TestClient
+
+    from packages.backend.src.wiki import Wiki
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, INTERNAL_FAILURE, observe
+
+    app.dependency_overrides[principal] = lambda: ("manager", False, True)
+    path = "/api/metadata/failure-test"
+    before = db_snapshot()
+    command = {"label": "項目", "visibility": "全員", "expected": 0}
+    original = Wiki.configure
+
+    def after_partial_write(wiki, kind, key, values):
+        original(wiki, kind, key, values)
+        raise RuntimeError("private-internal-fixture")
+
+    properties = request.node.user_properties
+    with TestClient(observe(app, properties), raise_server_exceptions=False) as transport:
+        for key, fault in (("failed-write", True), ("retry-write", False)):
+            monkeypatch.setattr(Wiki, "configure", after_partial_write if fault else original)
+            number = len(properties)
+            response = transport.put(path, json=command)
+            (recorded,) = [value for item, value in properties[number:] if item == "http_trace"]
+            operation = CASE_OPERATIONS[INTERNAL_FAILURE][key]
+            observed_status = response.status_code
+            if fault:
+                expected = ("application/json", {"detail": "処理中に障害が発生しました。"}, False)
+                seen = (
+                    response.headers["content-type"],
+                    response.json(),
+                    "private-internal-fixture" in response.text,
+                )
+                with http_assertions(key, operation, recorded):
+                    assert observed_status == operation.route[2]
+                    assert seen == expected
+                    assert db_snapshot() == before
+            else:
+                expected = ("failure-test", "項目", "全員", 1)
+                result = response.json()
+                seen = result["id"], result["label"], result["visibility"], result["generation"]
+                with http_assertions(key, operation, recorded):
+                    assert observed_status == operation.route[2]
+                    assert seen == expected
+    assert len(db_snapshot()) == len(before) + 1
+
+
+def test_openapi_private_errors(client, checked_response):
+    """実在する非公開文書と不存在文書は同じ404を返し、権限外の操作は403で、添付・識別子・変更を残さない。"""
+    project, url, revision = contract_fixture(client)
+    command = {"project": project, "viewers": [project], "expected": revision["sequence"]}
+    restricted = client.put(url + "/settings", json=command)
+    assert restricted.status_code == 200
+    app.dependency_overrides[principal] = lambda: ("outside", False, False)
+    before = db_snapshot()
+    absent = "/api/documents/" + "0" * 32
+    for key, path, body, message in (
+        (
+            "forbidden",
+            "/api/metadata/protected",
+            {"label": "変更", "visibility": "全員"},
+            "この操作を行う権限がありません。",
+        ),
+        ("private-document", url, None, "文書が見つかりません。"),
+        ("absent-document", absent, None, "文書が見つかりません。"),
+        ("private-attachment", url + "/attachments/file.txt", None, "文書が見つかりません。"),
+        ("absent-attachment", absent + "/attachments/file.txt", None, "文書が見つかりません。"),
+    ):
+        expected = ("application/json", {"detail": message}, False, False)
+        options = {"json": body} if body else {}
+        with checked_response(key, path, **options) as response:
+            seen = (
+                response.headers["content-type"],
+                response.json(),
+                "content-disposition" in response.headers,
+                revision["published"] in response.text,
+            )
+            assert seen == expected, "[private-document-existence] 非公開文書と不存在の区別を公開しない"
+            assert db_snapshot() == before

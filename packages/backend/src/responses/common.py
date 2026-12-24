@@ -6,6 +6,7 @@ class Output(BaseModel):
 
 
 class ErrorDetail(Output):
+    model_config = ConfigDict(strict=True, extra="forbid")
     detail: str
 
 

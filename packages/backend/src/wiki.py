@@ -4,6 +4,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
+from packages.backend.src import approval_graph as graph
 from packages.backend.src import cover_image, publication_review_data
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
@@ -38,6 +39,7 @@ class Wiki(Governance):
         if key:
             group = self.row("group", key)
             require(self.admin or self.me in group["leaders"])
+            graph.require_activation(group, values)
             require(
                 group["kind"] == values["kind"] and group["parent"] == values["parent"],
                 409,
@@ -100,11 +102,27 @@ class Wiki(Governance):
 
     def fence(self, doc):
         self.db.put("policy", self.policy())
-        routes = self.steps(doc) + self.steps(doc, "access_steps")
         keys = {doc["project"], *doc["viewers"]}
-        keys.update(s.removeprefix("delegate/") for s in routes if s not in ROLES and not s.startswith("person/"))
+        graph_configured = False
+        people = set()
         for layer in [self.policy(), *self.scopes(doc), doc]:
             keys.update(layer.get("auto_values", []))
+            for value in [*layer.get("steps", []), *layer.get("access_steps", [])]:
+                role = graph.assignee(value)
+                if role not in ROLES and not role.startswith("person/"):
+                    keys.add(role.removeprefix("delegate/"))
+                if value.startswith(graph.STAGE):
+                    graph_configured = True
+                    keys.update(graph.configuration_groups(value))
+                if role.startswith("person/"):
+                    people.add(role[7:])
+        if graph_configured:
+            from packages.backend.src.organization_changes import administrators
+
+            self.db.put("governance", administrators(self.db))
+            keys.update(
+                g["id"] for g in self.db.rows("group") if not people.isdisjoint(g["leaders"] + g["members"])
+            )
         for group in self.scopes(doc):
             keys.update([group["id"], *group["viewers"]])
         for key in sorted(keys):
@@ -123,6 +141,7 @@ class Wiki(Governance):
         if key:
             doc = self.row("doc", key)
             require(self.manages_document(doc))
+            graph.require_activation(doc, values)
             require(
                 project["id"] == doc["project"] and values["expected"] == doc["sequence"],
                 409,
@@ -153,7 +172,7 @@ class Wiki(Governance):
         names = {group["id"]: group["name"] for group in self.groups()}
         return [
             ROLES.get(step) or (step[7:] if step.startswith("person/") else names.get(step, "指定組織のリーダー"))
-            for step in self.steps(doc)
+            for step in map(graph.assignee, self.steps(doc, applicant=self.me))
         ]
 
     def event(self, kind, doc, rev, **data):
@@ -288,7 +307,10 @@ class Wiki(Governance):
         doc = self.row("doc", key)
         require(self.editor(doc))
         require(values["expected"] == doc["sequence"], 409, "別の変更を読み込み直してください。")
-        route = self.steps(doc)
+        route = self.steps(doc, applicant=self.me)
+        require(
+            not self.blocked_stages(doc, route, self.me), 422, "承認できる担当者がいない段階を確認してください。"
+        )
         require(
             values.get("expected_route") is None or values["expected_route"] == route,
             409,
@@ -343,35 +365,31 @@ class Wiki(Governance):
         doc.update(draft=None, sequence=expected + 1)
         return self.db.put("doc", doc)
 
-    def vote(self, key, revision, accept, expected=None, reason=None):
+    def vote(self, key, revision, accept, expected=None, reason=None, stage_id=None):
         doc = self.row("doc", key)
         require(self.audience(doc))
         require(expected is None or expected == doc["sequence"], 409, "承認状態が変わりました。")
         require(doc["draft"] == revision, 409, "承認対象の版が更新されています。")
         self.fence(doc)
         rev = self.row("rev", revision)
-        steps = self.steps(doc)
+        steps = self.steps(doc, applicant=rev["author"])
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
-        for group, voter in zip(steps, rev["votes"], strict=False):
-            require(
-                self.prior_voter(group, doc, voter),
-                409,
-                "承認者が変更されました。再提出してください。",
-            )
+        require(self.voted_by_current(doc, rev), 409, "承認者が変更されました。再提出してください。")
         require(
             expected is not None or self.me not in rev["votes"], 409, "同じ担当者の次の段階は再読込してください。"
         )
-        current = steps[len(rev["votes"])]
-        require(self.me != rev["author"] and self.assigned(current, doc, self.me))
-        self.event("承認" if accept else "差戻し", doc, revision, step=current)
+        current = self.active_stage(rev, stage_id, expected)
+        require(self.me != rev["author"] and self.route_assigned(current, doc, self.me))
+        self.event("承認" if accept else "差戻し", doc, revision, step=graph.assignee(current))
         if accept:
-            rev["votes"].append(self.me)
+            self.record_vote(rev, current)
             if len(rev["votes"]) == len(steps):
                 rev["status"] = "公開済み"
                 self.publish(doc, rev)
         else:
             self.decision("publication/" + revision, rev, reason)
             rev.update(status="差戻し", rejected_by=self.me)
+            self.record_rejection(rev, current)
             doc["draft"] = None
         self.db.put("rev", rev)
         doc["sequence"] += 1
@@ -452,7 +470,7 @@ class Wiki(Governance):
                 row["settings"] = doc
                 if not rev:
                     row["publication_plan"] = self.publication_plan(doc)
-                    row["publication_route"] = self.steps(doc)
+                    row["publication_route"] = self.steps(doc, applicant=self.me)
                     row["can_configure"] = self.manages_document(doc)
                 if rev:
                     row["progress"] = self.progress(doc, rev, "steps", groups)
@@ -462,7 +480,8 @@ class Wiki(Governance):
         return rows
 
     def readable_revision(self, key, workspace):
-        doc = self.row("doc", key)
+        doc = self.db.get("doc", key)
+        require(doc is not None, 404, "文書が見つかりません。")
         if workspace:
             require(self.audience(doc))
             rev = self.work_revision(doc)
@@ -539,7 +558,7 @@ class Wiki(Governance):
                 editable=self.editor(doc),
                 can_configure=self.manages_document(doc),
                 publication_plan=self.publication_plan(doc) if self.editor(doc) else None,
-                publication_route=self.steps(doc) if self.editor(doc) else None,
+                publication_route=self.steps(doc, applicant=self.me) if self.editor(doc) else None,
             )
         else:
             match doc.get("current_release"):

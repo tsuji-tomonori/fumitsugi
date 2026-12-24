@@ -91,5 +91,15 @@
   "tests/test_governance.py::test_notification_organizations": [
     "94-notice-member",
     "94-notice-outsider"
+  ],
+  "tests/test_approval_graph.py::test_parallel_publication_graph": [
+    "105-graph-edit-1280", "105-graph-edit-390", "105-graph-progress-1280", "105-graph-progress-390",
+    "105-graph-policy-1280", "105-graph-policy-390", "105-graph-group-1280", "105-graph-group-390"
+  ],
+  "tests/test_approval_preview.py::test_approval_preview": [
+    "105-route-trial-1280", "105-route-trial-390", "105-graph-layer-trial-1280", "105-graph-layer-trial-390"
+  ],
+  "tests/test_approval_graph.py::test_parallel_access_graph": [
+    "105-graph-access-1280", "105-graph-access-390"
   ]
 }

@@ -478,6 +478,21 @@ def bubbles_options():
 
 
 def route_input(key, title, steps):
+    from approval_ui import editor
+
+    options = route_options(title)
+    editor(
+        key,
+        title,
+        steps,
+        dict(options),
+        {g["id"]: g["name"] for g in state["groups"]},
+        lambda entries: sequential_input(key, title, entries, options),
+        state,
+    )
+
+
+def route_options(title):
     options = [
         ("admin", "管理者"),
         ("project_leader", "所有プロジェクトのリーダー"),
@@ -491,6 +506,10 @@ def route_input(key, title, steps):
             for g in state["groups"]
             if g["kind"] == "部署"
         )
+    return options
+
+
+def sequential_input(key, title, steps, options):
     choices(key + "-choice", title + "の担当", options)
 
     def append(event):
@@ -521,6 +540,9 @@ def progress_summary(item):
     if item is None:
         return "未執筆"
     if item["status"] == "承認待ち":
+        if any("id" in stage for stage in item["stages"]):
+            ready = [stage["label"] for stage in item["stages"] if stage["status"] == "承認待ち"]
+            return "承認待ち（" + "、".join(ready) + "）"
         for index, stage in enumerate(item["stages"], 1):
             if stage["status"] == "承認待ち":
                 return f"承認待ち（{index}/{len(item['stages'])}段階・{stage['label']}）"
@@ -537,6 +559,38 @@ def draw_progress(item, *, access_title=""):
         ]
         t.p(" ／ ".join(details))
     if item["stages"]:
+        if any("id" in stage for stage in item["stages"]):
+            from approval_ui import layers, stage_aliases
+
+            aliases = stage_aliases(item["stages"], {g["id"]: g["name"] for g in state["groups"]})
+            with t.div(classes="approval-graph", aria_label="並列承認の進捗"):
+                for index, layer in enumerate(layers(item["stages"])):
+                    if index:
+                        t.p("↓ 先行段階がすべて完了すると進む", classes="approval-graph-arrow")
+                    if len(layer) > 1:
+                        t.p(f"並列：{len(layer)}段階", classes="approval-graph-caption")
+                    with t.div(
+                        classes="approval-graph-lane",
+                        role="group",
+                        aria_label="並列段階" if len(layer) > 1 else "承認段階",
+                    ):
+                        for stage in layer:
+                            t.div(
+                                aliases[stage["id"]]
+                                + "　"
+                                + stage["label"]
+                                + "\n"
+                                + stage["status"]
+                                + ("（あなたが判断可能）" if stage["can_vote"] else "")
+                                + (
+                                    "\n先行：" + "、".join(aliases.get(p, p) for p in stage["after"])
+                                    if stage["after"]
+                                    else "\n開始"
+                                )
+                                + ("\n処理者：" + stage["actor"] if stage.get("actor") else ""),
+                                classes="approval-graph-node",
+                            )
+            return
         attrs = {"classes": "access-stages", "aria_label": f"{access_title}の閲覧承認状況"} if access_title else {}
         with t.div(classes="table-scroll"), t.table(**attrs):
             with t.thead():

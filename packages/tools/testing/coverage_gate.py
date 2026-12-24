@@ -261,10 +261,14 @@ def unit_scope(path, selected):
         return "単体下限の対象"
     if path.startswith("packages/model/encoder/"):
         return "専用ロックでビルドするエンコーダーの単体計測"
+    if path == "packages/tools/build_frontend.py":
+        return "画面配布・オフライン再生成CLIの専用計測"
     if path == "packages/tools/build_lambda.py":
         return "Lambda・DSQL Layerビルドの専用単体・実ビルド計測"
     if path == "packages/tools/ci/provenance.py":
         return "配布・公開証跡の専用計測（別プロセス含む）"
+    if path in {"packages/tools/ci/check_text.py", "packages/tools/testing/version_compatibility.py"}:
+        return "Git検査・版互換CLIの専用計測（子プロセス含む）"
     if path.startswith(tuple(REQUIRED_PACKAGES.values())):
         return "製品パッケージの全体下限の対象・独立単体未登録"
     if path.startswith("packages/tools/"):

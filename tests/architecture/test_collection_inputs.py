@@ -6,7 +6,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from packages.backend.src.schemas import Document, Group, PersonalDraft, Revision, RouteSettings, Rule
+from packages.backend.src.schemas import (
+    ApprovalStage,
+    Document,
+    Group,
+    PersonalDraft,
+    Revision,
+    RouteSettings,
+    Rule,
+)
 from packages.tools.build_frontend import editor_contract
 
 
@@ -28,8 +36,63 @@ def test_collection_input_limits():
             entry = fields[key]
             assert entry["attribute"] == attr
             assert entry["maximum_items"] == prop["maxItems"] == (24 if key == "checks" else 32)
-            assert entry["maximum_item_length"] == prop["items"]["maxLength"] == 200
+            items = prop["items"]
+            if attr in {"steps", "access_steps"}:
+                (legacy,) = (
+                    candidate
+                    for candidate in items["anyOf"]
+                    if candidate.get("type") == "string" and "pattern" not in candidate
+                )
+                (stored,) = (
+                    candidate
+                    for candidate in items["anyOf"]
+                    if candidate.get("type") == "string" and candidate.get("pattern") == "^stage:"
+                )
+                assert stored["maxLength"] == 16384
+                assert {"$ref": "#/$defs/ApprovalStage"} in items["anyOf"]
+                assert len(items["anyOf"]) == 3
+                items = legacy
+            assert entry["maximum_item_length"] == items["maxLength"] == 200
             assert entry["required"] is model.model_fields[attr].is_required()
+    # 順次入力・構造化段階・正規化済み保存表現の上限を混同しない。
+    stage_schema = ApprovalStage.model_json_schema()["properties"]
+    assert stage_schema["id"]["pattern"] == r"^[A-Za-z0-9_-]{1,24}$"
+    assert stage_schema["assignee"]["maxLength"] == 200
+    assert stage_schema["after"]["maxItems"] == 32
+    assert stage_schema["after"]["items"]["pattern"] == stage_schema["id"]["pattern"]
+    for attr in ("when_any", "unless_any"):
+        assert stage_schema[attr]["maxItems"] == 32
+        assert stage_schema[attr]["items"]["maxLength"] == 200
+    legacy = "字" * 200
+    graph = {
+        "id": "a" * 24,
+        "assignee": "字" * 200,
+        "after": ["b" * 24] * 32,
+        "when_any": ["字" * 200] * 32,
+        "unless_any": ["別" * 200] * 32,
+    }
+    for attr in ("steps", "access_steps"):
+        assert getattr(RouteSettings(**{attr: [legacy] * 32}), attr) == [legacy] * 32
+        assert getattr(RouteSettings(**{attr: [graph]}), attr)[0].model_dump() == graph
+        with pytest.raises(ValidationError):
+            RouteSettings(**{attr: [legacy + "字"]})
+        with pytest.raises(ValidationError):
+            RouteSettings(**{attr: [legacy] * 33})
+        with pytest.raises(ValidationError):
+            RouteSettings(**{attr: [graph] * 33})
+        for invalid in (
+            {"id": "a" * 25},
+            {"id": "不正"},
+            {"assignee": "字" * 201},
+            {"after": ["b" * 25]},
+            {"after": ["b"] * 33},
+            {"when_any": ["字" * 201]},
+            {"when_any": ["a"] * 33},
+            {"unless_any": ["字" * 201]},
+            {"unless_any": ["a"] * 33},
+        ):
+            with pytest.raises(ValidationError):
+                RouteSettings(**{attr: [graph | invalid]})
     values = [f"key-{n}" for n in range(33)]
     valid = Document(project="project", auto_values=values[:32], viewers=values[:32])
     assert valid.auto_values == valid.viewers == values[:32]

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -88,6 +89,7 @@ def prepare_wheels(wheels, lock, fetch=urlopen):
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Pyodideの依存配布版を確定できません。")
     wheels.mkdir(parents=True, exist_ok=True)
+    inputs = {}
     for dependency in WHEEL_NAMES:
         entry = lock["packages"][dependency]
         name, expected = entry["file_name"], entry["sha256"]
@@ -108,6 +110,8 @@ def prepare_wheels(wheels, lock, fetch=urlopen):
         if not exists:
             with target.open("xb") as stream:
                 stream.write(data)
+        inputs[dependency] = {"file": name, "sha256": expected, "cache_hit": exists}
+    return inputs
 
 
 def summarize(receipts, source, files, checkout):
@@ -138,11 +142,12 @@ def summarize(receipts, source, files, checkout):
 
 def check_report(bundle, source, files, checkout):
     """配布証跡の入力から実行位置を再集計し、掲載用の集計と比較する。"""
-    if set(bundle) != {"receipts", "report"}:
+    if set(bundle) != {"receipts", "report", "timing"}:
         raise ValueError("ブラウザー網羅率の記録または集計が欠けています。")
     report = summarize(bundle["receipts"], source, files, checkout)
     if report != bundle["report"]:
         raise ValueError("ブラウザー網羅率の集計が実行位置と一致しません。")
+    check_timing(bundle["timing"], report)
     return report
 
 
@@ -178,29 +183,110 @@ def scenario_environment(server, scenario, port, mode):
         yield env | {"FUMITSUGI_USAGE_BASELINE_PORT": str(baseline_port)}
 
 
-def measure(wheels, destination, port, *, download=False, server=fixture):
+def scenario_plan(port, workers):
+    if type(workers) is not int or workers not in (1, 2):
+        raise ValueError("ブラウザー専用計測の並列数は1または2です。")
+    if type(port) is not int or not 1024 <= port <= 65535 - (2 * len(WORKFLOWS) - 1):
+        raise ValueError("各導線と利用集計の予備ポートを確保できません。")
+    return {name: port + index * 2 for index, name in enumerate(WORKFLOWS)}
+
+
+def run_scenarios(port, workers, runner):
+    plan = scenario_plan(port, workers)
+    started = time.monotonic_ns()
+
+    def elapsed():
+        return (time.monotonic_ns() - started) // 1_000_000
+
+    def run(mode):
+        first = elapsed()
+        value = runner(mode, plan[mode])
+        return mode, value, {"port": plan[mode], "start_ms": first, "end_ms": elapsed()}
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        rows = list(pool.map(run, plan))
+    return {name: value for name, value, _ in rows}, {
+        "workers": workers,
+        "wall_ms": elapsed(),
+        "stages": {name: record for name, _, record in rows},
+    }
+
+
+def check_timing(timing, report):
+    if (
+        set(timing) != {"sha", "distribution", "workers", "wall_ms", "stages", "wheels"}
+        or timing["sha"] != report["sha"]
+        or timing["distribution"] != report["distribution"]
+        or type(timing["workers"]) is not int
+        or timing["workers"] not in (1, 2)
+        or type(timing["wall_ms"]) is not int
+        or timing["wall_ms"] < 1
+        or set(timing["stages"]) != WORKFLOWS.keys()
+        or set(timing["wheels"]) != set(WHEEL_NAMES)
+    ):
+        raise ValueError("並列計測の版・実行時間・導線・依存が不一致です。")
+    plan = scenario_plan(timing["stages"][next(iter(WORKFLOWS))]["port"], timing["workers"])
+    events = []
+    for mode, row in timing["stages"].items():
+        if (
+            set(row) != {"port", "start_ms", "end_ms"}
+            or row["port"] != plan[mode]
+            or type(row["start_ms"]) is not int
+            or type(row["end_ms"]) is not int
+            or not 0 <= row["start_ms"] < row["end_ms"] <= timing["wall_ms"]
+        ):
+            raise ValueError("並列計測のポートまたは実行区間が不正です。")
+        events.extend([(row["start_ms"], 1), (row["end_ms"], -1)])
+    active = peak = 0
+    for _, change in sorted(events):
+        active += change
+        peak = max(peak, active)
+    if active or peak != timing["workers"]:
+        raise ValueError("計測した並列数が指定値と一致しません。")
+    for row in timing["wheels"].values():
+        if (
+            set(row) != {"file", "sha256", "cache_hit"}
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:whl|zip)", row["file"])
+            or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+            or type(row["cache_hit"]) is not bool
+        ):
+            raise ValueError("固定依存の取得・キャッシュ記録が不正です。")
+    return peak
+
+
+def measure(wheels, destination, port, *, workers=1, download=False, server=fixture):
     """各導線の正常版と計測版を比較し、全局面がそろった結果だけを保存する。"""
+    scenario_plan(port, workers)
     if destination.exists():
         raise ValueError("計測結果には新しい保存先を指定してください。")
-    if download:
-        prepare_wheels(wheels, json.loads((DIST / LOCK).read_text(encoding="utf-8")))
-    if not wheels.is_dir():
+    if not download and not wheels.is_dir():
         raise ValueError("計測資材のディレクトリを指定してください。")
+
+    def offline(*args, **kwargs):
+        raise ValueError("固定した計測依存がキャッシュにありません。")
+
+    fixed_wheels = prepare_wheels(
+        wheels, json.loads((DIST / LOCK).read_text(encoding="utf-8")), fetch=urlopen if download else offline
+    )
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     files = inventory(DIST)
     with tempfile.TemporaryDirectory(prefix="fumitsugi-browser-coverage-") as temp:
         root = Path(temp)
-        receipts = {}
-        for mode in WORKFLOWS:
+
+        def runner(mode, assigned_port):
             scenario = root / mode
             scenario.mkdir()
             output = scenario / "receipt.json"
-            with scenario_environment(server, scenario, port, mode) as env:
+            with scenario_environment(server, scenario, assigned_port, mode) as env:
                 subprocess.run(["node", HARNESS, str(wheels), str(output), mode], env=env, check=True, timeout=180)
-            receipts[mode] = json.loads(output.read_text(encoding="utf-8"))
+            return json.loads(output.read_text(encoding="utf-8"))
+
+        receipts, timing = run_scenarios(port, workers, runner)
         report = summarize(receipts, source, files, Path.cwd())
+        timing.update(sha=source, distribution=report["distribution"], wheels=fixed_wheels)
+        check_timing(timing, report)
     with destination.open("x", encoding="utf-8") as stream:
-        json.dump({"receipts": receipts, "report": report}, stream, ensure_ascii=False, indent=2)
+        json.dump({"receipts": receipts, "report": report, "timing": timing}, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
     return report
 
@@ -211,8 +297,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--port", type=int, default=8044)
     parser.add_argument("--download-wheels", action="store_true")
+    parser.add_argument("--workers", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
-    if not 1024 <= args.port <= 65535:
-        parser.error("ポートは1024～65535で指定してください。")
-    report = measure(args.wheels, args.output, args.port, download=args.download_wheels)
+    report = measure(args.wheels, args.output, args.port, workers=args.workers, download=args.download_wheels)
+    timing = json.loads(args.output.read_text())["timing"]
     print("\n".join(markdown(report)))
+    print(f"\n並列数 {timing['workers']}：全導線 {timing['wall_ms']} ms（各導線、固定依存の取得記録はJSONに保存）")

@@ -80,7 +80,13 @@ def editor_contract():
         spec = model.model_json_schema()
         for field, attr in bindings.items():
             prop = spec["properties"][attr]
-            item_maximum = prop.get("items", {}).get("maxLength")
+            items = prop.get("items", {})
+            if model is RouteSettings and attr in {"steps", "access_steps"}:
+                # 順次入力の1行は短い文字列。構造化段階や保存用のstage:文字列の上限を流用しない。
+                (items,) = (
+                    item for item in items["anyOf"] if item.get("type") == "string" and "pattern" not in item
+                )
+            item_maximum = items.get("maxLength")
             fields[field] = dict(
                 required=attr in spec.get("required", []),
                 maximum=prop.get("maxLength"),

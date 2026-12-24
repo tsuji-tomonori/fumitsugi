@@ -10,6 +10,22 @@ import tempfile
 from pathlib import Path
 
 DRIVER = Path(__file__).resolve()
+STAGES = (
+    ("new", "create"),
+    ("old", "approve"),
+    ("new", "read"),
+    ("new", "revise"),
+    ("old", "read"),
+    ("old", "approve"),
+    ("old", "read"),
+    ("old", "revise"),
+    ("new", "approve"),
+    ("new", "read"),
+)
+
+
+def stage_id(index, version, action):
+    return f"version-{index:02}-{version}-{action}"
 
 
 def actor_step(folder, action):
@@ -80,36 +96,37 @@ def actor_step(folder, action):
     state_path.write_text(json.dumps(state))
 
 
-def replay(old, new, folder):
+def replay(old, new, folder, coverage_dir=None):
     isolated = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "SYSTEMROOT") if key in os.environ}
     isolated.update(
         WIKI_DB=str(folder / "db.sqlite"), WIKI_OBJECTS=str(folder / "objects"), AWS_EC2_METADATA_DISABLED="true"
     )
-    # 新DBの作成後に旧APIで書き、失敗を想定した新版から旧版へ戻して更新を続ける。
-    stages = [
-        (new, "create"),
-        (old, "approve"),
-        (new, "read"),
-        (new, "revise"),
-        (old, "read"),
-        (old, "approve"),
-        (old, "read"),
-        (old, "revise"),
-        (new, "approve"),
-        (new, "read"),
-    ]
-    for checkout, action in stages:
+    for index, (version, action) in enumerate(STAGES, 1):
+        checkout = new if version == "new" else old
+        command = [sys.executable]
+        # 旧版の業務コードには計測を混ぜず、同じ版の検査器だけを子プロセスごとに測る。
+        if coverage_dir is not None:
+            context = stage_id(index, version, action)
+            command.extend(
+                [
+                    "-m",
+                    "coverage",
+                    "run",
+                    "--branch",
+                    f"--rcfile={coverage_dir / 'coverage.ini'}",
+                    f"--include={DRIVER}",
+                    f"--data-file={coverage_dir / context}",
+                    f"--context={context}",
+                ]
+            )
+        command.extend([str(DRIVER), "--step", action, "--folder", str(folder)])
         subprocess.run(
-            [sys.executable, str(DRIVER), "--step", action, "--folder", str(folder)],
-            cwd=checkout,
-            env={**isolated, "PYTHONPATH": str(checkout)},
-            check=True,
-            timeout=30,
+            command, cwd=checkout, env={**isolated, "PYTHONPATH": str(checkout)}, check=True, timeout=30
         )
     return json.loads((folder / "state.json").read_text())
 
 
-def compare(base):
+def compare(base, coverage_dir=None):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         archive = folder / "old.tar"
@@ -118,7 +135,7 @@ def compare(base):
         subprocess.run(["git", "archive", "--format=tar", "-o", str(archive), base, "packages"], check=True)
         with tarfile.open(archive) as files:
             files.extractall(old, filter="data")
-        state = replay(old, Path.cwd(), folder)
+        state = replay(old, Path.cwd(), folder, coverage_dir)
     return {
         "previous": base,
         "current": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -133,11 +150,12 @@ if __name__ == "__main__":
     parser.add_argument("--step", choices=["create", "read", "revise", "approve"])
     parser.add_argument("--folder", type=Path)
     parser.add_argument("--base")
+    parser.add_argument("--coverage-dir", type=Path)
     args = parser.parse_args()
     if args.step:
         actor_step(args.folder, args.step)
     else:
-        result = compare(args.base)
+        result = compare(args.base, args.coverage_dir)
         Path("build").mkdir(exist_ok=True)
         Path("build/rollback-compatibility.json").write_text(json.dumps(result, sort_keys=True))
         print(json.dumps(result, ensure_ascii=False))

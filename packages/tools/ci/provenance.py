@@ -248,6 +248,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/encoder.json",
             "build/evidence/encoder-unit-coverage.json",
             "build/evidence/lambda-build-coverage.json",
+            "build/evidence/frontend-build-coverage.json",
             "cdk.out/Fumitsugi.template.json",
             *((directory / name).as_posix() for name in sorted(expected)),
             *((review / name).as_posix() for name in sorted(review_images)),
@@ -273,6 +274,8 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
         from packages.tools.ci.browser_trace import check_report as check_trace
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
+        from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
+        from packages.tools.testing.frontend_build_coverage import verify_receipt
         from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
         from packages.tools.testing.lambda_build_coverage import verify_checkout_receipt
 
@@ -288,6 +291,12 @@ def manifest(group, root, source, check=False, *, checkout=None):
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
         )
         verify_checkout_receipt(checkout, json.loads((root / LAMBDA_REPORT).read_text()), source["sha"])
+        verify_receipt(
+            json.loads((root / FRONTEND_BUILD_REPORT).read_text()),
+            checkout,
+            source,
+            (root / "build/frontend.json").read_bytes(),
+        )
         check_receipt(json.loads((root / RUN_RECEIPT).read_text()), source)
         check_trace(json.loads((root / BROWSER_TRACE).read_text()), source, checkout, frontend["files"], PORTS)
         check_browser_coverage(

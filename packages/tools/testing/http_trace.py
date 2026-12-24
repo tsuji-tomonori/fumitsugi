@@ -11,6 +11,7 @@ from typing import NamedTuple
 from urllib.parse import parse_qsl, urlencode
 
 from packages.tools.testing.authorization_cases import CASES, CONDITIONS
+from packages.tools.testing.parameter_contract import PARAMETERS
 
 FIELDS = frozenset(
     "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict".split()
@@ -55,10 +56,15 @@ class Operation(NamedTuple):
     audit_period: tuple[tuple[str, str], ...] | None = None
     readout: tuple[str, int | bool] | None = None
     post_fact: tuple[str, int | bool] | None = None
+    postcondition: str | None = None
 
     @property
     def assertions(self):
-        return (self.status_assertion, self.assertion or self.predicate)
+        return (
+            self.status_assertion,
+            self.assertion or self.predicate,
+            *((self.postcondition,) if self.postcondition else ()),
+        )
 
 
 APPROVE = "/api/rules/{key}/approve"
@@ -69,6 +75,10 @@ REVOKE = "/api/access-requests/{key}/revocation"
 CONCURRENT_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract"
 STALE_SETTING = 'response.json() == {"detail": "設定が更新されています。"}'
 PUBLICATION_ASSERT = 'seen == (expected + 1, submission["revision"], paused, closed)'
+PARAMETER_CONTRACT = "tests/test_http_contracts.py::test_openapi_parameters"
+BODY_CONSTRAINTS = "tests/test_http_contracts.py::test_openapi_body_business_constraints"
+INTERNAL_FAILURE = "tests/test_http_contracts.py::test_openapi_internal_failure"
+PRIVATE_ERRORS = "tests/test_http_contracts.py::test_openapi_private_errors"
 REVISION_CONTRACT = "tests/test_http_contracts.py::test_openapi_boundaries"
 SHAPE_CONTRACT = "tests/test_http_contracts.py::test_openapi_error_shapes"
 INPUT_CONTRACT = "tests/test_http_contracts.py::test_openapi_conditional_inputs"
@@ -178,6 +188,86 @@ CASE_OPERATIONS = {
             ("POST", DOCUMENT + "/approval-preview", 200),
             "response.json() == expected",
         )
+    },
+    PARAMETER_CONTRACT: {
+        **{
+            key: Operation(
+                f"制約範囲内のURL入力を受理する: {key}",
+                route,
+                "seen == expected",
+                expected_bytes=3 if key == "valid-attachment" else None,
+            )
+            for key, route in {
+                "list-min": ("GET", "/api/documents", 200),
+                "list-max": ("GET", "/api/documents", 200),
+                "roster-min": ("GET", "/api/groups/{key}/members", 200),
+                "roster-max": ("GET", "/api/groups/{key}/members", 200),
+                "valid-metadata-key": ("PUT", "/api/metadata/{key}", 200),
+                "valid-revision": ("GET", DOCUMENT, 200),
+                "valid-attachment": ("GET", ATTACHMENT, 200),
+            }.items()
+        },
+        **{
+            key: Operation(
+                f"{parameter.location}の{parameter.name}に対する境界{index + 1}を拒否する",
+                (parameter.method, parameter.path, 422),
+                'seen == ("application/json", {"detail"}, [(location, error_type)])',
+                postcondition="db_snapshot() == before",
+            )
+            for parameter in PARAMETERS
+            for index, key in enumerate(parameter.keys)
+        },
+    },
+    BODY_CONSTRAINTS: {
+        **{
+            key: Operation(
+                f"業務入力の境界違反を拒否する: {key}",
+                route,
+                "seen == expected",
+                postcondition="db_snapshot() == before",
+            )
+            for key, route in {
+                "draft-byte-over": ("PUT", PERSONAL_DRAFT, 422),
+                "draft-duplicate-name": ("PUT", PERSONAL_DRAFT, 422),
+                "draft-attachment-total": ("PUT", PERSONAL_DRAFT, 422),
+                "rule-duplicate": ("POST", "/api/rules", 422),
+                "rule-count": ("POST", "/api/rules", 422),
+            }.items()
+        },
+        "draft-byte-max": Operation(
+            "旧入力と同じ項目で最大50KBの下書きを保存する", ("PUT", PERSONAL_DRAFT, 200), "seen == expected"
+        ),
+        "rule-count-max": Operation(
+            "上限24の異なる観点を順序を保って受理する", ("POST", "/api/rules", 201), "seen == expected"
+        ),
+    },
+    INTERNAL_FAILURE: {
+        "failed-write": Operation(
+            "DB更新後の予期しない障害では500と汚染のない本文を返し、変更をロールバックする",
+            ("PUT", "/api/metadata/{key}", 500),
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        ),
+        "retry-write": Operation(
+            "復旧後は同じ初回の変更を一回だけ確定できる",
+            ("PUT", "/api/metadata/{key}", 200),
+            "seen == expected",
+        ),
+    },
+    PRIVATE_ERRORS: {
+        key: Operation(
+            f"権限拒否と対象秘匿の公開契約を照合する: {key}",
+            route,
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        )
+        for key, route in {
+            "forbidden": ("PUT", "/api/metadata/{key}", 403),
+            "private-document": ("GET", DOCUMENT, 404),
+            "absent-document": ("GET", DOCUMENT, 404),
+            "private-attachment": ("GET", ATTACHMENT, 404),
+            "absent-attachment": ("GET", ATTACHMENT, 404),
+        }.items()
     },
     "tests/test_storage.py::test_document_windows": {
         **{
@@ -986,6 +1076,7 @@ CASE_OPERATIONS = {
             "管理者以外の招待を受け付けない",
             ("POST", "/api/invitations", 403),
             'response.json() == {"detail": DIRECTORY_RESTRICTED}',
+            postcondition="snapshot() == before",
         ),
         "invite": Operation(
             "合成招待の利用者と氏名・表示名が指定どおりである",
@@ -1001,11 +1092,13 @@ CASE_OPERATIONS = {
             "登録済みの利用者情報と異なる招待は確定しない",
             ("POST", "/api/invitations", 409),
             'response.json() == {"detail": "登録済みの利用者情報と一致しません。"}',
+            postcondition="snapshot() == before",
         ),
         "invite-unavailable": Operation(
             "招待の結果を確認できないときは同じ内容での再試行を案内する",
             ("POST", "/api/invitations", 503),
             'response.json() == {"detail": expected}',
+            postcondition="snapshot() == before",
         ),
         "invite-department": Operation(
             "招待した本人を部署の初期メンバーに登録する",
@@ -2976,12 +3069,12 @@ BOUNDARY_CASES = {
     "test_login_required": (
         401,
         "ログインしていない利用者に本人確認を求める",
-        'response.json()["detail"] == "ログインが必要です。"',
+        'seen == ("application/json", {"detail": "ログインが必要です。"})',
     ),
     "test_invalid_body": (
         422,
         "定義外の合成入力を拒否し、本文のどの項目に問題があるかを示す",
-        'any(error["loc"] == ["body", "unexpected"] for error in response.json()["detail"])',
+        'seen == ("application/json", {"detail"}, True)',
     ),
 }
 BOUNDARY_NODE = re.compile(
@@ -3222,22 +3315,26 @@ def observe(app, properties):
                 response.extend(message.get("body", b""))
             await send(message)
 
-        await app(scope, incoming, record)
-        if info:
-            method, path, status = info
-            binary = "/attachments/" in path and status == 200
-            with lock:
-                completed += 1
-                properties.extend(
-                    [
-                        ("http_response", json.dumps(info)),
-                        ("observation", f"{method} {path} → HTTP {status}"),
-                        (
-                            "http_trace",
-                            trace(completed, info, raw, response, binary, query=scope.get("query_string", b"")),
-                        ),
-                    ]
-                )
+        try:
+            await app(scope, incoming, record)
+        finally:
+            if info:
+                method, path, status = info
+                binary = "/attachments/" in path and status == 200
+                with lock:
+                    completed += 1
+                    properties.extend(
+                        [
+                            ("http_response", json.dumps(info)),
+                            ("observation", f"{method} {path} → HTTP {status}"),
+                            (
+                                "http_trace",
+                                trace(
+                                    completed, info, raw, response, binary, query=scope.get("query_string", b"")
+                                ),
+                            ),
+                        ]
+                    )
 
     return observed
 

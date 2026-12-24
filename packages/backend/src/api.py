@@ -150,9 +150,14 @@ def session(request: Request, actor=Depends(principal)):
 W = Depends(session, scope="function")
 
 
-@app.get("/api/me", response_model=gov_out.Identity)
+@app.get("/api/me", response_model=gov_out.Identity, response_model_exclude_none=True)
 def me(w: Wiki = W):
-    return {"subject": w.me, "auditor": w.auditor, "admin": w.admin}
+    return {
+        "subject": w.me,
+        "auditor": w.auditor,
+        "admin": w.admin,
+        "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,
+    }
 
 
 @app.get("/api/profile", response_model=gov_out.OwnProfile)
@@ -208,7 +213,7 @@ def request_access(key: str, w: Wiki = W):
 
 @app.post("/api/access-requests/{key}/votes", response_model=gov_out.AccessRequest, responses=CONFLICT)
 def access_vote(key: str, body: AccessVote, w: Wiki = W):
-    return w.access_vote(key, body.expected, body.accept, body.reason)
+    return w.access_vote(key, body.expected, body.accept, body.reason, body.stage_id)
 
 
 @app.post("/api/access-requests/{key}/withdrawal", response_model=gov_out.AccessRequest, responses=CONFLICT)
@@ -276,7 +281,7 @@ def doc_new(body: Document, w: Wiki = W):
 def doc_settings(key: str, body: Document, w: Wiki = W):
     return w.document(
         body.model_dump(exclude_unset=True)
-        | {"viewers": body.viewers, "steps": body.steps, "expected": body.expected},
+        | {"viewers": body.viewers, "steps": body.model_dump()["steps"], "expected": body.expected},
         key,
     )
 
@@ -352,7 +357,7 @@ def revision(key: str, body: Revision, w: Wiki = W):
 
 @app.post("/api/documents/{key}/votes", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def vote(key: str, body: Vote, w: Wiki = W):
-    return w.vote(key, body.revision, body.accept, body.expected, body.reason)
+    return w.vote(key, body.revision, body.accept, body.expected, body.reason, body.stage_id)
 
 
 @app.get("/api/documents/{key}/metrics", response_model=docs_out.Metrics)

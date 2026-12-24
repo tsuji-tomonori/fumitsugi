@@ -16,6 +16,7 @@ SUITES = {
     "tests/test_api.py": ("HTTP結合", ("backend", "agent", "database")),
     "tests/test_controls.py": ("単体・認可結合", ("backend", "model")),
     "tests/test_embeddings.py": ("単体", ("agent",)),
+    "tests/test_approval_graph.py": ("並列承認・条件・合流", ("backend", "database", "model")),
     "tests/test_approval_preview.py": ("承認経路試行・永続化境界", ("backend", "database")),
     "tests/test_governance.py": ("承認・認可結合", ("backend", "database")),
     "tests/test_http_contracts.py": ("HTTP契約", ("backend",)),

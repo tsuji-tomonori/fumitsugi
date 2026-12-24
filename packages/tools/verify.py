@@ -136,9 +136,15 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.browser_coverage import markdown as browser_coverage_summary
         from packages.tools.ci.provenance import identity
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
+        from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
+        from packages.tools.testing.frontend_build_coverage import summary as frontend_build_summary
+        from packages.tools.testing.frontend_build_coverage import verify_receipt as verify_frontend_build
         from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
         from packages.tools.testing.lambda_build_coverage import summary as lambda_coverage_summary
         from packages.tools.testing.lambda_build_coverage import verify_checkout_receipt
+        from packages.tools.testing.tools_cli_coverage import REPORT as TOOLS_CLI_REPORT
+        from packages.tools.testing.tools_cli_coverage import summary as tools_cli_summary
+        from packages.tools.testing.tools_cli_coverage import verify_receipt
 
         encoder = check_report(
             Path.cwd(),
@@ -148,6 +154,11 @@ def generate(require_infra=False, out=Path("build/evidence")):
         )
         lambda_coverage = json.loads((out / LAMBDA_REPORT.name).read_text())
         verify_checkout_receipt(Path.cwd(), lambda_coverage, identity()["sha"])
+        cli_record = json.loads((out / TOOLS_CLI_REPORT.name).read_text())
+        cli_coverage = verify_receipt(cli_record, Path.cwd(), identity(), cli_record["attempt"])
+        frontend_build = verify_frontend_build(
+            json.loads((out / FRONTEND_BUILD_REPORT.name).read_text()), Path.cwd(), identity()
+        )
         save(
             out / "coverage.md",
             [
@@ -174,6 +185,10 @@ def generate(require_infra=False, out=Path("build/evidence")):
                 ),
                 "",
                 *lambda_coverage_summary(lambda_coverage),
+                "",
+                *tools_cli_summary(cli_coverage),
+                "",
+                *frontend_build_summary(frontend_build),
                 "",
                 "## ブラウザー専用の行・分岐計測",
                 "",

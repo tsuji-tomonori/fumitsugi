@@ -755,7 +755,10 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
             ("packages/frontend/src/web_app/reader.py", "ブラウザー配布版の専用計測・CPython単体未登録"),
             ("packages/model/encoder/handler.py", "専用ロックでビルドするエンコーダーの単体計測"),
             ("packages/tools/build_lambda.py", "Lambda・DSQL Layerビルドの専用単体・実ビルド計測"),
+            ("packages/tools/build_frontend.py", "画面配布・オフライン再生成CLIの専用計測"),
             ("packages/tools/ci/provenance.py", "配布・公開証跡の専用計測（別プロセス含む）"),
+            ("packages/tools/ci/check_text.py", "Git検査・版互換CLIの専用計測（子プロセス含む）"),
+            ("packages/tools/testing/version_compatibility.py", "Git検査・版互換CLIの専用計測（子プロセス含む）"),
             ("packages/backend/src/wiki.py", "製品パッケージの全体下限の対象・独立単体未登録"),
             ("packages/frontend/src/web_app/markdown_import.py", "単体下限の対象・ブラウザー配布版の専用計測"),
             ("packages/tools/testing/coverage_gate.py", "単体下限の対象"),
@@ -1363,3 +1366,49 @@ def check_concurrent_trace():
     assert responses == traces == [409, 200], "並行の同一応答"
     result = "\n".join(render(values, ["L20 actual == expected → True"]))
     assert result.index("実測 HTTP 409") < result.index("実測 HTTP 200")
+
+
+def test_negative_http_receipts_are_independent(expected_error, monkeypatch):
+    """OpenAPIのURL制約変更、拒否・競合・依存先障害の応答掲載漏れ・検査未実行を独立に検出する。"""
+    from copy import deepcopy
+
+    from packages.backend.src.api import app
+    from packages.tools.testing.http_contracts import missing_negative_receipts, negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, PARAMETER_CONTRACT
+
+    spec = app.openapi()
+    expected = negative_operations(spec)
+    checked = deepcopy(expected)
+    assert missing_negative_receipts(expected, checked) == []
+    for status in (403, 404, 409, 422, 503):
+        route = next(
+            route
+            for route, keys in expected.items()
+            if route[2] == status and (status != 422 or any(node == PARAMETER_CONTRACT for node, _ in keys))
+        )
+        node, key = sorted(expected[route])[0]
+        broken = deepcopy(checked)
+        broken[route].remove((node, key))
+        [missing] = missing_negative_receipts(expected, broken)
+        assert missing == f"{route[0]} {route[1]} → {status}: 操作別の拒否・境界検査が未実行（{key}：{node}）"
+
+    wrong = deepcopy(spec)
+    wrong["paths"]["/api/invitations"]["post"]["responses"].pop("503")
+    with expected_error(ValueError, match="OpenAPIに拒否応答がありません: POST /api/invitations → 503"):
+        negative_operations(wrong)
+    wrong = deepcopy(spec)
+    rows = wrong["paths"]["/api/documents"]["get"]["parameters"]
+    limit = next(row for row in rows if row["name"] == "limit")
+    limit["schema"]["anyOf"][0]["maximum"] = 101
+    with expected_error(ValueError, match="URL入力制約と境界検査の差分"):
+        negative_operations(wrong)
+    wrong = deepcopy(spec)
+    wrong["paths"]["/api/activity"]["get"]["parameters"].clear()
+    with expected_error(ValueError, match="URL入力制約と境界検査の差分"):
+        negative_operations(wrong)
+    removed = next(
+        key for key, operation in CASE_OPERATIONS[PARAMETER_CONTRACT].items() if operation.route[2] == 422
+    )
+    monkeypatch.delitem(CASE_OPERATIONS[PARAMETER_CONTRACT], removed)
+    with expected_error(ValueError, match="URL入力の境界検査が未登録です"):
+        negative_operations(spec)

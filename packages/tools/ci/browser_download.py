@@ -1,5 +1,7 @@
 """Chromiumの配布物を取得する段階に限り、確認できた一時障害を再試行する。"""
 
+import json
+import os
 import re
 import subprocess
 import time
@@ -85,29 +87,77 @@ def retryable_download(log):
     return recap == 3
 
 
-def browser(command, run=subprocess.run, wait=time.sleep):
-    if (
-        len(command) != 4
-        or list(command[1:]) != ["install", "chromium", "--with-deps"]
-        or not Path(command[0]).is_absolute()
-        or Path(command[0]).parts[-3:] != ("node_modules", ".bin", "playwright")
-    ):
-        raise ValueError("Chromiumの取得コマンドが一致しません。")
-    tool = command[0]
+def browser(command, run=subprocess.run, wait=time.sleep, *, report=None):
+    """取得の失敗も実行元・段階・限定再試行の結果を記録し、成功判定を変えない。"""
+    if report is not None and Path(report).exists():
+        raise ValueError("ブラウザー取得の診断記録を上書きできません。")
+    receipt = {
+        "source": {
+            "repository": os.environ.get("GITHUB_REPOSITORY"),
+            "sha": os.environ.get("VERIFIED_COMMIT") or os.environ.get("GITHUB_SHA"),
+            "run": os.environ.get("GITHUB_RUN_ID"),
+            "attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        },
+        "status": "取得失敗",
+        "stage": "コマンド",
+        "attempts": [],
+    }
 
     def step(*options):
-        result = run([tool, *options], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
-        return result
+        started = time.monotonic_ns()
+        row = {
+            "stage": options[0],
+            "exit": None,
+            "result": "実行失敗",
+            "retry": False,
+            "delay_seconds": None,
+        }
+        receipt["attempts"].append(row)
+        try:
+            result = run([command[0], *options], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            row["exit"] = result.returncode
+            print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+            return result, row
+        finally:
+            row["elapsed_ms"] = (time.monotonic_ns() - started) // 1_000_000
 
-    if step("install-deps", "chromium").returncode:
-        raise RuntimeError("ChromiumのOS依存の準備に失敗しました。")
-    for attempt in range(3):
-        result = step("install", "chromium")
-        if result.returncode == 0:
-            if "Failed to install browsers" in result.stdout.splitlines():
-                raise RuntimeError("Chromiumの配布物の取得結果と終了コードが一致しません。")
-            return
-        if attempt == 2 or not retryable_download(result.stdout):
-            raise RuntimeError("Chromiumの配布物の取得に失敗しました。")
-        wait(2**attempt)
+    try:
+        if (
+            len(command) != 4
+            or list(command[1:]) != ["install", "chromium", "--with-deps"]
+            or not Path(command[0]).is_absolute()
+            or Path(command[0]).parts[-3:] != ("node_modules", ".bin", "playwright")
+        ):
+            raise ValueError("Chromiumの取得コマンドが一致しません。")
+
+        receipt["stage"] = "OS依存"
+        result, row = step("install-deps", "chromium")
+        row["result"] = "OS依存失敗" if result.returncode else "成功"
+        if result.returncode:
+            raise RuntimeError("ChromiumのOS依存の準備に失敗しました。")
+        receipt["stage"] = "配布資材"
+        for attempt in range(3):
+            result, row = step("install", "chromium")
+            if result.returncode == 0:
+                if "Failed to install browsers" in result.stdout.splitlines():
+                    row["result"] = "終了コード不一致"
+                    raise RuntimeError("Chromiumの配布物の取得結果と終了コードが一致しません。")
+                row["result"] = receipt["status"] = "成功"
+                return
+            temporary = retryable_download(result.stdout)
+            row["result"] = "一時障害" if temporary else "恒久または未分類"
+            if attempt == 2 or not temporary:
+                raise RuntimeError("Chromiumの配布物の取得に失敗しました。")
+            row["retry"] = True
+            row["delay_seconds"] = 2**attempt
+            wait(row["delay_seconds"])
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        receipt["error"] = type(exc).__name__
+        raise
+    finally:
+        if report is not None:
+            path = Path(report)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8") as stream:
+                json.dump(receipt, stream, ensure_ascii=False, indent=2)
+                stream.write("\n")

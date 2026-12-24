@@ -242,6 +242,23 @@ def test_browser_coverage_report_checks_committed_inventory(monkeypatch, options
         verify_checkout(combine([doc]))
 
 
+def timing_fixture(report, workers=1):
+    from packages.tools.ci.browser_coverage import WHEEL_NAMES, scenario_plan
+
+    plan = scenario_plan(8044, workers)
+    return {
+        "sha": report["sha"],
+        "distribution": report["distribution"],
+        "workers": workers,
+        "wall_ms": len(plan) * 10,
+        "stages": {
+            mode: {"port": port, "start_ms": (i // workers) * 10, "end_ms": (i // workers) * 10 + 10}
+            for i, (mode, port) in enumerate(plan.items())
+        },
+        "wheels": {name: {"file": name + ".whl", "sha256": "a" * 64, "cache_hit": True} for name in WHEEL_NAMES},
+    }
+
+
 def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, expected_error):
     """閉じた証跡に6導線と実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
     from copy import deepcopy
@@ -268,7 +285,7 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
     )
     root = Path("checkout-fixture")
     report = summarize(receipts, sha, files, root)
-    bundle = {"receipts": receipts, "report": report}
+    bundle = {"receipts": receipts, "report": report, "timing": timing_fixture(report)}
     assert check_report(bundle, sha, files, root) == report
     assert verified == [(sha, root), (sha, root)]
     assert len(report["stages"]) == 17
@@ -349,12 +366,14 @@ def test_browser_coverage_wheels_are_pinned(tmp_path, expected_error):
         urls.append((url, timeout))
         return BytesIO(data)
 
-    prepare_wheels(tmp_path, lock, fetch=fetch)
+    first = prepare_wheels(tmp_path, lock, fetch=fetch)
+    assert {row["cache_hit"] for row in first.values()} == {False}
     assert urls == [(f"https://cdn.jsdelivr.net/pyodide/v0.27.7/full/{name}.whl", 30) for name in WHEEL_NAMES]
     assert {p.name for p in tmp_path.iterdir()} == {name + ".whl" for name in WHEEL_NAMES}
     for path in tmp_path.iterdir():
         assert path.read_bytes() == data
-    prepare_wheels(tmp_path, lock, fetch=fetch)
+    second = prepare_wheels(tmp_path, lock, fetch=fetch)
+    assert {row["cache_hit"] for row in second.values()} == {True}
     assert len(urls) == len(WHEEL_NAMES)
 
     (tmp_path / "coverage.whl").write_bytes(b"wrong")
@@ -365,3 +384,64 @@ def test_browser_coverage_wheels_are_pinned(tmp_path, expected_error):
     with expected_error(ValueError, match="名前またはハッシュ"):
         prepare_wheels(tmp_path, lock, fetch=fetch)
     assert not (tmp_path.parent / "coverage.whl").exists()
+
+
+def test_browser_coverage_parallel_receipts(expected_error):
+    """同じ全導線を1・2並列で一度ずつ実行し、時間・独立ポート・依存の記録の欠落や改変を拒む。"""
+    from copy import deepcopy
+    from threading import Barrier
+    from time import sleep
+
+    import yaml
+
+    from packages.tools.ci.browser_coverage import WORKFLOWS, check_timing, run_scenarios, scenario_plan
+
+    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    steps = workflow["jobs"]["distribution"]["steps"]
+    (script,) = [
+        step["run"] for step in steps if "python -m packages.tools.ci.browser_coverage" in step.get("run", "")
+    ]
+    assert "--download-wheels --workers 2" in script
+
+    source = {"sha": "a" * 40, "distribution": "b" * 64}
+    results = []
+    for workers in (1, 2):
+        rendezvous = Barrier(2) if workers == 2 else None
+
+        def runner(mode, port):
+            if rendezvous is not None:
+                rendezvous.wait(timeout=3)
+            sleep(0.02)
+            return {"mode": mode, "port": port}
+
+        values, measured = run_scenarios(8044, workers, runner)
+        assert values == {
+            mode: {"mode": mode, "port": port} for mode, port in scenario_plan(8044, workers).items()
+        }
+        assert set(values) == WORKFLOWS.keys()
+        timing = measured | source | {"wheels": timing_fixture(source)["wheels"]}
+        assert check_timing(timing, source) == workers
+        results.append(values)
+
+        for bad, message in (
+            (timing | {"sha": "c" * 40}, "版"),
+            (timing | {"wall_ms": 0}, "実行時間"),
+            (timing | {"workers": 3}, "並列計測"),
+            (timing | {"stages": {}}, "導線"),
+            (timing | {"wheels": {}}, "依存"),
+        ):
+            with expected_error(ValueError, match=message):
+                check_timing(bad, source)
+        broken = deepcopy(timing)
+        broken["stages"]["usage"]["port"] = 8044
+        with expected_error(ValueError, match="ポート"):
+            check_timing(broken, source)
+        broken = deepcopy(timing)
+        broken["wheels"]["coverage"]["cache_hit"] = "yes"
+        with expected_error(ValueError, match="キャッシュ記録"):
+            check_timing(broken, source)
+    assert results[0] == results[1]
+    with expected_error(ValueError, match="並列数"):
+        scenario_plan(8044, 0)
+    with expected_error(ValueError, match="予備ポート"):
+        scenario_plan(65535, 1)

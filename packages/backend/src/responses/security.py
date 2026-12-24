@@ -13,6 +13,8 @@ def session_contract(build, routes):
         }
         spec["security"] = [{"accessToken": [], "browserSession": []}]
         annotate(spec, routes)
+        if validation := spec["components"]["schemas"].get("HTTPValidationError"):
+            validation.update(required=["detail"], additionalProperties=False)
         error = {"$ref": "#/components/schemas/ErrorDetail"}
         for methods in spec["paths"].values():
             for operation in methods.values():

@@ -3,6 +3,7 @@
 import hashlib
 import json
 
+from packages.backend.src import approval_graph as graph
 from packages.backend.src.errors import now, require
 
 
@@ -41,7 +42,8 @@ def impact(wiki, command):
         pending = [
             r["id"]
             for r in wiki.db.rows("access")
-            if r["status"] == "承認待ち" and (r["author"] == user or "person/" + user in r["steps"])
+            if r["status"] == "承認待ち"
+            and (r["author"] == user or "person/" + user in map(graph.assignee, r["steps"]))
         ]
         return dict(
             generation=roles["generation"],
@@ -75,10 +77,13 @@ def impact(wiki, command):
     docs = wiki.db.rows("doc")
 
     def references(row):
-        return any(
-            command.target in (v.removeprefix("delegate/") for v in row.get(k, []))
-            for k in ("steps", "access_steps", "viewers", "auto_values", "metadata")
-        )
+        for route in ("steps", "access_steps"):
+            for value in row.get(route, []):
+                if command.target == graph.assignee(value).removeprefix(
+                    "delegate/"
+                ) or command.target in graph.configuration_groups(value):
+                    return True
+        return any(command.target in row.get(key, []) for key in ("viewers", "auto_values", "metadata"))
 
     refs = sum(references(row) for row in [wiki.policy(), *groups, *docs])
     refs += sum(rule["project"] in children for rule in wiki.db.rows("rule"))
