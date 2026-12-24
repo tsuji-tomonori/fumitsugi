@@ -1453,6 +1453,68 @@ def test_structured_quote_projection():
     assert [(label, name) for _, label, name in attachment_spans(text, ["照合票.txt"])] == [
         (label, name) for label, name, _ in labels
     ]
+    # 通常文字・既存の強調文字・強調なしのDOMと引用属性を独立に確かめる。
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    source = ast.parse((FRONT / "reader_ai.py").read_text())
+    function = next(
+        node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "draw_evidence"
+    )
+    calls = []
+
+    def tag(name):
+        @contextmanager
+        def wrapper():
+            calls.append(("open", name))
+            yield
+            calls.append(("close", name))
+
+        def add(*args, **attributes):
+            if not args:
+                return wrapper()
+            calls.append((name, args[0], attributes))
+            return None
+
+        return add
+
+    ns = {"t": SimpleNamespace(**{name: tag(name) for name in ("span", "strong", "mark", "em", "code")})}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec"), ns)
+    draw = ns["draw_evidence"]
+    quote = {"data_reader_quote": True, "tabindex": "-1"}
+    for kind, outer, inner in (
+        ("span", "span", "span"),
+        ("strong", "strong", "span"),
+        ("strong_mark", "strong", "mark"),
+        ("mark", "mark", "span"),
+        ("code", "code", "span"),
+    ):
+        calls.clear()
+        draw([(kind, "前根拠後")], (1, 3))
+        assert calls == [
+            ("open", outer),
+            (inner, "前", {}),
+            ("mark", "根拠", quote),
+            (inner, "後", {}),
+            ("close", outer),
+        ]
+    calls.clear()
+    draw([("span", "前"), ("strong_mark", "根拠"), ("span", "後")], (1, 3))
+    assert calls == [
+        ("span", "前", {}),
+        ("open", "strong"),
+        ("mark", "根拠", quote),
+        ("close", "strong"),
+        ("span", "後", {}),
+    ]
+    calls.clear()
+    draw([("strong_mark", "既存の強調"), ("span", "通常")], None)
+    assert calls == [("open", "strong"), ("mark", "既存の強調", {}), ("close", "strong"), ("span", "通常", {})]
+    calls.clear()
+    handled = []
+    draw([("span", "添付")], (0, 2), lambda kind, text, selection: handled.append((kind, text, selection)) or True)
+    assert handled == [("span", "添付", (0, 2))] and calls == []
+
     flow = Path("tests/e2e/flows/reader_structured_quote157.cjs").read_text()
     entry = Path("tests/e2e/portal.cjs").read_text()
     assert entry.count('require("./flows/reader_structured_quote157.cjs")') == 1

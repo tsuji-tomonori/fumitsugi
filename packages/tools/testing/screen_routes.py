@@ -106,9 +106,12 @@ VISIT = {
     "/api/access-requests": "閲覧申請・操作履歴",
     "/api/metadata": "組織・メタデータ・承認設定",
     "/api/approval-policy": "メタデータ・承認設定",
-    "/api/documents/{key}": "編集・承認",
-    "/api/documents/{key}/personal-draft": "編集・承認",
 }
+DETAIL = {
+    "/api/documents/{key}",
+    "/api/documents/{key}/personal-draft",
+}
+DETAIL_TRIGGER = "画面遷移時の自動読込・作成確定後に同じ文書を開く復帰"
 
 
 def symbolic(node):
@@ -150,7 +153,7 @@ def routes_for(owner, method, route, spec):
 
 
 def inventory(spec, root=ROOT):
-    links, visited, dynamic_seen, owners_seen = [], set(), set(), set()
+    links, visited, dynamic_seen, owners_seen, detail_seen = [], set(), set(), set(), set()
     for source in sorted(root.glob("*.py")):
         calls = Calls(source.name)
         tree = ast.parse(source.read_text())
@@ -175,7 +178,14 @@ def inventory(spec, root=ROOT):
                 dynamic_seen.add((owner, method, route))
             for verb, path in routes_for(owner, method, route, spec):
                 if owner == "ui.visit":
+                    if verb != "GET" or path not in VISIT:
+                        raise ValueError(f"画面遷移の読込経路が未登録です。{verb} {path}")
                     page, trigger = VISIT[path], "画面遷移時の自動読込"
+                elif owner == "ui.visit.load_detail":
+                    if verb != "GET" or path not in DETAIL:
+                        raise ValueError(f"文書詳細の読込経路が未登録です。{verb} {path}")
+                    detail_seen.add(path)
+                    page, trigger = "編集・承認", DETAIL_TRIGGER
                 else:
                     if owner not in OWNERS:
                         raise ValueError(f"API呼出しの画面と起点が未登録です。{owner}")
@@ -205,7 +215,12 @@ def inventory(spec, root=ROOT):
         for method, op in methods.items()
         if "operationId" in op
     }
-    if routes - visited != set(NON_SCREEN) or dynamic_seen != set(DYNAMIC) or owners_seen != set(OWNERS):
+    if (
+        routes - visited != set(NON_SCREEN)
+        or dynamic_seen != set(DYNAMIC)
+        or owners_seen != set(OWNERS)
+        or detail_seen != DETAIL
+    ):
         raise ValueError(f"画面経路・非画面用途の登録が不一致です。{routes - visited} / {visited - routes}")
     if any(not spec["paths"][path][verb.lower()].get("x-fumitsugi-permission") for verb, path in routes):
         raise ValueError("非画面を含む認可の正本が不足しています。")
@@ -219,6 +234,7 @@ def report_rows(spec, events):
         "",
         "画面入口・操作関数・分岐のソースから全OpenAPI経路を分類する。以下は静的な起点であり実行済みを意味しない。",
         "実通信の画面ラベルは遷移開始前の画面を含むため、遷移の到着先と同一とみなさない。",
+        "作成確定後の復帰では、同じ文書の詳細・個人下書きを取得してからURLを確定する。通常遷移の自動読込と区別し、復帰で作成要求を再送しない。",
         "",
         "| 画面／入口 | 起点 | ソース | API | 権限 | 応答の使用先 | 分岐 |",
         "|---|---|---|---|---|---|---|",

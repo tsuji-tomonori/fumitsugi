@@ -4,7 +4,7 @@ import copy
 import shutil
 
 from packages.backend.src.api import app
-from packages.tools.testing.screen_routes import NON_SCREEN, ROOT, inventory, report_rows
+from packages.tools.testing.screen_routes import DETAIL, DETAIL_TRIGGER, NON_SCREEN, ROOT, inventory, report_rows
 
 
 def test_screen_route_inventory(tmp_path, expected_error):
@@ -32,10 +32,13 @@ def test_screen_route_inventory(tmp_path, expected_error):
     assert any(
         row[0] == "編集・承認" and row[4:6] == ("PUT", "/api/documents/{key}/personal-draft") for row in rows
     )
-    assert any(
-        row[1] == "画面遷移時の自動読込" and row[4:6] == ("GET", "/api/documents/{key}/personal-draft")
-        for row in rows
-    )
+    detail = [row for row in rows if row[3] == "visit.load_detail"]
+    assert len(detail) == 2
+    assert {row[5] for row in detail} == DETAIL
+    assert all(row[0:2] == ("編集・承認", DETAIL_TRIGGER) and row[4] == "GET" for row in detail)
+    assert any(row[5] == "/api/documents/{key}/personal-draft" and "personal" in row[8] for row in detail)
+    assert any(row[5] == "/api/documents/{key}" and "view" in row[8] for row in detail)
+    assert "画面遷移時の自動読込" in DETAIL_TRIGGER and "同じ文書" in DETAIL_TRIGGER
     assert any(
         row[0] == "編集・承認"
         and "確定後は再送しない" in row[1]
@@ -74,6 +77,17 @@ def test_screen_route_inventory(tmp_path, expected_error):
     source = root / "reader_ai.py"
     original = source.read_text()
     source.write_text(original.replace('request("answers",', 'request("unregistered",'))
+    with expected_error(ValueError):
+        inventory(spec, root)
+    source.write_text(original)
+    source = root / "ui.py"
+    original = source.read_text()
+    source.write_text(original.replace('request("documents/" + key + "/personal-draft")', 'request("groups")'))
+    with expected_error(ValueError):
+        inventory(spec, root)
+    source.write_text(
+        original.replace("async def load_detail(destination):", "async def unregistered_detail(destination):")
+    )
     with expected_error(ValueError):
         inventory(spec, root)
 

@@ -152,18 +152,13 @@ def draw_evidence(pieces, bounds, render=None):
                     t.mark(text)
             else:
                 getattr(t, kind)(text)
-        elif kind == "strong_mark":
-            with t.strong():
-                if lead:
-                    t.mark(text[:lead])
-                t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
-                if last < len(text):
-                    t.mark(text[last:])
         else:
-            with getattr(t, kind)():
+            wrapper = "strong" if kind == "strong_mark" else kind
+            flank = t.mark if kind == "strong_mark" else t.span
+            with getattr(t, wrapper)():
                 if lead:
-                    t.span(text[:lead])
+                    flank(text[:lead])
                 t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
                 if last < len(text):
-                    t.span(text[last:])
+                    flank(text[last:])
         position += len(text)
