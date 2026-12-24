@@ -34,6 +34,7 @@ PERMISSIONS = {
     "group_edit": "管理者または所属先のリーダー",
     "doc_new": "プロジェクト所属者",
     "doc_settings": "文書の管理担当",
+    "approval_preview": "文書の管理担当本人、他の申請者は管理者だけが試行可能",
     "documents": "本人が閲覧できる公開版または作業版",
     "doc_read": "本人が閲覧できる公開版または作業版、節を含む",
     "download": "添付を含む版の閲覧権限",

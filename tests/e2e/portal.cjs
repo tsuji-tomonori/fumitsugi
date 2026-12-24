@@ -1100,7 +1100,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await take(7,"#purpose");
     await page.locator("#purpose a").first().focus();
     await take(25,"#purpose a:focus");
-    await require("./flows/rule_review.cjs")({switchActor,currentPage:()=>page,go,
+    await require("./flows/rule_review.cjs")({switchActor,currentPage:()=>page,go,capture,
       checkpoint:async stage=>{
         if(stage==="approved") await capture("94-rule-approved",button("観点を確認"));
         if(stage==="evaluated" || stage==="replayed") {
@@ -1316,6 +1316,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/bulletin115.cjs")(browser, portal);
     await require("./flows/profile_input115.cjs")(browser, portal);
     await require("./flows/operation_trace99.cjs")(browser, portal);
+    await require("./flows/approval_preview105.cjs")(browser, portal, captureOn);
+    await require("./flows/collection_limits115.cjs")(browser, portal, captureOn);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

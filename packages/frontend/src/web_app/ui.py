@@ -99,6 +99,20 @@ def exceeded_character_limit(item):
     return None
 
 
+def exceeded_selection_limit(item):
+    maximum = item.getAttribute("data-max-selected")
+    if maximum and item.selectedOptions.length > int(maximum):
+        return int(maximum)
+    return None
+
+
+def repeated_lines(item):
+    if item.getAttribute("data-unique-lines") == "true":
+        lines = line_values(str(item.value))
+        return len(set(lines)) != len(lines)
+    return False
+
+
 def invalid_field(item):
     """保存前と修正中に、必須入力と保存契約の形式を同じ条件で検査する。"""
     if item.matches(":disabled"):
@@ -111,6 +125,8 @@ def invalid_field(item):
         or exceeded_line_limit(item) is not None
         or exceeded_line_length(item) is not None
         or exceeded_character_limit(item) is not None
+        or exceeded_selection_limit(item) is not None
+        or repeated_lines(item)
         or bool(value and pattern and re.fullmatch(str(pattern), value) is None)
     )
 
@@ -300,6 +316,10 @@ def validation(container):
             hint.textContent = f"{maximum}{unit}以内にしてください（1行に1{unit}）。"
         elif maximum := exceeded_line_length(item):
             hint.textContent = f"1行を{maximum}文字以内にしてください。"
+        elif maximum := exceeded_selection_limit(item):
+            hint.textContent = f"{maximum}件以内で選択してください。"
+        elif repeated_lines(item):
+            hint.textContent = "同じ項目を一度ずつ指定してください。"
         elif maximum := exceeded_character_limit(item):
             hint.textContent = f"{maximum}文字以内で入力してください。"
         row.appendChild(link)
@@ -392,6 +412,7 @@ def field(
     line_unit=None,
     count_characters=False,
     disabled=False,
+    conditional=False,
 ):
     if key.startswith("quote-"):
         contract_key = "quote"
@@ -402,10 +423,9 @@ def field(
     else:
         contract_key = key
     spec = FORM_FIELDS.get(contract_key)
-    if spec:
+    if spec and not conditional:
         maxlength = spec["maximum"] or maxlength
-        if not key.startswith("quote-"):
-            required = spec["required"]
+        required = spec["required"]
     input_label(key, label, required)
     length_attr = "data_max_characters" if count_characters else "maxlength"
     if multiline:
@@ -414,6 +434,8 @@ def field(
             attrs.update(data_max_lines=spec["maximum_items"], data_line_unit=line_unit)
             if (maximum_item := spec.get("maximum_item_length")) is not None:
                 attrs["data_max_line_length"] = maximum_item
+            if spec.get("unique_items"):
+                attrs["data_unique_lines"] = "true"
         t.textarea(initial, id=key, required=required, disabled=disabled, **attrs)
     else:
         attrs = {length_attr: maxlength} if maxlength is not None else {}
@@ -425,11 +447,14 @@ def field(
 
 
 def choices(key, label, options, current=None, multi=False, optional=False, required=False):
-    if key in FORM_FIELDS:
-        required = FORM_FIELDS[key]["required"]
+    attrs = {}
+    if spec := FORM_FIELDS.get(key):
+        required = spec["required"]
+        if multi and (maximum := spec.get("maximum_items")) is not None:
+            attrs["data_max_selected"] = maximum
     input_label(key, label, required)
     current = current if isinstance(current, list) else [current]
-    with t.select(id=key, multiple=multi, required=required):
+    with t.select(id=key, multiple=multi, required=required, **attrs):
         if optional:
             t.option("指定なし", value="", selected=not any(current))
         for val, name in options:

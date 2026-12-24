@@ -14,11 +14,12 @@ REQUIRED_PACKAGES = {
     **{name: f"packages/{name}/src/" for name in ("backend", "database", "agent", "model")},
     "infra": "packages/infra/",
 }
+UNIT_PACKAGES = {**REQUIRED_PACKAGES, "frontend": "packages/frontend/src/web_app/", "tools": "packages/tools/"}
 
 
-def measurements(files):
+def measurements(files, *, is_unit=False):
     results = {}
-    for package, prefix in REQUIRED_PACKAGES.items():
+    for package, prefix in (UNIT_PACKAGES if is_unit else REQUIRED_PACKAGES).items():
         entries = [
             data["summary"] for path, data in files.items() if path.replace(chr(92), "/").startswith(prefix)
         ]
@@ -95,14 +96,18 @@ def require_floors(name, counts, limits):
             raise ValueError(f"{name} {metric}: {covered}/{total} が {limits[metric]}％を下回っています。")
 
 
-def verify_measurements(report, limits, expected, *, independent=()):
+def verify_measurements(report, limits, expected, *, independent=(), is_unit=False):
     if report.get("meta", {}).get("branch_coverage") is not True:
         raise ValueError("行と分岐の測定結果が必要です。")
     files = report["files"]
     inventory(files, expected, exact=True)
     for path, data in files.items():
+        normalized = path.replace(chr(92), "/")
+        if is_unit and not normalized.startswith(tuple(UNIT_PACKAGES.values())):
+            raise ValueError(f"単体パッケージの計測範囲外: {path}")
+        unit_scope(normalized, ())
         verify_file_details(path, data)
-    results = measurements(files)
+    results = measurements(files, is_unit=is_unit)
     for package, counts in results.items():
         require_floors(package, counts, limits)
     by_path = {path.replace(chr(92), "/"): data["summary"] for path, data in files.items()}
@@ -244,13 +249,57 @@ def coverage_inventory(is_unit):
     return expected
 
 
+def unit_scope(path, selected):
+    """単体と別の実行環境を区別し、未登録を専用計測済みと誤認させない。"""
+    if path.startswith("packages/frontend/src/web_app/"):
+        return (
+            "単体下限の対象・ブラウザー配布版の専用計測"
+            if path in selected
+            else "ブラウザー配布版の専用計測・CPython単体未登録"
+        )
+    if path in selected:
+        return "単体下限の対象"
+    if path.startswith("packages/model/encoder/"):
+        return "専用ロックでビルドするエンコーダーの単体計測"
+    if path == "packages/tools/build_lambda.py":
+        return "Lambda・DSQL Layerビルドの専用単体・実ビルド計測"
+    if path == "packages/tools/ci/provenance.py":
+        return "配布・公開証跡の専用計測（別プロセス含む）"
+    if path.startswith(tuple(REQUIRED_PACKAGES.values())):
+        return "製品パッケージの全体下限の対象・独立単体未登録"
+    if path.startswith("packages/tools/"):
+        return "検査・生成処理の全体観測のみ・独立単体未登録"
+    raise ValueError(f"単体・専用計測の未分類ソース: {path}")
+
+
+def scope_rows(files):
+    """全体報告に含まれた正本を、単体設定および専用計測と行単位で照合する。"""
+    selected = coverage_inventory(True)
+    return [
+        "",
+        "## 単体と専用計測の対象照合",
+        "",
+        "全体報告の正本ごとに、単体の判定対象・専用計測・未登録を明示します。",
+        "専用計測の結果は別の同版証跡で判定します。未登録を合格と扱いません。",
+        "",
+        "| ファイル | 計測の区分 |",
+        "| --- | --- |",
+        *(
+            f"| `{path}` | {unit_scope(path, selected)} |"
+            for path in sorted(key.replace(chr(92), "/") for key in files)
+        ),
+    ]
+
+
 def coverage_report(path="build/coverage.json"):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     report = json.loads(Path(path).read_text())
     files = report["files"]
     is_unit = Path(path).name == "unit-coverage.json"
     independent = independent_unit_files() if is_unit else ()
-    results = verify_measurements(report, limits, coverage_inventory(is_unit), independent=independent)
+    results = verify_measurements(
+        report, limits, coverage_inventory(is_unit), independent=independent, is_unit=is_unit
+    )
     rows = [
         "# パッケージ別カバレッジ",
         "",
@@ -263,10 +312,10 @@ def coverage_report(path="build/coverage.json"):
             label = {"line": "C0（行）", "branch": "C1（分岐）"}[metric]
             rows.append(f"| {package} | {label} | {covered} / {total} | {percent:.2f}％ | {limits[metric]}％ |")
     if not is_unit:
-        rows.extend(["", "## 追加計測（単体判定の対象外）", ""])
+        rows.extend(["", "## CPython全体の追加観測（全体下限の対象外）", ""])
         for prefix, reason in [
-            ("frontend/", "PyScriptの実画面はブラウザーで検証"),
-            ("tools/", "別プロセスで動く検証器を含む"),
+            ("frontend/", "PyScriptの実画面はブラウザーで検証し、一部の純Pythonは単体下限を別に判定"),
+            ("tools/", "別プロセスで動く検証器を含み、選択した単体・専用領域の下限を別に判定"),
         ]:
             counts = [
                 d["summary"] for k, d in files.items() if k.replace(chr(92), "/").startswith("packages/" + prefix)
@@ -302,6 +351,8 @@ def coverage_report(path="build/coverage.json"):
                 columns.append("実行対象行なし" if metric == "line" else "分岐なし")
         badge = "（独立）" if key.replace(chr(92), "/") in independent else ""
         rows.append(f"| `{path}`{badge} | {columns[0]} | {columns[1]} |")
+    if not is_unit:
+        rows.extend(scope_rows(files))
     return rows
 
 

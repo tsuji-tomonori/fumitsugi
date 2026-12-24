@@ -29,6 +29,7 @@ def editor_contract():
         PERSONAL_DRAFT_TEXT_MAX_BYTES,
         AccessVote,
         AnswerQuery,
+        ApprovalPreview,
         Bulletin,
         Fact,
         Group,
@@ -47,9 +48,13 @@ def editor_contract():
     fields = {}
     for model, bindings in (
         (Invitation, {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"}),
+        (ApprovalPreview, {"approval-preview-applicant": "applicant"}),
         (
             Group,
-            {key: key for key in ("name", "kind", "leaders", "members", "aliases", "keywords", "exclusions")},
+            {
+                key: key
+                for key in ("name", "kind", "leaders", "members", "aliases", "keywords", "exclusions", "viewers")
+            },
         ),
         (Revision, {"title": "title", "body": "sections"}),
         (
@@ -59,6 +64,7 @@ def editor_contract():
                 "read-order": "access_steps",
                 "step-order": "steps",
                 "access-order": "access_steps",
+                "auto-values": "auto_values",
             },
         ),
         (Rule, {"rule-title": "title", "checks": "checks", "rule-project": "project"}),
@@ -73,12 +79,13 @@ def editor_contract():
         spec = model.model_json_schema()
         for field, attr in bindings.items():
             prop = spec["properties"][attr]
-            item_maximum = prop.get("items", {}).get("maxLength") if model is Group else None
+            item_maximum = prop.get("items", {}).get("maxLength")
             fields[field] = dict(
                 required=attr in spec.get("required", []),
                 maximum=prop.get("maxLength"),
                 maximum_items=prop.get("maxItems"),
                 maximum_item_length=item_maximum,
+                unique_items=prop.get("uniqueItems", False),
                 pattern=prop.get("pattern"),
                 default=prop.get("default"),
                 model=model.__name__,
@@ -92,6 +99,20 @@ def editor_contract():
             "send_when": "nonempty",
             "default": "",
         }
+    fields["quote"] = fields["quote"] | {
+        "required": False,
+        "request_required": fields["quote"]["required"],
+        "send_when": "yes-or-no",
+    }
+    source_attributes = ("document", "revision", "section")
+    fields["source"] = dict(
+        required=False,
+        request_required=all(name in Fact.model_json_schema()["required"] for name in source_attributes),
+        send_when="yes-or-no",
+        model=Fact.__name__,
+        attributes=source_attributes,
+        default="",
+    )
     fields["field-key"] = dict(
         required=True,
         maximum=CUSTOM_METADATA_KEY_MAX,
@@ -116,6 +137,18 @@ def editor_contract():
         action=inquiry["if"]["properties"]["action"]["const"],
     )
     schema = Revision.model_json_schema()
+    metadata_schema = schema["properties"]["metadata"]
+    (metadata_array,) = (item for item in metadata_schema["anyOf"] if item["type"] == "array")
+    fields["doc-metadata"] = dict(
+        required="metadata" in schema.get("required", []),
+        maximum=None,
+        maximum_items=metadata_array["maxItems"],
+        maximum_item_length=metadata_array["items"]["maxLength"],
+        pattern=None,
+        default=metadata_schema.get("default"),
+        model=Revision.__name__,
+        attribute="metadata",
+    )
     revision_reason = schema["properties"]["reason"]
     (reason_text,) = (option for option in revision_reason["anyOf"] if option["type"] == "string")
     fields["revision-reason"] = dict(

@@ -32,7 +32,11 @@ def verdict(root, source, records, limits):
         try:
             is_unit = filename == "unit-coverage.json"
             coverage[filename] = verify_measurements(
-                data, limits, coverage_inventory(is_unit), independent=independent_unit_files() if is_unit else ()
+                data,
+                limits,
+                coverage_inventory(is_unit),
+                independent=independent_unit_files() if is_unit else (),
+                is_unit=is_unit,
             )
         except ValueError as exc:
             raise ValueError(f"{filename}: {exc}") from exc

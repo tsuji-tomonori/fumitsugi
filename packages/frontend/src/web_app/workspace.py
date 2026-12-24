@@ -558,8 +558,95 @@ def condition_summary(doc):
     return "文書の公開条件・閲覧範囲　" + ("設定済み" if configured else "上位設定を継承")
 
 
+def clear_approval_preview(_event=None):
+    if target := document.getElementById("approval-preview-result"):
+        target.replaceChildren()
+
+
 def update_summary(event):
     event.currentTarget.querySelector("summary").textContent = condition_summary(conditions())
+    clear_approval_preview()
+
+
+async def try_approval_route():
+    doc = state["view"]["settings"]
+    proposed = conditions()
+    applicant = value("approval-preview-applicant")
+    clear_approval_preview()
+    result = await request(
+        "documents/" + doc["id"] + "/approval-preview",
+        "POST",
+        {"applicant": applicant, "settings": {"project": doc["project"], "expected": doc["sequence"], **proposed}},
+    )
+    if proposed != conditions() or applicant != value("approval-preview-applicant"):
+        notify("入力が変わりました。再度試行してください。")
+        return
+    target = document.getElementById("approval-preview-result")
+    labels = {
+        "admin": "管理者",
+        "project_leader": "所有プロジェクトのリーダー",
+        "department": "上位部署のリーダー",
+        "provider": "所有プロジェクトのメンバー",
+        **{group["id"]: group["name"] + "のリーダー" for group in state["groups"]},
+    }
+
+    def line(label, steps):
+        node = document.createElement("p")
+        node.textContent = (
+            label
+            + "："
+            + (
+                " → ".join(labels.get(step, step.removeprefix("person/")) for step in steps)
+                if steps
+                else "承認段階なし"
+            )
+        )
+        target.appendChild(node)
+
+    for key, label in (("saved", "現在の設定"), ("candidate", "次回申請（未保存の条件）")):
+        route = result[key]
+        line(label + "・公開", route["publication"])
+        line(label + "・閲覧", route["access"])
+        node = document.createElement("p")
+        node.textContent = (
+            label
+            + "・申請者の範囲："
+            + ("対象外" if not route["audience"] else "編集者" if route["editor"] else "閲覧対象者")
+        )
+        target.appendChild(node)
+        node = document.createElement("p")
+        node.textContent = label + "・閲覧方式：" + ("申請制" if route["requires_access"] else "直接閲覧")
+        target.appendChild(node)
+    for key, label in (("pending_publication", "進行中の公開申請"), ("pending_access", "進行中の閲覧申請")):
+        if pending := result[key]:
+            line(label + "（" + pending["status"] + "）", pending["steps"])
+        else:
+            node = document.createElement("p")
+            node.textContent = label + "：なし"
+            target.appendChild(node)
+    notify("試行結果を表示しました。設定、承認、申請は変更していません。")
+
+
+def approval_preview_controls():
+    def try_route(event):
+        clear_approval_preview()
+        if validation(event.currentTarget.parentElement) and validation(
+            document.getElementById("document-settings")
+        ):
+            asyncio.ensure_future(perform(try_approval_route, (), event.currentTarget, keep_view=True))
+
+    with t.details(on_input=clear_approval_preview):
+        t.summary("承認経路の試行")
+        field(
+            "approval-preview-applicant",
+            "試行する申請者ID",
+            state["me"]["subject"],
+            count_characters=True,
+            disabled=not state["me"]["admin"],
+        )
+        t.p("現在の設定と未保存の条件を比べます。申請者本人または管理者が試行できます。")
+        t.button("保存せず承認経路を試行", type="button", on_click=try_route)
+        t.div(id="approval-preview-result", role="status")
 
 
 def restrictions(doc, document_settings=True):
@@ -720,10 +807,11 @@ def edit_page():
             submission_controls(doc)
         if not doc.get("can_configure"):
             return
-        with t.details(data_edit="true", on_input=update_summary):
+        with t.details(id="document-settings", data_edit="true", on_input=update_summary):
             t.summary(condition_summary(settings_doc))
             restrictions(settings_doc)
             button("条件を更新", settings, validate=True, cancel=True)
+        approval_preview_controls()
         return
     if state["projects"]:
         with t.details(classes="panel create", data_edit="true"):

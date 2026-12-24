@@ -88,6 +88,7 @@ REGISTRY = (
             "GET /api/metadata",
             "PUT /api/metadata/{key}",
             "GET /api/approval-policy",
+            "POST /api/documents/{key}/approval-preview",
             "PUT /api/approval-policy",
             "GET /api/access-requests",
             "POST /api/documents/{key}/access-requests",
@@ -105,6 +106,7 @@ REGISTRY = (
         ],
         [
             ["ACCESS-043", "test_profile_suspension"],
+            ["ACCESS-044", "test_approval_preview"],
             ["ACCESS-001", "test_browser_session_exchange"],
             ["ACCESS-002", "test_validation"],
             ["ACCESS-003", "test_visibility"],
@@ -225,6 +227,8 @@ REGISTRY = (
             ["UI-082", "test_group_cancel_preserves_saved_settings"],
             ["UI-083", "test_personal_draft_body_bytes_before_request"],
             ["UI-084", "test_search_input_contract"],
+            ["UI-085", "test_review_fact_conditional_contract"],
+            ["UI-086", "test_collection_input_limits"],
         ],
     ),
     Requirement(

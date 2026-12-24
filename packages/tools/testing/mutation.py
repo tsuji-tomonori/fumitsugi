@@ -10,6 +10,14 @@ from xml.etree import ElementTree
 
 CASES = [
     (
+        "ACCESS-044",
+        "backend/src/governance.py",
+        "self.validate_routes(values, fence=False)",
+        "self.validate_routes(values, fence=True)",
+        "approval_preview",
+        "[approval-preview-no-write] 試行は物理行と版を変えない",
+    ),
+    (
         "OPS-018",
         "backend/src/event_log.py",
         "identifier(trace) or request_id",
@@ -145,7 +153,14 @@ def main():
             clean = check(folder, node)
             path.write_text(text.replace(original, mutant), encoding="utf-8")
             broken = check(folder, node, reason)
-            issue = {"PUB-035": 85, "ACCESS-040": 86, "OPS-051": 126, "OPS-053": 126, "OPS-055": 119}.get(cid, 87)
+            issue = {
+                "ACCESS-044": 105,
+                "PUB-035": 85,
+                "ACCESS-040": 86,
+                "OPS-051": 126,
+                "OPS-053": 126,
+                "OPS-055": 119,
+            }.get(cid, 87)
             proof = fixed(issue, node, reason, broken, clean)
             results.append(
                 dict(

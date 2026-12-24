@@ -9,6 +9,28 @@ module.exports = async function sharedPalette(page) {
     "@keyframes hint { from { color: rgb(18 104 94); } to { color: var(--brand-fill); } }");
   assert.equal(sample.length,1,"[ui-keyframe-palette]");
   assert.ok(sample[0].startsWith("@keyframes hint 0% / color:"),"[ui-keyframe-color]");
+  assert.deepEqual(await paintSyntaxErrors(page),[],"[ui-common-paint-syntax]");
+  const controls = `
+    .shared { border: var(--gap) solid var(--edge); outline: 2px solid var(--focus); }
+    .shared-shadow { filter: drop-shadow(0 1px 2px var(--shadow)); text-shadow: 0 1px var(--ink); }
+    .shared-art { stroke: currentColor; fill: var(--surface); background-image: url("/図(1).png"); }
+    .shared-spacing { gap: var(--gap) var(--space); }
+    .mixed-border { border: var(--gap) solid rebeccapurple; }
+    .mixed-outline { outline: var(--gap) solid oklch(45% .1 35); }
+    .mixed-fallback { text-shadow: 1px 2px var(--ink, red); }
+    .direct-shadow { filter: drop-shadow(0 1px 2px rgb(18 104 94)); }
+    .direct-stroke { stroke: hsl(20 40% 30%); }
+    .direct-accent { accent-color: color-mix(in srgb, red, white); }
+    .local-spacing { --action-padding: 0; }
+    .local-gap { --gap-tight: 20px; gap: var(--gap-tight); }
+    .direct-gap { gap: 3px; }
+    .gap-fallback { column-gap: var(--gap, 3px); }
+    @media (max-width: 321px) { .narrow-color { border-inline-start: var(--gap) solid #fff; } }
+  `;
+  assert.deepEqual(await paintSyntaxErrors(page,controls),[
+    ".mixed-border", ".mixed-outline", ".mixed-fallback", ".direct-shadow", ".direct-stroke",
+    ".direct-accent", ".local-spacing", ".local-gap", ".direct-gap", ".gap-fallback", ".narrow-color",
+  ],"[ui-common-paint-negative-controls]");
 };
 
 async function paletteErrors(page,probe="") {
@@ -56,6 +78,68 @@ async function paletteErrors(page,probe="") {
       }
     }
     return problems;
+  },probe);
+}
+
+
+// CSSOM は var() を含む短縮形の長いプロパティを空のまま返す。短縮形や描画関数も調べる。
+async function paintSyntaxErrors(page,probe="") {
+  return page.evaluate(probe=>{
+    function* styles(rules) {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule) yield [rule.selectorText,rule.style];
+        if (rule instanceof CSSKeyframeRule) yield ["@keyframes "+rule.parentRule.name+" "+rule.keyText,rule.style];
+        if (rule.cssRules) yield* styles(rule.cssRules);
+      }
+    }
+    // 関数・引用文字列を一つの構文要素として読む。コンマや空白を含む URL も色扱いしない。
+    function* atoms(value) {
+      const tokens = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^(),\s]+|[(),]/g;
+      let depth=0,start=0;
+      for (const token of value.matchAll(tokens)) {
+        const word=token[0];
+        if (word==="(") depth++;
+        else if (word===")") depth--;
+        else if (depth===0 && word!==",") start=token.index;
+        if (depth===0 && word!=="(" && word!=="," && value[token.index+word.length]!=="(") {
+          yield value.slice(start,token.index+word.length);
+        }
+      }
+    }
+    const colorFunction = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk)\(/i;
+    function literalColor(atom) {
+      if (/^url\(/i.test(atom) || /^(?:currentcolor|inherit|initial|none)$/i.test(atom)) return false;
+      if (/^var\(/i.test(atom)) {
+        return [...atoms(atom.slice(4,-1))].slice(1).some(literalColor);
+      }
+      if (colorFunction.test(atom)) return true;
+      if (atom.includes("(")) return [...atoms(atom.slice(atom.indexOf("(")+1,-1))].some(literalColor);
+      return CSS.supports("color",atom);
+    }
+    const sheet = document.querySelector('link[href="/ui.css"]').sheet;
+    const rules = [...styles(sheet.cssRules)];
+    if (probe) {
+      const extra = new CSSStyleSheet(); extra.replaceSync(probe);
+      rules.push(...styles(extra.cssRules));
+    }
+    const shorthands = ["border","border-top","border-right","border-bottom","border-left",
+      "border-block","border-inline","border-block-start","border-block-end","border-inline-start",
+      "border-inline-end","outline","column-rule","text-decoration","background"];
+    const extras = new Set(["fill","stroke","filter","backdrop-filter","text-shadow","box-shadow",
+      "accent-color","caret-color","text-decoration-color","stop-color","flood-color","lighting-color"]);
+    const gaps = new Set(rules.filter(([selector])=>selector===":root").flatMap(([,style])=>
+      [...style].filter(key=>key==="--space" || /^--gap(?:-|$)/.test(key))));
+    return rules.flatMap(([selector,style])=>{
+      const keys = [...new Set([...shorthands,...[...style].filter(key=>extras.has(key))])];
+      const paint = keys.some(key=>[...atoms(style.getPropertyValue(key))].some(literalColor));
+      const spacing = selector!==":root" && [...gaps,"--action-padding","--action-inline-space"]
+        .some(key=>style.getPropertyValue(key));
+      const gap = style.getPropertyValue("gap") ||
+        ["row-gap","column-gap"].map(key=>style.getPropertyValue(key)).join(" ");
+      const directGap = [...atoms(gap)].some(atom=>
+        !gaps.has(/^var\(\s*(--[\w-]+)\s*\)$/.exec(atom)?.[1]));
+      return paint || spacing || directGap ? [selector] : [];
+    });
   },probe);
 }
 

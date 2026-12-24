@@ -357,6 +357,10 @@ def test_policy_provenance(tmp_path, monkeypatch):
         "全体の行詳細不一致",
         "単体の分岐詳細重複",
         "単体個別分岐不足",
+        "画面単体分岐不足",
+        "検査器単体行不足",
+        "画面単体欠測",
+        "検査器単体欠測",
     ],
 )
 def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, coverage_samples):
@@ -403,6 +407,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     backend = "packages/backend/src/operations.py"
     agent = "packages/agent/src/embeddings.py"
     reviews = "packages/backend/src/reviews.py"
+    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    tools = "packages/tools/testing/coverage_gate.py"
     unit = [
         infra,
         shared,
@@ -412,6 +418,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/backend/src/event_log.py",
         "packages/model/src/decision.py",
         "packages/database/src/store.py",
+        frontend,
+        tools,
     ]
     full = [*unit, runtime]
     for name in full:
@@ -434,6 +442,15 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         if scenario == "単体個別分岐不足" and scope == unit:
             package_files[backend]["summary"]["covered_branches"] = 100
             package_files[reviews]["summary"]["covered_branches"] = 84
+        if scope == unit:
+            if scenario == "画面単体分岐不足":
+                package_files[frontend]["summary"]["covered_branches"] = 84
+            if scenario == "検査器単体行不足":
+                package_files[tools]["summary"]["covered_lines"] = 89
+            if scenario == "画面単体欠測":
+                del package_files[frontend]
+            if scenario == "検査器単体欠測":
+                del package_files[tools]
         if scenario == "単体で対象外補填" and scope == unit:
             package_files[backend]["summary"]["covered_branches"] = 80
             package_files[runtime] = {"summary": counts | {"covered_branches": 100}}
@@ -456,6 +473,14 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     if scenario == "正常":
         result = verdict(tmp_path, source, records, limits)
         assert result["実行件数"] == 2 and result["受入条件"] == {"合格": 1, "対象外": 1}
+        assert result["網羅率の通過数と総数"]["unit-coverage.json"]["frontend"] == {
+            "line": (90, 100),
+            "branch": (85, 100),
+        }
+        assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
+            "line": (90, 100),
+            "branch": (85, 100),
+        }
     else:
         errors = {
             "検査式未実行": "受入条件の未達: .*検査式未実行",
@@ -468,6 +493,10 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "全体の行詳細不一致": r"^coverage.json: .*covered_lines",
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
+            "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 84/100",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 89/100",
+            "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
+            "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
         }
         with expected_error(ValueError, match=errors.get(scenario)):
             verdict(tmp_path, source, records, limits)
@@ -1316,27 +1345,53 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
 
 
 @pytest.mark.parametrize("metric,covered", [("line", 89), ("branch", 84)])
-def test_independent_unit_coverage_cannot_be_offset(coverage_samples, expected_error, metric, covered):
-    """同じパッケージが合格しても、規程判定の単体計測が下限未満・未取得なら拒否する。"""
-    from packages.tools.testing.coverage_gate import REQUIRED_PACKAGES, verify_measurements
+@pytest.mark.parametrize(
+    "package,target",
+    [
+        ("backend", "packages/backend/src/reviews.py"),
+        ("frontend", "packages/frontend/src/web_app/markdown_import.py"),
+        ("tools", "packages/tools/testing/coverage_gate.py"),
+    ],
+)
+def test_independent_unit_coverage_cannot_be_offset(
+    coverage_samples, expected_error, metric, covered, package, target
+):
+    """同じパッケージが合格しても、規程判定・文書取込み・網羅率検査器の単体計測が下限未満・未取得なら拒否する。"""
+    from packages.tools.testing.coverage_gate import UNIT_PACKAGES, verify_measurements
 
-    target = "packages/backend/src/reviews.py"
     limits = {"line": 90, "branch": 85}
     totals = dict(num_statements=100, num_branches=100, covered_lines=100, covered_branches=100)
-    files = {prefix + "enough.py": coverage_samples(totals) for prefix in REQUIRED_PACKAGES.values()}
+    files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
     counts = totals | {f"covered_{'lines' if metric == 'line' else 'branches'}": covered}
     files[target] = coverage_samples(counts)
     expected = set(files)
     report = {"meta": {"branch_coverage": True}, "files": files}
-    totals_backend = verify_measurements(report, limits, expected)["backend"]
-    assert totals_backend[metric] == (100 + covered, 200)
-    with expected_error(ValueError, match=rf"src/reviews\.py {metric}: {covered}/100"):
-        verify_measurements(report, limits, expected, independent={target})
+    assert verify_measurements(report, limits, expected, is_unit=True)[package][metric] == (100 + covered, 200)
+    with expected_error(ValueError, match=rf"{Path(target).stem}\.py {metric}: {covered}/100"):
+        verify_measurements(report, limits, expected, independent={target}, is_unit=True)
     files[target] = coverage_samples(totals | dict(covered_lines=90, covered_branches=85))
-    assert verify_measurements(report, limits, expected, independent={target})["backend"]["branch"] == (185, 200)
+    assert verify_measurements(report, limits, expected, independent={target}, is_unit=True)[package][
+        "branch"
+    ] == (
+        185,
+        200,
+    )
+    # 対象パッケージそのものの不足は独立対象を指定しなくても拒否する。
+    files[UNIT_PACKAGES[package] + "enough.py"] = coverage_samples(counts)
+    files[target] = coverage_samples(counts)
+    with expected_error(ValueError, match=rf"{package} {metric}"):
+        verify_measurements(report, limits, expected, is_unit=True)
+    files[UNIT_PACKAGES[package] + "enough.py"] = coverage_samples(totals)
     del files[target]
     with expected_error(ValueError, match="独立単体計測の対象がありません"):
-        verify_measurements(report, limits, set(files), independent={target})
+        verify_measurements(report, limits, set(files), independent={target}, is_unit=True)
+    del files[UNIT_PACKAGES[package] + "enough.py"]
+    with expected_error(ValueError, match=f"{package}: 測定値がありません"):
+        verify_measurements(report, limits, set(files), is_unit=True)
+    files[UNIT_PACKAGES[package] + "enough.py"] = coverage_samples(totals)
+    files["packages/model/encoder/handler.py"] = coverage_samples(totals)
+    with expected_error(ValueError, match="単体パッケージの計測範囲外: packages/model/encoder/handler.py"):
+        verify_measurements(report, limits, set(files), is_unit=True)
 
 
 def test_coverage_inventory(expected_error):

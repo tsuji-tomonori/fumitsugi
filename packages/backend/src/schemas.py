@@ -80,6 +80,11 @@ class Document(RouteSettings):
     viewers: Keys = []
 
 
+class ApprovalPreview(Input):
+    applicant: Text
+    settings: Document
+
+
 class Section(Input):
     heading: Text
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
@@ -154,7 +159,7 @@ class AnswerQuery(Query):
 class Rule(Input):
     project: Text
     title: Text
-    checks: Annotated[list[Text], Field(min_length=1, max_length=24)]
+    checks: Annotated[list[Text], Field(min_length=1, max_length=24, json_schema_extra={"uniqueItems": True})]
 
     @model_validator(mode="after")
     def distinct(self):

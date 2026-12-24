@@ -1,6 +1,8 @@
+from editor_contract import FORM_FIELDS
+from js import Event, document
 from puepy import t
 from session import request
-from ui import button, choices, field, navigate, state, value, words
+from ui import bubbles_options, button, choices, field, navigate, state, value, words
 
 
 async def propose():
@@ -74,6 +76,34 @@ def verdict(result):
                 t.p("確認済みの根拠がありません。")
 
 
+def fact_requirement(event, index):
+    if event.target.id != f"truth-{index}":
+        return
+    selected = value(f"truth-{index}") in ("yes", "no")
+    source = document.getElementById(f"source-{index}")
+    quote = document.getElementById(f"quote-{index}")
+    if selected:
+        quote.setAttribute("data-max-characters", FORM_FIELDS["quote"]["maximum"])
+    else:
+        quote.removeAttribute("data-max-characters")
+    for key, control in (("source", source), ("quote", quote)):
+        required = selected and FORM_FIELDS[key]["request_required"]
+        control.required = required
+        label = control.labels.item(0)
+        marker = label.querySelector(".required")
+        if required and not marker:
+            marker = document.createElement("span")
+            marker.className = "required"
+            marker.title = "必須"
+            marker.setAttribute("aria-hidden", "true")
+            marker.textContent = "* "
+            label.prepend(marker)
+        elif not required and marker:
+            marker.remove()
+        if not required:
+            control.dispatchEvent(Event.new("input", bubbles_options()))
+
+
 def reviews():
     if result := state["result"]:
         verdict(result)
@@ -81,7 +111,7 @@ def reviews():
         t.h2(rule["title"])
         with t.div(data_edit="true"):
             for i, check in enumerate(rule["checks"]):
-                with t.div(classes="panel"):
+                with t.div(classes="panel", on_change=lambda e, n=i: fact_requirement(e, n)):
                     t.h3(check)
                     hits = state["candidates"][check]
                     choices(
@@ -97,14 +127,14 @@ def reviews():
                         with t.details():
                             t.summary(f"{h['title']} · {h['heading']}")
                             t.p(h["text"])
-                    field(f"quote-{i}", "判断に使う原文の引用")
+                    field(f"quote-{i}", "判断に使う原文の引用", count_characters=True, conditional=True)
                     choices(
                         f"truth-{i}",
                         "レビュー担当者の確認",
                         [("?", "根拠不足"), ("yes", "適合"), ("no", "不適合")],
                         "?",
                     )
-            button("判定を確定", evaluate, rule, style="primary", cancel=True)
+            button("判定を確定", evaluate, rule, style="primary", validate=True, cancel=True)
         return
     with t.details(classes="panel", data_edit="true", data_collapse_on_cancel="true"):
         t.summary("レビュー規程を提案")

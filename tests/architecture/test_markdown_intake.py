@@ -48,10 +48,56 @@ def test_markdown_intake():
     assert [(problem.name, problem.index) for problem in total] == [("添付", None)]
     duplicates = check_files([("出張.md", 500), ("A.xlsx", 100), ("A.xlsx", 100), ("a.xlsx", 100)], limits)
     assert [(problem.name, problem.index) for problem in duplicates] == [("A.xlsx", 2), ("a.xlsx", 3)]
-    with pytest.raises(ValueError, match="先頭"):
-        outline("## 本文\n内容", sections, limits)
-    with pytest.raises(ValueError, match="本文"):
-        outline("# 文書名\n## 見出し\n" + "あ" * 8001, sections, limits)
+    # 配布版と同じ制約で、ファイル個別の上限と選択全体の上限を別々に確かめる。
+    md_limit = limits["text_bytes"] + 4 * (limits["title"] + 8 + limits["sections"] * (limits["heading"] + 8))
+    assert check_files([("出張.md", md_limit)], limits) == []
+    (long_md,) = check_files([("出張.md", md_limit + 1)], limits)
+    assert (long_md.name, long_md.index) == ("出張.md", 0)
+    assert "Markdownが大きすぎます" in long_md.message
+    (invalid_name,) = check_files([("出張.md", 500), ("..", 1)], limits)
+    assert (invalid_name.name, invalid_name.index, invalid_name.message) == (
+        "..",
+        1,
+        "ファイル名を変更してください。",
+    )
+    (missing_md,) = check_files([("資料.xlsx", 1)], limits)
+    assert (missing_md.name, missing_md.index) == ("Markdown", None)
+    multiple_md = check_files([("出張.md", 50), ("精算.md", 50)], limits)
+    assert [(problem.name, problem.index, problem.message) for problem in multiple_md] == [
+        ("出張.md", 0, ".mdファイルを1件だけ選んでください。"),
+        ("精算.md", 1, ".mdファイルを1件だけ選んでください。"),
+    ]
+    permitted = [("出張.md", 50), *((f"資料{index}.xlsx", 1) for index in range(limits["attachments"]))]
+    assert check_files(permitted, limits) == []
+    (over_count,) = check_files([*permitted, ("最後.xlsx", 1)], limits)
+    assert (over_count.name, over_count.index) == ("最後.xlsx", limits["attachments"] + 1)
+    assert "添付は" in over_count.message
+
+    for text in ("## 本文\n内容", "", "\n\n"):
+        with pytest.raises(ValueError, match="先頭"):
+            outline(text, sections, limits)
+    title = "字" * limits["title"]
+    assert outline("# " + title + "\n## 見出し\n内容", sections, limits)[0] == title
+    with pytest.raises(ValueError, match="文書名"):
+        outline("# " + title + "字", sections, limits)
+    sections_at_limit = "\n".join(f"## 節{index}\n本文" for index in range(limits["sections"]))
+    assert len(sections(outline("# 出張\n" + sections_at_limit, sections, limits)[1])) == limits["sections"]
+    with pytest.raises(ValueError, match="本文は.*節以内"):
+        outline("# 出張\n" + sections_at_limit + "\n## 更なる節\n本文", sections, limits)
+    heading = "字" * limits["heading"]
+    assert sections(outline("# 出張\n## " + heading + "\n内容", sections, limits)[1])[0]["heading"] == heading
+    with pytest.raises(ValueError, match="見出し"):
+        outline("# 出張\n## " + heading + "字\n本文", sections, limits)
+    with pytest.raises(ValueError, match="各節の本文"):
+        outline("# 文書名\n## 見出し\n" + "あ" * (limits["section"] + 1), sections, limits)
+    # 各節の文字数内でも、日本語のUTF-8バイト数が全体上限を越える場合は別のエラー。
+    long_body = "\n".join(
+        f"## 大きな節{index}\n" + "字" * limits["section"] for index in range(limits["sections"])
+    )
+    with pytest.raises(ValueError, match="本文は.*バイト以内"):
+        outline("# 文書名\n" + long_body, sections, limits)
+    invalid_link = "[資料](<./%FF.xlsx>)"
+    assert list(attachment_spans(invalid_link, ["資料.xlsx"])) == [("span", invalid_link, None)]
 
 
 def test_intake_missing_attachment_recovery():
