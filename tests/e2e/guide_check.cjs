@@ -64,6 +64,7 @@ const assert=require("node:assert/strict");
       await step.evaluate(el => el.closest("details.panel").open = true);
       assert.equal(await step.locator("p").innerText(),guideInstructions[id],id);
       for (const mode of ["light","dark"]) {
+        console.log("guide image",JSON.stringify({id,mode,...page.viewportSize()}));
         await page.getByLabel("表示モード").selectOption(mode);
         const shot = step.locator(".guide-"+mode);
         const original = shot.getByRole("link");
@@ -82,11 +83,16 @@ const assert=require("node:assert/strict");
         await image.close();
         const details = shot.locator("details");
         if (!await details.evaluate(el => el.open)) await details.locator("summary").click();
-        await details.locator("img").evaluate(async img => {
+        const marked=details.locator("img");
+        const expectedMarked="/guide-images/"+id+"-"+mode+"-marked.png";
+        assert.equal(await marked.getAttribute("src"),expectedMarked,id);
+        await marked.scrollIntoViewIfNeeded();
+        await marked.evaluate(async img => {
           if (img.complete && !img.naturalWidth) img.src = img.src;
           await img.decode();
         });
-        assert.ok((await details.locator("img").getAttribute("src")).endsWith("-"+mode+"-marked.png"));
+        assert.ok(await marked.evaluate(img=>img.complete&&img.naturalWidth>0),id);
+        assert.equal(await marked.getAttribute("src"),expectedMarked,id);
       }
       const destination = step.getByRole("link",{name:heading+"を開く",exact:true});
       assert.equal(await destination.getAttribute("href"),route,id);
