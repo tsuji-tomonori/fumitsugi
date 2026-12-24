@@ -76,8 +76,13 @@ def database_docs(out):
                     continue
                 name = call.func.attr
                 owner = ast.unparse(call.func.value)
-                if name == "document_audit" and owner.split(".")[-1] == "db":
-                    usage["audit", "文書別の索引照会"].add(f"`{path.stem}.{func.name}`")
+                if owner.split(".")[-1] == "db" and name in {"document_audit", "indexed_audit", "record_audit"}:
+                    for kind, operation in {
+                        "document_audit": (("audit", "文書別の索引照会"),),
+                        "indexed_audit": (("audit-trace", "要求IDの索引照会"), ("audit", "要求IDの監査照会")),
+                        "record_audit": (("audit", "登録"), ("audit-trace", "登録")),
+                    }[name]:
+                        usage[kind, operation].add(f"`{path.stem}.{func.name}`")
                     continue
                 if name == "row" and owner not in {"self", "self.wiki"}:
                     continue

@@ -167,3 +167,11 @@ def history(item):
         entries.append((stage_id, current[stage_id]["assignee"], voter))
         voted.add(stage_id)
     return entries
+
+
+def unvoted(item):
+    """並列段階は保存した投票先IDで未投票を識別する。"""
+    if not graph_plan(item["steps"]):
+        return item["steps"][len(item.get("votes", [])) :]
+    voted = {stage_id for stage_id, _, _ in history(item)}
+    return [step for step in item["steps"] if plan_stage(step)["id"] not in voted]

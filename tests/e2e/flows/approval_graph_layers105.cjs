@@ -39,6 +39,11 @@ module.exports = async function graphLayers105(browser, portal, captureOn) {
   const original=await api("approval-policy");
   try {
     assert.equal((await api("me")).approval_graph_enabled,true);
+    const boundGroups=[];
+    for(let i=0;i<33;i++) {
+      const group=await api("groups","POST",{kind:"部署",name:"合成・継承条件数の境界 "+i,leaders:["browser-user"]},owner,201);
+      boundGroups.push(group.id);
+    }
     for(const width of [1280,390]){
       await policy();
       const dept=await api("groups","POST",{kind:"部署",name:"合成・承認上位部署 "+width,leaders:["browser-user"],
@@ -73,6 +78,7 @@ module.exports = async function graphLayers105(browser, portal, captureOn) {
         await serial.fill("person/reviewer");
         await graph(panel,"publish-order",["person/reviewer","person/writer"],dept.id);
         await graph(panel,"read-order",["person/reviewer","person/writer"],dept.id);
+        await require("./graph_input_bounds115.cjs")(page,panel,"publish-order",panel.getByRole("button",{name:"全体の経路を保存",exact:true}),boundGroups);
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/approval-policy");
         await panel.getByRole("button",{name:"全体の経路を保存",exact:true}).press("Enter");
         const response=await saved;
@@ -104,6 +110,11 @@ module.exports = async function graphLayers105(browser, portal, captureOn) {
         await panel.getByText(/^文書の公開条件・閲覧範囲/).press("Enter");
         await graph(panel,"step-order",["person/reviewer"]);
         await graph(panel,"access-order",["person/writer"]);
+        // 一段の設定にも合法な先行参照のないIDを使い、追加の一時段を保存せず除去する。
+        await panel.locator("#step-order-add-stage").press("Enter");
+        await field(panel,"step-order",1,"assignee").fill("person/writer");
+        await require("./graph_input_bounds115.cjs")(page,panel,"step-order",panel.getByRole("button",{name:"保存",exact:true}),boundGroups);
+        await panel.locator("#step-order-graph-rows fieldset").last().getByRole("button",{name:"この段階を削除"}).press("Enter");
         const writes=[];
         page.on("request",req=>{if(req.method()==="PUT"&&new URL(req.url()).pathname==="/api/groups/"+dept.id)writes.push(req.postDataJSON());});
         await field(panel,"step-order",0,"after").fill("s1");

@@ -10,6 +10,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from itertools import chain
 from pathlib import Path
 from uuid import uuid4
 
@@ -26,6 +27,9 @@ CREATE TABLE IF NOT EXISTS entries (
 
 AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
+AUDIT_AFTER = "SELECT payload FROM entries WHERE kind='audit' AND id>=?"
+TRACE_RANGE = "SELECT payload FROM entries WHERE kind='audit-trace' AND id>=? AND id<?"
+AUDIT_BETWEEN = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 
 
 class Conflict(Exception):
@@ -122,11 +126,42 @@ class Store:
         )
         return [self.decode(kind, row) for row in rows]
 
+    @staticmethod
+    def audit_index_key(row):
+        return row["trace"].replace("-", "") + "/" + row["id"].removeprefix("y/")
+
+    def record_audit(self, row):
+        index = self.audit_index_key(row)
+        if not row["id"].startswith("y/") or len(index) > 100:
+            raise ValueError("監査索引のキーが不正です。")
+        self.put("audit", row)
+        self.put("audit-trace", {"id": index, "event": row["id"]})
+        return row
+
+    def indexed_audit(self, trace):
+        prefix = trace.replace("-", "") + "/"
+        keys = [json.loads(data)["event"] for (data,) in self.sql(TRACE_RANGE, (prefix, prefix[:-1] + "0"))]
+        for offset in range(0, len(keys), 400):
+            batch = keys[offset : offset + 400]
+            params = ",".join("?" for _ in batch)
+            for _, _, data in self.sql(
+                f"SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})", ("audit", *batch)
+            ):
+                row = json.loads(data)
+                if row.get("trace") == trace:
+                    yield row
+        # y/ の行だけが同一トランザクションで索引登録される。旧版の追記も読み落とさない。
+        for (data,) in chain(self.sql(LEGACY_AUDIT, ("y/",)), self.sql(AUDIT_AFTER, ("y0",))):
+            row = json.loads(data)
+            if row.get("trace") == trace:
+                yield row
+
     def document_audit(self, document):
-        prefix = "z/" + document + "/"
-        for (data,) in self.sql(AUDIT_RANGE, (prefix, prefix[:-1] + "0")):
-            yield json.loads(data)
-        for (data,) in self.sql(LEGACY_AUDIT, ("z/",)):
+        for version in ("y/", "z/"):
+            prefix = version + document + "/"
+            for (data,) in self.sql(AUDIT_RANGE, (prefix, prefix[:-1] + "0")):
+                yield json.loads(data)
+        for (data,) in chain(self.sql(LEGACY_AUDIT, ("y/",)), self.sql(AUDIT_BETWEEN, ("y0", "z/"))):
             row = json.loads(data)
             if row["document"] == document:
                 yield row
@@ -149,6 +184,10 @@ class Store:
         return row
 
     def remove(self, kind, key):
+        if kind == "audit" and key.startswith("y/"):
+            row = self.get("audit", key)
+            if row:
+                self.remove("audit-trace", self.audit_index_key(row))
         self.sql("DELETE FROM entries WHERE kind=? AND id=?", (kind, key))
         self.lookup.pop((kind, key), None)
         self.versions.pop((kind, key), None)

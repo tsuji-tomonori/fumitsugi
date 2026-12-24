@@ -3,7 +3,9 @@
 import ast
 import hashlib
 import json
+import re
 import subprocess
+from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
@@ -31,9 +33,16 @@ SESSION_CHECK_SHAPES = {
     "ACCESS-018": (
         ("template", "synthesize", "prepare_synthesis"),
         ("json", "os", "shutil", "subprocess", "sys", "pytest", "Path", "Template"),
-        "270cdd749e7133a01befa169f957dd21926982dce9167d08af5091c62ef45f79",
+        (
+            "270cdd749e7133a01befa169f957dd21926982dce9167d08af5091c62ef45f79",
+            # 並列承認の設定・補助モジュールも合成用の隔離checkoutへコピーする版。
+            # 認証設定の検査本体・実テンプレート読み戻しは従来どおり。
+            "4135c81d14b91dda02b3d3dd7800f2ada985fd52faa81ee03c0fd55fca5082a3",
+            # 共同床の表計算設定ファイルも合成環境に追加する版。他の検査条件は同一。
+            "796690469ee577507f29a9b45741b73a52af1e142459bec4a69e87f182473425",
+        ),
     ),
-    "ACCESS-001": ((), ("json", "Mock"), "a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef"),
+    "ACCESS-001": ((), ("json", "Mock"), ("a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef",)),
 }
 STORAGE_FIELDS = {
     "AWS::S3::Bucket": {"PublicAccessBlockConfiguration", "VersioningConfiguration", "DeletionPolicy"},
@@ -583,7 +592,7 @@ def session_asserts(sha, snapshot, cid, methods):
     if not check or check[:2] != (name, SESSION_TESTS[cid]) or not methods or set(methods) - {"POST", "DELETE"}:
         return False
     fixtures, globals_, expected = SESSION_CHECK_SHAPES[cid]
-    return session_check_shape(version_text(sha, filename) or "", name, fixtures, globals_) == expected
+    return session_check_shape(version_text(sha, filename) or "", name, fixtures, globals_) in expected
 
 
 def session_revision(sha):
@@ -648,6 +657,87 @@ def session_change(parent, sha, previous, current):
     return result
 
 
+def recorded_messages(head):
+    """Gitに実際に残った理由だけを取得する。件名や後日のPR本文から理由を推定しない。"""
+    parts = git("log", "--format=%H%x00%B%x00", head).split("\x00")
+    reasons = {}
+    for key, body in zip(parts[0::2], parts[1::2], strict=False):
+        sha = key.strip()
+        rows = []
+        for line in body.splitlines():
+            match = re.match(r"^(受入変更理由|要件への影響なし|要件への影響|要件対応)[：:][ \t]*(\S.*?)\s*$", line)
+            if match:
+                rows.append({"field": match.group(1), "text": match.group(2)})
+        if rows:
+            reasons[sha] = rows
+    return reasons
+
+
+def integration_reasons(sha, parent, messages):
+    candidates = [sha]
+    if messages and parent:
+        candidates = git("rev-list", "--reverse", f"{parent}..{sha}").splitlines()
+    entries = [{"sha": key, **row} for key in candidates for row in messages.get(key, [])]
+    explicit_reason = any(row["field"] in {"受入変更理由", "要件への影響なし"} for row in entries)
+    return {
+        "status": "Gitコミット本文の明記"
+        if explicit_reason
+        else "変更理由は未記録（対応宣言のみ）"
+        if entries
+        else "Gitに明記なし（件名のみ）",
+        "entries": entries,
+    }
+
+
+def reverse_index(rows):
+    index = defaultdict(list)
+    for row in rows:
+        shared = {
+            "sha": row["sha"],
+            "first_parent": row["first_parent"],
+            "reason": row["reason"],
+            "reason_source": row["reason_source"],
+            "recorded_reason": row["recorded_reason"],
+        }
+        for cid, kind, test in row["changes"]:
+            index[cid].append(shared | {"kind": kind, "test": [test], "via": "要件定義・受入検査の差分"})
+        for key, label in (
+            ("formal_publication", "形式モデル"),
+            ("database_migration", "DB移行"),
+            ("deployment_storage", "配備定義"),
+            ("session_route", "非掲載経路"),
+        ):
+            for cid, test in row.get(key, {}).get("links", {}).items():
+                index[cid].append(shared | {"kind": "当時の明示対応", "test": [test], "via": label})
+        for cid, details in row["implementation_impact"]["links"].items():
+            index[cid].append(shared | {"kind": "実装・資材影響候補", **details})
+    return dict(sorted(index.items()))
+
+
+def save_reverse_index(out, rows, head):
+    index = reverse_index(rows)
+    (out / "history-by-condition.json").write_text(
+        json.dumps({"source": head, "conditions": index}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    lines = [
+        "# 受入条件から統合SHAを逆引き",
+        "",
+        f"対象SHA：`{head}`",
+        "",
+        "実装・資材影響候補は静的参照に基づく候補。要件の意味変更や検査の成功を示さない。",
+        "",
+    ]
+    for cid, records in index.items():
+        lines.extend([f"## {cid}", ""])
+        for item in records:
+            test = "、".join(item["test"])
+            lines.append(
+                f"- [{item['sha'][:12]}](history.md#{item['sha']})　{item['kind']}　{test}　{item['recorded_reason']['status']}"
+            )
+        lines.append("")
+    save(out / "history-by-condition.md", lines)
+
+
 def history(out):
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("履歴が不足しています。")
@@ -661,9 +751,16 @@ def history(out):
         "DB移行の欄は、migrateと静的に参照するSCHEMA・connectの差分を示す。同じファイルの補助定義を含み、行位置・コメントは比較しない。検査の実行結果ではない。",
         "永続ストレージ配備の欄は、既知のCDK構文からS3の公開遮断・世代管理・保持とDSQLの削除保護・保持だけを比較する。合成結果・実際の配備・検査の実行結果ではない。",
         "非掲載経路の欄は、既知の /login/session のCDK登録と直接参照するハンドラ定義を比較する。稼働時の認証設定や検査の実行結果ではない。",
+        "実装・資材影響候補は当時の静的な検査参照と公開操作の登録に基づく。動的実行、要件の意味変更、検査成功は推定しない。",
+        "固定Pathのソース読取と明示比較、CJSの固定撮影ID・同じ呼出に明示された一意な要素を区別する。動的な撮影IDや曖昧な参照は推定しない。",
+        "Gitの本文に明記された理由だけを根拠とし、記載がない時期は未記録として残す。",
+        "[受入条件から統合SHAを逆引き](history-by-condition.md)",
         "",
     ]
     head = git("rev-parse", "HEAD").strip()
+    messages = recorded_messages(head)
+    from packages.tools.ci.history_impact import impact as implementation_impact
+
     introduced = False
     previous = {}
     rows = []
@@ -713,7 +810,35 @@ def history(out):
             changes=changes,
             paths=impact,
             status=state,
+            recorded_reason=integration_reasons(sha, parent, messages),
         )
+        recorded = row["recorded_reason"]
+        lines.extend(["", f"変更理由：{recorded['status']}"])
+        lines.extend(f"- `{value['sha']}` {value['field']}：{value['text']}" for value in recorded["entries"])
+        if parent and current is not None and comparison_base is not None:
+            implementation = implementation_impact(parent, sha)
+            if not comparison_base and implementation["status"] == "当時の条件台帳を復元できず":
+                implementation["status"] = "固定ID導入時（第一親に固定IDなし）"
+        else:
+            implementation = {
+                "status": "当時の固定IDまたは第一親の比較不能",
+                "changes": {},
+                "links": {},
+                "operations": {},
+                "untraced": [],
+                "unparsed": [],
+            }
+        row["implementation_impact"] = implementation
+        lines.extend(
+            [
+                "",
+                f"実装・資材影響：{implementation['status']}",
+                f"- 静的変更 {len(implementation['changes'])} 件、影響候補 {len(implementation['links'])} 条件、"
+                f"未追跡 {len(implementation['untraced'])} 件、復元不能 {len(implementation['unparsed'])} ファイル。",
+            ]
+        )
+        if implementation["links"]:
+            lines.append("- 候補条件：" + "、".join(implementation["links"]))
         if PUBLICATION_MODEL in files:
             formal = publication_change(parent, sha, comparison_base, current)
             row["formal_publication"] = formal
@@ -744,3 +869,4 @@ def history(out):
         raise ValueError("統合履歴がありません。")
     save(out / "history.md", lines)
     (out / "history.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
+    save_reverse_index(out, rows, head)

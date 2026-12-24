@@ -50,7 +50,7 @@ WRITES = {
 ALLOWED = {
     "create": {"doc", "policy", "group"},
     "draft": {"doc", "policy", "group", "personal-draft", "personal-draft-file"},
-    "submit": {"doc", "policy", "group", "rev", "audit", "index", "outbox"},
+    "submit": {"doc", "policy", "group", "rev", "audit", "audit-trace", "index", "outbox"},
 }
 
 
@@ -84,11 +84,15 @@ def checked_actions(events, checks):
             writes = {q for q in queries if not q.startswith("SELECT ")}
             if method == "GET":
                 # 詳細の読込は閲覧監査を記録する。その他の通常読込に業務の更新を混ぜない。
-                allowed = {"INSERT audit"} if path == DOC else set()
-                if not writes <= allowed:
+                allowed = {"INSERT audit", "INSERT audit-trace"} if path == DOC else set()
+                if writes != allowed:
                     raise ValueError(f"画面読込の更新先が不一致です。{action}")
                 continue
-            if not WRITES[action] <= writes or any(q.split()[-1] not in ALLOWED[action] for q in writes):
+            if (
+                not WRITES[action] <= writes
+                or any(q.split()[-1] not in ALLOWED[action] for q in writes)
+                or (("INSERT audit" in writes) != ("INSERT audit-trace" in writes))
+            ):
                 raise ValueError(f"画面操作の更新先が不一致です。{action}")
         result[action] = expected
     return result

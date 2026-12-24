@@ -1,6 +1,9 @@
 from typing import Literal
 
+from pydantic import Field
+
 from packages.backend.src.responses.common import Output
+from packages.backend.src.spreadsheet import Workbook
 
 
 class DocumentRecord(Output):
@@ -58,6 +61,7 @@ class DocumentVersion(Output):
     number: int
     status: str
     sections: list[SectionContent]
+    spreadsheet: Workbook | None = Field(default=None, exclude_if=lambda value: value is None)
     attachments: list[str]
     attachment_details: list[AttachmentDetails]
     cover: CoverImage | None = None
@@ -136,9 +140,27 @@ class Usage(Metrics):
     arrivals: int
 
 
+class AuditDecision(Output):
+    id: str
+    actor: str
+    time: str
+    result: str
+    reason_recorded: bool
+
+
 class ExportedEvent(AuditEvent):
     trace: str | None
     reason_recorded: bool | None = None
+    decision: AuditDecision | None = None
+
+
+class AuditPage(Output):
+    rows: list[ExportedEvent]
+    total: int
+    page: int
+    pages: int
+    as_of: str
+    snapshot: str
 
 
 class DraftAttachment(Output):
@@ -155,6 +177,7 @@ class SavedDraft(Output):
     attachments: list[DraftAttachment] = []
     metadata: list[str] | None = None
     cover_attachment: str | None = None
+    spreadsheet: Workbook | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class DraftLookup(Output):

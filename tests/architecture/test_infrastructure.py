@@ -33,7 +33,12 @@ def synthesize(work, pins=None):
         copied.parent.mkdir(parents=True)
         shutil.copytree(script.parents[1] / "tools/ci/cognito", work / "packages/tools/ci/cognito")
         shutil.copyfile(script, copied)
+        shutil.copyfile(script.with_name("approval_graph_floor.py"), copied.with_name("approval_graph_floor.py"))
         (work / "deploy").mkdir()
+        shutil.copyfile(script.parents[2] / "deploy/approval-graph.json", work / "deploy/approval-graph.json")
+        shutil.copyfile(
+            script.parents[2] / "deploy/native-spreadsheet.json", work / "deploy/native-spreadsheet.json"
+        )
         (work / "deploy/rollback.json").write_text(json.dumps(pins), encoding="utf-8")
         script = copied
     subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
@@ -58,8 +63,59 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
         app = App(outdir=str(tmp_path / f"assembly-{index}"))
         return PortalStack(app, "Fumitsugi", env=scope, asset_root=tmp_path, **options)
 
-    default = Template.from_stack(stack("default"))
+    graph_default = tmp_path / "graph-default.json"
+    graph_default.write_text(json.dumps({"enabled": False, "floor": None, "activation_run": None}))
+    native_default = tmp_path / "native-default.json"
+    native_default.write_text(json.dumps({"enabled": False, "floor": None, "activation_run": None}))
+    default = Template.from_stack(stack("default", graph_file=graph_default, native_file=native_default))
     assert len(default.find_resources("AWS::Lambda::Version")) == 3
+    [api_default] = [
+        row["Properties"]["Environment"]["Variables"]
+        for row in default.find_resources("AWS::Lambda::Function").values()
+        if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
+    ]
+    assert api_default["FUMITSUGI_APPROVAL_GRAPH_FORMAT"] == "1"
+    assert api_default["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "0"
+    assert default.to_json()["Outputs"]["ApprovalGraphFloor"]["Value"] == "null"
+    assert default.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"] == "null"
+    assert api_default["FUMITSUGI_NATIVE_SPREADSHEET_FORMAT"] == "1"
+    assert api_default["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"
+    graph_file = tmp_path / "graph.json"
+    floor = {"version": 9, "source_sha": "c" * 40, "production_run": 17}
+    graph_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 18}))
+    native_file = tmp_path / "native.json"
+    native_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
+    active = Template.from_stack(stack("graph", graph_file=graph_file, native_file=native_file))
+    [api_active] = [
+        row["Properties"]["Environment"]["Variables"]
+        for row in active.find_resources("AWS::Lambda::Function").values()
+        if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
+    ]
+    assert api_active["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "1"
+    assert json.loads(active.to_json()["Outputs"]["ApprovalGraphFloor"]["Value"]) == floor
+    assert json.loads(active.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"]) == floor
+    assert api_active["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"
+    native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 18}))
+    with expected_error(ValueError, match="本番編集"):
+        stack("native-not-ready", graph_file=graph_file, native_file=native_file)
+    native_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
+    graph_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
+    graph_pins = tmp_path / "graph-pins.json"
+    graph_pins.write_text(json.dumps({"Api": 9}))
+    fallback = Template.from_stack(
+        stack("graph-pin", graph_file=graph_file, native_file=native_file, pins_file=graph_pins)
+    )
+    assert json.loads(fallback.to_json()["Outputs"]["ApprovalGraphFloor"]["Value"]) == floor
+    assert json.loads(fallback.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"]) == floor
+    [pinned_api] = [
+        row["Properties"]
+        for key, row in fallback.find_resources("AWS::Lambda::Alias").items()
+        if key.startswith("ApiLive")
+    ]
+    assert pinned_api["FunctionVersion"] == "9"
+    graph_pins.write_text(json.dumps({"Api": 8}))
+    with expected_error(ValueError, match="互換性床"):
+        stack("graph-pin-too-old", graph_file=graph_file, native_file=native_file, pins_file=graph_pins)
     source = "a" * 40
     monkeypatch.setenv("VERIFIED_COMMIT", source)
     template = Template.from_stack(stack("pinned", pins_file=pins))

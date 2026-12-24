@@ -23,6 +23,11 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
     await api("approval-policy","PUT",{expected:policy.generation,steps:[],access_steps:[],auto_values:[]});
     const project=await api("groups","POST",{kind:"プロジェクト",name:"合成・並列承認",leaders:["browser-user"],members:["reviewer","writer"]});
     const exclusion=await api("groups","POST",{kind:"部署",name:"合成・条件外",leaders:["reader"]});
+    const boundGroups=[];
+    for(let i=0;i<33;i++) {
+      const group=await api("groups","POST",{kind:"部署",name:"合成・条件数の境界 "+i,leaders:["browser-user"]});
+      boundGroups.push(group.id);
+    }
     for (const width of [1280,390]) {
       const doc=await api("documents","POST",{project:project.id});
       const path="documents/"+doc.id;
@@ -75,6 +80,7 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
         await settings.locator("#"+order+"-graph-error").getByText(/適用条件が成立しません/).waitFor();
         await field(1,"unless_any").fill(exclusion.id);
         assert.equal(await settings.locator("#"+order+"-graph-error").innerText(),"");
+        await require("./graph_input_bounds115.cjs")(page,settings,order,settings.getByRole("button",{name:"条件を更新"}),boundGroups);
         const access="access-order";
         await settings.locator("#"+access+"-mode").selectOption("graph");
         await settings.locator("#"+access+"-add-stage").press("Enter");
@@ -117,6 +123,8 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
           const choices=await selection.locator("option").evaluateAll(options=>options.map(o=>o.value).filter(Boolean));
           assert.deepEqual(choices,[doc.id+"/"+stage],"担当・先行段階が一致する候補だけ");
           await selection.selectOption(doc.id+"/"+stage);
+          if(index===0) await require("./stage_selection_cancel115.cjs")(
+            page,selection,doc.id+"/"+stage,choices,()=>api(path+"?workspace=true"),"/api/"+path+"/votes");
           if(index===0 && captureOn) await captureOn(page,"105-graph-progress-"+width,page.locator(".approval-graph").first());
           const response=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+path+"/votes");
           await page.getByRole("button",{name:"この版を承認",exact:true}).press("Enter");
@@ -132,6 +140,10 @@ module.exports = async function approvalGraph(browser, portal, captureOn) {
         try {
           const selection=page.locator("#access-stage-"+request.id);
           await selection.selectOption(doc.id+"/"+stage);
+          if(stage==="s2") await require("./stage_selection_cancel115.cjs")(
+            page,selection,doc.id+"/"+stage,[doc.id+"/"+stage],
+            async()=> (await api("access-requests","GET",undefined,token)).find(item=>item.id===request.id),
+            "/api/access-requests/"+request.id+"/votes");
           if(stage==="s2" && captureOn) await captureOn(page,"105-graph-access-"+width,page.locator(".approval-graph").first());
           const response=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/access-requests/"+request.id+"/votes");
           await page.getByRole("button",{name:"閲覧を承認",exact:true}).press("Enter");

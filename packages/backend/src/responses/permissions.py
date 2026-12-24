@@ -8,6 +8,7 @@ PERMISSIONS = {
     "my_profile": "本人の氏名と表示名",
     "save_profile": "利用中の本人、読込時と同じ世代のみ",
     "usage_summary": "閲覧できる公開文書の所有者または所属の監査担当",
+    "audit_records": "当該組織に現在所属する管理者・監査担当のみ、再取得時も対象を再照合",
     "audit_export": "当該組織に現在所属する管理者・監査担当のみ",
     "messages_list": "現在の所属と要対応状況に応じた本人の通知",
     "read_message": "本人に現在表示できる通知だけ",

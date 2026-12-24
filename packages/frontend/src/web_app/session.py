@@ -70,6 +70,9 @@ async def request(path, method="GET", data=None, *, binary=False, answer_proof=N
             raise ServiceUnavailable(str(message))
         if response.status == 409:
             raise StaleDecision(str(message))
+        if response.status == 403 and message == "このアカウントの利用は停止されています。":
+            store.removeItem("access")
+            raise ValueError(str(message))
         if response.status in (403, 404):
             raise ResourceUnavailable(str(message))
         raise ValueError(str(message))

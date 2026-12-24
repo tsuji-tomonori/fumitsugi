@@ -183,12 +183,20 @@ def mark_dirty(event):
         target.closest("[data-edit]").setAttribute("data-dirty", "true")
 
 
-async def perform(fn, args, trigger=None, *, keep_view=False):
+async def perform(fn, args, trigger=None, *, keep_view=False, preserve_on_error=False):
     if state["busy"]:
         return
     prior_url = state.get("url")
+    prior_access = store.getItem("access")
     prior_height = window.scrollY
-    restore_focus = keep_view and trigger and document.activeElement == trigger
+    anchor = None
+    if preserve_on_error and prior_height and state.get("page") == "文書" and not state.get("view"):
+        for link_node in document.querySelectorAll("article a"):
+            bounds = link_node.getBoundingClientRect()
+            if 0 <= bounds.top < window.innerHeight:
+                anchor = (link_node, bounds.top)
+                break
+    restore_focus = (keep_view or preserve_on_error) and trigger and document.activeElement == trigger
     state.update(busy=True, error=False, scroll_before_notice=prior_height)
     if trigger:
         trigger.setAttribute("aria-busy", "true")
@@ -198,6 +206,16 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
         await fn(*args)
     except Exception as exc:
         if document.querySelector(".workspace") and store.getItem("access"):
+            notify(str(exc), True)
+            if anchor and prior_url == current_url() and anchor[0].isConnected:
+                window.scrollBy(0, anchor[0].getBoundingClientRect().top - anchor[1])
+            return
+        if (
+            preserve_on_error
+            and prior_access == store.getItem("access")
+            and prior_access
+            and prior_url == current_url()
+        ):
             notify(str(exc), True)
             return
         state.update(error=True, message=str(exc))
@@ -257,6 +275,8 @@ async def perform(fn, args, trigger=None, *, keep_view=False):
             else:
                 if state["page"] == "操作履歴":
                     window.scrollTo(0, 0)
+    elif state.pop("audit_search_focus", False) and (heading := document.getElementById("audit-search-result")):
+        heading.focus()
     elif focus_audit and (heading := document.getElementById("audit-result-heading")):
         heading.focus()
     elif focus_outcome and (
@@ -337,7 +357,17 @@ def validation(container, extra=None):
     return False
 
 
-def button(label, fn, *args, style="", element_id=None, validate=False, validate_inline=None, cancel=False):
+def button(
+    label,
+    fn,
+    *args,
+    style="",
+    element_id=None,
+    validate=False,
+    validate_inline=None,
+    cancel=False,
+    preserve_on_error=False,
+):
     def click(event):
         event.preventDefault()
         scope = event.currentTarget.closest("[data-edit]")
@@ -357,7 +387,7 @@ def button(label, fn, *args, style="", element_id=None, validate=False, validate
             )
             if not container or not validation(container):
                 return
-        asyncio.ensure_future(perform(fn, args, event.currentTarget))
+        asyncio.ensure_future(perform(fn, args, event.currentTarget, preserve_on_error=preserve_on_error))
 
     attrs = {"id": element_id} if element_id else {}
     t.button(label, type="button", classes=style, on_click=click, **attrs)
@@ -721,7 +751,10 @@ async def visit(href, history=False, *, citation=False):
         use_personal=False,
         versions=None,
         usage=None,
-        audit_filters=None,
+        audit_view=None,
+        audit_filters={},
+        audit_input={},
+        audit_open=False,
         result=None,
         message="",
         query="",

@@ -31,13 +31,18 @@ def report_sources(jobs, attempt):
     """既存の配布証跡と独立計測を紐付け、以前の公開済み生成元台帳との互換性を保つ。"""
     if not {"architecture", "replay"} <= jobs.keys():
         raise ValueError("独立計測の生成元が不足しています。")
-    core = producers({key: job for key, job in jobs.items() if key not in {"architecture", "replay"}}, attempt)
+    if "references" not in jobs:
+        raise ValueError("到達性の生成元が不足しています。")
+    core = producers(
+        {key: job for key, job in jobs.items() if key not in {"architecture", "replay", "references"}}, attempt
+    )
     coverage = producer_output("architecture", jobs["architecture"], attempt)
     cli = producer_output("replay", jobs["replay"], attempt)
-    all_outputs = [*core.values(), coverage, cli]
+    reachability = producer_output("references", jobs["references"], attempt)
+    all_outputs = [*core.values(), coverage, cli, reachability]
     if len({int(job["artifact"]) for job in all_outputs}) != len(all_outputs):
         raise ValueError("独立計測の生成元が重複しています。")
-    return {"jobs": core, "provenance_coverage": coverage, "tools_cli_coverage": cli}
+    return {"jobs": core, "provenance_coverage": coverage, "tools_cli_coverage": cli, "reachability": reachability}
 
 
 def select(jobs, artifacts, name, sha, run):

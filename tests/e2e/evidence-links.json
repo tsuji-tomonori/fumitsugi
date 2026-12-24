@@ -17,6 +17,12 @@
   "tests/test_governance.py::test_revoke_document_access": [
     "108-access-revoked-board"
   ],
+  "tests/test_governance.py::test_audit_scope_snapshot": [
+    "114-audit-first-mobile",
+    "114-audit-second-desktop",
+    "114-audit-trace-desktop",
+    "114-audit-revoked-desktop"
+  ],
   "tests/test_governance.py::test_usage_and_audit_export": [
     "usage-counts",
     "usage-scope"
@@ -44,6 +50,12 @@
   ],
   "tests/test_governance.py::test_personal_shelf": [
     "94-favorites"
+  ],
+  "tests/test_governance.py::test_suspension_approval_impact": [
+    "111-suspension-impact",
+    "111-suspension-stale-impact",
+    "111-suspension-session",
+    "111-suspension-other-tab"
   ],
   "tests/test_governance.py::test_profile_suspension": [
     "94-profile-saved"

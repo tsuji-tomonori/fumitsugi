@@ -15,17 +15,17 @@ def organizational(wiki, doc):
 def history(wiki, scope, trace=None):
     if scope == "organization":
         require(wiki.admin or wiki.auditor)
+    allowed = set()
+    if scope == "organization":
+        allowed = {doc["id"] for doc in wiki.db.rows("doc") if organizational(wiki, doc)}
     result = []
-    for event in wiki.db.rows("audit"):
-        if trace and event.get("trace") != trace:
-            continue
+    events = wiki.db.indexed_audit(trace) if trace else wiki.db.rows("audit")
+    for event in events:
         if scope == "self":
             if event["actor"] != wiki.me:
                 continue
-        else:
-            doc = wiki.db.get("doc", event["document"])
-            if not doc or not organizational(wiki, doc):
-                continue
+        elif event["document"] not in allowed:
+            continue
         result.append({"time": event["time"], "kind": event["kind"], "trace": event.get("trace")})
     if trace:
         require(bool(result), 404, "履歴が見つかりません。")

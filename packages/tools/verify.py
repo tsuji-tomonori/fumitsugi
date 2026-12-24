@@ -126,6 +126,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         write(out)
         history(out)
         links.append(("要件変更の第一親履歴", "history.md"))
+        links.append(("受入条件から統合SHAを逆引き", "history-by-condition.md"))
         links.append(("開発規則・条件別の追試", "assurance.md"))
         from packages.tools.testing.browser_contract import report
 
@@ -212,6 +213,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
         ("条件ID別の合否・実行元", "condition-results.json"),
         ("試験配備の失敗検知と復旧", "recovery.json"),
         ("品質ゲートの運用と引き継ぎ", "quality-gates.md"),
+        ("配布入口と孤立・循環・未到達資材の差分", "reachability.json"),
         ("操作別のHTTP応答と受入テスト", "http-contracts.md"),
         ("パッケージ別カバレッジ実測値", "coverage.md"),
         ("監査照会の実測値とSQLiteの実行計画", "audit-scale.json"),

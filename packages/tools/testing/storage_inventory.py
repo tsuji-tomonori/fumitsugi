@@ -14,6 +14,7 @@ INVARIANTS = {
     "access-history": "同じ申請の再申請前の履歴を残す",
     "audit": "文書・版・操作主体の対応を失わない",
     "audit-export": "監査を許された取得の記録を残す",
+    "audit-trace": "同一トランザクションに監査本体への要求ID索引を保存し、本体削除時に索引を除去する。認可は本体を再照合する",
     "bulletin": "対象組織に向けた通知の内容と世代を管理する",
     "decision": "承認判断の対象と理由を対応させる",
     "doc": "公開済み版または申請版への参照と更新番号を維持する",
@@ -48,11 +49,12 @@ METHODS = {
     "put": "C/U",
     "remove": "D",
     "document_audit": "R",
+    "indexed_audit": "R",
+    "record_audit": "C/U",
 }
 DYNAMIC = {
     ("wiki.py", "row", "get"): tuple(sorted(INVARIANTS)),
     ("wiki.py", "evidence_sections", "prefetch"): ("rev", "index"),
-    ("outbox.py", "unreferenced", "rows"): ("rev", "index", "outbox", "notice"),
     ("verification_cleanup.py", "cleanup", "remove"): ("outbox", "notice", "index", "rev"),
     ("governance.py", "configure", "get"): ("field", "policy"),
     ("governance.py", "configure", "put"): ("field", "policy"),
@@ -79,6 +81,11 @@ STORE_SQL = {
     ("window", "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?"),
     ("document_audit", "AUDIT_RANGE"),
     ("document_audit", "LEGACY_AUDIT"),
+    ("document_audit", "AUDIT_BETWEEN"),
+    ("indexed_audit", "TRACE_RANGE"),
+    ("indexed_audit", "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})"),
+    ("indexed_audit", "LEGACY_AUDIT"),
+    ("indexed_audit", "AUDIT_AFTER"),
     ("put", "INSERT INTO entries(kind,id,version,payload) VALUES(?,?,1,?)"),
     ("put", "UPDATE entries SET version=version+1,payload=? WHERE kind=? AND id=? AND version=?"),
     ("remove", "DELETE FROM entries WHERE kind=? AND id=?"),
@@ -170,10 +177,13 @@ class Calls(ast.NodeVisitor):
         elif method in METHODS and (
             owner == "db"
             or owner.endswith(".db")
+            or (self.path.name == "store.py" and owner == "self")
             or (method == "row" and owner in {"self", "self.wiki", "wiki", "w"})
         ):
             if method == "document_audit":
                 kinds = ("audit",)
+            elif method in ("record_audit", "indexed_audit"):
+                kinds = ("audit", "audit-trace")
             elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                 kinds = (arg.value,)
             elif isinstance(arg, ast.Name) and arg.id == "kind" and site in DYNAMIC:
@@ -192,7 +202,6 @@ def dynamic_sources(root):
     base = root / "packages/backend/src"
     for filename, name, expected in (
         ("wiki.py", "evidence_sections", {"rev", "index"}),
-        ("outbox.py", "unreferenced", {"rev", "index", "outbox", "notice"}),
         ("verification_cleanup.py", "cleanup", {"outbox", "notice", "index", "rev"}),
     ):
         tree = ast.parse((base / filename).read_text())

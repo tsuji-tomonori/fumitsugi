@@ -267,6 +267,8 @@ def activity_page():
     link("自分の履歴", address("操作履歴"), id="activity-history-link")
     if state["me"]["auditor"] or state["me"]["admin"]:
         link("所属組織の監査", address("操作履歴", scope="organization"))
+        if state.get("history_scope") == "organization":
+            audit_panel()
     rows = state.get("history_detail")
     if rows:
         t.h2("操作の詳細")
@@ -284,11 +286,24 @@ def activity_page():
         button("問い合わせ受付一覧", show_inquiries)
 
 
-def dashboard_validation(download=False):
-    period = {key: value("period-" + key) for key in ("start", "end")}
-    errors = filter_errors(period["start"], period["end"], value("audit-trace") if download else "")
-    container = document.getElementById("usage-filters" if download else "period-fields")
-    return validation(container, errors)
+def dashboard_validation(audit=False):
+    prefix = "audit-" if audit else "period-"
+    period = {key: value(prefix + key) for key in ("start", "end")}
+    errors = filter_errors(period["start"], period["end"], value("audit-trace") if audit else "")
+    if audit:
+        errors = {key.replace("period-", "audit-", 1): message for key, message in errors.items()}
+    return validation(document.getElementById("audit-filters" if audit else "period-fields"), errors)
+
+
+def preserve_audit_input():
+    if document.getElementById("audit-trace"):
+        state["audit_input"] = audit_filters()
+        state["audit_open"] = bool(document.getElementById("audit-filters").open)
+
+
+def preserve_usage_input():
+    if document.getElementById("period-start"):
+        state["period"] = {key: value("period-" + key) for key in ("start", "end")}
 
 
 async def stats(row, detail):
@@ -296,6 +311,8 @@ async def stats(row, detail):
     from urllib.parse import urlencode
 
     period = {key: value("period-" + key) for key in ("start", "end")}
+    state["period"] = period
+    preserve_audit_input()
     query = {key: val for key, val in period.items() if val}
     if not detail:
         query["by_group"] = "true"
@@ -304,7 +321,6 @@ async def stats(row, detail):
     except ServiceUnavailable:
         state["result"] = {"title": row["title"], "unavailable": True}
         return
-    state["period"] = period
     state["result"] = {"title": row["title"], "data": data, "detail": detail, "period": period}
     if detail:
         state["audit_result_focus"] = True
@@ -324,34 +340,143 @@ def period_preset(days):
         document.getElementById("period-" + key).value = date.isoformat()
 
 
-async def summarize(download=False):
-    import base64
-    import json
+async def summarize():
     from urllib.parse import urlencode
 
     period = {key: value("period-" + key) for key in ("start", "end")}
     state["period"] = period
+    preserve_audit_input()
     params = {k: v for k, v in period.items() if v}
-    if download:
-        filters = {key: value("audit-" + key) for key in ("operation", "trace", "document")}
-        state["audit_filters"] = filters
-        params.update({key: selected for key, selected in filters.items() if selected})
-        rows = await request("audit-export?" + urlencode(params), "POST")
-        anchor = document.createElement("a")
-        anchor.download = "audit.json"
-        anchor.href = (
-            "data:application/json;base64,"
-            + base64.b64encode(json.dumps(rows, ensure_ascii=False).encode()).decode()
+    state["usage"] = None
+    try:
+        state["usage"] = await request("usage?" + urlencode(params))
+    except ValueError:
+        render()
+        raise
+
+
+def audit_filters():
+    return {
+        key: item for key in ("trace", "document", "operation", "start", "end") if (item := value("audit-" + key))
+    }
+
+
+def previous_audit():
+    view = state.get("audit_view")
+    if not view or audit_filters() != state.get("audit_filters"):
+        raise ValueError("監査記録を検索し直してください。")
+    return state["audit_filters"] | {"as_of": view["as_of"], "snapshot": view["snapshot"]}
+
+
+async def audit_search(page=None):
+    from urllib.parse import urlencode
+
+    submitted = audit_filters()
+    state.update(audit_input=submitted, audit_open=True)
+    preserve_usage_input()
+    try:
+        params = submitted if page is None else previous_audit()
+        if page is None:
+            state["audit_filters"] = submitted
+        state["audit_view"] = await request(
+            "audit-records?" + urlencode(params | {"page": page or 1, "limit": 20})
         )
-        anchor.click()
-        state["message"] = f"監査記録を{len(rows)}件出力しました。"
-    else:
-        state["usage"] = None
-        try:
-            state["usage"] = await request("usage?" + urlencode(params))
-        except ValueError:
-            render()
-            raise
+        state["audit_search_focus"] = True
+    except Exception:
+        state["audit_view"] = None
+        render()
+        raise
+
+
+async def audit_download():
+    import base64
+    import json
+    from urllib.parse import urlencode
+
+    submitted = audit_filters()
+    state.update(audit_input=submitted, audit_open=True)
+    preserve_usage_input()
+    try:
+        rows = await request("audit-export?" + urlencode(previous_audit()), "POST")
+    except Exception:
+        state["audit_view"] = None
+        render()
+        raise
+    anchor = document.createElement("a")
+    anchor.download = "audit.json"
+    anchor.href = (
+        "data:application/json;base64," + base64.b64encode(json.dumps(rows, ensure_ascii=False).encode()).decode()
+    )
+    anchor.click()
+    state["message"] = f"監査記録を{len(rows)}件出力しました。"
+
+
+def audit_panel():
+    current = state.get("audit_view")
+    filters = state.get("audit_input", {})
+    with t.details(classes="panel", id="audit-filters", open=bool(state.get("audit_open") or current or filters)):
+        t.summary("所属組織の監査を出力")
+        t.p("開始日の午前0時から終了日の翌日午前0時未満（日本時間）。空欄は指定なし。")
+        t.p("承認理由の本文と文書本文は出力しません。記録された理由の有無と判断結果を照合できます。")
+        with t.div(classes="row"):
+            for key, label in (("start", "監査開始日"), ("end", "監査終了日")):
+                with t.div():
+                    t.label(label + "（日本時間）", for_="audit-" + key)
+                    t.input(type="date", id="audit-" + key, value=filters.get(key, ""))
+        for key, label in (("trace", "要求ID"), ("document", "文書ID"), ("operation", "操作名")):
+            field("audit-" + key, label, filters.get(key, ""))
+        with t.div(classes="row"):
+            button("監査記録を検索", audit_search, validate=lambda: dashboard_validation(True))
+            button("監査記録を出力", audit_download, validate=lambda: dashboard_validation(True))
+        if not current:
+            return
+        t.h2("監査記録の検索結果", id="audit-search-result", tabindex="-1")
+        t.p("検索時点（日本時間・この時刻未満）：" + audit_time(current["as_of"]))
+        t.p(f"{current['total']}件・{current['page']}/{current['pages']}ページ")
+        if not current["rows"]:
+            t.p("対象の監査記録はありません。")
+        else:
+            t.small("横にスクロールすると、すべての項目を確認できます。")
+            with (
+                t.div(classes="table-scroll", tabindex="0", aria_label="監査記録の横スクロール"),
+                t.table(classes="audit audit-records", aria_label="監査記録"),
+            ):
+                with t.thead(), t.tr():
+                    for name in ("日時（日本時間）", "要求ID", "文書ID", "版ID", "操作・結果", "担当", "判断記録"):
+                        t.th(name, scope="col")
+                with t.tbody():
+                    for row in current["rows"]:
+                        with t.tr():
+                            for item in (
+                                audit_time(row["time"]),
+                                row.get("trace"),
+                                row["document"],
+                                row.get("revision"),
+                                row["kind"],
+                                row["actor"],
+                            ):
+                                t.td(item or "未記録")
+                            with t.td():
+                                if decision := row.get("decision"):
+                                    t.p(decision["result"] + "：" + decision["id"])
+                                    t.small("理由記録あり" if decision["reason_recorded"] else "理由未記録")
+                                else:
+                                    t.p("未記録")
+        with t.div(classes="row"):
+            if current["page"] > 1:
+                button(
+                    "前の監査ページ",
+                    audit_search,
+                    current["page"] - 1,
+                    validate=lambda: dashboard_validation(True),
+                )
+            if current["page"] < current["pages"]:
+                button(
+                    "次の監査ページ",
+                    audit_search,
+                    current["page"] + 1,
+                    validate=lambda: dashboard_validation(True),
+                )
 
 
 def dashboard():
@@ -366,13 +491,8 @@ def dashboard():
                     t.label(label + "（日本時間）", for_="period-" + key)
                     t.input(type="date", id="period-" + key, value=state.get("period", {}).get(key, ""))
         button("文書横断で集計", summarize, validate=dashboard_validation)
-        if state["me"]["auditor"] or state["me"]["admin"]:
-            with t.details(classes="panel", open=bool(state.get("audit_filters"))):
-                t.summary("所属組織の監査を出力")
-                t.p("開始日の午前0時から終了日の翌日午前0時未満（日本時間）。空欄は指定なし。")
-                for key, label in (("trace", "要求ID"), ("document", "文書ID"), ("operation", "操作名")):
-                    field("audit-" + key, label, (state.get("audit_filters") or {}).get(key, ""))
-                button("監査記録を出力", summarize, True, validate=lambda: dashboard_validation(True))
+    if state["me"]["auditor"] or state["me"]["admin"]:
+        audit_panel()
     if state.get("usage") is not None:
         t.h2("文書別の利用状況", id="usage-title")
         t.p("現在の名簿・所属から閲覧可能な人を対象に集計します。検索経由は検索結果から開いた回数です。")
@@ -575,7 +695,7 @@ def documents(page):
             field("search", "文書名・本文を検索", state["query"], count_characters=True)
             if tags:
                 choices("metadata-filter", "メタデータ", tags, state.get("metadata_filter"), optional=True)
-            button("検索", filter_documents, style="primary", validate=True)
+            button("検索", filter_documents, style="primary", validate=True, preserve_on_error=True)
         rows = state["result"] if state["result"] is not None else state["docs"]
         if not rows:
             has_filters = bool(state["query"] or state["metadata_filter"])

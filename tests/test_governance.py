@@ -429,6 +429,7 @@ PROFILE_SUSPENDED = "このアカウントの利用は停止されています�
 def test_directory_invitation(checked_response, monkeypatch):
     """招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。"""
     import io
+    import json
     from unittest.mock import Mock
 
     import boto3
@@ -444,7 +445,12 @@ def test_directory_invitation(checked_response, monkeypatch):
     function = Mock()
     monkeypatch.setattr(boto3, "client", lambda service, **kwargs: function)
     monkeypatch.setenv("INVITE_FUNCTION", "directory-invite")
-    body = {"email": "directory@example.invalid", "name": "招待氏名", "display_name": "表示名"}
+    body = {
+        "email": "a" * 64 + "@" + "b" * 63 + "." + "c" * 63 + "." + "d" * 53 + ".invalid",
+        "name": "𠮷" * 200,
+        "display_name": "𠮷" * 199 + "名",
+    }
+    assert len(body["email"]) == 254
     for missing in body:
         incomplete = {k: v for k, v in body.items() if k != missing}
         with checked_response("invite-without-" + missing, "/api/invitations", json=incomplete) as response:
@@ -462,6 +468,7 @@ def test_directory_invitation(checked_response, monkeypatch):
         function.invoke.return_value = {"Payload": io.BytesIO(b'{"subject":"member"}')}
         with checked_response(key, "/api/invitations", json=body) as response:
             assert response.json() == invited
+            assert json.loads(function.invoke.call_args.kwargs["Payload"]) == body
     before = snapshot()
     function.invoke.return_value = {"Payload": io.BytesIO(b'{"conflict":true}')}
     with checked_response("invite-conflict", "/api/invitations", json=body) as response:
@@ -523,6 +530,41 @@ def check_invitation_identity(wiki, svc):
     assert {key: wiki.db.rows(key) for key in before} == before
     assert not wiki.row("profile", second["id"]).get("disabled")
     assert all("@" not in str(profile) for profile in before["profile"])
+    from botocore.exceptions import EndpointConnectionError
+
+    for malformed in (
+        b"not-json",
+        b"{}",
+        b'{"subject":""}',
+        b'{"subject":42}',
+        b'{"subject":"private@example.invalid"}',
+    ):
+        svc.invoke.return_value = {"Payload": io.BytesIO(malformed)}
+        with pytest.raises(Problem) as failure:
+            invite(wiki, body)
+        assert failure.value.code == 503
+        assert {key: wiki.db.rows(key) for key in before} == before
+    svc.invoke.side_effect = EndpointConnectionError(endpoint_url="https://example.invalid")
+    with pytest.raises(Problem) as failure:
+        invite(wiki, body)
+    assert failure.value.code == 503
+    assert {key: wiki.db.rows(key) for key in before} == before
+    svc.invoke.side_effect = None
+    # 返された同じsubだけが再登録される。別の同名者や停止済み主体を復活させない。
+    result(second["id"])
+    assert invite(wiki, body.model_copy(update={"email": "second@example.invalid"})) == second
+    assert {key: wiki.db.rows(key) for key in before} == before
+    # 同じ連絡先が新しいsubに再割当された場合、旧主体の停止・所属・権限を引き継がない。
+    result("rejoined")
+    resumed = invite(wiki, body)
+    assert resumed["id"] == "rejoined" != first["id"]
+    assert not wiki.row("profile", resumed["id"]).get("disabled")
+    from packages.backend.src.organization_changes import administrators
+
+    roles = administrators(wiki.db)
+    assert first["id"] in roles["disabled"] and resumed["id"] not in roles.get("roles", {})
+    assert all(resumed["id"] not in g["members"] + g["leaders"] for g in wiki.db.rows("group"))
+    assert all("@" not in str(profile) for profile in wiki.db.rows("profile"))
 
 
 def test_cognito_invitation_retry(monkeypatch, expected_error):
@@ -1104,6 +1146,17 @@ def test_access_withdrawal(client, checked_response):
         assert seen == ("閲覧承認依頼", key, "運用手順", 1)
     with transaction() as db:
         assert {r["status"] for r in db.rows("access-history")} == {"差戻し", "取下げ"}
+        from packages.backend.src.insights import audit_rows
+        from packages.backend.src.wiki import Wiki
+
+        [event] = audit_rows(
+            Wiki(db, None, "owner", True), None, None, None, path.rsplit("/", 1)[-1], "閲覧差戻し"
+        )
+        decision_key = "access/" + key + "/" + str(returned["generation"])
+        assert event["decision"]["id"] == decision_key
+        assert event["decision"]["reason_recorded"] and event["decision"]["actor"] == "approver"
+        assert db.get("decision", decision_key)["reason"] == reject["reason"]
+        assert reject["reason"] not in str(event)
 
 
 def test_publication_withdrawal(client, checked_response):
@@ -1180,6 +1233,16 @@ def test_publication_withdrawal(client, checked_response):
     login("outside")
     with checked_response("published-document-outsider", "/api/messages") as response:
         assert response.json() == {"items": [], "unread": 0, "pending": 0}
+    from packages.backend.src.insights import audit_rows
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import transaction
+
+    with transaction() as db:
+        [event] = audit_rows(Wiki(db, None, "owner", True), None, None, None, document, "差戻し")
+        assert event["revision"] == reject["revision"] and event["revision"] != ready["draft"]
+        assert event["decision"]["id"] == "publication/" + reject["revision"]
+        assert event["decision"]["reason_recorded"] and event["decision"]["actor"] == "approver"
+        assert reject["reason"] not in str(event)
 
 
 def test_dictionary_scope(wiki, expected_error):
@@ -1927,3 +1990,350 @@ def test_personal_draft_attachments(client, checked_response):
     with checked_response("read-cleared-files", draft) as response:
         saved = response.json()["draft"]
         assert (saved["generation"], saved["attachments"]) == (3, [])
+
+
+def test_suspension_approval_impact(wiki, expected_error, checked_response, monkeypatch, tmp_path):
+    """停止前に所属外の審査・委任・既承認の影響を照合し、古い票と停止後の経路を拒否する。同名の別人と残る管理者の操作を保持する。"""
+    from packages.backend.src.directory import roster
+    from packages.backend.src.organization_changes import administrators, apply, preview
+    from packages.backend.src.schemas import OrganizationChange
+
+    wiki.admin = True
+    user = "target"
+    for subject in (user, "peer"):
+        wiki.db.put("profile", dict(id=subject, name="同名", display_name="同じ表示", private="非公開"))
+    department = group(wiki, "部署", leaders=[user], members=["reader", "peer"])
+    alternate = group(wiki, "部署", leaders=[user, "peer"], members=["reader"])
+    project = group(wiki)
+    direct = update(wiki, doc(wiki, project, steps=["person/" + user, "person/peer"]))
+    waiting_doc = update(wiki, doc(wiki, project, access_steps=["delegate/" + department["id"]]))
+    granted_doc = update(wiki, doc(wiki, project, access_steps=["delegate/" + department["id"]]))
+    shared_doc = update(wiki, doc(wiki, project, access_steps=[alternate["id"]]))
+    admin_doc = update(wiki, doc(wiki, project, steps=["admin"]))
+    wiki.me, wiki.admin = "reader", False
+    waiting = wiki.request_access(waiting_doc["id"])
+    granted = wiki.request_access(granted_doc["id"])
+    shared = wiki.request_access(shared_doc["id"])
+    wiki.me = user
+    approved = wiki.access_vote(granted["id"], granted["generation"], True)
+    wiki.me = "reader"
+    assert wiki.read(granted_doc["id"])["id"] == granted_doc["published"]
+    wiki.me, wiki.admin = "owner", True
+    change = OrganizationChange(action="利用停止", target=user)
+    uncertain = preview(wiki, change)
+    assert admin_doc["id"] in uncertain["admin_possible"] and admin_doc["id"] not in uncertain["reviews"]
+    grant_role = OrganizationChange(action="付与", target=user)
+    apply(wiki, grant_role, preview(wiki, grant_role)["receipt"])
+    old = preview(wiki, change)
+    assert old["admin_possible"] == []
+    assert set(old["reviews"]) == {direct["id"], admin_doc["id"]}
+    assert set(old["pending"]) == {waiting["id"], shared["id"]}
+    assert old["grants"] == [approved["id"]]
+    assert old["sole"] == [department["id"]]
+    assert old["admin_retained"] == "owner"
+    wiki.me = user
+    advanced = wiki.vote(direct["id"], direct["draft"], True, expected=direct["sequence"])
+    wiki.me = "owner"
+    latest = preview(wiki, change)
+    assert latest["reviews"] == old["reviews"] and latest["basis"] != old["basis"]
+    with expected_error(Problem, match="影響範囲"):
+        apply(wiki, change, old["receipt"])
+    committed = apply(wiki, change, latest["receipt"])
+    assert apply(wiki, change, latest["receipt"]) == committed
+    assert committed["actor"] == "owner" and committed["command"]["target"] == user
+    assert len([row for row in wiki.db.rows("org-audit") if row["command"]["action"] == "利用停止"]) == 1
+    roles = administrators(wiki.db)
+    assert user in roles["disabled"] and roles["roles"][user] is False
+    assert wiki.row("profile", user)["disabled"]
+    assert not wiki.row("profile", "peer").get("disabled")
+    names = {row["subject"]: row for row in roster(wiki, department["id"])}
+    assert names[user]["status"] == "利用停止" and names["peer"]["status"] == "有効"
+    assert names[user]["name"] == names["peer"]["name"] == "同名"
+    assert all("private" not in row for row in names.values())
+    with expected_error(Problem, match="停止"):
+        preview(wiki, OrganizationChange(action="付与", target=user))
+    wiki.me = user  # 保持していた管理者属性だけでは、停止済みの主体は管理変更できない。
+    with expected_error(Problem):
+        preview(wiki, OrganizationChange(action="利用停止", target="peer"))
+    with expected_error(Problem):
+        apply(wiki, change, latest["receipt"])
+    wiki.me, wiki.admin = "reader", False
+    current = {row["id"]: row for row in wiki.access_requests()}
+    assert current[waiting["id"]]["status"] == current[approved["id"]]["status"] == "再申請が必要"
+    assert current[shared["id"]]["status"] == "承認待ち"
+    assert not wiki.visible(wiki.row("doc", granted_doc["id"]))
+    with expected_error(Problem, match="利用停止"):
+        wiki.request_access(waiting_doc["id"])
+    wiki.me = "peer"
+    assert wiki.access_vote(shared["id"], shared["generation"], True)["status"] == "承認済み"
+    with expected_error(Problem, match="承認者"):
+        wiki.vote(direct["id"], advanced["draft"], True, expected=advanced["sequence"])
+    wiki.me, wiki.admin = "owner", True
+    unchanged = wiki.row("doc", direct["id"])
+    assert unchanged["published"] is None and unchanged["sequence"] == advanced["sequence"]
+    with expected_error(Problem, match="利用停止"):
+        update(wiki, unchanged)
+
+    # 直接操作の検査に加え、同等の独立合成状態をHTTP依存関係へ渡す。
+    from packages.backend.src.wiki import Wiki
+    from packages.database.src.store import Objects, transaction
+
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "http-suspension.db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "http-suspension-objects"))
+    with transaction(True) as db:
+        seed = Wiki(db, Objects(), "owner", admin=True)
+        for subject in (user, "peer"):
+            db.put("profile", dict(id=subject, name="同名", display_name="同じ表示", private="非公開"))
+        delegated = group(seed, "部署", leaders=[user], members=["reader", "peer"])
+        parallel = group(seed, "部署", leaders=[user, "peer"], members=["reader"])
+        project = group(seed)
+        review = update(seed, doc(seed, project, steps=["person/" + user, "person/peer"]))
+        waiting_doc = update(seed, doc(seed, project, access_steps=["delegate/" + delegated["id"]]))
+        granted_doc = update(seed, doc(seed, project, access_steps=["delegate/" + delegated["id"]]))
+        shared_doc = update(seed, doc(seed, project, access_steps=[parallel["id"]]))
+        admin_doc = update(seed, doc(seed, project, steps=["admin"]))
+        seed.me, seed.admin = "reader", False
+        waiting = seed.request_access(waiting_doc["id"])
+        granted = seed.request_access(granted_doc["id"])
+        shared = seed.request_access(shared_doc["id"])
+        seed.me = user
+        approved = seed.access_vote(granted["id"], granted["generation"], True)
+
+    def login(subject, admin=False):
+        app.dependency_overrides[principal] = lambda: (subject, False, admin)
+
+    route = "/api/organization-changes"
+    path = "/api/documents/" + review["id"]
+    approved_path = "/api/documents/" + granted_doc["id"]
+    public_change = {"action": "利用停止", "target": user}
+    login("reader")
+    with checked_response("impact-readable-before", approved_path) as response:
+        assert response.json()["id"] == granted_doc["published"]
+    login("owner", True)
+    with checked_response("impact-unknown-admin", route + "/preview", json=public_change) as response:
+        uncertain = response.json()
+        assert admin_doc["id"] in uncertain["admin_possible"] and admin_doc["id"] not in uncertain["reviews"]
+    grant = {"action": "付与", "target": user}
+    with checked_response("impact-grant-preview", route + "/preview", json=grant) as response:
+        grant_ticket = response.json()
+        assert grant_ticket["generation"] == 0
+    with checked_response(
+        "impact-grant", route, json={"change": grant, "receipt": grant_ticket["receipt"]}
+    ) as response:
+        assert response.json()["actor"] == "owner" and response.json()["command"]["target"] == user
+    with checked_response("impact-stop-preview", route + "/preview", json=public_change) as response:
+        before = response.json()
+        seen = (
+            set(before["reviews"]),
+            set(before["pending"]),
+            before["grants"],
+            before["sole"],
+            before["admin_retained"],
+        )
+        wanted = (
+            {review["id"], admin_doc["id"]},
+            {waiting["id"], shared["id"]},
+            [approved["id"]],
+            [delegated["id"]],
+            "owner",
+        )
+        assert seen == wanted
+    login(user, True)
+    vote = {"expected": review["sequence"], "revision": review["draft"], "accept": True}
+    with checked_response("impact-intervening-vote", path + "/votes", json=vote) as response:
+        advanced = response.json()
+        assert advanced["draft"] == review["draft"] and advanced["published"] is None
+    login("owner", True)
+    with checked_response(
+        "impact-old-ticket", route, json={"change": public_change, "receipt": before["receipt"]}
+    ) as response:
+        assert response.json() == {"detail": CHANGE_REFRESH}
+    with checked_response("impact-stop-refresh", route + "/preview", json=public_change) as response:
+        latest = response.json()
+        assert latest["reviews"] == before["reviews"] and latest["basis"] != before["basis"]
+    payload = {"change": public_change, "receipt": latest["receipt"]}
+    with checked_response("impact-stop", route, json=payload) as response:
+        applied = response.json()
+        seen = applied["id"], applied["actor"], applied["command"]["target"]
+        assert seen == (latest["receipt"], "owner", user)
+    with checked_response("impact-stop-repeat", route, json=payload) as response:
+        assert response.json() == applied
+    with checked_response("impact-retained-admin", "/api/me") as response:
+        assert response.json() == {"subject": "owner", "auditor": False, "admin": True}
+    with checked_response("impact-roster", "/api/groups/" + delegated["id"] + "/members") as response:
+        roster_rows = {row["subject"]: row for row in response.json()}
+        seen = roster_rows[user]["status"], roster_rows["peer"]["status"], "非公開" not in response.text
+        assert seen == ("利用停止", "有効", True)
+    # 停止前の認証情報を持つ同一主体でも、APIの現在権限の再評価で拒否する。
+    login(user, True)
+    with checked_response("impact-stopped-me", "/api/me") as response:
+        assert response.json() == {"detail": PROFILE_SUSPENDED}
+    with checked_response(
+        "impact-stopped-profile", "/api/profile", json={"name": "非保存", "display_name": "非保存", "expected": 0}
+    ) as response:
+        assert response.json() == {"detail": PROFILE_SUSPENDED}
+    with checked_response(
+        "impact-stopped-admin", route + "/preview", json={"action": "利用停止", "target": "peer"}
+    ) as response:
+        assert response.json() == {"detail": PROFILE_SUSPENDED}
+    login("reader")
+    with checked_response("impact-access-state", "/api/access-requests") as response:
+        statuses = {row["id"]: row["status"] for row in response.json()}
+        seen = statuses[waiting["id"]], statuses[approved["id"]], statuses[shared["id"]]
+        assert seen == ("再申請が必要", "再申請が必要", "承認待ち")
+    with checked_response("impact-readable-after", approved_path) as response:
+        assert response.json() == {"detail": "文書が見つかりません。"}
+    with checked_response("impact-attachment-after", approved_path + "/attachments/手順.txt") as response:
+        assert response.json() == {"detail": "文書が見つかりません。"}
+    with checked_response(
+        "impact-reapply-blocked", "/api/documents/" + waiting_doc["id"] + "/access-requests"
+    ) as response:
+        assert response.json() == {"detail": "利用停止した担当者の承認経路を確認してください。"}
+    login("peer")
+    with checked_response(
+        "impact-peer-continues",
+        "/api/access-requests/" + shared["id"] + "/votes",
+        json={"expected": shared["generation"], "accept": True},
+    ) as response:
+        assert response.json()["status"] == "承認済み"
+    vote["expected"] = advanced["sequence"]
+    with checked_response("impact-stale-review", path + "/votes", json=vote) as response:
+        assert response.json() == {"detail": "承認者が変更されました。再提出してください。"}
+    with transaction() as db:
+        assert len([row for row in db.rows("org-audit") if row["command"]["action"] == "利用停止"]) == 1
+        assert db.get("profile", user)["name"] == "同名" and db.get("profile", user)["disabled"]
+        assert not db.get("profile", "peer").get("disabled")
+        saved = db.get("doc", review["id"])
+        assert saved["published"] is None and saved["sequence"] == advanced["sequence"]
+
+
+def test_audit_scope_snapshot(client, checked_response):
+    """監査担当は要求ID・文書・日本時間の日付・操作で絞り、全ページと出力を同じ認可と検索時点で照合する。途中失効・遅延確定は取り直す。"""
+    from datetime import datetime, timedelta
+    from uuid import UUID
+
+    from packages.database.src.store import transaction
+
+    actor = ["auditor", True, False]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+    trace = str(UUID(int=1))
+    moment = "2026-12-01T15:00:00+00:00"
+    next_day = "2026-12-02T15:00:00+00:00"
+
+    def audit(key, document, time=moment, kind="閲覧", **extra):
+        return dict(
+            id=key,
+            document=document,
+            revision="version-1",
+            trace=trace,
+            kind=kind,
+            actor="reader",
+            time=time,
+            **extra,
+        )
+
+    selected = [
+        audit("old-a", "a"),
+        audit("z/a/old", "a"),
+        audit("y/a/new", "a", kind="閲覧差戻し", decision_key="access/one/2", applicant="applicant"),
+        audit("y/b/new", "b"),
+        audit("y/b/boundary", "b", time=next_day),
+    ]
+    excluded = audit("y/c/outside", "c")
+    with transaction(True) as db:
+        for name, people in (("g1", ["auditor"]), ("g2", ["auditor"]), ("g3", ["other"])):
+            db.put("group", dict(id=name, leaders=[], members=people, parent=None))
+        for name, group in (("a", "g1"), ("b", "g2"), ("c", "g3")):
+            db.put("doc", dict(id=name, project=group))
+        db.put(
+            "decision",
+            dict(
+                id="access/one/2",
+                author="applicant",
+                actor="reader",
+                time=moment,
+                reason="Bearer private-token",
+            ),
+        )
+        for row in selected + [excluded]:
+            if row["id"].startswith("y/"):
+                db.record_audit(row)
+            else:
+                db.put("audit", row)
+    # 同じ時刻の ID が異なる行を複数ページで読む。別組織の同一要求IDは含まれない。
+    query = {"trace": trace, "limit": 2}
+    list_path = "/api/audit-records"
+    export_path = "/api/audit-export"
+    with checked_response("first-page", list_path, params=query) as response:
+        first = response.json()
+        assert (first["total"], first["page"], first["pages"]) == (5, 1, 3)
+    snapshot = {"trace": trace, "as_of": first["as_of"], "snapshot": first["snapshot"]}
+    # 初回ページの後に確定した正常な追加は検索時点より新しく、ページに混入しない。
+    later = datetime.fromisoformat(first["as_of"]) + timedelta(microseconds=1)
+    with transaction(True) as db:
+        db.record_audit(audit("y/a/later", "a", time=later.isoformat()))
+    with checked_response("second-page", list_path, params={**snapshot, "page": 2, "limit": 2}) as response:
+        second = response.json()
+        assert (second["total"], second["page"], second["snapshot"]) == (5, 2, first["snapshot"])
+    with checked_response("third-page", list_path, params={**snapshot, "page": 3, "limit": 2}) as response:
+        third = response.json()
+        assert (third["total"], third["page"], len(third["rows"])) == (5, 3, 1)
+    seen = first["rows"] + second["rows"] + third["rows"]
+    assert [row["id"] for row in seen] == [
+        row["id"] for row in sorted(selected, key=lambda item: (item["time"], item["id"]), reverse=True)
+    ]
+    assert len({row["id"] for row in seen}) == 5
+    with checked_response("snapshot-export", export_path, params=snapshot) as response:
+        assert response.json() == seen
+    [judgment] = [row for row in seen if row["decision"]]
+    assert judgment["decision"] == dict(
+        id="access/one/2",
+        actor="reader",
+        time=moment,
+        result="閲覧差戻し",
+        reason_recorded=True,
+    )
+    assert judgment["revision"] == "version-1" and judgment["reason_recorded"]
+    assert "Bearer private-token" not in str(seen) and "applicant" not in str(seen)
+    filtered = dict(trace=trace, document="a", operation="閲覧差戻し", start="2026-12-02", end="2026-12-02")
+    with checked_response("combined-filter", list_path, params=filtered) as response:
+        assert response.json()["rows"] == [judgment]
+    with checked_response(
+        "jst-boundary", list_path, params={"trace": trace, "start": "2026-12-02", "end": "2026-12-02"}
+    ) as response:
+        assert {row["id"] for row in response.json()["rows"]} == {row["id"] for row in selected[:-1]}
+    # 同時刻で遅れて確定する行は静かに混入・脱落させず、再検索を要求する。
+    conflict = {"detail": "監査範囲または記録が変わりました。検索し直してください。"}
+    with transaction(True) as db:
+        db.record_audit(audit("y/a/late-commit", "a"))
+    with checked_response("late-commit", list_path, params={**snapshot, "page": 2}) as response:
+        assert response.json() == conflict
+    with transaction(True) as db:
+        db.remove("audit", "y/a/late-commit")
+        group = db.get("group", "g2")
+        group["members"] = []
+        db.put("group", group)
+    # 次頁と出力で認可を再計算し、一部だけ失効した旧検索も拒否する。再検索は許可範囲だけ。
+    with checked_response("lost-page", list_path, params={**snapshot, "page": 2}) as response:
+        assert response.json() == conflict
+    with checked_response("lost-export", export_path, params=snapshot) as response:
+        assert response.json() == conflict
+    with checked_response("current-scope", list_path, params={"trace": trace}) as response:
+        current = response.json()
+        assert {row["document"] for row in current["rows"]} == {"a"}
+    with checked_response(
+        "current-export",
+        export_path,
+        params={"trace": trace, "as_of": current["as_of"], "snapshot": current["snapshot"]},
+    ) as response:
+        assert response.json() == current["rows"]
+    actor[:] = ["reader", False, False]
+    with checked_response("ordinary-list", list_path, params={"trace": trace}) as response:
+        assert response.json() == {"detail": INQUIRY_NO_PERMISSION}
+    with checked_response("ordinary-export", export_path, params={"trace": trace}) as response:
+        assert response.json() == {"detail": INQUIRY_NO_PERMISSION}
+    with transaction() as db:
+        exports = db.rows("audit-export")
+        assert len(exports) == 2 and sorted(row["count"] for row in exports) == [4, 5]
+        assert all(row["actor"] == "auditor" and row["snapshot"] and row["trace"] for row in exports)
+        assert "Bearer private-token" not in str(exports)

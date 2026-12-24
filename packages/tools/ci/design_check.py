@@ -8,6 +8,7 @@ from pathlib import Path
 from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
 from packages.tools.ci.browser_runs import RUN_RECEIPT
 from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
+from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
 from packages.tools.ci.provenance import digest
 from packages.tools.testing.evidence import report
 from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
@@ -30,6 +31,8 @@ INPUTS = (
     RUN_RECEIPT.name,
     BROWSER_TRACE.name,
     BROWSER_COVERAGE.name,
+    NATIVE_BROWSER.name,
+    "reachability.json",
     "encoder.json",
     "encoder-unit-coverage.json",
     LAMBDA_REPORT.name,

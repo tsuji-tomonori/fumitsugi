@@ -69,7 +69,7 @@ def test_evidence_fan_in():
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
-    sources = ("distribution", "acceptance", "scale", "architecture", "replay")
+    sources = ("distribution", "acceptance", "scale", "architecture", "replay", "references")
     assert all(not jobs[name].get("needs") for name in sources)
     assert set(jobs["reports"]["needs"]) == set(sources)
     assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]
@@ -80,7 +80,7 @@ def test_evidence_fan_in():
         "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
     for name in (*sources, "reports"):
-        identity = "coverage_upload" if name == "architecture" else "upload"
+        identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
         [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]
         assert upload["with"]["name"].endswith("-${{ github.run_attempt }}")

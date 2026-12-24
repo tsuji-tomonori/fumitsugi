@@ -18,12 +18,16 @@ module.exports = async function listReturn(browser, origin) {
       kind:"プロジェクト",name:"一覧復帰の合成スペース",leaders:["browser-user"],members:["reader"],
       viewers:[audience.id],
     });
+    await api("metadata/list-retry-scope",200,"PUT",{label:"一覧復帰の属性",visibility:"全員",expected:0});
+    const tag=await api("groups",201,"POST",{
+      kind:"list-retry-scope",name:"一覧復帰の分類",leaders:["browser-user"],
+    });
     const docs=new Map();
     for(let i=1;i<=20;i++){
       const fresh=await api("documents",201,"POST",{project:scope.id});
       const title="工程監査の確認 "+String(i).padStart(2,"0");
       await api("documents/"+fresh.id+"/revisions",201,"POST",{
-        expected:fresh.sequence,title,
+        expected:fresh.sequence,title,metadata:[tag.id],
         sections:[{heading:"工程監査",text:"工程監査の作業記録。"+"検証結果を根拠と照合します。".repeat(24)}],
       });
       docs.set(fresh.id,title);
@@ -67,7 +71,7 @@ module.exports = async function listReturn(browser, origin) {
         await page.addInitScript(()=>{
           if(!localStorage.getItem("access")) localStorage.setItem("access","reader-fixture");
         });
-        await page.goto(new URL("#/documents?space="+scope.id,origin).href);
+        await page.goto(new URL("#/documents?"+new URLSearchParams({space:scope.id,tag:tag.id}),origin).href);
         const query=page.locator("#search");
         const filters=page.locator(".filters");
         const open=page.getByRole("link",{name:"文書を開く",exact:true});
@@ -81,6 +85,7 @@ module.exports = async function listReturn(browser, origin) {
         const listURL=page.url();
         const params=new URLSearchParams(new URL(listURL).hash.split("?")[1]);
         assert.deepEqual([params.get("q"),params.get("space"),params.get("p")],["工程監査",scope.id,"2"]);
+        await require("./search_retry115.cjs")(page,width,scope.id);
         await filters.locator("summary").click();
         const link=open.nth(7);
         const href=await link.getAttribute("href");
@@ -151,7 +156,7 @@ module.exports = async function listReturn(browser, origin) {
           await page.goBack();
           await count.filter({hasText:/^9件$/}).waitFor();
           const corrected=new URLSearchParams(new URL(page.url()).hash.split("?")[1]);
-          assert.deepEqual([...corrected].sort(),[["q","工程監査"],["space",scope.id]],
+          assert.deepEqual([...corrected].sort(),[["q","工程監査"],["space",scope.id],["tag",tag.id]],
             "最後のページが消えたら、検索語とスペースを保った実在するページのURLへ戻る");
           assert.equal(await page.evaluate(()=>history.length),historyLength,"補正で履歴を追加しない");
           assert.equal(await page.getByRole("navigation",{name:"ページ送り"}).count(),0);

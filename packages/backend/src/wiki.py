@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
 from packages.backend.src import approval_graph as graph
-from packages.backend.src import cover_image, publication_review_data
+from packages.backend.src import cover_image, publication_review_data, spreadsheet
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
@@ -179,10 +179,9 @@ class Wiki(Governance):
         from uuid import uuid4
 
         context = active.get()
-        return self.db.put(
-            "audit",
+        return self.db.record_audit(
             {
-                "id": "z/" + doc["id"] + "/" + uid(),
+                "id": "y/" + doc["id"] + "/" + uid(),
                 "actor": self.me,
                 "time": now(),
                 "kind": kind,
@@ -200,6 +199,9 @@ class Wiki(Governance):
             doc["current_release"] = {"revision": doc["published"], "day": local.date().isoformat()}
 
     def publish(self, doc, rev):
+        if rev.get("spreadsheet_digest") is not None:
+            body = spreadsheet.load_body(self.objects, rev["id"])
+            spreadsheet.read_data(body, doc["id"], rev["spreadsheet_digest"])
         doc["published"], doc["draft"] = rev["id"], None
         trace = str(emit(Operation.PUBLICATION, 200).trace)
         self.db.put(
@@ -257,15 +259,29 @@ class Wiki(Governance):
         identity = personal_key(self, key)
         old = self.db.get("personal-draft", identity)
         slots = old.get("attachment_slots", []) if old else []
+        previous_table = spreadsheet.read_data(old or {}, key, (old or {}).get("spreadsheet_digest"))
         if body:
+            # 旧クライアントが現在の表計算付き文書の個人下書きを初めて保存する場合も、
+            # 表を省略した作業内容で暗黙に上書きさせない。
+            if previous_table is None:
+                latest = doc["draft"] or doc.get("latest") or doc["published"]
+                revision = self.row("rev", latest) if latest else {}
+                if revision.get("spreadsheet_digest") is not None:
+                    previous_body = spreadsheet.load_body(self.objects, latest)
+                    previous_table = spreadsheet.read_data(previous_body, key, revision["spreadsheet_digest"])
             require(
                 doc["sequence"] == body.expected and body.generation == (old["generation"] if old else 0),
                 409,
                 "作業内容または公開版が変わりました。",
             )
+            changes = body.model_dump(exclude={"attachments", "spreadsheet"})
+            native = spreadsheet.new_data(
+                key, body.spreadsheet.model_dump() if body.spreadsheet is not None else None, previous_table
+            )
+            if native is not None:
+                changes.update(spreadsheet=native, spreadsheet_digest=spreadsheet.digest(native))
             self.fence(doc)
             self.db.put("doc", doc)
-            changes = body.model_dump(exclude={"attachments"})
             if "cover_attachment" not in body.model_fields_set:
                 changes["cover_attachment"] = (old or {}).get("cover_attachment")
             if changes["cover_attachment"]:
@@ -291,6 +307,7 @@ class Wiki(Governance):
             "attachments": [{k: item[k] for k in ("name", "data")} for item in attachments],
             "metadata": old.get("metadata"),
             "cover_attachment": old.get("cover_attachment"),
+            **({"spreadsheet": old["spreadsheet"]} if "spreadsheet" in old else {}),
         }
 
     def store_personal_attachments(self, identity, previous, attachments):
@@ -311,12 +328,22 @@ class Wiki(Governance):
         require(
             not self.blocked_stages(doc, route, self.me), 422, "承認できる担当者がいない段階を確認してください。"
         )
+        require(self.active_route(doc, route, self.me), 409, "利用停止した担当者の承認経路を確認してください。")
         require(
             values.get("expected_route") is None or values["expected_route"] == route,
             409,
             "承認経路が変わりました。最新の経路を確認してください。",
         )
         body = cover_image.revision_object(values)
+        previous = doc["draft"] or doc.get("latest") or doc["published"]
+        previous_rev = self.row("rev", previous) if previous else {}
+        previous_table = None
+        if previous_rev.get("spreadsheet_digest") is not None:
+            previous_body = spreadsheet.load_body(self.objects, previous)
+            previous_table = spreadsheet.read_data(previous_body, key, previous_rev["spreadsheet_digest"])
+        native = spreadsheet.new_data(key, values.get("spreadsheet"), previous_table, sections=body["sections"])
+        if native is not None:
+            body["spreadsheet"] = native
         self.fence(doc)
         doc["sequence"] += 1
         revision = {
@@ -330,10 +357,11 @@ class Wiki(Governance):
             "number": doc["sequence"],
             "comparison_base": doc["published"],
         }
+        if native is not None:
+            revision["spreadsheet_digest"] = spreadsheet.digest(native)
         if values.get("reason"):
             revision["reason"] = values["reason"]
-        previous = doc["draft"] or doc.get("latest") or doc["published"]
-        existing = self.row("rev", previous).get("metadata", []) if previous else []
+        existing = previous_rev.get("metadata", [])
         metadata = values.get("metadata")
         if metadata is None:
             metadata = existing
@@ -375,6 +403,7 @@ class Wiki(Governance):
         steps = self.steps(doc, applicant=rev["author"])
         require(steps == rev["steps"] and steps, 409, "承認経路が変わりました。新版を提出してください。")
         require(self.voted_by_current(doc, rev), 409, "承認者が変更されました。再提出してください。")
+        require(self.pending_route_available(doc, rev), 409, "利用停止した担当者の承認経路を確認してください。")
         require(
             expected is not None or self.me not in rev["votes"], 409, "同じ担当者の次の段階は再読込してください。"
         )
@@ -496,7 +525,12 @@ class Wiki(Governance):
         doc, rev = self.readable_revision(key, workspace)
         rev_id = rev["id"]
         require(revision is None or rev_id == revision, 404, "この版を参照できません。")
-        body = self.objects.read(rev_id)
+        body = (
+            spreadsheet.load_body(self.objects, rev_id)
+            if rev.get("spreadsheet_digest")
+            else self.objects.read(rev_id)
+        )
+        native = spreadsheet.read_data(body, key, rev.get("spreadsheet_digest"))
         review = (
             publication_review_data.comparison(self, doc, rev, body) if workspace and attachment is None else None
         )
@@ -545,6 +579,9 @@ class Wiki(Governance):
             ],
         }
         result.pop("comparison_base", None)
+        result.pop("spreadsheet_digest", None)
+        if native is not None:
+            result["spreadsheet"] = native
         groups = {g["id"]: g["name"] for g in self.groups()}
         result["metadata"] = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
         if workspace:

@@ -199,7 +199,9 @@ def configuration():
                 [(s, s) for s in scopes],
                 item.get("visibility", "所属者"),
             )
-            button("項目を保存", save_field, item, style="primary", validate=True, cancel=True)
+            button(
+                "項目を保存", save_field, item, style="primary", validate=True, cancel=True, preserve_on_error=True
+            )
         return
     button("メタデータ項目を追加", choose_field, {})
     for item in state["fields"]:

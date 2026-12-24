@@ -14,9 +14,10 @@ EXPECTED = {
     "storage_trace97": {
         "submit": dict(
             commit=True,
-            changed=5,
+            changed=6,
             mutations={
                 "INSERT audit": 1,
+                "INSERT audit-trace": 1,
                 "INSERT rev": 1,
                 "UPDATE doc": 1,
                 "UPDATE group": 1,
@@ -27,9 +28,10 @@ EXPECTED = {
         "denied": dict(commit=False, changed=0, mutations={"UPDATE group": 1, "UPDATE policy": 1}),
         "approve": dict(
             commit=True,
-            changed=7,
+            changed=9,
             mutations={
                 "INSERT audit": 2,
+                "INSERT audit-trace": 2,
                 "INSERT outbox": 1,
                 "UPDATE doc": 1,
                 "UPDATE group": 1,

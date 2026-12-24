@@ -14,7 +14,7 @@ from packages.tools.testing.authorization_cases import CASES, CONDITIONS
 from packages.tools.testing.parameter_contract import PARAMETERS
 
 FIELDS = frozenset(
-    "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict".split()
+    "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict rows pages decision reason_recorded result".split()
 )
 STATES = frozenset(
     (
@@ -36,7 +36,7 @@ STATES = frozenset(
 WITHHELD_STATUS = frozenset({401, 403, 404})
 WITHHELD_BODY = "本文非掲載"
 VERDICTS = frozenset({"OK", "NG", "根拠不足"})
-PERIOD_ROUTES = frozenset({("GET", "/api/usage"), ("POST", "/api/audit-export")})
+PERIOD_ROUTES = frozenset({("GET", "/api/usage"), ("GET", "/api/audit-records"), ("POST", "/api/audit-export")})
 PERIOD_KEYS = frozenset({"start", "end"})
 
 
@@ -1082,11 +1082,13 @@ CASE_OPERATIONS = {
             "合成招待の利用者と氏名・表示名が指定どおりである",
             ("POST", "/api/invitations", 201),
             "response.json() == invited",
+            postcondition='json.loads(function.invoke.call_args.kwargs["Payload"]) == body',
         ),
         "repeat-invite": Operation(
             "合成招待を再試行しても同じ利用者と氏名・表示名が返る",
             ("POST", "/api/invitations", 201),
             "response.json() == invited",
+            postcondition='json.loads(function.invoke.call_args.kwargs["Payload"]) == body',
         ),
         "invite-conflict": Operation(
             "登録済みの利用者情報と異なる招待は確定しない",
@@ -1366,6 +1368,116 @@ CASE_OPERATIONS = {
             ("GET", "/api/messages", 200),
             'response.json() == {"items": [], "unread": 0, "pending": 0}',
             readout=("通知件数", 0),
+        ),
+    },
+    "tests/test_governance.py::test_suspension_approval_impact": {
+        "impact-readable-before": Operation(
+            "停止前に閲覧許可された版を読む",
+            ("GET", "/api/documents/{key}", 200),
+            'response.json()["id"] == granted_doc["published"]',
+        ),
+        "impact-unknown-admin": Operation(
+            "停止前の不明な管理者属性を可能性と確定審査に分ける",
+            ("POST", "/api/organization-changes/preview", 200),
+            'admin_doc["id"] in uncertain["admin_possible"] and admin_doc["id"] not in uncertain["reviews"]',
+            post_fact=("単独担当件数", 1),
+        ),
+        "impact-grant-preview": Operation(
+            "管理権限付与の確認票を得る",
+            ("POST", "/api/organization-changes/preview", 200),
+            'grant_ticket["generation"] == 0',
+        ),
+        "impact-grant": Operation(
+            "対象者への管理権限付与を確定する",
+            ("POST", "/api/organization-changes", 200),
+            'response.json()["actor"] == "owner" and response.json()["command"]["target"] == user',
+        ),
+        "impact-stop-preview": Operation(
+            "停止の公開審査・未処理閲覧・既承認・単独担当・残る管理者を照合する",
+            ("POST", "/api/organization-changes/preview", 200),
+            "seen == wanted",
+            post_fact=("単独担当件数", 1),
+        ),
+        "impact-intervening-vote": Operation(
+            "確認後に対象者が第一段階を承認する",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'advanced["draft"] == review["draft"] and advanced["published"] is None',
+        ),
+        "impact-old-ticket": Operation(
+            "判断が変化した古い停止確認票を拒否する",
+            ("POST", "/api/organization-changes", 409),
+            'response.json() == {"detail": CHANGE_REFRESH}',
+        ),
+        "impact-stop-refresh": Operation(
+            "対象件数が同じでも判断の変更を最新基礎へ反映する",
+            ("POST", "/api/organization-changes/preview", 200),
+            'latest["reviews"] == before["reviews"] and latest["basis"] != before["basis"]',
+            post_fact=("単独担当件数", 1),
+        ),
+        "impact-stop": Operation(
+            "最新確認票だけで利用停止を確定する",
+            ("POST", "/api/organization-changes", 200),
+            'seen == (latest["receipt"], "owner", user)',
+        ),
+        "impact-stop-repeat": Operation(
+            "同じ停止再送は同じ監査記録を返す",
+            ("POST", "/api/organization-changes", 200),
+            "response.json() == applied",
+        ),
+        "impact-retained-admin": Operation(
+            "操作者の管理権限を維持する",
+            ("GET", "/api/me", 200),
+            'response.json() == {"subject": "owner", "auditor": False, "admin": True}',
+        ),
+        "impact-roster": Operation(
+            "同名別人と停止対象を識別する",
+            ("GET", "/api/groups/{key}/members", 200),
+            'seen == ("利用停止", "有効", True)',
+        ),
+        "impact-stopped-me": Operation(
+            "停止後の古いセッションを拒否する",
+            ("GET", "/api/me", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "impact-stopped-profile": Operation(
+            "停止後は本人情報の保存を拒否する",
+            ("PUT", "/api/profile", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "impact-stopped-admin": Operation(
+            "停止後は管理権限付きの古い認証情報でも操作できない",
+            ("POST", "/api/organization-changes/preview", 403),
+            'response.json() == {"detail": PROFILE_SUSPENDED}',
+        ),
+        "impact-access-state": Operation(
+            "停止で影響する委任と既承認の閲覧権だけを再申請へする",
+            ("GET", "/api/access-requests", 200),
+            'seen == ("再申請が必要", "再申請が必要", "承認待ち")',
+        ),
+        "impact-readable-after": Operation(
+            "以前の閲覧権で停止後の文書を読み出せない",
+            ("GET", "/api/documents/{key}", 404),
+            'response.json() == {"detail": "文書が見つかりません。"}',
+        ),
+        "impact-attachment-after": Operation(
+            "同じ停止済み閲覧権で添付を取得できない",
+            ("GET", "/api/documents/{key}/attachments/{name}", 404),
+            'response.json() == {"detail": "文書が見つかりません。"}',
+        ),
+        "impact-reapply-blocked": Operation(
+            "停止済みの担当だけで再申請できない",
+            ("POST", "/api/documents/{key}/access-requests", 409),
+            'response.json() == {"detail": "利用停止した担当者の承認経路を確認してください。"}',
+        ),
+        "impact-peer-continues": Operation(
+            "有効な別担当者の共有閲覧承認を維持する",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'response.json()["status"] == "承認済み"',
+        ),
+        "impact-stale-review": Operation(
+            "停止者の古い承認を引き継ぐ公開投票を拒否する",
+            ("POST", "/api/documents/{key}/votes", 409),
+            'response.json() == {"detail": "承認者が変更されました。再提出してください。"}',
         ),
     },
     "tests/test_governance.py::test_profile_suspension": {
@@ -1817,6 +1929,73 @@ CASE_OPERATIONS = {
             "公開対象外には公開版名も件数も表示しない",
             ("GET", "/api/messages", 200),
             'response.json() == {"items": [], "unread": 0, "pending": 0}',
+        ),
+    },
+    "tests/test_governance.py::test_audit_scope_snapshot": {
+        "first-page": Operation(
+            "検索時点に属する同一要求の許可範囲を最初の頁で返す",
+            ("GET", "/api/audit-records", 200),
+            '(first["total"], first["page"], first["pages"]) == (5, 1, 3)',
+        ),
+        "second-page": Operation(
+            "検索時点より新しい追加を混ぜず次頁を返す",
+            ("GET", "/api/audit-records", 200),
+            '(second["total"], second["page"], second["snapshot"]) == (5, 2, first["snapshot"])',
+        ),
+        "third-page": Operation(
+            "同じ検索の最終頁を返す",
+            ("GET", "/api/audit-records", 200),
+            '(third["total"], third["page"], len(third["rows"])) == (5, 3, 1)',
+        ),
+        "snapshot-export": Operation(
+            "全ページと同一の許可範囲を出力する", ("POST", "/api/audit-export", 200), "response.json() == seen"
+        ),
+        "combined-filter": Operation(
+            "要求ID・文書・操作・期間を合わせて判断記録を照合する",
+            ("GET", "/api/audit-records", 200),
+            'response.json()["rows"] == [judgment]',
+            audit_period=(("start", "2026-12-02"), ("end", "2026-12-02")),
+        ),
+        "jst-boundary": Operation(
+            "日本時間の開始日を含め終了日の翌日を含めない",
+            ("GET", "/api/audit-records", 200),
+            '{row["id"] for row in response.json()["rows"]} == {row["id"] for row in selected[:-1]}',
+            audit_period=(("start", "2026-12-02"), ("end", "2026-12-02")),
+        ),
+        "late-commit": Operation(
+            "検索時点内に遅れて確定した行の追加を検知する",
+            ("GET", "/api/audit-records", 409),
+            "response.json() == conflict",
+        ),
+        "lost-page": Operation(
+            "対象所属から外れた旧検索の次頁を拒否する",
+            ("GET", "/api/audit-records", 409),
+            "response.json() == conflict",
+        ),
+        "lost-export": Operation(
+            "対象所属から外れた旧検索の出力を拒否する",
+            ("POST", "/api/audit-export", 409),
+            "response.json() == conflict",
+        ),
+        "current-scope": Operation(
+            "検索をやり直すと現在許可された文書だけを返す",
+            ("GET", "/api/audit-records", 200),
+            '{row["document"] for row in current["rows"]} == {"a"}',
+        ),
+        "current-export": Operation(
+            "最新の検索範囲に限って出力する",
+            ("POST", "/api/audit-export", 200),
+            'response.json() == current["rows"]',
+        ),
+        "ordinary-list": Operation(
+            "監査権限のない利用者の検索を拒否する",
+            ("GET", "/api/audit-records", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
+        "ordinary-export": Operation(
+            "監査権限のない利用者の出力を拒否する",
+            ("POST", "/api/audit-export", 403),
+            'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
         ),
     },
     "tests/test_governance.py::test_usage_and_audit_export": {
@@ -3186,7 +3365,19 @@ def safe(value, key=""):
         return value
     if (
         key
-        in {"sequence", "expected", "generation", "number", "section", "total", "count", "limit", "offset", "page"}
+        in {
+            "sequence",
+            "expected",
+            "generation",
+            "number",
+            "section",
+            "total",
+            "count",
+            "limit",
+            "offset",
+            "page",
+            "pages",
+        }
         and type(value) is int
         and 0 <= value < 10**8
     ):

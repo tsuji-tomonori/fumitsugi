@@ -45,11 +45,19 @@ module.exports = async function operationScreens({portal,context,switchActor,cur
   await page.locator("#change-target").fill(project.id);
   await page.locator("#change-parent").selectOption(department.id);
   const endpoint = portal+"api/organization-changes";
+  const readChange = async()=> {
+    const groups=await context.request.get(new URL("api/groups",portal).href,{headers:{Authorization:"Bearer "+admin}});
+    assert.equal(groups.status(),200);
+    return (await groups.json()).filter(item=>[project.id,department.id].includes(item.id));
+  };
+  const retry=require("./organization_change_retry115.cjs");
+  await retry(page,endpoint,command,readChange,"preview");
   const preview = page.waitForResponse(r=>r.url()===endpoint+"/preview" && r.request().method()==="POST");
   await page.getByRole("button",{name:"影響範囲を確認",exact:true}).click();
   const {receipt} = await (await preview).json();
   assert.ok(receipt);
   await page.getByText("移管先　"+department.id,{exact:true}).waitFor();
+  await retry(page,endpoint,command,readChange,"confirm",receipt);
   const commit = page.waitForResponse(r=>r.url()===endpoint && r.request().method()==="POST");
   await page.getByRole("button",{name:"変更を確定",exact:true}).click();
   const applied = await commit;

@@ -43,6 +43,21 @@ BROWSER_EDGES = {
     ("workspace", "publication_review"),
     ("workspace", "reader_ai"),
     ("workspace", "rich_editor"),
+    ("workspace", "native_tables"),
+    ("workspace", "native_table_ui"),
+    ("rich_editor", "native_tables"),
+    ("workspace", "native_state"),
+    ("rich_editor", "native_state"),
+    ("rich_editor", "native_inline_ui"),
+    ("native_inline_ui", "native_state"),
+    ("native_inline_ui", "native_grid"),
+    ("native_table_ui", "native_state"),
+    ("native_state", "native_tables"),
+    ("native_table_ui", "native_tables"),
+    ("native_table_ui", "editor"),
+    ("native_table_ui", "native_grid_ui"),
+    ("native_grid_ui", "native_grid"),
+    ("native_grid", "native_tables"),
     ("intake_ui", "markdown_import"),
     ("reader_ai", "editor"),
     ("rich_editor", "editor"),
@@ -125,6 +140,18 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
+        ("frontend/src/web_app/native_tables.py", "from native_table_ui import controls", True),
+        ("frontend/src/web_app/native_table_ui.py", "from workspace import save", True),
+        ("frontend/src/web_app/rich_editor.py", "from native_tables import MARKER", False),
+        ("frontend/src/web_app/rich_editor.py", "from native_inline_ui import InlineEditor", False),
+        ("frontend/src/web_app/native_inline_ui.py", "from native_state import lookup, pending", False),
+        ("frontend/src/web_app/native_grid_ui.py", "from native_grid import Grid", False),
+        ("frontend/src/web_app/native_state.py", "from native_tables import collect", False),
+        ("frontend/src/web_app/native_table_ui.py", "from native_state import lookup", False),
+        ("frontend/src/web_app/native_grid_ui.py", "from native_inline_ui import render", True),
+        ("frontend/src/web_app/native_inline_ui.py", "from native_table_ui import lookup", True),
+        ("frontend/src/web_app/native_state.py", "from native_table_ui import controls", True),
+        ("frontend/src/web_app/native_inline_ui.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
         ("frontend/src/web_app/app.py", "from workspace import content", False),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
@@ -133,7 +160,7 @@ def test_package_dependencies(owner):
 )
 def test_dependency_rule_examples(file, source, invalid):
     """別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。"""
-    screens = {"app", "editor", "rich_editor", "ui", "workspace", "review_ui", "organization_inputs"}
+    screens = {p.stem for p in (PACKAGES.parent / BROWSER).glob("*.py")}
     errors = list(violations(Path("packages") / file, source, screens))
     assert bool(errors) == invalid
     if errors:
@@ -182,3 +209,44 @@ def test_packaged_references():
     assert ("feature", "app") in cycles and ("app", "feature._hidden") in private
     assert not unused
     assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]
+
+
+def test_cdk_script_import_resolution():
+    """CDK appの実在する兄弟モジュールを両起動経路からたどり、任意のスクリプト名や不一致の別名を入口にしない。"""
+    from packages.tools.ci.reachability import analyze
+
+    entry = "packages/infra/app.py"
+    floor = "packages/infra/approval_graph_floor.py"
+    actual = {name: Path(name).read_text(encoding="utf-8") for name in (entry, floor)}
+    lost, cycles, private, orphan = analyze(actual, {"packages.infra.app"})
+    assert not lost and not cycles and not private and not orphan
+    paired = (
+        "if __package__:\n"
+        "    from .floor import deploy as setup\n"
+        "else:\n"
+        "    from floor import deploy as setup\n"
+        "def start(): setup()\n"
+        "start()\n"
+    )
+    base = {entry: paired, "packages/infra/floor.py": "def deploy(): check()\ndef check(): pass"}
+    assert analyze(base, {"packages.infra.app"}) == (set(), set(), set(), set())
+    extra = base | {
+        entry: paired + "from unrelated import anything\nanything()\n",
+        "packages/infra/unrelated.py": "def anything(): pass",
+        "packages/infra/script.py": paired,
+    }
+    inactive, _, _, modules = analyze(extra, {"packages.infra.app"})
+    assert {"packages.infra.unrelated.anything", "packages.infra.script.start"} <= inactive
+    assert {"packages.infra.unrelated", "packages.infra.script"} <= modules
+    mismatch = base | {
+        entry: paired.replace("from floor import deploy as setup", "from floor import deploy as unrelated")
+    }
+    assert "packages.infra.floor.deploy" in analyze(mismatch, {"packages.infra.app"})[0]
+    unused_function = base | {"packages/infra/floor.py": base["packages/infra/floor.py"] + "\ndef unused(): pass"}
+    assert analyze(unused_function, {"packages.infra.app"})[0] == {"packages.infra.floor.unused"}
+    assert (
+        "packages.infra.floor"
+        in analyze({key: value for key, value in base.items() if key != entry}, {"packages.infra.app"})[-1]
+    )
+    wrong_module = {"packages/infra/script.py": paired, "packages/infra/floor.py": base["packages/infra/floor.py"]}
+    assert "packages.infra.floor.deploy" in analyze(wrong_module, {"packages.infra.script"})[0]

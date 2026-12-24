@@ -159,6 +159,15 @@ def test_parallel_publication_graph(client, monkeypatch, tmp_path, first):
     )
     assert trial["candidate"]["publication_graph"] == plan_expected(key, False)
     assert all(step.startswith("stage:") for step in updated["steps"])
+    # 段階の適用条件から参照中の組織を、使用していない組織として削除させない。
+    login("owner", True)
+    command = {"action": "削除", "target": condition}
+    before = snapshot(tmp_path)
+    impact = request(client, "POST", "/api/organization-changes/preview", command)
+    assert impact["references"] == 1
+    request(client, "POST", "/api/organization-changes", {"change": command, "receipt": impact["receipt"]}, 409)
+    assert snapshot(tmp_path) == before
+    login("owner")
     body = {"title": "対象新版", "sections": [{"heading": "節", "text": "新版"}], "expected": updated["sequence"]}
     draft = request(client, "POST", url + "/revisions", body, 201)
     assert draft["published"] == published["published"] and draft["draft"]
@@ -248,6 +257,40 @@ def test_parallel_publication_graph(client, monkeypatch, tmp_path, first):
     gate = vote("admin-reviewer", stage_ids["0"], draft["sequence"], admin=True)
     first_vote = vote("review-a", stage_ids["a"], gate["sequence"])
     login("owner", True)
+    restricted = request(
+        client,
+        "POST",
+        "/api/groups",
+        {
+            "kind": "部署",
+            "name": "承認済の担当を除く閲覧範囲",
+            "leaders": ["owner"],
+            "members": ["admin-reviewer", "review-b", "lead"],
+        },
+        201,
+    )
+    # 担当資格が残っていても閲覧範囲から外れた既承認者を合流判定に使わない。
+    changed = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "project": project,
+            "expected": first_vote["sequence"],
+            "steps": updated["steps"],
+            "viewers": [restricted["id"]],
+        },
+    )
+    before = snapshot(tmp_path)
+    vote("review-b", stage_ids["b"], changed["sequence"], 409, reason="[graph-prior-audience]")
+    assert snapshot(tmp_path) == before
+    login("owner", True)
+    restored = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {"project": project, "expected": changed["sequence"], "steps": updated["steps"]},
+    )
     request(
         client,
         "PUT",
@@ -261,7 +304,7 @@ def test_parallel_publication_graph(client, monkeypatch, tmp_path, first):
         },
     )
     before = snapshot(tmp_path)
-    vote("review-b", stage_ids["b"], first_vote["sequence"], 409)
+    vote("review-b", stage_ids["b"], restored["sequence"], 409)
     assert snapshot(tmp_path) == before
     login("reader")
     assert request(client, "GET", url)["id"] == result["published"]
@@ -374,3 +417,395 @@ def test_parallel_access_graph(client, monkeypatch, tmp_path, first):
     with transaction() as db:
         assert db.get("access", foreign["id"])["votes"] == []
         assert db.get("access", remaining["id"])["vote_stages"] == [ids["0"], ids["a"]]
+
+
+@pytest.mark.parametrize("first", ["a", "b"])
+def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first):
+    """両機能を停止しても表付き公開版と承認中の原本を保持し、旧クライアントによる表の消失・段階の省略・権限の早期付与を拒む。"""
+    from packages.backend.src.spreadsheet import Workbook
+    from tests.test_native_spreadsheets import workbook
+
+    project, _, _ = seed(client, monkeypatch)
+    monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    created = request(client, "POST", "/api/documents", {"project": project}, 201)
+    key = created["id"]
+    url = "/api/documents/" + key
+    old_book = workbook(key, 2000)
+    new_book = workbook(key, 4000)
+    old_canonical = Workbook.model_validate(old_book).model_dump()
+    new_canonical = Workbook.model_validate(new_book).model_dump()
+    body = {"title": "表付き文書", "sections": [{"heading": "明細", "text": ""}]}
+    published = request(
+        client, "POST", url + "/revisions", {**body, "expected": created["sequence"], "spreadsheet": old_book}, 201
+    )
+    stages = [
+        {"id": "a", "assignee": "person/review-a"},
+        {"id": "b", "assignee": "person/review-b"},
+        {"id": "joint", "assignee": "person/lead", "after": ["a", "b"]},
+    ]
+    configured = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "expected": published["sequence"],
+            "project": project,
+            "steps": stages,
+            "access_steps": stages,
+            "request_access": True,
+        },
+    )
+    draft = request(
+        client,
+        "POST",
+        url + "/revisions",
+        {**body, "expected": configured["sequence"], "spreadsheet": new_book},
+        201,
+    )
+    old_id, new_id = published["published"], draft["draft"]
+    assert draft["published"] == old_id and new_id != old_id
+    assert request(client, "GET", url)["spreadsheet"] == old_canonical
+    assert request(client, "GET", url + "?workspace=true")["spreadsheet"] == new_canonical
+    login("reader")
+    request(client, "GET", url, status=404)
+    access = request(client, "POST", url + "/access-requests", {}, 201)
+    stage_ids = [key + "/" + stage["id"] for stage in stages]
+    assert [stage["id"] for stage in encoded_plan(access["steps"])] == stage_ids
+    old_file, new_file = [tmp_path / "objects" / rev for rev in (old_id, new_id)]
+    original_bytes = old_file.read_bytes(), new_file.read_bytes()
+    with transaction() as db:
+        before_digests = [db.get("rev", rev)["spreadsheet_digest"] for rev in (old_id, new_id)]
+    assert before_digests[0] != before_digests[1]
+
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "0")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "0")
+    login("owner")
+    assert request(client, "GET", "/api/me") == {"subject": "owner", "auditor": False, "admin": False}
+    workspace = request(client, "GET", url + "?workspace=true")
+    assert workspace["spreadsheet"] == new_canonical and workspace["id"] == new_id
+    assert request(client, "GET", url)["spreadsheet"] == old_canonical
+    before = snapshot(tmp_path)
+    request(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "expected": draft["sequence"],
+            "project": project,
+            "steps": configured["steps"],
+            "access_steps": configured["access_steps"],
+            "request_access": True,
+        },
+        409,
+    )
+    assert snapshot(tmp_path) == before
+    login("review-a")
+    request(
+        client,
+        "POST",
+        url + "/votes",
+        {"revision": new_id, "expected": draft["sequence"], "accept": True},
+        422,
+    )
+    endpoint = "/api/access-requests/" + access["id"] + "/votes"
+    request(client, "POST", endpoint, {"expected": access["generation"], "accept": True}, 422)
+    assert snapshot(tmp_path) == before
+
+    second = "b" if first == "a" else "a"
+
+    def publication_vote(name, current, status=200):
+        login("lead" if name == "joint" else "review-" + name)
+        return request(
+            client,
+            "POST",
+            url + "/votes",
+            {
+                "revision": new_id,
+                "expected": current["sequence"],
+                "stage_id": key + "/" + name,
+                "accept": True,
+            },
+            status,
+        )
+
+    for name in (first, second):
+        draft = publication_vote(name, draft)
+        assert draft["published"] == old_id and draft["draft"] == new_id
+        login("owner")
+        observed = request(client, "GET", url)
+        assert observed["id"] == old_id and observed["spreadsheet"] == old_canonical
+        if name == first:
+            before = snapshot(tmp_path)
+            publication_vote("joint", draft, 409)
+            assert snapshot(tmp_path) == before
+    finalized = publication_vote("joint", draft)
+    assert finalized["published"] == new_id and finalized["draft"] is None
+    login("owner")
+    # 承認中でない場合にも旧クライアントによる表の暗黙削除を拒む。
+    before = snapshot(tmp_path)
+    request(
+        client,
+        "POST",
+        url + "/revisions",
+        {
+            **body,
+            "sections": [{"heading": "明細", "text": "旧端末による本文のみの更新"}],
+            "expected": finalized["sequence"],
+        },
+        409,
+        reason="[joint-old-client-native] 旧クライアントは表を消せない",
+    )
+    request(
+        client,
+        "POST",
+        url + "/revisions",
+        {**body, "expected": finalized["sequence"], "spreadsheet": old_book},
+        409,
+    )
+    assert snapshot(tmp_path) == before
+
+    def access_vote(name, current, status=200):
+        login("lead" if name == "joint" else "review-" + name)
+        return request(
+            client,
+            "POST",
+            endpoint,
+            {
+                "expected": current["generation"],
+                "stage_id": key + "/" + name,
+                "accept": True,
+            },
+            status,
+        )
+
+    for name in (second, first):
+        access = access_vote(name, access)
+        login("reader")
+        request(client, "GET", url, status=404)
+        if name == second:
+            before = snapshot(tmp_path)
+            access_vote("joint", access, 409)
+            assert snapshot(tmp_path) == before
+    access = access_vote("joint", access)
+    assert access["status"] == "承認済み"
+    login("reader")
+    latest = request(client, "GET", url)
+    assert latest["id"] == new_id and latest["spreadsheet"] == new_canonical
+    assert latest["spreadsheet"]["tables"][0]["sheets"][0]["cells"][2]["result"]["value"] == 4000
+    with transaction() as db:
+        assert db.get("rev", new_id)["vote_stages"] == [key + "/" + name for name in (first, second, "joint")]
+        assert db.get("access", access["id"])["vote_stages"] == [
+            key + "/" + name for name in (second, first, "joint")
+        ]
+        assert [db.get("rev", rev)["spreadsheet_digest"] for rev in (old_id, new_id)] == before_digests
+        assert db.get("doc", key)["published"] == new_id
+    assert (old_file.read_bytes(), new_file.read_bytes()) == original_bytes
+
+
+@pytest.mark.parametrize("structured", [False, True])
+@pytest.mark.parametrize("channel", ["publication", "access"])
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "stop-unvoted-negative",
+        "stop-unvoted-positive",
+        "stop-voted-negative",
+        "stop-completed",
+        "move-unvoted-negative",
+        "move-voted-negative",
+        "move-positive",
+    ],
+)
+def test_suspension_graph_and_legacy_routes(client, monkeypatch, tmp_path, structured, channel, scenario):
+    """順次とDAGの停止・移管後の既投票と未投票を照合し、残る担当者による正当な承認だけを認める。"""
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    login("owner", True)
+
+    def organization(name, kind="部署", leaders=None, members=None, **extra):
+        return request(
+            client,
+            "POST",
+            "/api/groups",
+            {
+                "kind": kind,
+                "name": name,
+                "leaders": leaders or ["owner"],
+                "members": members or [],
+                **extra,
+            },
+            201,
+        )
+
+    positive = scenario.endswith("positive")
+    moving = scenario.startswith("move")
+    stopped = "review-b" if "voted-negative" in scenario and "unvoted" not in scenario else "review-a"
+    alternate = scenario == "stop-unvoted-positive"
+    reviewers = organization(
+        "審査担当",
+        leaders=["review-a", "review-alt"] if alternate else ["review-lead"],
+        members=["review-a", "review-b", "review-c", "review-alt"],
+    )
+    audience = organization(
+        "移管後の閲覧対象",
+        members=[
+            person
+            for person in ("reader", "review-a", "review-b", "review-c", "review-alt")
+            if positive or person != stopped
+        ],
+    )
+    old_parent = organization("移管前")
+    new_parent = organization("移管後", viewers=[audience["id"]])
+    project = organization("文書", kind="プロジェクト", parent=old_parent["id"])
+    login(stopped)
+    request(client, "PUT", "/api/profile", {"name": "合成・停止対象", "display_name": "合成", "expected": 0})
+    login("owner", True)
+    url, published = new_published(client, project["id"], "停止または移管前")
+    a = reviewers["id"] if alternate else "person/review-a"
+    roles = {"a": a, "b": "person/review-b", "c": "person/review-c"}
+    # DAGのbをaより先に承認する。順次でも実業務上同じb→a→cの並びで比較する。
+    steps = (
+        [{"id": name, "assignee": roles[name]} for name in ("a", "b", "c")]
+        if structured
+        else [roles[name] for name in ("b", "a", "c")]
+    )
+    settings = {"expected": published["sequence"], "project": project["id"]}
+    settings["steps" if channel == "publication" else "access_steps"] = steps
+    configured = request(client, "PUT", url + "/settings", settings)
+    revision = None
+    if channel == "publication":
+        revision = request(
+            client,
+            "POST",
+            url + "/revisions",
+            {
+                "expected": configured["sequence"],
+                "title": "確認中の新版",
+                "sections": [{"heading": "節", "text": "新版"}],
+            },
+            201,
+        )
+        current = revision
+        endpoint = url + "/votes"
+    else:
+        login("reader")
+        current = request(client, "POST", url + "/access-requests", {}, 201)
+        endpoint = "/api/access-requests/" + current["id"] + "/votes"
+
+    def vote(actor, name, item, status=200):
+        login(actor)
+        body = {"expected": item["sequence" if channel == "publication" else "generation"], "accept": True}
+        if channel == "publication":
+            body["revision"] = revision["draft"]
+        if structured:
+            body["stage_id"] = published["id"] + "/" + name
+        return request(client, "POST", endpoint, body, status)
+
+    first = vote("review-b", "b", current)
+    finished = None
+    if scenario == "stop-completed":
+        second = vote("review-a", "a", first)
+        finished = vote("review-c", "c", second)
+        login("reader")
+        assert request(client, "GET", url)["id"] == (
+            revision["draft"] if channel == "publication" else published["published"]
+        )
+    login("owner", True)
+    if moving:
+        change = {"action": "移管", "target": project["id"], "parent": new_parent["id"]}
+    else:
+        change = {"action": "利用停止", "target": stopped}
+    impact = request(client, "POST", "/api/organization-changes/preview", change)
+    if not moving:
+        if finished is not None:
+            if channel == "publication":
+                assert published["id"] not in impact["reviews"]
+            else:
+                assert current["id"] in impact["grants"] and current["id"] not in impact["pending"]
+        elif channel == "publication":
+            assert published["id"] in impact["reviews"]
+        else:
+            assert current["id"] in impact["pending"]
+    else:
+        assert published["id"] in impact["documents"]
+    event = request(client, "POST", "/api/organization-changes", {"change": change, "receipt": impact["receipt"]})
+    assert event["impact"] == impact and event["actor"] == "owner"
+    assert (
+        request(client, "POST", "/api/organization-changes", {"change": change, "receipt": impact["receipt"]})
+        == event
+    )
+
+    if finished is not None:
+        login("reader")
+        if channel == "publication":
+            # 既に確定した公開版を停止者の以前の票で巻き戻さない。
+            assert request(client, "GET", url)["id"] == finished["published"]
+        else:
+            # 現在の閲覧権は既投票者の停止により失効する。
+            request(client, "GET", url, status=404)
+            progress = next(
+                row for row in request(client, "GET", "/api/access-requests") if row["id"] == finished["id"]
+            )
+            assert progress["status"] == "再申請が必要"
+            with transaction() as db:
+                assert db.get("access", finished["id"])["votes"] == finished["votes"]
+        return
+
+    if channel == "publication":
+        workspace = request(client, "GET", url + "?workspace=true")
+        current = workspace["settings"]
+        progress = workspace["progress"]
+    else:
+        login("reader")
+        progress = next(row for row in request(client, "GET", "/api/access-requests") if row["id"] == first["id"])
+        current = progress
+
+    if moving:
+        # 旧読込の世代か旧アクセス承認を再利用できない。
+        before = snapshot(tmp_path)
+        vote("review-c", "c", first, status=409)
+        assert snapshot(tmp_path) == before
+    if not positive or (moving and channel == "access"):
+        assert progress["status"] == "再申請が必要"
+        before = snapshot(tmp_path)
+        vote("review-c", "c", current, status=409)
+        assert snapshot(tmp_path) == before
+        login("reader")
+        if channel == "publication":
+            assert request(client, "GET", url)["id"] == published["published"]
+        else:
+            request(client, "GET", url, status=404)
+        if not positive:
+            return
+        # 移管後の閲覧には新しい申請が必要。保存された旧票は引き継がない。
+        current = request(client, "POST", url + "/access-requests", {}, 201)
+        assert current["generation"] > first["generation"] and current["votes"] == []
+        current = vote("review-b", "b", current)
+
+    assert progress["status"] == ("再申請が必要" if moving and channel == "access" else "承認待ち")
+    actor = "review-alt" if alternate else "review-a"
+    second = vote(actor, "a", current)
+    login("reader")
+    if channel == "publication":
+        assert request(client, "GET", url)["id"] == published["published"]
+    else:
+        request(client, "GET", url, status=404)
+    final = vote("review-c", "c", second)
+    login("reader")
+    if channel == "publication":
+        assert final["published"] == revision["draft"]
+        assert request(client, "GET", url)["id"] == revision["draft"]
+    else:
+        assert final["status"] == "承認済み"
+        assert request(client, "GET", url)["id"] == published["published"]
+    with transaction() as db:
+        assert db.get("org-audit", event["id"]) == event
+        if structured:
+            kind, key = ("rev", revision["draft"]) if channel == "publication" else ("access", current["id"])
+            record = db.get(kind, key)
+            assert record["vote_stages"] == [published["id"] + "/" + name for name in ("b", "a", "c")]
+            assert record["votes"] == ["review-b", actor, "review-c"]

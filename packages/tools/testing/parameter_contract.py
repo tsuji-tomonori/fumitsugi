@@ -23,6 +23,7 @@ ACTIVITY = "/api/activity/{trace}"
 ROSTER = "/api/groups/{key}/members"
 METADATA = "/api/metadata/{key}"
 EXPORT = "/api/audit-export"
+AUDIT_RECORDS = "/api/audit-records"
 
 
 def query(method, path, name, schema, failures, *, required=False):
@@ -85,6 +86,7 @@ PARAMETERS = (
             ("GET", DOCUMENT + "/metrics"),
             ("GET", DOCUMENT + "/audit"),
             ("GET", "/api/usage"),
+            ("GET", AUDIT_RECORDS),
             ("POST", EXPORT),
         )
         for field in ("start", "end")
@@ -99,6 +101,25 @@ PARAMETERS = (
         for method, path in (("GET", ACTIVITY), ("POST", ACTIVITY + "/inquiries"))
     ),
     query("POST", EXPORT, "trace", optional(UUID), UUID_ERRORS),
+    query("GET", AUDIT_RECORDS, "trace", optional(UUID), UUID_ERRORS),
+    *(
+        query(
+            method,
+            route,
+            "as_of",
+            optional({"type": "string", "format": "date-time"}),
+            (("invalid", "datetime_from_date_parsing"),),
+        )
+        for method, route in (("GET", AUDIT_RECORDS), ("POST", EXPORT))
+    ),
+    query(
+        "GET",
+        AUDIT_RECORDS,
+        "page",
+        {"type": "integer", "minimum": 1},
+        (("0", "greater_than_equal"), ("one", "int_parsing")),
+    ),
+    query("GET", AUDIT_RECORDS, "limit", {"type": "integer", "minimum": 1, "maximum": 100}, LIMIT_ERRORS),
 )
 
 
