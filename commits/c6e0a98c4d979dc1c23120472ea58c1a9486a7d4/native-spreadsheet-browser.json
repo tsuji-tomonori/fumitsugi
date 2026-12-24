@@ -1,0 +1,50 @@
+{
+  "browser": "Chromium 141.0.7390.37",
+  "capability": "native-spreadsheet-187-189",
+  "cases": [
+    "select-convert",
+    "cancel",
+    "undo",
+    "source-visual",
+    "markdown-export",
+    "personal-save",
+    "personal-conflict-keeps-input",
+    "publication-conflict-keeps-input",
+    "reader-native-table"
+  ],
+  "distribution": "f22d21033409f7324fa23ef7375b7bb63c8d0a42fc05183205209b417e75f16f",
+  "externalRequests": 0,
+  "feature_flag": "on-for-fixture",
+  "gridCases": [
+    "grid-1280",
+    "grid-390",
+    "grid-320",
+    "grid-permission-revoked",
+    "grid-restore-old-version",
+    "grid-input-bounds-1280",
+    "grid-input-bounds-390"
+  ],
+  "gridObservations": {
+    "ime": "trusted-composition-start-and-Enter; synthetic-insertText-end",
+    "inlineEditor": "1280/390/320; literal/IME/cancel/pending/no-write/revoked/expand-position",
+    "restore": "new-version-same-table-and-body",
+    "revokedWrite": 403,
+    "touchHandles": "both-ends-CDP"
+  },
+  "grid_script": "b5470f7818545184d948a266e0669c5a908dd1bbaddc7e81c1d8a1bbd7982bff",
+  "http": {
+    "personalConflict": 409,
+    "personalSaved": 200,
+    "publicationConflict": 409
+  },
+  "pageErrors": 0,
+  "scope": "isolated-synthetic-only",
+  "script": "d13301bc3864a6848ecefe58d8ff943315af9de43d76030c288e1d1f0dc52994",
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "51650190277",
+    "sha": "c6e0a98c4d979dc1c23120472ea58c1a9486a7d4"
+  }
+}

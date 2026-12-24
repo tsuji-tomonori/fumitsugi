@@ -1,0 +1,32 @@
+# 行列を挿入・移動・削除し、値と寸法・固定の正当な境界を維持する。
+
+検査項目 `tests/test_native_grid.py::test_native_grid_axis_and_dimensions`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L65 grid.sheet["rows"][2]["id"] == "r2" → 'r2' == 'r2'
+L67 grid.cell() == original_cell → {'row': 'r2',... 'value': 15}} == {'row': 'r2',... 'value': 15}}
+L69 grid.sheet["columns"][2]["id"] == "c2" and grid.cell() == original_cell → ('c2' == 'c2'
+L71 grid.sheet["columns"][2]["size"] == 180 → 180 == 180
+L73 grid.sheet["rows"][2]["size"] >= 36 → 36 >= 36
+L75 [item["frozen"] for item in grid.sheet["columns"]] == [True, True, False, False] → [True, True, False, False] == [True, True, False, False]
+L77 grid.sheet["rows"][2]["hidden"] is True → True is True
+L79 grid.active[0] != 2 → 3 != 2
+L81 "hidden" not in grid.sheet["rows"][2] → 'hidden' not in {'id': 'r2', 'frozen': False, 'size': 36}
+L84 all(cell["row"] != "r2" for cell in grid.sheet["cells"]) → True
+L86 grid.cell() == original_cell → {'row': 'r2',... 'value': 15}} == {'row': 'r2',... 'value': 15}}
+L87 grid.table["id"] == table_id → 'aaaaaaaaaaaa...43c170e327bd9' == 'aaaaaaaaaaaa...43c170e327bd9'
+L96 grid.table == before → {'id': 'aaaaa...alse}], ...}]} == {'id': 'aaaaa...alse}], ...}]}
+L100 all(item["frozen"] for item in grid.sheet[axis + "s"]) → True
+L96 grid.table == before → {'id': 'aaaaa...alse}], ...}]} == {'id': 'aaaaa...alse}], ...}]}
+L100 all(item["frozen"] for item in grid.sheet[axis + "s"]) → True
+```
