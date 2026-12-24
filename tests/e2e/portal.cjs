@@ -1233,27 +1233,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
           return;
         }
         if(stage!=="auditor-detail") return;
-        const auditForm=auditorPage.locator("summary").and(auditorPage.getByText("所属組織の監査を出力",{exact:true}));
-        await auditForm.click();
-        await auditorPage.locator("#audit-document").fill(document);
-        const action=auditorPage.getByRole("button",{name:"監査記録を出力",exact:true});
-        await captureOn(auditorPage,"100-audit-export",action);
-        const response=auditorPage.waitForResponse(r=>new URL(r.url()).pathname==="/api/audit-export"
-          && r.request().method()==="POST");
-        const file=auditorPage.waitForEvent("download");
-        await action.click();
-        const returned=await response;
-        assert.equal(returned.status(),200);
-        const params=new URL(returned.url()).searchParams;
-        assert.equal(params.get("document"),document);
-        assert.equal(params.get("start"),await auditorPage.locator("#period-start").inputValue());
-        assert.equal(params.get("end"),await auditorPage.locator("#period-end").inputValue());
-        const rows=await returned.json();
-        const download=await file;
-        assert.equal(download.suggestedFilename(),"audit.json");
-        assert.ok(rows.length>0,"指定文書・期間に実測済みの閲覧履歴がある");
-        assert.deepEqual(JSON.parse(fs.readFileSync(await download.path(),"utf8")),rows);
-        await auditorPage.getByText("監査記録を"+rows.length+"件出力しました。",{exact:true}).waitFor();
+        await require("./flows/usage126.cjs").auditExport(auditorPage,document,captureOn);
       }
     });
     for (const scene of overview.screenshots) {

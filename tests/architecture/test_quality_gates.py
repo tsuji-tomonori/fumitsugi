@@ -2330,6 +2330,8 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
     """検査の未掲載は待ち、同じmainの検査成功だけを配備に引き渡す。"""
     deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     script = next(step["run"] for step in deploy["jobs"]["verify-main"]["steps"] if step.get("id") == "verified")
+    assert deploy["jobs"]["verify-main"]["timeout-minutes"] == 55
+    assert "for attempt in {1..180}; do" in script
     tools = tmp_path / "tools"
     tools.mkdir()
     gh = tools / "gh"
@@ -2361,7 +2363,8 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
     )
     for body, fail_at, expected_calls, accepted in (
         ([runs(), runs(success | {"status": "queued"}), runs(success)], -1, 3, True),
-        ([runs()] * 100, -1, 100, False),
+        ([runs(success | {"status": "in_progress"})] * 100 + [runs(success)], -1, 101, True),
+        ([runs()] * 180, -1, 180, False),
         ([runs(success | {"head_sha": "different"}, success)], -1, 1, False),
         ([runs(success | {"head_branch": "feature"})], -1, 1, False),
         ([runs(success | {"event": "pull_request"})], -1, 1, False),

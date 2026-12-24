@@ -560,6 +560,24 @@ def test_guide_steps_have_browser_evidence():
             r'(?:capture\((?:[^,\n]+,\s*)?|(?:captureOn|guideCapture)\([^,]+,\s*)"' + re.escape(key) + r'"\s*,',
             script,
         ), key
+    # 監査出力は利用集計とは別の期間を使い、検索票を取得してから実際の全行を保存する。
+    instruction = next(text for _, key, text in GUIDES["監査担当"] if key == "100-audit-export")
+    assert "監査用の開始日・終了日" in instruction
+    assert instruction.index("「監査記録を検索」") < instruction.index("「監査記録を出力」")
+    assert "同じ検索時点" in instruction
+    portal = Path("tests/e2e/portal.cjs").read_text()
+    helper = Path("tests/e2e/flows/usage126.cjs").read_text().split("module.exports.auditExport=", 1)[1]
+    assert 'require("./flows/usage126.cjs").auditExport(auditorPage,document,captureOn)' in portal
+    assert helper.index('"監査記録を検索"') < helper.index('page.waitForEvent("download")')
+    assert all(
+        marker in helper
+        for marker in (
+            "[usage-audit-search-required]",
+            "[usage-audit-export-snapshot]",
+            "[usage-audit-export-all-pages]",
+            "[usage-audit-export-file]",
+        )
+    )
 
 
 def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeypatch):
