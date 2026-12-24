@@ -133,6 +133,17 @@ module.exports = async (page, capture) => {
     assert.equal(info.email.length,254);
     assert.equal(Array.from(info.name).length,200);
     assert.equal(Array.from(info.display_name).length,200);
+    // 公開する画像はメールアドレスを含まない独立した実入力エラーから取得する。
+    // 有効な254文字のアドレスを含む本来の境界・訂正・再送検査は直後に省略せず実行する。
+    await email.fill("");
+    await name.fill(info.name+"𠮷");
+    await display.fill(info.display_name);
+    await send.press("Enter");
+    await page.locator("#validation-for-invite-name").getByText("200文字以内で入力してください。",{exact:true}).waitFor();
+    assert.equal(await email.inputValue(),"");
+    assert.equal(await name.inputValue(),info.name+"𠮷");
+    assert.equal(attempts.length,0);
+    await capture("115-invite-length",form);
     await email.fill(info.email);
     await name.fill(info.name);
     await display.fill(info.display_name);
@@ -147,7 +158,6 @@ module.exports = async (page, capture) => {
       assert.equal(await control.inputValue(),invalid);
       assert.equal(await control.evaluate(el=>el===document.activeElement),true);
       assert.equal(attempts.length,0,"[invite-over-limit-before-request]");
-      if(key==="name") await capture("115-invite-length",form);
       await control.fill(info[key]);
     }
     assert.deepEqual(await Promise.all([email.inputValue(),name.inputValue(),display.inputValue()]),[info.email,info.name,info.display_name]);
