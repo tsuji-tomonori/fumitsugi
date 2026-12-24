@@ -272,6 +272,16 @@ def check(folder, node, reason=""):
         raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
 
 
+def copy_package_inputs(folder):
+    """実装と実画面で共有する純粋処理を含めて隔離先へ複製する。"""
+    for package in ("backend", "model", "agent", "database", "frontend"):
+        shutil.copytree(
+            Path("packages") / package / "src",
+            folder / "packages" / package / "src",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+
+
 def copy_tool_inputs(folder):
     """隔離した変異先へ、実テストが参照する検査器の依存一式を複製する。"""
     shutil.copytree(
@@ -297,12 +307,7 @@ def main():
         }.get(cid, "")
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            for package in ("backend", "model", "agent", "database"):
-                shutil.copytree(
-                    Path("packages") / package / "src",
-                    folder / "packages" / package / "src",
-                    ignore=shutil.ignore_patterns("__pycache__"),
-                )
+            copy_package_inputs(folder)
             shutil.copytree(
                 "tests", folder / "tests", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
             )
