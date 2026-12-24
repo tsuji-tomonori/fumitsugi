@@ -29,8 +29,19 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     page.on("download",d=>downloads.push(d));page.on("request",r=>{if(r.url().includes("/api/documents/")&&r.method()!=="GET")writes.push(r.url())});
     await page.addInitScript(()=>{localStorage.setItem("access","reader-fixture");window.exportTrace=[];window.printCalls=0;const fetch0=window.fetch.bind(window);window.fetch=(input,init)=>{const u=typeof input==="string"?input:input.url;if(String(u).includes("/api/documents/")&&String(u).includes("revision="))window.exportTrace.push({url:String(u),cache:init?.cache||input?.cache});return fetch0(input,init)};window.print=()=>{window.printCalls++}});
     await page.goto(origin+"#document/"+doc.id);const button=n=>page.getByRole("button",{name:n,exact:true}),n=k=>page.locator("#native-export-"+k);
-    await page.getByText("表の出力・印刷",{exact:true}).waitFor({timeout:60000});await page.getByText("表の出力・印刷",{exact:true}).click();
-    assert.equal(await n("table").locator("option").count(),2);assert.equal(await n("sheet").locator("option").count(),1);
+    async function openExport(){
+      const summary=page.getByText("表の出力・印刷",{exact:true});
+      await summary.waitFor({timeout:60000});await summary.click();
+      // detailsのtoggleはclickとは別のDOMイベント。内部の初期選択と範囲が揃うまで操作しない。
+      const table=book.tables[0].id,sheet=book.tables[0].sheets[0].id;
+      await page.waitForFunction(({table,sheet})=>{
+        const open=document.querySelector("#native-export-tools"),t=document.querySelector("#native-export-table"),s=document.querySelector("#native-export-sheet"),range=document.querySelector("#native-export-range");
+        return open?.open&&t?.options.length===2&&s?.options.length===1&&t.value===table&&s.value===sheet&&range?.value==="A1:E8";
+      },{table,sheet},{timeout:5000});
+      assert.equal(await n("table").locator("option").count(),2);assert.equal(await n("sheet").locator("option").count(),1);
+      assert.equal(await n("table").inputValue(),table);assert.equal(await n("sheet").inputValue(),sheet);assert.equal(await n("range").inputValue(),"A1:E8");
+    }
+    await openExport();
     await n("sheet").selectOption(book.tables[0].sheets[0].id);await n("paper").selectOption("A3");await n("paper").selectOption("A4");await n("fit").uncheck();await n("fit").check();await n("repeat").uncheck();await n("repeat").check();await n("range").fill("A1:D7");await n("columns").fill("A,B,D");await n("orientation").selectOption("landscape");await n("margin").fill("12");await n("breaks").fill("4");
     async function preview(){const response=page.waitForResponse(r=>r.url().includes(resource+"?revision="));await button("出力・印刷プレビューを作成").click();assert.equal((await response).status(),200);await n("status").getByText("対象版と出力内容を確認しました。変換内容に同意して出力してください。",{exact:true}).waitFor()}
     await preview();
@@ -89,7 +100,7 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     let before=downloads.length;await button("Excelを取得").click();await n("status").getByText(/参照|版|取得/).last().waitFor();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);
     await coverage.checkpoint("export-"+width+"-stale",page);
     if(mobile)await capture(page,"native-export-stale-320",n("status"));else await capture(page,"native-export-stale",n("status"));
-    await page.reload();await page.getByText("表の出力・印刷",{exact:true}).waitFor({timeout:60000});await page.getByText("表の出力・印刷",{exact:true}).click();await n("range").fill("A1:D2");await preview();await n("ack").check();
+    await page.reload();await openExport();await n("range").fill("A1:D2");await preview();await n("ack").check();
     const noAccess=await api("groups","POST",{kind:"部署",name:"限定 "+width,leaders:["reviewer"],members:["writer"]});
     await api(resource+"/settings","PUT",{project:group.id,steps:["project_leader"],viewers:[noAccess.id],expected:current.sequence},writer);
     before=downloads.length;await button("印刷・PDFへ").click();await page.waitForFunction(()=>!document.querySelector("#native-export-ack").checked);assert.equal(downloads.length,before);assert.equal(await page.evaluate(()=>window.printCalls),0);
