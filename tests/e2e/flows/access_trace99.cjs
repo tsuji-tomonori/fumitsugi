@@ -157,17 +157,59 @@ module.exports=async function accessTrace99(browser,origin){
       fs.appendFileSync("build/evidence/browser.jsonl",JSON.stringify({action:name,requests:actual,storage_checked:true,
         delta:delta.map(d=>d.op+" "+d.kind).sort(),state:[generation,status],actor,audit,reader_status:readable?200:404})+"\n");
     }
+    // 既存の合成DBの件数に依存せず、公開対象が実際に2ページを越える条件を入口から作る。
+    // 不足時だけ閲覧者が所属する合成プロジェクトに独立した公開文書を登録する。
+    const initialPage=await api("catalog?number=1","reader");
+    for(let i=0;i<Math.max(0,11-initialPage.total);i++){
+      const extra=await api("documents","writer","POST",{project:audience.id,viewers:[audience.id]},201);
+      const publicExtra=await api("documents/"+extra.id+"/revisions","writer","POST",{
+        expected:extra.sequence,title:"照合99ページ境界 "+i,sections:[{heading:"手順",text:"ページ境界用合成原本"}],
+      },201);
+      assert.ok(publicExtra.published,"ページ境界の原本は公開済み");
+    }
+    const first=await api("catalog?number=1","reader");
+    assert.ok(first.total>10);
+    const last=Math.ceil(first.total/10);
     const reader=await actorPage("reader");
     let reviewer=await actorPage("reviewer");
     await reader.goto(origin+"#/documents");
     // 一覧のページングで他の合成文書が先にある場合も、対象文書の実行のみを区間に含める。
     const entry=reader.locator(".entry").filter({has:reader.getByText(title,{exact:true})});
     await reader.getByRole("heading",{level:1,name:"文書",exact:true}).waitFor({timeout:60000});
-    let number=1;
-    while(await entry.count()===0){
-      const next=reader.getByRole("navigation",{name:"ページ送り"}).getByRole("link",{name:String(++number),exact:true});
-      await next.click();await next.and(reader.locator('[aria-current="page"]')).waitFor();
+    const pager=reader.getByRole("navigation",{name:"ページ送り"});
+    const pageLink=n=>pager.getByRole("link",{name:String(n),exact:true});
+    async function confirmPage(data){
+      const current=pageLink(data.number);
+      await current.and(pager.locator('[aria-current="page"]')).waitFor();
+      assert.equal(await pager.locator('[aria-current="page"]').count(),1,"[access-catalog-current-page]");
+      assert.match(await reader.locator("article .count").innerText(),new RegExp(data.total+"件.*"+data.number+" / "+last+" ページ"));
+      const titles=await reader.locator("article .entry").evaluateAll(rows=>rows.map(row=>(
+        row.querySelector("strong")||row.querySelector("a.actionlink")
+      )?.textContent));
+      assert.deepEqual(titles,data.rows.map(row=>row.title),"[access-catalog-page-rows]");
     }
+    async function movePage(target){
+      const data=await api("catalog?number="+target,"reader");
+      assert.equal(data.number,target);
+      const response=reader.waitForResponse(r=>{
+        const q=new URL(r.url());
+        return q.pathname==="/api/catalog"&&q.searchParams.get("number")===String(target)&&r.request().method()==="GET";
+      });
+      await pageLink(target).click();
+      const observed=await response;
+      assert.equal(observed.status(),200);
+      const actual=await observed.json();
+      assert.deepEqual([actual.number,actual.total,actual.rows],[data.number,data.total,data.rows],"[access-catalog-page-http]");
+      await confirmPage(data);
+    }
+    await confirmPage(first);
+    await movePage(2);await movePage(1);
+    console.log("QA-124 閲覧一覧 2→1・現在ページ・実HTTP照合完了");
+    let number=1;
+    while(await entry.count()===0&&number<last){
+      await movePage(++number);
+    }
+    assert.equal(await entry.count(),1,"対象が一覧の実ページに一件だけ存在");
     await action("access-apply","reader",entry.getByRole("button",{name:"閲覧を申請",exact:true}),"承認待ち","閲覧申請");
     assert.equal(await button(reader,"閲覧を承認").count(),0);
     await openRequest(reviewer,"閲覧を承認");

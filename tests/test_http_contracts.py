@@ -1145,3 +1145,182 @@ def test_http_envelope_contract(client, checked_response, monkeypatch, tmp_path,
         local.setitem(CASE_OPERATIONS, ENVELOPE_CONTRACT, dict(list(baseline.items())[1:]))
         with expected_error(ValueError, match="HTTP本文外形・媒体・認証の検査が未登録"):
             negative_operations(specification)
+
+
+def test_sensitive_role_boundaries(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """同じ有効対象への主体別拒否を停止アカウントの共通拒否と区別し、秘匿応答と保存原本を確認する。"""
+    import hashlib
+
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, ROLE_BOUNDARY_CONTRACT
+    from packages.tools.testing.request_contract import ROLE_BOUNDARIES
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+
+    actor = ["owner", False, True]
+    app.dependency_overrides[principal] = lambda: tuple(actor)
+
+    def login(name, admin=False):
+        actor[:] = [name, False, admin]
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: hashlib.sha256(file.read_bytes()).hexdigest()
+            for file in (tmp_path / "objects").glob("*")
+            if file.is_file()
+        }
+
+    def success(method, path, body=None, status=200):
+        result = client.request(method, path, **({"json": body} if body is not None else {}))
+        assert result.status_code == status, result.text
+        return result.json()
+
+    department = success(
+        "POST",
+        "/api/groups",
+        {"kind": "部署", "name": "合成部署", "leaders": ["owner"], "members": ["member"]},
+        201,
+    )
+    project = success(
+        "POST",
+        "/api/groups",
+        {
+            "kind": "プロジェクト",
+            "name": "合成担当",
+            "parent": department["id"],
+            "leaders": ["owner"],
+            "members": ["member"],
+        },
+        201,
+    )
+    created = success("POST", "/api/documents", {"project": project["id"]}, 201)
+    url = "/api/documents/" + created["id"]
+    doc = success(
+        "POST",
+        url + "/revisions",
+        {
+            "expected": created["sequence"],
+            "title": "合成版",
+            "sections": [{"heading": "明細", "text": "合成根拠"}],
+            "attachments": [{"name": "fixture.txt", "data": "YWJj"}],
+        },
+        201,
+    )
+    rule = success("POST", "/api/rules", {"project": project["id"], "title": "合成規程", "checks": ["観点"]}, 201)
+    login("member")
+    member_rule = success(
+        "POST", "/api/rules", {"project": project["id"], "title": "確認規程", "checks": ["観点"]}, 201
+    )
+    login("owner", True)
+    approved = success("POST", "/api/rules/" + member_rule["id"] + "/approve")
+    assert approved["approved_by"] == "owner"
+    review = success("POST", "/api/rules/" + member_rule["id"] + "/reviews", {"facts": []}, 201)
+    policy = success("GET", "/api/approval-policy")
+    published_before = success("GET", url)
+    assert published_before["id"] == doc["published"]
+    before = snapshot()
+    assert before[0] and before[1]
+
+    settings = {"project": project["id"], "expected": doc["sequence"], "viewers": [department["id"]]}
+    change_group = {
+        "kind": "プロジェクト",
+        "name": "変更不可",
+        "parent": department["id"],
+        "leaders": ["owner"],
+        "members": ["member"],
+        "expected": project["generation"],
+    }
+    rule_input = {"project": project["id"], "title": "拒否規程", "checks": ["観点"]}
+    cases = (
+        ("nonadmin-policy-read", "member", False, "/api/approval-policy", None),
+        (
+            "nonadmin-policy-write",
+            "member",
+            False,
+            "/api/approval-policy",
+            {"expected": policy["generation"], "steps": [], "access_steps": []},
+        ),
+        (
+            "outside-parent-create",
+            "outside",
+            False,
+            "/api/groups",
+            {"kind": "プロジェクト", "name": "拒否担当", "parent": department["id"], "leaders": ["outside"]},
+        ),
+        ("member-group-edit", "member", False, "/api/groups/" + project["id"], change_group),
+        ("outside-document-create", "outside", False, "/api/documents", {"project": project["id"]}),
+        ("admin-not-member-create", "outside-admin", True, "/api/documents", {"project": project["id"]}),
+        ("outside-document-settings", "outside", False, url + "/settings", settings),
+        ("member-document-settings", "member", False, url + "/settings", settings),
+        (
+            "member-approval-preview",
+            "member",
+            False,
+            url + "/approval-preview",
+            {"applicant": "member", "settings": settings},
+        ),
+        (
+            "owner-other-applicant-preview",
+            "owner",
+            False,
+            url + "/approval-preview",
+            {"applicant": "member", "settings": settings},
+        ),
+        (
+            "outside-publication-control",
+            "outside",
+            False,
+            url + "/publication",
+            {"action": "掲載停止", "expected": doc["sequence"]},
+        ),
+        (
+            "member-publication-control",
+            "member",
+            False,
+            url + "/publication",
+            {"action": "掲載停止", "expected": doc["sequence"]},
+        ),
+        ("outside-rule-create", "outside", False, "/api/rules", rule_input),
+        ("leader-self-approve", "owner", True, "/api/rules/" + rule["id"] + "/approve", None),
+        ("member-rule-approve", "member", False, "/api/rules/" + rule["id"] + "/approve", None),
+        ("member-rule-evaluate", "member", False, "/api/rules/" + member_rule["id"] + "/reviews", {"facts": []}),
+        ("leader-unapproved-evaluate", "owner", True, "/api/rules/" + rule["id"] + "/reviews", {"facts": []}),
+        ("outside-review-replay", "outside", False, "/api/reviews/" + review["id"], None),
+        ("outside-roster-hidden", "outside", False, "/api/groups/" + project["id"] + "/members", None),
+        ("absent-roster-hidden", "outside", False, "/api/groups/" + "f" * 32 + "/members", None),
+    )
+    assert tuple(item[0] for item in cases) == tuple(ROLE_BOUNDARIES)
+    for key, name, admin, path, body in cases:
+        login(name, admin)
+        reason = (
+            "所属一覧が見つかりません。"
+            if key.endswith("roster-hidden")
+            else "管理者権限が必要です。"
+            if key == "nonadmin-policy-read"
+            else "この操作を行う権限がありません。"
+        )
+        expected = ("application/json", {"detail": reason}, False, False, False)
+        with checked_response(key, path, **({"json": body} if body is not None else {})) as response:
+            seen = (
+                response.headers["content-type"],
+                response.json(),
+                "set-cookie" in response.headers,
+                "location" in response.headers,
+                "content-disposition" in response.headers,
+            )
+            assert seen == expected
+            assert snapshot() == before
+    login("owner", True)
+    assert success("GET", "/api/approval-policy") == policy
+    assert success("GET", "/api/reviews/" + review["id"])["id"] == review["id"]
+    assert success("GET", url) == published_before
+    with monkeypatch.context() as local:
+        original = CASE_OPERATIONS[ROLE_BOUNDARY_CONTRACT]
+        local.setitem(
+            CASE_OPERATIONS,
+            ROLE_BOUNDARY_CONTRACT,
+            {k: v for k, v in original.items() if k != "member-document-settings"},
+        )
+        with expected_error(ValueError, match="主体別権限拒否・秘匿の検査が未登録"):
+            negative_operations(app.openapi())

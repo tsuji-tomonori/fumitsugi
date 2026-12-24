@@ -17,6 +17,7 @@ from packages.tools.testing.request_contract import (
     CATALOG_VIEW_RECEIPTS,
     MISSING_TARGETS,
     POSITIVE_RECEIPTS,
+    ROLE_BOUNDARIES,
     ROUTES,
     STALE_PREVIEW,
     envelope_receipts,
@@ -92,6 +93,7 @@ PRIVATE_ERRORS = "tests/test_http_contracts.py::test_openapi_private_errors"
 ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
 ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
 CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
+ROLE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_sensitive_role_boundaries"
 ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
 ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
 BODY_FIELD_BOUNDARIES = "tests/test_http_contracts.py::test_openapi_all_body_fields"
@@ -200,6 +202,15 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    ROLE_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "主体別の権限制御と秘匿・応答ヘッダー・確定原本を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before",
+        )
+        for key, route in ROLE_BOUNDARIES.items()
+    },
     ENVELOPE_CONTRACT: {
         key: Operation(
             "本文外形・媒体・認証・応答ヘッダーと確定差分を照合する: " + key,

@@ -318,3 +318,27 @@ def envelope_receipts():
         "legacy-profile-json": ("PUT", "/api/profile", 200),
         "explicit-profile-json": ("PUT", "/api/profile", 200),
     }
+
+
+ROLE_BOUNDARIES = {
+    "nonadmin-policy-read": ("GET", "/api/approval-policy", 403),
+    "nonadmin-policy-write": ("PUT", "/api/approval-policy", 403),
+    "outside-parent-create": ("POST", "/api/groups", 403),
+    "member-group-edit": ("PUT", "/api/groups/{key}", 403),
+    "outside-document-create": ("POST", "/api/documents", 403),
+    "admin-not-member-create": ("POST", "/api/documents", 403),
+    "outside-document-settings": ("PUT", "/api/documents/{key}/settings", 403),
+    "member-document-settings": ("PUT", "/api/documents/{key}/settings", 403),
+    "member-approval-preview": ("POST", "/api/documents/{key}/approval-preview", 403),
+    "owner-other-applicant-preview": ("POST", "/api/documents/{key}/approval-preview", 403),
+    "outside-publication-control": ("POST", "/api/documents/{key}/publication", 403),
+    "member-publication-control": ("POST", "/api/documents/{key}/publication", 403),
+    "outside-rule-create": ("POST", "/api/rules", 403),
+    "leader-self-approve": ("POST", "/api/rules/{key}/approve", 403),
+    "member-rule-approve": ("POST", "/api/rules/{key}/approve", 403),
+    "member-rule-evaluate": ("POST", "/api/rules/{key}/reviews", 403),
+    "leader-unapproved-evaluate": ("POST", "/api/rules/{key}/reviews", 403),
+    "outside-review-replay": ("GET", "/api/reviews/{key}", 403),
+    "outside-roster-hidden": ("GET", "/api/groups/{key}/members", 404),
+    "absent-roster-hidden": ("GET", "/api/groups/{key}/members", 404),
+}

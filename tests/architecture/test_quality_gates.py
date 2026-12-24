@@ -902,6 +902,202 @@ called(true);
     with expected_error(ValueError, match="前後"):
         measure(["node", program.name], tmp_path, requested)
 
+    guide_stage_probe(tmp_path / "stage-fixture", expected_error)
+
+
+def guide_stage_probe(root, expected_error):
+    """各工程を本物のNodeに通し、局所計測と全工程の結果、範囲と合否を区別する。"""
+    from packages.tools.ci.browser_runs import COMMANDS, execute
+    from packages.tools.ci.guide_stage_ranges import (
+        ALL,
+        NONE,
+        SOME,
+        UNKNOWN,
+        GuideStageRanges,
+        check_report,
+        collected,
+        plan,
+        report,
+        sample_status,
+    )
+
+    root.mkdir()
+    for stage, (file, *_) in COMMANDS.items():
+        path = root / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            f'const assert = require("node:assert/strict");\n'
+            'const shared = require("./shared.cjs");\n'
+            f'assert.equal("{stage}", "{stage}", "LIVE-{stage}");\n'
+            f'if (process.env.NO_RANGE_STAGE === "{stage}") process.exit(1);\n'
+            + ("shared.live();\n" if stage == "portal" else ""),
+            encoding="utf-8",
+        )
+    shared = root / "tests/e2e/shared.cjs"
+    shared.write_text(
+        'const assert = require("node:assert/strict");\n'
+        'exports.live = function(){ assert.ok(true, "DUP"); };\n'
+        'exports.dead = function(){ assert.ok(true, "DUP"); assert.ok(true, "DEAD"); };\n',
+        encoding="utf-8",
+    )
+    unobserved = root / "tests/e2e/unobserved.cjs"
+    unobserved.write_text('throw Error("UNLOADED")\n', encoding="utf-8")
+    entry = root / COMMANDS["portal"][0]
+    entry.write_text(entry.read_text() + 'if (false) require("./unobserved.cjs");\n', encoding="utf-8")
+    user = {
+        f"UI-{i:03d}": {"followups": [[stage, file, f"LIVE-{stage}"]]}
+        for i, (stage, (file, *_)) in enumerate(COMMANDS.items(), 1)
+    }
+    user["UI-006"] = {
+        "followups": [
+            ["portal", "tests/e2e/shared.cjs", "DUP"],
+            ["portal", "tests/e2e/shared.cjs", "DEAD"],
+            ["intake", "tests/e2e/shared.cjs", "DUP"],
+            ["portal", "tests/e2e/unobserved.cjs", "UNLOADED"],
+        ]
+    }
+    user["UI-007"] = {"scope": "隔離", "followups": []}
+    manifest = root / "tests/e2e/condition_guide_map.json"
+    manifest.write_text(json.dumps({"user": user}), encoding="utf-8")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.email=synthetic@example.invalid", "-c", "user.name=Fixture", "commit", "-qm", "fixture")
+    source = {"sha": git("rev-parse", "HEAD"), "run": "synthetic"}
+    receipt = root / "browser-run.json"
+    receipt.write_text(
+        json.dumps(
+            {
+                "source": source,
+                "workers": 1,
+                "stages": [{"id": stage, "result": "成功", "elapsed_ms": 1} for stage in COMMANDS],
+            }
+        ),
+        encoding="utf-8",
+    )
+    receipt_bytes = receipt.read_bytes()
+    expected = plan(root)
+    for edit in (
+        lambda bad: bad["user"]["UI-001"].update(followups=[]),
+        lambda bad: bad["user"]["UI-001"]["followups"][0].__setitem__(1, "tests/e2e/missing.cjs"),
+        lambda bad: bad["user"]["UI-001"]["followups"].append(bad["user"]["UI-001"]["followups"][0]),
+        lambda bad: bad.update(user={}),
+    ):
+        changed = {"user": deepcopy(user)}
+        edit(changed)
+        manifest.write_text(json.dumps(changed), encoding="utf-8")
+        with expected_error(ValueError):
+            plan(root)
+    manifest.write_text(json.dumps({"user": user}), encoding="utf-8")
+    assert len(expected["conditions"]) == 6 and len(expected["observations"]) == 9
+    assert sample_status((1, 8), [(0, 10, 1, True), (4, 6, 0, True)]) == SOME
+    work = root / "measure"
+    work.mkdir()
+    stage_ranges = GuideStageRanges(work, source, 1, root)
+    with expected_error(ValueError, match="実行範囲"):
+        collected(work, root, expected["files"]["portal"])
+    old = Path.cwd()
+    try:
+        os.chdir(root)
+        for stage in ("portal", "intake", "lifecycle"):
+            execute(stage, guide_ranges=stage_ranges)
+        diagnostic = report(source, 1, expected, stage_ranges.stages, official=False)
+        for number in (0, True):
+            with expected_error(ValueError, match="試行"):
+                report(source, number, expected, stage_ranges.stages, official=False)
+        with expected_error(ValueError, match="混ぜられません"):
+            report(source, 1, expected, stage_ranges.stages, official=False, browser_receipt=receipt_bytes)
+        with expected_error(ValueError, match="実行記録"):
+            report(source, 1, expected, stage_ranges.stages, official=True)
+        with expected_error(ValueError, match="二重"):
+            stage_ranges.complete("portal")
+        assert diagnostic["mode"] == "局所診断"
+        assert diagnostic["summary"]["conditions"] == {
+            "UI-001": ALL,
+            "UI-002": ALL,
+            "UI-003": ALL,
+            "UI-004": UNKNOWN,
+            "UI-005": UNKNOWN,
+            "UI-006": SOME,
+        }
+        rows = diagnostic["summary"]["rows"]
+        assert [row["status"] for row in rows if row["condition"] == "UI-006"] == [SOME, NONE, NONE, UNKNOWN]
+        assert [row["measurement"] for row in rows if row["condition"] == "UI-006"][-1] == "ソース未観測"
+        assert next(row for row in rows if row["stage"] == "demo")["measurement"] == "工程未計測"
+        with expected_error(ValueError, match="工程"):
+            check_report(diagnostic, source, root, 1, receipt_bytes)
+        assert not (work / "report.json").exists()
+        with expected_error(ValueError, match="工程"):
+            stage_ranges.write(work / "report.json", receipt)
+        for stage in ("demo", "guides"):
+            execute(stage, guide_ranges=stage_ranges)
+        path = work / "report.json"
+        before = stage_ranges.expected
+        stage_ranges.expected = before | {"map_sha256": "0" * 64}
+        with expected_error(ValueError, match="前後"):
+            stage_ranges.write(path, receipt)
+        stage_ranges.expected = before
+        stage_ranges.write(path, receipt)
+        full = json.loads(path.read_text())
+        assert check_report(full, source, root, 1, receipt_bytes)["conditions"]["UI-006"] == SOME
+        # すべての工程が正常終了しても、実行されなかった個別観測点を合格扱いしない。
+        assert full["summary"]["conditions"]["UI-004"] == ALL
+        with expected_error(ValueError, match="不一致"):
+            check_report(full | {"mode": "局所診断"}, source, root, 1, receipt_bytes)
+        with expected_error(ValueError, match="不一致"):
+            check_report(full, source | {"run": "other"}, root, 1, receipt_bytes)
+        with expected_error(ValueError, match="不一致"):
+            check_report(full, source, root, 2, receipt_bytes)
+        with expected_error(ValueError, match="不一致"):
+            check_report(full, source, root, 1, receipt_bytes + b" ")
+        failed_receipt = json.loads(receipt_bytes)
+        failed_receipt["stages"][0]["result"] = "失敗"
+        with expected_error(ValueError, match="完了していない"):
+            check_report(full, source, root, 1, json.dumps(failed_receipt).encode())
+        with expected_error(ValueError, match="SHA"):
+            check_report(full, source | {"sha": "0" * 40}, root, 1, receipt_bytes)
+        for edit in (
+            lambda bad: bad["summary"]["rows"][0].update(status=NONE),
+            lambda bad: bad["files"]["portal"].update({"tests/e2e/shared.cjs": "0" * 64}),
+            lambda bad: bad.update(map_sha256="0" * 64),
+            lambda bad: bad["stage_samples"].pop("demo"),
+            lambda bad: bad["stage_samples"]["portal"].update(command=["node", "other.cjs"]),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": []}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": {}}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": [[]]}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": [[[1, 2, 3]]]}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"]["tests/e2e/shared.cjs"][0].append(
+                [0, 999999, 1, True]
+            ),
+        ):
+            changed = deepcopy(full)
+            edit(changed)
+            with expected_error(ValueError):
+                check_report(changed, source, root, 1, receipt_bytes)
+        entry.write_text(entry.read_text() + "\n// 違う版")
+        with expected_error(ValueError, match="SHA"):
+            check_report(full, source, root, 1, receipt_bytes)
+        git("restore", COMMANDS["portal"][0])
+        failed = root / "failed"
+        failed.mkdir()
+        another = GuideStageRanges(failed, source, 1, root)
+        prior = os.environ.get("NO_RANGE_STAGE")
+        os.environ["NO_RANGE_STAGE"] = "portal"
+        try:
+            with expected_error(subprocess.CalledProcessError):
+                execute("portal", guide_ranges=another)
+        finally:
+            if prior is None:
+                os.environ.pop("NO_RANGE_STAGE")
+            else:
+                os.environ["NO_RANGE_STAGE"] = prior
+        assert another.stages == {} and not (failed / "report.json").exists()
+    finally:
+        os.chdir(old)
+
 
 def test_mutation_judgement(expected_error, tmp_path):
     """変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。"""

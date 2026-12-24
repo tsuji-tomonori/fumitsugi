@@ -858,6 +858,7 @@ def test_expanded_orchestration_unit_boundaries(tmp_path, monkeypatch, capsys, e
         browser_trace,
         formal_scope,
         gates,
+        guide_stage_ranges,
         objectives,
         provenance,
         reachability,
@@ -866,7 +867,7 @@ def test_expanded_orchestration_unit_boundaries(tmp_path, monkeypatch, capsys, e
 
     entries = {
         module.__name__: Path(module.__file__).resolve()
-        for module in (gates, browser_runs, browser_trace, recover_evidence)
+        for module in (gates, browser_runs, browser_trace, guide_stage_ranges, recover_evidence)
     }
     root = tmp_path / "repo"
     root.mkdir()
@@ -1083,6 +1084,11 @@ if 'FUMITSUGI_E2E_TRACE' in os.environ:
     row={k:trace[k] for k in ('source','stage','port')}
     row.update(injections=1,errors=0,versions=['3.12.7'],arcs={'app.py':[[-1,2],[2,-1]],'workspace.py':[[-1,2],[2,-1]]})
     Path(trace['output']).write_text(json.dumps(row))
+if 'NODE_V8_COVERAGE' in os.environ:
+    path=Path(sys.argv[1]).resolve()
+    measured=Path(os.environ['NODE_V8_COVERAGE'])
+    sample={'url':path.as_uri(),'functions':[{'isBlockCoverage':True,'ranges':[{'startOffset':0,'endOffset':len(path.read_text()),'count':1}]}]}
+    (measured/'coverage-fixture.json').write_text(json.dumps({'result':[sample]}))
 """
     )
     binary.chmod(0o755)
@@ -1140,6 +1146,34 @@ if 'FUMITSUGI_E2E_TRACE' in os.environ:
                 {name: item["sha256"] for name, item in verified["inventory"].items()},
                 browser_runs.PORTS,
             )
+
+    # 範囲の検証は実Node別試験。ここでは既存の工程実行CLIへ任意計測を併用した場合の経路を独立検査。
+    registered = {}
+    for number, (stage, (entry, *_)) in enumerate(browser_runs.COMMANDS.items(), 1):
+        path = root / entry
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('const marker = "fixture";', encoding="utf-8")
+        registered[f"UI-{number:03d}"] = {"followups": [[stage, entry, "fixture"]]}
+    guide_map = root / "tests/e2e/condition_guide_map.json"
+    guide_map.write_text(json.dumps({"user": registered}), encoding="utf-8")
+    guide_source = commit("synthetic guide stage fixture")
+    monkeypatch.setenv("VERIFIED_COMMIT", guide_source)
+    for options in (("--guide-ranges",), ("--trace", "--guide-ranges", "--workers", "2")):
+        invoke(browser_runs, *options)
+        range_report = json.loads(guide_stage_ranges.REPORT.read_text())
+        assert range_report["source"]["sha"] == guide_source
+        assert range_report["attempt"] == 2
+        assert len(range_report["summary"]["rows"]) == len(browser_runs.COMMANDS)
+        assert (
+            range_report["browser_run_sha256"] == hashlib.sha256(browser_runs.RUN_RECEIPT.read_bytes()).hexdigest()
+        )
+        invoke(guide_stage_ranges)
+        assert "Nodeの実行範囲" in capsys.readouterr().out
+    monkeypatch.setenv("FIXTURE_FAIL", "intake")
+    with expected_error(subprocess.CalledProcessError):
+        invoke(browser_runs, "--trace", "--guide-ranges")
+    assert not guide_stage_ranges.REPORT.exists() and not browser_runs.RUN_RECEIPT.exists()
+    monkeypatch.delenv("FIXTURE_FAIL")
 
     # 実Git証跡の復旧CLIへ、合成artifactを渡す。破損・欠落・違う版・linkを拒否する。
     files_root = tmp_path / "artifact"

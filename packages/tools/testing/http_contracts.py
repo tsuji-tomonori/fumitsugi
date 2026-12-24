@@ -19,6 +19,7 @@ from packages.tools.testing.http_trace import (
     ENVELOPE_CONTRACT,
     PARAMETER_CONTRACT,
     POSITIVE_CONTRACT,
+    ROLE_BOUNDARY_CONTRACT,
     TARGET_CONTRACT,
     case_operations,
     render,
@@ -31,6 +32,7 @@ from packages.tools.testing.request_contract import (
     DEPENDENCY_503,
     MISSING_TARGETS,
     POSITIVE_RECEIPTS,
+    ROLE_BOUNDARIES,
     ROUTES,
     STALE_PREVIEW,
     envelope_receipts,
@@ -66,6 +68,10 @@ def negative_operations(spec):
         if missing:
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
     route_inventory(spec)
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ROLE_BOUNDARY_CONTRACT, {}).items()
+    } != ROLE_BOUNDARIES:
+        raise ValueError("主体別権限拒否・秘匿の検査が未登録です。")
     if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(ENVELOPE_CONTRACT, {}).items()
     } != envelope_receipts():
