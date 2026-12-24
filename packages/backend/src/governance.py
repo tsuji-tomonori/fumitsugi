@@ -77,8 +77,11 @@ class Governance:
                 )
         return result
 
-    def validate_routes(self, values):
-        self.validate_groups(values.get("auto_values", []))
+    def validate_routes(self, values, *, fence=True):
+        for key in values.get("auto_values", []):
+            group = self.row("group", key)
+            if fence:
+                self.db.put("group", group)
         for step in [*values["steps"], *values.get("access_steps", [])]:
             if step in ROLES:
                 continue
@@ -87,7 +90,8 @@ class Governance:
                 require(known, 422, "所属先に登録されている利用者を選択してください。")
             elif step.startswith("delegate/"):
                 department = self.row("group", step[9:])
-                self.db.put("group", department)
+                if fence:
+                    self.db.put("group", department)
                 require(
                     step not in values["steps"] and department["kind"] == "部署",
                     422,
@@ -100,7 +104,62 @@ class Governance:
                     422,
                     "承認先に部署かプロジェクトを指定してください。",
                 )
-                self.db.put("group", target)
+                if fence:
+                    self.db.put("group", target)
+
+    def approval_preview(self, key, applicant, values):
+        doc = self.row("doc", key)
+        require(self.manages_document(doc))
+        require(applicant == self.me or self.admin)
+        if applicant != self.me:
+            known = self.db.get("profile", applicant) or any(
+                applicant in g["leaders"] + g["members"] for g in self.db.rows("group")
+            )
+            require(known, 422, "登録済みの申請者を指定してください。")
+        require(
+            applicant not in administrators(self.db).get("disabled", []), 422, "利用中の申請者を指定してください。"
+        )
+        require(
+            values["project"] == doc["project"] and values["expected"] == doc["sequence"],
+            409,
+            "文書の設定が更新されています。",
+        )
+        self.validate_routes(values, fence=False)
+        for viewer in values["viewers"]:
+            self.row("group", viewer)
+        candidate = {**doc, **{k: v for k, v in values.items() if k != "expected"}}
+        require(self.editor(candidate))
+
+        def planned(settings):
+            audience = all(
+                not group_ids or any(self.belongs(group_id, applicant) for group_id in group_ids)
+                for group_ids in [*(g["viewers"] for g in self.scopes(settings)), settings["viewers"]]
+            )
+            return dict(
+                publication=self.steps(settings),
+                access=self.steps(settings, "access_steps", applicant),
+                audience=audience,
+                editor=audience and self.belongs(settings["project"], applicant),
+                requires_access=self.requires_access(settings),
+            )
+
+        def pending(item, route):
+            if not item or item["author"] != applicant or item["status"] != "承認待ち":
+                return None
+            valid = self.valid_access(doc, item) if route == "access_steps" else self.valid_route(doc, item, route)
+            return {"steps": item["steps"], "status": "承認待ち" if valid else "再申請が必要"}
+
+        revision = self.row("rev", doc["draft"]) if doc["draft"] else None
+        access = self.db.get("access", hashlib.sha256((key + "/" + applicant).encode()).hexdigest())
+        return dict(
+            document=key,
+            applicant=applicant,
+            sequence=doc["sequence"],
+            saved=planned(doc),
+            candidate=planned(candidate),
+            pending_publication=pending(revision, "steps"),
+            pending_access=pending(access, "access_steps"),
+        )
 
     def belongs(self, key, subject):
         group = self.row("group", key)

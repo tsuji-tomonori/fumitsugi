@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async function ruleReview({switchActor, currentPage, go, checkpoint=async()=>{},
+module.exports = async function ruleReview({switchActor, currentPage, go, checkpoint=async()=>{}, capture=async()=>{},
   ruleTitle="復旧手順の確認", query="復旧", quote="復旧には手順書を使います。",
   documentTitle, projectName}) {
   const button = name => currentPage().getByRole("button",{name,exact:true});
@@ -82,6 +82,24 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
     assert.equal(await checksInput.inputValue(),lines);
     assert.equal(await projectInput.inputValue(),initialProject);
     assert.deepEqual(writes,[],"[rule-limit-no-mutation]");
+    const longCheck="観".repeat(201);
+    await checksInput.fill(longCheck);
+    await button("承認を依頼").press("Enter");
+    await validation.getByText("1行を200文字以内にしてください。",{exact:true}).waitFor();
+    assert.equal(await checksInput.inputValue(),longCheck);
+    assert.equal(await titleInput.inputValue(),ruleTitle);
+    assert.ok(await checksInput.evaluate(el=>el===document.activeElement));
+    assert.deepEqual(writes,[],"[rule-item-length-no-mutation]");
+    const duplicate="復旧\n　復旧　";
+    await checksInput.fill(duplicate);
+    await button("承認を依頼").press("Enter");
+    await validation.getByText("同じ項目を一度ずつ指定してください。",{exact:true}).waitFor();
+    assert.equal(await checksInput.inputValue(),duplicate);
+    assert.equal(await titleInput.inputValue(),ruleTitle);
+    assert.equal(await projectInput.inputValue(),initialProject);
+    assert.ok(await checksInput.evaluate(el=>el===document.activeElement));
+    assert.deepEqual(writes,[],"[rule-duplicate-no-mutation]");
+    await capture("115-rule-checks-duplicate",checksInput);
   } finally {
     page.off("request",observe);
   }
@@ -104,6 +122,35 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
   await checkpoint("approved",page);
   await review.click();
   const source = page.locator("#source-0");
+  const quotation = page.locator("#quote-0");
+  const truth = page.locator("#truth-0");
+  await source.waitFor();
+  const writesForFact = [];
+  const observeFact = req => {
+    if (req.method()==="POST" && /^\/api\/rules\/[^/]+\/reviews$/.test(new URL(req.url()).pathname))
+      writesForFact.push(req.postDataJSON());
+  };
+  page.on("request",observeFact);
+  const requiredFact = async expected => {
+    for (const control of [source,quotation]) {
+      assert.equal(await control.evaluate(el=>el.required && !!el.labels[0].querySelector(".required")),expected,
+        "[fact-conditional-required]");
+    }
+  };
+  await requiredFact(false);
+  await truth.selectOption("yes");
+  await requiredFact(true);
+  await button("判定を確定").click();
+  await page.locator("#validation-for-source-0").waitFor();
+  await page.locator("#validation-for-quote-0").waitFor();
+  assert.ok(await source.evaluate(el=>el===document.activeElement));
+  assert.deepEqual(writesForFact,[],"[fact-required-before-request]");
+  await capture("115-review-required",source);
+  await truth.selectOption("?");
+  await requiredFact(false);
+  assert.equal(await page.locator("#validation").isVisible(),false);
+  assert.equal(await quotation.getAttribute("aria-invalid"),null);
+  assert.equal(await quotation.getAttribute("data-max-characters"),null);
   if (documentTitle) {
     const option = source.getByRole("option").filter({hasText:documentTitle+" · 第"});
     await option.waitFor({state:"attached"});
@@ -111,11 +158,40 @@ module.exports = async function ruleReview({switchActor, currentPage, go, checkp
   } else {
     await source.selectOption("0");
   }
-  await page.locator("#quote-0").fill(quote);
-  await page.locator("#truth-0").selectOption("yes");
-  const result = page.getByRole("heading",{name:"OK",exact:true});
+  const chosen=await source.inputValue();
+  const tooLong="字".repeat(1501);
+  await quotation.fill(tooLong);
+  await truth.selectOption("no");
+  await requiredFact(true);
+  assert.equal(await quotation.getAttribute("data-max-characters"),"1500");
+  assert.equal(await quotation.getAttribute("maxlength"),null);
   await button("判定を確定").click();
+  await page.locator("#validation-for-quote-0").getByText("1500文字以内で入力してください。",{exact:true}).waitFor();
+  assert.equal(await quotation.inputValue(),tooLong);
+  assert.equal(await source.inputValue(),chosen);
+  assert.equal(await truth.inputValue(),"no");
+  assert.ok(await quotation.evaluate(el=>el===document.activeElement));
+  assert.deepEqual(writesForFact,[],"[fact-over-limit-before-request]");
+  await capture("115-review-quote-invalid",quotation);
+  await truth.selectOption("?");
+  assert.equal(await quotation.inputValue(),tooLong);
+  assert.equal(await page.locator("#validation").isVisible(),false);
+  await quotation.fill(quote);
+  await truth.selectOption("yes");
+  const result = page.getByRole("heading",{name:"OK",exact:true});
+  const persisted=page.waitForResponse(res=>res.request().method()==="POST" &&
+    /^\/api\/rules\/[^/]+\/reviews$/.test(new URL(res.url()).pathname));
+  await button("判定を確定").click();
+  assert.ok((await persisted).ok());
   await result.waitFor();
+  assert.equal(writesForFact.length,1,"[fact-corrected-write-once]");
+  assert.equal(writesForFact[0].facts.length,1);
+  assert.equal(writesForFact[0].facts[0].holds,true);
+  assert.equal(writesForFact[0].facts[0].quote,quote);
+  assert.equal(writesForFact[0].facts[0].check,query);
+  assert.ok(writesForFact[0].facts[0].document && writesForFact[0].facts[0].revision);
+  assert.ok(writesForFact[0].facts[0].section>=1);
+  page.off("request",observeFact);
   const identity = page.getByText(/^レビューID　/);
   const id = (await identity.textContent()).trim().split("　")[1];
   assert.ok(id);

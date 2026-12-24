@@ -33,6 +33,7 @@ from packages.backend.src.schemas import (
     CUSTOM_METADATA_KEY,
     AccessVote,
     AnswerQuery,
+    ApprovalPreview,
     Bulletin,
     ConfirmChange,
     Document,
@@ -118,7 +119,10 @@ def session(request: Request, actor=Depends(principal)):
     handoff = pattern in {"/api/search", "/api/answers"} or (
         request.method == "GET" and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}"}
     )
-    with transaction(write=not handoff and (request.method != "GET" or "/documents/" in pattern)) as db:
+    read_only_preview = pattern == "/api/documents/{key}/approval-preview"
+    with transaction(
+        write=not handoff and not read_only_preview and (request.method != "GET" or "/documents/" in pattern)
+    ) as db:
         wiki = Wiki(db, Objects(), *actor)
 
         initial_admin = wiki.admin
@@ -275,6 +279,11 @@ def doc_settings(key: str, body: Document, w: Wiki = W):
         | {"viewers": body.viewers, "steps": body.steps, "expected": body.expected},
         key,
     )
+
+
+@app.post("/api/documents/{key}/approval-preview", response_model=gov_out.ApprovalPreview, responses=CONFLICT)
+def approval_preview(key: str, body: ApprovalPreview, w: Wiki = W):
+    return w.approval_preview(key, body.applicant, body.settings.model_dump())
 
 
 @app.get("/api/documents", response_model=list[docs_out.DocumentSummary])

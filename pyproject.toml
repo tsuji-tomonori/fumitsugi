@@ -45,7 +45,7 @@ line = 90
 branch = 85
 
 [tool.fumitsugi.unit]
-modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*"]
+modules = ["packages.agent.src.embeddings", "packages.backend.src.operations", "packages.database.src.store", "packages.model.src.decision", "packages.backend.src.reviews", "packages.backend.src.event_log", "packages.infra.*", "packages.frontend.src.web_app.markdown_import", "packages.tools.testing.coverage_gate"]
 tests = [
     "tests/architecture/test_infrastructure.py::test_infra_in_process",
     "tests/test_publication.py::test_grounded_review",
@@ -53,4 +53,9 @@ tests = [
     "tests/test_storage.py::test_store_records", "tests/test_storage.py::test_store_concurrency",
     "tests/test_storage.py::test_aws_adapters", "tests/test_storage.py::test_migration",
     "tests/test_storage.py::test_document_listing_query_budget",
+    "tests/architecture/test_markdown_intake.py",
+    "tests/architecture/test_http_evidence.py::test_package_coverage_gate",
+    "tests/architecture/test_quality_gates.py::test_coverage_inventory",
+    "tests/architecture/test_quality_gates.py::test_independent_unit_coverage_cannot_be_offset",
+    "tests/architecture/test_quality_gates.py::test_acceptance_verdict",
 ]

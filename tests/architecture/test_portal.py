@@ -281,21 +281,31 @@ def test_personal_draft_body_bytes_before_request():
 
 
 def test_rule_checks_follow_list_size_contract():
-    """規程の観点が上限を超えたとき、件数と修正欄を示し、送信せず入力を保つ。"""
+    """規程の観点が件数・1行の上限を超えるか重複するとき、修正欄を示し、送信せず入力を保つ。"""
     from pydantic import ValidationError
 
     from packages.tools.build_frontend import editor_contract
 
-    maximum = Rule.model_json_schema()["properties"]["checks"]["maxItems"]
-    assert maximum == 24 == editor_contract()["FORM_FIELDS"]["checks"]["maximum_items"]
+    definition = Rule.model_json_schema()["properties"]["checks"]
+    contract = editor_contract()["FORM_FIELDS"]["checks"]
+    maximum = definition["maxItems"]
+    assert maximum == 24 == contract["maximum_items"]
+    assert definition["uniqueItems"] is contract["unique_items"] is True
+    assert definition["items"]["maxLength"] == contract["maximum_item_length"] == 200
     assert len(Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum)]).checks) == maximum
     with pytest.raises(ValidationError) as failure:
         Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum + 1)])
     assert failure.value.errors()[0]["loc"] == ("checks",)
+    for invalid in (["字" * 201], ["復旧", "　復旧　"]):
+        with pytest.raises(ValidationError):
+            Rule(project="project-1", title="規程", checks=invalid)
     review = (FRONT / "review_ui.py").read_text(encoding="utf-8")
     assert 'multiline=True, required=True, line_unit="件"' in review
     evidence = Path("tests/e2e/flows/rule_review.cjs").read_text(encoding="utf-8")
     assert "[rule-limit-focus]" in evidence and "[rule-limit-no-mutation]" in evidence
+    assert "[rule-item-length-no-mutation]" in evidence and "[rule-duplicate-no-mutation]" in evidence
+    screens = json.loads(Path("tests/e2e/screens.json").read_text(encoding="utf-8"))
+    assert screens["115-rule-checks-duplicate"].startswith("UI-075：")
 
 
 def test_rule_proposal_can_discard_without_submitting():
@@ -712,6 +722,12 @@ def test_purpose_menu_matches_permissions_and_addresses():
     for mode in ("light", "dark"):
         for state in ("open", "closed"):
             assert screens[f"116-nav-{state}-{mode}"].startswith("UI-003：")
+            for role in ("reader", "writer", "reviewer", "leader", "admin", "auditor"):
+                assert screens[f"116-role-nav-{role}-{state}-{mode}"].startswith("UI-003：")
+    for flow in ("accountRoles", "accountWorkRoles"):
+        assert f'await require("./flows/navigation116.cjs").{flow}(browser,portal,captureOn)' in script
+    assert 'await require("./flows/shared_palette116.cjs")(loginPage)' in script
+    assert 'await require("./flows/background_layers116.cjs")(loginPage)' in script
     assert 'await require("./flows/list_return112.cjs")(browser, portal)' in script
     lifecycle = Path("tests/e2e/lifecycle.cjs").read_text(encoding="utf-8")
     assert 'await localLifecycle(browser,"http://127.0.0.1:"' in lifecycle

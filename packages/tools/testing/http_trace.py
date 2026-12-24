@@ -172,6 +172,13 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    "tests/test_approval_preview.py::test_approval_preview": {
+        "reader-route-preview": Operation(
+            "未保存の条件で次回閲覧経路を試行し、申請中の経路を区別する",
+            ("POST", DOCUMENT + "/approval-preview", 200),
+            "response.json() == expected",
+        )
+    },
     "tests/test_storage.py::test_document_windows": {
         **{
             f"{name}-{key}": operation

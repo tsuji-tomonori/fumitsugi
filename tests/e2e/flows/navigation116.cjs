@@ -87,9 +87,114 @@ async function accountRoles(browser,portal,capture,roles,widths) {
           await capture(page,id.replace("116-account-","116-account-"+role+"-"));
         },widths);
       }
+      const roleRoutes = {
+        reader:[["reader","documents","文書","文書","documents"]],
+        auditor:[["auditor","activity","閲覧状況","組織・管理","organization"]],
+        writer:[["writer","workspace","編集・承認","編集・承認","workspace"],
+          ["leader","reviews","レビュー","編集・公開","workspace"]],
+        reviewer:[["reviewer","requests","閲覧申請","タスク","requests"],
+          ["admin","settings","メタデータ・承認設定","組織・管理","organization"]],
+      };
+      if (role === "writer") {
+        const received = await context.request.get(new URL("api/groups",portal).href,
+          {headers:{Authorization:"Bearer "+token}});
+        assert.ok(received.ok());
+        assert.ok((await received.json()).some(row=>row.kind==="プロジェクト" &&
+          row.leaders?.includes(actor.subject)),"[ui-role-leader] 非管理者の責任者で検査する");
+      }
+      for (const [kind,path,heading,side,sidePath] of roleRoutes[role]) {
+        if (path !== route) await page.goto(new URL("#/"+path,portal).href);
+        await page.getByRole("heading",{name:heading,exact:true,level:1}).waitFor();
+        await roleNavigation(page,kind,heading,path,side,sidePath,capture);
+      }
     } finally {
       await context.close();
     }
+  }
+}
+
+// UI-003: 各役割の業務画面で、開閉・現在位置・実寸・文字の見え方を同じ条件で照合する。
+async function roleNavigation(page,role,heading,path,sideName,sidePath,capture) {
+  const menu = page.getByRole("button",{name:"メニュー",exact:true});
+  const side = page.getByRole("navigation",{name:"目的別ナビ"});
+  const current = side.locator('a[aria-current="page"]');
+  const sub = page.getByRole("navigation",{name:"目的内メニュー"}).locator('a[aria-current="page"]');
+  const crumb = page.getByRole("navigation",{name:"現在地"}).locator('a[aria-current="page"]');
+  const theme = page.getByLabel("表示モード"), previous = await theme.inputValue();
+  const size = page.viewportSize(), url = page.url();
+  async function focusClearance(target,label) {
+    await target.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest"}));
+    const observed = await target.evaluate(el=>{
+      const rect = el.getBoundingClientRect(), css = getComputedStyle(el);
+      const ring = parseFloat(css.outlineWidth)+parseFloat(css.outlineOffset);
+      const luminance = rgb=>{
+        const [r,g,b] = rgb.match(/[\d.]+/g).slice(0,3).map(v=>v/255)
+          .map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+        return 0.2126*r+0.7152*g+0.0722*b;
+      };
+      let background = el.parentElement;
+      while (background.parentElement && getComputedStyle(background).backgroundColor==="rgba(0, 0, 0, 0)") {
+        background=background.parentElement;
+      }
+      const fg=luminance(css.outlineColor),bg=luminance(getComputedStyle(background).backgroundColor);
+      return {focus:el.matches(":focus-visible") && css.outlineStyle!=="none",ring,
+        ratio:(Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05),
+        size:rect.height,clearance:Math.min(rect.top,rect.left,innerHeight-rect.bottom,innerWidth-rect.right),
+        hit:el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2))};
+    });
+    assert.ok(observed.focus && observed.ring>0 && observed.size>=44 &&
+      observed.clearance>=observed.ring && observed.hit && observed.ratio>=3,label+" "+JSON.stringify(observed));
+    return observed;
+  }
+  try {
+    for (const mode of ["light","dark"]) {
+      await theme.selectOption(mode);
+      assert.equal(await page.locator("html").getAttribute("data-mode"),mode);
+      for (const width of [320,390,768,1280]) {
+        const label = "[ui-role-current] "+role+" "+width+"px "+mode;
+        await page.setViewportSize({width,height:844});
+        if (width<781) {
+          assert.equal(await side.isVisible(),false,label);
+          await menu.press("Enter");
+          assert.equal(await menu.getAttribute("aria-expanded"),"true",label);
+        }
+        assert.deepEqual(await current.allTextContents(),[sideName],label);
+        assert.equal(await current.getAttribute("href"),"#/"+sidePath,label);
+        assert.deepEqual(await sub.allTextContents(),[heading],label);
+        assert.equal(await sub.getAttribute("href"),"#/"+path,label);
+        assert.deepEqual(await crumb.allTextContents(),[heading],label);
+        const observations = {};
+        if (width<781) {
+          for (let n=0; n<await side.getByRole("link").count(); n++) {
+            await page.keyboard.press("Tab");
+            if (await current.evaluate(el=>el===document.activeElement)) break;
+          }
+          observations.currentFocus = await focusClearance(current,label+" 現在位置");
+        }
+        observations.sideTextContrast = await selectedTextContrast(current,label);
+        observations.sectionTextContrast = await selectedTextContrast(sub,label);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label);
+        if (width===390) await capture(page,"116-role-nav-"+role+"-open-"+mode);
+        if (width<781) {
+          await page.keyboard.press("Escape");
+          assert.equal(await side.isVisible(),false,label);
+          assert.equal(await menu.getAttribute("aria-expanded"),"false",label);
+          observations.returnFocus = await focusClearance(menu,label+" 閉じる");
+          assert.equal(page.url(),url,label);
+          if (width===390) await capture(page,"116-role-nav-"+role+"-closed-"+mode);
+        } else {
+          await sub.press("Shift");
+          observations.currentFocus = await focusClearance(sub,label+" 目的内メニュー");
+          await page.keyboard.press("Escape");
+          assert.ok(await side.isVisible(),label);
+          assert.equal(page.url(),url,label);
+        }
+        console.log("UI-003 role navigation",JSON.stringify({role,width,mode,...observations}));
+      }
+    }
+  } finally {
+    await page.setViewportSize(size);
+    await theme.selectOption(previous);
   }
 }
 
@@ -172,4 +277,5 @@ async function selectedTextContrast(current,label) {
     return (Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05);
   });
   assert.ok(ratio>=4.5,"[purpose-current-text-contrast] "+label+" "+ratio);
+  return ratio;
 }

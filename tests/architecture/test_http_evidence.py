@@ -669,7 +669,7 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
     import json
     from pathlib import Path
 
-    from packages.tools.testing.coverage_gate import coverage_report
+    from packages.tools.testing.coverage_gate import coverage_inventory, coverage_report, unit_scope
 
     root = Path(__file__).resolve().parents[2]
     monkeypatch.chdir(tmp_path)
@@ -699,7 +699,9 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
 
     write_report()
     assert any("100.00％" in row for row in coverage_report())
-    assert any("frontend/ covered_lines 未計測" in row for row in coverage_report())
+    rows = coverage_report()
+    assert any("frontend/ covered_lines 未計測" in row for row in rows)
+    assert "## CPython全体の追加観測（全体下限の対象外）" in rows
     selected = infra if package == "infra" else backend
     counts = files[selected]["summary"]
     counts[metric] = 90 if metric == "covered_lines" else 85
@@ -735,10 +737,30 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
         files[frontend] = {"summary": dict(num_statements=1, covered_lines=1, num_branches=0, covered_branches=0)}
         counts.update(files[backend]["summary"])
         write_report()
+        with expected_error(ValueError, match="未分類ソース: packages/frontend/not_browser.py"):
+            coverage_report()
+        Path(frontend).unlink()
+        valid_frontend = "packages/frontend/src/web_app/reader.py"
+        Path(valid_frontend).parent.mkdir(parents=True)
+        Path(valid_frontend).write_text("value = 1")
+        files[valid_frontend] = files.pop(frontend)
+        write_report()
         rows = coverage_report()
         assert f"| `{tool}` | 0 / 1 | 分岐なし |" in rows
-        assert f"| `{frontend}` | 1 / 1 | 分岐なし |" in rows
+        assert f"| `{valid_frontend}` | 1 / 1 | 分岐なし |" in rows
         assert any("ブラウザー実測を含まない" in row for row in rows)
+        assert f"| `{tool}` | 検査・生成処理の全体観測のみ・独立単体未登録 |" in rows
+        assert f"| `{valid_frontend}` | ブラウザー配布版の専用計測・CPython単体未登録 |" in rows
+        for file, scope in (
+            ("packages/frontend/src/web_app/reader.py", "ブラウザー配布版の専用計測・CPython単体未登録"),
+            ("packages/model/encoder/handler.py", "専用ロックでビルドするエンコーダーの単体計測"),
+            ("packages/tools/build_lambda.py", "Lambda・DSQL Layerビルドの専用単体・実ビルド計測"),
+            ("packages/tools/ci/provenance.py", "配布・公開証跡の専用計測（別プロセス含む）"),
+            ("packages/backend/src/wiki.py", "製品パッケージの全体下限の対象・独立単体未登録"),
+            ("packages/frontend/src/web_app/markdown_import.py", "単体下限の対象・ブラウザー配布版の専用計測"),
+            ("packages/tools/testing/coverage_gate.py", "単体下限の対象"),
+        ):
+            assert unit_scope(file, coverage_inventory(True)) == scope
 
 
 def check_lambda_build_measurements(expected_error):

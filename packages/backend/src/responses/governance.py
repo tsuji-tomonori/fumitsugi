@@ -22,6 +22,29 @@ class Policy(Output):
     generation: int
 
 
+class PreviewRoute(Output):
+    publication: list[str]
+    access: list[str]
+    audience: bool
+    editor: bool
+    requires_access: bool
+
+
+class PendingRoute(Output):
+    steps: list[str]
+    status: str
+
+
+class ApprovalPreview(Output):
+    document: str
+    applicant: str
+    sequence: int
+    saved: PreviewRoute
+    candidate: PreviewRoute
+    pending_publication: PendingRoute | None
+    pending_access: PendingRoute | None
+
+
 class GroupSummary(Output):
     id: str
     kind: str
