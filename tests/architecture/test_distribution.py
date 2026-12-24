@@ -122,22 +122,38 @@ def test_encoder_assets():
     "case, observation",
     [
         ("問題なし", "Publication guide, step 1"),
+        ("旧Python", "Publication guide, step 1"),
         ("メール", "synthetic-screenshot@example.invalid"),
         ("認証値", "Bearer synthetic-placeholder"),
         ("固定の認証用文字列", "reader-fixture"),
         ("JWT形式", "eyJfixture.sample.invalid"),
         ("対照未検出", "Publication guide, step 1"),
         ("OCR失敗", "Publication guide, step 1"),
+        ("OCR時間切れ", "Publication guide, step 1"),
         ("画像なし", ""),
         ("出力先なし", ""),
     ],
-    ids=("clean", "email", "authorization", "fixture", "jwt", "control", "ocr-error", "no-images", "no-directory"),
+    ids=(
+        "clean",
+        "legacy-python",
+        "email",
+        "authorization",
+        "fixture",
+        "jwt",
+        "control",
+        "ocr-error",
+        "ocr-timeout",
+        "no-images",
+        "no-directory",
+    ),
 )
 def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, observation):
     """掲載画像がない場合や、対照の未検出、認証値やメールの写り込み、文字認識の失敗で配布前の検査を止める。"""
+    import os
     import runpy
     import subprocess
     import sys
+    from threading import Barrier
 
     dest = tmp_path / "screenshots"
     nested = dest / "guide-images"
@@ -150,14 +166,25 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
         path.touch()
 
     observed = []
+    simultaneous = Barrier(2)
+    if case == "旧Python":
+        monkeypatch.delattr(os, "process_cpu_count", raising=False)
+        monkeypatch.setattr(os, "cpu_count", lambda: 2)
+    else:
+        monkeypatch.setattr(os, "process_cpu_count", lambda: 2, raising=False)
 
-    def tesseract(args, *, capture_output, text, check, timeout):
+    def tesseract(args, *, capture_output, text, check, timeout, env):
         image = Path(args[1])
         observed.append(image)
         assert args == ["tesseract", str(image), "stdout", "-l", "eng"]
         assert capture_output and text and check and timeout == 60
+        assert env == os.environ | {"OMP_THREAD_LIMIT": "1", "OMP_NUM_THREADS": "1"}
+        if image != control:
+            simultaneous.wait(timeout=5)  # 正常・漏洩・OCR失敗のどの場合も2画像を実際に並行開始
         if case == "OCR失敗" and image == screenshot:
             raise subprocess.CalledProcessError(1, args)
+        if case == "OCR時間切れ" and image == screenshot:
+            raise subprocess.TimeoutExpired(args, timeout)
         output = {
             control: "No marker" if case == "対照未検出" else "control@example.invalid",
             overview: "Documents and revisions",
@@ -182,19 +209,19 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
         with expected_error(ValueError, match="合成メールの写り込みを検出できません"):
             run()
         assert observed == [control]
-    elif case == "OCR失敗":
-        with expected_error(subprocess.CalledProcessError):
+    elif case in ("OCR失敗", "OCR時間切れ"):
+        with expected_error(subprocess.CalledProcessError if case == "OCR失敗" else subprocess.TimeoutExpired):
             run()
-        assert observed == [control, overview, screenshot]
+        assert observed[0] == control and sorted(observed[1:]) == sorted([overview, screenshot])
     else:
-        if case == "問題なし":
+        if case in ("問題なし", "旧Python"):
             run()
         else:
             with expected_error(ValueError, match="掲載画像に認証値・メールの候補があります") as caught:
                 run()
             message = str(caught.value)
             assert screenshot.name in message and observation not in message
-        assert observed == [control, overview, screenshot]
+        assert observed[0] == control and sorted(observed[1:]) == sorted([overview, screenshot])
 
 
 def encoder_journey_fixture(source, hashes):
