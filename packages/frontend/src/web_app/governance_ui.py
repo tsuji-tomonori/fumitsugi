@@ -1,3 +1,4 @@
+from approval_ui import route_value, selected_stage, stage_selection
 from js import window
 from navigation import access_detail_available, address
 from puepy import t
@@ -16,7 +17,6 @@ from ui import (
     selected,
     state,
     value,
-    words,
 )
 
 
@@ -55,6 +55,7 @@ async def vote_access(row, accept):
                 "expected": row["generation"],
                 "accept": accept,
                 "reason": None if accept else value("reason-" + row["id"]).strip() or None,
+                **selected_stage(row, "access-stage-" + row["id"]),
             },
         )
     except (StaleDecision, ResourceUnavailable) as exc:
@@ -131,6 +132,7 @@ def access_card(row):
         ):
             button("閲覧申請を取り下げる", withdraw_access, row)
         if row["can_vote"]:
+            stage_selection(row, "access-stage-" + row["id"], {g["id"]: g["name"] for g in state["groups"]})
             reason_key = "reason-" + row["id"]
             field(reason_key, "差戻し理由", count_characters=True)
             t.p(
@@ -169,8 +171,8 @@ async def save_policy():
         "approval-policy",
         "PUT",
         {
-            "steps": words("publish-order"),
-            "access_steps": words("read-order"),
+            "steps": route_value("publish-order"),
+            "access_steps": route_value("read-order"),
             "auto_values": selected("auto-values"),
             "expected": state["policy"]["generation"],
         },

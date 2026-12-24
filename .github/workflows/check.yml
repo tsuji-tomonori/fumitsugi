@@ -67,6 +67,10 @@ jobs:
             build/provenance-coverage-raw.json
             build/provenance-coverage.json
   replay:
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -83,7 +87,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="${BASE:-$(git rev-parse HEAD^1)}"
-          uv run --locked python -m packages.tools.testing.version_compatibility --base "$base" >> "$GITHUB_STEP_SUMMARY"
+          uv run --locked python -m packages.tools.testing.tools_cli_coverage --base "$base" >> "$GITHUB_STEP_SUMMARY"
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
         run: |
           python -m packages.tools.testing.publication_replay
@@ -105,6 +109,12 @@ jobs:
             build/cedar-observations.json
             build/cedar-operations96.json
             build/cedar-differences.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: tools-cli-coverage-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/tools-cli-coverage.json
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -249,12 +259,19 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
+      - name: 固定ハッシュのブラウザー資材の取得だけを再利用
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/vendor
+            ${{ runner.temp }}/pyodide-coverage-wheels
+          key: browser-assets-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
       - name: 画面とLambdaをビルドしCDKを合成
         env:
           CDK_DEFAULT_REGION: ap-northeast-1
           CDK_DEFAULT_ACCOUNT: '111111111111'
         run: |
-          uv run --locked --all-groups python -m packages.tools.build_frontend
+          uv run --locked --all-groups python -m packages.tools.testing.frontend_build_coverage build "$RUNNER_TEMP/frontend-build-coverage"
           node packages/tools/testing/frontend_browser_coverage.cjs --check-flow-anchors
           uv run --locked python -m packages.tools.testing.lambda_build_coverage --install-build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.build_encoder
@@ -262,11 +279,13 @@ jobs:
           uv run --locked python -m packages.tools.testing.encoder_unit
           npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
       - name: ブラウザーで公開・引用・閲覧集計を確認
+        env:
+          BROWSER_DOWNLOAD_REPORT: build/browser-download.json
         run: |
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
           python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
-          TRACE_BROWSER=1 RECORD_BROWSER=1 uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
+          FUMITSUGI_APPROVAL_GRAPH_ENABLED=1 TRACE_BROWSER=1 RECORD_BROWSER=1 uv run --locked python -m tests.e2e.server > "$RUNNER_TEMP/fumitsugi-server.log" 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
@@ -281,15 +300,22 @@ jobs:
           python -m packages.tools.ci.screen_privacy build/evidence/screenshots build/privacy-control.png
           python -m packages.tools.ci.screen_privacy build/evidence/demo-review build/privacy-control.png
           python -m packages.tools.ci.screen_privacy build/evidence/demo-intake build/privacy-control.png
-          uv run --locked --offline --all-groups python -m packages.tools.build_frontend --reproduce "$VERIFIED_COMMIT"
+          uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage reproduce "$RUNNER_TEMP/frontend-build-coverage"
+          uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage finalize "$RUNNER_TEMP/frontend-build-coverage" >> "$GITHUB_STEP_SUMMARY"
       - name: 独立した合成データで画面の行と分岐を計測
         env:
           NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
         run: |
           .venv/bin/python -m packages.tools.ci.browser_coverage \
             "$RUNNER_TEMP/pyodide-coverage-wheels" build/evidence/browser-coverage.json \
-            --download-wheels >> "$GITHUB_STEP_SUMMARY"
+            --download-wheels --workers 2 >> "$GITHUB_STEP_SUMMARY"
           python -m packages.tools.ci.provenance stamp distribution .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: browser-download-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: build/browser-download.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
@@ -311,6 +337,7 @@ jobs:
             build/evidence/encoder.json
             build/evidence/encoder-unit-coverage.json
             build/evidence/lambda-build-coverage.json
+            build/evidence/frontend-build-coverage.json
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -343,7 +370,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
-    needs: [acceptance, distribution, scale, architecture]
+    needs: [acceptance, distribution, scale, architecture, replay]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -386,6 +413,18 @@ jobs:
             --check-attempt "$PRODUCER_ATTEMPT"
           mkdir -p build/evidence
           cp -- "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" build/evidence/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.replay.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-tools-cli
+          digest-mismatch: error
+      - name: 実CLI・子プロセスの明細と検査元を照合して証跡に追加
+        env:
+          PRODUCER_ATTEMPT: ${{ needs.replay.outputs.attempt }}
+        run: |
+          source="$RUNNER_TEMP/verified-tools-cli/tools-cli-coverage.json"
+          python -m packages.tools.testing.tools_cli_coverage --report "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source" build/evidence/
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         env:
           PRODUCERS: ${{ toJSON(needs) }}

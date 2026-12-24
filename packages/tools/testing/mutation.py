@@ -10,6 +10,22 @@ from xml.etree import ElementTree
 
 CASES = [
     (
+        "PUB-051",
+        "backend/src/governance.py",
+        'ready_ids = {stage["id"] for stage in graph.ready(stages, voted)}',
+        'ready_ids = {stage["id"] for stage in stages}',
+        "approval_graph",
+        "[graph-before-root] 上位承認より先に投票できない",
+    ),
+    (
+        "ACCESS-045",
+        "backend/src/governance.py",
+        'and not any(voter in g["leaders"] + g["members"] for g in self.db.rows("group"))',
+        "and False",
+        "approval_graph",
+        "[graph-prior-eligibility] 承認済み担当者の資格喪失後は合流できない",
+    ),
+    (
         "ACCESS-044",
         "backend/src/governance.py",
         "self.validate_routes(values, fence=False)",
@@ -60,6 +76,14 @@ CASES = [
         'd["published"] and w.visible(d | {"paused": False})',
         "governance",
         "[usage-no-paused] 掲載停止中の文書を集計候補に残さない",
+    ),
+    (
+        "QA-095",
+        "backend/src/wiki.py",
+        'require(doc is not None, 404, "文書が見つかりません。")',
+        'require(doc is not None, 404, "対象が見つかりません。")',
+        "http_contracts",
+        "[private-document-existence] 非公開文書と不存在の区別を公開しない",
     ),
     (
         "OPS-053",
@@ -129,7 +153,7 @@ def main():
     results = []
     for cid, filename, original, mutant, suite, reason in CASES:
         test = records[cid.split("-")[0]]["conditions"][cid]
-        node = f"tests/test_{suite}.py::{test}"
+        node = f"tests/test_{suite}.py::{test}" + {"PUB-051": "[a]", "ACCESS-045": "[b]"}.get(cid, "")
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             for package in ("backend", "model", "agent", "database"):
@@ -146,6 +170,7 @@ def main():
             shutil.copy("packages/tools/testing/publication_replay.py", target)
             shutil.copy("packages/tools/testing/authorization_cases.py", target)
             shutil.copy("packages/tools/testing/http_trace.py", target)
+            shutil.copy("packages/tools/testing/parameter_contract.py", target)
             shutil.copy("packages/tools/testing/storage_trace.py", target)
             shutil.copy("packages/tools/testing/storage_inventory.py", target)
             path = folder / "packages" / filename
@@ -156,12 +181,15 @@ def main():
             path.write_text(text.replace(original, mutant), encoding="utf-8")
             broken = check(folder, node, reason)
             issue = {
+                "PUB-051": 105,
+                "ACCESS-045": 105,
                 "ACCESS-044": 105,
                 "PUB-035": 85,
                 "ACCESS-040": 86,
                 "OPS-051": 126,
                 "OPS-053": 126,
                 "OPS-055": 119,
+                "QA-095": 98,
             }.get(cid, 87)
             proof = fixed(issue, node, reason, broken, clean)
             results.append(

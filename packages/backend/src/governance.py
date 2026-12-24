@@ -2,7 +2,8 @@
 
 import hashlib
 
-from packages.backend.src.errors import now, require
+from packages.backend.src import approval_graph as graph
+from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.organization_changes import administrators
 
 BUILTINS = {"部署": "全員", "プロジェクト": "所属者と上長"}
@@ -33,6 +34,7 @@ class Governance:
         current = self.db.get(kind, key) or {"generation": 0}
         require(current["generation"] == values["expected"], 409, "設定が更新されています。")
         if kind == "policy":
+            graph.require_activation(current, values)
             self.validate_routes(values)
         row = {k: v for k, v in values.items() if k != "expected"}
         return self.db.put(kind, {**row, "id": key, "generation": current["generation"] + 1})
@@ -78,11 +80,22 @@ class Governance:
         return result
 
     def validate_routes(self, values, *, fence=True):
+        if fence:
+            graph.require_activation(values)
+        for route in ("steps", "access_steps"):
+            if route in values:
+                values[route] = graph.normalize(values[route])
         for key in values.get("auto_values", []):
             group = self.row("group", key)
             if fence:
                 self.db.put("group", group)
-        for step in [*values["steps"], *values.get("access_steps", [])]:
+        publication = [graph.assignee(value) for value in values["steps"]]
+        for value in [*values["steps"], *values.get("access_steps", [])]:
+            step = graph.assignee(value)
+            for key in graph.configuration_groups(value):
+                group = self.row("group", key)
+                if fence:
+                    self.db.put("group", group)
             if step in ROLES:
                 continue
             if step.startswith("person/"):
@@ -93,7 +106,7 @@ class Governance:
                 if fence:
                     self.db.put("group", department)
                 require(
-                    step not in values["steps"] and department["kind"] == "部署",
+                    step not in publication and department["kind"] == "部署",
                     422,
                     "閲覧承認を委任する部署を選択してください。",
                 )
@@ -131,17 +144,26 @@ class Governance:
         require(self.editor(candidate))
 
         def planned(settings):
-            audience = all(
-                not group_ids or any(self.belongs(group_id, applicant) for group_id in group_ids)
-                for group_ids in [*(g["viewers"] for g in self.scopes(settings)), settings["viewers"]]
-            )
-            return dict(
-                publication=self.steps(settings),
-                access=self.steps(settings, "access_steps", applicant),
+            audience = self.audience_for(settings, applicant)
+            publication = self.steps(settings, applicant=applicant)
+            access = self.steps(settings, "access_steps", applicant)
+            plan = dict(
+                publication=publication,
+                access=access,
                 audience=audience,
                 editor=audience and self.belongs(settings["project"], applicant),
                 requires_access=self.requires_access(settings),
             )
+            if graph.graph_plan(publication) or graph.graph_plan(access):
+                plan.update(
+                    publication_graph=[
+                        graph.plan_stage(step) for step in publication if step.startswith(graph.PLAN)
+                    ],
+                    access_graph=[graph.plan_stage(step) for step in access if step.startswith(graph.PLAN)],
+                    publication_blocked=self.blocked_stages(settings, publication, applicant),
+                    access_blocked=self.blocked_stages(settings, access, applicant),
+                )
+            return plan
 
         def pending(item, route):
             if not item or item["author"] != applicant or item["status"] != "承認待ち":
@@ -165,20 +187,54 @@ class Governance:
         group = self.row("group", key)
         return subject in group["members"] or subject in group["leaders"]
 
+    def audience_for(self, doc, subject):
+        return all(
+            not group_ids or any(self.belongs(group_id, subject) for group_id in group_ids)
+            for group_ids in [*(g["viewers"] for g in self.scopes(doc)), doc["viewers"]]
+        )
+
+    def blocked_stages(self, doc, steps, applicant):
+        if not graph.graph_plan(steps):
+            return []
+        disabled = set(administrators(self.db).get("disabled", []))
+        project = self.row("group", doc["project"])
+        scopes = self.scopes(doc)
+        known = {subject for group in self.db.rows("group") for subject in group["leaders"] + group["members"]}
+        blocked = []
+        for step in steps:
+            stage = graph.plan_stage(step)
+            role = stage["assignee"]
+            if role == "admin":
+                # 管理者資格は認証時点の外部クレームを含み、DBだけでは全員を列挙できない。
+                continue
+            if role.startswith("person/"):
+                candidates = {role[7:]} & known
+            elif role == "department":
+                candidates = {person for group in scopes if group["kind"] == "部署" for person in group["leaders"]}
+            elif role in ("project_leader", "provider"):
+                candidates = set(project["leaders"] + (project["members"] if role == "provider" else []))
+            else:
+                candidates = set(self.row("group", role)["leaders"])
+            if not any(self.audience_for(doc, actor) for actor in candidates - disabled - {applicant}):
+                blocked.append(stage["id"])
+        return blocked
+
     def steps(self, doc, route="steps", applicant=None):
-        result = []
+        layers = []
         for layer in [self.policy(), *self.scopes(doc), doc]:
             if (
                 route == "access_steps"
-                and applicant
+                and applicant is not None
                 and any(self.belongs(key, applicant) for key in layer.get("auto_values", []))
             ):
                 continue
-            for step in layer.get(route, []):
-                if applicant and step.startswith("delegate/"):
-                    key = step[9:]
-                    step = key if self.belongs(key, applicant) else "project_leader"
-                result.append(step)
+            layers.append((layer["id"], layer.get(route, [])))
+        if any(graph.graph_config(values) for _, values in layers):
+            return graph.resolve(layers, self.belongs, applicant)
+        result = []
+        for _, values in layers:
+            for step in values:
+                result.append(graph.delegated(step, self.belongs, applicant))
         return list(dict.fromkeys(result))
 
     def requires_access(self, doc):
@@ -200,22 +256,118 @@ class Governance:
 
     def reviews_route(self, doc, item, route):
         current = set(self.steps(doc, route, item["author"]))
-        return any(step in current and self.assigned(step, doc, self.me) for step in item["steps"])
+        return any(step in current and self.route_assigned(step, doc, self.me) for step in item["steps"])
 
     def prior_voter(self, step, doc, voter):
         if step == "admin":
             return administrators(self.db)["roles"].get(voter, True)
         return self.assigned(step, doc, voter)
 
+    def route_assigned(self, step, doc, subject):
+        role = graph.assignee(step)
+        if step.startswith(graph.PLAN) and role.startswith("person/"):
+            if not any(subject in g["leaders"] + g["members"] for g in self.db.rows("group")):
+                return False
+        return self.assigned(role, doc, subject)
+
+    def voted_by_current(self, doc, item):
+        try:
+            entries = graph.history(item)
+        except Problem:
+            return False
+        for stage_id, role, voter in entries:
+            if not self.prior_voter(role, doc, voter):
+                return False
+            if (
+                stage_id is not None
+                and role.startswith("person/")
+                and not any(voter in g["leaders"] + g["members"] for g in self.db.rows("group"))
+            ):
+                return False
+        return True
+
     def valid_route(self, doc, item, route):
-        return self.steps(doc, route, item["author"]) == item["steps"] and all(
-            self.prior_voter(step, doc, voter) for step, voter in zip(item["steps"], item["votes"], strict=False)
-        )
+        return self.steps(doc, route, item["author"]) == item["steps"] and self.voted_by_current(doc, item)
+
+    def active_stage(self, item, stage_id, expected):
+        if not graph.graph_plan(item["steps"]):
+            require(stage_id is None, 422, "順次承認には段階IDを指定しません。")
+            return item["steps"][len(item["votes"])]
+        require(expected is not None and stage_id is not None, 422, "承認段階と現在の世代を指定してください。")
+        voted = {key for key, _, _ in graph.history(item)}
+        stages = [graph.plan_stage(step) for step in item["steps"]]
+        ready_ids = {stage["id"] for stage in graph.ready(stages, voted)}
+        available = {
+            graph.plan_stage(step)["id"]: step
+            for step in item["steps"]
+            if graph.plan_stage(step)["id"] in ready_ids
+        }
+        require(stage_id in available, 409, "この段階の先行承認が完了していないか、処理済みです。")
+        return available[stage_id]
+
+    def record_vote(self, item, stage):
+        item["votes"].append(self.me)
+        if stage.startswith(graph.PLAN):
+            item.setdefault("vote_stages", []).append(graph.plan_stage(stage)["id"])
+
+    def record_rejection(self, item, stage):
+        if stage.startswith(graph.PLAN):
+            item["rejected_stage"] = graph.plan_stage(stage)["id"]
 
     def valid_access(self, doc, item):
         return item["epoch"] == doc.get("access_epoch", 0) and self.valid_route(doc, item, "access_steps")
 
+    def graph_progress(self, doc, item, route, groups):
+        status = item["status"]
+        if status in ("承認待ち", "承認済み"):
+            valid = self.valid_access(doc, item) if route == "access_steps" else self.valid_route(doc, item, route)
+            if not valid:
+                status = "再申請が必要"
+        specs = [graph.plan_stage(step) for step in item["steps"]]
+        try:
+            votes = {key: actor for key, _, actor in graph.history(item)}
+        except Problem:
+            votes = {}
+            status = "再申請が必要"
+        next_ids = {stage["id"] for stage in graph.ready(specs, votes.keys())}
+        stages = []
+        for step, spec in zip(item["steps"], specs, strict=True):
+            key, role = spec["id"], spec["assignee"]
+            label = ROLES.get(role) or (
+                role[7:] if role.startswith("person/") else groups.get(role, "指定組織のリーダー")
+            )
+            actor = votes.get(key)
+            if key in votes:
+                stage_status = "承認済み"
+            elif item.get("rejected_stage") == key:
+                stage_status, actor = "差戻し", item.get("rejected_by")
+            elif key in next_ids and status in ("承認待ち", "再申請が必要"):
+                stage_status = status
+            else:
+                stage_status = "未到達"
+            can_vote = (
+                stage_status == "承認待ち"
+                and self.me != item["author"]
+                and self.route_assigned(step, doc, self.me)
+            )
+            stages.append(
+                dict(id=key, after=spec["after"], label=label, status=stage_status, actor=actor, can_vote=can_vote)
+            )
+        can_vote = any(stage["can_vote"] for stage in stages)
+        waiting = [stage["label"] for stage in stages if stage["status"] == "承認待ち"]
+        action = "承認または差戻し" if can_vote else "担当者の決定を待つ" if waiting else "処理結果を確認"
+        return dict(
+            status=status,
+            stages=stages,
+            can_vote=can_vote,
+            task_kind="閲覧承認" if route == "access_steps" else "公開承認",
+            assignee="、".join(waiting) if waiting else None,
+            next_action=action,
+        )
+
     def progress(self, doc, item, route, groups):
+        if graph.graph_plan(item["steps"]):
+            return self.graph_progress(doc, item, route, groups)
         status = item["status"]
         current = len(item["votes"])
         if status in ("承認待ち", "承認済み"):
@@ -264,6 +416,9 @@ class Governance:
             return old
         require(not doc.get("closed"), 409, "現在は新規の閲覧申請を受け付けていません。")
         steps = self.steps(doc, "access_steps", self.me)
+        require(
+            not self.blocked_stages(doc, steps, self.me), 422, "承認できる担当者がいない段階を確認してください。"
+        )
         row = {
             "id": key,
             "document": doc["id"],
@@ -350,7 +505,7 @@ class Governance:
         self.event("閲覧申請取下げ", doc, doc["published"], applicant=self.me)
         return self.db.put("access", row)
 
-    def access_vote(self, key, expected, accept, reason=None):
+    def access_vote(self, key, expected, accept, reason=None, stage_id=None):
         row = self.row("access", key)
         doc = self.row("doc", row["document"])
         require(self.requires_access(doc) and self.audience(doc))
@@ -359,16 +514,18 @@ class Governance:
             409,
             "申請状態または承認経路が変わりました。",
         )
-        require(self.me != row["author"] and self.assigned(row["steps"][len(row["votes"])], doc, self.me))
+        current = self.active_stage(row, stage_id, expected)
+        require(self.me != row["author"] and self.route_assigned(current, doc, self.me))
         self.fence(doc)
         self.db.put("doc", doc)
         if accept:
-            row["votes"].append(self.me)
+            self.record_vote(row, current)
             if len(row["votes"]) == len(row["steps"]):
                 row["status"] = "承認済み"
         else:
             self.decision("access/" + key + "/" + str(expected + 1), row, reason)
             row.update(status="差戻し", rejected_by=self.me)
+            self.record_rejection(row, current)
         row["generation"] += 1
         self.event("閲覧承認" if accept else "閲覧差戻し", doc, doc["published"], applicant=row["author"])
         return self.db.put("access", row)

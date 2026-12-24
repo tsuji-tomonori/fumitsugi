@@ -1315,13 +1315,19 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
 
     producers = {
         key: {"result": "success", "outputs": {"artifact": str(i), "digest": "a" * 64, "attempt": "1"}}
-        for i, key in enumerate(("acceptance", "distribution", "scale", "architecture"), 1)
+        for i, key in enumerate(("acceptance", "distribution", "scale", "architecture", "replay"), 1)
     }
     selected = report_sources(producers, 2)
     assert selected["provenance_coverage"] == producers["architecture"]["outputs"]
+    assert selected["tools_cli_coverage"] == producers["replay"]["outputs"]
     assert set(selected["jobs"]) == {"acceptance", "distribution", "scale"}
-    with expected_error(ValueError, match="独立計測の生成元が不足"):
-        report_sources({key: job for key, job in producers.items() if key != "architecture"}, 2)
+    for missing in ("architecture", "replay"):
+        with expected_error(ValueError, match="独立計測の生成元が不足"):
+            report_sources({key: job for key, job in producers.items() if key != missing}, 2)
+    invalid = deepcopy(producers)
+    invalid["replay"]["outputs"]["artifact"] = invalid["architecture"]["outputs"]["artifact"]
+    with expected_error(ValueError, match="独立計測の生成元が重複"):
+        report_sources(invalid, 2)
     for edits, msg in (({"artifact": "2"}, "重複"), ({"attempt": "3"}, "別試行"), ({"digest": ""}, "ハッシュ")):
         invalid = deepcopy(producers)
         invalid["architecture"]["outputs"].update(edits)
@@ -1342,6 +1348,131 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     assert step["env"]["PRODUCER_ATTEMPT"] == "${{ needs.architecture.outputs.attempt }}"
     assert step["run"].index("--check-attempt") < step["run"].index("cp --")
     assert step["run"].count("provenance-coverage-raw.json") == 2
+
+
+def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
+    """実CLIの各局面の文脈・実行位置・同版を独立照合し、別領域での相殺や子プロセスの欠測を拒否する。"""
+    from copy import deepcopy
+
+    from packages.tools.testing.tools_cli_coverage import (
+        INPUTS,
+        TARGETS,
+        TEXT,
+        TEXT_CASES,
+        VERSION,
+        aggregate,
+        hashes,
+        verify_receipt,
+    )
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for name in INPUTS:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        contents = "[tool.fumitsugi.coverage]\nline = 90\nbranch = 85\n" if name == "pyproject.toml" else "pass\n"
+        path.write_text(contents)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "fixture",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], text=True).strip()
+    source = {"repository": "example/fixture", "sha": sha, "run": "11", "event": "pull_request", "pr": "5"}
+    limits = {"line": 90, "branch": 85}
+    counts = dict(num_statements=100, num_branches=100, covered_lines=90, covered_branches=85)
+
+    def raw(context, target, values):
+        row = coverage_samples(values)
+        row["contexts"] = {str(line): [context] for line in row["executed_lines"]}
+        return {"meta": {"branch_coverage": True}, "files": {target: row}}
+
+    stages = {context: raw(context, target, counts) for context, target in TARGETS.items()}
+    accepted = {
+        "source": source,
+        "attempt": 1,
+        "base": sha,
+        "hashes": hashes(tmp_path, sha),
+        "version": {"previous": sha, "current": sha, "revisions": 3, "sequence": 7, "attachment": "verified"},
+        "text": {
+            context: {"status": status, "diagnostics": sorted(reasons)}
+            for context, (status, reasons) in TEXT_CASES.items()
+        },
+        "stages": stages,
+        "coverage": aggregate(stages, limits),
+    }
+    result = verify_receipt(accepted, tmp_path, source, 1)
+    assert result[TEXT]["line"] == {"covered": 90, "total": 100, "minimum": 90}
+    assert result[VERSION]["branch"] == {"covered": 85, "total": 100, "minimum": 85}
+    child = "version-01-new-create"
+    missing = deepcopy(accepted)
+    del missing["stages"][child]
+    with expected_error(ValueError, match="局面が不足"):
+        verify_receipt(missing, tmp_path, source, 1)
+    wrong_context = deepcopy(accepted)
+    wrong_context["stages"][child]["files"][VERSION]["contexts"]["1"] = ["version-main"]
+    with expected_error(ValueError, match="実行文脈が一致しません"):
+        verify_receipt(wrong_context, tmp_path, source, 1)
+    wrong_source = deepcopy(accepted)
+    wrong_source["stages"][child]["files"] = {TEXT: wrong_source["stages"][child]["files"][VERSION]}
+    with expected_error(ValueError, match="網羅率ファイル欠落"):
+        verify_receipt(wrong_source, tmp_path, source, 1)
+    wrong_denominator = deepcopy(accepted)
+    wrong_denominator["stages"][child] = raw(child, VERSION, counts | {"num_branches": 101})
+    with expected_error(ValueError, match="分母・除外が異なります"):
+        verify_receipt(wrong_denominator, tmp_path, source, 1)
+    low = {
+        context: raw(
+            context,
+            target,
+            counts | ({"covered_branches": 84} if target == VERSION else {"covered_branches": 100}),
+        )
+        for context, target in TARGETS.items()
+    }
+    with expected_error(ValueError, match="version_compatibility.py branch: 84/100"):
+        aggregate(low, limits)
+    wrong_result = deepcopy(accepted)
+    wrong_result["version"]["revisions"] = 2
+    with expected_error(ValueError, match="版互換CLIの操作結果"):
+        verify_receipt(wrong_result, tmp_path, source, 1)
+    wrong_text = deepcopy(accepted)
+    wrong_text["text"]["text-invalid"]["status"] = 0
+    with expected_error(ValueError, match="Git検査CLIの判定"):
+        verify_receipt(wrong_text, tmp_path, source, 1)
+    changed = deepcopy(accepted)
+    changed["coverage"][TEXT]["line"]["covered"] = 100
+    with expected_error(ValueError, match="集計値と明細"):
+        verify_receipt(changed, tmp_path, source, 1)
+    with expected_error(ValueError, match="検査元または試行"):
+        verify_receipt(accepted, tmp_path, source, 2)
+    (tmp_path / TEXT).write_text("changed = 1\n")
+    with expected_error(ValueError, match="確定コミットと実CLI入力"):
+        verify_receipt(accepted, tmp_path, source, 1)
+
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    replay = jobs["replay"]
+    assert any("tools_cli_coverage --base" in step.get("run", "") for step in replay["steps"])
+    reports = jobs["reports"]
+    assert "replay" in reports["needs"]
+    [download] = [
+        step["with"]
+        for step in reports["steps"]
+        if step.get("with", {}).get("artifact-ids") == "${{ needs.replay.outputs.artifact }}"
+    ]
+    assert download["digest-mismatch"] == "error"
+    step = next(step for step in reports["steps"] if "tools_cli_coverage --report" in step.get("run", ""))
+    assert step["env"]["PRODUCER_ATTEMPT"] == "${{ needs.replay.outputs.attempt }}"
+    assert step["run"].index("--check-attempt") < step["run"].index("cp --")
 
 
 @pytest.mark.parametrize("metric,covered", [("line", 89), ("branch", 84)])
@@ -2131,3 +2262,128 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
         assert (result.returncode == 0) == accepted, result.stderr
         assert int(calls.read_text(encoding="utf-8")) == expected_calls
         assert output.read_text(encoding="utf-8") == ("run_id=42\n" if accepted else "")
+
+
+def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
+    """成功・限定再試行・OS依存・恒久障害・終了コード不一致を診断に保存し、失敗を成功と扱わない。"""
+    from unittest.mock import Mock
+
+    from packages.tools.ci.browser_download import browser
+
+    source = {
+        "repository": "fixture/repo",
+        "sha": "a" * 40,
+        "run": "17",
+        "attempt": "2",
+    }
+    for key, name in (
+        ("repository", "GITHUB_REPOSITORY"),
+        ("sha", "VERIFIED_COMMIT"),
+        ("run", "GITHUB_RUN_ID"),
+        ("attempt", "GITHUB_RUN_ATTEMPT"),
+    ):
+        monkeypatch.setenv(name, source[key])
+    command = [str(tmp_path / "node_modules/.bin/playwright"), "install", "chromium", "--with-deps"]
+    label = "Chromium 141.0.7390.37 (playwright build v1194)"
+    url = "https://cdn.playwright.dev/builds/chromium/1194/chromium-linux.zip"
+    temporary = (
+        f"Downloading {label} from {url}\n"
+        f"Error: Download failed: server returned code 503 body 'Service Unavailable'. URL: {url}\n"
+        f"Failed to install browsers\nError: Failed to download {label}, caused by\n"
+        "Error: Download failure, code=1\n"
+    )
+    good = subprocess.CompletedProcess([], 0, "")
+    failed = subprocess.CompletedProcess([], 1, temporary)
+    wrong = subprocess.CompletedProcess([], 0, temporary)
+    denied = subprocess.CompletedProcess([], 1, "Error: checksum mismatch")
+    for index, (replies, expected, success) in enumerate(
+        (
+            ([good, failed, good], ["成功", "一時障害", "成功"], True),
+            ([good, failed, failed, failed], ["成功", "一時障害", "一時障害", "一時障害"], False),
+            ([good, denied], ["成功", "恒久または未分類"], False),
+            ([good, wrong], ["成功", "終了コード不一致"], False),
+            ([denied], ["OS依存失敗"], False),
+        )
+    ):
+        report = tmp_path / f"result-{index}.json"
+        waits = []
+        run = Mock(side_effect=replies)
+        if success:
+            browser(command, run, waits.append, report=report)
+        else:
+            with expected_error(RuntimeError):
+                browser(command, run, waits.append, report=report)
+        observed = json.loads(report.read_text())
+        assert observed["source"] == source and observed["status"] == ("成功" if success else "取得失敗")
+        assert [row["result"] for row in observed["attempts"]] == expected
+        assert [row["delay_seconds"] for row in observed["attempts"] if row["retry"]] == waits
+        assert [row["exit"] for row in observed["attempts"]] == [reply.returncode for reply in replies]
+        assert all(row["elapsed_ms"] >= 0 for row in observed["attempts"])
+        assert all("stdout" not in row for row in observed["attempts"])
+        before = report.read_bytes()
+        with expected_error(ValueError, match="上書き"):
+            browser(command, Mock(), waits.append, report=report)
+        assert report.read_bytes() == before
+    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    steps = workflow["jobs"]["distribution"]["steps"]
+    assert any(
+        step.get("env", {}).get("BROWSER_DOWNLOAD_REPORT") == "build/browser-download.json" for step in steps
+    )
+    assert any(
+        step.get("if") == "always()" and step.get("with", {}).get("path") == "build/browser-download.json"
+        for step in steps
+    )
+
+
+def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
+    """キャッシュは固定資材の取得だけを省き、再取得・改変拒否・同じ配布・全検査を保つ。"""
+    from hashlib import sha256
+
+    from packages.tools import build_frontend
+
+    data = {"pyscript": b"pyscript fixture", "pyodide": b"pyodide fixture"}
+    urls = {f"https://example.invalid/{name}": value for name, value in data.items()}
+    monkeypatch.setattr(
+        build_frontend,
+        "BUNDLES",
+        {name: (f"https://example.invalid/{name}", sha256(value).hexdigest()) for name, value in data.items()},
+    )
+    workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    monkeypatch.chdir(checkout)
+    calls = []
+
+    def fetch(url, archive):
+        calls.append(url)
+        archive.write_bytes(urls[url])
+
+    monkeypatch.setattr(build_frontend.urllib.request, "urlretrieve", fetch)
+    cache = build_frontend.prepare()
+    before = {p.name: p.read_bytes() for p in cache.iterdir()}
+    assert before == {name + ".tgz": value for name, value in data.items()}
+    assert calls == list(urls)
+    warm = build_frontend.prepare()
+    assert warm == cache and {p.name: p.read_bytes() for p in warm.iterdir()} == before
+    assert calls == list(urls)
+    (warm / "pyscript.tgz").write_bytes(b"corrupt")
+    with expected_error(ValueError, match="配布物のハッシュが一致しません。pyscript"):
+        build_frontend.prepare()
+    assert calls == list(urls)
+
+    # 使用するキャッシュは取得資材のみ。同じキーでもビルド・E2E・計測は必ず行う。
+    steps = workflow["jobs"]["distribution"]["steps"]
+    (asset_cache,) = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
+    settings = asset_cache["with"]
+    assert settings["path"].splitlines() == ["build/vendor", "${{ runner.temp }}/pyodide-coverage-wheels"]
+    assert "restore-keys" not in settings and "hashFiles" in settings["key"]
+    for filename in ("packages/tools/build_frontend.py", "packages/tools/ci/browser_coverage.py"):
+        assert filename in settings["key"]
+    following = steps[steps.index(asset_cache) + 1 :]
+    for name in (
+        "画面とLambdaをビルドしCDKを合成",
+        "ブラウザーで公開・引用・閲覧集計を確認",
+        "独立した合成データで画面の行と分岐を計測",
+    ):
+        (step,) = [step for step in following if step.get("name") == name]
+        assert "if" not in step

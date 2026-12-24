@@ -268,6 +268,7 @@ def audit_checkout(root):
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        browser(sys.argv[1:])
+        destination = os.getenv("BROWSER_DOWNLOAD_REPORT")
+        browser(sys.argv[1:], report=Path(destination) if destination else None)
     elif not audit_checkout(Path.cwd()):
         raise SystemExit("固定依存の監査結果を確認してください。")

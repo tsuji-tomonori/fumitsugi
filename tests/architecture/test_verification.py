@@ -69,7 +69,7 @@ def test_evidence_fan_in():
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
-    sources = ("distribution", "acceptance", "scale", "architecture")
+    sources = ("distribution", "acceptance", "scale", "architecture", "replay")
     assert all(not jobs[name].get("needs") for name in sources)
     assert set(jobs["reports"]["needs"]) == set(sources)
     assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]

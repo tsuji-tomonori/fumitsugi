@@ -522,7 +522,10 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await roleTab.reload();
     const afterRevoke=await recheck;
     assert.equal(afterRevoke.status(),200);
-    assert.deepEqual(await afterRevoke.json(),{subject:"reader",auditor:false,admin:false});
+    assert.deepEqual(await afterRevoke.json(),{
+      subject:"reader",auditor:false,admin:false,
+      approval_graph_enabled:true, // portal.cjs uses the explicitly enabled synthetic graph fixture.
+    });
     const noSettings=roleTab.getByText("この画面を開く権限がないか、画面が見つかりません。",{exact:true});
     await noSettings.waitFor();
     assert.equal(await roleTab.getByRole("button",{name:"メタデータ項目を追加"}).count(),0);
@@ -1325,6 +1328,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/editor_limits115.cjs")(browser, portal, captureOn);
     await require("./flows/dashboard_inputs115.cjs")(browser, portal, captureOn);
     await require("./flows/organization_inputs115.cjs")(browser, portal, captureOn);
+    await require("./flows/approval_graph105.cjs")(browser, portal, captureOn);
+    await require("./flows/approval_graph_layers105.cjs")(browser, portal, captureOn);
     assert.deepEqual(captured, new Set(Object.keys(screens)));
   } finally {
     await browser.close();

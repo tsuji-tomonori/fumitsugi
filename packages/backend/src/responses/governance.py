@@ -6,6 +6,7 @@ class Identity(Output):
     subject: str
     auditor: bool
     admin: bool
+    approval_graph_enabled: bool | None = None
 
 
 class FieldDefinition(Output):
@@ -30,6 +31,19 @@ class PreviewRoute(Output):
     requires_access: bool
 
 
+class ResolvedStage(Output):
+    id: str
+    assignee: str
+    after: list[str]
+
+
+class GraphPreviewRoute(PreviewRoute):
+    publication_graph: list[ResolvedStage]
+    access_graph: list[ResolvedStage]
+    publication_blocked: list[str]
+    access_blocked: list[str]
+
+
 class PendingRoute(Output):
     steps: list[str]
     status: str
@@ -39,8 +53,8 @@ class ApprovalPreview(Output):
     document: str
     applicant: str
     sequence: int
-    saved: PreviewRoute
-    candidate: PreviewRoute
+    saved: GraphPreviewRoute | PreviewRoute
+    candidate: GraphPreviewRoute | PreviewRoute
     pending_publication: PendingRoute | None
     pending_access: PendingRoute | None
 
@@ -84,6 +98,12 @@ class Stage(Output):
     actor: str | None
 
 
+class GraphStageProgress(Stage):
+    id: str
+    after: list[str]
+    can_vote: bool
+
+
 class AccessRequest(Output):
     id: str
     document: str
@@ -101,7 +121,7 @@ class AccessTask(AccessRequest):
     title: str
     can_revoke: bool
     can_vote: bool
-    stages: list[Stage]
+    stages: list[GraphStageProgress | Stage]
 
 
 class ChangeImpact(Output):

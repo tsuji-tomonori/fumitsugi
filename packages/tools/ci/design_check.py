@@ -10,7 +10,9 @@ from packages.tools.ci.browser_runs import RUN_RECEIPT
 from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
 from packages.tools.ci.provenance import digest
 from packages.tools.testing.evidence import report
+from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
 from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
+from packages.tools.testing.tools_cli_coverage import REPORT as TOOLS_CLI_REPORT
 from packages.tools.verify import generate
 
 INPUTS = (
@@ -33,6 +35,8 @@ INPUTS = (
     LAMBDA_REPORT.name,
     "provenance-coverage-raw.json",
     "provenance-coverage.json",
+    TOOLS_CLI_REPORT.name,
+    FRONTEND_BUILD_REPORT.name,
 )
 
 

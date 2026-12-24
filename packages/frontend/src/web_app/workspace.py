@@ -1,6 +1,7 @@
 import asyncio
 import base64
 
+from approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
 from editor import blocks, sections, suggestions, validate_title
 from editor_contract import (
@@ -78,15 +79,18 @@ async def prepare_import(project, intake, pending):
 
 async def settings():
     doc = state["view"]["settings"]
-    await request(
-        "documents/" + doc["id"] + "/settings",
-        "PUT",
-        {
-            "project": doc["project"],
-            "expected": doc["sequence"],
-            **conditions(),
-        },
-    )
+    proposed = conditions()
+    settings_body = {"project": doc["project"], "expected": doc["sequence"], **proposed}
+    if any(isinstance(stage, dict) for name in ("steps", "access_steps") for stage in proposed[name]):
+        # 個人IDなどはブラウザーに全名簿を渡さず、権限付きの試行で保存前に確認する。
+        await request(
+            "documents/" + doc["id"] + "/approval-preview",
+            "POST",
+            {"applicant": state["me"]["subject"], "settings": settings_body},
+        )
+        if proposed != conditions():
+            raise ValueError("入力が変わりました。再度条件を更新してください。")
+    await request("documents/" + doc["id"] + "/settings", "PUT", settings_body)
     await navigate("編集・承認")
 
 
@@ -480,6 +484,7 @@ async def vote(accept):
                 "accept": accept,
                 "expected": doc["settings"]["sequence"],
                 "reason": reason,
+                **selected_stage(doc["progress"], "publication-stage"),
             },
         )
     except (StaleDecision, ResourceUnavailable) as exc:
@@ -645,8 +650,8 @@ def attachment_list(doc, work=False):
 def conditions():
     return {
         "viewers": selected("viewers"),
-        "steps": words("step-order"),
-        "access_steps": words("access-order"),
+        "steps": route_value("step-order"),
+        "access_steps": route_value("access-order"),
         "auto_values": selected("auto-values"),
         "request_access": bool(document.getElementById("read-mode") and value("read-mode") == "申請制"),
     }
@@ -690,6 +695,15 @@ async def try_approval_route():
     }
 
     def line(label, steps):
+        if steps and steps[0].startswith("plan:"):
+            node = document.createElement("p")
+            node.textContent = label + "："
+            target.appendChild(node)
+            diagram = document.createElement("div")
+            diagram.className = "approval-graph"
+            target.appendChild(diagram)
+            graph_cards(diagram, [parse_stage(step, "plan:") for step in steps], labels)
+            return
         node = document.createElement("p")
         node.textContent = (
             label
@@ -706,6 +720,12 @@ async def try_approval_route():
         route = result[key]
         line(label + "・公開", route["publication"])
         line(label + "・閲覧", route["access"])
+        for name in ("publication_blocked", "access_blocked"):
+            if route.get(name):
+                block = document.createElement("p")
+                block.className = "error"
+                block.textContent = "承認できる担当者がいない段階：" + "、".join(route[name])
+                target.appendChild(block)
         node = document.createElement("p")
         node.textContent = (
             label
@@ -805,6 +825,9 @@ def edit_page():
                     ):
                         button("公開申請を取り下げる", withdraw_submission, doc)
                     if doc.get("progress", {}).get("can_vote") and not doc.get("actions_stale"):
+                        stage_selection(
+                            doc["progress"], "publication-stage", {g["id"]: g["name"] for g in state["groups"]}
+                        )
                         field("vote-reason", "差戻し理由", count_characters=True)
                         t.small("差し戻す場合だけ入力してください。")
                         t.p(
@@ -996,8 +1019,8 @@ async def save_group(existing):
         "leaders": words("leaders"),
         "members": words("members"),
         "viewers": selected("viewers"),
-        "steps": words("step-order"),
-        "access_steps": words("access-order"),
+        "steps": route_value("step-order"),
+        "access_steps": route_value("access-order"),
         "auto_values": selected("auto-values"),
         "expected": existing.get("generation", 0),
     }

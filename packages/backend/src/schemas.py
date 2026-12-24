@@ -29,10 +29,26 @@ class MetadataField(Input):
     expected: int = 0
 
 
+StageId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,24}$")]
+StoredStage = Annotated[str, StringConstraints(pattern=r"^stage:", max_length=16384)]
+PlanStage = Annotated[str, StringConstraints(pattern=r"^plan:", max_length=16384)]
+
+
+class ApprovalStage(Input):
+    id: StageId
+    assignee: Text
+    after: Annotated[list[StageId], Field(max_length=32)] = []
+    when_any: Keys = []
+    unless_any: Keys = []
+
+
+RouteEntries = Annotated[list[Text | ApprovalStage | StoredStage], Field(max_length=32)]
+
+
 class RouteSettings(Input):
     auto_values: Keys = []
-    steps: Keys = []
-    access_steps: Keys = []
+    steps: RouteEntries = []
+    access_steps: RouteEntries = []
     expected: int = 0
 
 
@@ -118,7 +134,7 @@ class Revision(Input):
     title: Text
     expected: int
     sections: Annotated[list[Section], Field(min_length=1, max_length=50)]
-    expected_route: Annotated[list[Text], Field(max_length=320)] | None = None
+    expected_route: Annotated[list[Text | PlanStage], Field(max_length=320)] | None = None
     attachments: Annotated[list[Attachment], Field(max_length=5)] = []
     cover_attachment: AttachmentName | None = Field(
         default=None, description="この版の静止PNG添付のファイル名。指定しない場合はカバーを表示しません。"
@@ -133,6 +149,7 @@ class Revision(Input):
 
 
 class Vote(Input):
+    stage_id: Text | None = None
     expected: int | None = None
     revision: Text
     accept: bool
@@ -144,6 +161,7 @@ class ExpectedGeneration(Input):
 
 
 class AccessVote(ExpectedGeneration):
+    stage_id: Text | None = None
     accept: bool
     reason: Text | None = None
 
@@ -159,7 +177,12 @@ class AnswerQuery(Query):
 class Rule(Input):
     project: Text
     title: Text
-    checks: Annotated[list[Text], Field(min_length=1, max_length=24, json_schema_extra={"uniqueItems": True})]
+    checks: Annotated[
+        list[Text],
+        Field(
+            min_length=1, max_length=24, json_schema_extra={"uniqueItems": True, "x-distinct-after-strip": True}
+        ),
+    ]
 
     @model_validator(mode="after")
     def distinct(self):
@@ -211,6 +234,13 @@ class ProfileUpdate(ExpectedGeneration):
 
 
 class PersonalDraft(Input):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "x-text-max-bytes": PERSONAL_DRAFT_TEXT_MAX_BYTES,
+            "x-files-max-bytes": 1000000,
+            "x-unique-attachment-names": True,
+        }
+    )
     title: Text
     text: Annotated[str, StringConstraints(min_length=1, max_length=PERSONAL_DRAFT_TEXT_MAX_BYTES)]
     reason: Text | None = None
