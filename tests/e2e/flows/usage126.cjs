@@ -302,27 +302,37 @@ module.exports = async function usageOverview(browser, origin, evidence, {prepar
       assert.deepEqual((await response.json()).members,[]);
     }
     await leave(audience);
-    assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[expectedA],
+    const singleAffiliation=(await collect(auditorPage,start,end)).map(cells);
+    assert.deepEqual(singleAffiliation,[expectedA],
       "[usage-single-affiliation] 兼務先に残る利用者を一人として維持する");
     await leave(overlap);
     await group("部署","集計試験・異動先",["reader"]);
     await api(reader,a.resource,404);
     const moved=[titleA,"2","0","0","0","0"];
-    assert.deepEqual((await collect(auditorPage,start,end)).map(cells),[moved],
+    const afterMove=(await collect(auditorPage,start,end)).map(cells);
+    assert.deepEqual(afterMove,[moved],
       "[usage-membership-move] 現在の権限外となった人の利用を集計から除く");
     assert.deepEqual(await visibleRow(auditorPage,titleA).getByRole("cell").allTextContents(),moved);
     const auditAgain=auditorPage.waitForResponse(reply=>new URL(reply.url()).pathname==="/api/"+a.resource+"/audit");
     await selector.getByRole("button",{name:"閲覧明細",exact:true}).click();
     const retained=await auditAgain;
     assert.equal(retained.status(),200);
-    assert.deepEqual(await retained.json(),beforeMove,"[usage-membership-history] 所属異動前の監査履歴を維持する");
+    const retainedRows=await retained.json();
+    assert.deepEqual(retainedRows,beforeMove,"[usage-membership-history] 所属異動前の監査履歴を維持する");
     await audit.waitFor();
     await audit.getByRole("row").nth(beforeMove.length).waitFor();
-    assert.deepEqual((await audit.getByRole("row").locator("td:nth-child(3)").allTextContents()).toSorted(),
-      beforeMove.map(row=>row.kind).toSorted(),"[usage-membership-history-screen] 監査の表示も維持する");
+    const screenKinds=(await audit.getByRole("row").locator("td:nth-child(3)").allTextContents()).toSorted();
+    assert.deepEqual(screenKinds,beforeMove.map(row=>row.kind).toSorted(),"[usage-membership-history-screen] 監査の表示も維持する");
+    await periodLabel(auditorPage,start,end).waitFor();
+    // Compare semantic records between independent fixtures; actual IDs/dates
+    // remain subject to the full same-run equality assertion above.
+    const stableAudit=rows=>rows.map(row=>[row.actor,row.kind,row.source??""])
+      .toSorted((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    const membershipMove={singleAffiliation,afterMove,auditBefore:stableAudit(beforeMove),
+      auditAfter:stableAudit(retainedRows),screenKinds};
     await checkpoint?.("after-membership-move",auditorPage,a.id);
     return {first:first.map(cells),zero:zero.map(cells),scoped:scoped.map(cells),metrics:metricsValues,
-      operations:operations.toSorted(),retry:true,screenshots};
+      operations:operations.toSorted(),retry:true,screenshots,membershipMove};
   } finally {
     await Promise.all(contexts.map(context=>context.close()));
     await fixtures.close();
