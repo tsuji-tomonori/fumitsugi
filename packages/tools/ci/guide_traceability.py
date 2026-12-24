@@ -362,6 +362,164 @@ def validate_recent_guides(manifest, guides, followups, sources):
             raise ValueError(f"利用者操作の案内・画面・条件別追試が不足または不一致です。{shot}")
 
 
+# 組織移管・再申請・問い合わせ・再現・監査などは、案内と観測点を同時に消しても対象から外さない。
+WORKFLOW_CHECKPOINTS = {
+    "ACCESS-008": (
+        ("portal", "tests/e2e/portal.cjs", 'await capture("access-intermediate")'),
+        ("portal", "tests/e2e/portal.cjs", "assert.equal(await page.getByText(/承認待ち（/).count(),0)"),
+        (
+            "portal",
+            "tests/e2e/portal.cjs",
+            'await page.getByText("復旧には手順書を使います。",{exact:true}).waitFor()',
+        ),
+    ),
+    "ACCESS-014": (
+        ("portal", "tests/e2e/portal.cjs", 'await capture("100-access-revoked"'),
+        ("portal", "tests/e2e/portal.cjs", 'await taskPage.getByText("この承認タスクを開けません。"'),
+        ("portal", "tests/e2e/flows/board_expired_access108.cjs", "[board-expired-link]"),
+    ),
+    "ACCESS-027": (
+        ("portal", "tests/e2e/portal.cjs", "[org-transfer-no-mutation]"),
+        (
+            "portal",
+            "tests/e2e/flows/operation_evidence94.cjs",
+            "assert.deepEqual([audit.command,audit.actor,audit.id,audit.impact.receipt]",
+        ),
+        (
+            "portal",
+            "tests/e2e/flows/operation_evidence94.cjs",
+            "assert.equal(await parent.inputValue(),department.id)",
+        ),
+    ),
+    "ACCESS-042": (
+        ("portal", "tests/e2e/portal.cjs", 'await capture("94-access-withdrawn"'),
+        ("portal", "tests/e2e/portal.cjs", 'await button("再申請").click()'),
+        ("portal", "tests/e2e/portal.cjs", 'await page.getByText("承認待ち（1/2段階・管理者）"'),
+    ),
+    "KNOW-004": (
+        ("portal", "tests/e2e/flows/rule_review.cjs", "[fact-corrected-write-once]"),
+        ("portal", "tests/e2e/flows/rule_review.cjs", "[replay-corrected-once]"),
+        ("portal", "tests/e2e/flows/rule_review.cjs", "assert.equal(await proof.innerText(),initialProof)"),
+    ),
+    "KNOW-005": (
+        ("portal", "tests/e2e/flows/rule_review.cjs", "[fact-corrected-write-once]"),
+        (
+            "portal",
+            "tests/e2e/flows/rule_review.cjs",
+            "assert.ok(writesForFact[1].facts[0].document && writesForFact[1].facts[0].revision)",
+        ),
+        ("portal", "tests/e2e/flows/rule_review.cjs", "[replay-backend-rejected]"),
+        ("portal", "tests/e2e/flows/rule_review.cjs", "assert.equal(await proof.innerText(),initialProof)"),
+    ),
+    "KNOW-007": (
+        ("portal", "tests/e2e/flows/rule_review.cjs", "assert.equal(persisted.verdict,expected)"),
+        (
+            "portal",
+            "tests/e2e/flows/rule_review.cjs",
+            "assert.equal(response.request().postDataJSON().facts[0].holds,false)",
+        ),
+        (
+            "portal",
+            "tests/e2e/flows/rule_review.cjs",
+            "assert.deepEqual(response.request().postDataJSON().facts,[])",
+        ),
+    ),
+    "KNOW-036": (
+        (
+            "portal",
+            "tests/e2e/flows/operation_reader94.cjs",
+            'assert.deepEqual([missing.status,missing.citations],["根拠不足",[]])',
+        ),
+        ("portal", "tests/e2e/flows/operation_reader94.cjs", "assert.equal(handoffs,0)"),
+        (
+            "portal",
+            "tests/e2e/flows/operation_reader94.cjs",
+            'assert.ok(inquiry.reporter==="reader"&&inquiry.trace===missing.request_id&&inquiry.status==="受付")',
+        ),
+        ("portal", "tests/e2e/flows/operation_reader94.cjs", "assert.equal(handoffs,1)"),
+    ),
+    "OPS-030": (
+        ("portal", "tests/e2e/portal.cjs", 'assert.equal(await docLink("所属組織の監査").count(),0)'),
+        ("portal", "tests/e2e/portal.cjs", 'await capture("inquiry"'),
+    ),
+    "OPS-045": (
+        ("portal", "tests/e2e/flows/inquiry_reply108.cjs", "[inquiry-answer-length-no-write]"),
+        ("portal", "tests/e2e/flows/inquiry_reply108.cjs", "[inquiry-answer-single-post]"),
+        ("portal", "tests/e2e/flows/inquiry_reply108.cjs", "[inquiry-answer-single-notice]"),
+        ("portal", "tests/e2e/flows/inquiry_race108.cjs", "[inquiry-race-single-commit]"),
+    ),
+    "OPS-051": (
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-audit-search-required]"),
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-audit-export-snapshot]"),
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-audit-export-all-pages]"),
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-audit-export-file]"),
+    ),
+    "OPS-053": (
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-single-affiliation]"),
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-membership-move]"),
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-membership-history]"),
+        ("portal", "tests/e2e/flows/usage126.cjs", "[usage-membership-history-screen]"),
+    ),
+    "OPS-059": (
+        (
+            "portal",
+            "tests/e2e/flows/audit114.cjs",
+            "assert.deepEqual(cells.map(row=>row[1]),data.rows.map(row=>row.trace))",
+        ),
+        ("portal", "tests/e2e/flows/audit114.cjs", "assert.deepEqual(exported,[...first.rows,...second.rows])"),
+        ("portal", "tests/e2e/flows/audit114.cjs", "assert.equal(downloads,0)"),
+        ("portal", "tests/e2e/flows/audit114.cjs", "assert.deepEqual(current.rows,[])"),
+    ),
+    "OPS-063": (
+        ("portal", "tests/e2e/flows/activity119.cjs", "assert.deepEqual(await response.json(),detail)"),
+        (
+            "portal",
+            "tests/e2e/flows/activity119.cjs",
+            'assert.equal(await page.locator("#activity-count").textContent()',
+        ),
+        (
+            "portal",
+            "tests/e2e/flows/activity119.cjs",
+            'assert.equal(await page.locator("#activity-window").textContent()',
+        ),
+        (
+            "portal",
+            "tests/e2e/flows/activity119.cjs",
+            'assert.equal(await revoked.page.locator("#activity-window").count(),0)',
+        ),
+    ),
+    "UI-060": (
+        ("portal", "tests/e2e/portal.cjs", "[org-transfer-no-mutation]"),
+        (
+            "portal",
+            "tests/e2e/flows/operation_evidence94.cjs",
+            "assert.equal(await parent.inputValue(),department.id)",
+        ),
+    ),
+    "UI-088": (
+        ("portal", "tests/e2e/flows/dashboard_inputs115.cjs", "[dashboard-audit-period-before-request]"),
+        ("portal", "tests/e2e/flows/dashboard_inputs115.cjs", "[dashboard-trace-before-request]"),
+        ("portal", "tests/e2e/flows/dashboard_inputs115.cjs", "[dashboard-corrected-requests]"),
+    ),
+    "UI-089": (
+        ("portal", "tests/e2e/flows/organization_inputs115.cjs", "[org-parent-immutable]"),
+        ("portal", "tests/e2e/flows/organization_inputs115.cjs", "[org-self-leader-before-request]"),
+        ("portal", "tests/e2e/flows/organization_inputs115.cjs", "[org-existing-self-leader-corrected]"),
+    ),
+}
+
+
+def validate_workflow_checkpoints(manifest, sources):
+    for cid, entries in WORKFLOW_CHECKPOINTS.items():
+        row = manifest["user"].get(cid, {})
+        refs = {tuple(ref) for ref in row.get("followups", [])}
+        if not row.get("guide") or not row.get("screens") or not set(entries) <= refs:
+            raise ValueError(f"条件固有の操作・観測点が不足しています。{cid}")
+        for stage, file, marker in entries:
+            if marker not in sources.get(stage, {}).get(Path(file), ""):
+                raise ValueError(f"条件固有の操作・観測点が不足しています。{cid}: {file}")
+
+
 def validate(requirements, manifest=None, *, followups=None):
     manifest = load(MAP) if manifest is None else manifest
     screens = load(Path("tests/e2e/screens.json"))
@@ -386,6 +544,7 @@ def validate(requirements, manifest=None, *, followups=None):
     }:
         raise ValueError("操作ガイドの登録に欠落または余剰があります。")
     validate_recent_guides(manifest, guides, followups, sources)
+    validate_workflow_checkpoints(manifest, sources)
     stages = load(Path("tests/e2e/screen_stages.json"))
     if set(stages) - set(screens) or set(stages.values()) - {"lifecycle", "intake", "demo"}:
         raise ValueError("実画面の工程登録に欠落または余剰があります。")
@@ -469,10 +628,17 @@ def verify_browser(out, screens, source):
     """同じ版・実行の全工程成功と登録画像の存在を確認する。"""
     receipt = load(out / RUN_RECEIPT.name)
     check_receipt(receipt, source)
+    from packages.tools.ci.guide_images import manifest as guide_image_manifest
+    from packages.tools.ci.guide_images import png_dimensions
+
+    directory = out / "screenshots"
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError("操作の実画面がありません。")
+    if {path.name for path in directory.iterdir()} != {f"{shot}.png" for shot in screens} | {"guide-images"}:
+        raise ValueError("操作の実画面の欠落・余剰があります。")
     for shot in screens:
-        image = out / "screenshots" / f"{shot}.png"
-        if not image.is_file() or image.is_symlink():
-            raise ValueError(f"操作の実画面がありません。{shot}")
+        png_dimensions(directory / f"{shot}.png")
+    guide_image_manifest(directory / "guide-images")
     return receipt
 
 
@@ -527,6 +693,9 @@ def write(out, requirements, *, verify=False):
     missing_screens = sum(not row["screens"] for row in user.values())
     missing_guides = sum(not (row["guide"] or row.get("public_guide")) for row in user.values())
     public_guides = sum(bool(row.get("public_guide")) for row in user.values())
+    isolated = sum(bool(row.get("scope")) for row in user.values())
+    normal = {cid: row for cid, row in user.items() if not row.get("scope")}
+    missing_checks = {cid for cid, row in normal.items() if not row.get("followups")}
     # 不足が残る限り、画面や通常案内の完全網羅と表示しない。
     completeness = "未完了" if missing_screens or missing_guides else "登録完了（操作別の意味的な保証は別途確認）"
     lines = [
@@ -536,6 +705,8 @@ def write(out, requirements, *, verify=False):
         f"条件ID付き画面証跡 {len(user) - missing_screens}/{len(user)}、通常ガイド手順 {len(user) - missing_guides - public_guides}/{len(user)}、公開ログイン手順 {public_guides}条件。",
         "条件別の画面対応は全条件の操作・保存・権限境界の合格を意味しません。",
         "画像のない条件を合格扱いせず、実行工程の成功と個別の画面・検査結果を区別します。",
+        f"通常利用者向け{len(normal)}条件・隔離案内{isolated}条件。個別ブラウザー観測点：{len(normal) - len(missing_checks)}/{len(normal)}条件。",
+        f"個別ブラウザー観測点未登録：{len(missing_checks)}条件。画像・受入試験だけでは条件ごとの表示・保存・権限境界の全実測を保証しません。",
         "[本番OFFのネイティブ表・共同OFFの隔離操作索引](native-guide-traceability.md)（通常案内の件数に含めない）。",
         f"案内・画面の登録網羅：{completeness}。",
         status,
@@ -577,6 +748,10 @@ def write(out, requirements, *, verify=False):
         for key in row["guide"]:
             role, page, instruction = guides[key]
             lines.append(f"- ガイド：{role}／{page}：{instruction}（{key}）")
+            if verify:
+                for mode in ("light", "dark"):
+                    prefix = f"screenshots/guide-images/{key}-{mode}"
+                    lines.append(f"  - {mode}：[実画面]({prefix}-original.png)・[操作箇所]({prefix}-marked.png)")
         for key in row.get("public_guide", []):
             _, instruction = PUBLIC_GUIDES[key]
             lines.append(f"- 公開ログイン手順：{instruction}")
@@ -588,6 +763,8 @@ def write(out, requirements, *, verify=False):
             picture = f"screenshots/{shot}.png"
             detail = f"[{screens[shot]}]({picture})" if verify else f"{screens[shot]}（`{picture}`、未確認）"
             lines.append(f"- 画面：{detail}")
+        if cid in missing_checks:
+            lines.append("- 未完了：条件固有の表示・保存結果のブラウザー観測点は未登録。")
         for stage, file, marker in row.get("followups", []):
             lines.append(f"- 追試観測点：工程 `{stage}`、`{file}`、`{marker}`（条件単独の実行結果なし）")
         if row.get("scope"):

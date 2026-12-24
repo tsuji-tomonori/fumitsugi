@@ -103,6 +103,19 @@ def demo_review_evidence(directory: Path, source: str):
     return directory
 
 
+def guide_image_evidence(directory):
+    """原画と赤枠が同寸法・異なるバイト列である合成PNGを登録する。"""
+    from packages.tools.ci.guide_images import FILES
+
+    directory.mkdir(parents=True, exist_ok=True)
+    originals = sorted(name for name in FILES if name.endswith("-original.png"))
+    for index, filename in enumerate(originals):
+        width, height = 390 + index, 80
+        (directory / filename).write_bytes(_png(width, height, 0))
+        (directory / filename.replace("-original.png", "-marked.png")).write_bytes(_png(width, height, 1))
+    return directory
+
+
 def native_guide_evidence(directory, checkout=Path(".")):
     """構造検査の合成画像。実ブラウザー画像と混同しない。"""
     from hashlib import sha256

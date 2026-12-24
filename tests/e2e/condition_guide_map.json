@@ -138,6 +138,23 @@
       "guide": [
         "access-pending",
         "access-vote"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await capture(\"access-intermediate\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "assert.equal(await page.getByText(/承認待ち（/).count(),0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await page.getByText(\"復旧には手順書を使います。\",{exact:true}).waitFor()"
+        ]
       ]
     },
     "ACCESS-009": {
@@ -276,6 +293,23 @@
       ],
       "guide": [
         "100-access-revoked"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await capture(\"100-access-revoked\""
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await taskPage.getByText(\"この承認タスクを開けません。\""
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/board_expired_access108.cjs",
+          "[board-expired-link]"
+        ]
       ]
     },
     "ACCESS-015": {
@@ -368,6 +402,23 @@
       ],
       "guide": [
         "org-transfer"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[org-transfer-no-mutation]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/operation_evidence94.cjs",
+          "assert.deepEqual([audit.command,audit.actor,audit.id,audit.impact.receipt]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/operation_evidence94.cjs",
+          "assert.equal(await parent.inputValue(),department.id)"
+        ]
       ]
     },
     "ACCESS-028": {
@@ -493,6 +544,23 @@
       ],
       "guide": [
         "94-access-withdrawn"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await capture(\"94-access-withdrawn\""
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await button(\"再申請\").click()"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await page.getByText(\"承認待ち（1/2段階・管理者）\""
+        ]
       ]
     },
     "ACCESS-043": {
@@ -576,6 +644,23 @@
       ],
       "guide": [
         "100-replayed-grounding"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-corrected-write-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[replay-corrected-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "assert.equal(await proof.innerText(),initialProof)"
+        ]
       ]
     },
     "KNOW-005": {
@@ -598,6 +683,28 @@
       ],
       "guide": [
         "94-rule-approved"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[fact-corrected-write-once]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "assert.ok(writesForFact[1].facts[0].document && writesForFact[1].facts[0].revision)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "[replay-backend-rejected]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "assert.equal(await proof.innerText(),initialProof)"
+        ]
       ]
     },
     "KNOW-006": {
@@ -653,6 +760,23 @@
       ],
       "guide": [
         "100-three-valued"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "assert.equal(persisted.verdict,expected)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "assert.equal(response.request().postDataJSON().facts[0].holds,false)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/rule_review.cjs",
+          "assert.deepEqual(response.request().postDataJSON().facts,[])"
+        ]
       ]
     },
     "KNOW-035": {
@@ -689,6 +813,28 @@
       ],
       "guide": [
         "100-answer-insufficient"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/operation_reader94.cjs",
+          "assert.deepEqual([missing.status,missing.citations],[\"根拠不足\",[]])"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/operation_reader94.cjs",
+          "assert.equal(handoffs,0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/operation_reader94.cjs",
+          "assert.ok(inquiry.reporter===\"reader\"&&inquiry.trace===missing.request_id&&inquiry.status===\"受付\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/operation_reader94.cjs",
+          "assert.equal(handoffs,1)"
+        ]
       ]
     },
     "KNOW-037": {
@@ -784,6 +930,18 @@
       ],
       "guide": [
         "inquiry"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "assert.equal(await docLink(\"所属組織の監査\").count(),0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "await capture(\"inquiry\""
+        ]
       ]
     },
     "OPS-045": {
@@ -809,6 +967,28 @@
       ],
       "guide": [
         "100-inquiry-response"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_reply108.cjs",
+          "[inquiry-answer-length-no-write]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_reply108.cjs",
+          "[inquiry-answer-single-post]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_reply108.cjs",
+          "[inquiry-answer-single-notice]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/inquiry_race108.cjs",
+          "[inquiry-race-single-commit]"
+        ]
       ]
     },
     "OPS-051": {
@@ -840,6 +1020,28 @@
       ],
       "guide": [
         "100-audit-export"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-audit-search-required]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-audit-export-snapshot]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-audit-export-all-pages]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-audit-export-file]"
+        ]
       ]
     },
     "OPS-053": {
@@ -856,6 +1058,28 @@
       ],
       "guide": [
         "100-usage-after-move"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-single-affiliation]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-membership-move]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-membership-history]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/usage126.cjs",
+          "[usage-membership-history-screen]"
+        ]
       ]
     },
     "PUB-001": {
@@ -1917,6 +2141,18 @@
       ],
       "guide": [
         "org-transfer"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/portal.cjs",
+          "[org-transfer-no-mutation]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/operation_evidence94.cjs",
+          "assert.equal(await parent.inputValue(),department.id)"
+        ]
       ]
     },
     "UI-061": {
@@ -2575,6 +2811,28 @@
       ],
       "guide": [
         "100-audit-snapshot"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.deepEqual(cells.map(row=>row[1]),data.rows.map(row=>row.trace))"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.deepEqual(exported,[...first.rows,...second.rows])"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.equal(downloads,0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.deepEqual(current.rows,[])"
+        ]
       ]
     },
     "PUB-051": {
@@ -2704,6 +2962,23 @@
       "guide": [
         "115-dashboard-period-invalid",
         "115-dashboard-trace-invalid"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/dashboard_inputs115.cjs",
+          "[dashboard-audit-period-before-request]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/dashboard_inputs115.cjs",
+          "[dashboard-trace-before-request]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/dashboard_inputs115.cjs",
+          "[dashboard-corrected-requests]"
+        ]
       ]
     },
     "UI-089": {
@@ -2726,6 +3001,23 @@
       ],
       "guide": [
         "115-org-parent"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/organization_inputs115.cjs",
+          "[org-parent-immutable]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/organization_inputs115.cjs",
+          "[org-self-leader-before-request]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/organization_inputs115.cjs",
+          "[org-existing-self-leader-corrected]"
+        ]
       ]
     },
     "UI-091": {
@@ -2963,6 +3255,28 @@
         "100-activity-self",
         "100-activity-org",
         "100-activity-revoked"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.deepEqual(await response.json(),detail)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.equal(await page.locator(\"#activity-count\").textContent()"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.equal(await page.locator(\"#activity-window\").textContent()"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.equal(await revoked.page.locator(\"#activity-window\").count(),0)"
+        ]
       ]
     },
     "QA-133": {
@@ -3306,7 +3620,8 @@
     "QA-154": "多数文書にわたる監査の実HTTP・実SQL計画と認可、旧形式、並行更新を開発時に独立検査する。利用者操作はOPS-059等に紐づける。",
     "QA-157": "引用の原文と整形表示の位置対応、重複した根拠の非強調、添付操作を独立検査する。利用者操作はUI-054・UI-055に紐づける。",
     "QA-160": "外部リンクの表示と明示操作、危険なURL・埋込み・自動通信の拒否、原文と引用位置を独立検査する。利用者操作はUI-053・UI-054に紐づける。",
-    "QA-166": "整形編集での安全リンク作成・危険URL拒否・再保存・公開読取と原文同一性の開発検査。実ユーザー操作案内はUI-053に対応。"
+    "QA-166": "整形編集での安全リンク作成・危険URL拒否・再保存・公開読取と原文同一性の開発検査。実ユーザー操作案内はUI-053に対応。",
+    "QA-170": "条件別の案内と実行観測点、画像原寸、役割別入口の欠落を拒否する開発品質検査。通常画面の利用者操作は各業務条件に紐づける。"
   },
   "legacy_screens": {
     "document": [

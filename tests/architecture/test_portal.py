@@ -704,9 +704,12 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         verify_browser(tmp_path, screens, {"sha": "old"})
     with pytest.raises(ValueError, match="実画面"):
         verify_browser(tmp_path, screens, source)
+    from tests.distribution_fixtures import _png, guide_image_evidence
+
     (tmp_path / "screenshots").mkdir()
-    for shot in screens:
-        (tmp_path / "screenshots" / f"{shot}.png").touch()
+    for index, shot in enumerate(sorted(screens)):
+        (tmp_path / "screenshots" / f"{shot}.png").write_bytes(_png(320 + index, 80))
+    guide_image_evidence(tmp_path / "screenshots" / "guide-images")
     assert verify_browser(tmp_path, screens, source) == receipt
     from packages.tools.ci import provenance
 
@@ -752,6 +755,9 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
     assert "](screenshots/search.png)" in report
     assert "受入テスト結果：合格" in report
+    assert "screenshots/guide-images/search-light-original.png" in report
+    assert "screenshots/guide-images/search-dark-marked.png" in report
+    assert "個別ブラウザー観測点未登録" in report
     conditions["UI-084"]["cases"][0]["item"] = conditions["UI-085"]["cases"][0]["item"]
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
     with pytest.raises(ValueError, match="対応"):
@@ -791,9 +797,9 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     directory.mkdir(parents=True)
     for key in json.loads(Path("tests/e2e/screens.json").read_text()):
         (screenshots / f"{key}.png").touch()
-    header = bytes.fromhex("89504e470d0a1a0a")
-    for name in FILES:
-        (directory / name).write_bytes(header + bytes(32) + name.encode())
+    from tests.distribution_fixtures import guide_image_evidence
+
+    guide_image_evidence(directory)
     assert set(manifest(directory)) == FILES
     from packages.tools.build_frontend import inventory
 
@@ -1619,3 +1625,87 @@ def test_writer_external_link_guide_contract(expected_error):
         broken["portal"][path] = source.replace(f'"{shot}"', '"missing-image"')
         with expected_error(ValueError, match=shot):
             validate_recent_guides(manifest, guides, followups, broken)
+
+
+def test_guide_report_image_and_role_entry_contract(tmp_path):
+    """条件固有の観測点と指定役割の入口を維持し、原画・赤枠・実画面の欠測や形式・寸法不一致を拒否する。"""
+    from copy import deepcopy
+
+    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT
+    from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.guide_traceability import (
+        MAP,
+        WORKFLOW_CHECKPOINTS,
+        browser_sources,
+        load,
+        validate_workflow_checkpoints,
+        verify_browser,
+    )
+    from tests.distribution_fixtures import _png, guide_image_evidence
+
+    source = {"sha": "fixture", "run": "1"}
+    receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": key, "result": "成功", "elapsed_ms": 1} for key in COMMANDS],
+    }
+    (tmp_path / RUN_RECEIPT.name).write_text(json.dumps(receipt))
+    images = tmp_path / "screenshots"
+    guide = guide_image_evidence(images / "guide-images")
+    primary = images / "one.png"
+    primary.write_bytes(_png(390, 80))
+    screens = {"one": "fixture"}
+    assert verify_browser(tmp_path, screens, source) == receipt
+    primary.write_bytes(b"")
+    with pytest.raises(ValueError, match="PNG形式"):
+        verify_browser(tmp_path, screens, source)
+    primary.write_bytes(_png(390, 80))
+    extra = images / "unknown.png"
+    extra.write_bytes(_png(391, 80))
+    with pytest.raises(ValueError, match="欠落・余剰"):
+        verify_browser(tmp_path, screens, source)
+    extra.unlink()
+    selected = next(name for name in sorted(FILES) if name.endswith("-marked.png"))
+    path = guide / selected
+    original = path.read_bytes()
+    path.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        verify_browser(tmp_path, screens, source)
+    path.symlink_to(guide / selected.replace("-marked.png", "-original.png"))
+    with pytest.raises(ValueError, match="画像がありません"):
+        verify_browser(tmp_path, screens, source)
+    path.unlink()
+    path.write_bytes(_png(8000, 80))
+    with pytest.raises(ValueError, match="画像寸法"):
+        verify_browser(tmp_path, screens, source)
+    path.write_bytes(original)
+    assert verify_browser(tmp_path, screens, source) == receipt
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    validate_workflow_checkpoints(manifest, sources)
+    for cid, refs in WORKFLOW_CHECKPOINTS.items():
+        bad = deepcopy(manifest)
+        bad["outside"][cid] = "誤分類"
+        bad["user"].pop(cid)
+        with pytest.raises(ValueError, match=cid):
+            validate_workflow_checkpoints(bad, sources)
+        bad = deepcopy(manifest)
+        bad["user"][cid]["followups"].remove(list(refs[0]))
+        with pytest.raises(ValueError, match=cid):
+            validate_workflow_checkpoints(bad, sources)
+        stage, file, marker = refs[0]
+        broken = deepcopy(sources)
+        broken[stage][Path(file)] = broken[stage][Path(file)].replace(marker, "missing")
+        affected = next(key for key, definitions in WORKFLOW_CHECKPOINTS.items() if refs[0] in definitions)
+        with pytest.raises(ValueError, match=affected):
+            validate_workflow_checkpoints(manifest, broken)
+
+    script = Path("tests/e2e/guide_check.cjs").read_text()
+    role_flow = script[script.index("async function roleGuideLinks") :]
+    assert 'await roleGuideLinks("管理者")' in role_flow
+    assert "await checkImages(step,id)" in role_flow
+    assert "await checkRoute(step,id,heading,route)" in role_flow
+    assert "await destination.click()" in script
+    assert "[guide-role-routes-all]" in script
+    assert "assert.deepEqual([...checkedRoutes].sort(),[...guideIds].sort()" in script

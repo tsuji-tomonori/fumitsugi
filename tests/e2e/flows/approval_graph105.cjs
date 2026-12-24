@@ -114,16 +114,32 @@ module.exports = async function approvalGraph(browser, portal, captureOn, {width
         assert.deepEqual(readback.settings.steps,configured.steps);
         if(width===1280){
           // 実APIの保存結果は変更せず、無効化されたクライアント表示を独立に確認する。
-          await page.route("**/api/me",async route=>{
+          const identities=new Map();
+          await page.route(url=>url.pathname==="/api/me",async route=>{
+            const query=new URL(route.request().url()).search;
             const actual=await route.fetch();
+            assert.equal(actual.status(),200);
             const data=await actual.json();
             assert.equal(data.approval_graph_enabled,true);
+            assert.equal(data.subject,"browser-user");
+            if(query==="?catalog=true") assert.equal(data.catalog_paging,true);
             delete data.approval_graph_enabled;
+            identities.set(query,data);
             await route.fulfill({response:actual,json:data});
           });
+          // 起動時と一覧の能力照会の両方を通過し、後者が本人情報を再設定した後の画面を検査する。
+          const catalogIdentity=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/me"&&new URL(r.url()).search==="?catalog=true");
           await page.reload();
+          const effective=await catalogIdentity;
+          assert.equal(effective.status(),200);
+          assert.deepEqual(await effective.json(),identities.get("?catalog=true"));
+          assert.ok(identities.has("")&&identities.has("?catalog=true"));
+          assert.equal(identities.get("").approval_graph_enabled,undefined);
+          assert.equal(identities.get("?catalog=true").approval_graph_enabled,undefined);
           await settings.locator("summary").press("Enter");
-          assert.equal(await settings.getByText("並列承認は現在設定できません。保存済みの経路は変更しません。",{exact:true}).count(),2);
+          const notice=settings.getByText("並列承認は現在設定できません。保存済みの経路は変更しません。",{exact:true});
+          await notice.nth(1).waitFor();
+          assert.equal(await notice.count(),2);
           const readOnly=require("./graph_input_bounds115.cjs").readOnly;
           await readOnly(settings,order,configured.steps);
           await readOnly(settings,access,configured.access_steps);
