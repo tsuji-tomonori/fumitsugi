@@ -206,3 +206,98 @@ def test_browser_python_sources_keep_distinct_relative_paths(trace, expected_err
     (dest / paths[1]).unlink()
     missing = run(arguments, cwd=root, check=False, capture_output=True, text=True)
     assert missing.returncode == 1 and "配布Python在庫の不一致" in missing.stderr
+
+
+def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expected_error):
+    """案内と撮影を別工程で実行しても、全HTTP・全遷移・全5工程を同じ版・試行・撮影原本からだけ結合する。"""
+    from copy import deepcopy
+    from hashlib import sha256
+
+    from packages.tools.ci import core_capture as capture
+    from packages.tools.ci.browser_runs import (
+        CAPTURE_STAGES,
+        COMMANDS,
+        GUIDE_STAGES,
+        RUN_RECEIPT,
+        check_receipt,
+        run,
+    )
+    from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
+
+    root, source, hashes, complete = trace
+    frontend = root / "build/frontend.json"
+    frontend.parent.mkdir()
+    frontend.write_text(json.dumps({"sha": source["sha"], "files": hashes}))
+    seen = []
+    log = root / capture.HTTP_LOG
+    log.parent.mkdir()
+    original_http = '["initial","GET","/api/catalog",200,[]]\n'
+    guide_http = '["initial","GET","/api/me",200,[]]\n'
+    log.write_text(original_http)
+    receipt = root / RUN_RECEIPT
+    guide_receipt = root / "guide-run.json"
+    run(source, 1, receipt, lambda stage: seen.append(stage) or 1, stages=CAPTURE_STAGES)
+    assert seen == list(CAPTURE_STAGES)
+    run(source, 1, guide_receipt, lambda stage: seen.append(stage) or 2, stages=GUIDE_STAGES)
+    assert seen == list(COMMANDS)
+    with expected_error(ValueError, match="分割工程"):
+        run(source, 1, receipt, stages=("portal",))
+    initial_trace = complete | {"stages": {key: complete["stages"][key] for key in CAPTURE_STAGES}}
+    (root / TRACE_REPORT).write_bytes(capture.encoded(initial_trace, ascii=True))
+    record = {
+        "source": source,
+        "attempt": 1,
+        "files": {
+            name.as_posix(): sha256((root / name).read_bytes()).hexdigest()
+            for name in (RUN_RECEIPT, TRACE_REPORT, capture.HTTP_LOG)
+        },
+    }
+    first = {"artifact": "13", "digest": "c" * 64, "attempt": 1}
+    second = {"artifact": "14", "digest": "d" * 64, "attempt": "1"}
+    guides = root / "guides"
+    guides.mkdir()
+    guide_data = {
+        "imported": capture.import_record(record, first),
+        "receipt": json.loads(guide_receipt.read_text()),
+        "trace": complete | {"stages": {"guides": complete["stages"]["guides"]}},
+        "http": guide_http,
+    }
+    for other in (second | {"attempt": "2"}, first):
+        with expected_error(ValueError, match="成果物"):
+            capture.read_guides(guides, record, first, other, source, 1)
+    with expected_error(ValueError, match="欠落"):
+        capture.read_guides(guides, record, first, second, source, 1)
+    capture.write_new(guides / capture.GUIDES, guide_data)
+    bundle = capture.read_guides(guides, record, first, second, source, 1)
+    assert bundle["data"] == guide_data
+    for mutation in ("missing", "duplicate", "different-source", "different-version", "empty-http"):
+        bad = deepcopy(bundle)
+        data = bad["data"]
+        if mutation == "missing":
+            data["receipt"]["stages"] = []
+        elif mutation == "duplicate":
+            data["receipt"]["stages"] *= 2
+        elif mutation == "different-source":
+            data["trace"]["stages"]["guides"]["source"] = source | {"run": "other"}
+        elif mutation == "different-version":
+            data["trace"]["stages"]["guides"]["versions"] = ["3.14.10"]
+        else:
+            data["http"] = ""
+        with expected_error(ValueError):
+            capture.combine_reports(root, root, source, record, bad, check=False)
+        assert log.read_text() == original_http
+    assert capture.combine_reports(root, root, source, record, bundle, check=False) == set(record["files"])
+    check_receipt(json.loads(receipt.read_text()), source)
+    assert [row["elapsed_ms"] for row in json.loads(receipt.read_text())["stages"]] == [1, 1, 1, 1, 2]
+    assert json.loads((root / TRACE_REPORT).read_text()) == complete
+    assert log.read_text() == original_http + guide_http
+    assert capture.combine_reports(root, root, source, record, bundle, check=True) == set(record["files"])
+    log.write_text(original_http + guide_http.replace("/api/me", "/api/other"))
+    with expected_error(ValueError, match="HTTP観測"):
+        capture.combine_reports(root, root, source, record, bundle, check=True)
+
+    from tests.architecture.test_expanded_unit88 import check_core_capture_independent_unit
+
+    independent = tmp_path / "capture-boundaries"
+    independent.mkdir()
+    check_core_capture_independent_unit(independent, monkeypatch, expected_error)
