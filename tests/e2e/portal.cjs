@@ -392,7 +392,12 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(directCells.length,7);
     assert.deepEqual([directCells[0],directCells[1],directCells[4],directCells[5],directCells[6]],["直接","開発","writer","メンバー","有効"]);
     assert.ok(await roster.getByRole("columnheader").evaluateAll(cells=>cells.every(cell=>cell.scope==="col")));
-    await capture("100-roster-identity",roster);
+    // table-scroll clips the table's outer outline; mark the visible scroll frame
+    // containing this exact roster instead (the seven-column/row checks above remain).
+    const rosterFrame=page.locator(".table-scroll").filter({has:roster});
+    assert.equal(await rosterFrame.count(),1);
+    await rosterFrame.scrollIntoViewIfNeeded();
+    await capture("100-roster-identity",rosterFrame);
     await button("部署・プロジェクト・属性値を作成").click();
     await page.locator("#kind").selectOption("部署");
     await page.locator("#name").fill("移管先部署（検証）");
