@@ -344,7 +344,7 @@ async function extendedFlow(browser, measured, origin, mode) {
     let index=0;
     const tagged=new Map(),details=new Map();
     const expectedSubjects={"document-route":"browser-user","document-recovery-owner":"browser-user",
-      "document-recovery-reader":"reader","document-recovery-writer":"writer"};
+      "document-recovery-reader":"document-recovery-outsider","document-recovery-writer":"writer"};
 
     const adapter={
       coveragePhase(context,phase){
