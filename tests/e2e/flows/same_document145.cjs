@@ -135,6 +135,10 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
   assert.ok(pending.draft && pending.draft!==revision);
 
   assert.equal(pending.published,revision);
+  // POSTの応答後、画面は作業一覧を再取得して通知を描画する。
+  // その前に承認詳細へ移動すると、入力破棄の判定や一覧への移動と競合する。
+  await writer.getByText("公開申請しました。",{exact:true}).waitFor();
+  await writer.waitForURL(url=>url.hash==="#/workspace");
   const reader = await asActor(browser,"reader-fixture",browserOptions);
   const first = await asActor(browser,"review-fixture",browserOptions);
   const second = await asActor(browser,"editor-fixture",browserOptions);
