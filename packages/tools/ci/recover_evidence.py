@@ -3,10 +3,10 @@
 import json
 import os
 import re
-import shutil
 from pathlib import Path
 
-from packages.tools.ci.provenance import digest, lineage, manifest
+from packages.tools.ci.archive_storage import store
+from packages.tools.ci.provenance import lineage, manifest
 
 
 def recover(artifact, archive, source, pulls):
@@ -34,21 +34,10 @@ def recover(artifact, archive, source, pulls):
     dest = archive / "commits" / sha
     if any(p.is_symlink() for p in (dest.parent, dest, *dest.rglob("*"))):
         raise ValueError("履歴のリンクを更新できません。")
-    checks["verification.json"] = digest(artifact / "verification.json")
     metadata = dest / "merge.json"
     if metadata.exists() and json.loads(metadata.read_text()) != merged:
         raise ValueError("既存の統合記録と実行元が異なります。")
-    existing = {p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()}
-    if existing - checks.keys() - {"merge.json"} or any(
-        digest(dest / key) != checks[key] for key in existing & checks.keys()
-    ):
-        raise ValueError("既存証跡の内容が異なります。")
-    missing = sorted(checks.keys() - existing)
-    for key in missing:
-        target = dest / key
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with (artifact / key).open("rb") as src, target.open("xb") as dst:
-            shutil.copyfileobj(src, dst)
+    missing = store(artifact, dest)
     if not metadata.exists():
         with metadata.open("x") as out:
             out.write(json.dumps(merged, indent=2) + "\n")

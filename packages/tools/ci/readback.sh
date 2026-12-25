@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/archive_storage.py"
 revision=$(git rev-parse HEAD)
 dir="commits/${GITHUB_SHA:?}"
 if [[ ! -d "$dir" ]]; then
@@ -12,18 +13,29 @@ if [[ ! -s "$dir/verification.json" || ! -s "$dir/merge.json" ]]; then
   exit 1
 fi
 cd "$dir"
-checks=$(mktemp)
-trap 'rm -f "$checks"' EXIT
-jq -er '.files | to_entries[] | "\(.value)  \(.key)"' verification.json > "$checks"
-sha256sum --check --quiet "$checks"
-item=$(jq -er '[.conditions[].cases[] | select(.result == "合格")][0].item' condition-results.json)
+python "$helper" verify .
+raw=$(mktemp -d)
+trap 'rm -rf -- "$raw"' EXIT
+python "$helper" extract . condition-results.json "$raw/conditions.json"
+item=$(jq -er '[.conditions[].cases[] | select(.result == "合格")][0].item' "$raw/conditions.json")
 [[ "$item" =~ ^items/[a-zA-Z0-9_-]+\.md$ ]]
 test -s "$item"
 rm -- "$item"
-if sha256sum --check --quiet "$checks" >/dev/null 2>&1; then
+if python "$helper" verify . >/dev/null 2>&1; then
   echo "証跡の欠落を検出できませんでした。" >&2
   exit 1
 fi
 git restore --source="$revision" -- "$item"
-sha256sum --check --quiet "$checks"
+python "$helper" verify .
+part=$(python "$helper" first-part .)
+if [[ -n "$part" ]]; then
+  [[ "$part" =~ ^archive-parts/[a-f0-9]{64}/[0-9]{6}\.part$ ]]
+  rm -- "$part"
+  if python "$helper" verify . >/dev/null 2>&1; then
+    echo "分割原本の欠落を検出できませんでした。" >&2
+    exit 1
+  fi
+  git restore --source="$revision" -- "$part"
+  python "$helper" verify .
+fi
 echo "読取専用の別ジョブで、受入証跡の欠落検知と保存済みの版からの復元を確認しました。"
