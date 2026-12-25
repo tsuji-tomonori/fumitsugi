@@ -1,11 +1,12 @@
 """文書のMarkdownを失わずにブラウザーの整形済み本文を編集する。"""
 
-from editor import inline_link, visual_blocks, visual_inline
+from editor import combined_markup, encode_table_cell, inline, inline_link, visual_blocks, visual_inline
 from js import Event, document, window
+from native_chart_ui import raw_chart
 from native_inline_ui import InlineEditor
 from native_inline_ui import render as render_native
-from native_state import lookup, pending
-from native_tables import MARKER
+from native_state import form_book, lookup, pending
+from native_tables import CHART_MARKER, MARKER
 from puepy import t
 from pyodide.ffi import create_proxy
 from ui import bubbles_options
@@ -54,19 +55,24 @@ def add(parent, tag, content=None, **attrs):
     return node
 
 
+def append_rich_text(node, kind, content):
+    if kind == "span":
+        node.appendChild(document.createTextNode(content))
+    elif kind == "strong_mark":
+        add(add(node, "mark"), "strong", content)
+    else:
+        add(node, kind, content)
+
+
 def render_inline(node, text):
     for kind, content, target in visual_inline(text):
-        if kind == "link":
-            if inline_link(content, target):
-                add(node, "span", content, data_rich_link=target, title=target)
-            else:
-                node.appendChild(document.createTextNode(f"[{content}](<{target}>)"))
-        elif kind == "span":
-            node.appendChild(document.createTextNode(content))
-        elif kind == "strong_mark":
-            add(add(node, "mark"), "strong", content)
+        if kind == "link" or kind.startswith("link_"):
+            link = add(node, "span", data_rich_link=target, title=target)
+            outer = kind.removeprefix("link_") if kind != "link" else "span"
+            for style, part in inline(content):
+                append_rich_text(link, combined_markup(outer, style), part)
         else:
-            add(node, kind, content)
+            append_rich_text(node, kind, content)
 
 
 def read_inline(parent):
@@ -110,7 +116,7 @@ def read_block(block):
     if kind == "table":
         output = []
         for i, row in enumerate(block.querySelectorAll("tr")):
-            columns = [read_inline(cell).replace("\n", " ").replace("|", r"\|") for cell in row.cells]
+            columns = [encode_table_cell(read_inline(cell)) for cell in row.cells]
             output.append("|" + "|".join(columns) + "|")
             if not i:
                 output.append("|" + str(block.dataset.alignment) + "|")
@@ -192,6 +198,21 @@ class RichEditor:
                 node = add(self.surface, "div", data_rich_block="raw", data_native_marker=raw, tabindex=0)
                 box = document.getElementById("native-book")
                 render_native(node, table, str(box.dataset.nativeEnabled) == "true")
+            elif (
+                kind == "raw"
+                and (match := CHART_MARKER.fullmatch(raw))
+                and (book := form_book())
+                and (chart := next((item for item in book.get("chart_views", []) if item["id"] == match[1]), None))
+            ):
+                node = add(
+                    self.surface,
+                    "div",
+                    data_rich_block="raw",
+                    data_native_marker=raw,
+                    data_chart_editor=chart["id"],
+                    tabindex=0,
+                )
+                raw_chart(node, book, chart)
             elif kind == "raw":
                 node = add(
                     self.surface, "pre", raw, data_rich_block=kind, aria_label="原文の記法を保持", tabindex=0

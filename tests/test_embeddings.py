@@ -129,6 +129,45 @@ def test_deadline_evidence(monkeypatch):
             "status": "引用",
         }
 
+    # 期限候補が複数でも質問に一致する原文が一つだけなら、その節と期限を対応させる。
+    two_deadlines = source | {
+        "revision": "approved-travel",
+        "text": "出張精算速報は3営業日以内。別の月次報告は7営業日以内。",
+    }
+    assert extract("出張精算速報はいつまで？", [two_deadlines]) == {
+        "answer": "出張精算速報は3営業日以内。",
+        "citations": [two_deadlines],
+        "status": "引用",
+    }
+    assert extract("精算期限はいつまで？", [two_deadlines])["citations"] == []
+
+    # 表の期限セルは文を分割せず、表・シート・セルの固定した根拠を返す。
+    from packages.agent.src.retrieval import evidence_key
+
+    cell = source | {
+        "revision": "approved-travel",
+        "title": "出張精算速報",
+        "heading": "精算期限",
+        "text": "出張精算速報 / 期限 B2: 3営業日以内",
+        "native": {"kind": "cell", "table": "travel", "sheet": "guide", "row": 1, "column": 1, "target": None},
+    }
+    assert extract("出張精算速報はいつまで？", [cell]) == {
+        "answer": cell["text"],
+        "citations": [cell],
+        "status": "引用",
+    }
+    assert evidence_key(two_deadlines) == ("wiki", "approved-travel", 1)
+    assert evidence_key(cell) == ("wiki", "approved-travel", 1, "cell", "travel", "guide", 1, 1, None)
+    # 同一根拠が重複した場合は一セルに固定し、同名だが別セル・別版なら断定しない。
+    by_cell = "出張精算速報 B2"
+    assert extract(by_cell, [cell, dict(cell)])["citations"] == [cell]
+    another = cell | {"revision": "another-revision", "text": cell["text"].replace("3営業日", "5営業日")}
+    assert extract(by_cell, [cell, another]) == {
+        "answer": "閲覧できる公開文書から回答の根拠を確認できませんでした。",
+        "citations": [],
+        "status": "根拠不足",
+    }
+
     from packages.agent.src.candidates import rank_keys
 
     query = "設備点検の報告期限は？"
@@ -294,3 +333,93 @@ def test_versioned_search_indexes(client, monkeypatch, expected_error):
     with expected_error(ValueError, match="実行版"):
         embeddings.vectors(["本文"] * 25, "")
     assert embeddings.model_used.get() is None
+
+
+def test_encoder_batch_alignment(client, monkeypatch, expected_error):
+    """推論の分割ごとの件数と次元を照合し、壊れた対応の索引を根拠に使わない。"""
+    from packages.backend.src import worker
+    from packages.backend.src.api import app, principal
+    from packages.database.src.store import transaction
+
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.setenv("ENCODER", "alignment-test")
+    responses = iter(())
+    called = []
+
+    class Client:
+        def invoke(self, FunctionName, Payload):
+            assert FunctionName == "alignment-test"
+            texts = json.loads(Payload)["texts"]
+            called.append(texts)
+            return {"ExecutedVersion": "11", "Payload": io.BytesIO(json.dumps(next(responses)).encode())}
+
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: Client())
+    app.dependency_overrides[principal] = lambda: ("owner", False, False)
+    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "合成索引", "leaders": ["owner"]})
+    assert group.status_code == 201
+    created = client.post("/api/documents", json={"project": group.json()["id"]})
+    assert created.status_code == 201
+    doc = created.json()
+    sections = [{"heading": "手順", "text": f"切り戻しの手順{i}"} for i in range(25)]
+    publication = client.post(
+        f"/api/documents/{doc['id']}/revisions",
+        json={"expected": doc["sequence"], "title": "合成操作", "sections": sections},
+    )
+    assert publication.status_code == 201
+    ref = publication.json()["published"]
+
+    good = [0.0, 1.0]
+    other = [1.0, 0.0]
+    for payloads, batches, reason in (
+        (([good] * 23, [other] * 2), [24], "件数"),
+        (([good] * 25, []), [24], "件数"),
+        (([good] * 23 + [[1.0]], [other]), [24], "次元"),
+        (([good] * 24, [[1.0, 0.0, 0.0]]), [24, 1], "次元"),
+    ):
+        responses = iter(payloads)
+        called.clear()
+        with expected_error(ValueError, match=reason):
+            worker.process(ref)
+        assert [len(batch) for batch in called] == batches
+        assert embeddings.model_used.get() is None
+        with transaction() as db:
+            assert db.get("outbox", ref)
+            assert db.get("index", ref) is None and db.get("notice", ref) is None
+
+    # 同じ分割・順番を保った再送を実際のworkerで確定する。
+    responses = iter(([good] * 24, [other]))
+    called.clear()
+    worker.process(ref)
+    assert called == [
+        ["検索文書: " + row["heading"] + " " + row["text"] for row in sections[:24]],
+        ["検索文書: " + sections[24]["heading"] + " " + sections[24]["text"]],
+    ]
+    with transaction() as db:
+        index = db.get("index", ref)
+        assert index["sections"] == sections and index["model_embeddings"] == [good] * 24 + [other]
+        assert index["encoder"] == embeddings.model_used.get()
+        assert db.get("outbox", ref) is None and db.get("notice", ref)
+
+    app.dependency_overrides[principal] = lambda: ("reader", False, False)
+    responses = iter(([other],))
+    response = client.post("/api/search", json={"query": "再稼働"})
+    assert response.status_code == 200
+    assert [(hit["revision"], hit["section"], hit["text"]) for hit in response.json()] == [
+        (ref, 25, sections[24]["text"])
+    ]
+    for corrupt in ([other], [other] * 26, None, {}):
+        with transaction(write=True) as db:
+            assert db.get("index", ref)
+            db.put("index", index | {"model_embeddings": corrupt})
+        called.clear()
+        responses = iter(([other],) * 3)
+        assert client.post("/api/search", json={"query": "再稼働"}).json() == []
+        lexical = client.post("/api/search", json={"query": "切り戻し"})
+        assert lexical.status_code == 200 and lexical.json()[0]["section"] == 1
+        answer = client.post("/api/answers", json={"query": "切り戻し"})
+        assert answer.status_code == 200
+        assert answer.json()["citations"][0]["revision"] == ref
+        assert answer.json()["citations"][0]["section"] == 1
+        original = client.get(f"/api/documents/{doc['id']}")
+        assert original.status_code == 200 and original.json()["sections"] == sections
+        assert not called

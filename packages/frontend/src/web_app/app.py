@@ -15,7 +15,7 @@ from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from reader import reader, resume_reader
-from reader_ai import reader_panel
+from reader_ai import reader_panel, select_citation
 from reader_state import clear_reader_chat
 from review_ui import reviews
 from session import (
@@ -726,7 +726,10 @@ def documents(page):
         if state["result"] is not None:
             for hit in list_page(rows):
                 citation(hit)
-                link("文書を開く", address("文書", hit["document"], source="検索"))
+                if hit.get("native"):
+                    button("引用箇所を開く", select_citation, None, hit, "検索")
+                else:
+                    link("文書を開く", address("文書", hit["document"], source="検索"))
             return
     else:
         notifications()
@@ -827,12 +830,18 @@ class Portal(Page):
                             t.p(result["answer"])
                             for hit in result["citations"]:
                                 citation(hit)
-                                link(
-                                    "引用した版と節を開く",
-                                    address(
-                                        "文書", hit["document"], revision=hit["revision"], section=hit["section"]
-                                    ),
-                                )
+                                if hit.get("native"):
+                                    button("引用した版と節を開く", select_citation, result, hit)
+                                else:
+                                    link(
+                                        "引用した版と節を開く",
+                                        address(
+                                            "文書",
+                                            hit["document"],
+                                            revision=hit["revision"],
+                                            section=hit["section"],
+                                        ),
+                                    )
                             t.p("問い合わせでは受付用の要求IDだけを送ります。")
                             button(
                                 "この回答について運営に問い合わせる",

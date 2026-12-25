@@ -46,6 +46,23 @@ def violations(source, path):
         expected = ast.dump(ast.parse(code).body[0])
         return any(ast.dump(n) == expected for n in ast.walk(tree) if isinstance(n, ast.stmt))
 
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+    def bound_batch(node):
+        # Only the immediately preceding statement in the same block may create placeholders.
+        statement = node
+        while not isinstance(statement, ast.stmt):
+            statement = parents[statement]
+        parent = parents.get(statement)
+        if parent is None:
+            return False
+        expected = ast.dump(ast.parse("params=','.join('?' for _ in batch)").body[0])
+        for _, value in ast.iter_fields(parent):
+            if isinstance(value, list) and statement in value:
+                pos = value.index(statement)
+                return bool(pos and ast.dump(value[pos - 1]) == expected)
+        return False
+
     constants = {
         n.targets[0].id
         for n in tree.body
@@ -105,9 +122,20 @@ def violations(source, path):
         if path == "packages/database/src/store.py":
             if same(query, "query if self.sqlite else query.replace('?', '%s')") and target == "self.conn.execute":
                 continue
-            if same(
-                query, "f'SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})'"
-            ) and contains("params=','.join('?' for _ in batch)"):
+            if (
+                target == "self.sql"
+                and len(node.args) == 2
+                and not node.keywords
+                and any(
+                    same(query, expression)
+                    for expression in (
+                        "f'SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})'",
+                        "f'SELECT id,version FROM entries WHERE kind=? AND id IN ({params})'",
+                    )
+                )
+                and any(same(node.args[1], args) for args in ("(kind,*batch)", "('audit',*batch)"))
+                and bound_batch(node)
+            ):
                 continue
         if path == "packages/backend/src/worker.py" and same(
             query, """f"AWS IAM GRANT fumitsugi_app TO '{role}'" """

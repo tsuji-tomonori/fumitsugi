@@ -40,9 +40,49 @@ def definitions(checkout=Path(".")):
         raise ValueError("隔離操作案内の条件・画像の重複や不足があります。")
     sources = "\n".join(
         (checkout / name).read_text(encoding="utf-8")
-        for name in ("tests/e2e/native_tables.cjs", "tests/e2e/native_grid189.cjs")
+        for name in (
+            "tests/e2e/native_tables.cjs",
+            "tests/e2e/native_grid189.cjs",
+            "tests/e2e/native_borders190.cjs",
+            "tests/e2e/native_merge191.cjs",
+            "tests/e2e/native_format192.cjs",
+            "tests/e2e/native_batch193.cjs",
+            "tests/e2e/native_formula194.cjs",
+            "tests/e2e/native_functions195.cjs",
+            "tests/e2e/native_data196.cjs",
+            "tests/e2e/native_pivot197.cjs",
+            "tests/e2e/native_chart198.cjs",
+            "tests/e2e/native_review199.cjs",
+            "tests/e2e/native_evidence200.cjs",
+            "tests/e2e/native_rules201.cjs",
+            "tests/e2e/native_sheets202.cjs",
+            "tests/e2e/native_import203.cjs",
+            "tests/e2e/native_export204.cjs",
+            "tests/e2e/native_emphasis188.cjs",
+            "tests/e2e/native_perf205.cjs",
+            "tests/e2e/native_travel206.cjs",
+            "tests/e2e/native_guide_gaps100.cjs",
+            "tests/e2e/native_joint100.cjs",
+        )
     )
-    if any(not re.search(r'capture\([^,]+,\s*"' + re.escape(image) + r'"\s*,', sources) for image in captures):
+    from packages.tools.ci.native_travel_receipt import STAGES
+
+    travel_source = (checkout / "tests/e2e/native_travel206.cjs").read_text(encoding="utf-8")
+    travel = {
+        f"travel-{case}-{('pc-focus' if case == 'parent' else 'touch-ime') if stage == 'device' else stage}"
+        for case in ("parent", "independent")
+        for stage in STAGES
+    }
+    if {image for image in captures if image.startswith("travel-")} != travel or any(
+        not re.search(r'"' + re.escape(stage) + r'"', travel_source)
+        for stage in (*[stage for stage in STAGES if stage != "device"], "pc-focus", "touch-ime")
+    ):
+        raise ValueError("旅費の実操作索引・撮影箇所が不足しています。")
+    if any(
+        not re.search(r'capture\([^,]+,\s*"' + re.escape(image) + r'"\s*,', sources)
+        for image in captures
+        if image not in travel
+    ):
         raise ValueError("隔離操作案内に対応する実際の撮影箇所がありません。")
     return rows, captures
 
@@ -86,7 +126,35 @@ def hashes(directory, checkout=Path(".")):
 
 def check(receipt, source, directory, checkout=Path(".")):
     rows, _ = definitions(checkout)
-    cases = set(receipt["cases"]) | set(receipt["gridCases"])
+    cases = set().union(
+        *(
+            receipt[name]
+            for name in (
+                "cases",
+                "gridCases",
+                "borderCases",
+                "mergeCases",
+                "formatCases",
+                "batchCases",
+                "formulaCases",
+                "functionCases",
+                "dataCases",
+                "pivotCases",
+                "chartCases",
+                "reviewCases",
+                "evidenceCases",
+                "rulesCases",
+                "sheetCases",
+                "importCases",
+                "exportCases",
+                "emphasisCases",
+                "perfCases",
+                "journeyCases",
+                "guideGapCases",
+                "jointCases",
+            )
+        )
+    )
     if (
         receipt["source"] != source
         or receipt["scope"] != "isolated-synthetic-only"

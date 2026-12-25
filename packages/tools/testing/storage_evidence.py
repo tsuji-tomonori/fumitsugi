@@ -9,10 +9,54 @@ ROUTE_NODE = NODE + "test_storage_route_journey"
 ROUTE_KEY = "storage_route97"
 RECEIPTS = {
     NODE + "test_committed_outbox": ("storage_trace97", "receipts", 4),
+    NODE + "test_native_storage_replay_boundaries": ("storage_native212", "receipts", 1),
     NODE + "test_migration": ("storage_migration97", "receipt", 1),
+    NODE + "test_archived_document_revoked_during_read": ("storage_archive148", "archive_receipt", 1),
 }
 
 EXPECTED = {
+    "storage_native212": {
+        "draft-write": dict(
+            status=200,
+            commit=True,
+            changed=5,
+            mutations={
+                "INSERT personal-draft": 1,
+                "INSERT personal-draft-file": 1,
+                "UPDATE doc": 1,
+                "UPDATE group": 1,
+                "UPDATE policy": 1,
+            },
+        ),
+        "draft-replay": dict(status=200, commit=True, changed=0, mutations={}),
+        "draft-changed": dict(status=409, commit=False, changed=0, mutations={}),
+        "draft-stale": dict(status=409, commit=False, changed=0, mutations={}),
+        "draft-denied": dict(status=403, commit=False, changed=0, mutations={}),
+        "native-mismatch": dict(status=500, commit=False, changed=0, mutations={}),
+        "native-interrupt": dict(
+            status=500,
+            commit=False,
+            changed=0,
+            mutations={"INSERT index": 1, "INSERT notice": 1},
+        ),
+        "native-retry": dict(
+            status=200,
+            commit=True,
+            changed=3,
+            mutations={"DELETE outbox": 1, "INSERT index": 1, "INSERT notice": 1},
+        ),
+        "native-duplicate": dict(status=200, commit=True, changed=0, mutations={}),
+    },
+    "storage_archive148": {
+        "allowed": {"commit": True, "changed": 2, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}},
+        "denied": {"commit": False, "changed": 0, "mutations": {}},
+        "allowed_status": 200,
+        "denied_status": 403,
+        "read_renewals": 1,
+        "denied_rollbacks": 2,
+        "external_group_updates": 1,
+        "originals_unchanged": True,
+    },
     "storage_trace97": {
         "submit": dict(
             commit=True,
@@ -117,6 +161,30 @@ def receipt(values, node):
     observed = {int(line) for line in values.get("assertion_line", [])}
     if not expected_lines <= observed:
         raise ValueError("保存先検査式が未実行です。")
+    if key == "storage_native212":
+        rows = [
+            "#### 表計算再送・非同期索引の実SQLと確定行（QA-212）",
+            "下書きHTTPの同一再送・拒否、実ワーカーの破損検出・通知SQL直後の中断・再配送・重複を独立SQLiteで観測。",
+            "ワーカーの200/500はHTTPではなく、合成キューイベントの実batchItemFailuresが空/対象1件という区分。",
+            "対象キーの物理版差分・確定原本を照合し、破損は読取り境界で注入して原本を書き換えない。実DSQL・SQSは未実行。",
+            "",
+            "| 工程 | 結果 | 確定 | 確定行差分 | 実行した更新SQL |",
+            "|---|---:|---|---:|---|",
+        ]
+        for name, row in actual.items():
+            changes = "・".join(f"{k}: {v}" for k, v in row["mutations"].items()) or "なし"
+            rows.append(
+                f"|{name}|{row['status']}|{'COMMIT' if row['commit'] else 'ROLLBACK'}|{row['changed']}|{changes}|"
+            )
+        return rows
+    if key == "storage_archive148":
+        return [
+            "#### 公開履歴の再認可と保存先（QA-148）",
+            "実HTTP・別接続の合成SQLite。固定旧版の原本を読み終えた時点で、別の許可されたHTTPが編集資格を更新する。",
+            f"- 正常HTTP {actual['allowed_status']}：読取り再開 {actual['read_renewals']} 回、確定監査本体・索引 {actual['allowed']['changed']} 行。",
+            f"- 外部の組織変更 {actual['external_group_updates']} 行後に旧版取得 HTTP {actual['denied_status']}：拒否側の確定差分 {actual['denied']['changed']} 行、ROLLBACK {actual['denied_rollbacks']} 回。",
+            "- 旧版・現行版の原本を変更せず、拒否側の新規監査なし。実DSQLの並行性や最終認可後の競合を一般証明するものではない。",
+        ]
     if key == "storage_migration97":
         return [
             "#### 移行の検査（OPS-006）",

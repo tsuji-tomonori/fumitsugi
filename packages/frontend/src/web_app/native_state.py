@@ -4,6 +4,8 @@ import json
 
 from js import document
 from native_tables import collect
+from spreadsheet_import import normalized_book_bytes
+from spreadsheet_limits import WORKBOOK_BYTES
 
 
 def element(key):
@@ -22,7 +24,10 @@ def pending():
 def submission_data(source, doc):
     if pending():
         raise ValueError("編集中のセルを確定または取り消してください。")
-    return collect(source, form_book(), doc) if element("native-book") else None
+    result = collect(source, form_book(), doc) if element("native-book") else None
+    if result and normalized_book_bytes(result[1]) > WORKBOOK_BYTES:
+        raise ValueError("表計算データは100 KB以内にしてください。未保存の入力は保持しています。")
+    return result
 
 
 def lookup(identifier):

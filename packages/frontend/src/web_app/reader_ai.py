@@ -57,8 +57,14 @@ async def ask_reader(doc):
         state["reader_resume"] = returned
 
 
-async def select_citation(result, hit):
-    target = address("文書", hit["document"], revision=hit["revision"], section=hit["section"])
+async def select_citation(result, hit, source=None):
+    target = address(
+        "文書",
+        hit["document"],
+        revision=hit["revision"],
+        section=hit["section"],
+        **({"source": source} if source else {}),
+    )
     if not await visit(target, citation=True):
         for turn in state.get("reader_turns", ()):
             if turn["result"] is result:
@@ -67,9 +73,12 @@ async def select_citation(result, hit):
         return
     state.pop("reader_drawer", None)
     view = state["view"]
-    section = view["sections"][hit["section"] - 1]
-    if unique_quote(section["text"], result["answer"]):
-        state["reader_excerpt"] = result["answer"]
+    if ref := hit.get("native"):
+        state["reader_native"] = ref
+    else:
+        section = view["sections"][hit["section"] - 1]
+        if result and unique_quote(section["text"], result["answer"]):
+            state["reader_excerpt"] = result["answer"]
 
 
 def panel_toggle(event):
@@ -109,6 +118,16 @@ def reader_panel(doc):
                         t.p(result["answer"])
                     for hit in result["citations"]:
                         t.p(f"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}")
+                        if ref := hit.get("native"):
+                            t.p(
+                                "引用箇所："
+                                + (ref.get("range") or "グラフ数値表")
+                                + (
+                                    " · 元表 " + (ref.get("source_sheet_name") or "") + " " + ref["source_range"]
+                                    if ref.get("source_range")
+                                    else ""
+                                )
+                            )
                         button("引用した版と節を開く", select_citation, result, hit)
         t.label("検索範囲", for_="reader-scope")
         with t.select(id="reader-scope", on_change=select_scope):

@@ -28,7 +28,14 @@ GATES = {
         "distribution",
         "scale",
     ),
-    "G5": ("reports",),
+    "G5": (
+        "reports",
+        "native-pyodide-unit",
+        "native-coverage-a",
+        "native-coverage-b",
+        "native-coverage-c",
+        "native-coverage",
+    ),
 }
 
 LAYOUT = {

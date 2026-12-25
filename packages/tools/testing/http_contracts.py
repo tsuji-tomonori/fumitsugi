@@ -6,34 +6,55 @@ from collections import defaultdict
 from xml.etree import ElementTree
 
 from packages.tools.design_docs import save
-from packages.tools.testing.body_contract import body_inventory
+from packages.tools.testing.body_contract import (
+    LAYOUT_BOUNDARIES,
+    NATIVE_BOUNDARIES,
+    RETRY_RECEIPTS,
+    RULE_BOUNDARIES,
+    body_inventory,
+)
 from packages.tools.testing.evidence import item_name
 from packages.tools.testing.http_trace import (
     ALL_BROWSER_PROOF,
     ALL_FAILURE,
     ALL_STOPPED,
+    ARCHIVE_CONTRACT,
     BODY_FIELD_BOUNDARIES,
     CASE_OPERATIONS,
     CATALOG_VIEW_CONTRACT,
+    CITATION_CONTRACT,
     CONCURRENT_CASE,
+    DIRECTORY_BOUNDARY_CONTRACT,
     ENVELOPE_CONTRACT,
+    LAYOUT_BODY_CONTRACT,
+    NATIVE_BODY_CONTRACT,
+    PAGE_FRESHNESS_CONTRACT,
     PARAMETER_CONTRACT,
     POSITIVE_CONTRACT,
+    RETRY_CONTRACT,
     ROLE_BOUNDARY_CONTRACT,
+    RULE_BODY_CONTRACT,
+    SCOPE_BOUNDARY_CONTRACT,
     TARGET_CONTRACT,
     case_operations,
     render,
 )
 from packages.tools.testing.parameter_contract import inventory
 from packages.tools.testing.request_contract import (
+    ARCHIVE_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
+    CITATION_RECEIPTS,
     DECLARED_ONLY_404,
     DECLARED_ONLY_422,
     DEPENDENCY_503,
+    DIRECTORY_BOUNDARIES,
     MISSING_TARGETS,
+    NO_DIRECT_FORBIDDEN,
+    PAGE_FRESHNESS_BOUNDARIES,
     POSITIVE_RECEIPTS,
     ROLE_BOUNDARIES,
     ROUTES,
+    SCOPE_BOUNDARIES,
     STALE_PREVIEW,
     envelope_receipts,
     operation_key,
@@ -69,6 +90,10 @@ def negative_operations(spec):
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
     route_inventory(spec)
     if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(SCOPE_BOUNDARY_CONTRACT, {}).items()
+    } != SCOPE_BOUNDARIES:
+        raise ValueError("組織スコープ・作業版・承認条件の検査が未登録です。")
+    if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(ROLE_BOUNDARY_CONTRACT, {}).items()
     } != ROLE_BOUNDARIES:
         raise ValueError("主体別権限拒否・秘匿の検査が未登録です。")
@@ -90,6 +115,10 @@ def negative_operations(spec):
     if (proof_case, "handoff-body") not in required.get((*proof_route[:2], 422), set()):
         raise ValueError("回答問い合わせの本文禁止検査が未登録です。")
     if {
+        key: operation.route for key, operation in CASE_OPERATIONS[NATIVE_BODY_CONTRACT].items()
+    } != NATIVE_BOUNDARIES:
+        raise ValueError("表計算のHTTP境界検査が未登録です。")
+    if {
         key: operation.route for key, operation in CASE_OPERATIONS[POSITIVE_CONTRACT].items()
     } != POSITIVE_RECEIPTS:
         raise ValueError("正常側・連絡先照合のHTTP検査が未登録です。")
@@ -97,6 +126,30 @@ def negative_operations(spec):
         key: operation.route for key, operation in CASE_OPERATIONS.get(CATALOG_VIEW_CONTRACT, {}).items()
     } != CATALOG_VIEW_RECEIPTS:
         raise ValueError("新旧一覧の互換・権限境界のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(PAGE_FRESHNESS_CONTRACT, {}).items()
+    } != PAGE_FRESHNESS_BOUNDARIES:
+        raise ValueError("一覧の最新読取境界の競合検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ARCHIVE_CONTRACT, {}).items()
+    } != ARCHIVE_RECEIPTS:
+        raise ValueError("公開履歴の権限・版・派生証跡のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(CITATION_CONTRACT, {}).items()
+    } != CITATION_RECEIPTS:
+        raise ValueError("本文・表計算の引用互換・権限境界のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(RULE_BODY_CONTRACT, {}).items()
+    } != RULE_BOUNDARIES:
+        raise ValueError("表計算規則のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(LAYOUT_BODY_CONTRACT, {}).items()
+    } != LAYOUT_BOUNDARIES:
+        raise ValueError("表計算配置のHTTP検査が未登録です。")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(RETRY_CONTRACT, {}).items()
+    } != RETRY_RECEIPTS:
+        raise ValueError("個人下書きの再試行HTTP検査が未登録です。")
     for case in body_inventory(spec):
         if (BODY_FIELD_BOUNDARIES, case.key) not in required.get((case.method, case.path, 422), set()):
             raise ValueError(f"本文入力の境界検査が未登録です: {case.key}")
@@ -138,7 +191,48 @@ def negative_operations(spec):
         for status, node in ((403, ALL_STOPPED), (500, ALL_FAILURE)):
             if (node, operation_key(method, path, status)) not in required.get((method, path, status), set()):
                 raise ValueError(f"共通HTTP拒否検査が未登録です: {method} {path} → {status}")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(DIRECTORY_BOUNDARY_CONTRACT, {}).items()
+    } != DIRECTORY_BOUNDARIES:
+        raise ValueError("依存先の異常返答・本人連絡先のHTTP検査が未登録です。")
+    role_scope_rows(spec)
     return required
+
+
+def role_scope_rows(spec):
+    """全操作を主体別403・秘匿/対象404・成功の実行必須登録へ対応させる。"""
+    direct = defaultdict(set)
+    for node, operations in CASE_OPERATIONS.items():
+        if node == ALL_STOPPED:
+            continue
+        for key, operation in operations.items():
+            if operation.route[2] in (403, 404):
+                direct[operation.route].add((node, key))
+    routes = {(method, path) for method, path, _ in ROUTES}
+    individual = {(method, path) for method, path, status in direct if status == 403}
+    if routes - individual != set(NO_DIRECT_FORBIDDEN) or any(not r.strip() for r in NO_DIRECT_FORBIDDEN.values()):
+        raise ValueError("操作別403の実測と不要理由の差分があります。")
+    positive = success_operations()
+    rows = []
+    for method, path, _ in ROUTES:
+        operation = spec["paths"][path][method.lower()]
+        normal = sum(len(keys) for (m, p, status), keys in positive.items() if (m, p) == (method, path))
+        if not normal:
+            raise ValueError(f"操作別成功の登録がありません: {method} {path}")
+        rejects = len(direct.get((method, path, 403), ()))
+        hidden = len(direct.get((method, path, 404), ()))
+        rows.append(
+            (
+                method,
+                path,
+                operation["operationId"],
+                operation["x-fumitsugi-permission"],
+                normal,
+                f"主体別 {rejects}件" if rejects else NO_DIRECT_FORBIDDEN[method, path],
+                f"対象/秘匿 {hidden}件" if hidden else unmeasured_reason(method, path, "404"),
+            )
+        )
+    return rows
 
 
 def missing_negative_receipts(required, checked):
@@ -251,6 +345,24 @@ def contract_docs(out, spec):
             )
             lines.append(
                 f"| [{method} `{path}`](apis/{operation}.md) | {code} | {'○' if code in required else ''} | {checks} | {links} |"
+            )
+    if spec.get("openapi"):
+        lines.extend(
+            [
+                "",
+                "## 主体別拒否・秘匿・正常経路の全操作照合",
+                "",
+                "全操作の停止403とは区別する。件数はこの実行で検査式の照合を要求する登録の数。",
+                "個別403の不要理由は、一覧の絞込み、固定された秘匿404等の正本に基づく。",
+                "404の件数は秘匿と対象不存在を含む。宣言だけの応答は実行成功に数えない。",
+                "",
+                "| API仕様 | 正本の権限条件 | 正常検査 | 主体別403/不要理由 | 対象404/宣言のみ |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for method, path, operation, permission, normal, forbidden, hidden in role_scope_rows(spec):
+            lines.append(
+                f"| [{method} `{path}`](apis/{operation}.md) | {permission} | {normal}件 | {forbidden} | {hidden} |"
             )
     save(out / "http-contracts.md", lines)
 

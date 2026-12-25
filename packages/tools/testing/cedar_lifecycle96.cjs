@@ -29,7 +29,7 @@ function decision(row, policies, stale=false) {
     if(actor==="reader-voter")facts.grant.votes=["leader"];
     if(facts.extra){
       facts.extra.routeUsable=true;
-      if(row.operation==="catalog_paused")facts.extra.catalogActive=true;
+      if(row.operation==="catalog_paused"||row.operation==="catalog_metrics_paused")facts.extra.catalogActive=true;
       if(actor==="upper-auditor"&&(row.operation==="audit_snapshot_revoked"||row.operation==="audit_export_snapshot_revoked")){
         groups[facts.scopeGroups.at(-1)].leaders.push(actor);
         facts.extra.snapshotCurrent=true;
@@ -71,6 +71,8 @@ function decision(row, policies, stale=false) {
     activityActor:ref("User",extra.activityActor),recipient:ref("User",extra.recipient),draftAuthor:ref("User",extra.draftAuthor),approvedRule:extra.approvedRule,
     routeUsable:extra.routeUsable,catalogActive:extra.catalogActive,metadataMembers:ref("Group",extra.metadataGroup),
     snapshotIssuer:ref("User",extra.snapshotIssuer),snapshotCurrent:extra.snapshotCurrent,
+    archiveValid:facts.archive?.valid??false,archivePublished:facts.archive?.published??false,
+    archiveOwned:facts.archive?.owned??false,
     epoch:facts.epoch,grantState:grant?.status||"なし",grantEpoch:grant?.epoch??-1,
     grantAuthor:ref("User",grant?.author||"no-grant"),priorVoter:ref("User",grant?.votes[0]||"no-grant"),
     voteCount:grant?.votes.length??0,grantRouteMatches:JSON.stringify(grant?.steps)===JSON.stringify(facts.accessRoute)

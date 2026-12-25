@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 
 import pytest
 
@@ -40,7 +41,7 @@ def trace(tmp_path):
     )
 
 
-def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace):
+def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace, expected_error):
     """画面の計測は同じ版・全工程の実行明細だけを受け入れ、空や別版を拒否する。"""
     root, source, hashes, report = trace
     check_report(report, source, root, hashes, PORTS)
@@ -57,14 +58,14 @@ def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace):
     for title, change in rejected:
         candidate = json.loads(json.dumps(report))
         change(candidate)
-        with pytest.raises(ValueError, match="ブラウザーPython"):
+        with expected_error(ValueError, match="ブラウザーPython"):
             check_report(candidate, source, root, hashes, PORTS)
         assert candidate != report, title
-    with pytest.raises(ValueError, match="配布元の正本"):
+    with expected_error(ValueError, match="配布元の正本"):
         check_report(report, source, root, hashes | {"app.py": "b" * 64}, PORTS)
 
 
-def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypatch):
+def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypatch, expected_error):
     """4工程の計測を独立に記録し、生成物や空の計測を合格に混ぜない。"""
     root, source, _, report = trace
     monkeypatch.chdir(root)
@@ -82,7 +83,7 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     namespace = {}
     exec(compile(compiled, "test-fixture-browser-trace", "exec"), namespace)
     assert namespace["start"]() == 1 and (dist / "app.py").read_bytes() == original
-    with pytest.raises(ValueError, match="入口と正本"):
+    with expected_error(ValueError, match="入口と正本"):
         traced_app("0" * 64)
     raw = root / "raw"
     raw.mkdir()
@@ -100,10 +101,10 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     assert "| portal | 3.12.7 | 2/2 | 4 |" in summary(report)
     assert "C0/C1" in summary(report)
     (raw / "demo.json").unlink()
-    with pytest.raises(FileNotFoundError):
+    with expected_error(FileNotFoundError):
         recorder.write(target)
     (dist / "app.py").write_text("different = True\n")
-    with pytest.raises(ValueError, match="テスト配布物が正本と一致しません"):
+    with expected_error(ValueError, match="テスト配布物が正本と一致しません"):
         BrowserTrace(raw, source, PORTS)
 
 
@@ -208,6 +209,85 @@ def test_browser_python_sources_keep_distinct_relative_paths(trace, expected_err
     assert missing.returncode == 1 and "配布Python在庫の不一致" in missing.stderr
 
 
+def test_browser_formula_uses_exact_shared_source(trace, expected_error):
+    """APIとブラウザーで単一の副作用なし数式正本を使い、偽の同名コピーを拒否する。"""
+    from packages.tools.build_frontend import (
+        DIST,
+        SHARED_CHART,
+        SHARED_DISPLAY,
+        SHARED_EXPORT,
+        SHARED_FORMULA,
+        SHARED_FUNCTIONS,
+        SHARED_IMPORT,
+        SHARED_LAYOUT,
+        SHARED_LIMITS,
+        SHARED_PIVOT,
+        SHARED_RULES,
+        SHARED_TABLES,
+        SHARED_WORKBOOK,
+        copy_python_sources,
+    )
+
+    root, _, _, _ = trace
+    (root / SOURCE / "native_formula.py").write_text("import spreadsheet_formula\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    formula = root / SHARED_FORMULA
+    formula.parent.mkdir(parents=True)
+    formula.write_text("value = 42\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_FUNCTIONS).write_text("value = 43\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_TABLES).write_text("value = 44\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_PIVOT).write_text("value = 45\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_CHART).write_text("value = 46\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_DISPLAY).write_text("value = 47\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_RULES).write_text("value = 48\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_LAYOUT).write_text("value = 49\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_WORKBOOK).write_text("value = 50\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_IMPORT).write_text("value = 51\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_EXPORT).write_text("value = 52\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+    (root / SHARED_LIMITS).write_text("value = 53\n")
+    files = copy_python_sources(root / DIST, root)
+    assert files["/spreadsheet_limits.py"] == "./spreadsheet_limits.py"
+    assert files["/spreadsheet_export.py"] == "./spreadsheet_export.py"
+    assert files["/spreadsheet_import.py"] == "./spreadsheet_import.py"
+    assert files["/spreadsheet_layout.py"] == "./spreadsheet_layout.py"
+    assert files["/spreadsheet_workbook.py"] == "./spreadsheet_workbook.py"
+    assert files["/spreadsheet_rules.py"] == "./spreadsheet_rules.py"
+    assert files["/spreadsheet_display.py"] == "./spreadsheet_display.py"
+    assert files["/spreadsheet_chart.py"] == "./spreadsheet_chart.py"
+    assert files["/spreadsheet_pivot.py"] == "./spreadsheet_pivot.py"
+    assert files["/spreadsheet_formula.py"] == "./spreadsheet_formula.py"
+    assert files["/spreadsheet_functions.py"] == "./spreadsheet_functions.py"
+    assert files["/spreadsheet_data_table.py"] == "./spreadsheet_data_table.py"
+    assert (root / DIST / formula.name).read_bytes() == formula.read_bytes()
+    assert inventory(root)[formula.name]["sha256"] == sha256(formula.read_bytes()).hexdigest()
+    (root / SOURCE / formula.name).write_text("value = 0\n")
+    with expected_error(ValueError):
+        copy_python_sources(root / DIST, root)
+
+
 def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expected_error):
     """案内と撮影を別工程で実行しても、全HTTP・全遷移・全5工程を同じ版・試行・撮影原本からだけ結合する。"""
     from copy import deepcopy
@@ -296,8 +376,54 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
     with expected_error(ValueError, match="HTTP観測"):
         capture.combine_reports(root, root, source, record, bundle, check=True)
 
-    from tests.architecture.test_expanded_unit88 import check_core_capture_independent_unit
+    # Gの正式条件QA-288が含んでいた独立core検査も同じ条件のもとに残す。
+    from tests.architecture.test_expanded_unit88 import test_core_capture_independent_unit
 
     independent = tmp_path / "capture-boundaries"
     independent.mkdir()
-    check_core_capture_independent_unit(independent, monkeypatch, expected_error)
+    test_core_capture_independent_unit(independent, monkeypatch, expected_error)
+
+
+def test_guide_capture_producer_boundary(tmp_path, expected_error):
+    """同じ版・試行でも別撮影の案内を混ぜず、producerダイジェスト表記差とHTTP断片の欠損を拒む。"""
+    from copy import deepcopy
+
+    from packages.tools.ci import core_capture as capture
+
+    source = {"sha": "a" * 40, "run": "707", "repository": "fixture/wiki", "event": "push", "pr": ""}
+    record = {"source": source, "attempt": 3, "files": {"example.png": "1" * 64}}
+    other_capture = record | {"files": {"example.png": "2" * 64}}
+    origin = {"artifact": "11", "digest": "b" * 64, "attempt": 3}
+    guide_origin = {"artifact": "12", "digest": "sha256:" + "c" * 64, "attempt": "3"}
+    evidence = {
+        "imported": capture.import_record(record, origin),
+        "receipt": {},
+        "trace": {},
+        "http": '["guide","GET","/api/me",200,[]]\n',
+    }
+    # ここでは案内成果物の署名元と正規化されたdigestを照合する。ブラウザー実行そのものはQA-288で検査。
+    path = tmp_path / capture.GUIDES
+    capture.write_new(path, evidence)
+    accepted = capture.read_guides(tmp_path, record, origin, guide_origin, source, 3)
+    assert accepted["data"] == evidence
+    assert accepted["sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert accepted["producer"]["artifact"] == "12" and accepted["producer"]["attempt"] == 3
+    before = path.read_bytes()
+    for duplicate in (guide_origin | {"artifact": "11"}, guide_origin | {"digest": "sha256:" + origin["digest"]}):
+        with expected_error(ValueError, match="成果物が重複"):
+            capture.read_guides(tmp_path, record, origin, duplicate, source, 3)
+    with expected_error(ValueError, match="版・生成元・原本"):
+        capture.read_guides(tmp_path, other_capture, origin, guide_origin, source, 3)
+    tampered = deepcopy(evidence)
+    tampered["imported"]["capture_sha256"] = "f" * 64
+    path.write_bytes(capture.encoded(tampered))
+    with expected_error(ValueError, match="版・生成元・原本"):
+        capture.read_guides(tmp_path, record, origin, guide_origin, source, 3)
+    path.write_bytes(before)
+    primary = '["initial","GET","/api/catalog",200,[]]\n'
+    extended = '["guide","GET","/api/me",200,[],"fixture-screen","fixture-action"]\n'
+    capture.validate_http(primary + extended)
+    for incomplete in (primary.rstrip(), extended.replace(',"fixture-action"', ""), "{}\n"):
+        with expected_error(ValueError, match="HTTP観測"):
+            capture.validate_http(incomplete)
+    assert path.read_bytes() == before

@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 const cp = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-const [wheels, output, mode="reader"] = process.argv.slice(2);
+const [wheels, output, mode="reader"] = require.main === module ? process.argv.slice(2) : [process.env.FUMITSUGI_NATIVE_COVERAGE_WHEELS];
 const base = "http://127.0.0.1:" + (process.env.FUMITSUGI_TEST_PORT || "8043");
 const git = (...args) => cp.execFileSync("git",args);
 const sha = git("rev-parse","HEAD").toString().trim();
@@ -11,7 +11,14 @@ const dist = "packages/frontend/dist";
 const sourceRoot = "packages/frontend/src/web_app";
 const sources = git("ls-tree","-r","-z","--name-only",sha,"--",sourceRoot)
   .toString().split("\0").filter(file => file.endsWith(".py"));
-const sourcePath = source => path.posix.relative(sourceRoot,source);
+const sharedModels = ["packages/model/src/spreadsheet_formula.py","packages/model/src/spreadsheet_functions.py","packages/model/src/spreadsheet_data_table.py","packages/model/src/spreadsheet_pivot.py","packages/model/src/spreadsheet_chart.py","packages/model/src/spreadsheet_display.py","packages/model/src/spreadsheet_rules.py","packages/model/src/spreadsheet_layout.py","packages/model/src/spreadsheet_workbook.py","packages/model/src/spreadsheet_import.py","packages/model/src/spreadsheet_export.py","packages/model/src/spreadsheet_limits.py"];
+if(sources.includes(sourceRoot+"/native_formula.py")){
+  for(const source of sharedModels){
+    assert.equal(git("ls-tree","-r","--name-only",sha,"--",source).toString().trim(),source);
+    sources.push(source);
+  }
+}
+const sourcePath = source => sharedModels.includes(source) ? path.posix.basename(source) : path.posix.relative(sourceRoot,source);
 const files = sources.map(sourcePath).sort();
 const index = fs.readFileSync(dist+"/index.html","utf8");
 const config = JSON.parse(fs.readFileSync(dist+"/pyscript.json","utf8"));
@@ -91,7 +98,8 @@ const intakeRequired = {
 };
 
 
-function checkedReport(report, plan, required=readerRequired) {
+function checkedReport(report, plan, required=readerRequired, branchless=[]) {
+  assert.ok(branchless.every(name=>required.includes(name)));
   assert.deepEqual(report.source_hashes,Object.fromEntries(Object.entries(plan).map(([name,entry])=>[name,entry.sha256])),"ブラウザー実配布のSHA不一致");
   assert.ok(report.measured_before_touch.length>0);
   assert.equal(new Set(report.measured_before_touch).size,report.measured_before_touch.length);
@@ -122,7 +130,9 @@ function checkedReport(report, plan, required=readerRequired) {
   for (const source of required) {
     assert.ok(report.measured_before_touch.includes(source),source+" runtime trace");
     assert.ok(report.coverage.files[source].summary.covered_lines>0);
-    assert.ok(report.coverage.files[source].summary.covered_branches>0,source+" branch trace");
+    const summary=report.coverage.files[source].summary;
+    if(branchless.includes(source))assert.equal(summary.num_branches,0);
+    else assert.ok(summary.covered_branches>0,source+" branch trace");
   }
 }
 
@@ -692,7 +702,9 @@ function traceReceipt(report, plan, steps) {
   };
 }
 
-(async()=>{
+module.exports={sha,excluded,distributionPlan,distributionFingerprint,isolate,checkedReport,traceReceipt};
+
+if(require.main===module)(async()=>{
   if (wheels==="--check-flow-anchors" && !output) {
     const plan=distributionPlan();
     const counts=Object.fromEntries(Object.entries(workflowSteps).map(([workflow,phases])=>[

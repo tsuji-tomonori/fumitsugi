@@ -49,6 +49,7 @@ ROUTES = (
     ("GET", "/api/documents/{key}/personal-draft", None),
     ("PUT", "/api/documents/{key}/personal-draft", "PersonalDraft"),
     ("GET", "/api/documents/{key}/versions", None),
+    ("GET", "/api/documents/{key}/versions/{revision}", None),
     ("POST", "/api/documents/{key}/publication", "PublicationControl"),
     ("GET", "/api/messages", None),
     ("PUT", "/api/messages/{key}/read", None),
@@ -104,6 +105,110 @@ def catalog_view_compatibility(spec):
             raise ValueError(f"一覧能力の任意・真値限定の応答契約が変更されています: {capability}")
 
 
+def profile_contact_contract(spec):
+    """本人連絡先を確認済み状態に限定し、従来の連絡先なし応答も保持する。"""
+    operation = spec["paths"]["/api/profile"]["get"]["responses"]["200"]
+    schema = spec["components"]["schemas"]["OwnProfileContact"]
+    expected = [
+        {"not": {"anyOf": [{"required": ["contact_status"]}, {"required": ["verified_contact"]}]}},
+        {
+            "required": ["contact_status"],
+            "properties": {"contact_status": {"const": "未確認"}},
+            "not": {"required": ["verified_contact"]},
+        },
+        {
+            "required": ["contact_status", "verified_contact"],
+            "properties": {"contact_status": {"const": "確認済み"}, "verified_contact": {"type": "string"}},
+        },
+    ]
+    if (
+        operation["content"]
+        != {"application/json": {"schema": {"$ref": "#/components/schemas/OwnProfileContact"}}}
+        or operation.get("headers") != {"Cache-Control": {"schema": {"const": "private, no-store"}}}
+        or schema.get("oneOf") != expected
+        or schema.get("additionalProperties") is not False
+        or schema.get("type") != "object"
+        or set(schema.get("required", ())) != {"id", "name", "display_name", "generation"}
+        or set(schema["properties"])
+        != {"id", "name", "display_name", "generation", "contact_status", "verified_contact"}
+        or {key: value for key, value in schema["properties"]["verified_contact"].items() if key != "title"}
+        != {
+            "anyOf": [
+                {"type": "string", "maxLength": 254, "pattern": r"^[^@\s]+@[^@\s]+\.[^@\s]+$"},
+                {"type": "null"},
+            ]
+        }
+        or {key: value for key, value in schema["properties"]["contact_status"].items() if key != "title"}
+        != {"anyOf": [{"type": "string", "enum": ["確認済み", "未確認"]}, {"type": "null"}]}
+    ):
+        raise ValueError("本人連絡先の確認状態・応答形状・キャッシュ禁止契約が変更されています。")
+
+
+ARCHIVE = "/api/documents/{key}/versions/{revision}"
+ARCHIVE_RESPONSE_DIGESTS = {
+    "ArchivedVersion": "4f96cd8da0ed64496c53fae6873f1f6a5a51519f860269eaefc32ca1114dc51c",
+    "DocumentVersion": "a534c0bd2f90ba4948c29ef91910d4076fc0a453f2645f175591ceaaf7e8cd2a",
+    "JsonValue": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "NativeChange": "b6691a8ec45f1342775aa3e07785b56c10f4481f37583ae46042f9dcf7b7b32f",
+    "PublicationComparison": "049970b3e31c892de3d2d266727f27fcb5e6e335c38bd0b9cd6bdaaae3946271",
+    "SectionContent": "34962bf80ac798c7b2dba7ed9cc3287d82a820bf0172b3ebe4f0dd1701f2fed3",
+    "TextChange": "d82f8571595188f371272dcc1a3db87399ab726679a3e6ba717af2e23fed9ef5",
+}
+
+
+CITATION_RESPONSE_DIGESTS = {
+    "Citation": "66b22212bb6be8b76218a40c4b6ddcf63d85633274f60dc15b2c1c785a9e5b1e",
+    "NativeCitation": "01355332e09b4881be837cce8b326dae049253a1ed7dab4d869f181635e12672",
+    "Answer": "7ad475dc1d4e3e646d0005e985f63b0633824fb89941c923f2fc3ed2ba9cdb90",
+}
+
+
+def citation_response_contract(spec):
+    """従来の本文引用を保ち、任意の表・集計・グラフの位置情報だけを追加する応答契約。"""
+    from packages.tools.testing.body_contract import fingerprint
+
+    schemas = spec["components"]["schemas"]
+    for name, expected in CITATION_RESPONSE_DIGESTS.items():
+        if name not in schemas or fingerprint(schemas[name]) != expected:
+            raise ValueError(f"本文・表計算の引用応答形状が変更されています: {name}")
+    search = spec["paths"]["/api/search"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+    answer = spec["paths"]["/api/answers"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+    if {key: value for key, value in search.items() if key != "title"} != {
+        "type": "array",
+        "items": {"$ref": "#/components/schemas/Citation"},
+    } or answer != {"$ref": "#/components/schemas/Answer"}:
+        raise ValueError("検索と回答の引用応答契約が変更されています。")
+
+
+def archive_response_contract(spec):
+    """本文入力指紋とは別に、固定履歴・審査差分の応答形を独立に固定する。"""
+    from packages.tools.testing.body_contract import fingerprint
+
+    operation = spec["paths"][ARCHIVE]["get"]
+    responses = operation["responses"]
+    if (
+        "requestBody" in operation
+        or operation["parameters"]
+        != [
+            {"name": "key", "in": "path", "required": True, "schema": {"type": "string", "title": "Key"}},
+            {
+                "name": "revision",
+                "in": "path",
+                "required": True,
+                "schema": {"type": "string", "pattern": "^[0-9a-f]{32}$", "title": "Revision"},
+            },
+        ]
+        or responses["200"]["content"]
+        != {"application/json": {"schema": {"$ref": "#/components/schemas/ArchivedVersion"}}}
+        or responses.get("409", {}).get("content") != ERROR_SCHEMA
+    ):
+        raise ValueError("公開履歴の入力・応答契約が変更されています。")
+    schemas = spec["components"]["schemas"]
+    for name, expected in ARCHIVE_RESPONSE_DIGESTS.items():
+        if name not in schemas or fingerprint(schemas[name]) != expected:
+            raise ValueError(f"公開履歴・審査差分の応答形状が変更されています: {name}")
+
+
 def route_inventory(spec):
     actual = {}
     for path, methods in spec["paths"].items():
@@ -153,6 +258,9 @@ def route_inventory(spec):
     ):
         raise ValueError("回答問い合わせの証明ヘッダー・本人限定・本文禁止の契約が変更されています。")
     catalog_view_compatibility(spec)
+    archive_response_contract(spec)
+    citation_response_contract(spec)
+    profile_contact_contract(spec)
     return expected
 
 
@@ -177,6 +285,28 @@ CATALOG_VIEW_RECEIPTS = {
         )
     },
     **{"revoked-" + view: ("GET", "/api/catalog", 200) for view in ("workspace", "metrics")},
+}
+
+CITATION_RECEIPTS = {
+    "legacy-search": ("POST", "/api/search", 200),
+    "legacy-answer": ("POST", "/api/answers", 200),
+    "native-search": ("POST", "/api/search", 200),
+    "native-answer": ("POST", "/api/answers", 200),
+    "revoked-search": ("POST", "/api/search", 200),
+    "revoked-answer": ("POST", "/api/answers", 200),
+}
+
+ARCHIVE_RECEIPTS = {
+    "archive-native": ("GET", ARCHIVE, 200),
+    "archive-reader": ("GET", ARCHIVE, 403),
+    "archive-missing-document": ("GET", ARCHIVE, 404),
+    "archive-missing-version": ("GET", ARCHIVE, 404),
+    "archive-other-document": ("GET", ARCHIVE, 404),
+    "archive-pending-version": ("GET", ARCHIVE, 404),
+    "archive-invalid-revision": ("GET", ARCHIVE, 422),
+    "archive-corrupt-derivation": ("GET", ARCHIVE, 409),
+    "archive-digest-changed": ("GET", ARCHIVE, 409),
+    "archive-access-lost": ("GET", ARCHIVE, 403),
 }
 
 POSITIVE_RECEIPTS = {
@@ -257,7 +387,6 @@ DECLARED_ONLY_404 = {
 # FastAPIが文字列keyだけの経路にも422を生成する。keyに型・長さの検証はなく、不存在は404となる。
 # 実際の422を観測した経路や入力本文・型付き条件が加わった経路には適用しない。
 DECLARED_ONLY_422 = {
-    ("POST", "/api/documents/{key}/access-requests"),
     ("GET", "/api/documents/{key}/personal-draft"),
     ("GET", "/api/documents/{key}/versions"),
     ("PUT", "/api/messages/{key}/read"),
@@ -341,4 +470,87 @@ ROLE_BOUNDARIES = {
     "outside-review-replay": ("GET", "/api/reviews/{key}", 403),
     "outside-roster-hidden": ("GET", "/api/groups/{key}/members", 404),
     "absent-roster-hidden": ("GET", "/api/groups/{key}/members", 404),
+}
+
+
+# 共通の停止403と別に、主体別の403が必要でない操作には実装上の理由を固定する。
+# scope/作業版などの条件で403を返す経路は、ここへ入れず個別実測を要求する。
+NO_DIRECT_FORBIDDEN = {
+    ("GET", "/api/metadata"): "api.metadata：利用中の認証済み本人への定義一覧。",
+    ("GET", "/api/access-requests"): "governance.access_requests：本人または現在の担当だけの一覧。",
+    (
+        "POST",
+        "/api/documents/{key}/access-requests",
+    ): "governance.request_access：公開対象・申請可否の秘匿404。設定不成立422・停止/競合409は別。",
+    ("GET", "/api/groups"): "governance.groups：現在の表示可能組織だけの一覧。",
+    ("GET", "/api/groups/{key}/members"): "directory.roster：権限不足と不存在は同じ404。",
+    ("GET", "/api/documents"): "wiki.page：閲覧または作業対象だけの一覧。",
+    ("GET", "/api/catalog"): "catalog.page：表示対象・引用可能範囲を絞った一覧。",
+    ("GET", "/api/shelf"): "activity.shelf：本人の履歴・お気に入りから閲覧可の対象だけ。",
+    ("PUT", "/api/shelf/{key}"): "activity.bookmark→wiki.readable_revision：公開版に限り対象を秘匿404。",
+    ("GET", "/api/inquiry-threads"): "activity.threads：本人または運営に絞った一覧と個別項目の投影。",
+    ("POST", "/api/search"): "api.search/current_hits：現在の閲覧資格を満たす結果だけを返す。",
+    ("POST", "/api/answers"): "api.answer/current_hits：閲覧可能な引用だけ、対象なしは根拠不足。",
+    ("GET", "/api/usage"): "insights.report：可視かつ所有者または現在の組織監査権限を満たす行だけ。",
+    ("GET", "/api/messages"): "messages.feed：本人に表示可能な通知だけ。",
+    ("PUT", "/api/messages/{key}/read"): "messages.feed：本人に表示されない通知を404。",
+    ("GET", "/api/notices"): "wiki.page：閲覧可能な周知文書だけの一覧。",
+    ("GET", "/api/rules"): "Reviews.rules：本人が所属するプロジェクトだけの規程一覧。",
+}
+
+DIRECTORY_COMMON_FAILURES = (
+    "invalid-conflict-number",
+    "invalid-conflict-null",
+    "invalid-conflict-string",
+    "malformed-json",
+    "invalid-json-array",
+    "function-error",
+    "missing-payload",
+    "invalid-payload",
+    "cloud-failure",
+)
+DIRECTORY_BOUNDARIES = {
+    **{f"invite-{key}": ("POST", "/api/invitations", 503) for key in DIRECTORY_COMMON_FAILURES},
+    "invite-invalid-subject": ("POST", "/api/invitations", 503),
+    "invite-missing-subject": ("POST", "/api/invitations", 503),
+    **{f"contact-{key}": ("GET", "/api/profile", 503) for key in DIRECTORY_COMMON_FAILURES},
+    "contact-invalid-contact": ("GET", "/api/profile", 503),
+    "contact-wrong-subject": ("GET", "/api/profile", 503),
+    "contact-missing-contact": ("GET", "/api/profile", 503),
+    "contact-plain": ("GET", "/api/profile", 200),
+    "contact-unverified": ("GET", "/api/profile", 200),
+    "contact-verified-max": ("GET", "/api/profile", 200),
+    "invite-conflict": ("POST", "/api/invitations", 409),
+    "invite-normal": ("POST", "/api/invitations", 201),
+    "invite-repeat": ("POST", "/api/invitations", 201),
+}
+
+
+PAGE_FRESHNESS_BOUNDARIES = {
+    "catalog-recheck": ("GET", "/api/catalog", 409),
+    "documents-recheck": ("GET", "/api/documents", 409),
+    "notices-recheck": ("GET", "/api/notices", 409),
+    "messages-recheck": ("GET", "/api/messages", 409),
+    "roster-recheck": ("GET", "/api/groups/{key}/members", 409),
+}
+
+SCOPE_BOUNDARIES = {
+    "self-history-normal": ("GET", "/api/activity/{trace}", 200),
+    "member-org-history-denied": ("GET", "/api/activity/{trace}", 403),
+    "member-org-inquiry-denied": ("POST", "/api/activity/{trace}/inquiries", 403),
+    "outsider-org-history-hidden": ("GET", "/api/activity/{trace}", 404),
+    "outsider-org-inquiry-hidden": ("POST", "/api/activity/{trace}/inquiries", 404),
+    "absent-org-history-hidden": ("GET", "/api/activity/{trace}", 404),
+    "absent-org-inquiry-hidden": ("POST", "/api/activity/{trace}/inquiries", 404),
+    "member-auditor-history": ("GET", "/api/activity/{trace}", 200),
+    "member-auditor-inquiry": ("POST", "/api/activity/{trace}/inquiries", 200),
+    "member-auditor-inquiry-repeat": ("POST", "/api/activity/{trace}/inquiries", 200),
+    "revoked-auditor-history-hidden": ("GET", "/api/activity/{trace}", 404),
+    "revoked-auditor-inquiry-hidden": ("POST", "/api/activity/{trace}/inquiries", 404),
+    "owner-work-attachment": ("GET", "/api/documents/{key}/attachments/{name}", 200),
+    "outside-work-attachment-denied": ("GET", "/api/documents/{key}/attachments/{name}", 403),
+    "outside-public-attachment-hidden": ("GET", "/api/documents/{key}/attachments/{name}", 404),
+    "absent-public-attachment-hidden": ("GET", "/api/documents/{key}/attachments/{name}", 404),
+    "self-blocked-access-stage": ("POST", "/api/documents/{key}/access-requests", 422),
+    "different-actor-access-stage": ("POST", "/api/documents/{key}/access-requests", 201),
 }
