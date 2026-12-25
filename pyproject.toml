@@ -108,6 +108,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.testing.provenance_coverage",
     "packages.tools.ci.gates",
     "packages.tools.ci.browser_runs",
+    "packages.tools.ci.core_capture",
     "packages.tools.ci.browser_trace",
     "packages.tools.ci.recover_evidence",
     "packages.tools.testing.http_contracts",

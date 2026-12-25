@@ -123,7 +123,15 @@ def test_evidence_fan_in():
     assert {item["artifact-ids"] for item in downloads} == {
         "${{ needs." + name + ".outputs.artifact }}" for name in sources
     }
-    for name in (*sources, *parts, "reports", "distribution-capture", "distribution-guides", "distribution-core"):
+    for name in (
+        *sources,
+        *parts,
+        "reports",
+        "distribution-capture",
+        "distribution-guides",
+        "distribution-core",
+        "native-browser",
+    ):
         identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
         [upload] = [step for step in jobs[name]["steps"] if step.get("id") == identity]

@@ -5314,3 +5314,304 @@ def test_guide_and_download_source_unit(tmp_path, expected_error):
     report = "\n".join(guide_stage_ranges.markdown(measured))
     assert "登録観測点 2件／通常案内 2条件" in report and "| portal | 1 | 0 | 0 | 0 |" in report
     assert "未計測 1件" in report and "実行範囲だけの集計" in report
+
+
+def check_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
+    """通常撮影の全バイト・実行試行・生成元を照合し、実OCRの未完了や配布原本の変更を拒否する。"""
+    import json
+    import runpy
+    import sys
+    from copy import deepcopy
+    from unittest.mock import Mock
+
+    from packages.tools.build_frontend import DIST, inventory
+    from packages.tools.ci import (
+        browser_runs,
+        browser_trace,
+        core_capture,
+        native_distribution,
+        provenance,
+        screen_privacy,
+    )
+    from packages.tools.testing import frontend_build_coverage
+
+    c = core_capture
+    source = {"sha": "a" * 40, "run": "1", "repository": "fixture/wiki", "event": "push", "pr": ""}
+    current = 1
+    origin = {"artifact": "17", "digest": "b" * 64, "attempt": "1"}
+    origin_normalized = origin | {"attempt": 1}
+    guide_origin = {"artifact": "18", "digest": "c" * 64, "attempt": "1"}
+    primary_receipt = {
+        "source": source,
+        "workers": 2,
+        "stages": [{"id": name, "result": "成功", "elapsed_ms": 1} for name in browser_runs.CAPTURE_STAGES],
+    }
+    primary_trace = {
+        "source": source,
+        "inventory": {},
+        "stages": {name: {} for name in browser_runs.CAPTURE_STAGES},
+    }
+    guide_receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": "guides", "result": "成功", "elapsed_ms": 2}],
+    }
+    guide_trace = primary_trace | {"stages": {"guides": {}}}
+    guide_http = '["initial","GET","/api/me",200,[]]\n'
+    root, staged, checkout = (tmp_path / name for name in ("capture-source", "artifact", "consumer"))
+    root.mkdir()
+    staged.mkdir()
+    checkout.mkdir()
+    raw = {
+        "build/verified-site/app.py": b"print('fixture')",
+        "build/verified-site/release.json": json.dumps({"sha": source["sha"]}).encode(),
+        "build/verified-site/guide-images/example.png": b"fixture guide",
+        **{f"{folder}/example.png": f"fixture {folder}".encode() for folder in c.IMAGE_DIRS},
+        str(c.CONTROL): b"synthetic positive",
+        "build/evidence/browser.jsonl": b'["initial","GET","/api/catalog",200,[]]\n',
+        str(browser_runs.RUN_RECEIPT): c.encoded(primary_receipt, sort=False),
+        str(browser_trace.REPORT): c.encoded(primary_trace, ascii=True),
+        str(frontend_build_coverage.REPORT): b'{"attempt":1}',
+        "build/evidence/recovery.json": json.dumps(
+            {
+                "source": source,
+                "environment": "ローカル配布E2E",
+                "observations": ["配布版一致", "版不一致を拒否", "切り戻し後の版一致"],
+                "browser_job": "distribution-capture",
+            }
+        ).encode(),
+    }
+    for name, data in raw.items():
+        p = root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    report_path = root / "build/frontend.json"
+    raw["build/frontend.json"] = json.dumps({"sha": source["sha"], "files": inventory(root / c.SITE)}).encode()
+    report_path.write_bytes(raw["build/frontend.json"])
+    monkeypatch.setattr(native_distribution, "DERIVED", {"release.json", "guide-images/example.png"})
+    listed = set(raw) - {c.CONTROL} | c.FINAL_ONLY
+    monkeypatch.setattr(c, "files", lambda *args, **kwargs: sorted(listed))
+    monkeypatch.setattr(provenance, "files", c.files)
+    browser = Mock()
+    trace = Mock()
+    receipt = Mock()
+    monkeypatch.setattr(browser_runs, "check_receipt", browser)
+    monkeypatch.setattr(browser_trace, "check_report", trace)
+    monkeypatch.setattr(frontend_build_coverage, "verify_receipt", receipt)
+    monkeypatch.setattr(provenance, "identity", lambda: source)
+    monkeypatch.setattr(native_distribution, "attempt", lambda: current)
+    monkeypatch.setenv("CAPTURE_PRODUCER", json.dumps(origin))
+    monkeypatch.setenv("GUIDES_PRODUCER", json.dumps(guide_origin))
+
+    def cli(action, argument, directory):
+        with monkeypatch.context() as local:
+            local.chdir(directory)
+            local.setattr(sys, "argv", ["core_capture", action, str(argument)])
+            runpy.run_module("packages.tools.ci.core_capture", run_name="__main__")
+
+    cli("seal", ".", root)
+    record = json.loads((root / c.CAPTURE).read_text())
+    assert record["source"] == source and record["attempt"] == current
+    assert set(record["files"]) == set(raw)
+    browser.assert_called_once()
+    trace.assert_called_once()
+    receipt.assert_called_once()
+    with expected_error(ValueError, match="版が異なります"):
+        report_path.write_text(json.dumps({"sha": "c" * 40, "files": {}}))
+        c.validate_browser(root, root, source, current)
+    report_path.write_bytes(raw["build/frontend.json"])
+    recovery = root / "build/evidence/recovery.json"
+    recovery.write_text("{}")
+    with expected_error(ValueError, match="復旧実測"):
+        c.validate_browser(root, root, source, current)
+    recovery.write_bytes(raw["build/evidence/recovery.json"])
+    frontend_receipt = root / frontend_build_coverage.REPORT
+    frontend_receipt.write_text('{"attempt":2}')
+    with expected_error(ValueError, match="再生成の試行"):
+        c.validate_browser(root, root, source, current)
+    frontend_receipt.write_bytes(raw[str(frontend_build_coverage.REPORT)])
+    link = tmp_path / "linked-capture"
+    link.symlink_to(root, target_is_directory=True)
+    with expected_error(ValueError, match="リンク"):
+        c.captured(link, root, source, current)
+    with expected_error(ValueError, match="実原本"):
+        c.file_hashes(root, ["missing.png"])
+    (root / "linked.png").symlink_to(root / c.CONTROL)
+    with expected_error(ValueError, match="実原本"):
+        c.file_hashes(root, ["linked.png"])
+    c.copy_verified(root, staged, {c.CAPTURE.as_posix(), *record["files"]})
+    with expected_error(ValueError, match="上書き"):
+        c.copy_verified(root, staged, {c.CAPTURE.as_posix()})
+    capture_path = staged / c.CAPTURE
+    contents = capture_path.read_bytes()
+    capture_path.unlink()
+    capture_path.symlink_to(root / c.CAPTURE)
+    with expected_error(ValueError, match="リンク"):
+        c.check_capture(staged, root, source, current, extracted=True)
+    capture_path.unlink()
+    capture_path.write_bytes(contents)
+    other = staged / "extra.txt"
+    other.touch()
+    with expected_error(ValueError, match="欠落・余剰"):
+        c.check_capture(staged, root, source, current, extracted=True)
+    other.unlink()
+    changed = deepcopy(record)
+    changed["files"][c.CONTROL] = "0" * 64
+    capture_path.write_text(json.dumps(changed))
+    with expected_error(ValueError, match="原本・SHA・試行"):
+        c.check_capture(staged, root, source, current, extracted=True)
+    capture_path.write_bytes(contents)
+    with expected_error(ValueError, match="分離"):
+        c.import_capture(staged, staged, source, origin, current)
+    cli("import", staged, checkout)
+    assert inventory(checkout / DIST) == {"app.py": inventory(root / c.SITE)["app.py"]}
+    guide_checkout = tmp_path / "guide-consumer"
+    guide_checkout.mkdir()
+    guide_archive = tmp_path / "guide-archive"
+    guide_archive.mkdir()
+    cli("guide-input", staged, guide_checkout)
+    guide_image = guide_checkout / DIST / "guide-images/example.png"
+    guide_image.parent.mkdir()
+    guide_image.write_bytes(raw["build/verified-site/guide-images/example.png"])
+    guide_reports = tmp_path / "guide-reports"
+    guide_reports.mkdir()
+    (guide_reports / browser_runs.RUN_RECEIPT.name).write_bytes(c.encoded(guide_receipt, sort=False))
+    (guide_reports / browser_trace.REPORT.name).write_bytes(c.encoded(guide_trace, ascii=True))
+    (guide_reports / c.HTTP_LOG.name).write_text(guide_http)
+    guide_image.write_bytes(b"wrong")
+    with expected_error(ValueError, match="配布原本"):
+        c.seal_guides(guide_checkout, guide_checkout, source, origin, current, guide_reports)
+    guide_image.write_bytes(raw["build/verified-site/guide-images/example.png"])
+    cli("seal-guides", guide_reports, guide_checkout)
+    guide_file = guide_archive / c.GUIDES
+    guide_file.write_bytes((guide_checkout / c.GUIDES).read_bytes())
+    guide_bytes = guide_file.read_bytes()
+    guide_file.unlink()
+    guide_file.symlink_to(guide_checkout / c.GUIDES)
+    with expected_error(ValueError, match="実ファイル"):
+        c.read_guides(guide_archive, record, origin_normalized, guide_origin, source, current)
+    guide_file.unlink()
+    guide_file.write_bytes(guide_bytes + b" ")
+    with expected_error(ValueError, match="原本"):
+        c.read_guides(guide_archive, record, origin_normalized, guide_origin, source, current)
+    guide_file.write_bytes(guide_bytes)
+    guide_data = json.loads(guide_bytes)
+    for changed in (
+        guide_data | {"extra": "invalid"},
+        guide_data | {"imported": guide_data["imported"] | {"source": source | {"run": "wrong"}}},
+    ):
+        guide_file.write_bytes(c.encoded(changed))
+        with expected_error(ValueError, match="原本"):
+            c.read_guides(guide_archive, record, origin_normalized, guide_origin, source, current)
+    guide_file.write_bytes(guide_bytes)
+    imported_receipt = checkout / c.IMPORTED
+    imported_bytes = imported_receipt.read_bytes()
+    assert json.loads(imported_bytes) == c.import_record(record, origin_normalized)
+    for different in (origin | {"artifact": "18"}, origin | {"digest": "c" * 64}):
+        with expected_error(ValueError, match="取得時と検査時"):
+            c.verify(checkout, checkout, source, different, current, guide_archive, guide_origin)
+    imported_receipt.unlink()
+    with expected_error(ValueError, match="取得時と検査時"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    imported_receipt.symlink_to(root / c.CAPTURE)
+    with expected_error(ValueError, match="取得時と検査時"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    imported_receipt.unlink()
+    imported_receipt.write_bytes(imported_bytes)
+    capture_bytes = (checkout / c.CAPTURE).read_bytes()
+    (checkout / c.CAPTURE).write_bytes(capture_bytes + b" ")
+    with expected_error(ValueError, match="取得時と検査時"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    (checkout / c.CAPTURE).write_bytes(capture_bytes)
+    with expected_error(ValueError, match="上書き"):
+        c.import_capture(staged, checkout, source, origin, current)
+    app = checkout / DIST / "app.py"
+    app.write_bytes(b"changed")
+    with expected_error(ValueError, match="合成後"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    app.write_bytes(raw["build/verified-site/app.py"])
+    blocked = Mock(side_effect=ValueError("OCR refused"))
+    monkeypatch.setattr(c, "verify_privacy", blocked)
+    with expected_error(ValueError, match="OCR refused"):
+        c.verify(checkout, checkout, source, origin, current, guide_archive, guide_origin)
+    assert not (checkout / c.PROOF).exists()
+    ocr = Mock()
+    monkeypatch.setattr(screen_privacy, "verify", ocr)
+    cli("verify", guide_archive, checkout)
+    assert [call.args for call in ocr.call_args_list] == [
+        (checkout / folder, checkout / c.CONTROL) for folder in c.IMAGE_DIRS
+    ]
+    assert inventory(checkout / DIST) == inventory(root / c.SITE)
+    c.check_proof(checkout, checkout, source, current)
+    proof_file = checkout / c.PROOF
+    proof = json.loads(proof_file.read_text())
+    assert proof["producer"] == origin_normalized and proof["capture"] == record
+    assert proof["imported"] == json.loads(imported_bytes)
+    assert set(proof["privacy"]["images"]) == {f"{folder}/example.png" for folder in c.IMAGE_DIRS}
+    for changed in (
+        proof | {"extra": "bad"},
+        proof | {"guides": proof["guides"] | {"producer": origin_normalized}},
+        proof | {"guides": proof["guides"] | {"sha256": "a" * 64}},
+        proof | {"guides": proof["guides"] | {"data": proof["guides"]["data"] | {"extra": "invalid"}}},
+        proof | {"producer": origin | {"artifact": "0"}},
+        proof | {"imported": proof["imported"] | {"capture_sha256": "0" * 64}},
+        proof | {"capture": record | {"extra": "bad"}},
+        proof | {"capture": record | {"source": source | {"run": "2"}}},
+        proof | {"capture": record | {"attempt": current + 1}},
+        proof | {"capture": record | {"files": record["files"] | {c.CONTROL: "not a digest"}}},
+        proof | {"capture": record | {"files": record["files"] | {"build/frontend.json": "0" * 64}}},
+        proof | {"privacy": proof["privacy"] | {"images": {}}},
+    ):
+        proof_file.write_text(json.dumps(changed))
+        with expected_error(ValueError, match="結合証跡|成果物ID"):
+            c.check_proof(checkout, checkout, source, current)
+    proof_file.write_text(json.dumps(proof))
+    proof_file.unlink()
+    proof_file.symlink_to(root / c.CAPTURE)
+    with expected_error(ValueError, match="リンク"):
+        c.check_proof(checkout, checkout, source, current)
+    proof_file.unlink()
+    proof_file.write_text(json.dumps(proof))
+    c.check_proof(checkout, checkout, source, current)
+
+    # コピー後の原本・CDK入力・OCR実行中・配布復元時の独立境界。成功時の別実ファイルを保ち、
+    # 各境界で返る観測の不一致だけを注入する。
+    for failure, pattern in (
+        ("copy", "取得後の原本"),
+        ("existing-dist", "合成入力を上書き"),
+        ("base-inventory", "合成入力が撮影元"),
+        ("manifest-byte", "manifestのバイト"),
+    ):
+        consumer = tmp_path / failure
+        consumer.mkdir()
+        with monkeypatch.context() as local:
+            if failure == "copy":
+                local.setattr(c, "check_capture", Mock(side_effect=[record, record | {"attempt": 2}]))
+            elif failure == "existing-dist":
+                (consumer / DIST).mkdir(parents=True)
+            elif failure == "base-inventory":
+                local.setattr(c, "inventory", Mock(return_value={}))
+            else:
+                # 同じJSONでも、取得したmanifestの実バイトが違えば拒否する。
+                (staged / c.CAPTURE).write_bytes(contents + b" ")
+            with expected_error(ValueError, match=pattern):
+                c.import_capture(staged, consumer, source, origin, current)
+            if failure == "manifest-byte":
+                (staged / c.CAPTURE).write_bytes(contents)
+    for failure, pattern in (
+        ("ocr-changed", "OCR後の原本"),
+        ("full-inventory", "独立ブラウザー計測の配布資材"),
+    ):
+        consumer = tmp_path / failure
+        consumer.mkdir()
+        c.import_capture(staged, consumer, source, origin, current)
+        base = inventory(consumer / DIST)
+        with monkeypatch.context() as local:
+            local.setattr(c, "verify_privacy", Mock())
+            if failure == "ocr-changed":
+                local.setattr(c, "check_capture", Mock(side_effect=[record, record | {"attempt": 2}]))
+            else:
+                local.setattr(c, "inventory", Mock(side_effect=[base, {}]))
+            with expected_error(ValueError, match=pattern):
+                c.verify(consumer, consumer, source, origin, current, guide_archive, guide_origin)
+        assert not (consumer / c.PROOF).exists()
