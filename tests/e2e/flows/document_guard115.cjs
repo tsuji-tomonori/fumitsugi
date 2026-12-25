@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 module.exports = async function documentGuard(browser, portal, guideCapture) {
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const context=await browser.newContext({locale:"ja-JP"});
+  browser.coveragePhase?.(context,"document-route");
   try {
     const api=async (path,method="GET",data)=>{
       const response=await context.request.fetch(new URL("api/"+path,portal).href,{
@@ -98,8 +99,9 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
   }
   const list=()=>api("documents?workspace=true");
   const contexts=[];
-  async function pageOf(actor){
+  async function pageOf(actor,phase){
     const context=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:900}});contexts.push(context);
+    browser.coveragePhase?.(context,phase);
     const page=await context.newPage();page.setDefaultTimeout(30000);
     await page.addInitScript(token=>localStorage.setItem("access",token),actor);
     await page.goto(new URL("#/workspace",portal).href);
@@ -129,7 +131,7 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     const first=await group("作成復帰の合成プロジェクト1");
     const alternate=await group("作成復帰の合成プロジェクト2",["writer"]);
     const before=await list();
-    const {page}=await pageOf(owner);
+    const ownerContext=await pageOf(owner,"document-recovery-owner"),{page}=ownerContext;
     const button=createButton(page), project=page.locator("#project"), stages=page.locator("#step-order");
     await page.locator("details.create > summary").click();await project.selectOption(first.id);
     await page.getByText(/^文書の公開条件・閲覧範囲　/).click();
@@ -140,7 +142,8 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     await expectOutcome(page,button,"文書作成の結果を確認できませんでした。作業版一覧をご確認ください。");
     assert.equal(await project.inputValue(),first.id);assert.equal(await stages.inputValue(),"admin");
     // 事前に合成503を返したのでこの試験でだけ未作成と確認できる。実際の5xx結果は不明。
-    assert.equal(posts.length,1);assert.deepEqual(await list(),before,"[create-post-503-no-persist]");
+    const afterFailure=await list();
+    assert.equal(posts.length,1);assert.deepEqual(afterFailure,before,"[create-post-503-no-persist]");
     if(guideCapture)await guideCapture(page,"100-create-uncertain",page.getByText("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。",{exact:true}));
     page.once("dialog",dialog=>dialog.dismiss());
     await expectOutcome(page,button,"文書作成の再実行を中止しました。入力内容を保持しています。");
@@ -170,25 +173,38 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     await button.evaluate(el=>{el.click();el.click();});
     const loaded=await opened;assert.equal((await loaded.json())[0].id,result.id);
     await page.locator("#title").waitFor();assert.equal(posts.length,2,"[create-known-commit-retry-no-post]");
-    assert.deepEqual(await list(),after,"[create-known-commit-retry-no-additional-document]");
+    const afterRetry=await list();assert.deepEqual(afterRetry,after,"[create-known-commit-retry-no-additional-document]");
 
     await page.goto(workspace);
     await page.locator("details.create > summary").click();await project.selectOption(alternate.id);
     const normal=page.waitForResponse(r=>postDoc(r)&&r.status()===201);
     await button.click();const normalDoc=await (await normal).json();await page.locator("#title").waitFor();
     assert.notEqual(normalDoc.id,result.id);assert.equal(posts.length,3);
-    assert.equal((await list()).length,before.length+2,"[create-new-form-normal-once]");
+    const afterNew=await list();assert.equal(afterNew.length,before.length+2,"[create-new-form-normal-once]");
+    browser.coverageObservation?.(ownerContext.context,{
+      failedDelta:afterFailure.length-before.length,committedDelta:after.length-before.length,
+      retryDelta:afterRetry.length-after.length,newDelta:afterNew.length-afterRetry.length,posts:posts.length,
+    });
 
     // 未所属者は新規作成操作を表示せず、直接要求も拒否する。
-    const unrelated=await pageOf(reader);
+    const unrelated=await pageOf(reader,"document-recovery-reader");
     await unrelated.page.locator(".workspace").waitFor();
-    assert.equal(await createButton(unrelated.page).count(),0);
+    const deniedPage=unrelated.page.getByText("この画面を開く権限がないか、画面が見つかりません。",{exact:true});
+    await deniedPage.waitFor();
+    const readerControls=await createButton(unrelated.page).count();assert.equal(readerControls,0);
     const beforeForbidden=await list();
-    await api("documents","POST",{project:first.id},reader,403);
-    assert.deepEqual(await list(),beforeForbidden,"[create-forbidden-no-write]");
+    const forbidden=await fixture.request.post(new URL("api/documents",portal).href,{
+      data:{project:first.id},headers:{Authorization:"Bearer "+reader},
+    });
+    assert.equal(forbidden.status(),403,await forbidden.text());
+    const afterForbidden=await list();assert.deepEqual(afterForbidden,beforeForbidden,"[create-forbidden-no-write]");
+    browser.coverageObservation?.(unrelated.context,{
+      createControls:readerControls,directStatus:forbidden.status(),documentDelta:afterForbidden.length-beforeForbidden.length,
+      deniedPage:await deniedPage.isVisible(),
+    });
 
     // 作成成功と文書取得の間に所属を失った場合は、同じ文書の取得も拒否される。
-    const writing=await pageOf(writer), writePage=writing.page;
+    const writing=await pageOf(writer,"document-recovery-writer"), writePage=writing.page;
     await writePage.locator("details.create > summary").click();
     await writePage.locator("#project").selectOption(alternate.id);
     const writerPosts=[];
@@ -203,17 +219,21 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     const writerDenied=writePage.waitForResponse(r=>docGet(new URL(r.url()))&&r.status()===200);
     await createButton(writePage).click();
     const ownDoc=await (await writerCreated).json();const denied=await writerDenied;
-    assert.deepEqual(await denied.json(),[]);
+    const deniedRows=await denied.json();assert.deepEqual(deniedRows,[]);
     await waitText(writePage,"作成済みの文書を開けませんでした。");
     assert.equal(writePage.url(),workspace,"拒否後は開けない文書URLへ移動しない");
     assert.equal(await writePage.locator("#project").inputValue(),alternate.id);
     assert.equal(writerPosts.length,1,"[create-access-lost-no-repeat]");
     if(guideCapture)await guideCapture(writePage,"100-create-recovery-denied",writePage.getByText("作成済みの文書を開けませんでした。",{exact:true}));
-    assert.equal((await list()).length,before.length+3);
-    assert.ok((await list()).some(item=>item.id===ownDoc.id));
+    const afterWriter=await list();assert.equal(afterWriter.length,before.length+3);
+    assert.ok(afterWriter.some(item=>item.id===ownDoc.id));
     const direct=await fixture.request.get(new URL("api/documents/"+ownDoc.id+"?workspace=true",portal).href,{
       headers:{Authorization:"Bearer "+writer},
     });
     assert.ok([403,404].includes(direct.status()));
+    browser.coverageObservation?.(writing.context,{
+      deniedRows:deniedRows.length,directStatus:direct.status(),posts:writerPosts.length,
+      documentDelta:afterWriter.length-afterForbidden.length,retained:afterWriter.some(item=>item.id===ownDoc.id),
+    });
   }finally{await Promise.all(contexts.map(c=>c.close()));await fixture.close();}
 };

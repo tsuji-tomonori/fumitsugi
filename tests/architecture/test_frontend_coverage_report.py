@@ -281,6 +281,40 @@ def membership_move_fixture():
     }
 
 
+def input_validation_fixture():
+    return {
+        "selection-limit": {"route": "#/workspace", "writes": []},
+        "editor-limit": {"route": "#/workspace/{key}", "writes": []},
+        "document-route": {
+            "route": "#/workspace/{key}",
+            "writes": [["PUT", "/api/documents/{key}/settings", 200], ["POST", "/api/documents", 201]],
+            "subject": "browser-user",
+            "recoveryReads": [],
+        },
+        "document-recovery-owner": {
+            "route": "#/workspace/{key}",
+            "writes": [["POST", "/api/documents", status] for status in (503, 201, 201)],
+            "subject": "browser-user",
+            "recoveryReads": [[503, None], [200, 1], [200, 1]],
+            "outcome": {"failedDelta": 0, "committedDelta": 1, "retryDelta": 0, "newDelta": 1, "posts": 3},
+        },
+        "document-recovery-reader": {
+            "route": "#/workspace",
+            "writes": [],
+            "subject": "reader",
+            "recoveryReads": [],
+            "outcome": {"createControls": 0, "directStatus": 403, "documentDelta": 0, "deniedPage": True},
+        },
+        "document-recovery-writer": {
+            "route": "#/workspace",
+            "writes": [["POST", "/api/documents", 201]],
+            "subject": "writer",
+            "recoveryReads": [[200, 0]],
+            "outcome": {"deniedRows": 0, "directStatus": 404, "posts": 1, "documentDelta": 1, "retained": True},
+        },
+    }
+
+
 def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, expected_error):
     """閉じた証跡に既存と追加導線の実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。"""
     from copy import deepcopy
@@ -301,6 +335,8 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
             row["baseline_matched"] = True
         if mode == "usage":
             row["observations"] = membership_move_fixture()
+        if mode == "input-validation":
+            row["observations"] = input_validation_fixture()
         receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     verified = []
     monkeypatch.setattr(
@@ -357,6 +393,41 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
         broken["receipts"][mode]["baseline_matched"] = False
         with expected_error(ValueError, match="追加導線"):
             check_report(broken, sha, files, root)
+    for phase in (
+        "document-route",
+        "document-recovery-owner",
+        "document-recovery-reader",
+        "document-recovery-writer",
+    ):
+        missing = deepcopy(bundle)
+        del missing["receipts"]["input-validation"]["phases"][phase]
+        with expected_error(ValueError, match="追加導線の局面"):
+            check_report(missing, sha, files, root)
+        missing = deepcopy(bundle)
+        del missing["receipts"]["input-validation"]["observations"][phase]
+        with expected_error(ValueError, match="役割別HTTP"):
+            check_report(missing, sha, files, root)
+    for phase, field, wrong in (
+        ("document-recovery-owner", "subject", "reader"),
+        ("document-recovery-owner", "writes", [["POST", "/api/documents", 201]]),
+        ("document-recovery-owner", "recoveryReads", [[200, 1]]),
+        ("document-recovery-reader", "writes", [["POST", "/api/documents", 403]]),
+        ("document-recovery-writer", "recoveryReads", [[200, 1]]),
+        (
+            "document-recovery-reader",
+            "outcome",
+            {"createControls": 0, "directStatus": 200, "documentDelta": 0, "deniedPage": True},
+        ),
+        (
+            "document-recovery-writer",
+            "outcome",
+            {"deniedRows": 0, "directStatus": 404, "posts": 1, "documentDelta": 1, "retained": False},
+        ),
+    ):
+        altered = deepcopy(bundle)
+        altered["receipts"]["input-validation"]["observations"][phase][field] = wrong
+        with expected_error(ValueError, match="役割別HTTP"):
+            check_report(altered, sha, files, root)
     foreign = deepcopy(bundle)
     foreign["receipts"]["reader"]["workflow"] = "editor-history"
     with expected_error(ValueError, match="導線・局面・用途"):
