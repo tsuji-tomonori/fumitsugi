@@ -301,9 +301,19 @@ def input_validation_fixture():
         "document-recovery-reader": {
             "route": "#/workspace",
             "writes": [],
-            "subject": "reader",
+            "subject": "document-recovery-outsider",
             "recoveryReads": [],
-            "outcome": {"createControls": 0, "directStatus": 403, "documentDelta": 0, "deniedPage": True},
+            "outcome": {
+                "createControls": 0,
+                "directStatus": 403,
+                "documentDelta": 0,
+                "deniedPage": True,
+                "projectMemberships": 0,
+                "workspaceRows": 0,
+                "workAvailable": False,
+                "admin": False,
+                "auditor": False,
+            },
         },
         "document-recovery-writer": {
             "route": "#/workspace",
@@ -411,12 +421,34 @@ def test_browser_coverage_archive_binds_workflows_to_distribution(monkeypatch, e
         ("document-recovery-owner", "subject", "reader"),
         ("document-recovery-owner", "writes", [["POST", "/api/documents", 201]]),
         ("document-recovery-owner", "recoveryReads", [[200, 1]]),
+        ("document-recovery-reader", "subject", "reader"),
         ("document-recovery-reader", "writes", [["POST", "/api/documents", 403]]),
         ("document-recovery-writer", "recoveryReads", [[200, 1]]),
         (
             "document-recovery-reader",
             "outcome",
-            {"createControls": 0, "directStatus": 200, "documentDelta": 0, "deniedPage": True},
+            {
+                **input_validation_fixture()["document-recovery-reader"]["outcome"],
+                "directStatus": 200,
+            },
+        ),
+        (
+            "document-recovery-reader",
+            "outcome",
+            {
+                **input_validation_fixture()["document-recovery-reader"]["outcome"],
+                "projectMemberships": 1,
+            },
+        ),
+        (
+            "document-recovery-reader",
+            "outcome",
+            {**input_validation_fixture()["document-recovery-reader"]["outcome"], "workAvailable": True},
+        ),
+        (
+            "document-recovery-reader",
+            "outcome",
+            {**input_validation_fixture()["document-recovery-reader"]["outcome"], "workspaceRows": False},
         ),
         (
             "document-recovery-writer",
