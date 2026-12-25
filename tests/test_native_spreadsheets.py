@@ -2157,7 +2157,7 @@ def test_native_spreadsheet_markdown_line_break_roundtrip(table_client, monkeypa
 
 
 @pytest.mark.parametrize("mode", ["publication", "personal"])
-def test_native_managed_table_explicit_removal(table_client, monkeypatch, tmp_path, request, mode):
+def test_native_managed_table_explicit_removal(table_client, monkeypatch, tmp_path, request, mode, expected_error):
     """管理表の確認済削除だけを版に残し、他表・旧版・参照中グラフ・再試行・未許可操作を保護する。"""
     from packages.frontend.src.web_app.native_grid import Grid
     from packages.frontend.src.web_app.native_tables import (
@@ -2341,7 +2341,7 @@ def test_native_managed_table_explicit_removal(table_client, monkeypatch, tmp_pa
     assert snapshot() == after
     # UI deletion of a still referenced table fails before changing the editor state.
     baseline = copy.deepcopy(persisted)
-    with pytest.raises(ValueError, match="グラフ"):
+    with expected_error(ValueError, match="グラフ"):
         change_table(source, persisted, target, "delete")
     assert persisted == baseline
 

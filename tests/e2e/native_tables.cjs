@@ -163,7 +163,7 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     assert.deepEqual(external,[]);
     assert.deepEqual(errors,[]);
     const result={
-      capability:"native-spreadsheet-187-204",guideGapCases,...advancedResult,...formulaResult,...functionResult,...dataResult,...pivotResult,...chartResult,...reviewResult,...evidenceResult,...rulesResult,...sheetsResult,...importResult,...exportResult,gridCases,browser:"Chromium "+browser.version(),
+      capability:"native-spreadsheet-187-206",guideGapCases,...advancedResult,...formulaResult,...functionResult,...dataResult,...pivotResult,...chartResult,...reviewResult,...evidenceResult,...rulesResult,...sheetsResult,...importResult,...exportResult,gridCases,browser:"Chromium "+browser.version(),
       cases:["select-convert","cancel","undo","source-visual","markdown-export","personal-save",
         "personal-conflict-keeps-input","publication-conflict-keeps-input","reader-native-table"],
       http:{personalSaved:200,personalConflict:409,publicationConflict:409},

@@ -920,6 +920,8 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
         comparable = row["observations"]
         if stage == "chart":
             native.check_chart_presentation(comparable["chartPresentation"])
+        if stage == "base":
+            native.check_base_capability(comparable)
         if stage.startswith("travel-"):
             case, segment = stage.rsplit("-", 1)
             if comparable["journeyCases"] != [case] or comparable["journeyTraceSegment"] != segment:

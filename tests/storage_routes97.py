@@ -125,6 +125,27 @@ def http_storage(client, monkeypatch, properties):
             raise ValueError(
                 f"{label}: {exc} | actual kinds={sorted(set(k for k, _ in before.keys() | after.keys() if before.get((k, _)) != after.get((k, _))))} expected kinds={sorted(k for k, _ in expected)}"
             ) from exc
+        # これらの一覧入口では、認可の再照合に伴う読取り再開を実SQLで確認する。
+        if (
+            status == 200
+            and method == "GET"
+            and route[1]
+            in {
+                "/api/profile",
+                "/api/access-requests",
+                "/api/groups",
+                "/api/groups/{key}/members",
+                "/api/documents",
+                "/api/catalog",
+                "/api/shelf",
+                "/api/messages",
+                "/api/notices",
+            }
+        ):
+            assert renew and not expected and before == after, label
+            tx = [verb for verb, _, _ in observer.native if verb in {"BEGIN", "ROLLBACK", "COMMIT"}]
+            assert tx == ["BEGIN", "ROLLBACK"] * tx.count("ROLLBACK") + ["BEGIN", "COMMIT"], label
+            assert tx.count("ROLLBACK") >= 1 and all(verb == "SELECT" for verb, _, _ in observer.events), label
         current = object_snapshot()
         if new_object:
             ref = new_object(result)
@@ -205,7 +226,7 @@ def http_storage(client, monkeypatch, properties):
     assert policy["generation"] == 1
     get("policy-read", "/api/approval-policy")
     get("me", "/api/me")
-    get("groups", "/api/groups")
+    get("groups", "/api/groups", renew=True)
     put(
         "group-update",
         "/api/groups/" + project_id,

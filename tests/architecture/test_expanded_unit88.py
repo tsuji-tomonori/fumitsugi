@@ -8259,6 +8259,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     from unittest.mock import MagicMock
 
     from packages.tools.ci import native_spreadsheet_browser as native
+    from tests.architecture.test_frontend_coverage_report import chart_presentation_fixture
 
     with monkeypatch.context() as patch:
         process = MagicMock()
@@ -8315,6 +8316,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     chromium = "Chromium 141.0.7390.37"
     stages = {
         "base": {
+            "capability": "native-spreadsheet-187-206",
             "browser": chromium,
             "cases": native.CASES,
             "http": {"personalSaved": 200, "personalConflict": 409, "publicationConflict": 409},
@@ -8359,6 +8361,8 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
         }
         if kind in {"review", "evidence", "rules", "sheets", "import", "export"}:
             row[prefix + "Browser"] = chromium
+        if kind == "chart":
+            row["chartPresentation"] = chart_presentation_fixture()
         stages[kind] = row
     source = {"sha": "a" * 40, "run_id": "1"}
     from hashlib import sha256
@@ -8410,6 +8414,10 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
             row = deepcopy(stages[stage])
             if error == stage:
                 row["browser"] = "Chromium 140.0"
+            if stage == "base" and error == "capability":
+                row["capability"] = "native-spreadsheet-187-204"
+            if stage == "chart" and error == "chart-presentation":
+                row["chartPresentation"][0]["fullLabel"] = False
             return row
         if script == native.EMPHASIS_RUNNER:
             from tests.distribution_fixtures import native_emphasis_fixture
@@ -8517,6 +8525,14 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     monkeypatch.setattr(native, "DIRECTORY", tmp_path / "guides-new")
     with expected_error(ValueError, match="隔離印刷"):
         native.run(source, tmp_path / "other.json")
+    error = "capability"
+    with expected_error(ValueError, match="能力世代"):
+        native.run(source, tmp_path / "other.json")
+    assert not active
+    error = "chart-presentation"
+    with expected_error(ValueError, match="グラフ表示"):
+        native.run(source, tmp_path / "other.json")
+    assert not active
     for error in [*list(stages)[1:], "emphasis", "perf", "travel"]:
         with expected_error(ValueError, match="異なるブラウザー|配布元"):
             native.run(source, tmp_path / "other.json")

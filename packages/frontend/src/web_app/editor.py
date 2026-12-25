@@ -425,6 +425,7 @@ NATIVE_EMPTY_DEFAULTS = frozenset(
         "chart_views",
         "chart_placements",
         "removed_charts",
+        "removed_tables",
     }
 )
 

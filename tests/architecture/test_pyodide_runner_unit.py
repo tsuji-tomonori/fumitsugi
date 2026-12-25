@@ -304,11 +304,26 @@ def expected_error(error, match=None):
         yield
     except error as actual:
         assert match is None or re.search(match, str(actual))
-        rejections.append(type(actual).__name__)
+        rejections.append(type(actual))
     else:
         raise AssertionError("expected real business rejection")
 test_native_data_model_business_routes(expected_error)
-assert rejections == ['ValueError', 'ValueError']
+edit_violation = module.rule_engine.EditViolation
+assert issubclass(edit_violation, ValueError) and edit_violation is not ValueError
+def verify_rejections(observed):
+    assert observed == [edit_violation, ValueError], observed
+verify_rejections(rejections)
+# Type identity, not the spelling of an exception or its base class.
+impostor = type('EditViolation', (ValueError,), {'__module__': module.rule_engine.__name__})
+negative_checks = 0
+for wrong in ([ValueError, ValueError], [impostor, ValueError], [edit_violation, TypeError],
+              [ValueError, edit_violation], [edit_violation]):
+    try:
+        verify_rejections(wrong)
+    except AssertionError:
+        negative_checks += 1
+    else:
+        raise AssertionError("a wrong rejection type or missing rejection was accepted")
 cov.stop()
 assert Path(module.__file__).resolve() == source
 aliases = {name: getattr(module, name) for name in module.__all__}
@@ -319,23 +334,29 @@ print(json.dumps({'runtime': sys.implementation.name, 'version': sys.version,
                   'sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
                   'imports': {name: value.__name__ for name, value in aliases.items()},
                   'business_fixture': 'test_native_data_model_business_routes',
-                  'business_rejections': rejections}))
+                  'business_rejections': [kind.__module__ + '.' + kind.__name__ for kind in rejections],
+                  'rejection_type_negatives': negative_checks}))
 """
     environment = {key: value for key, value in os.environ.items() if key != "COVERAGE_PROCESS_START"}
     result = subprocess.run(  # noqa: S603 # 固定のPython実行ファイルと検査スクリプトを引数配列で起動するため
         [sys.executable, "-c", script, str(source), str(receipt)],
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
         env=environment,
         timeout=30,
     )
+    assert result.returncode == 0, result.stderr
     identity = json.loads(result.stdout)
     assert identity["runtime"] == "cpython" and identity["version"].startswith("3.")
     assert identity["package"] == "packages.frontend.src.web_app" and identity["sha256"] == checksum
     assert identity["imports"] == {alias: "packages.model.src." + name for alias, name in expected.items()}
     assert identity["business_fixture"] == "test_native_data_model_business_routes"
-    assert identity["business_rejections"] == ["ValueError", "ValueError"]
+    assert identity["business_rejections"] == [
+        "packages.model.src.spreadsheet_rules.EditViolation",
+        "builtins.ValueError",
+    ]
+    assert identity["rejection_type_negatives"] == 5
     report = json.loads(receipt.read_text())
     assert len(report["files"]) == 1
     path, measured = next(iter(report["files"].items()))

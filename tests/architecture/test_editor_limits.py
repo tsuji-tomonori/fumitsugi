@@ -151,6 +151,33 @@ def check_draft_response_matcher(expected_error):
     assert not draft_response_matches(native_body, saved)
     assert not draft_response_matches(native_body, saved | {"spreadsheet": native | {"tables": [{"name": "別"}]}})
 
+    # 新しい表の削除履歴は空配列だけを正規化で省略できる。実入力モデルの保存形式を照合する。
+    document = "a" * 32
+    removed = document + "/removed"
+    workbook = {
+        "format_version": 1,
+        "document": document,
+        "tables": [],
+        "placements": [],
+        "removed_tables": [],
+    }
+    empty_body = body | {"spreadsheet": workbook}
+    empty_saved = PersonalDraft.model_validate(empty_body).model_dump(mode="json") | {"generation": 1}
+    assert "removed_tables" not in empty_saved["spreadsheet"]
+    assert draft_response_matches(empty_body, empty_saved)
+    deleted_body = body | {"spreadsheet": workbook | {"removed_tables": [removed]}}
+    deleted_saved = PersonalDraft.model_validate(deleted_body).model_dump(mode="json") | {"generation": 1}
+    assert deleted_saved["spreadsheet"]["removed_tables"] == [removed]
+    assert draft_response_matches(deleted_body, deleted_saved)
+    assert not draft_response_matches(deleted_body, empty_saved)
+    for wrong_history in ([], [document + "/different"], [removed, removed], None, False, ""):
+        assert not draft_response_matches(
+            deleted_body,
+            deleted_saved | {"spreadsheet": deleted_saved["spreadsheet"] | {"removed_tables": wrong_history}},
+        )
+    for unexpected in (None, False, "", {}, [removed]):
+        assert not submitted_content_matches({"removed_tables": unexpected}, {})
+
     class ServiceUnavailable(Exception):
         pass
 
