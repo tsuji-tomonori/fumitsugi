@@ -112,6 +112,10 @@ def generate(require_infra=False, out=Path("build/evidence")):
 
         infrastructure = json.loads(template.read_text(encoding="utf-8"))
         from packages.tools.ci.capacity import REPORT, sha_file, validate_report
+        from packages.tools.ci.native_pyodide_unit import REPORT as NATIVE_PURE
+        from packages.tools.ci.native_pyodide_unit import markdown as native_pure_summary
+        from packages.tools.ci.native_spreadsheet_coverage import REPORT as NATIVE_COVERAGE
+        from packages.tools.ci.native_spreadsheet_coverage import markdown as native_coverage_summary
         from packages.tools.ci.provenance import identity
 
         capacity_file = out / REPORT.name
@@ -215,6 +219,17 @@ def generate(require_infra=False, out=Path("build/evidence")):
                 "## ブラウザー専用の行・分岐計測",
                 "",
                 *browser_coverage_summary(json.loads((out / BROWSER_COVERAGE.name).read_text())["report"]),
+                "",
+                "## 表計算有効版の独立ブラウザー計測",
+                "",
+                *native_coverage_summary(
+                    json.loads((out / NATIVE_COVERAGE.name).read_text())["measurements"]["report"]
+                ),
+                "",
+                "## 配布Wasm純処理の独立単体検査",
+                "",
+                f"[全計測位置と独立fixture証跡]({NATIVE_PURE.name})",
+                *native_pure_summary(json.loads((out / NATIVE_PURE.name).read_text())["report"]),
             ],
         )
     from packages.tools.ci.guide_traceability import write as write_guide_traceability

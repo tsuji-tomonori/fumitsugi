@@ -2,7 +2,7 @@
 
 
 def clear_reader_chat(state):
-    for key in ("reader_turns", "reader_question", "reader_excerpt"):
+    for key in ("reader_turns", "reader_question", "reader_excerpt", "reader_native"):
         state.pop(key, None)
 
 

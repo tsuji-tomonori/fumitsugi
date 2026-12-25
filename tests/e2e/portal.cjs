@@ -10,10 +10,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
   const browser = await chromium.launch({ headless: true });
   try {
     const {captureOn,captured,complete}=require("./guide_capture.cjs").createCapture("portal");
-    const sample = await browser.newPage();
-    await sample.setContent('<p style="font:48px Arial;background:white;color:black">reader@example.com</p>');
-    await sample.locator("p").screenshot({path:"build/privacy-control.png"});
-    await sample.close();
+    await require("./privacy_control.cjs")(browser);
     const loginContext = await browser.newContext();
     const loginPage = await loginContext.newPage();
     await loginPage.goto("http://127.0.0.1:8042/#/questions");

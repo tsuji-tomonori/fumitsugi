@@ -104,6 +104,8 @@ jobs:
         run: |
           base="${BASE:-$(git rev-parse HEAD^1)}"
           uv run --locked python -m packages.tools.testing.tools_cli_coverage --base "$base" >> "$GITHUB_STEP_SUMMARY"
+          reader=$(uv run --locked python -c 'from packages.tools.testing.native_spreadsheet_compatibility import LEGACY_READER; print(LEGACY_READER)')
+          git cat-file -e "$reader^{commit}" || git fetch --no-tags origin "$reader"
           uv run --locked python -m packages.tools.testing.native_spreadsheet_compatibility >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.testing.approval_graph_compatibility --base "$base" >> "$GITHUB_STEP_SUMMARY"
       - name: モデルと実装で同じ操作列を再生し、早期公開の変異を検出
@@ -111,7 +113,7 @@ jobs:
           python -m packages.tools.testing.publication_replay
           uv run --locked pytest -q tests/test_publication.py::test_model_publication_replay tests/test_storage.py::test_publication_interruptions
           uv run --locked pytest -q --junitxml=build/model-unit.xml tests/test_model_authorization.py::test_authorization_decisions tests/test_model_authorization.py::test_model_case_coverage tests/test_model_authorization.py::test_lifecycle96_inventory tests/test_model_authorization.py::test_remaining_lifecycle96_inventory
-          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay tests/test_model_authorization.py::test_extended_lifecycle96 tests/test_model_authorization.py::test_remaining_lifecycle96
+          uv run --locked pytest -q --junitxml=build/model-http.xml tests/test_model_authorization.py::test_authorization_http_replay tests/test_model_authorization.py::test_extended_lifecycle96 tests/test_model_authorization.py::test_remaining_lifecycle96 tests/test_model_authorization.py::test_archive96
       - name: 保存種別の形式対応を同じSHAの実HTTP・確定行と照合
         run: uv run --locked python -m packages.tools.ci.quint_checks --implementation-only >> "$GITHUB_STEP_SUMMARY"
       - name: 両新形式の停止時に表付き版と承認・閲覧の整合性を再生
@@ -133,6 +135,7 @@ jobs:
             build/cedar-operations96.json
             build/cedar-lifecycle96.json
             build/cedar-remaining96.json
+            build/cedar-archive96.json
             build/cedar-differences.json
             build/approval-graph-compatibility.json
             build/native-spreadsheet-compatibility.json
@@ -525,12 +528,17 @@ jobs:
         run: |
           mkdir -p build/evidence
           npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
-          python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
           node tests/e2e/privacy_control.cjs
           .venv/bin/python -m packages.tools.ci.native_spreadsheet_browser >> "$GITHUB_STEP_SUMMARY"
           command -v tesseract >/dev/null || sudo apt-get install -y tesseract-ocr
           .venv/bin/python -m packages.tools.ci.screen_privacy build/evidence/native-guides build/privacy-control.png
-          python -m packages.tools.ci.provenance stamp native-browser .
+          .venv/bin/python -m packages.tools.ci.provenance stamp native-browser .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
@@ -542,6 +550,7 @@ jobs:
             packages/frontend/dist
             build/evidence/native-spreadsheet-browser.json
             build/evidence/native-guides
+            build/evidence/native-print
   distribution:
     needs: [distribution-core, native-browser]
     outputs:
@@ -555,6 +564,8 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
@@ -570,13 +581,250 @@ jobs:
           CORE_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
           NATIVE_BROWSER_PRODUCER: ${{ toJSON(needs.native-browser.outputs) }}
         run: |
-          python -m packages.tools.ci.native_distribution "$RUNNER_TEMP/distribution-core" "$RUNNER_TEMP/native-browser" "$RUNNER_TEMP/combined-distribution"
+          .venv/bin/python -m packages.tools.ci.native_distribution "$RUNNER_TEMP/distribution-core" "$RUNNER_TEMP/native-browser" "$RUNNER_TEMP/combined-distribution"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
           name: distribution-${{ github.run_attempt }}
           if-no-files-found: error
           path: ${{ runner.temp }}/combined-distribution/
+  native-coverage-a:
+    needs: [distribution-core]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-coverage-distribution
+          digest-mismatch: error
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pyodide-coverage-wheels
+          key: native-coverage-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
+      - name: 同一配布版で隔離表計算の実計測 A を行う
+        env:
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
+          DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
+        run: |
+          source="$RUNNER_TEMP/native-coverage-distribution"
+          .venv/bin/python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
+          cp -a "$source/build/verified-site" packages/frontend/dist
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
+          .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
+            "$RUNNER_TEMP/pyodide-coverage-wheels" --distribution "$source" --collect-part a --output build/evidence/native-spreadsheet-coverage-part-a.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-coverage-a-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/native-spreadsheet-coverage-part-a.json
+  native-coverage-b:
+    needs: [distribution-core]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-coverage-distribution
+          digest-mismatch: error
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pyodide-coverage-wheels
+          key: native-coverage-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
+      - name: 同一配布版で隔離表計算の実計測 B を行う
+        env:
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
+          DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
+        run: |
+          source="$RUNNER_TEMP/native-coverage-distribution"
+          .venv/bin/python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
+          cp -a "$source/build/verified-site" packages/frontend/dist
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
+          .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
+            "$RUNNER_TEMP/pyodide-coverage-wheels" --distribution "$source" --collect-part b --output build/evidence/native-spreadsheet-coverage-part-b.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-coverage-b-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/native-spreadsheet-coverage-part-b.json
+  native-coverage-c:
+    needs: [distribution-core]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/native-coverage-distribution
+          digest-mismatch: error
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pyodide-coverage-wheels
+          key: native-coverage-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
+      - name: 同一配布版で隔離表計算の実計測 C を行う
+        env:
+          NODE_PATH: ${{ runner.temp }}/fumitsugi-browser/node_modules
+          DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
+        run: |
+          source="$RUNNER_TEMP/native-coverage-distribution"
+          .venv/bin/python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
+          cp -a "$source/build/verified-site" packages/frontend/dist
+          npm install --prefix "$RUNNER_TEMP/fumitsugi-browser" playwright@1.56.1
+          .venv/bin/python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright" install chromium --with-deps
+          if ! command -v pdftotext >/dev/null || [ -z "$(fc-list :lang=ja)" ]; then
+            sudo apt-get install -y poppler-utils fonts-noto-cjk
+          fi
+          command -v pdftotext >/dev/null
+          test -n "$(fc-list :lang=ja)"
+          .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
+            "$RUNNER_TEMP/pyodide-coverage-wheels" --distribution "$source" --collect-part c --output build/evidence/native-spreadsheet-coverage-part-c.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-coverage-c-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/native-spreadsheet-coverage-part-c.json
+  native-coverage:
+    needs: [distribution-core, native-coverage-a, native-coverage-b, native-coverage-c]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
+          path: ${{ runner.temp }}/native-coverage-distribution
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native-coverage-a.outputs.artifact }}
+          path: ${{ runner.temp }}/native-coverage-part-a
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native-coverage-b.outputs.artifact }}
+          path: ${{ runner.temp }}/native-coverage-part-b
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native-coverage-c.outputs.artifact }}
+          path: ${{ runner.temp }}/native-coverage-part-c
+          digest-mismatch: error
+      - name: 同一版の独立した隔離工程を全量・重複なしで照合して結合する
+        env:
+          DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
+          PART_PRODUCERS: '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }},"c":${{ toJSON(needs.native-coverage-c.outputs) }}}'
+        run: |
+          source="$RUNNER_TEMP/native-coverage-distribution"
+          .venv/bin/python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
+          .venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage \
+            --distribution "$source" --merge-part-a "$RUNNER_TEMP/native-coverage-part-a/native-spreadsheet-coverage-part-a.json" \
+            --merge-part-b "$RUNNER_TEMP/native-coverage-part-b/native-spreadsheet-coverage-part-b.json" \
+            --merge-part-c "$RUNNER_TEMP/native-coverage-part-c/native-spreadsheet-coverage-part-c.json" \
+            --output build/evidence/native-spreadsheet-coverage.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-coverage-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/native-spreadsheet-coverage.json
+  native-pyodide-unit:
+    needs: [distribution-core]
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
+      attempt: ${{ github.run_attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.VERIFIED_COMMIT }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.distribution-core.outputs.artifact }}
+          path: ${{ runner.temp }}/native-pure-distribution
+          digest-mismatch: error
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pyodide-coverage-wheels
+          key: native-pure-wheels-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/tools/build_frontend.py', 'packages/tools/ci/browser_coverage.py') }}
+      - name: 固定製品Wasmの独立純処理実測を行う
+        env:
+          DISTRIBUTION_PRODUCER: ${{ toJSON(needs.distribution-core.outputs) }}
+        run: |
+          source="$RUNNER_TEMP/native-pure-distribution"
+          .venv/bin/python -m packages.tools.ci.provenance check-extracted distribution-core "$source"
+          cp -a "$source/build/verified-site" packages/frontend/dist
+          .venv/bin/python -c 'import json,sys; from pathlib import Path; from packages.tools.build_frontend import DIST; from packages.tools.ci.browser_coverage import LOCK,prepare_wheels; prepare_wheels(Path(sys.argv[1]),json.loads((DIST/LOCK).read_text()))' "$RUNNER_TEMP/pyodide-coverage-wheels"
+          node packages/tools/testing/frontend_pyodide_unit.cjs "$RUNNER_TEMP/pyodide-coverage-wheels" "$RUNNER_TEMP/native-pure-receipt.json"
+          .venv/bin/python -m packages.tools.ci.native_pyodide_unit --distribution "$source" --receipt "$RUNNER_TEMP/native-pure-receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-pyodide-unit-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: build/evidence/native-pyodide-unit.json
   scale:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -609,7 +857,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
-    needs: [acceptance, distribution, scale, architecture, replay, references]
+    needs: [acceptance, distribution, scale, architecture, replay, references, native-coverage-a, native-coverage-b, native-coverage-c, native-coverage, native-pyodide-unit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -626,7 +874,7 @@ jobs:
           path: ${{ runner.temp }}/verified-distribution
           digest-mismatch: error
       - name: 配布と同じ展開先の契約を照合し、証跡の入力を配置
-        run: python -m packages.tools.ci.provenance stage-reports distribution "$RUNNER_TEMP/verified-distribution"
+        run: uv run --locked --all-groups python -m packages.tools.ci.provenance stage-reports distribution "$RUNNER_TEMP/verified-distribution"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.acceptance.outputs.artifact }}
@@ -681,12 +929,44 @@ jobs:
           source="$RUNNER_TEMP/verified-reachability/reachability.json"
           uv run --locked python -m packages.tools.ci.reachability "$source" --check-attempt "$PRODUCER_ATTEMPT"
           cp -- "$source" build/evidence/reachability.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native-coverage.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-native-coverage
+          digest-mismatch: error
+      - name: 表計算の独立計測元と同一配布・実行位置を照合して証跡に追加
+        env:
+          PRODUCER_ATTEMPT: ${{ needs.native-coverage.outputs.attempt }}
+          PART_PRODUCERS: '{"a":${{ toJSON(needs.native-coverage-a.outputs) }},"b":${{ toJSON(needs.native-coverage-b.outputs) }},"c":${{ toJSON(needs.native-coverage-c.outputs) }}}'
+        run: |
+          source="$RUNNER_TEMP/verified-native-coverage/native-spreadsheet-coverage.json"
+          export DISTRIBUTION_PRODUCER="$(jq -c .core "$RUNNER_TEMP/verified-distribution/build/evidence/distribution-producers.json")"
+          uv run --locked --all-groups python -m packages.tools.ci.native_spreadsheet_coverage \
+            --distribution "$RUNNER_TEMP/verified-distribution" --baseline-distribution "$RUNNER_TEMP/verified-distribution" --output "$source" \
+            --check-attempt "$PRODUCER_ATTEMPT" --final-output build/evidence/native-spreadsheet-coverage.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.native-pyodide-unit.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-native-pure-unit
+          digest-mismatch: error
+      - name: Wasm純処理の実測・配布製品・fixtureを独立照合して証跡に追加
+        env:
+          PRODUCER_ATTEMPT: ${{ needs.native-pyodide-unit.outputs.attempt }}
+        run: |
+          source="$RUNNER_TEMP/verified-native-pure-unit/native-pyodide-unit.json"
+          export DISTRIBUTION_PRODUCER="$(jq -c .core "$RUNNER_TEMP/verified-distribution/build/evidence/distribution-producers.json")"
+          uv run --locked --all-groups python -m packages.tools.ci.native_pyodide_unit --distribution "$RUNNER_TEMP/verified-distribution" --output "$source" --check-attempt "$PRODUCER_ATTEMPT"
+          cp -- "$source" build/evidence/
       - name: 設計資料・項目別証跡を生成し、本文と実行結果を照合
         env:
           PRODUCERS: ${{ toJSON(needs) }}
+          NATIVE_PRODUCER_REQUIRED: "1"
+          NATIVE_PART_PRODUCERS_REQUIRED: "1"
+          NATIVE_PURE_PRODUCER_REQUIRED: "1"
         run: |
           python -m packages.tools.ci.provenance check acceptance build
           python -m packages.tools.ci.provenance check scale build/evidence
+          uv run --locked python -m packages.tools.ci.design_check --inputs "$RUNNER_TEMP/verified-distribution"
           uv run --locked python -m packages.tools.ci.requirements
           uv run --locked python -m packages.tools.ci.rollout
           uv run --locked python -m packages.tools.testing.evidence
@@ -746,7 +1026,7 @@ jobs:
   G5:
     outputs:
       verified: ${{ needs.reports.outputs.artifact }}
-    needs: [reports]
+    needs: [reports, native-pyodide-unit, native-coverage-a, native-coverage-b, native-coverage-c, native-coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -754,7 +1034,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'length == 1 and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -e 'length == 6 and all(.[]; .result == "success")' <<< "$RESULTS"
   test:
     outputs:
       verified: ${{ needs.G5.outputs.verified }}
@@ -770,6 +1050,7 @@ jobs:
         with:
           ref: ${{ env.VERIFIED_COMMIT }}
           persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.G4.outputs.accepted }}
@@ -777,7 +1058,7 @@ jobs:
           path: build
       - name: 受入条件と網羅率の実測を最終判定する
         run: |
-          python -m packages.tools.ci.acceptance_verdict build > "$RUNNER_TEMP/verdict.json"
+          uv run --locked --group dev python -m packages.tools.ci.acceptance_verdict build > "$RUNNER_TEMP/verdict.json"
           cat "$RUNNER_TEMP/verdict.json" >> "$GITHUB_STEP_SUMMARY"
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

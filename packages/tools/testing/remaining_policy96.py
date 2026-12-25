@@ -136,7 +136,9 @@ def expected_status(actor, op):
 
 def inventory(spec):
     base = inventory96(spec)
-    extra = {r[1] for r in OPERATIONS.values()}
+    from packages.tools.testing.archive_policy96 import ROUTE as archive_route
+
+    extra = {r[1] for r in OPERATIONS.values()} | {archive_route}
     remainder = {r["route"] for r in base["excluded"]}
     # 既存監査出力に失効後の検索票を追加で試すため、その1ルートの重複は意図したもの。
     if extra - remainder != {"POST /api/audit-export"} or remainder - extra:
@@ -145,7 +147,7 @@ def inventory(spec):
         "covered": sorted(set(base["covered"]) | extra),
         "excluded": [],
         "total": base["total"],
-        "scope": "各操作に登録した主体・状態・投影だけ。全入力の保証ではない。",
+        "scope": "各操作に登録した主体・状態・投影だけ。固定公開履歴はarchive96の独立実測を含む。全入力の保証ではない。",
     }
 
 

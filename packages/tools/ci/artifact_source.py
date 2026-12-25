@@ -27,22 +27,68 @@ def producers(jobs, attempt):
     return data
 
 
-def report_sources(jobs, attempt):
+def report_sources(jobs, attempt, *, require_native=False, require_native_pure=False, require_native_parts=False):
     """既存の配布証跡と独立計測を紐付け、以前の公開済み生成元台帳との互換性を保つ。"""
     if not {"architecture", "replay"} <= jobs.keys():
         raise ValueError("独立計測の生成元が不足しています。")
     if "references" not in jobs:
         raise ValueError("到達性の生成元が不足しています。")
+    if require_native and "native-coverage" not in jobs:
+        raise ValueError("表計算計測の生成元が不足しています。")
+    if require_native_pure and "native-pyodide-unit" not in jobs:
+        raise ValueError("Wasm純処理の生成元が不足しています。")
+    parts = {"native-coverage-a", "native-coverage-b", "native-coverage-c"}
+    split = bool(parts & jobs.keys()) or require_native_parts
+    if split and (parts | {"native-coverage"}) - jobs.keys():
+        raise ValueError("表計算分割計測の生成元が不足しています。")
     core = producers(
-        {key: job for key, job in jobs.items() if key not in {"architecture", "replay", "references"}}, attempt
+        {
+            key: job
+            for key, job in jobs.items()
+            if key
+            not in {"architecture", "replay", "references", "native-coverage", "native-pyodide-unit"} | parts
+        },
+        attempt,
     )
     coverage = producer_output("architecture", jobs["architecture"], attempt)
     cli = producer_output("replay", jobs["replay"], attempt)
     reachability = producer_output("references", jobs["references"], attempt)
-    all_outputs = [*core.values(), coverage, cli, reachability]
+    optional = (
+        {"native_coverage": producer_output("native-coverage", jobs["native-coverage"], attempt)}
+        if "native-coverage" in jobs
+        else {}
+    )
+    if "native-pyodide-unit" in jobs:
+        pure = producer_output("native-pyodide-unit", jobs["native-pyodide-unit"], attempt)
+        if int(pure["attempt"]) != attempt:
+            raise ValueError("Wasm純処理の過去試行を採用できません。")
+        optional["native_pure_unit"] = pure
+    part_outputs = {}
+    if split:
+        for name in sorted(parts):
+            out = producer_output(name, jobs[name], attempt)
+            if int(out["attempt"]) != attempt:
+                raise ValueError("表計算分割計測の過去試行を採用できません。")
+            part_outputs[name.removeprefix("native-coverage-")] = out
+        if int(optional["native_coverage"]["attempt"]) != attempt:
+            raise ValueError("表計算結合の過去試行を採用できません。")
+        digests = {
+            out["digest"].removeprefix("sha256:") for out in (*part_outputs.values(), optional["native_coverage"])
+        }
+        if len(digests) != len(part_outputs) + 1:
+            raise ValueError("表計算分割・結合の成果物ハッシュが重複しています。")
+    all_outputs = [*core.values(), coverage, cli, reachability, *optional.values(), *part_outputs.values()]
+    if part_outputs:
+        optional["native_coverage_parts"] = part_outputs
     if len({int(job["artifact"]) for job in all_outputs}) != len(all_outputs):
         raise ValueError("独立計測の生成元が重複しています。")
-    return {"jobs": core, "provenance_coverage": coverage, "tools_cli_coverage": cli, "reachability": reachability}
+    return {
+        "jobs": core,
+        "provenance_coverage": coverage,
+        "tools_cli_coverage": cli,
+        "reachability": reachability,
+        **optional,
+    }
 
 
 def select(jobs, artifacts, name, sha, run):
@@ -113,6 +159,12 @@ if __name__ == "__main__":
         from packages.tools.ci.provenance import identity
 
         attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
-        data = report_sources(json.loads(os.environ["PRODUCERS"]), attempt)
+        data = report_sources(
+            json.loads(os.environ["PRODUCERS"]),
+            attempt,
+            require_native=os.getenv("NATIVE_PRODUCER_REQUIRED") == "1",
+            require_native_pure=os.getenv("NATIVE_PURE_PRODUCER_REQUIRED") == "1",
+            require_native_parts=os.getenv("NATIVE_PART_PRODUCERS_REQUIRED") == "1",
+        )
         report = {"source": identity(), "attempt": attempt, **data}
         Path("build/evidence/producers.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

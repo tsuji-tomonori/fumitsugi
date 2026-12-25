@@ -12,11 +12,18 @@ from aws_cdk.assertions import Template
 
 
 def prepare_synthesis(work):
+    from packages.infra.approval_graph_floor import reader_sources
+
+    root = Path(__file__).resolve().parents[2]
     for asset in ("build/lambda", "build/encoder", "packages/frontend/dist"):
         directory = work / asset
         directory.mkdir(parents=True)
         (directory / "asset.txt").write_text(asset, encoding="utf-8")
     (work / "build/dsql-layer.zip").write_bytes(b"fixture")
+    for filename in reader_sources(root):
+        destination = work / "build/lambda" / filename
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / filename, destination)
 
 
 def synthesize(work, pins=None):
@@ -51,6 +58,7 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     from aws_cdk import App, Environment
 
     from packages.infra.app import PortalStack
+    from packages.infra.approval_graph_floor import reader_contract
 
     prepare_synthesis(tmp_path)
     monkeypatch.delenv("GITHUB_SHA", raising=False)
@@ -78,10 +86,21 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     assert api_default["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "0"
     assert default.to_json()["Outputs"]["ApprovalGraphFloor"]["Value"] == "null"
     assert default.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"] == "null"
-    assert api_default["FUMITSUGI_NATIVE_SPREADSHEET_FORMAT"] == "1"
+    assert api_default["FUMITSUGI_NATIVE_SPREADSHEET_FORMAT"] == "2"
+    assert api_default["FUMITSUGI_SHARED_READER_SHA256"] == reader_contract(tmp_path / "build/lambda")
     assert api_default["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"
+    assert (
+        api_default["FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"]
+        == api_default["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"]
+        == "0"
+    )
     graph_file = tmp_path / "graph.json"
-    floor = {"version": 9, "source_sha": "c" * 40, "production_run": 17}
+    floor = {
+        "version": 9,
+        "source_sha": "c" * 40,
+        "production_run": 17,
+        "reader_contract": reader_contract(tmp_path / "build/lambda"),
+    }
     graph_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 18}))
     native_file = tmp_path / "native.json"
     native_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
@@ -92,6 +111,7 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
         if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
     ]
     assert api_active["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "1"
+    assert api_active["FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"] == "18"
     assert json.loads(active.to_json()["Outputs"]["ApprovalGraphFloor"]["Value"]) == floor
     assert json.loads(active.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"]) == floor
     assert api_active["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"

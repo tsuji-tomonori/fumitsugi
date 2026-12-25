@@ -62,10 +62,10 @@ def encode(texts, prefix, stats):
 
 
 def similar(query, sections, scores):
-    from packages.agent.src.retrieval import rank
+    from packages.agent.src.retrieval import evidence_key, rank
 
     lexical = rank(query, sections)
-    positions = {(s["revision"], s["section"]): i for i, s in enumerate(lexical)}
+    positions = {evidence_key(s): i for i, s in enumerate(lexical)}
     if not scores:
         return lexical
     from botocore.exceptions import BotoCoreError, ClientError
@@ -80,8 +80,8 @@ def similar(query, sections, scores):
         return lexical
     results = []
     for s in sections:
-        key = s["revision"], s["section"]
-        candidate = scores.get(key)
+        key = evidence_key(s)
+        candidate = None if s.get("native") else scores.get((s["revision"], s["section"]))
         if isinstance(candidate, dict):
             candidate = (
                 candidate["values"] if model_used.get() and candidate["model"] == model_used.get() else None

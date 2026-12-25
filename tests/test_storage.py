@@ -89,8 +89,188 @@ def test_migration(monkeypatch, expected_error, tmp_path, request):
     request.node.user_properties.append(("storage_migration97", json.dumps(receipt, sort_keys=True)))
 
 
-def test_worker_retries(monkeypatch):
-    """索引に失敗したメッセージだけを再配信する。"""
+def test_worker_retries(monkeypatch, expected_error):
+    """索引に失敗したメッセージだけを再配信し、送信・確定版・再送の依存境界を独立に検証する。"""
+    import hashlib
+    import json
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import boto3
+
+    from packages.backend.src import native_evidence, native_review, outbox, spreadsheet
+    from packages.backend.src.event_log import Failure, Operation
+    from tests.test_native_evidence import fixture_book
+    from tests.test_native_spreadsheets import payload
+
+    calls, events, sent, emitted = [], [], [], []
+    records = {}
+
+    class DB:
+        def get(self, kind, key):
+            return records.get((kind, key))
+
+        def rows(self, kind):
+            return [row for (category, _), row in records.items() if category == kind]
+
+        def put(self, kind, row):
+            records[(kind, row["id"])] = row
+            calls.append(("put", kind, row["id"]))
+
+        def remove(self, kind, key):
+            records.pop((kind, key), None)
+            calls.append(("remove", kind, key))
+
+    db = DB()
+
+    @contextmanager
+    def transaction(write=False):
+        assert write is True
+        events.append("begin")
+        try:
+            yield db
+        except Exception:
+            events.append("failure")
+            raise
+        else:
+            events.append("commit")
+
+    def send_message(**values):
+        sent.append(values)
+        if values["MessageBody"] == "broken":
+            raise OSError("synthetic queue failure")
+
+    def sqs(service, **kwargs):
+        assert service == "sqs" and kwargs["config"].connect_timeout == 1
+        return SimpleNamespace(send_message=send_message)
+
+    monkeypatch.setattr(boto3, "client", sqs)
+    monkeypatch.setattr(outbox, "transaction", transaction)
+    monkeypatch.setattr(outbox, "emit", lambda *values: emitted.append(values))
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    outbox.dispatch([{"id": "none", "trace": "trace"}])
+    outbox.recover()
+    assert sent == [] and events == []
+    monkeypatch.setenv("QUEUE_URL", "synthetic://queue")
+    outbox.dispatch([{"id": "ok", "trace": "trace-a"}, {"id": "broken", "trace": "trace-b"}])
+    assert [s["MessageBody"] for s in sent] == ["ok", "broken"]
+    assert sent[0] == {
+        "QueueUrl": "synthetic://queue",
+        "DelaySeconds": 60,
+        "MessageBody": "ok",
+        "MessageAttributes": {"trace": {"DataType": "String", "StringValue": "trace-a"}},
+    }
+    assert emitted == [(Operation.PUBLICATION, 503, Failure.ASYNC)]
+    monkeypatch.setattr(outbox.time, "time", lambda: 1000)
+    outbox.recover()
+    assert events == ["begin", "commit"] and calls == []
+    for job in (
+        {"id": "b", "retry_at": 900, "trace": "b"},
+        {"id": "a", "retry_at": 900, "trace": "a"},
+        {"id": "later", "retry_at": 1100, "trace": "later"},
+    ):
+        records["outbox", job["id"]] = job
+    delivered = []
+
+    def after_commit(jobs):
+        assert events[-1] == "commit"
+        delivered.extend(j["id"] for j in jobs)
+
+    monkeypatch.setattr(outbox, "dispatch", after_commit)
+    outbox.recover()
+    outbox.recover()
+    outbox.recover()
+    assert delivered == ["a", "b"] and {row["id"]: row["retry_at"] for row in db.rows("outbox")} == {
+        "a": 1300,
+        "b": 1300,
+        "later": 1100,
+    }
+    assert calls == [("put", "outbox", "a"), ("put", "outbox", "b")]
+    with monkeypatch.context() as isolate:
+        isolate.setattr(db, "rows", lambda _: (_ for _ in ()).throw(OSError("db unavailable")))
+        outbox.recover()
+    assert events[-1] == "failure" and emitted[-1] == (Operation.PUBLICATION, 503, Failure.ASYNC)
+    assert delivered == ["a", "b"]
+
+    # 同じworkerを実行し、版の公開状態・原本の検証・索引/通知/再送待ちの操作順を確認する。
+    records.clear()
+    calls.clear()
+    requests = []
+    document = "a" * 32
+    book = spreadsheet.Workbook.model_validate(fixture_book(document, 3500)).model_dump()
+    content = payload({"id": document, "sequence": 1}, book)
+    receipt = native_review.derivation_receipt(book)
+    bodies = {
+        "plain": {"sections": [{"heading": "手順", "text": "旧本文"}]},
+        "native": {"sections": content["sections"], "spreadsheet": book, "native_derivation": receipt},
+        "unverified": {"sections": content["sections"], "spreadsheet": book},
+        "failure": {"sections": [{"heading": "失敗", "text": "未確定"}]},
+    }
+    for key in ("plain", "native", "unverified", "failure"):
+        target = document if key in {"native", "unverified"} else "doc-" + key
+        if key != "unverified":
+            records["doc", target] = {"id": target, "published": key}
+        records["outbox", key] = {"id": key, "document": target}
+    records["outbox", "stale"] = {"id": "stale", "document": "doc-plain"}
+    records["outbox", "missing-doc"] = {"id": "missing-doc", "document": "absent"}
+    for key in ("native", "unverified"):
+        records["rev", key] = {"id": key, "document": document, "spreadsheet_digest": spreadsheet.digest(book)}
+    records["rev", "native"]["native_derivation"] = receipt
+    monkeypatch.setattr(worker, "transaction", transaction)
+    monkeypatch.setattr(worker, "Objects", lambda: SimpleNamespace(read=lambda key: bodies[key]))
+    monkeypatch.setattr(worker, "model_used", SimpleNamespace(get=lambda: "合成モデル"))
+
+    def vectors(texts, prefix):
+        requests.append((texts, prefix))
+        if texts == ["失敗 未確定"]:
+            raise OSError("synthetic encoder failure")
+        return [[1, 0]]
+
+    monkeypatch.setattr(worker, "vectors", vectors)
+    worker.process("not-queued")
+    assert calls == [] and requests == []
+    worker.process("stale")
+    worker.process("missing-doc")
+    assert calls == [("remove", "outbox", "stale"), ("remove", "outbox", "missing-doc")]
+    calls.clear()
+    worker.process("plain")
+    assert calls == [("put", "index", "plain"), ("put", "notice", "plain"), ("remove", "outbox", "plain")]
+    assert records["index", "plain"] == {
+        "id": "plain",
+        "sections": bodies["plain"]["sections"],
+        "model_embeddings": [[1, 0]],
+        "encoder": "合成モデル",
+    }
+    assert records["notice", "plain"] == {"id": "plain", "document": "doc-plain"}
+    calls.clear()
+    worker.process("native")
+    assert calls == [("put", "index", "native"), ("put", "notice", "native"), ("remove", "outbox", "native")]
+    indexed = records["index", "native"]
+    projected = list(native_evidence.projections(book))
+    raw = b"".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+        for item in projected
+    )
+    assert indexed["native_source"] == receipt
+    assert indexed["native_projection"] == {
+        "version": 1,
+        "count": len(projected),
+        "digest": hashlib.sha256(raw).hexdigest(),
+    }
+    assert requests[-1][1] == "検索文書: " and not any("<!--" in text for text in requests[-1][0])
+    records["doc", document]["published"] = "unverified"
+    worker.process("unverified")
+    assert records["index", "unverified"]["native_source"] is None
+    assert records["index", "unverified"]["native_projection"] == {
+        "version": 1,
+        "count": 0,
+        "digest": hashlib.sha256(b"").hexdigest(),
+    }
+    calls.clear()
+    with expected_error(OSError, match="encoder failure"):
+        worker.process("failure")
+    assert events[-1] == "failure" and calls == [] and ("outbox", "failure") in records
+    assert ("index", "failure") not in records and ("notice", "failure") not in records
 
     def process(key):
         if key == "unavailable":
@@ -173,7 +353,7 @@ def test_store_records(tmp_path, monkeypatch):
     assert objects.read("one") == {"title": "本文"}
 
 
-def test_lifecycle_cleanup(wiki, expected_error):
+def test_lifecycle_cleanup(wiki, expected_error, monkeypatch):
     """後片付けは実行名・所有者・閲覧範囲を検証し、別グループと通常の文書を保持する。"""
     from packages.backend.src.verification_cleanup import cleanup
 
@@ -200,6 +380,139 @@ def test_lifecycle_cleanup(wiki, expected_error):
     cleanup(db, marker, ["owner", "lead", "reader"], removed.append)
     assert removed == ["revision"] and db.get("doc", "doc") is None and db.get("rev", "revision") is None
     assert db.get("group", "all") is None and db.get("group", "keep") and db.get("doc", "keep")
+
+    # Lambda入口は実クラウドを使わず、名前・版・主体・原本キーを厳格に証明した後だけ削除を許す。
+    from contextlib import contextmanager
+    from copy import deepcopy
+
+    import boto3
+
+    from packages.backend.src import verification_cleanup
+
+    valid_revision = "b" * 32
+    actors = ["owner", "lead", "reader"]
+    groups = [
+        {"id": "all", "name": marker + "-閲覧", "leaders": ["owner"], "members": ["lead", "reader"]},
+        project,
+        {"id": "keep", "name": "通常の組織"},
+    ]
+    docs = [doc | {"published": valid_revision}, {"id": "keep", "project": "keep"}]
+    revisions = [{"id": valid_revision, "document": "doc", "author": "owner", "title": marker}]
+    deleted, bodies = [], []
+
+    class CleanupDB:
+        def __init__(self):
+            self.groups, self.docs, self.revisions = deepcopy((groups, docs, revisions))
+            self.events = [{"id": "audit-own", "document": "doc"}, {"id": "audit-other", "document": "keep"}]
+
+        def rows(self, kind):
+            return {"doc": self.docs, "group": self.groups}[kind]
+
+        def get(self, kind, key):
+            assert kind == "rev"
+            return next((r for r in self.revisions if r["id"] == key), None)
+
+        def document_audit(self, key):
+            return [row for row in self.events if row["document"] == key]
+
+        def remove(self, kind, key):
+            deleted.append((kind, key))
+
+    for mutation, failure in (
+        (lambda d: d.groups.append(d.groups[0].copy()), "重複"),
+        (lambda d: d.groups[0].update(members=["lead"]), "閲覧グループ"),
+        (lambda d: d.groups.pop(0), "プロジェクト"),
+        (lambda d: d.groups[1].update(members=["other"]), "プロジェクト"),
+        (lambda d: d.docs[0].update(owner="other"), "所有者"),
+        (lambda d: d.revisions.clear(), "検証版"),
+        (lambda d: d.revisions[0].update(title="普通の文書"), "検証版"),
+    ):
+        fixture = CleanupDB()
+        mutation(fixture)
+        with expected_error(ValueError, match=failure):
+            cleanup(fixture, marker, actors, bodies.append)
+        assert deleted == [] and bodies == []
+    fixture = CleanupDB()
+    fixture.groups.pop(1)
+    cleanup(fixture, marker, actors, bodies.append)
+    assert deleted == [("group", "all")] and bodies == []
+    deleted.clear()
+    fixture = CleanupDB()
+    cleanup(fixture, marker, actors, bodies.append)
+    import hashlib
+
+    expected_access = hashlib.sha256(b"doc/reader").hexdigest()
+    assert bodies == [valid_revision]
+    assert deleted == [(kind, valid_revision) for kind in ("outbox", "notice", "index", "rev")] + [
+        ("audit", "audit-own"),
+        ("access", expected_access),
+        ("doc", "doc"),
+        ("group", "all"),
+        ("group", "project"),
+    ]
+    deleted.clear()
+    bodies.clear()
+    names = [f"fumitsugi-e2e-1-1-{i:032x}@example.invalid" for i in range(3)]
+    cognito, bucket = MagicMock(), MagicMock()
+    identities = dict(zip(names, actors, strict=True))
+    cognito.admin_get_user.side_effect = lambda **values: {
+        "UserAttributes": [{"Name": "sub", "Value": identities[values["Username"]]}]
+    }
+    prefix = "revisions/" + valid_revision
+    paginator = bucket.get_paginator.return_value
+    paginator.paginate.return_value = [
+        {"Versions": [{"Key": prefix, "VersionId": "one"}, {"Key": prefix + "-other", "VersionId": "neighbor"}]},
+        {"DeleteMarkers": [{"Key": prefix, "VersionId": "two"}]},
+    ]
+    endpoints = []
+
+    def cloud(service, **kwargs):
+        endpoints.append(service)
+        assert kwargs["config"].read_timeout == 4
+        return {"cognito-idp": cognito, "s3": bucket}[service]
+
+    @contextmanager
+    def transaction(write=False):
+        assert write is True
+        yield fixture
+
+    monkeypatch.setattr(boto3, "client", cloud)
+    monkeypatch.setattr(verification_cleanup, "transaction", transaction)
+    monkeypatch.setenv("POOL", "synthetic-pool")
+    monkeypatch.setenv("BODY_BUCKET", "synthetic-bucket")
+    event = {"marker": marker, "users": names}
+    with expected_error(ValueError, match="実行が不正"):
+        verification_cleanup.handler(event | {"marker": "unsafe"}, None)
+    with expected_error(ValueError, match="実行が不正"):
+        verification_cleanup.handler(event | {"users": names[:2]}, None)
+    assert endpoints == []
+    with expected_error(ValueError, match="検証利用者"):
+        verification_cleanup.handler(event | {"users": ["ordinary", *names[1:]]}, None)
+    assert cognito.admin_get_user.call_count == 0
+    identities[names[-1]] = actors[0]
+    with expected_error(ValueError, match="独立した検証利用者"):
+        verification_cleanup.handler(event, None)
+    assert bucket.delete_object.call_count == 0 and deleted == []
+    identities[names[-1]] = actors[-1]
+    fixture = CleanupDB()
+    fixture.docs[0]["published"] = "unsafe"
+    fixture.revisions[0]["id"] = "unsafe"
+    with expected_error(ValueError, match="版の形式が不正"):
+        verification_cleanup.handler(event, None)
+    assert bucket.delete_object.call_count == 0 and deleted == []
+    fixture = CleanupDB()
+    assert verification_cleanup.handler(event, None) == {"removed": True}
+    paginator.paginate.assert_called_once_with(Bucket="synthetic-bucket", Prefix=prefix)
+    assert [call.kwargs for call in bucket.delete_object.call_args_list] == [
+        {"Bucket": "synthetic-bucket", "Key": prefix, "VersionId": "one"},
+        {"Bucket": "synthetic-bucket", "Key": prefix, "VersionId": "two"},
+    ]
+    assert ("doc", "doc") in deleted and ("audit", "audit-own") in deleted
+    assert (
+        ("doc", "keep") not in deleted
+        and ("group", "keep") not in deleted
+        and ("audit", "audit-other") not in deleted
+    )
 
 
 def test_lifecycle_verdict(expected_error):
@@ -1789,6 +2102,129 @@ def test_workspace_metrics_pages(client, request, checked_response, monkeypatch)
     denied = client.get("/api/documents", params={"workspace": True, "document": key})
     assert denied.status_code == 200 and denied.json() == []
     request.node.user_properties.append(("workspace_views141", json.dumps(receipt, sort_keys=True)))
+
+
+def test_archived_document_revoked_during_read(client, monkeypatch, tmp_path, request):
+    """公開履歴の旧版読取と監査確定の間で編集資格が失効した場合に、原本を返さず監査を増やさない。"""
+    import json
+    import sqlite3
+
+    from packages.tools.testing.storage_trace import Observer, changed, object_snapshot, snapshot
+    from tests.test_governance import session111
+
+    for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    with sqlite3.connect(tmp_path / "wiki.db") as db:
+        db.execute("PRAGMA journal_mode=WAL")
+
+    owner, writer = "archive-owner", "archive-writer"
+    group = {"kind": "プロジェクト", "name": "旧版確認", "leaders": [owner], "members": [writer]}
+    status, created, _ = session111(owner, "/api/groups", method="POST", body=group, admin=True)
+    assert status == 201
+    project = created["id"]
+    status, doc, _ = session111(owner, "/api/documents", method="POST", body={"project": project}, admin=True)
+    assert status == 201
+    key = doc["id"]
+    path = "/api/documents/" + key
+    old_content = {"title": "確定旧版", "sections": [{"heading": "手順", "text": "合成原本旧版"}]}
+    status, first, _ = session111(
+        owner, path + "/revisions", method="POST", body=old_content | {"expected": doc["sequence"]}, admin=True
+    )
+    assert status == 201 and first["published"]
+    revision = first["published"]
+    new_content = {"title": "現行版", "sections": [{"heading": "手順", "text": "合成原本新版"}]}
+    status, second, _ = session111(
+        owner, path + "/revisions", method="POST", body=new_content | {"expected": first["sequence"]}, admin=True
+    )
+    assert status == 201 and second["published"] != revision
+    archive = path + "/versions/" + revision
+    observer = Observer(monkeypatch, record_sites=True)
+    before, objects = snapshot(), object_snapshot()
+    with observer.capture():
+        status, result, _ = session111(writer, archive)
+    assert status == 200 and result["id"] == revision and result["sections"] == old_content["sections"]
+    allowed_status = status
+    after = snapshot()
+    expected = changed(before, after)
+    assert sorted(kind for kind, _ in expected) == ["audit", "audit-trace"]
+    # 正常時にも原本読み取り後の再認可へ到達し、SQLを増やさず許可された監査だけを確定する。
+    assert ("ROLLBACK", None, None) in observer.native and observer.native.count(("BEGIN", None, None)) == 2, (
+        "[archive-refresh] 読み取った版の権限を再確認する"
+    )
+    accepted = observer.receipt(before, after, expected, allow_read_renewal=True)
+    assert accepted["changed"] == 2
+    renewed = observer.native.count(("ROLLBACK", None, None))
+    [event] = [after[pair][1] for pair in expected if pair[0] == "audit"]
+    assert (event["actor"], event["document"], event["revision"], event["kind"]) == (
+        writer,
+        key,
+        revision,
+        "公開履歴閲覧",
+    )
+    index = event["trace"].replace("-", "") + "/" + event["id"].removeprefix("y/")
+    assert after["audit-trace", index][1] == {"id": index, "event": event["id"]}
+    assert object_snapshot() == objects
+
+    original_read = store.Objects.read
+    external = []
+    external_updates = []
+
+    def revoke_after_read(self, ref):
+        result = original_read(self, ref)
+        if ref == revision and not external:
+            # The separate, authorized HTTP transaction commits while the archive's reader holds a read snapshot.
+            observer.active = False
+            try:
+                before_revoke = snapshot()
+                status, updated, _ = session111(
+                    owner,
+                    "/api/groups/" + project,
+                    method="PUT",
+                    body=group | {"members": [], "expected": created["generation"]},
+                    admin=True,
+                )
+                after_revoke = snapshot()
+                assert status == 200 and updated["members"] == []
+                assert changed(before_revoke, after_revoke) == {("group", project)}
+                assert after_revoke["group", project][0] == before_revoke["group", project][0] + 1
+                external.append(after_revoke)
+                external_updates.append(len(changed(before_revoke, after_revoke)))
+            finally:
+                observer.active = True
+        return result
+
+    monkeypatch.setattr(store.Objects, "read", revoke_after_read)
+    with observer.capture():
+        status, rejected, _ = session111(writer, archive)
+    assert status == 403 and rejected == {"detail": "公開履歴の閲覧権限がありません。"}
+    assert len(external) == 1 and snapshot() == external[0]
+    denied = observer.receipt(external[0], snapshot(), set(), rollback=True)
+    assert denied["mutations"] == {}
+    assert observer.native.count(("ROLLBACK", None, None)) == 2
+    assert object_snapshot() == objects
+    assert "合成原本旧版" not in str(rejected)
+
+    archive_receipt = {
+        "allowed": accepted,
+        "denied": denied,
+        "allowed_status": allowed_status,
+        "denied_status": status,
+        "read_renewals": renewed,
+        "denied_rollbacks": observer.native.count(("ROLLBACK", None, None)),
+        "external_group_updates": external_updates[0],
+        "originals_unchanged": object_snapshot() == objects,
+    }
+    assert archive_receipt == {
+        "allowed": {"commit": True, "changed": 2, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}},
+        "denied": {"commit": False, "changed": 0, "mutations": {}},
+        "allowed_status": 200,
+        "denied_status": 403,
+        "read_renewals": 1,
+        "denied_rollbacks": 2,
+        "external_group_updates": 1,
+        "originals_unchanged": True,
+    }
+    request.node.user_properties.append(("storage_archive148", json.dumps(archive_receipt, sort_keys=True)))
 
 
 def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):

@@ -90,6 +90,14 @@ CASES = [
         "[activity-scope] 同じ要求の範囲外履歴を返さない",
     ),
     (
+        "QA-148",
+        "backend/src/api.py",
+        'handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")',
+        "handoff = handoff",
+        "storage",
+        "[archive-refresh] 読み取った版の権限を再確認する",
+    ),
+    (
         "QA-114",
         "backend/src/wiki.py",
         'self.fence(doc)\n        doc["sequence"] += 1\n        return self.db.put("doc", doc)',
@@ -168,8 +176,8 @@ CASES = [
     (
         "QA-095",
         "backend/src/wiki.py",
-        'require(doc is not None, 404, "文書が見つかりません。")',
-        'require(doc is not None, 404, "対象が見つかりません。")',
+        'require(doc is not None, 404, "文書が見つかりません。")\n        if workspace:',
+        'require(doc is not None, 404, "対象が見つかりません。")\n        if workspace:',
         "http_contracts",
         "[private-document-existence] 非公開文書と不存在の区別を公開しない",
     ),
@@ -232,6 +240,16 @@ def check(folder, node, reason=""):
         raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
 
 
+def copy_package_inputs(folder):
+    """実装と実画面で共有する純粋処理を含めて隔離先へ複製する。"""
+    for package in ("backend", "model", "agent", "database", "frontend"):
+        shutil.copytree(
+            Path("packages") / package / "src",
+            folder / "packages" / package / "src",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+
+
 def copy_tool_inputs(folder):
     """隔離した変異先へ、実テストが参照する検査器の依存一式を複製する。"""
     shutil.copytree(
@@ -253,12 +271,7 @@ def main():
         )
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            for package in ("backend", "model", "agent", "database"):
-                shutil.copytree(
-                    Path("packages") / package / "src",
-                    folder / "packages" / package / "src",
-                    ignore=shutil.ignore_patterns("__pycache__"),
-                )
+            copy_package_inputs(folder)
             shutil.copytree(
                 "tests", folder / "tests", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
             )
@@ -281,6 +294,7 @@ def main():
                 "QA-114": 97,
                 "QA-149": 122,
                 "QA-151": 123,
+                "QA-148": 199,
                 "PUB-035": 85,
                 "ACCESS-040": 86,
                 "OPS-051": 126,

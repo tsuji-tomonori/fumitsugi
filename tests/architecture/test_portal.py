@@ -30,14 +30,20 @@ def test_required_fields_match_models():
     contract = editor_contract()
     inputs = {}
     for path in FRONT.glob("*.py"):
-        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and call.func.id in {"choices", "field"}
-            ):
+        module = ast.parse(path.read_text(encoding="utf-8"))
+        shared_fields = {
+            alias.asname or alias.name
+            for node in module.body
+            if isinstance(node, ast.ImportFrom) and node.module == "ui"
+            for alias in node.names
+            if alias.name in {"field", "choices"}
+        }
+        # 表計算のChartControls.fieldなど別部品は独自の接頭辞を持つ。
+        # 同じ短いローカル引数を、共通フォームのDOM契約として誤って上書きしない。
+        for call in ast.walk(module):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in shared_fields:
                 if call.args and isinstance(call.args[0], ast.Constant):
-                    inputs[call.args[0].value] = any(
+                    required = any(
                         k.arg == "required"
                         and (
                             (isinstance(k.value, ast.Constant) and k.value.value is True)
@@ -45,10 +51,11 @@ def test_required_fields_match_models():
                         )
                         for k in call.keywords
                     )
+                    inputs.setdefault(call.args[0].value, set()).add(required)
     for model, keys in bindings.items():
         for key, attr in keys.items():
             definition = contract["FORM_FIELDS"][key]
-            assert inputs[key] == model.model_fields[attr].is_required() == definition["required"], key
+            assert inputs[key] == {model.model_fields[attr].is_required()} == {definition["required"]}, key
             property_schema = model.model_json_schema()["properties"][attr]
             assert definition["maximum"] == property_schema.get("maxLength")
             assert definition["pattern"] == property_schema.get("pattern")
@@ -734,7 +741,29 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         condition_items(tmp_path, current, {"sha": "old"})
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
     from packages.tools.ci.native_guide_index import check as check_isolated
-    from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES
+    from packages.tools.ci.native_spreadsheet_browser import (
+        BATCH_CASES,
+        BORDER_CASES,
+        CASES,
+        CHART_CASES,
+        DATA_CASES,
+        EVIDENCE_CASES,
+        EXPORT_CASES,
+        FORMAT_CASES,
+        FORMULA_CASES,
+        FUNCTION_CASES,
+        GRID_CASES,
+        GUIDE_GAP_CASES,
+        IMPORT_CASES,
+        JOINT_CASES,
+        MERGE_CASES,
+        PERF_CASES,
+        PIVOT_CASES,
+        REVIEW_CASES,
+        RULES_CASES,
+        SHEETS_CASES,
+        TRAVEL_CASES,
+    )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
     from tests.distribution_fixtures import native_guide_evidence
 
@@ -745,6 +774,25 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         "feature_flag": "on-for-fixture",
         "cases": CASES,
         "gridCases": GRID_CASES,
+        "borderCases": BORDER_CASES,
+        "mergeCases": MERGE_CASES,
+        "formatCases": FORMAT_CASES,
+        "formulaCases": FORMULA_CASES,
+        "functionCases": FUNCTION_CASES,
+        "dataCases": DATA_CASES,
+        "pivotCases": PIVOT_CASES,
+        "chartCases": CHART_CASES,
+        "batchCases": BATCH_CASES,
+        "guideGapCases": GUIDE_GAP_CASES,
+        "jointCases": JOINT_CASES,
+        "reviewCases": REVIEW_CASES,
+        "evidenceCases": EVIDENCE_CASES,
+        "rulesCases": RULES_CASES,
+        "sheetCases": SHEETS_CASES,
+        "importCases": IMPORT_CASES,
+        "exportCases": EXPORT_CASES,
+        "perfCases": PERF_CASES,
+        "journeyCases": TRAVEL_CASES,
     }
     (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
     check_isolated(native_receipt, source, native_dir)
@@ -1071,13 +1119,65 @@ const {TABLET_JOURNEY_SCENES,screenshot}=require("./tests/e2e/flows/same_documen
         tablet_journey_images(tablet)
     extra_tablet.unlink()
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
-    from tests.distribution_fixtures import native_guide_evidence
+    from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
+    from packages.tools.ci.native_print_evidence import hashes as print_hashes
+    from tests.distribution_fixtures import native_guide_evidence, native_print_fixture
 
     native_guide_evidence(tmp_path / NATIVE_GUIDES)
+    print_dir = tmp_path / PRINT_DIRECTORY
+    accepted_prints = native_print_fixture(print_dir)["print_artifacts"]
+    # このテストは合成原本の構造検査であり、実PDFの生成には別Chrome工程が必須。
+    assert print_hashes(print_dir) == accepted_prints
+    sample = print_dir / "export-1280.pdf"
+    original = sample.read_bytes()
+    sample.unlink()
+    with pytest.raises(ValueError, match="不足"):
+        print_hashes(print_dir)
+    sample.symlink_to(print_dir / "export-320.pdf")
+    with pytest.raises(ValueError, match="通常ファイル"):
+        print_hashes(print_dir)
+    sample.unlink()
+    for corrupt in (b"wrong bytes", b"%PDF-1.4\nmissing end"):
+        sample.write_bytes(corrupt)
+        with pytest.raises(ValueError, match="PDF形式"):
+            print_hashes(print_dir)
+    sample.write_bytes(original)
+    report_text = print_dir / "export-1280.txt"
+    original_text = report_text.read_bytes()
+    for corrupt_text in (
+        "見出し 秘密行",
+        "見出し 結合の原文\f最後まで印刷されます",
+        "見出し 結合の原文\f見出し",
+        "見出し\f見出し 最後まで印刷されます",
+        original_text.decode() + "秘密行",
+        original_text.decode() + "秘密列",
+    ):
+        report_text.write_text(corrupt_text, encoding="utf-8")
+        with pytest.raises(ValueError, match="抽出証跡"):
+            print_hashes(print_dir)
+    report_text.write_bytes(original_text)
+    chart_text = print_dir / "export-chart-320.txt"
+    chart_original = chart_text.read_bytes()
+    for corrupt_chart in ("売上 総計", "売上 3500", "総計 3500"):
+        chart_text.write_text(corrupt_chart, encoding="utf-8")
+        with pytest.raises(ValueError, match="グラフと集計"):
+            print_hashes(print_dir)
+    chart_text.write_bytes(chart_original)
+    assert print_hashes(print_dir) == accepted_prints
+    link = tmp_path / "linked-print"
+    link.symlink_to(print_dir, target_is_directory=True)
+    with pytest.raises(ValueError, match="不足"):
+        print_hashes(link)
+    extra = print_dir / "unknown.pdf"
+    extra.touch()
+    with pytest.raises(ValueError, match="不足"):
+        print_hashes(print_dir)
+    extra.unlink()
     from packages.tools.build_frontend import DIST
 
+    # 別のnative producerも合成時の配布資材を持つ。空の配布元は許さない。
     (tmp_path / DIST).mkdir(parents=True)
-    (tmp_path / DIST / "app.py").write_text("synthetic=1")
+    (tmp_path / DIST / "release.json").write_bytes((site / "release.json").read_bytes())
     listed = files(tmp_path, "distribution")
     assert {str(path.relative_to(tmp_path)) for path in (tmp_path / NATIVE_GUIDES).iterdir()} <= set(listed)
     captures = sorted(tablet.iterdir())

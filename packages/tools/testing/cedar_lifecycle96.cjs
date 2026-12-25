@@ -71,6 +71,8 @@ function decision(row, policies, stale=false) {
     activityActor:ref("User",extra.activityActor),recipient:ref("User",extra.recipient),draftAuthor:ref("User",extra.draftAuthor),approvedRule:extra.approvedRule,
     routeUsable:extra.routeUsable,catalogActive:extra.catalogActive,metadataMembers:ref("Group",extra.metadataGroup),
     snapshotIssuer:ref("User",extra.snapshotIssuer),snapshotCurrent:extra.snapshotCurrent,
+    archiveValid:facts.archive?.valid??false,archivePublished:facts.archive?.published??false,
+    archiveOwned:facts.archive?.owned??false,
     epoch:facts.epoch,grantState:grant?.status||"なし",grantEpoch:grant?.epoch??-1,
     grantAuthor:ref("User",grant?.author||"no-grant"),priorVoter:ref("User",grant?.votes[0]||"no-grant"),
     voteCount:grant?.votes.length??0,grantRouteMatches:JSON.stringify(grant?.steps)===JSON.stringify(facts.accessRoute)

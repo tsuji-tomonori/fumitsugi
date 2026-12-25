@@ -27,6 +27,7 @@ FINAL_ONLY = {
     "build/evidence/encoder.json",
     "build/evidence/capacity.json",
     "build/evidence/encoder-unit-coverage.json",
+    "build/evidence/encoder-tools-coverage.json",
     "build/evidence/lambda-build-coverage.json",
     "cdk.out/Fumitsugi.template.json",
 }
