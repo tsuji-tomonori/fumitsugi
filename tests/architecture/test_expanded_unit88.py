@@ -8191,6 +8191,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     chromium = "Chromium 141.0.7390.37"
     stages = {
         "base": {
+            "capability": "native-spreadsheet-187-206",
             "browser": chromium,
             "cases": native.CASES,
             "http": {"personalSaved": 200, "personalConflict": 409, "publicationConflict": 409},
@@ -8286,6 +8287,8 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
             row = deepcopy(stages[stage])
             if error == stage:
                 row["browser"] = "Chromium 140.0"
+            if stage == "base" and error == "capability":
+                row["capability"] = "native-spreadsheet-187-204"
             return row
         if script == native.EMPHASIS_RUNNER:
             from tests.distribution_fixtures import native_emphasis_fixture
@@ -8393,6 +8396,10 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     monkeypatch.setattr(native, "DIRECTORY", tmp_path / "guides-new")
     with expected_error(ValueError, match="隔離印刷"):
         native.run(source, tmp_path / "other.json")
+    error = "capability"
+    with expected_error(ValueError, match="能力世代"):
+        native.run(source, tmp_path / "other.json")
+    assert not active
     for error in [*list(stages)[1:], "emphasis", "perf", "travel"]:
         with expected_error(ValueError, match="異なるブラウザー|配布元"):
             native.run(source, tmp_path / "other.json")

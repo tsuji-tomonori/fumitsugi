@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import runpy
 import subprocess
 import sys
@@ -699,6 +700,14 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     from packages.tools.ci import native_travel_receipt as travel
     from tests.test_native_travel_journey import fixture_receipt as travel_fixture_receipt
 
+    # 通常版は実ブラウザーの世代を上書きせず、計測版と同じ能力世代を要求する。
+    # 全工程の実行は下の別々の集合で検証し、世代ラベルだけを成功根拠にはしない。
+    assert re.findall(r'capability:"([^"]+)"', native.SCRIPT.read_text()) == ["native-spreadsheet-187-206"]
+    native.check_base_capability({"capability": "native-spreadsheet-187-206"})
+    for bad in ({}, {"capability": "native-spreadsheet-187-204"}, {"capability": True}):
+        with expected_error(ValueError, match="能力世代"):
+            native.check_base_capability(bad)
+
     # 合成証跡だけでなく、本当に配布する正本の実行位置を先に照合する。
     sources = python_sources()
     for phase in {phase for phases in measure.PHASES.values() for phase in phases}:
@@ -977,6 +986,19 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             observed["journeyMeasurements"] = [replace_ids(raw)]
             observed["journeyTraceSegment"] = segment
         stages[stage] = {"stage": stage, "observations": observed, "receipts": entries}
+    # 生成元単独の封印でも旧世代を拒む。両者を同じ誤った値にしても比較を通さない。
+    base_row = {"base": stages["base"]}
+    assert len(measure.stage_receipts(base_row, source, files, tmp_path, None, {"base"})) == len(
+        measure.PHASES["base"]
+    )
+    stale = deepcopy(base_row)
+    stale["base"]["observations"]["capability"] = "native-spreadsheet-187-204"
+    with expected_error(ValueError, match="能力世代"):
+        measure.stage_receipts(stale, source, files, tmp_path, None, {"base"})
+    with expected_error(ValueError, match="能力世代"):
+        measure.stage_receipts(
+            stale, source, files, tmp_path, baseline | {"capability": "native-spreadsheet-187-204"}, {"base"}
+        )
     normal_receipts = {}
     for mode, phases in browser_coverage.WORKFLOWS.items():
         row = measured(on=False) | {"workflow": mode, "scope": mode}
