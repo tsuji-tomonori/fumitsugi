@@ -530,6 +530,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/core_capture.py",
         "packages/tools/ci/browser_trace.py",
         "packages/tools/ci/recover_evidence.py",
+        "packages/tools/ci/archive_storage.py",
         "packages/tools/testing/http_contracts.py",
         "packages/tools/testing/body_contract.py",
         "packages/tools/testing/request_contract.py",
@@ -607,8 +608,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (4770, 5300),
-            "branch": (4505, 5300),
+            "line": (4860, 5400),
+            "branch": (4590, 5400),
         }
         import runpy
         import sys
@@ -636,7 +637,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 4769/5300",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 4859/5400",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -650,7 +651,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             verdict(tmp_path, source, records, limits)
 
 
-def test_archive_recovery(tmp_path, expected_error):
+def test_archive_recovery(tmp_path, expected_error, monkeypatch):
     """一時Git履歴への保存・無変更の再実行・欠落だけの復旧を区別し、別版や破損証跡を拒否する。"""
     from packages.tools.ci.recover_evidence import recover
 
@@ -700,6 +701,294 @@ def test_archive_recovery(tmp_path, expected_error):
         recover(artifact, archive, {**source, "run": "6"}, [pull])
     with expected_error(ValueError, match="統合版"):
         recover(artifact, archive, {**source, "sha": "e" * 40}, [pull])
+
+    # 実Gitの上限だけを小さく注入。元artifact・manifest・画像のbytesを変えず、
+    # 圧縮可能/非圧縮片・分割記録・旧raw・欠落復旧・読取専用の実shell経路も通す。
+    import gzip
+    import random
+    import shutil
+
+    from packages.tools.ci import archive_storage as storage
+    from packages.tools.ci import recover_evidence
+
+    limit = 256
+    artifact = tmp_path / "large-artifact"
+    artifact.mkdir()
+    originals = {
+        "README.md": b"README",
+        "evidence.md": b"Evidence",
+        "items/QA-001.md": b"actual item",
+        "native-spreadsheet-coverage.json": b'{"rows":[' + b"1," * 400 + b"2]}",
+        "tests.xml": b"<tests>" + b"<test/>" * 100 + b"</tests>",
+        "raw.bin": random.Random(42).randbytes(700),
+        "image.png": b"\x89PNG\r\n\x1a\n" + bytes(range(30)),
+        "condition-results.json": json.dumps(
+            {
+                "source": source,
+                "conditions": {
+                    "QA-001": {"status": "合格", "cases": [{"result": "合格", "item": "items/QA-001.md"}]}
+                },
+            },
+            ensure_ascii=False,
+        ).encode(),
+    }
+    for name, content in originals.items():
+        path = artifact / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    provenance.manifest("verification", artifact, source)
+    before = (artifact / "verification.json").read_bytes()
+    archive = tmp_path / "large-archive"
+    dest = archive / "commits" / source["sha"]
+    monkeypatch.setattr(recover_evidence, "store", partial(storage.store, limit=limit))
+    assert set(recover(artifact, archive, source, [pull])) == {*originals, "verification.json"}
+    pointers = storage.verify(dest, limit=limit)
+    assert pointers.keys() == {"native-spreadsheet-coverage.json", "tests.xml", "raw.bin"}
+    assert all(part["size"] <= limit for ptr in pointers.values() for part in ptr["parts"])
+    assert {part["encoding"] for ptr in pointers.values() for part in ptr["parts"]} == {"gzip", "raw"}
+    assert (dest / "verification.json").read_bytes() == before
+    assert (artifact / "verification.json").read_bytes() == before
+    assert (dest / "image.png").read_bytes() == originals["image.png"]
+    for name, raw in originals.items():
+        assert (artifact / name).read_bytes() == raw
+        output = tmp_path / (name.replace("/", "_") + ".restored")
+        storage.extract(dest, name, output, limit=limit)
+        assert output.read_bytes() == raw
+        with expected_error(FileExistsError):
+            storage.extract(dest, name, output, limit=limit)
+    with expected_error(ValueError, match="出力先"):
+        storage.extract(dest, "image.png", dest / "replacement.png", limit=limit)
+    with expected_error(ValueError, match="出力先"):
+        storage.extract(dest, "unknown", tmp_path / "out", limit=limit)
+    assert recover(artifact, archive, source, [pull]) == []
+
+    key = "native-spreadsheet-coverage.json"
+    pointer = dest / key
+    encoded = pointer.read_bytes()
+    data = pointers[key]
+    first = data["parts"][0]
+    part = dest / first["file"]
+    chunk = part.read_bytes()
+    part.unlink()
+    with expected_error(ValueError, match="欠落"):
+        storage.verify(dest, limit=limit)
+    assert recover(artifact, archive, source, [pull]) == [key]
+    assert part.read_bytes() == chunk
+    pointer.unlink()
+    with expected_error(ValueError, match="ありません"):
+        storage.verify(dest, limit=limit)
+    assert recover(artifact, archive, source, [pull]) == [key]
+    assert pointer.read_bytes() == encoded
+    for changed in (b"x" * len(chunk), chunk[:-1]):
+        part.write_bytes(changed)
+        with expected_error(ValueError, match="改変"):
+            storage.verify(dest, limit=limit)
+        with expected_error(ValueError, match="既存証跡"):
+            recover(artifact, archive, source, [pull])
+        assert part.read_bytes() == changed
+    part.write_bytes(chunk)
+
+    # descriptorが原本の代用品として通らず、別版・欠落・並び替え・破損を拒否。
+    for field, value in (
+        ("format", "other"),
+        ("raw_size", True),
+        ("raw_size", 1),
+        ("raw_size", data["raw_size"] + limit),
+        ("raw_sha256", "f" * 64),
+        ("verification_sha256", "f" * 64),
+        ("parts", data["parts"][:-1]),
+        ("parts", list(reversed(data["parts"]))),
+        ("chunk_bytes", limit - 1),
+        ("logical_path", "elsewhere"),
+    ):
+        pointer.write_bytes(storage.canonical(dict(data, **{field: value})))
+        with expected_error(ValueError, match="分割記録"):
+            storage.verify(dest, limit=limit)
+    for field, value in (
+        ("file", "../elsewhere"),
+        ("raw_size", True),
+        ("size", True),
+        ("size", 0),
+        ("size", limit + 1),
+        ("sha256", []),
+        ("sha256", "wrong"),
+        ("encoding", "unknown"),
+        ("encoding", "raw"),
+    ):
+        bad = deepcopy(data)
+        bad["parts"][0][field] = value
+        pointer.write_bytes(storage.canonical(bad))
+        with expected_error(ValueError, match="分割記録"):
+            storage.verify(dest, limit=limit)
+    for malformed in (b"{", b"[]", b"{}", b"x" * (storage.BUFFER + 1), encoded + b" "):
+        pointer.write_bytes(malformed)
+        with expected_error(ValueError):
+            storage.verify(dest, limit=limit)
+    for fake in (
+        b"badgzip",
+        gzip.compress(b"x" * (limit + 1), mtime=0),
+        gzip.compress(b"x" * (limit - 1), mtime=0),
+        gzip.compress(b"x" * limit, mtime=0),
+    ):
+        # 保存片のSHAを合わせただけでは元の原本にならない。
+        altered = deepcopy(data)
+        altered["parts"][0].update(size=len(fake), sha256=storage.bytes_sha(fake))
+        part.write_bytes(fake)
+        pointer.write_bytes(storage.canonical(altered))
+        with expected_error(ValueError):
+            storage.verify(dest, limit=limit)
+    part.write_bytes(chunk)
+    pointer.write_bytes(encoded)
+    extra = dest / "unregistered.bin"
+    extra.write_bytes(b"extra")
+    with expected_error(ValueError, match="余剰"):
+        storage.verify(dest, limit=limit)
+    with expected_error(ValueError, match="既存証跡"):
+        recover(artifact, archive, source, [pull])
+    extra.unlink()
+    pointer.write_bytes(originals[key])
+    with expected_error(ValueError, match="二重表現"):
+        storage.verify(dest, limit=limit)
+    pointer.write_bytes(encoded)
+    extra.symlink_to(part)
+    with expected_error(ValueError, match="リンク"):
+        storage.verify(dest, limit=limit)
+    extra.unlink()
+
+    legacy = tmp_path / "legacy"
+    shutil.copytree(artifact, legacy)
+    assert storage.verify(legacy, limit=limit) == {}
+    assert storage.store(artifact, legacy, limit=limit) == []
+    for invalid in (0, True, storage.PART_BYTES + 1):
+        with expected_error(ValueError, match="上限"):
+            storage.verify(dest, limit=invalid)
+    for unsafe in (
+        "../x",
+        "/x",
+        "x//z",
+        "x/./z",
+        ".git/config",
+        "archive-parts/raw",
+        "merge.json",
+        "verification.json",
+        "x\\y",
+        "x\n",
+    ):
+        assert not storage.safe_key(unsafe)
+    wrong = json.loads(before)
+    wrong["files"]["../x"] = "0" * 64
+    (legacy / "verification.json").write_bytes(storage.canonical(wrong))
+    with expected_error(ValueError, match="論理ファイル一覧"):
+        storage.verify(legacy, limit=limit)
+
+    # publishのorphan checkoutとG6読取を、ネットに接続しないローカルGitで実際に実行する。
+    helper = (
+        Path("packages/tools/ci/archive_storage.py")
+        .read_text()
+        .replace("PART_BYTES = MANIFEST_BYTES", f"PART_BYTES = {limit}")
+    )
+    assert "PART_BYTES = MANIFEST_BYTES" not in helper
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "archive_storage.py").write_text(helper)
+    (scripts / "readback.sh").write_bytes(Path("packages/tools/ci/readback.sh").read_bytes())
+    checkout = tmp_path / "publish"
+    bare = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(checkout)], check=True)
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    shell_dir = checkout / "packages/tools/ci"
+    shell_dir.mkdir(parents=True)
+    (shell_dir / "archive_storage.py").write_text(helper)
+    (shell_dir / "publish_evidence.sh").write_bytes(Path("packages/tools/ci/publish_evidence.sh").read_bytes())
+    subprocess.run(["git", "-C", str(checkout), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(checkout),
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "source",
+        ],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", str(bare)], check=True)
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    incoming = runner / "verification"
+    shutil.copytree(artifact, incoming)
+    (incoming / "merge.json").write_bytes((dest / "merge.json").read_bytes())
+    env = {
+        **os.environ,
+        "GITHUB_SHA": source["sha"],
+        "GITHUB_REPOSITORY": source["repository"],
+        "RUNNER_TEMP": str(runner),
+        "GITHUB_STEP_SUMMARY": str(runner / "summary"),
+    }
+    subprocess.run(["bash", str(shell_dir / "publish_evidence.sh")], cwd=checkout, env=env, check=True)
+    copied = checkout / "commits" / source["sha"]
+    assert storage.verify(copied, limit=limit) == pointers
+    assert not (shell_dir / "archive_storage.py").exists()
+    helper_script = scripts / "archive_storage.py"
+    subprocess.run([sys.executable, str(helper_script), "verify", str(copied)], check=True)
+    subprocess.run(
+        [sys.executable, str(helper_script), "extract", str(copied), key, str(tmp_path / "cli-restored")],
+        check=True,
+    )
+    assert (tmp_path / "cli-restored").read_bytes() == originals[key]
+    subprocess.run(["bash", str(scripts / "readback.sh")], cwd=checkout, env=env, check=True)
+    assert subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain"]) == b""
+    assert storage.verify(copied, limit=limit) == pointers
+
+    # CLIも独立単体の計測対象として実入口から動かす。実shellの結果は先に別途検査済み。
+    import runpy
+
+    cli = tmp_path / "cli-archive"
+    cli_out = tmp_path / "cli-raw"
+    for args in (
+        ("store", artifact, cli),
+        ("verify", cli),
+        ("first-part", cli),
+        ("extract", cli, "image.png", cli_out),
+    ):
+        monkeypatch.setattr(sys, "argv", ["archive_storage.py", *map(str, args)])
+        runpy.run_path(str(Path(storage.__file__).resolve()), run_name="__main__")
+    assert cli_out.read_bytes() == originals["image.png"]
+    with monkeypatch.context() as context:
+        context.setattr(storage, "verify", partial(storage.verify, limit=limit))
+        context.setattr(sys, "argv", ["archive_storage.py", "first-part", str(dest)])
+        storage.main()
+    with expected_error(ValueError, match="保存先"):
+        storage.verify(tmp_path / "missing")
+    with expected_error(ValueError, match="重複"):
+        storage.unique_pairs([("key", 1), ("key", 2)])
+    source_png = artifact / "image.png"
+    source_png.write_bytes(b"mismatch")
+    with expected_error(ValueError, match="原本が不一致"):
+        storage.store(artifact, tmp_path / "bad-source", limit=limit)
+    source_png.write_bytes(originals["image.png"])
+    with monkeypatch.context() as context:
+        context.setattr(storage, "MANIFEST_BYTES", 1)
+        with expected_error(ValueError, match="manifestが保存上限"):
+            storage.store(artifact, tmp_path / "big-manifest", limit=limit)
+    normal_restore = storage.restore_bytes
+
+    def interrupted(root, data, output=None):
+        if output is not None:
+            output.write(b"partial")
+            raise OSError("合成転送中断")
+        return normal_restore(root, data)
+
+    with monkeypatch.context() as context:
+        context.setattr(storage, "restore_bytes", interrupted)
+        output = tmp_path / "partial"
+        with expected_error(OSError, match="合成転送中断"):
+            storage.extract(dest, key, output, limit=limit)
+        assert not output.exists()
 
 
 def test_evidence_write_permissions():
