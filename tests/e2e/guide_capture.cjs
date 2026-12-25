@@ -49,6 +49,56 @@ async function verifyAnchorPixels(page,original,marked,box,id,offset=0) {
   const result=await anchorPixels(page,original,marked,box,id,offset);
   assert.ok(result.red>0,id+" 対象の位置に新しい赤枠画素がありません: "+JSON.stringify(result));
 }
+// 無効なネイティブフォーム部品のUA opacityはoutlineにも掛かる。
+// 部品の読み取り専用外観を変更せず、実矩形の外周にだけ透過した注釈を描く。
+function needsOpaqueAnnotation(element){
+  const opacity=Number(getComputedStyle(element).opacity);
+  return element.matches(":disabled")&&opacity>0&&opacity<1;
+}
+async function reachableAnchor(anchor){
+  return await anchor.evaluate(el=>{
+    const rect=el.getBoundingClientRect(),hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    return el.isConnected&&rect.width>0&&rect.height>0&&rect.left>=0&&rect.top>=0&&
+      rect.right<=innerWidth&&rect.bottom<=innerHeight&&!!hit&&(el===hit||el.contains(hit));
+  });
+}
+async function markAnchor(anchor,opaque){
+  return anchor.evaluate((el,opaque)=>{
+    if(!el.isConnected)return null;
+    let node=el;
+    if(opaque){
+      const rect=el.getBoundingClientRect(),style=getComputedStyle(el);
+      node=document.createElement("div");
+      node.setAttribute("aria-hidden","true");
+      Object.assign(node.style,{position:"absolute",left:(rect.left+scrollX)+"px",top:(rect.top+scrollY)+"px",
+        width:rect.width+"px",height:rect.height+"px",boxSizing:"border-box",margin:"0",padding:"0",border:"0",
+        borderRadius:style.borderRadius,outlineOffset:style.outlineOffset,background:"transparent",
+        opacity:"1",pointerEvents:"none",zIndex:"2147483647"});
+      document.body.appendChild(node);
+      el[Symbol.for("fumitsugi-guide-annotation")]=node;
+    }
+    node.style.setProperty("outline","3px solid #b42318");
+    const style=getComputedStyle(node);
+    return {color:style.outlineColor,width:style.outlineWidth,line:style.outlineStyle,offset:parseFloat(style.outlineOffset)};
+  },opaque);
+}
+async function annotationBound(anchor){
+  return await anchor.evaluate(el=>{
+    const marker=el[Symbol.for("fumitsugi-guide-annotation")];
+    if(!el.isConnected||!marker?.isConnected)return false;
+    const a=el.getBoundingClientRect(),b=marker.getBoundingClientRect(),style=getComputedStyle(marker);
+    return ["x","y","width","height"].every(key=>a[key]===b[key])&&style.opacity==="1"&&
+      style.backgroundColor==="rgba(0, 0, 0, 0)"&&style.pointerEvents==="none";
+  });
+}
+async function restoreAnchor(anchor,initial){
+  await anchor.evaluate((el,initial)=>{
+    if(initial.opaque){
+      const key=Symbol.for("fumitsugi-guide-annotation");
+      el[key]?.remove();delete el[key];
+    }else el.style.setProperty("outline",initial.value,initial.priority);
+  },initial);
+}
 // fullPage撮影中に非同期描画でページの高さや対象の位置が変化した場合は、
 // 不一致の2枚を成果物にせず、同じ画面の実描画が安定した時点で撮り直す。
 async function capturePair(page,target,id,mode) {
@@ -97,8 +147,18 @@ async function capturePair(page,target,id,mode) {
     await target.waitFor({state:"visible"});
     // 同じ位置に別DOMが描画されても同一対象として採用しない。変更・復元も実際に捕捉したノードだけに行う。
     const anchor=await target.elementHandle();
-    const initial=await anchor.evaluate(el=>[el.style.getPropertyValue("outline"),el.style.getPropertyPriority("outline")]);
+    const initial=await anchor.evaluate(el=>({value:el.style.getPropertyValue("outline"),
+      priority:el.style.getPropertyPriority("outline")}));
+    initial.opaque=await anchor.evaluate(needsOpaqueAnnotation);
     try{
+      if(initial.opaque){
+        // 実際に対象を見られる位置への移動だけ。元のdisabled/opacityや周囲のレイアウトには触れない。
+        if(!await reachableAnchor(anchor)){
+          await anchor.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}));
+          await geometry(anchor);
+        }
+        assert.ok(await reachableAnchor(anchor),id+" "+mode+" 注釈対象が画面内で見えません");
+      }
       const before=await geometry(anchor);
       const original=await page.screenshot({fullPage:true,animations:"disabled"});
       const rawMiddle=await geometry(anchor),middle=await restoreScroll(before,rawMiddle,anchor);
@@ -107,12 +167,7 @@ async function capturePair(page,target,id,mode) {
         console.log("guide capture target replaced",JSON.stringify(observation));
         continue;
       }
-      const offset=await anchor.evaluate(el=>{
-        if(!el.isConnected)return null;
-        el.style.setProperty("outline","3px solid #b42318");
-        const style=getComputedStyle(el);
-        return {color:style.outlineColor,width:style.outlineWidth,line:style.outlineStyle,offset:parseFloat(style.outlineOffset)};
-      });
+      const offset=await markAnchor(anchor,initial.opaque);
       if(!offset){
         observation={id,mode,attempt,before,rawMiddle,middle,reason:"target detached"};
         console.log("guide capture target detached",JSON.stringify(observation));
@@ -122,11 +177,13 @@ async function capturePair(page,target,id,mode) {
       assert.ok(Number.isFinite(offset.offset),id+" "+mode+" 赤枠位置");
       // スタイルを変えた直後でなく、対象の実描画が複数フレーム安定してから撮影する。
       const ready=await geometry(anchor);
+      if(initial.opaque)assert.ok(await annotationBound(anchor),id+" "+mode+" 注釈の実位置が対象と一致しません");
       const marked=await page.screenshot({fullPage:true,animations:"disabled"});
       const rawAfter=await geometry(anchor),after=await restoreScroll(before,rawAfter,anchor);
+      const decoration=initial.opaque?await annotationBound(anchor):true;
       const originalSize=dimensions(original),markedSize=dimensions(marked);
       observation={id,mode,attempt,before,rawMiddle,middle,ready,rawAfter,after,originalSize,markedSize};
-      if(sameLayout(before,rawMiddle)&&sameLayout(before,rawAfter)&&
+      if(decoration&&sameLayout(before,rawMiddle)&&sameLayout(before,rawAfter)&&
           sameGeometry(before,middle)&&sameGeometry(middle,ready)&&sameGeometry(ready,after)&&
           originalSize[0]===markedSize[0]&&originalSize[1]===markedSize[1]){
         const pixels=await anchorPixels(page,original,marked,before,id+" "+mode,offset.offset);
@@ -138,7 +195,7 @@ async function capturePair(page,target,id,mode) {
         console.log("guide capture layout/target changed",JSON.stringify(observation));
       }
     }finally{
-      try{await anchor.evaluate((el,[value,priority])=>el.style.setProperty("outline",value,priority),initial);}
+      try{await restoreAnchor(anchor,initial);}
       finally{await anchor.dispose();}
     }
   }
@@ -272,8 +329,9 @@ function createCapture(stage,captured=new Set()) {
           });
           assert.deepEqual(issues,[],id+" "+mode);
           const prefix = path.join(guideDir,id+"-"+mode);
-          if(centerTarget)await stableAnchorPair(page,target,prefix,id,mode);
+          if(centerTarget&&!await target.evaluate(needsOpaqueAnnotation))await stableAnchorPair(page,target,prefix,id,mode);
           else{
+            if(centerTarget)await centeredTarget(target,id,true);
             const [original,marked]=await capturePair(page,target,id,mode);
             fs.writeFileSync(prefix+"-original.png",original,{flag:"wx"});
             fs.writeFileSync(prefix+"-marked.png",marked,{flag:"wx"});
@@ -286,9 +344,15 @@ function createCapture(stage,captured=new Set()) {
         }else await page.locator("html").evaluate((root,value) => value===null?root.removeAttribute("data-mode"):root.setAttribute("data-mode",value),previous);
       }
       if(centerTarget)await centeredTarget(target,id,true);
-      if (target) await target.evaluate(element => element.style.outline = "3px solid #b42318");
-      await page.screenshot({path: `build/evidence/screenshots/${id}.png`, fullPage: true});
-      if (target) await target.evaluate(element => element.style.removeProperty("outline"));
+      const filename=`build/evidence/screenshots/${id}.png`;
+      if(target&&await target.evaluate(needsOpaqueAnnotation)){
+        const [,marked]=await capturePair(page,target,id,"screen");
+        fs.writeFileSync(filename,marked);
+      }else{
+        if(target)await target.evaluate(element=>element.style.outline="3px solid #b42318");
+        await page.screenshot({path:filename,fullPage:true});
+        if(target)await target.evaluate(element=>element.style.removeProperty("outline"));
+      }
       captured.add(id);
     }
 

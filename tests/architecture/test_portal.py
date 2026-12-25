@@ -1347,13 +1347,13 @@ const {capturePair}=require("./tests/e2e/guide_capture.cjs");
 const images=process.argv.slice(1).map(p=>fs.readFileSync(p));
 async function run(continuous,movement="none"){
   let height=900,calls=0,frames=0,pixelChecks=0,outline="1px solid blue",priority="important";
-  const element={isConnected:true,getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
+  const element={isConnected:true,matches:()=>false,getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
     getPropertyValue:()=>outline,getPropertyPriority:()=>priority,
     setProperty:(_,value,next="")=>{outline=value;priority=next;}
   }};
   const geometry={scrollWidth:1280,get scrollHeight(){return height;}};
   global.document={fonts:{ready:Promise.resolve()},documentElement:geometry,body:geometry};
-  global.getComputedStyle=()=>({outlineColor:"rgb(180, 35, 24)",outlineWidth:"3px",outlineStyle:"solid",outlineOffset:"0px"});
+  global.getComputedStyle=()=>({outlineColor:"rgb(180, 35, 24)",outlineWidth:"3px",outlineStyle:"solid",outlineOffset:"0px",opacity:"1"});
   Object.assign(global,{scrollX:0,scrollY:0,innerWidth:1280,innerHeight:720,requestAnimationFrame:f=>{
     frames++;
     if(movement==="never"||(movement==="settles"&&frames<=8))global.scrollY++;

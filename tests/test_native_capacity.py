@@ -757,12 +757,10 @@ def test_native_data_model_business_routes(expected_error):
         "rule_engine": "spreadsheet_rules",
         "workbook_engine": "spreadsheet_workbook",
     }
-    if adapter.__package__:
-        assert adapter.__name__ == "packages.frontend.src.web_app.native_data_model"
-        prefix = "packages.model.src."
-    else:
-        assert adapter.__name__ == "native_data_model"
-        prefix = ""
+    # 実環境の名前空間は異なるが、CPython/Wasmの双方で全観測点を実行する。
+    package, prefix = ("packages.frontend.src.web_app", "packages.model.src.") if adapter.__package__ else ("", "")
+    assert adapter.__package__ == package
+    assert adapter.__name__ == (package + "." if package else "") + "native_data_model"
     assert set(adapter.__all__) == set(modules)
     for alias, name in modules.items():
         assert getattr(adapter, alias) is import_module(prefix + name)
