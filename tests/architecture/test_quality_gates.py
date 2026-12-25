@@ -1934,7 +1934,7 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     assert step["run"].count("provenance-coverage-raw.json") == 2
 
 
-def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
+def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error, monkeypatch):
     """実CLIの各局面の文脈・実行位置・同版を独立照合し、別領域での相殺や子プロセスの欠測を拒否する。"""
     from copy import deepcopy
 
@@ -1946,6 +1946,7 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
         VERSION,
         aggregate,
         hashes,
+        text_cases,
         verify_receipt,
     )
 
@@ -1998,7 +1999,13 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
     result = verify_receipt(accepted, tmp_path, source, 1)
     assert result[TEXT]["line"] == {"covered": 90, "total": 100, "minimum": 90}
     assert result[VERSION]["branch"] == {"covered": 85, "total": 100, "minimum": 85}
+    with expected_error(ValueError, match="照合先SHA"):
+        hashes(tmp_path, "0" * 40)
     child = "version-01-new-create"
+    unmeasured = deepcopy(accepted)
+    unmeasured["stages"][child]["meta"]["branch_coverage"] = False
+    with expected_error(ValueError, match="分岐計測がありません"):
+        verify_receipt(unmeasured, tmp_path, source, 1)
     missing = deepcopy(accepted)
     del missing["stages"][child]
     with expected_error(ValueError, match="局面が不足"):
@@ -2042,6 +2049,24 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
     (tmp_path / TEXT).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, 1)
+
+    # 子プロセスの応答受領に同じ判定器を使い、成功・拒否の誤採用を別々に拒否する。
+    for label, status, stdout, stderr in (
+        ("status", 1, "", ""),
+        ("stdout", 0, "予期しない出力", ""),
+        ("diagnostic", 0, "", "予期しない診断\n"),
+    ):
+        directory = tmp_path / label
+        directory.mkdir()
+
+        def child_result(args, **kwargs):
+            assert "--context=text-checkout" in args and kwargs["capture_output"]
+            return subprocess.CompletedProcess(args, status, stdout=stdout, stderr=stderr)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(subprocess, "run", child_result)
+            with expected_error(ValueError, match="text-checkout: CLIの判定が一致しません"):
+                text_cases(tmp_path, directory)
 
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
     replay = jobs["replay"]

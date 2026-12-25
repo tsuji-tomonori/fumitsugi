@@ -189,6 +189,7 @@ tests = [
     "tests/architecture/test_quality_gates.py::test_registered_branchless_unit",
     "tests/architecture/test_quality_gates.py::test_independent_unit_coverage_cannot_be_offset",
     "tests/architecture/test_quality_gates.py::test_acceptance_verdict",
+    "tests/architecture/test_quality_gates.py::test_tools_cli_coverage_receipt",
     "tests/architecture/test_expanded_unit88.py",
     "tests/test_capacity.py::test_capacity_layer_and_tag_guard",
     "tests/architecture/test_frontend_coverage_report.py::test_browser_coverage_archive_binds_workflows_to_distribution",
