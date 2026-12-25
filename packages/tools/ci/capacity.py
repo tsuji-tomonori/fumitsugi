@@ -168,6 +168,7 @@ TAG_FIELDS = {
     ),
     "AWS::Cognito::UserPool": "UserPoolTags",
 }
+TAG_MAP_TYPES = {"AWS::ApiGatewayV2::Api", "AWS::ApiGatewayV2::Stage", "AWS::Cognito::UserPool"}
 NO_TAGS = frozenset(
     (
         "AWS::S3::BucketPolicy",
@@ -234,21 +235,40 @@ def ownership(resource, *, strict=False):
 def management(resource, *, strict=False, required_bucket=None):
     kind = resource["Type"]
     field = TAG_FIELDS.get(kind)
-    raw = resource.get("Properties", {}).get(field, {})
+    properties = resource.get("Properties", {})
+    tag_fields = set(properties) & {"Tags", "UserPoolTags"}
+
+    def wrong_shape():
+        if strict:
+            raise ValueError("管理タグの形式または対応項目が不正です。")
+        return "管理タグ形式不明"
+
+    # CFNのmap形式はAPI Gateway V2とCognito UserPoolのみ。その他の登録済み
+    # タグ対応資源はKey/Value配列を使い、タグ非対応資源の誤った設定も黙認しない。
+    if (field or kind in NO_TAGS) and tag_fields - {field}:
+        return wrong_shape()
+    shape = dict if kind in TAG_MAP_TYPES or field is None else list
+    raw = properties.get(field, shape())
+    if not isinstance(raw, shape):
+        return wrong_shape()
     if isinstance(raw, list):
         if any(
-            not isinstance(row, dict) or not isinstance(row.get("Key"), str) or "Value" not in row for row in raw
+            not isinstance(row, dict)
+            or set(row) != {"Key", "Value"}
+            or not isinstance(row["Key"], str)
+            or not row["Key"]
+            for row in raw
         ):
-            if strict:
-                raise ValueError("管理タグの形式が不正です。")
-            return "管理タグ形式不明"
+            return wrong_shape()
         tags = {row["Key"]: row["Value"] for row in raw}
         if len(tags) != len(raw):
             if strict:
                 raise ValueError("管理タグが重複しています。")
             return "管理タグ重複"
     else:
-        tags = raw if isinstance(raw, dict) else {}
+        if any(not isinstance(key, str) or not key for key in raw):
+            return wrong_shape()
+        tags = raw
     if field:
         if tags.get("Application") != "Fumitsugi":
             if strict:

@@ -108,7 +108,7 @@ CASES = [
     (
         "OPS-061",
         "backend/src/operations.py",
-        "if typed.operation != Operation.INDEX and req != trace:",
+        "if typed.operation != Operation.INDEX and str(execution) != trace:",
         "if False:",
         "operations",
         "[incident-first-trace] 不正相関の先着で正規ログを失わない",
@@ -148,7 +148,7 @@ CASES = [
     (
         "ACCESS-054",
         "backend/src/api.py",
-        "    w.refresh()\n    return directory.own_profile(w) | {",
+        "    w.refresh()\n    return catalog.stable_read(w, lambda: directory.own_profile(w)) | {",
         "    return directory.own_profile(w) | {",
         "governance",
         "[contact-stop-recheck] 連絡先照合中に確定した停止を再評価",
@@ -289,7 +289,25 @@ def copy_tool_inputs(folder):
     )
 
 
+def preflight():
+    """隔離・pytestを開始する前に、全変異の原本位置を照合する。"""
+    errors = []
+    for cid, filename, original, _, _, reason in CASES:
+        label = f"{cid} {filename} {reason}"
+        try:
+            text = (Path("packages") / filename).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            errors.append(f"{label}: 原本を読めません ({type(exc).__name__})")
+            continue
+        count = text.count(original)
+        if not original or count != 1:
+            errors.append(f"{label}: 原本の一致数 {count} (期待1・空文字不可)")
+    if errors:
+        raise ValueError("変異対象が一意ではありません。\n" + "\n".join(errors))
+
+
 def main():
+    preflight()
     from packages.tools.ci.registry import catalog
 
     records = catalog()

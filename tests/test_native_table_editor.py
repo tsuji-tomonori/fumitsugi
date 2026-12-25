@@ -198,6 +198,12 @@ def test_native_table_export_display_contract():
         assert cells("|" + encode_table_cell(raw) + "|") == [raw]
         assert split_cells("|" + encode_table_cell(raw) + "|") == [raw]
 
+    for separator in ("\n", "\r\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+        line = "|" + encode_table_cell("前" + separator + "後|確認\\") + "|隣の列|"
+        assert line.splitlines() == [line]
+        assert cells(line) == ["前 後|確認\\", "隣の列"]
+        assert split_cells(line) == ["前 後|確認\\", "隣の列"]
+
     # Reader and editor use strict zip of values and source citation boundaries.
     # They must agree even without a citation, and reject cutting an escape in half.
     escaped = encode_table_cell("前\\|後\\")

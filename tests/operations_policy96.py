@@ -125,7 +125,54 @@ def _snapshot(path):
 
 def _login(actor):
     token_admin, _, auditor, *_ = ACTORS[actor]
-    app.dependency_overrides[principal] = lambda: (actor, auditor, token_admin)
+    identity = (actor, auditor, token_admin)
+    calls = []
+
+    def actual_principal():
+        calls.append(identity)
+        return identity
+
+    app.dependency_overrides[principal] = actual_principal
+    return identity, calls
+
+
+def _facts(before, identity, authenticated, receipt_owner, receipt):
+    # 値の抽出元は実HTTPと同じコミット済みSQLite。Wikiの認可関数や固定ACTORSから再計算しない。
+    actor, auditor, token_admin = identity
+    governance = before["governance", "administrators"][1]
+    doc = before["doc", "doc"][1]
+    group = before["group", doc["project"]][1]
+    scope = set(group["leaders"] + group["members"])
+    verified = set()
+    ancestors = set()
+    parent = group["parent"]
+    while parent:
+        assert parent not in ancestors
+        ancestors.add(parent)
+        layer = before["group", parent][1]
+        scope.update(layer["leaders"] + layer["members"])
+        verified.update(set(layer["leaders"]) & set(layer["verified"]))
+        parent = layer["parent"]
+    ticket = before["inquiry", "ticket"][1]
+    rule = before["rule", "rule"][1]
+    return {
+        "tokenAdmin": token_admin,
+        "auditor": auditor,
+        "authObserved": authenticated,
+        "currentAdmin": governance["roles"].get(actor, token_admin),
+        "disabled": actor in governance["disabled"],
+        "projectLeaders": sorted(group["leaders"]),
+        "projectMembers": sorted(set(group["leaders"] + group["members"])),
+        "verifiedParentManagers": sorted(verified),
+        "organizationScope": sorted(scope),
+        "receiptOwner": receipt_owner,
+        "receiptId": receipt or None,
+        "reporter": ticket["reporter"],
+        "assignee": ticket["assignee"],
+        "inProgress": ticket["status"] == "対応中",
+        "ruleAuthor": rule["author"],
+        "approved": rule["approved_by"] is not None,
+    }
 
 
 def _request(client, op, receipt):
@@ -254,14 +301,25 @@ def replay(root: Path, monkeypatch):
                 env.setenv("WIKI_DB", str(path))
                 _seed()
                 receipt = ""
+                receipt_owner = None
                 if operation == "move_commit":
-                    _login("admin")
+                    issuer_identity, issuer_calls = _login("admin")
                     reply = _request(session, "move_preview", "")
                     assert reply.status_code == 200
                     receipt = reply.json()["receipt"]
-                _login(actor)
+                    assert issuer_calls == [issuer_identity]
+                    receipt_owner = issuer_calls[0][0]
+                identity, principal_calls = _login(actor)
                 before = _snapshot(path)
                 response = _request(session, operation, receipt)
+                assert principal_calls == ([] if operation == "unknown" else [identity])
+                facts = _facts(
+                    before,
+                    principal_calls[0] if principal_calls else identity,
+                    bool(principal_calls),
+                    receipt_owner,
+                    receipt,
+                )
                 assert response.status_code == expected_status(actor, operation), (actor, operation, response.text)
                 observed = _observed(operation, response)
                 if operation == "private_answer" and response.status_code == 200 and not expected:
@@ -275,7 +333,12 @@ def replay(root: Path, monkeypatch):
                         )
                     )
                 assert observed == expected, (actor, operation, response.status_code, response.text)
-                changed = _verify_rows(operation, actor, expected, before, _snapshot(path), response.status_code)
+                after = _snapshot(path)
+                changed = _verify_rows(operation, actor, expected, before, after, response.status_code)
+                delta = [
+                    [kind, key, before[kind, key][0] if (kind, key) in before else None, after[kind, key][0]]
+                    for kind, key in changed
+                ]
                 rows.append(
                     {
                         "actor": actor,
@@ -284,6 +347,8 @@ def replay(root: Path, monkeypatch):
                         "allowed": observed,
                         "status": response.status_code,
                         "changed": changed,
+                        "delta": delta,
+                        "facts": facts,
                         "screen": OPERATIONS[operation][0],
                         "route": OPERATIONS[operation][1],
                         "condition": OPERATIONS[operation][2],
@@ -292,3 +357,46 @@ def replay(root: Path, monkeypatch):
     finally:
         app.dependency_overrides[principal] = previous
     return rows
+
+
+def synthetic_receipt(actor, operation):
+    """証跡受領器の単体fixture。実DBの観測を代用しない。"""
+    from packages.tools.testing.operations_policy96 import expected_delta
+
+    token, current, auditor, disabled, *_ = ACTORS[actor]
+    allowed = expected_cases()[actor, operation]
+    status = expected_status(actor, operation)
+    screen, route, condition, _ = OPERATIONS[operation]
+    facts = {
+        "tokenAdmin": token,
+        "auditor": auditor,
+        "authObserved": operation != "unknown",
+        "currentAdmin": current,
+        "disabled": disabled,
+        "projectLeaders": ["author", "leader"],
+        "projectMembers": ["author", "leader", "member"],
+        "verifiedParentManagers": ["parent-auditor"],
+        "organizationScope": ["author", "leader", "member", "parent-auditor"],
+        "receiptOwner": "admin" if operation == "move_commit" else None,
+        "receiptId": "b" * 64 if operation == "move_commit" else None,
+        "reporter": "reporter",
+        "assignee": "assigned",
+        "inProgress": True,
+        "ruleAuthor": "author",
+        "approved": False,
+    }
+    seed = [["audit-export", "a" * 32, None, 1]] if operation == "audit_export" and status == 200 else []
+    delta = [list(item) for item in expected_delta(actor, operation, facts, seed)]
+    return {
+        "actor": actor,
+        "operation": operation,
+        "expected": allowed,
+        "allowed": allowed,
+        "status": status,
+        "screen": screen,
+        "route": route,
+        "condition": condition,
+        "facts": facts,
+        "delta": delta,
+        "changed": [item[:2] for item in delta],
+    }

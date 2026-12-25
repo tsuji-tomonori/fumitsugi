@@ -1226,6 +1226,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     }
     comparison.verify();
     await require("./flows/reader_anchor145.cjs")(browser, portal, captureOn);
+    await require("./flows/reader_reauth356.cjs")(browser, portal);
     await require("./flows/question_example113.cjs")(browser, portal);
     await require("./flows/activity119.cjs")(browser, portal,undefined,captureOn);
     await require("./flows/publication_confirm145.cjs")(browser, portal);

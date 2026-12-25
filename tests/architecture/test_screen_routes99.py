@@ -21,6 +21,14 @@ def test_screen_route_inventory(tmp_path, expected_error):
     assert {(row[4], row[5]) for row in rows}.isdisjoint(NON_SCREEN)
     assert all(row[7] == spec["paths"][row[5]][row[4].lower()]["x-fumitsugi-permission"] for row in rows)
     assert any(row[4:6] == ("GET", "/api/catalog") and row[1] == "画面遷移時の自動読込" for row in rows)
+    assert {
+        row[5]
+        for row in rows
+        if row[0] == "文書"
+        and "会話の引用版を再認可" in row[1]
+        and row[3] == "recheck_reader_citations"
+        and row[4] == "GET"
+    } == {"/api/catalog", "/api/documents"}
     assert any(row[4:6] == ("GET", "/api/audit-records") and "手動検索" in row[1] for row in rows)
     assert any(
         row[0] == "編集・承認"
@@ -333,6 +341,12 @@ def test_reader_journey_receipt(expected_error):
             4
         ].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[5] == "reader-question-new")[4].remove("SELECT rev"),
+        lambda rows: rows.remove(
+            next(row for row in rows if row[5] == "reader-question-old" and row[2] == "/api/catalog")
+        ),
+        lambda rows: next(row for row in rows if row[5] == "reader-question-new" and row[2] == "/api/catalog")[
+            4
+        ].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[5] == "reader-favorite-remove" and row[1] == "PUT")[4].append(
             "DELETE doc"
         ),
@@ -856,3 +870,389 @@ def render():
     addition.visit(ast.parse('t.input(id="not-registered")'))
     with expected_error(ValueError, match="未登録入力"):
         compare([*controls, *zip(addition.controls, addition.control_locations, strict=True)])
+
+
+def test_screen_route_complete_index(expected_error, tmp_path):
+    """全画面APIを応答項目・区間実通信・別保存先契約に結び付け、未実測を合格へ流用しない。"""
+    import json
+
+    from packages.tools.testing import browser_contract as browser
+    from packages.tools.testing.screen_routes import (
+        STORAGE_CASES,
+        aws_boundary_inventory,
+        response_items,
+        route_coverage_rows,
+    )
+
+    families = [
+        ("執筆", browser.ACTIONS),
+        ("添付取得", browser.READER_ACTIONS),
+        ("管理", browser.ADMIN_ACTIONS),
+        ("読者", browser.JOURNEY_ACTIONS),
+        ("閲覧申請", browser.ACCESS_ACTIONS),
+        ("執筆審査", browser.WRITER_JOURNEY_ACTIONS),
+        ("構成管理", browser.SETTINGS_ACTIONS),
+        ("レビュー", browser.REVIEW_ACTIONS),
+        ("履歴・問い合わせ", browser.INQUIRY_ACTIONS),
+        ("組織・集計・通知", browser.DASHBOARD_ACTIONS),
+    ]
+    checks = []
+    events = []
+    for _, actions in families:
+        for name, cases in actions.items():
+            checks.append({"action": name})
+            events.extend(
+                ["workspace", m, p, status, ["SELECT doc"], name, q] for m, p, status, q in cases.elements()
+            )
+    spec = app.openapi()
+    wanted = {(row[4], row[5]) for row in inventory(spec)}
+    covered = {(r[1], r[2]) for r in events if 200 <= r[3] < 300}
+    assert covered == wanted, f"未登録成功区間：{wanted - covered}"
+    events.append(["fixture", "GET", "/api/inquiries", 200, ["SELECT inquiry"]])
+    before = copy.deepcopy((checks, events))
+    lines = route_coverage_rows(spec, events, checks, families)
+    output = "\n".join(lines)
+    assert f"{len(wanted)}/{len(wanted)}" in output and "残り0経路" in output
+    assert "非画面" in next(row for row in lines if row.startswith("|[GET /api/inquiries]"))
+    assert "画面非経由 WORKER consume" in output and "画面非経由 WORKER cleanup" in output
+    assert "[入出力スキーマ](schemas.md)" in output
+    aws = aws_boundary_inventory()
+    assert {"dsql", "s3", "lambda", "cognito-idp", "sqs", "stepfunctions"} <= {row[3] for row in aws}
+    assert any(row[3] == "s3" and "put_object" in row[4] and "get_object" in row[4] for row in aws)
+    assert "製品コード内のAWS呼出し箇所" in output
+    local = tmp_path / "sdk"
+    local.mkdir()
+    (local / "unknown.py").write_text("def f(service):\n    return boto3.client(service).invoke()\n")
+    with expected_error(ValueError, match="種別が動的"):
+        aws_boundary_inventory((local,))
+    (local / "unknown.py").write_text("def f():\n    return boto3.client('s3')\n")
+    with expected_error(ValueError, match="呼出し先が未分類"):
+        aws_boundary_inventory((local,))
+
+    assert (checks, events) == before
+    for changed in (events[1:], events + [events[0]]):
+        with expected_error(ValueError, match="全通信"):
+            route_coverage_rows(spec, changed, checks, families)
+    for changed in (checks[1:], checks + [checks[0]]):
+        with expected_error(ValueError, match="受入証跡"):
+            route_coverage_rows(spec, events, changed, families)
+    with expected_error(ValueError, match="IDが重複"):
+        route_coverage_rows(spec, events, checks, families + [families[0]])
+    changed = copy.deepcopy(events)
+    changed[0][1:3] = ["GET", "/api/inquiries"]
+    with expected_error(ValueError, match="全通信"):
+        route_coverage_rows(spec, changed, checks, families)
+    # QA-114は全HTTPの別契約。欠落や架空の同期経路を登録できない。
+    # 新しい画面モジュールが既存APIだけを呼んでも経路数を増やさないため検出が必要。
+    copied = tmp_path / "nested-sources"
+    shutil.copytree(ROOT, copied)
+    sub = copied / "nested"
+    sub.mkdir()
+    (sub / "extra.py").write_text("async def extra():\n    return await request('me')\n")
+    with expected_error(ValueError, match="画面と起点が未登録"):
+        inventory(spec, copied)
+    (sub / "extra.py").write_text(
+        "from session import request as fetch\nasync def extra():\n    return await fetch('me')\n"
+    )
+    with expected_error(ValueError, match="別名・間接呼出し"):
+        inventory(spec, copied)
+    storage = json.loads(STORAGE_CASES.read_text())
+    path = tmp_path / "storage.json"
+    altered = copy.deepcopy(storage)
+    altered["audit-trace"] = {
+        key: value
+        for key, value in altered["audit-trace"].items()
+        if value["route"][:2] != ["GET", "/api/inquiries"]
+    }
+    path.write_text(json.dumps(altered))
+    with expected_error(ValueError, match="保存先契約が欠落"):
+        route_coverage_rows(spec, events, checks, families, path)
+    altered = copy.deepcopy(storage)
+    next(iter(altered["audit-trace"].values()))["route"] = ["GET", "/api/not-a-route", 200]
+    path.write_text(json.dumps(altered))
+    with expected_error(ValueError, match="保存先の契約"):
+        route_coverage_rows(spec, events, checks, families, path)
+    schemas = {
+        "Item": {"properties": {"name": {"type": "string"}, "nested": {"$ref": "#/components/schemas/Item"}}}
+    }
+    assert response_items({"type": "array", "items": {"$ref": "#/components/schemas/Item"}}, schemas) == {
+        "[].【Item】",
+        "[].name",
+        "[].nested",
+        "[].nested.【Item】",
+    }
+    with expected_error(ValueError, match="応答スキーマ"):
+        response_items({"$ref": "#/components/schemas/unknown"}, schemas)
+
+
+def test_review_action_receipt(expected_error):
+    """レビュー規程の承認・引用拒否/確定・同版判定再現・資格拒否の区間と確定行を欠測や誤更新から守る。"""
+    from packages.tools.testing.review_actions99 import (
+        ACTIONS,
+        READS,
+        SCREENS,
+        WRITES,
+        checked_review_actions,
+        delta_for,
+        query_shape,
+        report_rows,
+    )
+
+    assert query_shape("") == "" and query_shape("catalog=true") == "catalog=true"
+    with expected_error(ValueError, match="未登録"):
+        query_shape("revision=unknown")
+    checks = []
+    events = []
+    for action, requests in ACTIONS.items():
+        checks.append(
+            {
+                "action": action,
+                "requests": [list(v) for v in requests.elements()],
+                "storage_checked": True,
+                "readback": True,
+                "delta": delta_for(action),
+            }
+        )
+        for method, route, status, query in requests.elements():
+            measured = READS[action] | (WRITES.get(action, set()) if method != "GET" else set())
+            events.append([SCREENS[action], method, route, status, sorted(measured), action, query])
+    checked_review_actions(events, checks)
+    report = "\n".join(report_rows(events, checks))
+    assert "QA-318" in report and "誤引用のUPDATE group" in report
+    assert "review-replay-denied318" in report and "403" in report
+    assert "review-rejected318" in report and delta_for("review-rejected318") == []
+    for altered in (checks[:-1], checks + [checks[-1]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            checked_review_actions(events, altered)
+    for key, value in (("storage_checked", False), ("readback", False), ("delta", ["U doc"]), ("extra", True)):
+        damaged = copy.deepcopy(checks)
+        damaged[0][key] = value
+        with expected_error(ValueError, match="確定行"):
+            checked_review_actions(events, damaged)
+    damaged = copy.deepcopy(checks)
+    damaged[0]["requests"].append(damaged[0]["requests"][0])
+    with expected_error(ValueError, match="全通信"):
+        checked_review_actions(events, damaged)
+    for change, reason in (
+        (lambda rows: rows.pop(), "全通信"),
+        (lambda rows: rows.append(rows[0]), "全通信"),
+        (lambda rows: rows[0].__setitem__(0, "documents"), "起点"),
+        (lambda rows: rows[0][4].append("UPDATE doc"), "読込に更新"),
+        (
+            lambda rows: next(x for x in rows if x[1] == "POST" and x[5] == "review-propose318")[4].append(
+                "UPDATE doc"
+            ),
+            "実行SQL更新",
+        ),
+        (lambda rows: next(x for x in rows if x[5] == "review-replay318")[4].remove("SELECT review"), "読取り"),
+        (
+            lambda rows: next(x for x in rows if x[5] == "review-rejected318")[4].append("INSERT review"),
+            "実行SQL更新",
+        ),
+    ):
+        damaged = copy.deepcopy(events)
+        change(damaged)
+        with expected_error(ValueError, match=reason):
+            checked_review_actions(damaged, checks)
+
+
+def test_inquiry_action_receipt(expected_error):
+    """本人履歴から受付・再送・競合拒否・引継・回答・本人確認の区間と確定物理行を欠測や誤更新から守る。"""
+    from packages.tools.testing.inquiry_actions99 import (
+        ACTIONS,
+        READS,
+        SCREENS,
+        WRITES,
+        checked_inquiry_actions,
+        delta_for,
+        query_shape,
+        report_rows,
+    )
+
+    assert all(query_shape(q) == q for q in ("", "catalog=true", "scope=self", "workspace=true"))
+    with expected_error(ValueError, match="未登録"):
+        query_shape("revision=unknown")
+    checks = []
+    events = []
+    for action, requests in ACTIONS.items():
+        checks.append(
+            {
+                "action": action,
+                "requests": [list(v) for v in requests.elements()],
+                "storage_checked": True,
+                "readback": True,
+                "delta": delta_for(action),
+            }
+        )
+        for method, route, status, query in requests.elements():
+            measured = READS[action] | (WRITES.get(action, set()) if method != "GET" else set())
+            events.append([SCREENS[action], method, route, status, sorted(measured), action, query])
+    checked_inquiry_actions(events, checks)
+    report = "\n".join(report_rows(events, checks))
+    assert "QA-332" in report and "再送・旧世代の拒否" in report
+    assert "inquiry-stale332" in report and "409" in report
+    assert "inquiry-stale332" in report and delta_for("inquiry-stale332") == []
+    for altered in (checks[:-1], checks + [checks[-1]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            checked_inquiry_actions(events, altered)
+    for key, value in (("storage_checked", False), ("readback", False), ("delta", ["U doc"]), ("extra", True)):
+        damaged = copy.deepcopy(checks)
+        damaged[0][key] = value
+        with expected_error(ValueError, match="確定行"):
+            checked_inquiry_actions(events, damaged)
+    damaged = copy.deepcopy(checks)
+    damaged[0]["requests"].append(damaged[0]["requests"][0])
+    with expected_error(ValueError, match="全通信"):
+        checked_inquiry_actions(events, damaged)
+    for change, reason in (
+        (lambda rows: rows.pop(), "全通信"),
+        (lambda rows: rows.append(rows[0]), "全通信"),
+        (lambda rows: rows[0].__setitem__(0, "documents"), "起点"),
+        (lambda rows: rows[0][4].append("UPDATE doc"), "読込に更新"),
+        (
+            lambda rows: next(x for x in rows if x[1] == "POST" and x[5] == "inquiry-create332")[4].append(
+                "UPDATE doc"
+            ),
+            "実行SQL更新",
+        ),
+        (
+            lambda rows: next(x for x in rows if x[5] == "history-detail332")[4].remove("SELECT audit-trace"),
+            "読取り",
+        ),
+        (
+            lambda rows: next(x for x in rows if x[5] == "inquiry-stale332")[4].append("INSERT inquiry-notice"),
+            "実行SQL更新",
+        ),
+    ):
+        damaged = copy.deepcopy(events)
+        change(damaged)
+        with expected_error(ValueError, match=reason):
+            checked_inquiry_actions(damaged, checks)
+
+
+def test_dashboard_action_receipt(expected_error):
+    """組織作成と入力拒否、閲覧集計・所属失効拒否、監査・公開通知を確定行と全通信の欠測から守る。"""
+    from packages.tools.testing.dashboard_actions99 import (
+        ACTIONS,
+        READS,
+        SCREENS,
+        WRITES,
+        checked_dashboard_actions,
+        delta_for,
+        query_shape,
+        report_rows,
+    )
+
+    assert all(query_shape(q) == q for q in ("", "catalog=true", "by_group=true", "after=&limit=11"))
+    with expected_error(ValueError, match="未登録"):
+        query_shape("revision=unknown")
+    checks = []
+    events = []
+    for action, requests in ACTIONS.items():
+        checks.append(
+            {
+                "action": action,
+                "requests": [list(v) for v in requests.elements()],
+                "storage_checked": True,
+                "readback": True,
+                "delta": delta_for(action),
+            }
+        )
+        for method, route, status, query in requests.elements():
+            measured = READS[action] | (WRITES.get(action, set()) if method != "GET" else set())
+            events.append([SCREENS[action], method, route, status, sorted(measured), action, query])
+    checked_dashboard_actions(events, checks)
+    report = "\n".join(report_rows(events, checks))
+    assert "QA-334" in report and "入力拒否・認可拒否" in report
+    assert "metrics-denied334" in report and "403" in report
+    assert "metrics-denied334" in report and delta_for("metrics-denied334") == []
+    for altered in (checks[:-1], checks + [checks[-1]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            checked_dashboard_actions(events, altered)
+    for key, value in (("storage_checked", False), ("readback", False), ("delta", ["U doc"]), ("extra", True)):
+        damaged = copy.deepcopy(checks)
+        damaged[0][key] = value
+        with expected_error(ValueError, match="確定行"):
+            checked_dashboard_actions(events, damaged)
+    damaged = copy.deepcopy(checks)
+    damaged[1]["requests"].append(damaged[1]["requests"][0])
+    with expected_error(ValueError, match="全通信"):
+        checked_dashboard_actions(events, damaged)
+    for change, reason in (
+        (lambda rows: rows.pop(), "全通信"),
+        (lambda rows: rows.append(rows[0]), "全通信"),
+        (lambda rows: rows[0].__setitem__(0, "documents"), "起点"),
+        (lambda rows: rows[0][4].append("UPDATE doc"), "読込に更新"),
+        (
+            lambda rows: next(x for x in rows if x[1] == "POST" and x[5] == "group-create334")[4].append(
+                "UPDATE doc"
+            ),
+            "実行SQL更新",
+        ),
+        (
+            lambda rows: next(x for x in rows if x[5] == "audit-view334")[4].remove("SELECT audit"),
+            "読取り",
+        ),
+        (
+            lambda rows: next(x for x in rows if x[5] == "metrics-denied334")[4].append("INSERT notice"),
+            "読込に更新",
+        ),
+    ):
+        damaged = copy.deepcopy(events)
+        change(damaged)
+        with expected_error(ValueError, match=reason):
+            checked_dashboard_actions(damaged, checks)
+
+
+def test_screen_complete_gate(expected_error):
+    """全画面APIの成功区間を正式集約で必須とし、契約と証跡の同時欠落・未タグの成功を拒否する。"""
+    from packages.tools.testing import browser_contract as browser
+    from packages.tools.testing.screen_routes import route_coverage_rows
+
+    families = [
+        ("執筆", browser.ACTIONS),
+        ("添付取得", browser.READER_ACTIONS),
+        ("管理", browser.ADMIN_ACTIONS),
+        ("読者", browser.JOURNEY_ACTIONS),
+        ("閲覧申請", browser.ACCESS_ACTIONS),
+        ("執筆審査", browser.WRITER_JOURNEY_ACTIONS),
+        ("構成管理", browser.SETTINGS_ACTIONS),
+        ("レビュー", browser.REVIEW_ACTIONS),
+        ("履歴・問い合わせ", browser.INQUIRY_ACTIONS),
+        ("組織・集計・通知", browser.DASHBOARD_ACTIONS),
+    ]
+    checks = []
+    events = []
+    for _, actions in families:
+        for name, cases in actions.items():
+            checks.append({"action": name})
+            events.extend(
+                ["workspace", m, p, status, ["SELECT doc"], name, q] for m, p, status, q in cases.elements()
+            )
+    spec = app.openapi()
+    wanted = {(row[4], row[5]) for row in inventory(spec)}
+    assert {(r[1], r[2]) for r in events if 200 <= r[3] < 300} == wanted
+    assert f"{len(wanted)}/{len(wanted)}" in "\n".join(route_coverage_rows(spec, events, checks, families))
+    # 正式集約は、区間契約そのものとその証跡を一緒に削除しても未到達を合格にしない。
+    removed = "usage-view334"
+    omitted = ("GET", "/api/usage")
+    reduced = [(label, {k: v for k, v in actions.items() if k != removed}) for label, actions in families]
+    assert any(removed in actions for _, actions in families)
+    reduced_checks = [r for r in checks if r["action"] != removed]
+    reduced_events = [r for r in events if len(r) != 7 or r[5] != removed]
+    # 通常の画面通信200だけを残しても、厳密区間の検査が欠落している。
+    reduced_events.append(["activity", *omitted, 200, ["SELECT audit"]])
+    with expected_error(ValueError, match="画面APIの成功区間未確認：GET /api/usage"):
+        route_coverage_rows(spec, reduced_events, reduced_checks, reduced)
+    diagnostic = route_coverage_rows(spec, reduced_events, reduced_checks, reduced, require_complete=False)
+    assert f"{len(wanted) - 1}/{len(wanted)}" in "\n".join(diagnostic) and "残り1経路" in "\n".join(diagnostic)
+    missing_row = next(row for row in diagnostic if row.startswith("|[GET /api/usage]"))
+    assert "activity:200" in missing_row and "未区間化・完全な成功区間なし" in missing_row
+    assert "確定差分" in missing_row
+    # 登録済み契約と全HTTPの成功が揃っても、画面ラベルがないものは区間成功へ加えない。
+    relabeled = copy.deepcopy(events)
+    for event in relabeled:
+        if event[1:3] == list(omitted):
+            event[0] = "fixture"
+    with expected_error(ValueError, match="画面APIの成功区間未確認：GET /api/usage"):
+        route_coverage_rows(spec, relabeled, checks, families)

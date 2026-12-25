@@ -446,3 +446,188 @@ def test_design_source_independent_boundaries(tmp_path, expected_error):
     (shadow / path).write_text("from . import sibling\nfrom unknown import foreign\n")
     (shadow / sibling).write_text("pass\n")
     assert layout_imports(shadow, path, {"packages.backend.src.sub.sibling": sibling}, {}) == {sibling}
+
+
+def test_paging_receipts_are_required(expected_error):
+    """ページ取得の旧新比較と作業版・利用状況の同版証跡を必須化し、原標本・p95・計測漏れ・退行を拒否する。"""
+    from copy import deepcopy
+
+    from packages.database.src.store import CATALOG_SQLITE
+    from packages.tools.testing import paging_evidence as evidence
+
+    # 合成の小さな証跡fixture。実性能とは別に、公開変換の受理・拒否を検証する。
+    plan = [[1, 0, 0, "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)"]]
+    raw = [float(i) for i in range(1, 12)]
+
+    def cost(doc, *, profile=0, sql=30, size=1000, statements=()):
+        rows = {"group": 2}
+        if doc:
+            rows["doc"] = doc
+        if profile:
+            rows["profile"] = profile
+        return {
+            "samples": 11,
+            "elapsed_ms": raw[:],
+            "p95_ms": 11,
+            "rows": rows,
+            "decoded_bytes": {k: n * 10 for k, n in rows.items()},
+            "sql": sql,
+            "bytes": size,
+            "document_statements": list(statements),
+        }
+
+    measurements = {
+        label: {
+            "before": cost(100, statements=["SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id"]),
+            "after": cost(20, sql=10, statements=[CATALOG_SQLITE]),
+        }
+        for actor in ("reader", "outsider")
+        for label in (
+            *[
+                f"{actor}-{endpoint}-{pos}"
+                for endpoint in ("documents", "notices")
+                for pos in ("first", "middle", "last")
+            ],
+            actor + "-search",
+        )
+    }
+    measurements["owner-search-tail"] = {
+        "before": cost(805),
+        "after": cost(805, statements=[CATALOG_SQLITE] * 3),
+    }
+    for pos in ("first", "middle", "last"):
+        measurements[f"roster-{pos}"] = {
+            "legacy_all": cost(0, profile=807, size=10000),
+            "after": cost(0, profile=7 if pos == "last" else 10),
+        }
+    remaining = {
+        "dataset_documents": 805,
+        "dataset_roster": 807,
+        "plan": plan,
+        "measurements": measurements,
+        "revocation_rechecked": True,
+        "dsql_execution": False,
+    }
+
+    def work_cost(doc, rev, *, size, statements):
+        rows = {"doc": doc, "rev": rev}
+        return {
+            "samples": 11,
+            "elapsed_ms": raw[:],
+            "p95_ms": 11,
+            "sql_count": 10,
+            "decoded_rows": rows,
+            "decoded_bytes": {k: n * 10 for k, n in rows.items()},
+            "response_bytes": size,
+            "doc_sql": statements,
+            "doc_version_sql": ["SELECT id,version FROM entries WHERE kind=? AND id IN (?)"],
+            "version_rows": rows.copy(),
+            "version_logical_bytes": {k: n * 32 for k, n in rows.items()},
+        }
+
+    workspace = {
+        "dataset_documents": 205,
+        "permitted_candidates": 43,
+        "plan": plan,
+        "dsql_execution": False,
+        **{
+            view: {
+                "legacy": work_cost(
+                    205, 43 if view == "workspace" else 30, size=10000, statements=["SELECT legacy"]
+                ),
+                "pages": [
+                    {
+                        "page": n,
+                        **work_cost(
+                            43, 43 if view == "workspace" else 10, size=1000, statements=[CATALOG_SQLITE] * 2
+                        ),
+                    }
+                    for n in pages
+                ],
+                "all_eligible_revision_reads": view == "workspace",
+            }
+            for view, pages in (("workspace", [1, 3, 5]), ("metrics", [1, 2, 3]))
+        },
+    }
+    for node, key, proof, marker in (
+        (evidence.REMAINING_NODE, evidence.REMAINING_KEY, remaining, "reader-notices-middle"),
+        (evidence.WORKSPACE_NODE, evidence.WORKSPACE_KEY, workspace, "workspace/3"),
+    ):
+        values = {key: [json.dumps(proof)]}
+        text = "\n".join(evidence.render(values, node))
+        assert marker in text and "原標本" in text and "実DSQLは未実行" in text
+        for bad, target in (({}, node), (values, evidence.NODE), ({key: values[key] * 2}, node)):
+            with expected_error(ValueError):
+                evidence.render(bad, target)
+        for corrupt in (True, 10, float("nan"), float("inf"), 0):
+            modified = deepcopy(proof)
+            sample = (
+                modified["measurements"]["reader-documents-first"]["after"]
+                if key == evidence.REMAINING_KEY
+                else modified["metrics"]["pages"][0]
+            )
+            sample["p95_ms"] = corrupt
+            with expected_error(ValueError, match="p95"):
+                evidence.render({key: [json.dumps(modified)]}, node)
+        modified = deepcopy(proof)
+        sample = (
+            modified["measurements"]["reader-documents-first"]["after"]
+            if key == evidence.REMAINING_KEY
+            else modified["metrics"]["pages"][0]
+        )
+        sample["elapsed_ms"].pop()
+        with expected_error(ValueError, match="原標本"):
+            evidence.render({key: [json.dumps(modified)]}, node)
+
+    missing = deepcopy(remaining)
+    missing["measurements"].pop("reader-notices-middle")
+    with expected_error(ValueError, match="欠落"):
+        evidence.render({evidence.REMAINING_KEY: [json.dumps(missing)]}, evidence.REMAINING_NODE)
+    missing = deepcopy(workspace)
+    missing["metrics"]["pages"].pop()
+    with expected_error(ValueError, match="欠落"):
+        evidence.render({evidence.WORKSPACE_KEY: [json.dumps(missing)]}, evidence.WORKSPACE_NODE)
+    broken = deepcopy(remaining)
+    broken["measurements"]["reader-documents-first"]["after"]["rows"]["doc"] = 100
+    with expected_error(ValueError, match="退行"):
+        evidence.render({evidence.REMAINING_KEY: [json.dumps(broken)]}, evidence.REMAINING_NODE)
+    broken = deepcopy(workspace)
+    broken["metrics"]["pages"][0]["decoded_rows"]["rev"] = 43
+    with expected_error(ValueError, match="退行"):
+        evidence.render({evidence.WORKSPACE_KEY: [json.dumps(broken)]}, evidence.WORKSPACE_NODE)
+
+    # 既知の正常形を維持したまま、部分記録・別母集団・型偽造・索引消失を独立に注入する。
+    for field, bad_value in (
+        ("plan", []),
+        ("plan", [[1, 0, 0, "SCAN entries"]]),
+        ("plan", plan + [[1, 0, 0, "TEMP B-TREE FOR ORDER BY"]]),
+    ):
+        with expected_error(ValueError, match="実行計画"):
+            evidence.render(
+                {evidence.REMAINING_KEY: [json.dumps(remaining | {field: bad_value})]}, evidence.REMAINING_NODE
+            )
+    for field, bad_value in (("rows", {"doc": True}), ("sql", True), ("document_statements", ["DELETE entries"])):
+        candidate = deepcopy(remaining)
+        candidate["measurements"]["reader-documents-first"]["after"][field] = bad_value
+        with expected_error(ValueError):
+            evidence.render({evidence.REMAINING_KEY: [json.dumps(candidate)]}, evidence.REMAINING_NODE)
+    candidate = deepcopy(remaining)
+    candidate["measurements"]["reader-documents-first"]["after"].pop("elapsed_ms")
+    with expected_error(ValueError, match="観測項目"):
+        evidence.render({evidence.REMAINING_KEY: [json.dumps(candidate)]}, evidence.REMAINING_NODE)
+    candidate = deepcopy(remaining)
+    candidate["measurements"]["reader-documents-first"].pop("before")
+    with expected_error(ValueError, match="旧新"):
+        evidence.render({evidence.REMAINING_KEY: [json.dumps(candidate)]}, evidence.REMAINING_NODE)
+    with expected_error(ValueError, match="欠落"):
+        evidence.render(
+            {evidence.WORKSPACE_KEY: [json.dumps(workspace | {"dsql_execution": True})]}, evidence.WORKSPACE_NODE
+        )
+    candidate = deepcopy(workspace)
+    candidate["metrics"]["pages"][0]["version_rows"]["doc"] = True
+    with expected_error(ValueError, match="物理世代"):
+        evidence.render({evidence.WORKSPACE_KEY: [json.dumps(candidate)]}, evidence.WORKSPACE_NODE)
+    candidate = deepcopy(workspace)
+    candidate["workspace"]["legacy"]["decoded_rows"]["doc"] = 204
+    with expected_error(ValueError, match="比較母集団"):
+        evidence.render({evidence.WORKSPACE_KEY: [json.dumps(candidate)]}, evidence.WORKSPACE_NODE)

@@ -59,6 +59,18 @@ module.exports=async function nativeBorders190(browser,origin,width,external,err
       await placement.selectOption(mode);await line.selectOption(kind);await size.fill(String(n));await button(color).click();await button("選択範囲に罫線を適用").click();
     }
     async function edge(r,c,side){return cell(r,c).evaluate((el,side)=>{const s=getComputedStyle(el);return [s.getPropertyValue("border-"+side+"-style"),s.getPropertyValue("border-"+side+"-width"),s.getPropertyValue("border-"+side+"-color")]},side)}
+    const badWrites=[],borderBook=await page.locator("#native-book").inputValue(),oldEdge=await edge(1,1,"bottom");
+    page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&r.method()!=="GET")badWrites.push(r.url())});
+    assert.equal(await size.getAttribute("aria-required"),"true");
+    for(const raw of ["","0","7","1.5"]){
+      await size.fill(raw);await button("選択範囲に罫線を適用").click();
+      assert.match(await page.locator("#grid-message").innerText(),/線幅は1〜6px/);
+      assert.equal(await size.inputValue(),raw);assert.equal(await size.getAttribute("aria-invalid"),"true");
+      assert.equal(await size.evaluate(e=>document.activeElement===e),true,"[border-width-focus]");
+      assert.deepEqual(await edge(1,1,"bottom"),oldEdge);assert.equal(await page.locator("#native-book").inputValue(),borderBook);assert.deepEqual(badWrites,[]);
+    }
+    await placement.selectOption("none");assert.equal(await size.getAttribute("aria-required"),"false");
+    await placement.selectOption("top");await size.fill("1");assert.equal(await size.getAttribute("aria-invalid"),null);assert.deepEqual(await edge(1,1,"bottom"),oldEdge);
     if(width===1280){
       // 未確定の見本・任意RGB・プリセットは選択された表を変えない。
       await line.selectOption("dashed");
@@ -213,7 +225,7 @@ module.exports=async function nativeBorders190(browser,origin,width,external,err
     const preview=page.locator('#preview-content [data-inline-row="2"][data-inline-column="2"]');
     await preview.waitFor();assert.equal(await preview.evaluate(el=>getComputedStyle(el).borderBottomWidth),"4px");
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");
-    await button("下書きを保存").click();assert.equal((await pending).status(),200);
+    await button("下書きを保存").click();assert.equal((await pending).status(),200);assert.deepEqual(badWrites,[origin+"api/"+resource+"/personal-draft"]);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;
     const saved=draft.spreadsheet.tables[0].sheets[0], c=saved.cells.find(c=>c.row==="r3"&&c.column==="c3");
     assert.equal(c.input.value,"001");assert.equal(c.style.background,"#eeffee");
@@ -232,7 +244,18 @@ module.exports=async function nativeBorders190(browser,origin,width,external,err
     assert.equal(await inline.evaluate(el=>getComputedStyle(el).borderBottomWidth),"4px");
     await button("表を拡大表示").click();
     await click(2,2);await dialog.getByText("罫線",{exact:true}).click();await apply("none","solid","黒",1);
+    const afterErase=await edge(2,2,"bottom"),cancelWrites=[];
+    const observeCancel=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))cancelWrites.push(r.url())};
+    page.on("request",observeCancel);
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.dismiss()});
     await button("表の編集を取消").click();
+    assert.equal(await dialog.isVisible(),true,"[grid-dirty-cancel-kept]");assert.deepEqual(await edge(2,2,"bottom"),afterErase);
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.dismiss()});
+    await page.keyboard.press("Escape");assert.equal(await dialog.isVisible(),true);assert.deepEqual(await edge(2,2,"bottom"),afterErase);
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.accept()});
+    await button("表の編集を取消").click();assert.equal(await dialog.isVisible(),false);
+    assert.deepEqual(cancelWrites,[],"[grid-dirty-cancel-no-write]");page.off("request",observeCancel);
+    assert.deepEqual((await api(resource+"/personal-draft","GET",undefined,writer)).draft.spreadsheet,draft.spreadsheet);
     assert.equal(await inline.evaluate(el=>getComputedStyle(el).borderBottomWidth),"4px");
     if(!mobile){
       await button("公開へ").click();const published=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");

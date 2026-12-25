@@ -60,9 +60,31 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
       assert.equal(await n("table").inputValue(),table);assert.equal(await n("sheet").inputValue(),sheet);assert.equal(await n("range").inputValue(),"A1:E8");
     }
     await openExport();
+    assert.equal(await page.locator('label[for="native-export-range"] .required').isVisible(),true);assert.equal(await n("range").getAttribute("aria-required"),"true");
+    const invalidBefore=await page.evaluate(()=>window.exportTrace.length);
+    for(const [raw,message] of [["","A1形式"],["Z99","シートの外"]]){
+      await n("range").fill(raw);await button("出力・印刷プレビューを作成").click();await n("status").getByText(new RegExp(message)).waitFor();
+      assert.equal(await n("range").inputValue(),raw);assert.equal(await n("range").getAttribute("aria-invalid"),"true");assert.equal(await n("range").evaluate(e=>document.activeElement===e),true,"[export-range-focus]");assert.equal(await page.evaluate(()=>window.exportTrace.length),invalidBefore);assert.deepEqual(writes,[]);assert.equal(downloads.length,0);
+    }
     await n("sheet").selectOption(book.tables[0].sheets[0].id);await n("paper").selectOption("A3");await n("paper").selectOption("A4");await n("fit").uncheck();await n("fit").check();await n("repeat").uncheck();await n("repeat").check();await n("range").fill("A1:D7");await n("columns").fill("A,B,D");await n("orientation").selectOption("landscape");await n("margin").fill("12");await n("breaks").fill("4");
+    assert.equal(await n("margin").getAttribute("aria-required"),"true");
+    async function rejectPrint(key,raw,message,network){
+      const trace=await page.evaluate(()=>window.exportTrace.length);await n(key).fill(raw);await button("出力・印刷プレビューを作成").click();await n("status").getByText(message).waitFor();
+      assert.equal(await n(key).inputValue(),raw);assert.equal(await n(key).getAttribute("aria-invalid"),"true");assert.equal(await n(key).evaluate(e=>document.activeElement===e),true,"[export-print-input-focus]");
+      assert.equal(await page.evaluate(()=>window.exportTrace.length),trace+network);assert.deepEqual(writes,[]);assert.equal(downloads.length,0);
+    }
+    for(const raw of ["","4","31","12.5"])await rejectPrint("margin",raw,/余白は5〜30mm/,0);
+    await n("margin").fill("12");await rejectPrint("breaks","x",/行番号/,0);
+    for(const raw of ["1","999","4,4","4,2"])await rejectPrint("breaks",raw,/改ページは出力順/,1);
+    await n("breaks").fill("4");
+    for(const raw of ["A,A","D,A","Z"]){
+      const trace=await page.evaluate(()=>window.exportTrace.length);await n("columns").fill(raw);await button("出力・印刷プレビューを作成").click();await n("status").getByText(/出力対象列/).waitFor();assert.equal(await n("columns").inputValue(),raw);assert.equal(await n("columns").getAttribute("aria-invalid"),"true");assert.equal(await n("columns").evaluate(e=>document.activeElement===e),true,"[export-column-input-focus]");assert.equal(await page.evaluate(()=>window.exportTrace.length),trace+1);assert.deepEqual(writes,[]);assert.equal(downloads.length,0);
+    }
+    await n("columns").fill("A,B,D");
     async function preview(){const response=page.waitForResponse(r=>r.url().includes(resource+"?revision="));await button("出力・印刷プレビューを作成").click();assert.equal((await response).status(),200);await n("status").getByText("対象版と出力内容を確認しました。変換内容に同意して出力してください。",{exact:true}).waitFor()}
-    await preview();
+    for(const margin of ["5","30"]){await n("margin").fill(margin);await preview();assert.equal(await n("margin").getAttribute("aria-invalid"),null)}
+    await n("margin").fill("12");
+    await preview();assert.equal(await n("range").getAttribute("aria-invalid"),null);assert.equal(await n("margin").getAttribute("aria-invalid"),null);assert.equal(await n("breaks").getAttribute("aria-invalid"),null);
     assert.equal(await n("preview").getAttribute("data-export-revision"),old.id);
     assert.equal(await n("preview").locator(".native-export-page").count(),2);
     assert.equal(await n("preview").locator("thead").count(),2);
@@ -71,7 +93,7 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     await n("issues").evaluate(el=>el.scrollIntoView({block:"center"}));
     if(mobile)await capture(page,"native-export-warnings-320",n("issues"));else await capture(page,"native-export-warnings",n("issues"));
     if(mobile)await capture(page,"native-export-range-320",n("columns"));else await capture(page,"native-export-range",n("columns"));
-    await button("Excelを取得").click();await n("status").getByText(/同意してください/).waitFor();assert.equal(downloads.length,0);
+    await button("Excelを取得").click();await n("status").getByText(/同意してください/).waitFor();assert.equal(downloads.length,0);assert.equal(await n("ack").getAttribute("aria-required"),"true");assert.equal(await n("ack").getAttribute("aria-invalid"),"true");assert.equal(await n("ack").evaluate(e=>document.activeElement===e),true);
     await coverage.checkpoint("export-"+width+"-preview",page);
     if(mobile)await capture(page,"native-export-consent-required-320",n("status"));else await capture(page,"native-export-consent-required",n("status"));
     await n("ack").check();

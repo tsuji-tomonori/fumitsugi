@@ -198,7 +198,7 @@ OBSERVATIONS = {
 OBSERVATIONS["functions"] = {"functionCases", "functionObservations"}
 OBSERVATIONS["data"] = {"dataCases", "dataObservations"}
 OBSERVATIONS["pivot"] = {"pivotCases", "pivotObservations"}
-OBSERVATIONS["chart"] = {"chartCases", "chartObservations"}
+OBSERVATIONS["chart"] = {"chartCases", "chartObservations", "chartPresentation"}
 for width in (1280, 320):
     OBSERVATIONS[f"review-{width}"] = {"reviewCases", "reviewObservations", "reviewBrowser"}
     OBSERVATIONS[f"export-{width}"] = {"exportCases", "exportObservations", "exportBrowser"}
@@ -220,6 +220,10 @@ for width in native_perf_receipt.WIDTHS:
         } | PERF_RAW_KEYS
 OBSERVATIONS["bounds"] = {"gridCases", "gridObservations"}
 COMMON = {"browser", "externalRequests", "pageErrors"}
+# Validated formula input must reach the real write, not merely be read. Export must
+# reach the field-specific failure in the no-consent branch before any download.
+FORMULA_COMMIT = 'self.grid.write(text, kind="formula")'
+EXPORT_ACK_REJECTION = 'input_error(self.node("ack"), "プレビューの変換内容を確認し、同意してください。")'
 ANCHORS = {
     "base-editor": {
         "Markdown表の変換": ("native_table_ui.py", "text = replace_table(source(), candidate, table)"),
@@ -238,7 +242,7 @@ ANCHORS = {
     "formula": {
         "数式の確定": (
             "native_grid_ui.py",
-            'self.grid.write(str(node("grid-formula-text").value), kind="formula")',
+            FORMULA_COMMIT,
         )
     },
     "data": {
@@ -267,7 +271,7 @@ ANCHORS = {
     "functions": {
         "関数の確定": (
             "native_grid_ui.py",
-            'self.grid.write(str(node("grid-formula-text").value), kind="formula")',
+            FORMULA_COMMIT,
         ),
         "関数の評価": ("spreadsheet_functions.py", "spec = FUNCTIONS[name]"),
     },
@@ -292,7 +296,7 @@ TRAVEL_ANCHORS = {
         "結合セルを保存": ("native_merges.py", 'result.setdefault("merges", []).append(record_for(result, rect))')
     },
     "formula-copy": {
-        "式を確定": ("native_grid_ui.py", 'self.grid.write(str(node("grid-formula-text").value), kind="formula")'),
+        "式を確定": ("native_grid_ui.py", FORMULA_COMMIT),
         "相対参照の連続入力": (
             "native_grid.py",
             "changed = native_batch.fill(self.sheet, self.bounds, direction, count, series)",
@@ -410,7 +414,7 @@ def expected_anchors(phase):
                 ),
                 "同意のない出力を拒否": (
                     "native_export_ui.py",
-                    'raise ValueError("プレビューの変換内容を確認し、同意してください。")',
+                    EXPORT_ACK_REJECTION,
                 ),
             }
         if phase.endswith("-formats"):
@@ -679,7 +683,7 @@ def expected_anchors(phase):
             return {
                 "数式の確定": (
                     "native_grid_ui.py",
-                    'self.grid.write(str(node("grid-formula-text").value), kind="formula")',
+                    FORMULA_COMMIT,
                 ),
                 "公開申請の実行": (
                     "workspace.py",
@@ -912,6 +916,8 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
         ):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
         comparable = row["observations"]
+        if stage == "chart":
+            native.check_chart_presentation(comparable["chartPresentation"])
         if stage.startswith("travel-"):
             case, segment = stage.rsplit("-", 1)
             if comparable["journeyCases"] != [case] or comparable["journeyTraceSegment"] != segment:

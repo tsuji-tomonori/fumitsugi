@@ -286,7 +286,8 @@ def test_native_data_model_package_import_contract(tmp_path):
 
     receipt = tmp_path / "cpython-import-coverage.json"
     script = """
-import hashlib, importlib, json, sys
+import hashlib, importlib, json, sys, re
+from contextlib import contextmanager
 from pathlib import Path
 import coverage
 source, receipt = map(Path, sys.argv[1:])
@@ -295,6 +296,19 @@ assert module_name not in sys.modules
 cov = coverage.Coverage(config_file=False, data_file=None, branch=True, include=[str(source)])
 cov.start()
 module = importlib.import_module(module_name)
+from tests.test_native_capacity import test_native_data_model_business_routes
+rejections = []
+@contextmanager
+def expected_error(error, match=None):
+    try:
+        yield
+    except error as actual:
+        assert match is None or re.search(match, str(actual))
+        rejections.append(type(actual).__name__)
+    else:
+        raise AssertionError("expected real business rejection")
+test_native_data_model_business_routes(expected_error)
+assert rejections == ['ValueError', 'ValueError']
 cov.stop()
 assert Path(module.__file__).resolve() == source
 aliases = {name: getattr(module, name) for name in module.__all__}
@@ -303,7 +317,9 @@ cov.json_report(outfile=str(receipt))
 print(json.dumps({'runtime': sys.implementation.name, 'version': sys.version,
                   'coverage_version': coverage.__version__, 'package': module.__package__,
                   'sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
-                  'imports': {name: value.__name__ for name, value in aliases.items()}}))
+                  'imports': {name: value.__name__ for name, value in aliases.items()},
+                  'business_fixture': 'test_native_data_model_business_routes',
+                  'business_rejections': rejections}))
 """
     environment = {key: value for key, value in os.environ.items() if key != "COVERAGE_PROCESS_START"}
     result = subprocess.run(  # noqa: S603 # 固定のPython実行ファイルと検査スクリプトを引数配列で起動するため
@@ -318,6 +334,8 @@ print(json.dumps({'runtime': sys.implementation.name, 'version': sys.version,
     assert identity["runtime"] == "cpython" and identity["version"].startswith("3.")
     assert identity["package"] == "packages.frontend.src.web_app" and identity["sha256"] == checksum
     assert identity["imports"] == {alias: "packages.model.src." + name for alias, name in expected.items()}
+    assert identity["business_fixture"] == "test_native_data_model_business_routes"
+    assert identity["business_rejections"] == ["ValueError", "ValueError"]
     report = json.loads(receipt.read_text())
     assert len(report["files"]) == 1
     path, measured = next(iter(report["files"].items()))
@@ -338,3 +356,207 @@ print(json.dumps({'runtime': sys.implementation.name, 'version': sys.version,
     (tmp_path / "cpython-import-identity.json").write_text(
         json.dumps(identity, ensure_ascii=False, indent=2) + "\n"
     )
+
+
+def test_native_cell_calculation_timer_contract():
+    """製品の16msタイマーを実CPython loopで実行し、取消・順序・例外をWasm実UIとは独立に観測する。"""
+    import asyncio
+
+    from packages.frontend.src.web_app.native_grid import schedule_cell_calculation
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        calls = []
+        completed = loop.create_future()
+        reported = loop.create_future()
+        stamp = loop.time()
+        token, other = object(), object()
+
+        def on_failure(_loop, context):
+            reported.set_result(context)
+
+        loop.set_exception_handler(on_failure)
+        immediate = schedule_cell_calculation(calls.append, "cancelled-now")
+        immediate.cancel()
+        later = schedule_cell_calculation(calls.append, "cancelled-later")
+        loop.call_soon(calls.append, "other-event")
+        loop.call_later(0.005, later.cancel)
+
+        def commit(captured, entered):
+            calls.append((captured, entered))
+            completed.set_result(loop.time())
+
+        retained = schedule_cell_calculation(commit, token, "123")
+        fault = RuntimeError("independent scheduler error")
+
+        def reject(captured):
+            assert captured is other
+            raise fault
+
+        error_handle = schedule_cell_calculation(reject, other)
+        assert calls == [] and retained.when() >= stamp + 0.016 and error_handle.when() >= stamp + 0.016
+        when, context = await asyncio.wait_for(asyncio.gather(completed, reported), timeout=2)
+        assert calls == ["other-event", (token, "123")]
+        assert when >= stamp + 0.015  # Timer resolution may be rounded by the real CPython loop.
+        assert immediate.cancelled() and later.cancelled() and not retained.cancelled()
+        assert context["exception"] is fault
+
+    previous = None
+    try:
+        previous = asyncio.get_event_loop()
+    except RuntimeError:
+        pass
+    try:
+        asyncio.run(exercise())
+        # The old ensure_future also obtained the current event loop when the caller
+        # was a synchronous event handler. Exercise that entry before the loop runs.
+        loop = asyncio.new_event_loop()
+        try:
+            asyncio.set_event_loop(loop)
+            result = loop.create_future()
+            handle = schedule_cell_calculation(result.set_result, "queued-before-run")
+            assert not result.done() and not handle.cancelled()
+            assert loop.run_until_complete(result) == "queued-before-run"
+        finally:
+            loop.close()
+    finally:
+        asyncio.set_event_loop(previous)
+
+    # The actual UI methods run on the same real Python timer and real Grid.
+    # Only DOM properties are local witnesses; the full rendered UI remains an E2E condition.
+    import ast
+    import copy
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from packages.frontend.src.web_app.native_data_model import data_engine, rule_engine
+    from packages.frontend.src.web_app.native_format import InputValueError
+    from packages.frontend.src.web_app.native_formula import engine
+    from packages.frontend.src.web_app.native_grid import Grid
+    from tests.test_native_capacity import performance_book
+
+    class Node:
+        def __init__(self, value=""):
+            self.value, self.attrs, self.focused, self.hidden, self.open = value, {}, False, False, True
+
+        def setAttribute(self, key, val):
+            self.attrs[key] = val
+
+        def removeAttribute(self, key):
+            self.attrs.pop(key, None)
+
+        def focus(self):
+            self.focused = True
+
+    nodes = {
+        key: Node()
+        for key in (
+            "grid-value",
+            "grid-value-kind",
+            "grid-cell-editor",
+            "grid-calculation-cancel",
+            "native-grid-dialog",
+        )
+    }
+    nodes["grid-value-kind"].value = "number"
+    front = Path("packages/frontend/src/web_app")
+    scope = {
+        "schedule_cell_calculation": schedule_cell_calculation,
+        "node": nodes.__getitem__,
+        "InputValueError": InputValueError,
+        "engine": engine,
+        "rule_engine": rule_engine,
+        "data_engine": data_engine,
+    }
+    state = ast.parse((front / "native_state.py").read_text()).body
+    input_error = next(x for x in state if isinstance(x, ast.FunctionDef) and x.name == "input_error")
+    methods = {"finish_cell", "calculate", "finish_value", "clear_calculation", "stop_calculation"}
+    tree = ast.parse((front / "native_grid_ui.py").read_text())
+    errors = next(
+        x
+        for x in tree.body
+        if isinstance(x, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "CALCULATION_SCHEDULE_ERRORS" for t in x.targets)
+    )
+    klass = next(x for x in tree.body if isinstance(x, ast.ClassDef) and x.name == "Editor")
+    selected = [x for x in klass.body if isinstance(x, ast.FunctionDef) and x.name in methods]
+    assert {x.name for x in selected} == methods
+    exec(
+        compile(
+            ast.Module(body=[input_error, errors, *selected], type_ignores=[]),
+            "native-cell-timer-methods.py",
+            "exec",
+        ),
+        scope,
+    )
+    original = performance_book(rows=70, columns=8)["tables"][0]
+    pristine = copy.deepcopy(original)
+    grid = Grid(original)
+    grid.select(1, 1)
+    before = copy.deepcopy(grid.table)
+    messages, refreshed = [], []
+    facade = SimpleNamespace(
+        grid=grid,
+        calculation_pending=None,
+        calculation_handle=None,
+        message=messages.append,
+        refresh_values=lambda prior, active, anchor: refreshed.append((prior, active, anchor)),
+    )
+    for name in methods:
+        setattr(facade, name, scope[name].__get__(facade))
+    box = nodes["grid-value"]
+    editor = nodes["grid-cell-editor"]
+    cancel = nodes["grid-calculation-cancel"]
+    assert len(grid.sheet["cells"]) >= 200
+
+    async def exercise_editor():
+        unexpected = []
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, context: unexpected.append(context))
+
+        async def settled():
+            async def wait():
+                while facade.calculation_pending is not None:
+                    await asyncio.sleep(0.001)
+
+            await asyncio.wait_for(wait(), timeout=2)
+            assert facade.calculation_handle is None and "aria-busy" not in editor.attrs and cancel.hidden
+
+        box.value = "not-a-number"
+        facade.finish_cell()
+        assert editor.attrs["aria-busy"] == "true" and not cancel.hidden
+        assert facade.calculation_pending is not None and grid.table == before
+        await settled()
+        assert box.value == "not-a-number" and box.focused and box.attrs["aria-invalid"] == "true"
+        assert not editor.hidden and grid.table == before and not refreshed
+
+        box.value = "99"
+        facade.finish_cell()
+        old = facade.calculation_handle
+        asyncio.get_running_loop().call_soon(facade.stop_calculation)
+        await settled()
+        # The cancelled callback cannot execute after the original due time.
+        await asyncio.sleep(0.025)
+        assert old.cancelled() and box.value == "99" and grid.table == before and not refreshed
+        assert "中断" in messages[-1] and not editor.hidden
+
+        facade.finish_cell()
+        asyncio.get_running_loop().call_soon(setattr, box, "value", "100")
+        await settled()
+        assert (
+            "入力が変わりました" in messages[-1] and box.value == "100" and grid.table == before and not refreshed
+        )
+
+        facade.finish_cell()
+        await settled()
+        assert editor.hidden and "aria-invalid" not in box.attrs and len(refreshed) == 1
+        assert grid.cell(1, 1)["input"]["value"] == 100 and grid.cell(1, 2)["result"]["value"] == 200
+        corrected = copy.deepcopy(grid.table)
+        grid.undo()
+        assert grid.table == before
+        grid.redo()
+        assert grid.table == corrected and original == pristine and not unexpected
+
+    try:
+        asyncio.run(exercise_editor())
+    finally:
+        asyncio.set_event_loop(previous)

@@ -16,6 +16,28 @@ A = "reader.py"
 B = "workspace.py"
 
 
+def chart_presentation_fixture():
+    """幅ごとの合成観測を作る。実ブラウザーの証跡ではない。"""
+    return [
+        {
+            "width": width,
+            "mode": mode,
+            "view": view,
+            "textContrast": 7.0,
+            "focusContrast": 6.0,
+            "focusWidth": 2,
+            "fit": True,
+            "svgFits": True,
+            "fullLabel": True,
+            "fold": True,
+        }
+        for widths in ((1280, 768), (320, 390))
+        for view in ("editing", "published")
+        for width in widths
+        for mode in ("light", "dark")
+    ]
+
+
 def file_row(statements, lines, possible, arcs):
     """同じファイルの分母と各局面の実行位置から、小さな計測明細を作る。"""
     return {
@@ -665,6 +687,105 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     assert script.count("publicCellDraw,") == 7
     assert '["t.span(",' not in script and "['t.span('," not in script
 
+    # 入力欄の検証追加後も、数式の「読み取り」ではなく実確定、出力の
+    # 「チェック」ではなく同意なし拒否の実行位置を必須とする。
+    grid_source = sources["native_grid_ui.py"].read_text()
+    grid_class = next(n for n in ast.parse(grid_source).body if isinstance(n, ast.ClassDef) and n.name == "Editor")
+    commit = next(n for n in grid_class.body if isinstance(n, ast.FunctionDef) and n.name == "commit_formula")
+    [formula_read] = [
+        n for n in ast.walk(commit) if isinstance(n, ast.Assign) and ast.unparse(n) == "text = str(box.value)"
+    ]
+
+    def same_expr(node, expression):
+        return ast.dump(node) == ast.dump(ast.parse(expression, mode="eval").body)
+
+    [formula_write] = [
+        n for n in ast.walk(commit) if isinstance(n, ast.Call) and same_expr(n, measure.FORMULA_COMMIT)
+    ]
+    assert formula_read.lineno < formula_write.lineno
+    assert measure.FORMULA_COMMIT == 'self.grid.write(text, kind="formula")'
+    export_source = sources["native_export_ui.py"].read_text()
+    export_class = next(
+        n for n in ast.parse(export_source).body if isinstance(n, ast.ClassDef) and n.name == "Export"
+    )
+    perform = next(n for n in export_class.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "perform")
+    [ack_guard] = [
+        n for n in ast.walk(perform) if isinstance(n, ast.If) and same_expr(n.test, 'not self.node("ack").checked')
+    ]
+    [ack_error] = [
+        n for n in ast.walk(ack_guard) if isinstance(n, ast.Call) and same_expr(n, measure.EXPORT_ACK_REJECTION)
+    ]
+    assert ack_guard.lineno < ack_error.lineno
+    assert (
+        measure.EXPORT_ACK_REJECTION
+        == 'input_error(self.node("ack"), "プレビューの変換内容を確認し、同意してください。")'
+    )
+    input_error = next(
+        n
+        for n in ast.parse(sources["native_state.py"].read_text()).body
+        if isinstance(n, ast.FunctionDef) and n.name == "input_error"
+    )
+    assert [ast.dump(n) for n in input_error.body] == [
+        ast.dump(n)
+        for n in ast.parse(
+            'node.setAttribute("aria-invalid", "true")\nnode.focus()\nraise ValueError(message)'
+        ).body
+    ]
+    assert f"const formulaCommit='{measure.FORMULA_COMMIT}';" in script and script.count("formulaCommit,") == 4
+    assert (
+        f"const exportAckRejection='{measure.EXPORT_ACK_REJECTION}';" in script
+        and script.count("exportAckRejection,") == 1
+    )
+    # Actual committed sources and an independently constructed positional unit receipt.
+    # This verifies the checker and its false-positive boundary, not browser execution itself.
+    targeted = {
+        "formula-1280-edited": ("数式の確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "formula-320-edited": ("数式の確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "functions-1280-edited": ("関数の確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "functions-320-edited": ("関数の確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "review-1280-submitted": ("数式の確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "review-320-submitted": ("数式の確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "travel-parent-formula-copy": ("式を確定", "native_grid_ui.py", formula_write.lineno, formula_read.lineno),
+        "travel-independent-formula-copy": (
+            "式を確定",
+            "native_grid_ui.py",
+            formula_write.lineno,
+            formula_read.lineno,
+        ),
+        "export-1280-preview": ("同意のない出力を拒否", "native_export_ui.py", ack_error.lineno, ack_guard.lineno),
+        "export-320-preview": ("同意のない出力を拒否", "native_export_ui.py", ack_error.lineno, ack_guard.lineno),
+    }
+    exact_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    changed_labels = {phase: label for phase, (label, _, _, _) in targeted.items()}
+    assert {
+        phase: label
+        for phases in measure.PHASES.values()
+        for phase in phases
+        for label, (_, expression) in measure.expected_anchors(phase).items()
+        if expression in {measure.FORMULA_COMMIT, measure.EXPORT_ACK_REJECTION}
+    } == changed_labels
+    for phase, (label, name, real, nearby) in targeted.items():
+        receipt = {"sha": exact_sha, "source_inventory": {}, "flow_trace": {}, "files": {}}
+        for name_label, (source_name, fragment) in measure.expected_anchors(phase).items():
+            path = sources[source_name]
+            [position] = [index for index, line in enumerate(path.read_text().splitlines(), 1) if fragment in line]
+            receipt["source_inventory"][source_name] = {"source": path.as_posix()}
+            receipt["flow_trace"][name_label] = {"source": path.as_posix(), "line": position}
+            receipt["files"].setdefault(source_name, {"executed_lines": []})["executed_lines"].append(position)
+        assert receipt["flow_trace"][label]["line"] == real
+        measure.check_anchors(phase, receipt, Path("."))
+        wrong = deepcopy(receipt)
+        wrong["flow_trace"][label]["line"] = nearby
+        wrong["files"][name]["executed_lines"].append(nearby)
+        with expected_error(ValueError, match="操作位置が未実行"):
+            measure.check_anchors(phase, wrong, Path("."))
+        absent = deepcopy(receipt)
+        absent["files"][name]["executed_lines"] = [
+            nearby if line == real else line for line in absent["files"][name]["executed_lines"]
+        ]
+        with expected_error(ValueError, match="操作位置が未実行"):
+            measure.check_anchors(phase, absent, Path("."))
+
     # 店舗や本番ではなく、計測照合器を検証するための既知の位置を持つ合成Git正本。
     by_file = {}
     for phase in {phase for phases in measure.PHASES.values() for phase in phases}:
@@ -810,6 +931,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         "pivotObservations": native.PIVOT_OBSERVATIONS,
         "chartCases": native.CHART_CASES,
         "chartObservations": native.CHART_OBSERVATIONS,
+        "chartPresentation": chart_presentation_fixture(),
         "reviewCases": native.REVIEW_CASES,
         "reviewObservations": native.REVIEW_OBSERVATIONS,
         "reviewBrowser": "Chromium 141.0.7390.37",
@@ -1030,6 +1152,21 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
                 journeyMeasurements=value["stages"]["travel-parent-before"]["observations"]["journeyMeasurements"]
             ),
             "独立計測",
+        ),
+        (lambda value: value["stages"]["chart"]["observations"]["chartPresentation"].pop(), "グラフ表示"),
+        (
+            lambda value: value["stages"]["chart"]["observations"]["chartPresentation"][0].update(
+                textContrast=4.49
+            ),
+            "グラフ表示",
+        ),
+        (
+            lambda value: value["stages"]["chart"]["observations"]["chartPresentation"][1].update(mode="light"),
+            "グラフ表示",
+        ),
+        (
+            lambda value: value["stages"]["chart"]["observations"]["chartPresentation"][0].update(fullLabel=False),
+            "グラフ表示",
         ),
         (lambda value: value["stages"].pop("perf-768-recovery"), "工程"),
         (lambda value: value["stages"]["rules-320"]["observations"]["rulesCases"].clear(), "工程・通常版"),

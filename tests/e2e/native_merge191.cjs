@@ -116,17 +116,29 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     assert.match(await prompt.innerText(),/B4 formula: =2\+3/,"[merge191-managed-formula-preview]");
     assert.match(await prompt.innerText(),/A5 number: 7/);
     assert.equal(await page.evaluate(()=>document.activeElement.id),"grid-merge-cancel");
+    if(width===1280) await capture(page,"native-merge-formula-confirm",prompt);
+    else await capture(page,"native-merge-formula-confirm-320",prompt);
     await button("結合を取消").click();
     assert.equal(await cell(3,1).innerText(),"5");
     assert.equal(await cell(4,4).innerText(),"22","[merge191-managed-default-cancel]");
+    if(width===1280) await capture(page,"native-merge-formula-cancel",cell(4,4));
+    else await capture(page,"native-merge-formula-cancel-320",cell(4,4));
     await select(3,0,4,1);await button("結合する").click();await button("左上だけ残して結合").click();
     assert.equal(await cell(3,0).getAttribute("rowspan"),"2");assert.equal(await cell(3,0).getAttribute("colspan"),"2");
     assert.equal(await cell(3,0).evaluate(el=>getComputedStyle(el).textAlign),aligned);
     assert.equal(await cell(4,4).innerText(),"10","[merge191-managed-range-once]");
+    if(width===1280) await capture(page,"native-merge-formula-recalculated",cell(4,4));
+    else await capture(page,"native-merge-formula-recalculated-320",cell(4,4));
     await button("行列・セルの操作を元に戻す").click();
     assert.equal(await cell(3,1).innerText(),"5");await click(3,1);
     assert.equal(await page.locator("#grid-formula-text").inputValue(),"=2+3","[merge191-managed-undo-restores]");
     assert.equal(await cell(4,4).innerText(),"22");
+    const formulaBar=dialog.getByText("数式バー",{exact:true});
+    await formulaBar.click();
+    assert.equal(await page.locator("#grid-formula-text").inputValue(),"=2+3");
+    if(width===1280) await capture(page,"native-merge-formula-undo",page.locator("#grid-formula-text"));
+    else await capture(page,"native-merge-formula-undo-320",page.locator("#grid-formula-text"));
+    await formulaBar.click();
     await button("表計算の操作をやり直す").click();
     await write(3,0,"12","number","12");
     await click(3,0);await button("結合を解除").click();
@@ -161,6 +173,7 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     await coverage.checkpoint("merge-"+width+"-edited",page);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();assert.equal(await inline.getAttribute("colspan"),"3");
     await button("表を拡大表示").click();await click(1,1);await dialog.getByText("セルの結合・解除",{exact:true}).click();await button("結合を解除").click();
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.accept()});
     await button("表の編集を取消").click();assert.equal(await inline.getAttribute("colspan"),"3");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     if(!mobile){

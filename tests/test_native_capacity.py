@@ -739,3 +739,106 @@ def test_personal_draft_response_consistency(table_client, monkeypatch):
     assert second.status_code == 200 and draft_response_matches(newer, second.json())
     assert client.get(path).json()["draft"] == second.json()
     assert snapshot()["doc", doc["id"]][1]["published"] == doc["published"] and object_snapshot() == before[1]
+
+
+def test_native_data_model_business_routes(expected_error):
+    """実行環境の実import先で値・抽出・計算・集計・表示・拒否を同じ業務入力から独立観測する。"""
+    from importlib import import_module
+
+    from packages.frontend.src.web_app import native_data_model as adapter
+    from packages.frontend.src.web_app.native_grid import Grid
+
+    modules = {
+        "chart_engine": "spreadsheet_chart",
+        "data_engine": "spreadsheet_data_table",
+        "layout_engine": "spreadsheet_layout",
+        "limit_engine": "spreadsheet_limits",
+        "pivot_engine": "spreadsheet_pivot",
+        "rule_engine": "spreadsheet_rules",
+        "workbook_engine": "spreadsheet_workbook",
+    }
+    if adapter.__package__:
+        assert adapter.__name__ == "packages.frontend.src.web_app.native_data_model"
+        prefix = "packages.model.src."
+    else:
+        assert adapter.__name__ == "native_data_model"
+        prefix = ""
+    assert set(adapter.__all__) == set(modules)
+    for alias, name in modules.items():
+        assert getattr(adapter, alias) is import_module(prefix + name)
+
+    # 4部署、7件の単価と倍額式。結果はfixture生成器からではなく業務上の値を独立指定する。
+    original = performance_book(rows=8, columns=8)
+    source = original["tables"][0]["sheets"][0]
+    source["rows"].extend({"id": f"r{i}"} for i in range(9, 15))
+    source["pivot_views"][0]["destination"]["row"] = "r9"
+    pristine = copy.deepcopy(original)
+    grid = Grid(original["tables"][0])
+    grid.select(0, 0)
+    grid.select(7, 2, True)
+    named = grid.create_named("部署別金額")
+    grid.select(1, 1)
+    grid.rule_set(
+        "validation_rules",
+        {
+            "kind": "integer",
+            "minimum": {"kind": "number", "value": 1},
+            "maximum": {"kind": "number", "value": 10},
+            "choices": [],
+            "formula": None,
+            "mode": "reject",
+            "allow_blank": False,
+        },
+    )
+    before = copy.deepcopy(grid.table)
+    sheet = grid.sheet
+    data = adapter.data_engine
+    assert [data.cells(sheet)[i, 2]["result"]["value"] for i in range(1, 8)] == [4, 6, 8, 10, 12, 14, 16]
+    assert data.stats(sheet, data.table(sheet, named)) == (7, 7)
+    assert adapter.rule_engine.violations(sheet) == []
+    invalid = copy.deepcopy(sheet)
+    data.cells(invalid)[1, 1]["input"]["value"] = 0
+    with expected_error(ValueError, match="B2"):
+        adapter.rule_engine.check_edit(sheet, invalid, ((1, 1),))
+    assert grid.table == before
+    capacity = adapter.limit_engine.capacity()
+    assert (capacity["rows"], capacity["columns"], capacity["cells"], capacity["workbook_bytes"]) == (
+        1000,
+        100,
+        5000,
+        100000,
+    )
+    # 上限はlayout入口の実拒否にも使用され、元シートを変えない。
+    with expected_error(ValueError, match="行列数"):
+        adapter.layout_engine.add(grid.table, "too-large", "過大", capacity["rows"] + 1, 1)
+    assert grid.table == before
+    layout = adapter.layout_engine.active(grid.table)
+    assert layout["initial_sheet"] == sheet["id"]
+    calculated, problems, links = adapter.workbook_engine.recalculate(layout)
+    current = adapter.layout_engine.require_sheet(calculated, sheet["id"])
+    assert [data.cells(current)[i, 2]["result"]["value"] for i in range(1, 8)] == [4, 6, 8, 10, 12, 14, 16]
+    assert not problems[sheet["id"]]
+    assert links[(sheet["id"], 1, 2)] == {(sheet["id"], 1, 1)}
+    assert adapter.workbook_engine.equivalent(calculated)
+    config = current["pivot_views"][0]
+    results = adapter.pivot_engine.compute(current, config, calculated)
+    wanted = {"営業": 16, "総務": 20, "人事": 24, "開発": 10}
+    assert {r[0]["value"]: r[1]["value"] for r in results["matrix"][:-1]} == {
+        "text:" + k: v for k, v in wanted.items()
+    }
+    assert results["matrix"][-1][1]["value"] == 70
+    chart = original["chart_views"][0]
+    published = original | {"tables": [calculated]}
+    observed = adapter.chart_engine.compute(published, chart)
+    assert {r["label"]: r["values"][0] for r in observed["items"]} == {"text:" + k: v for k, v in wanted.items()}
+    grid.filter_named(
+        named,
+        {"column": sheet["columns"][0]["id"], "mode": "values", "values": [{"kind": "text", "value": "営業"}]},
+    )
+    assert data.stats(grid.sheet, data.table(grid.sheet, named)) == (2, 7)
+    assert data.visible_rows(grid.sheet) == [0, 1, 5, 8, 9, 10, 11, 12, 13]
+    visible = adapter.pivot_engine.compute(grid.sheet, config | {"scope": "visible"}, grid.table)
+    assert visible["matrix"][-1][1]["value"] == 16
+    shown = adapter.chart_engine.compute(original | {"tables": [grid.table]}, chart | {"scope": "visible"})
+    assert [(r["label"], r["values"]) for r in shown["items"]] == [("text:営業", [16])]
+    assert original == pristine and before["sheets"][0] == sheet

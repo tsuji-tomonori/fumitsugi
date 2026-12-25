@@ -30,7 +30,7 @@ from packages.backend.src import (
     outbox,
     spreadsheet,
 )
-from packages.backend.src.browser_session import COOKIE, proof
+from packages.backend.src.browser_session import COOKIE, origin_allowed, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
 from packages.backend.src.responses import documents as docs_out
@@ -135,7 +135,11 @@ def session(request: Request, actor=Depends(principal)):
         "/api/documents",
         "/api/notices",
         "/api/messages",
+        "/api/shelf",
+        "/api/access-requests",
+        "/api/groups",
         "/api/groups/{key}/members",
+        "/api/profile",
     }
     handoff = (
         paged_read
@@ -195,16 +199,16 @@ def me(w: Wiki = W, catalog: bool = False):
 @app.get(
     "/api/profile",
     response_model=gov_out.OwnProfileContact,
-    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}},
+    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}, **CONFLICT},
 )
 def my_profile(request: Request, response: Response, contact: bool = False, w: Wiki = W):
     response.headers["Cache-Control"] = "private, no-store"
     if not contact:
-        return directory.own_profile(w)
+        return catalog.stable_read(w, lambda: directory.own_profile(w))
     address = directory.verified_contact(w, jwt_claims(request).get("username"))
     # 外部確認中に利用停止が確定していれば、連絡先を含む応答は返さない。
     w.refresh()
-    return directory.own_profile(w) | {
+    return catalog.stable_read(w, lambda: directory.own_profile(w)) | {
         "contact_status": "確認済み" if address else "未確認",
         "verified_contact": address,
     }
@@ -241,9 +245,9 @@ def set_policy(body: RouteSettings, w: Wiki = W):
     return w.configure("policy", "workflow", body.model_dump())
 
 
-@app.get("/api/access-requests", response_model=list[gov_out.AccessTask])
+@app.get("/api/access-requests", response_model=list[gov_out.AccessTask], responses=CONFLICT)
 def requests(w: Wiki = W):
-    return w.access_requests()
+    return catalog.stable_read(w, w.access_requests)
 
 
 @app.post(
@@ -276,9 +280,9 @@ def revoke_access(key: str, body: ExpectedGeneration, w: Wiki = W):
     return w.revoke_access(key, body.expected)
 
 
-@app.get("/api/groups", response_model=list[gov_out.VisibleGroup])
+@app.get("/api/groups", response_model=list[gov_out.VisibleGroup], responses=CONFLICT)
 def groups(w: Wiki = W):
-    return w.groups()
+    return catalog.stable_read(w, w.groups)
 
 
 @app.post("/api/organization-changes/preview", response_model=gov_out.ChangeImpact)
@@ -370,9 +374,9 @@ def catalog_page(
     return catalog.stable_read(w, lambda: catalog.page(w, number, metadata, space, references or [], view=view))
 
 
-@app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
+@app.get("/api/shelf", response_model=list[docs_out.DocumentSummary], responses=CONFLICT)
 def personal_shelf(kind: Literal["最近", "お気に入り"], w: Wiki = W):
-    return activity.shelf(w, kind)
+    return catalog.stable_read(w, lambda: activity.shelf(w, kind))
 
 
 @app.put("/api/shelf/{key}", response_model=docs_out.Favorite, responses=CONFLICT)
@@ -380,7 +384,7 @@ def change_shelf(key: str, body: ShelfChange, w: Wiki = W):
     return activity.bookmark(w, key, body)
 
 
-@app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)
+@app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion, responses=CONFLICT)
 def doc_read(
     key: str,
     workspace: bool = False,
@@ -395,7 +399,10 @@ def doc_read(
     "/api/documents/{key}/attachments/{name}",
     response_class=Response,
     description="取得の都度閲覧権限を確認します。権限取消が確定すると次の取得から拒否します。取得済みのコピーは回収できません。",
-    responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
+    responses={
+        200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
+        **CONFLICT,
+    },
 )
 def download(
     key: str,
@@ -692,8 +699,7 @@ def replay(key: str, w: Wiki = W):
 def handler(event, context):
     from mangum import Mangum
 
-    secret = os.environ["ORIGIN_SECRET"]
-    if not hmac.compare_digest(event.get("headers", {}).get("x-fumitsugi-origin", ""), secret):
+    if not origin_allowed(event):
         return {"statusCode": 403, "body": ""}
     with scope(context, session=session_id(event)):
         try:

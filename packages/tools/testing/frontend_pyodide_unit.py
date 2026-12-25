@@ -26,6 +26,7 @@ EXCLUDED = {
     "test_native_capacity.test_native_capacity_backend_schema_and_storage": "バックエンドSheet/WorkbookのJSON schema・正規化byte上限の結合試験",
     "test_native_capacity.test_native_capacity_backend_cells_unicode_limit": "バックエンドSheet/Valueの型・セル数・Unicode境界の結合試験",
     "test_native_capacity.test_native_capacity_idempotent_personal_retry": "HTTP要求再送とDB・世代・認可の結合試験",
+    "test_native_grid.test_native_grid189_accessibility_scroll_acceptance": "実ブラウザーのAX・スクロール・編集・列取消資材を照合する。Wasm単体ではなくnativeブラウザーで実行。",
     "test_native_grid.test_native_grid189_keyboard_axis_acceptance": "実ブラウザー資材・3画面幅の照合を含む結合検査。純Grid本文を pyodide_native_grid189_keyboard_axis_acceptance で同じ実処理として実行。",
     "test_native_capacity.test_personal_draft_response_consistency": "実HTTP・DB・添付原本・Workbook正規化・再送の結合試験。純応答照合は pyodide_personal_draft_response_consistency で独立実行。",
     "test_native_travel_journey.test_native_travel_independent_expectations": "製品を実行しない独立証跡検査器の試験",

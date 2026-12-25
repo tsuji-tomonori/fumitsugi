@@ -181,7 +181,7 @@ def http_storage(client, monkeypatch, properties):
         keys={("profile", "owner")},
     )
     assert owner_profile["generation"] == 1
-    get("profile-read", "/api/profile")
+    get("profile-read", "/api/profile", renew=True)
     with monkeypatch.context() as contact_scope:
         contact_scope.setattr("packages.backend.src.api.jwt_claims", lambda request: {"username": "fixture-user"})
         result = get("profile-contact", "/api/profile?contact=true", renew=True)
@@ -283,7 +283,7 @@ def http_storage(client, monkeypatch, properties):
         get("audit-trace", "/api/audit-records?trace=" + trace)
         get("audit-document-trace", "/api/audit-records?document=" + key + "&trace=" + trace)
         get("document-single-list", "/api/documents?document=" + key, renew=True)
-        get("shelf-recent", "/api/shelf?kind=最近")
+        get("shelf-recent", "/api/shelf?kind=最近", renew=True)
         post(
             "preview-known-group",
             path + "/approval-preview",
@@ -373,7 +373,7 @@ def http_storage(client, monkeypatch, properties):
         {"action": "追加", "revision": rev},
         keys=doc_fence(key) | {("favorite", personal)},
     )
-    get("shelf", "/api/shelf?kind=お気に入り")
+    get("shelf", "/api/shelf?kind=お気に入り", renew=True)
     put(
         "favorite-remove",
         "/api/shelf/" + key,
@@ -426,7 +426,7 @@ def http_storage(client, monkeypatch, properties):
     )
     login("reader")
     if "audit-trace" in INVARIANTS:
-        get("access-list-rejected", "/api/access-requests")
+        get("access-list-rejected", "/api/access-requests", renew=True)
     post(
         "access-apply-again",
         "/api/documents/" + rkey + "/access-requests",
@@ -449,7 +449,7 @@ def http_storage(client, monkeypatch, properties):
         keys=acl,
         audit=[(rkey, rrev, "閲覧承認取消")],
     )
-    get("access-list", "/api/access-requests")
+    get("access-list", "/api/access-requests", renew=True)
     if "audit-trace" in INVARIANTS:
         get("usage-restricted", "/api/usage")
         get("audit-access-rejected", "/api/audit-records?document=" + rkey)

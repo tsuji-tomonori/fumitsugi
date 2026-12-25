@@ -36,8 +36,20 @@ module.exports=async function nativeFormat192(browser,origin,width,external,erro
     await choice("number_format","percent:1");assert.match(await page.locator("#grid-format-example").innerText(),/12.5%/);
     if(width===1280) await capture(page,"native-format-example",page.locator("#grid-format-example"));
     else await capture(page,"native-format-example-320",page.locator("#grid-format-example"));
+    const styleWrites=[],styleBook=await page.locator("#native-book").inputValue(),beforeStyle=await cell(0,0).getAttribute("style");
+    page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&r.method()!=="GET")styleWrites.push(r.url())});
+    for(const key of ["foreground","background"]){
+      const field=page.locator("#grid-format-"+key);
+      for(const raw of ["#12345","red","#zzzzzz"]){
+        await field.fill(raw);await apply();assert.match(await page.locator("#grid-message").innerText(),/書式の値/);
+        assert.equal(await field.inputValue(),raw);assert.equal(await field.getAttribute("aria-invalid"),"true");
+        assert.equal(await field.evaluate(e=>document.activeElement===e),true,"[format-color-focus]");
+        assert.equal(await cell(0,0).getAttribute("style"),beforeStyle);assert.equal(await page.locator("#native-book").inputValue(),styleBook);assert.deepEqual(styleWrites,[]);
+      }
+      await field.fill("");
+    }
     await choice("font","serif");await choice("font_size",18);await choice("bold","True");await choice("italic","True");await choice("alignment","center");await page.locator("#grid-format-foreground").fill("#223366");await apply();
-    assert.equal(await cell(0,0).innerText(),"12.5%");assert.equal(await cell(0,0).evaluate(el=>getComputedStyle(el).fontSize),"18px");
+    assert.equal(await cell(0,0).innerText(),"12.5%");assert.equal(await cell(0,0).evaluate(el=>getComputedStyle(el).fontSize),"18px");assert.equal(await page.locator("#grid-format-foreground").getAttribute("aria-invalid"),null);assert.equal(await page.locator("#grid-format-background").getAttribute("aria-invalid"),null);
     await button("セルを編集").click();assert.equal(await page.locator("#grid-value").inputValue(),"0.125");
     if(width===1280) await capture(page,"native-format-raw-value",page.locator("#grid-value"));
     else await capture(page,"native-format-raw-value-320",page.locator("#grid-value"));
@@ -59,7 +71,7 @@ module.exports=async function nativeFormat192(browser,origin,width,external,erro
     await page.locator("#preview").click();const preview=page.locator('#preview-content [data-inline-row="0"][data-inline-column="0"]');
     await preview.waitFor();assert.equal(await preview.innerText(),"12.5%");
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");
-    await button("下書きを保存").click();assert.equal((await pending).status(),200);
+    await button("下書きを保存").click();assert.equal((await pending).status(),200);assert.deepEqual(styleWrites,[origin+"api/"+resource+"/personal-draft"]);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,saved=draft.spreadsheet.tables[0].sheets[0];
     assert.equal(saved.cells.find(c=>c.row==="r1"&&c.column==="c1").input.value*8,1);
     assert.equal(saved.cells.find(c=>c.row==="r1"&&c.column==="c2").input.value,"001");

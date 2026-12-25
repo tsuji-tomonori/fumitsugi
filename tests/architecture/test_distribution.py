@@ -620,6 +620,9 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+    from packages.tools.ci.guide_traceability import MAP as GUIDE_MAP
+    from packages.tools.ci.guide_traceability import browser_sources as guide_sources
     from packages.tools.ci.native_guide_index import CAPTURE as NATIVE_GUIDE_CAPTURE
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDE_DIRECTORY
     from packages.tools.ci.native_guide_index import MAP as NATIVE_GUIDE_MAP
@@ -710,6 +713,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
     from packages.tools.testing.lambda_build_coverage import ENTRY, RUNTIME, inputs
     from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
+    from tests.distribution_fixtures import guide_range_fixture
 
     checkout, run = tmp_path / "checkout", tmp_path / "runner"
 
@@ -806,6 +810,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         output = checkout / path
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, output)
+    # 同一版の全登録CJSと案内対応表を合成配布のGit正本へ含める。
+    for path in {GUIDE_MAP} | {name for stage in guide_sources(ROOT).values() for name in stage}:
+        output = checkout / path
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, output)
     git("init", "-q")
     git("add", ".")
     git("commit", "-qm", "test: distribution reference")
@@ -888,6 +897,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from hashlib import sha256
 
     from tests.architecture.test_frontend_coverage_report import (
+        chart_presentation_fixture,
         file_row,
         input_validation_fixture,
         membership_move_fixture,
@@ -999,6 +1009,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             "review_model": sha256((checkout / REVIEW_MODEL).read_bytes()).hexdigest(),
             "chartCases": CHART_CASES,
             "chartObservations": CHART_OBSERVATIONS,
+            "chartPresentation": chart_presentation_fixture(),
             "chart_script": sha256((checkout / CHART_SCRIPT).read_bytes()).hexdigest(),
             "chart_model": sha256((checkout / SHARED_CHART).read_bytes()).hexdigest(),
             "pivotCases": PIVOT_CASES,
@@ -1149,6 +1160,13 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         guide_trace = full_trace | {"stages": {"guides": full_trace["stages"]["guides"]}}
         (checkout / RUN_RECEIPT).write_bytes(capture.encoded(primary, sort=False))
         (checkout / BROWSER_TRACE).write_bytes(capture.encoded(primary_trace, ascii=True))
+        (checkout / RANGE_REPORT).write_bytes(
+            capture.encoded(
+                guide_range_fixture(
+                    capture_source, checkout, (checkout / RUN_RECEIPT).read_bytes(), part="capture"
+                )
+            )
+        )
         guide_http = '["initial","GET","/api/me",200,[]]\n'
         # 繰返しextractで案内HTTP行を二重追加しない。
         http = (checkout / capture.HTTP_LOG).read_bytes()
@@ -1200,6 +1218,13 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         (guide_reports / RUN_RECEIPT.name).write_bytes(capture.encoded(guide, sort=False))
         (guide_reports / BROWSER_TRACE.name).write_bytes(capture.encoded(guide_trace, ascii=True))
         (guide_reports / capture.HTTP_LOG.name).write_text(guide_http)
+        (guide_reports / RANGE_REPORT.name).write_bytes(
+            capture.encoded(
+                guide_range_fixture(
+                    capture_source, imported, (guide_reports / RUN_RECEIPT.name).read_bytes(), part="guides"
+                )
+            )
+        )
         if changes is None:
             (guide_reports / capture.HTTP_LOG.name).write_text("")
             with expected_error(ValueError, match="HTTP観測"):
@@ -1251,7 +1276,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 capture.check_proof(imported, imported, capture_source, 1)
             proof_file.write_bytes(original)
         shutil.copyfile(imported / capture.PROOF, checkout / capture.PROOF)
-        for name in (RUN_RECEIPT, BROWSER_TRACE, capture.HTTP_LOG):
+        for name in (RUN_RECEIPT, BROWSER_TRACE, capture.HTTP_LOG, RANGE_REPORT):
             shutil.copyfile(imported / name, checkout / name)
         # 結合後の同一原本を転記済み。後続で使わない撮影側合成コピーは解放する。
         for temporary in (captured_root, imported, guide_reports, guide_archive):
@@ -1594,6 +1619,16 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     browser_trace.write_text(json.dumps(incomplete))
     run_reports(message="ブラウザーPythonの正本に対する実行観測が不足しています")
     browser_trace.write_bytes(original_trace)
+    range_receipt = extracted / RANGE_REPORT
+    previous_ranges = range_receipt.read_bytes()
+    range_receipt.unlink()
+    run_reports(message=RANGE_REPORT.name)
+    range_receipt.write_bytes(previous_ranges)
+    altered_ranges = json.loads(previous_ranges)
+    altered_ranges["summary"]["rows"][0]["status"] = "未計測"
+    range_receipt.write_text(json.dumps(altered_ranges))
+    run_reports(message="版・実行元・内容の不一致")
+    range_receipt.write_bytes(previous_ranges)
     lambda_trace = extracted / LAMBDA_REPORT
     original_build = lambda_trace.read_bytes()
     lambda_trace.write_text(json.dumps(lambda_measurement | {"source": "0" * 40}))

@@ -87,7 +87,7 @@
   },
   "UI-188": {
     "role": "執筆する人",
-    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。",
+    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。表を参照しているグラフがある場合は、先にグラフの削除を確定してください。対象の表を選び、削除を確定して本文を保存します。",
     "images": [
       "native-placement-duplicate",
       "native-placement-move",
@@ -96,7 +96,7 @@
     "cases": [
       "placement-duplicate-move-delete"
     ],
-    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。個別の不正位置・複製内容は受入試験で別検証。"
+    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。管理表の削除記録・参照中グラフ・旧版保全・再送・権限境界はQA-352の実HTTPで検証し、管理表削除画面の専用撮影は未確認。"
   },
   "UI-189": {
     "role": "執筆する人",
@@ -199,13 +199,21 @@
       "native-merge-confirm",
       "native-merge-confirm-320",
       "native-merged-grid",
-      "native-merged-grid-320"
+      "native-merged-grid-320",
+      "native-merge-formula-confirm",
+      "native-merge-formula-confirm-320",
+      "native-merge-formula-cancel",
+      "native-merge-formula-cancel-320",
+      "native-merge-formula-recalculated",
+      "native-merge-formula-recalculated-320",
+      "native-merge-formula-undo",
+      "native-merge-formula-undo-320"
     ],
     "cases": [
       "merge-1280",
       "merge-320"
     ],
-    "gap": "既存4画像は文字列を含む結合の場面です。管理数式の明示確認・取消・再計算・元に戻す操作の追加画像は未掲載ですが、PC/320隔離実試験の値で確認しています。公開版・印刷・旧版復元、権限失効は実試験の値/HTTPで照合。"
+    "gap": "文字列を含む結合に加え、管理数式の明示確認・取消後の集計値22・確定後の集計値10・元に戻した数式をPC/320両幅で撮影。公開版・印刷・旧版復元、権限失効は隔離実試験の値/HTTPで照合。"
   },
   "UI-198": {
     "role": "執筆する人・閲覧する人",
@@ -530,6 +538,8 @@
       "native-chart-bar-320",
       "native-chart-horizontal",
       "native-chart-horizontal-320",
+      "native-chart-long-category",
+      "native-chart-long-category-320",
       "native-chart-stacked",
       "native-chart-stacked-320",
       "native-chart-line",

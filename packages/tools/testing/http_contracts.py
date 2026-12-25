@@ -19,6 +19,7 @@ from packages.tools.testing.http_trace import (
     ALL_FAILURE,
     ALL_STOPPED,
     ARCHIVE_CONTRACT,
+    ATTACHMENT_HEADER_CONTRACT,
     BODY_FIELD_BOUNDARIES,
     CASE_OPERATIONS,
     CATALOG_VIEW_CONTRACT,
@@ -26,6 +27,7 @@ from packages.tools.testing.http_trace import (
     CONCURRENT_CASE,
     DIRECTORY_BOUNDARY_CONTRACT,
     ENVELOPE_CONTRACT,
+    INCOMPLETE_REVISION_CONTRACT,
     LAYOUT_BODY_CONTRACT,
     NATIVE_BODY_CONTRACT,
     PAGE_FRESHNESS_CONTRACT,
@@ -42,12 +44,15 @@ from packages.tools.testing.http_trace import (
 from packages.tools.testing.parameter_contract import inventory
 from packages.tools.testing.request_contract import (
     ARCHIVE_RECEIPTS,
+    ATTACHMENT_HEADER_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
     CITATION_RECEIPTS,
     DECLARED_ONLY_404,
     DECLARED_ONLY_422,
     DEPENDENCY_503,
     DIRECTORY_BOUNDARIES,
+    INCOMPLETE_REVISION_FAULTS,
+    INCOMPLETE_REVISION_RECEIPTS,
     MISSING_TARGETS,
     NO_DIRECT_FORBIDDEN,
     PAGE_FRESHNESS_BOUNDARIES,
@@ -89,6 +94,10 @@ def negative_operations(spec):
         if missing:
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
     route_inventory(spec)
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ATTACHMENT_HEADER_CONTRACT, {}).items()
+    } != ATTACHMENT_HEADER_RECEIPTS:
+        raise ValueError("添付応答ヘッダーと秘匿のHTTP検査が未登録です。")
     if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(SCOPE_BOUNDARY_CONTRACT, {}).items()
     } != SCOPE_BOUNDARIES:
@@ -134,6 +143,12 @@ def negative_operations(spec):
         key: operation.route for key, operation in CASE_OPERATIONS.get(ARCHIVE_CONTRACT, {}).items()
     } != ARCHIVE_RECEIPTS:
         raise ValueError("公開履歴の権限・版・派生証跡のHTTP検査が未登録です。")
+    for fault in INCOMPLETE_REVISION_FAULTS:
+        if {
+            key: operation.route
+            for key, operation in CASE_OPERATIONS.get(f"{INCOMPLETE_REVISION_CONTRACT}[{fault}]", {}).items()
+        } != INCOMPLETE_REVISION_RECEIPTS:
+            raise ValueError("不完全な版の部分返却拒否が未登録です。")
     if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(CITATION_CONTRACT, {}).items()
     } != CITATION_RECEIPTS:

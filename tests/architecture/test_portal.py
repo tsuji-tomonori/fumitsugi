@@ -552,6 +552,433 @@ def test_drawer_deadline_feedback():
     ).read_text(encoding="utf-8")
 
 
+def test_reader_visibility_request_boundary():
+    """タブを非表示にして消去した会話は遅れて届いた回答で復活せず、表示に戻ると操作終了後に再確認する。"""
+    import asyncio
+    from types import SimpleNamespace
+
+    from packages.frontend.src.web_app.reader_state import (
+        begin_reader_request,
+        clear_reader_chat,
+        finish_reader_request,
+        hide_unconfirmed_reader_chat,
+        prune_reader_chat,
+        public_revisions,
+        refresh_visible_results,
+    )
+
+    node = next(
+        item
+        for item in ast.parse((FRONT / "reader_ai.py").read_text()).body
+        if isinstance(item, ast.AsyncFunctionDef) and item.name == "ask_reader"
+    )
+
+    async def trial(kind):
+        started, release = asyncio.Event(), asyncio.Event()
+        state = {"reader_question": "期限", "reader_scope": "all", "busy": True, "url": "here"}
+        doc = {"title": "合成文書", "document": "current", "id": "rev"}
+        response = {"answer": "合成回答", "citations": [{"document": "restricted", "revision": "old"}]}
+        messages = []
+        current = []
+        positions = []
+
+        async def request(path, method, data):
+            assert (path, method, data) == ("answers", "POST", {"query": "期限"})
+            started.set()
+            await release.wait()
+            if kind == "late-timeout":
+                raise TimeoutError()
+            if kind == "late-error":
+                raise ValueError("通信失敗")
+            return response
+
+        async def refresh(href):
+            assert not state["busy"]
+            current.append(href)
+
+        dom = SimpleNamespace(hidden=False)
+
+        async def recheck(result):
+            assert result is response
+            return ["restricted"], [{"id": "restricted", "revision": "old"}]
+
+        namespace = {
+            "asyncio": asyncio,
+            "state": state,
+            "window": SimpleNamespace(scrollY=0),
+            "document": dom,
+            "reader_feedback": lambda text, **kwargs: messages.append((text, kwargs)),
+            "current_access": lambda: None,
+            "request": request,
+            "ResponseDeadline": TimeoutError,
+            "DEADLINE": "時間切れ",
+            "MAX_TURNS": 12,
+            "begin_reader_request": begin_reader_request,
+            "finish_reader_request": finish_reader_request,
+            "recheck_reader_citations": recheck,
+            "hide_unconfirmed_reader_chat": hide_unconfirmed_reader_chat,
+            "prune_reader_chat": prune_reader_chat,
+            "public_revisions": public_revisions,
+            "RECHECK": "再認可できません",
+            "remember_reader_position": lambda state, revision: positions.append(revision),
+        }
+        exec(compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec"), namespace)
+        task = asyncio.create_task(namespace["ask_reader"](doc))
+        await started.wait()
+        assert state.get("reader_request") is not None
+        if kind != "normal":
+            dom.hidden = True
+            clear_reader_chat(state)
+            state["refresh_results"] = "here"
+            dom.hidden = False
+            refreshing = asyncio.create_task(refresh_visible_results(state, "here", lambda: dom.hidden, refresh))
+            await asyncio.sleep(0)
+            assert state["refresh_results"] == "here" and not current
+        release.set()
+        await task
+        assert "reader_request" not in state
+        if kind == "normal":
+            assert state["reader_turns"][0]["result"] is response
+            assert state["reader_question"] == ""
+            assert messages[-1] == ("", {})
+            assert positions == ["rev"]
+            return
+        assert not positions
+        assert "reader_turns" not in state and "reader_question" not in state
+        assert messages == [("回答を待っています…", {})]
+        state["busy"] = False
+        await refreshing
+        assert current == ["here"] and "refresh_results" not in state
+
+    async def superseded():
+        state = {"busy": False, "url": "other", "refresh_results": "here"}
+        calls = []
+
+        async def refresh(href):
+            calls.append(href)
+
+        await refresh_visible_results(state, "here", lambda: True, refresh)
+        assert state["refresh_results"] == "here" and not calls
+        await refresh_visible_results(state, "here", lambda: False, refresh)
+        assert "refresh_results" not in state and not calls
+        first = begin_reader_request(state)
+        clear_reader_chat(state)
+        second = begin_reader_request(state)
+        assert not finish_reader_request(state, first)
+        assert finish_reader_request(state, second)
+
+    for case in ("normal", "late-answer", "late-timeout", "late-error"):
+        asyncio.run(trial(case))
+    asyncio.run(superseded())
+
+    flow = Path("tests/e2e/flows/reader_panel.cjs").read_text()
+    for marker in ("reader-hidden-old-response", "reader-visible-recheck", "reader-visible-current-answer"):
+        assert flow.count(f"[{marker}]") == 1
+    assert "await readerVisibilityFlow(browser)" in flow
+    app_source = (FRONT / "app.py").read_text()
+    assert "refresh_visible_results(" in app_source and "clear_reader_chat(state)" in app_source
+
+
+def test_reader_answer_preserves_reading_position():
+    """回答・期限切れ・一時障害の再描画で同一版の現在位置を保ち、失効した位置を復活させない。"""
+    import asyncio
+    from types import SimpleNamespace
+
+    from packages.frontend.src.web_app.reader_state import (
+        begin_reader_request,
+        clear_reader_chat,
+        finish_reader_request,
+        hide_unconfirmed_reader_chat,
+        prune_reader_chat,
+        public_revisions,
+    )
+
+    def source_function(name, path):
+        node = next(
+            item for item in ast.parse((FRONT / path).read_text()).body if getattr(item, "name", None) == name
+        )
+        return compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / path), "exec")
+
+    revision = "current-revision"
+    focus = SimpleNamespace(id="reader-question", closest=lambda selector: selector == ".reading-layout")
+    dom = SimpleNamespace(hidden=False, activeElement=focus)
+    position = [(True, (1, -50), 1700)]
+    events = []
+
+    def reader_position():
+        return position[-1]
+
+    ns = {"document": dom, "reader_position": reader_position}
+    exec(source_function("remember_reader_position", "reader.py"), ns)
+    remember = ns["remember_reader_position"]
+    state = {"view": {"id": revision}}
+    remember(state, revision)
+    assert state["reader_resume"] == (revision, "reader-question", position[-1])
+    clear_reader_chat(state)
+    assert "reader_resume" not in state
+    for unavailable in ({"reader_drawer": {"kind": "ai"}}, {"view": {"id": "other"}}, {"view": None}):
+        changed = state | unavailable
+        remember(changed, revision)
+        assert "reader_resume" not in changed
+    dom.hidden = True
+    remember(state, revision)
+    assert "reader_resume" not in state
+    dom.hidden = False
+
+    async def trial(kind):
+        held, started = asyncio.Event(), asyncio.Event()
+        state = {"reader_question": "合成の期限", "view": {"id": revision}}
+        captured = []
+
+        async def request(path, method, data):
+            assert path == "answers" and method == "POST"
+            assert data == {"query": "合成の期限", "document": "doc"}
+            started.set()
+            await held.wait()
+            if kind == "timeout":
+                raise TimeoutError()
+            if kind == "service":
+                raise ValueError("一時停止")
+            return {"answer": "合成の回答", "citations": []}
+
+        def remember_now(current, key):
+            remember(current, key)
+            captured.append(current.get("reader_resume"))
+
+        async def recheck(result):
+            assert result is None or result["citations"] == []
+            return [], []
+
+        namespace = {
+            "state": state,
+            "document": dom,
+            "asyncio": asyncio,
+            "request": request,
+            "reader_feedback": lambda text, **kwargs: events.append((text, kwargs)),
+            "current_access": lambda: None,
+            "MAX_TURNS": 12,
+            "ResponseDeadline": TimeoutError,
+            "DEADLINE": "期限切れ",
+            "begin_reader_request": begin_reader_request,
+            "finish_reader_request": finish_reader_request,
+            "recheck_reader_citations": recheck,
+            "hide_unconfirmed_reader_chat": hide_unconfirmed_reader_chat,
+            "prune_reader_chat": prune_reader_chat,
+            "public_revisions": public_revisions,
+            "RECHECK": "再認可できません",
+            "remember_reader_position": remember_now,
+        }
+        exec(source_function("ask_reader", "reader_ai.py"), namespace)
+        task = asyncio.create_task(namespace["ask_reader"]({"id": revision, "document": "doc", "title": "合成"}))
+        await started.wait()
+        position.append((True, (2, -182), 3700))
+        held.set()
+        if kind in ("timeout", "service"):
+            try:
+                await task
+            except ValueError as exc:
+                assert str(exc) == ("期限切れ" if kind == "timeout" else "一時停止")
+            else:
+                raise AssertionError("通信の失敗が失われました。")
+            assert state["reader_question"] == "合成の期限"
+            assert "reader_turns" not in state
+        else:
+            await task
+            assert state["reader_question"] == ""
+            assert len(state["reader_turns"]) == 1
+        assert captured == [(revision, "reader-question", position[-1])]
+        assert "restore_scroll" not in state  # 絶対Yへ強制的に戻して原文位置を上書きしない。
+
+    for kind in ("success", "timeout", "service"):
+        asyncio.run(trial(kind))
+    assert events
+    anchor = Path("tests/e2e/flows/reader_anchor145.cjs").read_text()
+    revoked = Path("tests/e2e/flows/revocation145.cjs").read_text()
+    for marker in (
+        "reader-desktop-current-position",
+        "reader-desktop-retry-once",
+        "reader-drawer-service-error-position",
+    ):
+        assert anchor.count(f"[{marker}]") == 1
+    assert revoked.count("[reader-revoked-position]") == 1
+
+
+def test_reader_citation_reauthorization(expected_error):
+    """新しい質問で表示する旧・新の引用版を同じ現在権限で照合し、失敗時は回答を再表示しない。"""
+    import asyncio
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlencode, urlsplit
+
+    from packages.frontend.src.web_app.navigation import catalog_support
+    from packages.frontend.src.web_app.reader_state import (
+        begin_reader_request,
+        clear_reader_chat,
+        finish_reader_request,
+        hide_unconfirmed_reader_chat,
+        prune_reader_chat,
+        public_revisions,
+    )
+
+    tree = ast.parse((FRONT / "reader_ai.py").read_text())
+    functions = {
+        node.name: compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec")
+        for node in tree.body
+        if getattr(node, "name", None) in {"ask_reader", "recheck_reader_citations"}
+    }
+    current = {"document": "a", "revision": "r1"}
+    revoked = {"document": "b", "revision": "r0"}
+    old = {"answer": "以前の根拠", "citations": [revoked]}
+    good = {"answer": "正当な根拠", "citations": [current]}
+    identity = {"subject": "reader", "admin": False, "auditor": False}
+
+    async def trial(mode):
+        state = {
+            "me": identity | ({} if mode == "legacy" else {"catalog_paging": True}),
+            "reader_turns": [
+                {"question": "以前の質問", "result": old},
+                {"question": "正当な質問", "result": good},
+            ],
+            "reader_excerpt": "古い強調",
+            "reader_native": {"range": "A1"},
+            "reader_question": "新しい質問",
+        }
+        dom = SimpleNamespace(hidden=False)
+        calls, notices, renders = [], [], []
+        started, release = asyncio.Event(), asyncio.Event()
+        allowed = [{"id": "a", "revision": "r1"}, {"id": "b", "revision": "r2"}]
+
+        async def request(path, method="GET", data=None, *, fresh=False):
+            calls.append((path, method, data, fresh))
+            if method == "POST":
+                assert path == "answers" and data == {"query": "新しい質問", "document": "a"} and not fresh
+                if mode == "answer-failure":
+                    raise ValueError("回答一時停止")
+                return good
+            assert fresh
+            if mode == "legacy":
+                assert path == "documents"
+                return allowed + [{"id": "not-requested", "revision": "r0"}]
+            assert urlsplit(path).path == "catalog" and parse_qs(urlsplit(path).query) == {
+                "references": ["a", "b"]
+            }
+            if mode == "catalog-failure":
+                raise ValueError("再認可の一時停止")
+            if mode == "hidden":
+                started.set()
+                await release.wait()
+            if mode == "malformed":
+                return {"permitted": allowed + [allowed[0]]}
+            if mode == "unauthorized-shape":
+                return {"permitted": [{"id": "unrelated", "revision": "r0"}]}
+            if mode == "requires-request":
+                return {"permitted": [{"id": "a", "revision": "r1", "requires_request": True}]}
+            return {"permitted": allowed}
+
+        ns = {
+            "state": state,
+            "document": dom,
+            "asyncio": asyncio,
+            "request": request,
+            "urlencode": urlencode,
+            "catalog_support": catalog_support,
+            "reader_feedback": lambda text, **kwargs: notices.append((text, kwargs)),
+            "current_access": lambda: None,
+            "MAX_TURNS": 12,
+            "ResponseDeadline": TimeoutError,
+            "DEADLINE": "期限切れ",
+            "RECHECK": "再認可できません",
+            "begin_reader_request": begin_reader_request,
+            "finish_reader_request": finish_reader_request,
+            "hide_unconfirmed_reader_chat": hide_unconfirmed_reader_chat,
+            "prune_reader_chat": prune_reader_chat,
+            "public_revisions": public_revisions,
+            "remember_reader_position": lambda *_: None,
+            "render": lambda: renders.append([turn.get("result") for turn in state.get("reader_turns", ())]),
+        }
+        for function in functions.values():
+            exec(function, ns)
+        task = asyncio.create_task(ns["ask_reader"]({"id": "r1", "document": "a", "title": "合成"}))
+        if mode == "hidden":
+            await started.wait()
+            clear_reader_chat(state)
+            release.set()
+        if mode in ("catalog-failure", "malformed", "unauthorized-shape", "answer-failure"):
+            with expected_error(
+                ValueError, match="回答一時停止" if mode == "answer-failure" else "再認可できません"
+            ):
+                await task
+        else:
+            await task
+        assert len(calls) == 2 and calls[0][1] == "POST" and calls[1][1] == "GET"
+        assert "reader_request" not in state
+        if mode == "hidden":
+            assert "reader_turns" not in state and "reader_question" not in state
+            assert not renders
+            return
+        turns = state["reader_turns"]
+        assert turns[0]["result"] is None and turns[0]["unavailable"]
+        if mode in ("catalog-failure", "malformed", "unauthorized-shape"):
+            assert all(turn["result"] is None and turn["unverified"] for turn in turns)
+            assert state["reader_question"] == "新しい質問"
+            assert not state.get("reader_excerpt") and not state.get("reader_native")
+            assert renders == [[None, None]]
+        elif mode == "requires-request":
+            assert len(turns) == 3
+            assert all(turn["result"] is None for turn in turns)
+            assert "reader_excerpt" not in state and "reader_native" not in state
+        elif mode == "answer-failure":
+            assert turns[1]["result"] == good and len(turns) == 2
+            assert state["reader_question"] == "新しい質問"
+            assert renders == [[None, good]]
+        else:
+            assert turns[1]["result"] == turns[2]["result"] == good
+            assert state["reader_question"] == ""
+
+    for case in (
+        "success",
+        "legacy",
+        "catalog-failure",
+        "malformed",
+        "unauthorized-shape",
+        "answer-failure",
+        "requires-request",
+        "hidden",
+    ):
+        asyncio.run(trial(case))
+
+    async def bounds():
+        async def unexpected(*args, **kwargs):
+            raise AssertionError("参照上限外または空で通信しました。")
+
+        current = {"reader_turns": [], "me": identity | {"catalog_paging": True}}
+        namespace = {
+            "state": current,
+            "request": unexpected,
+            "RECHECK": "再認可できません",
+            "catalog_support": catalog_support,
+            "urlencode": urlencode,
+        }
+        exec(functions["recheck_reader_citations"], namespace)
+        recheck = namespace["recheck_reader_citations"]
+        assert await recheck(None) == ([], [])
+        too_many = {"citations": [{"document": str(index)} for index in range(201)]}
+        with expected_error(ValueError, match="再認可できません"):
+            await recheck(too_many)
+
+    asyncio.run(bounds())
+    flow = Path("tests/e2e/flows/reader_reauth356.cjs").read_text()
+    for marker in (
+        "reader-reauth-revoked",
+        "reader-reauth-permitted",
+        "reader-reauth-unconfirmed",
+        "reader-reauth-retry",
+        "reader-reauth-legacy-capability",
+    ):
+        assert flow.count(f"[{marker}]") == 1
+    assert Path("tests/e2e/portal.cjs").read_text().count('require("./flows/reader_reauth356.cjs")') == 1
+    assert "[reader-revoked-old-answer-hidden]" in Path("tests/e2e/flows/revocation145.cjs").read_text()
+
+
 def test_field_validation_accessible_description():
     """共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。"""
     sources = (FRONT / "ui.py").read_text(encoding="utf-8")
@@ -809,6 +1236,13 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     check_isolated(native_receipt, source, native_dir)
     with expected_error(ValueError, match="隔離操作案内の版"):
         check_isolated(native_receipt, {"sha": "old"}, native_dir)
+    from packages.tools.ci import guide_stage_ranges as ranges
+    from tests.distribution_fixtures import guide_range_fixture
+
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setattr(ranges, "source_guard", lambda *_: None)  # 合成sourceのみ
+    raw_ranges = tmp_path / ranges.REPORT.name
+    raw_ranges.write_text(json.dumps(guide_range_fixture(source, Path("."), path.read_bytes())))
     write(tmp_path, requirements, verify=True)
     report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
     assert "全ブラウザー工程成功" in report
@@ -818,6 +1252,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     assert "screenshots/guide-images/search-light-original.png" in report
     assert "screenshots/guide-images/search-dark-marked.png" in report
     assert "個別ブラウザー観測点未登録" in report
+    assert "同一実行の条件別案内観測点" in report and "実行範囲に未確認を含む通常条件：0件" in report
     conditions["UI-084"]["cases"][0]["item"] = conditions["UI-085"]["cases"][0]["item"]
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
     with expected_error(ValueError, match="対応"):
@@ -911,13 +1346,14 @@ const assert=require("node:assert/strict"),fs=require("node:fs");
 const {capturePair}=require("./tests/e2e/guide_capture.cjs");
 const images=process.argv.slice(1).map(p=>fs.readFileSync(p));
 async function run(continuous,movement="none"){
-  let height=900,calls=0,frames=0,outline="1px solid blue",priority="important";
+  let height=900,calls=0,frames=0,pixelChecks=0,outline="1px solid blue",priority="important";
   const element={getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
     getPropertyValue:()=>outline,getPropertyPriority:()=>priority,
     setProperty:(_,value,next="")=>{outline=value;priority=next;}
   }};
   const geometry={scrollWidth:1280,get scrollHeight(){return height;}};
   global.document={fonts:{ready:Promise.resolve()},documentElement:geometry,body:geometry};
+  global.getComputedStyle=()=>({outlineColor:"rgb(180, 35, 24)",outlineWidth:"3px",outlineStyle:"solid",outlineOffset:"0px"});
   Object.assign(global,{scrollX:0,scrollY:0,innerWidth:1280,innerHeight:720,requestAnimationFrame:f=>{
     frames++;
     if(movement==="never"||(movement==="settles"&&frames<=8))global.scrollY++;
@@ -927,7 +1363,13 @@ async function run(continuous,movement="none"){
     if(movement!=="no-restore"){global.scrollX=position.left;global.scrollY=position.top;}
   }}});
   const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(element,...args)};
-  const page={screenshot:async options=>{
+  const page={evaluate:async(_fn,pair)=>{
+    // この合成試験は位置と寸法の再撮影に限定。画素の検査式はQA-368で独立検証する。
+    assert.deepEqual([pair.box.x,pair.box.y,pair.box.width,pair.box.height,pair.offset],[1,2,10,15,0]);
+    assert.notEqual(pair.original,pair.marked);
+    pixelChecks++;
+    return {red:movement==="no-red"?0:1};
+  },screenshot:async options=>{
     assert.deepEqual(options,{fullPage:true,animations:"disabled"});
     const marked=outline==="3px solid #b42318";
     assert.equal(marked,calls%2===1);
@@ -941,21 +1383,24 @@ async function run(continuous,movement="none"){
   }};
   if(movement==="never"){
     await assert.rejects(()=>capturePair(page,target,"moving","dark"),/moving.*dark.*frames.*120/);
-    assert.equal(calls,0);
+    assert.equal(calls,0);assert.equal(pixelChecks,0);
+  } else if(movement==="no-red"){
+    await assert.rejects(()=>capturePair(page,target,"no-red","light"),/対象の位置/);
+    assert.equal(calls,2);assert.equal(pixelChecks,1);
   } else if(movement==="settles"||movement==="capture-scroll"){
     assert.deepEqual(await capturePair(page,target,"settled","light"),images.slice(0,2));
-    assert.equal(calls,2);
+    assert.equal(calls,2);assert.equal(pixelChecks,1);
   } else if(continuous||movement==="no-restore"){
     await assert.rejects(()=>capturePair(page,target,"unstable","dark"),/unstable.*dark.*attempt.*3/);
-    assert.equal(calls,6);
+    assert.equal(calls,6);assert.equal(pixelChecks,0);
   } else {
     assert.deepEqual(await capturePair(page,target,"delayed","light"),images.slice(2));
-    assert.equal(calls,4);
+    assert.equal(calls,4);assert.equal(pixelChecks,1);
   }
   assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");
 }
 (async()=>{await run(false);await run(true);await run(false,"settles");await run(false,"never");
-  await run(false,"capture-scroll");await run(false,"no-restore")})()
+  await run(false,"capture-scroll");await run(false,"no-restore");await run(false,"no-red")})()
   .catch(e=>{console.error(e);process.exitCode=1});
 """,
             str(valid_png),
@@ -2162,6 +2607,46 @@ def test_writer_external_link_guide_contract(expected_error):
             validate_recent_guides(manifest, guides, followups, broken)
 
 
+def test_existing_writer_link_edit_contract(expected_error):
+    """既存リンクは入れ子にせず、変更・拒否・取消・履歴・保存と公開同一性を実際の編集導線で照合する。"""
+    from copy import deepcopy
+
+    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.tools.ci.guide_traceability import MAP, browser_sources, load, validate_workflow_checkpoints
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    guides = {key: (role, page, instruction) for role, steps in GUIDES.items() for page, key, instruction in steps}
+    path = Path("tests/e2e/flows/editor_external_link166.cjs")
+    source = sources["portal"][path]
+    for marker in (
+        "writer-existing-link-updated",
+        "writer-existing-link-boundary",
+        "writer-existing-link-two",
+        "writer-existing-link-history",
+        "writer-existing-link-no-write",
+    ):
+        anchor = f"[{marker}]"
+        assert source.count(anchor) == 1
+        assert ["portal", str(path), anchor] in manifest["user"]["UI-053"]["followups"]
+        broken = deepcopy(sources)
+        broken["portal"][path] = source.replace(anchor, "missing-observation")
+        with expected_error(ValueError, match="UI-053"):
+            validate_workflow_checkpoints(manifest, broken)
+        removed = deepcopy(manifest)
+        removed["user"]["UI-053"]["followups"].remove(["portal", str(path), anchor])
+        with expected_error(ValueError, match="UI-053"):
+            validate_workflow_checkpoints(removed, sources)
+    assert source.count("[writer-existing-link-single]") == 1
+    assert "await link(null)" in source and 'await link("javascript:alert")' in source
+    assert 'await activate(button("元に戻す"))' in source and 'await activate(button("やり直す"))' in source
+    assert "assert.equal(savedResponse.request().postDataJSON().text,revised)" in source
+    assert 'assert.deepEqual(view.sections,expected,"[writer-link-publication]")' in source
+    assert 'assert.equal(await linkView.getAttribute("href"),revisedHref)' in source
+    assert "既存リンクの中で" in guides["166-writer-link-reloaded-pc"][2]
+    assert "別のリンクや本文をまたぐ" in guides["166-writer-link-reloaded-mobile"][2]
+
+
 def test_guide_report_image_and_role_entry_contract(tmp_path, expected_error):
     """条件固有の観測点と指定役割の入口を維持し、原画・赤枠・実画面の欠測や形式・寸法不一致を拒否する。"""
     from copy import deepcopy
@@ -2244,3 +2729,80 @@ def test_guide_report_image_and_role_entry_contract(tmp_path, expected_error):
     assert "await destination.click()" in script
     assert "[guide-role-routes-all]" in script
     assert "assert.deepEqual([...checkedRoutes].sort(),[...guideIds].sort()" in script
+
+
+def test_guide_target_red_pixels():
+    """全明暗の案内原画・赤枠は対象の外周に新たな不透明赤画素がある場合だけ採用し、別部位の変化・既存赤色・透明色・寸法不一致を拒否する。管理数式結合の4操作も両幅の実画像定義に結ぶ。"""
+    import subprocess
+
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict");
+const {verifyAnchorPixels}=require("./tests/e2e/guide_capture.cjs");
+const photos=[];
+const red=[180,35,24,255],faded=[180,35,24,127],other=[180,35,25,255];
+const box={x:12,y:12,width:20,height:20},W=48,H=48;
+const image=(spots=[],w=W,h=H)=>{
+  const pixels=new Uint8ClampedArray(w*h*4);
+  for(const [x,y,color] of spots)pixels.set(color,(y*w+x)*4);
+  const id=photos.push({width:w,height:h,pixels,close(){}})-1;
+  return Buffer.from([id]);
+};
+global.devicePixelRatio=1;
+global.createImageBitmap=async blob=>photos[new Uint8Array(await blob.arrayBuffer())[0]];
+global.document={createElement:tag=>{
+  assert.equal(tag,"canvas");
+  const canvas={};let sampled;
+  canvas.getContext=()=>({
+    clearRect(){},
+    drawImage(bitmap,l,t,w,h,dx,dy,dw,dh){
+      assert.deepEqual([dx,dy,dw,dh],[0,0,w,h]);
+      sampled=new Uint8ClampedArray(w*h*4);
+      for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+        const start=((t+yy)*bitmap.width+l+xx)*4;
+        sampled.set(bitmap.pixels.subarray(start,start+4),(yy*w+xx)*4);
+      }
+    },
+    getImageData(x,y,w,h){assert.deepEqual([x,y,w,h],[0,0,canvas.width,canvas.height]);return {data:sampled};}
+  });
+  return canvas;
+}};
+const page={evaluate:async(fn,args)=>fn(args)};
+(async()=>{
+  const original=image();
+  await verifyAnchorPixels(page,original,image([[10,20,red]]),box,"correct");
+  await verifyAnchorPixels(page,original,image([[16,16,red]]),box,"inside-offset",-3);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[2,2,red]]),box,"far"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[22,22,red]]),box,"interior"),/対象の位置/);
+  const existing=image([[10,20,red]]);
+  await assert.rejects(()=>verifyAnchorPixels(page,existing,image([[10,20,red],[22,22,other]]),box,"existing"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[10,20,faded]]),box,"faded"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[10,20,other]]),box,"other"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([],W,H+1),box,"dimension"),/dimensions/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[10,20,red]]),{...box,x:1000},"bounds"),/bounds/);
+  global.devicePixelRatio=2;
+  await verifyAnchorPixels(page,image([],96,96),image([[20,40,red]],96,96),box,"dpr");
+})().catch(error=>{console.error(error);process.exitCode=1});
+""",
+        ],
+        check=True,
+    )
+    from packages.tools.ci.native_guide_index import definitions, names
+
+    rows, _ = definitions()
+    row = rows["UI-197"]
+    ids = {
+        f"native-merge-formula-{action}{width}"
+        for action in ("confirm", "cancel", "recalculated", "undo")
+        for width in ("", "-320")
+    }
+    assert ids <= set(row["images"])
+    assert {
+        f"{image}-{mode}-{kind}.png"
+        for image in ids
+        for mode in ("light", "dark")
+        for kind in ("original", "marked")
+    } <= names()

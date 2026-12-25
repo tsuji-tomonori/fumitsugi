@@ -1,3 +1,5 @@
+import pytest
+
 from packages.backend.src.api import app, principal
 from packages.backend.src.wiki import Problem
 from tests.test_publication import doc, group, update
@@ -3361,3 +3363,429 @@ def test_external_directory_identity_boundary(client, monkeypatch, caplog):
     assert snapshot() == confirmed
     assert all(stream.closed for stream in streams)
     assert all(secret not in repr(confirmed) + caplog.text for secret in (address, "other@example.invalid"))
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "read-edit",
+        "read-stop",
+        "read-create",
+        "edit-edit",
+        "invite-edit",
+        "edit-invite",
+        "invite-stop",
+        "stop-invite",
+    ],
+)
+def test_profile_read_and_parallel_invitation_boundary(client, monkeypatch, tmp_path, request, mode):
+    """本人情報の読取中停止、同じ世代の訂正、招待再送と訂正・停止の競合を確定行で区別する。"""
+    import asyncio
+    import io
+    import json
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from threading import Event
+    from unittest.mock import Mock
+
+    import boto3
+
+    from packages.backend.src import api, directory, organization_changes
+
+    owner, peer, admin = "profile314", "namesake314", "admin314"
+    profile_url, change_url, invite_url = "/api/profile", "/api/organization-changes", "/api/invitations"
+    data = {"name": "本人限定の氏名", "display_name": "同名", "expected": 0}
+    invite_data = {
+        "name": data["name"],
+        "display_name": data["display_name"],
+        "email": "synthetic314@example.invalid",
+    }
+    changed = {"name": "訂正した氏名", "display_name": "訂正表示", "expected": 1}
+    report = []
+    calls = Mock()
+    calls.invoke.side_effect = lambda **options: {"Payload": io.BytesIO(json.dumps({"subject": owner}).encode())}
+    monkeypatch.setenv("INVITE_FUNCTION", "synthetic-only")
+    monkeypatch.delenv("BODY_BUCKET", raising=False)
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: calls if service == "lambda" else None)
+
+    def fresh(mode):
+        path = tmp_path / (mode + ".db")
+        monkeypatch.setenv("WIKI_DB", str(path))
+        with sqlite3.connect(path) as connection:
+            assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        actors = (peer, admin) if mode == "read-create" else (owner, peer, admin)
+        for actor in actors:
+            assert write(actor, data) == (
+                200,
+                {"id": actor, "name": data["name"], "display_name": data["display_name"], "generation": 1},
+            )
+        return path
+
+    def rows(path):
+        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as connection:
+            return {
+                (kind, key): (version, json.loads(value))
+                for kind, key, version, value in connection.execute(
+                    "SELECT kind,id,version,payload FROM entries ORDER BY kind,id"
+                )
+            }
+
+    def call(actor, method, path, body=None):
+        return session111(actor, path, method=method, body=body, admin=actor == admin)[:2]
+
+    def write(actor, body):
+        return call(actor, "PUT", profile_url, body)
+
+    def read():
+        return call(owner, "GET", profile_url)
+
+    def invite():
+        return call(admin, "POST", invite_url, invite_data)
+
+    def stop_ticket():
+        command = {"action": "利用停止", "target": owner}
+        status, result = call(admin, "POST", change_url + "/preview", command)
+        assert status == 200
+        return {"change": command, "receipt": result["receipt"]}
+
+    def threaded(fn):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return fn()
+        finally:
+            loop.close()
+            asyncio.set_event_loop(None)
+
+    def differences(before, after):
+        return {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+
+    def stopped_rows(before, after, result):
+        audit = ("org-audit", result["id"])
+        assert differences(before, after) == {
+            ("profile", owner),
+            ("governance", "administrators"),
+            ("policy", "workflow"),
+            audit,
+        }
+        assert after[("profile", owner)][1] == before[("profile", owner)][1] | {"disabled": True, "generation": 2}
+        assert after[audit] == (1, result)
+        assert result["actor"] == admin and result["command"]["target"] == owner
+        assert result["impact"]["admin_retained"] == admin
+        assert after[("governance", "administrators")][1]["roles"][owner] is False
+
+    # 読取の入口認可・本人行の取得後、別要求が確定してから応答処理を続ける。
+    if mode.startswith("read-"):
+        path = fresh(mode)
+        ticket = stop_ticket() if mode == "read-stop" else None
+        before = rows(path)
+        original = directory.own_profile
+        entered, committed = Event(), Event()
+
+        def pause(wiki, command=None):
+            result = original(wiki, command)
+            if wiki.me == owner and command is None and not entered.is_set():
+                assert result == (
+                    {"id": owner, "name": "", "display_name": "", "generation": 0}
+                    if mode == "read-create"
+                    else before[("profile", owner)][1]
+                )
+                entered.set()
+                assert committed.wait(5)
+            return result
+
+        def other():
+            assert entered.wait(5)
+            try:
+                if mode == "read-create":
+                    return write(owner, changed | {"expected": 0})
+                return write(owner, changed) if mode == "read-edit" else call(admin, "POST", change_url, ticket)
+            finally:
+                committed.set()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(directory, "own_profile", pause)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                first = workers.submit(threaded, read)
+                second = workers.submit(threaded, other)
+                status, result = second.result()
+                received = first.result()
+        assert status == 200 and entered.is_set() and committed.is_set()
+        after = rows(path)
+        if mode != "read-stop":
+            assert received == (200, result)
+            assert differences(before, after) == {("profile", owner)}
+            assert result == {
+                "id": owner,
+                "name": changed["name"],
+                "display_name": changed["display_name"],
+                "generation": 1 if mode == "read-create" else 2,
+            }
+        else:
+            assert received == (403, {"detail": PROFILE_SUSPENDED})
+            stopped_rows(before, after, result)
+            assert read() == received
+        assert rows(path) == after and after[("profile", peer)] == before[("profile", peer)]
+        report.append({"case": mode, "reader": received[0], "writer": status, "reader_writes": 0})
+
+    # 先行要求が書込みトランザクションを取得した後、後行要求が書込みを開始する。
+    # 外部招待は合成された同一subjectの応答だけを用い、実配送しない。
+    else:
+        path = fresh(mode)
+        ticket = stop_ticket()
+        before = rows(path)
+        entered, attempted = Event(), Event()
+        normal_tx, normal_own, normal_invite, normal_apply = (
+            api.transaction,
+            directory.own_profile,
+            directory.invite,
+            organization_changes.apply,
+        )
+        original_calls = calls.invoke.call_count
+
+        def pause():
+            entered.set()
+            assert attempted.wait(5)
+
+        @contextmanager
+        def transaction(*, write=False):
+            if write and entered.is_set():
+                attempted.set()
+            with normal_tx(write=write) as db:
+                yield db
+
+        def own(wiki, command=None):
+            if mode.startswith("edit-") and wiki.me == owner and command is not None and not entered.is_set():
+                pause()
+            return normal_own(wiki, command)
+
+        def inviting(wiki, invitation):
+            if mode.startswith("invite-"):
+                pause()
+            return normal_invite(wiki, invitation)
+
+        def apply(wiki, command, receipt):
+            if mode.startswith("stop-"):
+                pause()
+            return normal_apply(wiki, command, receipt)
+
+        def stop():
+            return call(admin, "POST", change_url, ticket)
+
+        operations = {"edit": lambda: write(owner, changed), "invite": invite, "stop": stop}
+        head, tail = mode.split("-")
+        first = operations[head]
+        second = (
+            (lambda: write(owner, changed | {"display_name": "別タブ"}))
+            if mode == "edit-edit"
+            else operations[tail]
+        )
+
+        def follow():
+            assert entered.wait(5)
+            return second()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(api, "transaction", transaction)
+            patch.setattr(directory, "own_profile", own)
+            patch.setattr(directory, "invite", inviting)
+            patch.setattr(organization_changes, "apply", apply)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                leader = workers.submit(threaded, first)
+                follower = workers.submit(threaded, follow)
+                primary, later = leader.result(), follower.result()
+        assert entered.is_set() and attempted.is_set()
+        assert primary[0] == (201 if head == "invite" else 200)
+        assert later[0] == (200 if head == "invite" else 409)
+        assert calls.invoke.call_count - original_calls == (0 if mode == "edit-edit" else 1)
+        after = rows(path)
+        if "stop" in mode:
+            stopped_rows(before, after, primary[1] if head == "stop" else later[1])
+            assert read() == (403, {"detail": PROFILE_SUSPENDED})
+        else:
+            assert differences(before, after) == {("profile", owner)}
+            assert after[("profile", owner)][1] == {
+                "id": owner,
+                "name": changed["name"],
+                "display_name": changed["display_name"],
+                "generation": 2,
+            }
+            assert read() == (200, after[("profile", owner)][1])
+            assert after[("profile", owner)][0] == before[("profile", owner)][0] + 1
+        assert after[("profile", peer)] == before[("profile", peer)]
+        assert rows(path) == after
+        report.append(
+            {
+                "case": mode,
+                "first": primary[0],
+                "second": later[0],
+                "directory_calls": calls.invoke.call_count - original_calls,
+            }
+        )
+    assert len(report) == 1
+    request.node.user_properties.append(("profile_races314", json.dumps(report[0], ensure_ascii=False)))
+
+
+@pytest.mark.parametrize("mode", ["stop", "edit", "repeat-edit"])
+def test_contact_profile_final_snapshot(client, monkeypatch, tmp_path, request, mode):
+    """確認済み連絡先の外部照合後に本人行を読む途中で停止・訂正が確定しても、古い情報を返さない。"""
+    import asyncio
+    import json
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from packages.backend.src import directory
+    from packages.database.src.store import transaction
+
+    owner, peer, admin = "contact364", "namesake364", "admin364"
+    route, change_route = "/api/profile", "/api/organization-changes"
+    address = "verified364@example.invalid"
+    name = {"name": "同名", "display_name": "本人限定の表示", "expected": 0}
+    path = tmp_path / "wiki.db"
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+
+    def call(actor, method, url, body=None, *, contact=False):
+        return session111(
+            actor,
+            url,
+            method=method,
+            body=body,
+            username="identity364" if contact else None,
+            admin=actor == admin,
+        )
+
+    def save(actor, body):
+        return call(actor, "PUT", route, body)[:2]
+
+    for actor in (owner, peer, admin):
+        assert save(actor, name) == (
+            200,
+            {"id": actor, "name": name["name"], "display_name": name["display_name"], "generation": 1},
+        )
+    with transaction(write=True) as db:
+        db.put("profile", db.get("profile", owner) | {"private": "合成本人非公開"})
+
+    def rows():
+        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+            return {
+                (kind, key): (version, json.loads(value))
+                for kind, key, version, value in db.execute(
+                    "SELECT kind,id,version,payload FROM entries ORDER BY kind,id"
+                )
+            }
+
+    command = {"action": "利用停止", "target": owner}
+    status, ticket, _ = call(admin, "POST", change_route + "/preview", command)
+    assert status == 200 and ticket["admin_retained"] == admin
+    before = rows()
+    lookups = []
+
+    def lookup(payload, unavailable):
+        assert payload == {"operation": "verified_contact", "username": "identity364", "subject": owner}
+        assert unavailable == "確認済みの連絡先を取得できません。"
+        lookups.append(payload)
+        return {"subject": owner, "contact": address}
+
+    monkeypatch.setattr(directory, "directory_request", lookup)
+    count = 2 if mode == "repeat-edit" else 1
+    observed, committed = [Event() for _ in range(count)], [Event() for _ in range(count)]
+    normal = directory.own_profile
+    reads = []
+
+    def pause_after_profile(wiki, command_=None):
+        result = normal(wiki, command_)
+        if wiki.me == owner and command_ is None:
+            reads.append(result)
+            number = len(reads) - 1
+            if number < count:
+                observed[number].set()
+                assert committed[number].wait(5)
+        return result
+
+    def threaded(fn):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return fn()
+        finally:
+            loop.close()
+            asyncio.set_event_loop(None)
+
+    def read():
+        return call(owner, "GET", route + "?contact=true", contact=True)
+
+    def overwrite():
+        results = []
+        for number in range(count):
+            assert observed[number].wait(5)
+            try:
+                if mode == "stop":
+                    results.append(
+                        call(admin, "POST", change_route, {"change": command, "receipt": ticket["receipt"]})[:2]
+                    )
+                else:
+                    results.append(
+                        save(
+                            owner,
+                            {"name": "訂正後の氏名", "display_name": "訂正" + str(number), "expected": number + 1},
+                        )
+                    )
+                assert results[-1][0] == 200
+            finally:
+                committed[number].set()
+        return results
+
+    with monkeypatch.context() as patch:
+        patch.setattr(directory, "own_profile", pause_after_profile)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first = workers.submit(threaded, read)
+            second = workers.submit(threaded, overwrite)
+            received = first.result()
+            changes = second.result()
+
+    after = rows()
+    changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+    assert all(st.is_set() for st in [*observed, *committed])
+    assert len(lookups) == 1, "再確認で外部照合を再実行しない"
+    if mode == "stop":
+        assert received[:2] == (403, {"detail": PROFILE_SUSPENDED}), (
+            "[contact-final-stop] 本人行の読み取り中に確定した停止も連絡先返却前に確認"
+        )
+        event = changes[0][1]
+        audit = ("org-audit", event["id"])
+        assert changed == {("profile", owner), ("governance", "administrators"), ("policy", "workflow"), audit}
+        assert after[audit] == (1, event)
+        assert event["id"] == ticket["receipt"] and event["impact"] == ticket
+        assert event["actor"] == admin and event["command"]["target"] == owner
+        assert after[("profile", owner)][1] == before[("profile", owner)][1] | {"disabled": True, "generation": 2}
+        assert read()[:2] == received[:2] and len(lookups) == 1
+    else:
+        assert changed == {("profile", owner)}
+        assert after[("profile", owner)][1] == changes[-1][1] | {"private": "合成本人非公開"}
+        assert after[("profile", owner)][0] == before[("profile", owner)][0] + count
+        if mode == "edit":
+            assert received[:2] == (
+                200,
+                changes[0][1] | {"contact_status": "確認済み", "verified_contact": address},
+            ), "[contact-final-edit] 確認済み連絡先と訂正済み本人行を同じ応答で取得"
+            assert received[2]["cache-control"] == "private, no-store"
+        else:
+            assert received[:2] == (409, {"detail": "一覧の内容が変わりました。再取得してください。"})
+            assert address not in repr(received)
+    assert after[("profile", peer)] == before[("profile", peer)]
+    assert after[("profile", admin)] == before[("profile", admin)]
+    assert all(secret not in repr(received) for secret in ("合成本人非公開", "identity364"))
+    assert address not in repr(after)
+    assert rows() == after
+    request.node.user_properties.append(
+        (
+            "contact_final_snapshot364",
+            json.dumps(
+                {"case": mode, "http": received[0], "external_calls": len(lookups), "profile_reads": len(reads)}
+            ),
+        )
+    )

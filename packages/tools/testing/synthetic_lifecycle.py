@@ -291,7 +291,38 @@ def plan(template, sha, *, local_unbound=False):
         "APIの非キャッシュ・認証ヘッダー転送",
     )
     [header] = [h for h in origin["OriginCustomHeaders"] if h["HeaderName"].lower() == "x-fumitsugi-origin"]
-    require(header["HeaderValue"] == api_env["ORIGIN_SECRET"], "入口の専用ヘッダー")
+    # 同じ空欄や固定文字列は入口の秘密値ではない。実際に生成する単一の
+    # Secrets Manager資源を指し、API・ログイン・CloudFrontで同じ参照を使う。
+    origin_secret = api_env.get("ORIGIN_SECRET")
+    expression = origin_secret.get("Fn::Join") if isinstance(origin_secret, dict) else None
+    require(
+        isinstance(expression, list)
+        and len(expression) == 2
+        and expression[0] == ""
+        and isinstance(expression[1], list)
+        and len(expression[1]) == 3
+        and expression[1][0] == "{{resolve:secretsmanager:"
+        and isinstance(expression[1][1], dict)
+        and set(expression[1][1]) == {"Ref"}
+        and isinstance(expression[1][1]["Ref"], str)
+        and expression[1][2] == ":SecretString:::}}",
+        "入口秘密値の動的参照",
+    )
+    secret = target(expression[1][1], "AWS::SecretsManager::Secret")
+    require(
+        origin_secret == join("{{resolve:secretsmanager:", ref(secret), ":SecretString:::}}")
+        and resources[secret]["Properties"].get("GenerateSecretString") == {"ExcludePunctuation": True}
+        and "SecretString" not in resources[secret]["Properties"],
+        "入口秘密値の生成設定",
+    )
+    login, login_function = one(
+        "AWS::Lambda::Function", lambda p: p["Handler"] == "packages.backend.src.browser_session.handler"
+    )
+    require(
+        login_function.get("Environment", {}).get("Variables", {}).get("ORIGIN_SECRET") == origin_secret
+        and header["HeaderValue"] == origin_secret,
+        "入口の専用ヘッダーとログインの秘密値参照",
+    )
     require(
         origin.get("DomainName") == join(ref(gateway), f".execute-api.{region}.", ref("AWS::URLSuffix")),
         "CloudFrontのAPI転送先",
@@ -365,6 +396,8 @@ def plan(template, sha, *, local_unbound=False):
         "backend": backend,
         "worker": worker,
         "gateway": gateway,
+        "login": login,
+        "origin_secret": secret,
         "batch": mapping["BatchSize"],
         "visibility": q["VisibilityTimeout"],
         "receive_limit": q["RedrivePolicy"]["maxReceiveCount"],

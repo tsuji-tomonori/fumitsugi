@@ -80,6 +80,7 @@ def measure(app, reads, statements, visible, notices, group, subjects, version_r
                 identity_sql=identity_sql,
                 version_rows=checked_rows,
                 version_logical_bytes=checked_bytes,
+                elapsed_ms=elapsed,
                 p95_ms=round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
             )
             return results[label]
@@ -247,6 +248,7 @@ def remaining_measurements(client, monkeypatch, actors, groups, visible):
             rows=decoded,
             decoded_bytes=read_bytes,
             bytes=length,
+            elapsed_ms=elapsed,
             p95_ms=round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
             document_statements=statements,
         )

@@ -130,6 +130,123 @@ async function checkDrawerDeadline(browser, doc, viewport, screenshot,guideCaptu
   }
 }
 
+async function readerVisibilityFlow(browser, output) {
+  const admin=await browser.newContext();
+  const observed=[];
+  async function api(resource,method="GET",data,token="browser-fixture",status=200){
+    const response=await admin.request.fetch(origin+"/api/"+resource,{method,data,headers:{Authorization:"Bearer "+token}});
+    assert.equal(response.status(),status,resource);
+    return response.json();
+  }
+  try{
+    for(const width of [1280,390]){
+      const touch=width===390, tag=touch?"携帯":"机上";
+      const targetQuestion="再表示専用秘匿"+tag, targetAnswer=targetQuestion+"の確認期限は19日です。";
+      const normalQuestion="再表示専用通常"+tag, normalAnswer=normalQuestion+"の確認期限は7日です。";
+      const audience=await api("groups","POST",{kind:"部署",name:"再表示の閲覧範囲"+tag,leaders:["writer"],members:["reader"]},"browser-fixture",201);
+      const project=await api("groups","POST",{kind:"プロジェクト",name:"再表示の執筆範囲"+tag,leaders:["writer"]},"browser-fixture",201);
+      async function publish(name,heading,text,restricted=false){
+        const doc=await api("documents","POST",{project:project.id,steps:[],...(restricted?{viewers:[audience.id]}:{})},"editor-fixture",201);
+        let record=await api("documents/"+doc.id+"/revisions","POST",{expected:doc.sequence,title:name,sections:[{heading,text}]},"editor-fixture",201);
+        if(record.draft)record=await api("documents/"+doc.id+"/votes","POST",{expected:record.sequence,revision:record.draft,accept:true},"review-fixture",200);
+        assert.ok(record.published);
+        return {...record,title:name};
+      }
+      const visible=await publish("再表示の通常文書"+tag,normalQuestion,normalAnswer);
+      const restricted=await publish("再表示の制限文書"+tag,targetQuestion,targetAnswer,true);
+      const context=await browser.newContext({locale:"ja-JP",viewport:{width,height:touch?844:900},isMobile:touch,hasTouch:touch});
+      let release;
+      try {
+        await context.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+        const page=await context.newPage();
+        const errors=[];page.on("pageerror",error=>errors.push(error.message));
+        await page.goto(origin+"/#document/"+visible.id);
+        const heading=page.getByRole("heading",{level:1,name:visible.title,exact:true});
+        await heading.waitFor();
+        const panel=page.locator("#reader-panel-ai"), activate=target=>touch?target.tap():target.click();
+        async function openPanel(){
+          if(touch){
+            if(!await page.locator("#reader-drawer").evaluate(el=>el.open))await activate(page.getByRole("button",{name:"AIを開く",exact:true}));
+          }else if(!await panel.evaluate(el=>el.open))await activate(panel.locator("summary"));
+        }
+        await openPanel();
+        const reader={page,panel,field:panel.getByRole("textbox",{name:"質問を入力"}),button:panel.getByRole("button",{name:"質問する",exact:true})};
+        await panel.getByLabel("検索範囲",{exact:true}).selectOption("all");
+        let fetched,fail;
+        const actualResponse=new Promise((resolve,reject)=>{fetched=resolve;fail=reject;});
+        const hold=new Promise(resolve=>{release=resolve;});
+        await page.route("**/api/answers",async route=>{
+          try{
+            const response=await route.fetch();
+            assert.equal(response.status(),200);
+            const body=await response.json();
+            expectAnswer(body,restricted,1,targetAnswer);
+            fetched(body);
+            await hold;
+            await route.fulfill({response});
+          }catch(error){fail(error);throw error;}
+        },{times:1});
+        const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers");
+        await reader.field.fill(targetQuestion);
+        await activate(reader.button);
+        const old=await actualResponse;
+        assert.equal(old.answer,targetAnswer);
+        // 可視状態だけを切り替え、実タブ復帰時のイベント処理を同じChromiumで再生する。
+        const visibility=hidden=>page.evaluate(value=>{
+          Object.defineProperty(document,"hidden",{configurable:true,value});
+          document.dispatchEvent(new Event("visibilitychange"));
+        },hidden);
+        await visibility(true);
+        assert.equal(await panel.locator(".reader-question").count(),0);
+        const groups=await api("groups");
+        const before=groups.find(row=>row.id===audience.id);assert.ok(before);
+        await api("groups/"+audience.id,"PUT",{kind:before.kind,name:before.name,leaders:before.leaders,members:[],
+          parent:before.parent,viewers:before.viewers,steps:before.steps,access_steps:before.access_steps,
+          auto_values:before.auto_values,aliases:before.aliases,keywords:before.keywords,exclusions:before.exclusions,
+          expected:before.generation});
+        const denied=await api("documents/"+restricted.id+"?revision="+restricted.published,"GET",undefined,"reader-fixture",404);
+        assert.ok(!JSON.stringify(denied).includes(targetAnswer));
+        const afterVisible=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+visible.id&&r.request().method()==="GET",{timeout:10000});
+        await visibility(false);
+        release(); release=null;
+        const delivered=await pending;
+        assert.equal(delivered.status(),200);
+        expectAnswer(await delivered.json(),restricted,1,targetAnswer);
+        // 実サーバーから正当に得た古い応答を非表示後に届けても、画面には復活しない。
+        assert.equal(await panel.getByText(targetAnswer,{exact:true}).count(),0,"[reader-hidden-old-response]");
+        const rechecked=await afterVisible;
+        assert.equal(rechecked.status(),200,"[reader-visible-recheck]");
+        assert.equal((await rechecked.json()).id,visible.published);
+        await heading.waitFor();
+        await openPanel();
+        await reader.field.waitFor();
+        assert.equal(await reader.field.inputValue(),"");
+        assert.equal(await panel.locator(".reader-question").count(),0);
+        assert.equal(await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).count(),0);
+        assert.equal(await page.getByText(targetAnswer,{exact:true}).count(),0);
+        assert.equal(await page.getByText(restricted.title,{exact:true}).count(),0);
+        if(output){
+          await fs.mkdir(output,{recursive:true});
+          await page.screenshot({path:path.join(output,width+"-revoked.png"),fullPage:true,animations:"disabled"});
+        }
+        await panel.getByLabel("検索範囲",{exact:true}).selectOption("document");
+        expectAnswer(await submit(reader,normalQuestion,visible.id),visible,1,normalAnswer);
+        await panel.getByText(normalAnswer,{exact:true}).waitFor();
+        assert.equal(await panel.locator(".reader-question").count(),1,"[reader-visible-current-answer]");
+        assert.equal(await panel.getByText(targetAnswer,{exact:true}).count(),0);
+        assert.deepEqual(errors,[]);
+        if(output)await page.screenshot({path:path.join(output,width+"-current.png"),fullPage:true,animations:"disabled"});
+        observed.push({width,oldRevision:restricted.published,currentRevision:visible.published,staleHTTP:delivered.status(),deniedHTTP:404,recheckHTTP:rechecked.status(),errors:errors.length});
+      } finally {
+        if(release)release();
+        await context.close();
+      }
+    }
+    if(output)await fs.writeFile(path.join(output,"observed.json"),JSON.stringify(observed,null,2));
+    return observed;
+  } finally {await admin.close();}
+}
+
 async function readerPanelFlow(browser, output, guideCapture) {
   await fs.mkdir(output,{recursive:true});
   const evidence = [];
@@ -256,6 +373,7 @@ async function readerPanelFlow(browser, output, guideCapture) {
 
     await checkDrawerDeadline(browser,main,{width:390,height:560},screenshot,guideCapture);
     await checkDrawerDeadline(browser,main,{width:820,height:600},screenshot);
+    await readerVisibilityFlow(browser);
 
     const stale = await read(browser,main,{width:390,height:844});
     try {
@@ -290,7 +408,7 @@ async function readerPanelFlow(browser, output, guideCapture) {
   assert.deepEqual(mismatches,[]);
 }
 
-module.exports = {readerPanelFlow};
+module.exports = {readerPanelFlow,readerVisibilityFlow};
 
 if(require.main===module) {
   const {chromium}=require("playwright");

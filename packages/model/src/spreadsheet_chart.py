@@ -17,6 +17,14 @@ PALETTE = ("#2458b8", "#bc4a1a", "#127761", "#793ab0", "#9a6300", "#a12f62")
 POINTS = limits.CHART_POINTS
 
 
+class ChartInputError(ValueError):
+    """A rejected chart field, rather than the source workbook or observation."""
+
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.field = field
+
+
 def validate(chart):
     if (
         chart["kind"] not in KINDS
@@ -32,41 +40,45 @@ def validate(chart):
         raise ValueError("系列は1〜6件です。")
     if any(not s["name"].strip() or not s["field"] for s in chart["series"]):
         raise ValueError("系列の名前と参照列を指定してください。")
-    if (
-        len(chart["title"]) > 200
-        or len(chart["alt"]) > 500
-        or len(chart["unit"]) > 50
-        or any(len(chart[key]) > 200 for key in ("x_label", "y_label"))
-    ):
-        raise ValueError("タイトル・代替説明・軸名・単位の文字数を確認してください。")
-    if not 240 <= chart["width"] <= 1200 or not 180 <= chart["height"] <= 900:
-        raise ValueError("グラフの寸法を確認してください。")
-    if any(
-        len(s["name"]) > 200
-        or not re.fullmatch(r"#[0-9A-Fa-f]{6}", s["color"])
-        or s["stroke"] not in ("solid", "dash", "dot")
-        or s["marker"] not in ("circle", "square", "none")
-        for s in chart["series"]
-    ):
-        raise ValueError("系列の色・線種・マーカーを確認してください。")
-    if len({s["field"] for s in chart["series"]}) != len(chart["series"]):
-        raise ValueError("系列の参照が重複しています。")
+    for key, maximum in (("title", 200), ("alt", 500), ("unit", 50), ("x_label", 200), ("y_label", 200)):
+        if len(chart[key]) > maximum:
+            raise ChartInputError(key, "タイトル・代替説明・軸名・単位の文字数を確認してください。")
+    for key, minimum, maximum in (("width", 240, 1200), ("height", 180, 900)):
+        if not minimum <= chart[key] <= maximum:
+            raise ChartInputError(key, "グラフの寸法を確認してください。")
+    seen = set()
+    for i, series in enumerate(chart["series"]):
+        if (
+            len(series["name"]) > 200
+            or not re.fullmatch(r"#[0-9A-Fa-f]{6}", series["color"])
+            or series["stroke"] not in ("solid", "dash", "dot")
+            or series["marker"] not in ("circle", "square", "none")
+        ):
+            raise ValueError("系列の色・線種・マーカーを確認してください。")
+        if series["field"] in seen:
+            raise ChartInputError(f"series-{i}", "系列の参照が重複しています。")
+        seen.add(series["field"])
     if not chart["category"]:
         raise ValueError("項目またはX軸を指定してください。")
-    if chart["category"] in {s["field"] for s in chart["series"]}:
-        raise ValueError("項目・系列には別の参照を指定してください。")
+    if chart["category"] in seen:
+        raise ChartInputError("category", "項目・系列には別の参照を指定してください。")
     for axis in ("x", "y"):
         low, high = chart.get(axis + "_min"), chart.get(axis + "_max")
-        if any(v is not None and (not math.isfinite(v) or abs(v) > 10**15) for v in (low, high)) or (
-            low is not None and high is not None and low >= high
-        ):
-            raise ValueError("軸範囲の下限・上限を確認してください。")
+        for key, value in ((axis + "_min", low), (axis + "_max", high)):
+            if value is not None and (not math.isfinite(value) or abs(value) > 10**15):
+                raise ChartInputError(key, "軸範囲の下限・上限を確認してください。")
+        if low is not None and high is not None and low >= high:
+            raise ChartInputError(axis + "_max", "軸範囲の下限・上限を確認してください。")
     if chart["kind"] == "pie" and len(chart["series"]) != 1:
-        raise ValueError("円グラフは1系列を指定してください。")
-    if chart["kind"] == "pie" and any(chart.get(k) is not None for k in ("x_min", "x_max", "y_min", "y_max")):
-        raise ValueError("円グラフに数値軸範囲は指定できません。")
-    if chart["kind"] != "scatter" and (chart.get("x_min") is not None or chart.get("x_max") is not None):
-        raise ValueError("数値X軸の範囲指定は散布図で利用できます。")
+        raise ChartInputError("series-1", "円グラフは1系列を指定してください。")
+    if chart["kind"] == "pie":
+        for key in ("x_min", "x_max", "y_min", "y_max"):
+            if chart.get(key) is not None:
+                raise ChartInputError(key, "円グラフに数値軸範囲は指定できません。")
+    if chart["kind"] != "scatter":
+        for key in ("x_min", "x_max"):
+            if chart.get(key) is not None:
+                raise ChartInputError(key, "数値X軸の範囲指定は散布図で利用できます。")
 
 
 def sheet_for(book, chart):
@@ -185,8 +197,11 @@ def geometry(chart, result):
     # 実寸と同じ比で作るviewBox。全ての図形座標は有限の数値だけ。
     width, height = 640, 360
     left, top, right, bottom = 64, 30, 600, 295
-    cw, ch = right - left, bottom - top
     items, series = result["items"], result["series"]
+    if chart["kind"] == "horizontal" and len(items) <= 20:
+        # 11px の全角文字幅を基準に、左の軸名と項目名を分離する。
+        left = max(left, min(250, 35 + 11 * max(len(row["label"]) for row in items)))
+    cw, ch = right - left, bottom - top
     shapes = []
 
     def add(tag, attrs, tooltip=None):
@@ -327,6 +342,9 @@ def geometry(chart, result):
                 row["label"][:24],
             )
         if len(items) <= 20 and kind == "horizontal":
+            label = row["label"]
+            max_chars = (left - 35) // 11
+            abbreviated = len(label) > max_chars
             add(
                 "text",
                 {
@@ -335,8 +353,9 @@ def geometry(chart, result):
                     "fill": "currentColor",
                     "text-anchor": "end",
                     "font-size": 11,
-                },
-                row["label"][:24],
+                }
+                | ({"aria-label": label} if abbreviated else {}),
+                label[: max_chars - 1] + "…" if abbreviated else label,
             )
         positive = negative = 0
         for j, v in enumerate(row["values"]):

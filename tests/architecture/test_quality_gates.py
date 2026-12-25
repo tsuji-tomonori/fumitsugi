@@ -517,6 +517,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/access_actions99.py",
         "packages/tools/testing/writer_journey99.py",
         "packages/tools/testing/settings_actions99.py",
+        "packages/tools/testing/review_actions99.py",
+        "packages/tools/testing/inquiry_actions99.py",
+        "packages/tools/testing/dashboard_actions99.py",
         "packages/tools/testing/operations_policy96.py",
         "packages/tools/testing/lifecycle_policy96.py",
         "packages/tools/testing/remaining_policy96.py",
@@ -658,8 +661,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (9450, 10500),
-            "branch": (8925, 10500),
+            "line": (9720, 10800),
+            "branch": (9180, 10800),
         }
         import runpy
         import sys
@@ -687,7 +690,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 9449/10500",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 9719/10800",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -3226,7 +3229,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
     assert any("core_capture seal-guides" in step.get("run", "") for step in guide_steps)
     (guide_run,) = [step["run"] for step in guide_steps if "--part guides" in step.get("run", "")]
-    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --part guides" in guide_run
+    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --guide-ranges --part guides" in guide_run
     assert 'WIKI_DB="$RUNNER_TEMP/guide.sqlite"' in guide_run
     assert 'WIKI_OBJECTS="$RUNNER_TEMP/guide-objects"' in guide_run
     assert all(

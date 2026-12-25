@@ -73,6 +73,16 @@ def warn(kind):
     }[kind]
 
 
+class RuleColorError(ValueError):
+    def __init__(self, field):
+        super().__init__("色は#RRGGBBで指定してください。")
+        self.field = field
+
+
+class RuleFormatSelectionError(ValueError):
+    pass
+
+
 def valid_config(rule, group):
     if group == "protections":
         return
@@ -119,9 +129,9 @@ def valid_config(rule, group):
             raise ValueError("値の条件には比較する値を指定してください。")
         for key in ("foreground", "background"):
             if rule.get(key) is not None and not re.fullmatch(r"#[0-9a-fA-F]{6}", rule[key]):
-                raise ValueError("色は#RRGGBBで指定してください。")
+                raise RuleColorError(key)
         if not any(rule.get(k) for k in ("foreground", "background", "icon", "bar")):
-            raise ValueError("条件に適用する書式を指定してください。")
+            raise RuleFormatSelectionError("条件に適用する書式を指定してください。")
 
 
 def validate(sheet):
@@ -232,6 +242,10 @@ def violations(sheet):
     return result
 
 
+class EditViolation(ValueError):
+    """適用される入力規則に対する編集候補の違反。"""
+
+
 def check_edit(before, after, attempted=()):
     """設定時から残る違反は訂正できるが、新規違反・違反セルへの再入力は拒否する。"""
     if not after.get("validation_rules"):
@@ -256,7 +270,7 @@ def check_edit(before, after, attempted=()):
         if v["mode"] == "reject" and (v["cell"] in changed or (v["cell"], v["message"]) not in previous)
     ]
     if failures:
-        raise ValueError("、".join(v["cell"] + " " + v["message"] for v in failures[:5]))
+        raise EditViolation("、".join(v["cell"] + " " + v["message"] for v in failures[:5]))
 
 
 def warnings(sheet):

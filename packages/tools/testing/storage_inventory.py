@@ -366,6 +366,11 @@ class Calls(ast.NodeVisitor):
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
+    def register_sql(self, target, entry, node):
+        if entry in target:
+            raise ValueError(f"SQL呼出しの登録が重複しています。{self.path.name}:{node.lineno}: {entry}")
+        target.add(entry)
+
     def visit_Call(self, node):
         if not isinstance(node.func, ast.Attribute) or not node.args:
             self.generic_visit(node)
@@ -378,7 +383,7 @@ class Calls(ast.NodeVisitor):
         if method in {"execute", "executemany", "executescript"}:
             if method != "execute":
                 raise ValueError(f"未登録の直接SQL呼出しです。{self.path.name}:{node.lineno}")
-            self.direct.add((self.path.name, function, ast.unparse(arg)))
+            self.register_sql(self.direct, (self.path.name, function, ast.unparse(arg)), node)
         elif method == "sql":
             if self.path.name != "store.py" or owner != "self":
                 raise ValueError("共通Store外のSQL呼出しが未登録です。")
@@ -391,7 +396,7 @@ class Calls(ast.NodeVisitor):
                 )
             else:
                 sql = ast.unparse(arg)
-            self.store_sql.add((function, sql))
+            self.register_sql(self.store_sql, (function, sql), node)
         elif method in METHODS and (
             owner == "db"
             or owner.endswith(".db")
@@ -565,6 +570,8 @@ def sources(root=Path(".")):
             guard_call_shapes(tree, path)
             calls = Calls(path)
             calls.visit(tree)
+            if direct & calls.direct or sql & calls.store_sql:
+                raise ValueError(f"SQL呼出しの登録が重複しています。{path.name}")
             rows.extend(calls.rows)
             dynamic |= calls.dynamic
             direct |= calls.direct
@@ -575,7 +582,10 @@ def sources(root=Path(".")):
         )
     if {r[0] for r in rows} != INVARIANTS.keys():
         raise ValueError("レコード台帳に実装のない参照または未登録の種別があります。")
-    return sorted(set(rows))
+    # 実行箇所はstackの行番号で照合するため、同一行の重複を1箇所に集約しない。
+    if len(rows) != len(set(rows)):
+        raise ValueError("保存先呼出しの登録が重複しています。")
+    return sorted(rows)
 
 
 def formal_references(root=Path(".")):

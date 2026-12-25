@@ -363,7 +363,13 @@ def test_failure_categories():
         }
         assert classify({"message": json.dumps(event)})[:3] == (category, rid, rid)
         assert classify({"message": json.dumps(event | {"status": 200})}) is None
-    assert classify({"record": {"status": "timeout", "requestId": rid}}) == (Failure.TIMEOUT, rid, rid, [rid])
+    assert classify({"record": {"status": "timeout", "requestId": rid}}) == (
+        Failure.TIMEOUT,
+        rid,
+        rid,
+        [rid],
+        False,
+    )
     assert classify({"record": "unknown", "level": "INFO"}) is None
     assert "sensitive" not in str(classify({"level": "ERROR", "requestId": "sensitive"}))
 
@@ -1349,3 +1355,209 @@ def test_incident_conflicting_origin_and_timestamp(monkeypatch, caplog):
         {"Error": {"Code": "ExecutionAlreadyExists"}}, "StartExecution"
     )
     assert send(rows) == expected
+
+
+def test_incident_recorded_identifiers_only(monkeypatch, caplog, tmp_path, expected_error):
+    """障害の要求IDと業務相関IDを記録の有無で分け、旧配送識別子・調査時刻を維持し、出力条件の変更を検査する。"""
+    from hashlib import sha256
+    from pathlib import Path
+    from shutil import copytree
+
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src.event_log import Failure, Operation, emit, scope
+    from packages.backend.src.operations import NOTICE_MAX_BYTES
+    from packages.tools.log_inventory import WRITER_FLOW, writer_sites
+
+    traces = [f"00000000-0000-4000-a000-{value:012d}" for value in (372, 373, 374, 375, 376)]
+    trace, runtime, combined, outer, foreign = traces
+    secret = "synthetic-question-document-signature-token"
+    events = {}
+    for key in (trace, combined, outer):
+        with caplog.at_level(logging.ERROR), scope(trace=key, session="e" * 24):
+            item = emit(Operation.API, 503, Failure.DEPENDENCY)
+        assert item.requestId is None and str(item.trace) == key
+        events[key] = caplog.records[-1].message
+
+    def typed(key, stamp, **extra):
+        return {
+            "id": "typed-" + key,
+            "timestamp": stamp,
+            "message": json.dumps({"level": "ERROR", "message": events[key], "token": secret} | extra),
+        }
+
+    def runtime_row(key, stamp, **extra):
+        return {
+            "id": key,
+            "timestamp": stamp,
+            "message": json.dumps({"level": "ERROR", "record": {"status": "error"}, "document": secret} | extra),
+        }
+
+    rows = [
+        typed(trace, 1_000_000),
+        runtime_row("recorded-runtime", 2_000_000, requestId=runtime),
+        runtime_row(secret, 3_000_000),
+        typed(combined, 4_000_000),
+        runtime_row("combined-runtime", 4_500_000, requestId=combined),
+        typed(outer, 5_000_000, requestId=outer),
+        typed(trace, 9_000_000, requestId=foreign) | {"id": "unrelated-outer"},
+    ]
+    group = "/fixture/operations"
+    client = Mock()
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    monkeypatch.setenv("FAILURE_LOG_GROUP", group)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+
+    def send(items):
+        client.reset_mock()
+        batch = {"messageType": "DATA_MESSAGE", "logGroup": group, "logStream": FIXTURE_STREAM, "logEvents": items}
+        notify({"awslogs": {"data": base64.b64encode(gzip.compress(json.dumps(batch).encode())).decode()}}, None)
+        return {
+            call.kwargs["name"]: json.loads(call.kwargs["input"])["message"]
+            for call in client.start_execution.call_args_list
+        }
+
+    def name(key):
+        return sha256(json.dumps([group, [key]]).encode()).hexdigest()
+
+    missing_key = sha256(secret.encode()).hexdigest()
+    observed = send(rows)
+    assert set(observed) == {name(key) for key in (trace, runtime, missing_key, combined, outer)}
+    missing = observed[name(missing_key)]
+    assert "要求ID：未記録\n相関ID：未記録\n" in missing and "要求ID未記録" in missing
+    assert missing_key not in missing and "絞り込み条件" not in missing and "2700000〜3300000" in missing
+    actual_trace = observed[name(trace)]
+    assert f"要求ID：未記録\n相関ID：{trace}\n" in actual_trace and f'絞り込み条件："{trace}"' in actual_trace
+    assert "700000〜1300000" in actual_trace and foreign not in actual_trace
+    actual_runtime = observed[name(runtime)]
+    assert (
+        f"要求ID：{runtime}\n相関ID：未記録\n" in actual_runtime and f'絞り込み条件："{runtime}"' in actual_runtime
+    )
+    resumed = observed[name(combined)]
+    assert f"要求ID：{combined}\n相関ID：{combined}\n" in resumed
+    assert "障害ログ件数：2" in resumed and "3700000〜4800000" in resumed
+    confirmed_outer = observed[name(outer)]
+    assert f"要求ID：{outer}\n相関ID：{outer}\n" in confirmed_outer
+    assert all(
+        secret not in item and "e" * 24 not in item and len(item.encode()) <= NOTICE_MAX_BYTES
+        for item in observed.values()
+    )
+    assert send(list(reversed(rows))) == observed
+    client.start_execution.side_effect = ClientError(
+        {"Error": {"Code": "ExecutionAlreadyExists"}}, "StartExecution"
+    )
+    assert send(rows) == observed
+
+    source = tmp_path / "source"
+    backend = source / "packages/backend/src"
+    copytree(Path("packages/backend/src"), backend, ignore=lambda *_: ["__pycache__"])
+    original = writer_sites(source)
+    assert len(WRITER_FLOW) == 10 and len(original) == 9 and sum(map(len, original.values())) == 10
+    for filename, before, after in (
+        ("worker.py", "except Exception:", "except TimeoutError:"),
+        ("api.py", "@app.exception_handler(Exception)", "@app.exception_handler(TimeoutError)"),
+        ("operations.py", "if active.get() is not None:", "if active.get() is None:"),
+        ("event_log.py", "logging.ERROR if status >= 500 else logging.INFO", "logging.INFO"),
+    ):
+        target = backend / filename
+        before_source = target.read_text()
+        after_source = before_source.replace(before, after, 1)
+        assert before_source != after_source
+        target.write_text(after_source)
+        with expected_error(ValueError, match="実出力条件"):
+            writer_sites(source)
+        target.write_text(before_source)
+        assert writer_sites(source) == original
+    file = backend / "worker.py"
+    file.write_text("# synthetic comment only\n" + file.read_text())
+    assert writer_sites(source).keys() == original.keys()
+
+
+def test_lambda_untyped_log_source_boundary(tmp_path, expected_error, request):
+    """配備対象の直接ログを拒み、型付き出力とツール・テスト・通常のファイル処理を区別する。"""
+    from shutil import copytree
+
+    from packages.tools.ci.source_policy import LAMBDA_SOURCE_AREAS, violations
+    from packages.tools.log_inventory import writer_sites
+
+    root = Path.cwd()
+    baseline = writer_sites(root)
+    assert len(baseline) == 9 and sum(map(len, baseline.values())) == 10
+    fixture = tmp_path / "source"
+    for area in LAMBDA_SOURCE_AREAS:
+        copytree(root / area, fixture / area, ignore=lambda *_: ["__pycache__"])
+    assert writer_sites(fixture) == baseline
+    cases = (
+        ("print", "packages/backend/src/", "def untyped(value):\n    print(value)\n"),
+        ("builtins-alias", "packages/backend/src/", "from builtins import print as p\np('synthetic')\n"),
+        ("logging-alias", "packages/backend/src/", "import logging as l\nl.error('synthetic')\n"),
+        (
+            "logger-import",
+            "packages/agent/src/",
+            "from logging import getLogger as g\ng(__name__).info('synthetic')\n",
+        ),
+        ("logger-argument", "packages/backend/src/", "def untyped(logger, value):\n    logger.error(value)\n"),
+        ("stdout", "packages/model/src/", "import sys as s\ns.stdout.write('synthetic')\n"),
+        ("stderr", "packages/database/src/", "from sys import stderr as output\noutput.write('synthetic')\n"),
+        ("traceback", "packages/model/encoder/", "from traceback import print_exc as dump\ndump()\n"),
+        ("warnings", "packages/backend/src/", "from warnings import warn as message\nmessage('synthetic')\n"),
+        ("descriptor", "packages/model/encoder/", "import os as io\nio.write(2,b'synthetic')\n"),
+        ("standard-open", "packages/backend/src/", "open('/dev/stdout','w').write('synthetic')\n"),
+        ("explicit-getattr", "packages/backend/src/", "import sys\ngetattr(sys,'stderr').write('synthetic')\n"),
+        ("unresolved-import", "packages/backend/src/", "from warnings import *\nwarn('synthetic')\n"),
+    )
+    observed = []
+    for name, area, source in cases:
+        relative = area + "synthetic_untyped.py"
+        changed = fixture / relative
+        changed.write_text(source)
+        errors = list(violations(source, relative))
+        assert errors and all("型付きEvent以外" in cause for _, cause in errors), (name, errors)
+        with expected_error(ValueError, match="型付きEvent以外のLambda直接ログ出力"):
+            writer_sites(fixture)
+        changed.unlink()
+        assert writer_sites(fixture) == baseline
+        observed.append(name)
+    # 中央Eventの既存出力を許すが、他の関数に直接出力を追記することは許さない。
+    central = fixture / "packages/backend/src/event_log.py"
+    original = central.read_text()
+    assert not list(violations(original, "packages/backend/src/event_log.py"))
+    central.write_text(original + "\n\ndef untyped(value):\n    logging.error(value)\n")
+    with expected_error(ValueError, match="型付きEvent以外のLambda直接ログ出力"):
+        writer_sites(fixture)
+    central.write_text(original)
+    # QA376で分離された入口判定そのものも、出力条件の正本から抜けてはならない。
+    entrance = fixture / "packages/backend/src/browser_session.py"
+    original = entrance.read_text()
+    without_secret = original.replace("secret.strip() and", "True and", 1)
+    assert original != without_secret
+    entrance.write_text(without_secret)
+    with expected_error(ValueError, match="実出力条件"):
+        writer_sites(fixture)
+    entrance.write_text(original)
+    assert writer_sites(fixture) == baseline
+    # Lambda配布対象外のCLI・テスト・ブラウザーや、普通のファイル保存、解析用traceback文字列は対象外。
+    for outside in ("packages/tools/cli.py", "tests/test_fixture.py", "packages/frontend/src/web_app/demo.py"):
+        assert not list(violations("print('synthetic')\n", outside)), outside
+    benign = (
+        "import os, sys\nfrom traceback import format_exc\n"
+        "def normal(dest, data):\n    dest.write(data)\n    return sys.version, os.path.basename(data), format_exc()\n"
+    )
+    assert not list(violations(benign, "packages/backend/src/synthetic_benign.py"))
+    request.node.user_properties.append(
+        (
+            "direct_log390",
+            json.dumps(
+                {
+                    "rejected": observed,
+                    "central_extra_rejected": True,
+                    "origin_control_change_rejected": True,
+                    "registered_sites": 10,
+                    "cli_test_browser_outside": True,
+                    "platform_runtime_logs_not_claimed": True,
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )

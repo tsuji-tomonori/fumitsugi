@@ -10,10 +10,13 @@ from js import document, window
 from native_borders import css as border_css
 from native_data_ui import append
 from native_format import append_marked_runs, css_style, marked_text_runs
+from native_state import checked_input, input_error, required_label
 from puepy import t
 from pyodide.ffi import create_proxy
 from session import request
 from spreadsheet_export import (
+    ExportColumnsError,
+    PrintInputError,
     csv_bytes,
     csv_safe,
     export_failures,
@@ -173,6 +176,7 @@ class Export:
             self.node("preview").replaceChildren()
             self.node("issues").textContent = ""
             self.node("ack").checked = False
+            self.node("ack").removeAttribute("aria-invalid")
         self.status("出力条件を確認してプレビューを作成してください。")
 
     def switch_table(self, _=None):
@@ -199,17 +203,54 @@ class Export:
                             len(sheet["rows"]) - 1, len(sheet["columns"]) - 1
                         )
                         self.node("columns").value = ""
+                        self.node("range").removeAttribute("aria-invalid")
+                        self.node("columns").removeAttribute("aria-invalid")
 
     def config(self):
-        from spreadsheet_import import address
+        from spreadsheet_export import get_sheet
+        from spreadsheet_import import address, rect
 
+        table, sheet = (str(self.node(key).value) for key in ("table", "sheet"))
+        for key, label, value in (("table", "表", table), ("sheet", "表示シート", sheet)):
+            if not value:
+                input_error(self.node(key), f"{label}を選択してください。")
+            self.node(key).removeAttribute("aria-invalid")
+        area = str(self.node("range").value)
+
+        def range_bounds():
+            _, shown = get_sheet(self.book, table, sheet)
+            a, b, c, d = rect(area)
+            if b >= len(shown["rows"]) or d >= len(shown["columns"]):
+                raise ValueError("出力範囲がシートの外にあります。")
+
+        checked_input(self.node("range"), range_bounds)
         columns = str(self.node("columns").value).strip().upper()
-        selected = None if not columns else tuple(address(v.strip() + "1")[1] for v in columns.split(","))
-        breaks = tuple(int(v.strip()) - 1 for v in str(self.node("breaks").value).split(",") if v.strip())
+        selected = checked_input(
+            self.node("columns"),
+            lambda: None if not columns else tuple(address(v.strip() + "1")[1] for v in columns.split(",")),
+        )
+
+        def parse_breaks():
+            try:
+                return tuple(int(v.strip()) - 1 for v in str(self.node("breaks").value).split(",") if v.strip())
+            except ValueError:
+                raise ValueError("改ページは出力順の行番号で指定してください。") from None
+
+        def parse_margin():
+            try:
+                margin = int(self.node("margin").value)
+            except ValueError:
+                raise ValueError("余白は5〜30mmで指定してください。") from None
+            if not 5 <= margin <= 30:
+                raise ValueError("余白は5〜30mmで指定してください。")
+            return margin
+
+        breaks = checked_input(self.node("breaks"), parse_breaks)
+        margin = checked_input(self.node("margin"), parse_margin)
         return (
-            str(self.node("table").value),
-            str(self.node("sheet").value),
-            str(self.node("range").value),
+            table,
+            sheet,
+            area,
             selected,
             str(self.node("formula").value) == "formula",
             bool(self.node("pivots").checked),
@@ -218,7 +259,7 @@ class Export:
             {"comma": ",", "tab": "\t", "semicolon": ";"}[str(self.node("delimiter").value)],
             str(self.node("paper").value),
             str(self.node("orientation").value),
-            int(self.node("margin").value),
+            margin,
             bool(self.node("fit").checked),
             breaks,
             bool(self.node("repeat").checked),
@@ -239,16 +280,19 @@ class Export:
         ):
             raise ValueError("版または出力条件が変わりました。プレビューからやり直してください。")
         table, sheet, area, cols, form, pivot, chart, *_ = config
-        return projection(
-            view["spreadsheet"],
-            table,
-            sheet,
-            area,
-            cols,
-            preserve_formulas=form,
-            include_pivots=pivot,
-            include_charts=chart,
-        )
+        try:
+            return projection(
+                view["spreadsheet"],
+                table,
+                sheet,
+                area,
+                cols,
+                preserve_formulas=form,
+                include_pivots=pivot,
+                include_charts=chart,
+            )
+        except ExportColumnsError as exc:
+            input_error(self.node("columns"), str(exc))
 
     def run(self, kind):
         def click(_):
@@ -290,7 +334,10 @@ class Export:
             self.status("表示中の公開版と現在の閲覧権限を確認中…")
             output = await self.fresh(config)
             fresh_ok = True
-            pages = print_pages(output, *config[9:])
+            try:
+                pages = print_pages(output, *config[9:])
+            except PrintInputError as exc:
+                input_error(self.node(exc.field), str(exc))
             if kind == "preview":
                 warnings = self.warnings(output, config)
                 self.print_plan = None
@@ -313,7 +360,8 @@ class Export:
                 self.status("対象版と出力内容を確認しました。変換内容に同意して出力してください。")
                 return
             if not self.node("ack").checked:
-                raise ValueError("プレビューの変換内容を確認し、同意してください。")
+                input_error(self.node("ack"), "プレビューの変換内容を確認し、同意してください。")
+            self.node("ack").removeAttribute("aria-invalid")
             name = f"公開版-{self.revision[:12]}-表"
             if kind == "csv":
                 self.save(name + ".csv", csv_bytes(output, config[7], config[8]))
@@ -374,15 +422,31 @@ class Export:
         ):
             t.summary("表の出力・印刷")
             t.p(f"{self.title} / 表示中の公開版 {self.revision}。保存データは変更しません。")
-            t.label("表", for_="native-export-table")
-            with t.select(id="native-export-table", on_change=self.switch_table):
+            required_label("native-export-table", "表")
+            with t.select(
+                id="native-export-table",
+                on_change=self.switch_table,
+                aria_required="true",
+                aria_describedby="native-export-status",
+            ):
                 for table in self.book["tables"]:
                     if any(not s.get("hidden") for s in table["sheets"]):
                         t.option(table["name"], value=table["id"])
-            t.label("表示シート", for_="native-export-sheet")
-            t.select(id="native-export-sheet", on_change=self.switch_sheet)
-            t.label("出力・印刷範囲 (A1:B2)", for_="native-export-range")
-            t.input(id="native-export-range", type="text", on_input=self.invalidate)
+            required_label("native-export-sheet", "表示シート")
+            t.select(
+                id="native-export-sheet",
+                on_change=self.switch_sheet,
+                aria_required="true",
+                aria_describedby="native-export-status",
+            )
+            required_label("native-export-range", "出力・印刷範囲 (A1:B2)")
+            t.input(
+                id="native-export-range",
+                type="text",
+                on_input=self.invalidate,
+                aria_required="true",
+                aria_describedby="native-export-status",
+            )
             t.label("出力列 (A,C など。空欄は全可視列)", for_="native-export-columns")
             t.input(id="native-export-columns", type="text", on_input=self.invalidate)
             t.label("Excel出力", for_="native-export-formula")
@@ -409,21 +473,41 @@ class Export:
             with t.select(id="native-export-orientation", on_change=self.invalidate):
                 t.option("縦", value="portrait")
                 t.option("横", value="landscape")
-            t.label("余白 (mm)", for_="native-export-margin")
-            t.input(id="native-export-margin", type="number", min=5, max=30, value=10, on_input=self.invalidate)
+            required_label("native-export-margin", "余白（5〜30mm）")
+            t.input(
+                id="native-export-margin",
+                type="number",
+                min=5,
+                max=30,
+                value=10,
+                aria_required="true",
+                aria_describedby="native-export-status",
+                on_input=self.invalidate,
+            )
             for key, text in (("fit", "用紙の横幅に合わせる"), ("repeat", "各ページに1行目の見出しを繰り返す")):
                 with t.label():
                     t.input(id="native-export-" + key, type="checkbox", checked=True, on_change=self.invalidate)
                     t.span(text)
             t.label("改ページを始める出力順の行 (例 4,7)", for_="native-export-breaks")
-            t.input(id="native-export-breaks", type="text", on_input=self.invalidate)
+            t.input(
+                id="native-export-breaks",
+                type="text",
+                on_input=self.invalidate,
+                aria_describedby="native-export-status",
+            )
             t.button("出力・印刷プレビューを作成", type="button", on_click=self.run("preview"))
             t.pre(id="native-export-issues", tabindex="0", aria_label="未対応機能と出力変換")
             with t.div(id="native-export-preview", aria_label="印刷プレビュー"):
                 t.p("まだプレビューを作成していません。")
             with t.label():
-                t.input(id="native-export-ack", type="checkbox")
-                t.span("出力変換・除外内容を確認しました")
+                t.input(
+                    id="native-export-ack",
+                    type="checkbox",
+                    aria_required="true",
+                    aria_describedby="native-export-status",
+                )
+                t.span("* ", classes="required", title="出力時必須", aria_hidden="true")
+                t.span("出力変換・除外内容を確認しました（出力時必須）")
             for kind, label in (
                 ("xlsx", "Excelを取得"),
                 ("csv", "CSVを取得"),

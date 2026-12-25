@@ -31,7 +31,7 @@ def public_text(sections):
 
 def book_for(objects, revision):
     body = spreadsheet.load_body(objects, revision["id"])
-    native = spreadsheet.read_data(body, revision["document"], revision.get("spreadsheet_digest"))
+    native = spreadsheet.read_revision_data(body, revision["document"], revision.get("spreadsheet_digest"))
     native_review.verify_derivation(native, body, revision)
     return body, native if revision.get("native_derivation") else None
 

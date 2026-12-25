@@ -281,6 +281,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser.jsonl",
             "build/evidence/browser-run.json",
             "build/evidence/browser-python-trace.json",
+            "build/evidence/guide-node-ranges.json",
             "build/evidence/browser-coverage.json",
             "build/evidence/encoder.json",
             "build/evidence/capacity.json",

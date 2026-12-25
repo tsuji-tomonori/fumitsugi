@@ -865,6 +865,34 @@ def test_native_chart_version_and_placement_http(table_client, monkeypatch):
     latest = view(client, doc).json()["spreadsheet"]
     assert observation(latest, latest["chart_views"][0])["items"][0]["values"] == [4000]
     assert observation(original, original["chart_views"][0])["items"][0]["values"] == [3500]
+    # 表示用の省略を保存値やグラフ出力の元データに適用しない。
+    long_label = "長い日本語の品質保証部門選択肢分類名前を確認する"
+    with_long = copy.deepcopy(latest)
+    editor = Grid(with_long["tables"][0])
+    editor.select(1, 1)
+    editor.write(long_label, kind="text")
+    with_long["tables"][0] = editor.table
+    graph = with_long["chart_views"][0]
+    columns = editor.sheet["columns"]
+    graph.update(
+        kind="horizontal",
+        named=editor.sheet["data_tables"][0]["id"],
+        pivot=None,
+        category=columns[1]["id"],
+        series=[graph["series"][0] | {"field": columns[4]["id"]}],
+    )
+    long_revision = submit(client, doc, body(doc, with_long, section=2))
+    assert long_revision.status_code == 201, long_revision.text
+    doc = long_revision.json()
+    latest = view(client, doc).json()["spreadsheet"]
+    assert latest == Workbook.model_validate(with_long).model_dump()
+    actual = observation(latest, latest["chart_views"][0])
+    assert actual["items"][0] == {"label": long_label, "x": None, "values": [1500]}
+    assert any(
+        tag == "text" and attrs.get("aria-label") == long_label and text.endswith("…")
+        for tag, attrs, text in actual["geometry"]["shapes"]
+    )
+    assert observation(original, original["chart_views"][0])["items"][0]["values"] == [3500]
     removed = copy.deepcopy(latest)
     removed.pop("chart_views")
     removed.pop("chart_placements")
@@ -1721,3 +1749,617 @@ def test_native_each_approval_checks_fixed_submission(table_client, monkeypatch,
     receipt["old_body_sha"] = sha256(old_bytes).hexdigest()
     receipt["new_body_sha"] = sha256(target.read_bytes()).hexdigest()
     record_property("approval_fixed284", json.dumps(receipt, ensure_ascii=False, sort_keys=True))
+
+
+@pytest.mark.parametrize("mode", ["revision", "personal"])
+@pytest.mark.parametrize("source", ["published", "pending"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing-markers",
+        "missing-workbook-with-reference",
+        "wrong-document",
+        "changed-derivation",
+        "missing-row",
+        "missing-object-without-marker",
+        "empty-body-without-marker",
+    ],
+)
+def test_native_previous_revision_recovery_boundary(
+    table_client, monkeypatch, tmp_path, request, mode, source, fault
+):
+    """直前版の原本・識別・派生証跡を失ったときは、本文だけの再編集で表を消失させず復旧後にのみ保存できる。"""
+    from hashlib import sha256
+
+    client = table_client
+    doc = create(client, approval=source == "pending")
+    legacy = submit(client, doc, payload(doc))
+    assert legacy.status_code == 201
+    doc = approve(client, legacy.json()) if source == "pending" else legacy.json()
+    old_id = doc["published"]
+    old_file = tmp_path / "objects" / old_id
+    old_bytes = old_file.read_bytes()
+    login("owner")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    initial = managed_workbook(doc["id"])
+    result = submit(client, doc, payload(doc, initial))
+    assert result.status_code == 201
+    doc = result.json()
+    active = doc["draft"] if source == "pending" else doc["published"]
+    assert active and active != old_id
+    key = doc["id"]
+    url = "/api/documents/" + key
+    objects = tmp_path / "objects"
+    file = objects / active
+    original_bytes = file.read_bytes()
+    original_body = json.loads(original_bytes)
+    with store.transaction() as db:
+        original_row = db.get("rev", active)
+
+    def snapshot():
+        with store.transaction() as db:
+            rows = {
+                (kind, identifier): (version, data)
+                for kind, identifier, version, data in db.sql(
+                    "SELECT kind,id,version,payload FROM entries ORDER BY kind,id"
+                ).fetchall()
+            }
+        return rows, {item.name: item.read_bytes() for item in objects.iterdir() if item.is_file()}
+
+    def set_row(row):
+        with store.transaction(write=True) as db:
+            db.get("rev", active)
+            db.put("rev", row)
+
+    damaged, row = copy.deepcopy(original_body), copy.deepcopy(original_row)
+    if fault in (
+        "missing-markers",
+        "missing-workbook-with-reference",
+        "missing-object-without-marker",
+        "empty-body-without-marker",
+    ):
+        row.pop("spreadsheet_digest")
+        row.pop("native_derivation")
+    if fault == "missing-workbook-with-reference":
+        damaged.pop("spreadsheet")
+        damaged.pop("native_derivation")
+    if fault == "empty-body-without-marker":
+        damaged = {"sections": []}
+    if fault == "wrong-document":
+        row["document"] = "f" * 32
+    if fault == "changed-derivation":
+        damaged["native_derivation"]["digest"] = "f" * 64
+    if fault == "missing-object-without-marker":
+        file.unlink()
+    else:
+        file.write_text(json.dumps(damaged, ensure_ascii=False))
+    if fault == "missing-row":
+        with store.transaction(write=True) as db:
+            db.remove("rev", active)
+    else:
+        set_row(row)
+
+    target = url + ("/revisions" if mode == "revision" else "/personal-draft")
+    method = "POST" if mode == "revision" else "PUT"
+    if mode == "revision":
+        changes = payload(doc) | {"title": "旧画面の誤った修正"}
+    else:
+        changes = {
+            "title": "旧画面の誤った修正",
+            "expected": doc["sequence"],
+            "generation": 0,
+            "retry_id": "a" * 32,
+            "text": "## 旧画面\n本文だけ",
+        }
+    corrected = managed_workbook(key, amount=4500)
+    canonical = Workbook.model_validate(corrected).model_dump()
+    sections = payload(doc, corrected)["sections"]
+    proposed = (
+        payload(doc, corrected)
+        if mode == "revision"
+        else changes
+        | {
+            "title": "復旧後の編集",
+            "text": "\n".join("## " + section["heading"] + "\n" + section["text"] for section in sections),
+            "spreadsheet": corrected,
+        }
+    )
+    before = snapshot()
+    first_input = (
+        changes
+        if fault
+        in (
+            "missing-markers",
+            "missing-workbook-with-reference",
+            "missing-object-without-marker",
+            "empty-body-without-marker",
+        )
+        else proposed
+    )
+    failed = client.request(method, target, json=first_input)
+    after = snapshot()
+    record = {
+        "mode": mode,
+        "source": source,
+        "fault": fault,
+        "status": failed.status_code,
+        "changed": sorted(
+            pair for pair in before[0].keys() | after[0].keys() if before[0].get(pair) != after[0].get(pair)
+        ),
+        "objects_unchanged": after[1] == before[1],
+        "previous_body_sha": sha256(before[1][active]).hexdigest() if active in before[1] else None,
+    }
+    request.node.user_properties.append(("native_previous_recovery328", json.dumps(record, ensure_ascii=False)))
+    assert failed.status_code == 409, record
+    assert set(failed.json()) == {"detail"}
+    assert "再取得" in failed.json()["detail"]
+    assert snapshot() == before
+    # 正しい型の表を送っても読めない直前版を置換せず、原本復旧を要求する。
+    other = proposed if first_input is changes else changes
+    assert client.request(method, target, json=other).status_code == 409 and snapshot() == before
+    if fault in ("missing-workbook-with-reference", "empty-body-without-marker"):
+        assert view(client, doc, workspace=source == "pending").status_code == 409
+        assert snapshot() == before
+    assert old_file.read_bytes() == old_bytes
+    if source == "pending":
+        login("reader")
+        assert view(client, doc).json()["id"] == old_id
+        login("owner")
+    # 合成故障だけを戻す。製品は破損を空表に直したり原本を再作成したりしない。
+    file.write_bytes(original_bytes)
+    set_row(original_row)
+    before_valid = snapshot()
+    denied = client.request(method, target, json=changes)
+    assert denied.status_code == 409 and snapshot() == before_valid
+    if mode == "revision":
+        valid = submit(client, doc, payload(doc, corrected))
+        assert valid.status_code == 201
+        saved = valid.json()
+        assert saved["sequence"] == doc["sequence"] + 1
+        actual = view(client, saved, workspace=source == "pending").json()
+        assert actual["id"] == (saved["draft"] if source == "pending" else saved["published"])
+        assert actual["spreadsheet"] == canonical and actual["sections"] == sections
+    else:
+        body = proposed
+        valid = client.put(target, json=body)
+        assert valid.status_code == 200
+        saved = valid.json()
+        assert saved["generation"] == 1 and saved["spreadsheet"] == canonical and saved["text"] == body["text"]
+        readback = client.get(target)
+        assert readback.status_code == 200 and readback.json()["draft"] == saved
+    assert file.read_bytes() == original_bytes and old_file.read_bytes() == old_bytes
+
+
+@pytest.mark.parametrize("fault", ["missing-sections", "missing-heading"])
+def test_native_incomplete_revision_read_boundary(client, checked_response, monkeypatch, tmp_path, request, fault):
+    """表や添付の原本だけが残った不完全な版は、本文・作業比較・履歴・添付とも部分返却せず復旧を求める。"""
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER", "FUMITSUGI_NATIVE_SPREADSHEETS"):
+        monkeypatch.delenv(env, raising=False)
+    login("owner")
+    doc = create(client, approval=False)
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    initial_book = managed_workbook(doc["id"])
+    source = payload(doc, initial_book) | {"attachments": [{"name": "manual.txt", "data": "YWJj"}]}
+    published = submit(client, doc, source)
+    assert published.status_code == 201
+    doc = published.json()
+    old_id, key = doc["published"], doc["id"]
+    url = "/api/documents/" + key
+    configured = client.put(
+        url + "/settings",
+        json={"project": doc["project"], "expected": doc["sequence"], "steps": ["project_leader"]},
+    )
+    assert configured.status_code == 200
+    pending = submit(client, configured.json(), payload(configured.json(), managed_workbook(key, amount=4500)))
+    assert pending.status_code == 201
+    assert pending.json()["published"] == old_id and pending.json()["draft"] != old_id
+    objects = tmp_path / "objects"
+    origin = objects / old_id
+    original = origin.read_bytes()
+
+    def snapshot():
+        with store.transaction() as db:
+            data = db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+        return data, {file.name: file.read_bytes() for file in objects.iterdir() if file.is_file()}
+
+    modified = json.loads(original)
+    if fault == "missing-sections":
+        modified.pop("sections")
+    else:
+        modified["sections"][0].pop("heading")
+    origin.write_text(json.dumps(modified, ensure_ascii=False))
+    expected = {"detail": "版の本文を復元できません。公開版を保持したまま再取得してください。"}
+    for name, actor, resource in (
+        ("current", "reader", url),
+        ("attachment", "reader", url + "/attachments/manual.txt"),
+        ("archive", "owner", url + "/versions/" + old_id),
+        ("workspace", "owner", url + "?workspace=true"),
+    ):
+        login(actor)
+        before = snapshot()
+        with checked_response(name, resource) as response:
+            assert response.json() == expected
+            assert snapshot() == before
+        assert response.status_code == 409
+        assert "content-disposition" not in response.headers
+        request.node.user_properties.append(
+            (
+                "native_incomplete_read",
+                json.dumps(
+                    {
+                        "fault": fault,
+                        "operation": name,
+                        "status": 409,
+                        "rows_unchanged": True,
+                        "objects_unchanged": True,
+                        "attachment_returned": False,
+                    },
+                    ensure_ascii=False,
+                ),
+            )
+        )
+    origin.write_bytes(original)
+    login("reader")
+    assert client.get(url).json()["id"] == old_id
+    assert client.get(url + "/attachments/manual.txt").content == b"abc"
+    login("owner")
+    assert (
+        client.get(url + "/versions/" + old_id).json()["spreadsheet"]
+        == Workbook.model_validate(initial_book).model_dump()
+    )
+    assert client.get(url + "?workspace=true").json()["id"] == pending.json()["draft"]
+
+
+def test_native_spreadsheet_markdown_line_break_roundtrip(table_client, monkeypatch, tmp_path, request):
+    """実保存した表のセル内改行・表示値・縦棒を同じMarkdown列に書き出し、旧版・未変換表・閲覧取消を維持する。"""
+    from hashlib import sha256
+
+    from packages.frontend.src.web_app.native_grid import Grid
+    from packages.frontend.src.web_app.native_tables import (
+        candidates,
+        collect,
+        empty_book,
+        from_markdown,
+        markdown,
+        replace_table,
+        source_with_markers,
+    )
+
+    client = table_client
+    doc = create(client, approval=False, restricted=True)
+    key = doc["id"]
+    url = "/api/documents/" + key
+    first = "|項目|識別|金額|\n|:---|---:|---:|\n|入力|001|15|\n|**強調**|=1+2||"
+    unchanged = "|別表|値|\n|---|---|\n|日本語|A\\|B|"
+    source = "## 明細\n前文\n" + first + "\n\n" + unchanged + "\n後文"
+    sections, _ = collect(source, empty_book(key), key)
+    created = submit(client, doc, {"title": "二つの表", "expected": doc["sequence"], "sections": sections})
+    assert created.status_code == 201
+    doc = created.json()
+    initial_id = doc["published"]
+    objects = tmp_path / "objects"
+    initial_bytes = (objects / initial_id).read_bytes()
+    assert source_with_markers(view(client, doc).json()["sections"], None) == source
+
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    first_candidate, preserved_candidate = candidates(source)
+    assert first_candidate["raw"] == first and preserved_candidate["raw"] == unchanged
+    original = from_markdown(key, "変換する表", first_candidate, [3])
+    grid = Grid(original)
+    multiline = "甲\r\n乙\r丙\n丁\u2028戊\u2029己|末\\"
+    grid.select(1, 0)
+    grid.write(multiline, kind="text")
+    grid.select(1, 2)
+    grid.write("=1+2", kind="formula")
+    table = grid.table
+    marker_source = replace_table(source, first_candidate, table)
+    assert marker_source.count(unchanged) == 1
+    sections, book = collect(marker_source, {**empty_book(key), "tables": [table]}, key)
+    converted = submit(
+        client,
+        doc,
+        {
+            "title": "改行を含む表",
+            "expected": doc["sequence"],
+            "sections": sections,
+            "spreadsheet": book,
+        },
+    )
+    assert converted.status_code == 201, converted.text
+    doc = converted.json()
+    native_id = doc["published"]
+    native_bytes = (objects / native_id).read_bytes()
+    rendered = view(client, doc).json()
+    persisted = rendered["spreadsheet"]
+    assert source_with_markers(rendered["sections"], persisted) == marker_source
+    before = copy.deepcopy(persisted)
+    exported = markdown(persisted["tables"][0])
+    parsed = candidates(exported)
+    request.node.user_properties.append(
+        (
+            "markdown_roundtrip350",
+            json.dumps(
+                {
+                    "source": native_id,
+                    "exported_lines": len(exported.splitlines()),
+                    "candidate_count": len(parsed),
+                    "original_body_sha": sha256(native_bytes).hexdigest(),
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )
+    assert len(parsed) == 1 and len(exported.splitlines()) == 4
+    expected = [
+        ["項目", "識別", "金額"],
+        ["甲 乙 丙 丁 戊 己|末\\", "001", "3"],
+        ["**強調**", "=1+2", ""],
+    ]
+    assert parsed[0]["rows"] == expected and parsed[0]["alignment"] == [":---", "---:", "---:"]
+    assert persisted == before and (objects / native_id).read_bytes() == native_bytes
+
+    # The exported projection may be converted to a new table, but never back into an edit of the original.
+    with_exported = marker_source + "\n\n" + exported
+    old_candidate, new_candidate = candidates(with_exported)
+    assert old_candidate["raw"] == unchanged and new_candidate["raw"] == exported
+    rebuilt = from_markdown(key, "Markdownから再取得", new_candidate)
+    rebuilt_source = replace_table(with_exported, new_candidate, rebuilt)
+    sections, combined = collect(rebuilt_source, {**persisted, "tables": [*persisted["tables"], rebuilt]}, key)
+    saved = submit(
+        client,
+        doc,
+        {"title": "再取込", "expected": doc["sequence"], "sections": sections, "spreadsheet": combined},
+    )
+    assert saved.status_code == 201, saved.text
+    doc = saved.json()
+    assert doc["published"] != native_id
+    latest = view(client, doc).json()
+    assert source_with_markers(latest["sections"], latest["spreadsheet"]) == rebuilt_source
+    assert unchanged in rebuilt_source and latest["spreadsheet"]["tables"][0] == before["tables"][0]
+    rebuilt_cells = {
+        (item["row"], item["column"]): item for item in latest["spreadsheet"]["tables"][1]["sheets"][0]["cells"]
+    }
+    assert rebuilt_cells["r2", "c1"]["input"] == {"kind": "text", "value": expected[1][0]}
+    assert rebuilt_cells["r2", "c2"]["input"] == {"kind": "text", "value": "001"}
+    assert rebuilt_cells["r2", "c3"]["input"] == {"kind": "text", "value": "3"}
+    assert not rebuilt_cells["r2", "c3"].get("formula")
+    assert rebuilt_cells["r3", "c2"]["input"] == {"kind": "text", "value": "=1+2"}
+    assert (objects / initial_id).read_bytes() == initial_bytes
+    assert (objects / native_id).read_bytes() == native_bytes
+    for revision, wanted in ((initial_id, source), (native_id, marker_source)):
+        archived = client.get(url + "/versions/" + revision)
+        assert archived.status_code == 200
+        value = archived.json()
+        assert source_with_markers(value["sections"], value.get("spreadsheet")) == wanted
+    login("reader")
+    assert view(client, doc).status_code == 404
+    grant = client.post(url + "/access-requests")
+    assert grant.status_code == 201
+    request_id = grant.json()["id"]
+    login("lead")
+    approved = client.post(
+        "/api/access-requests/" + request_id + "/votes",
+        json={"expected": grant.json()["generation"], "accept": True},
+    )
+    assert approved.status_code == 200
+    login("reader")
+    reader = view(client, doc)
+    assert reader.status_code == 200 and reader.json()["spreadsheet"] == latest["spreadsheet"]
+    login("lead")
+    revoked = client.post(
+        "/api/access-requests/" + request_id + "/revocation", json={"expected": approved.json()["generation"]}
+    )
+    assert revoked.status_code == 200
+    login("reader")
+    assert view(client, doc).status_code == 404
+    assert client.get(url + "/versions/" + native_id).status_code == 403
+    assert (objects / native_id).read_bytes() == native_bytes
+
+
+@pytest.mark.parametrize("mode", ["publication", "personal"])
+def test_native_managed_table_explicit_removal(table_client, monkeypatch, tmp_path, request, mode):
+    """管理表の確認済削除だけを版に残し、他表・旧版・参照中グラフ・再試行・未許可操作を保護する。"""
+    from packages.frontend.src.web_app.native_grid import Grid
+    from packages.frontend.src.web_app.native_tables import (
+        change_chart,
+        change_table,
+        chart_marker,
+        collect,
+        marker,
+        new_table,
+    )
+    from tests.test_native_rules import validation, value
+    from tests.test_native_sheets import cross_pivot_chart
+
+    client = table_client
+    doc = create(client, approval=False)
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    key = doc["id"]
+    url = "/api/documents/" + key
+    g, _, _, book = cross_pivot_chart(key)
+    g.select(7, 3)
+    g.rule_set("validation_rules", validation("integer", value("number", 1), value("number", 10)))
+    g.write("5", kind="number")
+    book["tables"][0] = g.table
+    target = g.table["id"]
+    graph = book["chart_views"][0]["id"]
+    companion = Grid(new_table(key, "保持する表", 2, 2))
+    companion.write("保持原文")
+    book["tables"].append(companion.table)
+    source = (
+        "## 明細\n前文\n"
+        + marker(target)
+        + "\n"
+        + chart_marker(graph)
+        + "\n## 保持\n保持する本文\n"
+        + marker(companion.table["id"])
+    )
+    sections, book = collect(source, book, key)
+    first = submit(
+        client,
+        doc,
+        {"title": "管理表付き", "expected": doc["sequence"], "sections": sections, "spreadsheet": book},
+    )
+    assert first.status_code == 201, first.text
+    doc = first.json()
+    old_id = doc["published"]
+    persisted = view(client, doc).json()["spreadsheet"]
+    # No field is added to old canonical bytes/digests on a round trip.
+    assert "removed_tables" not in persisted
+    assert Workbook.model_validate(persisted | {"removed_tables": []}).model_dump() == persisted
+    companion_id = companion.table["id"]
+    companion_before = next(table for table in persisted["tables"] if table["id"] == companion_id)
+    objects = tmp_path / "objects"
+    old_bytes = (objects / old_id).read_bytes()
+
+    def snapshot():
+        with store.transaction() as db:
+            rows = db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+        return rows, {item.name: item.read_bytes() for item in objects.iterdir() if item.is_file()}
+
+    # Remove the dependent graph through its existing explicit operation; then explicitly delete the table.
+    text, chart_free = change_chart(source, persisted, graph, "delete")
+    removed_source, removed_book = change_table(text, chart_free, target, "delete")
+    sections, removed_book = collect(removed_source, removed_book, key)
+    request_url = url + ("/revisions" if mode == "publication" else "/personal-draft")
+    method = "POST" if mode == "publication" else "PUT"
+    if mode == "publication":
+        payload_ = {
+            "title": "管理表削除",
+            "expected": doc["sequence"],
+            "sections": sections,
+            "spreadsheet": removed_book,
+        }
+    else:
+        payload_ = {
+            "title": "管理表削除",
+            "expected": doc["sequence"],
+            "text": removed_source,
+            "generation": 0,
+            "retry_id": "a" * 32,
+            "spreadsheet": removed_book,
+        }
+    # Omitting the explicit deletion record, targeting another document, retaining a
+    # reference to the deleted table, and passing an already-deleted ID are not valid.
+    before = snapshot()
+    omitted = {name: val for name, val in removed_book.items() if name != "removed_tables"}
+    foreign = removed_book | {"removed_tables": ["f" * 32 + "/foreign"]}
+    duplicate = removed_book | {"removed_tables": [target, target]}
+    surviving = removed_book | {"removed_tables": [target, companion_id]}
+    over_limit = removed_book | {"removed_tables": [key + "/" + str(i) for i in range(101)]}
+    dangling_text = source.replace(marker(target), "")
+    dangling_sections, dangling = collect(
+        dangling_text,
+        {**persisted, "tables": [companion_before], "removed_tables": [target]},
+        key,
+    )
+    dangling_payload = (
+        payload_
+        | {"spreadsheet": dangling}
+        | ({"sections": dangling_sections} if mode == "publication" else {"text": dangling_text})
+    )
+    rejected = [
+        (payload_ | {"spreadsheet": omitted}, 409),
+        (payload_ | {"spreadsheet": foreign}, 422),
+        (payload_ | {"spreadsheet": duplicate}, 422),
+        (payload_ | {"spreadsheet": surviving}, 422),
+        (payload_ | {"spreadsheet": over_limit}, 422),
+        (dangling_payload, 422),
+    ]
+    for invalid, status in rejected:
+        response = client.request(method, request_url, json=invalid)
+        assert response.status_code == status, response.text
+        assert snapshot() == before
+
+    login("reader")
+    assert client.request(method, request_url, json=payload_).status_code == 403
+    assert snapshot() == before
+    login("owner")
+    monkeypatch.delenv("FUMITSUGI_NATIVE_SPREADSHEETS", raising=False)
+    assert client.request(method, request_url, json=payload_).status_code == 409
+    assert snapshot() == before
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    accepted = client.request(method, request_url, json=payload_)
+    after = snapshot()
+    request.node.user_properties.append(
+        (
+            "managed_removal352",
+            json.dumps(
+                {
+                    "mode": mode,
+                    "status": accepted.status_code,
+                    "changed": after[0] != before[0],
+                    "objects_changed": after[1] != before[1],
+                }
+            ),
+        )
+    )
+    assert accepted.status_code == (201 if mode == "publication" else 200), accepted.text
+    assert removed_book["removed_tables"] == [target]
+    assert removed_book["removed_charts"] == [graph]
+    assert removed_book["tables"] == [companion_before]
+    assert marker(target) not in removed_source and chart_marker(graph) not in removed_source
+    assert source.count(marker(target)) == source.count(chart_marker(graph)) == 1
+    assert (objects / old_id).read_bytes() == old_bytes
+    if mode == "publication":
+        saved = accepted.json()
+        assert saved["sequence"] == doc["sequence"] + 1
+        latest = view(client, saved).json()["spreadsheet"]
+        assert latest == Workbook.model_validate(removed_book).model_dump()
+        assert client.get(url + "/versions/" + old_id).json()["spreadsheet"] == persisted
+    else:
+        saved = accepted.json()
+        assert saved["generation"] == 1
+        latest = client.get(request_url).json()["draft"]["spreadsheet"]
+        assert latest == Workbook.model_validate(removed_book).model_dump()
+        assert view(client, doc).json()["spreadsheet"] == persisted
+        retry = snapshot()
+        assert client.put(request_url, json=payload_).json() == saved
+        assert snapshot() == retry
+    # A later save cannot reuse the removed ID or roll back its deletion record.
+    after = snapshot()
+    if mode == "publication":
+        assert client.post(request_url, json=payload_).status_code == 409
+        later = payload_ | {"expected": saved["sequence"]}
+        original_payload = later | {"sections": collect(source, persisted, key)[0]}
+    else:
+        changed = payload_ | {"text": removed_source + "\n別入力"}
+        assert client.put(request_url, json=changed).status_code == 409
+        later = payload_ | {"generation": 1, "retry_id": "b" * 32}
+        original_payload = later | {"text": source}
+    assert snapshot() == after
+    no_history = {name: val for name, val in removed_book.items() if name != "removed_tables"}
+    assert client.request(method, request_url, json=later | {"spreadsheet": no_history}).status_code == 409
+    resurrected = persisted | {"removed_tables": [target], "removed_charts": []}
+    assert (
+        client.request(method, request_url, json=original_payload | {"spreadsheet": resurrected}).status_code
+        == 422
+    )
+    assert (
+        client.request(method, request_url, json=original_payload | {"spreadsheet": persisted}).status_code == 409
+    )
+    assert snapshot() == after
+    # UI deletion of a still referenced table fails before changing the editor state.
+    baseline = copy.deepcopy(persisted)
+    with pytest.raises(ValueError, match="グラフ"):
+        change_table(source, persisted, target, "delete")
+    assert persisted == baseline
+
+    # Old clients can still remove an unmanaged table without a new marker.
+    # The already established managed deletion marker remains mandatory.
+    legacy_removed = removed_book | {"tables": [], "placements": []}
+    later_source = removed_source.replace(marker(companion_id), "")
+    legacy_sections, legacy_removed = collect(later_source, legacy_removed, key)
+    legacy_payload = (
+        later
+        | {"spreadsheet": legacy_removed}
+        | ({"sections": legacy_sections} if mode == "publication" else {"text": later_source})
+    )
+    legacy = client.request(method, request_url, json=legacy_payload)
+    assert legacy.status_code == (201 if mode == "publication" else 200), legacy.text
+    if mode == "publication":
+        final = view(client, legacy.json()).json()["spreadsheet"]
+    else:
+        final = client.get(request_url).json()["draft"]["spreadsheet"]
+    assert final["tables"] == [] and final["removed_tables"] == [target]
+    assert (objects / old_id).read_bytes() == old_bytes

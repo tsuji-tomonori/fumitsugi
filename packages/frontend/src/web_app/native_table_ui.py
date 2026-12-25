@@ -20,7 +20,7 @@ from native_import_ui import FileImport, check_workbook_size
 from native_merges import Merges
 from native_pivot_ui import draw_result, render_results
 from native_rule_ui import append_decorations, draw_decorations, rule_style
-from native_state import element, lookup, pending
+from native_state import action_text, element, lookup, pending, required_label
 from native_tables import (
     candidates,
     change_table,
@@ -336,7 +336,7 @@ def controls(doc, book, editor, latest_href, enabled):
             raise ValueError("本文が変化しました。候補を更新してください。")
         columns = str(element("native-numeric").value).strip()
         numbers = [int(item.strip()) for item in columns.split(",")] if columns else []
-        name = str(element("native-name").value)
+        name = action_text(element("native-name"), "表名", 200)
         table = from_markdown(doc, name, candidate, numbers)
         preview = candidate, table
         element("native-confirm-preview").textContent = "\n".join(
@@ -364,7 +364,7 @@ def controls(doc, book, editor, latest_href, enabled):
     def create(_event):
         table = new_table(
             doc,
-            str(element("native-name").value),
+            action_text(element("native-name"), "表名", 200),
             int(element("native-rows").value),
             int(element("native-columns").value),
         )
@@ -460,8 +460,8 @@ def controls(doc, book, editor, latest_href, enabled):
     with t.details(classes="panel", id="native-tools", on_toggle=guard(refresh)):
         t.summary("表計算の挿入・変換")
         t.p("Markdown原文で挿入位置を選択します。既存表は対象を選び、変換前に確認できます。")
-        t.label("表名", for_="native-name")
-        t.input(id="native-name", value="表", aria_describedby="native-status")
+        required_label("native-name", "表名（200文字まで）")
+        t.input(id="native-name", value="表", aria_required="true", aria_describedby="native-status")
         with t.div(classes="row"):
             t.label("行数", for_="native-rows")
             t.input(id="native-rows", type="number", min=1, max=limit_engine.ROWS, value=3)
@@ -494,11 +494,12 @@ def controls(doc, book, editor, latest_href, enabled):
         t.button("変換を取消", type="button", on_click=cancel)
     with t.dialog(id="native-delete-confirm", aria_label="表計算の削除確認"):
         t.p("この表と参照を削除します。保存前に元へ戻せます。")
+        t.p("この表を参照するグラフがある場合は、先にグラフを削除してください。")
         t.button("削除を確定", type="button", on_click=guard(delete))
         t.button("削除を取消", type="button", on_click=lambda _: element("native-delete-confirm").close())
     with t.dialog(id="native-export-dialog", aria_label="Markdown書き出し"):
         t.p(
-            "先頭シートの表示値を書き出します。数式・結合・罫線・集計・グラフ・他シートは失われます。元の表は変更しません。"
+            "先頭シートの表示値を書き出します。数式・結合・罫線・集計・グラフ・他シートは失われます。セル内の改行は空白に置き換えます。元の表は変更しません。"
         )
         t.textarea(id="native-export", readonly=True)
         t.button("閉じる", type="button", on_click=lambda _: element("native-export-dialog").close())

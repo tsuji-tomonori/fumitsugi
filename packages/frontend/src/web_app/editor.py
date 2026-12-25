@@ -228,7 +228,8 @@ def decode_table_cells(line):
 
 def encode_table_cell(text):
     """改行以外のセル内容を同じMarkdownの列へ書き戻す。"""
-    return text.replace("\\", "\\\\").replace("|", r"\|").replace("\n", " ")
+    single_line = re.sub(r"\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]", " ", text)
+    return single_line.replace("\\", "\\\\").replace("|", r"\|")
 
 
 def cells(line):

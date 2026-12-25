@@ -7,6 +7,44 @@ const stages=require("./screen_stages.json");
 function expected(stage) {
   return new Set(Object.keys(screens).filter(id=>(stages[id]||"portal")===stage));
 }
+async function verifyAnchorPixels(page,original,marked,box,id,offset=0) {
+  const result=await page.evaluate(async ({original,marked,box,offset})=>{
+    const bitmap=async encoded=>createImageBitmap(new Blob([Uint8Array.from(atob(encoded),char=>char.charCodeAt(0))],
+      {type:"image/png"}));
+    const before=await bitmap(original);
+    let after;
+    try{
+      after=await bitmap(marked);
+      if(before.width!==after.width||before.height!==after.height)return {red:0,reason:"dimensions"};
+      const scale=devicePixelRatio,margin=(Math.abs(offset)+5)*scale;
+      const x=box.x*scale,y=box.y*scale,rightEdge=(box.x+box.width)*scale,bottomEdge=(box.y+box.height)*scale;
+      const left=Math.max(0,Math.floor(x-margin)),top=Math.max(0,Math.floor(y-margin));
+      const right=Math.min(after.width,Math.ceil(rightEdge+margin)),bottom=Math.min(after.height,Math.ceil(bottomEdge+margin));
+      const width=right-left,height=bottom-top;
+      if(width<=0||height<=0)return {red:0,reason:"bounds"};
+      const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+      const context=canvas.getContext("2d",{willReadFrequently:true});
+      const sample=image=>{
+        context.clearRect(0,0,width,height);
+        context.drawImage(image,left,top,width,height,0,0,width,height);
+        return context.getImageData(0,0,width,height).data;
+      };
+      const a=sample(before),b=sample(after);
+      const red=(bytes,i)=>bytes[i]===180&&bytes[i+1]===35&&bytes[i+2]===24&&bytes[i+3]===255;
+      let changed=0;
+      for(let row=0;row<height;row++)for(let col=0;col<width;col++){
+        const px=left+col+0.5,py=top+row+0.5;
+        // 操作対象の外周だけを照合し、本文内や遠い場所の色変化を赤枠に数えない。
+        if(Math.min(Math.abs(px-x),Math.abs(px-rightEdge),Math.abs(py-y),Math.abs(py-bottomEdge))>margin)continue;
+        const i=(row*width+col)*4;
+        if(red(b,i)&&!red(a,i))changed++;
+      }
+      return {red:changed,left,top,width,height};
+    }finally{before.close();after?.close();}
+  },{original:original.toString("base64"),marked:marked.toString("base64"),box,offset});
+  console.log("Guide anchored red pixels",id,JSON.stringify(result));
+  assert.ok(result.red>0,id+" 対象の位置に新しい赤枠画素がありません: "+JSON.stringify(result));
+}
 // fullPage撮影中に非同期描画でページの高さや対象の位置が変化した場合は、
 // 不一致の2枚を成果物にせず、同じ画面の実描画が安定した時点で撮り直す。
 async function capturePair(page,target,id,mode) {
@@ -58,9 +96,15 @@ async function capturePair(page,target,id,mode) {
     const before=await geometry();
     const original=await page.screenshot({fullPage:true,animations:"disabled"});
     const rawMiddle=await geometry(),middle=await restoreScroll(before,rawMiddle);
-    let marked,rawAfter,after;
+    let marked,rawAfter,after,offset;
     try{
-      await target.evaluate(el=>el.style.setProperty("outline","3px solid #b42318"));
+      offset=await target.evaluate(el=>{
+        el.style.setProperty("outline","3px solid #b42318");
+        const style=getComputedStyle(el);
+        return {color:style.outlineColor,width:style.outlineWidth,line:style.outlineStyle,offset:parseFloat(style.outlineOffset)};
+      });
+      assert.deepEqual([offset.color,offset.width,offset.line],["rgb(180, 35, 24)","3px","solid"],id+" "+mode+" 赤枠の描画設定");
+      assert.ok(Number.isFinite(offset.offset),id+" "+mode+" 赤枠位置");
       marked=await page.screenshot({fullPage:true,animations:"disabled"});
       rawAfter=await geometry();
       after=await restoreScroll(before,rawAfter);
@@ -71,6 +115,7 @@ async function capturePair(page,target,id,mode) {
         sameGeometry(before,middle)&&sameGeometry(middle,after)&&
         originalSize[0]===markedSize[0]&&originalSize[1]===markedSize[1]){
       assert.ok(!original.equals(marked),id+" "+mode+" 赤枠が画面に反映されません");
+      await verifyAnchorPixels(page,original,marked,before,id+" "+mode,offset.offset);
       return [original,marked];
     }
     console.log("guide capture layout changed",JSON.stringify(observation));
@@ -97,37 +142,6 @@ function createCapture(stage,captured=new Set()) {
       assert.ok(state.hit,id+" 実際の対象が他要素で隠れている: "+JSON.stringify(state));
       return state;
     }
-    async function verifyAnchorPixels(page,prefix,box,id) {
-      const result=await page.evaluate(async ({original,marked,box})=>{
-        const bitmap=async encoded=>createImageBitmap(new Blob([Uint8Array.from(atob(encoded),char=>char.charCodeAt(0))],
-          {type:"image/png"}));
-        const before=await bitmap(original),after=await bitmap(marked);
-        try{
-          if(before.width!==after.width||before.height!==after.height)return {red:0,reason:"dimensions"};
-          const scale=devicePixelRatio;
-          const left=Math.max(0,Math.floor((box.x-5)*scale)),top=Math.max(0,Math.floor((box.y-5)*scale));
-          const right=Math.min(after.width,Math.ceil((box.x+box.width+5)*scale));
-          const bottom=Math.min(after.height,Math.ceil((box.y+box.height+5)*scale));
-          const width=right-left,height=bottom-top;
-          if(width<=0||height<=0)return {red:0,reason:"bounds"};
-          const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
-          const context=canvas.getContext("2d",{willReadFrequently:true});
-          const sample=image=>{
-            context.clearRect(0,0,width,height);
-            context.drawImage(image,left,top,width,height,0,0,width,height);
-            return context.getImageData(0,0,width,height).data;
-          };
-          const a=sample(before),b=sample(after);
-          const red=(bytes,i)=>bytes[i]===180&&bytes[i+1]===35&&bytes[i+2]===24&&bytes[i+3]===255;
-          let changed=0;
-          for(let i=0;i<b.length;i+=4)if(red(b,i)&&!red(a,i))changed++;
-          return {red:changed,left,top,width,height};
-        }finally{before.close();after.close();}
-      },{original:fs.readFileSync(prefix+"-original.png").toString("base64"),
-        marked:fs.readFileSync(prefix+"-marked.png").toString("base64"),box});
-      console.log("Guide anchored red pixels",id,JSON.stringify(result));
-      assert.ok(result.red>0,id+" 対象の位置に新しい赤枠画素がありません: "+JSON.stringify(result));
-    }
     async function stableAnchorPair(page,target,prefix,id,mode) {
       const options={fullPage:true,animations:"disabled"};
       const dimensions=png=>[png.readUInt32BE(16),png.readUInt32BE(20)];
@@ -141,10 +155,15 @@ function createCapture(stage,captured=new Set()) {
         const original=await page.screenshot(options);
         await centeredTarget(target,id,false);
         await target.evaluate(element=>element.style.outline="3px solid #b42318");
-        let marked;
+        let marked,offset;
         try{
           await centeredTarget(target,id,false);
-          assert.equal(await target.evaluate(element=>getComputedStyle(element).outlineColor),"rgb(180, 35, 24)",id);
+          offset=await target.evaluate(element=>{
+            const style=getComputedStyle(element);
+            return {color:style.outlineColor,width:style.outlineWidth,line:style.outlineStyle,offset:parseFloat(style.outlineOffset)};
+          });
+          assert.deepEqual([offset.color,offset.width,offset.line],["rgb(180, 35, 24)","3px","solid"],id+" "+mode+" 赤枠の描画設定");
+          assert.ok(Number.isFinite(offset.offset),id+" "+mode+" 赤枠位置");
           marked=await page.screenshot(options);
         }finally{await target.evaluate(element=>element.style.removeProperty("outline"));}
         const a=dimensions(original),b=dimensions(marked);
@@ -157,9 +176,9 @@ function createCapture(stage,captured=new Set()) {
           continue;
         }
         assert.ok(!original.equals(marked),id+" 赤枠が画面に反映されません");
+        await verifyAnchorPixels(page,original,marked,box,id+" "+mode,offset.offset);
         fs.writeFileSync(prefix+"-original.png",original,{flag:"wx"});
         fs.writeFileSync(prefix+"-marked.png",marked,{flag:"wx"});
-        await verifyAnchorPixels(page,prefix,box,id+" "+mode);
         return;
       }
       throw new Error(id+" "+mode+" 原画と赤枠の全画面寸法が安定しません");
@@ -253,4 +272,4 @@ function createCapture(stage,captured=new Set()) {
 
   return {captureOn,captured,complete:()=>assert.deepEqual(captured,expected(stage))};
 }
-module.exports={createCapture,expected,capturePair};
+module.exports={createCapture,expected,capturePair,verifyAnchorPixels};

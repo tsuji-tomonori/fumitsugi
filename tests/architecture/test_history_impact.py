@@ -115,6 +115,10 @@ def test_implementation_requirement_reverse_history(tmp_path, monkeypatch):
     assert rows[latest]["implementation_impact"]["links"]["QA-001"]["symbols"] == [
         "tests.fixture_helper.fixture_value"
     ]
+    report = (out / "history.md").read_text()
+    assert "歴史的未追跡の現行版との照合" in report
+    section = report.split("#### 現行定義あり・静的対応候補未特定", 1)[1].split("\n##", 1)[0]
+    assert "packages.backend.src.helper.unrelated" in section
     inverse = json.loads((out / "history-by-condition.json").read_text())
     assert inverse["source"] == latest
     assert merged in {record["sha"] for record in inverse["conditions"]["PUB-001"]}
@@ -550,3 +554,213 @@ def test_history_condition_identity_lifetime(tmp_path, monkeypatch, expected_err
             ),
         )
     )
+
+
+def test_pr_dependency_change_and_current_history_scope(expected_error):
+    """検査の相対・関数内importとfixtureの間接変更をPRに対応付け、歴史的未追跡を現況と混同しない。"""
+    import copy
+
+    from packages.tools.ci.gates import dependency_reason_changed
+    from packages.tools.ci.history import dependency_changed_tests, history_summary
+    from packages.tools.ci.history_impact import current_untraced_scope, trace_links
+
+    source = {
+        "tests/test_flow.py": (
+            "from .helper import outer\n"
+            "def test_direct(): assert outer()==1\n"
+            "def test_fixture(value): assert value==1\n"
+            "def test_local():\n    from . import helper as h\n    assert h.outer()==1\n"
+            "def test_dotted():\n    import tests.helper\n    assert tests.helper.outer()==1\n"
+            "def test_unrelated(): assert True\n"
+        ),
+        "tests/conftest.py": (
+            "from pytest import fixture\nfrom .leaf import value as helper\n"
+            "@fixture\ndef value(): return helper()\n"
+        ),
+        "tests/helper.py": "from .leaf import value\ndef outer(): return value()\ndef unused(): return 2\n",
+        "tests/leaf.py": "def value(): return 1\n",
+    }
+    changed = source | {"tests/leaf.py": "def value(): return 2\n"}
+    affected = dependency_changed_tests(source, changed)
+    names = ("test_direct", "test_fixture", "test_local", "test_dotted")
+    assert affected == {f"tests/test_flow.py::{name}" for name in names}
+    for body in ("要件への影響：機能変更", "要件への影響:機能追加\r\n"):
+        with expected_error(ValueError, match="受入変更理由"):
+            dependency_reason_changed(body, affected)
+    dependency_reason_changed("要件への影響：機能変更\n受入変更理由：検査fixtureの計算結果変更を確認", affected)
+    dependency_reason_changed("要件への影響なし：検査補助だけを変更", affected)
+    dependency_reason_changed("要件への影響：機能変更", set())
+
+    assert not dependency_changed_tests(source, source | {"tests/helper.py": "\n" + source["tests/helper.py"]})
+    assert not dependency_changed_tests(
+        source, source | {"tests/helper.py": source["tests/helper.py"].replace("return 2", "return 3")}
+    )
+    records = {"QA": {"operations": [], "conditions": {f"QA-{i:03}": name for i, name in enumerate(names, 1)}}}
+    tests = {f"tests/test_flow.py::{name}": "同じ検査説明" for name in names}
+    declaration = "要件への影響：機能変更\n" + "\n".join(
+        f"要件対応：QA-{i:03} tests/test_flow.py::{name}" for i, name in enumerate(names, 1)
+    )
+    assert len(validate_impact_declaration(declaration, records, tests, records, tests, affected)["links"]) == 4
+    with expected_error(ValueError, match="新規・変更受入ID.*QA-004"):
+        validate_impact_declaration(
+            "\n".join(declaration.splitlines()[:-1]), records, tests, records, tests, affected
+        )
+    # 影響なしの明示根拠と静的検査候補は区別する。静的参照そのものだけでは業務意味変更は証明できない。
+    assert (
+        validate_impact_declaration(
+            "要件への影響なし：検査の補助実装だけを変更", records, tests, records, tests, affected
+        )["classification"]
+        == "影響なし"
+    )
+
+    # 同じ実装定義に複数の公開操作を登録しても一方へ誤帰属させない。
+    nodes = {
+        "tests.test_flow.test_direct": {"path": "tests/test_flow.py", "symbol": "test_direct"},
+        "tests.test_flow.test_local": {"path": "tests/test_flow.py", "symbol": "test_local"},
+        "pkg.endpoint": {"path": "packages/backend/src/api.py", "symbol": "endpoint"},
+    }
+    registry = {
+        "QA": {"operations": ["GET /one"], "conditions": {"QA-001": "test_direct"}},
+        "PUB": {"operations": ["POST /two"], "conditions": {"PUB-001": "test_local"}},
+    }
+    edges = {"pkg.endpoint": {"pkg.changed"}}
+    collected = (
+        nodes,
+        edges,
+        {"GET /one": "pkg.endpoint", "POST /two": "pkg.endpoint"},
+        registry,
+        {"pkg.changed": "hash", "pkg.unlinked": "hash"},
+        [],
+        {},
+        {},
+        {},
+    )
+    links, operations, tracked = trace_links(collected, {"pkg.changed"})
+    assert set(links) == {"QA-001", "PUB-001"} and tracked == {"pkg.changed"}
+    assert operations == {"GET /one": {"pkg.changed"}, "POST /two": {"pkg.changed"}}
+    historical = {"status": "静的影響候補あり", "links": {}, "changes": {}, "operations": {}, "unparsed": []}
+    unknown = {"status": "Gitに明記なし（件名のみ）", "entries": []}
+    rows = [
+        {
+            "sha": "a",
+            "first_parent": None,
+            "status": "変更あり",
+            "recorded_reason": unknown,
+            "implementation_impact": historical | {"untraced": ["pkg.changed", "pkg.removed", "pkg.unlinked"]},
+        },
+        {
+            "sha": "b",
+            "first_parent": "a",
+            "status": "受入テスト定義の変更なし",
+            "recorded_reason": unknown,
+            "implementation_impact": historical | {"untraced": ["pkg.changed"]},
+        },
+    ]
+    before = copy.deepcopy(rows)
+    scope = current_untraced_scope(rows, collected)
+    assert scope == {
+        "linked": ["pkg.changed"],
+        "unlinked": ["pkg.unlinked"],
+        "unresolved": [],
+        "not_identified": ["pkg.removed"],
+    }
+    unknown_scope = current_untraced_scope(rows, (*collected[:3], None, *collected[4:]))
+    assert unknown_scope["unresolved"] == ["pkg.changed", "pkg.unlinked"]
+    assert unknown_scope["not_identified"] == ["pkg.removed"]
+    text = "\n".join(history_summary(rows, "b", 2, scope))
+    assert "静的未追跡：延べ4件（異なる識別子3件）" in text
+    assert "現行定義あり・静的対応候補未特定：1件" in text
+    assert "Gitに明記なし（件名のみ） 2版" in text
+    assert rows == before
+    with expected_error(ValueError, match="現行照合の分類"):
+        history_summary(rows, "b", 2, scope | {"linked": ["pkg.unlinked"]})
+
+
+def test_observed_session_and_field_history_boundaries(expected_error):
+    """実公開OpenAPIの認証契約と入力訂正の実関数を独立観測し、要件影響の明示候補を保つ。"""
+    import ast
+    from types import SimpleNamespace
+
+    from fastapi.openapi.utils import get_openapi
+
+    from packages.backend.src.api import app
+    from packages.backend.src.responses.security import session_contract
+
+    def build():
+        return get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            openapi_version=app.openapi_version,
+            routes=app.routes,
+            servers=app.servers,
+        )
+
+    # 実公開操作から毎回作る未加工のOpenAPIと、実際の認証・権限ラッパーを照合する。
+    raw = build()
+    assert "security" not in raw
+    wrapped = session_contract(build, app.routes)()
+    assert wrapped == app.openapi()
+    assert wrapped["security"] == [{"accessToken": [], "browserSession": []}]
+    assert wrapped["components"]["securitySchemes"]["browserSession"]["in"] == "cookie"
+    assert all(
+        row["x-fumitsugi-permission"] and {"403", "404", "500", "503"} <= row["responses"].keys()
+        for operations in wrapped["paths"].values()
+        for row in operations.values()
+    )
+    with expected_error(ValueError, match="権限定義とAPIの差分"):
+        session_contract(build, app.routes[:-1])()
+
+    # JS/PyodideのDOM境界だけを隔離し、同一ソースの入力イベント処理自体を実行する。
+    source = Path("packages/frontend/src/web_app/ui.py").read_text(encoding="utf-8")
+    [function] = [
+        node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef) and node.name == "mark_dirty"
+    ]
+    events = []
+    state = {"dirty": False}
+    buttons = []
+    summary = SimpleNamespace(
+        hidden=False,
+        querySelectorAll=lambda _: list(buttons),
+        querySelector=lambda _: buttons[0] if buttons else None,
+    )
+    edit_attributes = {}
+    editor = SimpleNamespace(setAttribute=lambda key, value: edit_attributes.update({key: value}))
+    target = SimpleNamespace(id="title", matches=lambda _: True, closest=lambda _: editor, invalid=False)
+
+    def add_warning(field):
+        button = SimpleNamespace(dataset=SimpleNamespace(field=field))
+        button.parentElement = SimpleNamespace(remove=lambda: buttons.remove(button))
+        buttons.append(button)
+
+    scope = {
+        "document": SimpleNamespace(getElementById=lambda name: summary if name == "validation" else None),
+        "state": state,
+        "inline_validation": lambda item: events.append(("inline", item.id)),
+        "invalid_field": lambda item: item.invalid,
+        "field_description": lambda item, *, invalid: events.append(("description", item.id, invalid)),
+    }
+    # 明示した1関数だけ。ブラウザーの網羅率と混同しない独立DOM境界検査。
+    exec(compile(ast.Module(body=[function], type_ignores=[]), "<isolated-mark-dirty>", "exec"), scope)
+    changed = scope["mark_dirty"]
+    add_warning("title")
+    add_warning("other")
+    target.invalid = True
+    changed(SimpleNamespace(target=target))
+    assert events == [("inline", "title")] and len(buttons) == 2 and not summary.hidden and state["dirty"]
+    assert edit_attributes == {"data-dirty": "true"}
+    events.clear()
+    target.invalid = False
+    changed(SimpleNamespace(target=target))
+    assert events == [("inline", "title"), ("description", "title", False)]
+    assert [button.dataset.field for button in buttons] == ["other"] and not summary.hidden
+    events.clear()
+    target.id = "other"
+    changed(SimpleNamespace(target=target))
+    assert events == [("inline", "other"), ("description", "other", False)] and not buttons and summary.hidden
+    events.clear()
+    state["dirty"] = False
+    edit_attributes.clear()
+    target.matches = lambda _: False
+    changed(SimpleNamespace(target=target))
+    assert not events and not state["dirty"] and not edit_attributes and summary.hidden

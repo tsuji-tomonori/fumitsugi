@@ -234,9 +234,9 @@ async function pivotCases(browser,origin,external,errors,capture){
 
 
 async function chartCases(browser,origin,external,errors,capture){
-    const chartFlow=require("./native_chart198.cjs"),chartCases=[];
-    for(const width of [1280,320])chartCases.push(await chartFlow(browser,origin,width,external,errors,capture));
-    return {chartCases,chartObservations:{chart:"seven-SVG-types; keyboard-mark/title; series3500→4000; table-and-alt; move/duplicate/delete/resize; invalid-width/axis",storage:"body/draft/reopen/PC-320-publication/print/synthetic-reader-filter; originals/previous-version"}};
+    const chartFlow=require("./native_chart198.cjs"),chartCases=[],chartPresentation=[];
+    for(const width of [1280,320])chartCases.push(await chartFlow(browser,origin,width,external,errors,capture,chartPresentation));
+    return {chartCases,chartPresentation,chartObservations:{chart:"seven-SVG-types; keyboard-mark/title; series3500→4000; table-and-alt; move/duplicate/delete/resize; invalid-width/axis",storage:"body/draft/reopen/PC-320-publication/print/synthetic-reader-filter; originals/previous-version"}};
 }
 
 async function reviewCases(browser,origin,external,errors,capture){

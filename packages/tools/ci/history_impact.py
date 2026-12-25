@@ -820,7 +820,9 @@ def trace_links(collected, changed):
             condition_tests[cid] = point
             for operation in area.get("operations", ()):
                 by_operation[operation][cid] = point
-    operations_by_node = {node: operation for operation, node in routes.items()}
+    operations_by_node = defaultdict(set)
+    for operation, node in routes.items():
+        operations_by_node[node].add(operation)
     reverse = defaultdict(set)
     for node, refs in edges.items():
         for ref in refs:
@@ -862,7 +864,7 @@ def trace_links(collected, changed):
                     traced.add(symbol)
                 # helper内でソースを検査する場合、呼出元のテストへも到達する。
                 pending.append((reader, browser))
-            if operation := operations_by_node.get(target):
+            for operation in operations_by_node.get(target, ()):
                 operations[operation].add(symbol)
                 for cid, point in by_operation.get(operation, {}).items():
                     links[cid]["test"].add(point)
@@ -872,6 +874,26 @@ def trace_links(collected, changed):
                     traced.add(symbol)
             pending.extend((item, browser) for item in reverse[target])
     return links, operations, traced
+
+
+def current_untraced_scope(rows, collected):
+    """歴史的未追跡の同一識別子を現行版とだけ照合し、過去の対応・理由を書き換えない。"""
+    historical = {item for row in rows for item in row["implementation_impact"]["untraced"]}
+    known = historical & collected[4].keys()
+    if collected[3] is None:
+        return {
+            "linked": [],
+            "unlinked": [],
+            "unresolved": sorted(known),
+            "not_identified": sorted(historical - known),
+        }
+    _, _, linked = trace_links(collected, known)
+    return {
+        "linked": sorted(linked),
+        "unlinked": sorted(known - linked),
+        "unresolved": [],
+        "not_identified": sorted(historical - known),
+    }
 
 
 def impact(parent, sha):

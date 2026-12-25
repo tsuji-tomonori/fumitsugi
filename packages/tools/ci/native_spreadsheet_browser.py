@@ -288,6 +288,49 @@ def check_emphasis_measurements(rows, widths=EMPHASIS_WIDTHS, printed=None):
             raise ValueError("部分強調の実PDF・抽出原本と幅別観測が不一致です。")
 
 
+def check_chart_presentation(rows):
+    """編集・公開画面の全幅、明暗、焦点、表示域を実測結果で照合する。"""
+    expected = [
+        (width, mode, view)
+        for widths in ((1280, 768), (320, 390))
+        for view in ("editing", "published")
+        for width in widths
+        for mode in ("light", "dark")
+    ]
+    error = "グラフ表示の幅・テーマ・コントラスト・焦点が不一致です。"
+    if not isinstance(rows, list) or len(rows) != len(expected):
+        raise ValueError(error)
+    for row, (width, mode, view) in zip(rows, expected, strict=True):
+        if (
+            not isinstance(row, dict)
+            or set(row)
+            != {
+                "width",
+                "mode",
+                "view",
+                "textContrast",
+                "focusContrast",
+                "focusWidth",
+                "fit",
+                "svgFits",
+                "fullLabel",
+                "fold",
+            }
+            or type(row["width"]) is not int
+            or (row["width"], row["mode"], row["view"]) != (width, mode, view)
+            or any(row[key] is not True for key in ("fit", "svgFits", "fullLabel", "fold"))
+            or any(
+                type(row[key]) not in (int, float) or not minimum <= row[key] <= maximum
+                for key, minimum, maximum in (
+                    ("textContrast", 4.5, 21),
+                    ("focusContrast", 3, 21),
+                    ("focusWidth", 2, 20),
+                )
+            )
+        ):
+            raise ValueError(error)
+
+
 def check_report(
     report, source, files, checkout=Path("."), *, guide_directory=DIRECTORY, print_directory=PRINT_DIRECTORY
 ):
@@ -434,6 +477,7 @@ def check_report(
         or report["pageErrors"] != 0
     ):
         raise ValueError("ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません。")
+    check_chart_presentation(report.get("chartPresentation"))
     travel.check_measurements(report["journeyMeasurements"], checkout)
     perf.check(report, checkout)
     check_guide(report, source, guide_directory, checkout)
@@ -530,6 +574,7 @@ def run(source, output=REPORT):
                 raise ValueError("ピボット集計の隔離工程で異なるブラウザーが使われました。")
             observed |= pivot
             chart = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "chart"})
+            check_chart_presentation(chart.get("chartPresentation"))
             if observed["browser"] != chart["browser"]:
                 raise ValueError("グラフの隔離工程で異なるブラウザーが使われました。")
             observed |= chart

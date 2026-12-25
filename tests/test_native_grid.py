@@ -101,6 +101,22 @@ def test_native_grid189_keyboard_axis_acceptance():
     pyodide_native_grid189_keyboard_axis_acceptance()
 
 
+def test_native_grid189_accessibility_scroll_acceptance():
+    """表計算の支援技術・編集確定・列削除取消・実横移動を三幅ブラウザーの実導線へ固定する。"""
+    from packages.tools.ci.native_spreadsheet_browser import GRID_SCRIPT
+
+    flow = GRID_SCRIPT.read_text()
+    for marker in ("ax-tree", "edit-tab", "column-delete-cancel", "horizontal-scroll"):
+        assert flow.count(f"[grid189-{marker}]") == 1
+    assert "Accessibility.getFullAXTree" in flow
+    assert "horizontal.end>horizontal.start" in flow and "horizontal.actualOuter,horizontal.outer" in flow
+    assert 'page.locator("#grid-value").press("Tab")' in flow
+    assert (
+        "for(const width of [1280,390,320])gridCases.push(await gridFlow("
+        in Path("tests/e2e/native_tables.cjs").read_text()
+    )
+
+
 def pyodide_native_grid189_keyboard_axis_acceptance():
     """同じ純処理をCPythonと実配布Wasmで照合する。"""
     # 表の移動は番地を変えるが、行列ID・値・保存寸法は変えない。

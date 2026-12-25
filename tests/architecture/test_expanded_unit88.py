@@ -163,6 +163,14 @@ def test_expanded_pure_unit_boundaries(expected_error):
     assert revoked == outdated == {"result": None, "unavailable": True}
     assert no_result == {"result": None, "error": "確認できません"}
     reader_state.prune_reader_chat({}, [])
+    assert reader_state.hide_unconfirmed_reader_chat(evidence)
+    assert current == {"result": None, "unavailable": True, "unverified": True}
+    assert revoked == outdated == {"result": None, "unavailable": True}
+    assert no_result == {"result": None, "error": "確認できません"}
+    assert "reader_excerpt" not in evidence
+    assert not reader_state.hide_unconfirmed_reader_chat({"reader_turns": [{"result": {"citations": []}}]})
+    assert not reader_state.hide_unconfirmed_reader_chat({})
+    assert reader_state.hide_unconfirmed_reader_chat({"reader_native": {"range": "A1"}})
     reader_state.clear_reader_chat(evidence)
     assert evidence == {"other": 42}
 
@@ -1134,8 +1142,6 @@ if 'NODE_V8_COVERAGE' in os.environ:
             == stages
         )
         assert set(json.loads((reports / browser_trace.REPORT.name).read_text())["stages"]) == set(stages)
-    with expected_error(SystemExit):
-        invoke(browser_runs, "--part", "guides", "--guide-ranges")
     invoke(browser_trace)
     assert "| portal | 3.12.7 | 2/2 | 4 |" in capsys.readouterr().out
     with expected_error(ValueError, match="分割数"):
@@ -1178,6 +1184,12 @@ if 'NODE_V8_COVERAGE' in os.environ:
     guide_map.write_text(json.dumps({"user": registered}), encoding="utf-8")
     guide_source = commit("synthetic guide stage fixture")
     monkeypatch.setenv("VERIFIED_COMMIT", guide_source)
+    for part in ("capture", "guides"):
+        output = root / (part + "-ranges")
+        invoke(browser_runs, "--trace", "--guide-ranges", "--part", part, "--report-directory", output)
+        measured = json.loads((output / guide_stage_ranges.REPORT.name).read_text())
+        assert measured["part"] == part
+        assert set(measured["stage_samples"]) == set(guide_stage_ranges.PARTS[part])
     for options in (("--guide-ranges",), ("--trace", "--guide-ranges", "--workers", "2")):
         invoke(browser_runs, *options)
         range_report = json.loads(guide_stage_ranges.REPORT.read_text())
@@ -1379,7 +1391,7 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
     assert reached == expected_schemas
     assert body_contract.reachable_schemas(schemas) == expected_schemas
     assert body_contract.SCHEMA_DIGESTS.keys() == expected_schemas
-    assert len(cases) == len({case.key for case in cases}) == 403
+    assert len(cases) == len({case.key for case in cases}) == 519
     assert routes["POST", "/api/documents/{key}/revisions"] == "Revision"
     assert routes["PUT", "/api/documents/{key}/personal-draft"] == "PersonalDraft"
     assert routes["GET", "/api/profile"] is None
@@ -3600,6 +3612,12 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         def renew_read(self, *, write=True):
             self.renewals += 1
 
+        def read_stamp(self):
+            return deepcopy(self.data)
+
+        def same_read_stamp(self, observed):
+            return self.data == observed
+
         def window(self, kind, after, limit, *, memberships=None):
             self.windows.append((kind, after, limit, memberships))
             return [r for r in sorted(self.rows(kind), key=lambda r: r["id"]) if r["id"] > after][:limit]
@@ -3770,11 +3788,13 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
 
     monkeypatch.setattr(api.directory, "verified_contact", contact)
     owner.refresh = lambda: db.renew_read()
+    renewals = db.renewals
     assert (
         api.my_profile(request(claims=claims), Response(), True, owner)["verified_contact"] == "owner@example.test"
     )
     monkeypatch.setattr(api.directory, "verified_contact", lambda wiki, username: None)
     assert api.my_profile(request(claims=claims), Response(), True, owner)["contact_status"] == "未確認"
+    assert db.renewals == renewals + 4  # 外部照合後と本人情報の返却前にそれぞれ再評価する。
     owner.refresh = None
     assert sorted(x["id"] for x in api.metadata(admin)) == ["プロジェクト", "部署"]
     assert (
@@ -5481,6 +5501,10 @@ def test_cedar_receipt_independent_units(tmp_path, monkeypatch, expected_error):
     }
 
     def rows_for(module):
+        if module is operations:
+            from tests.operations_policy96 import synthetic_receipt
+
+            return [synthetic_receipt(actor, op) for actor, op in module.expected_cases()]
         result = []
         for (actor, op), allowed in module.expected_cases().items():
             screen, route, condition = module.OPERATIONS[op][:3]
@@ -5494,8 +5518,7 @@ def test_cedar_receipt_independent_units(tmp_path, monkeypatch, expected_error):
                 route=route,
                 condition=condition,
             )
-            if module is not operations:
-                row.update(changed=[], facts=deepcopy(facts))
+            row.update(changed=[], facts=deepcopy(facts))
             if module is remaining:
                 row["facts"]["extra"] = deepcopy(extra)
                 row["changed"] = [["profile", "fixture"]] if allowed and op not in remaining.READS else []
@@ -5943,6 +5966,7 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
                 "sql": (20 if legacy else 5) + version_sql + 1,
                 "bytes": 10000 if legacy else 1000,
                 "p95_ms": 2.1,
+                "elapsed_ms": [2.1] * 20,
                 "rows": reads,
                 "version_sql": version_sql,
                 "version_keys": keys,
@@ -5970,6 +5994,14 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
     for invalid, where in ((values, "other"), ({}, node), (values | {key: values[key] * 2}, node)):
         with expected_error(ValueError):
             paging_evidence.render(invalid, where)
+    with expected_error(ValueError, match="観測項目"):
+        paging_evidence.render(
+            {key: [json.dumps({k: v for k, v in proof.items() if k != "candidate_plan"})]}, node
+        )
+    missing_row = deepcopy(proof)
+    missing_row["measurements"]["catalog-first"].pop("elapsed_ms")
+    with expected_error(ValueError, match="観測項目"):
+        paging_evidence.render({key: [json.dumps(missing_row)]}, node)
     for update in (
         {"equivalent": [35, 36]},
         {"dsql_sql_contract": False},
@@ -5989,6 +6021,10 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         ("catalog-first", {"bytes": True}),
         ("catalog-first", {"p95_ms": float("inf")}),
         ("catalog-first", {"p95_ms": 0}),
+        ("catalog-first", {"p95_ms": True}),
+        ("catalog-first", {"p95_ms": 2.2}),
+        ("catalog-first", {"elapsed_ms": [2.1] * 19}),
+        ("catalog-first", {"elapsed_ms": [True] + [2.1] * 19}),
         ("catalog-first", {"rows": {"doc": 400, "rev": 10}}),
         ("catalog-first", {"rows": {"doc": 407, "rev": 0}}),
         ("catalog-first", {"rows": {"doc": 407, "rev": 11}}),
@@ -6105,6 +6141,9 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
         ),
         ("writer-metadata-submit", "", "/api/documents/{key}/revisions", ""),
         ("profile-contact", "contact=true", "/api/profile", "contact=true"),
+        ("review-list318", "catalog=true", "/api/me", "catalog=true"),
+        ("history-list332", "scope=self", "/api/activity", "scope=self"),
+        ("notice-list334", "after=&limit=11", "/api/notices", "after=&limit=11"),
     ]
     for action, query, path, shape in cases:
         asyncio.run(execute(action, query, path=path))
@@ -6118,6 +6157,9 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
         ("unknown", "", "/api/me"),
         ("create", "unexpected=true", "/api/me"),
         ("create", "catalog=true", "/api/documents"),
+        ("review-list318", "unexpected=true", "/api/rules"),
+        ("history-list332", "scope=unknown", "/api/activity"),
+        ("notice-list334", "after=&limit=999", "/api/notices"),
     ]:
         with expected_error(ValueError):
             asyncio.run(execute(action, query, path=path))
@@ -6197,19 +6239,32 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
     ):
         with expected_error(ValueError):
             browser_actions.checked_actions(actions, invalid)
-    # For orchestration only replace the six separately tested receipt producers, not matrix/writer/static source checks.
+    # For orchestration only replace the nine separately tested receipt producers, not matrix/writer/static source checks.
     visited = []
-    for name in (
-        "reader_rows",
-        "admin_rows",
-        "journey_rows",
-        "access_rows",
-        "writer_journey_rows",
-        "settings_rows",
-    ):
+    other_families = (
+        ("reader_rows", browser_contract.READER_ACTIONS),
+        ("admin_rows", browser_contract.ADMIN_ACTIONS),
+        ("journey_rows", browser_contract.JOURNEY_ACTIONS),
+        ("access_rows", browser_contract.ACCESS_ACTIONS),
+        ("writer_journey_rows", browser_contract.WRITER_JOURNEY_ACTIONS),
+        ("settings_rows", browser_contract.SETTINGS_ACTIONS),
+        ("review_rows", browser_contract.REVIEW_ACTIONS),
+        ("inquiry_rows", browser_contract.INQUIRY_ACTIONS),
+        ("dashboard_rows", browser_contract.DASHBOARD_ACTIONS),
+    )
+    other_events = [
+        ["workspace", m, p, status, [], name, query]
+        for _, family in other_families
+        for name, cases in family.items()
+        for m, p, status, query in cases.elements()
+    ]
+    other_checks = [{"action": name} for _, family in other_families for name in family]
+    all_events = events + actions + other_events
+    all_checks = checks + other_checks
+    for name, family in other_families:
 
-        def section(rows, observations, name=name):
-            assert len(rows) == len(events) + len(actions) and observations == []
+        def section(rows, observations, name=name, family=family):
+            assert rows == all_events and observations == [{"action": name} for name in family]
             visited.append(name)
             return ["receipt-section " + name]
 
@@ -6218,16 +6273,17 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
     monkeypatch.chdir(Path(browser_contract.__file__).resolve().parents[3])
     out = tmp_path / "report"
     out.mkdir()
-    (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in events + actions + checks))
+    (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in all_events + all_checks))
     browser_contract.report(out, spec)
     output = (out / "browser-contract.md").read_text()
-    assert len(visited) == 6 and all("receipt-section " + name in output for name in visited)
+    assert len(visited) == 9 and all("receipt-section " + name in output for name in visited)
     assert "APIから画面を探す" in output and "権限条件から画面を探す" in output and "物理表 `entries`" in output
     assert "画面での成功未観測" in output and "公開確認の取消" in output
+    assert "画面操作区間・API応答項目・保存先の全経路索引" in output
     for invalid in (
-        events + actions + checks + [1],
-        events + actions + checks + [{"action": "foreign"}],
-        events + actions + checks + [["short"]],
+        all_events + all_checks + [1],
+        all_events + all_checks + [{"action": "foreign"}],
+        all_events + all_checks + [["short"]],
     ):
         (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in invalid))
         with expected_error(ValueError):
@@ -7412,7 +7468,8 @@ def test_capacity_inventory_independent_unit(tmp_path, monkeypatch, expected_err
     for raw, expected in (
         ([{"Key": "Application"}], "管理タグ形式不明"),
         ([{"Key": "Application", "Value": "Fumitsugi"}] * 2, "管理タグ重複"),
-        ({}, "タグ対応・管理タグ未設定"),
+        ({}, "管理タグ形式不明"),
+        ([], "タグ対応・管理タグ未設定"),
     ):
         obj = {"Type": "AWS::S3::Bucket", "Properties": {"Tags": raw}}
         assert capacity.management(obj) == expected
@@ -7662,6 +7719,9 @@ def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
         "Resources": {
             "Api": function("packages.backend.src.api.handler"),
             "Worker": function("packages.backend.src.worker.consume"),
+            "Encoder": function("handler.handler"),
+            "Migration": function("packages.backend.src.worker.migrate"),
+            "Invitation": function("packages.backend.src.directory.provision"),
             "Report": function("packages.backend.src.operations.notify", False),
             "Group": resource("AWS::Logs::LogGroup"),
             "Sub": resource(
@@ -7686,6 +7746,7 @@ def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
         "Variables": {"FAILURE_LOG_GROUP": {"Ref": "Group"}, "DELIVERY_ARN": {"Ref": "Flow"}}
     }
     records["Report"]["Properties"]["Role"] = {"Fn::GetAtt": ["ReportRole", "Arn"]}
+    records["Report"]["Properties"]["Code"] = {"S3Bucket": "cdk-fixture-assets-111111111111-ap-northeast-1"}
     delivery = {
         "StartAt": "SendFailure",
         "States": {
@@ -7722,8 +7783,59 @@ def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
                 },
             ),
             "Topic": resource("AWS::SNS::Topic"),
-            "ReportRole": resource("AWS::IAM::Role"),
-            "FlowRole": resource("AWS::IAM::Role"),
+            "ReportRole": resource(
+                "AWS::IAM::Role",
+                AssumeRolePolicyDocument={
+                    "Statement": [
+                        {
+                            "Action": "sts:AssumeRole",
+                            "Effect": "Allow",
+                            "Principal": {"Service": "lambda.amazonaws.com"},
+                        }
+                    ],
+                    "Version": "2012-10-17",
+                },
+                ManagedPolicyArns=[
+                    {
+                        "Fn::Join": [
+                            "",
+                            [
+                                "arn:",
+                                {"Ref": "AWS::Partition"},
+                                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+                            ],
+                        ]
+                    }
+                ],
+            ),
+            "FlowRole": resource(
+                "AWS::IAM::Role",
+                AssumeRolePolicyDocument={
+                    "Statement": [
+                        {
+                            "Action": "sts:AssumeRole",
+                            "Effect": "Allow",
+                            "Principal": {"Service": "states.amazonaws.com"},
+                            "Condition": {
+                                "ArnLike": {
+                                    "aws:SourceArn": {
+                                        "Fn::Join": [
+                                            "",
+                                            [
+                                                "arn:",
+                                                {"Ref": "AWS::Partition"},
+                                                ":states:ap-northeast-1:111111111111:stateMachine:*",
+                                            ],
+                                        ]
+                                    }
+                                },
+                                "StringEquals": {"aws:SourceAccount": "111111111111"},
+                            },
+                        }
+                    ],
+                    "Version": "2012-10-17",
+                },
+            ),
             "ReportPolicy": resource(
                 "AWS::IAM::Policy",
                 Roles=[{"Ref": "ReportRole"}],
@@ -7789,10 +7901,22 @@ def check_log_inventory_independent_unit(tmp_path, monkeypatch, expected_error):
         "配送関数",
     )
     invalid(lambda r: r["Worker"]["Properties"].pop("LoggingConfig"), "掲載先")
+    for name in ("Encoder", "Migration", "Invitation"):
+        invalid(lambda r: r[name]["Properties"].pop("LoggingConfig"), "AWS実行ログ専用")
     invalid(lambda r: r["Report"]["Properties"].pop("Environment"), "通知元グループ")
     invalid(lambda r: r.pop("Permission"), "配送権限")
     invalid(lambda r: r["Permission"]["Properties"].update(SourceArn="*"), "配送権限")
     invalid(lambda r: r["Flow"]["Properties"].update(StateMachineType="EXPRESS"), "配送権限")
+    invalid(lambda r: r["Report"]["Properties"]["Code"].update(S3Bucket="unbound"), "配送権限")
+    invalid(
+        lambda r: r["FlowRole"]["Properties"]["AssumeRolePolicyDocument"]["Statement"][0].pop("Condition"),
+        "配送権限",
+    )
+    invalid(
+        lambda r: r["ReportRole"]["Properties"]["AssumeRolePolicyDocument"]["Statement"][0].update(Principal="*"),
+        "配送権限",
+    )
+    invalid(lambda r: r["FlowRole"]["Properties"].update(ManagedPolicyArns=["*"]), "配送権限")
     invalid(
         lambda r: r["ReportPolicy"]["Properties"]["PolicyDocument"]["Statement"][0].update(Resource="*"),
         "配送権限",
@@ -8511,7 +8635,9 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
         provenance,
         screen_privacy,
     )
+    from packages.tools.ci import guide_stage_ranges as ranges
     from packages.tools.testing import frontend_build_coverage
+    from tests.distribution_fixtures import guide_range_fixture, synthetic_guide_range_plan
 
     c = core_capture
     source = {"sha": "a" * 40, "run": "1", "repository": "fixture/wiki", "event": "push", "pr": ""}
@@ -8540,6 +8666,9 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     root.mkdir()
     staged.mkdir()
     checkout.mkdir()
+    expected_ranges = synthetic_guide_range_plan()
+    monkeypatch.setattr(ranges, "plan", lambda _: expected_ranges)
+    monkeypatch.setattr(ranges, "source_guard", lambda *_: None)
     raw = {
         "build/verified-site/app.py": b"print('fixture')",
         "build/verified-site/release.json": json.dumps({"sha": source["sha"]}).encode(),
@@ -8549,6 +8678,11 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
         "build/evidence/browser.jsonl": b'["initial","GET","/api/catalog",200,[]]\n',
         str(browser_runs.RUN_RECEIPT): c.encoded(primary_receipt, sort=False),
         str(browser_trace.REPORT): c.encoded(primary_trace, ascii=True),
+        str(ranges.REPORT): c.encoded(
+            guide_range_fixture(
+                source, root, c.encoded(primary_receipt, sort=False), part="capture", expected=expected_ranges
+            )
+        ),
         str(frontend_build_coverage.REPORT): b'{"attempt":1}',
         "build/evidence/recovery.json": json.dumps(
             {
@@ -8656,6 +8790,13 @@ def test_core_capture_independent_unit(tmp_path, monkeypatch, expected_error):
     (guide_reports / browser_runs.RUN_RECEIPT.name).write_bytes(c.encoded(guide_receipt, sort=False))
     (guide_reports / browser_trace.REPORT.name).write_bytes(c.encoded(guide_trace, ascii=True))
     (guide_reports / c.HTTP_LOG.name).write_text(guide_http)
+    (guide_reports / ranges.REPORT.name).write_bytes(
+        c.encoded(
+            guide_range_fixture(
+                source, root, c.encoded(guide_receipt, sort=False), part="guides", expected=expected_ranges
+            )
+        )
+    )
     guide_image.write_bytes(b"wrong")
     with expected_error(ValueError, match="配布原本"):
         c.seal_guides(guide_checkout, guide_checkout, source, origin, current, guide_reports)
@@ -9011,3 +9152,94 @@ for(const scope of ["base","export","native"])assert.ok([...expectedCaptures(sco
         json.loads(Path("tests/e2e/native_guide_map.json").read_text())["UI-262"]["cases"][-2:]
         == native.EMPHASIS_CASES
     )
+
+
+def test_operations96_receipt_facts(tmp_path, expected_error):
+    """旧168認可ケースの実属性取得元・物理行版・拒否時差分を受領し、欠落・付替え・過剰変更を拒否する。"""
+    import json
+    from copy import deepcopy
+    from xml.etree.ElementTree import Element, ElementTree, SubElement
+
+    from packages.tools.testing import operations_policy96 as policy
+    from tests.operations_policy96 import synthetic_receipt
+
+    cases = policy.expected_cases()
+    assert len(cases) == 168
+    original = [synthetic_receipt(actor, operation) for actor, operation in cases]
+    path = tmp_path / "operations.xml"
+
+    def write(rows):
+        xml = Element("testsuite")
+        SubElement(xml, "property", name="operation_observations96", value=json.dumps(rows))
+        ElementTree(xml).write(path)
+
+    def invalid(actor, operation, mutate):
+        copy = deepcopy(original)
+        row = next(item for item in copy if (item["actor"], item["operation"]) == (actor, operation))
+        mutate(row)
+        write(copy)
+        with expected_error(ValueError, match="追加認可"):
+            policy.extract_operations96(path)
+
+    write(original)
+    report = policy.extract_operations96(path)
+    assert report["rows"] == original and report["attribute_sources"] == policy.ATTRIBUTE_SOURCES
+    for malformed in (None, {}, [None], original[:-1], original + [original[0]]):
+        write(malformed)
+        with expected_error(ValueError, match="追加認可"):
+            policy.extract_operations96(path)
+    for mutation in (
+        lambda r: r.pop("facts"),
+        lambda r: r.pop("changed"),
+        lambda r: r.pop("delta"),
+        lambda r: r.update(extra=True),
+        lambda r: r.update(actor=[]),
+        lambda r: r.update(actor="unknown"),
+        lambda r: r.update(route="GET /unknown"),
+        lambda r: r.update(condition="wrong"),
+        lambda r: r.update(expected=False),
+        lambda r: r.update(allowed=False),
+        lambda r: r.update(status=True),
+        lambda r: r.update(status=403),
+        lambda r: r.update(facts=[]),
+        lambda r: r["facts"].pop("currentAdmin"),
+        lambda r: r["facts"].update(extra="unknown"),
+        lambda r: r["facts"].update(disabled=0),
+        lambda r: r["facts"].update(projectLeaders=["leader"]),
+        lambda r: r["facts"].update(currentAdmin=False),
+        lambda r: r["facts"].update(authObserved=False),
+        lambda r: r["facts"].update(reporter="other"),
+        lambda r: r["facts"].update(approved=True),
+        lambda r: r["facts"].update(receiptOwner="admin"),
+        lambda r: r["facts"].update(receiptId="b" * 64),
+        lambda r: r.update(delta=None),
+        lambda r: r.update(delta=[None]),
+        lambda r: r.update(delta=[["doc", "doc"]]),
+        lambda r: r.update(delta=[["doc", "", None, 1]]),
+        lambda r: r.update(delta=[["doc", "doc", True, 2]]),
+        lambda r: r.update(delta=[["doc", "doc", 0, 2]]),
+        lambda r: r.update(delta=[["doc", "doc", 1, True]]),
+        lambda r: r.update(delta=[["doc", "doc", 1, 0]]),
+        lambda r: r.update(delta=[["doc", "doc", 1, 2]]),
+        lambda r: r.update(changed=[["doc", "doc"]]),
+    ):
+        invalid("admin", "policy_read", mutation)
+    for mutation in (
+        lambda r: r["facts"].update(receiptOwner="assigned"),
+        lambda r: r["facts"].update(receiptId=None),
+        lambda r: r["facts"].update(receiptId="bad"),
+        lambda r: r["facts"].update(receiptId="c" * 64),
+        lambda r: r["delta"][0].__setitem__(3, 3),
+        lambda r: r["changed"].pop(),
+    ):
+        invalid("admin", "move_commit", mutation)
+    invalid(
+        "stale-admin",
+        "policy_write",
+        lambda r: r.update(changed=[["policy", "workflow"]], delta=[["policy", "workflow", None, 1]]),
+    )
+    invalid("reporter", "answer", lambda r: r.update(delta=[["inquiry-notice", "ticket", None, 1]]))
+    invalid("admin", "policy_write", lambda r: r.update(changed=[], delta=[]))
+    invalid("admin", "audit_export", lambda r: r.update(delta=[]))
+    invalid("outside-auditor", "audit_export", lambda r: r["delta"][0].__setitem__(1, "wrong"))
+    invalid("outsider", "unknown", lambda r: r["facts"].update(authObserved=True))

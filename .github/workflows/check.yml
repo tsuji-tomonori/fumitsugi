@@ -330,7 +330,7 @@ jobs:
           lifecycle_server=$!
           trap 'kill "$server" "$lifecycle_server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace --part capture
+          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace --guide-ranges --part capture
           cp -a build/evidence/screenshots/guide-images packages/frontend/dist/guide-images
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage reproduce "$RUNNER_TEMP/frontend-build-coverage"
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage finalize "$RUNNER_TEMP/frontend-build-coverage" >> "$GITHUB_STEP_SUMMARY"
@@ -358,6 +358,7 @@ jobs:
             build/evidence/browser.jsonl
             build/evidence/browser-run.json
             build/evidence/browser-python-trace.json
+            build/evidence/guide-node-ranges.json
             build/evidence/frontend-build-coverage.json
             build/privacy-control.png
   distribution-guides:
@@ -396,7 +397,7 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8042/ >/dev/null
-          FUMITSUGI_GUIDE_ISOLATED=1 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --trace --part guides --report-directory "$RUNNER_TEMP/guide-reports"
+          FUMITSUGI_GUIDE_ISOLATED=1 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --trace --guide-ranges --part guides --report-directory "$RUNNER_TEMP/guide-reports"
           mv build/evidence/browser.jsonl "$RUNNER_TEMP/guide-reports/browser.jsonl"
           mv "$RUNNER_TEMP/capture-browser.jsonl" build/evidence/browser.jsonl
       - name: 全案内の実行記録と元画像の同一性を封印
@@ -506,6 +507,7 @@ jobs:
             build/evidence/browser.jsonl
             build/evidence/browser-run.json
             build/evidence/browser-python-trace.json
+            build/evidence/guide-node-ranges.json
             build/evidence/browser-coverage.json
             build/evidence/encoder.json
             build/evidence/capacity.json

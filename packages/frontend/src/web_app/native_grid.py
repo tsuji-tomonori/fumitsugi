@@ -1,5 +1,6 @@
 """表計算の編集状態。行・列のIDは位置と独立し、原文や公開版に触れない。"""
 
+import asyncio
 import copy
 import json
 from unicodedata import east_asian_width
@@ -16,7 +17,7 @@ if __package__:
         rule_engine,
         workbook_engine,
     )
-    from .native_format import FIELDS, display, typed_special, validate_style
+    from .native_format import FIELDS, InputValueError, display, typed_special, validate_style
     from .native_formula import calculated, calculated_details, engine, protected
     from .native_merges import Merges, contains, merge, merge_plan, overlaps, range_label, unmerge
     from .native_tables import typed_cell
@@ -31,7 +32,7 @@ else:
         rule_engine,
         workbook_engine,
     )
-    from native_format import FIELDS, display, typed_special, validate_style
+    from native_format import FIELDS, InputValueError, display, typed_special, validate_style
     from native_formula import calculated, calculated_details, engine, protected
     from native_merges import Merges, contains, merge, merge_plan, overlaps, range_label, unmerge
     from native_tables import typed_cell
@@ -64,6 +65,11 @@ def shown(items):
 
 def displayed(cell):
     return display(cell)
+
+
+def schedule_cell_calculation(callback, *args):
+    """取消可能な16msの一回のタイマーで、同期確定を実行待ちにする。"""
+    return asyncio.get_event_loop().call_later(0.016, callback, *args)
 
 
 def copy_value_tree(value):
@@ -389,7 +395,7 @@ class Grid:
 
     def write(self, text, numeric=False, kind=None):
         if len(text) > limit_engine.CELL_TEXT:
-            raise ValueError("セルの入力は8,000文字以内です。")
+            raise InputValueError("セルの入力は8,000文字以内です。")
         if self.active[0] not in self.visible_rows() or self.active[1] not in shown(self.sheet["columns"]):
             raise ValueError("結合の起点を表示してから変更してください。")
         if protected(self.sheet):
@@ -405,19 +411,22 @@ class Grid:
             target["cells"].append(item)
         if kind == "formula":
             if not text.startswith("="):
-                raise ValueError("数式は=で始めてください。")
+                raise InputValueError("数式は=で始めてください。")
             if len(text) > engine.MAX_FORMULA:
                 raise engine.FormulaLimit("数式は2,000文字以内です。")
             target["calculation_version"] = 1
             item.update(input={"kind": "blank", "value": None}, formula=text)
         else:
-            value = (
-                typed_special(text, kind)
-                if kind and kind not in ("text", "number")
-                else typed_cell(text, numeric or kind == "number")
-            )
+            try:
+                value = (
+                    typed_special(text, kind)
+                    if kind and kind not in ("text", "number")
+                    else typed_cell(text, numeric or kind == "number")
+                )
+            except ValueError as error:
+                raise InputValueError(str(error)) from error
             if (numeric or kind == "number") and value["kind"] == "text":
-                raise ValueError("数値として入力できません。文字列を選んでください。")
+                raise InputValueError("数値として入力できません。文字列を選んでください。")
             item["input"] = value
             item.pop("formula", None)
             item.pop("result", None)
