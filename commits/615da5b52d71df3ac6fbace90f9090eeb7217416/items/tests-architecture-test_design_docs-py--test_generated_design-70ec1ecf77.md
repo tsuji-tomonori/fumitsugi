@@ -1,0 +1,55 @@
+# 仕様の変更がAPI詳細・スキーマ・DB定義・インフラ設定の各資料に反映される。
+
+検査項目 `tests/architecture/test_design_docs.py::test_generated_design`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+````text
+L24 "(apis/example.md)" in (tmp_path / "api.md").read_text(encoding="utf-8") → '(apis/example.md)' in '# API一覧\n\n| 操作 | 入出力仕様 |\n| --- | --- |\n| `POST /api/example` | [登録](apis/example.md) |\n'
+L26 json.loads(detail.split("```json\n")[1].split("\n```")[0])["responses"]["201"]["description"] == "作成" → '\u4f5c\u6210' == '\u4f5c\u6210'
+L27 "## Example" in (tmp_path / "schemas.md").read_text(encoding="utf-8") → '## Example' in '# 入出力スキーマ\n\n## Example\n\n```json\n{\n  "type": "object"\n}\n```\n'
+L29 "PRIMARY KEY (kind, id)" in (tmp_path / "database.md").read_text(encoding="utf-8") → 'PRIMARY KEY (kind, id)' in '# データベース定義\n\n```sql\nCREATE TABLE IF NOT EXISTS entries (\n    kind varchar(32) NOT NULL,\n    id varchar(100) NOT N...version bigint NOT NULL,\n    payload text NOT NULL,\n    PRIMARY KEY (kind, id)\n)\n```\n\n[レコード種別ごとの読み書き](crud.md)\n'
+L30 "`wiki.metrics`" in (tmp_path / "crud.md").read_text(encoding="utf-8") → '`wiki.metrics`' in '# レコード種別ごとの読み書き\n\nバックエンドがレコード種別を指定する呼び出し箇所を示す。\n\n| 種別 | 操作 | 呼び出し元 |\n| --- | --- | --- |\n| `access` | 一覧 | `gover...tのモデル検査はCIのquintジョブで実施する。DDL・実HTTP・SQL照合は PUB-035、OPS-006、QA-006 の実行証跡を参照。\n実DSQLの移行実績と全レコードのCRUD実行網羅率はこの資料からは確定しない。\n'
+L31 "| `outbox` | 削除 | `worker.process` |" in (tmp_path / "crud.md").read_text(encoding="utf-8") → '| `outbox` | 削除 | `worker.process` |' in '# レコード種別ごとの読み書き\n\nバックエンドがレコード種別を指定する呼び出し箇所を示す。\n\n| 種別 | 操作 | 呼び出し元 |\n| --- | --- | --- |\n| `access` | 一覧 | `gover...tのモデル検査はCIのquintジョブで実施する。DDL・実HTTP・SQL照合は PUB-035、OPS-006、QA-006 の実行証跡を参照。\n実DSQLの移行実績と全レコードのCRUD実行網羅率はこの資料からは確定しない。\n'
+L34 physical_schema()[0][-1] == 1 → 1 == 1
+L35 physical_schema()[1][-1] == 2 → 2 == 2
+L36 ("outbox", "D", "worker.py") in {(r[0], r[1], r[2]) for r in sources()} → ('outbox', 'D', 'worker.py') in {('access', 'C/U', 'governance.py'), ('access', 'D', 'verification_cleanup.py'), ('access', 'R', 'catalog.py'), ('access', 'R', 'governance.py'), ('access', 'R', 'insights.py'), ('access', 'R', 'organization_changes.py'), ...}
+L38 {
+        ("audit-trace", "C/U", "store.py", "record_audit"),
+        ("audit-trace", "D", "store.py", "remove"),
+        ("audit-trace", "R", "insights.py", "audit_rows"),
+    } <= indexed → {('audit-trace', 'C/U', 'store.py', 'record_audit'), ('audit-trace', 'D', 'store.py', 'remove'), ('audit-trace', 'R', 'insights.py', 'audit_rows')} <= {('access', 'C/U', 'governance.py', 'access_vote'), ('access', 'C/U', 'governance.py', 'request_access'), ('access', '... 'withdraw_access'), ('access', 'D', 'verification_cleanup.py', 'cleanup'), ('access', 'R', 'catalog.py', 'page'), ...}
+L43 "migration" not in formal_references() → 'migration' not in {'doc': ('publication.qnt', 'safe', 'interruptionTest', 'tests/test_storage.py', 'test_publication_interruptions'), 'r...ndex': ('publication.qnt', 'safe', 'interruptionTest', 'tests/test_storage.py', 'test_publication_interruptions'), ...}
+L44 "物理表・論理レコードの登録" in (tmp_path / "crud.md").read_text() → '物理表・論理レコードの登録' in '# レコード種別ごとの読み書き\n\nバックエンドがレコード種別を指定する呼び出し箇所を示す。\n\n| 種別 | 操作 | 呼び出し元 |\n| --- | --- | --- |\n| `access` | 一覧 | `gover...tのモデル検査はCIのquintジョブで実施する。DDL・実HTTP・SQL照合は PUB-035、OPS-006、QA-006 の実行証跡を参照。\n実DSQLの移行実績と全レコードのCRUD実行網羅率はこの資料からは確定しない。\n'
+L51 receipt(values, node) → ['#### SQLiteの実行SQLと確定行の照合（PUB-035）', 'HTTP経路は実装のFastAPI、キューの配送は合成イベント。SQLiteトレースとStore引数を照合し、別接続で読み取った全行の差分・物理版・版と本文の...| 6 | INSERT audit × 1、INSERT audit-trace × 1、INSERT rev × 1、UPDATE doc × 1、UPDATE group × 1、UPDATE policy × 1 |', ...]
+期待した例外 ValueError → 保存先検査証跡が欠落または重複しています。
+期待した例外 ValueError → SQLと確定行の照合結果が期待と一致しません。
+期待した例外 ValueError → 保存先検査式が未実行です。
+L51 receipt(values, node) → ['#### 移行の検査（OPS-006）', '合成SQLiteでDDLを適用。DSQLロールと権限付与はスタブ。途中停止後に再適用した。', '- DDL：2 回、ロール作成：1 回、権限対象：2 件', '- 失敗を検出し再試行で付与成功。既存行・物理版・内容の維持：1 件']
+期待した例外 ValueError → 保存先検査証跡が欠落または重複しています。
+期待した例外 ValueError → SQLと確定行の照合結果が期待と一致しません。
+期待した例外 ValueError → 保存先検査式が未実行です。
+L59 native_operation("INSERT INTO entries(kind,id,version,payload) VALUES('doc','key',1,'a''b')") == insert → ('INSERT', 'doc', 'key') == ('INSERT', 'doc', 'key')
+L60 native_operation("UPDATE unrelated SET version=1") == ("UNREGISTERED", None, None) → ('UNREGISTERED', None, None) == ('UNREGISTERED', None, None)
+L62 checked([insert], [insert, ("COMMIT", None, None)], {}, committed, set(committed))["changed"] == 1 → 1 == 1
+期待した例外 ValueError → 実行したSQLite SQLと共通Storeの観測が一致しません。
+期待した例外 ValueError → 許可した更新行と実測の差分またはSQL対象が一致しません。
+期待した例外 ValueError → 拒否・障害時に確定行が変わりました。
+L79 count == 1 → 1 == 1
+期待した例外 ValueError → レコード種別が未登録です。unregistered
+期待した例外 ValueError → SQLまたは動的種別の登録が不一致です。set() {('worker.py', 'migrate', "'DROP TABLE entries'"), ('worker.py', 'migrate', 'SCHEMA')} set()
+期待した例外 ValueError → レコード種別が未登録です。unregistered
+期待した例外 ValueError → SQLまたは動的種別の登録が不一致です。set() set() {('indexed_audit', 'AUDIT_RANGE'), ('indexed_audit', 'TRACE_RANGE')}
+L99 changed != original → '"""配備検証の利用者・所有者・閲覧範囲を照合し、その実行の合成データを片付ける。"""\n\nimport hashlib\nimport os\nimport re\n\nimport boto3\nfrom botocore.c... with transaction(write=True) as db:\n        cleanup(db, marker, actors, delete_body)\n    return {"removed": True}\n' != '"""配備検証の利用者・所有者・閲覧範囲を照合し、その実行の合成データを片付ける。"""\n\nimport hashlib\nimport os\nimport re\n\nimport boto3\nfrom botocore.c... with transaction(write=True) as db
+期待した例外 ValueError → 動的レコードのループが登録と異なります。cleanup
+期待した例外 FileNotFoundError → [Errno 2] No such file or directory: '/tmp/pytest-of-runner/pytest-0/test_generated_design0/tests/formal/publication.qnt'
+L109 '"Timeout": 45' in (tmp_path / "infrastructure.md").read_text(encoding="utf-8") → '"Timeout": 45' in '# AWS構成\n\n| 論理ID | リソース種別 |\n| --- | --- |\n| `Worker` | `AWS::Lambda::Function` |\n\n## 構成要素と参照先\n\n|論理ID|構築パス・用途|管...`GET /api/documents/{key}/audit`\u3000api（応答時）・OPS\n\n## 主要な設定値\n\n### Worker\n\n```json\n{\n  "Timeout": 45\n}\n```\n'
+````
