@@ -33,6 +33,23 @@ module.exports = async function graphLayers105(browser, portal, captureOn, {widt
     if(condition)await field(scope,key,actors.length-1,"when_any").fill(condition);
     assert.equal(await scope.locator("#"+key+"-graph-error").innerText(),"");
   }
+  async function rejectUnknown(page,panel,key,save,path,read,writes){
+    const before=await read();
+    const count=writes.length;
+    const control=field(panel,key,0,"assignee");
+    const original=await control.inputValue();
+    const unknown="person/unregistered-qa348";
+    await control.fill(unknown);
+    const rejected=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname===path);
+    await save.press("Enter");
+    assert.equal((await rejected).status(),422,"[graph-layer-unknown-assignee-rejected]");
+    await page.locator("#operation-status").filter({hasText:"所属先に登録されている利用者を選択"}).waitFor();
+    assert.equal(await control.inputValue(),unknown,"[graph-layer-unknown-assignee-kept]");
+    assert.equal(writes.length,count+1);
+    assert.deepEqual(await read(),before,"[graph-layer-unknown-assignee-no-commit]");
+    console.log("graph-layer unknown assignee rejected",key,422,"input kept; saved route unchanged");
+    await control.fill(original);
+  }
   const route=(rows)=>rows.map(value=>JSON.parse(value.slice("stage:".length)));
   const decoded=(value)=>JSON.parse(value.slice("plan:".length));
   const routeIds=(steps)=>steps.map(step=>[step.id,step.after]);
@@ -80,12 +97,16 @@ module.exports = async function graphLayers105(browser, portal, captureOn, {widt
         await graph(panel,"read-order",["person/reviewer","person/writer"],dept.id);
         if(width===1280) await require("./graph_input_bounds115.cjs")(page,panel,"read-order",panel.getByRole("button",{name:"全体の経路を保存",exact:true}),boundGroups);
         await require("./graph_input_bounds115.cjs")(page,panel,"publish-order",panel.getByRole("button",{name:"全体の経路を保存",exact:true}),boundGroups);
+        const savePolicy=panel.getByRole("button",{name:"全体の経路を保存",exact:true});
+        for(const key of ["publish-order","read-order"]){
+          await rejectUnknown(page,panel,key,savePolicy,"/api/approval-policy",()=>api("approval-policy"),writes);
+        }
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/approval-policy");
         await panel.getByRole("button",{name:"全体の経路を保存",exact:true}).press("Enter");
         const response=await saved;
         assert.equal(response.status(),200);
         const persisted=await response.json();
-        assert.equal(writes.length,1);
+        assert.equal(writes.length,3); // 422を2回確認した後、正しい入力を1回だけ保存する。
         assert.deepEqual(route(persisted.steps).map(s=>[s.id,s.assignee,s.when_any]),[
           ["s1","person/reviewer",[]],["s2","person/writer",[dept.id]],
         ]);
@@ -129,12 +150,17 @@ module.exports = async function graphLayers105(browser, portal, captureOn, {widt
         await panel.getByRole("button",{name:"保存",exact:true}).press("Enter");
         assert.deepEqual(writes,[],"[graph-group-cycle-no-write]");
         await field(panel,"step-order",0,"after").fill("");
+        const saveGroup=panel.getByRole("button",{name:"保存",exact:true});
+        const readGroup=async()=> (await api("groups")).find(item=>item.id===dept.id);
+        for(const key of ["step-order","access-order"]){
+          await rejectUnknown(page,panel,key,saveGroup,"/api/groups/"+dept.id,readGroup,writes);
+        }
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/groups/"+dept.id);
         await panel.getByRole("button",{name:"保存",exact:true}).press("Enter");
         const result=await saved;
         assert.equal(result.status(),200);
         const current=await result.json();
-        assert.equal(writes.length,1);
+        assert.equal(writes.length,3); // 422を2回確認した後、正しい入力を1回だけ保存する。
         assert.deepEqual(route(current.steps).map(s=>[s.id,s.assignee]),[["s1","person/reviewer"]]);
         assert.deepEqual(route(current.access_steps).map(s=>[s.id,s.assignee]),[["s1","person/writer"]]);
         await page.getByText("組織の設定を保存しました。",{exact:true}).waitFor();

@@ -29,7 +29,18 @@ module.exports=async function nativeFormula194(browser,origin,width,external,err
     await click(1,1);await dialog.getByText("数式バー",{exact:true}).click();
     const bar=page.locator("#grid-formula-text"),status=page.locator("#grid-formula-status");
     async function formula(r,c,expression){await click(r,c);await bar.fill(expression);await button("数式を確定").click()}
+    const writes=[];page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))writes.push(r.url())});
+    assert.equal(await dialog.locator('label[for="grid-formula-text"] .required').isVisible(),true);
+    assert.equal(await bar.getAttribute("aria-required"),"true");assert.equal(await bar.getAttribute("required"),null);
+    const beforeFormula=await grid.locator("[data-grid-row][data-grid-column]").allTextContents();
+    for(const bad of ["","SUM(A2)"]){
+      await bar.fill(bad);await button("数式を確定").click();assert.match(await page.locator("#grid-message").innerText(),/=で始め/);
+      assert.equal(await bar.inputValue(),bad);assert.equal(await bar.getAttribute("aria-invalid"),"true");
+      assert.equal(await bar.evaluate(e=>document.activeElement===e),true,"[formula-action-focus]");
+      assert.deepEqual(await grid.locator("[data-grid-row][data-grid-column]").allTextContents(),beforeFormula);assert.deepEqual(writes,[]);
+    }
     await formula(1,1,"=A2*$D$1");assert.equal(await cell(1,1).innerText(),"10");
+    assert.equal(await bar.getAttribute("aria-invalid"),null);assert.deepEqual(writes,[]);
     assert.match(await status.innerText(),/A2/);assert.match(await status.innerText(),/D1/);assert.equal(await cell(0,3).getAttribute("data-formula-reference"),"source");
     if(width===1280) await capture(page,"native-formula-eval",status); else await capture(page,"native-formula-eval-320",status);
     await dialog.getByText("コピー・連続入力・検索置換",{exact:true}).click();await button("選択範囲から連続入力").click();
@@ -49,7 +60,8 @@ module.exports=async function nativeFormula194(browser,origin,width,external,err
     await click(3,4);await button("セルを編集").click();await page.locator("#grid-value-kind").selectOption("number");await page.locator("#grid-value").fill("7");await button("セル入力を確定").click();
     assert.equal(await cell(3,3).innerText(),"7");assert.equal(await cell(1,1).innerText(),"15");
     await click(4,0);await bar.fill("="+ "1".repeat(2000));await button("数式を確定").click();assert.match(await page.locator("#grid-message").innerText(),/2,000/);
-    if(width===1280) await capture(page,"native-formula-limit",page.locator("#grid-message")); else await capture(page,"native-formula-limit-320",page.locator("#grid-message"));await button("数式欄を取消").click();assert.equal(await cell(4,0).innerText(),"");
+    assert.equal(await bar.inputValue(),"="+"1".repeat(2000));assert.equal(await bar.getAttribute("aria-invalid"),"true");assert.equal(await bar.evaluate(e=>document.activeElement===e),true);assert.deepEqual(writes,[]);
+    if(width===1280) await capture(page,"native-formula-limit",page.locator("#grid-message")); else await capture(page,"native-formula-limit-320",page.locator("#grid-message"));await button("数式欄を取消").click();assert.equal(await cell(4,0).innerText(),"");assert.equal(await bar.getAttribute("aria-invalid"),null);
     // Range ref partially cut is refused; formula results and source remain.
     await click(1,0);await button("範囲を切り取り").click();await click(1,2);await page.locator("#grid-paste-mode").selectOption("all");await button("コピーした範囲を貼り付け").click();assert.match(await page.locator("#grid-message").innerText(),/一部/);assert.equal(await cell(1,0).innerText(),"5");
     await formula(0,2,"=A2+A3");await click(1,0);await button("範囲を切り取り").click();await click(1,2);await button("コピーした範囲を貼り付け").click();assert.equal(await cell(1,0).innerText(),"");assert.equal(await cell(1,1).innerText(),"15");await click(1,1);assert.equal(await bar.inputValue(),"=C2*$D$1");

@@ -7,7 +7,9 @@ from xml.etree.ElementTree import parse
 
 from packages.tools.testing.archive_policy96 import extract_archive96
 from packages.tools.testing.authorization_cases import ACTORS, CONDITIONS, STAGES
+from packages.tools.testing.graph_policy96 import extract_parallel96
 from packages.tools.testing.lifecycle_policy96 import extract_lifecycle96
+from packages.tools.testing.native_policy96 import extract_native96
 from packages.tools.testing.operations_policy96 import extract_operations96
 from packages.tools.testing.remaining_policy96 import extract_remaining96
 
@@ -44,4 +46,12 @@ if __name__ == "__main__":
 
     Path("build/cedar-archive96.json").write_text(
         json.dumps(extract_archive96("build/model-http.xml"), ensure_ascii=False)
+    )
+
+    Path("build/cedar-parallel96.json").write_text(
+        json.dumps(extract_parallel96("build/model-http.xml"), ensure_ascii=False)
+    )
+
+    Path("build/cedar-native96.json").write_text(
+        json.dumps(extract_native96("build/model-http.xml"), ensure_ascii=False)
     )

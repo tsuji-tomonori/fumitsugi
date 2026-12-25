@@ -333,3 +333,93 @@ def test_versioned_search_indexes(client, monkeypatch, expected_error):
     with expected_error(ValueError, match="実行版"):
         embeddings.vectors(["本文"] * 25, "")
     assert embeddings.model_used.get() is None
+
+
+def test_encoder_batch_alignment(client, monkeypatch, expected_error):
+    """推論の分割ごとの件数と次元を照合し、壊れた対応の索引を根拠に使わない。"""
+    from packages.backend.src import worker
+    from packages.backend.src.api import app, principal
+    from packages.database.src.store import transaction
+
+    monkeypatch.delenv("QUEUE_URL", raising=False)
+    monkeypatch.setenv("ENCODER", "alignment-test")
+    responses = iter(())
+    called = []
+
+    class Client:
+        def invoke(self, FunctionName, Payload):
+            assert FunctionName == "alignment-test"
+            texts = json.loads(Payload)["texts"]
+            called.append(texts)
+            return {"ExecutedVersion": "11", "Payload": io.BytesIO(json.dumps(next(responses)).encode())}
+
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: Client())
+    app.dependency_overrides[principal] = lambda: ("owner", False, False)
+    group = client.post("/api/groups", json={"kind": "プロジェクト", "name": "合成索引", "leaders": ["owner"]})
+    assert group.status_code == 201
+    created = client.post("/api/documents", json={"project": group.json()["id"]})
+    assert created.status_code == 201
+    doc = created.json()
+    sections = [{"heading": "手順", "text": f"切り戻しの手順{i}"} for i in range(25)]
+    publication = client.post(
+        f"/api/documents/{doc['id']}/revisions",
+        json={"expected": doc["sequence"], "title": "合成操作", "sections": sections},
+    )
+    assert publication.status_code == 201
+    ref = publication.json()["published"]
+
+    good = [0.0, 1.0]
+    other = [1.0, 0.0]
+    for payloads, batches, reason in (
+        (([good] * 23, [other] * 2), [24], "件数"),
+        (([good] * 25, []), [24], "件数"),
+        (([good] * 23 + [[1.0]], [other]), [24], "次元"),
+        (([good] * 24, [[1.0, 0.0, 0.0]]), [24, 1], "次元"),
+    ):
+        responses = iter(payloads)
+        called.clear()
+        with expected_error(ValueError, match=reason):
+            worker.process(ref)
+        assert [len(batch) for batch in called] == batches
+        assert embeddings.model_used.get() is None
+        with transaction() as db:
+            assert db.get("outbox", ref)
+            assert db.get("index", ref) is None and db.get("notice", ref) is None
+
+    # 同じ分割・順番を保った再送を実際のworkerで確定する。
+    responses = iter(([good] * 24, [other]))
+    called.clear()
+    worker.process(ref)
+    assert called == [
+        ["検索文書: " + row["heading"] + " " + row["text"] for row in sections[:24]],
+        ["検索文書: " + sections[24]["heading"] + " " + sections[24]["text"]],
+    ]
+    with transaction() as db:
+        index = db.get("index", ref)
+        assert index["sections"] == sections and index["model_embeddings"] == [good] * 24 + [other]
+        assert index["encoder"] == embeddings.model_used.get()
+        assert db.get("outbox", ref) is None and db.get("notice", ref)
+
+    app.dependency_overrides[principal] = lambda: ("reader", False, False)
+    responses = iter(([other],))
+    response = client.post("/api/search", json={"query": "再稼働"})
+    assert response.status_code == 200
+    assert [(hit["revision"], hit["section"], hit["text"]) for hit in response.json()] == [
+        (ref, 25, sections[24]["text"])
+    ]
+    for corrupt in ([other], [other] * 26, None, {}):
+        with transaction(write=True) as db:
+            assert db.get("index", ref)
+            db.put("index", index | {"model_embeddings": corrupt})
+        called.clear()
+        responses = iter(([other],) * 3)
+        assert client.post("/api/search", json={"query": "再稼働"}).json() == []
+        lexical = client.post("/api/search", json={"query": "切り戻し"})
+        assert lexical.status_code == 200 and lexical.json()[0]["section"] == 1
+        answer = client.post("/api/answers", json={"query": "切り戻し"})
+        assert answer.status_code == 200
+        assert answer.json()["citations"][0]["revision"] == ref
+        assert answer.json()["citations"][0]["section"] == 1
+        original = client.get(f"/api/documents/{doc['id']}")
+        assert original.status_code == 200 and original.json()["sections"] == sections
+        assert not called

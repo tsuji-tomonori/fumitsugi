@@ -281,10 +281,12 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser.jsonl",
             "build/evidence/browser-run.json",
             "build/evidence/browser-python-trace.json",
+            "build/evidence/guide-node-ranges.json",
             "build/evidence/browser-coverage.json",
             "build/evidence/encoder.json",
             "build/evidence/capacity.json",
             "build/evidence/encoder-unit-coverage.json",
+            "build/evidence/encoder-tools-coverage.json",
             "build/evidence/lambda-build-coverage.json",
             "build/evidence/frontend-build-coverage.json",
             "distribution-capture-proof.json",
@@ -335,6 +337,7 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.capacity import TEMPLATE as CAPACITY_TEMPLATE
         from packages.tools.ci.capacity import validate_report as validate_capacity
         from packages.tools.ci.core_capture import check_proof
+        from packages.tools.testing.coverage_gate import ENCODER_TOOLS_REPORT, verify_encoder_tools
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
         from packages.tools.testing.frontend_build_coverage import verify_receipt
@@ -351,6 +354,9 @@ def manifest(group, root, source, check=False, *, checkout=None):
         checkout = root if checkout is None else checkout
         check_report(
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
+        )
+        verify_encoder_tools(
+            checkout, root / "build/evidence", json.loads((root / ENCODER_TOOLS_REPORT).read_text()), source
         )
         verify_checkout_receipt(checkout, json.loads((root / LAMBDA_REPORT).read_text()), source["sha"])
         validate_capacity(

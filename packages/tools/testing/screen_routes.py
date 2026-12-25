@@ -1,8 +1,9 @@
 """画面上のAPI呼出しをOpenAPI正本に結び、未登録経路を区別する。"""
 
 import ast
+import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from packages.frontend.src.web_app.navigation import PATHS
@@ -35,6 +36,7 @@ OWNERS = {
     "governance_ui.save_policy": ("メタデータ・承認設定", "手動送信"),
     "reader.fill_cover": ("文書", "表紙の自動読込"),
     "reader_ai.ask_reader": ("文書", "手動送信"),
+    "reader_ai.recheck_reader_citations": ("文書", "質問後に表示する会話の引用版を再認可して読込"),
     "native_export_ui.fresh": ("文書", "公開表の出力・印刷前に固定版を再認可して読込"),
     "review_ui.propose": ("レビュー", "手動送信"),
     "review_ui.approve": ("レビュー", "手動送信"),
@@ -156,14 +158,26 @@ def routes_for(owner, method, route, spec):
 
 def inventory(spec, root=ROOT):
     links, visited, dynamic_seen, owners_seen, detail_seen = [], set(), set(), set(), set()
-    for source in sorted(root.glob("*.py")):
-        calls = Calls(source.name)
+    for source in sorted(root.rglob("*.py")):
+        relative = source.relative_to(root)
+        module = ".".join(relative.with_suffix("").parts)
+        calls = Calls(relative.as_posix())
         tree = ast.parse(source.read_text())
+        # 既存APIを増やさない別名・間接呼出しでも画面起点の在庫から漏らさない。
+        if any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "session"
+            and any(name.name == "request" and name.asname not in (None, "request") for name in node.names)
+            or isinstance(node, ast.Attribute)
+            and ast.unparse(node) == "session.request"
+            for node in ast.walk(tree)
+        ):
+            raise ValueError(f"画面APIの別名・間接呼出しが未登録です。{source}")
         calls.visit(tree)
         for function in tree.body:
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            dynamic = DYNAMIC_ASSIGNMENTS.get(source.stem + "." + function.name)
+            dynamic = DYNAMIC_ASSIGNMENTS.get(module + "." + function.name)
             if dynamic is not None:
                 # 動的なパス式の元となる代入も照合し、変数名だけの一致で済ませない。
                 assignments = {
@@ -175,7 +189,7 @@ def inventory(spec, root=ROOT):
                 if assignments != dynamic:
                     raise ValueError(f"動的なAPIパスの構築が変化しました。{source}:{function.lineno}")
         for location, fn, method, route, data, result, guard in calls.raw_requests:
-            owner = source.stem + "." + fn
+            owner = module + "." + fn
             if (owner, method, route) in DYNAMIC:
                 dynamic_seen.add((owner, method, route))
             for verb, path in routes_for(owner, method, route, spec):
@@ -284,7 +298,183 @@ def report_rows(spec, events):
             "- 認証画面：session.login・callback・logout は Cognito への遷移と /login/session の登録・削除。OpenAPI業務経路とは区別する。",
             "- 非同期処理・DB移行： [CRUD](crud.md) と [デプロイ構成・AWS処理](infrastructure.md) を参照する。画面クリックを直接の呼出し元としない。",
             "- API直接の全経路と確定物理行・SQLの照合は [受入証跡一覧](evidence.md) の QA-114 を参照する。これは画面操作の実測とは別であり、画面未観測を補完済みとはしない。",
-            "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は別節 QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131 の執筆6区間・添付取得2区間・管理17区間・閲覧申請8区間・読者12区間・執筆審査追加9区間・構成管理9区間・本人プロフィール7区間に限る。他の操作は実通信の記録があっても完全な区間照合ではない。",
+            "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131・QA-318・QA-332・QA-334 の個別契約に限る。実際の同版分母・未区間化の経路は次節で区別する。",
         ]
+    )
+    return rows
+
+
+STORAGE_CASES = Path("packages/tools/testing/storage_route_cases.json")
+
+
+def response_items(schema, components, prefix="", ancestors=()):
+    """OpenAPIの成功応答の項目名をコード正本から取得する。UIでの利用有無は推定しない。"""
+    fields = set()
+    if ref := schema.get("$ref"):
+        name = ref.removeprefix("#/components/schemas/")
+        if name == ref or name not in components:
+            raise ValueError("応答スキーマの参照が未登録です。")
+        fields.add(prefix + "【" + name + "】")
+        if name not in ancestors:
+            fields |= response_items(components[name], components, prefix, (*ancestors, name))
+    for key, value in schema.get("properties", {}).items():
+        item = prefix + key
+        fields.add(item)
+        fields |= response_items(value, components, item + ".", ancestors)
+    if "items" in schema:
+        fields |= response_items(schema["items"], components, prefix + "[].", ancestors)
+    for variant in (*schema.get("anyOf", ()), *schema.get("oneOf", ()), *schema.get("allOf", ())):
+        fields |= response_items(variant, components, prefix, ancestors)
+    return fields
+
+
+PRODUCT_BOUNDARIES = (Path("packages/backend/src"), Path("packages/database/src"), Path("packages/agent/src"))
+
+
+def aws_boundary_inventory(roots=PRODUCT_BOUNDARIES):
+    """製品コードのSDK生成と同変数の呼出しだけを静的抽出し、実AWS到達とは扱わない。"""
+    found = []
+    for root in roots:
+        for path in sorted(root.rglob("*.py")):
+            tree = ast.parse(path.read_text())
+            parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+            for call in ast.walk(tree):
+                if not isinstance(call, ast.Call) or ast.unparse(call.func) != "boto3.client":
+                    continue
+                if (
+                    not call.args
+                    or not isinstance(call.args[0], ast.Constant)
+                    or type(call.args[0].value) is not str
+                ):
+                    raise ValueError(f"AWSクライアント種別が動的で未分類です。{path}:{call.lineno}")
+                service = call.args[0].value
+                cursor = call
+                owner = None
+                enclosing_class = None
+                while cursor in parents:
+                    cursor = parents[cursor]
+                    if owner is None and isinstance(cursor, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        owner = cursor
+                    if isinstance(cursor, ast.ClassDef):
+                        enclosing_class = cursor
+                        break
+                parent = parents.get(call)
+                operations = set()
+                if isinstance(parent, ast.Attribute) and isinstance(parents.get(parent), ast.Call):
+                    operations.add(parent.attr)
+                elif isinstance(parent, ast.Assign) and len(parent.targets) == 1:
+                    target = ast.unparse(parent.targets[0])
+                    scope = enclosing_class if target.startswith("self.") else owner
+                    if scope is not None:
+                        for use in ast.walk(scope):
+                            if isinstance(use, ast.Attribute) and ast.unparse(use.value) == target:
+                                operations.add(use.attr)
+                if not operations:
+                    raise ValueError(f"AWS呼出し先が未分類です。{path}:{call.lineno}")
+                found.append(
+                    (str(path), call.lineno, owner.name if owner else "module", service, tuple(sorted(operations)))
+                )
+    return sorted(found)
+
+
+def route_coverage_rows(spec, events, checks, families, storage_path=STORAGE_CASES, *, require_complete=True):
+    """区間成功の全画面経路を必須とし、明示した診断時だけ未到達の索引を返す。"""
+    screen_routes = {(row[4], row[5]) for row in inventory(spec)}
+    all_routes = screen_routes | set(NON_SCREEN)
+    contracts = {}
+    rows = [
+        "",
+        "## 画面操作区間・API応答項目・保存先の全経路索引",
+        "",
+        "画面区間の正式判定後に生成する。同じ経路の成功でも別画面・別操作・非画面のHTTP単独検査は区間成功へ流用しない。",
+        "",
+    ]
+    for label, actions in families:
+        if contracts.keys() & actions.keys():
+            raise ValueError("画面区間契約のIDが重複しています。")
+        contracts.update(actions)
+        rows.append(f"- {label}：{len(actions)}区間、契約要求{sum(sum(v.values()) for v in actions.values())}件。")
+    if Counter(row["action"] for row in checks) != Counter(contracts.keys()):
+        raise ValueError("画面区間索引の受入証跡が欠落または重複しています。")
+    expected = Counter((a, *r) for a, values in contracts.items() for r, n in values.items() for _ in range(n))
+    actual = Counter((r[5], *r[1:4], r[6]) for r in events if len(r) == 7)
+    if expected != actual:
+        raise ValueError("画面区間索引と全通信が不一致です。")
+    storage = json.loads(storage_path.read_text())["audit-trace"]
+    by_storage = defaultdict(list)
+    for case, item in storage.items():
+        verb, path, status = item["route"]
+        if (verb, path) not in all_routes and (verb, path) not in {("WORKER", "consume"), ("WORKER", "cleanup")}:
+            raise ValueError("保存先の契約がAPIまたは非同期用途に結び付きません。")
+        by_storage[(verb, path)].append(f"{case}({status}・確定差分{item['changed']}行)")
+    if all_routes != set(by_storage) - {("WORKER", "consume"), ("WORKER", "cleanup")}:
+        raise ValueError("APIの保存先契約が欠落しています。")
+    by_exact = defaultdict(set)
+    by_sql = defaultdict(set)
+    by_screen = defaultdict(set)
+    successful = set()
+    for screen, method, path, status, queries, *extra in events:
+        route = method, path
+        if route not in all_routes:
+            raise ValueError("画面区間索引の未登録APIです。")
+        if screen in PATHS.values():
+            by_screen[route].add(f"{screen}:{status}")
+            if extra:
+                by_exact[route].add(f"{extra[0]}:{status}")
+                by_sql[route].update(queries)
+                if 200 <= status < 300:
+                    successful.add(route)
+    if not successful <= screen_routes:
+        raise ValueError("非画面HTTPを画面区間の成功に流用できません。")
+    missing = screen_routes - successful
+    if require_complete and missing:
+        raise ValueError("画面APIの成功区間未確認：" + "、".join(" ".join(route) for route in sorted(missing)))
+    rows.extend(
+        [
+            "",
+            f"区間の完全照合で成功した画面API：{len(successful)}/{len(screen_routes)}。残り{len(screen_routes - successful)}経路は成功区間未確認。",
+            "正式集約では全画面APIの成功区間を必須とする。診断モードの未区間化の経路は下表で個別に表示する。非画面HTTP・単なる通信記録・保存先の独立契約は成功区間へ加算しない。",
+            "成功応答の項目名は[入出力スキーマ](schemas.md)の全プロパティと参照型から取得する。画面が全項目を使用・表示した証拠とは異なる。",
+            "確定行は物理表 entries の別契約 QA-114。audit-trace版の合成HTTP契約の期待差分行数を登録名とともに記載する。ordinary版・画面区間の実確定行とは混同しない。",
+            "S3・Cognito・Lambda・SQS・DSQL等の実AWS呼出しは合成通信から推定しない。[AWS構成](infrastructure.md)と[受入証跡](evidence.md)の外部境界・非同期処理を参照。",
+            "",
+            "| API | 成功応答の項目 | 画面通信 | 厳密な区間 | 区間内実SQL | 別HTTP・保存先契約（期待値） |",
+            "|---|---|---|---|---|---|",
+        ]
+    )
+    components = spec.get("components", {}).get("schemas", {})
+    for method, path in sorted(all_routes):
+        route = method, path
+        op = spec["paths"][path][method.lower()]
+        response = []
+        for code, reply in sorted(op["responses"].items()):
+            if not code.isdecimal() or not 200 <= int(code) < 300:
+                continue
+            for media, item in reply.get("content", {}).items():
+                fields = response_items(item.get("schema", {}), components)
+                response.append(f"{code} {media}: " + ("、".join(sorted(fields)) or "項目なし／単一値"))
+        exact = "、".join(sorted(by_exact[route])) or (
+            "非画面" if route in NON_SCREEN else "未区間化・完全な成功区間なし"
+        )
+        if route in screen_routes and route not in successful and by_exact[route]:
+            exact += "（成功区間なし）"
+        rows.append(
+            f"|[{method} {path}](apis/{op['operationId']}.md)|{'；'.join(response) or '本文なし'}|{'、'.join(sorted(by_screen[route])) or '未観測'}|{exact}|{'、'.join(sorted(by_sql[route])) or '区間内SQL未観測／SQLなし'}|{'、'.join(sorted(by_storage[route]))}|"
+        )
+    for route in [("WORKER", "consume"), ("WORKER", "cleanup")]:
+        rows.append(f"- 画面非経由 {' '.join(route)}：{'、'.join(sorted(by_storage[route]))}")
+    rows.extend(
+        [
+            "",
+            "### 製品コード内のAWS呼出し箇所（静的抽出）",
+            "",
+            "|ソース|関数|AWSクライアント|明示された呼出し・メソッド参照|",
+            "|---|---|---|---|",
+        ]
+    )
+    for source, line, owner, service, operations in aws_boundary_inventory():
+        rows.append(f"|{source}:{line}|{owner}|{service}|{'、'.join(operations)}|")
+    rows.append(
+        "同じ関数・クラスの変数を使用する呼出しを記録した静的在庫。全経路からサービスへ到達する条件・実AWS成功・クライアントを引き渡す動的経路は別検証であり、合成SQLiteの画面区間を代用しない。"
     )
     return rows

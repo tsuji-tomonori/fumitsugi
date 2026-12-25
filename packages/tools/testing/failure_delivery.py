@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import time
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
@@ -31,7 +32,21 @@ def check_filter(client, pattern):
     assert {hit["eventMessage"] for hit in result["matches"]} == set(events[1:4])
 
 
+def await_delivery(flows, arn):
+    """実行が一意で終端成功すること。不変な待機上限を持ち、RUNNINGを成功にしない。"""
+    for _ in range(100):
+        executions = flows.list_executions(stateMachineArn=arn)["executions"]
+        assert len(executions) == 1
+        if executions[0]["status"] != "RUNNING":
+            break
+        time.sleep(0.05)
+    assert executions[0]["status"] == "SUCCEEDED", executions[0]["status"]
+    return executions
+
+
 def run(template):
+    if not __debug__:
+        raise RuntimeError("合成障害配送でアサーションを省略できません。")
     import boto3
     from moto import mock_aws
 
@@ -90,29 +105,88 @@ def run(template):
 
         send(events)
         send(list(reversed(events)))
-        for _ in range(100):
-            executions = flows.list_executions(stateMachineArn=os.environ["DELIVERY_ARN"])["executions"]
-            assert len(executions) == 1
-            if executions[0]["status"] != "RUNNING":
-                break
-            time.sleep(0.05)
-        assert executions[0]["status"] == "SUCCEEDED", executions[0]["status"]
-        [message] = sqs.receive_message(QueueUrl=queue, MaxNumberOfMessages=10)["Messages"]
+        executions = await_delivery(flows, os.environ["DELIVERY_ARN"])
+        messages = sqs.receive_message(QueueUrl=queue, MaxNumberOfMessages=10)["Messages"]
+        [message] = messages
         body = json.loads(message["Body"])
         assert body["TopicArn"] == topic and body["Subject"] == "文継の処理で障害が発生しました"
         assert rid in body["Message"] and "非公開本文" not in body["Message"]
         assert "cloudwatch/home" in body["Message"]
-        assert not sqs.receive_message(QueueUrl=queue).get("Messages")
+        duplicates = sqs.receive_message(QueueUrl=queue).get("Messages", [])
+        assert not duplicates
         print("仮想SNS→SQSの受信1件。要求ID・本文・配送先・再送抑止を確認。実メール受信は対象外。")
+        return {
+            "filter_selected": selected,
+            "execution_statuses": [row["status"] for row in executions],
+            "queue_messages": len(messages),
+            "duplicates": len(duplicates),
+            "topic_bound": body["TopicArn"] == topic,
+            "subject_matches": body["Subject"] == "文継の処理で障害が発生しました",
+            "correlation_present": rid in body["Message"],
+            "private_body_present": "非公開本文" in body["Message"],
+            "log_link_present": "cloudwatch/home" in body["Message"],
+        }
 
 
-if __name__ == "__main__":
-    if sys.argv[1] == "--aws-filter":
+REPORT = "failure-delivery.json"
+SCOPE = "synthetic Moto SNS/SQS/StepFunctions; actual AWS and email delivery not evaluated"
+
+
+def delivery_receipt(template, observed, source, attempt):
+    """同じ合成構成・実行の実測だけを封印し、応答本文や実要求IDの採録を禁止する。"""
+    expected = {
+        "filter_selected": [1, 2, 3],
+        "execution_statuses": ["SUCCEEDED"],
+        "queue_messages": 1,
+        "duplicates": 0,
+        "topic_bound": True,
+        "subject_matches": True,
+        "correlation_present": True,
+        "private_body_present": False,
+        "log_link_present": True,
+    }
+    if (
+        type(attempt) is not int
+        or attempt < 1
+        or json.dumps(observed, sort_keys=True) != json.dumps(expected, sort_keys=True)
+    ):
+        raise ValueError("合成障害通知の試行または実測結果が一致しません。")
+    return {
+        "source": source,
+        "attempt": attempt,
+        "scope": SCOPE,
+        "template_sha256": sha256(template.read_bytes()).hexdigest(),
+        "measurements": observed,
+    }
+
+
+def verify_delivery(report, template, source, attempt):
+    expected = delivery_receipt(template, report.get("measurements"), source, attempt)
+    if json.dumps(report, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("合成障害通知の実行元・構成・記録が一致しません。")
+    return report
+
+
+def main(args):
+    if args[0] == "--aws-filter":
         import boto3
 
         logs = boto3.client("logs")
-        group = json.loads(Path(sys.argv[2]).read_text())["Fumitsugi"]["FailureLogGroup"]
+        group = json.loads(Path(args[1]).read_text())["Fumitsugi"]["FailureLogGroup"]
         [subscription] = logs.describe_subscription_filters(logGroupName=group)["subscriptionFilters"]
         check_filter(logs, subscription["filterPattern"])
     else:
-        run(sys.argv[1])
+        observations = run(args[0])
+        if len(args) == 2:
+            from packages.tools.ci.provenance import identity
+
+            result = delivery_receipt(
+                Path(args[0]), observations, identity(), int(os.environ["GITHUB_RUN_ATTEMPT"])
+            )
+            with Path(args[1]).open("x", encoding="utf-8") as out:
+                json.dump(result, out, ensure_ascii=False, indent=2)
+                out.write("\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

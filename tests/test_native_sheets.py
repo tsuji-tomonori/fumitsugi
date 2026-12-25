@@ -3,10 +3,9 @@
 import copy
 import json
 
-import pytest
-
 from packages.backend.src import native_evidence
 from packages.backend.src.spreadsheet import Workbook
+from packages.frontend.src.web_app.native_formula import diagnostics, formula_text
 from packages.frontend.src.web_app.native_grid import Grid
 from packages.frontend.src.web_app.native_tables import new_table
 from packages.model.src import spreadsheet_chart as charts
@@ -63,7 +62,7 @@ def book(g, doc=DOC):
     }
 
 
-def test_native_sheet_layout_stable_selection():
+def test_native_sheet_layout_stable_selection(expected_error):
     """追加・複製・改名・並替・表示・先頭変更・削除確認前後のIDと選択を保持する。"""
     g, source, target, _ = fixture_book()
     select_sheet(g, source)
@@ -85,7 +84,7 @@ def test_native_sheet_layout_stable_selection():
     g.sheet_hide(False)
     g.sheet_rename("é")
     before = copy.deepcopy(g.table)
-    with pytest.raises(ValueError, match="重複"):
+    with expected_error(ValueError, match="重複"):
         g.sheet_add("e\u0301")
     assert g.table == before
     g.sheet_delete()
@@ -98,9 +97,9 @@ def test_native_sheet_layout_stable_selection():
     g.sheet_hide(True)
     select_sheet(g, target)
     before = copy.deepcopy(g.table)
-    with pytest.raises(ValueError, match="最後"):
+    with expected_error(ValueError, match="最後"):
         g.sheet_hide(True)
-    with pytest.raises(ValueError, match="最後"):
+    with expected_error(ValueError, match="最後"):
         g.sheet_delete()
     assert g.table == before
     # 配置が変わらない操作は取消履歴を増やさない。
@@ -108,17 +107,17 @@ def test_native_sheet_layout_stable_selection():
     undo_count = len(g.undo_state)
     g.sheet_rename(g.sheet["name"])
     assert g.table == before and len(g.undo_state) == undo_count
-    with pytest.raises(ValueError, match="シートを選択"):
+    with expected_error(ValueError, match="シートを選択"):
         g.choose_sheet(-1)
     assert g.table == before
-    with pytest.raises(ValueError, match="参照元"):
+    with expected_error(ValueError, match="参照元"):
         g.sheet_delete(("別文書",))
     assert g.table == before and len(g.undo_state) == undo_count
 
     # 不正入力を拒否しても直前の値を保持する。
     small = Grid(new_table(DOC, "境界", 3, 3))
     small.select(0, 0)
-    with pytest.raises(ValueError, match="数式は="):
+    with expected_error(ValueError, match="数式は="):
         small.write("SUM(A1)", kind="formula")
     assert small.cell() == {} and small.undo_state == []
     assert small.tab(-1) is False and small.active == (0, 0)
@@ -136,14 +135,14 @@ def test_native_sheet_layout_stable_selection():
     small.merge("rectangle", False, True)
     before = copy.deepcopy(small.table)
     for operation in (lambda: small.freeze("row", 1), lambda: small.hide("row")):
-        with pytest.raises(ValueError, match="結合"):
+        with expected_error(ValueError, match="結合"):
             operation()
         assert small.table == before
-    with pytest.raises(ValueError, match="内部"):
+    with expected_error(ValueError, match="内部"):
         small.border_edges({(0, 0, "right")}, {"line": "solid", "width": 1, "color": "#000000"})
     assert small.table == before
     # 結合内部の端を直接指定しても不正な罫線を置かない。
-    with pytest.raises(ValueError, match="範囲の端"):
+    with expected_error(ValueError, match="範囲の端"):
         small.move_handle("invalid", 0, 0)
     small.unmerge()
     small.select(0, 0)
@@ -153,14 +152,50 @@ def test_native_sheet_layout_stable_selection():
     assert small.table == before
     small.format({"bold": None})
     assert small.cell().get("style") is None
-    with pytest.raises(ValueError, match="一セル分"):
+    with expected_error(ValueError, match="一セル分"):
         small.paste_format([])
-    with pytest.raises(ValueError, match="一括書式"):
+    with expected_error(ValueError, match="一括書式"):
         small.format_preset("unknown")
 
 
 def test_native_sheet_formula_cross_references():
     """日本語・空白・引用符付き名、範囲参照、参照元改名・書換・複製・削除を独立期待値で確認する。"""
+    # The formula-bar diagnostic used by the actual editor must show only local
+    # dependency coordinates, while the formula's value still uses cross-sheet data.
+    cross, _, _, _ = fixture_book()
+    cross.select(1, 2)
+    cross.write("=A1+B1", kind="formula")
+    cross.select(1, 3)
+    cross.write("=1/0", kind="formula")
+    before = copy.deepcopy(cross.table)
+    assert diagnostics(cross.sheet, cross.table) == (
+        {(1, 3): "ゼロによる除算です。"},
+        {(0, 0): set(), (0, 1): set(), (1, 2): {(0, 0), (0, 1)}},
+    )
+    assert cross.table == before
+    assert formula_text(cross.cell()) == "=1/0"
+    # A single-sheet diagnostic retains concrete coordinates. An old unverified
+    # formula must not be implicitly promoted to a managed calculation.
+    single = Grid(new_table(DOC, "単一", 4, 4))
+    single.select(0, 0)
+    single.write("10", kind="number")
+    assert formula_text(single.cell()) == ""
+    single.select(0, 1)
+    single.write("=A1*2", kind="formula")
+    single.select(1, 0)
+    single.write("=1/0", kind="formula")
+    before = copy.deepcopy(single.sheet)
+    assert diagnostics(single.sheet) == (
+        {(1, 0): "ゼロによる除算です。"},
+        {(0, 1): {(0, 0)}},
+    )
+    assert single.sheet == before
+    legacy = copy.deepcopy(single.sheet)
+    legacy.pop("calculation_version")
+    frozen = copy.deepcopy(legacy)
+    assert diagnostics(legacy) == ({}, {})
+    assert legacy == frozen
+
     g, source, target, _ = fixture_book()
     assert result(g) == 30 and result(g, 0, 1) == 20
     g.select(0, 1)
@@ -282,15 +317,15 @@ def cross_pivot_chart(document=DOC):
     return g, source, target, b
 
 
-def test_native_sheet_cross_pivot_chart():
+def test_native_sheet_cross_pivot_chart(expected_error):
     """別シートの明細集計・グラフ実値と参照元消失拒否を共通正本で照合する。"""
     g, source, _, _ = cross_pivot_chart()
     select_sheet(g, source)
-    with pytest.raises(ValueError, match="ピボット"):
+    with expected_error(ValueError, match="ピボット"):
         g.sheet_delete()
     before = copy.deepcopy(g.table)
     g.select(1, 0)
-    with pytest.raises(ValueError, match="行列の構造"):
+    with expected_error(ValueError, match="行列の構造"):
         g.structure("row", "insert")
     assert g.table == before
     g.choose_sheet(1)
@@ -299,7 +334,7 @@ def test_native_sheet_cross_pivot_chart():
     g.select(3, 0)
     cell = next(iter(g.pivot_cells()))
     g.select(*cell)
-    with pytest.raises(ValueError, match="ピボット"):
+    with expected_error(ValueError, match="ピボット"):
         g.format({"bold": True})
     assert g.table == previous
     g.save_pivot(copy.deepcopy(pivot))
@@ -311,7 +346,7 @@ def test_native_sheet_cross_pivot_chart():
     assert g.sheet["id"] != current["sheets"][1]["id"]
 
 
-def test_native_sheet_cross_pivot_chart_and_hidden_evidence():
+def test_native_sheet_cross_pivot_chart_and_hidden_evidence(expected_error):
     """グラフ・索引の実元と非表示元の索引拒否を確認する。"""
     g, source, _, b = cross_pivot_chart()
     verified = Workbook.model_validate(b).model_dump()
@@ -320,7 +355,7 @@ def test_native_sheet_cross_pivot_chart_and_hidden_evidence():
     ]
     assert refs and all(r["source_sheet"] == source and r["source_sheet_name"] == "明細 1" for r in refs)
     select_sheet(g, source)
-    with pytest.raises(ValueError, match="ピボット"):
+    with expected_error(ValueError, match="ピボット"):
         g.sheet_delete()
     g.sheet_hide(True)
     b["tables"][0] = g.table
@@ -370,7 +405,7 @@ def test_native_sheet_http_version_and_refusal(table_client, monkeypatch, tmp_pa
     assert (tmp_path / "objects" / old).read_bytes() == old_bytes
 
 
-def test_native_sheet_layout_contract_negatives():
+def test_native_sheet_layout_contract_negatives(expected_error):
     """配置形式・初期可視ID・重複ID・削除履歴・旧クライアントの喪失を拒否する。"""
     g = Grid(new_table(DOC, "表", 3, 3))
     old = copy.deepcopy(g.table)
@@ -385,32 +420,32 @@ def test_native_sheet_layout_contract_negatives():
         active | {"initial_sheet": "missing"},
         active | {"sheets": [active["sheets"][0]] * 2},
     ):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             layout.validate(bad)
     for name, rows, columns in (("", 1, 1), ("表", 0, 1), ("表", 1, 101), ("a" * 201, 1, 1)):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             layout.add(active, "new", name, rows, columns)
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         layout.require_sheet(active, "missing")
     many = active
     for i in range(9):
         many = layout.add(many, "s" + str(i), "S" + str(i), 1, 1)
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         layout.add(many, "overflow", "最大超", 1, 1)
     assert layout.move(many, identifier, -1) == many
     assert layout.move(many, "s8", 1) == many
     layout.transition(old, None)
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         layout.transition(active, old)
     removed = layout.delete(many, "s8")
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         layout.transition(many, removed | {"removed_sheets": []})
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         layout.transition(removed, many)
     layout.transition(many, removed)
 
 
-def test_native_sheet_relative_cut_and_structural_references():
+def test_native_sheet_relative_cut_and_structural_references(expected_error):
     """絶対・相対・範囲・名前付きの参照を別シートの行移動やコピーで正しく保持し、範囲外はREFにする。"""
     g = Grid(new_table(DOC, "表", 5, 5))
     g.sheet_rename("元")
@@ -446,7 +481,7 @@ def test_native_sheet_relative_cut_and_structural_references():
     changed = workbook.move_refs(copy.deepcopy(g.table), layout.sheet(g.table, source), (2, 3, 1, 1), (2, 2))
     assert layout.sheet(changed, target)["cells"][0]["formula"] == "=SUM('元'!C3:C4)"
     # 部分だけの移動は複数セル範囲を黙って欠落させない。
-    with pytest.raises(ValueError, match="一部だけ"):
+    with expected_error(ValueError, match="一部だけ"):
         workbook.move_refs(copy.deepcopy(g.table), layout.sheet(g.table, source), (2, 2, 1, 1), (2, 2))
     select_sheet(g, source)
     g.select(2, 0)
@@ -455,10 +490,10 @@ def test_native_sheet_relative_cut_and_structural_references():
     assert result(g) == "#REF!" and result(g, 0, 2) == "#REF!"
 
 
-def test_native_sheet_calculation_limits_and_unmanaged():
+def test_native_sheet_calculation_limits_and_unmanaged(expected_error):
     """表全体で式数・深さ・計算量を上限拒否し、未検証旧式の参照を拒否する。"""
     g, source, target, _ = fixture_book()
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         workbook.recalculate(g.table | {"layout_version": None, "initial_sheet": None})
     uncached = copy.deepcopy(g.table)
     src = layout.sheet(uncached, source)
@@ -477,11 +512,11 @@ def test_native_sheet_calculation_limits_and_unmanaged():
     calculated = workbook.recalculate(uncached)[0]
     assert layout.sheet(calculated, target)["cells"][0]["result"]["value"] == "#REF!"
     src["cells"][-1]["formula"] = "='集計 2'!A1"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         workbook.mark(uncached)
     from unittest.mock import patch
 
     for attr, value in (("MAX_FORMULAS", 1), ("MAX_OPERATIONS", 1), ("MAX_DEPTH", 0)):
         with patch.object(formula, attr, value):
-            with pytest.raises(formula.FormulaLimit):
+            with expected_error(formula.FormulaLimit):
                 workbook.recalculate(g.table)

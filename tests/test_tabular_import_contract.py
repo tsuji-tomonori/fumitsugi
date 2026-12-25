@@ -612,3 +612,212 @@ def test_tabular_import_contract(client, monkeypatch, tmp_path, expected_error):
     response = client.get(url + "/attachments/original.xlsx")
     assert response.status_code == 200 and digest(response.content) == original_hash
     assert (tmp_path / "objects" / old_version).read_bytes() == old_bytes
+
+
+def test_tabular_import_declared_parts_and_preservation(
+    client, monkeypatch, tmp_path, expected_error, record_property
+):
+    """Excelの宣言された値と書式部品だけを取り込み、部品不整合と不正保存で下書き・原本・公開版を変えない。"""
+    import base64
+    import hashlib
+    import json
+    from copy import deepcopy
+
+    from packages.backend.src.spreadsheet import Workbook
+    from packages.model.src import spreadsheet_import as intake
+    from tests.test_http_contracts import db_snapshot
+    from tests.test_native_spreadsheets import create, login
+
+    parts = sample_parts()
+    parts["xl/data/values.xml"] = parts["xl/sharedStrings.xml"].replace("0012", "0007")
+    parts["xl/data/formats.xml"] = parts["xl/styles.xml"].replace("FF112233", "FF7799AA")
+    relation = "xl/_rels/workbook.xml.rels"
+    parts[relation] = parts[relation].replace('Target="sharedStrings.xml"', 'Target="data/values.xml"')
+    parts[relation] = parts[relation].replace('Target="styles.xml"', 'Target="/xl/data/formats.xml"')
+    content = "[Content_Types].xml"
+    for path, kind in (("values", "sharedStrings"), ("formats", "styles")):
+        parts[content] = parts[content].replace(
+            "</Types>",
+            f'<Override PartName="/xl/data/{path}.xml" '
+            f'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml"/></Types>',
+        )
+    original = xlsx(parts)
+
+    def digest(data):
+        return hashlib.sha256(data).hexdigest()
+
+    original_hash = digest(original)
+    receipt = {"original": original_hash, "cases": []}
+
+    def value(sheet, row, column):
+        return next(c for c in sheet["cells"] if c["row"] == f"r{row}" and c["column"] == f"c{column}")
+
+    # 既定名の未参照部品の値でなく、相対・絶対の関係参照を実際のXMLで解決する。
+    preview = intake.Xlsx(original).preview("原表", "A1:E5")
+    assert not preview["blocked"]
+    with expected_error(ValueError, match="同意|中止"):
+        intake.accepted(preview, False)
+    sheet = intake.accepted(preview, True)
+    assert value(sheet, 2, 1)["input"] == {"kind": "text", "value": "0007"}
+    assert value(sheet, 2, 2)["style"]["borders"]["left"] == {"line": "solid", "width": 1, "color": "#7799aa"}
+    assert value(sheet, 4, 2)["result"] == {"kind": "number", "value": 42}
+    assert digest(original) == original_hash
+
+    for name in ("BODY_BUCKET", "QUEUE_URL", "ENCODER", "DSQL_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    doc = create(client, approval=False)
+    url = "/api/documents/" + doc["id"]
+    attachments = [{"name": "original.xlsx", "data": base64.b64encode(original).decode()}]
+    old = client.post(
+        url + "/revisions",
+        json={
+            "title": "旧版",
+            "expected": doc["sequence"],
+            "sections": [{"heading": "明細", "text": "旧本文"}],
+            "attachments": attachments,
+        },
+    )
+    assert old.status_code == 201
+    doc = old.json()
+    old_version = doc["published"]
+    draft = {
+        "title": "原本",
+        "expected": doc["sequence"],
+        "generation": 0,
+        "text": "## 明細\n旧本文",
+        "attachments": attachments,
+    }
+    assert client.put(url + "/personal-draft", json=draft).status_code == 200
+
+    def state():
+        return db_snapshot(), {
+            p.name: digest(p.read_bytes()) for p in (tmp_path / "objects").glob("*") if p.is_file()
+        }
+
+    before = state()
+    for case, replacement in (
+        ("missing", 'Target="data/missing.xml"'),
+        ("external", 'TargetMode="External" Target="data/values.xml"'),
+        ("out-of-root", 'Target="../values.xml"'),
+        ("fragment", 'Target="data/values.xml#fragment"'),
+        ("escaped", 'Target="data/%76alues.xml"'),
+    ):
+        payload = dict(parts)
+        payload[relation] = payload[relation].replace('Target="data/values.xml"', replacement)
+        invalid = xlsx(payload)
+        before_hash = digest(invalid)
+        with expected_error(ValueError, match="部品参照"):
+            intake.Xlsx(invalid)
+        assert digest(invalid) == before_hash and state() == before
+        receipt["cases"].append([case, before_hash, "refused"])
+    for case, payload in (
+        (
+            "duplicate-relation",
+            {
+                relation: parts[relation].replace(
+                    "</Relationships>",
+                    f'<Relationship Id="rId5" Type="{OFFICE_REL}/sharedStrings" '
+                    'Target="sharedStrings.xml"/></Relationships>',
+                )
+            },
+        ),
+        (
+            "wrong-type",
+            {
+                content: parts[content].replace(
+                    '"/xl/data/values.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"',
+                    '"/xl/data/values.xml" ContentType="application/xml"',
+                )
+            },
+        ),
+        ("wrong-root", {"xl/data/formats.xml": xml("workbook", "")}),
+        (
+            "duplicate-type",
+            {
+                content: parts[content].replace(
+                    "</Types>",
+                    '<Override PartName="/xl/data/values.xml" '
+                    'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>',
+                )
+            },
+        ),
+    ):
+        invalid = xlsx({**parts, **payload})
+        with expected_error(ValueError, match="部品"):
+            intake.Xlsx(invalid)
+        assert state() == before
+        receipt["cases"].append([case, digest(invalid), "refused"])
+    # 形式の入替えも確定させない。
+    for raw in ("ID,金額\n001,42".encode(), original):
+        with expected_error(ValueError):
+            if raw == original:
+                intake.csv_rows(raw, "utf-8-sig", ",")
+            else:
+                intake.Xlsx(raw)
+        assert state() == before
+    table_id = doc["id"] + "/imported"
+    marker = "<!--表計算:" + table_id + "-->"
+    workbook = {
+        "format_version": 1,
+        "document": doc["id"],
+        "tables": [{"id": table_id, "name": "新規取込", "sheets": [deepcopy(sheet)]}],
+        "placements": [{"table": table_id, "section": 1}],
+    }
+    normalized = Workbook.model_validate(workbook).model_dump()
+    draft = {**draft, "generation": 1, "text": "## 明細\n" + marker, "spreadsheet": workbook}
+    # プレビューを迂回した不正型・誤った計算結果はAPIでも実際に拒否する。
+    for case, key, field in (
+        ("type", "input", {"kind": "number", "value": "0007"}),
+        ("formula-result", "result", {"kind": "number", "value": 0}),
+    ):
+        damaged = deepcopy(workbook)
+        cell = (
+            value(damaged["tables"][0]["sheets"][0], 2, 1)
+            if key == "input"
+            else value(damaged["tables"][0]["sheets"][0], 4, 2)
+        )
+        cell[key] = field
+        rejected_draft = client.put(url + "/personal-draft", json={**draft, "spreadsheet": damaged})
+        rejected_revision = client.post(
+            url + "/revisions",
+            json={
+                "title": "不正",
+                "expected": doc["sequence"],
+                "sections": [{"heading": "明細", "text": marker}],
+                "spreadsheet": damaged,
+                "attachments": attachments,
+            },
+        )
+        assert rejected_draft.status_code == rejected_revision.status_code == 422
+        assert state() == before
+        receipt["cases"].append([case, 422, 422])
+    saved = client.put(url + "/personal-draft", json=draft)
+    assert saved.status_code == 200
+    saved = client.get(url + "/personal-draft")
+    assert saved.status_code == 200 and saved.json()["draft"]["spreadsheet"] == normalized
+    assert saved.json()["draft"]["attachments"] == attachments
+    assert client.get(url).json()["id"] == old_version
+    new = client.post(
+        url + "/revisions",
+        json={
+            "title": "新規取込",
+            "expected": doc["sequence"],
+            "sections": [{"heading": "明細", "text": marker}],
+            "spreadsheet": workbook,
+            "attachments": attachments,
+        },
+    )
+    assert new.status_code == 201
+    login("reader")
+    actual = client.get(url)
+    assert actual.status_code == 200 and actual.json()["spreadsheet"] == normalized
+    assert actual.json()["id"] != old_version
+    attachment = client.get(url + "/attachments/original.xlsx")
+    assert attachment.status_code == 200 and attachment.content == original
+    assert state()[1][old_version] == before[1][old_version]
+    receipt["published"] = [old_version, actual.json()["id"]]
+    receipt["attachment"] = digest(attachment.content)
+    receipt["readback"] = [value(sheet, 2, 1)["input"], value(sheet, 2, 2)["style"], value(sheet, 4, 2)["result"]]
+    record_property("import_declared274", json.dumps(receipt, ensure_ascii=False, sort_keys=True))

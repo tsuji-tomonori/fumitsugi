@@ -16,7 +16,7 @@ from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from reader import reader, resume_reader
 from reader_ai import reader_panel, select_citation
-from reader_state import clear_reader_chat
+from reader_state import clear_reader_chat, refresh_visible_results
 from review_ui import reviews
 from session import (
     ResourceUnavailable,
@@ -902,7 +902,7 @@ def session_changed(event):
 def visibility_changed(_):
     if document.hidden:
         close_search()
-        keep = bool(state.get("reader_turns") or state.get("reader_question"))
+        keep = bool(state.get("reader_turns") or state.get("reader_question") or state.get("reader_request"))
         clear_reader_chat(state)
 
         if state.get("feed"):
@@ -918,8 +918,12 @@ def visibility_changed(_):
             render()
     elif state.pop("refresh_feed", False) and state.get("page") == "公開通知":
         asyncio.ensure_future(perform(open_messages, ()))
-    elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
-        asyncio.ensure_future(perform(visit, (href, True)))
+    elif href := state.get("refresh_results"):
+        asyncio.ensure_future(
+            refresh_visible_results(
+                state, href, lambda: bool(document.hidden), lambda target: perform(visit, (target, True))
+            )
+        )
 
 
 document.addEventListener("visibilitychange", create_proxy(visibility_changed))

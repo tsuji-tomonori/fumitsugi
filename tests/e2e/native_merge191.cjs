@@ -27,7 +27,9 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     const gray={line:"dotted",width:1,color:"#808080"},navy={line:"solid",width:3,color:"#223366"};
     const book={format_version:1,document:doc.id,placements:[{section:1,table:id}],tables:[{id,name:"帳票",sheets:[{
       id:"sheet",name:"明細",rows:Array.from({length:5},(_,i)=>({id:"r"+(i+1)})),columns:Array.from({length:5},(_,i)=>({id:"c"+(i+1)})),
+      data_tables:[{id:"sort",name:"並べ替え対象",range:{first_row:"r1",last_row:"r3",first_column:"c1",last_column:"c1"},filters:[]}],
       cells:[
+        {row:"r1",column:"c1",input:{kind:"text",value:"分類"}},{row:"r2",column:"c1",input:{kind:"text",value:"B"}},{row:"r3",column:"c1",input:{kind:"text",value:"A"}},
         {row:"r1",column:"c2",input:{kind:"blank",value:null},style:{borders:{bottom:navy}}},{row:"r2",column:"c2",input:{kind:"text",value:"表題"},style:{alignment:"right",borders:{right:gray}}},
         {row:"r2",column:"c3",input:{kind:"text",value:"001"},style:{borders:{bottom:gray}}},{row:"r2",column:"c4",input:{kind:"blank",value:null},style:{borders:{right:navy}}},
         {row:"r3",column:"c4",input:{kind:"text",value:"=1+2"},style:{borders:{right:navy,bottom:navy}}},{row:"r2",column:"c5",input:{kind:"text",value:"隣"}}
@@ -76,6 +78,82 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     assert.equal(await cell(1,1).evaluate(el=>getComputedStyle(el).borderRightStyle),"dotted");
     assert.equal(await cell(2,3).evaluate(el=>getComputedStyle(el).borderBottomColor),"rgb(208, 48, 48)");
     await button("行列・セルの操作を元に戻す").click();assert.equal(await merged.getAttribute("colspan"),"3");
+    // 分断を生じる範囲操作は、実操作に先立つ対象番地付きの拒否で何も変更しない。
+    await click(1,1);
+    await dialog.getByText("コピー・連続入力・検索置換",{exact:true}).click();
+    await page.locator("#grid-paste-text").fill("分断");
+    await button("TSVを値として貼り付け").click();
+    assert.match(await page.locator("#grid-message").innerText(),/B2:D3/,"[merge191-merge-reject-split-paste]");
+    assert.equal(await merged.innerText(),"表題");
+    await button("範囲を切り取り").click();
+    assert.match(await page.locator("#grid-message").innerText(),/B2:D3/);
+    await dialog.getByText("行の操作",{exact:true}).click();
+    await button("行を後へ移動").click();
+    assert.match(await page.locator("#grid-message").innerText(),/B2:D3/,"[merge191-merge-reject-split-move]");
+    await dialog.getByText("明細テーブル・並べ替え・絞り込み",{exact:true}).click();
+    await page.locator("#grid-table-select").selectOption("sort");
+    await page.locator("#grid-table-sort-col-1").selectOption("c1");
+    await page.locator("#grid-table-sort-kind-1").selectOption("text");
+    await button("並べ替えを適用").click();
+    assert.match(await page.locator("#grid-message").innerText(),/B2:D3/,"[merge191-merge-reject-split-sort]");
+    assert.deepEqual([await cell(1,0).innerText(),await cell(2,0).innerText()],["B","A"]);
+    assert.equal(await merged.getAttribute("colspan"),"3");
+
+    // 真の管理数式を含む領域を作り、明示確定以外の経路で式が消えないことを確認。
+    async function write(r,c,text,kind,displayed){
+      await click(r,c);await button("セルを編集").click();
+      await page.locator("#grid-value").fill(text);await page.locator("#grid-value-kind").selectOption(kind);
+      await button("セル入力を確定").click();
+      await page.waitForFunction(({r,c,displayed})=>document.querySelector('[data-grid-row="'+r+'"][data-grid-column="'+c+'"]')?.innerText===displayed,{r,c,displayed},{timeout:5000});
+    }
+    await write(3,0,"10","number","10");await write(3,1,"=2+3","formula","5");await write(4,0,"7","number","7");
+    await write(4,4,"=SUM(A4:B5)","formula","22");
+    const aligned=await cell(3,0).evaluate(el=>getComputedStyle(el).textAlign);
+    await select(3,0,4,1);
+    await page.locator("#grid-merge-mode").selectOption("rectangle");
+    await page.locator("#grid-merge-center").uncheck();
+    await button("結合する").click();
+    assert.match(await prompt.innerText(),/B4 formula: =2\+3/,"[merge191-managed-formula-preview]");
+    assert.match(await prompt.innerText(),/A5 number: 7/);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"grid-merge-cancel");
+    if(width===1280) await capture(page,"native-merge-formula-confirm",prompt);
+    else await capture(page,"native-merge-formula-confirm-320",prompt);
+    await button("結合を取消").click();
+    assert.equal(await cell(3,1).innerText(),"5");
+    assert.equal(await cell(4,4).innerText(),"22","[merge191-managed-default-cancel]");
+    if(width===1280) await capture(page,"native-merge-formula-cancel",cell(4,4));
+    else await capture(page,"native-merge-formula-cancel-320",cell(4,4));
+    await select(3,0,4,1);await button("結合する").click();await button("左上だけ残して結合").click();
+    assert.equal(await cell(3,0).getAttribute("rowspan"),"2");assert.equal(await cell(3,0).getAttribute("colspan"),"2");
+    assert.equal(await cell(3,0).evaluate(el=>getComputedStyle(el).textAlign),aligned);
+    assert.equal(await cell(4,4).innerText(),"10","[merge191-managed-range-once]");
+    if(width===1280) await capture(page,"native-merge-formula-recalculated",cell(4,4));
+    else await capture(page,"native-merge-formula-recalculated-320",cell(4,4));
+    await button("行列・セルの操作を元に戻す").click();
+    assert.equal(await cell(3,1).innerText(),"5");await click(3,1);
+    assert.equal(await page.locator("#grid-formula-text").inputValue(),"=2+3","[merge191-managed-undo-restores]");
+    assert.equal(await cell(4,4).innerText(),"22");
+    const formulaBar=dialog.getByText("数式バー",{exact:true});
+    await formulaBar.click();
+    assert.equal(await page.locator("#grid-formula-text").inputValue(),"=2+3");
+    if(width===1280) await capture(page,"native-merge-formula-undo",page.locator("#grid-formula-text"));
+    else await capture(page,"native-merge-formula-undo-320",page.locator("#grid-formula-text"));
+    await formulaBar.click();
+    await button("表計算の操作をやり直す").click();
+    await write(3,0,"12","number","12");
+    await click(3,0);await button("結合を解除").click();
+    assert.equal(await cell(3,0).innerText(),"12");
+    assert.equal(await cell(3,1).innerText(),"");assert.equal(await cell(4,0).innerText(),"");
+    assert.equal(await cell(4,4).innerText(),"12","[merge191-managed-current-unmerge]");
+    if(!mobile){
+      await select(3,0,4,1);await page.locator("#grid-merge-mode").selectOption("rows");await button("結合する").click();
+      assert.equal(await cell(3,0).getAttribute("colspan"),"2");assert.equal(await cell(4,0).getAttribute("colspan"),"2");
+      await button("行列・セルの操作を元に戻す").click();
+      await select(3,0,4,1);await page.locator("#grid-merge-mode").selectOption("columns");await button("結合する").click();
+      assert.equal(await cell(3,0).getAttribute("rowspan"),"2");assert.equal(await cell(3,1).getAttribute("rowspan"),"2","[merge191-merge-row-column-modes]");
+      await button("行列・セルの操作を元に戻す").click();
+      assert.equal(await cell(4,4).innerText(),"12");
+    }
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
     const inline=page.locator('#rich-body [data-inline-row="1"][data-inline-column="1"]');
     assert.equal(await inline.getAttribute("colspan"),"3");assert.equal(await inline.getAttribute("rowspan"),"2");
@@ -86,10 +164,16 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft,saved=draft.spreadsheet.tables[0].sheets[0];
     assert.equal(saved.merges.length,2);assert.deepEqual(saved.cells.find(c=>c.row==="r2"&&c.column==="c2").style.borders.right,gray);
     assert.equal(saved.cells.find(c=>c.row==="r2"&&c.column==="c3").input.kind,"blank");
+    const total=saved.cells.find(c=>c.row==="r5"&&c.column==="c5");
+    assert.deepEqual(total.result,{kind:"number",value:12});
+    assert.equal(total.formula,"=SUM(A4:B5)");
+    const discarded=saved.cells.find(c=>c.row==="r4"&&c.column==="c2");
+    assert.equal(discarded.input.kind,"blank");assert.ok(!discarded.formula&&!discarded.result);
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await coverage.checkpoint("merge-"+width+"-edited",page);
     await page.reload();await button("自分の作業を読み込む").click();await button("整形編集").click();assert.equal(await inline.getAttribute("colspan"),"3");
     await button("表を拡大表示").click();await click(1,1);await dialog.getByText("セルの結合・解除",{exact:true}).click();await button("結合を解除").click();
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.accept()});
     await button("表の編集を取消").click();assert.equal(await inline.getAttribute("colspan"),"3");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
     if(!mobile){
@@ -98,15 +182,27 @@ module.exports=async function nativeMerge191(browser,origin,width,external,error
       assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,draft.spreadsheet);
       const reader=await context.newPage();await reader.goto(origin+"#/documents/"+doc.id);
       const rendered=reader.locator('.native-table [data-native-row="1"][data-native-column="1"]');
-      await rendered.waitFor({timeout:60000});assert.equal(await rendered.getAttribute("colspan"),"3");assert.match(await rendered.getAttribute("aria-label"),/B2:D3/);
+      await rendered.waitFor({timeout:60000});assert.equal(await rendered.getAttribute("colspan"),"3");assert.match(await rendered.getAttribute("aria-label"),/B2:D3.*表題/,"[merge191-merge-aria-published]");
+      assert.equal(await rendered.getAttribute("rowspan"),"2");
+      const publishedTotal=reader.locator('.native-table [data-native-row="4"][data-native-column="4"]');
+      assert.equal(await publishedTotal.innerText(),"12");
       await reader.emulateMedia({media:"print"});assert.match(await rendered.evaluate(el=>getComputedStyle(el).backgroundImage),/%23d03030/);await coverage.checkpoint("merge-"+width+"-reader",reader);await reader.close();
       await page.goto(origin+"#/workspace/"+doc.id);await body.waitFor();await button("整形編集").click();await button("表を拡大表示").click();
       await click(1,1);await dialog.getByText("セルの結合・解除",{exact:true}).click();await button("結合を解除").click();await button("本文へ反映して戻る").click();
       const unsaved=JSON.parse(await page.locator("#native-book").inputValue());await api("groups/"+group.id,"PUT",{...groupData,members:[],expected:group.generation});
       const rejected=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await rejected).status(),403);
       assert.deepEqual(JSON.parse(await page.locator("#native-book").inputValue()),unsaved);
-      const ownerView=await api(resource+"?workspace=true"),restored=await api(resource+"/revisions","POST",{expected:ownerView.settings.sequence,title:"初版復元 191",sections:initial.sections,spreadsheet:initial.spreadsheet});
-      assert.notEqual(restored.published,first.published);assert.deepEqual((await api(resource)).spreadsheet,initial.spreadsheet);
+      const ownerView=await api(resource+"?workspace=true");
+      const originalRequest={expected:ownerView.settings.sequence,title:"初版復元 191",sections:initial.sections,spreadsheet:initial.spreadsheet};
+      const downgrade=await request(resource+"/revisions","POST",originalRequest);
+      assert.equal(downgrade.status(),409);assert.match(await downgrade.text(),/計算済みシートを旧形式へ戻せません/);
+      assert.deepEqual((await api(resource)).spreadsheet,draft.spreadsheet);
+      // 元の内容・書式を保持しながら、管理計算の互換床だけ維持する。
+      const compatible=structuredClone(initial.spreadsheet);
+      for(const table of compatible.tables)for(const sheet of table.sheets)sheet.calculation_version=1;
+      const restored=await api(resource+"/revisions","POST",{...originalRequest,spreadsheet:compatible});
+      assert.notEqual(restored.published,first.published);
+      assert.deepEqual((await api(resource)).spreadsheet,compatible,"[merge191-compatible-original-restore]");
     }
     await coverage.checkpoint("merge-"+width+"-final",page);
     return "merge-"+width;

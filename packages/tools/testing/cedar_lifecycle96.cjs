@@ -29,7 +29,7 @@ function decision(row, policies, stale=false) {
     if(actor==="reader-voter")facts.grant.votes=["leader"];
     if(facts.extra){
       facts.extra.routeUsable=true;
-      if(row.operation==="catalog_paused")facts.extra.catalogActive=true;
+      if(row.operation==="catalog_paused"||row.operation==="catalog_metrics_paused")facts.extra.catalogActive=true;
       if(actor==="upper-auditor"&&(row.operation==="audit_snapshot_revoked"||row.operation==="audit_export_snapshot_revoked")){
         groups[facts.scopeGroups.at(-1)].leaders.push(actor);
         facts.extra.snapshotCurrent=true;

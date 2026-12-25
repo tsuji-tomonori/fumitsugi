@@ -267,9 +267,10 @@ class Calculator:
     def limit(message):
         raise FormulaLimit(message)
 
-    def __init__(self, sheet, syntax_cache=None):
+    def __init__(self, sheet, syntax_cache=None, value_cache=None):
         self.sheet = sheet
         self.syntax_cache = syntax_cache
+        self.value_cache = value_cache
         self.filtered = filtered_rows(sheet)
         self.rows = {r["id"]: i for i, r in enumerate(sheet["rows"])}
         self.cols = {c["id"]: i for i, c in enumerate(sheet["columns"])}
@@ -298,7 +299,7 @@ class Calculator:
     def parse_formula(self, text):
         if self.syntax_cache is None:
             return Parser(text).parse()
-        key = (MAX_FORMULA, MAX_TOKENS, MAX_DEPTH, text)
+        key = (MAX_FORMULA, MAX_TOKENS, MAX_DEPTH, MAX_ABS, text)
         if key not in self.syntax_cache:
             parsed = Parser(text).parse()
             # 編集中の一つの表だけに保持し、参照値・計算結果をキャッシュしない。
@@ -306,6 +307,79 @@ class Calculator:
                 self.syntax_cache.clear()
             self.syntax_cache[key] = parsed
         return self.syntax_cache[key]
+
+    def simple_inputs(self, pos, tree, context):
+        """明示数値・生セルだけの二項四則式を識別する。呼出・範囲・式依存は通常計算。"""
+        if (
+            self.value_cache is None
+            or self.merges
+            or not self.sheet.get("id")
+            or tree[0] != "binary"
+            or tree[1] not in ("+", "-", "*", "/")
+        ):
+            return None
+        refs = set()
+        inputs = []
+        cost = 1
+        for leaf in tree[2:]:
+            if leaf[0] == "value" and leaf[1] == "number":
+                cost += 1
+            elif leaf[0] == "ref":
+                try:
+                    ref = self.check(*reference(leaf[1])[:2])
+                except FormulaProblem:
+                    return None
+                if ref in self.formulas:
+                    return None
+                data = self.cells.get(ref, {}).get("input", BLANK)
+                if data["kind"] not in ("number", "blank"):
+                    return None
+                refs.add(ref)
+                inputs.append((ref, data["kind"], type(data["value"]).__name__, repr(data["value"])))
+                cost += 2
+            else:
+                return None
+        if not refs:
+            return None
+        return (
+            (self.sheet["id"], pos),
+            (
+                MAX_FORMULA,
+                MAX_TOKENS,
+                MAX_DEPTH,
+                MAX_ABS,
+                self.formulas[pos],
+                tuple(inputs),
+                context.rounding,
+                context.Emin,
+                context.Emax,
+                context.clamp,
+                tuple(context.traps.items()),
+            ),
+            refs,
+            cost,
+        )
+
+    def simple_cached(self, entry):
+        if entry is None:
+            return None
+        cache_id, signature, refs, cost = entry
+        hit = self.value_cache.get(cache_id)
+        if hit is None or hit[0] != signature:
+            return None
+        # Full evaluation would spend once for the binary operator, once for each literal,
+        # twice for each raw reference. Charge exactly that amount even on a hit.
+        self.spend(cost)
+        self.dependencies[cache_id[1]] = refs
+        return dict(hit[1])
+
+    def remember_simple(self, entry, result):
+        if entry is None:
+            return
+        cache_id, signature, _, _ = entry
+        if cache_id not in self.value_cache and len(self.value_cache) >= MAX_FORMULAS:
+            self.value_cache.clear()
+        self.value_cache[cache_id] = (signature, dict(result))
 
     def spend(self, count=1):
         self.operations += count
@@ -350,10 +424,18 @@ class Calculator:
             try:
                 with localcontext() as ctx:
                     ctx.prec = 34
-                    kind, value = self.evaluate(self.parse_formula(self.formulas[pos]))
-                    if kind == "range":
-                        fault("#VALUE!", "範囲そのものをセルの結果にはできません。")
-                    self.memo[pos] = result_value(kind, value)
+                    tree = self.parse_formula(self.formulas[pos])
+                    entry = self.simple_inputs(pos, tree, ctx)
+                    cached = self.simple_cached(entry)
+                    if cached is not None:
+                        self.memo[pos] = cached
+                    else:
+                        kind, value = self.evaluate(tree)
+                        if kind == "range":
+                            fault("#VALUE!", "範囲そのものをセルの結果にはできません。")
+                        result = result_value(kind, value)
+                        self.memo[pos] = result
+                        self.remember_simple(entry, result)
             except FormulaProblem as problem:
                 self.memo[pos] = result_value("error", problem.code)
                 self.diagnostics[pos] = problem.detail
@@ -505,9 +587,9 @@ def recalculate(sheet):
     return recalculate_owned(copy.deepcopy(sheet))
 
 
-def recalculate_owned(copy_sheet, syntax_cache=None):
+def recalculate_owned(copy_sheet, syntax_cache=None, value_cache=None):
     """独立した作業コピーのみ変更する。呼出元の元データは変更しない。"""
-    calculator = Calculator(copy_sheet, syntax_cache)
+    calculator = Calculator(copy_sheet, syntax_cache, value_cache)
     memo, diagnostics, dependencies = calculator.calculate()
     for pos in calculator.formulas:
         cell = calculator.cells[pos]
@@ -520,10 +602,22 @@ def equivalent(sheet):
     return all(a.get("result") == b.get("result") for a, b in zip(sheet["cells"], expected["cells"], strict=True))
 
 
-def rewrite(formula, transform, range_transform=None):
+def cached_tokens(formula, cache):
+    if cache is None:
+        return tokens(formula)
+    key = (MAX_FORMULA, MAX_TOKENS, formula)
+    if key not in cache:
+        parsed = tuple(tokens(formula))
+        if len(cache) >= MAX_FORMULAS:
+            cache.clear()
+        cache[key] = parsed
+    return cache[key]
+
+
+def rewrite(formula, transform, range_transform=None, *, token_cache=None):
     pieces = []
     cursor = 0
-    items = tokens(formula)
+    items = cached_tokens(formula, token_cache)
     for i, (kind, text, start, end) in enumerate(items):
         if start < cursor:
             continue

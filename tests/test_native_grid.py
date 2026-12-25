@@ -1,6 +1,7 @@
 """#189のグリッド編集。表ID・行列ID・セルを別々に保持する。"""
 
 import copy
+from pathlib import Path
 
 import pytest
 
@@ -20,7 +21,7 @@ def fixture():
     return grid
 
 
-def test_native_grid_selection_and_values():
+def test_native_grid_selection_and_values(expected_error):
     """選択範囲を拡張し、文字列と数値の入力境界・型を維持し、消去を元に戻せる。"""
     grid = fixture()
     assert [column_label(i) for i in (0, 25, 26, 99)] == ["A", "Z", "AA", "CV"]
@@ -43,13 +44,13 @@ def test_native_grid_selection_and_values():
     assert grid.cell()["input"] == {"kind": "text", "value": "日本語\n=1+2"}
     grid.move(1, 1, edge=True)
     assert grid.selection == "D4"
-    with pytest.raises(ValueError, match="数値"):
+    with expected_error(ValueError, match="数値"):
         grid.write("001", True)
-    with pytest.raises(ValueError, match="8,000"):
+    with expected_error(ValueError, match="8,000"):
         grid.write("😀" * 8001)
     grid.write("😀" * 8000)
     assert grid.cell()["input"]["value"] == "😀" * 8000
-    with pytest.raises(ValueError, match="数値"):
+    with expected_error(ValueError, match="数値"):
         grid.write("1000000000000001", True)
     assert grid.cell()["input"]["value"] == "😀" * 8000
     grid.write("1000000000000000", True)
@@ -62,7 +63,7 @@ def test_native_grid_selection_and_values():
         for col in maximum.sheet["columns"]
     ]
     maximum.select(50, 0)
-    with pytest.raises(ValueError, match="セルの上限"):
+    with expected_error(ValueError, match="セルの上限"):
         maximum.write("増やさない")
     assert len(maximum.sheet["cells"]) == 5000
     maximum.select(0, 0)
@@ -70,7 +71,79 @@ def test_native_grid_selection_and_values():
     assert len(maximum.sheet["cells"]) == 5000
 
 
-def test_native_grid_axis_and_dimensions():
+def test_native_grid189_keyboard_axis_acceptance():
+    """選択・キー・寸法・本文位置の実ブラウザー観測を登録し、軸と値の取消を独立に照合する。"""
+    from packages.tools.ci.native_spreadsheet_browser import GRID_SCRIPT
+
+    flow = GRID_SCRIPT.read_text()
+    markers = (
+        "pc-drag",
+        "delete-undo",
+        "aria-position",
+        "keyboard-move",
+        "keyboard-cancel",
+        "editor-caret-only",
+        "delete-cancel-dimensions",
+        "row-move",
+        "row-visibility",
+        "freeze-release",
+        "auto-row",
+        "auto-column",
+        "edge-cell",
+        "return-document-position",
+    )
+    assert all(flow.count(f"[grid189-{marker}]") == 1 for marker in markers)
+    assert (
+        "for(const width of [1280,390,320])gridCases.push(await gridFlow("
+        in Path("tests/e2e/native_tables.cjs").read_text()
+    )
+    assert "Input.imeSetComposition" in flow and "Input.dispatchTouchEvent" in flow
+    pyodide_native_grid189_keyboard_axis_acceptance()
+
+
+def test_native_grid189_accessibility_scroll_acceptance():
+    """表計算の支援技術・編集確定・列削除取消・実横移動を三幅ブラウザーの実導線へ固定する。"""
+    from packages.tools.ci.native_spreadsheet_browser import GRID_SCRIPT
+
+    flow = GRID_SCRIPT.read_text()
+    for marker in ("ax-tree", "edit-tab", "column-delete-cancel", "horizontal-scroll"):
+        assert flow.count(f"[grid189-{marker}]") == 1
+    assert "Accessibility.getFullAXTree" in flow
+    assert "horizontal.end>horizontal.start" in flow and "horizontal.actualOuter,horizontal.outer" in flow
+    assert 'page.locator("#grid-value").press("Tab")' in flow
+    assert (
+        "for(const width of [1280,390,320])gridCases.push(await gridFlow("
+        in Path("tests/e2e/native_tables.cjs").read_text()
+    )
+
+
+def pyodide_native_grid189_keyboard_axis_acceptance():
+    """同じ純処理をCPythonと実配布Wasmで照合する。"""
+    # 表の移動は番地を変えるが、行列ID・値・保存寸法は変えない。
+    grid = fixture()
+    grid.select(1, 1)
+    grid.resize("row", 77)
+    grid.resize("column", 166)
+    original = copy.deepcopy(grid.table)
+    grid.structure("row", "up")
+    assert grid.active == (0, 1) and grid.cell()["input"]["value"] == 15
+    assert grid.sheet["rows"][0]["size"] == 77
+    grid.undo()
+    assert grid.table == original and grid.active == (1, 1)
+    grid.hide("row")
+    assert grid.sheet["rows"][1]["hidden"] is True
+    grid.undo()
+    assert grid.table == original and grid.active == (1, 1)
+    grid.auto_size("row")
+    assert grid.sheet["rows"][1]["size"] == 36
+    grid.undo()
+    grid.auto_size("column")
+    assert grid.sheet["columns"][1]["size"] == 64
+    grid.undo()
+    assert grid.table == original
+
+
+def test_native_grid_axis_and_dimensions(expected_error):
     """行列を挿入・移動・削除し、値と寸法・固定の正当な境界を維持する。"""
     grid = fixture()
     table_id = grid.table["id"]
@@ -102,10 +175,10 @@ def test_native_grid_axis_and_dimensions():
     for axis in ("row", "column"):
         before = copy.deepcopy(grid.table)
         for size in (0, 2001):
-            with pytest.raises(ValueError, match="寸法"):
+            with expected_error(ValueError, match="寸法"):
                 grid.resize(axis, size)
         for count in (-1, len(grid.sheet[axis + "s"]) + 1):
-            with pytest.raises(ValueError, match="固定"):
+            with expected_error(ValueError, match="固定"):
                 grid.freeze(axis, count)
         assert grid.table == before
         grid.resize(axis, 1)
@@ -113,8 +186,52 @@ def test_native_grid_axis_and_dimensions():
         grid.freeze(axis, len(grid.sheet[axis + "s"]))
         assert all(item["frozen"] for item in grid.sheet[axis + "s"])
 
+    # Column autosizing uses the actual visible text width without changing
+    # stored text. Reject a structure change that removes the final visible
+    # cell axis and reject insertion past either physical dimension limit.
+    small = Grid(new_table(DOC, "寸法境界", 3, 3))
+    small.write("日本語ABC")
+    small.auto_size("column")
+    assert small.sheet["columns"][0]["size"] == 96
+    assert small.cell()["input"]["value"] == "日本語ABC"
+    before = copy.deepcopy(small.table)
+    small.structure("row", "up")
+    assert small.table == before
+    small.select(0, 0)
+    small.select(2, 2, extend=True)
+    with expected_error(ValueError, match="表示する行列"):
+        small.structure("row", "delete")
+    with expected_error(ValueError, match="表示する行列"):
+        small.hide("column")
+    with expected_error(ValueError, match="行列操作"):
+        small.structure("row", "unknown")
+    assert small.table == before
+    for axis, rows, columns in (("row", 1000, 1), ("column", 1, 100)):
+        full = Grid(new_table(DOC, "最大寸法", rows, columns))
+        before = copy.deepcopy(full.table)
+        with expected_error(ValueError, match="行列数の上限"):
+            full.structure(axis, "insert")
+        assert full.table == before
 
-def test_native_grid_protects_references_and_format():
+    # Applying/removing styles to an absent cell must not change input. A
+    # heading preset creates only the selected blanks and undo restores absence.
+    styled = Grid(new_table(DOC, "空白書式", 3, 3))
+    before = copy.deepcopy(styled.table)
+    styled.select(0, 1, extend=True)
+    styled.format_preset("heading")
+    for column in (0, 1):
+        assert styled.cell(0, column)["input"] == {"kind": "blank", "value": None}
+        assert styled.cell(0, column)["style"] == {
+            "bold": True,
+            "alignment": "center",
+            "background": "#e3eafa",
+            "foreground": "#223366",
+        }
+    styled.undo()
+    assert styled.table == before
+
+
+def test_native_grid_protects_references_and_format(expected_error):
     """未対応の数式や結合がある行列を壊さず、旧形式と追加表示属性を厳格に検証する。"""
     grid = fixture()
     table = grid.table
@@ -130,7 +247,7 @@ def test_native_grid_protects_references_and_format():
     pyodide_grid_protection(grid)
     invalid = copy.deepcopy(canonical)
     invalid["tables"][0]["sheets"][0]["rows"][1]["frozen"] = True
-    with pytest.raises(ValueError, match="先頭から"):
+    with expected_error(ValueError, match="先頭から"):
         Workbook.model_validate(invalid)
 
 
@@ -198,6 +315,61 @@ def test_native_borders_single_edges(expected_error):
     with expected_error(ValueError):
         grid.border_edges({(5, 0, "top")}, red)
     assert grid.sheet == before
+
+
+def test_native_border190_complete_edge_acceptance():
+    """全方向の辺・色見本・連続描画・承認版の検査を登録し、保存辺の一意性と取消を独立に照合する。"""
+    from packages.tools.ci.native_spreadsheet_browser import BORDER_SCRIPT, REVIEW_SCRIPT
+
+    flows = BORDER_SCRIPT.read_text() + REVIEW_SCRIPT.read_text()
+    for marker in (
+        "custom-preview",
+        "edge-options",
+        "clear-grid",
+        "stroke-crossing-edge",
+        "stroke-single-undo",
+        "stroke-turn",
+        "pixel-double-location",
+        "approved-draft",
+        "approval-diff",
+        "review-no-page-overflow",
+        "approved-print",
+        "unselected-readback",
+    ):
+        assert flows.count(f"[border190-{marker}]") == 1
+    assert "Input.dispatchTouchEvent" in BORDER_SCRIPT.read_text()
+    pyodide_native_border190_complete_edge_acceptance()
+
+
+def pyodide_native_border190_complete_edge_acceptance():
+    """同じ全方向の辺・保存・取消の純本文をCPythonとWasm両方で実行する。"""
+    from packages.frontend.src.web_app.native_borders import Borders, border_value, selected_edges, stroke_side
+
+    rect = (0, 0, 100, 40)
+    # 交差点そのものでは旧規則は近い横辺を選ぶが、縦移動では左辺だけを選ぶ。
+    assert stroke_side(rect, (3, 1), (0, 20)) == "left"
+    assert stroke_side(rect, (3, 1), (20, 0)) == "top"
+    assert stroke_side(rect, (97, 39), (0, -20)) == "right"
+    assert stroke_side(rect, (97, 39), (-20, 0)) == "bottom"
+    assert stroke_side(rect, (3, 1), (0, 0)) == "top"
+    assert stroke_side(rect, (3, 1), (4, 4)) == "top"
+    assert stroke_side(rect, (50, 20), (10, 0)) is None
+    assert stroke_side(rect, (50, 1), (1, 10)) is None
+    grid = Grid(new_table(DOC, "罫線", 5, 5))
+    grid.select(1, 1)
+    grid.select(3, 3, extend=True)
+    custom = border_value("dashed", 6, "#13579b")
+    original = copy.deepcopy(grid.table)
+    for side in ("top", "left", "right", "bottom", "grid"):
+        grid.borders(side, custom)
+        for r, c, edge in selected_edges(grid.bounds, side):
+            assert Borders(grid.sheet).line(r, c, edge) == custom
+        assert Borders(grid.sheet).line(0, 0, "top") is None
+        grid.undo()
+        assert grid.table == original
+    grid.borders("grid", custom)
+    grid.borders("none", None)
+    assert all(Borders(grid.sheet).line(r, c, edge) is None for r, c, edge in selected_edges(grid.bounds, "none"))
 
 
 def test_native_borders_render_and_rollback(expected_error):
@@ -324,6 +496,185 @@ def test_native_merge_preserves_boundaries_and_values(expected_error):
         grid.merge("rectangle", False)
     assert grid.sheet == unchanged
     assert_native_merge_hidden_legacy_navigation(expected_error)
+
+    # A new blank centered caption owns only its anchor, and invalid merge
+    # boundaries must not leave cells or records behind.
+    empty = Grid(new_table(DOC, "結合の境界", 4, 4))
+    before = copy.deepcopy(empty.table)
+    with expected_error(ValueError, match="解除する結合範囲"):
+        empty.unmerge()
+    with expected_error(ValueError, match="2つ以上"):
+        empty.merge("rectangle", False)
+    with expected_error(ValueError, match="結合方法"):
+        empty.merge("unknown", False)
+    assert empty.table == before
+    empty.select(1, 1, extend=True)
+    empty.merge("rectangle", True)
+    assert empty.cell()["input"]["kind"] == "blank"
+    assert empty.cell()["style"]["alignment"] == "center"
+    empty.undo()
+    assert empty.table == before
+    empty.sheet["rows"][1]["hidden"] = True
+    empty.select(0, 0)
+    empty.select(2, 1, extend=True)
+    before = copy.deepcopy(empty.table)
+    with expected_error(ValueError, match="非表示または固定"):
+        empty.merge("rectangle", False)
+    assert empty.table == before
+
+
+def test_native_merge191_managed_formula(expected_error):
+    """管理数式の明示取消・再計算と参照先を同じ正本で照合し、実ブラウザーの結合観測を登録する。"""
+    from packages.tools.ci.native_spreadsheet_browser import MERGE_SCRIPT
+
+    flow = MERGE_SCRIPT.read_text()
+    markers = (
+        "managed-formula-preview",
+        "managed-default-cancel",
+        "managed-undo-restores",
+        "managed-range-once",
+        "managed-current-unmerge",
+        "merge-row-column-modes",
+        "merge-reject-split-paste",
+        "merge-reject-split-move",
+        "merge-reject-split-sort",
+        "merge-aria-published",
+        "compatible-original-restore",
+    )
+    assert all(flow.count(f"[merge191-{marker}]") == 1 for marker in markers)
+    pyodide_native_merge191_managed_formula(expected_error)
+
+
+def pyodide_native_merge191_managed_formula(expected_error):
+    """結合前の式と結果・罫線を丸ごと復元し、管理対象の参照再計算と拒否を純処理で確かめる。"""
+    from packages.frontend.src.web_app.native_borders import Borders, border_value
+
+    g = Grid(new_table(DOC, "結合管理式", 6, 6))
+    g.sheet_rename("明細")
+    for r, c, text, kind in (
+        (1, 1, "10", "number"),
+        (1, 2, "=2+3", "formula"),
+        (2, 3, "7", "number"),
+        (0, 5, "=SUM(B2:D3)", "formula"),
+        (1, 5, "=C2", "formula"),
+    ):
+        g.select(r, c)
+        g.write(text, kind=kind)
+    g.select(1, 2)
+    navy = border_value("double", 3, "#223366")
+    g.borders("bottom", navy)
+    g.sheet_add("集計", 5, 5)
+    g.select(0, 0)
+    g.write("=SUM('明細'!B2:D3)", kind="formula")
+    g.choose_sheet(0)
+    g.select(1, 1)
+    g.select(2, 3, True)
+    original = copy.deepcopy(g.table)
+    assert g.cell(0, 5)["result"]["value"] == 22
+    assert g.merge_preview("rectangle") == [
+        (1, 2, {"kind": "formula", "value": "=2+3"}),
+        (2, 3, {"kind": "number", "value": 7}),
+    ]
+    with expected_error(ValueError, match="確認"):
+        g.merge("rectangle", False)
+    assert g.table == original
+    g.merge("rectangle", False, confirmed=True)
+    combined = copy.deepcopy(g.table)
+    assert g.cell(0, 5)["result"]["value"] == 10
+    assert g.cell(1, 5)["result"]["value"] == 10
+    interior = next(
+        item
+        for item in g.sheet["cells"]
+        if item["row"] == g.sheet["rows"][1]["id"] and item["column"] == g.sheet["columns"][2]["id"]
+    )
+    assert interior["input"] == {"kind": "blank", "value": None}
+    assert not interior.get("formula") and not interior.get("result")
+    assert Borders(g.sheet).line(1, 2, "bottom") == navy
+    assert combined["sheets"][1]["cells"][0]["result"]["value"] == 10
+    g.undo()
+    assert g.table == original and g.cell(1, 2)["formula"] == "=2+3"
+    assert g.cell(1, 2)["result"]["value"] == 5
+    g.redo()
+    assert g.table == combined
+    g.write("12", kind="number")
+    g.unmerge()
+    assert g.cell(1, 1)["input"]["value"] == 12
+    assert g.cell(1, 2)["input"]["kind"] == "blank"
+    assert g.cell(2, 3)["input"]["kind"] == "blank"
+    assert g.cell(0, 5)["result"]["value"] == 12
+    assert g.cell(1, 5)["result"] == {"kind": "blank", "value": None}
+    assert g.table["sheets"][1]["cells"][0]["result"]["value"] == 12
+    assert Borders(g.sheet).line(1, 2, "bottom") == navy
+
+    # 結合によって起点式から自己参照が生じる場合は、新しいエラーを保存させない。
+    bad = Grid(new_table(DOC, "循環境界", 4, 4))
+    bad.select(1, 2)
+    bad.write("2", kind="number")
+    bad.select(1, 1)
+    bad.write("=C2+1", kind="formula")
+    bad.select(1, 2, True)
+    before = copy.deepcopy(bad.table)
+    with expected_error(ValueError, match="新しい計算エラー"):
+        bad.merge("rectangle", False, confirmed=True)
+    assert bad.table == before and bad.cell(1, 1)["result"]["value"] == 3
+
+    # 分断操作の失敗は対象番地と結合範囲を示し、一切確定しない。
+    bad.select(2, 0)
+    bad.select(3, 1, True)
+    bad.merge("rectangle", False)
+    bad.select(2, 0)
+    before = copy.deepcopy(bad.table)
+    with expected_error(ValueError, match="A3:B4"):
+        bad.paste_range([[{"input": {"kind": "text", "value": "分断"}}]], "values")
+    with expected_error(ValueError, match="A3:B4"):
+        bad.structure("row", "down")
+    with expected_error(ValueError, match="A3:B4"):
+        bad.sort_named("unknown", [], temporary=False)
+    assert bad.table == before
+
+    # 結合とは重ならない範囲の貼り付けは引き続き可能。
+    from packages.frontend.src.web_app.native_batch import parse_tsv
+
+    bad.select(0, 3)
+    bad.paste_range(parse_tsv("範囲外"), "values")
+    assert bad.cell()["input"]["value"] == "範囲外"
+    bad.undo()
+    assert bad.table == before
+
+    # 既存エラーの式を再計算しても、新しいエラーがなければ無関係な結合を拒まない。
+    prior_error = Grid(new_table(DOC, "既存エラー", 5, 5))
+    prior_error.select(0, 4)
+    prior_error.write("=1/0", kind="formula")
+    prior_error.select(2, 0)
+    prior_error.select(3, 1, True)
+    prior_error.merge("rectangle", False)
+    assert prior_error.cell(0, 4)["result"] == {"kind": "error", "value": "#DIV/0!"}
+    prior_error.unmerge()
+    assert prior_error.cell(0, 4)["result"]["value"] == "#DIV/0!"
+
+    legacy = Grid(new_table(DOC, "旧数式の結合", 4, 4))
+    legacy.select(0, 0)
+    legacy.select(1, 1, True)
+    legacy.merge("rectangle", False)
+    legacy.select(3, 3)
+    legacy.write("3", kind="number")
+    legacy.cell().update(formula="=1+2", result={"kind": "number", "value": 3})
+    legacy.select(0, 0)
+    old = copy.deepcopy(legacy.table)
+    with expected_error(ValueError, match="保護"):
+        legacy.unmerge()
+    assert legacy.table == old
+
+    plain = Grid(new_table(DOC, "通常の並べ替え", 4, 4))
+    for row, value in enumerate(("分類", "B", "A")):
+        plain.select(row, 0)
+        plain.write(value)
+    plain.select(0, 0)
+    plain.select(2, 0, True)
+    named = plain.create_named("分類")
+    column = plain.sheet["columns"][0]["id"]
+    plain.sort_named(named, [{"column": column, "kind": "text", "direction": "asc"}])
+    assert [plain.cell(row, 0)["input"]["value"] for row in (1, 2)] == ["A", "B"]
 
 
 def assert_native_merge_hidden_legacy_navigation(expected_error):
@@ -492,13 +843,64 @@ def test_native_batch_tsv_copy_cut_fill_atomic(expected_error):
         grid.paste_range(copied, "all")
     with expected_error(ValueError):
         grid.paste_range(copied, "formulas")
-    with expected_error(ValueError):
-        grid.fill_range("right", 1000, False)
-    assert grid.sheet == stable
+    for count in (0, 1000, 1001):
+        with expected_error(ValueError):
+            grid.fill_range("right", count, False)
+        assert grid.sheet == stable
     with expected_error(ValueError):
         parse_tsv("a" * 8001)
     with expected_error(ValueError):
         parse_tsv('"broken')
+
+    # An earlier cut descriptor cannot silently remove a source changed by
+    # another edit. A corrected fresh horizontal series keeps numeric typing.
+    fresh = Grid(new_table(DOC, "切取境界", 4, 6))
+    fresh.write("7", numeric=True)
+    source = fresh.bounds
+    old = fresh.copy_range()
+    fresh.write("9", numeric=True)
+    fresh.select(1, 0)
+    before = copy.deepcopy(fresh.table)
+    with expected_error(ValueError, match="切り取り元が変化"):
+        fresh.paste_range(old, "all", (source, old))
+    with expected_error(ValueError, match="貼付方式"):
+        fresh.paste_range(old, "unknown")
+    with expected_error(ValueError, match="消去対象"):
+        fresh.clear_range("unknown")
+    with expected_error(ValueError, match="連続入力する方向"):
+        fresh.fill_range("diagonal", 1)
+    assert fresh.table == before
+    fresh.select(0, 1)
+    fresh.write("11", numeric=True)
+    fresh.select(0, 0)
+    fresh.select(0, 1, extend=True)
+    fresh.fill_range("right", 2, True)
+    assert [fresh.cell(0, c)["input"]["value"] for c in range(4)] == [9, 11, 13, 15]
+    fresh.undo()
+    assert not fresh.cell(0, 2)
+    fresh.select(1, 0)
+    fresh.write("文字列")
+    before = copy.deepcopy(fresh.table)
+    with expected_error(ValueError, match="数値または日付"):
+        fresh.fill_range("right", 1, True)
+    assert fresh.table == before
+    fresh.select(2, 0)
+    fresh.write(str(10**15), numeric=True)
+    before = copy.deepcopy(fresh.table)
+    with expected_error(ValueError, match="数値の保存範囲"):
+        fresh.fill_range("right", 1, True)
+    assert fresh.table == before
+
+    # Moving a managed formula by transposing an old cut would alter the
+    # reference semantics. Refuse the whole operation and preserve the source.
+    fresh.select(3, 0)
+    fresh.write("=A1*2", kind="formula")
+    source, copied = fresh.bounds, fresh.copy_range()
+    fresh.select(3, 1)
+    before = copy.deepcopy(fresh.table)
+    with expected_error(ValueError, match="切り取りの転置"):
+        fresh.paste_range(copied, "transpose", (source, copied))
+    assert fresh.table == before
 
 
 def test_native_batch_search_replace_clear_history(expected_error):
@@ -513,6 +915,16 @@ def test_native_batch_search_replace_clear_history(expected_error):
     assert selected == [(0, 0, "青商品")]
     matches = grid.find_range("青", "values", True)
     assert len(matches) == 2
+    initial = copy.deepcopy(grid.table)
+    # 置換語そのものではなく、残る「商品」2文字を含む確定セルの境界。
+    with expected_error(ValueError):
+        grid.replace_range(matches, "青", "あ" * 7999, "values")
+    assert grid.table == initial
+    grid.replace_range(selected, "青", "あ" * 7998, "values")
+    assert len(grid.cell(0, 0)["input"]["value"]) == 8000
+    assert grid.cell(0, 1)["input"]["value"] == "青商品"
+    grid.undo()
+    assert grid.table == initial
     grid.replace_range(matches, "青", "赤", "values")
     assert grid.cell(0, 0)["input"]["value"] == grid.cell(0, 1)["input"]["value"] == "赤商品"
     assert grid.cell(0, 0)["style"]["bold"]
@@ -549,7 +961,7 @@ def test_native_batch_search_replace_clear_history(expected_error):
     assert grid.sheet == stable
 
 
-def test_native_grid_paste_limits():
+def test_native_grid_paste_limits(expected_error):
     """入力の矩形数、貼付UTF-8容量、編集容量、正規化した保存容量は別の境界。"""
     from packages.frontend.src.web_app.native_batch import parse_tsv
 
@@ -563,20 +975,20 @@ def test_native_grid_paste_limits():
     assert grid.cell(0, 0)["input"]["value"] == "先頭"
     assert grid.cell(49, 99)["input"]["value"] == "末尾"
     before = copy.deepcopy(grid.table)
-    with pytest.raises(ValueError, match="行列数の上限"):
+    with expected_error(ValueError, match="行列数の上限"):
         parse_tsv("\n".join("\t".join(["x"] * 82) for _ in range(61)))
     dense = parse_tsv("\n".join("\t".join(["x"] * 100) for _ in range(50)))
     assert sum(map(len, dense)) == 5000
-    with pytest.raises(ValueError, match="保存容量"):
+    with expected_error(ValueError, match="保存容量"):
         grid.paste_range(dense, "values")
     assert grid.table == before
     source = ("x" * 7999 + "\n") * 12 + "x" * 4000
     assert len(source.encode()) == 100000
     limit = parse_tsv(source)
     assert sum(map(len, limit)) == 13
-    with pytest.raises(ValueError, match="保存容量"):
+    with expected_error(ValueError, match="保存容量"):
         grid.paste_range(limit, "values")
-    with pytest.raises(ValueError, match="100KB"):
+    with expected_error(ValueError, match="100KB"):
         parse_tsv(source + "x")
     assert grid.table == before
 

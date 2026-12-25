@@ -198,7 +198,7 @@ OBSERVATIONS = {
 OBSERVATIONS["functions"] = {"functionCases", "functionObservations"}
 OBSERVATIONS["data"] = {"dataCases", "dataObservations"}
 OBSERVATIONS["pivot"] = {"pivotCases", "pivotObservations"}
-OBSERVATIONS["chart"] = {"chartCases", "chartObservations"}
+OBSERVATIONS["chart"] = {"chartCases", "chartObservations", "chartPresentation"}
 for width in (1280, 320):
     OBSERVATIONS[f"review-{width}"] = {"reviewCases", "reviewObservations", "reviewBrowser"}
     OBSERVATIONS[f"export-{width}"] = {"exportCases", "exportObservations", "exportBrowser"}
@@ -220,6 +220,10 @@ for width in native_perf_receipt.WIDTHS:
         } | PERF_RAW_KEYS
 OBSERVATIONS["bounds"] = {"gridCases", "gridObservations"}
 COMMON = {"browser", "externalRequests", "pageErrors"}
+# Validated formula input must reach the real write, not merely be read. Export must
+# reach the field-specific failure in the no-consent branch before any download.
+FORMULA_COMMIT = 'self.grid.write(text, kind="formula")'
+EXPORT_ACK_REJECTION = 'input_error(self.node("ack"), "プレビューの変換内容を確認し、同意してください。")'
 ANCHORS = {
     "base-editor": {
         "Markdown表の変換": ("native_table_ui.py", "text = replace_table(source(), candidate, table)"),
@@ -238,7 +242,7 @@ ANCHORS = {
     "formula": {
         "数式の確定": (
             "native_grid_ui.py",
-            'self.grid.write(str(node("grid-formula-text").value), kind="formula")',
+            FORMULA_COMMIT,
         )
     },
     "data": {
@@ -267,12 +271,17 @@ ANCHORS = {
     "functions": {
         "関数の確定": (
             "native_grid_ui.py",
-            'self.grid.write(str(node("grid-formula-text").value), kind="formula")',
+            FORMULA_COMMIT,
         ),
         "関数の評価": ("spreadsheet_functions.py", "spec = FUNCTIONS[name]"),
     },
 }
 
+
+# draw_tableの通常セル値を実際に描画する分岐。装飾文字列用helperのspanは別の観測位置。
+PUBLIC_CELL_DRAW = "                                        t.span(text)"
+# 集計scopeが同じ場合も異なる場合も、確定したピボット行列をグラフへ渡す位置。
+PIVOT_CHART_ROWS = 'return field_ids, result["headers"], matrix'
 
 TRAVEL_ANCHORS = {
     "markdown-convert": {
@@ -289,7 +298,7 @@ TRAVEL_ANCHORS = {
         "結合セルを保存": ("native_merges.py", 'result.setdefault("merges", []).append(record_for(result, rect))')
     },
     "formula-copy": {
-        "式を確定": ("native_grid_ui.py", 'self.grid.write(str(node("grid-formula-text").value), kind="formula")'),
+        "式を確定": ("native_grid_ui.py", FORMULA_COMMIT),
         "相対参照の連続入力": (
             "native_grid.py",
             "changed = native_batch.fill(self.sheet, self.bounds, direction, count, series)",
@@ -307,7 +316,7 @@ TRAVEL_ANCHORS = {
         "個人下書きを実保存": ("workspace.py", 'saved = await personal_request(settings["id"], body)')
     },
     "initial-published": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "pc-focus": {
@@ -319,7 +328,7 @@ TRAVEL_ANCHORS = {
         "IME変換中の確定を回避": ("native_grid_ui.py", "if self.composing or event.isComposing:"),
     },
     "pending-old": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "reject-diff": {
@@ -327,7 +336,7 @@ TRAVEL_ANCHORS = {
         "差し戻し確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
     },
     "rejected-old": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "approve-diff": {
@@ -335,7 +344,7 @@ TRAVEL_ANCHORS = {
         "承認確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
     },
     "updated-published": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "search-current": {"公開版検索結果を実表示": ("shell.py", "show_options(items + found, message)")},
@@ -349,7 +358,7 @@ TRAVEL_ANCHORS = {
             'state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',
         )
     },
-    "immediate-published": {"公開表の描画": ("native_table_ui.py", "t.span(")},
+    "immediate-published": {"公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW)},
 }
 
 
@@ -407,7 +416,7 @@ def expected_anchors(phase):
                 ),
                 "同意のない出力を拒否": (
                     "native_export_ui.py",
-                    'raise ValueError("プレビューの変換内容を確認し、同意してください。")',
+                    EXPORT_ACK_REJECTION,
                 ),
             }
         if phase.endswith("-formats"):
@@ -555,7 +564,7 @@ def expected_anchors(phase):
             return {
                 "異なるシートのピボットを描画": (
                     "spreadsheet_chart.py",
-                    "result = pivot.compute(sheet, p, table)",
+                    PIVOT_CHART_ROWS,
                 ),
                 "名前付き明細をグラフへ接続": (
                     "spreadsheet_chart.py",
@@ -651,7 +660,7 @@ def expected_anchors(phase):
                     "spreadsheet_display.py",
                     'result = {"JPY": "¥", "USD": "$", "EUR": "€", "GBP": "£"}[parts[1]] + result',
                 ),
-                "セルの描画": ("native_table_ui.py", "t.span("),
+                "セルの描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
             }
         if phase.endswith("-chart"):
             return {
@@ -676,7 +685,7 @@ def expected_anchors(phase):
             return {
                 "数式の確定": (
                     "native_grid_ui.py",
-                    'self.grid.write(str(node("grid-formula-text").value), kind="formula")',
+                    FORMULA_COMMIT,
                 ),
                 "公開申請の実行": (
                     "workspace.py",
@@ -748,7 +757,7 @@ def expected_anchors(phase):
             "SVG図形の描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
         }
     if "-reader" in phase:
-        return {"公開表の描画": ("native_table_ui.py", "t.span(")}
+        return {"公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW)}
     return {}
 
 
@@ -909,6 +918,8 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
         ):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
         comparable = row["observations"]
+        if stage == "chart":
+            native.check_chart_presentation(comparable["chartPresentation"])
         if stage == "base":
             native.check_base_capability(comparable)
         if stage.startswith("travel-"):

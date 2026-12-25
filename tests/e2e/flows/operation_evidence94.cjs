@@ -69,5 +69,10 @@ module.exports = async function operationScreens({portal,context,switchActor,cur
   const parent = page.locator("#parent");
   assert.equal(await page.locator("#name").inputValue(),project.name);
   assert.equal(await parent.inputValue(),department.id);
+  const readOnlyAppearance=()=>parent.evaluate(el=>({disabled:el.disabled,value:el.value,
+    opacity:getComputedStyle(el).opacity,outline:el.style.outline,annotation:!!el[Symbol.for("fumitsugi-guide-annotation")]}));
+  const appearance=await readOnlyAppearance();
+  assert.equal(appearance.disabled,true);assert.equal(appearance.annotation,false);
   await capture("94-transfer-saved",parent);
+  assert.deepEqual(await readOnlyAppearance(),appearance,"撮影は移管後の読み取り専用外観・実保存値を変更しない");
 };

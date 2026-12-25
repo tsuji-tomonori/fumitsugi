@@ -9,11 +9,25 @@ from urllib.parse import quote
 from js import document, window
 from native_borders import css as border_css
 from native_data_ui import append
-from native_format import css_style
+from native_format import append_marked_runs, css_style, marked_text_runs
+from native_state import checked_input, input_error, required_label
 from puepy import t
 from pyodide.ffi import create_proxy
 from session import request
-from spreadsheet_export import csv_bytes, csv_safe, print_pages, projection, svg_bytes, text_at, xlsx_bytes
+from spreadsheet_export import (
+    ExportColumnsError,
+    PrintInputError,
+    csv_bytes,
+    csv_safe,
+    export_failures,
+    physical_pages,
+    print_pages,
+    printable_height,
+    projection,
+    svg_bytes,
+    text_at,
+    xlsx_bytes,
+)
 
 
 def option(node, value, text):
@@ -29,7 +43,7 @@ def cleanup_print(_=None):
         node.remove()
 
 
-def print_preview(parent, projected, pages, revision):
+def print_preview(parent, projected, pages, revision, measuring=False):
     parent.replaceChildren()
     parent.setAttribute("data-export-sheet", projected["sheet_id"])
     parent.setAttribute("data-export-revision", revision)
@@ -40,16 +54,19 @@ def print_preview(parent, projected, pages, revision):
     for n, rows in enumerate(pages["pages"], 1):
         panel = append(parent, "section", classes="native-export-page")
         panel.className = "native-export-page"
-        panel.style.maxWidth = f"{pages['width_mm']}mm"
+        paper = append(panel, "div", classes="native-export-paper")
+        paper.className = "native-export-paper"
+        paper.style.width = f"{pages['width_mm']}mm"
         append(
-            panel, "h3", f"{projected['table']} / {projected['sheet']}　{projected['range']}　公開版 {revision}"
+            paper, "h3", f"{projected['table']} / {projected['sheet']}　{projected['range']}　公開版 {revision}"
         )
         append(
-            panel,
+            paper,
             "p",
-            f"{pages['paper']} {pages['orientation']}　余白 {pages['margin']} mm・{n} / {len(pages['pages'])}",
+            f"{pages['paper']} {pages['orientation']}　余白 {pages['margin']} mm・"
+            + ("9999 / 9999" if measuring else f"{n} / {len(pages['pages'])}"),
         )
-        tab = append(panel, "table", aria_label="選択範囲の印刷 " + str(n))
+        tab = append(paper, "table", aria_label="選択範囲の印刷 " + str(n))
         tab.style.width = "100%" if pages["fit"] else "max-content"
         colgroup = append(tab, "colgroup")
         total = sum(v or 96 for v in projected["column_sizes"])
@@ -65,32 +82,73 @@ def print_preview(parent, projected, pages, revision):
                 anchors[(a, c)] = (b - a + 1, d - c + 1)
                 blocked.update((r, col) for r in range(a, b + 1) for col in range(c, d + 1) if (r, col) != (a, c))
         for r in rows:
-            row = append(thead if thead is not None and r == 0 else tbody, "tr")
+            row = append(thead if thead is not None and r == 0 else tbody, "tr", data_export_row_index=r)
             if height := projected["row_sizes"][r]:
-                row.style.minHeight = f"{height}px"
+                row.style.height = f"{height}px"
             for c in range(len(projected["columns"])):
                 if (r, c) in blocked:
                     continue
                 item = projected["cells"].get((r, c), {})
                 style = item.get("style") or {}
                 rr, cc = anchors.get((r, c), (1, 1))
+                runs = marked_text_runs(item)
                 node = append(
                     row,
                     "th" if thead is not None and r == 0 else "td",
-                    text_at(projected, r, c),
+                    "" if runs else text_at(projected, r, c),
                     rowspan=rr,
                     colspan=cc,
                     data_export_row=r + 1,
                     data_export_column=c + 1,
                 )
+                if runs:
+                    append_marked_runs(node, runs, append)
                 node.style.cssText = css_style(style) + ";" + border_css(style.get("borders", {}))
                 node.style.whiteSpace = "pre-wrap"
                 node.style.overflowWrap = "anywhere"
-        if n == len(pages["pages"]):
-            for chart in projected["charts"]:
-                append(panel, "h4", chart["title"])
-                raw = base64.b64encode(svg_bytes(chart)).decode()
-                append(panel, "img", src="data:image/svg+xml;base64," + raw, alt=chart["alt"])
+        for index in pages["chart_pages"][n - 1]:
+            chart = projected["charts"][index]
+            block = append(paper, "div", classes="native-export-chart-block", data_export_chart_index=index)
+            block.className = "native-export-chart-block"
+            append(block, "h4", chart["title"])
+            raw = base64.b64encode(svg_bytes(chart)).decode()
+            append(block, "img", src="data:image/svg+xml;base64," + raw, alt=chart["alt"])
+
+
+async def paper_ready(root):
+    await document.fonts.ready
+    for image in root.querySelectorAll("img"):
+        await image.decode()
+
+
+async def print_plan(projected, manual, revision):
+    probe = append(document.body, "div", id="native-export-layout-probe", aria_hidden="true")
+    try:
+        all_rows = list(range(len(projected["rows"])))
+        all_charts = list(range(len(projected["charts"])))
+        print_preview(
+            probe, projected, manual | {"pages": [all_rows], "chart_pages": [all_charts]}, revision, measuring=True
+        )
+        await paper_ready(probe)
+        paper = probe.querySelector(".native-export-paper")
+        row_heights = [float(v.getBoundingClientRect().height) for v in paper.querySelectorAll("tr")]
+        chart_heights = [
+            float(v.getBoundingClientRect().height) for v in paper.querySelectorAll(".native-export-chart-block")
+        ]
+        # 表境界線・見出し余白を含める。実際の全紙面で再検査する。
+        overhead = max(0, float(paper.getBoundingClientRect().height) - sum(row_heights) - sum(chart_heights)) + 2
+        plan = physical_pages(projected, manual, row_heights, chart_heights, overhead)
+        print_preview(probe, projected, plan, revision)
+        await paper_ready(probe)
+        for paper in probe.querySelectorAll(".native-export-paper"):
+            if (
+                float(paper.getBoundingClientRect().height) > printable_height(plan)
+                or paper.scrollWidth > paper.clientWidth + 1
+            ):
+                raise ValueError("印刷範囲が紙面からはみ出します。用紙・向き・余白または範囲を変更してください。")
+        return plan
+    finally:
+        probe.remove()
 
 
 class Export:
@@ -99,6 +157,7 @@ class Export:
         self.book = doc["spreadsheet"]
         self.save = save
         self.ready = None
+        self.print_plan = None
         self.busy = False
         self.print_proxy = None
 
@@ -111,11 +170,13 @@ class Export:
 
     def invalidate(self, _=None):
         self.ready = None
+        self.print_plan = None
         cleanup_print()
         if self.node("preview") is not None:
             self.node("preview").replaceChildren()
             self.node("issues").textContent = ""
             self.node("ack").checked = False
+            self.node("ack").removeAttribute("aria-invalid")
         self.status("出力条件を確認してプレビューを作成してください。")
 
     def switch_table(self, _=None):
@@ -142,17 +203,54 @@ class Export:
                             len(sheet["rows"]) - 1, len(sheet["columns"]) - 1
                         )
                         self.node("columns").value = ""
+                        self.node("range").removeAttribute("aria-invalid")
+                        self.node("columns").removeAttribute("aria-invalid")
 
     def config(self):
-        from spreadsheet_import import address
+        from spreadsheet_export import get_sheet
+        from spreadsheet_import import address, rect
 
+        table, sheet = (str(self.node(key).value) for key in ("table", "sheet"))
+        for key, label, value in (("table", "表", table), ("sheet", "表示シート", sheet)):
+            if not value:
+                input_error(self.node(key), f"{label}を選択してください。")
+            self.node(key).removeAttribute("aria-invalid")
+        area = str(self.node("range").value)
+
+        def range_bounds():
+            _, shown = get_sheet(self.book, table, sheet)
+            a, b, c, d = rect(area)
+            if b >= len(shown["rows"]) or d >= len(shown["columns"]):
+                raise ValueError("出力範囲がシートの外にあります。")
+
+        checked_input(self.node("range"), range_bounds)
         columns = str(self.node("columns").value).strip().upper()
-        selected = None if not columns else tuple(address(v.strip() + "1")[1] for v in columns.split(","))
-        breaks = tuple(int(v.strip()) - 1 for v in str(self.node("breaks").value).split(",") if v.strip())
+        selected = checked_input(
+            self.node("columns"),
+            lambda: None if not columns else tuple(address(v.strip() + "1")[1] for v in columns.split(",")),
+        )
+
+        def parse_breaks():
+            try:
+                return tuple(int(v.strip()) - 1 for v in str(self.node("breaks").value).split(",") if v.strip())
+            except ValueError:
+                raise ValueError("改ページは出力順の行番号で指定してください。") from None
+
+        def parse_margin():
+            try:
+                margin = int(self.node("margin").value)
+            except ValueError:
+                raise ValueError("余白は5〜30mmで指定してください。") from None
+            if not 5 <= margin <= 30:
+                raise ValueError("余白は5〜30mmで指定してください。")
+            return margin
+
+        breaks = checked_input(self.node("breaks"), parse_breaks)
+        margin = checked_input(self.node("margin"), parse_margin)
         return (
-            str(self.node("table").value),
-            str(self.node("sheet").value),
-            str(self.node("range").value),
+            table,
+            sheet,
+            area,
             selected,
             str(self.node("formula").value) == "formula",
             bool(self.node("pivots").checked),
@@ -161,7 +259,7 @@ class Export:
             {"comma": ",", "tab": "\t", "semicolon": ";"}[str(self.node("delimiter").value)],
             str(self.node("paper").value),
             str(self.node("orientation").value),
-            int(self.node("margin").value),
+            margin,
             bool(self.node("fit").checked),
             breaks,
             bool(self.node("repeat").checked),
@@ -182,16 +280,19 @@ class Export:
         ):
             raise ValueError("版または出力条件が変わりました。プレビューからやり直してください。")
         table, sheet, area, cols, form, pivot, chart, *_ = config
-        return projection(
-            view["spreadsheet"],
-            table,
-            sheet,
-            area,
-            cols,
-            preserve_formulas=form,
-            include_pivots=pivot,
-            include_charts=chart,
-        )
+        try:
+            return projection(
+                view["spreadsheet"],
+                table,
+                sheet,
+                area,
+                cols,
+                preserve_formulas=form,
+                include_pivots=pivot,
+                include_charts=chart,
+            )
+        except ExportColumnsError as exc:
+            input_error(self.node("columns"), str(exc))
 
     def run(self, kind):
         def click(_):
@@ -212,6 +313,10 @@ class Export:
             except ValueError:
                 issues.append("CSVに出力できない制御文字を含みます。範囲を変更してください。")
                 break
+        failures = export_failures(projected, config[7], config[8])
+        for kind, label in (("xlsx", "Excel"), ("csv", "CSV")):
+            if reason := failures.get(kind):
+                issues.append(f"{label}はこの条件では取得できません。{reason}")
         issues.append("CSVは数式・罫線・結合・グラフを保存せずセル値だけを出力")
         if projected["charts"]:
             issues.append("グラフは別のSVG画像ZIPで取得できます。印刷には画像を含めます。")
@@ -229,17 +334,34 @@ class Export:
             self.status("表示中の公開版と現在の閲覧権限を確認中…")
             output = await self.fresh(config)
             fresh_ok = True
-            pages = print_pages(output, *config[9:])
-            warnings = self.warnings(output, config)
+            try:
+                pages = print_pages(output, *config[9:])
+            except PrintInputError as exc:
+                input_error(self.node(exc.field), str(exc))
             if kind == "preview":
-                self.ready = config
+                warnings = self.warnings(output, config)
+                self.print_plan = None
                 self.node("ack").checked = False
-                print_preview(self.node("preview"), output, pages, self.revision)
+                try:
+                    plan = await print_plan(output, pages, self.revision)
+                except ValueError as exc:
+                    if self.config() != config:
+                        raise ValueError("出力条件が変わりました。プレビューからやり直してください。")
+                    self.node("preview").replaceChildren()
+                    append(self.node("preview"), "p", str(exc))
+                    warnings.append(f"印刷・PDFはこの条件では実行できません。{exc}")
+                else:
+                    if self.config() != config:
+                        raise ValueError("出力条件が変わりました。プレビューからやり直してください。")
+                    self.print_plan = plan
+                    print_preview(self.node("preview"), output, plan, self.revision)
+                self.ready = config
                 self.node("issues").textContent = "\n".join(warnings)
                 self.status("対象版と出力内容を確認しました。変換内容に同意して出力してください。")
                 return
             if not self.node("ack").checked:
-                raise ValueError("プレビューの変換内容を確認し、同意してください。")
+                input_error(self.node("ack"), "プレビューの変換内容を確認し、同意してください。")
+            self.node("ack").removeAttribute("aria-invalid")
             name = f"公開版-{self.revision[:12]}-表"
             if kind == "csv":
                 self.save(name + ".csv", csv_bytes(output, config[7], config[8]))
@@ -254,9 +376,18 @@ class Export:
                         zip_.writestr(f"chart-{i}.svg", svg_bytes(chart))
                 self.save(name + "-画像.zip", stream.getvalue())
             elif kind == "print":
+                if self.print_plan is None:
+                    raise ValueError("紙面に収まる条件へ変更し、印刷プレビューを作成してください。")
+                plan = await print_plan(output, pages, self.revision)
+                if plan != self.print_plan or self.config() != config or not self.node("ack").checked:
+                    raise ValueError("紙面または出力条件が変わりました。プレビューからやり直してください。")
                 cleanup_print()
                 root = append(document.body, "div", id="native-export-print-sheet")
-                print_preview(root, output, pages, self.revision)
+                print_preview(root, output, plan, self.revision)
+                await paper_ready(root)
+                # レイアウト・画像の非同期測定後、実印刷直前にも同版・権限を確認する。
+                if await self.fresh(config) != output or self.print_plan != plan or not self.node("ack").checked:
+                    raise ValueError("紙面または出力条件が変わりました。プレビューからやり直してください。")
                 append(
                     document.head,
                     "style",
@@ -291,15 +422,31 @@ class Export:
         ):
             t.summary("表の出力・印刷")
             t.p(f"{self.title} / 表示中の公開版 {self.revision}。保存データは変更しません。")
-            t.label("表", for_="native-export-table")
-            with t.select(id="native-export-table", on_change=self.switch_table):
+            required_label("native-export-table", "表")
+            with t.select(
+                id="native-export-table",
+                on_change=self.switch_table,
+                aria_required="true",
+                aria_describedby="native-export-status",
+            ):
                 for table in self.book["tables"]:
                     if any(not s.get("hidden") for s in table["sheets"]):
                         t.option(table["name"], value=table["id"])
-            t.label("表示シート", for_="native-export-sheet")
-            t.select(id="native-export-sheet", on_change=self.switch_sheet)
-            t.label("出力・印刷範囲 (A1:B2)", for_="native-export-range")
-            t.input(id="native-export-range", type="text", on_input=self.invalidate)
+            required_label("native-export-sheet", "表示シート")
+            t.select(
+                id="native-export-sheet",
+                on_change=self.switch_sheet,
+                aria_required="true",
+                aria_describedby="native-export-status",
+            )
+            required_label("native-export-range", "出力・印刷範囲 (A1:B2)")
+            t.input(
+                id="native-export-range",
+                type="text",
+                on_input=self.invalidate,
+                aria_required="true",
+                aria_describedby="native-export-status",
+            )
             t.label("出力列 (A,C など。空欄は全可視列)", for_="native-export-columns")
             t.input(id="native-export-columns", type="text", on_input=self.invalidate)
             t.label("Excel出力", for_="native-export-formula")
@@ -326,21 +473,41 @@ class Export:
             with t.select(id="native-export-orientation", on_change=self.invalidate):
                 t.option("縦", value="portrait")
                 t.option("横", value="landscape")
-            t.label("余白 (mm)", for_="native-export-margin")
-            t.input(id="native-export-margin", type="number", min=5, max=30, value=10, on_input=self.invalidate)
+            required_label("native-export-margin", "余白（5〜30mm）")
+            t.input(
+                id="native-export-margin",
+                type="number",
+                min=5,
+                max=30,
+                value=10,
+                aria_required="true",
+                aria_describedby="native-export-status",
+                on_input=self.invalidate,
+            )
             for key, text in (("fit", "用紙の横幅に合わせる"), ("repeat", "各ページに1行目の見出しを繰り返す")):
                 with t.label():
                     t.input(id="native-export-" + key, type="checkbox", checked=True, on_change=self.invalidate)
                     t.span(text)
             t.label("改ページを始める出力順の行 (例 4,7)", for_="native-export-breaks")
-            t.input(id="native-export-breaks", type="text", on_input=self.invalidate)
+            t.input(
+                id="native-export-breaks",
+                type="text",
+                on_input=self.invalidate,
+                aria_describedby="native-export-status",
+            )
             t.button("出力・印刷プレビューを作成", type="button", on_click=self.run("preview"))
             t.pre(id="native-export-issues", tabindex="0", aria_label="未対応機能と出力変換")
             with t.div(id="native-export-preview", aria_label="印刷プレビュー"):
                 t.p("まだプレビューを作成していません。")
             with t.label():
-                t.input(id="native-export-ack", type="checkbox")
-                t.span("出力変換・除外内容を確認しました")
+                t.input(
+                    id="native-export-ack",
+                    type="checkbox",
+                    aria_required="true",
+                    aria_describedby="native-export-status",
+                )
+                t.span("* ", classes="required", title="出力時必須", aria_hidden="true")
+                t.span("出力変換・除外内容を確認しました（出力時必須）")
             for kind, label in (
                 ("xlsx", "Excelを取得"),
                 ("csv", "CSVを取得"),

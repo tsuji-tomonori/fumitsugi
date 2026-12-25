@@ -408,9 +408,17 @@ def test_encoder_unit_guard(tmp_path, expected_error):
     workflow = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))
     steps = workflow["jobs"]["distribution-core"]["steps"]
     script = next(item["run"] for item in steps if "build_encoder" in item.get("run", ""))
-    assert script.index("build_encoder") < script.index("encoder_probe.py") < script.index("encoder_unit")
+    assert script.index("build_encoder") < script.index("tests/encoder_tools_runner.py")
+    runner = (ROOT / "tests/encoder_tools_runner.py").read_text()
+    assert (
+        runner.index("subprocess.run(")
+        < runner.index("encoder_journey.main(")
+        < runner.index("encoder_unit.main(")
+    )
     paths = next(item["with"]["path"].splitlines() for item in steps if item.get("id") == "upload")
-    assert {REPORT.as_posix(), PROBE.as_posix()} <= set(paths)
+    from packages.tools.testing.coverage_gate import ENCODER_TOOLS_REPORT
+
+    assert {REPORT.as_posix(), PROBE.as_posix(), ENCODER_TOOLS_REPORT.as_posix()} <= set(paths)
     assert {"distribution-core", "native-browser", "distribution"} <= set(workflow["jobs"]["G4"]["needs"])
     check_extracted_distribution(tmp_path, report, probe, workflow["jobs"]["reports"]["steps"], expected_error)
 
@@ -687,6 +695,9 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from packages.tools.ci.browser_trace import SOURCE as BROWSER_SOURCE
     from packages.tools.ci.browser_trace import inventory as browser_inventory
     from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+    from packages.tools.ci.guide_traceability import MAP as GUIDE_MAP
+    from packages.tools.ci.guide_traceability import browser_sources as guide_sources
     from packages.tools.ci.native_guide_index import CAPTURE as NATIVE_GUIDE_CAPTURE
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDE_DIRECTORY
     from packages.tools.ci.native_guide_index import MAP as NATIVE_GUIDE_MAP
@@ -704,6 +715,10 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         DATA_CASES,
         DATA_OBSERVATIONS,
         DATA_SCRIPT,
+        EMPHASIS_CASES,
+        EMPHASIS_OBSERVATIONS,
+        EMPHASIS_RUNNER,
+        EMPHASIS_SCRIPT,
         EVIDENCE_CASES,
         EVIDENCE_MODEL,
         EVIDENCE_OBSERVATIONS,
@@ -766,12 +781,14 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
     from packages.tools.ci.native_spreadsheet_browser import SCRIPT as NATIVE_SCRIPT
+    from packages.tools.testing.coverage_gate import ENCODER_TOOLS, ENCODER_TOOLS_REPORT, ENCODER_TOOLS_RUNNER
     from packages.tools.testing.encoder_journey import FIXTURE
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
     from packages.tools.testing.frontend_build_coverage import INPUTS as FRONTEND_INPUTS
     from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
     from packages.tools.testing.lambda_build_coverage import ENTRY, RUNTIME, inputs
     from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
+    from tests.distribution_fixtures import guide_range_fixture
 
     checkout, run = tmp_path / "checkout", tmp_path / "runner"
 
@@ -800,6 +817,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         SOURCE / "handler.py",
         SOURCE / "uv.lock",
         FIXTURE,
+        *(Path(name) for name in (*ENCODER_TOOLS, ENCODER_TOOLS_RUNNER)),
         Path("pyproject.toml"),
         Path("uv.lock"),
         Path(ENTRY),
@@ -827,6 +845,8 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         EVIDENCE_SCRIPT,
         EVIDENCE_RUNNER,
         EVIDENCE_MODEL,
+        EMPHASIS_SCRIPT,
+        EMPHASIS_RUNNER,
         TRAVEL_SCRIPT,
         TRAVEL_RUNNER,
         TRAVEL_RECEIPT,
@@ -862,6 +882,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         BROWSER_SOURCE / "native_formula.py",
         *(Path(name) for name in FRONTEND_INPUTS),
     ):
+        output = checkout / path
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, output)
+    # 同一版の全登録CJSと案内対応表を合成配布のGit正本へ含める。
+    for path in {GUIDE_MAP} | {name for stage in guide_sources(ROOT).values() for name in stage}:
         output = checkout / path
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, output)
@@ -907,6 +932,9 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     write(LAMBDA_REPORT, lambda_measurement)
     write(REPORT, report | {"source": source})
     write(PROBE, probe | {"journey": encoder_journey_fixture(source, probe["hashes"])})
+    from tests.architecture.test_encoder_tools_guard import synthetic_encoder_tools_report
+
+    write(ENCODER_TOOLS_REPORT, synthetic_encoder_tools_report(checkout, source))
     for name in json.loads((ROOT / "tests/e2e/screens.json").read_text()):
         write(f"build/evidence/screenshots/{name}.png", [])
     for name in FILES:
@@ -944,6 +972,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     from hashlib import sha256
 
     from tests.architecture.test_frontend_coverage_report import (
+        chart_presentation_fixture,
         file_row,
         input_validation_fixture,
         membership_move_fixture,
@@ -953,7 +982,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
     from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
-    from tests.distribution_fixtures import native_guide_evidence, native_print_fixture
+    from tests.distribution_fixtures import native_emphasis_fixture, native_guide_evidence, native_print_fixture
     from tests.test_native_travel_journey import fixture_receipt
 
     travel_test_receipts = fixture_receipt()
@@ -972,6 +1001,12 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             ).hexdigest(),
             "script": sha256((checkout / NATIVE_SCRIPT).read_bytes()).hexdigest(),
             "capability": "native-spreadsheet-187-206",
+            "emphasisCases": EMPHASIS_CASES,
+            "emphasisObservations": EMPHASIS_OBSERVATIONS,
+            "emphasisBrowser": "Chromium 141.0.0.0",
+            "emphasisMeasurements": native_emphasis_fixture(printed["print_artifacts"]),
+            "emphasis_script": sha256((checkout / EMPHASIS_SCRIPT).read_bytes()).hexdigest(),
+            "emphasis_runner": sha256((checkout / EMPHASIS_RUNNER).read_bytes()).hexdigest(),
             "journeyCases": TRAVEL_CASES,
             "journeyMeasurements": travel_test_receipts,
             "journeyObservations": TRAVEL_OBSERVATIONS,
@@ -994,6 +1029,13 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                     "inputP95": float(sample),
                     "derivedP95": 200.0,
                     "candidateOriginalAdmissible": False,
+                    "timeoutRecovery": {
+                        "before": {"status": 504, "generation": None},
+                        "after": {"status": 504, "generation": 1},
+                        "retryAttempts": 7,
+                        "retryStatus": 200,
+                        "finalGeneration": 1,
+                    },
                     "thresholdMetWithinLegalFixture": sample <= 100,
                     **perf.contract(checkout)["legal_fixture"],
                     "browser": "141.0.0.0",
@@ -1049,6 +1091,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             "review_model": sha256((checkout / REVIEW_MODEL).read_bytes()).hexdigest(),
             "chartCases": CHART_CASES,
             "chartObservations": CHART_OBSERVATIONS,
+            "chartPresentation": chart_presentation_fixture(),
             "chart_script": sha256((checkout / CHART_SCRIPT).read_bytes()).hexdigest(),
             "chart_model": sha256((checkout / SHARED_CHART).read_bytes()).hexdigest(),
             "pivotCases": PIVOT_CASES,
@@ -1199,6 +1242,13 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         guide_trace = full_trace | {"stages": {"guides": full_trace["stages"]["guides"]}}
         (checkout / RUN_RECEIPT).write_bytes(capture.encoded(primary, sort=False))
         (checkout / BROWSER_TRACE).write_bytes(capture.encoded(primary_trace, ascii=True))
+        (checkout / RANGE_REPORT).write_bytes(
+            capture.encoded(
+                guide_range_fixture(
+                    capture_source, checkout, (checkout / RUN_RECEIPT).read_bytes(), part="capture"
+                )
+            )
+        )
         guide_http = '["initial","GET","/api/me",200,[]]\n'
         # 繰返しextractで案内HTTP行を二重追加しない。
         http = (checkout / capture.HTTP_LOG).read_bytes()
@@ -1250,6 +1300,13 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         (guide_reports / RUN_RECEIPT.name).write_bytes(capture.encoded(guide, sort=False))
         (guide_reports / BROWSER_TRACE.name).write_bytes(capture.encoded(guide_trace, ascii=True))
         (guide_reports / capture.HTTP_LOG.name).write_text(guide_http)
+        (guide_reports / RANGE_REPORT.name).write_bytes(
+            capture.encoded(
+                guide_range_fixture(
+                    capture_source, imported, (guide_reports / RUN_RECEIPT.name).read_bytes(), part="guides"
+                )
+            )
+        )
         if changes is None:
             (guide_reports / capture.HTTP_LOG.name).write_text("")
             with expected_error(ValueError, match="HTTP観測"):
@@ -1301,8 +1358,11 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 capture.check_proof(imported, imported, capture_source, 1)
             proof_file.write_bytes(original)
         shutil.copyfile(imported / capture.PROOF, checkout / capture.PROOF)
-        for name in (RUN_RECEIPT, BROWSER_TRACE, capture.HTTP_LOG):
+        for name in (RUN_RECEIPT, BROWSER_TRACE, capture.HTTP_LOG, RANGE_REPORT):
             shutil.copyfile(imported / name, checkout / name)
+        # 結合後の同一原本を転記済み。後続で使わない撮影側合成コピーは解放する。
+        for temporary in (captured_root, imported, guide_reports, guide_archive):
+            shutil.rmtree(temporary)
         roots = {}
         for group in (CORE, NATIVE):
             subprocess.run([*producer, "stamp", group, "."], cwd=checkout, env=origin, check=True)
@@ -1477,13 +1537,19 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                 fan.combined_record(combined, actual_source, checkout)
             (combined / f"{NATIVE}.json").write_bytes(old_native)
             (combined / fan.PRODUCERS).write_bytes(original_producer)
+        # 合流元を使う全負例が終了した。最終展開に使うcombinedだけ保持。
+        for temporary in roots.values():
+            shutil.rmtree(temporary)
         with ZipFile(archive, "w") as bundle:
             for path in combined.rglob("*"):
                 if path.is_file():
                     bundle.write(path, path.relative_to(combined).as_posix())
+        shutil.rmtree(combined)
         with ZipFile(archive) as bundle:
             bundle.extractall(destination)
         assert not (destination / SOURCE).exists() and not (destination / "pyproject.toml").exists()
+        # 後続の配備・reports・改変拒否は展開済原本を使用する。再実行の生成コピーは残さない。
+        archive.unlink()
 
     assert not (run / "verified-distribution").exists()
     extracted = run / "verified-distribution"
@@ -1635,6 +1701,16 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     browser_trace.write_text(json.dumps(incomplete))
     run_reports(message="ブラウザーPythonの正本に対する実行観測が不足しています")
     browser_trace.write_bytes(original_trace)
+    range_receipt = extracted / RANGE_REPORT
+    previous_ranges = range_receipt.read_bytes()
+    range_receipt.unlink()
+    run_reports(message=RANGE_REPORT.name)
+    range_receipt.write_bytes(previous_ranges)
+    altered_ranges = json.loads(previous_ranges)
+    altered_ranges["summary"]["rows"][0]["status"] = "未計測"
+    range_receipt.write_text(json.dumps(altered_ranges))
+    run_reports(message="版・実行元・内容の不一致")
+    range_receipt.write_bytes(previous_ranges)
     lambda_trace = extracted / LAMBDA_REPORT
     original_build = lambda_trace.read_bytes()
     lambda_trace.write_text(json.dumps(lambda_measurement | {"source": "0" * 40}))
@@ -1667,6 +1743,9 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     run_reports(message="上書きしません")
     for name in ("build", "cdk.out"):
         shutil.rmtree(reports / name)
+    # push側の全検査完了後に限り、PR側とは別の展開済合成資材を解放する。
+    shutil.copyfile(extracted / "distribution.json", tmp_path / "push-verified-distribution.json")
+    shutil.rmtree(extracted)
 
     pr_env = {"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9", "GITHUB_SHA": "0" * 40}
     write(REPORT, report | {"source": source | {"event": "pull_request", "pr": "9"}})
@@ -1674,6 +1753,10 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         PROBE,
         probe
         | {"journey": encoder_journey_fixture(source | {"event": "pull_request", "pr": "9"}, probe["hashes"])},
+    )
+    write(
+        ENCODER_TOOLS_REPORT,
+        synthetic_encoder_tools_report(checkout, source | {"event": "pull_request", "pr": "9"}),
     )
     receipt(source | {"event": "pull_request", "pr": "9"})
     trace_receipt(source | {"event": "pull_request", "pr": "9"})
@@ -1768,11 +1851,9 @@ def test_offline_inventory(tmp_path, expected_error):
     assert set(clean) == {"index.html"}
 
 
-def test_reader_panel_distribution_provenance(tmp_path):
+def test_reader_panel_distribution_provenance(tmp_path, expected_error):
     """出典の版・視点が一致し、AIの操作証跡に欠落・混入・差し替えがあれば配布しない。"""
     import json
-
-    import pytest
 
     from packages.tools.ci.provenance import reader_panel_files
     from tests.distribution_fixtures import reader_panel_evidence
@@ -1784,19 +1865,19 @@ def test_reader_panel_distribution_provenance(tmp_path):
     required = directory / "drawer-deadline-390.png"
     data = required.read_bytes()
     required.unlink()
-    with pytest.raises(ValueError, match="不足"):
+    with expected_error(ValueError, match="不足"):
         reader_panel_files(directory, source)
     required.write_bytes(data)
     extra = directory / "other.png"
     extra.write_bytes(data)
-    with pytest.raises(ValueError, match="未登録"):
+    with expected_error(ValueError, match="未登録"):
         reader_panel_files(directory, source)
     extra.unlink()
     required.write_bytes(data + b"tampered")
-    with pytest.raises(ValueError, match="画像が不一致"):
+    with expected_error(ValueError, match="画像が不一致"):
         reader_panel_files(directory, source)
     required.write_bytes(data)
-    with pytest.raises(ValueError, match="配布元の版"):
+    with expected_error(ValueError, match="配布元の版"):
         reader_panel_files(directory, "b" * 40)
     manifest = directory / "manifest.json"
     original = json.loads(manifest.read_text())
@@ -1805,7 +1886,7 @@ def test_reader_panel_distribution_provenance(tmp_path):
         ("evidence", original["evidence"][:-1] + original["evidence"][:1], "登録された場面"),
     ):
         manifest.write_text(json.dumps(original | {key: changed}))
-        with pytest.raises(ValueError, match=message):
+        with expected_error(ValueError, match=message):
             reader_panel_files(directory, source)
     manifest.write_text(json.dumps(original))
     assert len(reader_panel_files(directory, source)) == 9
@@ -1910,7 +1991,13 @@ def test_encoder_journey_evidence_guard(expected_error):
     scripts = [item["run"] for item in steps if "build_encoder" in item.get("run", "")]
     assert len(scripts) == 1
     script = scripts[0]
-    assert script.index("encoder_probe.py") < script.index("encoder_journey") < script.index("encoder_unit")
+    assert script.index("build_encoder") < script.index("tests/encoder_tools_runner.py")
+    runner = (ROOT / "tests/encoder_tools_runner.py").read_text()
+    assert (
+        runner.index("subprocess.run(")
+        < runner.index("encoder_journey.main(")
+        < runner.index("encoder_unit.main(")
+    )
     assert "distribution-core" in jobs["distribution"]["needs"]
     assert "distribution" in jobs["reports"]["needs"]
 

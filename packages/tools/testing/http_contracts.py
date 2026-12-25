@@ -19,14 +19,18 @@ from packages.tools.testing.http_trace import (
     ALL_FAILURE,
     ALL_STOPPED,
     ARCHIVE_CONTRACT,
+    ATTACHMENT_HEADER_CONTRACT,
     BODY_FIELD_BOUNDARIES,
     CASE_OPERATIONS,
     CATALOG_VIEW_CONTRACT,
     CITATION_CONTRACT,
     CONCURRENT_CASE,
+    DIRECTORY_BOUNDARY_CONTRACT,
     ENVELOPE_CONTRACT,
+    INCOMPLETE_REVISION_CONTRACT,
     LAYOUT_BODY_CONTRACT,
     NATIVE_BODY_CONTRACT,
+    PAGE_FRESHNESS_CONTRACT,
     PARAMETER_CONTRACT,
     POSITIVE_CONTRACT,
     RETRY_CONTRACT,
@@ -40,13 +44,18 @@ from packages.tools.testing.http_trace import (
 from packages.tools.testing.parameter_contract import inventory
 from packages.tools.testing.request_contract import (
     ARCHIVE_RECEIPTS,
+    ATTACHMENT_HEADER_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
     CITATION_RECEIPTS,
     DECLARED_ONLY_404,
     DECLARED_ONLY_422,
     DEPENDENCY_503,
+    DIRECTORY_BOUNDARIES,
+    INCOMPLETE_REVISION_FAULTS,
+    INCOMPLETE_REVISION_RECEIPTS,
     MISSING_TARGETS,
     NO_DIRECT_FORBIDDEN,
+    PAGE_FRESHNESS_BOUNDARIES,
     POSITIVE_RECEIPTS,
     ROLE_BOUNDARIES,
     ROUTES,
@@ -86,6 +95,10 @@ def negative_operations(spec):
             raise ValueError(f"URL入力の境界検査が未登録です: {sorted(missing)}")
     route_inventory(spec)
     if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(ATTACHMENT_HEADER_CONTRACT, {}).items()
+    } != ATTACHMENT_HEADER_RECEIPTS:
+        raise ValueError("添付応答ヘッダーと秘匿のHTTP検査が未登録です。")
+    if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(SCOPE_BOUNDARY_CONTRACT, {}).items()
     } != SCOPE_BOUNDARIES:
         raise ValueError("組織スコープ・作業版・承認条件の検査が未登録です。")
@@ -123,9 +136,19 @@ def negative_operations(spec):
     } != CATALOG_VIEW_RECEIPTS:
         raise ValueError("新旧一覧の互換・権限境界のHTTP検査が未登録です。")
     if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(PAGE_FRESHNESS_CONTRACT, {}).items()
+    } != PAGE_FRESHNESS_BOUNDARIES:
+        raise ValueError("一覧の最新読取境界の競合検査が未登録です。")
+    if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(ARCHIVE_CONTRACT, {}).items()
     } != ARCHIVE_RECEIPTS:
         raise ValueError("公開履歴の権限・版・派生証跡のHTTP検査が未登録です。")
+    for fault in INCOMPLETE_REVISION_FAULTS:
+        if {
+            key: operation.route
+            for key, operation in CASE_OPERATIONS.get(f"{INCOMPLETE_REVISION_CONTRACT}[{fault}]", {}).items()
+        } != INCOMPLETE_REVISION_RECEIPTS:
+            raise ValueError("不完全な版の部分返却拒否が未登録です。")
     if {
         key: operation.route for key, operation in CASE_OPERATIONS.get(CITATION_CONTRACT, {}).items()
     } != CITATION_RECEIPTS:
@@ -183,6 +206,10 @@ def negative_operations(spec):
         for status, node in ((403, ALL_STOPPED), (500, ALL_FAILURE)):
             if (node, operation_key(method, path, status)) not in required.get((method, path, status), set()):
                 raise ValueError(f"共通HTTP拒否検査が未登録です: {method} {path} → {status}")
+    if {
+        key: operation.route for key, operation in CASE_OPERATIONS.get(DIRECTORY_BOUNDARY_CONTRACT, {}).items()
+    } != DIRECTORY_BOUNDARIES:
+        raise ValueError("依存先の異常返答・本人連絡先のHTTP検査が未登録です。")
     role_scope_rows(spec)
     return required
 

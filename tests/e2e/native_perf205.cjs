@@ -37,6 +37,7 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
       await page.evaluate(({value,aggregate})=>{
         const commit=[...document.querySelectorAll("#grid-cell-editor button")].find(b=>b.textContent==="セル入力を確定");
         window.perfReceipt=null;
+        window.perfHandles=Array.from(document.querySelectorAll("#grid-scroll [data-range-handle]"));
         commit.addEventListener("click",()=>{
           const start=performance.now(),check=()=>{
             const target=document.querySelector('#grid-scroll [data-grid-row="1"][data-grid-column="1"]');
@@ -51,7 +52,9 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
       },{value,aggregate});
       await button("セル入力を確定").click();
       await page.waitForFunction(()=>typeof window.perfReceipt==="number",null,{timeout:10000});
-      const elapsed=await page.evaluate(()=>window.perfReceipt);assert.ok(Number.isFinite(elapsed)&&elapsed>=0);return elapsed;
+      const elapsed=await page.evaluate(()=>window.perfReceipt);assert.ok(Number.isFinite(elapsed)&&elapsed>=0);
+      assert.equal(await page.evaluate(()=>window.perfHandles.length===2&&window.perfHandles.every(handle=>handle.isConnected)&&document.querySelectorAll("#grid-scroll [data-range-handle]").length===2),true);
+      return elapsed;
     }
     // Real scroll and keyboard movement reach the last large-table window and return.
     await select(1,1);await grid.evaluate(e=>{e.scrollTop=600;e.scrollLeft=350});await cell(1,1).press("Control+ArrowDown");
@@ -129,28 +132,60 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
       await api(resource,"GET",undefined,reader).then(live=>assert.deepEqual(live.spreadsheet,old.spreadsheet));
     }else await button("本文へ反映して戻る").click();
     assert.equal(await body.inputValue(),original);
-    // Drop first request before server, next after actual commit, then replay same retry ID.
+    // Preserve both existing disconnect paths and inject an explicit HTTP timeout before and after commit.
     let attempts=0,ids=[];await page.route("**/personal-draft",async route=>{
       if(route.request().method()!=="PUT")return route.continue();
       attempts++;ids.push(route.request().postDataJSON().retry_id);
       if(attempts===1)return route.abort("failed");
-      if(attempts===2){await route.fetch();return route.abort("failed")}
-      if(attempts===3){const response=await route.fetch();return route.fulfill({response,body:"{"})}
-      if(attempts===4){const response=await route.fetch();return route.fulfill({response,body:"{}"})}
+      if(attempts===2)return route.fulfill({status:504,json:{detail:"応答の期限を超えました。"}});
+      if(attempts===3){const response=await route.fetch();assert.equal(response.status(),200);return route.abort("failed")}
+      if(attempts===4){const response=await route.fetch();assert.equal(response.status(),200);return route.fulfill({status:504,json:{detail:"応答の期限を超えました。"}})}
+      if(attempts===5){const response=await route.fetch();return route.fulfill({response,body:"{"})}
+      if(attempts===6){const response=await route.fetch();return route.fulfill({response,body:"{}"})}
       return route.continue();
     });
-    async function saveFailure(){await button("下書きを保存").click();await page.waitForFunction(()=>document.body.innerText.includes("入力内容はこの画面に残っています"));assert.equal(await body.inputValue(),original);assert.match(await page.locator("#native-book").inputValue(),/"value":\s*232/)}
+    const unsavedTitle=await page.locator("#title").inputValue(),unsavedBook=JSON.parse(await page.locator("#native-book").inputValue());
+    async function saveFailure(){
+      await button("下書きを保存").click();
+      await page.waitForFunction(()=>document.body.innerText.includes("入力内容はこの画面に残っています")&&[...document.querySelectorAll("button")].some(b=>b.textContent==="下書きを保存"&&!b.disabled));
+      assert.equal(await page.locator("#title").inputValue(),unsavedTitle);assert.equal(await body.inputValue(),original);
+      assert.deepEqual(JSON.parse(await page.locator("#native-book").inputValue()),unsavedBook);
+      assert.match(await page.locator("#native-book").inputValue(),/"value":\s*232/);
+    }
+    async function publishedUnchanged(){
+      const live=await api(resource,"GET",undefined,reader);
+      assert.equal(live.id,old.id);assert.deepEqual(live.sections,old.sections);assert.deepEqual(live.spreadsheet,old.spreadsheet);
+    }
+    async function timeoutFailure(expected){
+      const waiting=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT"&&r.status()===504);
+      await saveFailure();const response=await waiting;
+      const stored=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;
+      assert.deepEqual(stored,expected);await publishedUnchanged();
+      return {status:response.status(),generation:stored===null?null:stored.generation};
+    }
     await saveFailure();assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft,null);
     if(mobile)await capture(page,"native-perf-save-failure-768",page.locator("#operation-status"));else await capture(page,"native-perf-save-failure",page.locator("#operation-status"));
-    await saveFailure();assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft.generation,1);
-    await saveFailure();assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft.generation,1);
-    await saveFailure();assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft.generation,1);
-    const saving=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT"&&r.status()===200);await button("下書きを保存").click();await saving;
+    const before=await timeoutFailure(null);
+    await saveFailure();const committedDraft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;
+    // API Cell schema materializes the two optional nulls absent from an edited literal.
+    // Do not discard any fields from either complete workbook.
+    const expectedSavedBook=structuredClone(unsavedBook);
+    for(const table of expectedSavedBook.tables)for(const sheet of table.sheets)for(const cell of sheet.cells){
+      if(!Object.hasOwn(cell,"formula"))cell.formula=null;
+      if(!Object.hasOwn(cell,"result"))cell.result=null;
+    }
+    assert.equal(committedDraft.generation,1);assert.equal(committedDraft.title,unsavedTitle);assert.equal(committedDraft.text,original);assert.deepEqual(committedDraft.spreadsheet,expectedSavedBook);
+    const after=await timeoutFailure(committedDraft);
+    await saveFailure();assert.deepEqual((await api(resource+"/personal-draft","GET",undefined,writer)).draft,committedDraft);
+    await saveFailure();assert.deepEqual((await api(resource+"/personal-draft","GET",undefined,writer)).draft,committedDraft);
+    const saving=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT"&&r.status()===200);await button("下書きを保存").click();const savedResponse=await saving;
     await page.waitForFunction(()=>document.body.innerText.includes("下書きを保存しました"));
     if(mobile)await capture(page,"native-perf-save-retry-768",page.locator("#operation-status"));else await capture(page,"native-perf-save-retry",page.locator("#operation-status"));
-    assert.equal(attempts,5);assert.ok(ids.every(v=>v===ids[0]&&/^[0-9a-f]{32}$/.test(v)));
+    assert.equal(attempts,7);assert.ok(ids.every(v=>v===ids[0]&&/^[0-9a-f]{32}$/.test(v)));
     await coverage.checkpoint("perf-"+width+"-retry",page);
-    assert.equal((await api(resource+"/personal-draft","GET",undefined,writer)).draft.generation,1);
+    const savedDraft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;
+    assert.deepEqual(savedDraft,committedDraft);await publishedUnchanged();
+    const timeoutRecovery={before,after,retryAttempts:attempts,retryStatus:savedResponse.status(),finalGeneration:savedDraft.generation};
     await page.unroute("**/personal-draft");
     // During the response of a successful save, change the live editor. Its newer input must
     // survive and be saved as the next generation, not replaced by the response body.
@@ -167,9 +202,9 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     assert.equal(final.generation,3);assert.equal(final.title,title+" 保存中の変更");assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
     await coverage.checkpoint("perf-"+width+"-concurrent",page);
     await page.close();
-    if(phase==="recovery")return {...metadata,operation:phase};
+    if(phase==="recovery")return {...metadata,operation:phase,timeoutRecovery};
     assert.equal(phase,null);
     const input95=p95(input),derived95=p95(derived);
-    return {...metadata,input,derived,inputP95:input95,derivedP95:derived95,thresholdMetWithinLegalFixture:input95<=inputTarget&&derived95<=derivedTarget};
+    return {...metadata,input,derived,timeoutRecovery,inputP95:input95,derivedP95:derived95,thresholdMetWithinLegalFixture:input95<=inputTarget&&derived95<=derivedTarget};
   }finally{await context.close()}
 };

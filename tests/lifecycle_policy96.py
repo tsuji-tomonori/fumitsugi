@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from packages.backend.src.api import app, handler
 from packages.backend.src.browser_session import COOKIE, proof
-from packages.database.src.store import transaction
+from packages.database.src.store import Objects, transaction
 from packages.tools.testing.lifecycle_policy96 import (
     ACTORS,
     OPERATIONS,
@@ -346,22 +346,61 @@ def verify_rows(op, actor, allowed, before, after):
     return [list(k) for k in sorted(changed)]
 
 
+LEGACY_BODY = {"sections": [{"heading": "合成手順", "text": "確定した旧版本文"}], "attachments": []}
+
+
+def object_snapshot(path):
+    return {item.name: item.read_bytes() for item in path.iterdir() if item.is_file()} if path.exists() else {}
+
+
+def missing_origin_recovery(root, env):
+    """版のメタ行だけでは保存できず、物体原本が戻ってから初めて旧形式の下書きを保存できる。"""
+    db = root / "lifecycle96-missing-origin.sqlite"
+    objects = root / "lifecycle96-missing-origin-objects"
+    env.setenv("WIKI_DB", str(db))
+    env.setenv("WIKI_OBJECTS", str(objects))
+    seed("draft_save")
+    before = _snapshot(db)
+    assert object_snapshot(objects) == {}
+    status, body = request("owner", "draft_save")
+    assert status == 409 and body == {
+        "detail": "表計算データを復元できません。公開版を保持したまま再取得してください。"
+    }
+    assert _snapshot(db) == before and object_snapshot(objects) == {}
+    Objects().save(REV, LEGACY_BODY)
+    original = object_snapshot(objects)
+    assert set(original) == {REV} and json.loads(original[REV]) == LEGACY_BODY
+    status, body = request("owner", "draft_save")
+    assert status == expected_status("owner", "draft_save") == 200
+    assert observe("draft_save", "owner", status, body)
+    verify_rows("draft_save", "owner", True, before, _snapshot(db))
+    assert object_snapshot(objects) == original
+
+
 def replay(root: Path, monkeypatch):
     rows = []
     with monkeypatch.context() as env:
         for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER", "INVITE_FUNCTION"):
             env.delenv(name, raising=False)
         env.setenv("ORIGIN_SECRET", "synthetic96")
+        missing_origin_recovery(root, env)
         for (actor, op), allowed in expected_cases().items():
             path = root / f"lifecycle96-{actor}-{op}.sqlite"
+            objects = root / f"lifecycle96-{actor}-{op}-objects"
             env.setenv("WIKI_DB", str(path))
+            env.setenv("WIKI_OBJECTS", str(objects))
             seed(op)
+            # 認可主体を変えても同じ確定版の実物体を参照する。欠損は旧形式ではない。
+            Objects().save(REV, LEGACY_BODY)
+            original = object_snapshot(objects)
+            assert set(original) == {REV} and json.loads(original[REV]) == LEGACY_BODY
             before = _snapshot(path)
             observed_facts = facts(before, actor, op)
             status, body = request(actor, op)
             assert status == expected_status(actor, op), (actor, op, status, body)
             decision = observe(op, actor, status, body)
             assert decision is allowed, (actor, op, status, body)
+            assert object_snapshot(objects) == original
             rows.append(
                 {
                     "actor": actor,
