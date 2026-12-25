@@ -1,3 +1,5 @@
+import json
+
 from js import Intl
 from puepy import t
 
@@ -36,6 +38,26 @@ def render_side(lines, label, tag, head, tail):
             t.p("なし")
 
 
+def native_text(kind, item):
+    if item is None:
+        return "なし"
+    if kind == "セル":
+
+        def value(value):
+            return "なし" if value is None else json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+        return "\n".join(
+            (
+                "セル番地：" + item.get("位置", ""),
+                "入力：" + value(item.get("input")),
+                "数式：" + (item.get("formula") or "なし"),
+                "計算結果：" + value(item.get("result")),
+                "書式・罫線：" + value(item.get("style")),
+            )
+        )
+    return json.dumps(item, ensure_ascii=False, sort_keys=True, indent=2)
+
+
 def render_comparison(doc):
     details = doc.get("publication_comparison")
     if not details or details["proposed"] != doc["id"]:
@@ -55,3 +77,17 @@ def render_comparison(doc):
             with t.div(classes="publication-change"):
                 render_side(removed, "− 削除", "del", head, tail)
                 render_side(added, "＋ 追加", "ins", head, tail)
+        native = details.get("spreadsheet_changes", [])
+        if native:
+            t.h3("表計算・集計・グラフの差分")
+            for change in native:
+                with t.details(data_native_change=change["kind"]):
+                    t.summary(change["kind"] + "：" + change["target"])
+                    with t.div(classes="publication-change"):
+                        for key, label, tag in (("before", "変更前", "del"), ("after", "変更後", "ins")):
+                            with t.div():
+                                t.h4(label)
+                                t.pre(
+                                    native_text(change["kind"], change[key]),
+                                    data_native_change_side=key,
+                                )

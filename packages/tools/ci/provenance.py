@@ -40,12 +40,23 @@ READER_PANEL_FILES = {"manifest.json", *(f"{scene}.png" for scene in READER_PANE
 
 TABLET_JOURNEY_IMAGES = {
     f"same-document-tablet-{scene}.png"
-    for scene in ("personal-draft", "final-review", "published-citation", "citation-reload")
+    for scene in (
+        "personal-draft",
+        "owner-reviewer",
+        "owner-writer",
+        "owner-published",
+        "final-review",
+        "reader-metadata-old",
+        "reader-metadata-current",
+        "published-citation",
+        "reader-metadata-reload",
+        "citation-reload",
+    )
 }
 
 
 def tablet_journey_images(directory):
-    """タブレットの通し操作の4場面を、既存の比較画像と分けて照合する。"""
+    """タブレットの通し操作の10場面を、既存の比較画像と分けて照合する。"""
     if (
         not directory.is_dir()
         or directory.is_symlink()
@@ -202,13 +213,17 @@ def files(root, group, *, checkout=Path(".")):
         from packages.tools.build_frontend import DIST, inventory
         from packages.tools.ci.native_distribution import GUIDES, INPUTS, NATIVE_REPORT
         from packages.tools.ci.native_guide_index import hashes as native_guide_hashes
+        from packages.tools.ci.native_print_evidence import DIRECTORY as PRINTS
+        from packages.tools.ci.native_print_evidence import hashes as print_hashes
 
         native_images = native_guide_hashes(root / GUIDES, checkout)
+        printed = print_hashes(root / PRINTS)
         return [
             INPUTS.as_posix(),
             NATIVE_REPORT.as_posix(),
             *((DIST / name).as_posix() for name in sorted(inventory(root / DIST))),
             *((GUIDES / name).as_posix() for name in sorted(native_images)),
+            *((PRINTS / name).as_posix() for name in sorted(printed)),
         ]
     if group == "distribution":
         from packages.tools.ci.native_distribution import CORE, NATIVE, PRODUCERS
@@ -266,9 +281,12 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser.jsonl",
             "build/evidence/browser-run.json",
             "build/evidence/browser-python-trace.json",
+            "build/evidence/guide-node-ranges.json",
             "build/evidence/browser-coverage.json",
             "build/evidence/encoder.json",
+            "build/evidence/capacity.json",
             "build/evidence/encoder-unit-coverage.json",
+            "build/evidence/encoder-tools-coverage.json",
             "build/evidence/lambda-build-coverage.json",
             "build/evidence/frontend-build-coverage.json",
             "distribution-capture-proof.json",
@@ -315,7 +333,11 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.browser_runs import PORTS, RUN_RECEIPT, check_receipt
         from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
         from packages.tools.ci.browser_trace import check_report as check_trace
+        from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
+        from packages.tools.ci.capacity import TEMPLATE as CAPACITY_TEMPLATE
+        from packages.tools.ci.capacity import validate_report as validate_capacity
         from packages.tools.ci.core_capture import check_proof
+        from packages.tools.testing.coverage_gate import ENCODER_TOOLS_REPORT, verify_encoder_tools
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
         from packages.tools.testing.frontend_build_coverage import verify_receipt
@@ -333,7 +355,16 @@ def manifest(group, root, source, check=False, *, checkout=None):
         check_report(
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
         )
+        verify_encoder_tools(
+            checkout, root / "build/evidence", json.loads((root / ENCODER_TOOLS_REPORT).read_text()), source
+        )
         verify_checkout_receipt(checkout, json.loads((root / LAMBDA_REPORT).read_text()), source["sha"])
+        validate_capacity(
+            json.loads((root / CAPACITY_TEMPLATE).read_text()),
+            json.loads((root / CAPACITY_REPORT).read_text()),
+            source,
+            digest(root / CAPACITY_TEMPLATE),
+        )
         verify_receipt(
             json.loads((root / FRONTEND_BUILD_REPORT).read_text()),
             checkout,
@@ -351,9 +382,8 @@ def manifest(group, root, source, check=False, *, checkout=None):
     }
     if group in ("distribution-core", "native-browser"):
         content["attempt"] = producer_attempt
-    if check:
-        if json.loads(path.read_text()) != content:
-            raise ValueError(f"版・実行元・内容の不一致: {group}")
+    if check and json.loads(path.read_text()) != content:
+        raise ValueError(f"版・実行元・内容の不一致: {group}")
     if group == "distribution-core":
         check_proof(root, checkout, source, producer_attempt)
     if not check:
@@ -364,9 +394,10 @@ def manifest(group, root, source, check=False, *, checkout=None):
 def stage_report_inputs(root, checkout, source):
     if root.resolve().is_relative_to(checkout.resolve()) or checkout.resolve().is_relative_to(root.resolve()):
         raise ValueError("配布物はチェックアウトと別の展開先が必要です。")
-    from packages.tools.ci.native_distribution import attempt, combined_record
+    from packages.tools.ci.native_distribution import PRODUCERS, attempt
 
-    combined_record(root, source, checkout, expected_attempt=attempt())
+    if json.loads((root / PRODUCERS).read_text())["attempt"] != attempt():
+        raise ValueError("配布結合の過去試行を採用できません。")
     verified = manifest("distribution", root, source, check=True, checkout=checkout)
     inputs = [
         Path(name)
@@ -403,7 +434,7 @@ def lineage(pulls, source):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["stamp", "check", "lineage", "stage-reports"])
+    parser.add_argument("action", choices=["stamp", "check", "check-extracted", "lineage", "stage-reports"])
     parser.add_argument("group")
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
@@ -414,5 +445,7 @@ if __name__ == "__main__":
         if args.group != "distribution":
             parser.error("stage-reports は distribution 専用です。")
         stage_report_inputs(args.root, Path.cwd(), source)
+    elif args.action == "check-extracted":
+        manifest(args.group, args.root, source, check=True, checkout=Path.cwd())
     else:
         manifest(args.group, args.root, source, check=args.action == "check")

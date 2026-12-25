@@ -38,6 +38,7 @@ with sqlite3.connect(Path(os.getenv('WIKI_DB','fumitsugi.db')).resolve(strict=Tr
     const details=page.locator("#audit-filters");
     const button=name=>page.getByRole("button",{name,exact:true});
     const entry=page.locator(".entry").filter({has:page.getByText(title,{exact:true})});
+    await require("./paged_entry141.cjs")(page,entry);
     const actions=[button("文書横断で集計"),entry.getByRole("button",{name:"集計",exact:true}),
       entry.getByRole("button",{name:"閲覧明細",exact:true}),button("監査記録を検索"),button("監査記録を出力")];
     const requests=[];let downloads=0;

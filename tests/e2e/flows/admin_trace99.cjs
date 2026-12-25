@@ -50,6 +50,7 @@ module.exports=async function adminTrace99(browser,origin){
       const url=new URL(req.url());
       let normalized=url.pathname;
       if(normalized.startsWith("/api/documents/"+doc.id+"/")) normalized=normalized.replace(doc.id,"{key}");
+      if(normalized.startsWith("/api/documents/{key}/versions/")){assert.equal(normalized,"/api/documents/{key}/versions/"+first.published);normalized="/api/documents/{key}/versions/{revision}"}
       if(normalized==="/api/groups/"+orgGroup.id)normalized="/api/groups/{key}";
       if(/^\/api\/messages\/[a-f0-9]{64}\/read$/.test(normalized))normalized="/api/messages/{key}/read";
       let q=url.search.slice(1);
@@ -126,6 +127,23 @@ module.exports=async function adminTrace99(browser,origin){
       assert.match(labels[0],/現行.*照合99現行版/);
       assert.match(labels[1],/公開履歴.*照合99初版/);
     },unchanged);
+    await action("archive-view",async()=>{
+      const reply=waitResponse("GET","/api/"+resource+"/versions/"+first.published,200);
+      await button("この公開版の内容を確認").last().click();
+      const fixed=await (await reply).json();
+      assert.equal(fixed.id,first.published);
+      assert.equal(fixed.sections[0].text,"旧版の原本");
+      const shown=page.locator('[data-archive-revision="'+first.published+'"]');
+      await shown.waitFor();
+      assert.match(await shown.innerText(),/旧版の原本/);
+      assert.doesNotMatch(await shown.innerText(),/新版の原本/);
+      return fixed.id;
+    },(a,b,delta,id)=>{
+      assert.deepEqual(delta.map(row=>row.op+" "+row.kind).sort(),["C audit","C audit-trace"]);
+      const event=delta.find(row=>row.kind==="audit").after[1];
+      assert.equal(event.revision,id);assert.equal(event.actor,"browser-user");assert.equal(event.kind,"公開履歴閲覧");
+      assert.equal(event.document,doc.id);
+    });
     // 承認経路試行：設定更新とは独立し、原本も既存案も変更しない。
     await page.locator("#document-settings summary").click();
     await page.locator("#step-order").fill("person/reviewer");

@@ -10,6 +10,14 @@ on:
         description: 外部利用額（円）
         required: true
         default: "0"
+      isolate:
+        description: 合成隔離先（isolated-local のみ）
+        required: true
+        default: isolated-local
+      restore_point:
+        description: 合成復元点（synthetic-checkpoint のみ）
+        required: true
+        default: synthetic-checkpoint
 permissions:
   contents: read
 jobs:
@@ -25,7 +33,19 @@ jobs:
         env:
           TARGET: ${{ inputs.account }}
           BUDGET: ${{ inputs.budget }}
+          ISOLATE: ${{ inputs.isolate }}
+          RESTORE_POINT: ${{ inputs.restore_point }}
+          VERIFIED_COMMIT: ${{ github.sha }}
         run: |
+          test "$TARGET" = "111111111111"
+          test "$BUDGET" = "0"
+          test "$ISOLATE" = "isolated-local"
+          test "$RESTORE_POINT" = "synthetic-checkpoint"
           uv sync --locked --all-groups
           uv run --locked pytest -q tests/architecture/test_infrastructure.py::test_isolated_recovery --basetemp="$RUNNER_TEMP/recovery"
-          uv run --locked python -m packages.tools.testing.recovery "$RUNNER_TEMP/recovery/synth0/cdk.out/Fumitsugi.template.json" "$TARGET" "$BUDGET" >> "$GITHUB_STEP_SUMMARY"
+          uv run --locked python -m packages.tools.testing.recovery "$RUNNER_TEMP/recovery/synth0/cdk.out/Fumitsugi.template.json" "$TARGET" "$BUDGET" --target "$ISOLATE" --restore-point "$RESTORE_POINT" --output "$RUNNER_TEMP/isolated-recovery.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: isolated-recovery-${{ github.sha }}
+          path: ${{ runner.temp }}/isolated-recovery.json
+          if-no-files-found: error

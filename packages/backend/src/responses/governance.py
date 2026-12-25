@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from packages.backend.src.responses.common import Output
 from packages.backend.src.schemas import OrganizationChange
@@ -13,6 +13,7 @@ class Identity(Output):
     approval_graph_enabled: bool | None = None
     native_spreadsheets: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     catalog_paging: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
+    catalog_views: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FieldDefinition(Output):
@@ -158,3 +159,38 @@ class ChangeAudit(Output):
 
 class OwnProfile(Profile):
     generation: int
+
+
+class OwnProfileContact(OwnProfile):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "oneOf": [
+                {"not": {"anyOf": [{"required": ["contact_status"]}, {"required": ["verified_contact"]}]}},
+                {
+                    "required": ["contact_status"],
+                    "properties": {"contact_status": {"const": "未確認"}},
+                    "not": {"required": ["verified_contact"]},
+                },
+                {
+                    "required": ["contact_status", "verified_contact"],
+                    "properties": {
+                        "contact_status": {"const": "確認済み"},
+                        "verified_contact": {"type": "string"},
+                    },
+                },
+            ],
+        },
+    )
+    contact_status: Literal["確認済み", "未確認"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    verified_contact: (
+        Annotated[str, StringConstraints(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")] | None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def contact_matches_status(self):
+        if (self.verified_contact is not None) != (self.contact_status == "確認済み"):
+            raise ValueError("確認済みの連絡先と確認状態が一致しません。")
+        return self

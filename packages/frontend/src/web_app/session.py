@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlencode
 
 from js import window
 from navigation import decode, valid_detail
+from pyodide.ffi import JsException
 from pyodide.http import pyfetch
 
 store = window.localStorage
@@ -46,15 +47,20 @@ def origin():
     return str(window.location.origin) + "/"
 
 
-async def request(path, method="GET", data=None, *, binary=False, answer_proof=None):
+async def request(path, method="GET", data=None, *, binary=False, answer_proof=None, fresh=False):
     access = current_access()
     options = {"method": method, "headers": {"Authorization": "Bearer " + str(access or "")}}
+    if fresh:
+        options["cache"] = "no-store"
     if answer_proof:
         options["headers"]["X-Fumitsugi-Answer"] = answer_proof
     if data is not None:
         options["headers"]["Content-Type"] = "application/json"
         options["body"] = json.dumps(data)
-    response = await pyfetch("/api/" + path, **options)
+    try:
+        response = await pyfetch("/api/" + path, **options)
+    except (JsException, OSError) as exc:
+        raise ServiceUnavailable("通信を確認できませんでした。再試行してください。") from exc
     current_access()
     if response.status == 401:
         store.removeItem("access")
@@ -76,7 +82,10 @@ async def request(path, method="GET", data=None, *, binary=False, answer_proof=N
         if response.status in (403, 404):
             raise ResourceUnavailable(str(message))
         raise ValueError(str(message))
-    result = await response.bytes() if binary else await response.json()
+    try:
+        result = await response.bytes() if binary else await response.json()
+    except (JsException, OSError, ValueError) as exc:
+        raise ServiceUnavailable("応答内容を確認できませんでした。再試行してください。") from exc
     current_access()
     return result
 

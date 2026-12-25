@@ -9,18 +9,57 @@ from threading import Lock
 from packages.database.src.store import SCHEMA, Store
 from packages.frontend.src.web_app.navigation import PATHS
 from packages.tools.design_docs import save
+from packages.tools.testing.access_actions99 import ACTIONS as ACCESS_ACTIONS
+from packages.tools.testing.access_actions99 import query_shape as access_query
+from packages.tools.testing.access_actions99 import report_rows as access_rows
 from packages.tools.testing.admin_actions99 import ACTIONS as ADMIN_ACTIONS
 from packages.tools.testing.admin_actions99 import query_shape as admin_query
 from packages.tools.testing.admin_actions99 import report_rows as admin_rows
 from packages.tools.testing.browser_actions import ACTIONS, describe_actions
+from packages.tools.testing.dashboard_actions99 import ACTIONS as DASHBOARD_ACTIONS
+from packages.tools.testing.dashboard_actions99 import query_shape as dashboard_query
+from packages.tools.testing.dashboard_actions99 import report_rows as dashboard_rows
+from packages.tools.testing.inquiry_actions99 import ACTIONS as INQUIRY_ACTIONS
+from packages.tools.testing.inquiry_actions99 import query_shape as inquiry_query
+from packages.tools.testing.inquiry_actions99 import report_rows as inquiry_rows
 from packages.tools.testing.reader_actions99 import ACTIONS as READER_ACTIONS
 from packages.tools.testing.reader_actions99 import query_shape
 from packages.tools.testing.reader_actions99 import report_rows as reader_rows
+from packages.tools.testing.reader_journey99 import ACTIONS as JOURNEY_ACTIONS
+from packages.tools.testing.reader_journey99 import query_shape as journey_query
+from packages.tools.testing.reader_journey99 import report_rows as journey_rows
+from packages.tools.testing.review_actions99 import ACTIONS as REVIEW_ACTIONS
+from packages.tools.testing.review_actions99 import query_shape as review_query
+from packages.tools.testing.review_actions99 import report_rows as review_rows
+from packages.tools.testing.screen_routes import NON_SCREEN, route_coverage_rows
 from packages.tools.testing.screen_routes import report_rows as screen_route_rows
 from packages.tools.testing.screen_source import source_rows
+from packages.tools.testing.settings_actions99 import ACTIONS as SETTINGS_ACTIONS
+from packages.tools.testing.settings_actions99 import query_shape as settings_query
+from packages.tools.testing.settings_actions99 import report_rows as settings_rows
+from packages.tools.testing.writer_journey99 import ACTIONS as WRITER_JOURNEY_ACTIONS
+from packages.tools.testing.writer_journey99 import query_shape as writer_journey_query
+from packages.tools.testing.writer_journey99 import report_rows as writer_journey_rows
 
 KINDS = set(
     "bulletin read-receipt audit-export audit-trace personal-draft personal-draft-file audit doc inquiry inquiry-audit inquiry-notice favorite hidden-view notice profile group field policy access access-history rev decision governance rule org-audit review outbox index".split()
+)
+SQL_KINDS = frozenset(
+    f"{operation} {kind}" for operation in ("SELECT", "INSERT", "UPDATE", "DELETE") for kind in KINDS
+)
+ACTION_IDS = frozenset(
+    (
+        *ACTIONS,
+        *READER_ACTIONS,
+        *ADMIN_ACTIONS,
+        *JOURNEY_ACTIONS,
+        *ACCESS_ACTIONS,
+        *WRITER_JOURNEY_ACTIONS,
+        *SETTINGS_ACTIONS,
+        *REVIEW_ACTIONS,
+        *INQUIRY_ACTIONS,
+        *DASHBOARD_ACTIONS,
+    )
 )
 current = ContextVar("queries", default=None)
 lock = Lock()
@@ -67,20 +106,48 @@ def observe(app):
                 value = [screen, scope["method"], route.path_format, status, sorted(current.get())]
                 action = dict(scope["headers"]).get(b"x-test-action", b"").decode("ascii")
                 if action:
-                    if action not in ACTIONS and action not in READER_ACTIONS and action not in ADMIN_ACTIONS:
+                    if action not in (
+                        *ACTIONS,
+                        *READER_ACTIONS,
+                        *ADMIN_ACTIONS,
+                        *JOURNEY_ACTIONS,
+                        *ACCESS_ACTIONS,
+                        *WRITER_JOURNEY_ACTIONS,
+                        *SETTINGS_ACTIONS,
+                        *REVIEW_ACTIONS,
+                        *INQUIRY_ACTIONS,
+                        *DASHBOARD_ACTIONS,
+                    ):
                         raise ValueError("未登録の画面操作です。")
                     query = scope["query_string"].decode("ascii")
                     if action in READER_ACTIONS:
                         query = query_shape(query)
+                    elif action in ACCESS_ACTIONS:
+                        query = access_query(query)
                     elif action in ADMIN_ACTIONS:
                         query = admin_query(query)
+                    elif action in JOURNEY_ACTIONS:
+                        query = journey_query(query)
+                    elif action in WRITER_JOURNEY_ACTIONS:
+                        query = writer_journey_query(query)
+                    elif action in SETTINGS_ACTIONS:
+                        query = settings_query(query)
+                    elif action in REVIEW_ACTIONS:
+                        query = review_query(query)
+                    elif action in INQUIRY_ACTIONS:
+                        query = inquiry_query(query)
+                    elif action in DASHBOARD_ACTIONS:
+                        query = dashboard_query(query)
                     elif (
                         re.fullmatch(r"workspace=true&document=[0-9a-f]{32}", query)
                         and route.path_format == "/api/documents"
                     ):
                         query = "workspace=true&document={key}"
                     elif query not in ("", "workspace=true") and not (
-                        query == "catalog=true" and route.path_format == "/api/me"
+                        query == "catalog=true"
+                        and route.path_format == "/api/me"
+                        or query == "view=workspace&number=1"
+                        and route.path_format == "/api/catalog"
                     ):
                         raise ValueError("未登録の画面操作の照会条件です。")
                     value.extend([action, query])
@@ -105,13 +172,35 @@ def matrix(spec, events):
     }
     seen = set()
     result = set()
-    for screen, method, path, status, queries, *action in events:
-        op = routes[method, path]
-        if not op.get("x-fumitsugi-permission") or not 200 <= status < 600:
-            raise ValueError("認可か応答が未登録です。")
-        if any(q.split()[-1] not in KINDS for q in queries):
-            raise ValueError("未登録の保存先です。")
-        if 200 <= status < 300 and screen != "fixture":
+    # 受領時に全経路の認可を再照合する。未観測の経路も正本から除外しない。
+    if any(not isinstance(p := op.get("x-fumitsugi-permission"), str) or not p.strip() for op in routes.values()):
+        raise ValueError("認可が未登録です。")
+    for event in events:
+        if not isinstance(event, list) or len(event) not in (5, 7):
+            raise ValueError("画面通信記録の形式が不正です。")
+        screen, method, path, status, queries, *action = event
+        if (
+            not all(isinstance(v, str) for v in (screen, method, path))
+            or screen not in screens
+            or (method, path) not in routes
+            or type(status) is not int
+            or not 200 <= status < 600
+            or str(status) not in routes[method, path]["responses"]
+        ):
+            raise ValueError("画面・経路・応答が未登録です。")
+        if (method, path) in NON_SCREEN and screen in PATHS.values():
+            raise ValueError("非画面経路を画面の成功に付け替えられません。")
+        if (
+            not isinstance(queries, list)
+            or any(not isinstance(q, str) or q not in SQL_KINDS for q in queries)
+            or queries != sorted(set(queries))
+        ):
+            raise ValueError("未登録または非正規の保存先です。")
+        if action and (
+            not isinstance(action[0], str) or action[0] not in ACTION_IDS or not isinstance(action[1], str)
+        ):
+            raise ValueError("未登録の画面操作の証跡です。")
+        if 200 <= status < 300 and screen in PATHS.values():
             seen.add((method, path))
         result.add((screens[screen], method, path, status, "、".join(queries) or "SQLなし"))
     for key in (
@@ -130,7 +219,9 @@ def report(out, spec):
     records = [json.loads(row) for row in (out / "browser.jsonl").read_text().splitlines()]
     events = [row for row in records if isinstance(row, list)]
     checks = [row for row in records if isinstance(row, dict)]
-    if len(events) + len(checks) != len(records) or any(len(row) not in (5, 7) for row in events):
+    if len(events) + len(checks) != len(records) or any(
+        not isinstance(row.get("action"), str) or row["action"] not in ACTION_IDS for row in checks
+    ):
         raise ValueError("画面通信記録の形式が不正です。")
     [table] = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
     [keys] = re.findall(r"PRIMARY KEY \(([^)]+)\)", SCHEMA)
@@ -179,8 +270,33 @@ def report(out, spec):
     writer_checks = [row for row in checks if row.get("action") in ACTIONS]
     reader_checks = [row for row in checks if row.get("action") in READER_ACTIONS]
     admin_checks = [row for row in checks if row.get("action") in ADMIN_ACTIONS]
-    if len(writer_checks) + len(reader_checks) + len(admin_checks) != len(checks) or any(
-        len(row) == 7 and row[5] not in (*ACTIONS, *READER_ACTIONS, *ADMIN_ACTIONS) for row in events
+    journey_checks = [row for row in checks if row.get("action") in JOURNEY_ACTIONS]
+    access_checks = [row for row in checks if row.get("action") in ACCESS_ACTIONS]
+    writer_journey_checks = [row for row in checks if row.get("action") in WRITER_JOURNEY_ACTIONS]
+    settings_checks = [row for row in checks if row.get("action") in SETTINGS_ACTIONS]
+    review_checks = [row for row in checks if row.get("action") in REVIEW_ACTIONS]
+    inquiry_checks = [row for row in checks if row.get("action") in INQUIRY_ACTIONS]
+    dashboard_checks = [row for row in checks if row.get("action") in DASHBOARD_ACTIONS]
+    if len(writer_checks) + len(reader_checks) + len(admin_checks) + len(journey_checks) + len(
+        access_checks
+    ) + len(writer_journey_checks) + len(settings_checks) + len(review_checks) + len(inquiry_checks) + len(
+        dashboard_checks
+    ) != len(checks) or any(
+        len(row) == 7
+        and row[5]
+        not in (
+            *ACTIONS,
+            *READER_ACTIONS,
+            *ADMIN_ACTIONS,
+            *JOURNEY_ACTIONS,
+            *ACCESS_ACTIONS,
+            *WRITER_JOURNEY_ACTIONS,
+            *SETTINGS_ACTIONS,
+            *REVIEW_ACTIONS,
+            *INQUIRY_ACTIONS,
+            *DASHBOARD_ACTIONS,
+        )
+        for row in events
     ):
         raise ValueError("未登録の画面操作の証跡です。")
     rows.extend(
@@ -188,6 +304,32 @@ def report(out, spec):
     )
     rows.extend(reader_rows(events, reader_checks))
     rows.extend(admin_rows(events, admin_checks))
+    rows.extend(journey_rows(events, journey_checks))
+    rows.extend(access_rows(events, access_checks))
+    rows.extend(writer_journey_rows(events, writer_journey_checks))
+    rows.extend(settings_rows(events, settings_checks))
+    rows.extend(review_rows(events, review_checks))
+    rows.extend(inquiry_rows(events, inquiry_checks))
+    rows.extend(dashboard_rows(events, dashboard_checks))
     rows.extend(screen_route_rows(spec, events))
+    rows.extend(
+        route_coverage_rows(
+            spec,
+            events,
+            checks,
+            (
+                ("執筆基礎（QA-046）", ACTIONS),
+                ("添付取得（QA-111）", READER_ACTIONS),
+                ("管理・通知（QA-112）", ADMIN_ACTIONS),
+                ("読者（QA-125）", JOURNEY_ACTIONS),
+                ("閲覧申請（QA-124）", ACCESS_ACTIONS),
+                ("執筆審査（QA-129）", WRITER_JOURNEY_ACTIONS),
+                ("構成管理・本人（QA-131）", SETTINGS_ACTIONS),
+                ("レビュー（QA-318）", REVIEW_ACTIONS),
+                ("履歴・問い合わせ（QA-332）", INQUIRY_ACTIONS),
+                ("組織・集計・通知（QA-334）", DASHBOARD_ACTIONS),
+            ),
+        )
+    )
     rows.extend(source_rows())
     save(out / "browser-contract.md", rows)

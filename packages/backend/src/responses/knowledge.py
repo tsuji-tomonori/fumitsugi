@@ -3,6 +3,19 @@ from typing import Literal
 from packages.backend.src.responses.common import Output
 
 
+class NativeCitation(Output):
+    kind: Literal["cell", "pivot", "chart"]
+    table: str
+    sheet: str
+    range: str | None = None
+    source_range: str | None = None
+    source_sheet: str | None = None
+    source_sheet_name: str | None = None
+    row: int
+    column: int
+    target: str | None = None
+
+
 class Citation(Output):
     document: str
     revision: str
@@ -11,6 +24,7 @@ class Citation(Output):
     section: int
     heading: str
     text: str
+    native: NativeCitation | None = None
 
 
 class Answer(Output):

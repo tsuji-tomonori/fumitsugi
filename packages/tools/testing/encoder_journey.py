@@ -12,6 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 FIXTURE = Path("tests/fixtures/encoder113_baseline.json")
+MODES = ("healthy", "version_change", "outage", "recovered")
+FUNCTION = "local-encoder:live"
 DATA = (
     ("勤務", "営業日", "営業日は平日の月曜日から金曜日です。"),
     ("拠点", "営業所", "営業所は名古屋駅の東側です。"),
@@ -32,7 +34,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def replay(dist, *, legacy=False):
+def replay(dist, *, legacy=False, probe_command=None):
     from fastapi.testclient import TestClient
 
     from packages.backend.src import worker
@@ -46,6 +48,7 @@ def replay(dist, *, legacy=False):
         "tokenizer.json": sha(dist / "tokenizer.json"),
         "lock": sha(Path("packages/model/encoder/uv.lock")),
     }
+    command = probe_command or [sys.executable, "-I", "-S", str(probe), "--serve", str(dist)]
     model_version = "11"
     offline = False
     model_calls = []
@@ -53,7 +56,7 @@ def replay(dist, *, legacy=False):
     with (
         tempfile.TemporaryDirectory() as temp,
         subprocess.Popen(
-            [sys.executable, "-I", "-S", str(probe), "--serve", str(dist)],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -84,7 +87,7 @@ def replay(dist, *, legacy=False):
         env.update(
             WIKI_DB=str(Path(temp) / "db"),
             WIKI_OBJECTS=str(Path(temp) / "objects"),
-            ENCODER="local-encoder:live",
+            ENCODER=FUNCTION,
             ORIGIN_SECRET="synthetic-113",
         )
         try:
@@ -137,12 +140,15 @@ def replay(dist, *, legacy=False):
                 for row in DATA[1:]:
                     create(*row)
                 hidden = create("非公開", "勤怠", "未公開の勤怠秘密。営業日は日曜日です。", restricted=True)
+                index_models = {}
                 with transaction() as db:
                     assert db.get("index", old_id) and db.get("index", hidden["published"])
                     if not legacy:
                         for label in ("勤務", "拠点", "経費", "非公開", "旧版"):
                             index = db.get("index", documents[label][1])
-                            assert index["encoder"] and index["model_embeddings"] and "embeddings" not in index
+                            assert index["encoder"] == model_identity("11")
+                            assert index["model_embeddings"] and "embeddings" not in index
+                            index_models[label] = index["encoder"]
 
                 actor("reader")
                 assert call("GET", "/api/documents/" + hidden["id"], status=404)
@@ -199,6 +205,7 @@ def replay(dist, *, legacy=False):
                     "outage": outage,
                     "recovered": recovered,
                     "model_calls": model_calls,
+                    "index_models": index_models,
                 }
         finally:
             app.dependency_overrides.clear()
@@ -227,6 +234,47 @@ def expected_calls():
     ]
 
 
+def model_identity(version):
+    return hashlib.sha256(f"{FUNCTION}:{version}".encode()).hexdigest()
+
+
+def model_identities(index_models):
+    return {
+        "function": FUNCTION,
+        "index": index_models,
+        "query": {
+            "healthy": model_identity("11"),
+            "version_change": model_identity("12"),
+            "outage": None,
+            "recovered": model_identity("11"),
+        },
+        "version_change": "同じ実モデルで実行版識別子の切替を合成",
+    }
+
+
+def expected_index_models():
+    return dict.fromkeys(("勤務", "拠点", "経費", "非公開", "旧版"), model_identity("11"))
+
+
+def metrics(result):
+    report = {}
+    for mode in MODES:
+        rows = result[mode]
+        positive = [row for row in rows if row["expected"] is not None]
+        wrong = sum(row["wrong"] for row in rows)
+        report[mode] = {
+            "queries": len(rows),
+            "positive": len(positive),
+            "top_one": sum(row["rank"] == 1 for row in positive),
+            "retrieved": sum(row["rank"] is not None for row in positive),
+            "supported_answers": sum(row["expected"] in row["citations"] for row in positive),
+            "positive_abstentions": sum(row["answer"] == "根拠不足" for row in positive),
+            "wrong": wrong,
+            "wrong_rate": wrong / len(rows),
+        }
+    return report
+
+
 def validate_report(root, report, source):
     journey = report.get("journey", {})
     previous = json.loads((root / FIXTURE).read_text(encoding="utf-8"))
@@ -237,6 +285,8 @@ def validate_report(root, report, source):
         or journey.get("baseline") != previous
         or current.get("artifact") != report.get("hashes")
         or journey.get("calls") != expected_calls()
+        or journey.get("models") != model_identities(expected_index_models())
+        or journey.get("version_change") != "同じ実モデルで実行版識別子の切替を合成"
     ):
         raise ValueError("検索の実モデル・実行元・呼出し証跡が一致しません。")
     if (
@@ -245,18 +295,22 @@ def validate_report(root, report, source):
         or current.get("outage") != previous["outage"]
         or current.get("version_change") != current.get("outage")
         or journey.get("wrong_rate") != 0
+        or journey.get("metrics") != metrics(current)
+        or journey.get("baseline_metrics") != metrics(previous)
     ):
         raise ValueError("検索の順位・引用・互換性の受入条件が一致しません。")
     return True
 
 
-def main():
+def main(probe_command=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", type=Path, default=Path("build/encoder"))
     parser.add_argument("--capture-baseline", type=Path)
     parser.add_argument("--legacy", action="store_true")
     args = parser.parse_args()
-    result = replay(args.dist.resolve(), legacy=args.legacy)
+    result = replay(
+        args.dist.resolve(), legacy=args.legacy, **({"probe_command": probe_command} if probe_command else {})
+    )
     if args.capture_baseline:
         args.capture_baseline.write_text(json.dumps(summarize(result), ensure_ascii=False, indent=2) + "\n")
         return
@@ -279,6 +333,9 @@ def main():
         "calls": result["model_calls"],
         "wrong_rate": sum(row["wrong"] for row in result["healthy"]) / len(QUESTIONS),
         "version_change": "同じ実モデルで実行版識別子の切替を合成",
+        "models": model_identities(result["index_models"]),
+        "metrics": metrics(result),
+        "baseline_metrics": metrics(previous),
     }
     validate_report(Path.cwd(), report, source)
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

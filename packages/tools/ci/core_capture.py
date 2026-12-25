@@ -25,7 +25,10 @@ FINAL_ONLY = {
     PROOF.as_posix(),
     "build/evidence/browser-coverage.json",
     "build/evidence/encoder.json",
+    "build/evidence/capacity.json",
     "build/evidence/encoder-unit-coverage.json",
+    "build/evidence/encoder-tools-coverage.json",
+    "build/evidence/encoder-tools-coverage.json",
     "build/evidence/lambda-build-coverage.json",
     "cdk.out/Fumitsugi.template.json",
 }
@@ -58,6 +61,8 @@ def validate_browser(root, checkout, source, current):
     from packages.tools.ci.browser_runs import CAPTURE_STAGES, PORTS, RUN_RECEIPT, check_receipt
     from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
     from packages.tools.ci.browser_trace import check_report
+    from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+    from packages.tools.ci.guide_stage_ranges import check_part
     from packages.tools.testing.frontend_build_coverage import REPORT, verify_receipt
 
     frontend = (root / "build/frontend.json").read_bytes()
@@ -82,6 +87,14 @@ def validate_browser(root, checkout, source, current):
         checkout,
         json.loads(frontend)["files"],
         {stage: PORTS[stage] for stage in CAPTURE_STAGES},
+    )
+    check_part(
+        json.loads((root / RANGE_REPORT).read_text()),
+        source,
+        checkout,
+        current,
+        (root / RUN_RECEIPT).read_bytes(),
+        "capture",
     )
 
 
@@ -204,6 +217,8 @@ def guide_reports(root, receipt, trace, source, checkout, *, stages):
 def seal_guides(root, checkout, source, origin, current, directory):
     from packages.tools.ci.browser_runs import GUIDE_STAGES, RUN_RECEIPT
     from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
+    from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+    from packages.tools.ci.guide_stage_ranges import check_part
 
     origin = producer(origin, current)
     record = check_capture(root, checkout, source, current, extracted=False)
@@ -215,7 +230,11 @@ def seal_guides(root, checkout, source, origin, current, directory):
     guide_reports(root, receipt, trace, source, checkout, stages=GUIDE_STAGES)
     http = (directory / HTTP_LOG.name).read_text()
     validate_http(http)
-    write_new(root / GUIDES, {"imported": imported, "receipt": receipt, "trace": trace, "http": http})
+    ranges = json.loads((directory / RANGE_REPORT.name).read_text())
+    check_part(ranges, source, checkout, current, (directory / RUN_RECEIPT.name).read_bytes(), "guides")
+    write_new(
+        root / GUIDES, {"imported": imported, "receipt": receipt, "trace": trace, "http": http, "ranges": ranges}
+    )
 
 
 def validate_http(rows):
@@ -240,7 +259,7 @@ def read_guides(directory, record, origin, guide_origin, source, current):
         raise ValueError("案内の成果物は実ファイルが必要です。")
     data = json.loads(path.read_text())
     if (
-        set(data) != {"imported", "receipt", "trace", "http"}
+        set(data) != {"imported", "receipt", "trace", "http", "ranges"}
         or data["imported"] != import_record(record, origin)
         or data["imported"]["source"] != source
         or hashlib.sha256(encoded(data)).hexdigest() != digest(path)
@@ -252,6 +271,8 @@ def read_guides(directory, record, origin, guide_origin, source, current):
 def combine_reports(root, checkout, source, record, guide, *, check):
     from packages.tools.ci.browser_runs import CAPTURE_STAGES, COMMANDS, GUIDE_STAGES, RUN_RECEIPT
     from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
+    from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+    from packages.tools.ci.guide_stage_ranges import join_parts, part_report, plan
 
     receipt = json.loads((root / RUN_RECEIPT).read_text())
     trace = json.loads((root / TRACE_REPORT).read_text())
@@ -282,14 +303,40 @@ def combine_reports(root, checkout, source, record, guide, *, check):
     combined = primary | {"stages": primary["stages"] + extra["stages"]}
     combined_trace = primary_trace | {"stages": primary_trace["stages"] | extra_trace["stages"]}
     guide_reports(root, combined, combined_trace, source, checkout, stages=tuple(COMMANDS))
+    ranges_path = root / RANGE_REPORT
+    actual_ranges = json.loads(ranges_path.read_text())
     if check:
-        if receipt != combined or trace != combined_trace:
+        primary_ranges = part_report(
+            source,
+            record["attempt"],
+            plan(checkout),
+            {stage: actual_ranges["stage_samples"][stage] for stage in CAPTURE_STAGES},
+            "capture",
+            encoded(primary, sort=False),
+        )
+    else:
+        primary_ranges = actual_ranges
+    if record["files"][RANGE_REPORT.as_posix()] != hashlib.sha256(encoded(primary_ranges)).hexdigest():
+        raise ValueError("通常撮影の案内観測点記録が原本と異なります。")
+    full_ranges = join_parts(
+        primary_ranges,
+        data["ranges"],
+        source,
+        checkout,
+        record["attempt"],
+        encoded(primary, sort=False),
+        encoded(extra, sort=False),
+        encoded(combined, sort=False),
+    )
+    if check:
+        if receipt != combined or trace != combined_trace or actual_ranges != full_ranges:
             raise ValueError("全ブラウザー工程の結合が異なります。")
     else:
         (root / RUN_RECEIPT).write_bytes(encoded(combined, sort=False))
         (root / TRACE_REPORT).write_bytes(encoded(combined_trace, ascii=True))
         (root / HTTP_LOG).write_bytes(primary_http + suffix)
-    return {RUN_RECEIPT.as_posix(), TRACE_REPORT.as_posix(), HTTP_LOG.as_posix()}
+        ranges_path.write_bytes(encoded(full_ranges))
+    return {RUN_RECEIPT.as_posix(), TRACE_REPORT.as_posix(), HTTP_LOG.as_posix(), RANGE_REPORT.as_posix()}
 
 
 def privacy_inventory(record):
@@ -351,7 +398,7 @@ def check_proof(root, checkout, source, current):
         or guide["producer"] != guide_origin
         or guide_origin["artifact"] == origin["artifact"]
         or guide_origin["digest"].removeprefix("sha256:") == origin["digest"].removeprefix("sha256:")
-        or set(guide["data"]) != {"imported", "receipt", "trace", "http"}
+        or set(guide["data"]) != {"imported", "receipt", "trace", "http", "ranges"}
         or guide["data"]["imported"] != import_record(record, origin)
         or guide["sha256"] != hashlib.sha256(encoded(guide["data"])).hexdigest()
     ):

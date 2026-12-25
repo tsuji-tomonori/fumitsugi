@@ -4,15 +4,27 @@ import hashlib
 import io
 import json
 import re
+from pathlib import Path
 from zipfile import ZipFile
 
-from packages.infra.approval_graph_floor import FEATURES, GRAPH_FORMAT, coordinated_configuration, floor_record
+from packages.infra.approval_graph_floor import (
+    FEATURES,
+    GRAPH_FORMAT,
+    NATIVE_READER_FORMAT,
+    coordinated_configuration,
+    floor_record,
+    reader_contract,
+)
 
-FORMAT = GRAPH_FORMAT
+FORMATS = {"approval_graph": GRAPH_FORMAT, "native_spreadsheet": NATIVE_READER_FORMAT}
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def configuration(config, pins):
-    return coordinated_configuration(config, pins)
+    floor = coordinated_configuration(config, pins)
+    if floor is not None and floor["reader_contract"] != reader_contract(ROOT):
+        raise ValueError("共同床の読取り契約と現在の読取り契約が一致しません。")
+    return floor
 
 
 def api_marker(snapshot):
@@ -24,10 +36,18 @@ def api_marker(snapshot):
         or not re.fullmatch("[a-f0-9]{40}", api["source_sha"])
         or not isinstance(api.get("code_sha256"), str)
         or not api["code_sha256"]
+        or api.get("reader_contract") != reader_contract(ROOT)
         or any(
             type(api.get(feature + "_format")) is not int
-            or api[feature + "_format"] != FORMAT
+            or api[feature + "_format"] != FORMATS[feature]
             or type(api.get(feature + "_enabled")) is not bool
+            or feature + "_activation_run" not in api
+            or (
+                api[feature + "_enabled"]
+                and (type(api[feature + "_activation_run"]) is not int or api[feature + "_activation_run"] < 1)
+                or not api[feature + "_enabled"]
+                and api[feature + "_activation_run"] is not None
+            )
             for feature in FEATURES
         )
     ):
@@ -125,7 +145,14 @@ def gate(config, pins, previous, *, registration=None, activation=None):
     ):
         raise ValueError("公開中のAPIが共同床を下回るか配備SHAが異なります。")
     for feature in FEATURES:
-        if config[feature]["enabled"] and api[feature + "_enabled"] is not True:
+        if not config[feature]["enabled"]:
+            continue
+        if api[feature + "_enabled"] is True:
+            if config[feature]["activation_run"] != api[feature + "_activation_run"]:
+                raise ValueError("有効化済みのG6実行番号を変更できません。")
+        else:
+            if api["source_sha"] != previous.get("release_sha"):
+                raise ValueError("有効化の前に、APIとサイトが同一SHAのOFF配備G6で確認済みである必要があります。")
             if not proof_matches((activation or {}).get(feature), config[feature]["activation_run"], previous):
                 raise ValueError("共同床登録後の同一版G6成功を確認できません。")
     return {"floor": floor, "enabled": {name: config[name]["enabled"] for name in FEATURES}}
@@ -142,7 +169,11 @@ def verify_after(config, pins, current):
             raise ValueError("未活性のはずの機能が有効です。")
         return
     api = api_marker(current)
-    if any(api[feature + "_enabled"] is not config[feature]["enabled"] for feature in FEATURES):
+    if any(
+        api[feature + "_enabled"] is not config[feature]["enabled"]
+        or api[feature + "_activation_run"] != config[feature]["activation_run"]
+        for feature in FEATURES
+    ):
         raise ValueError("配備後の活性状態が一致しません。")
     if floor and (
         int(api["version"]) < floor["version"]

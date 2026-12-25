@@ -10,6 +10,32 @@ from pathlib import Path
 
 DIST = Path("packages/frontend/dist")
 SOURCE = Path("packages/frontend/src/web_app")
+SHARED_FORMULA = Path("packages/model/src/spreadsheet_formula.py")
+SHARED_FUNCTIONS = Path("packages/model/src/spreadsheet_functions.py")
+SHARED_TABLES = Path("packages/model/src/spreadsheet_data_table.py")
+SHARED_PIVOT = Path("packages/model/src/spreadsheet_pivot.py")
+SHARED_CHART = Path("packages/model/src/spreadsheet_chart.py")
+SHARED_DISPLAY = Path("packages/model/src/spreadsheet_display.py")
+SHARED_RULES = Path("packages/model/src/spreadsheet_rules.py")
+SHARED_LAYOUT = Path("packages/model/src/spreadsheet_layout.py")
+SHARED_WORKBOOK = Path("packages/model/src/spreadsheet_workbook.py")
+SHARED_IMPORT = Path("packages/model/src/spreadsheet_import.py")
+SHARED_EXPORT = Path("packages/model/src/spreadsheet_export.py")
+SHARED_LIMITS = Path("packages/model/src/spreadsheet_limits.py")
+SHARED_MODELS = (
+    SHARED_FORMULA,
+    SHARED_FUNCTIONS,
+    SHARED_TABLES,
+    SHARED_PIVOT,
+    SHARED_CHART,
+    SHARED_DISPLAY,
+    SHARED_RULES,
+    SHARED_LAYOUT,
+    SHARED_WORKBOOK,
+    SHARED_IMPORT,
+    SHARED_EXPORT,
+    SHARED_LIMITS,
+)
 BUNDLES = {
     "pyscript": (
         "https://registry.npmjs.org/@pyscript/core/-/core-0.5.7.tgz",
@@ -84,7 +110,9 @@ def editor_contract():
             if model is RouteSettings and attr in {"steps", "access_steps"}:
                 # 順次入力の1行は短い文字列。構造化段階や保存用のstage:文字列の上限を流用しない。
                 (items,) = (
-                    item for item in items["anyOf"] if item.get("type") == "string" and "pattern" not in item
+                    item
+                    for item in items["anyOf"]
+                    if item.get("type") == "string" and item.get("x-strip-whitespace") is True
                 )
             item_maximum = items.get("maxLength")
             fields[field] = dict(
@@ -124,7 +152,7 @@ def editor_contract():
         required=True,
         maximum=CUSTOM_METADATA_KEY_MAX,
         maximum_items=None,
-        pattern=CUSTOM_METADATA_KEY,
+        pattern=rf"^(?:{CUSTOM_METADATA_KEY})$",
         default=None,
         model=None,
         source="path",
@@ -238,6 +266,12 @@ def python_sources(checkout=Path(".")):
     reserved = {"vendor", "guide-images", "editor_contract.py", "_coverage_boot.py"}
     if any(name.split("/", 1)[0] in reserved for name in files):
         raise ValueError("画面Pythonの正本が生成物または依存資材と重複しています。")
+    if "native_formula.py" in files:
+        for model in SHARED_MODELS:
+            shared = checkout / model
+            if not shared.is_file() or shared.is_symlink() or shared.name in files:
+                raise ValueError("表計算の共通数式正本を確認してください。")
+            files[shared.name] = shared
     return files
 
 

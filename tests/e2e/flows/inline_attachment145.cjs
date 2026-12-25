@@ -25,7 +25,9 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
     const link = "棚卸帳票を本文から取得";
     const alt = "同じ帳票";
     const relative = "./"+encodeURIComponent(name);
-    const external = "[外部の帳票例](https://example.invalid/"+encodeURIComponent(name)+")";
+    const externalUrl="https://example.invalid/"+encodeURIComponent(name);
+    const external = "[外部の帳票例]("+externalUrl+")";
+    const unsafeExternal = "[危険な帳票例](ftp://example.invalid/"+encodeURIComponent(name)+")";
     const title = "備品点検の記録について（検証用）";
     const data = Buffer.from("LOCAL-INVENTORY-FORM-ORIGINAL\n");
     const replacement = Buffer.from("LOCAL-INVENTORY-FORM-REPLACEMENT\n");
@@ -33,7 +35,7 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
     const markdown = ["# "+title,"## 背景",
       ("この節は棚卸を定期的に行う場合の作業順を説明します。\n\n").repeat(18),
       "## 帳票の取得",`[${alt}](${relative}) または [${link}](${relative}) を用います。`,
-      external,("備品台帳と差分を比べてください。\n\n").repeat(9),
+      external,unsafeExternal,("備品台帳と差分を比べてください。\n\n").repeat(9),
     ].join("\n\n");
 
     // ページで実際に相対リンクとファイルを取り込み、公開された同じ添付を読者として取得する。
@@ -124,9 +126,20 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
           assert.equal(await otherState.getAttribute("data-file-transfer"),"idle");
         }
         await row(name).getByText("text/plain · "+data.length+" バイト",{exact:true}).waitFor();
-        await section.getByText(external,{exact:true}).waitFor();
-        assert.equal(await section.getByRole("link",{name:"外部の帳票例",exact:true}).count(),0);
-        assert.equal(await section.getByRole("button",{name:"外部の帳票例",exact:true}).count(),0);
+        const externalLink=section.getByRole("link",{name:"外部の帳票例",exact:true});
+        const confirmExternalLink=async()=>{
+          await externalLink.waitFor();
+          assert.equal(await externalLink.count(),1);
+          assert.equal(await externalLink.getAttribute("href"),externalUrl,"[inline-external-separate-link]");
+          assert.equal(await externalLink.getAttribute("target"),"_blank");
+          assert.deepEqual((await externalLink.getAttribute("rel")).split(/\s+/).sort(),["noopener","noreferrer"]);
+          assert.equal(await section.getByRole("button",{name:"外部の帳票例",exact:true}).count(),0);
+          await section.getByText(unsafeExternal,{exact:true}).waitFor();
+          assert.equal(await section.getByRole("link",{name:"危険な帳票例",exact:true}).count(),0);
+          assert.equal(await section.getByRole("button",{name:"危険な帳票例",exact:true}).count(),0);
+          assert.deepEqual(unexpected,[],"[inline-external-no-auto-fetch]");
+        };
+        await confirmExternalLink();
         const expected = ["GET","false",first.id,true];
         let release;
         const waiting = new Promise(done=>{release=done;});
@@ -185,7 +198,9 @@ module.exports = async function inlineAttachment(browser, portal, widths = [390,
           }
           await page.getByRole("button",{name:"原文",exact:true}).click();
           await page.locator("#reading-source").getByText(external,{exact:false}).waitFor();
+          await page.locator("#reading-source").getByText(unsafeExternal,{exact:false}).waitFor();
           await page.getByRole("button",{name:"プレビュー",exact:true}).click();
+          await confirmExternalLink();
           await state("started","ダウンロードを開始しました。");
           assert.deepEqual(requests,[expected,expected]);
 

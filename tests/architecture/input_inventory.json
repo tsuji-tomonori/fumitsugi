@@ -15,7 +15,14 @@
       "contract": "POST /api/inquiry-threads/{key}：回答時だけ1–200字必須。空欄と201字を送らず、訂正後に同じタスクを確認。",
       "non_form_reason": "",
       "evidence": [
-        "tests/e2e/flows/inquiry_reply108.cjs#reply-"
+        "tests/e2e/flows/inquiry_reply108.cjs#reply-",
+        "tests/e2e/flows/inquiry_reply108.cjs#[ticket-draft-on-retry]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-handoff-no-old-draft]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-reply-field-error]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-preserve-unicode]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-length-no-write]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-single-post]",
+        "tests/e2e/flows/inquiry_reply108.cjs#[inquiry-answer-single-notice]"
       ],
       "remaining": [],
       "operations": [
@@ -267,7 +274,7 @@
         "import-file-{index}"
       ],
       "form_fields": [],
-      "contract": "Markdown/添付の選択はローカル。IMPORT_LIMITSで検証後の文書作成・版保存のみAPI操作。未選択・不適合は送信しない。",
+      "contract": "Markdown/添付の選択はローカル。IMPORT_LIMITSで検証後の文書作成・版保存のみAPI操作。未選択・不適合は送信しない。 直接作成と取り込みは同じ作成済みID・条件・結果不明の状態を共有する。",
       "non_form_reason": "生成IMPORT_LIMITSとローカル選択。",
       "evidence": [
         "tests/e2e/markdown-intake.cjs#取り込んで編集",
@@ -276,7 +283,9 @@
         "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-input-retained]",
         "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-no-request]",
         "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-created-once]",
-        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-published-once]"
+        "tests/e2e/flows/markdown_bounds115.cjs#[markdown-boundary-published-once]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-retry-no-post]",
+        "tests/architecture/test_portal.py#test_document_create_recovery_contract"
       ],
       "remaining": [],
       "operations": [
@@ -302,7 +311,11 @@
       "non_form_reason": "reader-scopeはAnswerQuery.documentへの選択変換。",
       "evidence": [
         "tests/e2e/flows/reader_anchor145.cjs#[reader-question-keeps-original]",
-        "tests/e2e/flows/reader_anchor145.cjs#[reader-question-before-request]"
+        "tests/e2e/flows/reader_anchor145.cjs#[reader-question-before-request]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-drawer-deadline]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-drawer-cleared]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-deadline-inline]",
+        "tests/e2e/flows/reader_panel.cjs#[reader-deadline-cleared]"
       ],
       "remaining": [],
       "operations": [
@@ -565,7 +578,9 @@
         "tests/e2e/flows/editor_limits115.cjs#[editor-cover-before-request]",
         "tests/e2e/cover_reader.cjs#cover_attachment",
         "tests/e2e/flows/cover_input115.cjs#[cover-server-",
-        "tests/e2e/flows/cover_input115.cjs#[cover-server-rejected-no-change]"
+        "tests/e2e/flows/cover_input115.cjs#[cover-server-rejected-no-change]",
+        "tests/test_native_capacity.py#test_personal_draft_response_consistency",
+        "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
       "remaining": [],
       "operations": [
@@ -674,7 +689,9 @@
         "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-readback]",
         "tests/e2e/flows/publication_retry115.cjs#[publication-503-all-input-retained]",
         "tests/e2e/flows/publication_retry115.cjs#[publication-503-no-business-change]",
-        "tests/e2e/flows/editor_limits115.cjs#[publication-503-corrected-same-request]"
+        "tests/e2e/flows/editor_limits115.cjs#[publication-503-corrected-same-request]",
+        "tests/test_native_capacity.py#test_personal_draft_response_consistency",
+        "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
       "remaining": [],
       "operations": [
@@ -691,13 +708,23 @@
         "project"
       ],
       "form_fields": [],
-      "contract": "POST /api/documents：所属プロジェクト1件必須。未所属は選べない。",
+      "contract": "POST /api/documents：所属プロジェクト1件必須。未所属は選べない。 作成確定後に一覧詳細取得に失敗した場合は同一IDの再取得のみ、別プロジェクト・経路では明示拒否する。送信結果が不明なら文書一覧を確認してから再試行を明示選択し、取消なら入力保持・送信0。",
       "non_form_reason": "Document.projectの必須選択を所属情報で制限。",
       "evidence": [
         "tests/e2e/portal.cjs#project",
         "tests/e2e/flows/document_guard115.cjs#project",
         "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-list]",
-        "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]"
+        "tests/e2e/flows/legacy_route_bounds115.cjs#[document-create-cancel-no-write]",
+        "tests/e2e/flows/document_guard115.cjs#[create-post-503-no-persist]",
+        "tests/e2e/flows/document_guard115.cjs#[create-uncertain-retry-cancel-no-post]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-one-document]",
+        "tests/e2e/flows/document_guard115.cjs#[create-changed-project-no-repeat]",
+        "tests/e2e/flows/document_guard115.cjs#[create-changed-conditions-no-repeat]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-retry-no-post]",
+        "tests/e2e/flows/document_guard115.cjs#[create-known-commit-retry-no-additional-document]",
+        "tests/e2e/flows/document_guard115.cjs#[create-new-form-normal-once]",
+        "tests/e2e/flows/document_guard115.cjs#[create-forbidden-no-write]",
+        "tests/e2e/flows/document_guard115.cjs#[create-access-lost-no-repeat]"
       ],
       "remaining": [],
       "operations": [
@@ -758,7 +785,12 @@
       "evidence": [
         "tests/e2e/flows/profile_input115.cjs#[profile-oversize-no-update]",
         "tests/e2e/flows/profile_cancel116.cjs#my-display",
-        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-keep-input]"
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-keep-input]",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-conflict-no-overwrite]",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-contact-keeps-dirty]",
+        "tests/e2e/flows/profile_conflict111.cjs#[profile-contact-read-only]",
+        "tests/e2e/flows/profile_cancel116.cjs#[profile-dirty-cancel]",
+        "tests/e2e/flows/profile_cancel116.cjs#[profile-no-update]"
       ],
       "remaining": [],
       "operations": [
@@ -1003,6 +1035,8 @@
         "tests/e2e/native_tables.cjs#native-name",
         "tests/test_native_spreadsheets.py#workbook",
         "tests/e2e/native_grid189.cjs#[native-name-codepoint-retained]",
+        "tests/e2e/native_grid189.cjs#[native-name-action-required]",
+        "tests/architecture/test_input_inventory.py#test_native_optional_tool_required_fields",
         "tests/e2e/native_grid189.cjs#[native-name-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-create-axis-before-request]",
         "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
@@ -1015,7 +1049,9 @@
         "tests/e2e/native_grid189.cjs#[native-markdown-invalid-no-write]",
         "tests/e2e/native_grid189.cjs#[native-markdown-oversize-no-persist]",
         "tests/e2e/native_grid189.cjs#[native-markdown-oversize-undo]",
-        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]"
+        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]",
+        "tests/test_native_capacity.py#test_personal_draft_response_consistency",
+        "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
       "remaining": [
         "公式CI同一版の全体実行・本番有効化は未確認。"
@@ -1056,10 +1092,22 @@
         "tests/e2e/native_grid189.cjs#[native-max-axes-http-readback]",
         "tests/test_native_grid.py#5000セルは編集モデル",
         "tests/e2e/native_grid189.cjs#[native-markdown-oversize-no-persist]",
-        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]"
+        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-5000-sparse]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-invalid-atomic]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-http-readback]",
+        "tests/architecture/test_input_inventory.py#test_native_axis_sheet_and_discard_action_contract",
+        "tests/e2e/native_grid189.cjs#[grid-dimension-action-focus]",
+        "tests/e2e/native_grid189.cjs#[grid-freeze-action-focus]",
+        "tests/e2e/native_borders190.cjs#[grid-dirty-cancel-no-write]",
+        "tests/e2e/native_grid189.cjs#[grid-cell-discard-kept]",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_grid189.cjs#[native-grid-value-focus]"
       ],
       "remaining": [
-        "5,000セル境界は編集モデル、Markdown一括変換の拒否・100KB保存契約は実ブラウザーで確認。直接グリッド5,000セル入力・実OSのIME・公式CI・本番有効化は未確認。"
+        "5,000個は編集モデルの実セル上限。実ブラウザーで5,000矩形の疎TSVは保存成功、密TSVは先に保存容量で拒否することを確認。5,000非空セルの保存は100KB契約を満たせないため合格と扱わない。実OSのIME・公式CI・本番有効化は未確認。",
+        "QA330実Chrome1280/390で寸法・固定数の必須/ARIA・空/範囲外の該当欄復帰、保持・無送信・訂正後保存を確認。1280/320でclean取消、未確定セル/編集済み表の取消確認、拒否保持・ESC拒否・了承後原本/版不変と選択復帰を確認。公式CI・本番有効化は未確認。",
+        "QA336実Chrome1280/390で文字8,000/8,001、数値10^15/10^15+1、日付・時刻・真偽の不正値の欄復帰/保持・無送信、訂正保存確認。 公式同版CI・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1085,14 +1133,1143 @@
         "tests/e2e/native_grid189.cjs#[native-inline-codepoint-retained]",
         "tests/e2e/native_grid189.cjs#[native-inline-codepoint-boundary]",
         "tests/e2e/native_grid189.cjs#[native-boundaries-http-readback]",
-        "tests/e2e/native_grid189.cjs#[native-inline-number-boundary]"
+        "tests/e2e/native_grid189.cjs#[native-inline-number-boundary]",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_grid189.cjs#[native-inline-value-focus]"
       ],
       "remaining": [
-        "実OSのIME、本番有効化・公式CIは未確認。"
+        "実OSのIME、本番有効化・公式CIは未確認。",
+        "QA336実Chrome1280/390で入力文字/数値・不正日付/時刻/真偽の欄復帰/原本保持・無送信、正常入力再保存。 公式同版CI・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
         "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算の罫線・ガイド・描画モード",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-border-color'",
+        "native_grid_ui:controls:input:'grid-border-width'",
+        "native_grid_ui:controls:input:'grid-show-guides'",
+        "native_grid_ui:controls:select:'grid-border-line'",
+        "native_grid_ui:controls:select:'grid-border-placement'",
+        "native_grid_ui:controls:select:'grid-pen-mode'"
+      ],
+      "inputs": [
+        "grid-border-line",
+        "grid-border-placement",
+        "grid-border-width",
+        "grid-border-color",
+        "grid-pen-mode",
+        "grid-show-guides"
+      ],
+      "form_fields": [],
+      "contract": "罫線の種類と位置は列挙値、線幅1–6px、RGB色指定。適用範囲に対応する辺だけを変更し、隣接セルとの境界・取消を整合させる。",
+      "non_form_reason": "編集部品の選択はローカル状態。適用された罫線だけWorkbook型付き保存契約へ渡す。ガイド表示は編集時の表示設定。",
+      "evidence": [
+        "tests/e2e/native_borders190.cjs#grid-border-line",
+        "tests/e2e/native_borders190.cjs#grid-show-guides",
+        "tests/e2e/native_borders190.cjs#grid-pen-mode",
+        "tests/test_native_grid.py#test_native_borders_single_edges",
+        "tests/test_native_grid.py#test_native_borders_render_and_rollback",
+        "tests/e2e/native_borders190.cjs#[border-width-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で線幅の空/0/7/小数を該当欄へ返し保持・罫線/原本不変・無送信、削除時は必須解除、1へ訂正・適用後下書き単一保存を確認。色はtype=color。全固定選択の組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算の結合・解除",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-merge-center'",
+        "native_grid_ui:controls:select:'grid-merge-mode'"
+      ],
+      "inputs": [
+        "grid-merge-mode",
+        "grid-merge-center"
+      ],
+      "form_fields": [],
+      "contract": "結合範囲は行列の有効範囲。結合・解除・既存値損失の確認、取消、元のセル境界・値の維持。",
+      "non_form_reason": "ローカルの結合操作選択と確認を経てWorkbookの型付き保存契約へ渡す。",
+      "evidence": [
+        "tests/e2e/native_merge191.cjs#grid-merge-confirm",
+        "tests/e2e/native_merge191.cjs#grid-merge-center",
+        "tests/test_native_grid.py#test_native_merge_preserves_boundaries_and_values",
+        "tests/test_native_grid.py#assert_native_merge_hidden_legacy_navigation"
+      ],
+      "remaining": [
+        "全結合モードを実UIで選択して保存したかは別途確認。公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算の文字・表示書式",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-format-' + key | (key, label) in (('foreground', '文字色'), ('background', '背景色'))",
+        "native_grid_ui:controls:select:'grid-format-' + key | (key, label) in (('font', 'フォント'), ('font_size', '文字サイズ'), ('bold', '太字'), ('italic', '斜体'), ('underline', '下線'), ('strikethrough', '取り消し線'), ('alignment', '横揃え'), ('vertical', '縦揃え'), ('indent', 'インデント'), ('wrap', '折り返し'), ('orientation', '文字の向き'), ('negative', '負数'), ('zero', 'ゼロ'), ('number_format', '表示形式'))"
+      ],
+      "inputs": [
+        "grid-format-font/font_size/bold/italic/underline/strikethrough/alignment/vertical/indent/wrap/orientation/negative/zero/number_format",
+        "grid-format-foreground/background"
+      ],
+      "form_fields": [],
+      "contract": "書式は許可された列挙値と明示的な色#RRGGBB。空色欄は現状維持。表示書式により値の型・実値を変更しない。",
+      "non_form_reason": "ローカルで書式差分を計算し、適用されたWorkbookを同じ版/個人下書きの型付き契約へ渡す。",
+      "evidence": [
+        "tests/e2e/native_format192.cjs#grid-format-example",
+        "tests/e2e/native_format192.cjs#grid-format-foreground",
+        "tests/e2e/native_format192.cjs#grid-format-background",
+        "tests/e2e/native_format192.cjs#grid-format-mixed",
+        "tests/test_native_grid.py#test_native_format_preserves_typed_values",
+        "tests/e2e/native_format192.cjs#[format-color-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で文字色/背景色の桁不足・非RGB・不正16進の各欄復帰、入力/書式原本保持・無送信、空は変更なし、訂正後適用・単一保存/旧公開版維持。全固定書式の組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算のコピー・貼付・消去・連続入力",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-fill-count'",
+        "native_grid_ui:controls:input:'grid-fill-series'",
+        "native_grid_ui:controls:select:'grid-clear-mode'",
+        "native_grid_ui:controls:select:'grid-fill-direction'",
+        "native_grid_ui:controls:select:'grid-paste-mode'",
+        "native_grid_ui:controls:textarea:'grid-paste-text'"
+      ],
+      "inputs": [
+        "grid-paste-mode",
+        "grid-paste-text",
+        "grid-clear-mode",
+        "grid-fill-direction",
+        "grid-fill-count",
+        "grid-fill-series"
+      ],
+      "form_fields": [],
+      "contract": "TSVはUTF-8最大100,000バイト、1セル最大8,000コードポイント、最大5,000セル。貼付・消去・連続入力のモードは列挙値、追加行列数1–1000かつ対象範囲内。拒否時は元の正本を維持。 5,000矩形の疎TSVと密TSVを区別し、正規化後容量の上限も別に適用。",
+      "non_form_reason": "ローカル編集とコピー領域。貼付・切取確定・消去・連続入力結果だけWorkbook型付き契約を経て保存。",
+      "evidence": [
+        "tests/e2e/native_batch193.cjs#grid-paste-text",
+        "tests/e2e/native_batch193.cjs#grid-paste-mode",
+        "tests/e2e/native_batch193.cjs#grid-fill-series",
+        "tests/e2e/native_batch193.cjs#grid-clear-mode",
+        "tests/test_native_grid.py#test_native_batch_tsv_copy_cut_fill_atomic",
+        "tests/test_native_grid.py#test_native_grid_paste_limits",
+        "tests/e2e/native_grid189.cjs#[grid-paste-5000-sparse]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-invalid-input-kept]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-before-save-no-write]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-invalid-atomic]",
+        "tests/e2e/native_grid189.cjs#[grid-paste-http-readback]",
+        "tests/e2e/native_batch193.cjs#[QA-190]",
+        "tests/e2e/native_batch193.cjs#1000\",/範囲外/",
+        "tests/architecture/test_input_inventory.py#test_native_grid_action_and_loss_inputs",
+        "tests/e2e/native_batch193.cjs#[fill-count-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_batch193.cjs#[native-tsv-value-focus]"
+      ],
+      "remaining": [
+        "実Chrome1280/320で入力0/1001・1000の幾何学域外を拒否して全セル保持し、右1へ訂正と明示保存を確認。合法な追加件数の幾何学最大値と全型の組合せ、実OSのクリップボード/IME、公式CI同一版・本番有効化は未確認。",
+        "QA316実Chrome1280/320：必須印・ARIA、空/0/1001/1000範囲外の該当欄復帰、値保持・無送信、1へ訂正・適用・保存を確認。 公式CI同一版・本番有効化は未確認。",
+        "QA336実Chrome1280/320でTSVセル8,001拒否と欄復帰、1280で5,000/100KB解析異常と正規化容量超過を区別、元値/無送信/後続保存維持。 公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算の検索・置換",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-replace-text'",
+        "native_grid_ui:controls:input:'grid-search-query'",
+        "native_grid_ui:controls:input:'grid-search-whole'",
+        "native_grid_ui:controls:select:'grid-search-mode'",
+        "native_grid_ui:controls:select:'grid-search-results'"
+      ],
+      "inputs": [
+        "grid-search-query",
+        "grid-search-mode",
+        "grid-search-whole",
+        "grid-search-results",
+        "grid-replace-text"
+      ],
+      "form_fields": [],
+      "contract": "空でない検索語、表示値／数式の選択、シート全体／選択範囲での部分一致、現在の検索結果の選択。置換後のセル値は最大8,000コードポイント。検索条件変更時は再検索し、確認前は変更しない。",
+      "non_form_reason": "検索はローカル読み取り・候補選択。同一検索結果を確認してから置換したWorkbookを保存。",
+      "evidence": [
+        "tests/e2e/native_batch193.cjs#grid-search-query",
+        "tests/e2e/native_batch193.cjs#grid-search-results",
+        "tests/e2e/native_batch193.cjs#grid-replace-cancel",
+        "tests/test_native_grid.py#test_native_batch_search_replace_clear_history",
+        "tests/e2e/native_batch193.cjs#検索条件が変化",
+        "tests/e2e/native_batch193.cjs#preReplace",
+        "tests/e2e/native_batch193.cjs#id===\"other\"",
+        "tests/test_native_grid.py#\"あ\" * 7999",
+        "tests/architecture/test_input_inventory.py#test_native_grid_action_and_loss_inputs",
+        "tests/e2e/native_batch193.cjs#[search-query-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_batch193.cjs#[native-replace-value-focus]"
+      ],
+      "remaining": [
+        "実Chrome1280/320で検索範囲の両方向変更による旧条件拒否、一件置換と取消、数式と文字列の区別、8,001文字の置換入力拒否と他シート保持を確認。確定セルちょうど8,000/8,001は純モデルで確認、実UIのその確定境界・最大検索結果・全組合せ・公式CI同一版・本番有効化は未確認。",
+        "QA316実Chrome1280/320：必須印・ARIA、空検索の該当欄復帰・結果なし・無送信、正しい検索語へ訂正し従来の置換確認を維持。 公式CI同一版・本番有効化は未確認。",
+        "QA336実Chrome1280/320で8,001置換の欄復帰・確認状態と原本保持、取消後に訂正して正常置換・保存。 公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算の明示数式入力・参照",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-formula-text'"
+      ],
+      "inputs": [
+        "grid-formula-text",
+        "既存grid-value-kind／本文内動的セル入力のformula型選択"
+      ],
+      "form_fields": [],
+      "contract": "通常文字列の=始まりは実行しない。明示数式は=で始まり2,000コードポイント以内、構文・参照・演算資源上限を検査、未確定時の保存不可、取消で原本保持。再計算結果をサーバでも照合する。",
+      "non_form_reason": "ローカル数式編集、範囲選択、参照挿入。結果と式はWorkbook型付き契約へ渡し、本文と同一版または本人下書きに保存。",
+      "evidence": [
+        "tests/e2e/native_formula194.cjs#grid-formula-text",
+        "tests/e2e/native_formula194.cjs#1\".repeat(2000)",
+        "tests/e2e/native_formula194.cjs#数式欄を取消",
+        "tests/e2e/native_formula194.cjs#forged.tables",
+        "tests/test_spreadsheet_formula.py#test_formula_resource_and_boundary_limits",
+        "tests/test_spreadsheet_formula.py#test_formula_dependencies_and_reference_operations",
+        "tests/test_native_spreadsheets.py#test_native_managed_formula_authoritative_http",
+        "tests/architecture/test_input_inventory.py#test_native_grid_action_and_loss_inputs",
+        "tests/e2e/native_formula194.cjs#[formula-action-focus]"
+      ],
+      "remaining": [
+        "式の2,000文字上限は実Chrome PC/320で拒否観測済み。実OSのIME・全計算資源上限の実UI入力・公式CI同一版・本番有効化は未確認。",
+        "QA316実Chrome1280/320：必須印・ARIA、空/無=開始/2001文字の該当欄復帰・原本不変・無送信、正しい式で確定・取消・下書き確認。 公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算の関数検索・入力例の挿入",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-function-query'",
+        "native_grid_ui:controls:select:'grid-function-choice'"
+      ],
+      "inputs": [
+        "grid-function-query",
+        "grid-function-choice"
+      ],
+      "form_fields": [],
+      "contract": "関数名・用途のローカル検索で41登録関数から候補を絞る。現在の候補から関数を選び入力例を明示数式欄へ挿入する。挿入・計算の確定条件は明示数式と同じ。日付・時刻の式は版に専用のUTC秒観測時刻とAsia/Tokyoを保存して再計算と照合。",
+      "non_form_reason": "検索・候補選択はローカル状態。関数例を数式欄へ挿入した後の確定値のみ型付きWorkbookへ保存する。",
+      "evidence": [
+        "tests/e2e/native_functions195.cjs#grid-function-query",
+        "tests/e2e/native_functions195.cjs#query.fill(\"条件集計\")",
+        "tests/e2e/native_functions195.cjs#choice.selectOption(\"XLOOKUP\")",
+        "tests/e2e/native_functions195.cjs#query.fill(\"不存在\")",
+        "tests/test_native_spreadsheets.py#test_native_clock_formula_revision_snapshot_http",
+        "tests/test_native_spreadsheets.py#test_native_value_schema_contract"
+      ],
+      "remaining": [
+        "全41関数候補を個別に実UIで選択／挿入する試験、実OSのIME、公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "名前付き表の作成・選択",
+      "sites": [
+        "native_grid_ui:__init__:DataControls:'grid-table'",
+        "native_table_ui:draw_table:DataControls:identifier + '-view' | identifier=scope + '-table-' + table['id'].replace('/', '-') + '-' + str(index)",
+        "native_data_ui:controls:input:key('name') | key=self.control_id",
+        "native_data_ui:controls:select:key('select') | key=self.control_id"
+      ],
+      "inputs": [
+        "grid-table-name",
+        "grid-table-select",
+        "reader-table-<tableID>-<index>-view"
+      ],
+      "form_fields": [],
+      "contract": "新規作成時だけ必須の明細名1〜200 Unicode文字（全文書の保存条件にはしない）。空・空白・201字を拒否し、訂正・中止でエラーを解除する。表範囲は見出し＋明細1行以上。空欄・重複・数式見出し、結合・重複する行を拒否する。閲覧側は既存表に対する一時表示のみ。 旧公開版の固定履歴（archive）には一時操作を表示せず、現行の閲覧表示とは別の識別子で保持する。",
+      "non_form_reason": "APIの型付きWorkbookのみ保存。閲覧側の並べ替え・絞り込み・選択はローカルの一時状態で書き込み0。",
+      "evidence": [
+        "tests/e2e/native_data196.cjs#grid-table-name",
+        "tests/e2e/native_data196.cjs#grid-table-select",
+        "tests/e2e/native_data196.cjs#assert.deepEqual(writes,[])",
+        "tests/test_spreadsheet_data_table.py#test_named_table_model_rejects_invalid_layout_and_types",
+        "tests/e2e/native_review199.cjs#data-archive-revision",
+        "tests/test_native_spreadsheets.py#test_native_review_same_amount_approval_rejection_and_archive",
+        "tests/e2e/native_data196.cjs#[named-table-required-marker]",
+        "tests/e2e/native_data196.cjs#[named-table-name-kept]",
+        "tests/e2e/native_data196.cjs#[named-table-name-no-write]",
+        "tests/e2e/native_data196.cjs#[named-table-cancel-no-write]",
+        "tests/e2e/native_data196.cjs#[named-table-name-200-saved]",
+        "tests/e2e/native_data196.cjs#[named-table-name-reopened]",
+        "tests/test_spreadsheet_data_table.py#test_native_named_table_name_contract"
+      ],
+      "remaining": [
+        "名前200/201・空白のPC1280/320実ブラウザー境界と下書き・公開まで確認済。全閲覧端末、公式CI同一版・本番有効化は未確認。",
+        "旧公開版に名前付き表がある場合の操作非表示を個別に実UIで追試することは未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表の複数キー並べ替え",
+      "sites": [
+        "native_data_ui:controls:select:key(f'sort-col-{i}') | i in range(1, 4); key=self.control_id",
+        "native_data_ui:controls:select:key(f'sort-kind-{i}') | i in range(1, 4); key=self.control_id",
+        "native_data_ui:controls:select:key(f'sort-dir-{i}') | i in range(1, 4); key=self.control_id"
+      ],
+      "inputs": [
+        "grid-table-sort-col-{1..3}",
+        "grid-table-sort-kind-{1..3}",
+        "grid-table-sort-dir-{1..3}"
+      ],
+      "form_fields": [],
+      "contract": "現在の表の列を1〜3キーで指定し、文字・数値・日付・日時・時刻・真偽値の型と方向に従って安定順序で行単位に並べ替える。執筆側は明細と関連データ保持、閲覧側は原本不変。",
+      "non_form_reason": "APIの型付きWorkbookのみ保存。閲覧側の並べ替え・絞り込み・選択はローカルの一時状態で書き込み0。",
+      "evidence": [
+        "tests/e2e/native_data196.cjs#grid-table-sort-col-1",
+        "tests/e2e/native_data196.cjs#grid-table-sort-col-2",
+        "tests/e2e/native_data196.cjs#readerControls",
+        "tests/test_spreadsheet_data_table.py#test_named_table_sort_filters_and_subtotal",
+        "tests/test_spreadsheet_data_table.py#test_reader_named_view_is_temporary_and_typed",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_data196.cjs#[named-sort-field-focus]"
+      ],
+      "remaining": [
+        "3キー全組合せと全型の実UI個別試験、公式CI同一版・本番有効化は未確認。",
+        "QA336実Chrome1280/320で空/重複キーと実セル型不一致を該当欄に返し、既存明細順・入力保持・無送信、正しいキーに訂正して保存。一時閲覧も既存版を不変。 公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表の条件フィルター",
+      "sites": [
+        "native_data_ui:filter_choices:DOM-input[data-filter-choice]:'true'",
+        "native_data_ui:controls:select:key('filter-column') | key=self.control_id",
+        "native_data_ui:controls:select:key('filter-mode') | key=self.control_id",
+        "native_data_ui:controls:input:key('filter-text') | key=self.control_id",
+        "native_data_ui:controls:input:key('filter-low') | key=self.control_id",
+        "native_data_ui:controls:input:key('filter-high') | key=self.control_id"
+      ],
+      "inputs": [
+        "grid-table-filter-values input[data-filter-choice]",
+        "grid-table-filter-column",
+        "grid-table-filter-mode",
+        "grid-table-filter-text",
+        "grid-table-filter-low",
+        "grid-table-filter-high"
+      ],
+      "form_fields": [],
+      "contract": "現在の表の列を対象とするvalues/contains/number/date/blank/nonblankの条件。選択値は最大1000件、重複拒否、文字1〜8000文字、数値／日付範囲は片側以上必須で同型、逆順・余分な条件・範囲外列・数式入力列を拒否。",
+      "non_form_reason": "APIの型付きWorkbookのみ保存。閲覧側の並べ替え・絞り込み・選択はローカルの一時状態で書き込み0。",
+      "evidence": [
+        "tests/e2e/native_data196.cjs#grid-table-filter-values",
+        "tests/e2e/native_data196.cjs#grid-table-filter-low",
+        "tests/e2e/native_data196.cjs#grid-table-filter-text",
+        "tests/e2e/native_data196.cjs#grid-table-filter-mode",
+        "tests/test_native_spreadsheets.py#test_native_named_data_table_http",
+        "tests/test_spreadsheet_data_table.py#test_named_table_model_rejects_invalid_layout_and_types",
+        "tests/test_spreadsheet_data_table.py#test_named_table_append_and_atomic_guards",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_data196.cjs#[named-filter-field-focus]"
+      ],
+      "remaining": [
+        "全モード・境界値の実UI個別試験、公式CI同一版・本番有効化は未確認。",
+        "QA336実Chrome1280/320で著者の条件付き必須・空/8,001の部分一致、数値下限/上限片方必須・誤値/逆転→該当欄復帰、訂正後保存。読者一時ビューでも空検索語から訂正し書込0・公開版不変。 公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "ピボットの既存定義・集計元・出力位置",
+      "sites": [
+        "native_pivot_ui:controls:select:key('existing')",
+        "native_pivot_ui:controls.select:select:key(item)",
+        "native_pivot_ui:controls:pivot-select:'named'",
+        "native_pivot_ui:controls:input:key('destination')"
+      ],
+      "inputs": [
+        "grid-pivot-existing",
+        "grid-pivot-named",
+        "grid-pivot-destination",
+        "grid-pivot-*（共通選択生成）"
+      ],
+      "form_fields": [],
+      "contract": "集計元を既存明細表か選択範囲のいずれか一方に指定。出力A1位置は存在する行・列IDに変換し、集計範囲・出力セル・式参照との衝突不可。5,000セル出力上限。",
+      "non_form_reason": "集計定義はローカル検証・プレビューから版のWorkbookへ保存。閲覧側は公開済み明細から派生表示し、通信書き込み0。",
+      "evidence": [
+        "tests/e2e/native_pivot197.cjs#p(\"named\").selectOption",
+        "tests/e2e/native_pivot197.cjs#p(\"destination\").fill(\"A1\")",
+        "tests/test_spreadsheet_pivot.py#test_pivot_collision_refusal_and_immutable_cells",
+        "tests/test_native_spreadsheets.py#test_native_pivot_revision_http",
+        "tests/e2e/native_pivot197.cjs#[pivot-destination-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
+      ],
+      "remaining": [
+        "全範囲・最大出力・全異常の実UI個別試験、公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "ピボットの行列軸と展開階層",
+      "sites": [
+        "native_pivot_ui:controls:pivot-select:f'{axis}-{i}' | (axis, label) in (('row', '行'), ('column', '列')); i in range(3)",
+        "native_pivot_ui:controls:pivot-select:f'{axis}-group-{i}' | (axis, label) in (('row', '行'), ('column', '列')); i in range(3)",
+        "native_pivot_ui:controls:pivot-select:f'{axis}-dir-{i}' | (axis, label) in (('row', '行'), ('column', '列')); i in range(3)",
+        "native_pivot_ui:controls:pivot-select:axis + '-depth' | (axis, label) in (('row', '行'), ('column', '列'))"
+      ],
+      "inputs": [
+        "grid-pivot-{row,column}-{0..2}",
+        "grid-pivot-{row,column}-group-{0..2}",
+        "grid-pivot-{row,column}-dir-{0..2}",
+        "grid-pivot-{row,column}-depth"
+      ],
+      "form_fields": [],
+      "contract": "行・列各3軸以内、元の列ID指定、重複不可、値/年月グループ、昇順/降順。展開階層0〜3かつ軸長以下。",
+      "non_form_reason": "集計定義はローカル検証・プレビューから版のWorkbookへ保存。閲覧側は公開済み明細から派生表示し、通信書き込み0。",
+      "evidence": [
+        "tests/e2e/native_pivot197.cjs#p(\"row-0\").selectOption",
+        "tests/e2e/native_pivot197.cjs#p(\"row-depth\").selectOption",
+        "tests/test_spreadsheet_pivot.py#test_pivot_typed_hierarchy_totals_and_ratios",
+        "tests/test_spreadsheet_pivot.py#test_pivot_validation_resource_and_reference_boundaries",
+        "tests/e2e/native_pivot197.cjs#[pivot-axis-metric-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で同行軸重複と行列軸間重複を該当欄へ返し選択/集計原本保持・無送信、解除後集計と保存を確認。全3階層と方向・グループの組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "ピボットの集計値・集計方法・比率",
+      "sites": [
+        "native_pivot_ui:controls:pivot-select:f'value-{i}' | i in range(6)",
+        "native_pivot_ui:controls:pivot-select:f'aggregate-{i}' | i in range(6)",
+        "native_pivot_ui:controls:pivot-select:f'ratio-{i}' | i in range(6)"
+      ],
+      "inputs": [
+        "grid-pivot-value-{0..5}",
+        "grid-pivot-aggregate-{0..5}",
+        "grid-pivot-ratio-{0..5}"
+      ],
+      "form_fields": [],
+      "contract": "集計値1〜6、元列ID、sum/count/count_numbers/average/min/max、なし/行総計比/列総計比。実明細と型付き集計を照合、結果セルは読み取り専用。",
+      "non_form_reason": "集計定義はローカル検証・プレビューから版のWorkbookへ保存。閲覧側は公開済み明細から派生表示し、通信書き込み0。",
+      "evidence": [
+        "tests/e2e/native_pivot197.cjs#p(\"value-\"+i)",
+        "tests/e2e/native_pivot197.cjs#p(\"aggregate-\"+i)",
+        "tests/e2e/native_pivot197.cjs#aria-readonly",
+        "tests/test_spreadsheet_pivot.py#test_pivot_typed_hierarchy_totals_and_ratios",
+        "tests/test_native_spreadsheets.py#test_native_pivot_revision_http",
+        "tests/e2e/native_pivot197.cjs#[pivot-destination-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs",
+        "tests/e2e/native_pivot197.cjs#[pivot-axis-metric-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で同じ集計列/方法/比率の重複を該当欄へ返す一方、同列別集計方法は正当として維持。選択保持・無送信・訂正集計/単一保存確認。全最大6値・組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "ピボットの抽出範囲と条件",
+      "sites": [
+        "native_pivot_ui:controls:pivot-select:'scope'",
+        "native_pivot_ui:controls:pivot-select:f'filter-col-{i}' | i in range(3)",
+        "native_pivot_ui:controls:pivot-select:f'filter-mode-{i}' | i in range(3)",
+        "native_pivot_ui:controls:input:key(f'{item}-{i}') | i in range(3); (item, label) in (('filter-low', '検索語または下限'), ('filter-high', '上限'))"
+      ],
+      "inputs": [
+        "grid-pivot-scope",
+        "grid-pivot-filter-col-{0..2}",
+        "grid-pivot-filter-mode-{0..2}",
+        "grid-pivot-filter-low/high-{0..2}"
+      ],
+      "form_fields": [],
+      "contract": "全件/表示行のみ、集計内条件最大3。contains/number/date/blank/nonblankの元列・検索語/片側以上の型付き範囲指定、余計な条件・逆順・対象外列は拒否。読者の一時明細条件で集計表示を変えても版不変。",
+      "non_form_reason": "集計定義はローカル検証・プレビューから版のWorkbookへ保存。閲覧側は公開済み明細から派生表示し、通信書き込み0。",
+      "evidence": [
+        "tests/e2e/native_pivot197.cjs#p(\"scope\")",
+        "tests/e2e/native_pivot197.cjs#assert.deepEqual(writes,[])",
+        "tests/test_spreadsheet_pivot.py#test_pivot_visible_scope_updates_and_zero_rows",
+        "tests/test_spreadsheet_pivot.py#test_pivot_validation_resource_and_reference_boundaries",
+        "tests/test_native_spreadsheets.py#test_native_pivot_revision_http",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_pivot197.cjs#[pivot-filter-value-focus]"
+      ],
+      "remaining": [
+        "集計内全条件モード・最大3条件の実UI個別試験、公式CI同一版・本番有効化は未確認。",
+        "QA336実Chrome1280/320で条件付き検索語・片側範囲、誤日付・逆転の該当欄復帰・以前のプレビュー/集計不変・無送信、正しい日付条件を訂正・集計・保存。 公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "グラフの元表・シート・参照範囲",
+      "sites": [
+        "native_chart_ui:controls:chart-select:'existing'",
+        "native_chart_ui:controls:chart-select:'table'",
+        "native_chart_ui:controls:chart-select:'sheet'",
+        "native_chart_ui:controls:chart-select:'source'",
+        "native_chart_ui:controls:chart-select:'orientation'",
+        "native_chart_ui:controls:chart-select:'scope'",
+        "native_chart_ui:controls:chart-select:'category'",
+        "native_chart_ui:controls:field:'range'",
+        "native_chart_ui:controls.field:input:key(item)",
+        "native_chart_ui:controls.select:select:key(item)"
+      ],
+      "inputs": [
+        "native-chart-existing",
+        "native-chart-table",
+        "native-chart-sheet",
+        "native-chart-source",
+        "native-chart-range",
+        "native-chart-orientation",
+        "native-chart-scope",
+        "native-chart-category",
+        "native-chart-*（共通入力・選択生成）"
+      ],
+      "form_fields": [],
+      "contract": "同一文書の元表・シート、セル範囲/名前付き明細/ピボットのいずれか一つ、明細行を含む存在する範囲をA1:B2形式で指定し行列IDへ変換。列/行、全件/表示行、元の項目を選ぶ。参照切れは明示、最大1000点。",
+      "non_form_reason": "元の版の表・ピボットを参照しローカルプレビュー。グラフ定義・配置はWorkbookと本文マーカーで版保存。閲覧側の一時絞り込みは元版を変更しない。",
+      "evidence": [
+        "tests/e2e/native_chart198.cjs#c(\"range\").inputValue()",
+        "tests/e2e/native_chart198.cjs#c(\"source\").selectOption(\"pivot:pv\")",
+        "tests/e2e/native_chart198.cjs#c(\"source\").selectOption(\"named:details\")",
+        "tests/e2e/native_chart198.cjs#c(\"scope\").selectOption(\"visible\")",
+        "tests/test_spreadsheet_chart.py#test_chart_pivot_filter_updates_exact_series_and_drawn_points",
+        "tests/test_native_spreadsheets.py#test_native_chart_version_and_placement_http",
+        "tests/e2e/native_chart198.cjs#[chart-source-range-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
+      ],
+      "remaining": [
+        "全元選択・縦横向きと最大1000点を個別の実UIで追試、公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "グラフの系列・系列表示",
+      "sites": [
+        "native_chart_ui:controls:chart-select:f'series-{i}' | i in range(6)",
+        "native_chart_ui:controls:field:f'name-{i}' | i in range(6)",
+        "native_chart_ui:controls:field:f'color-{i}' | i in range(6)",
+        "native_chart_ui:controls:chart-select:f'stroke-{i}' | i in range(6)",
+        "native_chart_ui:controls:chart-select:f'marker-{i}' | i in range(6)"
+      ],
+      "inputs": [
+        "native-chart-series-{0..5}",
+        "native-chart-name-{0..5}",
+        "native-chart-color-{0..5}",
+        "native-chart-stroke-{0..5}",
+        "native-chart-marker-{0..5}"
+      ],
+      "form_fields": [],
+      "contract": "系列1〜6、項目・系列フィールド1〜1000文字・重複不可、系列名1〜200。色#RRGGBB、線種solid/dash/dot、マーカーcircle/square/none。円は1系列のみ、負値・合計0・軸範囲を拒否。",
+      "non_form_reason": "元の版の表・ピボットを参照しローカルプレビュー。グラフ定義・配置はWorkbookと本文マーカーで版保存。閲覧側の一時絞り込みは元版を変更しない。",
+      "evidence": [
+        "tests/e2e/native_chart198.cjs#c(\"series-0\").selectOption",
+        "tests/e2e/native_chart198.cjs#c(\"name-0\").fill",
+        "tests/test_spreadsheet_chart.py#test_chart_seven_kinds_and_missing_not_zero",
+        "tests/test_spreadsheet_chart.py#test_chart_settings_and_invalid_resources",
+        "tests/test_native_spreadsheets.py#test_native_chart_version_and_placement_http",
+        "tests/e2e/native_chart198.cjs#[chart-series-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で選択時だけ系列名必須/ARIA・空欄復帰、同系列の重複/項目同一参照の拒否・該当欄復帰、原本保持・無送信、訂正後反映・単一保存を確認。各固定表示の全組合せと6系列最大、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "グラフ種別・タイトル・説明・軸の表示",
+      "sites": [
+        "native_chart_ui:controls:chart-select:'kind'",
+        "native_chart_ui:controls:field:'title'",
+        "native_chart_ui:controls:field:'alt'",
+        "native_chart_ui:controls:field:'x-label'",
+        "native_chart_ui:controls:field:'y-label'",
+        "native_chart_ui:controls:field:'unit'",
+        "native_chart_ui:controls:field:item | (item, label) in (('legend', '凡例'), ('labels', '値ラベル'))"
+      ],
+      "inputs": [
+        "native-chart-kind",
+        "native-chart-title",
+        "native-chart-alt",
+        "native-chart-x-label",
+        "native-chart-y-label",
+        "native-chart-unit",
+        "native-chart-legend",
+        "native-chart-labels"
+      ],
+      "form_fields": [],
+      "contract": "7種bar/horizontal/stacked/line/pie/area/scatter、タイトル1〜200・代替説明1〜500必須、軸名各200以内、単位50以内、凡例と数値ラベル真偽値。欠測を0と扱わず数値表と代替説明を保持。",
+      "non_form_reason": "元の版の表・ピボットを参照しローカルプレビュー。グラフ定義・配置はWorkbookと本文マーカーで版保存。閲覧側の一時絞り込みは元版を変更しない。",
+      "evidence": [
+        "tests/e2e/native_chart198.cjs#c(\"title\").fill",
+        "tests/e2e/native_chart198.cjs#[chart-action-required-marker]",
+        "tests/architecture/test_input_inventory.py#test_native_optional_tool_required_fields",
+        "tests/e2e/native_chart198.cjs#c(\"alt\").fill",
+        "tests/e2e/native_chart198.cjs#svg \"+selector",
+        "tests/e2e/native_chart198.cjs#c(\"kind\").selectOption(\"scatter\")",
+        "tests/test_spreadsheet_chart.py#test_chart_seven_kinds_and_missing_not_zero",
+        "tests/test_spreadsheet_chart.py#test_chart_settings_and_invalid_resources",
+        "tests/e2e/native_chart198.cjs#[chart-axis-text-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で軸名各200/201・単位50/51の実プレビューと項目別拒否・入力/原本保持・無送信、訂正後保存確認。全グラフ種類とチェック表示の組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "グラフ軸範囲・寸法",
+      "sites": [
+        "native_chart_ui:controls:field:item | item in ('x-min', 'x-max', 'y-min', 'y-max')",
+        "native_chart_ui:controls:field:'width'",
+        "native_chart_ui:controls:field:'height'"
+      ],
+      "inputs": [
+        "native-chart-x-min/max",
+        "native-chart-y-min/max",
+        "native-chart-width",
+        "native-chart-height"
+      ],
+      "form_fields": [],
+      "contract": "軸値は省略可能または±10^15の有限値、最大＞最小・種別に適した範囲。幅240〜1200、高さ180〜900整数。変更後も元表・マーカーを保持。",
+      "non_form_reason": "元の版の表・ピボットを参照しローカルプレビュー。グラフ定義・配置はWorkbookと本文マーカーで版保存。閲覧側の一時絞り込みは元版を変更しない。",
+      "evidence": [
+        "tests/e2e/native_chart198.cjs#chart_views[0].width,480",
+        "tests/test_spreadsheet_chart.py#test_chart_settings_and_invalid_resources",
+        "tests/test_spreadsheet_chart.py#test_chart_sparse_axis_and_invalid_pivot_output",
+        "tests/test_native_spreadsheets.py#test_native_chart_version_and_placement_http",
+        "tests/e2e/native_chart198.cjs#\"239\",\"1201\"",
+        "tests/e2e/native_chart198.cjs#\"179\",\"901\"",
+        "tests/e2e/native_chart198.cjs#c(\"width\").fill(\"240\")",
+        "tests/e2e/native_chart198.cjs#[chart-dimension-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で寸法239/1201・179/901・空/小数、10^15超・軸上下限逆転・散布図以外のX範囲の欄復帰・保持・無送信。正当最小240×180・最大1200×900の実プレビュー、480訂正反映・単一保存/原本不変。非有限その他の組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "規則・保護の対象範囲と既存選択",
+      "sites": [
+        "native_rule_ui:controls:select:'grid-rule-group'",
+        "native_rule_ui:controls:select:'grid-rule-existing'",
+        "native_rule_ui:input:input:'grid-rule-' + key",
+        "native_rule_ui:input:textarea:'grid-rule-' + key",
+        "native_rule_ui:select:select:'grid-rule-' + key"
+      ],
+      "inputs": [
+        "grid-rule-group",
+        "grid-rule-existing",
+        "grid-rule-*（共通入力・選択生成）"
+      ],
+      "form_fields": [],
+      "contract": "選択長方形の存在する行列IDに設定、1規則5,000セル・全規則合計20,000セル、3種各20件、解除ID100件。結合の一部・範囲逆順・重複ID/再利用を拒否し、保護範囲・値/式の変更は編集者が明示解除してから実施する。",
+      "non_form_reason": "ローカルの規則設定・選択・プレビュー。Workbookの安定行列ID・規則IDと型付き契約を経て版・個人下書きに保存する。保護は編集操作の制約であり閲覧認可の代用ではない。",
+      "evidence": [
+        "tests/e2e/native_rules201.cjs#rule(\"group\").selectOption(\"protections\")",
+        "tests/e2e/native_rules201.cjs#rule(\"existing\").selectOption(lock)",
+        "tests/e2e/native_rules201.cjs#解除を取消",
+        "tests/test_native_rules.py#test_native_conditional_format_order_and_protection",
+        "tests/test_native_rules.py#test_native_rules_http_reject_warn_and_explicit_unlock",
+        "tests/test_native_rules.py#test_native_rule_scope_comparison_and_transition_boundaries"
+      ],
+      "remaining": [
+        "全最大値・各端末の個別実UI試験、実OS IME、公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "入力規則・型・選択肢・上下限",
+      "sites": [
+        "native_rule_ui:controls:rule-select:'validation-kind'",
+        "native_rule_ui:controls:rule-select:'choice-kind'",
+        "native_rule_ui:controls:rule-select:'mode'",
+        "native_rule_ui:controls:rule-input[False]:'minimum'",
+        "native_rule_ui:controls:rule-input[False]:'maximum'",
+        "native_rule_ui:controls:rule-input[False]:'validation-formula'",
+        "native_rule_ui:controls:rule-input[True]:'choices'",
+        "native_rule_ui:controls:input:'grid-rule-allow-blank'"
+      ],
+      "inputs": [
+        "grid-rule-validation-kind",
+        "grid-rule-choice-kind",
+        "grid-rule-mode",
+        "grid-rule-minimum",
+        "grid-rule-maximum",
+        "grid-rule-validation-formula",
+        "grid-rule-choices",
+        "grid-rule-allow-blank"
+      ],
+      "form_fields": [],
+      "contract": "規則kind list/integer/number/date/length/formula、選択肢1〜100重複無し・型付き、範囲は同型・昇順、整数または文字数0〜8000の整数、式は=先頭・2,000文字以内・解析可能で時計関数禁止。各kind以外の入力は受け付けない。空欄の許可、違反時reject/warnを区別し、拒否時保存行・元入力を保持。",
+      "non_form_reason": "ローカルの規則設定・選択・プレビュー。Workbookの安定行列ID・規則IDと型付き契約を経て版・個人下書きに保存する。保護は編集操作の制約であり閲覧認可の代用ではない。",
+      "evidence": [
+        "tests/e2e/native_rules201.cjs#rule(\"validation-kind\").selectOption",
+        "tests/e2e/native_rules201.cjs#rule(\"minimum\").fill",
+        "tests/e2e/native_rules201.cjs#rule(\"mode\").selectOption(\"warn\")",
+        "tests/test_native_rules.py#test_native_validation_boundaries_and_atomicity",
+        "tests/test_native_rules.py#test_native_rule_invalid_combinations_and_formula_fail_closed",
+        "tests/e2e/native_rules201.cjs#\"1\".repeat(2000)",
+        "tests/e2e/native_rules201.cjs#length:101",
+        "tests/e2e/native_rules201.cjs#choices.length,100",
+        "tests/test_native_rules.py#exact + \" \"",
+        "tests/e2e/native_rules201.cjs#[rule-conditional-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs",
+        "tests/architecture/test_input_inventory.py#test_native_value_filter_and_sort_action_inputs",
+        "tests/e2e/native_rules201.cjs#[native-rule-value-focus]",
+        "tests/e2e/native_rules201.cjs#[rule-formula-valid-limit]"
+      ],
+      "remaining": [
+        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。全選択肢型・2,000文字式の実UI正例・実OS IME・公式CI同一版・本番有効化は未確認。",
+        "QA336実Chrome1280/320で実入力規則拒否を当該セル入力へ返し、値保持/無送信/正常訂正と保護の業務拒否を区別。 公式同版CI・本番有効化は未確認。",
+        "QA358実Chrome1280/320で既存2,001拒否後、正当2,000文字の条件式を実入力/適用・セル判定・下書き値読取まで確認。実OS IME・公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "条件書式の条件・比較値・表示",
+      "sites": [
+        "native_rule_ui:controls:rule-select:'format-kind'",
+        "native_rule_ui:controls:rule-select:'operator'",
+        "native_rule_ui:controls:rule-select:'value-kind'",
+        "native_rule_ui:controls:rule-select:'icon'",
+        "native_rule_ui:controls:rule-input[False]:'value'",
+        "native_rule_ui:controls:rule-input[False]:'format-formula'",
+        "native_rule_ui:controls:rule-input[False]:'foreground'",
+        "native_rule_ui:controls:rule-input[False]:'background'",
+        "native_rule_ui:controls:input:'grid-rule-bar'"
+      ],
+      "inputs": [
+        "grid-rule-format-kind",
+        "grid-rule-operator",
+        "grid-rule-value-kind",
+        "grid-rule-icon",
+        "grid-rule-value",
+        "grid-rule-format-formula",
+        "grid-rule-foreground",
+        "grid-rule-background",
+        "grid-rule-bar"
+      ],
+      "form_fields": [],
+      "contract": "条件value/duplicate/blank/formula、比較eq/ne/gt/ge/lt/leと型付き値（空/エラー値除外）、解析可能な非時計式は2,000文字以内。適用する文字色/背景#RRGGBB・check/warning/dot・バーのいずれか1つ以上。条件外の値/数式を拒否。順序を維持し元セル値・標準書式を変更しない。",
+      "non_form_reason": "ローカルの規則設定・選択・プレビュー。Workbookの安定行列ID・規則IDと型付き契約を経て版・個人下書きに保存する。保護は編集操作の制約であり閲覧認可の代用ではない。",
+      "evidence": [
+        "tests/e2e/native_rules201.cjs#rule(\"format-kind\").selectOption(\"value\")",
+        "tests/e2e/native_rules201.cjs#rule(\"operator\").selectOption(\"gt\")",
+        "tests/e2e/native_rules201.cjs#rule(\"background\").fill(",
+        "tests/e2e/native_rules201.cjs#rule(\"bar\").check()",
+        "tests/test_native_rules.py#test_native_conditional_format_order_and_protection",
+        "tests/test_native_rules.py#test_native_rule_invalid_combinations_and_formula_fail_closed",
+        "tests/e2e/native_rules201.cjs#[rule-conditional-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs",
+        "tests/e2e/native_rules201.cjs#[rule-color-retained]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs",
+        "tests/e2e/native_rules201.cjs#[rule-format-group-focus]"
+      ],
+      "remaining": [
+        "実Chrome1280/320で文字色/背景色の非RGB・不正桁・非16進、書式最低1件なしのgroupを焦点にし保持・無送信・原本不変、訂正後条件反映/既存422拒否と訂正保存。全比較型・全組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "表計算のシート追加・改名・複製",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-sheet-columns'",
+        "native_grid_ui:controls:input:'grid-sheet-name'",
+        "native_grid_ui:controls:input:'grid-sheet-rows'"
+      ],
+      "inputs": [
+        "grid-sheet-name",
+        "grid-sheet-rows",
+        "grid-sheet-columns"
+      ],
+      "form_fields": [],
+      "contract": "同一表のシート1〜10件・名前はtrim/NFC/casefold後空でなく一意かつ1〜200文字・行1〜1000・列1〜100。初期表示は存在する可視シート、最後の可視シートの非表示/削除は禁止。安定ID、明示削除済みID100件、旧形式への降格・履歴の消失を拒否。非表示は閲覧権限に代用せず許可済み原本を保持。",
+      "non_form_reason": "表計算ローカル状態を編集し、Table/Sheetの型・安定IDと配置版を含むWorkbookで保存。操作中の入力と確定版は区別する。",
+      "evidence": [
+        "tests/e2e/native_sheets202.cjs#sheetName.fill(\"集計 2\")",
+        "tests/e2e/native_sheets202.cjs#rowCount.fill(\"8\")",
+        "tests/e2e/native_sheets202.cjs#colCount.fill(\"4\")",
+        "tests/e2e/native_sheets202.cjs#シートの削除を確定",
+        "tests/test_native_sheets.py#test_native_sheet_layout_stable_selection",
+        "tests/test_native_sheets.py#test_native_sheet_http_version_and_refusal",
+        "tests/e2e/native_sheets202.cjs#\"あ\".repeat(201)",
+        "tests/e2e/native_sheets202.cjs#\"0\",\"1001\"",
+        "tests/e2e/native_sheets202.cjs#maxSheetName",
+        "tests/architecture/test_input_inventory.py#test_native_axis_sheet_and_discard_action_contract",
+        "tests/e2e/native_sheets202.cjs#[sheet-name-action-focus]",
+        "tests/e2e/native_sheets202.cjs#[sheet-axis-action-focus]"
+      ],
+      "remaining": [
+        "実Chrome1280/320で名前空/201/重複、行0/1001・列0/101の拒否と入力保持/無送信、200文字名で追加後に改名・同版保存/再読込を確認。合法最大行列・シート10/11の最大個数・各境界の全実機・実OS IME・公式同一版CIと本番有効化は未確認。",
+        "QA330実Chrome1280/320でシート名・行列数の必須/ARIA、空/201/重複と行列空/域外の該当欄復帰・保持・無送信。正当200文字名追加、改名誤り後訂正と同版保存・再読込を確認。公式CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "同一表の別シート参照式の入力",
+      "sites": [
+        "native_grid_ui:controls:input:'grid-cross-address'",
+        "native_grid_ui:controls:select:'grid-cross-named'",
+        "native_grid_ui:controls:select:'grid-cross-sheet'"
+      ],
+      "inputs": [
+        "grid-cross-sheet",
+        "grid-cross-named",
+        "grid-cross-address"
+      ],
+      "form_fields": [],
+      "contract": "同一表に存在するシート・名前付き明細・セルまたは範囲を選択し式へ挿入する。表内参照式の管理marker必須、計算済みの結果と実再計算の一致、参照削除後に値を捏造せず#REF!、公開前は参照エラー拒否、下書きにエラーを保持。旧未管理式を暗黙活性化しない。",
+      "non_form_reason": "式を挿入するローカル選択であり、構文・管理版と計算結果の一致をWorkbook経由で検査する。",
+      "evidence": [
+        "tests/e2e/native_sheets202.cjs#grid-cross-sheet\").selectOption(\"source\")",
+        "tests/e2e/native_sheets202.cjs#grid-cross-address\").fill(\"B2\")",
+        "tests/e2e/native_sheets202.cjs#grid-cross-named\").selectOption(\"details\")",
+        "tests/test_native_sheets.py#test_native_sheet_formula_cross_references",
+        "tests/test_native_sheets.py#test_native_sheet_formula_cross_cycles_and_old_format",
+        "tests/architecture/test_input_inventory.py#test_native_grid_action_and_loss_inputs",
+        "tests/e2e/native_sheets202.cjs#[cross-address-focus]"
+      ],
+      "remaining": [
+        "全式上限組合せ・実OS IME・公式同一版CIと本番有効化は未確認。",
+        "QA316実Chrome1280/320：参照セル空/域外/三端点の該当欄復帰・式保持と無送信、B2訂正・名前付き明細選択時に必須と誤りを解除し正式保存。 公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "別シート集計元の指定",
+      "sites": [
+        "native_pivot_ui:controls:input:key('source-range')",
+        "native_pivot_ui:controls:select:key('source-sheet')"
+      ],
+      "inputs": [
+        "grid-pivot-source-range",
+        "grid-pivot-source-sheet"
+      ],
+      "form_fields": [],
+      "contract": "集計元は同じ表のシート・存在する範囲または名前付き明細を選択する。別シートの指定は配置版1、別表/未知ID、別ピボット出力の直接集計を拒否。旧同シート版は省略可能。元シートが非表示の場合も閲覧許可は変えないが検索・回答の根拠から除外。",
+      "non_form_reason": "集計条件のローカル選択で、WorkbookのPivotView.source_sheet・range/名前付き明細と型・配置の整合を保存時に検査する。",
+      "evidence": [
+        "tests/e2e/native_sheets202.cjs#p(\"source-sheet\").selectOption(\"source\")",
+        "tests/e2e/native_sheets202.cjs#p(\"source-range\").fill(\"Z99:Z100\")",
+        "tests/e2e/native_sheets202.cjs#p(\"source-range\").fill(\"A1:B3\")",
+        "tests/e2e/native_sheets202.cjs#p(\"named\").selectOption(\"details\")",
+        "tests/test_native_sheets.py#test_native_sheet_cross_pivot_chart_and_hidden_evidence",
+        "tests/e2e/native_sheets202.cjs#[pivot-foreign-range-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
+      ],
+      "remaining": [
+        "全範囲・権限組合せの実機、実OS IME、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "Excel・CSVの取込元と新規表名",
+      "sites": [
+        "native_import_ui:controls:input:'native-import-file'",
+        "native_import_ui:controls:input:'native-import-name'",
+        "native_import_ui:controls:input:'native-import-loss'"
+      ],
+      "inputs": [
+        "native-import-file",
+        "native-import-name",
+        "native-import-loss"
+      ],
+      "form_fields": [],
+      "contract": "ExcelまたはCSVを1ファイル（拡張子xlsx/csv、1〜5,000,000bytes）。ZIP展開12,000,000bytes・512部品・展開比250以内、CRC/暗号/マクロ/外部定義を検査し、外部通信・実行を行わない。表名1〜200文字。既知値/書式の損失は位置と影響を表示し明示同意、確定値不明の式や上限超過は同意しても取込不可。取消は本文・元ファイル・添付を変更しない。",
+      "non_form_reason": "ブラウザー内の新規表プレビューであり生ファイルはAPIへ送らず、確定時に既存Workbookの型と保存上限で検査する。元添付の追加や削除とは別操作。",
+      "evidence": [
+        "tests/e2e/native_import203.cjs#n(\"file\").setInputFiles",
+        "tests/e2e/native_import203.cjs#[import-action-required-marker]",
+        "tests/architecture/test_input_inventory.py#test_native_optional_tool_required_fields",
+        "tests/e2e/native_import203.cjs#n(\"name\").fill(\"検証表\")",
+        "tests/e2e/native_import203.cjs#n(\"loss\").check()",
+        "tests/e2e/native_import203.cjs#ファイル取込を取消",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_security_bounds_and_no_unknown_cache",
+        "tests/architecture/test_input_inventory.py#test_native_grid_action_and_loss_inputs",
+        "tests/e2e/native_import203.cjs#[import-loss-focus]"
+      ],
+      "remaining": [
+        "実端末のファイルピッカー・各OS差・全境界の実UI・公式同一版CIと本番有効化は未確認。",
+        "QA316実Chrome1280/320：警告あり取込未同意時の必須印・ARIA・チェック欄へ復帰・プレビュー/原本保持・無送信、同意後確定、警告なしと取消後は任意表示。純負例で確定値不明など取込不能は同意でも拒否。 公式CI同一版・本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "Excelの対象シート・セル範囲",
+      "sites": [
+        "native_import_ui:controls:select:'native-import-sheet'",
+        "native_import_ui:controls:input:'native-import-range'"
+      ],
+      "inputs": [
+        "native-import-sheet",
+        "native-import-range"
+      ],
+      "form_fields": [],
+      "contract": "OPC内部に解決された存在するシート。A1またはA1:B2形式、昇順、1,000行/100列/5,000セル・8,000文字以内。結合の一部・外部や未対応数式は位置と影響を明示し、既知値のみ変換、値が不明なら拒否する。値・日付/時刻・罫線・結合・列幅・対応式を型付き保存。",
+      "non_form_reason": "解析済みファイルに対するローカル条件であり、プレビュー時の条件と確定時の条件が一致する場合のみWorkbookに挿入する。",
+      "evidence": [
+        "tests/e2e/native_import203.cjs#n(\"sheet\").selectOption(\"別シート\")",
+        "tests/e2e/native_import203.cjs#n(\"range\").fill(\"A1:D4\")",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_xlsx_styles_formula_and_loss",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_security_bounds_and_no_unknown_cache",
+        "tests/e2e/native_import203.cjs#[import-range-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
+      ],
+      "remaining": [
+        "全型・範囲最大値の個別実UI、実OS IME、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "CSVの文字コード・区切り・見出し・各列の型",
+      "sites": [
+        "native_import_ui:controls:select:'native-import-encoding'",
+        "native_import_ui:controls:select:'native-import-delimiter'",
+        "native_import_ui:controls:input:'native-import-header'",
+        "native_import_ui:columns:import-column-select:f'native-import-column-{i + 1}' | (i, name) in enumerate(rows[0])"
+      ],
+      "inputs": [
+        "native-import-encoding",
+        "native-import-delimiter",
+        "native-import-header",
+        "native-import-column-*"
+      ],
+      "form_fields": [],
+      "contract": "UTF-8（BOM）/CP932の厳密デコード、カンマ/タブ/セミコロン、引用符内改行・区切りを保持し矩形のみ許可。全列にtext/number/date/time/datetime/boolean型を選択、見出しは文字列。先頭ゼロ、数式に見える文字列、不正型値を実行・0化せず元文字列の保持と同意を要求。列1〜100、行1〜1,000、5,000セル、1セル8,000文字・100KBの正規化上限。",
+      "non_form_reason": "CSVファイルのプレビュー設定で、生ファイルは送信せずWorkbookの型付きセル値へ変換し確定前に照合する。",
+      "evidence": [
+        "tests/e2e/native_import203.cjs#n(\"encoding\").selectOption",
+        "tests/e2e/native_import203.cjs#n(\"header\").uncheck()",
+        "tests/e2e/native_import203.cjs#n(\"delimiter\").selectOption(\"semicolon\")",
+        "tests/e2e/native_import203.cjs#native-import-column-2\").selectOption(\"number\")",
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_csv_encodings_typed_literals"
+      ],
+      "remaining": [
+        "全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "POST /api/documents/{key}/revisions",
+        "PUT /api/documents/{key}/personal-draft"
+      ]
+    },
+    {
+      "screens": "読者の公開版・表・シート・範囲・出力列",
+      "sites": [
+        "native_export_ui:controls:select:'native-export-table'",
+        "native_export_ui:controls:select:'native-export-sheet'",
+        "native_export_ui:controls:input:'native-export-range'",
+        "native_export_ui:controls:input:'native-export-columns'"
+      ],
+      "inputs": [
+        "native-export-table",
+        "native-export-sheet",
+        "native-export-range",
+        "native-export-columns"
+      ],
+      "form_fields": [],
+      "contract": "表示している公開版の文書ID・版IDで毎回no-store再取得、失効/旧版は拒否。存在する表・可視シート・範囲（A1またはA1:B2、1,000行/100列/5,000セル内）、範囲内の順序付き重複なし出力列。非表示/未選択行列・範囲外の原値を除き、依存式は表示値に固定・警告。",
+      "non_form_reason": "得られた許可済み公開版をブラウザー内で選択・射影する。バイナリ生成は保存操作でなく、APIは表示版確認のGETのみ。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"table\").selectOption",
+        "tests/e2e/native_export204.cjs#n(\"sheet\").locator(\"option\").count()",
+        "tests/e2e/native_export204.cjs#n(\"range\").fill(\"A1:D7\")",
+        "tests/e2e/native_export204.cjs#n(\"columns\").fill(\"A,B,D\")",
+        "tests/e2e/native_export204.cjs#cacheTrace.every",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_visible_projection_and_formula_scope",
+        "tests/e2e/native_export204.cjs#n(\"sheet\").selectOption",
+        "tests/e2e/native_export204.cjs#[export-range-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs",
+        "tests/e2e/native_export204.cjs#[export-column-input-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で出力列重複・逆順・範囲外を現在版fresh GETの正本で拒否し、入力保持・欄復帰・出力/書込0、訂正後のCSV/Excel/PDFと版・権限失効404を確認。全選択組合せと実OS保存先、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
+    },
+    {
+      "screens": "ExcelとCSV・ピボット・グラフ出力条件",
+      "sites": [
+        "native_export_ui:controls:select:'native-export-formula'",
+        "native_export_ui:controls:input:'native-export-' + key | (key, text) in (('pivots', '集計は表示値として出力'), ('charts', '範囲内グラフは画像として出力'))",
+        "native_export_ui:controls:select:'native-export-encoding'",
+        "native_export_ui:controls:select:'native-export-delimiter'"
+      ],
+      "inputs": [
+        "native-export-formula",
+        "native-export-pivots",
+        "native-export-charts",
+        "native-export-encoding",
+        "native-export-delimiter"
+      ],
+      "form_fields": [],
+      "contract": "Excelは対応式保持/値のみ（非管理・隠れた依存や範囲外は警告と固定値）、書式・罫線・結合を対象範囲に限る。集計は表示済み値・隠れ原明細なし、画像は範囲内可視原明細のSVG。CSVはUTF-8 BOM/CP932、カンマ・タブ・セミコロン、引用符改行を保持、式風文字列にアポストロフィを付け、数値符号は変更しない。",
+      "non_form_reason": "公開版を読む権限を再検証した後にローカル生成する出力条件。版と元表は変更せず、CSV/Excel/画像の生成に外部通信は不要。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"formula\").selectOption(\"value\")",
+        "tests/e2e/native_export204.cjs#n(\"pivots\").check()",
+        "tests/e2e/native_export204.cjs#n(\"charts\").check()",
+        "tests/e2e/native_export204.cjs#n(\"encoding\").selectOption(\"cp932\")",
+        "tests/e2e/native_export204.cjs#n(\"delimiter\").selectOption(\"semicolon\")",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_excel_roundtrip_csv_injection",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_pivot_chart_scope_and_image"
+      ],
+      "remaining": [
+        "全書式・可能式組合せの実機確認、実OSダウンロード、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
+    },
+    {
+      "screens": "印刷・PDFページ条件",
+      "sites": [
+        "native_export_ui:controls:select:'native-export-paper'",
+        "native_export_ui:controls:select:'native-export-orientation'",
+        "native_export_ui:controls:input:'native-export-margin'",
+        "native_export_ui:controls:input:'native-export-' + key | (key, text) in (('fit', '用紙の横幅に合わせる'), ('repeat', '各ページに1行目の見出しを繰り返す'))",
+        "native_export_ui:controls:input:'native-export-breaks'"
+      ],
+      "inputs": [
+        "native-export-paper",
+        "native-export-orientation",
+        "native-export-margin",
+        "native-export-fit",
+        "native-export-repeat",
+        "native-export-breaks"
+      ],
+      "form_fields": [],
+      "contract": "A4/A3/Letter、縦/横、余白5〜30mm整数。横幅収容か合わせる選択。改ページ開始は選択後の2行目以降、重複なし昇順、結合分断禁止。先頭見出し繰り返しは縦結合を跨がない。プレビューと印刷の射影・用紙条件同一で、長い文字と罫線・結合・許可画像を同じデータから出す。",
+      "non_form_reason": "表示版の再認可後に同じローカル射影から印刷範囲・ページを構成する。OS印刷/PDF保存はブラウザー自身の操作。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"orientation\").selectOption(\"landscape\")",
+        "tests/e2e/native_export204.cjs#n(\"margin\").fill(\"12\")",
+        "tests/e2e/native_export204.cjs#n(\"breaks\").fill(\"4\")",
+        "tests/e2e/native_export204.cjs#locator(\"thead\").count()",
+        "tests/e2e/native_export204.cjs#pdfText=execFileSync(\"pdftotext\"",
+        "tests/test_spreadsheet_export.py#test_spreadsheet_export_print_plan_and_errors",
+        "tests/e2e/native_export204.cjs#n(\"paper\").selectOption(\"A3\")",
+        "tests/e2e/native_export204.cjs#n(\"fit\").uncheck()",
+        "tests/e2e/native_export204.cjs#n(\"repeat\").uncheck()",
+        "tests/e2e/native_export204.cjs#[export-print-input-focus]",
+        "tests/architecture/test_input_inventory.py#test_native_style_chart_print_action_inputs"
+      ],
+      "remaining": [
+        "実Chrome1280/320で余白の空/4/31/小数と非数値改ページは送信なし、行1/範囲外/重複/逆順改ページはfresh GETのみ・出力/書込0、項目保持/復帰。正当余白5/30と訂正12、改ページ4の実プレビュー・PDF表2ページ/グラフ3ページの一致と既存ACLを確認。実物理プリンタ・OS印刷ダイアログ・全用紙組合せ、公式同版CI・本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
+      ]
+    },
+    {
+      "screens": "出力変換・除外の同意",
+      "sites": [
+        "native_export_ui:controls:input:'native-export-ack'"
+      ],
+      "inputs": [
+        "native-export-ack"
+      ],
+      "form_fields": [],
+      "contract": "同一版・同一出力条件のプレビュー後、値固定・非表示除外・非対応書式やCSV型損失・画像への変換の確認を明示同意。条件変更・失効・版変更時はプレビュー同意を無効化し、新しい取得と出力確定を拒否する。",
+      "non_form_reason": "ローカルの出力承認であり、外部送信と版の編集・公開には使わない。取得のたびに許可を確認する。",
+      "evidence": [
+        "tests/e2e/native_export204.cjs#n(\"ack\").check()",
+        "tests/e2e/native_export204.cjs#assert.equal(downloads.length,0)",
+        "tests/e2e/native_export204.cjs#assert.equal(downloads.length,before)",
+        "tests/e2e/native_export204.cjs#window.printCalls),0",
+        "tests/e2e/native_export204.cjs#cacheTrace.every",
+        "tests/e2e/native_export204.cjs#同意してください",
+        "tests/architecture/test_input_inventory.py#test_native_conditional_action_inputs"
+      ],
+      "remaining": [
+        "各条件変更の組合せ・実端末、公式同一版CIと本番有効化は未確認。"
+      ],
+      "operations": [
+        "GET /api/documents/{key}"
       ]
     }
   ]

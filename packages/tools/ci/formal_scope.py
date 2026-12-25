@@ -4,6 +4,9 @@ import ast
 from pathlib import Path
 
 BINDINGS = {
+    "QA-139": ("tests/formal/storage_governance.qnt",),
+    "QA-210": ("tests/formal/approval_graph_layers.qnt",),
+    "QA-136": ("tests/formal/storage_records.qnt",),
     "PUB-051": ("tests/formal/approval_graph.qnt",),
     "ACCESS-045": ("tests/formal/approval_graph.qnt",),
     "ACCESS-047": ("tests/formal/suspension.qnt", "tests/formal/approval_graph.qnt", "tests/formal/admin.qnt"),

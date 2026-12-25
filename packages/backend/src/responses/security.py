@@ -15,6 +15,8 @@ def session_contract(build, routes):
         annotate(spec, routes)
         if validation := spec["components"]["schemas"].get("HTTPValidationError"):
             validation.update(required=["detail"], additionalProperties=False)
+        if validation_item := spec["components"]["schemas"].get("ValidationError"):
+            validation_item["additionalProperties"] = False
         error = {"$ref": "#/components/schemas/ErrorDetail"}
         for methods in spec["paths"].values():
             for operation in methods.values():
@@ -34,8 +36,14 @@ def session_contract(build, routes):
                         content["schema"] = {"anyOf": [content["schema"], error]}
                 if "application/octet-stream" in responses.get("200", {}).get("content", {}):
                     responses["200"]["headers"] = {
-                        "Cache-Control": {"schema": {"const": "private, no-store"}},
-                        "Content-Disposition": {"schema": {"type": "string", "pattern": "^attachment;"}},
+                        "Cache-Control": {"required": True, "schema": {"const": "private, no-store"}},
+                        "Content-Disposition": {
+                            "required": True,
+                            "schema": {
+                                "type": "string",
+                                "pattern": r"^attachment; filename\*=UTF-8''(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+$(?![\s\S])",
+                            },
+                        },
                     }
         return spec
 

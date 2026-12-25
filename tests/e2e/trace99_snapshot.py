@@ -4,10 +4,11 @@ import hashlib
 import json
 import os
 import sqlite3
+import sys
 from pathlib import Path
 
 
-def snapshot():
+def snapshot(review=False, inquiry=False, dashboard=False):
     if any(os.getenv(name) for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER")):
         raise ValueError("合成記録以外の保存先を使用できません。")
     db_path = Path(os.getenv("WIKI_DB", "fumitsugi.db")).resolve(strict=True)
@@ -25,7 +26,19 @@ def snapshot():
         "bulletin",
         "profile",
         "read-receipt",
+        "access",
+        "access-history",
+        "decision",
+        "field",
+        "governance",
+        "org-audit",
     }
+    if review:
+        exposed.update(("rule", "review"))
+    if inquiry:
+        exposed.update(("inquiry", "inquiry-audit", "inquiry-notice"))
+    if dashboard:
+        exposed.update(("notice", "rev"))
     return {
         "rows": {
             kind + "/" + key: [
@@ -44,4 +57,16 @@ def snapshot():
 
 
 if __name__ == "__main__":
-    print(json.dumps(snapshot(), ensure_ascii=False, sort_keys=True))
+    if sys.argv[1:] not in ([], ["--review"], ["--inquiry"], ["--dashboard"]):
+        raise ValueError("未登録の合成スナップショットです。")
+    print(
+        json.dumps(
+            snapshot(
+                review=sys.argv[1:] == ["--review"],
+                inquiry=sys.argv[1:] == ["--inquiry"],
+                dashboard=sys.argv[1:] == ["--dashboard"],
+            ),
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+    )

@@ -5,8 +5,9 @@ import hashlib
 import json
 import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
+from importlib.util import resolve_name
 from pathlib import Path
 
 from packages.tools.ci.registry import read_catalog
@@ -40,6 +41,9 @@ SESSION_CHECK_SHAPES = {
             "4135c81d14b91dda02b3d3dd7800f2ada985fd52faa81ee03c0fd55fca5082a3",
             # 共同床の表計算設定ファイルも合成環境に追加する版。他の検査条件は同一。
             "796690469ee577507f29a9b45741b73a52af1e142459bec4a69e87f182473425",
+            # 共同床の読取り互換性判定へ実ソースを渡すため、隔離資材に依存ファイルもコピーする。
+            # 同じ認証検査・CDK合成・出力テンプレートの読み戻しを保持する版。
+            "371c3328ffc553cc547c9c8ad966bb01f8458c5f83526ac18fe6ed2f70becdaf",
         ),
     ),
     "ACCESS-001": ((), ("json", "Mock"), ("a5680af4014731762b08a87aa31af8ad77ec1326b3c803e53153e4ccbd78aaef",)),
@@ -59,16 +63,12 @@ def definitions(blob):
     return module(git("cat-file", "blob", blob))
 
 
-def module(source):
-    definitions, imports = {}, {}
-    for node in ast.parse(source).body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            definitions[node.name] = node
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            definitions.update((key.id, node) for key in targets if isinstance(key, ast.Name))
-        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
-            imports.update((item.asname or item.name, (node.module, item.name)) for item in node.names)
+def import_bindings(nodes):
+    imports = {}
+    for node in nodes:
+        if isinstance(node, ast.ImportFrom) and (node.module or node.level):
+            name = "." * node.level + (node.module or "")
+            imports.update((item.asname or item.name, (name, item.name)) for item in node.names)
         elif isinstance(node, ast.Import):
             imports.update(
                 (
@@ -77,7 +77,36 @@ def module(source):
                 )
                 for item in node.names
             )
-    return definitions, imports
+    return imports
+
+
+def module(source):
+    definitions = {}
+    statements = ast.parse(source).body
+    for node in statements:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            definitions[node.name] = node
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            definitions.update((key.id, node) for key in targets if isinstance(key, ast.Name))
+    return definitions, import_bindings(statements)
+
+
+def import_module(raw, path):
+    if raw.startswith("."):
+        try:
+            return resolve_name(raw, ".".join(Path(path).parent.parts))
+        except ImportError:
+            return None  # 当時の相対参照先が不明な場合は推定しない。
+    return raw
+
+
+def dotted_name(node):
+    names = []
+    while isinstance(node, ast.Attribute):
+        names.append(node.attr)
+        node = node.value
+    return [node.id, *reversed(names)] if isinstance(node, ast.Name) else []
 
 
 def fixture(node):
@@ -95,6 +124,52 @@ def test_fingerprints(files, load=definitions):
         path: load(key) for path, key in files.items() if path.startswith("tests/") and path.endswith(".py")
     }
 
+    @lru_cache(maxsize=None)
+    def module_path(name):
+        if not name:
+            return None
+        candidate = name.replace(".", "/")
+        return next((p for p in (candidate + ".py", candidate + "/__init__.py") if p in modules), None)
+
+    @lru_cache(maxsize=None)
+    def direct_dependencies(path, name):
+        defs, imports = modules[path]
+        node = defs.get(name)
+        if node is None:
+            return "定義なし", ()
+        pending = set()
+        # 関数内importも、その検査・fixture自身の静的参照に含める。
+        bindings = imports | import_bindings(ast.walk(node))
+        for use in ast.walk(node):
+            if isinstance(use, ast.Name) and isinstance(use.ctx, ast.Load):
+                if use.id in defs:
+                    pending.add((path, use.id))
+                elif (binding := bindings.get(use.id)) and binding[1]:
+                    if candidate := module_path(import_module(binding[0], path)):
+                        pending.add((candidate, binding[1]))
+            if isinstance(use, ast.Attribute) and (names := dotted_name(use)):
+                binding = bindings.get(names[0])
+                if not binding or len(names) < 2:
+                    continue
+                owner = import_module(binding[0], path)
+                if owner:
+                    pieces = [owner, *([binding[1]] if binding[1] else []), *names[1:-1]]
+                    if candidate := module_path(".".join(pieces)):
+                        pending.add((candidate, names[-1]))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
+            name.startswith("test_") or fixture(node)
+        ):
+            args = node.args
+            for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs):
+                for parent in Path(path).parents:
+                    conftest = (parent / "conftest.py").as_posix()
+                    conftest_defs = modules.get(conftest, ({}, {}))[0]
+                    found = defs.get(arg.arg) or conftest_defs.get(arg.arg)
+                    if isinstance(found, (ast.FunctionDef, ast.AsyncFunctionDef)) and fixture(found):
+                        pending.add((path if arg.arg in defs else conftest, arg.arg))
+                        break
+        return ast.dump(node), tuple(sorted(pending))
+
     def dependencies(path, start):
         seen = set()
         pending = [(path, start)]
@@ -103,49 +178,32 @@ def test_fingerprints(files, load=definitions):
             if target in seen:
                 continue
             seen.add(target)
-            path, name = target
-            defs, imports = modules[path]
-            node = defs.get(name)
-            yield path, name, ast.dump(node) if node is not None else "定義なし"
-            if node is None:
-                continue
-            for use in ast.walk(node):
-                if isinstance(use, ast.Name) and isinstance(use.ctx, ast.Load):
-                    if use.id in defs:
-                        pending.append((path, use.id))
-                    elif use.id in imports and (binding := imports[use.id])[1]:
-                        candidate = binding[0].replace(".", "/") + ".py"
-                        if candidate in modules:
-                            pending.append((candidate, binding[1]))
-                if isinstance(use, ast.Attribute) and isinstance(use.value, ast.Name):
-                    binding = imports.get(use.value.id)
-                    if binding and not binding[1]:
-                        candidate = binding[0].replace(".", "/") + ".py"
-                        if candidate in modules:
-                            pending.append((candidate, use.attr))
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (
-                name.startswith("test_") or fixture(node)
-            ):
-                args = node.args
-                for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs):
-                    for parent in Path(path).parents:
-                        conftest = (parent / "conftest.py").as_posix()
-                        conftest_defs = modules.get(conftest, ({}, {}))[0]
-                        found = defs.get(arg.arg) or conftest_defs.get(arg.arg)
-                        if isinstance(found, (ast.FunctionDef, ast.AsyncFunctionDef)) and fixture(found):
-                            pending.append((path if arg.arg in defs else conftest, arg.arg))
-                            break
+            text, refs = direct_dependencies(*target)
+            yield *target, text
+            pending.extend(refs)
 
     result = {}
+    ambiguous = set()
     for path, (defs, _) in modules.items():
         if not Path(path).match("test_*.py"):
             continue
         for name, node in defs.items():
             if not name.startswith("test_") or not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
+            if name in result:
+                ambiguous.add(name)
+                continue
             dependencies_json = json.dumps(sorted(dependencies(path, name)), ensure_ascii=False)
             result[name] = (path, hashlib.sha256(dependencies_json.encode()).hexdigest())
-    return result
+    # 固定IDは検査名を登録する。複数ファイルの同名定義を読取順で選ぶことはできない。
+    return {name: value for name, value in result.items() if name not in ambiguous}
+
+
+def dependency_changed_tests(previous_sources, current_sources):
+    """PRの検査本体・静的参照先を双方の版から比較し、変更された登録検査ノードを返す。"""
+    before = test_fingerprints(previous_sources, load=module)
+    after = test_fingerprints(current_sources, load=module)
+    return {f"{path}::{name}" for name, (path, digest) in after.items() if before.get(name) != (path, digest)}
 
 
 def transition(before, after):
@@ -157,6 +215,19 @@ def transition(before, after):
         if a and b and b[0] and a[0] != b[0]:
             raise ValueError(f"ID再利用: {cid}")
         yield cid, "追加" if not a else "廃止" if not b or not b[0] else "変更", (b or a)[1]
+
+
+def remember_conditions(known, current):
+    """復元できた固定IDの生涯を追う。読めない版からは廃止・追加を推定しない。"""
+    if current is None:
+        return
+    names = {cid: item[0] for cid, item in current.items()}
+    for cid, name in names.items():
+        if cid in known and name is not None and known[cid] != name:
+            raise ValueError(f"過去の固定ID再利用: {cid}")
+    # 読み取れた台帳から消えたIDは、明示廃止と同じく再利用できない。
+    known.update(dict.fromkeys(known.keys() - names.keys()))
+    known.update(names)
 
 
 def snapshot(sha):
@@ -177,6 +248,8 @@ def snapshot(sha):
         definition = json.dumps([*meaning, sorted(area.get("operations", ()))], ensure_ascii=False)
         scope_hash = hashlib.sha256(definition.encode()).hexdigest()
         for cid, name in area["conditions"].items():
+            if cid in result:
+                raise ValueError(f"当時の固定IDが重複しています: {cid}")
             path, body = lookup.get(name, ("廃止" if not name else "当時の検査先不明", ""))
             result[cid] = (name, path + ("::" + name if name else ""), (scope_hash, body))
     return result
@@ -738,6 +811,60 @@ def save_reverse_index(out, rows, head):
     save(out / "history-by-condition.md", lines)
 
 
+def history_summary(rows, head, expected_count, current_scope=None):
+    """第一親全履歴の分母と未追跡・未記録を、実行結果と分けて集計する。"""
+    if (
+        not rows
+        or len(rows) != expected_count
+        or len({row["sha"] for row in rows}) != len(rows)
+        or rows[0]["first_parent"] is not None
+        or rows[-1]["sha"] != head
+        or any(right["first_parent"] != left["sha"] for left, right in zip(rows, rows[1:], strict=False))
+    ):
+        raise ValueError("第一親の履歴が不足・重複または断絶しています。")
+    statuses = Counter(row["status"] for row in rows)
+    reasons = Counter(row["recorded_reason"]["status"] for row in rows)
+    untraced = [item for row in rows for item in row["implementation_impact"]["untraced"]]
+    unparsed = [item for row in rows for item in row["implementation_impact"]["unparsed"]]
+    latest = rows[-1]["implementation_impact"]
+    lines = [
+        "## 全第一親履歴の集計",
+        "",
+        f"- 対象：全{len(rows)}版、最初のSHA `{rows[0]['sha']}`、検証対象SHA `{head}`。",
+        "- 状態：" + "、".join(f"{key} {value}版" for key, value in sorted(statuses.items())) + "。",
+        "- 変更理由：" + "、".join(f"{key} {value}版" for key, value in sorted(reasons.items())) + "。",
+        f"- 静的未追跡：延べ{len(untraced)}件（異なる識別子{len(set(untraced))}件）。復元不能：延べ{len(unparsed)}ファイル。",
+        f"- 最新統合差分の未追跡：{len(latest['untraced'])}件、復元不能：{len(latest['unparsed'])}ファイル。",
+        "- 過去の未記録・未追跡を推定で埋めない。延べ件数を現行の未テスト件数に読み替えない。",
+        "",
+    ]
+    if current_scope is not None:
+        groups = (
+            ("linked", "同じ現行識別子に静的対応候補あり"),
+            ("unlinked", "現行定義あり・静的対応候補未特定"),
+            ("unresolved", "現行定義あり・条件台帳復元不能のため判定なし"),
+            ("not_identified", "現行に同じ識別子を確認できない"),
+        )
+        flattened = [item for key, _ in groups for item in current_scope[key]]
+        if len(flattened) != len(set(flattened)) or set(flattened) != set(untraced):
+            raise ValueError("歴史的未追跡と現行照合の分類が不一致です。")
+        lines.extend(
+            [
+                "### 歴史的未追跡の現行版との照合",
+                "",
+                "現行版の静的参照に限る。対応候補は当時の影響・理由・実行成功を証明しない。同一識別子が見つからない場合も廃止・改名・復元不能を推定で区別しない。",
+                "",
+            ]
+        )
+        for key, label in groups:
+            lines.append(f"- {label}：{len(current_scope[key])}件。")
+        lines.append("")
+        for key, label in groups:
+            if current_scope[key]:
+                lines.extend([f"#### {label}", "", "、".join(f"`{item}`" for item in current_scope[key]), ""])
+    return lines
+
+
 def history(out):
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("履歴が不足しています。")
@@ -754,6 +881,7 @@ def history(out):
         "実装・資材影響候補は当時の静的な検査参照と公開操作の登録に基づく。動的実行、要件の意味変更、検査成功は推定しない。",
         "固定Pathのソース読取と明示比較、CJSの固定撮影ID・同じ呼出に明示された一意な要素を区別する。動的な撮影IDや曖昧な参照は推定しない。",
         "Gitの本文に明記された理由だけを根拠とし、記載がない時期は未記録として残す。",
+        "読取可能な全版で同じ固定IDの再利用を拒否する。比較不能な版を挟んでも既知の検査を別名に置き換えない。同名検査が複数ある場合は検査先不明とする。",
         "[受入条件から統合SHAを逆引き](history-by-condition.md)",
         "",
     ]
@@ -763,10 +891,16 @@ def history(out):
 
     introduced = False
     previous = {}
+    known = {}
     rows = []
     parent = None
-    for line in git("log", "--reverse", "--first-parent", "--format=%H%x09%s", head).splitlines():
-        sha, reason = line.split("\t", 1)
+    summary_position = len(lines)
+    expected_count = int(git("rev-list", "--count", "--first-parent", head).strip())
+    for line in git("log", "--reverse", "--first-parent", "--format=%H%x09%P%x09%s", head).splitlines():
+        sha, parents, reason = line.split("\t", 2)
+        first_parent = parents.split()[0] if parents else None
+        if first_parent != parent:
+            raise ValueError("第一親の実コミットと履歴が一致しません。")
         changes = []
         comparison_base = previous
         try:
@@ -782,6 +916,8 @@ def history(out):
                 if state != "固定IDの導入前":
                     previous = None
             else:
+                # 第一親の比較不能を、既知IDの再利用許可として扱わない。
+                remember_conditions(known, current)
                 introduced = True
                 if previous is None:
                     state = "第一親を復元できず比較不能"
@@ -867,6 +1003,16 @@ def history(out):
         lines.append("")
     if not rows:
         raise ValueError("統合履歴がありません。")
+    current_scope = None
+    if any(row["implementation_impact"]["untraced"] for row in rows):
+        from packages.tools.ci.history_impact import collect, current_untraced_scope
+
+        current_scope = current_untraced_scope(rows, collect(head))
+    lines[summary_position:summary_position] = [
+        *history_summary(rows, head, expected_count, current_scope),
+        f"- 読取可能な全版で既知の固定ID {len(known)} 件（現行参照 {sum(name is not None for name in known.values())} 件）。再利用拒否。",
+        "",
+    ]
     save(out / "history.md", lines)
     (out / "history.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
     save_reverse_index(out, rows, head)

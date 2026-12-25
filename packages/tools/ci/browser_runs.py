@@ -38,7 +38,7 @@ def check_receipt(receipt, source, stages=tuple(COMMANDS)):
         raise ValueError("完了していないブラウザー試験があります。")
 
 
-def execute(stage, *, trace=None):
+def execute(stage, *, trace=None, guide_ranges=None):
     """既存の合成データ用ブラウザー試験を実行し、成功した時だけ所要時間を返す。"""
     env = os.environ | {
         "FUMITSUGI_TEST_PORT": PORTS[stage],
@@ -49,9 +49,14 @@ def execute(stage, *, trace=None):
         env["UI_COMPARISON_DIR"] = "build/evidence/demo-intake"
     if trace is not None:
         env = trace.environment(stage, env)
+    if guide_ranges is not None:
+        env = guide_ranges.environment(stage, env)
     started = monotonic()
     subprocess.run(["node", *COMMANDS[stage]], env=env, check=True)
-    return round((monotonic() - started) * 1000)
+    elapsed = round((monotonic() - started) * 1000)
+    if guide_ranges is not None:
+        guide_ranges.complete(stage)
+    return elapsed
 
 
 def run(source, workers, report=RUN_RECEIPT, runner=execute, *, stages=tuple(COMMANDS)):
@@ -87,6 +92,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--guide-ranges", action="store_true")
     parser.add_argument("--workers", type=int, choices=(1, 2), default=1)
     parser.add_argument("--part", choices=("all", "capture", "guides"), default="all")
     parser.add_argument("--report-directory", type=Path, default=RUN_RECEIPT.parent)
@@ -94,6 +100,13 @@ if __name__ == "__main__":
     stages = {"all": tuple(COMMANDS), "capture": CAPTURE_STAGES, "guides": GUIDE_STAGES}[args.part]
     report = args.report_directory / RUN_RECEIPT.name
     source = identity()
+    if args.guide_ranges:
+        from packages.tools.ci.guide_stage_ranges import REPORT as GUIDE_REPORT
+        from packages.tools.ci.guide_stage_ranges import GuideStageRanges
+
+        guide_report = args.report_directory / GUIDE_REPORT.name
+        guide_report.unlink(missing_ok=True)
+        part = None if args.part == "all" else args.part
     if args.trace:
         from packages.tools.ci.browser_trace import REPORT, BrowserTrace
 
@@ -101,7 +114,26 @@ if __name__ == "__main__":
         trace_report.unlink(missing_ok=True)
         with tempfile.TemporaryDirectory(prefix="fumitsugi-browser-trace-") as directory:
             trace = BrowserTrace(Path(directory), source, {stage: PORTS[stage] for stage in stages})
-            run(source, args.workers, report, runner=partial(execute, trace=trace), stages=stages)
+            if args.guide_ranges:
+                ranges_dir = Path(directory) / "guide-ranges"
+                ranges_dir.mkdir()
+                guide_ranges = GuideStageRanges(ranges_dir, source, int(os.environ["GITHUB_RUN_ATTEMPT"]))
+            else:
+                guide_ranges = None
+            run(
+                source,
+                args.workers,
+                report,
+                runner=partial(execute, trace=trace, guide_ranges=guide_ranges),
+                stages=stages,
+            )
             trace.write(trace_report)
+            if guide_ranges is not None:
+                guide_ranges.write(guide_report, report, part=part)
+    elif args.guide_ranges:
+        with tempfile.TemporaryDirectory(prefix="fumitsugi-guide-ranges-") as directory:
+            guide_ranges = GuideStageRanges(Path(directory), source, int(os.environ["GITHUB_RUN_ATTEMPT"]))
+            run(source, args.workers, report, runner=partial(execute, guide_ranges=guide_ranges), stages=stages)
+            guide_ranges.write(guide_report, report, part=part)
     else:
         run(source, args.workers, report, stages=stages)

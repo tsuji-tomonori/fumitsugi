@@ -15,6 +15,15 @@ from urllib.request import Request, urlopen
 COOKIE = "__Host-fumitsugi-session"
 
 
+def origin_allowed(event):
+    """生成済みの入口秘密値が設定されている場合だけ、同じ値の要求を許す。"""
+    secret = os.environ.get("ORIGIN_SECRET", "")
+    supplied = (event.get("headers") or {}).get("x-fumitsugi-origin")
+    return bool(
+        secret.strip() and isinstance(supplied, str) and hmac.compare_digest(supplied.encode(), secret.encode())
+    )
+
+
 def proof(access):
     return hmac.digest(
         os.environ["ORIGIN_SECRET"].encode(), b"browser-session\0" + access.encode(), "sha256"
@@ -37,9 +46,7 @@ def reply(status, body, cookie=None):
 def handler(event, context):
     headers = event.get("headers", {})
     origin = os.environ["PORTAL_URL"]
-    if not hmac.compare_digest(
-        headers.get("x-fumitsugi-origin", "").encode(), os.environ["ORIGIN_SECRET"].encode()
-    ) or headers.get("origin") != origin.rstrip("/"):
+    if not origin_allowed(event) or headers.get("origin") != origin.rstrip("/"):
         return reply(403, {"detail": "接続元を確認してください。"})
     method = event["requestContext"]["http"]["method"]
     if method == "DELETE":

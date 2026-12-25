@@ -52,6 +52,15 @@ SCOPE = {"type": "string", "enum": ["self", "organization"]}
 
 PARAMETERS = (
     Parameter(
+        "GET",
+        DOCUMENT + "/versions/{revision}",
+        "path",
+        "revision",
+        {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        True,
+        REVISION_ERRORS,
+    ),
+    Parameter(
         "PUT",
         METADATA,
         "path",
@@ -63,6 +72,7 @@ PARAMETERS = (
     *(query("GET", route, "limit", LIMIT, LIMIT_ERRORS) for route in (ROSTER, "/api/documents", "/api/notices")),
     query("GET", ROSTER, "offset", {"type": "integer", "minimum": 0}, (("-1", "greater_than_equal"),)),
     query("GET", "/api/me", "catalog", {"type": "boolean"}, BOOLEAN_ERRORS),
+    query("GET", "/api/profile", "contact", {"type": "boolean"}, BOOLEAN_ERRORS),
     query("GET", "/api/documents", "document", REVISION, REVISION_ERRORS),
     query(
         "GET",
@@ -70,6 +80,13 @@ PARAMETERS = (
         "number",
         {"type": "integer", "minimum": 0, "maximum": 99999999},
         (("-1", "greater_than_equal"), ("100000000", "less_than_equal"), ("one", "int_parsing")),
+    ),
+    query(
+        "GET",
+        "/api/catalog",
+        "view",
+        {"type": "string", "enum": ["public", "workspace", "metrics"]},
+        (("unknown", "literal_error"),),
     ),
     query(
         "GET",

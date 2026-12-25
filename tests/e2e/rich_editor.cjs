@@ -365,7 +365,7 @@ module.exports = async function richEditor(browser, origin, folder="build/eviden
   await mobileEditor(browser, origin, mobileDoc.id, folder, screenshots[2]);
   await blankDraft(browser, origin, project, folder, screenshots[3]);
   await require("./flows/editor_history145.cjs")(browser,origin);
-  const structures=await require("./flows/editor_structure145.cjs")(browser,origin+"/");
+  const structures=await require("./flows/editor_structure145.cjs")(browser,origin+"/",undefined,guideCapture);
   assert.deepEqual(structures.map(row=>row.width),[1280,390]);
   assert.ok(structures.every(row=>row.source_sha256===row.restored_sha256&&row.original_published&&row.save_status===200&&row.publication_status===201&&row.sections===1));
   console.log("QA-133: 常設書式・表構造・IME取消・原文の再保存 "+JSON.stringify(structures));
