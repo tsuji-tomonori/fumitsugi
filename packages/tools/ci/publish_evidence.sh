@@ -6,6 +6,8 @@ test -s "$source_dir/README.md"
 test -s "$source_dir/evidence.md"
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+helper="$RUNNER_TEMP/archive_storage.py"
+cp -- packages/tools/ci/archive_storage.py "$helper"
 git switch --orphan verification-archive
 for attempt in 1 2 3 4 5; do
   remote=$(git ls-remote --heads origin refs/heads/evidence)
@@ -16,10 +18,17 @@ for attempt in 1 2 3 4 5; do
   dest="commits/$GITHUB_SHA"
   if [[ -s "$dest/README.md" ]]; then
     jq -e --slurpfile incoming "$source_dir/merge.json" 'del(.run) == ($incoming[0] | del(.run))' "$dest/merge.json" >/dev/null
-    (cd "$dest" && jq -r '.files | to_entries[] | "\(.value)  \(.key)"' verification.json | sha256sum --check --quiet)
+    python "$helper" verify "$dest"
   else
     mkdir -p "$dest"
-    cp -R "$source_dir/." "$dest/"
+    if [[ -e "$dest/merge.json" ]]; then
+      cmp -- "$source_dir/merge.json" "$dest/merge.json"
+    fi
+    python "$helper" store "$source_dir" "$dest"
+    if [[ ! -e "$dest/merge.json" ]]; then
+      cp -- "$source_dir/merge.json" "$dest/merge.json"
+    fi
+    python "$helper" verify "$dest"
     touch README.md
     {
       echo '# 文継の設計資料と検証履歴'

@@ -321,12 +321,15 @@ jobs:
           test "$DEPLOYED" = true
           test "$DEPLOYED_SHA" = "$GITHUB_SHA"
           test "$LIFECYCLE_SHA" = "$GITHUB_SHA"
+          helper="$PWD/verified-source/packages/tools/ci/archive_storage.py"
           cd archive
           bash ../verified-source/packages/tools/ci/readback.sh
           cd "commits/$GITHUB_SHA"
-          jq -er '.files | to_entries[] | "\(.value)  \(.key)"' verification.json > "$RUNNER_TEMP/checksums"
-          sha256sum --check --quiet "$RUNNER_TEMP/checksums"
-          jq -e --arg sha "$GITHUB_SHA" '.source.sha == $sha and (.conditions | length > 0) and all(.conditions[]; (.status == "合格" or .status == "対象外"))' condition-results.json
+          python "$helper" verify .
+          raw=$(mktemp -d)
+          trap 'rm -rf -- "$raw"' EXIT
+          python "$helper" extract . condition-results.json "$raw/conditions.json"
+          jq -e --arg sha "$GITHUB_SHA" '.source.sha == $sha and (.conditions | length > 0) and all(.conditions[]; (.status == "合格" or .status == "対象外"))' "$raw/conditions.json"
           jq -e --arg sha "$GITHUB_SHA" '.source.sha == $sha' verification.json
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/commits/$GITHUB_SHA/merge.json?ref=evidence" > "$RUNNER_TEMP/merge.json"
           jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '.sha == $sha and .repository == $repo and .event == "push" and .merged_pr > 0 and (.head | length == 40)' "$RUNNER_TEMP/merge.json"
