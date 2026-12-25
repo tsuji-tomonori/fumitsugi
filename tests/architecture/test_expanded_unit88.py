@@ -7845,7 +7845,11 @@ def test_browser_coverage_orchestration_unit(tmp_path, monkeypatch, expected_err
     from unittest.mock import MagicMock
 
     from packages.tools.ci import browser_coverage as browser
-    from tests.architecture.test_frontend_coverage_report import membership_move_fixture, receipt
+    from tests.architecture.test_frontend_coverage_report import (
+        input_validation_fixture,
+        membership_move_fixture,
+        receipt,
+    )
 
     # Server process/HTTP response are dependency boundaries of this unit.
     probe = MagicMock()
@@ -7934,6 +7938,10 @@ def test_browser_coverage_orchestration_unit(tmp_path, monkeypatch, expected_err
             row["baseline_matched"] = True
         if mode == "usage":
             row["observations"] = membership_move_fixture()
+        if mode == "input-validation":
+            # The independent browser receipt fixture includes the separately authenticated
+            # outsider and role-specific real HTTP/write observations, not only phase names.
+            row["observations"] = input_validation_fixture()
         receipts[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
 
     @contextmanager
@@ -7969,6 +7977,33 @@ def test_browser_coverage_orchestration_unit(tmp_path, monkeypatch, expected_err
     measured = browser.measure(wheels, output, 8044, server=fixture)
     stored = json.loads(output.read_text())
     assert measured == stored["report"] and browser.check_report(stored, sha, files, Path.cwd()) == measured
+    observed = stored["receipts"]["input-validation"]["observations"]
+    assert observed == input_validation_fixture()
+    outsider = observed["document-recovery-reader"]
+    assert outsider["subject"] == "document-recovery-outsider" and outsider["writes"] == []
+    assert outsider["outcome"] == {
+        "createControls": 0,
+        "directStatus": 403,
+        "documentDelta": 0,
+        "deniedPage": True,
+        "projectMemberships": 0,
+        "workspaceRows": 0,
+        "workAvailable": False,
+        "admin": False,
+        "auditor": False,
+    }
+    # A receipt produced by the old shared reader (or an omitted/forged outsider field)
+    # must still fail through the real orchestration report validator.
+    for change in (
+        lambda row: row.update(subject="reader"),
+        lambda row: row["outcome"].pop("projectMemberships"),
+        lambda row: row["outcome"].update(projectMemberships=1),
+        lambda row: row["outcome"].update(workspaceRows=False),
+    ):
+        broken = deepcopy(stored)
+        change(broken["receipts"]["input-validation"]["observations"]["document-recovery-reader"])
+        with expected_error(ValueError, match="役割別HTTP"):
+            browser.check_report(broken, sha, files, Path.cwd())
     assert called == [(key, str(port)) for key, port in browser.scenario_plan(8044, 1).items()]
     assert "C0（行）" in "\n".join(browser.markdown(measured))
     with expected_error(ValueError, match="新しい保存先"):
