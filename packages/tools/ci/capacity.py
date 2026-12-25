@@ -14,6 +14,9 @@ SUB_VARIABLE = re.compile(r"\$\{([A-Za-z][A-Za-z0-9_.:]*)\}")
 CFN_LIMIT = 500
 LAMBDA_LIMIT = 250 * 1024**2
 LAMBDA_LAYER_LIMIT = 5
+CDK_METADATA_ID = "CDKMetadata"
+CDK_METADATA_TYPE = "AWS::CDK::Metadata"
+CDK_METADATA_PATH = "Fumitsugi/CDKMetadata/Default"
 OFFICIAL_LIMITS = (
     {
         "name": "スタック資源数",
@@ -199,13 +202,19 @@ RETAINED = {
 def ownership(resource, *, strict=False):
     kind = resource["Type"]
     path = resource.get("Metadata", {}).get("FumitsugiConstruct")
+    if kind == CDK_METADATA_TYPE and path is None:
+        # CDK自身が合成時に追加する資源は、Stack初期化時の独自メタデータを持たない。
+        path = CDK_METADATA_PATH
     segments = path.split("/") if isinstance(path, str) else []
     owner = segments[1] if len(segments) >= 2 else ""
     purpose = PURPOSE.get(owner)
-    if owner.startswith("Custom::CDKBucketDeployment"):
+    if kind == CDK_METADATA_TYPE:
+        purpose, classification = (
+            "CDK構成のメタデータ" if path == CDK_METADATA_PATH else None,
+            "CDK補助",
+        )
+    elif owner.startswith("Custom::CDKBucketDeployment"):
         purpose, classification = "CDKが生成した画面配備の補助関数・権限", "CDK補助"
-    elif kind == "AWS::CDK::Metadata":
-        purpose, classification = "CDK構成のメタデータ", "CDK補助"
     else:
         classification = "構成要素" if len(segments) == 2 or segments[2:] == ["Resource"] else "CDK補助"
     expected = {PRIMARY_TYPES.get(owner)}
@@ -346,6 +355,18 @@ def asset_index(directory):
     return {key: {"source": item["source"], "buckets": sorted(item["buckets"])} for key, item in assets.items()}
 
 
+def assembly_path(identifier, resource):
+    generated = resource["Type"] == CDK_METADATA_TYPE
+    path = resource.get("Metadata", {}).get("FumitsugiConstruct")
+    if (identifier == CDK_METADATA_ID) != generated or (generated and path not in (None, CDK_METADATA_PATH)):
+        raise ValueError("CDK構築パスの独立記録と生成メタデータのID・型・パスが不一致です。")
+    if generated:
+        return "/" + CDK_METADATA_PATH
+    if not isinstance(path, str) or not path:
+        raise ValueError("CDK構築パスの独立記録と照合する資源のパスがありません。")
+    return "/" + path
+
+
 def verify_assembly_ownership(template, directory):
     """CDKが合成後に出力する論理ID登録を、テンプレートの用途パスから独立に照合する。"""
     metadata = directory / "Fumitsugi.metadata.json"
@@ -378,7 +399,7 @@ def verify_assembly_ownership(template, directory):
                 if key in paths:
                     raise ValueError("CDK構築パスの独立記録で論理IDが重複しています。")
                 paths[key] = path
-    expected = {key: "/" + row.get("Metadata", {}).get("FumitsugiConstruct", "") for key, row in resources.items()}
+    expected = {key: assembly_path(key, row) for key, row in resources.items()}
     if paths != expected:
         raise ValueError("CDK構築パスの独立記録に欠落または不一致があります。")
     return paths
@@ -443,6 +464,7 @@ def capacity_report(template, measurements, source, template_sha):
     if len(paths) != len(set(paths)):
         raise ValueError("CDK構築パスが重複しています。")
     for identifier, resource in resources.items():
+        assembly_path(identifier, resource)
         ownership(resource, strict=True)
         dependency_links(template, resource, strict=True)
         # 論理IDの意味を変えたメタデータを付けても既存本文の用途を置き換えない。

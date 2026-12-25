@@ -151,6 +151,44 @@ def test_capacity_construct_reference_and_quota_binding(tmp_path, expected_error
         capacity.verify_assembly_ownership(template, directory)
     metadata.write_text(original)
     assert capacity.verify_assembly_ownership(template, directory) == paths
+    # CDK CLI が合成時に作る唯一の標準生成資源。独立記録自体は省略できない。
+    generated = deepcopy(template)
+    generated["Resources"]["CDKMetadata"] = {"Type": "AWS::CDK::Metadata", "Properties": {"Analytics": "fixture"}}
+    generated_path = "/Fumitsugi/CDKMetadata/Default"
+    generated_data = json.loads(original) | {
+        generated_path: [{"type": "aws:cdk:logicalId", "data": "CDKMetadata"}]
+    }
+    metadata.write_text(json.dumps(generated_data))
+    assert capacity.verify_assembly_ownership(generated, directory) == paths | {"CDKMetadata": generated_path}
+    generated_report = capacity.capacity_report(generated, measurements, source, sha)
+    assert generated_report["observations"]["スタック資源数"] == 8
+    assert capacity.ownership(generated["Resources"]["CDKMetadata"], strict=True) == (
+        generated_path.removeprefix("/"),
+        "CDK構成のメタデータ",
+        "CDK補助",
+    )
+    for defect in ("id", "type", "template-path", "record-path", "record-missing", "normal-missing"):
+        changed = deepcopy(generated)
+        records = deepcopy(generated_data)
+        if defect == "id":
+            changed["Resources"]["OtherMetadata"] = changed["Resources"].pop("CDKMetadata")
+            records[generated_path][0]["data"] = "OtherMetadata"
+        elif defect == "type":
+            changed["Resources"]["CDKMetadata"]["Type"] = "AWS::Lambda::Alias"
+        elif defect == "template-path":
+            changed["Resources"]["CDKMetadata"]["Metadata"] = {"FumitsugiConstruct": "Fumitsugi/Other/Default"}
+        elif defect == "record-path":
+            records["/Fumitsugi/Other/Default"] = records.pop(generated_path)
+        elif defect == "record-missing":
+            records.pop(generated_path)
+        else:
+            changed["Resources"]["Api"].pop("Metadata")
+            records["/"] = records.pop("/Fumitsugi/ApiHandler/Resource")
+        metadata.write_text(json.dumps(records))
+        with expected_error(ValueError, match="独立記録"):
+            capacity.verify_assembly_ownership(changed, directory)
+    metadata.write_text(original)
+    assert capacity.verify_assembly_ownership(template, directory) == paths
     # 既存生成物の型を数値と同値なbool/floatへ差し替えても、同一証跡と認めない。
     for key, value in (("最大付属レイヤー数", True), ("スタック資源数", 7.0)):
         altered = deepcopy(report)

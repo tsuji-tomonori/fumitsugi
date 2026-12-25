@@ -1389,7 +1389,7 @@ def test_incident_delivery_binding(template, tmp_path, monkeypatch, expected_err
     )
 
 
-def test_resource_ownership_inventory(template, expected_error):
+def test_resource_ownership_inventory(template, tmp_path, expected_error):
     """合成した全資源の構築パス・用途と実管理タグを照合し、補助・タグ非対応、保持資源の論理IDを識別する。"""
     from copy import deepcopy
 
@@ -1429,6 +1429,44 @@ def test_resource_ownership_inventory(template, expected_error):
     changed["Metadata"]["FumitsugiConstruct"] = "Fumitsugi/Unknown/Resource"
     with expected_error(ValueError, match="用途"):
         ownership(changed, strict=True)
+
+    from aws_cdk import App, Environment
+
+    from packages.infra.app import PortalStack
+
+    prepare_synthesis(tmp_path)
+    scope = Environment(account="111111111111", region="ap-northeast-1")
+    graph_default = tmp_path / "graph-default.json"
+    graph_default.write_text(json.dumps({"enabled": False, "floor": None, "activation_run": None}))
+    native_default = tmp_path / "native-default.json"
+    native_default.write_text(json.dumps({"enabled": False, "floor": None, "activation_run": None}))
+    # CLIのversion-reportingをON/OFFする実合成。生成資源の独立論理ID記録は実出力から読む。
+    from packages.tools.ci.capacity import verify_assembly_ownership
+
+    assembled = {}
+    for enabled in (False, True):
+        output = tmp_path / f"analytics-{enabled}"
+        app = App(
+            outdir=str(output),
+            analytics_reporting=enabled,
+            context={"aws:cdk:path-metadata": True, "aws:cdk:version-reporting": enabled},
+        )
+        PortalStack(
+            app, "Fumitsugi", env=scope, asset_root=tmp_path, graph_file=graph_default, native_file=native_default
+        )
+        app.synth()
+        actual = json.loads((output / "Fumitsugi.template.json").read_text())
+        paths = verify_assembly_ownership(actual, output)
+        assert set(paths) == set(actual["Resources"])
+        assembled[enabled] = paths
+        if enabled:
+            assert "Metadata" not in actual["Resources"]["CDKMetadata"]
+            assert paths["CDKMetadata"] == "/Fumitsugi/CDKMetadata/Default"
+            tree = json.loads((output / "tree.json").read_text())["tree"]["children"]["Fumitsugi"]["children"]
+            assert tree["CDKMetadata"]["children"]["Default"]["path"] == "Fumitsugi/CDKMetadata/Default"
+        else:
+            assert "CDKMetadata" not in paths
+    assert assembled[True] == assembled[False] | {"CDKMetadata": "/Fumitsugi/CDKMetadata/Default"}
 
 
 def test_capacity_asset_manifest(tmp_path, expected_error):
