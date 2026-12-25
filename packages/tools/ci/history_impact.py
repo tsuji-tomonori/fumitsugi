@@ -127,6 +127,14 @@ def source_references(nodes, path_bindings):
     return paths, fragments, names
 
 
+def own_scope(node):
+    """入れ子の関数・クラスの型候補を祖先の別関数へ持ち込まない。"""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, (*DEFS, ast.Lambda)):
+            yield from own_scope(child)
+
+
 def scan(path, source):
     """ASTの定義単位の指紋と、実際に現れる参照・HTTP登録を取り出す。"""
     tree = ast.parse(source)
@@ -148,6 +156,7 @@ def scan(path, source):
 
     def register(name, node, cls=None):
         walked = list(ast.walk(node))
+        local_nodes = list(own_scope(node))
         bindings = outer | import_bindings(walked, package)
         if cls:
             bindings["self"] = owner + "." + cls
@@ -168,7 +177,76 @@ def scan(path, source):
                     for target in targets:
                         if isinstance(target, ast.Name):
                             bindings[target.id] = bind(raw, bindings, owner)
-        refs, literals = set(), set()
+        refs, literals, dom_ids = set(), set(), set()
+        dom_params, dom_calls, call_arguments = set(), [], []
+        # 文脈管理関数の明示的なyield型だけを使い、名前がdbという理由では型を推定しない。
+        contexts = defaultdict(set)
+        reassigned = set()
+        for assignment in walked:
+            if isinstance(assignment, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                targets = assignment.targets if isinstance(assignment, ast.Assign) else [assignment.target]
+                reassigned.update(target.id for target in targets if isinstance(target, ast.Name))
+            if isinstance(assignment, (ast.With, ast.AsyncWith)):
+                for item in assignment.items:
+                    if isinstance(item.optional_vars, ast.Name) and isinstance(item.context_expr, ast.Call):
+                        raw = qualified(item.context_expr.func)
+                        contexts[item.optional_vars.id].add(bind(raw, bindings, owner) if raw else "")
+        assignments, constructor_fields = defaultdict(set), {}
+        returns, fixture_calls = set(), set()
+        for item in local_nodes:
+            if isinstance(item, ast.Call):
+                target = qualified(item.func)
+                if target:
+                    target = bind(target, bindings, owner)
+                    call_arguments.append(
+                        (
+                            target,
+                            [
+                                bind(raw, bindings, owner)
+                                if (raw := qualified(arg.func) if isinstance(arg, ast.Call) else qualified(arg))
+                                else ""
+                                for arg in item.args
+                            ],
+                        )
+                    )
+                    dom_calls.append(
+                        (
+                            target,
+                            [
+                                arg.value if isinstance(arg, ast.Constant) and isinstance(arg.value, str) else None
+                                for arg in item.args
+                            ],
+                        )
+                    )
+            if isinstance(item, ast.Return):
+                raw = qualified(item.value.func) if isinstance(item.value, ast.Call) else qualified(item.value)
+                returns.add(bind(raw, bindings, owner) if raw else "")
+            if isinstance(item, (ast.Return, ast.Yield, ast.YieldFrom)) and isinstance(item.value, ast.Call):
+                arguments = []
+                for arg in item.value.args:
+                    raw = qualified(arg.func) if isinstance(arg, ast.Call) else qualified(arg)
+                    arguments.append(bind(raw, bindings, owner) if raw else "")
+                target = qualified(item.value.func)
+                if target:
+                    fixture_calls.add((bind(target, bindings, owner), tuple(arguments)))
+            if cls and isinstance(item, ast.Assign):
+                for target in item.targets:
+                    if isinstance(target, (ast.Tuple, ast.List)) and isinstance(item.value, (ast.Tuple, ast.List)):
+                        pairs = zip(target.elts, item.value.elts)
+                    else:
+                        pairs = [(target, item.value)]
+                    for field, value in pairs:
+                        raw = qualified(field)
+                        if not raw.startswith("self.") or raw.count(".") != 1:
+                            continue
+                        if isinstance(value, ast.Constant) and value.value is None:
+                            continue
+                        field = owner + "." + cls + "." + raw.split(".")[1]
+                        if name.endswith(".__init__") and isinstance(value, ast.Name) and value.id in args[1:]:
+                            constructor_fields[field] = args.index(value.id) - 1
+                            continue
+                        ref = qualified(value.func) if isinstance(value, ast.Call) else qualified(value)
+                        assignments[field].add(bind(ref, bindings, owner) if ref else "")
         for use in walked:
             if isinstance(use, (ast.Name, ast.Attribute)) and isinstance(use.ctx, ast.Load):
                 raw = qualified(use)
@@ -176,10 +254,44 @@ def scan(path, source):
                     refs.add(bind(raw, bindings, owner))
             if isinstance(use, ast.Constant) and isinstance(use.value, str):
                 literals.add(use.value)
+            if isinstance(use, ast.Call) and (target := bind(qualified(use.func), bindings, owner)).startswith(
+                "puepy.t."
+            ):
+                role = {"puepy.t.button": "button", "puepy.t.a": "link"}.get(target)
+                if role and use.args:
+                    label = use.args[0]
+                    if isinstance(label, ast.Constant) and isinstance(label.value, str):
+                        dom_ids.add("role:" + role + ":" + label.value)
+                    if isinstance(label, ast.Name) and label.id in args:
+                        dom_params.add(("role:" + role + ":", args.index(label.id)))
+                for keyword in use.keywords:
+                    if keyword.arg == "id":
+                        if isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str):
+                            dom_ids.add(keyword.value.value)
+                        if isinstance(keyword.value, ast.Name) and keyword.value.id in args:
+                            dom_params.add(("", args.index(keyword.value.id)))
+                    if keyword.arg is None and isinstance(keyword.value, ast.Dict):
+                        for key, value in zip(keyword.value.keys, keyword.value.values, strict=True):
+                            if (
+                                isinstance(key, ast.Constant)
+                                and key.value == "id"
+                                and isinstance(value, ast.Constant)
+                            ):
+                                if isinstance(value.value, str):
+                                    dom_ids.add(value.value)
         fixtures = False
-        yielded = set()
+        yielded, context_yields = set(), set()
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             fixtures = fixture(node)
+            if any(
+                bind(qualified(decorator.func if isinstance(decorator, ast.Call) else decorator), bindings, owner)
+                in {"contextlib.contextmanager", "contextlib.asynccontextmanager"}
+                for decorator in node.decorator_list
+            ):
+                for item in local_nodes:
+                    if isinstance(item, (ast.Yield, ast.YieldFrom)):
+                        raw = qualified(item.value.func) if isinstance(item.value, ast.Call) else ""
+                        context_yields.add(bind(raw, bindings, owner) if raw else "")
             if fixtures:
                 for item in walked:
                     if isinstance(item, (ast.Return, ast.Yield, ast.YieldFrom)) and isinstance(
@@ -210,6 +322,20 @@ def scan(path, source):
             args=args,
             fixture=fixtures,
             fixture_type=next(iter(yielded)) if len(yielded) == 1 else None,
+            context_type=next(iter(context_yields)) if len(context_yields) == 1 else None,
+            return_type=next(iter(returns)) if len(returns) == 1 else None,
+            fixture_call=next(iter(fixture_calls)) if fixtures and len(fixture_calls) == 1 else None,
+            assignments=assignments,
+            constructor_fields=constructor_fields,
+            contexts={
+                owner + "." + target: next(iter(values))
+                for target, values in contexts.items()
+                if len(values) == 1 and target not in reassigned
+            },
+            dom_ids=dom_ids,
+            dom_params=dom_params,
+            dom_calls=dom_calls,
+            call_arguments=call_arguments,
             source_reads=reads,
             source_fragments=fragments,
             source_names=names,
@@ -234,6 +360,19 @@ def scan(path, source):
             for method in node.body:
                 if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     register(node.name + "." + method.name, method, node.name)
+                    # Pydanticの明示的に登録された検査だけ。普通のメソッドや任意のデコレーターは含めない。
+                    if any(
+                        bind(qualified(dec.func if isinstance(dec, ast.Call) else dec), outer, owner)
+                        in {
+                            "pydantic.model_validator",
+                            "pydantic.field_validator",
+                            "pydantic.model_serializer",
+                            "pydantic.field_serializer",
+                            "pydantic.computed_field",
+                        }
+                        for dec in method.decorator_list
+                    ):
+                        result[owner + "." + node.name]["refs"].add(owner + "." + node.name + "." + method.name)
             if owner + "." + node.name + ".__init__" in result:
                 result[owner + "." + node.name]["refs"].add(owner + "." + node.name + ".__init__")
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -302,7 +441,9 @@ def fixture_scopes(path):
 @lru_cache(maxsize=1024)
 def catalog_blob(blob):
     try:
-        return read_catalog(blob_text(blob))
+        catalog = read_catalog(blob_text(blob))
+        ids = [cid for record in catalog.values() for cid in record["conditions"]]
+        return catalog if len(ids) == len(set(ids)) else None
     except AttributeError, SyntaxError, KeyError, TypeError, ValueError:
         return None
 
@@ -337,6 +478,7 @@ def collect(sha):
         and (path.startswith(("tests/", "packages/", "deploy/", ".github/workflows/")) or path == "Taskfile.yml")
     }
     edges = defaultdict(set)
+    field_types = {}
 
     def lookup(ref, trail=()):
         head, dot, tail = ref.partition(".")
@@ -344,14 +486,67 @@ def collect(sha):
         if ref in nodes:
             return ref
         owner, _dot, method = ref.rpartition(".")
+        if owner and owner not in trail:
+            if owner in field_types:
+                return lookup(field_types[owner] + "." + method, (*trail, owner))
+            if owner in nodes and (returned := nodes[owner]["return_type"]):
+                if (constructor := lookup(returned, (*trail, owner))) in classes:
+                    return lookup(constructor + "." + method, (*trail, owner))
         if owner in classes and owner not in trail:
             for parent in classes[owner]:
                 if found := lookup(parent + "." + method, (*trail, owner)):
                     return found
         return None
 
+    assigned_fields = defaultdict(set)
+    constructor_fields = {}
+    for entry in nodes.values():
+        for field, refs in entry["assignments"].items():
+            assigned_fields[field].update(lookup(ref) for ref in refs)
+        constructor_fields.update(entry["constructor_fields"])
+    for field, types in assigned_fields.items():
+        if len(types) == 1 and (known_type := next(iter(types))) in classes:
+            field_types[field] = known_type
+
+    def context_bindings(entry):
+        result = {}
+        for variable, factory in entry["contexts"].items():
+            if (factory_node := lookup(factory)) and (returned := nodes[factory_node]["context_type"]):
+                if (constructor := lookup(returned)) in classes:
+                    result[variable] = constructor
+        return result
+
+    def known_type(ref, trail=()):
+        candidate = lookup(ref)
+        if candidate in classes:
+            return candidate
+        if candidate in nodes and candidate not in trail and (returned := nodes[candidate]["return_type"]):
+            return known_type(returned, (*trail, candidate))
+        return None
+
+    # 引数型は明示された単一の静的呼出からだけ結ぶ。可変の呼出・曖昧な複数呼出は展開しない。
+    callsites = defaultdict(list)
+    for entry in nodes.values():
+        contexts = context_bindings(entry)
+        for target, arguments in entry["call_arguments"]:
+            if (
+                (callee := lookup(target)) in nodes
+                and callee not in classes
+                and "." not in nodes[callee]["symbol"]
+            ):
+                callsites[callee].append([contexts.get(ref) or known_type(ref) for ref in arguments])
+    parameter_types = {}
+    for callee, calls in callsites.items():
+        if len(calls) != 1:
+            continue
+        entry = nodes[callee]
+        owner = module_name(entry["path"])
+        parameter_types[callee] = {
+            owner + "." + parameter: kind for parameter, kind in zip(entry["args"], calls[0]) if kind in classes
+        }
+
     for key, entry in nodes.items():
-        bindings = {}
+        bindings = parameter_types.get(key, {}) | context_bindings(entry)
         owner = module_name(entry["path"])
         if entry["symbol"].startswith("test_") or entry["fixture"]:
             for arg in entry["args"]:
@@ -361,10 +556,22 @@ def collect(sha):
                     if found and found["fixture"]:
                         edges[key].add(ref)
                         if found["fixture_type"]:
-                            bindings[owner + "." + arg] = found["fixture_type"]
+                            prefix = owner + "." + arg
+                            bindings[prefix] = found["fixture_type"]
+                            if found["fixture_call"]:
+                                factory, arguments = found["fixture_call"]
+                                if (constructor := lookup(factory)) in classes:
+                                    contexts = context_bindings(found)
+                                    for field, position in constructor_fields.items():
+                                        if field.rpartition(".")[0] == constructor and position < len(arguments):
+                                            value = arguments[position]
+                                            kind = contexts.get(value) or lookup(value)
+                                            if kind in classes:
+                                                bindings[prefix + "." + field.rsplit(".", 1)[-1]] = kind
                         break
         for ref in entry["refs"]:
-            for prefix, target in bindings.items():
+            for prefix in sorted(bindings, key=len, reverse=True):
+                target = bindings[prefix]
                 if ref == prefix or ref.startswith(prefix + "."):
                     ref = target + ref[len(prefix) :]
                     break
@@ -397,7 +604,8 @@ def collect(sha):
     catalog = catalog_blob(catalog_path) if catalog_path else None
     hashes = {key: entry["fingerprint"] for key, entry in nodes.items()} | assets
     browser_edges = registered_captures(assets, definitions_by_path)
-    return nodes, edges, routes, catalog, hashes, errors, source_edges, browser_edges
+    browser_sources = browser_operation_sources(assets, definitions_by_path)
+    return nodes, edges, routes, catalog, hashes, errors, source_edges, browser_edges, browser_sources
 
 
 @lru_cache(maxsize=512)
@@ -463,8 +671,134 @@ def registered_captures(assets, definitions_by_path):
     return browser_edges
 
 
+# JSのコメント、引用されたコード文字列と実際のトークンを区別する。
+JS_TOKEN = re.compile(
+    r"""(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(?P<word>[A-Za-z_$][\w$]*)|(?P<symbol>[^\s])"""
+)
+BROWSER_ACTIONS = {
+    "click",
+    "dblclick",
+    "fill",
+    "press",
+    "selectOption",
+    "check",
+    "uncheck",
+    "evaluate",
+    "inputValue",
+    "innerText",
+    "textContent",
+    "getAttribute",
+    "isVisible",
+    "count",
+    "waitFor",
+    "hover",
+}
+
+
+@lru_cache(maxsize=512)
+def cjs_operations(blob):
+    """固定IDのlocatorが明示操作・観測に使われる場合だけを返す。"""
+    tokens = [(m.lastgroup, m.group()) for m in JS_TOKEN.finditer(blob_text(blob)) if m.lastgroup != "comment"]
+    out = set()
+    aliases = defaultdict(set)
+    declarations = defaultdict(int)
+
+    def values(start, end):
+        return [value if kind != "string" else "" for kind, value in tokens[start:end]]
+
+    def action(at):
+        a = values(at, at + 3)
+        return len(a) == 3 and a[0] == "." and a[1] in BROWSER_ACTIONS and a[2] == "("
+
+    for i in range(len(tokens) - 1):
+        if values(i, i + 1) in (["const"], ["let"], ["var"]):
+            declarations[values(i + 1, i + 2)[0]] += 1
+
+    def literal(at):
+        if at < len(tokens):
+            kind, raw = tokens[at]
+            if kind == "string" and raw[0] in {"'", '"'} and "\\" not in raw:
+                return raw[1:-1]
+        return None
+
+    for i in range(2, len(tokens) - 3):
+        call = values(i - 1, i + 2)
+        identifier = None
+        end = i + 4
+        if call == [".", "locator", "("] and values(i + 3, i + 4) == [")"]:
+            selector = literal(i + 2)
+            if selector and re.fullmatch(r"#[\w-]+", selector):
+                identifier = selector[1:]
+        elif call == [".", "getByRole", "("] and values(i + 3, i + 7) == [",", "{", "name", ":"]:
+            role, label = literal(i + 2), literal(i + 7)
+            if role in {"button", "link"} and label:
+                if values(i + 8, i + 10) == ["}", ")"]:
+                    end = i + 10
+                    identifier = "role:" + role + ":" + label
+                elif values(i + 8, i + 14) == [",", "exact", ":", "true", "}", ")"]:
+                    end = i + 14
+                    identifier = "role-exact:" + role + ":" + label
+                else:
+                    continue
+        if identifier is None:
+            continue
+        if action(end):
+            out.add(identifier)
+        if i >= 5:
+            prefix = values(i - 5, i)
+            if prefix[0] == "const" and prefix[2] == "=" and prefix[4] == ".":
+                aliases[prefix[1]].add((identifier, i))
+    for i, (kind, alias) in enumerate(tokens):
+        if kind == "word" and declarations[alias] == 1 and len(aliases.get(alias, ())) == 1 and action(i + 1):
+            identifier, declared_at = next(iter(aliases[alias]))
+            if i > declared_at:
+                out.add(identifier)
+    return out
+
+
+def browser_operation_sources(assets, definitions_by_path):
+    elements = defaultdict(set)
+    helpers = {}
+    for path, definitions in definitions_by_path.items():
+        if path.startswith(BROWSER):
+            for symbol, item in definitions.items():
+                if item["dom_params"]:
+                    helpers[symbol] = item["dom_params"]
+                    helpers[symbol.removeprefix("packages.frontend.src.web_app.")] = item["dom_params"]
+    for path, definitions in definitions_by_path.items():
+        if path.startswith(BROWSER):
+            for symbol, item in definitions.items():
+                for identifier in item["dom_ids"]:
+                    elements[identifier].add(symbol)
+                for target, arguments in item["dom_calls"]:
+                    for prefix, position in helpers.get(target, ()):
+                        if position < len(arguments) and arguments[position]:
+                            elements[prefix + arguments[position]].add(symbol)
+    result = defaultdict(set)
+    for path, blob in assets.items():
+        if not path.startswith("tests/e2e/") or not path.endswith(".cjs"):
+            continue
+        for identifier in cjs_operations(blob):
+            if identifier.startswith("role-exact:"):
+                identifier = "role:" + identifier.removeprefix("role-exact:")
+            elif identifier.startswith("role:"):
+                _, role, label = identifier.split(":", 2)
+                kind = "role:" + role
+                if any(
+                    other != identifier
+                    and other.startswith(kind + ":")
+                    and label.casefold() in other.removeprefix(kind + ":").casefold()
+                    for other in elements
+                ):
+                    continue
+            targets = elements.get(identifier, ())
+            if len(targets) == 1:
+                result[next(iter(targets))].add(path)
+    return result
+
+
 def trace_links(collected, changed):
-    nodes, edges, routes, registry, _hashes, _errors, source_edges, browser_edges = collected
+    nodes, edges, routes, registry, _hashes, _errors, source_edges, browser_edges, browser_sources = collected
     if registry is None:
         return {}, {}, set()
     test_ids = defaultdict(set)
@@ -499,17 +833,20 @@ def trace_links(collected, changed):
     operations = defaultdict(set)
     traced = set()
     for symbol in sorted(changed):
-        pending = deque([symbol])
+        pending = deque([(symbol, False)])
         seen = set()
         while pending:
-            target = pending.popleft()
-            if target in seen:
+            target, browser = pending.popleft()
+            if (target, browser) in seen:
                 continue
-            seen.add(target)
+            seen.add((target, browser))
+            pending.extend((path, True) for path in browser_sources.get(target, ()))
             for cid, point in condition_by_test.get(target, {}).items():
                 links[cid]["test"].add(point)
                 links[cid]["symbols"].add(symbol)
                 links[cid]["via"].add("当時のテスト静的依存")
+                if browser:
+                    links[cid]["via"].add("当時のCJS明示操作要素")
                 traced.add(symbol)
             for cid, how in browser_edges.get(target, ()):
                 if cid in condition_tests:
@@ -524,7 +861,7 @@ def trace_links(collected, changed):
                     links[cid]["via"].add("当時のソース検査の明示比較")
                     traced.add(symbol)
                 # helper内でソースを検査する場合、呼出元のテストへも到達する。
-                pending.append(reader)
+                pending.append((reader, browser))
             if operation := operations_by_node.get(target):
                 operations[operation].add(symbol)
                 for cid, point in by_operation.get(operation, {}).items():
@@ -533,7 +870,7 @@ def trace_links(collected, changed):
                     links[cid]["operations"].add(operation)
                     links[cid]["via"].add("当時の公開操作と要件登録")
                     traced.add(symbol)
-            pending.extend(reverse[target])
+            pending.extend((item, browser) for item in reverse[target])
     return links, operations, traced
 
 

@@ -4,6 +4,7 @@ import ast
 import json
 import re
 from collections import defaultdict
+from importlib.util import resolve_name
 from pathlib import Path
 
 from packages.database.src.store import SCHEMA
@@ -110,7 +111,7 @@ def database_docs(out):
     save(out / "crud.md", [*rows, *report_rows()])
 
 
-def infra_docs(out, template):
+def infra_docs(out, template, capacity=None):
     rows = ["# AWS構成", "", "| 論理ID | リソース種別 |", "| --- | --- |"]
     details = []
     fields = {
@@ -129,9 +130,9 @@ def infra_docs(out, template):
         "BillingMode",
         "DeletionProtectionEnabled",
         "LoggingConfig",
-        "Tags",
         "FunctionVersion",
         "RetentionInDays",
+        "ReservedConcurrentExecutions",
     }
     for key, resource in sorted(template["Resources"].items()):
         rows.append(f"| `{key}` | `{resource['Type']}` |")
@@ -153,7 +154,7 @@ def infra_docs(out, template):
         selected = {
             k: v
             for k, v in props.items()
-            if k in {"Bucket", "BucketEncryption", "PublicAccessBlockConfiguration", "Tags", "PolicyDocument"}
+            if k in {"Bucket", "BucketEncryption", "PublicAccessBlockConfiguration", "PolicyDocument"}
         }
         storage.extend(
             [
@@ -166,11 +167,42 @@ def infra_docs(out, template):
             ]
         )
     save(out / "storage-protection.md", storage)
-    from packages.tools.ci.capacity import events, inventory
+    from packages.tools.ci.capacity import LAMBDA_LAYER_LIMIT, LAMBDA_LIMIT, OFFICIAL_LIMITS, events, inventory
 
+    measured = []
+    if capacity:
+        measured = [
+            "",
+            "## 配布した関数・レイヤーの展開後サイズ",
+            "",
+            "| 論理ID | 関数（バイト） | レイヤー（バイト） | 合計（バイト） | サイズ余裕 | 付属レイヤー数 | レイヤー数余裕 |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for name, item in sorted(capacity["measurements"]["functions"].items()):
+            measured.append(
+                f"| `{name}` | {item['code']} | {item['total'] - item['code']} | {item['total']} | {LAMBDA_LIMIT - item['total']} | {len(item['layers'])} | {LAMBDA_LAYER_LIMIT - len(item['layers'])} |"
+            )
+        measured.extend(
+            (
+                "",
+                f"予約同時実行の設定合計：{capacity['reserved_concurrency']}。需要やアカウント固有の実測ではありません。",
+                capacity["account"]["reason"],
+                "",
+                "[同じ合成元の容量証跡](capacity.json)",
+            )
+        )
     save(
         out / "infrastructure.md",
-        [*rows, *inventory(template), *events(template), "", "## 主要な設定値", *details],
+        [
+            *rows,
+            *inventory(template, OFFICIAL_LIMITS, capacity["observations"] if capacity else None),
+            *measured,
+            *events(template),
+            "",
+            "## 主要な設定値",
+            "設定値は合成したCloudFormationの選択した項目です。メモリ・タイムアウト・保持期間などは配備設定で、運用実績やアカウント割当を意味しません。管理タグは構成要素の一覧で確認します。",
+            *details,
+        ],
     )
 
 
@@ -194,6 +226,162 @@ def package_dependencies():
     return dependencies
 
 
+LAYOUT_ROLES = {
+    "agent": ("検索・根拠選択", "認可済みの根拠を受け取る。永続化から分離するため。"),
+    "backend": ("HTTP・業務・認可", "受付を薄くし、業務・入出力・認可を独立した変更範囲にする。"),
+    "database": ("永続化・移行", "物理SQLと業務判断を混ぜず、変更の副作用を追えるようにする。"),
+    "frontend": ("画面・操作・通信", "画面・操作・通信・起動を分離し、DBへ直接依存させない。"),
+    "infra": ("CDK・配備構成", "実行入口と資源の論理IDを保ち、業務コードから構成を分離する。"),
+    "model": ("共通規則・独立推論", "業務規則を共有し、独立した推論Lambdaのlockを維持する。"),
+    "tools": ("設計・品質・配布", "正本から生成し、業務実行物と検証実行物を混同しない。"),
+}
+LAYOUT_EXCLUDED = {"__pycache__", "vendor", "dist", ".venv", "build", "cdk.out", ".pytest_cache"}
+
+
+def layout_python(root, directory):
+    paths = []
+    for path in sorted((root / directory).rglob("*.py")):
+        relative = path.relative_to(root)
+        if LAYOUT_EXCLUDED.intersection(relative.parts):
+            continue
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents if parent != root.parent):
+            raise ValueError(f"配置正本にリンクがあります: {relative}")
+        paths.append(relative)
+    return paths
+
+
+def lambda_layout(root):
+    """配布ビルドで実際に走査するパッケージ集合を読み取り、別台帳を作らない。"""
+    source = ast.parse((root / "packages/tools/build_lambda.py").read_text(encoding="utf-8"))
+    loops = [
+        node.iter
+        for node in ast.walk(source)
+        if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and node.target.id == "part"
+    ]
+    if len(loops) != 1 or not isinstance(loops[0], ast.Tuple):
+        raise ValueError("Lambda配布の正本集合を解決できません。")
+    names = ast.literal_eval(loops[0])
+    if (
+        not names
+        or len(names) != len(set(names))
+        or any(name not in LAYOUT_ROLES or not (root / "packages" / name / "src").is_dir() for name in names)
+    ):
+        raise ValueError("Lambda配布の正本集合が不足または重複しています。")
+    return tuple(Path("packages") / name / "src" for name in names)
+
+
+def layout_imports(root, path, modules, browser):
+    """静的に同定できる直接依存だけを記録する。動的／間接実行を推定しない。"""
+    name = ".".join(path.with_suffix("").parts)
+    package = name.rpartition(".")[0]
+    if path.name == "__init__.py":
+        package = name.removesuffix(".__init__")
+    result = set()
+    for node in ast.walk(ast.parse((root / path).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            candidates = [item.name for item in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                base = resolve_name("." * node.level + base, package)
+            candidates = [base, *(base + "." + item.name for item in node.names)]
+        else:
+            continue
+        for candidate in candidates:
+            if candidate in modules:
+                result.add(modules[candidate])
+            elif path.is_relative_to(Path("packages/frontend/src/web_app")) and candidate in browser:
+                result.add(browser[candidate])
+    return result
+
+
+def layout_inventory(root):
+    """実ファイル・実配布宣言・直接参照を一つの現状表へ集約する。"""
+    from packages.tools.build_frontend import python_sources
+
+    actual = {p.name for p in (root / "packages").iterdir() if p.is_dir() and not p.name.startswith((".", "_"))}
+    if actual != LAYOUT_ROLES.keys():
+        raise ValueError(f"責務の未登録または欠落: {sorted(actual ^ LAYOUT_ROLES.keys())}")
+    paths = layout_python(root, "packages")
+    if {path.parts[1] for path in paths} != actual:
+        raise ValueError("実体のないパッケージまたはソース欠落")
+    modules = {".".join(path.with_suffix("").parts).removesuffix(".__init__"): path for path in paths}
+    source = Path("packages/frontend/src/web_app")
+    browser = {
+        ".".join(path.relative_to(source).with_suffix("").parts).removesuffix(".__init__"): path
+        for path in paths
+        if path.is_relative_to(source)
+    }
+    web = {path.relative_to(root): name for name, path in python_sources(root).items()}
+    runtime = lambda_layout(root)
+    direct_tests = defaultdict(set)
+    for path in layout_python(root, "tests"):
+        if path.name.startswith("test_"):
+            for target in layout_imports(root, path, modules, browser):
+                direct_tests[target].add(path)
+    rows = []
+    for path in paths:
+        delivery = []
+        if any(path.is_relative_to(parent) for parent in runtime):
+            delivery.append("業務Lambda:" + path.as_posix())
+        if path in web:
+            delivery.append("Web:" + web[path])
+        if path == Path("packages/model/encoder/handler.py"):
+            delivery.append("独立推論Lambda:handler.py")
+        if path.is_relative_to(Path("packages/tools/ci/cognito")):
+            delivery.append("認証補助Lambda:" + path.relative_to("packages/tools/ci/cognito").as_posix())
+        rows.append(
+            (
+                path.as_posix(),
+                path.parts[1],
+                tuple(delivery) or ("開発・構成（業務配布対象外）",),
+                tuple(sorted(item.as_posix() for item in layout_imports(root, path, modules, browser))),
+                tuple(sorted(item.as_posix() for item in direct_tests[path])),
+            )
+        )
+    return rows
+
+
+def layout_docs(out, root):
+    rows = layout_inventory(root)
+    lines = [
+        "# リポジトリの責務と実配置",
+        "",
+        "実ファイル、ビルドの配布選択、Pythonの静的直接importから生成した現状棚卸し。",
+        "移動完了・実行網羅の主張ではない。直接参照なしは未テストを意味しない。E2E・形式仕様・間接参照は別証跡で確認する。",
+        "",
+        "| パッケージ | 現在のPython正本数 | 責務 | 分ける理由 |",
+        "| --- | ---: | --- | --- |",
+    ]
+    for owner, (role, reason) in sorted(LAYOUT_ROLES.items()):
+        lines.append(f"| {owner} | {sum(row[1] == owner for row in rows)} | {role} | {reason} |")
+    lines.extend(
+        (
+            "",
+            "## 実ソース・配布位置・直接参照",
+            "",
+            "| 現在の正本 | 配布位置または実行範囲 | 静的直接依存 | 直接参照するPython試験 |",
+            "| --- | --- | --- | --- |",
+        )
+    )
+
+    def formatted(values):
+        return "、".join(f"`{value}`" for value in values) or "直接参照なし"
+
+    for path, _, delivery, dependencies, tests in rows:
+        lines.append(f"| `{path}` | {formatted(delivery)} | {formatted(dependencies)} | {formatted(tests)} |")
+    lines.extend(
+        (
+            "",
+            "## 移行の順序",
+            "UI/UX統合と同一SHAの配備・証跡確認後に、入口・業務・入出力・認可・画面の責務単位で小さく移す。",
+            "HTTP/OpenAPI、永続化、認可、URL、AWS論理ID、配布物、検査対象・閾値は維持する。",
+            "空ディレクトリや単なる転送レイヤーを作らず、旧参照は実移行後に取り除く。",
+        )
+    )
+    save(out / "repository-layout.md", lines)
+
+
 def architecture_docs(out):
     dependencies = package_dependencies()
     rows = [
@@ -206,6 +394,7 @@ def architecture_docs(out):
     ]
     rows.extend(f"    {owner} --> {target}" for owner, target in sorted(dependencies))
     save(out / "architecture.md", [*rows, "```"])
+    layout_docs(out, Path(__file__).resolve().parents[2])
 
 
 PUBLIC_MODULES = (

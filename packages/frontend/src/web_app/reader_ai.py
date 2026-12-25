@@ -2,7 +2,7 @@
 
 import asyncio
 
-from editor import inline
+from editor import inline, unique_quote
 from js import document, window
 from navigation import address
 from puepy import t
@@ -57,8 +57,14 @@ async def ask_reader(doc):
         state["reader_resume"] = returned
 
 
-async def select_citation(result, hit):
-    target = address("文書", hit["document"], revision=hit["revision"], section=hit["section"])
+async def select_citation(result, hit, source=None):
+    target = address(
+        "文書",
+        hit["document"],
+        revision=hit["revision"],
+        section=hit["section"],
+        **({"source": source} if source else {}),
+    )
     if not await visit(target, citation=True):
         for turn in state.get("reader_turns", ()):
             if turn["result"] is result:
@@ -67,9 +73,12 @@ async def select_citation(result, hit):
         return
     state.pop("reader_drawer", None)
     view = state["view"]
-    section = view["sections"][hit["section"] - 1]
-    if result["answer"] in section["text"]:
-        state["reader_excerpt"] = result["answer"]
+    if ref := hit.get("native"):
+        state["reader_native"] = ref
+    else:
+        section = view["sections"][hit["section"] - 1]
+        if result and unique_quote(section["text"], result["answer"]):
+            state["reader_excerpt"] = result["answer"]
 
 
 def panel_toggle(event):
@@ -109,6 +118,16 @@ def reader_panel(doc):
                         t.p(result["answer"])
                     for hit in result["citations"]:
                         t.p(f"参照元：{hit['title']} · 第{hit['number']}版 · §{hit['section']} {hit['heading']}")
+                        if ref := hit.get("native"):
+                            t.p(
+                                "引用箇所："
+                                + (ref.get("range") or "グラフ数値表")
+                                + (
+                                    " · 元表 " + (ref.get("source_sheet_name") or "") + " " + ref["source_range"]
+                                    if ref.get("source_range")
+                                    else ""
+                                )
+                            )
                         button("引用した版と節を開く", select_citation, result, hit)
         t.label("検索範囲", for_="reader-scope")
         with t.select(id="reader-scope", on_change=select_scope):
@@ -137,29 +156,28 @@ def reader_panel(doc):
             t.p(classes="reader-answer-feedback", data_reader_answer_feedback=True, aria_hidden="true")
 
 
-def draw_evidence(pieces, excerpt, render=None):
-    target = "".join(text for _, text in inline(excerpt)) if excerpt else ""
-    start = "".join(text for _, text in pieces).find(target) if target else -1
-    end = start + len(target)
+def draw_evidence(pieces, bounds, render=None):
+    length = sum(len(text) for _, text in pieces)
+    start, end = bounds if bounds and 0 <= bounds[0] < bounds[1] <= length else (-1, -1)
     position = 0
     for kind, text in pieces:
         lead, last = max(0, start - position), min(len(text), end - position)
-        if start < 0 or last <= lead:
-            if render and render(kind, text):
-                pass
-            elif kind == "strong_mark":
+        selected = (lead, last) if start >= 0 and lead < last else None
+        if render and render(kind, text, selected):
+            pass
+        elif not selected:
+            if kind == "strong_mark":
                 with t.strong():
                     t.mark(text)
             else:
                 getattr(t, kind)(text)
-        elif kind == "strong_mark":
-            with t.strong():
-                t.mark(text, data_reader_quote=True, tabindex="-1")
         else:
-            with getattr(t, kind)():
+            wrapper = "strong" if kind == "strong_mark" else kind
+            flank = t.mark if kind == "strong_mark" else t.span
+            with getattr(t, wrapper)():
                 if lead:
-                    t.span(text[:lead])
+                    flank(text[:lead])
                 t.mark(text[lead:last], data_reader_quote=True, tabindex="-1")
                 if last < len(text):
-                    t.span(text[last:])
+                    flank(text[last:])
         position += len(text)

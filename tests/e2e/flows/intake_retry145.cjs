@@ -154,7 +154,10 @@ async function intakeRetry(browser, origin, workbook) {
     const doc = (await createdResponse.json()).id;
     assert.match(doc,/^[a-f0-9]{32}$/);
     await expectOpeningFailure;
-    await status.filter({hasText:"取り込み先の文書を開けませんでした。"}).waitFor();
+    await status.filter({hasText:"文書は作成済みです。同じ条件で文書を開き直してください。"}).waitFor();
+    assert.equal((await status.innerText()).trim(),"文書は作成済みです。同じ条件で文書を開き直してください。");
+    assert.equal(page.url(),new URL("#/workspace",origin).href,"復帰前に作成済み文書URLへ移動しない");
+    assert.equal(await page.locator("#project").inputValue(),project);
     assert.deepEqual(writes.map(row=>[row.method,row.path]),[["POST","/api/documents"]]);
     assert.equal(await queue.getByRole("listitem").count(),4);
     assert.equal(await queue.getByText(/読み込み済み/).count(),4);
@@ -162,7 +165,9 @@ async function intakeRetry(browser, origin, workbook) {
     assert.deepEqual(await page.evaluate(()=>window.intakeReads),counted);
     await capture(page,"after-open-retry");
 
+    const reopened=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/documents/"+doc+"/personal-draft"&&r.request().method()==="GET");
     await button.tap();
+    assert.equal((await reopened).status(),200,"作成済みの同じ文書の作業版を再取得する");
     await page.locator("#title").waitFor();
     assert.equal(await page.locator("#title").inputValue(),title);
     assert.match(new URL(page.url()).hash,new RegExp(doc+"$"));

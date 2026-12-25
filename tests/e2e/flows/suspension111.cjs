@@ -192,6 +192,7 @@ module.exports = async function suspension111(browser, portal, evidence,guideCap
     }
     assert.equal(attempted,0);
     await capture(first.page,"111-suspension-session");
+    if(guideCapture) await guideCapture(first.page,"100-stopped-session",first.page.getByRole("heading",{name:"文継にログイン",exact:true}));
     await capture(second.page,"111-suspension-other-tab");
     const roster=await api(admin,"groups/"+delegated.id+"/members",200);
     assert.equal(roster.find(row=>row.subject===target).status,"利用停止");

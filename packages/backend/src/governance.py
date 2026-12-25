@@ -3,6 +3,7 @@
 import hashlib
 
 from packages.backend.src import approval_graph as graph
+from packages.backend.src import native_evidence
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.organization_changes import administrators
 
@@ -16,6 +17,11 @@ ROLES = {
 
 
 class Governance:
+    def publication_record(self, doc):
+        revision = self.db.get("rev", doc["published"])
+        require(native_evidence.fixed_publication(doc, revision), 404, "対象の公開版がありません。")
+        return revision
+
     def fields(self):
         fields = {k: {"id": k, "label": k, "visibility": v, "generation": 0} for k, v in BUILTINS.items()}
         fields.update({row["id"]: row for row in self.db.rows("field")})
@@ -499,7 +505,7 @@ class Governance:
                 continue
             can_revoke = row["status"] == "承認済み" and self.manages_grant(doc)
             if can_revoke or self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
-                rev = self.row("rev", doc["published"])
+                rev = self.publication_record(doc)
                 if row["author"] == self.me and row["status"] == "差戻し":
                     row = {
                         **row,
@@ -515,7 +521,7 @@ class Governance:
                 )
         return result
 
-    def decision(self, key, item, reason):
+    def decision(self, key, item, reason, event):
         self.db.put(
             "decision",
             {
@@ -524,6 +530,11 @@ class Governance:
                 "actor": self.me,
                 "time": now(),
                 "reason": reason or "理由の記入なし",
+                "reason_recorded": bool(reason),
+                "event": event["id"],
+                "document": event["document"],
+                "revision": event["revision"],
+                "result": event["kind"],
             },
         )
 
@@ -560,15 +571,19 @@ class Governance:
             if len(row["votes"]) == len(row["steps"]):
                 row["status"] = "承認済み"
         else:
-            self.decision("access/" + key + "/" + str(expected + 1), row, reason)
             row.update(status="差戻し", rejected_by=self.me)
             self.record_rejection(row, current)
         row["generation"] += 1
-        self.event(
+        decision_key = "access/" + key + "/" + str(row["generation"])
+        recorded = not accept or bool(reason)
+        event = self.event(
             "閲覧承認" if accept else "閲覧差戻し",
             doc,
             doc["published"],
             applicant=row["author"],
-            **({} if accept else {"decision_key": "access/" + key + "/" + str(expected + 1)}),
+            reason_recorded=bool(reason),
+            **({"decision_key": decision_key} if recorded else {}),
         )
+        if recorded:
+            self.decision(decision_key, row, reason, event)
         return self.db.put("access", row)

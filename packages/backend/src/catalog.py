@@ -1,6 +1,23 @@
 """現在の閲覧範囲で一覧の総件数と指定ページを返す。"""
 
 from packages.backend.src.activity import organizational
+from packages.backend.src.errors import require
+
+
+def stable_read(wiki, fetch):
+    result = fetch()
+    if wiki.refresh is None:
+        return result
+    observed = wiki.db.read_stamp()
+    wiki.refresh()
+    if wiki.db.same_read_stamp(observed):
+        return result
+    # 取消が確定した最新snapshotで件数・ページ・紐付けを再構成する。無制限に繰り返さない。
+    result = fetch()
+    observed = wiki.db.read_stamp()
+    wiki.refresh()
+    require(wiki.db.same_read_stamp(observed), 409, "一覧の内容が変わりました。再取得してください。")
+    return result
 
 
 def spaces_for(group_id, groups):
@@ -11,19 +28,21 @@ def spaces_for(group_id, groups):
         group_id = groups[group_id].get("parent")
 
 
-def page(wiki, number, metadata, space, references):
+def page(wiki, number, metadata, space, references, *, view="public"):
     displayed = wiki.groups()
     organizations = {g["id"]: g for g in displayed if g["kind"] in ("部署", "プロジェクト")}
     labels = {g["id"]: g["name"] for g in displayed}
+    memberships = sorted(g["id"] for g in displayed if g["is_member"])
     can_work = any(g["kind"] == "プロジェクト" and g["is_member"] for g in displayed)
     can_metrics = wiki.auditor
     active_spaces = set()
     selected, last_page = [], []
+    pending, others = [], []
     total = 0
     permits = []
     reference_ids = set(references)
     after = ""
-    while docs := wiki.db.window("doc", after, 100):
+    while docs := wiki.db.window("doc", after, 100, memberships=memberships):
         after = docs[-1]["id"]
         docs = [doc for doc in docs if wiki.audience(doc)]
         if not can_work:
@@ -37,7 +56,7 @@ def page(wiki, number, metadata, space, references):
             active_spaces.update(scopes)
             can_metrics = can_metrics or wiki.me == doc["owner"] or organizational(wiki, doc)
             if doc["id"] in reference_ids and wiki.visible(doc):
-                rev = wiki.row("rev", doc["published"])
+                rev = wiki.publication_record(doc)
                 permits.append(
                     {
                         "id": doc["id"],
@@ -46,8 +65,14 @@ def page(wiki, number, metadata, space, references):
                         "metadata": [key for key in rev.get("metadata", []) if key in labels],
                     }
                 )
-            if number and (not space or space in scopes):
-                filtered.append(doc)
+            if number and view != "workspace" and (not space or space in scopes):
+                if view != "metrics" or wiki.me == doc["owner"] or organizational(wiki, doc):
+                    filtered.append(doc)
+        if number and view == "workspace":
+            scoped = [doc for doc in docs if not space or space in spaces_for(doc["project"], organizations)]
+            for row in wiki.listing(workspace=True, metadata=metadata, source=scoped, labels=labels):
+                target = pending if (row.get("progress") or {}).get("can_vote") else others
+                target.append(row)
         if metadata:
             wiki.db.prefetch("rev", (doc["published"] for doc in filtered))
             wiki.db.prefetch("access", (wiki.access_id(doc) for doc in filtered if wiki.requires_access(doc)))
@@ -56,7 +81,7 @@ def page(wiki, number, metadata, space, references):
                 for doc in filtered
                 if wiki.visible(doc)
                 and metadata in labels
-                and metadata in wiki.row("rev", doc["published"]).get("metadata", [])
+                and metadata in wiki.publication_record(doc).get("metadata", [])
             ]
         for doc in filtered:
             if total % 10 == 0:
@@ -65,9 +90,15 @@ def page(wiki, number, metadata, space, references):
             if (number - 1) * 10 <= total < number * 10:
                 selected.append(doc)
             total += 1
+    if view == "workspace":
+        ordered = pending + others
+        total = len(ordered)
     actual = min(number, max(1, (total + 9) // 10)) if number else 0
-    # Only the selected ten records need the full summary and revision payload in the usual unfiltered case.
-    rows = wiki.listing(source=last_page if actual < number else selected, labels=labels) if number else []
+    if view == "workspace":
+        rows = ordered[(actual - 1) * 10 : actual * 10] if actual else []
+    else:
+        # Only the selected ten records need the full summary and revision payload in the usual unfiltered case.
+        rows = wiki.listing(source=last_page if actual < number else selected, labels=labels) if number else []
     return dict(
         number=actual,
         total=total,
@@ -76,4 +107,5 @@ def page(wiki, number, metadata, space, references):
         work=can_work,
         metrics=can_metrics,
         permitted=permits,
+        **({"pending_total": len(pending)} if view == "workspace" else {}),
     )

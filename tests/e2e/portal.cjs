@@ -10,10 +10,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
   const browser = await chromium.launch({ headless: true });
   try {
     const {captureOn,captured,complete}=require("./guide_capture.cjs").createCapture("portal");
-    const sample = await browser.newPage();
-    await sample.setContent('<p style="font:48px Arial;background:white;color:black">reader@example.com</p>');
-    await sample.locator("p").screenshot({path:"build/privacy-control.png"});
-    await sample.close();
+    await require("./privacy_control.cjs")(browser);
     const loginContext = await browser.newContext();
     const loginPage = await loginContext.newPage();
     await loginPage.goto("http://127.0.0.1:8042/#/questions");
@@ -230,7 +227,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(await metaKey.getAttribute("data-max-characters"),"63");
     assert.equal(await scope.inputValue(),"所属者");
     await metaLabel.fill("業務分類");
-    for (const invalid of ["Category","a".repeat(64)]) {
+    for (const invalid of ["Category","category!","a".repeat(64)]) {
       await metaKey.fill("");
       await metaKey.focus();
       await page.keyboard.insertText(invalid);
@@ -533,7 +530,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       await field.fill(previous);
     }
     await documentRoutes.click();
+    // 合成fixtureで未送信は証明できるが、製品は実際の503の確定可否を推測してはならない。
     const rejectedCreate="合成の作成停止。保存前に拒否しました。";
+    const uncertainCreate="文書作成の結果を確認できませんでした。作業版一覧をご確認ください。";
+    const draftsBeforeCreate=await page.evaluate(async()=>{
+      const response=await fetch("/api/documents?workspace=true",{headers:{Authorization:"Bearer "+localStorage.getItem("access")}});
+      if(!response.ok)throw new Error("作業版一覧を確認できません。");
+      return response.json();
+    });
     let interceptedCreate=0;
     await page.route("**/api/documents",async route=>{
       if (!isCreate(route.request())) return route.fallback();
@@ -542,7 +546,14 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     });
     try {
       await button("執筆を始める").click();
-      await page.getByText(rejectedCreate,{exact:true}).waitFor();
+      await page.getByText(uncertainCreate,{exact:true}).waitFor();
+      assert.equal(await page.getByText(rejectedCreate,{exact:true}).count(),0);
+      const afterRefusal=await page.evaluate(async()=>{
+        const response=await fetch("/api/documents?workspace=true",{headers:{Authorization:"Bearer "+localStorage.getItem("access")}});
+        if(!response.ok)throw new Error("作業版一覧を確認できません。");
+        return response.json();
+      });
+      assert.deepEqual(afterRefusal,draftsBeforeCreate,"[document-project-503-no-persist]");
       assert.equal(interceptedCreate,1,"[document-project-refused-before-write]");
       assert.equal(await createProject.inputValue(),project,"[document-project-keeps-input]");
       assert.equal(await page.locator("#title").count(),0);
@@ -551,10 +562,24 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
       assert.equal(await page.locator("#read-mode").inputValue(),"申請制");
       assert.equal(await page.locator("#access-order").inputValue(),"admin\nproject_leader");
       await retainedSettings.click();
+      // 作成結果不明時の再実行を取り消しても、入力と確認済みの未作成状態は変えない。
+      page.once("dialog",async dialog=>{
+        assert.match(dialog.message(),/前回の文書作成の結果が不明です/);
+        await dialog.dismiss();
+      });
+      await button("執筆を始める").click();
+      await page.getByText("文書作成の再実行を中止しました。入力内容を保持しています。",{exact:true}).waitFor();
+      assert.equal(interceptedCreate,1,"[document-project-uncertain-cancel-no-post]");
+      assert.equal(createPayload.length,1);
+      assert.equal(await createProject.inputValue(),project);
     } finally {
       await page.unroute("**/api/documents");
     }
     const createdDocument=page.waitForResponse(r=>isCreate(r.request()));
+    page.once("dialog",async dialog=>{
+      assert.match(dialog.message(),/作業版一覧で重複がないことを確認/);
+      await dialog.accept();
+    });
     await button("執筆を始める").click();
     const actualCreation=await createdDocument;
     assert.equal(actualCreation.status(),201);
@@ -601,7 +626,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.deepEqual(invalidWrites,[]);
     page.off("request",invalidRequest);
     await titleField.fill("運用手順");
-    assert.equal(await page.locator("#validation").isVisible(),false);
+    assert.equal(await titleField.getAttribute("data-input-pattern"),"\\S");
+    assert.equal(await page.locator("#validation").isVisible(),false,"[schema-pattern-normal-title]");
     assert.equal(await titleField.getAttribute("aria-invalid"),null);
     assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide");
     await titleField.evaluate(el => {
@@ -1201,6 +1227,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     comparison.verify();
     await require("./flows/reader_anchor145.cjs")(browser, portal, captureOn);
     await require("./flows/question_example113.cjs")(browser, portal);
+    await require("./flows/activity119.cjs")(browser, portal,undefined,captureOn);
     await require("./flows/publication_confirm145.cjs")(browser, portal);
     await require("./flows/review_diff145.cjs")(browser, portal, captureOn);
     const boardScreens = await require("./flows/task_board_return108.cjs")(browser, portal, "build/evidence/screenshots");
@@ -1269,7 +1296,7 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await switchActor("browser-fixture");
     await go("組織");
     await require("./flows/group115.cjs")(page, captureOn);
-    await require("./flows/profile_conflict111.cjs")(browser, portal);
+    await require("./flows/profile_conflict111.cjs")(browser, portal,captureOn);
     await require("./flows/access_stages116.cjs").rejectionReason(browser, portal, captureOn);
     await require("./flows/bulletin115.cjs")(browser, portal, captureOn);
     await require("./flows/profile_input115.cjs")(browser, portal, captureOn);
@@ -1291,6 +1318,16 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     await require("./flows/publication_integrity100.cjs")(browser,portal,captureOn,operationPython);
     await require("./flows/authorization_gap100.cjs")(browser,portal,captureOn);
     await require("./flows/knowledge_gap100.cjs")(browser,portal,captureOn);
+    const views141=await require("./flows/catalog_views141.cjs")(browser,portal,undefined,captureOn);
+    assert.deepEqual(views141.map(row=>[row.width,row.view]),[[1280,"workspace"],[1280,"metrics"],[390,"workspace"],[390,"metrics"]]);
+    const structuredQuotes=await require("./flows/reader_structured_quote157.cjs")(browser,portal,undefined,captureOn);
+    assert.equal(structuredQuotes.length,12);
+    const externalLinks=await require("./flows/reader_external_link160.cjs")(browser,portal,undefined,captureOn);
+    assert.equal(externalLinks.length,2);
+    const writerLinks=await require("./flows/editor_external_link166.cjs")(browser,portal,captureOn);
+    assert.deepEqual(writerLinks,[1280,390]);
+    const formattedLinks=await require("./flows/formatted_link196.cjs")(browser,portal,captureOn);
+    assert.deepEqual(formattedLinks,[1280,390]);
     complete();
   } finally {
     await browser.close();

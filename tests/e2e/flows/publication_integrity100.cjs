@@ -57,6 +57,49 @@ module.exports=async function integrity(browser,portal,guideCapture,python){
     assert.equal(after.settings.sequence,replacement.sequence);
     await stale.close();
 
+    // A task's pinned revision may be replaced after its list response but before the detail request.
+    const opening=await api(writer,"documents",201,{project:team.id,steps:[team.id]});
+    const linkVersion=await revise(opening,"共有リンクが指定する版");
+    const pinnedLink=portal+"#/workspace/"+opening.id+"?revision="+linkVersion.draft;
+    const beforeOpen=await lead.newPage();
+    const path=resource(opening);
+    const listRequest=url=>url.pathname==="/api/documents"&&url.searchParams.get("workspace")==="true"&&url.searchParams.get("document")===opening.id;
+    const detailRequest=url=>url.pathname==="/api/"+path&&url.searchParams.get("workspace")==="true";
+    let switched;
+    await beforeOpen.route(listRequest,async route=>{
+      const actual=await route.fetch(); assert.equal(actual.status(),200);
+      const rows=await actual.json();assert.equal(rows.find(row=>row.id===opening.id).revision,linkVersion.draft);
+      switched=await revise(linkVersion,"共有リンクとは異なる後続版");
+      assert.notEqual(switched.draft,linkVersion.draft);
+      await route.fulfill({response:actual});
+    },{times:1});
+    const detailReads=[];beforeOpen.on("request",r=>{
+      const url=new URL(r.url());if(detailRequest(url))detailReads.push(url.searchParams.get("revision"));
+    });
+    const deniedDetail=beforeOpen.waitForResponse(r=>detailRequest(new URL(r.url())));
+    const watched=await Promise.all([deniedDetail,beforeOpen.goto(pinnedLink)]);const denied=watched[0];
+    assert.equal(denied.status(),404,"[demo145-approval-link-race-denied]");
+    assert.deepEqual(detailReads,[linkVersion.draft],"[demo145-approval-link-race-pinned]");
+    assert.ok(switched);
+    await beforeOpen.getByText("この版を参照できません。",{exact:true}).waitFor();
+    assert.equal(await beforeOpen.getByText("共有リンクとは異なる後続版",{exact:true}).count(),0);
+    assert.equal(await beforeOpen.getByRole("button",{name:"この版を承認",exact:true}).count(),0);
+    assert.equal((await api(writer,path+"?workspace=true",200)).id,switched.draft);
+    await beforeOpen.close();
+    // A response marked successful but carrying a different revision cannot be rendered under a pinned URL either.
+    const tampered=await lead.newPage();
+    const oldUrl=portal+"#/workspace/"+opening.id+"?revision="+switched.draft;
+    await tampered.route(detailRequest,async route=>{
+      const actual=await route.fetch();assert.equal(actual.status(),200);
+      const body=await actual.json();assert.equal(body.id,switched.draft);
+      await route.fulfill({response:actual,json:{...body,id:linkVersion.draft}});
+    },{times:1});
+    await tampered.goto(oldUrl);
+    await tampered.getByText("この承認タスクを開けません。",{exact:true}).waitFor();
+    assert.equal(await tampered.getByText("共有リンクとは異なる後続版",{exact:true}).count(),0);
+    assert.equal(await tampered.getByRole("button",{name:"この版を承認",exact:true}).count(),0);
+    await tampered.close();
+
     // New and legacy publication share one synthetic document; verify immutable legacy bytes.
     const base=await api(writer,"documents",201,{project:team.id});
     const published=await revise(base,"従来の本文");

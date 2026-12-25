@@ -1,6 +1,7 @@
 """編集・読取で共通のMarkdown表示要素を、許可した種類と文字列に限る。"""
 
 import re
+from urllib.parse import urlsplit
 
 MARKUP = (
     ("strong_mark", "**==", "==**"),
@@ -12,11 +13,12 @@ MARKUP = (
 INLINE = re.compile(
     r"(?<!\\)(" + "|".join(re.escape(start) + r"[^\n]+?" + re.escape(end) for _, start, end in MARKUP) + r")"
 )
-LINK = re.compile(r"(?<!\\)\[([^\]\n]+)\]\((?:<([^<>\n]+)>|([^()\s]+))\)")
 HEADING = re.compile(r"^(#{2,6}) (\S.*)$")
 ITEM = re.compile(r"^([-+*]|[0-9]+[.)]) (\S.*)$")
 SEPARATOR = re.compile(r":?-{3,}:?")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+LINK = re.compile(r"(?<![!\\])\[([^\[\]\n]+)\]\((?:<([^>\n]+)>|([^()\s]+))\)")
+CODE = re.compile(r"(\x60+)[^\n]*?\1")
 
 
 def inline(text):
@@ -34,25 +36,106 @@ def inline(text):
     return result
 
 
-def visual_inline(text):
+def unmasked_links(text):
+    skip = [span.span() for span in CODE.finditer(text)]
+    for match in LINK.finditer(text):
+        if not any(first <= match.start() < last for first, last in skip):
+            yield match
+
+
+def markup_source(text):
+    """リンク内の書式記号が外側の本文を分割しないよう、リンク位置を同じ長さで保護する。"""
+    masked = list(text)
+    for link in unmasked_links(text):
+        masked[link.start() : link.end()] = " " * (link.end() - link.start())
+    return "".join(masked)
+
+
+def body_inline(text):
+    masked = markup_source(text)
+    result = []
     position = 0
-    for link in LINK.finditer(text):
-        yield from ((kind, part, None) for kind, part in inline(text[position : link.start()]))
-        address = link[2] or link[3]
-        if inline_link(link[1], address):
-            yield "link", link[1], address
-        else:
-            yield "span", link[0], None
-        position = link.end()
-    yield from ((kind, part, None) for kind, part in inline(text[position:]))
+    for match in INLINE.finditer(masked):
+        if position < match.start():
+            result.append(("span", text[position : match.start()]))
+        for kind, start, end in MARKUP:
+            if match[0].startswith(start) and match[0].endswith(end):
+                result.append((kind, text[match.start() + len(start) : match.end() - len(end)]))
+                break
+        position = match.end()
+    if position < len(text):
+        result.append(("span", text[position:]))
+    return result
+
+
+def markdown_emphasis_runs(text):
+    """変換時の明示意図用。既存Markdownの強調だけを、原文を変更せず安全な表示片へ射影する。"""
+    if "**" not in text and "==" not in text:
+        return []
+    result, position = [], 0
+    for match in INLINE.finditer(markup_source(text)):
+        for kind, start, end in MARKUP:
+            if kind not in ("strong", "mark", "strong_mark"):
+                continue
+            if match[0].startswith(start) and match[0].endswith(end):
+                if position < match.start():
+                    result.append(("span", text[position : match.start()]))
+                result.append((kind, text[match.start() + len(start) : match.end() - len(end)]))
+                position = match.end()
+                break
+    if result and position < len(text):
+        result.append(("span", text[position:]))
+    return result
+
+
+def visual_inline(text):
+    for kind, part in body_inline(text):
+        if kind == "code":
+            yield kind, part, None
+            continue
+        position = 0
+        for link in unmasked_links(part):
+            if position < link.start():
+                yield kind, part[position : link.start()], None
+            address = link[2] or link[3]
+            if inline_link(link[1], address):
+                yield "link" if kind == "span" else "link_" + kind, link[1], address
+            else:
+                yield kind, link[0], None
+            position = link.end()
+        if position < len(part):
+            yield kind, part[position:], None
+
+
+def combined_markup(outer, inner):
+    if outer == "span" or inner == "code":
+        return inner
+    if inner == "span" or outer == inner:
+        return outer
+    return "strong_mark"
+
+
+def external_href(target):
+    if not re.fullmatch(r"https?://[^\s/?#]+(?:[/?#][^\s]*)?", target or "") or any(
+        char in "<>\\" or ord(char) < 32 or ord(char) == 127 for char in target
+    ):
+        return None
+    try:
+        url = urlsplit(target)
+        # ブラウザーの解釈と別の認証先を見せない。無効なポートも受け付けない。
+        if not url.hostname or url.username is not None or url.password is not None:
+            return None
+        if url.port is not None and not 1 <= url.port <= 65535:
+            return None
+    except ValueError:
+        return None
+    return target
 
 
 def inline_link(label, target):
     if not label.strip() or any(c in label for c in "]\n") or not target:
         return None
-    if any(c in target for c in "\r\n<>\\") or not (
-        re.fullmatch(r"https?://[^\s/?#]+(?:[/?#][^\s]*)?", target) or re.fullmatch(r"\./[^/?#]+", target)
-    ):
+    if any(c in target for c in "\r\n<>\\") or not (external_href(target) or re.fullmatch(r"\./[^/?#]+", target)):
         return None
     if target in ("./.", "./.."):
         return None
@@ -104,32 +187,161 @@ def visual_blocks(source):
             yield "p", line, line
 
 
-def cells(line):
-    stripped = line.strip()
-    if not stripped.startswith("|") or not stripped.endswith("|"):
+def table_cell_spans(line):
+    """原文のセル境界を、縦棒・逆斜線のescapeと同じ規則で求める。"""
+    if not line.startswith("|") or not line.endswith("|"):
         return []
-    return [cell.strip().replace(r"\|", "|") for cell in re.split(r"(?<!\\)\|", stripped[1:-1])]
+    spans, start, i = [], 1, 1
+    while i < len(line) - 1:
+        char = line[i]
+        if char == "\\":
+            if i + 1 == len(line) - 1:
+                return []
+            i += 2
+            continue
+        if char == "|":
+            spans.append((start, i))
+            start = i + 1
+        i += 1
+    return [*spans, (start, len(line) - 1)]
 
 
-def blocks(text):
+def decode_table_piece(source):
+    """表示文字と原文の境界を対応させ、escapeの途中には境界を設けない。"""
+    value, positions, i = [], {0: 0}, 0
+    while i < len(source):
+        char = source[i]
+        if char == "\\" and i + 1 < len(source) and source[i + 1] in ("|", "\\"):
+            value.append(source[i + 1])
+            i += 2
+        else:
+            value.append(char)
+            i += 1
+        positions[i] = len(value)
+    return "".join(value), positions
+
+
+def decode_table_cells(line):
+    """縦棒と逆斜線のescapeを共通に処理し、隣のセルへ値を混ぜない。"""
+    return [decode_table_piece(line[start:end])[0].strip() for start, end in table_cell_spans(line)]
+
+
+def encode_table_cell(text):
+    """改行以外のセル内容を同じMarkdownの列へ書き戻す。"""
+    return text.replace("\\", "\\\\").replace("|", r"\|").replace("\n", " ")
+
+
+def cells(line):
+    return decode_table_cells(line.strip())
+
+
+def source_blocks(text):
     result = []
     for kind, raw, content in visual_blocks(text):
         if kind == "blank":
             continue
         if kind == "table":
-            result.append(("table", [[inline(value) for value in row] for row in content[1]]))
+            rows = raw.split("\n")
+            result.append(
+                ("table", [[body_inline(value) for value in row] for row in content[1]], [rows[0], *rows[2:]])
+            )
         elif kind == "list":
             tag = "ul" if content[0] in ("-", "+", "*") else "ol"
             if not result or result[-1][0] != tag:
-                result.append((tag, []))
-            result[-1][1].append(inline(content[1]))
+                result.append((tag, [], []))
+            result[-1][1].append(body_inline(content[1]))
+            result[-1][2].append(raw)
         elif kind.startswith("h"):
-            result.append(("h" + str(min(int(kind[1:]) + 1, 6)), inline(content)))
+            result.append(("h" + str(min(int(kind[1:]) + 1, 6)), body_inline(content), raw))
         elif kind == "raw" and FENCE.match(raw):
-            result.append(("pre", [("span", raw)]))
+            result.append(("pre", [("span", raw)], raw))
         else:
-            result.append(("p", inline(raw)))
+            result.append(("p", body_inline(raw), raw))
     return result
+
+
+def blocks(text):
+    return [(tag, entries) for tag, entries, _ in source_blocks(text)]
+
+
+def unique_quote(text, excerpt):
+    if not excerpt:
+        return None
+    start = text.find(excerpt)
+    return (start, start + len(excerpt)) if start >= 0 and text.find(excerpt, start + 1) < 0 else None
+
+
+def display_offset(source, offset):
+    """同じinline規則で原文の位置を表示文字の位置に変換する。"""
+    position = total = 0
+    for match in INLINE.finditer(markup_source(source)):
+        if offset <= match.start():
+            return total + offset - position
+        total += match.start() - position
+        for _, opening, closing in MARKUP:
+            if match[0].startswith(opening) and match[0].endswith(closing):
+                left, right = match.start() + len(opening), match.end() - len(closing)
+                total += max(0, min(offset, right) - left)
+                break
+        if offset <= match.end():
+            return total
+        position = match.end()
+    return total + offset - position
+
+
+def link_label_projection(label, selected=None):
+    pieces = inline(label)
+    bounds = None
+    if selected:
+        first, last = selected
+        left, right = display_offset(label, first), display_offset(label, last)
+        if 0 <= left < right <= sum(len(text) for _, text in pieces):
+            bounds = (left, right)
+    return pieces, bounds
+
+
+def quote_range(raw, excerpt, start=0, end=None, *, cell=False, literal=False):
+    if not (match := unique_quote(raw, excerpt)):
+        return None
+    end = len(raw) if end is None else end
+    first, last = max(start, match[0]), min(end, match[1])
+    if first >= last:
+        return None
+    source, prefix, selection = raw[start:end], raw[start:first], raw[first:last]
+    if cell:
+        # セル表示と同じcodecを使い、escapeの途中で切る曖昧な引用は強調しない。
+        source, positions = decode_table_piece(source)
+        if first - start not in positions or last - start not in positions:
+            return None
+        left, right = positions[first - start], positions[last - start]
+    else:
+        left, right = len(prefix), len(prefix) + len(selection)
+    if not literal:
+        left, right = display_offset(source, left), display_offset(source, right)
+    return (left, right) if left < right else None
+
+
+def structured_quote(raw, excerpt, tag):
+    start = 0
+    if tag in ("ul", "ol") and (match := ITEM.fullmatch(raw)):
+        start = match.start(2)
+    elif tag.startswith("h") and (match := HEADING.fullmatch(raw)):
+        start = match.start(2)
+    return quote_range(raw, excerpt, start, literal=tag == "pre")
+
+
+def table_quotes(raw, excerpt):
+    offset = len(raw) - len(raw.lstrip())
+    bounds = []
+    for start, end in table_cell_spans(raw.strip()):
+        start, end = start + offset, end + offset
+        cell = raw[start:end]
+        bounds.append(
+            quote_range(
+                raw, excerpt, start + len(cell) - len(cell.lstrip()), start + len(cell.rstrip()), cell=True
+            )
+        )
+    return bounds
 
 
 def sections(source):
@@ -175,3 +387,90 @@ def suggestions(text, groups):
                 matches[row["id"]] = term
                 break
     return matches
+
+
+NATIVE_NULL_DEFAULTS = frozenset(
+    {
+        "font",
+        "font_size",
+        "italic",
+        "underline",
+        "strikethrough",
+        "vertical",
+        "indent",
+        "wrap",
+        "orientation",
+        "negative",
+        "zero",
+        "hidden",
+        "source_sheet",
+        "calculation_version",
+        "calculation_at",
+        "calculation_zone",
+        "layout_version",
+        "initial_sheet",
+    }
+)
+NATIVE_FALSE_DEFAULTS = frozenset({"hidden", "table_formula"})
+NATIVE_EMPTY_DEFAULTS = frozenset(
+    {
+        "pivot_views",
+        "data_tables",
+        "validation_rules",
+        "format_rules",
+        "protections",
+        "removed_rules",
+        "removed_sheets",
+        "chart_views",
+        "chart_placements",
+        "removed_charts",
+    }
+)
+
+
+def omitted_native_default(key, value):
+    return (
+        (value is None and key in NATIVE_NULL_DEFAULTS)
+        or (value is False and key in NATIVE_FALSE_DEFAULTS)
+        or (isinstance(value, list) and not value and key in NATIVE_EMPTY_DEFAULTS)
+    )
+
+
+def submitted_content_matches(sent, saved):
+    """正規化で追加される既定値を許し、送信した全フィールドと配列長・値を比較する。"""
+    if isinstance(sent, dict):
+        return isinstance(saved, dict) and all(
+            submitted_content_matches(value, saved[key]) if key in saved else omitted_native_default(key, value)
+            for key, value in sent.items()
+        )
+    if isinstance(sent, list):
+        return (
+            isinstance(saved, list)
+            and len(sent) == len(saved)
+            and all(submitted_content_matches(left, right) for left, right in zip(sent, saved, strict=True))
+        )
+    if type(sent) is bool or type(saved) is bool:
+        return type(sent) is type(saved) and sent == saved
+    return sent == saved
+
+
+def draft_response_matches(body, saved):
+    """送った下書きを確定した応答だけで未確定の再送を終了する。"""
+    return (
+        isinstance(saved, dict)
+        and type(saved.get("generation")) is int
+        and saved["generation"] == body["generation"] + 1
+        and type(saved.get("expected")) is int
+        and saved["expected"] == body["expected"]
+        and all(saved.get(key) == body.get(key) for key in ("title", "text", "reason"))
+        and isinstance(saved.get("attachments"), list)
+        and all(
+            saved.get(key) == body[key] for key in ("attachments", "metadata", "cover_attachment") if key in body
+        )
+        and (
+            isinstance(saved.get("spreadsheet"), dict)
+            and submitted_content_matches(body["spreadsheet"], saved["spreadsheet"])
+            if "spreadsheet" in body
+            else saved.get("spreadsheet") is None
+        )
+    )

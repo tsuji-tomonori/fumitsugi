@@ -4,7 +4,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
-from packages.backend.src.activity import organizational
+from packages.backend.src.activity import audit_documents, organizational
 from packages.backend.src.errors import now, require
 from packages.backend.src.wiki import Wiki
 from packages.database.src.store import uid
@@ -44,7 +44,7 @@ def report(w, start, end):
             set(),
             dict(
                 document=key,
-                title=w.row("rev", d["published"])["title"],
+                title=w.publication_record(d)["title"],
                 audience=len(eligible),
                 views=0,
                 citations=0,
@@ -66,49 +66,78 @@ def report(w, start, end):
     return [counts | dict(readers=len(readers)) for _, readers, counts in totals.values()]
 
 
+def audit_decision_key(row):
+    if row["kind"] not in ("承認", "差戻し", "閲覧承認", "閲覧差戻し"):
+        return None
+    if row.get("decision_key"):
+        return row["decision_key"]
+    if row["kind"] == "差戻し" and row.get("revision"):
+        return "publication/" + row["revision"]
+    return None
+
+
+def audit_decision(row, decision):
+    if not decision or decision["actor"] != row["actor"] or decision["id"] != audit_decision_key(row):
+        return None
+    if row["kind"] in ("閲覧承認", "閲覧差戻し") and decision["author"] != row.get("applicant"):
+        return None
+    if "event" not in decision:
+        if row["kind"] in ("承認", "閲覧承認"):
+            return None
+        if row["kind"] == "差戻し" and (
+            not row.get("revision") or decision["id"] != "publication/" + row["revision"]
+        ):
+            return None
+    if "event" in decision and (
+        decision["event"] != row["id"]
+        or decision.get("document") != row["document"]
+        or decision.get("revision") != row.get("revision")
+        or decision.get("result") != row["kind"]
+    ):
+        return None
+    recorded = decision.get("reason_recorded", decision.get("reason") not in (None, "", "理由の記入なし"))
+    return {
+        "id": decision["id"],
+        "actor": decision["actor"],
+        "time": decision["time"],
+        "result": row["kind"],
+        "reason_recorded": recorded,
+    }
+
+
 def audit_rows(w, start, end, trace, document, operation, as_of=None):
     require(w.auditor or w.admin)
     require(not (start and end and start > end), 422, "期間を確認してください。")
-    docs = {d["id"]: d for d in w.db.rows("doc") if (not document or d["id"] == document) and organizational(w, d)}
-    if document and document not in docs:
-        events = ()
+    if document:
+        target = w.db.get("doc", document)
+        docs = {document} if target and organizational(w, target) else set()
+        events = (w.db.indexed_audit(str(trace)) if trace else w.db.document_audit(document)) if docs else ()
     elif trace:
-        events = w.db.indexed_audit(str(trace))
-    elif document:
-        events = w.db.document_audit(document)
+        events = list(w.db.indexed_audit(str(trace)))
+        docs = audit_documents(w, events)
     else:
+        docs = audit_documents(w)
         events = w.db.rows("audit")
+    selected = [
+        row
+        for row in events
+        if row["document"] in docs
+        and during(row, start, end)
+        and (not trace or row.get("trace") == str(trace))
+        and (not operation or row["kind"] == operation)
+        and (not as_of or datetime.fromisoformat(row["time"]) < as_of)
+    ]
+    w.db.prefetch("decision", (audit_decision_key(row) for row in selected))
     output = []
-    for row in events:
-        if (
-            row["document"] not in docs
-            or not during(row, start, end)
-            or (trace and row.get("trace") != str(trace))
-            or (operation and row["kind"] != operation)
-            or (as_of and datetime.fromisoformat(row["time"]) >= as_of)
-        ):
-            continue
+    for row in selected:
         value = {k: row.get(k) for k in ("id", "trace", "time", "actor", "document", "revision", "kind")}
-        decision_key = row.get("decision_key")
-        if not decision_key and row["kind"] == "差戻し" and row["revision"]:
-            decision_key = "publication/" + row["revision"]
+        decision_key = audit_decision_key(row)
         if decision_key:
-            decision = w.db.get("decision", decision_key)
-            if (
-                decision
-                and decision["actor"] == row["actor"]
-                and (row["kind"] != "閲覧差戻し" or decision["author"] == row.get("applicant"))
-            ):
-                value["reason_recorded"] = bool(decision.get("reason"))
-                value["decision"] = {
-                    "id": decision["id"],
-                    "actor": decision["actor"],
-                    "time": decision["time"],
-                    "result": row["kind"],
-                    "reason_recorded": value["reason_recorded"],
-                }
-            else:
-                value["reason_recorded"] = False
+            if decision := audit_decision(row, w.db.get("decision", decision_key)):
+                value["reason_recorded"] = decision["reason_recorded"]
+                value["decision"] = decision
+        elif row["kind"] in ("承認", "閲覧承認") and row.get("reason_recorded") is False:
+            value["reason_recorded"] = False
         output.append(value)
     return sorted(output, key=lambda r: (datetime.fromisoformat(r["time"]), r["id"]), reverse=True)
 

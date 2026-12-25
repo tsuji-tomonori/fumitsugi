@@ -11,7 +11,29 @@ from typing import NamedTuple
 from urllib.parse import parse_qsl, urlencode
 
 from packages.tools.testing.authorization_cases import CASES, CONDITIONS
+from packages.tools.testing.body_contract import CASES as BODY_CASES
+from packages.tools.testing.body_contract import (
+    LAYOUT_BOUNDARIES,
+    NATIVE_BOUNDARIES,
+    RETRY_RECEIPTS,
+    RULE_BOUNDARIES,
+)
 from packages.tools.testing.parameter_contract import PARAMETERS
+from packages.tools.testing.request_contract import (
+    ARCHIVE_RECEIPTS,
+    CATALOG_VIEW_RECEIPTS,
+    CITATION_RECEIPTS,
+    DIRECTORY_BOUNDARIES,
+    MISSING_TARGETS,
+    PAGE_FRESHNESS_BOUNDARIES,
+    POSITIVE_RECEIPTS,
+    ROLE_BOUNDARIES,
+    ROUTES,
+    SCOPE_BOUNDARIES,
+    STALE_PREVIEW,
+    envelope_receipts,
+    operation_key,
+)
 
 FIELDS = frozenset(
     "title sections text heading data name attachments status revision generation expected sequence accept number votes steps published draft detail id document author kind project query citations editable metadata request_id section total count limit offset page items results members leaders role active answer approved progress groups visible code trace evidence verdict rows pages decision reason_recorded result".split()
@@ -79,6 +101,24 @@ PARAMETER_CONTRACT = "tests/test_http_contracts.py::test_openapi_parameters"
 BODY_CONSTRAINTS = "tests/test_http_contracts.py::test_openapi_body_business_constraints"
 INTERNAL_FAILURE = "tests/test_http_contracts.py::test_openapi_internal_failure"
 PRIVATE_ERRORS = "tests/test_http_contracts.py::test_openapi_private_errors"
+CITATION_CONTRACT = "tests/test_http_contracts.py::test_native_citation_response_contract"
+ARCHIVE_CONTRACT = "tests/test_http_contracts.py::test_archive_http_boundaries"
+ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
+ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
+CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
+SCOPE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_scope_and_visibility_contract"
+DIRECTORY_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_directory_dependency_boundary"
+PAGE_FRESHNESS_CONTRACT = "tests/test_storage.py::test_catalog_concurrent_snapshot_probe"
+ROLE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_sensitive_role_boundaries"
+ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
+ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
+BODY_FIELD_BOUNDARIES = "tests/test_http_contracts.py::test_openapi_all_body_fields"
+POSITIVE_CONTRACT = "tests/test_http_contracts.py::test_openapi_positive_and_contact"
+TARGET_CONTRACT = "tests/test_http_contracts.py::test_openapi_missing_target_and_preview"
+RETRY_CONTRACT = "tests/test_http_contracts.py::test_personal_draft_retry_http"
+LAYOUT_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_layout_http_boundaries"
+RULE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_rule_http_boundaries"
+NATIVE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_workbook_http_boundaries"
 REVISION_CONTRACT = "tests/test_http_contracts.py::test_openapi_boundaries"
 SHAPE_CONTRACT = "tests/test_http_contracts.py::test_openapi_error_shapes"
 INPUT_CONTRACT = "tests/test_http_contracts.py::test_openapi_conditional_inputs"
@@ -182,6 +222,209 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    DIRECTORY_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "依存先の障害・不正応答と連絡先の確認状態を区別し保存原本を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="(snapshot(), object_snapshot()) == initial"
+            if key != "invite-normal"
+            else "unchanged == initial",
+        )
+        for key, route in DIRECTORY_BOUNDARIES.items()
+    },
+    PAGE_FRESHNESS_CONTRACT: {
+        key: Operation(
+            "一覧の最新読取境界で再度競合した要求を拒否する: " + key,
+            route,
+            'response.json() == {"detail": "一覧の内容が変わりました。再取得してください。"}',
+        )
+        for key, route in PAGE_FRESHNESS_BOUNDARIES.items()
+    },
+    SCOPE_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "組織・本人スコープ、作業版添付、承認担当不成立の応答と確定原本を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key in {"self-history-normal", "member-auditor-history", "member-auditor-inquiry-repeat"}
+            else None,
+        )
+        for key, route in SCOPE_BOUNDARIES.items()
+    },
+    ROLE_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "主体別の権限制御と秘匿・応答ヘッダー・確定原本を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before",
+        )
+        for key, route in ROLE_BOUNDARIES.items()
+    },
+    ENVELOPE_CONTRACT: {
+        key: Operation(
+            "本文外形・媒体・認証・応答ヘッダーと確定差分を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before" if route[2] >= 400 else None,
+        )
+        for key, route in envelope_receipts().items()
+    },
+    RETRY_CONTRACT: {
+        key: Operation(
+            "個人下書きの同一再送・世代・権限・競合と確定差分を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key
+            in {
+                "lost-response-replay",
+                "private-draft-read",
+                "second-id-replay",
+                "other-actor-id-replay",
+                "concurrent-winner-replay",
+                "duplicate-id-converges",
+            }
+            else None,
+        )
+        for key, route in RETRY_RECEIPTS.items()
+    },
+    LAYOUT_BODY_CONTRACT: {
+        key: Operation(
+            "表計算の配置・旧版保全・可視性を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400 or key in {"hidden-search", "pivot-hide-source-search"}
+            else None,
+        )
+        for key, route in LAYOUT_BOUNDARIES.items()
+    },
+    RULE_BODY_CONTRACT: {
+        key: Operation(
+            "表計算規則の入力と保存境界、拒否時の不変性を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before" if route[2] == 422 else None,
+        )
+        for key, route in RULE_BOUNDARIES.items()
+    },
+    NATIVE_BODY_CONTRACT: {
+        key: Operation(
+            "表計算の型・範囲・容量のHTTP境界を検証する: " + key,
+            route,
+            "seen == expected",
+            postcondition="db_snapshot() == before" if route[2] == 422 else None,
+        )
+        for key, route in NATIVE_BOUNDARIES.items()
+    },
+    TARGET_CONTRACT: {
+        **{
+            operation_key(method, path, 404): Operation(
+                "存在しない参照先・対象を拒否する",
+                (method, path, 404),
+                "seen == expected",
+                postcondition="db_snapshot() == before",
+            )
+            for method, path in MISSING_TARGETS
+        },
+        "stale-preview": Operation(
+            "古い設定世代では承認経路の試行を拒否する",
+            STALE_PREVIEW,
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        ),
+        "current-preview": Operation(
+            "最新世代では承認経路を試行し保存内容を変更しない",
+            ("POST", DOCUMENT + "/approval-preview", 200),
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        ),
+    },
+    POSITIVE_CONTRACT: {
+        key: Operation(
+            "連絡先の照合先が別人なら依存先障害で拒否し情報を書き換えない"
+            if key == "contact-unavailable"
+            else "正常値・最大値と旧入力の互換性を確認する: " + key,
+            route,
+            "seen == expected",
+            postcondition="db_snapshot() == before" if key == "contact-unavailable" else None,
+        )
+        for key, route in POSITIVE_RECEIPTS.items()
+    },
+    BODY_FIELD_BOUNDARIES: {
+        item.key: Operation(
+            "本文の必須・型・境界に反する入力を拒否する: " + item.field + "/" + item.invalid.label,
+            (item.method, item.path, 422),
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        )
+        for item in BODY_CASES
+    },
+    CATALOG_VIEW_CONTRACT: {
+        key: Operation(
+            "新旧一覧を同じ権限・入力条件で確認し、業務値を変更しない: " + key,
+            route,
+            "seen == expected_result",
+            postcondition="db_snapshot() == before",
+        )
+        for key, route in CATALOG_VIEW_RECEIPTS.items()
+    },
+    ALL_BROWSER_PROOF: {
+        "valid-browser-proof": Operation(
+            "同じ合成本人のアクセストークンとブラウザー証明が一致すれば本人情報を取得できる",
+            ("GET", "/api/profile", 200),
+            "seen == expected",
+        ),
+        **{
+            operation_key(method, path, 401) + ":" + case: Operation(
+                "認証済みクレームでもブラウザー証明の欠落・別トークンの証明を拒否する: " + case,
+                (method, path, 401),
+                "seen == expected",
+                postcondition="db_snapshot() == before",
+            )
+            for method, path, _ in ROUTES
+            for case in ("missing-cookie", "mismatched-cookie")
+        },
+    },
+    CITATION_CONTRACT: {
+        key: Operation(
+            "本文・表計算の固定公開版の引用と権限境界を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="citation_snapshot() == before",
+        )
+        for key, route in CITATION_RECEIPTS.items()
+    },
+    ARCHIVE_CONTRACT: {
+        key: Operation(
+            "固定公開版の成功・拒否と業務行の境界を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="archive_snapshot() == before",
+        )
+        for key, route in ARCHIVE_RECEIPTS.items()
+    },
+    ALL_STOPPED: {
+        operation_key(method, path, 403): Operation(
+            "利用停止の確定後は全操作の受付を拒否する",
+            (method, path, 403),
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        )
+        for method, path, _ in ROUTES
+    },
+    ALL_FAILURE: {
+        operation_key(method, path, 500): Operation(
+            "共通DB開始障害のHTTP契約と書換えのないことを確認する",
+            (method, path, 500),
+            "seen == expected",
+            postcondition="db_snapshot() == before",
+        )
+        for method, path, _ in ROUTES
+    },
     "tests/test_approval_preview.py::test_approval_preview": {
         "reader-route-preview": Operation(
             "未保存の条件で次回閲覧経路を試行し、申請中の経路を区別する",
@@ -204,6 +447,7 @@ CASE_OPERATIONS = {
                 "roster-max": ("GET", "/api/groups/{key}/members", 200),
                 "valid-metadata-key": ("PUT", "/api/metadata/{key}", 200),
                 "valid-revision": ("GET", DOCUMENT, 200),
+                "valid-archive": ("GET", DOCUMENT + "/versions/{revision}", 200),
                 "valid-attachment": ("GET", ATTACHMENT, 200),
             }.items()
         },
@@ -273,7 +517,7 @@ CASE_OPERATIONS = {
         "capability": Operation(
             "新APIの一覧能力を本人情報と同時に明示する",
             ("GET", "/api/me", 200),
-            'response.json() == {"subject": "reader", "auditor": False, "admin": False, "catalog_paging": True}',
+            "response.json() == expected_capability",
         ),
         "legacy": Operation(
             "旧APIは閲覧範囲の文書と公開版の全量を順序通り返す",
@@ -312,6 +556,11 @@ CASE_OPERATIONS = {
             "閲覧申請対象の題名だけを返し版・メタデータ・引用資格は返さない",
             ("GET", "/api/catalog", 200),
             'seen == (1, [(locked["id"], None, {}, True)], [], False)',
+        ),
+        "locked-notice": Operation(
+            "閲覧承認のない文書は公開通知に混ぜない",
+            ("GET", "/api/notices", 200),
+            'all(row["id"] != locked["id"] for row in response.json())',
         ),
         "outside-reviewer": Operation(
             "所属外の承認担当者にも現時点の作業入口を示す",
@@ -1179,11 +1428,22 @@ CASE_OPERATIONS = {
             "別の利用者には質問者の要求番号に対応する履歴を示さない",
             ("POST", "/api/activity/{trace}/inquiries", 404),
             'response.json() == {"detail": INQUIRY_NO_EVENT}',
+            postcondition="snapshot() == unchanged",
         ),
+        **{
+            key: Operation(
+                "回答問い合わせの無効な証明条件を履歴不存在として拒否する",
+                ("POST", "/api/activity/{trace}/inquiries", 404),
+                'response.json() == {"detail": INQUIRY_NO_EVENT}',
+                postcondition="snapshot() == unchanged",
+            )
+            for key in ("handoff-no-proof", "handoff-empty-proof", "handoff-wrong-proof", "handoff-other-scope")
+        },
         "handoff-body": Operation(
             "質問本文を添えた引き継ぎは受け付けない",
             ("POST", "/api/activity/{trace}/inquiries", 422),
             'response.json() == {"detail": INQUIRY_NO_BODY}',
+            postcondition="snapshot() == unchanged",
         ),
         "handoff-owner": Operation(
             "本人が明示した時だけ同じ要求番号の問い合わせを受け付ける",
@@ -2046,6 +2306,76 @@ CASE_OPERATIONS = {
             "監査権限のない利用者の出力を拒否する",
             ("POST", "/api/audit-export", 403),
             'response.json() == {"detail": INQUIRY_NO_PERMISSION}',
+        ),
+        "actual-group": Operation(
+            "判断用の合成組織を作る",
+            ("POST", "/api/groups", 201),
+            'real_group["name"] == group_input["name"]',
+        ),
+        "actual-document": Operation(
+            "二段階の公開・閲覧承認を設定する",
+            ("POST", "/api/documents", 201),
+            'created["project"] == real_group["id"]',
+        ),
+        "actual-draft": Operation(
+            "審査中はまだ公開されない",
+            ("POST", "/api/documents/{key}/revisions", 201),
+            'pending["draft"] and pending["published"] is None',
+        ),
+        "actual-first-publication": Operation(
+            "理由付きの第一公開承認では未公開を維持する",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'first_approval["published"] is None',
+        ),
+        "actual-final-publication": Operation(
+            "理由を省略した最終承認で指定版を公開する",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'final_approval["published"] == pending["draft"]',
+        ),
+        "actual-access-request": Operation(
+            "読者が閲覧を申請する",
+            ("POST", "/api/documents/{key}/access-requests", 201),
+            'access["status"] == "承認待ち"',
+        ),
+        "actual-first-access": Operation(
+            "理由付き閲覧承認は段階の途中である",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'first_access["status"] == "承認待ち"',
+        ),
+        "actual-final-access": Operation(
+            "閲覧の最終段階を承認する",
+            ("POST", "/api/access-requests/{key}/votes", 200),
+            'final_access["status"] == "承認済み"',
+        ),
+        "actual-new-draft": Operation(
+            "公開版と異なる改訂を申請する",
+            ("POST", "/api/documents/{key}/revisions", 201),
+            'later_draft["draft"] != final_approval["published"]',
+        ),
+        "actual-return": Operation(
+            "差戻しで旧公開版を残す",
+            ("POST", "/api/documents/{key}/votes", 200),
+            'returned["published"] == final_approval["published"] and returned["draft"] is None',
+        ),
+        "actual-decision-audit": Operation(
+            "実際の要求IDから理由記録の有無と判断を照合する",
+            ("GET", "/api/audit-records", 200),
+            'len(actual["rows"]) == 1 and actual["rows"][0]["decision"]["reason_recorded"] is True',
+        ),
+        "actual-decision-export": Operation(
+            "同じ検索時点の実際の判断だけを出力する",
+            ("POST", "/api/audit-export", 200),
+            'response.json() == actual["rows"]',
+        ),
+        "actual-mismatched-decision": Operation(
+            "別版の判断を同じ記録として表示しない",
+            ("GET", "/api/audit-records", 200),
+            'mismatch["decision"] is None and mismatch["reason_recorded"] is None',
+        ),
+        "actual-other-organization": Operation(
+            "別組織の監査担当には判断を表示しない",
+            ("GET", "/api/audit-records", 200),
+            'response.json()["rows"] == []',
         ),
     },
     "tests/test_governance.py::test_usage_and_audit_export": {

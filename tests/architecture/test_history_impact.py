@@ -261,3 +261,292 @@ def test_pr_impact_declaration(expected_error):
         in Path(".github/workflows/check.yml").read_text().split("pull_request:", 1)[1].split("branches:", 1)[0]
     )
     assert "要件対応：" in Path(".github/pull_request_template.md").read_text()
+
+
+def test_typed_and_browser_history_candidates(tmp_path, monkeypatch):
+    """明示型・validator・DOM操作から当時の条件を逆引きし、無関係な型・普通のメソッド・コメントを候補にしない。"""
+    from packages.tools.ci.history_impact import impact
+
+    root = tmp_path / "typed-repo"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    put(
+        "packages/tools/ci/conditions.json",
+        json.dumps(
+            {
+                "QA": {
+                    "operations": [],
+                    "conditions": {
+                        "QA-001": "test_storage",
+                        "QA-002": "test_grid",
+                        "QA-003": "test_schema",
+                        "QA-004": "test_browser",
+                    },
+                }
+            }
+        ),
+    )
+    store = (
+        "from contextlib import contextmanager as context\n"
+        "class Store:\n"
+        "    def read(self): return 1\n"
+        "    def from_fixture(self): return 1\n"
+        "    def unused(self): return 1\n"
+        "class Other:\n"
+        "    def read(self): return 1\n"
+        "@context\n"
+        "def tx(): yield Store()\n"
+        "@context\n"
+        "def ambiguous(flag):\n"
+        "    if flag: yield Store()\n"
+        "    else: yield Other()\n"
+    )
+    schema = (
+        "from pydantic import BaseModel, model_validator as validator\n"
+        "class Contract(BaseModel):\n"
+        "    @validator(mode='after')\n"
+        "    def validate(self):\n"
+        "        assert 1\n"
+        "        return self\n"
+        "    @other_decorator\n"
+        "    def ignored(self): return 1\n"
+    )
+    ui = (
+        "from puepy import t as tag\n"
+        "from widgets import field, button\n"
+        "class Grid:\n"
+        "    def move(self): return 1\n"
+        "    def unused(self): return 1\n"
+        "def grid_factory():\n"
+        "    value = Grid()\n"
+        "    return value\n"
+        "class Editor:\n"
+        "    def __init__(self): self.grid = Grid()\n"
+        "    def click(self): return self.grid.move()\n"
+        "    def callback(self): return 1\n"
+        "def forward(editor): return editor.callback()\n"
+        "def helper_panel():\n"
+        "    field('helper-field')\n"
+        "    button('Helper action')\n"
+        "    return forward(Editor()) + 1\n"
+        "def duplicate_a(): return tag.button('Same action', title='1')\n"
+        "def duplicate_b(): return tag.button('Same action', title='1')\n"
+        "def short_role(): return tag.button('Short action', title='1')\n"
+        "def longer_role(): return tag.button('Short action extra', title='1')\n"
+        "def panel(): return tag.button(id='save-control', on_click=Editor().click, title='1')\n"
+        "def unused(): return tag.button(id='unused-control', title='1')\n"
+        "def hidden(): return tag.button(id='comment-control', title='1')\n"
+        "def string_only(): return tag.button(id='string-control', title='1')\n"
+        "def shadowed(): return tag.button(id='alias-control', title='1')\n"
+        "def unrelated_id(): return not_dom(id='fake-control', value='1')\n"
+    )
+    put("packages/database/src/store.py", store)
+    put("packages/backend/src/schemas.py", schema)
+    put("packages/frontend/src/web_app/panel.py", ui)
+    put(
+        "packages/frontend/src/web_app/widgets.py",
+        "from puepy import t\ndef field(key): return t.input(id=key)\ndef button(label): return t.button(label)\n",
+    )
+    put(
+        "packages/backend/src/wiki.py",
+        "class Wiki:\n    def __init__(self, db): self.db = db\n",
+    )
+    put(
+        "tests/conftest.py",
+        "import pytest\n"
+        "from packages.backend.src.wiki import Wiki\n"
+        "from packages.database.src.store import tx\n"
+        "@pytest.fixture\n"
+        "def wiki():\n"
+        "    with tx() as db: yield Wiki(db)\n",
+    )
+    put(
+        "tests/test_edges.py",
+        "from pathlib import Path\n"
+        "from packages.database.src.store import tx, ambiguous\n"
+        "from packages.frontend.src.web_app.panel import grid_factory\n"
+        "from packages.backend.src.schemas import Contract\n"
+        "def test_storage(wiki):\n"
+        "    local = wiki.db\n"
+        "    local.read()\n"
+        "    local.from_fixture()\n"
+        "    with tx() as db: db.read()\n"
+        "    with ambiguous(True) as other: other.read()\n"
+        "def test_grid():\n"
+        "    grid = grid_factory()\n"
+        "    grid.move()\n"
+        "def test_schema(): return Contract()\n"
+        "def test_browser(): return Path('tests/e2e/flow.cjs').read_text()\n",
+    )
+    put(
+        "tests/e2e/flow.cjs",
+        'const save = page.locator("#save-control");\n'
+        "await save.click();\n"
+        'await page.locator("#helper-field").fill("value");\n'
+        'await page.getByRole("button",{name:"Helper action",exact:true}).click();\n'
+        'await page.getByRole("button",{name:"Same action"}).click();\n'
+        'await page.getByRole("button",{name:"Short action"}).click();\n'
+        'const unused = page.locator("#unused-control");\n'
+        '// await page.locator("#comment-control").click();\n'
+        '/* await page.locator("#comment-control").fill("fake"); */\n'
+        "const source = 'await page.locator(\"#string-control\").click();';\n"
+        'function a(){ const alias = page.locator("#alias-control"); }\n'
+        "function b(){ const alias = other; alias.click(); }\n"
+        'await page.locator("#fake-control").click();\n',
+    )
+    before = commit("Register independent evidence")
+    put("packages/database/src/store.py", store.replace("return 1", "return 2"))
+    put("packages/backend/src/schemas.py", schema.replace("assert 1", "assert 2").replace("return 1", "return 2"))
+    put(
+        "packages/frontend/src/web_app/panel.py",
+        ui.replace("return 1", "return 2")
+        .replace("'1'", "'2'")
+        .replace("forward(Editor()) + 1", "forward(Editor()) + 2"),
+    )
+    after = commit("Change exact definitions")
+    result = impact(before, after)
+    detected = {cid: set(row["symbols"]) for cid, row in result["links"].items()}
+    assert detected["QA-001"] == {
+        "packages.database.src.store.Store.read",
+        "packages.database.src.store.Store.from_fixture",
+    }
+    assert detected["QA-002"] == {"packages.frontend.src.web_app.panel.Grid.move"}
+    assert detected["QA-003"] == {"packages.backend.src.schemas.Contract.validate"}
+    assert {
+        "packages.frontend.src.web_app.panel.panel",
+        "packages.frontend.src.web_app.panel.helper_panel",
+        "packages.frontend.src.web_app.panel.Editor.callback",
+    } <= detected["QA-004"]
+    assert "当時のCJS明示操作要素" in result["links"]["QA-004"]["via"]
+    assert {
+        "packages.database.src.store.Store.unused",
+        "packages.database.src.store.Other.read",
+        "packages.backend.src.schemas.Contract.ignored",
+        "packages.frontend.src.web_app.panel.Grid.unused",
+        "packages.frontend.src.web_app.panel.unused",
+        "packages.frontend.src.web_app.panel.hidden",
+        "packages.frontend.src.web_app.panel.string_only",
+        "packages.frontend.src.web_app.panel.shadowed",
+        "packages.frontend.src.web_app.panel.unrelated_id",
+        "packages.frontend.src.web_app.panel.duplicate_a",
+        "packages.frontend.src.web_app.panel.duplicate_b",
+        "packages.frontend.src.web_app.panel.short_role",
+        "packages.frontend.src.web_app.panel.longer_role",
+    } <= set(result["untraced"])
+    put(
+        "packages/frontend/src/web_app/panel.py", "\n" + Path("packages/frontend/src/web_app/panel.py").read_text()
+    )
+    moved = commit("Move unrelated lines")
+    assert impact(after, moved)["changes"] == {}
+
+
+def test_history_condition_identity_lifetime(tmp_path, monkeypatch, expected_error, request):
+    """初回登録から廃止・復元不能版をまたぐ固定IDの再利用を拒否し、同名検査や重複IDの誤帰属を防ぐ。"""
+    from packages.tools.ci.history import history, module, remember_conditions, snapshot, test_fingerprints
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    catalog = Path("packages/tools/ci/conditions.json")
+    base = {"QA": {"operations": [], "conditions": {"QA-001": "test_save", "QA-002": "test_unique"}}}
+    put(str(catalog), json.dumps(base))
+    put("tests/test_original.py", "def test_save(): return 1\ndef test_unique(): return 1\n")
+    initial = commit("Register fixed identities")
+    put(str(catalog), "{")
+    gap = commit("Historical format not readable")
+    put(str(catalog), json.dumps(base))
+    recovered = commit("Same identities after historical gap")
+    out = tmp_path / "evidence"
+    out.mkdir()
+    history(out)
+    rows = json.loads((out / "history.json").read_text())
+    assert "既知の固定ID 2 件" in (out / "history.md").read_text()
+    assert [r["sha"] for r in rows] == [initial, gap, recovered]
+    assert rows[1]["status"] == "旧形式を復元できず"
+    assert rows[2]["status"] == "第一親を復元できず比較不能"
+    assert rows[2]["recorded_reason"]["status"] == "Gitに明記なし（件名のみ）"
+
+    # 以前の条件が削除された後は同じ名前であっても復活させない。
+    retired = {"QA": {"operations": [], "conditions": {"QA-002": "test_unique"}}}
+    put(str(catalog), json.dumps(retired))
+    gone = commit("Remove fixed identity")
+    history(out)
+    prior = (out / "history.json").read_bytes()
+    assert json.loads(prior)[-1]["changes"] == [["QA-001", "廃止", "tests/test_original.py::test_save"]]
+    for name in ("test_save", "test_other"):
+        put(
+            str(catalog),
+            json.dumps({"QA": {"operations": [], "conditions": {"QA-001": name, "QA-002": "test_unique"}}}),
+        )
+        put("tests/test_other.py", "def test_other(): return 9\n")
+        commit("Attempt to reuse retired identity")
+        with expected_error(ValueError, match="固定ID再利用"):
+            history(out)
+        assert (out / "history.json").read_bytes() == prior
+        command("reset", "--hard", gone)  # 合成リポジトリだけの分岐を戻す。
+
+    # 台帳が読めない時期の前後も、既知だったIDから別の検査へ替えることを拒否する。
+    command("reset", "--hard", gap)
+    put(
+        str(catalog),
+        json.dumps({"QA": {"operations": [], "conditions": {"QA-001": "test_other", "QA-002": "test_unique"}}}),
+    )
+    put("tests/test_other.py", "def test_other(): return 9\n")
+    commit("Change known identity after unreadable registry")
+    with expected_error(ValueError, match="固定ID再利用"):
+        history(out)
+    assert (out / "history.json").read_bytes() == prior
+
+    # 検査名の衝突は静的な参照先を限定できない。後から読んだファイルを候補にしない。
+    command("reset", "--hard", recovered)
+    put("tests/test_conflict.py", "def test_save(): return 2\n")
+    collision = commit("Duplicate test name")
+    points = snapshot(collision)
+    assert points["QA-001"][1] == "当時の検査先不明::test_save"
+    assert points["QA-002"][1] == "tests/test_original.py::test_unique"
+    assert "test_save" not in test_fingerprints(
+        {
+            "tests/test_a.py": "def test_save(): return 1",
+            "tests/test_b.py": "def test_save(): return 2",
+        },
+        load=module,
+    )
+    history(out)
+    # 古いJSON台帳にも固定IDを重複して掲載し、別の要件群の検査へ置き換えない。
+    duplicate = base | {"OTHER": {"operations": [], "conditions": {"QA-001": "test_other"}}}
+    put(str(catalog), json.dumps(duplicate))
+    commit("Duplicate condition ID")
+    with expected_error(ValueError, match="固定IDが重複"):
+        history(out)
+    from packages.tools.ci.history_impact import catalog_blob
+
+    blob = command("rev-parse", "HEAD:" + catalog.as_posix())
+    assert catalog_blob(blob) is None
+
+    known = {}
+    remember_conditions(known, {"QA-010": ("test_before", "a.py", "body")})
+    remember_conditions(known, None)
+    remember_conditions(known, {"QA-010": ("test_before", "b.py", "body")})
+    remember_conditions(known, {"QA-010": (None, "廃止", "body")})
+    with expected_error(ValueError, match="固定ID再利用"):
+        remember_conditions(known, {"QA-010": ("test_before", "b.py", "body")})
+    request.node.user_properties.append(
+        (
+            "history_identity_measurement",
+            json.dumps(
+                {
+                    "retired_reuse_rejections": 2,
+                    "unreadable_gap_rejections": 1,
+                    "explicit_retirement_rejections": 1,
+                    "duplicate_test_unknown": True,
+                    "duplicate_condition_rejected": True,
+                }
+            ),
+        )
+    )

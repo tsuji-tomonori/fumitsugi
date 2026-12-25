@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Path, Request
+from fastapi import Depends, FastAPI, Header, Path, Request
 from fastapi import Query as Parameter
 from fastapi.responses import JSONResponse, Response
 
@@ -25,6 +25,7 @@ from packages.backend.src import (
     directory,
     insights,
     messages,
+    native_evidence,
     organization_changes,
     outbox,
     spreadsheet,
@@ -95,14 +96,18 @@ async def conflict(_, exc):
     return JSONResponse({"detail": "同時に更新されました。再読み込みしてください。"}, status_code=409)
 
 
-def principal(request: Request):
-    claims = (
+def jwt_claims(request: Request):
+    return (
         request.scope.get("aws.event", {})
         .get("requestContext", {})
         .get("authorizer", {})
         .get("jwt", {})
         .get("claims", {})
     )
+
+
+def principal(request: Request):
+    claims = jwt_claims(request)
     if not claims.get("sub") or claims.get("token_use") != "access":
         raise Problem(401, "ログインが必要です。")
     scheme, _, access = request.headers.get("authorization", "").partition(" ")
@@ -125,9 +130,22 @@ def principal(request: Request):
 
 def session(request: Request, actor=Depends(principal)):
     pattern = request.scope["route"].path_format
-    handoff = pattern in {"/api/search", "/api/answers"} or (
-        request.method == "GET" and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}"}
+    paged_read = request.method == "GET" and pattern in {
+        "/api/catalog",
+        "/api/documents",
+        "/api/notices",
+        "/api/messages",
+        "/api/groups/{key}/members",
+    }
+    handoff = (
+        paged_read
+        or pattern in {"/api/search", "/api/answers"}
+        or (
+            request.method == "GET"
+            and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}
+        )
     )
+    handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")
     read_only_preview = pattern == "/api/documents/{key}/approval-preview"
     with transaction(
         write=not handoff and not read_only_preview and (request.method != "GET" or "/documents/" in pattern)
@@ -143,7 +161,10 @@ def session(request: Request, actor=Depends(principal)):
             wiki.admin = roles["roles"].get(wiki.me, initial_admin)
 
         def renew():
-            db.renew_read()
+            if paged_read:
+                db.renew_read(write=False)
+            else:
+                db.renew_read()
             reload_role()
 
         reload_role()
@@ -167,13 +188,26 @@ def me(w: Wiki = W, catalog: bool = False):
         "admin": w.admin,
         "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,
         "native_spreadsheets": True if spreadsheet.native_enabled() else None,
-        **({"catalog_paging": True} if catalog else {}),
+        **({"catalog_paging": True, "catalog_views": True} if catalog else {}),
     }
 
 
-@app.get("/api/profile", response_model=gov_out.OwnProfile)
-def my_profile(w: Wiki = W):
-    return directory.own_profile(w)
+@app.get(
+    "/api/profile",
+    response_model=gov_out.OwnProfileContact,
+    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}},
+)
+def my_profile(request: Request, response: Response, contact: bool = False, w: Wiki = W):
+    response.headers["Cache-Control"] = "private, no-store"
+    if not contact:
+        return directory.own_profile(w)
+    address = directory.verified_contact(w, jwt_claims(request).get("username"))
+    # 外部確認中に利用停止が確定していれば、連絡先を含む応答は返さない。
+    w.refresh()
+    return directory.own_profile(w) | {
+        "contact_status": "確認済み" if address else "未確認",
+        "verified_contact": address,
+    }
 
 
 @app.put("/api/profile", response_model=gov_out.OwnProfile, responses=CONFLICT)
@@ -262,14 +296,14 @@ def invite_member(body: Invitation, w: Wiki = W):
     return directory.invite(w, body)
 
 
-@app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership])
+@app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership], responses=CONFLICT)
 def group_members(
     key: str,
     w: Wiki = W,
     limit: Annotated[int | None, Parameter(ge=1, le=100)] = None,
     offset: Annotated[int, Parameter(ge=0)] = 0,
 ):
-    return directory.roster(w, key, limit, offset)
+    return catalog.stable_read(w, lambda: directory.roster(w, key, limit, offset))
 
 
 @app.post("/api/groups", status_code=201, response_model=gov_out.GroupRecord)
@@ -288,21 +322,25 @@ def doc_new(body: Document, w: Wiki = W):
     return {**doc, "publication_plan": w.publication_plan(doc)}
 
 
+def document_settings_values(body: Document):
+    return body.model_dump(exclude_unset=True) | {
+        "viewers": body.viewers,
+        "steps": body.model_dump()["steps"],
+        "expected": body.expected,
+    }
+
+
 @app.put("/api/documents/{key}/settings", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def doc_settings(key: str, body: Document, w: Wiki = W):
-    return w.document(
-        body.model_dump(exclude_unset=True)
-        | {"viewers": body.viewers, "steps": body.model_dump()["steps"], "expected": body.expected},
-        key,
-    )
+    return w.document(document_settings_values(body), key)
 
 
 @app.post("/api/documents/{key}/approval-preview", response_model=gov_out.ApprovalPreview, responses=CONFLICT)
 def approval_preview(key: str, body: ApprovalPreview, w: Wiki = W):
-    return w.approval_preview(key, body.applicant, body.settings.model_dump())
+    return w.approval_preview(key, body.applicant, document_settings_values(body.settings))
 
 
-@app.get("/api/documents", response_model=list[docs_out.DocumentSummary])
+@app.get("/api/documents", response_model=list[docs_out.DocumentSummary], responses=CONFLICT)
 def documents(
     workspace: bool = False,
     metadata: str | None = None,
@@ -311,21 +349,25 @@ def documents(
     after: str = "",
     document: DocumentKey | None = None,
 ):
-    if document:
-        doc = w.db.get("doc", document)
-        return w.listing(workspace, metadata, [doc] if doc else [])
-    return w.page(limit, after, workspace, metadata) if limit or after else w.listing(workspace, metadata)
+    def fetch():
+        if document:
+            doc = w.db.get("doc", document)
+            return w.listing(workspace, metadata, [doc] if doc else [])
+        return w.page(limit, after, workspace, metadata) if limit or after else w.listing(workspace, metadata)
+
+    return catalog.stable_read(w, fetch)
 
 
-@app.get("/api/catalog", response_model=docs_out.CatalogPage)
+@app.get("/api/catalog", response_model=docs_out.CatalogPage, responses=CONFLICT)
 def catalog_page(
     w: Wiki = W,
     number: Annotated[int, Parameter(ge=0, le=99999999)] = 0,
     metadata: str = "",
     space: str = "",
     references: Annotated[list[DocumentKey] | None, Parameter(max_length=200)] = None,
+    view: Literal["public", "workspace", "metrics"] = "public",
 ):
-    return catalog.page(w, number, metadata, space, references or [])
+    return catalog.stable_read(w, lambda: catalog.page(w, number, metadata, space, references or [], view=view))
 
 
 @app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
@@ -406,11 +448,35 @@ def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self"
     return activity.history(w, scope, str(trace))
 
 
-@app.post("/api/activity/{trace}/inquiries", response_model=docs_out.Inquiry)
-def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+@app.post(
+    "/api/activity/{trace}/inquiries",
+    response_model=docs_out.Inquiry,
+    description="問い合わせ本文は受け付けません。履歴のない回答からは本人用の受付情報が必要です。",
+    openapi_extra={
+        "x-answer-proof": {
+            "scope": "self",
+            "bound_to": ["subject", "trace"],
+            "invalid_status": 404,
+            "request_body": False,
+        }
+    },
+)
+def submit_inquiry(
+    trace: UUID,
+    request: Request,
+    scope: Literal["self", "organization"] = "self",
+    w: Wiki = W,
+    answer_proof: Annotated[
+        str | None,
+        Header(
+            alias="X-Fumitsugi-Answer",
+            description="回答から発行された受付情報。誤った証明値や他人の値は履歴不存在として扱います。",
+        ),
+    ] = None,
+):
     if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
         raise Problem(422, "本文は受け付けません。")
-    return activity.inquire(w, str(trace), scope, request.headers.get("x-fumitsugi-answer"))
+    return activity.inquire(w, str(trace), scope, answer_proof)
 
 
 @app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
@@ -436,31 +502,81 @@ def matches(w, query, document=None):
     return [permitted[key] for key in dict.fromkeys(ranked) if key in permitted]
 
 
-@app.post("/api/search", response_model=list[know_out.Citation])
+@app.post("/api/search", response_model=list[know_out.Citation], response_model_exclude_none=True)
 def search(body: Query, w: Wiki = W):
     hits = matches(w, body.query)[:20]
-    return current_hits(w, hits)
+    return [public_hit(hit) for hit in current_hits(w, hits)]
+
+
+def public_hit(hit):
+    return {key: value for key, value in hit.items() if key not in ("_native_stamp", "_indexed_text")}
+
+
+def verified_index_hits(w, hits):
+    # 索引は順位の候補にすぎない。引用する版だけの原本を一度読んで表示本文を照合する。
+    sources = {}
+    for hit in hits:
+        if not hit.get("_indexed_text"):
+            yield hit
+            continue
+        key = hit["document"], hit["revision"]
+        if key not in sources:
+            doc = w.db.get("doc", key[0])
+            rev = w.db.get("rev", key[1])
+            source = None
+            if doc and w.visible(doc) and native_evidence.fixed_publication(doc, rev):
+                body, _ = native_evidence.available(w.objects, rev)
+                if body is not None:
+                    source = native_evidence.public_text(body["sections"])
+            sources[key] = source
+        sections = sources[key]
+        section = hit["section"]
+        if sections is not None and 1 <= section <= len(sections):
+            original = sections[section - 1]
+            if (original["heading"], original["text"]) == (hit["heading"], hit["text"]):
+                yield hit
 
 
 def current_hits(w, hits):
+    hits = list(verified_index_hits(w, hits))
     if w.refresh:
         w.refresh()
-    permitted = set()
+    permitted = {}
     for key in dict.fromkeys(hit["document"] for hit in hits):
         doc = w.db.get("doc", key)
-        if doc and w.visible(doc):
-            permitted.add((key, doc["published"]))
-    return [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
+        if doc and w.visible(doc) and doc["published"]:
+            permitted[(key, doc["published"])] = doc
+    w.db.prefetch("rev", (revision for _, revision in permitted))
+    result = []
+    for hit in hits:
+        doc = permitted.get((hit["document"], hit["revision"]))
+        if doc is None:
+            continue
+        rev = w.db.get("rev", hit["revision"])
+        if not native_evidence.fixed_publication(doc, rev):
+            continue
+        if "_native_stamp" in hit and (rev.get("spreadsheet_digest"), rev.get("native_derivation")) != hit.get(
+            "_native_stamp"
+        ):
+            continue
+        result.append(hit)
+    return result
 
 
-@app.post("/api/answers", response_model=know_out.Answer)
+@app.post("/api/answers", response_model=know_out.Answer, response_model_exclude_none=True)
 def answer(body: AnswerQuery, w: Wiki = W):
     result = extract(body.query, matches(w, body.query, body.document))
     if current_hits(w, result["citations"]) != result["citations"]:
         result = extract(body.query, [])
     for hit in result["citations"]:
-        w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
-    return {**result, **activity.answer_receipt(w)}
+        w.event(
+            "回答参照",
+            {"id": hit["document"]},
+            hit["revision"],
+            section=hit["section"],
+            **({"native": hit["native"]} if hit.get("native") else {}),
+        )
+    return {**result, "citations": [public_hit(hit) for hit in result["citations"]], **activity.answer_receipt(w)}
 
 
 @app.get("/api/usage", response_model=list[docs_out.Usage])
@@ -513,14 +629,24 @@ def public_history(key: str, w: Wiki = W):
     return w.published_versions(key)
 
 
+@app.get(
+    "/api/documents/{key}/versions/{revision}",
+    response_model=docs_out.ArchivedVersion,
+    responses=CONFLICT,
+    description="編集権限と実際の公開履歴を確認し、固定された旧版本文・表計算だけを返す。通常の閲覧・添付の旧版リンクは許可しない。",
+)
+def archived_version(key: str, revision: DocumentKey, w: Wiki = W):
+    return w.archive(key, revision)
+
+
 @app.post("/api/documents/{key}/publication", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def publication_control(key: str, body: PublicationControl, w: Wiki = W):
     return w.control(key, body)
 
 
-@app.get("/api/messages", response_model=docs_out.Feed)
+@app.get("/api/messages", response_model=docs_out.Feed, responses=CONFLICT)
 def messages_list(w: Wiki = W):
-    return messages.feed(w)
+    return catalog.stable_read(w, lambda: messages.feed(w))
 
 
 @app.put("/api/messages/{key}/read", response_model=docs_out.Feed)
@@ -533,9 +659,9 @@ def send_bulletin(body: Bulletin, w: Wiki = W):
     return messages.bulletin(w, body)
 
 
-@app.get("/api/notices", response_model=list[docs_out.DocumentSummary])
+@app.get("/api/notices", response_model=list[docs_out.DocumentSummary], responses=CONFLICT)
 def notices(w: Wiki = W, limit: Annotated[int | None, Parameter(ge=1, le=100)] = None, after: str = ""):
-    return w.page(limit, after, notices=True)
+    return catalog.stable_read(w, lambda: w.page(limit, after, notices=True))
 
 
 @app.get("/api/rules", response_model=list[know_out.RuleRecord])

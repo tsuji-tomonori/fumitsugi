@@ -4,8 +4,6 @@ import ast
 import json
 from pathlib import Path
 
-import pytest
-
 from packages.backend.src.schemas import Group, Revision, Rule
 from packages.frontend.src.web_app.guide import GUIDES
 
@@ -30,14 +28,20 @@ def test_required_fields_match_models():
     contract = editor_contract()
     inputs = {}
     for path in FRONT.glob("*.py"):
-        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and call.func.id in {"choices", "field"}
-            ):
+        module = ast.parse(path.read_text(encoding="utf-8"))
+        shared_fields = {
+            alias.asname or alias.name
+            for node in module.body
+            if isinstance(node, ast.ImportFrom) and node.module == "ui"
+            for alias in node.names
+            if alias.name in {"field", "choices"}
+        }
+        # 表計算のChartControls.fieldなど別部品は独自の接頭辞を持つ。
+        # 同じ短いローカル引数を、共通フォームのDOM契約として誤って上書きしない。
+        for call in ast.walk(module):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in shared_fields:
                 if call.args and isinstance(call.args[0], ast.Constant):
-                    inputs[call.args[0].value] = any(
+                    required = any(
                         k.arg == "required"
                         and (
                             (isinstance(k.value, ast.Constant) and k.value.value is True)
@@ -45,15 +49,52 @@ def test_required_fields_match_models():
                         )
                         for k in call.keywords
                     )
+                    inputs.setdefault(call.args[0].value, set()).add(required)
     for model, keys in bindings.items():
         for key, attr in keys.items():
             definition = contract["FORM_FIELDS"][key]
-            assert inputs[key] == model.model_fields[attr].is_required() == definition["required"], key
+            assert inputs[key] == {model.model_fields[attr].is_required()} == {definition["required"]}, key
             property_schema = model.model_json_schema()["properties"][attr]
             assert definition["maximum"] == property_schema.get("maxLength")
             assert definition["pattern"] == property_schema.get("pattern")
             assert definition["maximum_items"] == property_schema.get("maxItems")
     assert contract["FORM_FIELDS"]["invite-email"]["maximum"] == 254
+    # JSON Schema の pattern は部分一致検索。実画面の関数を正本から取り出して、
+    # 非空白の短文を拒否しないこととアンカー指定の従来形式を維持することを確認。
+    import re
+    from types import SimpleNamespace
+
+    source = ast.parse((FRONT / "ui.py").read_text(encoding="utf-8"))
+    validator = next(
+        node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "invalid_field"
+    )
+    namespace = {
+        "re": re,
+        "exceeded_line_limit": lambda _item: None,
+        "exceeded_line_length": lambda _item: None,
+        "exceeded_character_limit": lambda _item: None,
+        "exceeded_selection_limit": lambda _item: None,
+        "repeated_lines": lambda _item: False,
+    }
+    exec(compile(ast.Module(body=[validator], type_ignores=[]), str(FRONT / "ui.py"), "exec"), namespace)
+
+    def invalid(field, value):
+        pattern = contract["FORM_FIELDS"][field]["pattern"]
+        item = SimpleNamespace(
+            value=value,
+            required=True,
+            matches=lambda _selector: False,
+            checkValidity=lambda: True,
+            getAttribute=lambda name: pattern if name == "data-input-pattern" else None,
+        )
+        return namespace["invalid_field"](item)
+
+    assert not invalid("title", "運用手順の説明")
+    assert invalid("title", "　 ")
+    assert not invalid("field-key", "example-key")
+    assert invalid("field-key", "Aexample-key") and invalid("field-key", "example-key!")
+    assert not invalid("invite-email", "sample@example.invalid")
+    assert invalid("invite-email", "x@sample@example.invalid")
     dictionary = Group.model_json_schema()["properties"]
     for key in ("aliases", "keywords", "exclusions"):
         definition = contract["FORM_FIELDS"][key]
@@ -177,12 +218,12 @@ def test_metadata_inputs_use_the_api_contract():
     path = fields["field-key"]
     assert path["source"] == "path" and path["operation"] == "PUT /api/metadata/{key}"
     assert path["attribute"] == "key" and path["model"] is None
-    assert path["pattern"] == CUSTOM_METADATA_KEY and path["maximum"] == CUSTOM_METADATA_KEY_MAX == 63
+    assert path["pattern"] == rf"^(?:{CUSTOM_METADATA_KEY})$" and path["maximum"] == CUSTOM_METADATA_KEY_MAX == 63
     assert MetadataField.model_fields.keys() == {"label", "visibility", "expected"}
     keys = app.openapi()["paths"]["/api/metadata/{key}"]["put"]["parameters"]
     key = next(item for item in keys if item["in"] == "path" and item["name"] == "key")
     assert key["required"] is path["required"] is True
-    assert key["schema"]["pattern"] == "^(部署|プロジェクト|" + path["pattern"] + ")$"
+    assert key["schema"]["pattern"] == "^(部署|プロジェクト|" + CUSTOM_METADATA_KEY + ")$"
     scope = fields["field-scope"]
     assert scope["model"] == MetadataField.__name__ and scope["attribute"] == "visibility"
     assert scope["required"] is MetadataField.model_fields["visibility"].is_required() is True
@@ -266,7 +307,7 @@ def test_group_cancel_preserves_saved_settings():
         assert f"[group-cancel-{marker}]" in flow
 
 
-def test_personal_draft_body_bytes_before_request():
+def test_personal_draft_body_bytes_before_request(expected_error):
     """個人下書きの本文が上限を超えたら入力を保って通信せず、修正後は一度だけ保存する。"""
     from pydantic import ValidationError
 
@@ -278,13 +319,13 @@ def test_personal_draft_body_bytes_before_request():
     boundary = "字" * (limit // 3) + "a" * (limit % 3)
     values = {"title": "合成の下書き", "expected": 1, "generation": 1}
     assert len(PersonalDraft(text=boundary, **values).text.encode()) == limit
-    with pytest.raises(ValidationError, match="本文は50 KB"):
+    with expected_error(ValidationError, match="本文は50 KB"):
         PersonalDraft(text=boundary + "a", **values)
     flow = Path("tests/e2e/flows/publication_control110.cjs").read_text(encoding="utf-8")
     assert "[personal-draft-byte-limit]" in flow and "[personal-draft-before-request]" in flow
 
 
-def test_rule_checks_follow_list_size_contract():
+def test_rule_checks_follow_list_size_contract(expected_error):
     """規程の観点が件数・1行の上限を超えるか重複するとき、修正欄を示し、送信せず入力を保つ。"""
     from pydantic import ValidationError
 
@@ -297,11 +338,11 @@ def test_rule_checks_follow_list_size_contract():
     assert definition["uniqueItems"] is contract["unique_items"] is True
     assert definition["items"]["maxLength"] == contract["maximum_item_length"] == 200
     assert len(Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum)]).checks) == maximum
-    with pytest.raises(ValidationError) as failure:
+    with expected_error(ValidationError) as failure:
         Rule(project="project-1", title="規程", checks=[str(i) for i in range(maximum + 1)])
     assert failure.value.errors()[0]["loc"] == ("checks",)
     for invalid in (["字" * 201], ["復旧", "　復旧　"]):
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             Rule(project="project-1", title="規程", checks=invalid)
     review = (FRONT / "review_ui.py").read_text(encoding="utf-8")
     assert 'multiline=True, required=True, line_unit="件"' in review
@@ -353,7 +394,10 @@ def test_document_creation_requires_member_project():
     workspace = (FRONT / "workspace.py").read_text(encoding="utf-8")
     assert 'choices("project", "プロジェクト", ' in workspace
     assert '[(g["id"], g["name"]) for g in state["projects"]], required=True)' in workspace
-    assert 'button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)' in workspace
+    assert (
+        'button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)'
+        in workspace
+    )
     ui = (FRONT / "ui.py").read_text(encoding="utf-8")
     assert 'g["kind"] == "プロジェクト" and g["is_member"]' in ui
     evidence = Path("tests/e2e/portal.cjs").read_text(encoding="utf-8")
@@ -444,7 +488,7 @@ def test_revision_reason_uses_optional_api_contract():
     assert 'field("revision-reason", "改訂理由", saved.get("reason") or "", count_characters=True)' in workspace
 
 
-def test_invitation_input_contract():
+def test_invitation_input_contract(expected_error):
     """招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。"""
     from pydantic import ValidationError
 
@@ -462,7 +506,7 @@ def test_invitation_input_contract():
     assert Invitation(**boundary).model_dump() == boundary
     assert len(boundary["email"]) == 254
     for key in boundary:
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             Invitation(**(boundary | {key: boundary[key] + ("x" if key == "email" else "𠮷")}))
     assert "data_input_pattern" in (FRONT / "ui.py").read_text(encoding="utf-8")
     assert 'input_mode="email"' in (FRONT / "workspace.py").read_text(encoding="utf-8")
@@ -580,7 +624,7 @@ def test_guide_steps_have_browser_evidence():
     )
 
 
-def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeypatch):
+def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeypatch, expected_error):
     """役割ごとの案内を対応する画面・受入条件と照合し、案内を削除しても検査対象から外さない。"""
     from packages.frontend.src.web_app.navigation import address
     from packages.tools.ci.registry import catalog
@@ -634,6 +678,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         (lambda bad: bad["manual_steps"].update({"search": "別の操作"}), "操作ガイド"),
         (lambda bad: bad["public_steps"].pop("100-login"), "公開ログイン手順"),
         (lambda bad: bad["user"]["ACCESS-001"].pop("public_guide"), "公開ログイン手順"),
+        (lambda bad: bad["user"]["ACCESS-001"].pop("followups"), "観測点"),
         (lambda bad: bad["guide_aliases"].update({"org-transfer": ["UI-084"]}), "共通の操作案内"),
         (lambda bad: bad["user"]["UI-084"]["followups"][0].__setitem__(2, "存在しない観測点"), "観測点"),
         (lambda bad: bad["legacy_screens"].update({"余剰": ["PUB-001"]}), "実画面"),
@@ -642,15 +687,15 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     for change, error in cases:
         bad = deepcopy(manifest)
         change(bad)
-        with pytest.raises(ValueError, match=error):
+        with expected_error(ValueError, match=error):
             validate(requirements, bad)
     wrong = deepcopy(followups)
     wrong["access-vote"][-1] = "ACCESS-009"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         validate(requirements, manifest, followups=wrong)
     duplicate = tmp_path / "duplicate.json"
     duplicate.write_text('{"UI-084": {}, "UI-084": {}}')
-    with pytest.raises(ValueError, match="重複"):
+    with expected_error(ValueError, match="重複"):
         load(duplicate)
     assert MAP.is_file()
     source = {"sha": "verified", "run": "1"}
@@ -661,13 +706,16 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     }
     path = tmp_path / RUN_RECEIPT.name
     path.write_text(json.dumps(receipt))
-    with pytest.raises(ValueError, match="実行元"):
+    with expected_error(ValueError, match="実行元"):
         verify_browser(tmp_path, screens, {"sha": "old"})
-    with pytest.raises(ValueError, match="実画面"):
+    with expected_error(ValueError, match="実画面"):
         verify_browser(tmp_path, screens, source)
+    from tests.distribution_fixtures import _png, guide_image_evidence
+
     (tmp_path / "screenshots").mkdir()
-    for shot in screens:
-        (tmp_path / "screenshots" / f"{shot}.png").touch()
+    for index, shot in enumerate(sorted(screens)):
+        (tmp_path / "screenshots" / f"{shot}.png").write_bytes(_png(320 + index, 80))
+    guide_image_evidence(tmp_path / "screenshots" / "guide-images")
     assert verify_browser(tmp_path, screens, source) == receipt
     from packages.tools.ci import provenance
 
@@ -675,23 +723,57 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     from packages.tools.testing.evidence import item_name
 
     (tmp_path / "items").mkdir()
+    from xml.etree import ElementTree
+
     conditions = {}
-    for cid, (node, _) in current.items():
+    # ここは集約器の入力形式だけを検査する合成の記録。実受入・ブラウザー証跡ではない。
+    suite = ElementTree.Element("testsuite")
+    plan = []
+    for cid, (node, claim) in current.items():
         item = "items/" + item_name(node)
-        (tmp_path / item).touch()
+        (tmp_path / item).write_text(f"# {claim}\n\n検査項目 `{node}`\n\n合成fixture\n", encoding="utf-8")
+        plan.append(node)
+        case = ElementTree.SubElement(suite, "testcase")
+        props = ElementTree.SubElement(case, "properties")
+        ElementTree.SubElement(props, "property", name="nodeid", value=node)
         conditions[cid] = {
             "status": "合格",
             "test": node.split("::")[-1],
             "cases": [{"node": node, "result": "合格", "item": item}],
         }
     results_path = tmp_path / "condition-results.json"
+    (tmp_path / "test-plan.json").write_text(json.dumps(plan))
+    ElementTree.ElementTree(suite).write(tmp_path / "tests.xml", encoding="utf-8")
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
     assert len(condition_items(tmp_path, current, source)) == len(current)
-    with pytest.raises(ValueError, match="版"):
+    with expected_error(ValueError, match="版"):
         condition_items(tmp_path, current, {"sha": "old"})
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
     from packages.tools.ci.native_guide_index import check as check_isolated
-    from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES
+    from packages.tools.ci.native_spreadsheet_browser import (
+        BATCH_CASES,
+        BORDER_CASES,
+        CASES,
+        CHART_CASES,
+        DATA_CASES,
+        EMPHASIS_CASES,
+        EVIDENCE_CASES,
+        EXPORT_CASES,
+        FORMAT_CASES,
+        FORMULA_CASES,
+        FUNCTION_CASES,
+        GRID_CASES,
+        GUIDE_GAP_CASES,
+        IMPORT_CASES,
+        JOINT_CASES,
+        MERGE_CASES,
+        PERF_CASES,
+        PIVOT_CASES,
+        REVIEW_CASES,
+        RULES_CASES,
+        SHEETS_CASES,
+        TRAVEL_CASES,
+    )
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_REPORT
     from tests.distribution_fixtures import native_guide_evidence
 
@@ -702,10 +784,30 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
         "feature_flag": "on-for-fixture",
         "cases": CASES,
         "gridCases": GRID_CASES,
+        "borderCases": BORDER_CASES,
+        "mergeCases": MERGE_CASES,
+        "formatCases": FORMAT_CASES,
+        "formulaCases": FORMULA_CASES,
+        "functionCases": FUNCTION_CASES,
+        "dataCases": DATA_CASES,
+        "pivotCases": PIVOT_CASES,
+        "chartCases": CHART_CASES,
+        "batchCases": BATCH_CASES,
+        "guideGapCases": GUIDE_GAP_CASES,
+        "jointCases": JOINT_CASES,
+        "reviewCases": REVIEW_CASES,
+        "evidenceCases": EVIDENCE_CASES,
+        "rulesCases": RULES_CASES,
+        "sheetCases": SHEETS_CASES,
+        "importCases": IMPORT_CASES,
+        "exportCases": EXPORT_CASES,
+        "emphasisCases": EMPHASIS_CASES,
+        "perfCases": PERF_CASES,
+        "journeyCases": TRAVEL_CASES,
     }
     (tmp_path / NATIVE_REPORT.name).write_text(json.dumps(native_receipt))
     check_isolated(native_receipt, source, native_dir)
-    with pytest.raises(ValueError, match="隔離操作案内の版"):
+    with expected_error(ValueError, match="隔離操作案内の版"):
         check_isolated(native_receipt, {"sha": "old"}, native_dir)
     write(tmp_path, requirements, verify=True)
     report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
@@ -713,17 +815,20 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     assert ("画面の登録網羅：未完了" if unfinished else "画面の登録網羅：登録完了") in report
     assert "](screenshots/search.png)" in report
     assert "受入テスト結果：合格" in report
+    assert "screenshots/guide-images/search-light-original.png" in report
+    assert "screenshots/guide-images/search-dark-marked.png" in report
+    assert "個別ブラウザー観測点未登録" in report
     conditions["UI-084"]["cases"][0]["item"] = conditions["UI-085"]["cases"][0]["item"]
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
-    with pytest.raises(ValueError, match="対応"):
+    with expected_error(ValueError, match="対応"):
         condition_items(tmp_path, current, source)
     conditions["UI-084"]["status"] = "未実行"
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
-    with pytest.raises(ValueError, match="未実行"):
+    with expected_error(ValueError, match="未実行"):
         condition_items(tmp_path, current, source)
     receipt["stages"][0]["result"] = "失敗"
     path.write_text(json.dumps(receipt))
-    with pytest.raises(ValueError, match="完了していない"):
+    with expected_error(ValueError, match="完了していない"):
         verify_browser(tmp_path, screens, source)
 
 
@@ -742,7 +847,7 @@ def test_organization_move_guide_matches_preview():
     assert 'assert.equal(await page.locator("[data-step=org-transfer]").count(),0)' in guide
 
 
-def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
+def test_guide_assets_reject_missing_or_duplicate_images(tmp_path, expected_error):
     """手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。"""
     from packages.tools.ci.guide_images import FILES, manifest
     from packages.tools.ci.provenance import files
@@ -752,9 +857,9 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     directory.mkdir(parents=True)
     for key in json.loads(Path("tests/e2e/screens.json").read_text()):
         (screenshots / f"{key}.png").touch()
-    header = bytes.fromhex("89504e470d0a1a0a")
-    for name in FILES:
-        (directory / name).write_bytes(header + bytes(32) + name.encode())
+    from tests.distribution_fixtures import guide_image_evidence
+
+    guide_image_evidence(directory)
     assert set(manifest(directory)) == FILES
     from packages.tools.build_frontend import inventory
 
@@ -762,11 +867,11 @@ def test_guide_assets_reject_missing_or_duplicate_images(tmp_path):
     site.mkdir()
     (site / "release.json").write_text(json.dumps({"sha": "a" * 40}))
     (tmp_path / "build/frontend.json").write_text(json.dumps({"sha": "a" * 40, "files": inventory(site)}))
-    # 実Nodeの配布画像検査はヘッダーだけでなく、実PNGの全チャンクCRC・寸法・終端を照合する。
     import subprocess
 
     from tests.distribution_fixtures import _png, demo_review_evidence, tablet_journey_evidence
 
+    # 実Nodeの配布画像検査はヘッダーだけでなく、実PNGの全チャンクCRC・寸法・終端を照合する。
     valid_png = tmp_path / "actual.png"
     valid_png.write_bytes(_png(1280, 900))
     subprocess.run(
@@ -989,14 +1094,112 @@ Module._load=function(name,...args){
     for scene in ("desktop", "tablet", "mobile", "missing-attachment", "before-save-preview"):
         (intake / f"145-import-{scene}.png").touch()
     tablet = tablet_journey_evidence(intake / "tablet-journey")
+    from packages.tools.ci.provenance import TABLET_JOURNEY_IMAGES, tablet_journey_images
+
+    # JSONでNodeの撮影固定集合と公開証跡の固定集合を相互照合する。撮影実物は別E2Eで検査。
+    assert len(TABLET_JOURNEY_IMAGES) == 10
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict"),fs=require("node:fs/promises");
+const {TABLET_JOURNEY_SCENES,screenshot}=require("./tests/e2e/flows/same_document145.cjs");
+(async()=>{
+  const expected=JSON.parse(process.argv[1]);
+  assert.deepEqual(TABLET_JOURNEY_SCENES.map(name=>"same-document-tablet-"+name+".png").sort(),expected);
+  const folder=process.argv[2];
+  let calls=0;
+  // 独立した画像保存先の合成fixtureで、同じ画像名の既存原本を二重保存しないことを検査。
+  const page={screenshot:async({path})=>{calls++;await fs.writeFile(path,"original",{flag:"wx"})}};
+  await screenshot(page,"unique",folder);
+  await assert.rejects(screenshot(page,"unique",folder),/画面証跡が既に存在/);
+  assert.equal(calls,1);
+  assert.equal(await fs.readFile(folder+"/unique.png","utf8"),"original");
+})().catch(error=>{console.error(error);process.exitCode=1});
+""",
+            json.dumps(sorted(TABLET_JOURNEY_IMAGES)),
+            str(tmp_path / "screenshot-duplicate"),
+        ],
+        check=True,
+    )
+    assert tablet_journey_images(tablet) == TABLET_JOURNEY_IMAGES
+    extra_tablet = tablet / "unregistered.png"
+    extra_tablet.write_bytes(_png(820, 1180))
+    with expected_error(ValueError, match="欠落・余剰"):
+        tablet_journey_images(tablet)
+    extra_tablet.unlink()
     from packages.tools.ci.native_guide_index import DIRECTORY as NATIVE_GUIDES
-    from tests.distribution_fixtures import native_guide_evidence
+    from packages.tools.ci.native_print_evidence import DIRECTORY as PRINT_DIRECTORY
+    from packages.tools.ci.native_print_evidence import hashes as print_hashes
+    from tests.distribution_fixtures import native_guide_evidence, native_print_fixture
 
     native_guide_evidence(tmp_path / NATIVE_GUIDES)
+    print_dir = tmp_path / PRINT_DIRECTORY
+    accepted_prints = native_print_fixture(print_dir)["print_artifacts"]
+    # このテストは合成原本の構造検査であり、実PDFの生成には別Chrome工程が必須。
+    assert print_hashes(print_dir) == accepted_prints
+    sample = print_dir / "export-1280.pdf"
+    original = sample.read_bytes()
+    sample.unlink()
+    with expected_error(ValueError, match="不足"):
+        print_hashes(print_dir)
+    sample.symlink_to(print_dir / "export-320.pdf")
+    with expected_error(ValueError, match="通常ファイル"):
+        print_hashes(print_dir)
+    sample.unlink()
+    for corrupt in (b"wrong bytes", b"%PDF-1.4\nmissing end"):
+        sample.write_bytes(corrupt)
+        with expected_error(ValueError, match="PDF形式"):
+            print_hashes(print_dir)
+    sample.write_bytes(original)
+    report_text = print_dir / "export-1280.txt"
+    original_text = report_text.read_bytes()
+    for corrupt_text in (
+        "見出し 秘密行",
+        "見出し 結合の原文\f最後まで印刷されます",
+        "見出し 結合の原文\f見出し",
+        "見出し\f見出し 最後まで印刷されます",
+        original_text.decode() + "秘密行",
+        original_text.decode() + "秘密列",
+    ):
+        report_text.write_text(corrupt_text, encoding="utf-8")
+        with expected_error(ValueError, match="抽出証跡"):
+            print_hashes(print_dir)
+    report_text.write_bytes(original_text)
+    emphasis_text = print_dir / "emphasis-print-320.txt"
+    emphasis_original = emphasis_text.read_bytes()
+    for corrupt in (
+        "前重要後 12.5 先確認後 同時",  # missing literal and formula
+        emphasis_original.decode() + "==確認==",  # raw highlight should print visually
+        emphasis_original.decode() + "秘密列",
+    ):
+        emphasis_text.write_text(corrupt, encoding="utf-8")
+        with expected_error(ValueError, match="抽出証跡"):
+            print_hashes(print_dir)
+    emphasis_text.write_bytes(emphasis_original)
+    chart_text = print_dir / "export-chart-320.txt"
+    chart_original = chart_text.read_bytes()
+    for corrupt_chart in ("売上 総計", "売上 3500", "総計 3500"):
+        chart_text.write_text(corrupt_chart, encoding="utf-8")
+        with expected_error(ValueError, match="グラフと集計"):
+            print_hashes(print_dir)
+    chart_text.write_bytes(chart_original)
+    assert print_hashes(print_dir) == accepted_prints
+    link = tmp_path / "linked-print"
+    link.symlink_to(print_dir, target_is_directory=True)
+    with expected_error(ValueError, match="不足"):
+        print_hashes(link)
+    extra = print_dir / "unknown.pdf"
+    extra.touch()
+    with expected_error(ValueError, match="不足"):
+        print_hashes(print_dir)
+    extra.unlink()
     from packages.tools.build_frontend import DIST
 
+    # 別のnative producerも合成時の配布資材を持つ。空の配布元は許さない。
     (tmp_path / DIST).mkdir(parents=True)
-    (tmp_path / DIST / "app.py").write_text("synthetic=1")
+    (tmp_path / DIST / "release.json").write_bytes((site / "release.json").read_bytes())
     listed = files(tmp_path, "distribution")
     assert {str(path.relative_to(tmp_path)) for path in (tmp_path / NATIVE_GUIDES).iterdir()} <= set(listed)
     captures = sorted(tablet.iterdir())
@@ -1004,14 +1207,14 @@ Module._load=function(name,...args){
     for path in captures:
         original = path.read_bytes()
         path.unlink()
-        with pytest.raises(ValueError, match="タブレット通し検証の証跡に欠落"):
+        with expected_error(ValueError, match="タブレット通し検証の証跡に欠落"):
             files(tmp_path, "distribution")
         path.write_bytes(original)
     first = captures[0]
     original = first.read_bytes()
     for invalid in (_png(390, 1180), _png(820, 844), captures[1].read_bytes()):
         first.write_bytes(invalid)
-        with pytest.raises(ValueError, match="タブレット通し検証の画像が不正または重複"):
+        with expected_error(ValueError, match="タブレット通し検証の画像が不正または重複"):
             files(tmp_path, "distribution")
     first.write_bytes(original)
     assert {str((directory / name).relative_to(tmp_path)) for name in FILES} <= set(listed)
@@ -1019,25 +1222,25 @@ Module._load=function(name,...args){
     for capture in sorted(intake.glob("*.png")):
         assert str(capture.relative_to(tmp_path)) in listed
         capture.unlink()
-        with pytest.raises(ValueError, match="取り込み画面の証跡が不足"):
+        with expected_error(ValueError, match="取り込み画面の証跡が不足"):
             files(tmp_path, "distribution")
         capture.touch()
     extra = intake / "unregistered.png"
     extra.touch()
-    with pytest.raises(ValueError, match="取り込み画面の証跡が不足"):
+    with expected_error(ValueError, match="取り込み画面の証跡が不足"):
         files(tmp_path, "distribution")
     extra.unlink()
     first, second = sorted(directory.iterdir())[:2]
     first.write_bytes(second.read_bytes())
-    with pytest.raises(ValueError, match="重複"):
+    with expected_error(ValueError, match="重複"):
         manifest(directory)
     first.write_bytes(b"invalid")
-    with pytest.raises(ValueError, match="PNG形式"):
+    with expected_error(ValueError, match="PNG形式"):
         manifest(directory)
     first.unlink()
-    with pytest.raises(ValueError, match="不足"):
+    with expected_error(ValueError, match="不足"):
         manifest(directory)
-    with pytest.raises(ValueError, match="欠落"):
+    with expected_error(ValueError, match="欠落"):
         files(tmp_path, "distribution")
 
 
@@ -1064,7 +1267,7 @@ def test_header_search_uses_committed_text():
     assert 'capture("145-header-search-ime", field)' in portal
 
 
-def test_attachment_failure_then_retry_uses_same_revision():
+def test_attachment_failure_then_retry_uses_same_revision(expected_error):
     """本文と添付欄で結果を共有する。一時障害は同じ版で再試行し、権限失効や古い版では一覧を開き直す。"""
     import asyncio
 
@@ -1092,7 +1295,7 @@ def test_attachment_failure_then_retry_uses_same_revision():
     async def attempt():
         await transfer_attachment(request, events.append, save, document, name, False, revision)
 
-    with pytest.raises(ValueError, match="同じ添付ファイルのボタンから再試行できます"):
+    with expected_error(ValueError, match="同じ添付ファイルのボタンから再試行できます"):
         asyncio.run(attempt())
     progress = f"「{name}」を取得しています…"
     assert events == [progress, "request"]
@@ -1122,7 +1325,7 @@ def test_attachment_failure_then_retry_uses_same_revision():
         )
 
     before = len(events)
-    with pytest.raises(Unavailable, match="文書を取得できません"):
+    with expected_error(Unavailable, match="文書を取得できません"):
         asyncio.run(try_unavailable())
     assert events[before:] == [progress], "再試行や取得成功を通知しない"
 
@@ -1405,6 +1608,83 @@ def test_publication_control_explains_each_effect():
     assert scenes["110-revision-grant"].startswith("PUB-048：")
 
 
+def test_document_create_recovery_contract(expected_error):
+    """作成確定後の取得失敗で新たな作成要求を出さず、同条件だけで作成済み文書を開く。"""
+    import asyncio
+    from copy import deepcopy
+
+    class ServiceUnavailable(ValueError):
+        pass
+
+    source = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    names = {"created_document", "open_created_document", "create_doc", "prepare_import"}
+    functions = [item for item in source.body if isinstance(item, ast.AsyncFunctionDef) and item.name in names]
+    assert len(functions) == len(names)
+    from types import SimpleNamespace
+
+    proposed = {"steps": ["admin"], "access_steps": []}
+    sent, opened = [], []
+    confirmations = [False, True]
+    project = ["project"]
+    pending, state = {}, {}
+    obj = {"id": "created"}
+    faults = {"create": True, "open": True}
+
+    async def request(path, method, payload):
+        assert path == "documents" and method == "POST"
+        sent.append(deepcopy(payload))
+        if faults["create"]:
+            raise ServiceUnavailable("作成不能")
+        return obj
+
+    async def open_doc(data, workspace, *, recover_created):
+        assert workspace and recover_created
+        opened.append(data["id"])
+        if faults["open"]:
+            raise ServiceUnavailable("取得不能")
+        state.update(view={"settings": {"id": data["id"]}}, denied=False)
+
+    namespace = {
+        "request": request,
+        "open_doc": open_doc,
+        "conditions": lambda: deepcopy(proposed),
+        "value": lambda key: project[0] if key == "project" else None,
+        "state": state,
+        "ServiceUnavailable": ServiceUnavailable,
+        "window": SimpleNamespace(confirm=lambda _: confirmations.pop(0)),
+    }
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(FRONT / "workspace.py"), "exec"), namespace)
+
+    with asyncio.Runner() as runner:
+        with expected_error(ValueError, match="作成の結果を確認できません"):
+            runner.run(namespace["create_doc"](pending))
+        assert pending == {"uncertain": True} and len(sent) == 1
+        faults["create"] = False
+        with expected_error(ValueError, match="再実行を中止"):
+            runner.run(namespace["create_doc"](pending))
+        assert len(sent) == 1
+        with expected_error(ValueError, match="文書は作成済み"):
+            runner.run(namespace["create_doc"](pending))
+        assert pending["document"] == obj and len(sent) == 2
+        project[0] = "another"
+        with expected_error(ValueError, match="元の条件"):
+            runner.run(namespace["create_doc"](pending))
+        assert len(sent) == 2 and opened == ["created"]
+        project[0] = "project"
+        proposed["steps"] = []
+        with expected_error(ValueError, match="元の条件"):
+            runner.run(namespace["prepare_import"]("project", {}, pending))
+        assert len(sent) == 2
+        proposed["steps"] = ["admin"]
+        faults["open"] = False
+        runner.run(namespace["prepare_import"]("project", {"title": "合成"}, pending))
+        assert len(sent) == 2 and opened == ["created", "created"]
+        assert state["view"]["intake"] == {"title": "合成"}
+        fresh = {}
+        runner.run(namespace["create_doc"](fresh))
+        assert len(sent) == 3
+
+
 def test_editor_structure_contract():
     """編集の見出し・リスト・表の追加行と未対応原文を損なわず、PCと狭幅のIME取消・再保存をブラウザーで実行する。"""
     from packages.frontend.src.web_app.editor import blocks, sections, visual_blocks
@@ -1438,3 +1718,529 @@ def test_editor_structure_contract():
     assert 'Input.imeSetComposition",{text:"",selectionStart:0,selectionEnd:0}' in scenario
     assert "変換を取り消して選択前の原文を保持する" in scenario
     assert "[1280,390]" in scenario
+
+
+def test_recent_product_guide_guard(expected_error):
+    """作業版・閲覧状況のページ、作成復帰、整形原文の各業務案内と実追試の同時欠落や誤リンクを拒む。"""
+    from copy import deepcopy
+
+    from packages.tools.ci.guide_traceability import (
+        MAP,
+        RECENT_PRODUCT_STEPS,
+        browser_sources,
+        load,
+        validate_recent_guides,
+    )
+
+    manifest = load(MAP)
+    followups = load(Path("tests/e2e/guide_followups.json"))
+    guides = {shot: (role, page, instruction) for role, rows in GUIDES.items() for page, shot, instruction in rows}
+    sources = browser_sources()
+    assert len(RECENT_PRODUCT_STEPS) == 27
+    assert {row[1] for row in RECENT_PRODUCT_STEPS} == {"QA-133", "QA-134", "QA-141", "UI-053", "UI-054", "UI-055"}
+    validate_recent_guides(manifest, guides, followups, sources)
+    for shot, cid, role, slug, file, marker, cues in RECENT_PRODUCT_STEPS:
+        bad, steps, registered = deepcopy(manifest), guides.copy(), followups.copy()
+        # 正本・索引・表示案内を同時に削除しても、この機能の登録自体を必須にする。
+        for key in ("screens", "guide"):
+            bad["user"][cid][key].remove(shot)
+        bad["manual_steps"].pop(shot)
+        steps.pop(shot)
+        registered.pop(shot)
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(bad, steps, registered, sources)
+        bad = deepcopy(manifest)
+        bad["user"][cid]["followups"].remove(["portal", "tests/e2e/flows/" + file, marker])
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(bad, guides, followups, sources)
+        # 案内と索引が別の条件を指したり、注意事項の意味を同時に失ったりしてはいけない。
+        broken = deepcopy(followups)
+        broken[shot][-1] = "UI-001"
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, broken, sources)
+        bad, steps = deepcopy(manifest), guides.copy()
+        instruction = guides[shot][2].replace(cues[0], "別の操作")
+        bad["manual_steps"][shot] = instruction
+        steps[shot] = (*guides[shot][:2], instruction)
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(bad, steps, followups, sources)
+        broken_sources = deepcopy(sources)
+        path = Path("tests/e2e/flows") / file
+        broken_sources["portal"][path] = broken_sources["portal"][path].replace(marker, "別の観測")
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, followups, broken_sources)
+        broken_sources = deepcopy(sources)
+        broken_sources["portal"][path] = broken_sources["portal"][path].replace(f'"{shot}"', '"別の撮影"')
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, followups, broken_sources)
+
+
+def test_structured_quote_projection():
+    """引用原文を見出し・箇条書き・表・コード・添付の表示位置へ一意に対応させ、曖昧な引用は節だけを示す。"""
+    from packages.frontend.src.web_app.editor import (
+        blocks,
+        source_blocks,
+        structured_quote,
+        table_quotes,
+        unique_quote,
+    )
+    from packages.frontend.src.web_app.markdown_import import reader_ranges
+
+    def visible(pieces, bounds):
+        text = "".join(value for _, value in pieces)
+        return text[slice(*bounds)] if bounds is not None else ""
+
+    for raw, excerpt, expected in (
+        ("- **印刷の提出は4営業日以内。** 続き", "- **印刷の提出は4営業日以内。", "印刷の提出は4営業日以内。"),
+        ("1. 確認書を提出する。 次", "1. 確認書を提出する。", "確認書を提出する。"),
+        ("## 提出期限です。", "## 提出期限です。", "提出期限です。"),
+        ("期限 **期限**", "**期限**", "期限"),
+        ("==**先頭 原文 後尾**==", "原文", "原文"),
+        ("> 監査票の提出は毎月10日です。", "> 監査票の提出は毎月10日です。", "> 監査票の提出は毎月10日です。"),
+        (
+            "\x60\x60\x60settings\n**コードの確認値は42です。**\n\x60\x60\x60",
+            "**コードの確認値は42です。",
+            "**コードの確認値は42です。",
+        ),
+    ):
+        [(tag, entries, source)] = source_blocks(raw)
+        assert blocks(raw) == [(tag, entries)]
+        if tag in ("ol", "ul"):
+            [entries], [source] = entries, source
+        bounds = structured_quote(source, excerpt, tag)
+        assert visible(entries, bounds) == expected
+    assert structured_quote("期限 **期限**", "**期限**", "p") == (3, 5), "同じ表示文字の手前側を誤って強調しない"
+    assert unique_quote("確認です。\n確認です。", "確認です。") is None
+    assert unique_quote("aaa", "aa") is None
+    assert unique_quote("他の節の原文です。", "この節の引用") is None
+    assert unique_quote("本文", "") is None
+    table = "|項目|条件|\n|---|---|\n|点検|**点検証明は7営業日以内。**|\n|確認|A\\|B|"
+    [(tag, rows, raw_rows)] = source_blocks(table)
+    assert tag == "table" and blocks(table) == [(tag, rows)]
+    assert raw_rows == ["|項目|条件|", "|点検|**点検証明は7営業日以内。**|", "|確認|A\\|B|"]
+    excerpt = "|点検|**点検証明は7営業日以内。"
+    assert [
+        visible(cell, bounds) for cell, bounds in zip(rows[1], table_quotes(raw_rows[1], excerpt), strict=True)
+    ] == [
+        "点検",
+        "点検証明は7営業日以内。",
+    ]
+    assert table_quotes(raw_rows[0], excerpt) == [None, None]
+    assert table_quotes(raw_rows[2], excerpt) == [None, None]
+    assert [
+        visible(cell, bounds) for cell, bounds in zip(rows[2], table_quotes(raw_rows[2], r"A\|B"), strict=True)
+    ] == ["", "A|B"]
+    assert table_quotes(raw_rows[2], "|B") == [None, None], "エスケープ途中を表示上の根拠にしない"
+    text = "添付資料は[照合票](./照合票.txt)です。"
+    labels = list(reader_ranges(text, ["照合票.txt"]))
+    assert labels == [
+        ("添付資料は", None, None, (0, 5)),
+        ("照合票", "attachment", "照合票.txt", (6, 9)),
+        ("です。", None, None, (21, 24)),
+    ]
+    assert [text[start:end] for _, _, _, (start, end) in labels] == [label for label, _, _, _ in labels]
+    # 通常文字・既存の強調文字・強調なしのDOMと引用属性を独立に確かめる。
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    source = ast.parse((FRONT / "reader_ai.py").read_text())
+    function = next(
+        node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "draw_evidence"
+    )
+    calls = []
+
+    def tag(name):
+        @contextmanager
+        def wrapper():
+            calls.append(("open", name))
+            yield
+            calls.append(("close", name))
+
+        def add(*args, **attributes):
+            if not args:
+                return wrapper()
+            calls.append((name, args[0], attributes))
+            return None
+
+        return add
+
+    ns = {"t": SimpleNamespace(**{name: tag(name) for name in ("span", "strong", "mark", "em", "code")})}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec"), ns)
+    draw = ns["draw_evidence"]
+    quote = {"data_reader_quote": True, "tabindex": "-1"}
+    for kind, outer, inner in (
+        ("span", "span", "span"),
+        ("strong", "strong", "span"),
+        ("strong_mark", "strong", "mark"),
+        ("mark", "mark", "span"),
+        ("code", "code", "span"),
+    ):
+        calls.clear()
+        draw([(kind, "前根拠後")], (1, 3))
+        assert calls == [
+            ("open", outer),
+            (inner, "前", {}),
+            ("mark", "根拠", quote),
+            (inner, "後", {}),
+            ("close", outer),
+        ]
+    calls.clear()
+    draw([("span", "前"), ("strong_mark", "根拠"), ("span", "後")], (1, 3))
+    assert calls == [
+        ("span", "前", {}),
+        ("open", "strong"),
+        ("mark", "根拠", quote),
+        ("close", "strong"),
+        ("span", "後", {}),
+    ]
+    calls.clear()
+    draw([("strong_mark", "既存の強調"), ("span", "通常")], None)
+    assert calls == [("open", "strong"), ("mark", "既存の強調", {}), ("close", "strong"), ("span", "通常", {})]
+    calls.clear()
+    handled = []
+    draw([("span", "添付")], (0, 2), lambda kind, text, selection: handled.append((kind, text, selection)) or True)
+    assert handled == [("span", "添付", (0, 2))] and calls == []
+
+    flow = Path("tests/e2e/flows/reader_structured_quote157.cjs").read_text()
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    assert entry.count('require("./flows/reader_structured_quote157.cjs")') == 1
+    assert "[structured-quote-exact]" in flow and "[structured-quote-ambiguous]" in flow
+    assert "[structured-quote-attachment]" in flow and "[1280,390]" in flow
+
+
+def test_reader_external_link_contract():
+    """編集時の安全なHTTPリンクだけを原文と対応づけて表示し、認証情報・危険形式・コード・画像は文字として保つ。"""
+    from packages.frontend.src.web_app.editor import external_href, inline_link
+    from packages.frontend.src.web_app.markdown_import import reader_ranges
+
+    allowed = ("https://example.test/guide?mode=read", "http://example.test:8443/path", "https://例.example/a")
+    for href in allowed:
+        assert external_href(href) == href
+        assert inline_link("参照", href) == f"[参照]({href})"
+    invalid = (
+        "javascript:alert",
+        "ftp://example.test/x",
+        "data:text/html,x",
+        "//example.test",
+        "https://name@example.test/x",
+        "https://user:password@example.test/x",
+        "https://example.test:99999/x",
+        "https://[broken/x",
+        "https://example.test/\n",
+        "https://example.test\\other",
+        "https://example.test/<tag>",
+        "https://example.test/\x00",
+    )
+    for href in invalid:
+        assert external_href(href) is None
+        assert inline_link("参照", href) is None
+    source = "前[参照](https://example.test/guide?mode=read)後[添付](./資料.xlsx)"
+    ranges = list(reader_ranges(source, ["資料.xlsx"], external_href))
+    assert [(label, kind, href) for label, kind, href, _ in ranges] == [
+        ("前", None, None),
+        ("参照", "external", allowed[0]),
+        ("後", None, None),
+        ("添付", "attachment", "資料.xlsx"),
+    ]
+    for label, _, _, (start, end) in ranges:
+        assert source[start:end] == label
+    for source in (
+        *[f"[参照]({href})" for href in invalid],
+        "\x60[コード](https://example.test/code)\x60",
+        "![画像](https://example.test/p.png)",
+        r"\[エスケープ](https://example.test/x)",
+        "[存在しない添付](./none.xlsx)",
+    ):
+        assert list(reader_ranges(source, ["資料.xlsx"], external_href)) == [
+            (source, None, None, (0, len(source)))
+        ]
+    flow = Path("tests/e2e/flows/reader_external_link160.cjs").read_text()
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    assert entry.count('require("./flows/reader_external_link160.cjs")') == 1
+    assert all(
+        marker in flow
+        for marker in (
+            "[external-link-safe-only]",
+            "[external-link-no-embed]",
+            "[external-link-no-automatic-fetch]",
+            "[external-link-citation]",
+            "[external-link-explicit-popup]",
+        )
+    )
+
+
+def test_formatted_link196():
+    """リンクのラベルに太字・マーカーを付けても原文・整形・引用・安全なリンク先の対応を失わない。"""
+    from packages.frontend.src.web_app.editor import (
+        body_inline,
+        combined_markup,
+        display_offset,
+        external_href,
+        link_label_projection,
+        source_blocks,
+        structured_quote,
+        visual_inline,
+    )
+    from packages.frontend.src.web_app.markdown_import import reader_ranges
+
+    href = "https://example.test/format"
+    for label, outer in (
+        ("**参照先**", "span"),
+        ("==参照先==", "span"),
+        ("==**参照先**==", "span"),
+        ("参照先", "strong"),
+        ("参照先", "mark"),
+        ("参照先", "strong_mark"),
+    ):
+        plain = f"[{label}]({href})"
+        raw = {"span": plain, "strong": f"**{plain}**", "mark": f"=={plain}==", "strong_mark": f"**=={plain}==**"}[
+            outer
+        ]
+        assert body_inline(raw) == [(outer, plain)]
+        assert list(visual_inline(raw)) == [("link" if outer == "span" else f"link_{outer}", label, href)]
+        assert source_blocks(raw) == [("p", [(outer, plain)], raw)]
+        assert display_offset(raw, len(raw)) == len(plain)
+        assert list(reader_ranges(plain, [], external_href)) == [(label, "external", href, (1, len(label) + 1))]
+        assert "".join(text for _, text in link_label_projection(label)[0]) == "参照先"
+    assert combined_markup("span", "span") == "span"
+    assert combined_markup("strong", "span") == combined_markup("strong", "strong") == "strong"
+    assert combined_markup("mark", "mark") == "mark"
+    assert combined_markup("mark", "strong") == combined_markup("strong_mark", "strong") == "strong_mark"
+    assert combined_markup("strong", "code") == "code"
+    assert link_label_projection("**参照先**", (3, 4)) == ([("strong", "参照先")], (1, 2))
+    assert link_label_projection("**参照先**", (0, 2))[1] is None
+    assert link_label_projection("**参照先**", (2, 5))[1] == (0, 3)
+    attach = "[==**資料**==](./資料.xlsx)"
+    assert list(reader_ranges(attach, ["資料.xlsx"], external_href)) == [
+        ("==**資料**==", "attachment", "資料.xlsx", (1, 11))
+    ]
+    assert list(reader_ranges(attach, [], external_href)) == [(attach, None, None, (0, len(attach)))]
+    sentence = "前" + attach + "後"
+    assert body_inline(sentence) == [("span", sentence)]
+    span = structured_quote(sentence, "後", "p")
+    assert span == (len(sentence) - 1, len(sentence))
+    assert structured_quote(sentence, attach, "p") == (1, len(sentence) - 1)
+    for raw in (f"`[参照先]({href})`", f"![画像]({href})", rf"\[参照先]({href})", "[危険](javascript:alert)"):
+        assert all(not kind.startswith("link") for kind, _, _ in visual_inline(raw))
+    assert list(visual_inline("前[参照先](" + href + ")後")) == [
+        ("span", "前", None),
+        ("link", "参照先", href),
+        ("span", "後", None),
+    ]
+    assert list(visual_inline("前 **[参照先](" + href + ") 後**")) == [
+        ("span", "前 ", None),
+        ("link_strong", "参照先", href),
+        ("strong", " 後", None),
+    ]
+    # 本物の描画関数を、ネスト・リンク先・引用属性を記録する合成DOM上で独立照合。
+    from contextlib import contextmanager
+
+    calls = []
+
+    class Tags:
+        def __getattr__(self, tag):
+            def invoke(label=None, **attrs):
+                if label is not None:
+                    calls.append(("text", tag, label, attrs))
+                    return None
+
+                @contextmanager
+                def scope():
+                    calls.append(("open", tag, attrs))
+                    try:
+                        yield
+                    finally:
+                        calls.append(("close", tag))
+
+                return scope()
+
+            return invoke
+
+    def evidence(pieces, selection):
+        calls.append(("evidence", pieces, selection))
+
+    def attachment_button(name, doc, *, inline_label, quoted, render_label):
+        calls.append(("attachment", name, doc["id"], inline_label, quoted))
+        render_label()
+
+    def work_button(label, fn, *args, render_label, **kwargs):
+        assert args == ("document", "資料.xlsx", True, "version")
+        calls.append(("work", label))
+        render_label()
+
+    source = ast.parse((FRONT / "workspace.py").read_text(encoding="utf-8"))
+    draw = next(
+        node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "draw_inline_links"
+    )
+    scope = {
+        "t": Tags(),
+        "reader_ranges": reader_ranges,
+        "external_href": external_href,
+        "link_label_projection": link_label_projection,
+        "draw_evidence": evidence,
+        "reader_attachment_button": attachment_button,
+        "button": work_button,
+        "download": object(),
+    }
+    exec(compile(ast.Module(body=[draw], type_ignores=[]), "<draw>", "exec"), scope)
+    renderer = scope["draw_inline_links"]
+    doc = {"attachments": ["資料.xlsx"], "document": "document", "id": "version"}
+    external = f"[**参照先**]({href})"
+    assert renderer("span", external, doc, False, (1, len("**参照先**") + 1))
+    assert (
+        "open",
+        "a",
+        {"href": href, "target": "_blank", "rel": "noopener noreferrer", "data_reader_quote": True},
+    ) in calls
+    assert ("evidence", [("strong", "参照先")], None) in calls
+    calls.clear()
+    assert renderer("span", external, doc, False, (3, 4))
+    assert ("evidence", [("strong", "参照先")], (0, 1)) in calls
+    calls.clear()
+    assert renderer("strong_mark", attach, doc, False)
+    assert calls[0][0:2] == ("open", "strong")
+    assert calls[1][0:2] == ("open", "mark")
+    assert ("attachment", "資料.xlsx", "version", "資料", False) in calls
+    assert ("evidence", [("strong_mark", "資料")], None) in calls
+    calls.clear()
+    assert renderer("span", attach, doc, True)
+    assert ("work", "資料") in calls
+    calls.clear()
+    assert not renderer("code", external, doc, False)
+    assert not renderer("span", "[危険](javascript:alert)", doc, False)
+    assert not renderer("span", attach, doc | {"attachments": []}, False)
+    assert calls == []
+    flow = Path("tests/e2e/flows/formatted_link196.cjs").read_text()
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    assert entry.count('require("./flows/formatted_link196.cjs")') == 1
+    for marker in (
+        "formatted-link-draft-roundtrip",
+        "formatted-link-publication",
+        "formatted-link-quote",
+        "formatted-link-safety",
+        "formatted-link-same-file",
+        "formatted-link-revoked",
+    ):
+        assert f"[{marker}]" in flow
+
+
+def test_writer_external_link_guide_contract(expected_error):
+    """安全リンクを実際の執筆操作から同じ公開版へ保存し、案内の画面・役割・試験の欠落を拒否する。"""
+    from copy import deepcopy
+
+    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.tools.ci.guide_traceability import MAP, browser_sources, load, validate_recent_guides
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    followups = load(Path("tests/e2e/guide_followups.json"))
+    guides = {key: (role, page, instruction) for role, steps in GUIDES.items() for page, key, instruction in steps}
+    entry = Path("tests/e2e/portal.cjs").read_text()
+    source = sources["portal"][Path("tests/e2e/flows/editor_external_link166.cjs")]
+    assert entry.count('require("./flows/editor_external_link166.cjs")(browser,portal,captureOn)') == 1
+    assert "assert.deepEqual(writerLinks,[1280,390])" in entry
+    assert all(
+        marker in source
+        for marker in (
+            "[writer-link-reject-preserves]",
+            "[writer-link-rich-raw]",
+            "[writer-link-reloaded]",
+            "[writer-link-publication]",
+            "[writer-link-no-automatic-fetch]",
+            'page.waitForEvent("dialog")',
+            'activate(button("リンク"))',
+            "await page.reload()",
+        )
+    )
+    for shot in ("166-writer-link-reloaded-pc", "166-writer-link-reloaded-mobile"):
+        assert followups[shot] == ["執筆する人", "編集・承認", "#/workspace", "UI-053"]
+        assert shot in manifest["user"]["UI-053"]["guide"]
+        broken = deepcopy(sources)
+        path = Path("tests/e2e/flows/editor_external_link166.cjs")
+        broken["portal"][path] = source.replace(f'"{shot}"', '"missing-image"')
+        with expected_error(ValueError, match=shot):
+            validate_recent_guides(manifest, guides, followups, broken)
+
+
+def test_guide_report_image_and_role_entry_contract(tmp_path, expected_error):
+    """条件固有の観測点と指定役割の入口を維持し、原画・赤枠・実画面の欠測や形式・寸法不一致を拒否する。"""
+    from copy import deepcopy
+
+    from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT
+    from packages.tools.ci.guide_images import FILES
+    from packages.tools.ci.guide_traceability import (
+        MAP,
+        WORKFLOW_CHECKPOINTS,
+        browser_sources,
+        load,
+        validate_workflow_checkpoints,
+        verify_browser,
+    )
+    from tests.distribution_fixtures import _png, guide_image_evidence
+
+    source = {"sha": "fixture", "run": "1"}
+    receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": key, "result": "成功", "elapsed_ms": 1} for key in COMMANDS],
+    }
+    (tmp_path / RUN_RECEIPT.name).write_text(json.dumps(receipt))
+    images = tmp_path / "screenshots"
+    guide = guide_image_evidence(images / "guide-images")
+    primary = images / "one.png"
+    primary.write_bytes(_png(390, 80))
+    screens = {"one": "fixture"}
+    assert verify_browser(tmp_path, screens, source) == receipt
+    primary.write_bytes(b"")
+    with expected_error(ValueError, match="PNG形式"):
+        verify_browser(tmp_path, screens, source)
+    primary.write_bytes(_png(390, 80))
+    extra = images / "unknown.png"
+    extra.write_bytes(_png(391, 80))
+    with expected_error(ValueError, match="欠落・余剰"):
+        verify_browser(tmp_path, screens, source)
+    extra.unlink()
+    selected = next(name for name in sorted(FILES) if name.endswith("-marked.png"))
+    path = guide / selected
+    original = path.read_bytes()
+    path.unlink()
+    with expected_error(ValueError, match="不足"):
+        verify_browser(tmp_path, screens, source)
+    path.symlink_to(guide / selected.replace("-marked.png", "-original.png"))
+    with expected_error(ValueError, match="画像がありません"):
+        verify_browser(tmp_path, screens, source)
+    path.unlink()
+    path.write_bytes(_png(8000, 80))
+    with expected_error(ValueError, match="画像寸法"):
+        verify_browser(tmp_path, screens, source)
+    path.write_bytes(original)
+    assert verify_browser(tmp_path, screens, source) == receipt
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    validate_workflow_checkpoints(manifest, sources)
+    for cid, refs in WORKFLOW_CHECKPOINTS.items():
+        bad = deepcopy(manifest)
+        bad["outside"][cid] = "誤分類"
+        bad["user"].pop(cid)
+        with expected_error(ValueError, match=cid):
+            validate_workflow_checkpoints(bad, sources)
+        bad = deepcopy(manifest)
+        bad["user"][cid]["followups"].remove(list(refs[0]))
+        with expected_error(ValueError, match=cid):
+            validate_workflow_checkpoints(bad, sources)
+        stage, file, marker = refs[0]
+        broken = deepcopy(sources)
+        broken[stage][Path(file)] = broken[stage][Path(file)].replace(marker, "missing")
+        affected = next(key for key, definitions in WORKFLOW_CHECKPOINTS.items() if refs[0] in definitions)
+        with expected_error(ValueError, match=affected):
+            validate_workflow_checkpoints(manifest, broken)
+
+    script = Path("tests/e2e/guide_check.cjs").read_text()
+    role_flow = script[script.index("async function roleGuideLinks") :]
+    assert 'await roleGuideLinks("管理者")' in role_flow
+    assert "await checkImages(step,id)" in role_flow
+    assert "await checkRoute(step,id,heading,route)" in role_flow
+    assert "await destination.click()" in script
+    assert "[guide-role-routes-all]" in script
+    assert "assert.deepEqual([...checkedRoutes].sort(),[...guideIds].sort()" in script

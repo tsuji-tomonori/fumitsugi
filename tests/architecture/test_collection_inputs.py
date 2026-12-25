@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-import pytest
 from pydantic import ValidationError
 
 from packages.backend.src.schemas import (
@@ -18,7 +17,7 @@ from packages.backend.src.schemas import (
 from packages.tools.build_frontend import editor_contract
 
 
-def test_collection_input_limits():
+def test_collection_input_limits(expected_error):
     """閲覧先・承認省略・文書メタデータの上限を選択前に保ち、新規・変更・下書きで訂正後だけ反映する。"""
     fields = editor_contract()["FORM_FIELDS"]
     for key, models, attr in (
@@ -41,7 +40,7 @@ def test_collection_input_limits():
                 (legacy,) = (
                     candidate
                     for candidate in items["anyOf"]
-                    if candidate.get("type") == "string" and "pattern" not in candidate
+                    if candidate.get("type") == "string" and candidate.get("x-strip-whitespace") is True
                 )
                 (stored,) = (
                     candidate
@@ -74,11 +73,11 @@ def test_collection_input_limits():
     for attr in ("steps", "access_steps"):
         assert getattr(RouteSettings(**{attr: [legacy] * 32}), attr) == [legacy] * 32
         assert getattr(RouteSettings(**{attr: [graph]}), attr)[0].model_dump() == graph
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             RouteSettings(**{attr: [legacy + "字"]})
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             RouteSettings(**{attr: [legacy] * 33})
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             RouteSettings(**{attr: [graph] * 33})
         for invalid in (
             {"id": "a" * 25},
@@ -91,18 +90,18 @@ def test_collection_input_limits():
             {"unless_any": ["字" * 201]},
             {"unless_any": ["a"] * 33},
         ):
-            with pytest.raises(ValidationError):
+            with expected_error(ValidationError):
                 RouteSettings(**{attr: [graph | invalid]})
     values = [f"key-{n}" for n in range(33)]
     valid = Document(project="project", auto_values=values[:32], viewers=values[:32])
     assert valid.auto_values == valid.viewers == values[:32]
-    with pytest.raises(ValidationError):
+    with expected_error(ValidationError):
         Document(project="project", viewers=values)
-    with pytest.raises(ValidationError):
+    with expected_error(ValidationError):
         Document(project="project", auto_values=values)
-    with pytest.raises(ValidationError):
+    with expected_error(ValidationError):
         PersonalDraft(title="文書", text="本文", expected=1, generation=0, metadata=values)
-    with pytest.raises(ValidationError):
+    with expected_error(ValidationError):
         Rule(project="project", title="規程", checks=["字" * 201])
 
     flow = Path("tests/e2e/flows/collection_limits115.cjs").read_text()

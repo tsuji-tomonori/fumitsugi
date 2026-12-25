@@ -55,17 +55,19 @@ def encode(texts, prefix, stats):
             batch = json.loads(stream.read())
             if not isinstance(batch, list) or not all(valid_vector(row) for row in batch):
                 raise ValueError("推論の形式が一致しません。")
+            if len(batch) != len(payload["texts"]):
+                raise ValueError("推論の件数が一致しません。")
+            if any(len(row) != len(rows[0] if rows else batch[0]) for row in batch):
+                raise ValueError("推論の次元が一致しません。")
             rows.extend(batch)
-    if len(rows) != len(texts):
-        raise ValueError("推論の件数が一致しません。")
     return rows
 
 
 def similar(query, sections, scores):
-    from packages.agent.src.retrieval import rank
+    from packages.agent.src.retrieval import evidence_key, rank
 
     lexical = rank(query, sections)
-    positions = {(s["revision"], s["section"]): i for i, s in enumerate(lexical)}
+    positions = {evidence_key(s): i for i, s in enumerate(lexical)}
     if not scores:
         return lexical
     from botocore.exceptions import BotoCoreError, ClientError
@@ -80,8 +82,8 @@ def similar(query, sections, scores):
         return lexical
     results = []
     for s in sections:
-        key = s["revision"], s["section"]
-        candidate = scores.get(key)
+        key = evidence_key(s)
+        candidate = None if s.get("native") else scores.get((s["revision"], s["section"]))
         if isinstance(candidate, dict):
             candidate = (
                 candidate["values"] if model_used.get() and candidate["model"] == model_used.get() else None

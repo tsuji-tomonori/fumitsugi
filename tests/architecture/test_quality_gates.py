@@ -421,7 +421,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     )
     infra = "packages/infra/app.py"
     shared = "packages/infra/other.py"
-    runtime = "packages/backend/src/wiki.py"
+    runtime = "packages/backend/src/unregistered_runtime_fixture.py"
     backend = "packages/backend/src/operations.py"
     agent = "packages/agent/src/embeddings.py"
     reviews = "packages/backend/src/reviews.py"
@@ -431,10 +431,42 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         infra,
         shared,
         backend,
+        "packages/backend/src/catalog.py",
+        "packages/backend/src/native_review.py",
+        "packages/backend/src/publication_review_data.py",
+        "packages/backend/src/native_evidence.py",
+        "packages/backend/src/schemas.py",
+        "packages/backend/src/outbox.py",
+        "packages/backend/src/worker.py",
+        "packages/backend/src/verification_cleanup.py",
+        "packages/backend/src/messages.py",
+        "packages/backend/src/activity.py",
+        "packages/backend/src/directory.py",
+        "packages/backend/src/insights.py",
+        "packages/backend/src/organization_changes.py",
+        "packages/backend/src/spreadsheet.py",
+        "packages/backend/src/governance.py",
+        "packages/backend/src/api.py",
+        "packages/backend/src/wiki.py",
+        "packages/tools/ci/native_spreadsheet_floor.py",
+        "packages/tools/ci/approval_graph_rollout.py",
+        "packages/tools/ci/native_perf_receipt.py",
+        "packages/tools/ci/native_travel_receipt.py",
+        "packages/tools/ci/production_receipt.py",
+        "packages/backend/src/responses/common.py",
+        "packages/backend/src/responses/knowledge.py",
+        "packages/backend/src/responses/documents.py",
+        "packages/backend/src/responses/governance.py",
         agent,
+        "packages/agent/src/candidates.py",
         reviews,
         "packages/backend/src/event_log.py",
         "packages/model/src/decision.py",
+        "packages/model/src/spreadsheet_formula.py",
+        "packages/model/src/spreadsheet_functions.py",
+        "packages/model/src/spreadsheet_data_table.py",
+        "packages/model/src/spreadsheet_pivot.py",
+        "packages/model/src/spreadsheet_chart.py",
         "packages/database/src/store.py",
         frontend,
         tools,
@@ -461,6 +493,74 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/backend/src/errors.py",
         "packages/backend/src/responses/permissions.py",
         "packages/backend/src/responses/security.py",
+        "packages/tools/ci/monthly.py",
+        "packages/tools/ci/native_print_evidence.py",
+        "packages/tools/ci/release.py",
+        "packages/tools/ci/cognito/index.py",
+        "packages/tools/ci/assurance.py",
+        "packages/tools/ci/guide_images.py",
+        "packages/tools/testing/recovery_evidence.py",
+        "packages/tools/testing/authorization_cases.py",
+        "packages/tools/testing/compare_lean.py",
+        "packages/tools/testing/decision_orders.py",
+        "packages/tools/testing/interruptions.py",
+        "packages/tools/testing/publication_replay.py",
+        "packages/tools/ci/alias_history.py",
+        "packages/tools/ci/auth_smoke.py",
+        "packages/tools/ci/guide_range_probe.py",
+        "packages/tools/ci/guide_stage_ranges.py",
+        "packages/tools/ci/browser_download.py",
+        "packages/tools/testing/screen_routes.py",
+        "packages/tools/testing/reader_actions99.py",
+        "packages/tools/testing/admin_actions99.py",
+        "packages/tools/testing/reader_journey99.py",
+        "packages/tools/testing/access_actions99.py",
+        "packages/tools/testing/writer_journey99.py",
+        "packages/tools/testing/settings_actions99.py",
+        "packages/tools/testing/operations_policy96.py",
+        "packages/tools/testing/lifecycle_policy96.py",
+        "packages/tools/testing/remaining_policy96.py",
+        "packages/tools/testing/archive_policy96.py",
+        "packages/tools/testing/graph_policy96.py",
+        "packages/tools/testing/native_policy96.py",
+        "packages/tools/testing/cedar_observations.py",
+        "packages/tools/testing/storage_trace.py",
+        "packages/tools/testing/storage_evidence.py",
+        "packages/tools/testing/storage_routes.py",
+        "packages/tools/testing/paging_evidence.py",
+        "packages/tools/testing/browser_contract.py",
+        "packages/tools/testing/browser_actions.py",
+        "packages/tools/testing/release_drill.py",
+        "packages/tools/ci/native_distribution.py",
+        "packages/tools/ci/native_guide_index.py",
+        "packages/tools/ci/native_pyodide_unit.py",
+        "packages/tools/ci/lifecycle.py",
+        "packages/tools/ci/rollout.py",
+        "packages/tools/testing/type_detection.py",
+        "packages/tools/ci/quint_checks.py",
+        "packages/tools/ci/dependencies.py",
+        "packages/tools/build_encoder.py",
+        "packages/tools/testing/tools_cli_coverage.py",
+        "packages/tools/testing/frontend_build_coverage.py",
+        "packages/tools/testing/lambda_build_coverage.py",
+        "packages/tools/ci/capacity.py",
+        "packages/tools/testing/audit_scale.py",
+        "packages/tools/testing/wiki_scale.py",
+        "packages/tools/log_inventory.py",
+        "packages/tools/ci/browser_coverage.py",
+        "packages/tools/ci/native_spreadsheet_coverage.py",
+        "packages/tools/ci/native_spreadsheet_browser.py",
+        "packages/tools/testing/evidence.py",
+        "packages/tools/testing/mutation.py",
+        "packages/tools/ci/reachability.py",
+        "packages/tools/testing/frontend_pyodide_unit.py",
+        "packages/tools/testing/frontend_coverage_boot.py",
+        "packages/tools/ci/history.py",
+        "packages/tools/ci/history_impact.py",
+        "packages/tools/ci/guide_traceability.py",
+        "packages/tools/ci/incident.py",
+        "packages/tools/ci/objectives.py",
+        "packages/tools/ci/screen_privacy.py",
         "packages/tools/ci/acceptance_verdict.py",
         "packages/tools/testing/condition_results.py",
         "packages/tools/testing/parameter_contract.py",
@@ -468,6 +568,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/crypto_inventory.py",
         "packages/tools/ci/artifact_source.py",
         "packages/tools/ci/design_check.py",
+        "packages/tools/ci/evidence_inputs.py",
         "packages/tools/ci/formal_scope.py",
         "packages/tools/ci/requirements.py",
         "packages/tools/ci/sanitize_evidence.py",
@@ -475,8 +576,15 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
         "packages/tools/ci/core_capture.py",
+        "packages/tools/design_docs.py",
+        "packages/tools/testing/http_trace.py",
+        "packages/tools/testing/recovery.py",
+        "packages/tools/verify.py",
         "packages/tools/ci/browser_trace.py",
         "packages/tools/ci/recover_evidence.py",
+        "packages/tools/testing/http_contracts.py",
+        "packages/tools/testing/body_contract.py",
+        "packages/tools/testing/request_contract.py",
     ]
     full = [*unit, runtime]
     for name in full:
@@ -485,6 +593,16 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         file.write_text("value = 1")
     for filename, scope in (("coverage.json", full), ("unit-coverage.json", unit)):
         package_files = {name: {"summary": counts.copy()} for name in scope}
+        for branchless in (
+            "packages/agent/src/candidates.py",
+            "packages/backend/src/responses/common.py",
+            "packages/backend/src/responses/knowledge.py",
+            "packages/backend/src/responses/documents.py",
+        ):
+            package_files[branchless]["summary"] = dict(
+                num_statements=1, covered_lines=1, num_branches=0, covered_branches=0
+            )
+
         if scenario == "単体分岐欠測" and scope == unit:
             package_files[agent]["summary"].update(covered_branches=0, num_branches=0)
         if scenario == "全体ファイル欠落" and scope == full:
@@ -540,8 +658,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (2160, 2400),
-            "branch": (2040, 2400),
+            "line": (9450, 10500),
+            "branch": (8925, 10500),
         }
         import runpy
         import sys
@@ -559,17 +677,17 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
     else:
         errors = {
             "検査式未実行": "受入条件の未達: .*検査式未実行",
-            "全体ファイル欠落": r"^coverage.json: 網羅率ファイル欠落: .*wiki.py",
+            "全体ファイル欠落": r"^coverage.json: 網羅率ファイル欠落: .*unregistered_runtime_fixture.py",
             "単体ファイル欠落": r"^unit-coverage.json: 網羅率ファイル欠落: .*infra/other.py",
             "全体で対象外補填": r"^coverage.json: 網羅率の対象外ファイル: .*not_in_checkout.py",
-            "単体で対象外補填": r"^unit-coverage.json: 網羅率の対象外ファイル: .*wiki.py",
+            "単体で対象外補填": r"^unit-coverage.json: 網羅率の対象外ファイル: .*unregistered_runtime_fixture.py",
             "ファイル重複": r"^coverage.json: 網羅率のファイル名が重複",
             "全体の詳細欠落": r"^coverage.json: .*missing_lines",
             "全体の行詳細不一致": r"^coverage.json: .*covered_lines",
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 2159/2400",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 9449/10500",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -680,9 +798,16 @@ def test_dependency_artifacts(tmp_path, expected_error):
         provenance.manifest("verification", tmp_path, source, check=True)
 
 
-def test_quint_shard_plan(expected_error):
+def test_quint_shard_plan(tmp_path, expected_error):
     """差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。"""
-    from packages.tools.ci.quint_checks import commands, verify_shards
+    from packages.tools.ci.quint_checks import (
+        commands,
+        implementation_bindings,
+        implementation_nodes,
+        passing_tests,
+        storage_bindings,
+        verify_shards,
+    )
     from packages.tools.ci.suite_layout import SUITES
 
     for path in ("packages/database/src/store.py", "packages/backend/src/api.py", ".github/workflows/check.yml"):
@@ -695,6 +820,65 @@ def test_quint_shard_plan(expected_error):
     for invalid in (results[1:], results + [results[0]], [{**results[0], "exit_codes": [1]}, *results[1:]]):
         with expected_error(ValueError):
             verify_shards(models, invalid)
+
+    from packages.tools.testing.storage_inventory import FORMAL, INVARIANTS
+
+    sha = "a" * 40
+    assert passing_tests(
+        "  ok interruptionTest passed 1 test(s)\n  failed fakeTest passed 1 test(s)\n  ok zeroTest passed 0 test(s)"
+    ) == ["interruptionTest"]
+    for row in results:
+        row["passed_tests"] = sorted(
+            {test for model, _, test, _, _ in FORMAL.values() if row["model"] == "tests/formal/" + model}
+        )
+    report = {"sha": sha, "shards": results}
+    seen = storage_bindings(report, sha)
+    assert (
+        set(seen["verified"]) == FORMAL.keys() and set(seen["unregistered"]) == INVARIANTS.keys() - FORMAL.keys()
+    )
+    with expected_error(ValueError, match="SHA"):
+        storage_bindings(report | {"sha": "b" * 40}, sha)
+    with expected_error(ValueError, match="欠落"):
+        storage_bindings(report | {"shards": results[1:]}, sha)
+    incomplete = [
+        {**row, "passed_tests": []} if row["model"] == "tests/formal/publication.qnt" else row for row in results
+    ]
+    with expected_error(ValueError, match="形式検査の実行が欠落"):
+        storage_bindings(report | {"shards": incomplete}, sha)
+
+    from xml.etree import ElementTree
+
+    from packages.tools.testing.condition_results import CHECKS, check_inventory
+
+    suite = ElementTree.Element("testsuite")
+    for node in implementation_nodes():
+        case = ElementTree.SubElement(suite, "testcase")
+        props = ElementTree.SubElement(case, "properties")
+        ElementTree.SubElement(props, "property", name="nodeid", value=node)
+        for kind, points in check_inventory(node, {}).items():
+            for line in sorted(points):
+                ElementTree.SubElement(props, "property", name=CHECKS[kind], value=str(line))
+    junit = tmp_path / "storage.xml"
+    ElementTree.ElementTree(suite).write(junit)
+    assert set(implementation_bindings(junit, sha, sha)["tests"]) == set(implementation_nodes())
+    with expected_error(ValueError, match="SHA"):
+        implementation_bindings(junit, "b" * 40, sha)
+    last = suite[-1]
+    suite.remove(last)
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="欠落"):
+        implementation_bindings(junit, sha, sha)
+    suite.append(last)
+    skipped = ElementTree.SubElement(last, "skipped")
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="欠落"):
+        implementation_bindings(junit, sha, sha)
+    last.remove(skipped)
+    props = last.find("properties")
+    props.remove(props.find('property[@name="assertion_line"]'))
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="欠落"):
+        implementation_bindings(junit, sha, sha)
 
 
 def test_browser_run_inventory(tmp_path, expected_error):
@@ -773,11 +957,288 @@ def test_browser_run_inventory(tmp_path, expected_error):
         assert not report.exists()
 
 
-def test_mutation_judgement(expected_error):
+def test_guide_range_probe(tmp_path, expected_error):
+    """本物のNodeで案内の観測点を計測し、未実行分岐・重複の一部・未読込・別ソースを成功範囲から区別する。"""
+    import subprocess
+
+    from packages.tools.ci.guide_range_probe import digest, measure, range_status, ranges, spans
+
+    program = tmp_path / "probe.cjs"
+    original = """const assert=require("node:assert/strict");
+const emoji="😀";
+function called(enabled){
+ assert.equal(emoji,"😀","LIVE");
+ if(enabled){ assert.equal(1,1,"BRANCH"); } else { assert.equal(2,2,"DEAD-BRANCH"); }
+ assert.equal(1,1,"DUPLICATED");
+}
+function never(){ assert.equal(9,9,"UNUSED"); assert.equal(1,1,"DUPLICATED"); }
+called(true);
+"""
+    program.write_text(original, encoding="utf-8")
+    unreachable = tmp_path / "unloaded.cjs"
+    unreachable.write_text('throw Error("MISSING")', encoding="utf-8")
+    names = ["LIVE", "BRANCH", "DEAD-BRANCH", "UNUSED", "DUPLICATED"]
+    requested = [(name, program.name, f'"{name}"') for name in names] + [
+        ("MISSING", unreachable.name, '"MISSING"')
+    ]
+    result = measure(["node", program.name], tmp_path, requested)
+    assert result["files"] == {
+        program.name: digest(program.read_bytes()),
+        unreachable.name: digest(unreachable.read_bytes()),
+    }
+    assert [(row["condition"], row["status"], row["occurrences"]) for row in result["rows"]] == [
+        ("LIVE", "全実行範囲あり", [True]),
+        ("BRANCH", "全実行範囲あり", [True]),
+        ("DEAD-BRANCH", "未実行範囲", [False]),
+        ("UNUSED", "未実行範囲", [False]),
+        ("DUPLICATED", "一部実行範囲あり", [True, False]),
+        ("MISSING", "未計測", [None]),
+    ]
+    assert "assert式の評価結果" in result["scope"]
+    assert spans("😀a日b", "日") == [(3, 4)]
+    assert range_status((2, 7), [(0, 10, 1, True), (4, 6, 0, True)]) is False
+    assert range_status((2, 7), [(0, 10, 1, False)]) is None
+    assert range_status((2, 7), []) is None
+    for item in (
+        {"startOffset": 0, "endOffset": 0, "count": 0},
+        {"startOffset": True, "endOffset": 3, "count": 1},
+    ):
+        with expected_error(ValueError, match="実行範囲"):
+            ranges({"functions": [{"isBlockCoverage": True, "ranges": [item]}]})
+    for invalid in ([], requested + [requested[0]]):
+        with expected_error(ValueError, match="欠落または重複"):
+            measure(["node", program.name], tmp_path, invalid)
+    with expected_error(ValueError, match="存在しない観測点"):
+        measure(["node", program.name], tmp_path, [("unknown", program.name, "not written")])
+    with expected_error(ValueError, match="ソース"):
+        measure(["node", program.name], tmp_path, [("outside", "../elsewhere.cjs", "moved")])
+    with expected_error(subprocess.CalledProcessError):
+        measure(["node", "-e", "process.exit(1)"], tmp_path, requested)
+    program.write_text(original + 'require("node:fs").appendFileSync(__filename,"// changed");', encoding="utf-8")
+    with expected_error(ValueError, match="前後"):
+        measure(["node", program.name], tmp_path, requested)
+
+    guide_stage_probe(tmp_path / "stage-fixture", expected_error)
+
+
+def guide_stage_probe(root, expected_error):
+    """各工程を本物のNodeに通し、局所計測と全工程の結果、範囲と合否を区別する。"""
+    from packages.tools.ci.browser_runs import COMMANDS, execute
+    from packages.tools.ci.guide_stage_ranges import (
+        ALL,
+        NONE,
+        SOME,
+        UNKNOWN,
+        GuideStageRanges,
+        check_report,
+        collected,
+        plan,
+        report,
+        sample_status,
+    )
+
+    root.mkdir()
+    for stage, (file, *_) in COMMANDS.items():
+        path = root / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            f'const assert = require("node:assert/strict");\n'
+            'const shared = require("./shared.cjs");\n'
+            f'assert.equal("{stage}", "{stage}", "LIVE-{stage}");\n'
+            f'if (process.env.NO_RANGE_STAGE === "{stage}") process.exit(1);\n'
+            + ("shared.live();\n" if stage == "portal" else ""),
+            encoding="utf-8",
+        )
+    shared = root / "tests/e2e/shared.cjs"
+    shared.write_text(
+        'const assert = require("node:assert/strict");\n'
+        'exports.live = function(){ assert.ok(true, "DUP"); };\n'
+        'exports.dead = function(){ assert.ok(true, "DUP"); assert.ok(true, "DEAD"); };\n',
+        encoding="utf-8",
+    )
+    unobserved = root / "tests/e2e/unobserved.cjs"
+    unobserved.write_text('throw Error("UNLOADED")\n', encoding="utf-8")
+    entry = root / COMMANDS["portal"][0]
+    entry.write_text(entry.read_text() + 'if (false) require("./unobserved.cjs");\n', encoding="utf-8")
+    user = {
+        f"UI-{i:03d}": {"followups": [[stage, file, f"LIVE-{stage}"]]}
+        for i, (stage, (file, *_)) in enumerate(COMMANDS.items(), 1)
+    }
+    user["UI-006"] = {
+        "followups": [
+            ["portal", "tests/e2e/shared.cjs", "DUP"],
+            ["portal", "tests/e2e/shared.cjs", "DEAD"],
+            ["intake", "tests/e2e/shared.cjs", "DUP"],
+            ["portal", "tests/e2e/unobserved.cjs", "UNLOADED"],
+        ]
+    }
+    user["UI-007"] = {"scope": "隔離", "followups": []}
+    manifest = root / "tests/e2e/condition_guide_map.json"
+    manifest.write_text(json.dumps({"user": user}), encoding="utf-8")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
+
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.email=synthetic@example.invalid", "-c", "user.name=Fixture", "commit", "-qm", "fixture")
+    source = {"sha": git("rev-parse", "HEAD"), "run": "synthetic"}
+    receipt = root / "browser-run.json"
+    receipt.write_text(
+        json.dumps(
+            {
+                "source": source,
+                "workers": 1,
+                "stages": [{"id": stage, "result": "成功", "elapsed_ms": 1} for stage in COMMANDS],
+            }
+        ),
+        encoding="utf-8",
+    )
+    receipt_bytes = receipt.read_bytes()
+    expected = plan(root)
+    for edit in (
+        lambda bad: bad["user"]["UI-001"].update(followups=[]),
+        lambda bad: bad["user"]["UI-001"]["followups"][0].__setitem__(1, "tests/e2e/missing.cjs"),
+        lambda bad: bad["user"]["UI-001"]["followups"].append(bad["user"]["UI-001"]["followups"][0]),
+        lambda bad: bad.update(user={}),
+    ):
+        changed = {"user": deepcopy(user)}
+        edit(changed)
+        manifest.write_text(json.dumps(changed), encoding="utf-8")
+        with expected_error(ValueError):
+            plan(root)
+    manifest.write_text(json.dumps({"user": user}), encoding="utf-8")
+    assert len(expected["conditions"]) == 6 and len(expected["observations"]) == 9
+    assert sample_status((1, 8), [(0, 10, 1, True), (4, 6, 0, True)]) == SOME
+    work = root / "measure"
+    work.mkdir()
+    stage_ranges = GuideStageRanges(work, source, 1, root)
+    with expected_error(ValueError, match="実行範囲"):
+        collected(work, root, expected["files"]["portal"])
+    old = Path.cwd()
+    try:
+        os.chdir(root)
+        for stage in ("portal", "intake", "lifecycle"):
+            execute(stage, guide_ranges=stage_ranges)
+        diagnostic = report(source, 1, expected, stage_ranges.stages, official=False)
+        for number in (0, True):
+            with expected_error(ValueError, match="試行"):
+                report(source, number, expected, stage_ranges.stages, official=False)
+        with expected_error(ValueError, match="混ぜられません"):
+            report(source, 1, expected, stage_ranges.stages, official=False, browser_receipt=receipt_bytes)
+        with expected_error(ValueError, match="実行記録"):
+            report(source, 1, expected, stage_ranges.stages, official=True)
+        with expected_error(ValueError, match="二重"):
+            stage_ranges.complete("portal")
+        assert diagnostic["mode"] == "局所診断"
+        assert diagnostic["summary"]["conditions"] == {
+            "UI-001": ALL,
+            "UI-002": ALL,
+            "UI-003": ALL,
+            "UI-004": UNKNOWN,
+            "UI-005": UNKNOWN,
+            "UI-006": SOME,
+        }
+        rows = diagnostic["summary"]["rows"]
+        assert [row["status"] for row in rows if row["condition"] == "UI-006"] == [SOME, NONE, NONE, UNKNOWN]
+        assert [row["measurement"] for row in rows if row["condition"] == "UI-006"][-1] == "ソース未観測"
+        assert next(row for row in rows if row["stage"] == "demo")["measurement"] == "工程未計測"
+        with expected_error(ValueError, match="工程"):
+            check_report(diagnostic, source, root, 1, receipt_bytes)
+        assert not (work / "report.json").exists()
+        with expected_error(ValueError, match="工程"):
+            stage_ranges.write(work / "report.json", receipt)
+        for stage in ("demo", "guides"):
+            execute(stage, guide_ranges=stage_ranges)
+        path = work / "report.json"
+        before = stage_ranges.expected
+        stage_ranges.expected = before | {"map_sha256": "0" * 64}
+        with expected_error(ValueError, match="前後"):
+            stage_ranges.write(path, receipt)
+        stage_ranges.expected = before
+        stage_ranges.write(path, receipt)
+        full = json.loads(path.read_text())
+        assert check_report(full, source, root, 1, receipt_bytes)["conditions"]["UI-006"] == SOME
+        # すべての工程が正常終了しても、実行されなかった個別観測点を合格扱いしない。
+        assert full["summary"]["conditions"]["UI-004"] == ALL
+        with expected_error(ValueError, match="不一致"):
+            check_report(full | {"mode": "局所診断"}, source, root, 1, receipt_bytes)
+        with expected_error(ValueError, match="不一致"):
+            check_report(full, source | {"run": "other"}, root, 1, receipt_bytes)
+        with expected_error(ValueError, match="不一致"):
+            check_report(full, source, root, 2, receipt_bytes)
+        with expected_error(ValueError, match="不一致"):
+            check_report(full, source, root, 1, receipt_bytes + b" ")
+        failed_receipt = json.loads(receipt_bytes)
+        failed_receipt["stages"][0]["result"] = "失敗"
+        with expected_error(ValueError, match="完了していない"):
+            check_report(full, source, root, 1, json.dumps(failed_receipt).encode())
+        with expected_error(ValueError, match="SHA"):
+            check_report(full, source | {"sha": "0" * 40}, root, 1, receipt_bytes)
+        for edit in (
+            lambda bad: bad["summary"]["rows"][0].update(status=NONE),
+            lambda bad: bad["files"]["portal"].update({"tests/e2e/shared.cjs": "0" * 64}),
+            lambda bad: bad.update(map_sha256="0" * 64),
+            lambda bad: bad["stage_samples"].pop("demo"),
+            lambda bad: bad["stage_samples"]["portal"].update(command=["node", "other.cjs"]),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": []}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": {}}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": [[]]}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"].update({"tests/e2e/portal.cjs": [[[1, 2, 3]]]}),
+            lambda bad: bad["stage_samples"]["portal"]["ranges"]["tests/e2e/shared.cjs"][0].append(
+                [0, 999999, 1, True]
+            ),
+        ):
+            changed = deepcopy(full)
+            edit(changed)
+            with expected_error(ValueError):
+                check_report(changed, source, root, 1, receipt_bytes)
+        entry.write_text(entry.read_text() + "\n// 違う版")
+        with expected_error(ValueError, match="SHA"):
+            check_report(full, source, root, 1, receipt_bytes)
+        git("restore", COMMANDS["portal"][0])
+        failed = root / "failed"
+        failed.mkdir()
+        another = GuideStageRanges(failed, source, 1, root)
+        prior = os.environ.get("NO_RANGE_STAGE")
+        os.environ["NO_RANGE_STAGE"] = "portal"
+        try:
+            with expected_error(subprocess.CalledProcessError):
+                execute("portal", guide_ranges=another)
+        finally:
+            if prior is None:
+                os.environ.pop("NO_RANGE_STAGE")
+            else:
+                os.environ["NO_RANGE_STAGE"] = prior
+        assert another.stages == {} and not (failed / "report.json").exists()
+    finally:
+        os.chdir(old)
+
+
+def test_mutation_judgement(expected_error, tmp_path):
     """変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。"""
     from xml.etree import ElementTree as ET
 
-    from packages.tools.testing.mutation import validate
+    from packages.tools.testing.mutation import copy_package_inputs, copy_tool_inputs, validate
+
+    copy_package_inputs(tmp_path)
+    for relative in (
+        "backend/src/wiki.py",
+        "model/src/spreadsheet_workbook.py",
+        "agent/src/embeddings.py",
+        "database/src/store.py",
+        "frontend/src/web_app/native_tables.py",
+        "frontend/src/web_app/native_data_model.py",
+    ):
+        path = Path("packages") / relative
+        assert (tmp_path / path).read_bytes() == path.read_bytes()
+    assert not list((tmp_path / "packages").rglob("__pycache__"))
+    copy_tool_inputs(tmp_path)
+    for name in ("http_trace.py", "body_contract.py", "request_contract.py", "storage_routes.py"):
+        path = Path("packages/tools/testing") / name
+        assert (tmp_path / path).read_bytes() == path.read_bytes()
+    capacity = Path("packages/tools/ci/capacity.py")
+    assert (tmp_path / capacity).read_bytes() == capacity.read_bytes()
 
     case = ET.fromstring('<testcase><properties><property name="nodeid" value="case"/></properties></testcase>')
     validate(case, "case", 0, "")
@@ -879,7 +1340,7 @@ def test_repository_hooks(tmp_path, monkeypatch):
         assert git(bare, "rev-parse", "main") == current
 
 
-def test_retry_selection():
+def test_retry_selection(expected_error):
     """失敗分だけを再実行しても各ジョブの成功した試行だけを採用し、失効・別版・重複・失敗を拒否する。"""
     from packages.tools.ci.artifact_source import producers, select
 
@@ -890,12 +1351,12 @@ def test_retry_selection():
     assert len(producers(jobs, 1)) == 3
     jobs["distribution"]["outputs"]["attempt"] = "2"
     assert producers(jobs, 2)["scale"]["attempt"] == "1"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         producers(jobs, 1)
     for changed in [dict(digest="missing"), dict(artifact="1"), dict(attempt="0")]:
         bad = deepcopy(jobs)
         bad["distribution"]["outputs"].update(changed)
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             producers(bad, 2)
     job = dict(name="distribution", conclusion="success", head_sha="v", run_attempt=2)
     item = dict(
@@ -910,7 +1371,7 @@ def test_retry_selection():
     archive = {"jobs": producers(jobs, 2), "attempt": 2}
     assert archived(archive, "distribution", item) == 2
     for mismatch in [dict(id=3), dict(name="distribution-1"), dict(digest="sha256:" + "0" * 64)]:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             archived(archive, "distribution", dict(item, **mismatch))
     previous = dict(item, name="distribution-1", id=3)
     assert select([job], [previous, item], "distribution", "v", "1") == 2
@@ -922,7 +1383,7 @@ def test_retry_selection():
         ([job], [dict(item, workflow_run=dict(head_sha="other", id=1))]),
         ([job], [dict(item, workflow_run=dict(head_sha="v", id=2))]),
     ]:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             select(sources, files, "distribution", "v", "1")
 
 
@@ -969,22 +1430,33 @@ def check_browser_retries(tmp_path, expected_error):
         'python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright"'
         " install chromium --with-deps"
     )
-    for name, job in (
-        ("check", "distribution-capture"),
-        ("check", "distribution-guides"),
-        ("check", "distribution-core"),
-        ("check", "native-browser"),
-        ("deploy", "deploy"),
-    ):
+    browser_jobs = {
+        "check": {
+            "distribution-capture",
+            "distribution-guides",
+            "distribution-core",
+            "native-browser",
+            "native-coverage-a",
+            "native-coverage-b",
+            "native-coverage-c",
+        },
+        "deploy": {"deploy"},
+    }
+    for name, jobs in browser_jobs.items():
         workflow = yaml.safe_load(Path(f".github/workflows/{name}.yml").read_text())
-        assert (
-            sum(
-                (".venv/bin/" + expected if job in ("distribution-guides", "distribution-core") else expected)
-                in map(str.strip, step.get("run", "").splitlines())
-                for step in workflow["jobs"][job]["steps"]
-            )
-            == 1
-        )
+        installs = {
+            job: [
+                line.strip()
+                for step in definition.get("steps", [])
+                for line in step.get("run", "").splitlines()
+                if "install chromium" in line
+            ]
+            for job, definition in workflow["jobs"].items()
+        }
+        assert {job for job, commands in installs.items() if commands} == jobs
+        for job in jobs:
+            command = expected if job in {"distribution-capture", "deploy"} else ".venv/bin/" + expected
+            assert installs[job] == [command], job
 
     tool = str(tmp_path / "node_modules/.bin/playwright")
     command = [tool, "install", "chromium", "--with-deps"]
@@ -1462,7 +1934,7 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     assert step["run"].count("provenance-coverage-raw.json") == 2
 
 
-def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
+def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error, monkeypatch):
     """実CLIの各局面の文脈・実行位置・同版を独立照合し、別領域での相殺や子プロセスの欠測を拒否する。"""
     from copy import deepcopy
 
@@ -1474,6 +1946,7 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
         VERSION,
         aggregate,
         hashes,
+        text_cases,
         verify_receipt,
     )
 
@@ -1526,7 +1999,13 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
     result = verify_receipt(accepted, tmp_path, source, 1)
     assert result[TEXT]["line"] == {"covered": 90, "total": 100, "minimum": 90}
     assert result[VERSION]["branch"] == {"covered": 85, "total": 100, "minimum": 85}
+    with expected_error(ValueError, match="照合先SHA"):
+        hashes(tmp_path, "0" * 40)
     child = "version-01-new-create"
+    unmeasured = deepcopy(accepted)
+    unmeasured["stages"][child]["meta"]["branch_coverage"] = False
+    with expected_error(ValueError, match="分岐計測がありません"):
+        verify_receipt(unmeasured, tmp_path, source, 1)
     missing = deepcopy(accepted)
     del missing["stages"][child]
     with expected_error(ValueError, match="局面が不足"):
@@ -1570,6 +2049,24 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
     (tmp_path / TEXT).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, 1)
+
+    # 子プロセスの応答受領に同じ判定器を使い、成功・拒否の誤採用を別々に拒否する。
+    for label, status, stdout, stderr in (
+        ("status", 1, "", ""),
+        ("stdout", 0, "予期しない出力", ""),
+        ("diagnostic", 0, "", "予期しない診断\n"),
+    ):
+        directory = tmp_path / label
+        directory.mkdir()
+
+        def child_result(args, **kwargs):
+            assert "--context=text-checkout" in args and kwargs["capture_output"]
+            return subprocess.CompletedProcess(args, status, stdout=stdout, stderr=stderr)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(subprocess, "run", child_result)
+            with expected_error(ValueError, match="text-checkout: CLIの判定が一致しません"):
+                text_cases(tmp_path, directory)
 
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
     replay = jobs["replay"]
@@ -1636,6 +2133,166 @@ def test_independent_unit_coverage_cannot_be_offset(
     with expected_error(ValueError, match="単体パッケージの計測範囲外: packages/model/encoder/handler.py"):
         verify_measurements(report, limits, set(files), is_unit=True)
 
+    # 同一の計測原本に複数の下限違反があれば最初の1件だけで停止しない。
+    # 合格基準は不変で、合格ファイル・パッケージを不足として表示しない。
+    from packages.tools.testing.coverage_gate import require_floors
+
+    backend = "packages/backend/src/reviews.py"
+    frontend = "packages/frontend/src/web_app/markdown_import.py"
+    files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
+    files[backend] = coverage_samples(totals | dict(covered_lines=79, covered_branches=69))
+    files[frontend] = coverage_samples(totals | dict(covered_lines=89, covered_branches=84))
+    with expected_error(ValueError) as caught:
+        verify_measurements(
+            {"meta": {"branch_coverage": True}, "files": files},
+            limits,
+            set(files),
+            independent={backend, frontend},
+            is_unit=True,
+        )
+    assert str(caught.value).splitlines() == [
+        "backend line: 179/200 が 90％を下回っています。",
+        "backend branch: 169/200 が 85％を下回っています。",
+        f"{backend} line: 79/100 が 90％を下回っています。",
+        f"{backend} branch: 69/100 が 85％を下回っています。",
+        f"{frontend} line: 89/100 が 90％を下回っています。",
+        f"{frontend} branch: 84/100 が 85％を下回っています。",
+    ]
+    require_floors("fixture", {"line": (90, 100), "branch": (85, 100)}, limits)
+    with expected_error(ValueError) as single:
+        require_floors("fixture", {"line": (89, 100), "branch": (85, 100)}, limits)
+    assert str(single.value) == "fixture line: 89/100 が 90％を下回っています。"
+    with expected_error(ValueError) as both:
+        require_floors("fixture", {"line": (0, 0), "branch": (84, 100)}, limits)
+    assert str(both.value).splitlines() == [
+        "fixture line: 測定の分母がありません。",
+        "fixture branch: 84/100 が 85％を下回っています。",
+    ]
+
+
+def test_registered_branchless_unit(tmp_path, monkeypatch, expected_error, coverage_samples):
+    """明示登録した分岐なし正本だけを実Coverage.pyと静的解析で照合し、C0不足・偽の0分岐・欠落を拒む。"""
+    import hashlib
+    import os
+    import subprocess
+    import sys
+    from copy import deepcopy
+
+    from packages.tools.testing.coverage_gate import (
+        UNIT_PACKAGES,
+        branchless_receipt,
+        branchless_receipts,
+        branchless_unit_files,
+        verify_measurements,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    path = "packages/agent/src/fixture.py"
+    file = Path(path)
+    file.parent.mkdir(parents=True)
+    original = "def identity(value):\n    return value\nvalue = identity(3)\n"
+    file.write_text(original)
+    module = "packages.agent.src.fixture"
+    reason = "候補値の写像。条件分岐は委譲先で検査する。"
+    config = '[tool.fumitsugi.unit]\nmodules = ["' + module + '"]\n'
+    config_path = Path("pyproject.toml")
+    valid_config = config + 'branchless = { "' + module + '" = "' + reason + '" }\n'
+    config_path.write_text(valid_config)
+    registered = branchless_unit_files()
+    assert registered == {path: reason}
+    for invalid in (
+        config + "branchless = []\n",
+        config + 'branchless = { "' + module + '" = "" }\n',
+        config + 'branchless = { "packages.agent.src.elsewhere" = "理由" }\n',
+    ):
+        config_path.write_text(invalid)
+        with expected_error(ValueError):
+            branchless_unit_files()
+    config_path.write_text(valid_config)
+    config_path.write_text(config)
+    assert branchless_unit_files() == {}
+    config_path.write_text(valid_config)
+
+    # 外側の独立単体計測を変更せず、別プロセスの実Coverage.pyから当該ソースの行・分岐明細を得る。
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("COV_CORE_", "COVERAGE_"))}
+    env["COVERAGE_FILE"] = str(tmp_path / "branchless.cov")
+    subprocess.run([sys.executable, "-m", "coverage", "run", "--branch", path], env=env, check=True)
+    subprocess.run([sys.executable, "-m", "coverage", "json", "-o", "branchless.json"], env=env, check=True)
+    measurement = json.loads(Path("branchless.json").read_text())["files"][path]
+    assert measurement["summary"]["num_branches"] == 0 and measurement["summary"]["covered_lines"] == 3
+    totals = dict(num_statements=100, covered_lines=100, num_branches=100, covered_branches=100)
+    files = {prefix + "enough.py": coverage_samples(totals) for prefix in UNIT_PACKAGES.values()}
+    files[path] = measurement
+    limits = {"line": 90, "branch": 85}
+    report = {"meta": {"branch_coverage": True}, "files": files}
+    independent = {path}
+    result = verify_measurements(
+        report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+    )
+    assert result["agent"] == {"line": (103, 103), "branch": (100, 100)}
+    proof = branchless_receipts(report, registered)[path]
+    assert proof == {
+        "source_sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+        "reason": reason,
+        "line": [3, 3],
+        "branch": [0, 0],
+    }
+    with expected_error(ValueError, match="分母がありません"):
+        verify_measurements(report, limits, set(files), independent=independent, is_unit=True)
+    with expected_error(ValueError, match="明示登録"):
+        verify_measurements(report, limits, set(files), independent=set(), branchless=registered, is_unit=True)
+    with expected_error(ValueError, match="明示登録"):
+        verify_measurements(report, limits, set(files), independent=independent, branchless=registered)
+    agent_path = UNIT_PACKAGES["agent"] + "enough.py"
+    other = files.pop(agent_path)
+    with expected_error(ValueError, match="agent branch: 測定の分母"):
+        verify_measurements(
+            report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+        )
+    files[agent_path] = other
+    missing = deepcopy(measurement)
+    missing["executed_lines"].remove(2)
+    missing["missing_lines"].append(2)
+    missing["summary"]["covered_lines"] = 2
+    files[path] = missing
+    with expected_error(ValueError, match="fixture.py line: 2/3"):
+        verify_measurements(
+            report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+        )
+    fake = deepcopy(measurement)
+    fake["executed_lines"][-1] = 900
+    with expected_error(ValueError, match="実行明細が不一致"):
+        branchless_receipt(path, fake, reason)
+    fake = deepcopy(measurement)
+    fake["excluded_lines"] = [900]
+    with expected_error(ValueError, match="実行明細が不一致"):
+        branchless_receipt(path, fake, reason)
+    fake = deepcopy(measurement)
+    fake["executed_branches"] = [[1, 2]]
+    fake["summary"].update(covered_branches=1, num_branches=1)
+    with expected_error(ValueError, match="実行明細が不一致"):
+        branchless_receipt(path, fake, reason)
+    for changed in ("if allowed:\n    value = 3\n", "values = [v for v in (1,2) if v]\n"):
+        file.write_text(changed)
+        with expected_error(ValueError, match="条件・制御分岐"):
+            branchless_receipt(path, measurement, reason)
+    file.write_text("def unfinished(\n")
+    with expected_error(ValueError, match="正本を解析"):
+        branchless_receipt(path, measurement, reason)
+    file.unlink()
+    with expected_error(ValueError, match="正本を解析"):
+        branchless_receipt(path, measurement, reason)
+    file.write_text(original)
+    with expected_error(ValueError, match="理由がありません"):
+        branchless_receipt(path, measurement, "")
+    del files[path]
+    with expected_error(ValueError, match="独立単体計測の対象がありません"):
+        verify_measurements(
+            report, limits, set(files), independent=independent, branchless=registered, is_unit=True
+        )
+    files[path] = measurement
+    assert branchless_receipt(path, measurement, reason) == proof
+
 
 def test_coverage_inventory(expected_error):
     """配布対象の欠測と定数・自己比較・明らかに到達しない検査式を拒み、期待例外を区別する。"""
@@ -1645,6 +2302,16 @@ def test_coverage_inventory(expected_error):
         ("assert True", "定数の検査"),
         ("assert x == x", "自己比較"),
         ("assert item.name==item.name", "自己比較"),
+        ("assert x == x == x", "自己比較"),
+        ("assert x is x is x", "自己比較"),
+        ("assert observed or True", "定数の検査"),
+        ("assert not (observed and False)", "定数の検査"),
+        ("assert (value == expected) or True", "定数の検査"),
+        ("assert [0]", "定数の検査"),
+        ("assert (0,)", "定数の検査"),
+        ("assert {0}", "定数の検査"),
+        ("assert {'field': 0}", "定数の検査"),
+        ("if observed or True:\n    observe()\nelse:\n    assert fallback", "到達しない検査式: 4"),
         ("assert not False", "定数の検査"),
         ("assert 40 < 45", "定数の検査"),
         ("assert 45 >= 40", "定数の検査"),
@@ -1683,6 +2350,11 @@ def test_coverage_inventory(expected_error):
         "with pytest.raises(ValueError): parse('bad')",
         "with pytest.raises(AssertionError): assert False",
         "assert observe() or True",
+        "assert item.value or True",
+        "assert [observe()]",
+        "assert observed or fallback",
+        "assert {} or observed",
+        "assert x == x == expected",
         "assert observe() == observe()",
         "assert 7 > observed",
         "assert observed is not None",
@@ -1888,6 +2560,16 @@ def check_history_fixture(root, monkeypatch, expected_error):
     assert rows[4]["changes"] == [["QA-001", "変更", "tests/test_example.py::test_sample"]]
     assert rows[4]["paths"] == ["deploy/rollback.json", "tests/test_example.py"]
     assert rows[4]["reason"] == "Merge side branch" and rows[4]["reason_source"] == "git_subject"
+    from packages.tools.ci.history import history_summary
+
+    summary = "\n".join(history_summary(rows, merged, 5))
+    assert "対象：全5版" in summary and initial in summary and merged in summary
+    assert "固定IDの導入前 1版" in summary and "旧形式を復元できず 1版" in summary
+    assert "Gitに明記なし（件名のみ） 5版" in summary
+    assert summary in (out / "history.md").read_text()
+    for damaged in (rows[:-1], rows + [rows[-1]], rows[:2] + rows[3:], rows[:2] + [rows[3], rows[2], rows[4]]):
+        with expected_error(ValueError, match="第一親の履歴"):
+            history_summary(damaged, merged, 5)
 
     check_publication_model_history(registry, test, commit, out, history)
     check_deployment_storage_history(registry, command, commit, out, history)
@@ -2321,6 +3003,11 @@ def session_test_misattributions(gateway, implementation):
             ),
         ),
         (
+            "互換性床用の配布資材を実際のソースから取得しないfixtureで明示対応にしない",
+            "ACCESS-018",
+            altered(gateway, "shutil.copyfile(root / filename, destination)", "destination.write_text('sample')"),
+        ),
+        (
             "使用しないメソッドと無関係なassertで明示対応にしない",
             "ACCESS-001",
             """def test_browser_session_exchange():
@@ -2500,7 +3187,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
         build_frontend.prepare()
     assert calls == list(urls)
 
-    # 使用するキャッシュは取得資材のみ。同じキーでもビルド・E2E・計測は必ず行う。
+    # 使用するキャッシュは取得資材のみ。二つの実行元の全ビルド・E2E・OCR・計測を保つ。
     for job, cache_path, required in (
         (
             "distribution-capture",
@@ -2533,6 +3220,18 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
         for name in required:
             (step,) = [step for step in following if step.get("name") == name]
             assert "if" not in step
+
+    [capture_run] = [
+        step["run"]
+        for step in workflow["jobs"]["distribution-capture"]["steps"]
+        if "--part capture" in step.get("run", "")
+    ]
+    [server_line] = [
+        line for line in capture_run.splitlines() if "RECORD_BROWSER=1" in line and "tests.e2e.server" in line
+    ]
+    [runner_line] = [line for line in capture_run.splitlines() if "browser_runs --workers" in line]
+    assert "RECORD_BROWSER=1" in server_line and runner_line.strip().startswith("RECORD_BROWSER=1 ")
+    assert capture_run.index(runner_line) < capture_run.index("-m packages.tools.testing.settings_actions99")
     guide_steps = workflow["jobs"]["distribution-guides"]["steps"]
     assert not any("actions/cache@" in step.get("uses", "") for step in guide_steps)
     assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
@@ -2547,3 +3246,331 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
         if name != "distribution-guides"
         for step in job.get("steps", [])
     )
+
+
+def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, monkeypatch):
+    """artifactのraw入力契約と台帳を独立照合し、正式生成前の欠測・余剰・誤分類を拒否する。"""
+    import runpy
+    import sys
+    from copy import deepcopy
+
+    from packages.tools.ci import design_check
+    from packages.tools.ci.evidence_inputs import (
+        check_actual,
+        check_declared,
+        check_distribution,
+        names_for,
+        projection,
+    )
+
+    jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
+    expected = check_declared(design_check.INPUTS, jobs)
+    required = {
+        "native-browser-inputs.json",
+        "distribution-producers.json",
+        "native-spreadsheet-browser.json",
+        "native-guides",
+        "native-print",
+        "native-spreadsheet-coverage.json",
+        "native-pyodide-unit.json",
+        "reachability.json",
+    }
+    assert required <= expected.keys()
+    assert expected["native-guides"] == "directory"
+    assert expected["native-print"] == "directory"
+    assert expected["reachability.json"] == "file"
+    part_names = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
+    assert (
+        not {
+            "native-spreadsheet-coverage-part-a.json",
+            "native-spreadsheet-coverage-part-b.json",
+            "native-spreadsheet-coverage-part-c.json",
+        }
+        & expected.keys()
+    )
+    for part in part_names:
+        bad = deepcopy(jobs)
+        bad["reports"]["needs"].remove(part)
+        with expected_error(ValueError, match="生成元が不足"):
+            check_declared(design_check.INPUTS, bad)
+        bad = deepcopy(jobs)
+        del bad[part]
+        with expected_error(ValueError, match="分割の生成元が不足"):
+            check_declared(design_check.INPUTS, bad)
+        bad = deepcopy(jobs)
+        bad[part]["steps"][-1]["with"]["path"] = "build/evidence/misplaced.json"
+        with expected_error(ValueError, match="分割の生成元契約"):
+            check_declared(design_check.INPUTS, bad)
+        bad = deepcopy(jobs)
+        download = next(
+            step
+            for step in bad["native-coverage"]["steps"]
+            if step.get("with", {}).get("artifact-ids") == "${{ needs." + part + ".outputs.artifact }}"
+        )
+        download["with"]["digest-mismatch"] = "warn"
+        with expected_error(ValueError, match="分割の取得契約"):
+            check_declared(design_check.INPUTS, bad)
+    for job, message in (("native-coverage", "結合検査が不足"), ("reports", "公開前照合が不足")):
+        broken = deepcopy(jobs)
+        step = next(step for step in broken[job]["steps"] if "PART_PRODUCERS" in step.get("env", {}))
+        del step["env"]["PART_PRODUCERS"]
+        with expected_error(ValueError, match=message):
+            check_declared(design_check.INPUTS, broken)
+    broken = deepcopy(jobs)
+    broken["native-coverage"]["needs"].remove("native-coverage-b")
+    with expected_error(ValueError, match="中間成果物を結合する契約"):
+        check_declared(design_check.INPUTS, broken)
+    with expected_error(ValueError, match="余分.*native-spreadsheet-coverage-part-a.json"):
+        check_declared((*design_check.INPUTS, "native-spreadsheet-coverage-part-a.json"), jobs)
+    for name in expected:
+        with expected_error(ValueError, match=name):
+            check_declared(tuple(key for key in design_check.INPUTS if key != name), jobs)
+    with expected_error(ValueError, match="重複"):
+        check_declared((*design_check.INPUTS, "reachability.json"), jobs)
+    # 生成済みの設計資料や結果をrawへ混ぜると再生成を省略できるため、台帳登録を拒む。
+    with expected_error(ValueError, match="余分.*coverage.md"):
+        check_declared((*design_check.INPUTS, "coverage.md"), jobs)
+
+    # producerに新しい正式receiptが追加された場合、手元のraw一覧を根拠に合格にしない。
+    expanded = deepcopy(jobs)
+    upload = next(step for step in expanded["architecture"]["steps"] if step.get("id") == "coverage_upload")
+    upload["with"]["path"] += "\nbuild/formal-scope.json"
+    assert names_for(expanded)["formal-scope.json"] == "file"
+    with expected_error(ValueError, match="欠落.*formal-scope.json"):
+        check_declared(design_check.INPUTS, expanded)
+    assert check_declared((*design_check.INPUTS, "formal-scope.json"), expanded)["formal-scope.json"] == "file"
+
+    for change, message in (
+        (lambda j: j["reports"]["needs"].remove("references"), "生成元が不足"),
+        (lambda j: j["reports"]["needs"].append("acceptance"), "生成元が不足または重複"),
+        (lambda j: j["distribution"]["needs"].pop(), "独立生成元が不足"),
+        (lambda j: j["references"]["outputs"].update(artifact="wrong"), "成果物IDが不足"),
+        (lambda j: j["references"]["steps"].pop(), "uploadが不足"),
+        (lambda j: j["reports"]["needs"].append("missing-job"), "jobが不足"),
+        (
+            lambda j: j["references"]["steps"][-1]["with"].update(
+                path="build/evidence/reachability.json\nbuild/evidence/reachability.json"
+            ),
+            "pathが空または重複",
+        ),
+        (lambda j: j["references"]["steps"][-1]["with"].update({"if-no-files-found": "warn"}), "欠測拒否"),
+        (lambda j: j["references"]["steps"][-1]["with"].update(path="build/evidence/../unsafe"), "名前が不正"),
+        (lambda j: j["references"]["steps"][-1]["with"].update(path="build/old-report.json"), "未分類のpath"),
+        (
+            lambda j: j["references"]["steps"][-1]["with"].update(path="build/evidence/native-guides"),
+            "名前が不正または重複",
+        ),
+    ):
+        broken = deepcopy(jobs)
+        change(broken)
+        with expected_error(ValueError, match=message):
+            check_declared(design_check.INPUTS, broken)
+
+    root = tmp_path / "build/evidence"
+    with expected_error(ValueError, match="配置先が不正"):
+        check_actual(root, expected)
+    root.mkdir(parents=True)
+    for name, kind in expected.items():
+        path = root / name
+        if kind == "directory":
+            path.mkdir()
+            (path / "fixture.txt").write_bytes(b"original")
+        else:
+            path.write_bytes(b"raw")
+    check_actual(root, expected)
+    import hashlib
+
+    artifact = tmp_path / "verified-artifact"
+    artifact.mkdir()
+    _, owners = projection(jobs)
+    distributed = {
+        name for name, owner in owners.items() if owner in {"distribution", "distribution-core", "native-browser"}
+    }
+    distributed_files = {
+        "build/evidence/" + path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in root.rglob("*")
+        if path.is_file() and path.relative_to(root).parts[0] in distributed
+    }
+    manifest = artifact / "distribution.json"
+    with expected_error(ValueError, match="manifestがありません"):
+        check_distribution(root, artifact, jobs)
+    manifest.write_text(json.dumps({"files": distributed_files}))
+    design_check.validate_raw(root, artifact)
+    nested = root / "native-guides/fixture.txt"
+    nested.unlink()
+    with expected_error(ValueError, match="native-guides/fixture.txt"):
+        check_distribution(root, artifact, jobs)
+    nested.write_bytes(b"modified")
+    with expected_error(ValueError, match="native-guides/fixture.txt"):
+        check_distribution(root, artifact, jobs)
+    nested.write_bytes(b"original")
+    extra_distributed = root / "native-guides/extra.png"
+    extra_distributed.write_bytes(b"unexpected")
+    with expected_error(ValueError, match="native-guides/extra.png"):
+        check_distribution(root, artifact, jobs)
+    extra_distributed.unlink()
+    manifest.write_text(
+        json.dumps(
+            {
+                "files": {
+                    key: value
+                    for key, value in distributed_files.items()
+                    if key != "build/evidence/distribution-producers.json"
+                }
+            }
+        )
+    )
+    with expected_error(ValueError, match="生成元契約"):
+        check_distribution(root, artifact, jobs)
+    manifest.write_text(
+        json.dumps({"files": distributed_files | {"build/evidence/native-guides/../bad": "a" * 64}})
+    )
+    with expected_error(ValueError, match="manifest名またはハッシュ"):
+        check_distribution(root, artifact, jobs)
+    manifest.write_text(json.dumps({"files": distributed_files}))
+    # 正式CLIの--inputsも同じ正本に従い、生成処理を実行しない。
+    with monkeypatch.context() as local:
+        local.chdir(tmp_path)
+        local.setattr(sys, "argv", ["design_check", "--inputs", str(artifact)])
+        runpy.run_module("packages.tools.ci.design_check", run_name="__main__")
+
+    for missing in required:
+        path = root / missing
+        alternate = tmp_path / missing
+        path.rename(alternate)
+        with expected_error(ValueError, match=missing):
+            check_actual(root, expected)
+        alternate.rename(path)
+    extra = root / "unclassified-raw.json"
+    extra.write_bytes(b"new")
+    with expected_error(ValueError, match=extra.name):
+        check_actual(root, expected)
+    extra.unlink()
+    guide = root / "native-guides"
+    (guide / "fixture.txt").unlink()
+    guide.rmdir()
+    guide.write_bytes(b"not a directory")
+    with expected_error(ValueError, match="native-guides"):
+        check_actual(root, expected)
+    guide.unlink()
+    guide.mkdir()
+    (guide / "fixture.txt").write_bytes(b"original")
+    (guide / "shortcut").symlink_to(root / "reachability.json")
+    with expected_error(ValueError, match="native-guides"):
+        check_actual(root, expected)
+    (guide / "shortcut").unlink()
+    original = root / "reachability.json"
+    original.unlink()
+    original.symlink_to(root / "native-spreadsheet-browser.json")
+    with expected_error(ValueError, match="reachability.json"):
+        check_actual(root, expected)
+    original.unlink()
+    original.write_bytes(b"raw")
+
+    # 再生成側はrawの全バイトを保持し、生成資料についても従来の完全比較を適用する。
+    rebuilt = tmp_path / "rebuilt"
+    rebuilt.mkdir()
+    design_check.copy_inputs(root, rebuilt)
+    design_check.compare(root, rebuilt)
+    for name in (
+        "native-browser-inputs.json",
+        "distribution-producers.json",
+        "native-pyodide-unit.json",
+        "native-guides/fixture.txt",
+    ):
+        target = rebuilt / name
+        before = target.read_bytes()
+        target.write_bytes(before + b"modified")
+        with expected_error(ValueError, match=name):
+            design_check.compare(root, rebuilt)
+        target.write_bytes(before)
+    for parent in (root, rebuilt):
+        (parent / "coverage.md").write_bytes(b"generated")
+    design_check.compare(root, rebuilt)
+    (rebuilt / "coverage.md").write_bytes(b"altered")
+    with expected_error(ValueError, match="coverage.md"):
+        design_check.compare(root, rebuilt)
+
+    run = next(
+        step["run"]
+        for step in jobs["reports"]["steps"]
+        if "packages.tools.ci.design_check --inputs" in step.get("run", "")
+    )
+    assert (
+        run.index("design_check --inputs")
+        < run.index("packages.tools.ci.requirements")
+        < run.index("design_check\n")
+    )
+
+
+def test_registered_exception_observation_inventory(tmp_path, monkeypatch, expected_error):
+    """受入条件の直接検査は正本と実観測位置へ接続し、例外観測を迂回した条件や直接検査なしを拒否する。"""
+    from packages.tools.ci.objectives import catalog
+    from packages.tools.ci.requirements import acceptance
+    from packages.tools.testing.condition_results import check_inventory
+
+    registered = {name for objective in catalog().values() for name in objective["conditions"].values() if name}
+    actual = {}
+    for path in sorted(Path("tests").rglob("test_*.py")):
+        actual.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
+    assert set(key.split("::")[-1] for key in actual) == registered
+    assert len(registered) == len(actual)
+    sources = {}
+    inventories = {key: check_inventory(key, sources) for key in actual}
+    assert all(any(record.values()) for record in inventories.values())
+    assert (
+        len(
+            inventories["tests/test_native_travel_journey.py::test_native_travel_real_grid_and_derived"][
+                "assertions"
+            ]
+        )
+        == 5
+    )
+    monkeypatch.chdir(tmp_path)
+    fixtures = {
+        "raw_module.py": (
+            "import pytest\ndef test_raw():\n    with pytest.raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_assert.py": (
+            "import pytest\ndef test_raw():\n    assert pytest.raises(ValueError, int, 'bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_star.py": (
+            "from pytest import *\ndef test_raw():\n    with raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_alias.py": (
+            "import pytest as pt\ndef test_raw():\n    with pt.raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_import.py": (
+            "from pytest import raises as reject\ndef test_raw():\n    with reject(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "naked_fixture.py": (
+            "def test_raw(expected_error):\n    expected_error(ValueError)\n    assert True\n",
+            "expected_errorを使用",
+        ),
+        "missing_fixture.py": (
+            "def test_raw():\n    with expected_error(ValueError):\n        int('bad')\n",
+            "観測fixtureがありません",
+        ),
+        "helper_only.py": (
+            "def test_raw():\n    def helper():\n        assert False\n    helper()\n",
+            "実観測点がありません",
+        ),
+    }
+    for filename, (body, message) in fixtures.items():
+        Path(filename).write_text(body)
+        with expected_error(ValueError, match=message):
+            check_inventory(f"{filename}::test_raw", {})
+    Path("recorded.py").write_text(
+        "def test_raw(expected_error):\n"
+        "    def helper():\n"
+        "        assert 2 > 1\n"
+        "    with expected_error(ValueError, match='bad'):\n"
+        "        int('bad')\n"
+        "    assert 2 > 1\n"
+    )
+    assert check_inventory("recorded.py::test_raw", {}) == {"assertions": {6}, "expected_errors": {4}}
