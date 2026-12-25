@@ -100,8 +100,8 @@ CASES = [
     (
         "OPS-061",
         "backend/src/operations.py",
-        'group["trace"] != trace or row["id"] in group["ids"]',
-        "False",
+        "events[row_id] = event, None",
+        "events[row_id] = event, stamp",
         "operations",
         "[incident-same-trace] 異なる相関IDを混ぜない",
     ),
@@ -208,8 +208,8 @@ CASES = [
     (
         "QA-095",
         "backend/src/wiki.py",
-        'require(doc is not None, 404, "文書が見つかりません。")',
-        'require(doc is not None, 404, "対象が見つかりません。")',
+        'require(doc is not None, 404, "文書が見つかりません。")\n        if workspace:',
+        'require(doc is not None, 404, "対象が見つかりません。")\n        if workspace:',
         "http_contracts",
         "[private-document-existence] 非公開文書と不存在の区別を公開しない",
     ),
