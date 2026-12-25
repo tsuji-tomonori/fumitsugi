@@ -1,6 +1,8 @@
 """構成管理・名簿・組織変更の画面操作と確定行を対応させる。"""
 
+import json
 from collections import Counter
+from pathlib import Path
 
 from packages.tools.testing.admin_actions99 import ORG
 
@@ -78,8 +80,13 @@ def delta_for(action):
 
 
 def checked_settings_actions(events, checks):
-    if Counter(row.get("action") for row in checks) != Counter(ACTIONS.keys()):
-        raise ValueError("設定の操作区間が欠落または重複しています。")
+    actual = Counter(row.get("action") for row in checks)
+    required = Counter(ACTIONS.keys())
+    if actual != required:
+        raise ValueError(
+            "設定の操作区間が欠落または重複しています。"
+            f" 欠落: {list((required - actual).elements())}、余剰: {list((actual - required).elements())}"
+        )
     for row in checks:
         action = row["action"]
         if (
@@ -134,3 +141,17 @@ def report_rows(events, checks):
         "連絡先は検証済み合成境界で取得しDBには保存しない。本番・実AWSには接続しない。削除は専用の参照なし合成組織のみ。全体承認経路は試験後に復元する。"
     )
     return rows
+
+
+def check_browser_file(path=Path("build/evidence/browser.jsonl")):
+    """通常撮影の封印前に、後段と同じ16区間の実通信・SQL・確定行を照合する。"""
+    records = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
+    events = [row for row in records if isinstance(row, list)]
+    checks = [row for row in records if isinstance(row, dict)]
+    if len(events) + len(checks) != len(records) or any(len(row) not in (5, 7) for row in events):
+        raise ValueError("画面通信記録の形式が不正です。")
+    checked_settings_actions(events, [row for row in checks if row.get("action") in ACTIONS])
+
+
+if __name__ == "__main__":
+    check_browser_file()

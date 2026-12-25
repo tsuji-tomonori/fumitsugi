@@ -276,6 +276,8 @@ ANCHORS = {
 
 # draw_tableの通常セル値を実際に描画する分岐。装飾文字列用helperのspanは別の観測位置。
 PUBLIC_CELL_DRAW = "                                        t.span(text)"
+# 集計scopeが同じ場合も異なる場合も、確定したピボット行列をグラフへ渡す位置。
+PIVOT_CHART_ROWS = 'return field_ids, result["headers"], matrix'
 
 TRAVEL_ANCHORS = {
     "markdown-convert": {
@@ -558,7 +560,7 @@ def expected_anchors(phase):
             return {
                 "異なるシートのピボットを描画": (
                     "spreadsheet_chart.py",
-                    "result = pivot.compute(sheet, p, table)",
+                    PIVOT_CHART_ROWS,
                 ),
                 "名前付き明細をグラフへ接続": (
                     "spreadsheet_chart.py",
