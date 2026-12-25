@@ -25,6 +25,25 @@ CREATE TABLE IF NOT EXISTS entries (
 """
 
 
+# 公開一覧の候補を現在の所属で絞る。元のJSONを参照し、旧版の書込みも反映する。
+CATALOG_SQLITE = (
+    "SELECT id,version,payload FROM entries WHERE kind=? AND id>? AND "
+    "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+    "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+    "ELSE 1 END ORDER BY id LIMIT ?"
+)
+CATALOG_DSQL = (
+    "SELECT id,version,payload FROM entries WHERE kind=? AND id>? AND "
+    "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+    "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE TRUE END ORDER BY id LIMIT ?"
+)
+
+
 AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
 AUDIT_AFTER = "SELECT payload FROM entries WHERE kind='audit' AND id>=?"
@@ -87,7 +106,7 @@ class Store:
     def decode(self, kind, row):
         key, version, data = row
         self.versions[kind, key] = version
-        if kind in {"group", "policy", "rev", "access", "profile", "index", "notice", "governance"}:
+        if kind in {"group", "policy", "rev", "access", "profile", "index", "notice", "governance", "decision"}:
             self.lookup[kind, key] = data
         return json.loads(data)
 
@@ -112,6 +131,8 @@ class Store:
             )
             for row in rows:
                 self.decode(kind, row)
+                # 明示した一括取得は通常のgetのキャッシュ対象外でも、この取引内で再利用する。
+                self.lookup[kind, row[0]] = row[2]
             for key in batch:
                 self.lookup.setdefault((kind, key), None)
 
@@ -119,11 +140,17 @@ class Store:
         rows = self.sql("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", (kind,))
         return [self.decode(kind, row) for row in rows]
 
-    def window(self, kind, after, limit):
-        rows = self.sql(
-            "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
-            (kind, after, limit),
-        )
+    def window(self, kind, after, limit, *, memberships=None):
+        if memberships is None:
+            rows = self.sql(
+                "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
+                (kind, after, limit),
+            )
+        else:
+            rows = self.sql(
+                CATALOG_SQLITE if self.sqlite else CATALOG_DSQL,
+                (kind, after, json.dumps(memberships), limit),
+            )
         return [self.decode(kind, row) for row in rows]
 
     @staticmethod

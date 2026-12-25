@@ -44,6 +44,7 @@ from ui import (
     mark_dirty,
     perform,
     render,
+    section_pager,
     state,
     validation,
     value,
@@ -112,6 +113,7 @@ async def ask():
 
 
 async def show_event(trace):
+    state["history_detail"] = None
     state["history_detail"] = await request("activity/" + trace + "?scope=" + state["history_scope"])
 
 
@@ -275,6 +277,9 @@ def activity_page():
     if rows:
         t.h2("操作の詳細")
         t.p("要求ID：" + rows[0]["trace"])
+        t.p(f"参照可能な操作履歴：{len(rows)}件", id="activity-count")
+        stamps = sorted(row["time"] for row in rows)
+        t.p("操作時間帯（JST）：" + audit_time(stamps[0]) + "〜" + audit_time(stamps[-1]), id="activity-window")
         button("この要求IDで運営に問い合わせる", contact_operations, rows[0]["trace"])
     for event in rows if rows is not None else state["history_rows"]:
         with t.div(classes="entry"):
@@ -461,7 +466,10 @@ def audit_panel():
                             with t.td():
                                 if decision := row.get("decision"):
                                     t.p(decision["result"] + "：" + decision["id"])
-                                    t.small("理由記録あり" if decision["reason_recorded"] else "理由未記録")
+                                    t.small("判断日時：" + audit_time(decision["time"]))
+                                    t.p("理由記録あり" if decision["reason_recorded"] else "理由未記録")
+                                elif row.get("reason_recorded") is False:
+                                    t.p("理由未記入")
                                 else:
                                     t.p("未記録")
         with t.div(classes="row"):
@@ -559,6 +567,8 @@ def dashboard():
                                     for key in ("name", "kind", "readers", "views"):
                                         t.td(str(group[key]))
     measured = [row for row in state["docs"] if row.get("can_view_metrics", state["me"]["auditor"])]
+    if page := state.get("section_page"):
+        section_pager("閲覧状況", page)
     if not measured:
         t.p("閲覧状況を確認できる文書はありません。")
     for row in measured:
@@ -776,6 +786,8 @@ class Portal(Page):
                         t.h1(page)
                     if state.get("board_return"):
                         link("タスク一覧へ戻る", state["board_return"])
+                    elif state.get("work_return"):
+                        link("作業版一覧へ戻る", state["work_return"])
                     if state.get("denied"):
                         if not state["message"]:
                             t.p("この画面を開く権限がないか、画面が見つかりません。")

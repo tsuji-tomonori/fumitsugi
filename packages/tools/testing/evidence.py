@@ -24,6 +24,8 @@ def item_name(key):
 
 def cases(out, requirements, linked=()):
     from packages.tools.testing.http_trace import render
+    from packages.tools.testing.paging_evidence import render as paging_render
+    from packages.tools.testing.recovery_evidence import render as recovery_render
     from packages.tools.testing.storage_evidence import receipt
 
     planned = json.loads((out / "test-plan.json").read_text(encoding="utf-8"))
@@ -61,6 +63,8 @@ def cases(out, requirements, linked=()):
                 block("sh", command),
                 *exchanges,
                 *receipt(values, key),
+                *paging_render(values, key),
+                *recovery_render(values, key),
                 "#### 実行した検査式・期待値と観測結果",
                 block("text", "\n".join(observations)),
             ],

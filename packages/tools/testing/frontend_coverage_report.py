@@ -28,7 +28,14 @@ EXTENDED_PHASES = {
         "group-graph",
         "layer-trial",
     },
-    "input-validation": {"selection-limit", "editor-limit", "document-route"},
+    "input-validation": {
+        "selection-limit",
+        "editor-limit",
+        "document-route",
+        "document-recovery-owner",
+        "document-recovery-reader",
+        "document-recovery-writer",
+    },
     "role-boundaries": {"reader-role", "auditor-role", "writer-role", "reviewer-role"},
     "management-recovery": {"audit-snapshot", "rule-proposal-retry", "metadata-retry", "bulletin-preview"},
 }
@@ -59,6 +66,106 @@ def valid_source(receipt):
         ):
             raise ValueError("計測対象のパスまたはハッシュが不正です。")
     return source
+
+
+def input_validation_observations(receipt):
+    """入力検査に追加した作成復帰は、実役割とAPI応答・保存結果を局面別に照合する。"""
+    error = "作成復帰の役割別HTTP・保存観測が不足または不一致です。"
+    observed = receipt.get("observations")
+    if not isinstance(observed, dict) or set(observed) != EXTENDED_PHASES["input-validation"]:
+        raise ValueError(error)
+    for phase, row in observed.items():
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("route"), str)
+            or not isinstance(row.get("writes"), list)
+            or not all(
+                isinstance(w, list)
+                and len(w) == 3
+                and w[0] in ("POST", "PUT", "PATCH", "DELETE")
+                and isinstance(w[1], str)
+                and w[1].startswith("/api/")
+                and type(w[2]) is int
+                and 100 <= w[2] <= 599
+                for w in row["writes"]
+            )
+        ):
+            raise ValueError(error)
+        if phase in {"selection-limit", "editor-limit"}:
+            if set(row) != {"route", "writes"}:
+                raise ValueError(error)
+            continue
+        required_keys = {"route", "writes", "subject", "recoveryReads"}
+        if phase != "document-route":
+            required_keys.add("outcome")
+        if (
+            set(row) != required_keys
+            or not isinstance(row["recoveryReads"], list)
+            or not all(
+                isinstance(read, list)
+                and len(read) == 2
+                and type(read[0]) is int
+                and 100 <= read[0] <= 599
+                and (read[1] is None or type(read[1]) is int and read[1] >= 0)
+                for read in row["recoveryReads"]
+            )
+        ):
+            raise ValueError(error)
+    route = observed["document-route"]
+    if (
+        route["subject"] != "browser-user"
+        or route["route"] != "#/workspace/{key}"
+        or route["writes"] != [["PUT", "/api/documents/{key}/settings", 200], ["POST", "/api/documents", 201]]
+    ):
+        raise ValueError(error)
+    owner = observed["document-recovery-owner"]
+    reader = observed["document-recovery-reader"]
+    writer = observed["document-recovery-writer"]
+    if (
+        owner["subject"] != "browser-user"
+        or owner["route"] != "#/workspace/{key}"
+        or owner["writes"] != [["POST", "/api/documents", status] for status in (503, 201, 201)]
+        or owner["recoveryReads"] != [[503, None], [200, 1], [200, 1]]
+        or owner["outcome"] != {"failedDelta": 0, "committedDelta": 1, "retryDelta": 0, "newDelta": 1, "posts": 3}
+        or not all(type(n) is int for n in owner["outcome"].values())
+        or reader["subject"] != "document-recovery-outsider"
+        or reader["route"] != "#/workspace"
+        or reader["writes"]
+        or reader["recoveryReads"]
+        or reader["outcome"]
+        != {
+            "createControls": 0,
+            "directStatus": 403,
+            "documentDelta": 0,
+            "deniedPage": True,
+            "projectMemberships": 0,
+            "workspaceRows": 0,
+            "workAvailable": False,
+            "admin": False,
+            "auditor": False,
+        }
+        or not all(
+            type(reader["outcome"][k]) is int
+            for k in ("createControls", "directStatus", "documentDelta", "projectMemberships", "workspaceRows")
+        )
+        or reader["outcome"]["deniedPage"] is not True
+        or any(reader["outcome"][k] is not False for k in ("workAvailable", "admin", "auditor"))
+        or writer["subject"] != "writer"
+        or writer["route"] != "#/workspace"
+        or writer["writes"] != [["POST", "/api/documents", 201]]
+        or writer["recoveryReads"] != [[200, 0]]
+        or not isinstance(writer["outcome"], dict)
+        or set(writer["outcome"]) != {"deniedRows", "directStatus", "posts", "documentDelta", "retained"}
+        or any(
+            type(writer["outcome"][key]) is not int
+            for key in ("deniedRows", "directStatus", "posts", "documentDelta")
+        )
+        or writer["outcome"]["directStatus"] not in (403, 404)
+        or {k: writer["outcome"][k] for k in ("deniedRows", "posts", "documentDelta")}
+        != {"deniedRows": 0, "posts": 1, "documentDelta": 1}
+        or writer["outcome"]["retained"] is not True
+    ):
+        raise ValueError(error)
 
 
 def snapshots(receipt):
@@ -106,6 +213,8 @@ def snapshots(receipt):
         phases = receipt.get("phases", {})
         if set(phases) != EXTENDED_PHASES[receipt["workflow"]] or receipt.get("baseline_matched") is not True:
             raise ValueError("追加導線の局面または通常版との比較が不足しています。")
+        if receipt["workflow"] == "input-validation":
+            input_validation_observations(receipt)
         return {(scope, phase): data for phase, data in phases.items()}
     if "phases" in receipt:
         if set(receipt["phases"]) != {"saved", "restored"}:

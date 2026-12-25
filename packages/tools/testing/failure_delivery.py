@@ -76,8 +76,15 @@ def run(template):
             {"id": "2", "message": json.dumps({"record": {"status": "error", "requestId": rid}})},
         ]
 
+        os.environ["FAILURE_LOG_GROUP"] = "/test"
+
         def send(rows):
-            payload = {"messageType": "DATA_MESSAGE", "logGroup": "/test", "logStream": "one", "logEvents": rows}
+            payload = {
+                "messageType": "DATA_MESSAGE",
+                "logGroup": "/test",
+                "logStream": "2026/12/25/fixture-stream[1][0123456789abcdef0123456789abcdef]",
+                "logEvents": rows,
+            }
             event = {"awslogs": {"data": base64.b64encode(gzip.compress(json.dumps(payload).encode())).decode()}}
             notify(event, None)
 

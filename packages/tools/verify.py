@@ -111,7 +111,20 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.testing.crypto_inventory import generate as crypto_inventory
 
         infrastructure = json.loads(template.read_text(encoding="utf-8"))
-        infra_docs(out, infrastructure)
+        from packages.tools.ci.capacity import REPORT, sha_file, validate_report
+        from packages.tools.ci.provenance import identity
+
+        capacity_file = out / REPORT.name
+        if require_infra or capacity_file.exists():
+            capacity = validate_report(
+                infrastructure,
+                json.loads(capacity_file.read_text(encoding="utf-8")),
+                identity(),
+                sha_file(template),
+            )
+        else:
+            capacity = None
+        infra_docs(out, infrastructure, capacity)
         crypto_inventory(out, infrastructure, Path(__file__).resolve().parents[2])
         write_log_inventory(out, infrastructure, spec)
         links.append(("API・Lambdaのログ経路", "log-inventory.md"))
@@ -143,9 +156,17 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.testing.lambda_build_coverage import REPORT as LAMBDA_REPORT
         from packages.tools.testing.lambda_build_coverage import summary as lambda_coverage_summary
         from packages.tools.testing.lambda_build_coverage import verify_checkout_receipt
+        from packages.tools.testing.synthetic_lifecycle import REPORT as SYNTHETIC_REPORT
+        from packages.tools.testing.synthetic_lifecycle import TEMPLATE as SYNTHETIC_TEMPLATE
+        from packages.tools.testing.synthetic_lifecycle import verify as verify_synthetic
         from packages.tools.testing.tools_cli_coverage import REPORT as TOOLS_CLI_REPORT
         from packages.tools.testing.tools_cli_coverage import summary as tools_cli_summary
         from packages.tools.testing.tools_cli_coverage import verify_receipt
+
+        synthetic = json.loads((out / SYNTHETIC_REPORT).read_bytes())
+        verify_synthetic(synthetic, out / SYNTHETIC_TEMPLATE, identity(), synthetic["attempt"], template)
+        links.append(("合成AWS経路の実測・未実行（本番G6とは別）", SYNTHETIC_REPORT))
+        links.append(("模擬試験に渡した合成構成", SYNTHETIC_TEMPLATE))
 
         encoder = check_report(
             Path.cwd(),

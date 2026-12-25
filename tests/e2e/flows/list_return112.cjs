@@ -257,7 +257,7 @@ module.exports = async function listReturn(browser, origin,guideCapture) {
       await page.route(url=>url.pathname==="/api/me"&&url.searchParams.get("catalog")==="true",async route=>{
         const actual=await route.fetch();const body=await actual.json();
         assert.equal(body.catalog_paging,true);
-        delete body.catalog_paging;await route.fulfill({response:actual,json:body});
+        delete body.catalog_paging;delete body.catalog_views;await route.fulfill({response:actual,json:body});
       });
       const received=[];
       page.on("request",r=>{const u=new URL(r.url());if(u.pathname.startsWith("/api/"))received.push([r.method(),u.pathname,u.search]);});

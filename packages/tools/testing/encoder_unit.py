@@ -84,6 +84,10 @@ def check_report(root, report, probe, source):
         if not denominator or count * 100 < limits[metric] * denominator:
             raise ValueError(f"encoder {metric}: {count}/{denominator} が {limits[metric]}％を満たしません。")
         results[metric] = (count, denominator, limits[metric])
+    # 公開用に再取得した証跡も実モデルの順位・原本引用から再照合する。
+    from packages.tools.testing.encoder_journey import validate_report
+
+    validate_report(root, probe, source)
     return results
 
 
@@ -215,10 +219,7 @@ def main():
         "cases": cases,
         "coverage": observed,
     }
-    from packages.tools.testing.encoder_journey import validate_report
-
     probe = json.loads(PROBE.read_text())
-    validate_report(root, probe, source)
     for metric, (count, total, limit) in check_report(root, report, probe, source).items():
         print(f"encoder {metric}: {count}/{total} ({count * 100 / total:.2f}%, threshold {limit}%)")
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

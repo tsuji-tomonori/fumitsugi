@@ -809,3 +809,157 @@ def test_suspension_graph_and_legacy_routes(client, monkeypatch, tmp_path, struc
             record = db.get(kind, key)
             assert record["vote_stages"] == [published["id"] + "/" + name for name in ("b", "a", "c")]
             assert record["votes"] == ["review-b", actor, "review-c"]
+
+
+@pytest.mark.parametrize("channel", ["publication", "access"])
+def test_parallel_same_generation_requests(client, monkeypatch, tmp_path, channel):
+    """同じ世代の二つの並列段階を同時送信しても一票だけが確定し、再試行と別文書を分離して全段階後だけ公開・閲覧を許可する。"""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+
+    from packages.database.src import store
+    from tests.test_governance import session111
+
+    project, _, condition = seed(client, monkeypatch)
+    login("owner")
+    documents = [new_published(client, project, title) for title in ("対象同時承認", "別文書同時承認")]
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    stages = graph(condition)
+    requests = []
+    for url, published in documents:
+        settings = {"project": project, "expected": published["sequence"]}
+        if channel == "publication":
+            settings["steps"] = stages
+        else:
+            settings.update(request_access=True, access_steps=stages)
+        configured = request(client, "PUT", url + "/settings", settings)
+        if channel == "publication":
+            state = request(
+                client,
+                "POST",
+                url + "/revisions",
+                {
+                    "title": "新版",
+                    "sections": [{"heading": "節", "text": "保持する新版"}],
+                    "expected": configured["sequence"],
+                },
+                201,
+            )
+            requests.append((url + "/votes", state["draft"], state["sequence"]))
+        else:
+            login("reader1")
+            state = request(client, "POST", url + "/access-requests", {}, 201)
+            requests.append(("/api/access-requests/" + state["id"] + "/votes", state["id"], state["generation"]))
+            login("owner")
+    app.dependency_overrides.pop(principal, None)
+    originals = snapshot(tmp_path)
+    kind = "rev" if channel == "publication" else "access"
+    operation = "承認" if channel == "publication" else "閲覧承認"
+    generation_key = "sequence" if channel == "publication" else "generation"
+
+    def body(index, stage, expected):
+        result = {"accept": True, "stage_id": documents[index][1]["id"] + "/" + stage, "expected": expected}
+        if channel == "publication":
+            result["revision"] = requests[index][1]
+        return result
+
+    def cast(index, stage, expected):
+        actor = "lead" if stage == "joint" else "review-" + stage
+        loop = asyncio.new_event_loop()
+        try:
+            asyncio.set_event_loop(loop)
+            status, received, _ = session111(
+                actor, requests[index][0], method="POST", body=body(index, stage, expected)
+            )
+            return status, received
+        finally:
+            asyncio.set_event_loop(None)
+            loop.close()
+
+    def simultaneous(*calls):
+        # 二つのHTTP入口がDB接続まで実際に到達した後、SQLiteのトランザクション競合へ進める。
+        barrier, lock = Barrier(len(calls), timeout=8), Lock()
+        connected = []
+        connect = store.connect
+
+        def synchronized(*args, **kwargs):
+            with lock:
+                connected.append(True)
+            barrier.wait()
+            return connect(*args, **kwargs)
+
+        with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=len(calls)) as pool:
+            patch.setattr(store, "connect", synchronized)
+            jobs = [pool.submit(cast, *args) for args in calls]
+            results = [job.result(timeout=15) for job in jobs]
+        assert len(connected) == len(calls)
+        return results
+
+    def readback(index):
+        doc_id = documents[index][1]["id"]
+        with transaction() as db:
+            record = db.get(kind, requests[index][1])
+            doc = db.get("doc", doc_id)
+            audit = [row for row in db.rows("audit") if row["document"] == doc_id and row["kind"] == operation]
+        return record, doc, audit
+
+    def unchanged_public(index):
+        url, previous = documents[index]
+        status, received, _ = session111("reader1", url)
+        if channel == "publication":
+            assert (status, received["id"]) == (200, previous["published"])
+        else:
+            assert status == 404
+
+    old_version = requests[0][2]
+    assert cast(0, "joint", old_version)[0] == 409 and snapshot(tmp_path) == originals
+    before_other = readback(1)
+    results = simultaneous((0, "a", old_version), (0, "b", old_version))
+    assert sorted(status for status, _ in results) == [200, 409]
+    winner = "a" if results[0][0] == 200 else "b"
+    loser = "b" if winner == "a" else "a"
+    accepted = results[0 if winner == "a" else 1][1]
+    assert accepted[generation_key] == old_version + 1
+    record, doc_state, audit = readback(0)
+    assert record["votes"] == ["review-" + winner]
+    assert record["vote_stages"] == [body(0, winner, old_version)["stage_id"]]
+    assert [row["actor"] for row in audit] == ["review-" + winner]
+    assert readback(1) == before_other
+    assert doc_state["published"] == documents[0][1]["published"]
+    assert snapshot(tmp_path)[1] == originals[1]
+    unchanged_public(0)
+
+    before = snapshot(tmp_path)
+    assert cast(0, "joint", old_version + 1)[0] == 409
+    assert cast(0, winner, old_version + 1)[0] == 409
+    assert snapshot(tmp_path) == before
+
+    # 別文書の段階と失敗した段階を最新世代で同時に再試行する。両文書に混線はない。
+    results = simultaneous((0, loser, old_version + 1), (1, "a", requests[1][2]))
+    assert [status for status, _ in results] == [200, 200]
+    assert results[0][1][generation_key] == old_version + 2
+    assert results[1][1][generation_key] == requests[1][2] + 1
+    record, doc_state, audit = readback(0)
+    assert record["vote_stages"] == [body(0, name, old_version)["stage_id"] for name in (winner, loser)]
+    assert record["votes"] == ["review-" + winner, "review-" + loser]
+    assert {row["actor"] for row in audit} == {"review-a", "review-b"} and len(audit) == 2
+    other_record, other_doc, other_audit = readback(1)
+    assert other_record["vote_stages"] == [body(1, "a", requests[1][2])["stage_id"]]
+    assert other_record["votes"] == ["review-a"] and [row["actor"] for row in other_audit] == ["review-a"]
+    assert other_doc["published"] == documents[1][1]["published"]
+    unchanged_public(0)
+    unchanged_public(1)
+    assert cast(0, "joint", old_version + 2)[0] == 200
+    record, doc_state, audit = readback(0)
+    assert record["status"] == ("公開済み" if channel == "publication" else "承認済み")
+    assert record["votes"] == ["review-" + winner, "review-" + loser, "lead"] and len(audit) == 3
+    assert readback(1) == (other_record, other_doc, other_audit)
+    assert snapshot(tmp_path)[1] == originals[1]
+    status, final, _ = session111("reader1", documents[0][0])
+    expected = requests[0][1] if channel == "publication" else documents[0][1]["published"]
+    assert (status, final["id"]) == (200, expected)
+    unchanged_public(1)
+    before = snapshot(tmp_path)
+    assert cast(0, "joint", old_version + 2)[0] == 409
+    assert snapshot(tmp_path) == before

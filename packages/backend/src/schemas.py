@@ -5,7 +5,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from packages.backend.src.spreadsheet import Workbook, validate_sections
 
-Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Text = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"\S"),
+    Field(json_schema_extra={"x-strip-whitespace": True}),
+]
 DocumentKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Keys = Annotated[list[Text], Field(max_length=32)]
 PERSONAL_DRAFT_TEXT_MAX_BYTES = 50_000
@@ -19,7 +23,9 @@ class Input(BaseModel):
 
 class Invitation(Input):
     email: Annotated[
-        str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+        str,
+        StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
+        Field(json_schema_extra={"x-strip-whitespace": True}),
     ]
     name: Text
     display_name: Text
@@ -105,7 +111,11 @@ class ApprovalPreview(Input):
 
 class Section(Input):
     heading: Text
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=0, max_length=8000)]
+    text: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=0, max_length=8000),
+        Field(json_schema_extra={"x-strip-whitespace": True}),
+    ]
 
 
 AttachmentName = Annotated[str, StringConstraints(pattern=r"^[^/\\\x00-\x1f]{1,100}$")]
@@ -203,7 +213,11 @@ class Fact(Input):
     document: Text
     revision: Text
     section: Annotated[int, Field(ge=1)]
-    quote: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+    quote: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=1500, pattern=r"\S"),
+        Field(json_schema_extra={"x-strip-whitespace": True}),
+    ]
     holds: bool
 
 

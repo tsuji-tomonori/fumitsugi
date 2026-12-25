@@ -409,14 +409,24 @@ class Wiki(Governance):
         )
         current = self.active_stage(rev, stage_id, expected)
         require(self.me != rev["author"] and self.route_assigned(current, doc, self.me))
-        self.event("承認" if accept else "差戻し", doc, revision, step=graph.assignee(current))
+        decision_key = "publication/" + revision + ("/" + str(doc["sequence"] + 1) if accept else "")
+        recorded = not accept or bool(reason)
+        event = self.event(
+            "承認" if accept else "差戻し",
+            doc,
+            revision,
+            step=graph.assignee(current),
+            reason_recorded=bool(reason),
+            **({"decision_key": decision_key} if recorded else {}),
+        )
+        if recorded:
+            self.decision(decision_key, rev, reason, event)
         if accept:
             self.record_vote(rev, current)
             if len(rev["votes"]) == len(steps):
                 rev["status"] = "公開済み"
                 self.publish(doc, rev)
         else:
-            self.decision("publication/" + revision, rev, reason)
             rev.update(status="差戻し", rejected_by=self.me)
             self.record_rejection(rev, current)
             doc["draft"] = None
@@ -434,11 +444,13 @@ class Wiki(Governance):
         return None
 
     def page(self, limit, after="", workspace=False, metadata=None, notices=False):
-        groups = {g["id"]: g["name"] for g in self.groups()}
+        displayed = self.groups()
+        groups = {g["id"]: g["name"] for g in displayed}
+        memberships = sorted(g["id"] for g in displayed if g["is_member"])
         result = []
         batch = max(20, limit or 100)
         while True:
-            docs = self.db.window("doc", after, batch)
+            docs = self.db.window("doc", after, batch, memberships=memberships)
             if not docs:
                 break
             after = docs[-1]["id"]
@@ -447,7 +459,14 @@ class Wiki(Governance):
                 candidates = [d for d in docs if d["published"] and not d.get("paused") and self.audience(d)]
                 self.db.prefetch("notice", (d["published"] for d in candidates))
                 candidates = [d for d in candidates if self.db.get("notice", d["published"])]
-            rows = self.listing(workspace, metadata, candidates, labels=groups)
+            rows = self.listing(
+                workspace,
+                metadata,
+                candidates,
+                labels=groups,
+                limit=limit - len(result) if limit else None,
+                notices=notices,
+            )
             if notices:
                 originals = {d["id"]: d for d in candidates}
                 for row in rows:
@@ -461,10 +480,19 @@ class Wiki(Governance):
                 break
         return result[:limit]
 
-    def listing(self, workspace=False, metadata=None, source=None, *, labels=None):
+    def listing(self, workspace=False, metadata=None, source=None, *, labels=None, limit=None, notices=False):
         groups = labels if labels is not None else {g["id"]: g["name"] for g in self.groups()}
         rows = []
         documents = [doc for doc in (self.db.rows("doc") if source is None else source) if self.audience(doc)]
+        if limit is not None and not workspace and not metadata:
+            documents = [doc for doc in documents if doc["published"] and not doc.get("paused")]
+            if not notices:
+                documents = documents[:limit]
+        self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
+        if notices:
+            documents = [doc for doc in documents if self.visible(doc)]
+            if limit is not None:
+                documents = documents[:limit]
         self.db.prefetch(
             "rev",
             (
@@ -472,7 +500,6 @@ class Wiki(Governance):
                 for doc in documents
             ),
         )
-        self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
         for doc in documents:
             if not workspace and (not doc["published"] or doc.get("paused")):
                 continue
@@ -607,8 +634,18 @@ class Wiki(Governance):
                     result["published_on"] = day
         return result
 
+    def search_documents(self):
+        memberships = sorted(g["id"] for g in self.db.rows("group") if self.member(g))
+        after = ""
+        batch = 400
+        while docs := self.db.window("doc", after, batch, memberships=memberships):
+            yield from docs
+            if len(docs) < batch:
+                break
+            after = docs[-1]["id"]
+
     def evidence_sections(self, scores=None, document=None):
-        candidates = (self.db.get("doc", document),) if document is not None else self.db.rows("doc")
+        candidates = (self.db.get("doc", document),) if document is not None else self.search_documents()
         published = [doc for doc in candidates if doc and doc["published"] and self.audience(doc)]
         self.db.prefetch("access", (self.access_id(doc) for doc in published if self.requires_access(doc)))
         visible = [doc for doc in published if self.visible(doc)]

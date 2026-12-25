@@ -8,7 +8,7 @@ from urllib.parse import parse_qs
 from packages.tools.testing.browser_actions import AUTO, DOC
 
 ORG = AUTO + Counter({("GET", "/api/metadata", 200, ""): 1})
-WORK = AUTO + Counter({("GET", "/api/documents", 200, "workspace=true"): 1})
+WORK = AUTO + Counter({("GET", "/api/catalog", 200, "view=workspace&number=1"): 1})
 AUDIT_SEARCH = "document=<document>&page=1&limit=20"
 AUDIT_EXPORT = "document=<document>&as_of=<time>&snapshot=<snapshot>"
 ACTIONS = {
@@ -89,7 +89,7 @@ DELTA_FENCE = {"U policy", "U group"}
 
 
 def query_shape(query):
-    if query in ("", "workspace=true", "catalog=true"):
+    if query in ("", "workspace=true", "catalog=true", "view=workspace&number=1"):
         return query
     params = parse_qs(query, keep_blank_values=True, strict_parsing=True)
     if any(len(values) != 1 for values in params.values()):

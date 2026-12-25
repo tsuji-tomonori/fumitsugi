@@ -47,6 +47,7 @@ class CatalogPage(Output):
     work: bool
     metrics: bool
     permitted: list[PermittedVersion]
+    pending_total: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class SectionContent(Output):

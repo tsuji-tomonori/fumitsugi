@@ -122,7 +122,7 @@ function checkedReport(report, plan, required=readerRequired) {
   for (const source of required) {
     assert.ok(report.measured_before_touch.includes(source),source+" runtime trace");
     assert.ok(report.coverage.files[source].summary.covered_lines>0);
-    assert.ok(report.coverage.files[source].summary.covered_branches>0);
+    assert.ok(report.coverage.files[source].summary.covered_branches>0,source+" branch trace");
   }
 }
 
@@ -227,6 +227,25 @@ const extendedSteps = {
     "selection-limit":{"ui.py":[['elif maximum := exceeded_selection_limit(item):',"複数選択の件数超過を説明する"]]},
     "editor-limit":{"workspace.py":[['raise ValueError("添付内容を確認してください。")',"公開／下書きの不正添付を拒否する"]]},
     "document-route":{"ui.py":[['if maximum := exceeded_line_limit(item):',"順次経路の段数超過を説明する"]]},
+    "document-recovery-owner":{"workspace.py":[
+      ['except ServiceUnavailable as exc:',"作成結果不明の再実行を保留する","async def created_document(project, pending):"],
+      ['raise ValueError("文書作成の再実行を中止しました。入力内容を保持しています。")',"不明時の再実行取消で入力を保持する"],
+      ['raise ValueError("文書は作成済みです。元の条件で文書を開いてから設定を変更してください。")',"確定後の変更条件を拒否する"],
+      ['return pending["document"]',"確定済み作成IDを再利用する"],
+      ['pending.update(command=proposed, document=obj)',"新規作成が確定した文書IDを保持する"],
+      ['raise ValueError("文書は作成済みです。同じ条件で文書を開き直してください。")',"取得障害を作成済みとして返す"],
+    ]},
+    "document-recovery-reader":{"ui.py":[
+      ['if page not in [p for pages in sections.values() for p in pages]:',"未所属の作業版入口を認可する"],
+      ['next_page.update(denied=True, page=page or "画面が見つかりません")',"未所属の作業版入口を拒否する"],
+    ],"app.py":[
+      ['t.p("この画面を開く権限がないか、画面が見つかりません。")',"作成操作ではなく権限拒否の案内を描画する"],
+    ]},
+    "document-recovery-writer":{"workspace.py":[
+      ['pending.update(command=proposed, document=obj)',"作成成功を確定IDで保持する"],
+    ],"ui.py":[
+      ['raise ResourceUnavailable("作成済みの文書を開けませんでした。")',"所属失効時は作成済み画面への遷移を拒否する"],
+    ]},
   },
   "management-recovery":{
     "audit-snapshot":{"app.py":[
@@ -321,13 +340,25 @@ async function extendedFlow(browser, measured, origin, mode) {
   const reports={}, observations={}, external=[], errors=[];
   const noCapture=async()=>{};
   const normalize=value=>String(value).replace(/[a-f0-9]{32}/g,"{key}").replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/g,"{trace}");
-  async function scenario(phases, run) {
+  async function scenario(phases, run, named=false) {
     let index=0;
+    const tagged=new Map(),details=new Map();
+    const expectedSubjects={"document-route":"browser-user","document-recovery-owner":"browser-user",
+      "document-recovery-reader":"document-recovery-outsider","document-recovery-writer":"writer"};
+
     const adapter={
+      coveragePhase(context,phase){
+        assert.ok(named&&phases.includes(phase)&&!tagged.has(context)&&!Array.from(tagged.values()).includes(phase),"追加計測の役割・局面の重複");
+        tagged.set(context,phase);
+      },
+      coverageObservation(context,value){
+        assert.ok(named&&tagged.has(context)&&!details.has(context),"追加計測の役割別観測が不明または重複");
+        details.set(context,value);
+      },
       async newContext(options) {
         const context=await browser.newContext(options);
         await isolate(context,measured,external,origin);
-        const writes=[];
+        const writes=[],identities=[],recoveryReads=[];
         context.on("page",page=>{
           page.on("pageerror",error=>errors.push(error.message));
           page.on("response",response=>{
@@ -336,6 +367,11 @@ async function extendedFlow(browser, measured, origin, mode) {
             if(url.origin===origin && url.pathname.startsWith("/api/") && ["POST","PUT","DELETE","PATCH"].includes(method)){
               writes.push([method,normalize(url.pathname),response.status()]);
             }
+            if(named&&url.origin===origin&&method==="GET"&&url.pathname==="/api/me"&&response.status()===200)
+              identities.push(response.json().then(body=>body.subject));
+            if(named&&url.origin===origin&&method==="GET"&&url.pathname==="/api/documents"&&
+              url.searchParams.get("workspace")==="true"&&/^[0-9a-f]{32}$/.test(url.searchParams.get("document")||""))
+              recoveryReads.push(response.json().then(body=>[response.status(),Array.isArray(body)?body.length:null]));
           });
         });
         const close=context.close.bind(context);
@@ -344,9 +380,21 @@ async function extendedFlow(browser, measured, origin, mode) {
             const pages=context.pages();
             if(pages.length){
               assert.equal(pages.length,1,"追加計測のページが不明");
-              const phase=phases[index++];
+              const phase=named?tagged.get(context):phases[index];
+              index++;
               assert.ok(phase && !Object.hasOwn(observations,phase),"追加計測の局面の重複");
-              observations[phase]={route:normalize(new URL(pages[0].url()).hash),writes};
+              const observed={route:normalize(new URL(pages[0].url()).hash),writes};
+              if(named){
+                const subjects=[...new Set(await Promise.all(identities))];
+                assert.deepEqual(subjects,[expectedSubjects[phase]],"追加計測の実際の役割が異なる");
+                observed.subject=subjects[0];
+                observed.recoveryReads=await Promise.all(recoveryReads);
+                if(phase!=="document-route"){
+                  assert.ok(details.has(context),"追加計測の役割別HTTP・保存の観測不足");
+                  observed.outcome=details.get(context);
+                }
+              }
+              observations[phase]=observed;
               await recordPhase(reports,measured,phase,pages[0]);
             }
           }finally{await close();}
@@ -356,6 +404,18 @@ async function extendedFlow(browser, measured, origin, mode) {
     };
     await run(adapter);
     assert.equal(index,phases.length,"追加計測の局面が不足");
+    if(named){
+      assert.equal(tagged.size,phases.length,"追加計測の役割別局面が不足");
+      for(const phase of phases){
+        assert.ok(Object.hasOwn(observations,phase),"追加計測の役割別観測が不足");
+        // 並行closeの完了順に依存しない。実観測は全局面分を保持する。
+        const observation=observations[phase];delete observations[phase];observations[phase]=observation;
+        if(measured){
+          assert.ok(Object.hasOwn(reports,phase),"追加計測の役割別実行位置が不足");
+          const report=reports[phase];delete reports[phase];reports[phase]=report;
+        }
+      }
+    }
   }
 
   if(mode==="approval-graph"){
@@ -368,7 +428,8 @@ async function extendedFlow(browser, measured, origin, mode) {
   }else if(mode==="input-validation"){
     await scenario(["selection-limit"],adapter=>require("../../../tests/e2e/flows/collection_limits115.cjs")(adapter,origin+"/",noCapture));
     await scenario(["editor-limit"],adapter=>require("../../../tests/e2e/flows/editor_limits115.cjs")(adapter,origin+"/",noCapture));
-    await scenario(["document-route"],adapter=>require("../../../tests/e2e/flows/document_guard115.cjs")(adapter,origin+"/"));
+    await scenario(["document-route","document-recovery-owner","document-recovery-reader","document-recovery-writer"],
+      adapter=>require("../../../tests/e2e/flows/document_guard115.cjs")(adapter,origin+"/"),true);
   }else if(mode==="management-recovery"){
     await scenario(["audit-snapshot"],adapter=>require("../../../tests/e2e/flows/audit114.cjs")(adapter,origin+"/"));
     await scenario(["metadata-retry"],adapter=>require("../../../tests/e2e/flows/form_retry115.cjs")(
@@ -671,7 +732,13 @@ function traceReceipt(report, plan, steps) {
         observations:measured.observations,aggregation:"none / isolated browser contexts",
         phases:Object.fromEntries(Object.entries(measured.reports).map(([phase,report])=>{
           const essential=["app.py","session.py","ui.py",...Object.keys(extendedSteps[mode][phase])];
-          checkedReport(report,plan,essential);
+          try{checkedReport(report,plan,essential);}catch(error){throw new Error(phase+": "+error.message,{cause:error});}
+          if(mode==="input-validation"&&phase==="document-recovery-reader"){
+            const points=flowTraceLocations(plan,extendedSteps[mode][phase]);
+            const from=points["未所属の作業版入口を認可する"].line,to=points["未所属の作業版入口を拒否する"].line;
+            assert.ok(report.coverage.files["ui.py"].executed_branches.some(([a,b])=>a===from&&b===to),
+              "未所属の作業版入口拒否分岐の実測がない");
+          }
           return [phase,{...traceReceipt(report,plan,extendedSteps[mode][phase]),
             rejected:checkRejectedReports(report,plan,essential,"app.py")}];
         })),

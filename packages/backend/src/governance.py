@@ -515,7 +515,7 @@ class Governance:
                 )
         return result
 
-    def decision(self, key, item, reason):
+    def decision(self, key, item, reason, event):
         self.db.put(
             "decision",
             {
@@ -524,6 +524,11 @@ class Governance:
                 "actor": self.me,
                 "time": now(),
                 "reason": reason or "理由の記入なし",
+                "reason_recorded": bool(reason),
+                "event": event["id"],
+                "document": event["document"],
+                "revision": event["revision"],
+                "result": event["kind"],
             },
         )
 
@@ -560,15 +565,19 @@ class Governance:
             if len(row["votes"]) == len(row["steps"]):
                 row["status"] = "承認済み"
         else:
-            self.decision("access/" + key + "/" + str(expected + 1), row, reason)
             row.update(status="差戻し", rejected_by=self.me)
             self.record_rejection(row, current)
         row["generation"] += 1
-        self.event(
+        decision_key = "access/" + key + "/" + str(row["generation"])
+        recorded = not accept or bool(reason)
+        event = self.event(
             "閲覧承認" if accept else "閲覧差戻し",
             doc,
             doc["published"],
             applicant=row["author"],
-            **({} if accept else {"decision_key": "access/" + key + "/" + str(expected + 1)}),
+            reason_recorded=bool(reason),
+            **({"decision_key": decision_key} if recorded else {}),
         )
+        if recorded:
+            self.decision(decision_key, row, reason, event)
         return self.db.put("access", row)

@@ -29,6 +29,8 @@ SUITES = {
     "tests/test_native_grid.py": ("表計算のセル選択・行列・寸法", ("frontend", "backend")),
     "tests/test_native_table_editor.py": ("表計算の選択変換・参照", ("frontend", "backend")),
     "tests/test_storage.py": ("単体・DB結合", ("database", "backend")),
+    "tests/test_recovery.py": ("隔離復旧・再試行", ("tools", "database")),
+    "tests/test_capacity.py": ("合成資源の上限・配布資材", ("tools", "infra")),
     "tests/architecture/test_api.py": ("公開入口", ("backend",)),
     "tests/architecture/test_dependencies.py": ("依存境界", ("tools",)),
     "tests/architecture/test_reachability.py": (

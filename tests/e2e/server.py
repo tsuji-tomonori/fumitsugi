@@ -25,6 +25,7 @@ def browser_actor(request: Request):
         "Bearer review-fixture": ("reviewer", False, True),
         "Bearer editor-fixture": ("writer", False, False),
         "Bearer reader-fixture": ("reader", False, False),
+        "Bearer document-recovery-reader-fixture": ("document-recovery-outsider", False, False),
         "Bearer reader-fixture-auditor": ("usage-auditor", True, False),
         "Bearer suspension-fixture": ("suspend-reviewer", False, True),
         "Bearer suspension-peer-fixture": ("suspend-peer", False, False),
@@ -38,6 +39,12 @@ def browser_actor(request: Request):
     account = accounts.get(request.headers.get("authorization"))
     if account is None:
         return principal(request)
+    if account[0] == "reader":
+        request.scope["aws.event"] = {
+            "requestContext": {
+                "authorizer": {"jwt": {"claims": {"sub": "reader", "username": "reader-fixture-contact"}}}
+            }
+        }
     return account
 
 
@@ -79,8 +86,13 @@ class Portal(SimpleHTTPRequestHandler):
         if (
             self.command == "GET"
             and response.status_code == 200
-            and urlsplit(self.path).path.startswith("/api/documents/")
-            and "/attachments/" in urlsplit(self.path).path
+            and (
+                urlsplit(self.path).path == "/api/profile"
+                or (
+                    urlsplit(self.path).path.startswith("/api/documents/")
+                    and "/attachments/" in urlsplit(self.path).path
+                )
+            )
         ):
             for name in ("Cache-Control", "Content-Disposition"):
                 if name in response.headers:
@@ -178,8 +190,23 @@ if __name__ == "__main__":
         TOKEN_ENDPOINT=ORIGIN + "/fixture/token",
         ORIGIN_SECRET="browser-fixture-origin",
     )
+    from packages.backend.src import directory
     from packages.database.src.store import transaction
 
+    original_directory_request = directory.directory_request
+
+    def synthetic_contact(payload, unavailable):
+        if payload.get("operation") == "verified_contact":
+            if payload != {
+                "operation": "verified_contact",
+                "subject": "reader",
+                "username": "reader-fixture-contact",
+            }:
+                raise ValueError("合成の連絡先以外は照合しない。")
+            return {"subject": "reader", "contact": "browser-contact@example.invalid"}
+        return original_directory_request(payload, unavailable)
+
+    directory.directory_request = synthetic_contact
     if os.environ.get("RECORD_BROWSER") == "1":
         from tests.e2e.trace99_invite import install
 

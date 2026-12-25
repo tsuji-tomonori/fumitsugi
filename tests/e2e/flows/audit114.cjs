@@ -32,6 +32,21 @@ module.exports = async function audit114(browser,portal,evidence,guideCapture) {
     }
     const a=await document(allowed,"合成・監査対象");
     const b=await document(outside,"合成・別組織本文");
+    const approvalGroup=await api(admin,"groups",201,"POST",{...groupInput,name:"合成・判断記録",leaders:["writer","browser-user"],members:["usage-auditor","reviewer"]});
+    const decisionDoc=await api(writer,"documents",201,"POST",{project:approvalGroup.id,steps:["person/browser-user","person/reviewer"]});
+    const decisionPath="documents/"+decisionDoc.id;
+    const submitted=await api(writer,decisionPath+"/revisions",201,"POST",{
+      expected:decisionDoc.sequence,title:"判断記録の合成文書",sections:[{heading:"合成・本文",text:"合成・出力してはいけない本文"}],
+    });
+    const firstDecision=await api(admin,decisionPath+"/votes",200,"POST",{
+      expected:submitted.sequence,revision:submitted.draft,accept:true,reason:"合成・監査へ出してはいけない理由本文",
+    });
+    assert.equal(firstDecision.published,null);
+    const finalDecision=await api("review-fixture",decisionPath+"/votes",200,"POST",{
+      expected:firstDecision.sequence,revision:submitted.draft,accept:true,
+    });
+    assert.equal(finalDecision.published,submitted.draft);
+
     for(let i=0;i<23;i++) await api(writer,a.path,200);
     await api(writer,b.path,200);
     const context=await browser.newContext({locale:"ja-JP",viewport:{width:390,height:844},acceptDownloads:true,extraHTTPHeaders:{"X-Test-Screen":"activity-history"}});
@@ -71,6 +86,31 @@ module.exports = async function audit114(browser,portal,evidence,guideCapture) {
         assert.deepEqual(cells.map(row=>row[1]),data.rows.map(row=>row.trace));
         assert.ok(cells.every(row=>row[2]===a.id && row[3]===a.revision && row[4]==="閲覧"));
       };
+      // 実際の理由付き第一承認と理由省略の最終承認の監査表示を区別する。
+      await page.locator("#audit-document").fill(decisionDoc.id);
+      await page.locator("#audit-operation").fill("承認");
+      const decisions=await request(search,"audit-records",200);
+      assert.deepEqual([decisions.total,decisions.page,decisions.pages],[2,1,1]);
+      const described=decisions.rows.find(row=>row.reason_recorded===true);
+      const withoutReason=decisions.rows.find(row=>row.reason_recorded===false);
+      assert.ok(described && withoutReason && !withoutReason.decision);
+      assert.equal(described.revision,submitted.draft);
+      assert.equal(withoutReason.revision,submitted.draft);
+      const detailed=table.getByRole("row").filter({hasText:described.decision.id});
+      await detailed.getByText("理由記録あり",{exact:true}).waitFor();
+      await detailed.getByText(/^判断日時：/).waitFor();
+      await table.getByText("理由未記入",{exact:true}).waitFor();
+      assert.doesNotMatch(await table.innerText(),/監査へ出してはいけない理由本文|出力してはいけない本文/);
+      const transfer=page.waitForEvent("download");
+      const decisionRows=await request(download,"audit-export",200,"POST");
+      assert.deepEqual(JSON.parse(await readFile(await (await transfer).path(),"utf8")),decisions.rows);
+      assert.deepEqual(decisionRows,decisions.rows);
+      assert.doesNotMatch(JSON.stringify(decisionRows),/監査へ出してはいけない理由本文|出力してはいけない本文/);
+      if (process.env.FUMITSUGI_AUDIT_DECISIONS_DIR) {
+        await mkdir(process.env.FUMITSUGI_AUDIT_DECISIONS_DIR,{recursive:true});
+        await detailed.getByText("理由記録あり",{exact:true}).scrollIntoViewIfNeeded();
+        await page.screenshot({path:join(process.env.FUMITSUGI_AUDIT_DECISIONS_DIR,"decision-audit-mobile.png"),animations:"disabled"});
+      }
       await page.locator("#audit-document").fill(a.id);
       await page.locator("#audit-operation").fill("閲覧");
       const first=await request(search,"audit-records",200);

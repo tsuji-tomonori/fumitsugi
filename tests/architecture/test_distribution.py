@@ -299,6 +299,35 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
             assert len(called) == len(set(called)) == 6
 
 
+def encoder_journey_fixture(source, hashes):
+    """固定の基準データで検査器の入力を合成する。実行済みモデル証跡ではない。"""
+    import json
+
+    from packages.tools.testing.encoder_journey import (
+        FIXTURE,
+        expected_calls,
+        expected_index_models,
+        metrics,
+        model_identities,
+    )
+
+    baseline = json.loads((ROOT / FIXTURE).read_text(encoding="utf-8"))
+    current = {key: baseline[key] for key in ("healthy", "outage", "recovered")}
+    current.update(artifact=hashes, version_change=baseline["outage"])
+    return {
+        "condition": "KNOW-041",
+        "source": source,
+        "baseline": baseline,
+        "current": current,
+        "calls": expected_calls(),
+        "wrong_rate": 0,
+        "models": model_identities(expected_index_models()),
+        "version_change": "同じ実モデルで実行版識別子の切替を合成",
+        "metrics": metrics(current),
+        "baseline_metrics": metrics(baseline),
+    }
+
+
 def test_encoder_unit_guard(tmp_path, expected_error):
     """配備と証跡生成は展開後の配布版を照合し、専用計測の未達や版・実行・内容の不一致を拒否する。"""
     from copy import deepcopy
@@ -327,7 +356,7 @@ def test_encoder_unit_guard(tmp_path, expected_error):
         "executed_branches": [[n, n + 1] for n in range(1, 86)],
         "missing_branches": [[n, n + 1] for n in range(86, 101)],
     }
-    probe = {"hashes": hashes.copy(), "versions": versions[:]}
+    probe = {"hashes": hashes.copy(), "versions": versions[:], "journey": encoder_journey_fixture(source, hashes)}
     report = {
         "source": source.copy(),
         "hashes": hashes.copy(),
@@ -337,6 +366,8 @@ def test_encoder_unit_guard(tmp_path, expected_error):
     }
 
     assert check_report(ROOT, report, probe, source) == {"line": (90, 100, 90), "branch": (85, 100, 85)}
+    with expected_error(ValueError, match="検索の実モデル・実行元・呼出し証跡"):
+        check_report(ROOT, report, {key: value for key, value in probe.items() if key != "journey"}, source)
     for metric, value, message in [
         ("covered_lines", 89, "line"),
         ("covered_branches", 84, "branch"),
@@ -648,6 +679,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
     from packages.tools.ci.native_spreadsheet_browser import CASES, GRID_CASES, GRID_SCRIPT
     from packages.tools.ci.native_spreadsheet_browser import REPORT as NATIVE_BROWSER
     from packages.tools.ci.native_spreadsheet_browser import SCRIPT as NATIVE_SCRIPT
+    from packages.tools.testing.encoder_journey import FIXTURE
     from packages.tools.testing.encoder_unit import PROBE, REPORT, SOURCE
     from packages.tools.testing.frontend_build_coverage import INPUTS as FRONTEND_INPUTS
     from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
@@ -680,6 +712,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
     for path in (
         SOURCE / "handler.py",
         SOURCE / "uv.lock",
+        FIXTURE,
         Path("pyproject.toml"),
         Path("uv.lock"),
         Path(ENTRY),
@@ -737,7 +770,7 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
     lambda_measurement = lambda_receipt(revision, input_inventory, {"line": 90, "branch": 85})
     write(LAMBDA_REPORT, lambda_measurement)
     write(REPORT, report | {"source": source})
-    write(PROBE, probe)
+    write(PROBE, probe | {"journey": encoder_journey_fixture(source, probe["hashes"])})
     for name in json.loads((ROOT / "tests/e2e/screens.json").read_text()):
         write(f"build/evidence/screenshots/{name}.png", [])
     for name in FILES:
@@ -762,7 +795,12 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
     write(FRONTEND_BUILD_REPORT, frontend_measurement)
     from hashlib import sha256
 
-    from tests.architecture.test_frontend_coverage_report import file_row, membership_move_fixture, timing_fixture
+    from tests.architecture.test_frontend_coverage_report import (
+        file_row,
+        input_validation_fixture,
+        membership_move_fixture,
+        timing_fixture,
+    )
     from tests.architecture.test_frontend_coverage_report import receipt as coverage_receipt
 
     fingerprint = sha256("\n".join(f"{name} {digest}" for name, digest in sorted(site_files.items())).encode())
@@ -822,16 +860,21 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
             row["baseline_matched"] = True
         if mode == "usage":
             row["observations"] = membership_move_fixture()
+        if mode == "input-validation":
+            row["observations"] = input_validation_fixture()
         raw[mode] = row if mode == "reader" else row | {"phases": dict.fromkeys(phases, row)}
     summary = summarize(raw, source["sha"], site_files, checkout)
     write(BROWSER_COVERAGE, {"receipts": raw, "report": summary, "timing": timing_fixture(summary)})
     for name in (
         "build/evidence/recovery.json",
         "build/evidence/browser.jsonl",
-        "cdk.out/Fumitsugi.template.json",
     ):
         write(name, {})
     (checkout / "build/evidence/browser.jsonl").write_text('["initial","GET","/api/catalog",200,[]]\n')
+    from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
+    from tests.distribution_fixtures import capacity_evidence
+
+    write(CAPACITY_REPORT, capacity_evidence(checkout, source))
 
     env = {
         **os.environ,
@@ -1029,10 +1072,6 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
         with ZipFile(archive) as bundle:
             bundle.extractall(destination)
         assert not (destination / SOURCE).exists() and not (destination / "pyproject.toml").exists()
-        # 後続の配備・reports・改変拒否は展開済原本を使用する。再実行の生成コピーは残さない。
-        for temporary in (captured_root, imported, guide_reports, guide_archive, *roots.values(), combined):
-            shutil.rmtree(temporary)
-        archive.unlink()
 
     extracted = run / "verified-distribution"
     assert not extracted.exists()
@@ -1053,6 +1092,21 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
             assert result.returncode != 0 and message in result.stderr, result.stderr
 
     verify()
+    encoder = extracted / PROBE
+    original_encoder = encoder.read_bytes()
+    altered_encoder = json.loads(original_encoder)
+    altered_encoder.pop("journey")
+    encoder.write_text(json.dumps(altered_encoder))
+    verify("検索の実モデル・実行元・呼出し証跡")
+    encoder.write_bytes(original_encoder)
+    capacity = extracted / CAPACITY_REPORT
+    original_capacity = capacity.read_bytes()
+    capacity.unlink()
+    verify("capacity.json")
+    capacity.write_bytes(original_capacity)
+    capacity.write_text(json.dumps(json.loads(original_capacity) | {"template_sha256": "0" * 64}))
+    verify("容量証跡")
+    capacity.write_bytes(original_capacity)
     lock = checkout / SOURCE / "uv.lock"
     before = lock.read_bytes()
     lock.unlink()
@@ -1186,8 +1240,14 @@ def check_extracted_distribution(tmp_path, report, probe, upload, report_steps, 
 
     pr_env = {"GITHUB_EVENT_NAME": "pull_request", "PR_NUMBER": "9", "GITHUB_SHA": "0" * 40}
     write(REPORT, report | {"source": source | {"event": "pull_request", "pr": "9"}})
+    write(
+        PROBE,
+        probe
+        | {"journey": encoder_journey_fixture(source | {"event": "pull_request", "pr": "9"}, probe["hashes"])},
+    )
     receipt(source | {"event": "pull_request", "pr": "9"})
     trace_receipt(source | {"event": "pull_request", "pr": "9"})
+    write(CAPACITY_REPORT, capacity_evidence(checkout, source | {"event": "pull_request", "pr": "9"}))
     write(
         FRONTEND_BUILD_REPORT,
         frontend_build_receipt(
@@ -1393,17 +1453,7 @@ def test_encoder_journey_evidence_guard(expected_error):
     source = {"sha": "a" * 40, "run": "1"}
     current = {k: baseline[k] for k in ("artifact", "healthy", "outage", "recovered")}
     current["version_change"] = baseline["outage"]
-    probe = {
-        "hashes": current["artifact"],
-        "journey": {
-            "condition": "KNOW-041",
-            "source": source,
-            "baseline": baseline,
-            "current": current,
-            "calls": expected_calls(),
-            "wrong_rate": 0,
-        },
-    }
+    probe = {"hashes": current["artifact"], "journey": encoder_journey_fixture(source, current["artifact"])}
     assert validate_report(ROOT, probe, source)
     for key, bad in (
         ("source", {"sha": "b" * 40}),
@@ -1433,3 +1483,52 @@ def test_encoder_journey_evidence_guard(expected_error):
     assert script.index("encoder_probe.py") < script.index("encoder_journey") < script.index("encoder_unit")
     assert "distribution-core" in jobs["distribution"]["needs"]
     assert "distribution" in jobs["reports"]["needs"]
+
+
+def test_encoder_journey_archive_guard(expected_error):
+    """公開時も実モデルの識別子と順位・誤案内・回答保留を別の指標として照合し、不足や改変を拒む。"""
+    import hashlib
+    import json
+    from copy import deepcopy
+
+    from packages.tools.testing.encoder_journey import FIXTURE, model_identity, validate_report
+
+    baseline = json.loads((ROOT / FIXTURE).read_text(encoding="utf-8"))
+    source = {"sha": "a" * 40, "run": "1"}
+    probe = {"hashes": baseline["artifact"], "journey": encoder_journey_fixture(source, baseline["artifact"])}
+    journey = probe["journey"]
+    expected_healthy = dict(
+        queries=7,
+        positive=4,
+        top_one=4,
+        retrieved=4,
+        supported_answers=3,
+        positive_abstentions=1,
+        wrong=0,
+        wrong_rate=0,
+    )
+    expected_outage = expected_healthy | {"top_one": 3, "retrieved": 3}
+    assert journey["metrics"] == {
+        "healthy": expected_healthy,
+        "version_change": expected_outage,
+        "outage": expected_outage,
+        "recovered": expected_healthy,
+    }
+    assert journey["baseline_metrics"]["version_change"] == expected_healthy
+    assert model_identity("11") == hashlib.sha256(b"local-encoder:live:11").hexdigest()
+    assert journey["models"]["query"]["outage"] is None
+    assert journey["models"]["query"]["version_change"] != journey["models"]["index"]["勤務"]
+    assert validate_report(ROOT, probe, source)
+    for mutate, message in (
+        (lambda r: r["models"]["index"].update({"勤務": model_identity("12")}), "証跡"),
+        (lambda r: r["models"]["query"].update({"version_change": model_identity("11")}), "証跡"),
+        (lambda r: r["models"]["query"].update({"outage": model_identity("11")}), "証跡"),
+        (lambda r: r["metrics"]["healthy"].update({"supported_answers": 4}), "受入条件"),
+        (lambda r: r["metrics"]["outage"].update({"retrieved": 4}), "受入条件"),
+        (lambda r: r["baseline_metrics"].clear(), "受入条件"),
+        (lambda r: r.pop("metrics"), "受入条件"),
+    ):
+        modified = deepcopy(probe)
+        mutate(modified["journey"])
+        with expected_error(ValueError, match=message):
+            validate_report(ROOT, modified, source)

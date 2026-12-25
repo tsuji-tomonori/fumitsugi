@@ -23,7 +23,7 @@ async function questionFlow(page, { question, answer, title, version, section, d
   await onStage("citation");
 }
 
-async function attachmentFlow(page, { name, contents, revision, retry = false, onStage = async () => {} }) {
+async function attachmentFlow(page, { name, contents, revision, retry = false, onStage = async () => {}, activate = button => button.click() }) {
   const button = page.getByRole("button", { name: "添付 · " + name, exact: true });
   const matches = value => decodeURI(new URL(value).pathname).endsWith("/attachments/" + name);
   if (retry) {
@@ -38,7 +38,7 @@ async function attachmentFlow(page, { name, contents, revision, retry = false, o
     const count = () => downloads++;
     page.on("download", count);
     try {
-      await button.click();
+      await activate(button);
       const progress = `「${name}」を取得しています…`;
       await page.locator("#operation-status[role=status]").filter({hasText:progress}).waitFor();
       const busy = page.locator("button[aria-busy=true][disabled]").filter({hasText:"添付 · " + name});
@@ -59,7 +59,7 @@ async function attachmentFlow(page, { name, contents, revision, retry = false, o
   }
   const expected = page.waitForRequest(req => matches(req.url()));
   const transfer = page.waitForEvent("download");
-  await button.click();
+  await activate(button);
   assert.equal(new URL((await expected).url()).searchParams.get("revision"), revision);
   const download = await transfer;
   assert.equal(download.suggestedFilename(), name);

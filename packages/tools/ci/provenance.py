@@ -40,12 +40,23 @@ READER_PANEL_FILES = {"manifest.json", *(f"{scene}.png" for scene in READER_PANE
 
 TABLET_JOURNEY_IMAGES = {
     f"same-document-tablet-{scene}.png"
-    for scene in ("personal-draft", "final-review", "published-citation", "citation-reload")
+    for scene in (
+        "personal-draft",
+        "owner-reviewer",
+        "owner-writer",
+        "owner-published",
+        "final-review",
+        "reader-metadata-old",
+        "reader-metadata-current",
+        "published-citation",
+        "reader-metadata-reload",
+        "citation-reload",
+    )
 }
 
 
 def tablet_journey_images(directory):
-    """タブレットの通し操作の4場面を、既存の比較画像と分けて照合する。"""
+    """タブレットの通し操作の10場面を、既存の比較画像と分けて照合する。"""
     if (
         not directory.is_dir()
         or directory.is_symlink()
@@ -268,6 +279,7 @@ def files(root, group, *, checkout=Path(".")):
             "build/evidence/browser-python-trace.json",
             "build/evidence/browser-coverage.json",
             "build/evidence/encoder.json",
+            "build/evidence/capacity.json",
             "build/evidence/encoder-unit-coverage.json",
             "build/evidence/lambda-build-coverage.json",
             "build/evidence/frontend-build-coverage.json",
@@ -315,6 +327,9 @@ def manifest(group, root, source, check=False, *, checkout=None):
         from packages.tools.ci.browser_runs import PORTS, RUN_RECEIPT, check_receipt
         from packages.tools.ci.browser_trace import REPORT as BROWSER_TRACE
         from packages.tools.ci.browser_trace import check_report as check_trace
+        from packages.tools.ci.capacity import REPORT as CAPACITY_REPORT
+        from packages.tools.ci.capacity import TEMPLATE as CAPACITY_TEMPLATE
+        from packages.tools.ci.capacity import validate_report as validate_capacity
         from packages.tools.ci.core_capture import check_proof
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
@@ -334,6 +349,12 @@ def manifest(group, root, source, check=False, *, checkout=None):
             checkout, json.loads((root / REPORT).read_text()), json.loads((root / PROBE).read_text()), source
         )
         verify_checkout_receipt(checkout, json.loads((root / LAMBDA_REPORT).read_text()), source["sha"])
+        validate_capacity(
+            json.loads((root / CAPACITY_TEMPLATE).read_text()),
+            json.loads((root / CAPACITY_REPORT).read_text()),
+            source,
+            digest(root / CAPACITY_TEMPLATE),
+        )
         verify_receipt(
             json.loads((root / FRONTEND_BUILD_REPORT).read_text()),
             checkout,

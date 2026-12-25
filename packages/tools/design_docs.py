@@ -110,7 +110,7 @@ def database_docs(out):
     save(out / "crud.md", [*rows, *report_rows()])
 
 
-def infra_docs(out, template):
+def infra_docs(out, template, capacity=None):
     rows = ["# AWS構成", "", "| 論理ID | リソース種別 |", "| --- | --- |"]
     details = []
     fields = {
@@ -132,6 +132,8 @@ def infra_docs(out, template):
         "Tags",
         "FunctionVersion",
         "RetentionInDays",
+        "UserPoolTags",
+        "ReservedConcurrentExecutions",
     }
     for key, resource in sorted(template["Resources"].items()):
         rows.append(f"| `{key}` | `{resource['Type']}` |")
@@ -166,11 +168,42 @@ def infra_docs(out, template):
             ]
         )
     save(out / "storage-protection.md", storage)
-    from packages.tools.ci.capacity import events, inventory
+    from packages.tools.ci.capacity import LAMBDA_LAYER_LIMIT, LAMBDA_LIMIT, OFFICIAL_LIMITS, events, inventory
 
+    measured = []
+    if capacity:
+        measured = [
+            "",
+            "## 配布した関数・レイヤーの展開後サイズ",
+            "",
+            "| 論理ID | 関数（バイト） | レイヤー（バイト） | 合計（バイト） | サイズ余裕 | 付属レイヤー数 | レイヤー数余裕 |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for name, item in sorted(capacity["measurements"]["functions"].items()):
+            measured.append(
+                f"| `{name}` | {item['code']} | {item['total'] - item['code']} | {item['total']} | {LAMBDA_LIMIT - item['total']} | {len(item['layers'])} | {LAMBDA_LAYER_LIMIT - len(item['layers'])} |"
+            )
+        measured.extend(
+            (
+                "",
+                f"予約同時実行の設定合計：{capacity['reserved_concurrency']}。需要やアカウント固有の実測ではありません。",
+                capacity["account"]["reason"],
+                "",
+                "[同じ合成元の容量証跡](capacity.json)",
+            )
+        )
     save(
         out / "infrastructure.md",
-        [*rows, *inventory(template), *events(template), "", "## 主要な設定値", *details],
+        [
+            *rows,
+            *inventory(template, OFFICIAL_LIMITS, capacity["observations"] if capacity else None),
+            *measured,
+            *events(template),
+            "",
+            "## 主要な設定値",
+            "設定値は合成したCloudFormationの選択した項目です。メモリ・タイムアウト・保持期間などは配備設定で、運用実績やアカウント割当を意味しません。",
+            *details,
+        ],
     )
 
 

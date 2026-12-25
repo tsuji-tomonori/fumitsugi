@@ -5,6 +5,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
+from packages.frontend.src.web_app.navigation import PATHS
 from packages.tools.testing.screen_source import Calls
 
 ROOT = Path("packages/frontend/src/web_app")
@@ -41,8 +42,7 @@ OWNERS = {
     "review_ui.replay": ("レビュー", "手動読込"),
     "ui.document_hits": ("文書・全画面の検索欄", "検索・画面遷移中読込"),
     "ui.public_document": ("文書", "詳細・引用への遷移時読込"),
-    "workspace.create_doc": ("編集・承認", "手動送信・別画面"),
-    "workspace.prepare_import": ("編集・承認", "手動送信・別画面"),
+    "workspace.created_document": ("編集・承認", "文書作成・Markdown取込の手動送信、確定後は再送しない"),
     "workspace.settings": ("編集・承認", "手動確認・送信"),
     "workspace.save": ("編集・承認", "手動送信"),
     "workspace.keep_personal": ("編集・承認", "手動送信"),
@@ -57,6 +57,7 @@ OWNERS = {
     "workspace.preview_admin_change": ("組織", "手動確認"),
     "workspace.commit_admin_change": ("組織", "手動送信"),
     "workspace.load_profile": ("組織", "手動読込"),
+    "workspace.load_profile_contact": ("組織", "本人の確認済み連絡先を手動読込"),
     "workspace.save_profile": ("組織", "手動送信"),
 }
 # 変数経由のパスや、メソッドとパスが同じ条件を共有する分岐は組合せを明示する。
@@ -105,9 +106,12 @@ VISIT = {
     "/api/access-requests": "閲覧申請・操作履歴",
     "/api/metadata": "組織・メタデータ・承認設定",
     "/api/approval-policy": "メタデータ・承認設定",
-    "/api/documents/{key}": "編集・承認",
-    "/api/documents/{key}/personal-draft": "編集・承認",
 }
+DETAIL = {
+    "/api/documents/{key}",
+    "/api/documents/{key}/personal-draft",
+}
+DETAIL_TRIGGER = "画面遷移時の自動読込・作成確定後に同じ文書を開く復帰"
 
 
 def symbolic(node):
@@ -149,7 +153,7 @@ def routes_for(owner, method, route, spec):
 
 
 def inventory(spec, root=ROOT):
-    links, visited, dynamic_seen, owners_seen = [], set(), set(), set()
+    links, visited, dynamic_seen, owners_seen, detail_seen = [], set(), set(), set(), set()
     for source in sorted(root.glob("*.py")):
         calls = Calls(source.name)
         tree = ast.parse(source.read_text())
@@ -174,7 +178,14 @@ def inventory(spec, root=ROOT):
                 dynamic_seen.add((owner, method, route))
             for verb, path in routes_for(owner, method, route, spec):
                 if owner == "ui.visit":
+                    if verb != "GET" or path not in VISIT:
+                        raise ValueError(f"画面遷移の読込経路が未登録です。{verb} {path}")
                     page, trigger = VISIT[path], "画面遷移時の自動読込"
+                elif owner == "ui.visit.load_detail":
+                    if verb != "GET" or path not in DETAIL:
+                        raise ValueError(f"文書詳細の読込経路が未登録です。{verb} {path}")
+                    detail_seen.add(path)
+                    page, trigger = "編集・承認", DETAIL_TRIGGER
                 else:
                     if owner not in OWNERS:
                         raise ValueError(f"API呼出しの画面と起点が未登録です。{owner}")
@@ -204,7 +215,12 @@ def inventory(spec, root=ROOT):
         for method, op in methods.items()
         if "operationId" in op
     }
-    if routes - visited != set(NON_SCREEN) or dynamic_seen != set(DYNAMIC) or owners_seen != set(OWNERS):
+    if (
+        routes - visited != set(NON_SCREEN)
+        or dynamic_seen != set(DYNAMIC)
+        or owners_seen != set(OWNERS)
+        or detail_seen != DETAIL
+    ):
         raise ValueError(f"画面経路・非画面用途の登録が不一致です。{routes - visited} / {visited - routes}")
     if any(not spec["paths"][path][verb.lower()].get("x-fumitsugi-permission") for verb, path in routes):
         raise ValueError("非画面を含む認可の正本が不足しています。")
@@ -218,6 +234,7 @@ def report_rows(spec, events):
         "",
         "画面入口・操作関数・分岐のソースから全OpenAPI経路を分類する。以下は静的な起点であり実行済みを意味しない。",
         "実通信の画面ラベルは遷移開始前の画面を含むため、遷移の到着先と同一とみなさない。",
+        "作成確定後の復帰では、同じ文書の詳細・個人下書きを取得してからURLを確定する。通常遷移の自動読込と区別し、復帰で作成要求を再送しない。",
         "",
         "| 画面／入口 | 起点 | ソース | API | 権限 | 応答の使用先 | 分岐 |",
         "|---|---|---|---|---|---|---|",
@@ -232,14 +249,29 @@ def report_rows(spec, events):
     rows.extend(
         ["", "### APIから画面起点を探す", "", "| API | コード上の画面起点 | 実通信の成功・失敗 |", "|---|---|---|"]
     )
+    known_screens = set(PATHS.values())
     for key, pages in sorted(by_route.items()):
         actual = sorted(
-            {f"{screen}:{status}" for screen, m, p, status, *_ in events if (m, p) == key and screen != "fixture"}
+            {
+                f"{screen}:{status}"
+                for screen, m, p, status, *_ in events
+                if (m, p) == key and screen in known_screens
+            }
         )
         rows.append(
             f"|{' '.join(key)}|{'、'.join(sorted(pages))}|{'、'.join(actual) if actual else '未実行・画面通信記録なし'}|"
         )
-    rows.extend(["", "### 権限条件から画面起点を探す", ""])
+    observed = {(m, p) for screen, m, p, status, *_ in events if screen in known_screens and 200 <= status < 300}
+    classified = observed & by_route.keys()
+    rows.extend(
+        [
+            "",
+            f"画面起点が明示された成功通信：{len(classified)}/{len(by_route)} API経路。準備要求と画面ラベルのない通信は成功数に含めない。",
+            "",
+            "### 権限条件から画面起点を探す",
+            "",
+        ]
+    )
     for permission, pages in sorted(by_permission.items()):
         rows.append(f"- {permission}：{'、'.join(sorted(pages))}")
     rows.extend(["", "### 画面に直接結び付かない経路", ""])
@@ -249,7 +281,8 @@ def report_rows(spec, events):
         [
             "- 認証画面：session.login・callback・logout は Cognito への遷移と /login/session の登録・削除。OpenAPI業務経路とは区別する。",
             "- 非同期処理・DB移行： [CRUD](crud.md) と [デプロイ構成・AWS処理](infrastructure.md) を参照する。画面クリックを直接の呼出し元としない。",
-            "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は別節 QA-046・QA-111・QA-112 の執筆6区間・閲覧承認前後2区間・管理17区間に限る。他の操作は実通信の記録があっても完全な区間照合ではない。",
+            "- API直接の全経路と確定物理行・SQLの照合は [受入証跡一覧](evidence.md) の QA-114 を参照する。これは画面操作の実測とは別であり、画面未観測を補完済みとはしない。",
+            "- 判定範囲：全通信呼出しの静的対応に対し、画面操作ごとの完全な通信区間照合は別節 QA-046・QA-111・QA-112・QA-124・QA-125・QA-129・QA-131 の執筆6区間・添付取得2区間・管理17区間・閲覧申請8区間・読者12区間・執筆審査追加9区間・構成管理9区間・本人プロフィール7区間に限る。他の操作は実通信の記録があっても完全な区間照合ではない。",
         ]
     )
     return rows

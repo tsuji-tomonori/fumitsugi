@@ -13,6 +13,7 @@ from aws_cdk import (
     App,
     CfnOutput,
     CfnParameter,
+    CfnResource,
     Duration,
     Environment,
     RemovalPolicy,
@@ -138,7 +139,10 @@ class PortalStack(Stack):
             code=code,
             runtime=fn.Runtime.PYTHON_3_14,
             handler="packages.backend.src.operations.notify",
-            environment={"DELIVERY_ARN": delivery.state_machine_arn},
+            environment={
+                "DELIVERY_ARN": delivery.state_machine_arn,
+                "FAILURE_LOG_GROUP": operations.log_group_name,
+            },
             timeout=Duration.seconds(20),
         )
         delivery.grant_start_execution(reporter)
@@ -307,6 +311,7 @@ class PortalStack(Stack):
             mfa_second_factor=cognito.MfaSecondFactor(otp=True, sms=False),
             removal_policy=RemovalPolicy.RETAIN,
         )
+        pool.node.default_child.user_pool_tags = {"Application": "Fumitsugi"}
         invitation = function(
             "DirectoryInvite", "packages.backend.src.directory.provision", environment={"POOL": pool.user_pool_id}
         )
@@ -444,6 +449,9 @@ class PortalStack(Stack):
             "UserPool": pool.user_pool_id,
         }.items():
             CfnOutput(self, key, value=value)
+        for resource in self.node.find_all():
+            if isinstance(resource, CfnResource):
+                resource.add_metadata("FumitsugiConstruct", resource.node.path)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,22 @@ from xml.etree import ElementTree
 
 CASES = [
     (
+        "QA-151",
+        "tools/ci/capacity.py",
+        "if len(expected) > LAMBDA_LAYER_LIMIT:",
+        "if False:",
+        "capacity",
+        "[capacity-layer-limit] 一関数への六個の付属レイヤーを拒否する",
+    ),
+    (
+        "QA-149",
+        "tools/testing/recovery.py",
+        "        shutil.rmtree(destination)\n        raise",
+        "        pass\n        raise",
+        "recovery",
+        "[recovery-copy-cleanup] 中断した隔離先を残さない",
+    ),
+    (
         "PUB-051",
         "backend/src/governance.py",
         'ready_ids = {stage["id"] for stage in graph.ready(stages, voted)}',
@@ -48,6 +64,54 @@ CASES = [
         "True",
         "embeddings",
         "[encoder-stale-index] 異なる版の密検索を拒む",
+    ),
+    (
+        "OPS-061",
+        "backend/src/operations.py",
+        'group["trace"] != trace or row["id"] in group["ids"]',
+        "False",
+        "operations",
+        "[incident-same-trace] 異なる相関IDを混ぜない",
+    ),
+    (
+        "OPS-061",
+        "backend/src/operations.py",
+        "if typed.operation != Operation.INDEX and req != trace:",
+        "if False:",
+        "operations",
+        "[incident-first-trace] 不正相関の先着で正規ログを失わない",
+    ),
+    (
+        "OPS-063",
+        "backend/src/activity.py",
+        'if (event["actor"] == wiki.me if scope == "self" else event["document"] in allowed)',
+        'if (event["actor"] == wiki.me if scope == "self" else True)',
+        "governance",
+        "[activity-scope] 同じ要求の範囲外履歴を返さない",
+    ),
+    (
+        "QA-114",
+        "backend/src/wiki.py",
+        'self.fence(doc)\n        doc["sequence"] += 1\n        return self.db.put("doc", doc)',
+        'self.fence(doc)\n        doc["sequence"] += 1\n        return self.db.put("doc", next(row for row in self.db.rows("doc") if row["id"] != doc["id"]) if key else doc)',
+        "storage",
+        "[crud-target] 対象の文書だけを更新する",
+    ),
+    (
+        "ACCESS-053",
+        "backend/src/directory.py",
+        'actual.get("email_verified") == "true"',
+        "True",
+        "governance",
+        "[contact-verified-only] 確認されていない連絡先は返さない",
+    ),
+    (
+        "ACCESS-054",
+        "backend/src/api.py",
+        "    w.refresh()\n    return directory.own_profile(w) | {",
+        "    return directory.own_profile(w) | {",
+        "governance",
+        "[contact-stop-recheck] 連絡先照合中に確定した停止を再評価",
     ),
     (
         "ACCESS-044",
@@ -168,6 +232,13 @@ def check(folder, node, reason=""):
         raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
 
 
+def copy_tool_inputs(folder):
+    """隔離した変異先へ、実テストが参照する検査器の依存一式を複製する。"""
+    shutil.copytree(
+        "packages/tools", folder / "packages/tools", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
+    )
+
+
 def main():
     from packages.tools.ci.registry import catalog
 
@@ -191,14 +262,7 @@ def main():
             shutil.copytree(
                 "tests", folder / "tests", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
             )
-            target = folder / "packages/tools/testing"
-            target.mkdir(parents=True)
-            shutil.copy("packages/tools/testing/publication_replay.py", target)
-            shutil.copy("packages/tools/testing/authorization_cases.py", target)
-            shutil.copy("packages/tools/testing/http_trace.py", target)
-            shutil.copy("packages/tools/testing/parameter_contract.py", target)
-            shutil.copy("packages/tools/testing/storage_trace.py", target)
-            shutil.copy("packages/tools/testing/storage_inventory.py", target)
+            copy_tool_inputs(folder)
             path = folder / "packages" / filename
             text = path.read_text(encoding="utf-8")
             if text.count(original) != 1:
@@ -211,13 +275,20 @@ def main():
                 "ACCESS-045": 105,
                 "ACCESS-048": 105,
                 "ACCESS-044": 105,
+                "ACCESS-053": 111,
+                "ACCESS-054": 111,
                 "KNOW-041": 113,
+                "QA-114": 97,
+                "QA-149": 122,
+                "QA-151": 123,
                 "PUB-035": 85,
                 "ACCESS-040": 86,
                 "OPS-051": 126,
                 "OPS-053": 126,
                 "OPS-055": 119,
                 "QA-095": 98,
+                "OPS-061": 119,
+                "OPS-063": 119,
             }.get(cid, 87)
             proof = fixed(issue, node, reason, broken, clean)
             results.append(
