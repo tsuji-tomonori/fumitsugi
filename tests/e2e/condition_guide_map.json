@@ -921,6 +921,227 @@
         ]
       ]
     },
+    "ACCESS-045": {
+      "locations": [
+        [
+          "approver",
+          "requests",
+          "並列段階を選択し閲覧承認する"
+        ]
+      ],
+      "screens": [
+        "105-graph-access-1280",
+        "105-graph-access-390"
+      ],
+      "guide": [
+        "105-graph-access-1280"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph105.cjs",
+          "assert.equal((await verified.json()).status,stage===\"s1\"?\"承認済み\":\"承認待ち\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph105.cjs",
+          "assert.equal((await api(path,\"GET\",undefined,reader)).id,proposal.draft)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph_layers105.cjs",
+          "assert.deepEqual(routeIds(access.steps.map(decoded)),routeIds(trial.candidate.access_graph))"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph_layers105.cjs",
+          "assert.equal(voted.status,stage===dept.id+\"/s1\"?\"承認済み\":\"承認待ち\")"
+        ]
+      ]
+    },
+    "ACCESS-046": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "利用停止の影響を確認して確定する"
+        ],
+        [
+          "reader",
+          "documents",
+          "別タブで利用停止後の状態を確認する"
+        ]
+      ],
+      "screens": [
+        "100-suspension-impact",
+        "111-suspension-impact",
+        "111-suspension-other-tab",
+        "111-suspension-session",
+        "111-suspension-stale-impact"
+      ],
+      "guide": [
+        "100-suspension-impact"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "[suspension-direct-impact]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "[suspension-delegated-impact]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "[suspension-grant-impact]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "assert.deepEqual(applied.impact,after)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "assert.equal((await staleDecision).status(),409)"
+        ]
+      ]
+    },
+    "ACCESS-047": {
+      "locations": [
+        [
+          "admin",
+          "organization",
+          "停止・移管後の承認資格を確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "順次・並列の残る段階を承認する"
+        ],
+        [
+          "approver",
+          "requests",
+          "順次・並列の閲覧承認を確認する"
+        ]
+      ],
+      "screens": [
+        "100-graph-remaining-approver"
+      ],
+      "guide": [
+        "100-graph-remaining-approver"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "shared unvoted stage remains eligible"
+        ]
+      ]
+    },
+    "ACCESS-048": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "表付き公開版を機能停止後も読む"
+        ],
+        [
+          "writer",
+          "workspace",
+          "機能停止後の表付き原本を保つ"
+        ],
+        [
+          "approver",
+          "requests",
+          "並列承認を省略できないことを確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "ACCESS-053": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "自分のプロフィールで必要なときだけ連絡先を確認する"
+        ]
+      ],
+      "screens": [
+        "100-profile-contact-open",
+        "100-profile-contact-unconfirmed"
+      ],
+      "guide": [
+        "100-profile-contact-open",
+        "100-profile-contact-unconfirmed"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/profile_conflict111.cjs",
+          "[profile-contact-keeps-dirty]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/profile_conflict111.cjs",
+          "assert.equal(contact.headers()[\"cache-control\"],\"private, no-store\")"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/profile_conflict111.cjs",
+          "[profile-contact-read-only]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/profile_conflict111.cjs",
+          "assert.equal(await second.getByText(\"連絡先：browser-contact@example.invalid\",{exact:true}).count(),0)"
+        ]
+      ]
+    },
+    "ACCESS-054": {
+      "locations": [
+        [
+          "reader",
+          "organization",
+          "停止前に表示していたプロフィールを更新する"
+        ],
+        [
+          "admin",
+          "organization",
+          "利用停止を確定し旧セッションを失効させる"
+        ]
+      ],
+      "screens": [
+        "100-stopped-session"
+      ],
+      "guide": [
+        "100-stopped-session"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "[suspension-shared-token-removed]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "[suspension-token-not-restored]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/suspension111.cjs",
+          "assert.equal(await second.page.getByRole(\"button\",{name:\"プロフィールを保存\",exact:true}).count(),0)"
+        ]
+      ]
+    },
     "KNOW-002": {
       "locations": [
         [
@@ -1550,6 +1771,93 @@
           "portal",
           "tests/e2e/flows/usage126.cjs",
           "[usage-membership-history-screen]"
+        ]
+      ]
+    },
+    "OPS-059": {
+      "locations": [
+        [
+          "auditor",
+          "activity",
+          "検索時点・条件別の監査記録と全ページを出力する"
+        ]
+      ],
+      "screens": [
+        "100-audit-snapshot",
+        "114-audit-first-mobile",
+        "114-audit-revoked-desktop",
+        "114-audit-second-desktop",
+        "114-audit-trace-desktop"
+      ],
+      "guide": [
+        "100-audit-snapshot"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.deepEqual(cells.map(row=>row[1]),data.rows.map(row=>row.trace))"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.deepEqual(exported,[...first.rows,...second.rows])"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.equal(downloads,0)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/audit114.cjs",
+          "assert.deepEqual(current.rows,[])"
+        ]
+      ]
+    },
+    "OPS-063": {
+      "locations": [
+        [
+          "admin",
+          "activity-history",
+          "自分の操作の要求IDから詳細を確認する"
+        ],
+        [
+          "auditor",
+          "activity-history",
+          "所属組織の監査で参照可能な要求IDを確認する"
+        ]
+      ],
+      "screens": [
+        "100-activity-self",
+        "100-activity-org",
+        "100-activity-revoked"
+      ],
+      "guide": [
+        "100-activity-self",
+        "100-activity-org",
+        "100-activity-revoked"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.deepEqual(await response.json(),detail)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.equal(await page.locator(\"#activity-count\").textContent()"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.equal(await page.locator(\"#activity-window\").textContent()"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/activity119.cjs",
+          "assert.equal(await revoked.page.locator(\"#activity-window\").count(),0)"
         ]
       ]
     },
@@ -2362,6 +2670,144 @@
         ]
       ]
     },
+    "PUB-051": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "並列・条件分岐と合流を編集する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "自分の担当段階を個別に承認する"
+        ]
+      ],
+      "screens": [
+        "105-graph-edit-1280",
+        "105-graph-edit-390",
+        "105-graph-group-1280",
+        "105-graph-group-390",
+        "105-graph-policy-1280",
+        "105-graph-policy-390",
+        "105-graph-progress-1280",
+        "105-graph-progress-390"
+      ],
+      "guide": [
+        "105-graph-edit-1280",
+        "105-graph-progress-1280"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph105.cjs",
+          "assert.deepEqual(readback.settings.steps,configured.steps)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph105.cjs",
+          "assert.equal((await verified.json()).published,index===2?proposal.draft:base.published)"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph_layers105.cjs",
+          "[graph-group-cycle-no-write]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/approval_graph_layers105.cjs",
+          "assert.equal(voted.published,stage===project.id+\"/0\"?next.draft:published.published)"
+        ]
+      ]
+    },
+    "PUB-052": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "所属・停止・メタデータを反映した文書一覧と件数を確認する"
+        ]
+      ],
+      "screens": [
+        "100-catalog-page-bounded"
+      ],
+      "guide": [
+        "100-catalog-page-bounded"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/list_return112.cjs",
+          "ページ遷移で全件取得に戻らない"
+        ]
+      ]
+    },
+    "PUB-187": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "表付き本文を保存し承認を申請する"
+        ],
+        [
+          "reader",
+          "documents",
+          "表を含む同じ公開版を読む"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-188": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "不正な表参照を修正する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-189": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "部分保存の失敗後に入力を保持し再試行する"
+        ],
+        [
+          "reader",
+          "documents",
+          "旧公開版を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "PUB-190": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "本人の表付き下書きを保存・復元し競合を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
     "QA-029": {
       "locations": [
         [
@@ -2481,6 +2927,138 @@
           "portal",
           "tests/e2e/flows/operation_evidence94.cjs",
           "assert.equal(await parent.inputValue(),department.id)"
+        ]
+      ]
+    },
+    "QA-133": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "日本語変換の取り消しと履歴を確認する"
+        ]
+      ],
+      "screens": [
+        "100-rich-ime-cancel",
+        "100-rich-structure-tools",
+        "100-rich-table-row",
+        "100-rich-raw-preserved"
+      ],
+      "guide": [
+        "100-rich-ime-cancel",
+        "100-rich-structure-tools",
+        "100-rich-table-row",
+        "100-rich-raw-preserved"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-ime-cancel-preserves]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-structure-controls]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-table-row]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_structure145.cjs",
+          "[rich-fence-save]"
+        ]
+      ]
+    },
+    "QA-134": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "文書作成結果が不明なとき重複を確認する"
+        ]
+      ],
+      "screens": [
+        "100-create-uncertain",
+        "100-create-known-retry",
+        "100-create-recovery-denied"
+      ],
+      "guide": [
+        "100-create-uncertain",
+        "100-create-known-retry",
+        "100-create-recovery-denied"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[create-uncertain-retry-cancel-no-post]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[create-known-commit-retry-no-post]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/document_guard115.cjs",
+          "[create-access-lost-no-repeat]"
+        ]
+      ]
+    },
+    "QA-141": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "作業版の件数とページを確認する"
+        ],
+        [
+          "approver",
+          "workspace",
+          "担当する公開承認を一覧の先頭から確認する"
+        ],
+        [
+          "auditor",
+          "activity",
+          "閲覧状況の集計対象をページで確認する"
+        ]
+      ],
+      "screens": [
+        "100-workspace-page-bounded",
+        "100-workspace-page-return",
+        "100-workspace-pending-first",
+        "100-metrics-page-bounded"
+      ],
+      "guide": [
+        "100-workspace-page-bounded",
+        "100-workspace-page-return",
+        "100-workspace-pending-first",
+        "100-metrics-page-bounded"
+      ],
+      "followups": [
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[workspace-paged-count]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[workspace-paged-return]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[workspace-paged-pending-first]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/catalog_views141.cjs",
+          "[metrics-paged-count]"
         ]
       ]
     },
@@ -2893,7 +3471,9 @@
         "100-rich-table-row",
         "100-rich-raw-preserved",
         "166-writer-link-reloaded-pc",
-        "166-writer-link-reloaded-mobile"
+        "166-writer-link-reloaded-mobile",
+        "196-formatted-link-writer-pc",
+        "196-formatted-link-writer-mobile"
       ],
       "guide": [
         "demo-rich-edit-pc",
@@ -2902,7 +3482,9 @@
         "100-rich-table-row",
         "100-rich-raw-preserved",
         "166-writer-link-reloaded-pc",
-        "166-writer-link-reloaded-mobile"
+        "166-writer-link-reloaded-mobile",
+        "196-formatted-link-writer-pc",
+        "196-formatted-link-writer-mobile"
       ],
       "followups": [
         [
@@ -2933,12 +3515,47 @@
         [
           "portal",
           "tests/e2e/flows/editor_external_link166.cjs",
+          "[writer-existing-link-updated]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[writer-existing-link-boundary]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[writer-existing-link-two]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[writer-existing-link-history]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
+          "[writer-existing-link-no-write]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/editor_external_link166.cjs",
           "[guide-166-writer-link-reloaded-mobile]"
         ],
         [
           "portal",
           "tests/e2e/flows/editor_external_link166.cjs",
           "[guide-166-writer-link-reloaded-pc]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/formatted_link196.cjs",
+          "[formatted-link-draft-roundtrip]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/formatted_link196.cjs",
+          "[formatted-link-publication]"
         ]
       ]
     },
@@ -2963,7 +3580,9 @@
         "157-quote-blockquote-pc",
         "157-quote-blockquote-mobile",
         "160-external-citation-pc",
-        "160-external-citation-mobile"
+        "160-external-citation-mobile",
+        "196-formatted-link-reader-pc",
+        "196-formatted-link-reader-mobile"
       ],
       "guide": [
         "94-current-citation",
@@ -2978,7 +3597,9 @@
         "157-quote-blockquote-pc",
         "157-quote-blockquote-mobile",
         "160-external-citation-pc",
-        "160-external-citation-mobile"
+        "160-external-citation-mobile",
+        "196-formatted-link-reader-pc",
+        "196-formatted-link-reader-mobile"
       ],
       "followups": [
         [
@@ -3065,6 +3686,16 @@
           "intake",
           "tests/e2e/flows/same_document145.cjs",
           "[demo145-trusted-touch]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/formatted_link196.cjs",
+          "[formatted-link-quote]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/formatted_link196.cjs",
+          "[formatted-link-safety]"
         ]
       ]
     },
@@ -3079,12 +3710,18 @@
       "screens": [
         "145-attachment-unavailable",
         "157-quote-attachment-pc",
-        "157-quote-attachment-mobile"
+        "157-quote-attachment-mobile",
+        "196-formatted-link-reader-pc",
+        "196-formatted-link-reader-mobile",
+        "196-formatted-link-denied-pc",
+        "196-formatted-link-denied-mobile"
       ],
       "guide": [
         "145-attachment-unavailable",
         "157-quote-attachment-pc",
-        "157-quote-attachment-mobile"
+        "157-quote-attachment-mobile",
+        "196-formatted-link-reader-pc",
+        "196-formatted-link-reader-mobile"
       ],
       "followups": [
         [
@@ -3111,6 +3748,16 @@
           "intake",
           "tests/e2e/flows/same_document145.cjs",
           "[demo145-touch-after-download-version]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/formatted_link196.cjs",
+          "[formatted-link-same-file]"
+        ],
+        [
+          "portal",
+          "tests/e2e/flows/formatted_link196.cjs",
+          "[formatted-link-revoked]"
         ]
       ]
     },
@@ -3917,308 +4564,6 @@
         ]
       ]
     },
-    "ACCESS-045": {
-      "locations": [
-        [
-          "approver",
-          "requests",
-          "並列段階を選択し閲覧承認する"
-        ]
-      ],
-      "screens": [
-        "105-graph-access-1280",
-        "105-graph-access-390"
-      ],
-      "guide": [
-        "105-graph-access-1280"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph105.cjs",
-          "assert.equal((await verified.json()).status,stage===\"s1\"?\"承認済み\":\"承認待ち\")"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph105.cjs",
-          "assert.equal((await api(path,\"GET\",undefined,reader)).id,proposal.draft)"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph_layers105.cjs",
-          "assert.deepEqual(routeIds(access.steps.map(decoded)),routeIds(trial.candidate.access_graph))"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph_layers105.cjs",
-          "assert.equal(voted.status,stage===dept.id+\"/s1\"?\"承認済み\":\"承認待ち\")"
-        ]
-      ]
-    },
-    "ACCESS-046": {
-      "locations": [
-        [
-          "admin",
-          "organization",
-          "利用停止の影響を確認して確定する"
-        ],
-        [
-          "reader",
-          "documents",
-          "別タブで利用停止後の状態を確認する"
-        ]
-      ],
-      "screens": [
-        "100-suspension-impact",
-        "111-suspension-impact",
-        "111-suspension-other-tab",
-        "111-suspension-session",
-        "111-suspension-stale-impact"
-      ],
-      "guide": [
-        "100-suspension-impact"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "[suspension-direct-impact]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "[suspension-delegated-impact]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "[suspension-grant-impact]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "assert.deepEqual(applied.impact,after)"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "assert.equal((await staleDecision).status(),409)"
-        ]
-      ]
-    },
-    "ACCESS-047": {
-      "locations": [
-        [
-          "admin",
-          "organization",
-          "停止・移管後の承認資格を確認する"
-        ],
-        [
-          "approver",
-          "workspace",
-          "順次・並列の残る段階を承認する"
-        ],
-        [
-          "approver",
-          "requests",
-          "順次・並列の閲覧承認を確認する"
-        ]
-      ],
-      "screens": [
-        "100-graph-remaining-approver"
-      ],
-      "guide": [
-        "100-graph-remaining-approver"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "shared unvoted stage remains eligible"
-        ]
-      ]
-    },
-    "ACCESS-048": {
-      "locations": [
-        [
-          "reader",
-          "documents",
-          "表付き公開版を機能停止後も読む"
-        ],
-        [
-          "writer",
-          "workspace",
-          "機能停止後の表付き原本を保つ"
-        ],
-        [
-          "approver",
-          "requests",
-          "並列承認を省略できないことを確認する"
-        ]
-      ],
-      "screens": [],
-      "guide": [],
-      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
-      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
-      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
-    },
-    "OPS-059": {
-      "locations": [
-        [
-          "auditor",
-          "activity",
-          "検索時点・条件別の監査記録と全ページを出力する"
-        ]
-      ],
-      "screens": [
-        "100-audit-snapshot",
-        "114-audit-first-mobile",
-        "114-audit-revoked-desktop",
-        "114-audit-second-desktop",
-        "114-audit-trace-desktop"
-      ],
-      "guide": [
-        "100-audit-snapshot"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/audit114.cjs",
-          "assert.deepEqual(cells.map(row=>row[1]),data.rows.map(row=>row.trace))"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/audit114.cjs",
-          "assert.deepEqual(exported,[...first.rows,...second.rows])"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/audit114.cjs",
-          "assert.equal(downloads,0)"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/audit114.cjs",
-          "assert.deepEqual(current.rows,[])"
-        ]
-      ]
-    },
-    "PUB-051": {
-      "locations": [
-        [
-          "writer",
-          "workspace",
-          "並列・条件分岐と合流を編集する"
-        ],
-        [
-          "approver",
-          "workspace",
-          "自分の担当段階を個別に承認する"
-        ]
-      ],
-      "screens": [
-        "105-graph-edit-1280",
-        "105-graph-edit-390",
-        "105-graph-group-1280",
-        "105-graph-group-390",
-        "105-graph-policy-1280",
-        "105-graph-policy-390",
-        "105-graph-progress-1280",
-        "105-graph-progress-390"
-      ],
-      "guide": [
-        "105-graph-edit-1280",
-        "105-graph-progress-1280"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph105.cjs",
-          "assert.deepEqual(readback.settings.steps,configured.steps)"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph105.cjs",
-          "assert.equal((await verified.json()).published,index===2?proposal.draft:base.published)"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph_layers105.cjs",
-          "[graph-group-cycle-no-write]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/approval_graph_layers105.cjs",
-          "assert.equal(voted.published,stage===project.id+\"/0\"?next.draft:published.published)"
-        ]
-      ]
-    },
-    "PUB-187": {
-      "locations": [
-        [
-          "writer",
-          "workspace",
-          "表付き本文を保存し承認を申請する"
-        ],
-        [
-          "reader",
-          "documents",
-          "表を含む同じ公開版を読む"
-        ]
-      ],
-      "screens": [],
-      "guide": [],
-      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
-      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
-      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
-    },
-    "PUB-188": {
-      "locations": [
-        [
-          "writer",
-          "workspace",
-          "不正な表参照を修正する"
-        ]
-      ],
-      "screens": [],
-      "guide": [],
-      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
-      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
-      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
-    },
-    "PUB-189": {
-      "locations": [
-        [
-          "writer",
-          "workspace",
-          "部分保存の失敗後に入力を保持し再試行する"
-        ],
-        [
-          "reader",
-          "documents",
-          "旧公開版を確認する"
-        ]
-      ],
-      "screens": [],
-      "guide": [],
-      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
-      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
-      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
-    },
-    "PUB-190": {
-      "locations": [
-        [
-          "writer",
-          "workspace",
-          "本人の表付き下書きを保存・復元し競合を確認する"
-        ]
-      ],
-      "screens": [],
-      "guide": [],
-      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
-      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
-      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
-    },
     "UI-087": {
       "locations": [
         [
@@ -4572,281 +4917,813 @@
       "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
       "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     },
-    "PUB-052": {
+    "UI-195": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "共有境界の罫線を選択しペン・消しゴムで編集する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-196": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "罫線の実描画を確認し保存・取消・公開・復元する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開した表を同じ版で確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-197": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "セルを結合・解除し失う値と外周を確認する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開した表を同じ版で確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-198": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "実値を維持して表示形式・文字書式を設定する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開した表を同じ版で確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-199": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "TSV貼付・範囲コピー・切取・連続入力を安全に実行する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開した表を同じ版で確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-200": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "検索置換の対象を確認し取消・消去・復元する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開した表を同じ版で確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-201": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "数式を入力し計算結果とエラーを確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-202": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "数式の参照元・依存先と相対絶対参照・構造変更を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-203": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "上限を超える数式を拒否し入力を訂正する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-204": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "計算結果を再計算した下書きと公開版で確認する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開済み数式の同版計算結果を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-206": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "関数候補を検索して入力例を選び、計算結果へ反映する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-207": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "検索・照合・集計関数の結果とエラーの原因を確認して訂正する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-208": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "日付時刻の式を確定し、計算時点・時間帯を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-209": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "計算時点を保持する下書きを保存・再読込する"
+        ],
+        [
+          "reader",
+          "documents",
+          "同一公開版の計算時点と結果を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-211": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "明細範囲をテーブル化し、件数・集計・絞り込み・複数キー並べ替えを確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-212": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "明細行を追記し、書式・計算式と入力異常時の保持を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-213": {
       "locations": [
         [
           "reader",
           "documents",
-          "所属・停止・メタデータを反映した文書一覧と件数を確認する"
+          "公開明細の並べ替え・絞り込みを一時変更する"
         ]
       ],
-      "screens": [
-        "100-catalog-page-bounded"
-      ],
-      "guide": [
-        "100-catalog-page-bounded"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/list_return112.cjs",
-          "ページ遷移で全件取得に戻らない"
-        ]
-      ]
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     },
-    "ACCESS-053": {
+    "UI-214": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "明細定義を本文と同じ版で保存・再読込する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開明細の一時操作を再読込で戻して同じ版を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-216": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "ピボットの行列階層を指定し、集計値と根拠明細を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-217": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "表示明細と集計内の条件を変え、件数・集計値を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-218": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "集計出力の読み取り専用と位置衝突拒否を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-220": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "削除した集計元の失敗表示と元に戻す操作を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-221": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "集計定義と原本を同じ版に保存・再読込する"
+        ],
+        [
+          "reader",
+          "documents",
+          "公開集計を一時絞り込みし、再読込で公開版へ戻る"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-222": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "明細を変更し、グラフと数値表の再計算を確認する"
+        ],
+        [
+          "reader",
+          "documents",
+          "同じ版の集計グラフを一時フィルタで確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-223": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "7種類のグラフと数値のプレビューを切り替える"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-224": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "グラフ参照を本文の位置に移動・複製・削除し元の表を保持する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-225": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "幅などのグラフ設定を変更し、不正値の拒否から復帰する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-226": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "グラフと本文を同じ版に保存して再読込する"
+        ],
+        [
+          "reader",
+          "documents",
+          "同じ版を閲覧・印刷し、一時操作を再読み込みで戻す"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-227": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "軸範囲外の数値で描画しないことを確認し、設定を訂正する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-228": {
+      "locations": [
+        [
+          "approver",
+          "workspace",
+          "新旧公開版の計算結果・数式・計算時点を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-229": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "公開時のエラーを確認し下書きを維持して訂正・再申請する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-230": {
+      "locations": [
+        [
+          "approver",
+          "workspace",
+          "差分を確認して差戻し、再申請を承認する"
+        ],
+        [
+          "writer",
+          "workspace",
+          "公開履歴から保存された版を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-234": {
       "locations": [
         [
           "reader",
-          "organization",
-          "自分のプロフィールで必要なときだけ連絡先を確認する"
+          "documents",
+          "公開表の表示値を引用し、非表示列は根拠不足と確認する"
         ]
       ],
-      "screens": [
-        "100-profile-contact-open",
-        "100-profile-contact-unconfirmed"
-      ],
-      "guide": [
-        "100-profile-contact-open",
-        "100-profile-contact-unconfirmed"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/profile_conflict111.cjs",
-          "[profile-contact-keeps-dirty]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/profile_conflict111.cjs",
-          "assert.equal(contact.headers()[\"cache-control\"],\"private, no-store\")"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/profile_conflict111.cjs",
-          "[profile-contact-read-only]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/profile_conflict111.cjs",
-          "assert.equal(await second.getByText(\"連絡先：browser-contact@example.invalid\",{exact:true}).count(),0)"
-        ]
-      ]
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     },
-    "ACCESS-054": {
+    "UI-235": {
       "locations": [
         [
           "reader",
-          "organization",
-          "停止前に表示していたプロフィールを更新する"
-        ],
-        [
-          "admin",
-          "organization",
-          "利用停止を確定し旧セッションを失効させる"
+          "documents",
+          "公開文書のAI引用からセル・表・集計・グラフの同一版を確認する"
         ]
       ],
-      "screens": [
-        "100-stopped-session"
-      ],
-      "guide": [
-        "100-stopped-session"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "[suspension-shared-token-removed]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "[suspension-token-not-restored]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/suspension111.cjs",
-          "assert.equal(await second.page.getByRole(\"button\",{name:\"プロフィールを保存\",exact:true}).count(),0)"
-        ]
-      ]
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     },
-    "OPS-063": {
-      "locations": [
-        [
-          "admin",
-          "activity-history",
-          "自分の操作の要求IDから詳細を確認する"
-        ],
-        [
-          "auditor",
-          "activity-history",
-          "所属組織の監査で参照可能な要求IDを確認する"
-        ]
-      ],
-      "screens": [
-        "100-activity-self",
-        "100-activity-org",
-        "100-activity-revoked"
-      ],
-      "guide": [
-        "100-activity-self",
-        "100-activity-org",
-        "100-activity-revoked"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/activity119.cjs",
-          "assert.deepEqual(await response.json(),detail)"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/activity119.cjs",
-          "assert.equal(await page.locator(\"#activity-count\").textContent()"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/activity119.cjs",
-          "assert.equal(await page.locator(\"#activity-window\").textContent()"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/activity119.cjs",
-          "assert.equal(await revoked.page.locator(\"#activity-window\").count(),0)"
-        ]
-      ]
-    },
-    "QA-133": {
+    "UI-238": {
       "locations": [
         [
           "writer",
           "workspace",
-          "日本語変換の取り消しと履歴を確認する"
+          "選択範囲の入力規則を設定し、不正値の拒否と警告を確認する"
         ]
       ],
-      "screens": [
-        "100-rich-ime-cancel",
-        "100-rich-structure-tools",
-        "100-rich-table-row",
-        "100-rich-raw-preserved"
-      ],
-      "guide": [
-        "100-rich-ime-cancel",
-        "100-rich-structure-tools",
-        "100-rich-table-row",
-        "100-rich-raw-preserved"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/editor_structure145.cjs",
-          "[rich-ime-cancel-preserves]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/editor_structure145.cjs",
-          "[rich-structure-controls]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/editor_structure145.cjs",
-          "[rich-table-row]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/editor_structure145.cjs",
-          "[rich-fence-save]"
-        ]
-      ]
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     },
-    "QA-134": {
+    "UI-239": {
       "locations": [
         [
           "writer",
           "workspace",
-          "文書作成結果が不明なとき重複を確認する"
+          "条件書式とセル保護を設定し、表示結果または保護された操作の拒否を確認する"
         ]
       ],
-      "screens": [
-        "100-create-uncertain",
-        "100-create-known-retry",
-        "100-create-recovery-denied"
-      ],
-      "guide": [
-        "100-create-uncertain",
-        "100-create-known-retry",
-        "100-create-recovery-denied"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/document_guard115.cjs",
-          "[create-uncertain-retry-cancel-no-post]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/document_guard115.cjs",
-          "[create-known-commit-retry-no-post]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/document_guard115.cjs",
-          "[create-access-lost-no-repeat]"
-        ]
-      ]
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     },
-    "QA-141": {
+    "UI-240": {
       "locations": [
         [
           "writer",
           "workspace",
-          "作業版の件数とページを確認する"
+          "セル保護を明示解除して変更を保存し、再保護した版を申請する"
+        ],
+        [
+          "reader",
+          "documents",
+          "承認された版の保存値と条件書式を確認する"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-244": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "シート管理で追加・改名・複製・並べ替え・非表示・再表示・削除確認を行い、初期表示にするシートを指定します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-245": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "数式バーから別シートのセルまたは名前付き範囲を指定し、確定します。元シートを改名・更新すると参照先と集計値が更新されます。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-247": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "ピボットの集計元シートと範囲を指定し、集計を反映します。集計または明細をグラフの元として本文へ配置できます。参照中の集計元は削除できません。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-248": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "承認された公開文書を開くと、指定した初期シートが表示されます。タブを切り替え、元シートの値やグラフの集計値を確認します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-253": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "CSVを選び、文字コードと区切り・見出し・列の型を指定してプレビューします。先頭ゼロの識別子と式に見える文字列を元の文字として確認できます。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-254": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "Excelのシートとセル範囲を選び、プレビューで数値・書式・数式を確認します。取り込めない内容を一覧で確認し、同意して新規表を作成します。承認後の公開表で同じ値を確認します。"
+        ],
+        [
+          "reader",
+          "documents",
+          "承認された取り込んだ表を確認します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-255": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "破損したファイルの取り込みは拒否され、未対応内容の同意前には新しい表を作成しません。取り込みを取消しても、作業中の本文・表を保持します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-259": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "公開文書で「表の出力・印刷」を開き、対象の表・シート・範囲・列を選択します。対象版と非表示箇所の除外、変換内容を確認します。以前の公開版や閲覧権限を失った場合は出力できません。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-260": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "変換内容に同意してExcelまたはCSVを取得します。CSVの文字コード・区切りと、Excelの数式を式または値として扱うかを選択できます。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-261": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "ピボットおよびグラフを対象範囲に含めてプレビューし、グラフ画像を取得します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-262": {
+      "locations": [
+        [
+          "reader",
+          "documents",
+          "用紙・方向・余白・改ページ・見出しなどを指定し、印刷プレビューを確認してPDFへ進みます。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-266": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "大きな表は行列数と保存容量の範囲で作業します。計算待ちの入力を中断しても入力欄と元セルを保持し、待機中に変更した入力を勝手に確定しません。関連グラフの更新プレビューで依存した値を確認します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-272": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "下書き保存の応答を確認できない場合、入力を残したまま再試行できます。前回の保存が確定済みなら世代を重ねず同じ結果を取得します。保存中に変更した新しい入力は未保存として残るため、もう一度保存します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-278": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "旅費明細のMarkdown表から表計算へ変換し、数量×単価の式をコピーして金額欄を作ります。罫線と結合で表題を整え、部署×月のピボットと棒グラフを作ります。PC操作と狭幅タッチ・IMEの入力条件を区別します。"
+        ]
+      ],
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
+    },
+    "UI-280": {
+      "locations": [
+        [
+          "writer",
+          "workspace",
+          "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。"
         ],
         [
           "approver",
           "workspace",
-          "担当する公開承認を一覧の先頭から確認する"
+          "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。"
         ],
         [
-          "auditor",
-          "activity",
-          "閲覧状況の集計対象をページで確認する"
+          "reader",
+          "documents",
+          "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。閲覧権限のある最新版を検索し、AI回答の引用した版・セルを開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。"
         ]
       ],
-      "screens": [
-        "100-workspace-page-bounded",
-        "100-workspace-page-return",
-        "100-workspace-pending-first",
-        "100-metrics-page-bounded"
-      ],
-      "guide": [
-        "100-workspace-page-bounded",
-        "100-workspace-page-return",
-        "100-workspace-pending-first",
-        "100-metrics-page-bounded"
-      ],
-      "followups": [
-        [
-          "portal",
-          "tests/e2e/flows/catalog_views141.cjs",
-          "[workspace-paged-count]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/catalog_views141.cjs",
-          "[workspace-paged-return]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/catalog_views141.cjs",
-          "[workspace-paged-pending-first]"
-        ],
-        [
-          "portal",
-          "tests/e2e/flows/catalog_views141.cjs",
-          "[metrics-paged-count]"
-        ]
-      ]
+      "screens": [],
+      "guide": [],
+      "screen_gap": "通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。",
+      "guide_gap": "通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。",
+      "scope": "本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。"
     }
   },
   "outside": {
@@ -4864,7 +5741,13 @@
     "ACCESS-031": "形式ケースのHTTP・DB再生と外部処理回数の検査。",
     "ACCESS-032": "形式モデルの全ケースと受入条件の対応検査。",
     "ACCESS-033": "OpenAPIの権限台帳を生成・検査する開発作業。",
+    "ACCESS-049": "認可の層横断検証。独立期待値と確定行を照合する開発工程が本条件の対象。文書・下書き・取消・監査の利用操作は既存の各業務条件で案内する。",
+    "ACCESS-050": "認可検証台帳・属性出所・全ケースを欠落や改変から守る開発検査であり、新規の画面操作はない。",
+    "ACCESS-051": "全HTTP入口の認可モデルと実行した行・本文・外部呼出しを照合する開発検証。既存の文書・通知・質問の業務導線とは区別する。",
+    "ACCESS-052": "HTTPルート一覧と認可試験記録の改変・欠落を拒む開発検査であり、利用者画面への追加操作はない。",
     "KNOW-001": "エンコーダーの入力分割と推論障害の内部単体検査。",
+    "KNOW-041": "索引と推論の実行版・分割中に版が替わった場合の内部比較。利用者が版を指定する操作はなく、語彙縮退の画面はKNOW-037で案内する。",
+    "KNOW-042": "実配布モデル・ソース同一性・証跡欠落を拒否する配備検査。利用者の検索・引用画面はKNOW-002・038を案内する。",
     "OPS-001": "個別Lambda版を切り戻す運用操作。文書ポータルの画面ではない。",
     "OPS-002": "認証セッションとログ相関、秘密値除外の内部観測。",
     "OPS-003": "障害通知とログを運用基盤で追う。文書ポータルの画面ではない。",
@@ -4900,12 +5783,24 @@
     "OPS-055": "障害通知の配送再開と重複防止の内部運用検査。",
     "OPS-056": "API操作と配備先ログ経路の台帳検査。",
     "OPS-057": "スタック・配備・本番確認の同版照合ゲート。",
+    "OPS-058": "監査の要求ID索引の内部物理検索と原子的更新。監査画面はOPS-059で案内する。",
+    "OPS-060": "並列承認を有効化する前の本番床・証跡・切戻しの運用検査。通常画面の操作ではない。",
+    "OPS-061": "運用通知の同一相関・障害集約と安全な調査リンクの組立てを検査する運用処理。文継のログイン後画面操作ではない。",
+    "OPS-062": "ログ実装とAPI/CDK出力・運用台帳を照合する開発・運用検査。画面上の監査検索とは別。",
+    "OPS-064": "合成AWS資源の入口・本文・索引・ロール接続を検査する配備工程。新規の業務UIはない。",
+    "OPS-070": "CDKの全資源構築パス・用途・タグ・論理IDを管理するインフラ検査。利用者向け操作画面は対象外。",
+    "OPS-071": "配布ZIP・レイヤーの実サイズと資源の対応を検査する配備資材管理。利用者の画面操作ではない。",
+    "OPS-072": "AWS固定上限・アカウント割当・計測値を区別する運用容量検査。設定値を閲覧する文継画面はない。",
+    "OPS-187": "共同床と同一APIの配備順序および機能スイッチの運用条件。画面の操作ではない。",
+    "OPS-188": "共同床の危険な撤去・置換・旧版pinの拒否。画面の操作ではない。",
+    "OPS-189": "配備済みG6・ソース・実行・証跡の正当性検査。利用者の業務操作ではない。",
     "PUB-005": "索引キューの遅延配信の内部整合性。公開・画面表示はPUB-001で案内する。",
     "PUB-006": "公開状態遷移のモデル再生と内部状態観測。画面操作はPUB-001、003を案内する。",
     "PUB-031": "HTTP・DBの競合順の形式再生。利用者導線はPUB-002、036で案内する。",
     "PUB-032": "世代を送らない旧HTTPクライアントの互換性。現画面の操作ではない。",
     "PUB-035": "送信・索引・通知の内部outbox整合性。画面はPUB-040を案内する。",
     "PUB-037": "永続化・キューの中断と再開を内部状態で再生する運用検証。",
+    "PUB-194": "実配備された共同床の成立前の機能有効化拒否と旧クライアント書込保護。運用・HTTP互換性の検査。",
     "QA-001": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
     "QA-002": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
     "QA-003": "配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。",
@@ -4959,9 +5854,11 @@
     "QA-053": "検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。",
     "QA-054": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
     "QA-288": "撮影と案内の同一版の結合を検査する開発条件。利用者の直接操作ではない。",
+    "QA-276": "同版の案内成果物でも異なる撮影原本・重複した生成元・欠損HTTP断片または観測範囲を拒む開発条件。利用者の直接操作ではない。",
     "QA-055": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
     "QA-056": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
     "QA-057": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
+    "QA-248": "全受入条件の直接例外観測・正本対応・直接検査の欠落と迂回を拒否する開発条件。",
     "QA-058": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
     "QA-059": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
     "QA-060": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
@@ -4979,19 +5876,68 @@
     "QA-073": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
     "QA-074": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
     "QA-075": "CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。",
+    "QA-181": "表計算の根拠出力と保存入力の許可・拒否・上限を独立単体で照合する品質検査。",
+    "QA-183": "通知・問い合わせ・名簿・本人連絡先・監査・組織変更を独立単体で検査する品質検査。",
+    "QA-186": "表計算原本の保存整合性・承認試行・担当による決定を独立単体で照合する品質検査。",
+    "QA-188": "公開・個人下書き・認可・索引・監査の実業務を通信配送と保管I/Oから独立して検査する品質検査。",
+    "QA-264": "全正本の独立単体・専用計測の未登録を正式品質ゲートで拒否し、必須生産元と成果物を照合する開発条件。",
+    "QA-261": "合成障害配送の既存実測とフィルター境界・未実行範囲・位置封印を独立照合する開発検査。",
+    "QA-259": "公開設計・実測証跡生成器の独立入出力・検査順序・欠落と表示の境界を検査する開発条件。",
+    "QA-257": "設計生成の実配置・依存・容量・保護・形式出典と独立境界を検査する開発条件。",
+    "QA-255": "実Moto合成経路と合成構成の独立位置・ロック・実行源を照合する開発検査。本番AWSは別。",
+    "QA-253": "隔離合成復旧の実CLIと確定DB・原本・時点・RPO/RTO・予算・未計測を独立測定する開発検査。",
+    "QA-251": "HTTP実測証跡の期間限定掲載・機密除去・独立した業務観測の型と欠測を検査する条件。",
+    "QA-249": "旧版・新版の同じDB互換CLIの実位置と原本・旧版/実行元・下限を照合する開発検査。",
+    "QA-256": "全条件の案内撮影元と操作名、実行計画・実結果・証跡への対応を独立照合する条件。実ブラウザーの操作結果とは別。",
+    "QA-304": "全案内の実行範囲の分割・結合・同一版判定を検査する開発条件。利用者の直接操作ではない。",
+    "QA-247": "案内と受入条件・画像・役割入口の対応、未登録と曖昧な操作参照を独立単体で照合する条件。",
+    "QA-245": "実Gitの第一親・要件影響候補・曖昧参照・欠落理由を独立単体で検査する条件。",
+    "QA-394": "実公開OpenAPIの認証・権限ラッパーと入力訂正の実関数を独立DOM境界で照合する履歴品質条件。画面操作はUI-057。",
+    "QA-243": "実encoder検査器3本の同版専用位置・配布実測原本・静的分母・下限を照合する条件。",
+    "QA-241": "ブラウザー計測器の正規化・配布位置・欠測・越境拒否と再開を独立単体で検査する条件。",
+    "QA-239": "Wasm純処理ランナーのfixture変換・復元・実行在庫・位置正規化を独立単体で検査する条件。実Wasmは別。",
+    "QA-344": "CPython packageと実配布Wasmの独立入口で7つの表計算正本を業務入力から検査。版や実行環境を合算せず、値・明細・集計・グラフ・上限・拒否と原本不変を確認する開発条件。",
+    "QA-362": "セル確定の16msタイマーの取消・呼出順・引数保持・例外を独立実loopで検査する開発条件。実Wasm・画面操作・性能の標準実測とは別。",
+    "QA-272": "表計算の実CPythonパッケージimport経路とWasm側の別実行経路を同一正本に結び、環境固有の実行分母を合算しない開発品質検査。",
+    "QA-237": "到達性の共有配布正本・実Git・資材・型import分離・別版拒否の独立単体検査。",
+    "QA-235": "独立pytest実行による正常・変異・指定失敗・別理由・未実行の品質検査。",
+    "QA-360": "変異対象の原本の全件・一意性を実行前に照合する品質検査。",
+    "QA-233": "受入証跡の収集・検査結果・画面・同版目次の独立単体検査。",
+    "QA-231": "表計算隔離ブラウザー計測器の全工程・再現元・共同OFF・障害拒否を独立単体で確認する条件。",
+    "QA-346": "認可候補の旧168ケースに対し実HTTP直前の所属・トークン・担当・受付属性と確定物理行版の欠落・付替えを拒否する品質条件。",
+    "QA-338": "全画面APIの成功区間が正式集約の必須条件であること、区間と証跡の同時欠落や単なる通信成功を拒否することを検証する品質条件。",
+    "QA-334": "所属条件の組織作成と入力拒否、閲覧集計・監査・公開通知の全通信および確定保存先の照合を行う品質条件。",
+    "QA-332": "本人履歴から受付・再送、担当競合拒否・引継・回答・本人完了の全通信と確定行の照合を行う品質条件。",
+    "QA-318": "レビュー規程の提案・承認・根拠選択・誤引用拒否・確定・再現と権限拒否を全区間実通信・実SQL・確定行に結び付ける品質条件。",
+    "QA-302": "全画面APIを成功応答項目、実区間、別の保存先契約と結び付ける品質索引。未区間化を明示し、業務画面の新操作とは扱わない。",
+    "QA-268": "部分強調の二幅実画面・同版・PDF・抽出原本を既存の必須隔離工程へ接続し、不一致や欠測を拒否する品質検査。利用者操作はUI-187・UI-262で案内する。",
+    "QA-229": "表計算専用計測の独立分割・全局面・幅・配布指紋・集計の同版品質条件。",
+    "QA-227": "ブラウザー計測器の隔離・固定依存・各局面の同版照合・並列記録を単体で独立検査する条件。",
+    "QA-225": "合成文書・監査のSQLite実測とAPI・Lambdaのログ経路および実出力式の独立品質検査。",
+    "QA-223": "CDKの管理用途・保持方針・配布容量・割当根拠・依存関係を独立単体で検査する品質条件。",
+    "QA-221": "Lambda・DSQL Layerの独立計測、Git正本、再生成と成果物の誤同一視を拒否する品質条件。",
+    "QA-219": "Gitと画面配布の専用CLI全局面、同版明細、拒否条件の単体検査。",
+    "QA-217": "エンコーダーの固定依存・配布資材・指紋とサイズ上限を独立単体で照合する品質条件。",
+    "QA-215": "形式検査の全シャード・実装観測と依存監査の固定入力、取得失敗を独立単体で照合する品質条件。",
+    "QA-213": "同一配備検証の片付け、運用案内の版、SDK型検査の正常例と誤型を独立境界で検査する品質条件。",
+    "QA-211": "隔離表計算の案内・純Wasm受領・通常配布との同一ソースと試行を独立単体で検査する品質条件。",
+    "QA-209": "局所画面のASGI通信観測・証跡集約・配布版の誤同一視と切戻しを独立単体で検査する品質条件。",
+    "QA-207": "保存先のSQLite実観測・頁計測・証跡の検査式から別の確定行・未実行・誤った計測を拒否する品質条件。",
+    "QA-205": "独立認可の実測JUnit受領で役割・属性・公開履歴・拒否時の副作用を検査する品質条件。",
+    "QA-236": "並列認可とNative版認可の証跡受領器を個別の独立単体下限・同版ソース分類へ登録する開発検査。",
+    "QA-203": "画面からの通信・SQL・読取所有者の受領結果について未登録・欠落・別の照会と副作用を拒否する品質条件。",
+    "QA-201": "Chromiumの一時取得障害と案内のNode実行範囲を区別し、別資材・異常・未観測の誤合格を拒否する品質条件。",
+    "QA-199": "公開版・共同床・検証利用者の作成と削除・異常終了を隔離SDK境界で検査する品質条件。",
+    "QA-197": "形式証明器の受領側で操作順・判定・競合・期待値・変異失敗の誤受理を独立単体で検査する品質条件。",
+    "QA-195": "開発規則・掲載画像・隔離復旧の同版と誤記録を独立単体で検査する品質条件。",
+    "QA-193": "配備版再試行、合成月次、隔離印刷、検証利用者の操作限定を独立単体で照合する品質検査。",
+    "QA-191": "配備障害の起票、要求対応の厳密照合、画像の機密候補を独立単体で検査する品質条件。",
+    "QA-189": "全正本の独立単体・専用計測・未登録、ソース指紋と証跡作成元の分母を照合する品質検査。",
+    "QA-179": "公開版の派生証跡・比較元の権限・変更差分を独立単体で確認する品質検査。",
+    "QA-284": "申請版の原本、表計算結果と派生方式を中間・最終承認の直前で照合し、故障時の票・監査・公開状態・旧版保全を実HTTPと確定行で検査する品質条件。",
+    "QA-177": "実ソース解析と独立単体の行・分岐明細を比較し、分岐なしの明示登録でも行の下限を守る品質検査。",
+    "QA-175": "文書一覧の認可・ページ・版別分類・監査範囲を独立単体で確認する品質検査。",
     "QA-076": "独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。",
-    "UI-034": "ガイド画像の生成・掲載時に欠落や重複を拒否するCI検査。",
-    "UI-058": "ガイド手順と正本条件を照合するCI検査。利用者向け画面そのものの操作ではない。",
-    "KNOW-041": "索引と推論の実行版・分割中に版が替わった場合の内部比較。利用者が版を指定する操作はなく、語彙縮退の画面はKNOW-037で案内する。",
-    "KNOW-042": "実配布モデル・ソース同一性・証跡欠落を拒否する配備検査。利用者の検索・引用画面はKNOW-002・038を案内する。",
-    "QA-145": "配布モデルの版・検索順位・誤案内・回答保留と公開時証跡の欠落を開発時に検査する。利用者操作はKNOW-006等に紐づける。",
-    "OPS-058": "監査の要求ID索引の内部物理検索と原子的更新。監査画面はOPS-059で案内する。",
-    "OPS-060": "並列承認を有効化する前の本番床・証跡・切戻しの運用検査。通常画面の操作ではない。",
-    "OPS-187": "共同床と同一APIの配備順序および機能スイッチの運用条件。画面の操作ではない。",
-    "OPS-188": "共同床の危険な撤去・置換・旧版pinの拒否。画面の操作ではない。",
-    "OPS-189": "配備済みG6・ソース・実行・証跡の正当性検査。利用者の業務操作ではない。",
-    "PUB-194": "実配備された共同床の成立前の機能有効化拒否と旧クライアント書込保護。運用・HTTP互換性の検査。",
-    "UI-090": "入力正本・宣言・独立試験の台帳一致を検証する開発ゲート。利用者の入力操作はUI-087〜089・091〜093に対応する。",
     "QA-077": "ツールCLIの実行文脈・同版・計測漏れを照合するCI検査。",
     "QA-078": "フロントエンドのビルド・再生成と欠測、別分母の拒否を行うCI検査。",
     "QA-091": "URL・OpenAPIパラメータ制約と全記録の不変性を照合するHTTP契約検査。",
@@ -4999,11 +5945,6 @@
     "QA-093": "HTTP本体の業務境界とOpenAPIの照合。画面の入力はUI-083・087・075で案内する。",
     "QA-094": "内部障害時のHTTP500・原子性・再実行を隔離した技術試験。",
     "QA-095": "HTTP403・404を直接呼ぶ境界および情報非開示の検査。",
-    "QA-118": "全公開APIで利用停止時の拒否とDB内部故障を合成HTTP・確定行で検査する開発品質条件。日常画面操作ではない。",
-    "QA-119": "OpenAPIの入力参照・認証条件・エラー母集団と実行証跡を照合する開発検査。日常画面操作ではない。",
-    "QA-120": "全本文入力モデルの必須・型・長さ・選択値とエラー応答の実HTTP検査。",
-    "QA-161": "合成認証・外部照会と実HTTP・確定行で再送、別タブ、停止、再参加時の同一性と非公開属性を確認する開発検査。操作案内はACCESS条件に置く。",
-    "QA-121": "URL入力の正常・上限と連絡先の取得条件・依存先障害の実HTTP契約検査。",
     "QA-096": "独立した全導線の並行計測の実行分母・時間・記録を照合する品質検査。",
     "QA-097": "ブラウザー依存ファイル取得の限定再試行と診断記録の検査。",
     "QA-098": "固定配布資材のハッシュ・キャッシュ再利用を確認する開発検査。",
@@ -5012,67 +5953,204 @@
     "QA-101": "同一SHAでの到達性比較と未比較・合格の区別を検査する開発条件。",
     "QA-102": "過去の実装変更・資材から当時のACへ逆引きする履歴管理の検査。",
     "QA-103": "PRで根拠と変更対象・受入検査を宣言する開発ゲート。",
-    "QA-159": "文脈管理型・明示された検証器・画面操作の静的依存を過去の要件へ結び付ける検査。",
     "QA-104": "追加ブラウザーの合成DB・機能flag・計測を分離する試験工程の検査。",
+    "QA-240": "実APIとSQLを記録する画面対応表の全経路・保存先・応答型・非画面通信の独立検査。実ブラウザー区間証跡とは区別する。",
+    "QA-246": "全入力宣言の台帳と実ソースからの部品・動的入力・表示の抽出を独立照合する条件。実ブラウザー操作の全組合せとは別。",
     "QA-110": "OpenAPI経路と画面起点の棚卸し・未観測の区別。利用者導線の独立CI検査。",
     "QA-111": "閲覧者の実通信受入とSQL・確定行を照合する品質ゲート。閲覧操作の案内は各ACCESS・KNOW条件に置く。",
-    "QA-131": "名簿・全体設定・組織変更の実通信と確定行を照合する品質ゲート。利用者操作は各ACCESS条件に置く。",
-    "QA-124": "閲覧申請の役割別操作と確定行・実通信を照合する品質ゲート。利用者操作は各ACCESS条件に置く。",
     "QA-112": "管理者・公開・通知の実通信とSQL・原本を照合する品質ゲート。利用者操作は各OPS・PUB条件に置く。",
     "QA-113": "CDK起動経路の兄弟モジュール import の解決と偽入口を拒否する依存・配備設計検査。利用者の業務画面操作ではない。",
-    "ACCESS-049": "認可の層横断検証。独立期待値と確定行を照合する開発工程が本条件の対象。文書・下書き・取消・監査の利用操作は既存の各業務条件で案内する。",
-    "ACCESS-050": "認可検証台帳・属性出所・全ケースを欠落や改変から守る開発検査であり、新規の画面操作はない。",
-    "ACCESS-051": "全HTTP入口の認可モデルと実行した行・本文・外部呼出しを照合する開発検証。既存の文書・通知・質問の業務導線とは区別する。",
-    "ACCESS-052": "HTTPルート一覧と認可試験記録の改変・欠落を拒む開発検査であり、利用者画面への追加操作はない。",
-    "OPS-061": "運用通知の同一相関・障害集約と安全な調査リンクの組立てを検査する運用処理。文継のログイン後画面操作ではない。",
-    "OPS-062": "ログ実装とAPI/CDK出力・運用台帳を照合する開発・運用検査。画面上の監査検索とは別。",
-    "OPS-064": "合成AWS資源の入口・本文・索引・ロール接続を検査する配備工程。新規の業務UIはない。",
-    "OPS-070": "CDKの全資源構築パス・用途・タグ・論理IDを管理するインフラ検査。利用者向け操作画面は対象外。",
-    "OPS-071": "配布ZIP・レイヤーの実サイズと資源の対応を検査する配備資材管理。利用者の画面操作ではない。",
-    "OPS-072": "AWS固定上限・アカウント割当・計測値を区別する運用容量検査。設定値を閲覧する文継画面はない。",
     "QA-114": "業務HTTPの合成DB実行と許可された確定行・版・拒否副作用を比較する開発品質検査。各業務操作の案内は既存条件にある。",
-    "QA-146": "合成環境の本文とキュー設定、同一メッセージ再受信、現行関数参照、実配備G6との区別を検査する。",
-    "QA-149": "隔離復旧の転送中断・不一致・再試行の検査であり、通常の利用画面を対象にしない。",
-    "QA-151": "合成資源の管理タグと付属レイヤー数・配布ZIP内容を確認する構成・配備検査。",
-    "QA-163": "障害通知に含めるログストリームの構文と固定配備元・秘密非転載を検査する開発条件。運用者の操作案内はOPS-063に紐づける。",
-    "QA-143": "障害通知の相関・順序・購読条件と異常入力を照合する運用品質検査。画面操作はOPS-063で案内。",
-    "QA-169": "同じ世代の並列承認と再試行を独立した実HTTP入口・確定行で照合する品質検査。利用者の操作案内はPUB-051・ACCESS-045に対応する。",
-    "QA-167": "保存先の書込み・SQLを未登録の別名・反射で実行する静的漏れを拒否する開発検査。利用者の操作手順ではない。",
-    "QA-139": "設定・組織・問い合わせ・周知・監査・規程評価の有限モデルと確定行を照合する開発品質検査。",
-    "QA-136": "保存形式の有限モデルとSQL確定行を対応させる品質検査。既存の処理案内は各業務条件に置く。",
     "QA-115": "未登録更新、拒否後書込み、証跡欠落を検出する検証機構の条件。新規の画面操作はない。",
     "QA-116": "独立単体テストの正常値・境界・異常系による純粋ロジック検査。既存の文書・権限・表の画面案内とは別の品質指標。",
     "QA-117": "承認順・表紙画像・認可とエラーの純規則を開発時に独立単体計測する条件。利用者の操作手順ではない。",
+    "QA-118": "全公開APIで利用停止時の拒否とDB内部故障を合成HTTP・確定行で検査する開発品質条件。日常画面操作ではない。",
+    "QA-119": "OpenAPIの入力参照・認証条件・エラー母集団と実行証跡を照合する開発検査。日常画面操作ではない。",
+    "QA-120": "全本文入力モデルの必須・型・長さ・選択値とエラー応答の実HTTP検査。",
+    "QA-121": "URL入力の正常・上限と連絡先の取得条件・依存先障害の実HTTP契約検査。",
     "QA-122": "対象不存在・試行の世代競合と入力エラー本文の実HTTP・OpenAPI照合を開発時に行う条件。利用者の操作手順ではない。",
     "QA-123": "受入証跡・入力台帳・SQL観測・暗号資材の独立単体検査と欠測拒否。利用者の操作手順ではない。",
-    "QA-126": "証跡生成・形式範囲・要求・公開前マスキングと実行元の独立単体検査。利用者の操作手順ではない。",
+    "QA-124": "閲覧申請の役割別操作と確定行・実通信を照合する品質ゲート。利用者操作は各ACCESS条件に置く。",
     "QA-125": "検索・閲覧・AI引用・本人棚の実画面HTTPと確定行・原本を照合する開発検査。画面の操作案内は既存業務条件に紐づける。",
+    "QA-126": "証跡生成・形式範囲・要求・公開前マスキングと実行元の独立単体検査。利用者の操作手順ではない。",
+    "QA-127": "表計算入力の型・文字数・数値・正規化した保存上限を実HTTPと確定行で照合する品質検査。操作案内は個別の表計算条件に置く。",
     "QA-128": "品質ゲート・画面試験工程・証跡復旧の独立検査と異常時拒否。利用者の操作手順ではない。",
-    "QA-142": "一覧の旧既定値、能力通知、経路の独立契約と新旧の実操作証跡を照合する品質検査。操作案内は一覧の業務別条件に置く。",
+    "QA-129": "執筆・差戻し・取下げ・受付再公開・最終承認の全実HTTPと確定行を検査する品質ゲート。既存の業務条件の操作案内とは別。",
+    "QA-130": "HTTP公開契約の全操作・本文スキーマ・拒否証跡の独立単体検査。利用者の操作手順ではない。",
+    "QA-131": "名簿・全体設定・組織変更の実通信と確定行を照合する品質ゲート。利用者操作は各ACCESS条件に置く。",
+    "QA-132": "表計算有効版のブラウザーPythonの行・分岐を通常版と分けて集計する品質検査。操作案内は表計算の各条件にある。",
+    "QA-173": "複数シートの原本を両機能停止状態の実HTTPで読取り、版・集計・非表示・権限を保つ互換性品質検査。",
+    "QA-171": "保存段階、表計算と派生版証跡の読取り正本・配布資材の内部依存を照合する品質検査。業務操作ではない。",
+    "QA-135": "新旧保存形式の実配布資材とG6・共同床の識別子を照合する品質ゲート。利用者の画面操作ではない。",
+    "QA-136": "保存形式の有限モデルとSQL確定行を対応させる品質検査。既存の処理案内は各業務条件に置く。",
+    "QA-137": "表計算の矩形入力5,000個と貼付・保存容量の独立境界を確認する品質検査。操作案内は表計算の条件に置く。",
+    "QA-138": "文書・通知・検索・名簿の実HTTP候補削減・権限・索引実行計画の開発検査。利用者の操作案内はPUB-041・PUB-052等に紐づける。",
+    "QA-139": "設定・組織・問い合わせ・周知・監査・規程評価の有限モデルと確定行を照合する開発品質検査。",
+    "QA-184": "新規明細名の必須・Unicode 200文字境界と保存原本を同じモデルで照合する品質条件。実操作はUI-211〜215を参照。",
+    "QA-298": "表名・グラフタイトルと代替説明・取込元の操作時必須表示と訂正を保存モデルと照合する品質条件。業務操作は既存の表計算・グラフ・取込案内を参照。",
+    "QA-306": "表計算の条件付き必須・範囲・選択値を同じ保存契約で検査し、誤入力の復帰を確認する開発条件。既存の規則・集計・グラフ・取込・出力案内に対応。",
+    "QA-316": "数式・検索・連続入力・別シート参照・取込同意の必須表示と訂正位置、確定前の保存拒否を確認する独立品質検査。既存の数式・一括操作・複数シート・取込案内に対応。",
+    "QA-330": "シート名・行列数・寸法・固定数の必須と訂正位置、表の未保存取消の確認と無送信を検査する独立品質検査。",
+    "QA-358": "罫線・書式の色・集計軸・グラフの文字や寸法・条件書式・印刷の入力を正本に照合し、誤入力の訂正と元版不変を検査する。",
+    "QA-382": "横棒グラフの長い項目名を描画範囲内に収め、完全値・同一版・画像とCSV出力を維持する。操作案内はUI-223。",
+    "QA-336": "実セル・TSV・置換・明細と集計の抽出/並べ替え入力を既存型契約と照合し、項目誤りと保存・認可境界を分離する品質検査。",
+    "QA-194": "ブラウザーの純Grid処理で明細名の必須・Unicode 200文字・空白境界を独立に照合する品質検査。業務操作はUI-211〜215を参照。",
+    "QA-187": "組織と本人の履歴・問い合わせ、作業版添付、承認担当不成立の実HTTPと全操作の主体別403/秘匿404/正常登録を照合する品質条件。",
     "QA-185": "主体別の全体設定・所属・公開・規程の拒否と所属名簿の秘匿を確定行・物体・HTTP応答から独立に検査する品質条件。",
     "QA-182": "全操作の未認証・本文外形・JSON媒体・拒否ヘッダーと保存原本不変を実HTTPで検査する品質条件。",
     "QA-140": "合成された有効な認証クレームについて、全操作のブラウザー証明の欠落・不一致を実HTTPで拒否し、保存行の不変性を確認する品質検査。",
-    "QA-130": "HTTP公開契約の全操作・本文スキーマ・拒否証跡の独立単体検査。利用者の操作手順ではない。",
-    "QA-129": "執筆・差戻し・取下げ・受付再公開・最終承認の全実HTTPと確定行を検査する品質ゲート。既存の業務条件の操作案内とは別。",
-    "QA-165": "執筆・審査と利用状況の実ページの権限付きSQL・読取量・転送量・計測と退行を確認する開発条件。画面操作はQA-141に対応する。",
-    "QA-138": "文書・通知・検索・名簿の実HTTP候補削減・権限・索引実行計画の開発検査。利用者の操作案内はPUB-041・PUB-052等に紐づける。",
+    "QA-142": "一覧の旧既定値、能力通知、経路の独立契約と新旧の実操作証跡を照合する品質検査。操作案内は一覧の業務別条件に置く。",
+    "QA-143": "障害通知の相関・順序・購読条件と異常入力を照合する運用品質検査。画面操作はOPS-063で案内。",
+    "QA-144": "配布Wasmの純処理を通常UI・CPythonと別に実行し、欠測と品質未達を拒否する開発検査。新規利用者操作なし。",
+    "QA-145": "配布モデルの版・検索順位・誤案内・回答保留と公開時証跡の欠落を開発時に検査する。利用者操作はKNOW-006等に紐づける。",
+    "QA-146": "合成環境の本文とキュー設定、同一メッセージ再受信、現行関数参照、実配備G6との区別を検査する。",
+    "QA-266": "合成資材と配布資材の入口起動権限・キュー起動・信頼関係の構成照合。実AWSの起動・権限判定や本番G6の代替ではない。",
+    "QA-376": "合成構成における入口秘密値の生成・同一参照と、空欄・欠落した設定でのAPI・ログイン入口拒否を独立検査する。本番の秘密値解決は別。",
+    "QA-206": "実合成のTLS限定参照と模擬SQSの混在バッチ部分失敗・再受信上限・隔離キュー移送の配備前検査。実AWSや本番G6とは別。",
     "QA-147": "新しい利用者の操作案内・個別実画面・実行観測の同時削除や誤リンクを拒否する品質検査。利用者操作はQA-133・QA-134・QA-141等に紐づける。",
+    "QA-148": "固定公開履歴の読取り直前に資格が失効した場合の実通信・SQL・確定行を照合する開発品質検査。",
+    "QA-149": "隔離復旧の転送中断・不一致・再試行の検査であり、通常の利用画面を対象にしない。",
+    "QA-220": "隔離した合成DB・原本の同じ復元点から判断票・取消・中断再試行及びRPO/RTO証跡を検証する。実災害・実AWS演習とは別。",
+    "QA-222": "通常撮影の同一版・同一試行・取得元artifact・原本全量とOCR陽性対照を結合し、未完了や改変を拒否する独立した開発工程の品質条件。",
+    "QA-150": "CIの生成元成果物と再生成前raw入力の完全一致、欠落・過剰・重複・改変拒否を確認する開発検査。利用者の操作ではない。",
+    "QA-151": "合成資源の管理タグと付属レイヤー数・配布ZIP内容を確認する構成・配備検査。",
+    "QA-282": "構築パスの独立合成記録・依存先・容量結果の型と未取得割当を照合する条件。実AWS枠の取得とは別。",
+    "QA-378": "合成資源のタグ構造・対応項目・用途タグを開発時に照合する。",
+    "QA-208": "実合成の配布バケット・キー・展開量、保持用途と設定予約数の境界を検査する開発条件。アカウント固有の割当は未取得。",
+    "QA-152": "固定公開履歴の現在の編集権限・公開監査・版所有をCedar候補と実HTTPで照合する。利用画面の操作手順ではない。",
     "QA-154": "多数文書にわたる監査の実HTTP・実SQL計画と認可、旧形式、並行更新を開発時に独立検査する。利用者操作はOPS-059等に紐づける。",
+    "QA-200": "実HTTPと独立DB取引を同時進行させ、監査の検索時点・遅着・所属失効・出力記録を開発時に検証する。利用者操作はOPS-059で案内する。",
+    "QA-238": "監査索引と原本の対応および旧版判断の結合矛盾を開発時に検査し、利用者の監査操作は既存OPS条件へ対応づける。",
+    "QA-202": "一覧取得中に掲載停止・所属取消を実HTTPで確定させ、最新の認可・件数・競合応答と確定行を確認する。既存の一覧操作案内に対応する開発検査。",
+    "QA-262": "閲覧権取消中の文書ページ・通知・参照候補の実SQLと最新の許可範囲を照合する開発検査。",
+    "QA-374": "組織メニューの読取り中に所属・管理権限・分類値の公開範囲・利用資格を変更して最新の許可範囲と確定行を実HTTPで検証する開発検査。",
+    "QA-296": "公開一覧・通知・参照の版所属、通常本文索引と引用原本の一致・返却前の失効を独立実HTTPと確定行で検査する品質条件。",
+    "QA-212": "表計算下書きの同一再送と拒否、非同期索引の破損・中断・再配送を実SQLと確定原本で照合する開発検査。",
+    "QA-244": "物理DDL・SQL定数・直接呼出し・SQLite実実行SQLの全体形状を開発時に照合する。",
+    "QA-370": "同一行の重複書込み・同じSQL文の追加実行を開発時に検出する。",
+    "QA-214": "並列承認の段階・先行票・最新所属と独立Cedar候補を実HTTP・確定行から照合する開発検査。",
+    "QA-218": "表計算の旧版・新版・添付の固定IDと失効後の認可を独立Cedar候補と実HTTP・監査行で照合する開発検査。",
+    "QA-308": "お気に入りと閲覧承認タスクの取得中に実HTTPで権限・担当所属を失わせ、最新の独立許可期待と確定行を照合する品質条件。",
+    "QA-224": "招待と本人連絡先の依存先異常・型不整合・再試行・応答契約を実HTTPと確定原本で照合する開発検査。",
+    "QA-232": "下書きの添付・属性・カバー・表の送信内容と保存結果の一致を実HTTPと独立応答不一致検査で照合する開発検査。",
+    "QA-155": "編集権限の公開履歴取得、版・認証・派生結果の拒否と確定行・監査を独立HTTPで照合する品質検査。",
+    "QA-156": "旧本文引用と新表計算引用の応答形、権限境界、確定監査と非開示情報を実HTTPで照合する品質検査。",
+    "QA-294": "公開ポインタ・所有文書・版状態の束縛、別接続の返却前変更、索引再試行を実HTTPと確定行で照合する品質条件。",
     "QA-157": "引用の原文と整形表示の位置対応、重複した根拠の非強調、添付操作を独立検査する。利用者操作はUI-054・UI-055に紐づける。",
+    "QA-180": "合法な固定表のp95を生実測値から再計算し、欠測・偽達成・不正な計測環境と機密の混入を拒否する品質条件。",
+    "QA-176": "個人下書きの真正な同一再送・変更拒否・競合・失効と保存原本の不変性を実HTTPで確認する品質条件。",
+    "QA-172": "公開済み表の選択・再認可・CSV/Excel/SVG/印刷の変換と秘匿を独立に検査する品質条件。",
+    "QA-192": "閲覧中の数値・式結果・ピボットの既定折返しを型から判断し、明示折返し・縦書き・保存値を保持する品質条件。実閲覧と一時再描画はUI-213・UI-278・UI-280の隔離操作で確認。",
+    "QA-168": "表ファイルの実形式・型・変換同意・資源上限・原本添付と版の保全を独立の合成ファイルと実HTTPで検査する品質条件。",
+    "QA-274": "Excelの宣言部品への厳密な型・値復元、壊れた関係参照と不正下書き／新版の拒否、添付原本の保全を独立確認する品質条件。",
+    "QA-162": "表計算の複数シート配置・旧版維持・明示削除・権限と検索の境界を公開と本人下書きの実HTTPで確認する品質検査。",
+    "QA-158": "表計算規則の型・同時成立・最大値を公開と本人下書きの実HTTPで拒否・読戻・保全確認する品質検査。",
+    "QA-159": "文脈管理型・明示された検証器・画面操作の静的依存を過去の要件へ結び付ける検査。",
+    "QA-310": "PRの静的検査依存変更と複数公開操作の対応漏れ、歴史的未追跡と現行候補の区別を検査する履歴品質条件。",
+    "QA-226": "読取可能な第一親履歴を通じた固定IDの生涯・復元不能版後の再利用・同名検査の曖昧性を検査する開発条件。",
+    "QA-230": "推論バッチの件数・次元と公開節の索引対応を開発時に検査し、利用者の検索・引用はKNOW条件へ紐づける。",
     "QA-160": "外部リンクの表示と明示操作、危険なURL・埋込み・自動通信の拒否、原文と引用位置を独立検査する。利用者操作はUI-053・UI-054に紐づける。",
+    "QA-161": "合成認証・外部照会と実HTTP・確定行で再送、別タブ、停止、再参加時の同一性と非公開属性を確認する開発検査。操作案内はACCESS条件に置く。",
+    "QA-198": "実認証入口を通る二つの合成主体の同時停止・剥奪と本人訂正の競合を確定行で照合し、最後の管理者と監査上の同一性を維持する検査。操作案内はACCESS条件に置く。",
+    "QA-234": "外部本人照合の無効・曖昧な応答と通信欠損時の非更新・非開示を開発時に検査する。",
+    "QA-314": "本人情報の読取と停止・訂正、同じ世代の訂正、招待再送と訂正・停止の競合を実HTTP・確定行で開発時に検査する。操作はACCESS条件の案内に置く。",
+    "QA-364": "確認済み連絡先の外部照合後の本人情報読取と停止・訂正の競合を実HTTP・確定行で開発時に検査する。操作はACCESS条件の案内に置く。",
+    "QA-320": "公開・閲覧承認の真偽値をJSON型と実HTTP・確定行で照合し、型外の決定を拒否する開発時の検査。承認操作は既存の利用者向け案内に置く。",
+    "QA-322": "閲覧方式と規程適合判定のJSON真偽値を実HTTP・確定行・固定原本で開発時に検査する。利用者の操作は既存の文書・規程案内に置く。",
+    "QA-366": "世代番号・版番号・引用節のJSON整数型を実HTTP・確定行・原本で照合する開発時の検査。",
+    "QA-368": "操作案内の実画像に対象位置の赤枠画素が存在することと隔離管理数式の撮影登録を検査する開発条件。利用者操作はUI-034・UI-197の案内に対応。",
+    "QA-372": "実行ID・業務相関IDの欠測と旧配送識別子を独立に照合し、出力条件が変わった場合に運用台帳の再レビューを要求する品質検査。",
+    "QA-390": "Lambdaの自社配布ソースから型付きEventを経ない直接ログ出力、入口出力条件の不整合を検出する開発検査。AWS実行ログそのものや運用者の権限確認は別。",
+    "QA-392": "添付の実UTF-8ファイル名・キャッシュ禁止・バイナリ、拒否時のヘッダーと確定原本の不変をOpenAPIと実HTTPで照合する。利用者操作は既存の添付案内。",
+    "QA-270": "障害通知の同一ログ行の矛盾・実行IDの対立・調査時刻と再送識別子を独立合成ログで検査する条件。実環境の運用者権限は対象外。",
+    "QA-163": "障害通知に含めるログストリームの構文と固定配備元・秘密非転載を検査する開発条件。運用者の操作案内はOPS-063に紐づける。",
+    "QA-204": "実合成の通知配送権限と複数障害・再送・秘密非転載を隔離したSDKで検証する開発条件。実メールや実AWS操作ではない。",
+    "QA-165": "執筆・審査と利用状況の実ページの権限付きSQL・読取量・転送量・計測と退行を確認する開発条件。画面操作はQA-141に対応する。",
+    "QA-388": "一覧の実SQL・読取量・原時間標本とp95・比較証跡を開発時に照合する。",
+    "QA-384": "既存リンク内のリンク先変更、本文・複数リンク横断・危険URL・取消、履歴、同一原文の保存・再読込と公開版を独立実ブラウザーで照合する品質検査。利用者操作はUI-053。",
     "QA-166": "整形編集での安全リンク作成・危険URL拒否・再保存・公開読取と原文同一性の開発検査。実ユーザー操作案内はUI-053に対応。",
+    "QA-167": "保存先の書込み・SQLを未登録の別名・反射で実行する静的漏れを拒否する開発検査。利用者の操作手順ではない。",
+    "QA-169": "同じ世代の並列承認と再試行を独立した実HTTP入口・確定行で照合する品質検査。利用者の操作案内はPUB-051・ACCESS-045に対応する。",
+    "QA-210": "条件外の複数先行合流・全中間層省略・所属変更後の旧申請保持を独立HTTP・確定行・Quintで照合する品質検査。画面操作はPUB-051・ACCESS-045の案内に対応する。",
+    "QA-254": "省略した設定の保全・明示解除と公開閲覧の進行中経路を試行の実SQL・確定保存で区別する開発検査。",
+    "QA-348": "全体・部署・プロジェクトの未知担当設定の拒否、実SQLの巻き戻しと公開・閲覧の旧申請保持を照合する品質検査。",
+    "QA-252": "部分強調の公開版・引用・Excel/CSV出力と互換性の独立HTTP検査。利用者操作はUI-187・UI-190で案内する。",
+    "QA-350": "表計算の表示値をMarkdownへ書き出すときの改行・列境界、同一公開版・旧版・別表・権限取消を実HTTPと原文で開発時に検査する。操作はUI-187・UI-188の案内に置く。",
+    "QA-352": "管理表の明示削除、削除記録と別表・グラフの参照、旧版原本、保存再試行・権限の境界を実HTTPで独立検査する。表の削除操作はUI-187・UI-188の案内に置く。",
+    "QA-242": "Markdown変換時の明示的な部分強調と元文字列・表示値・書式の独立照合。利用者操作はUI-187・UI-190で案内する。",
+    "QA-228": "Markdown書出しの値・数式・書式と原本不変を照合する品質検査。利用者操作はUI-188・UI-190で案内する。",
+    "QA-258": "編集・閲覧で共通のMarkdown正本、リンクの安全境界、引用位置、節と属性、保存応答の一致を独立純処理で照合する開発品質検査。業務操作は編集・引用・下書きの条件に置く。",
+    "QA-216": "二つの独立HTTP入口の同時保存、本文と表・グラフ配置の不整合、同版DBと原本、旧形式切戻し・破損復元を照合する品質検査。利用者操作はPUB-187・PUB-190・UI-188で案内する。",
+    "QA-328": "直前の公開・審査版の原本・所属・表計算及び派生証跡の欠損を実HTTPで拒否し、復旧後の正常保存と旧版保持を検査する品質条件。利用者操作はPUB-187・PUB-190・UI-188で案内する。",
+    "QA-340": "不完全な版の本文・比較・履歴・添付の部分返却拒否と原本復旧後の実HTTPを開発時に検査する。利用者操作は既存の公開版・添付案内に置く。",
+    "UI-034": "ガイド画像の生成・掲載時に欠落や重複を拒否するCI検査。",
+    "UI-058": "ガイド手順と正本条件を照合するCI検査。利用者向け画面そのものの操作ではない。",
+    "UI-090": "入力正本・宣言・独立試験の台帳一致を検証する開発ゲート。利用者の入力操作はUI-087〜089・091〜093に対応する。",
+    "UI-205": "APIとブラウザーで単一の副作用なし数式正本を配布し偽同名コピーを拒否する開発検査。数式の実操作はUI-201〜204で案内する。",
+    "UI-210": "値のkind別の型、条件付き時刻属性・正規化後UTF8容量をOpenAPI正本と照合する開発検査。関数の実操作はUI-206〜209で案内。",
+    "UI-215": "独立モデルの不正構造・型・範囲と時刻型/空欄の安定順序の検査。利用者の操作・エラー案内はUI-211〜214で提供。",
+    "UI-219": "独立集計モデルの型/定義・計算資源上限・出力範囲・参照の網羅的な拒否検査。画面での出力位置の異常とデータ保持はUI-218/220を案内。",
+    "UI-231": "配備前の旧形式を保存状態のまま読み、再計算・虚偽結果の新規公開を拒否する互換境界をHTTPと保存fixtureで検証。通常の履歴閲覧はUI-230を案内し旧形式の未撮影を成功扱いしない。",
+    "UI-232": "純公開前検査で旧式・未計算・セル/集計エラー・グラフ参照切れを全量拒否する。実画面の訂正・再申請はUI-229。",
+    "UI-233": "固定される派生計算方式・結果指紋と改変を開発時の独立保存行・HTTP検査で照合する。利用者が指紋を編集する操作はない。",
+    "UI-236": "公開版を候補選択後に別接続で変更した競合・索引改変を実HTTP/保存fixtureで拒否する品質検査。旧引用拒否の利用者操作はUI-235。",
+    "UI-237": "名前付き明細・結合・欠測・非公開旧計算の固定版投影の網羅的な純モデル/API検査。利用者の引用操作はUI-234/235を案内し旧計算を新規作成できるとは示さない。",
+    "UI-241": "規則の型・無効式・時刻依存・範囲識別子と結合の不正な組合せを純モデルで網羅拒否する開発検査。利用者の入力拒否はUI-238/239の専用案内。",
+    "UI-242": "範囲移動、保護変更、旧解除履歴の消失、依存式の一貫性を独立モデルと保存境界で確認する開発検査。実際の規則の設定と保護解除はUI-238〜240。",
+    "UI-243": "規則・解除・旧形式の省略を配置済みWorkbookの型とJSON往復で確認する開発検査。利用者がSchemaを編集する操作はなく、規則設定・解除はUI-238〜240専用案内。",
+    "UI-246": "循環参照・旧形式の互換を純モデルで検査する開発条件。一般的な数式の操作はUI-245。",
+    "UI-249": "配置形式・ID重複・削除履歴等の契約負例を検査する開発条件。画面操作はUI-244。",
+    "UI-250": "相対参照・切取・構造変更の純モデルにおける一貫性検査。画面操作はUI-245。",
+    "UI-251": "計算資源上限と旧形式・管理外式を純モデルで検査する開発条件。",
+    "UI-252": "別シートのピボットとグラフの純計算・参照を検査する開発条件。実画面はUI-247。",
+    "UI-256": "型付き値とOPCパッケージ境界を純モデルで網羅する開発条件。CSV/Excelの実入口・拒否はUI-253〜255。",
+    "UI-257": "個別書式・日付起点・オブジェクト・参照式の境界を純モデルで網羅する開発条件。Excel実プレビューはUI-254。",
+    "UI-258": "ブラウザーと単体検査が同一合成バイトを使うことを独立検証する開発条件。",
     "QA-170": "条件別の案内と実行観測点、画像原寸、役割別入口の欠落を拒否する開発品質検査。通常画面の利用者操作は各業務条件に紐づける。",
-    "QA-178": "Nodeの実行範囲と操作観測点を開発時に照合し、未実行・未計測・一部実行を区別する小実証。全ブラウザー工程や個別アサーションの成功を代替しない。"
+    "UI-263": "出力する個別書式・型・資源や境界を純モデルで網羅する開発検査。実形式の出力はUI-260。",
+    "UI-264": "指定する範囲とグラフの元値・非表示範囲の純計算境界を網羅する開発検査。実操作はUI-259/261。",
+    "QA-292": "紙面寸法に基づく手動・自動改ページと原文・結合・罫線・見出し・グラフの欠落防止の独立品質検査。UI-262で物理印刷を確認する。",
+    "QA-278": "出力不能文字を形式個別に事前判定し、他形式と正規値・原本を保つ独立品質検査。利用者操作はUI-260で確認する。",
+    "UI-265": "ブラウザーと純モデルの合成fixtureが同じ正本バイトであることを独立検証する開発検査。",
+    "QA-178": "Nodeの実行範囲と操作観測点を開発時に照合し、未実行・未計測・一部実行を区別する小実証。全ブラウザー工程や個別アサーションの成功を代替しない。",
+    "UI-267": "APIのスキーマと正規化保存容量の境界検査。利用者向け操作はUI-266。",
+    "UI-268": "セル・文字・式の厳密な資源上限の直前・一致・超過を純モデルで検査。操作はUI-266等。",
+    "UI-269": "Unicode文字数とセル数のAPI保存境界検査。利用者が直接行うHTTP操作ではない。",
+    "UI-270": "ピボット・グラフ・ファイル取り込みの資源上限の純モデル検査。通常の実操作はUI-266等。",
+    "UI-271": "ブラウザーと純モデルの固定測定fixtureの同一性を独立に照合する開発検査。",
+    "UI-273": "参照5,000・集計5,000・点1,000の正本境界を実計算で検査する開発条件。",
+    "UI-274": "構文解析キャッシュ有無の意味が一致することを純評価で検査する開発条件。",
+    "UI-275": "旅費の独立した期待金額・部署・月別集計を検査する品質条件。利用者の実操作はUI-278〜280。",
+    "UI-276": "旧集計・罫線・式範囲・誤版の意図的な変異を独立証跡検査器が拒否する品質条件。",
+    "UI-277": "旅費の実行条件・局面・端末条件の欠測や誤表示を拒否する品質条件。",
+    "UI-279": "実表の式参照・古い確定計算値・罫線を破損させて独立検査が検出する品質条件。利用者の通常操作ではない。",
+    "QA-196": "リンクラベルの原文・整形表示・引用位置・安全なURI・添付再認可を同じ書式で照合する開発検査。利用者操作はUI-053・UI-054・UI-055に対応。",
+    "QA-326": "実ブラウザーのAXツリー、Tab確定と移動、列削除取消、表内横スクロールと本文の位置を隔離三幅で確認する品質条件。利用者操作はUI-191・UI-192に対応。",
+    "QA-250": "表計算の選択・キー・寸法・本文位置の専用隔離ブラウザー観測と独立単体の開発検査。利用者操作はUI-191・UI-192に対応し、本番では機能既定OFF。",
+    "QA-260": "罫線の辺・色・線幅・連続描画・実承認・印刷の専用隔離ブラウザー観測と独立単体。利用者操作はUI-195・UI-196に対応し、本番は既定OFF。",
+    "QA-280": "管理数式の結合・解除・取消・参照再計算、分断拒否と専用隔離ブラウザー観測の開発検査。利用者操作は結合の受入条件に対応し、本番は既定OFF。",
+    "QA-356": "質問の再表示前に旧・新引用版を現在権限で照合し、失効・通信障害・旧API互換と許可済み根拠を隔離検査する品質条件。利用者操作はUI-066・UI-067の案内に対応。",
+    "QA-342": "同じ文書の版を表示した質問の正常・期限切れ・通信失敗・再試行と原文の節位置、失効時の応答境界を隔離検査する品質条件。利用者操作はUI-066・UI-067の案内に対応。",
+    "QA-312": "質問応答中にタブを非表示にした場合の応答世代失効・再認可・古い回答非表示を独立純検査と実HTTP遅延で確認する品質条件。利用者の質問操作はUI-066・UI-067の案内に対応。"
   },
   "legacy_screens": {
-    "document": [
-      "PUB-001"
-    ],
     "145-reader-desktop": [
       "UI-037"
     ],
     "145-reader-mobile": [
       "UI-037"
+    ],
+    "access-approved": [
+      "ACCESS-008"
+    ],
+    "access-intermediate": [
+      "ACCESS-008"
+    ],
+    "demo-rich-edit-empty-draft": [
+      "UI-053"
+    ],
+    "demo-rich-edit-mobile": [
+      "UI-053"
     ],
     "demo-rich-edit-pc": [
       "UI-053"
@@ -5080,20 +6158,11 @@
     "demo-rich-edit-tablet": [
       "UI-053"
     ],
-    "demo-rich-edit-mobile": [
-      "UI-053"
-    ],
-    "demo-rich-edit-empty-draft": [
-      "UI-053"
+    "document": [
+      "PUB-001"
     ],
     "publication-list": [
       "PUB-003"
-    ],
-    "access-approved": [
-      "ACCESS-008"
-    ],
-    "access-intermediate": [
-      "ACCESS-008"
     ]
   },
   "public_steps": {
@@ -5107,176 +6176,171 @@
     ]
   },
   "manual_steps": {
-    "100-semantic-search": "文書一覧で本文とは別の言い方で検索できます。意味の近い公開文書が候補として表示されます。参照できる文書から関連する内容を確認します。",
-    "100-fallback-grounding": "推論の一部が利用できない場合でも、公開文書の語句から根拠を確認できれば引用を表示します。根拠が見つからなければ根拠不足と表示します。",
-    "100-candidate-boundary": "公開文書への質問で、閲覧を許可された版と節だけが回答の引用に表示されます。引用先を開いて根拠の版と節を確認します。",
-    "100-dictionary-scope": "本文から分類候補を選択すると、自分が参照できる分類の別名や判定語から候補を表示します。除外語が含まれる分類は候補になりません。",
-    "100-deadline-ambiguity": "期限の質問では公開文書の根拠を確認します。期限を一つに特定できない場合は、根拠不足となり断定しません。",
-    "100-field-visibility": "上長は組織から所属員のプロジェクトを確認できます。所属者だけに公開される分類は、上長であっても該当の所属がなければ表示されません。",
-    "100-reassigned-reviewer": "担当者が変更された後は閲覧申請を開き直します。以前の担当者には対象申請や作業版が表示されず、承認できません。",
-    "100-inherited-approval": "文書が直接閲覧の設定でも、上位部署の必須承認を引き継ぐ場合は閲覧申請が必要です。承認の担当と状況を確認し、承認後に文書を開きます。",
-    "100-conditional-approval": "文書の公開条件・閲覧範囲から閲覧承認の担当と省略する役職・所属を設定します。上位の必須承認は省略されません。",
-    "100-descendant-visibility": "公開された地域などの分類値は組織から確認できます。分類値を参照できるだけでは所属員の名簿は表示できません。",
-    "100-revision-conflict": "承認途中で新版が提出されると、以前の版に対する承認は受け付けられません。最新の承認状況を確認し、改めて新しい申請版を判断します。",
-    "100-legacy-revision": "添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。",
-    "100-revision-body-limit": "本文は50 KB以内です。公開前に上限の案内を確認して修正します。修正中も公開済みの版は変わりません。",
-    "100-removed-approver": "途中で先行承認者の権限がなくなると、現在の担当者が承認しても公開されません。最新の承認状況を確認し、申請をやり直します。",
-    "100-replayed-grounding": "承認済み規程の判断では、参照する節と原文の引用を指定します。過去の判定の再現にレビューIDを入力すると、同じ版の根拠と結果を確認できます。",
-    "100-three-valued": "規程の観点ごとに適合・不適合・根拠不足を判断して確定します。必要な観点が適合ならOK、不適合があればNG、根拠を確認できない場合は根拠不足と表示されます。",
-    "100-roster-identity": "組織の所属一覧を開くと、所属区分・所属先・氏名・表示名・利用者ID・役割・利用状態を別々に確認できます。氏名だけで利用者を判断せず、利用者IDと利用状態を確認します。",
-    "100-guide-index": "操作ガイドを開いて、自分の役割の一覧を選びます。案内の図と実際の操作箇所、対象画面への入口を確認できます。",
-    "100-account-switch": "同じブラウザーの別タブでログイン・ログアウトすると、他のタブにも切り替えが反映されます。画面上部の利用者名が切り替わったことを確認します。",
-    "100-revoked-citation": "引用した版への閲覧権を取り消された場合、以前の引用を開き直しても取得できません。文書一覧に戻り、閲覧できる文書を選びます。",
-    "100-revoked-midread": "文書を開いたまま別の利用者に閲覧権を取り消された場合、同じ版の添付を取得できません。文書一覧から開き直します。",
-    "100-intake-missing": "Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。",
-    "100-intake-duplicate": "Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。",
-    "100-intake-preview": "取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。",
-    "100-reader-deadline-inline": "文書内で質問して応答期限が過ぎた場合、質問欄の近くに案内が表示されます。以前の回答と入力を保ったまま再試行できます。",
-    "100-reader-deadline-drawer": "狭い画面で文書のAIを開いて質問します。応答期限が過ぎた場合は会話欄の案内を確認し、入力と以前の回答を保ったまま再試行します。",
-    "100-revision-reason-limit": "改訂理由は200文字以内で入力します。超過すると修正が必要な欄を示して保存を止めます。理由を直すと下書きを保存できます。",
-    "100-pagination-last": "文書一覧のページ送りでは節目のページから最後まで移動できます。最後のページでは次へ、先頭のページでは前へが表示されません。",
-    "100-changed-scope": "文書の公開条件・閲覧範囲を開いて設定を更新します。公開版は変わりませんが、閲覧範囲を変更すると対象の利用者も改めて閲覧承認を受けます。",
-    "search": "文書名か本文の語句を入力し、「検索」を押します。",
-    "question": "質問を入力し、「根拠を調べる」で公開文書の引用を確認します。",
-    "100-answer-insufficient": "回答に根拠不足と表示された場合は、「この回答について運営に問い合わせる」を押します。要求IDで受け付けた案内を確認します。ボタンを押すだけで回答が確定するわけではありません。",
-    "access-pending": "文書の一覧で閲覧を申請した後、現在の担当者と承認状況を確認します。",
-    "94-access-withdrawn": "承認待ちの自分の申請で「閲覧申請を取り下げる」を押します。取り下げの完了を確認し、再び必要になったら「再申請」を押して新しい承認状況を確認します。",
-    "94-favorites": "文書を開き、「お気に入りに追加」を押します。文書一覧でお気に入りを開き、保存した文書を確認します。不要になったら「解除」を押します。最近開いた履歴から削除しても、お気に入りは消えません。",
-    "94-profile-saved": "「自分のプロフィールを確認」を押し、氏名と表示名を入力して「プロフィールを保存」を押します。更新後にもう一度開き、保存した表示名を確認します。",
-    "inquiry": "「操作の詳細」で対象の操作を開き、「この要求IDで運営に問い合わせる」を押します。",
-    "title": "文書を開き、文書名と節ごとの本文を入力します。",
-    "preview": "保存前のプレビューで見出しと本文を確認し、新版を保存します。",
-    "notices": "公開された版を開いて内容を確認します。",
-    "approval": "担当する文書の作業版を開き、内容を確認して承認または差し戻します。",
-    "access-vote": "申請者と承認経路を確認し、担当の段階で承認または差し戻します。",
-    "94-rule-approved": "承認済みの規程を選び、「観点を確認」を押します。入力した事実に対する判定と引用元を確認します。同じ版の記録から判定を再現します。",
-    "100-audit-export": "開始日と終了日を指定して「文書横断で集計」を押します。監査記録は「所属組織の監査を出力」を開き、監査用の開始日・終了日と文書IDなどを指定して「監査記録を検索」を押します。検索結果を確認して「監査記録を出力」を押します。取得したaudit.jsonには同じ検索時点の許可範囲の全記録だけが含まれます。",
-    "100-inquiry-response": "「自分のタスクを開く」で受付中の問い合わせを探し、「担当する」を押します。回答を入力して「回答を送る」を押し、入力した回答が記録されたことを確認します。",
-    "metadata": "項目ごとの公開範囲と全体の承認経路を設定します。",
-    "group": "部署・プロジェクトを選び、所属とリーダーを確認します。",
-    "org-transfer": "「組織と管理権限の変更」で「移管」を選び、対象の組織IDと移管先部署を指定します。「影響範囲を確認」で配下組織・文書・参照を確認します。内容に問題がなければ「変更を確定」、保存しない場合は「変更を取り消す」を押します。",
-    "100-notice-retry": "通知を開くと未読と要対応の件数が別々に表示されます。取得できない場合は「未読と要対応を確認」を押して再取得します。",
-    "94-reader-revoked": "添付ファイルを取得するときに閲覧権を失っていたら、一覧から文書を開き直します。権限がなくなった版や添付は取得できません。",
-    "94-after-revocation": "文書一覧で語句を入力して検索します。閲覧承認が取り消された文書は、再検索しても表示されません。閲覧可能な文書の結果を確認します。",
-    "94-notice-outsider": "公開通知で文書名と所属の表示を確認します。参照できないプロジェクトの名称は表示されません。通知の表示だけで他の所属の権限が付与されるわけではありません。",
-    "94-current-citation": "文書を開き、文書の質問欄から「質問する」を押します。「引用した版と節を開く」を押すと回答で参照した版の節に移り、強調された本文を確認できます。",
-    "145-header-search-ime": "上部の検索欄に日本語を入力して変換を確定します。変換中のEnterでは画面が移動しません。候補が表示された後にEnterで選択します。",
-    "115-list-search-invalid": "文書一覧の検索欄は空欄でも利用できます。200文字を超える語句は入力を保ったまま修正を促すので、200文字以内に直して「検索」を押します。",
-    "115-header-search-invalid": "上部の検索欄も200文字以内です。超過した場合は表示された案内に従い語句を直します。変換を確定してから候補を選びます。",
-    "100-space-filter": "左側のスペースから閲覧可能な部署やプロジェクトを開きます。スペース名と絞り込まれた文書一覧を確認し、対象の文書を開きます。",
-    "94-first-withdrawn": "公開申請した本人が作業版から「公開申請を取り下げる」を押します。取下げの完了を確認し、その申請に対する古い承認操作ができなくなったことを確認します。",
-    "94-personal-files": "文書の本文と添付を選び、「下書きを保存」を押します。開き直したときは「自分の作業を読み込む」を押し、添付と編集内容が戻ることを確認します。",
-    "94-owner-published": "文書名は200文字以内で入力し、本文と添付を選びます。公開の確認を経て、公開完了の表示を確認します。公開版を開き直して添付を取得できます。",
-    "105-route-trial-1280": "文書の承認条件を編集し、「承認経路の試行」を開いて申請者を指定します。「保存せず承認経路を試行」で次回の条件と進行中の旧申請の経路を見比べます。試行だけでは保存されません。",
-    "115-selection-viewers": "執筆を始める前に閲覧先を選びます。32件を超えている場合は選択が残るので、32件以内に直して「執筆を始める」を押します。",
-    "115-selection-auto-values": "承認を省略する所属・役職の選択も32件以内です。選択上限の案内が出たら必要なものに絞り、修正した選択だけを保存します。",
-    "115-selection-metadata": "文書メタデータの選択は32件以内です。上限を超えた選択は送信されないので、修正してから下書きなどの保存操作を行います。",
-    "94-leader-conflict": "同じ申請を開いた別タブで判断が先に確定した場合、古い操作は受け付けられません。表示された最新の承認状況を読み直して、同じ操作を繰り返さないようにします。",
-    "145-return-reason-limit-1280": "公開申請を差し戻すときは理由を200文字以内で入力します。超過した入力は修正できるよう保持されます。承認するときに理由の入力は不要です。",
-    "115-rule-checks-duplicate": "レビュー規程の観点を入力し、重複や上限の案内が出たら修正します。入力した観点を見直してから「承認を依頼」を押します。",
-    "115-review-quote-invalid": "観点ごとに適合・不適合を判断するときは出典と引用を入力します。引用が1500文字を超えたら修正し、「判定を確定」を押します。未判断にした観点は出典や引用が必須ではありません。",
-    "94-invite-accepted": "組織の「利用者を招待」を開き、メールアドレス、氏名、表示名を入力します。「招待を送る」を押して受付の表示を確認します。",
-    "115-invite-invalid": "招待に使うメールアドレスの形式などを確認して、「招待を送る」を押します。修正案内が出たら該当欄を直します。保存しない場合は「入力を中止」を押します。",
-    "100-metadata-filter": "文書一覧の検索条件で表示を許可された分類を選び、「検索」を押します。アクセスできない属性や文書は結果に表示されません。",
-    "100-access-revoked": "承認済みの閲覧申請を取り消す前に対象を確認して「取消を確定」を押します。取り消された利用者はその版を開き直せなくなり、必要な場合は改めて閲覧申請します。",
-    "94-role-revoked": "管理権限を変更する際は対象者と影響範囲を確認します。管理権限を失った本人は設定画面を開き直しても管理操作を行えません。",
-    "100-usage-after-move": "「文書横断で集計」で現在の名簿に基づく利用状況を確認します。兼務者は一人として数えます。異動で閲覧範囲外になった人の利用数は集計には含めませんが、正当な監査担当が開く閲覧明細には過去の履歴が残ります。",
-    "100-publish-confirm": "文書の公開内容と承認条件を確認してから公開の確定操作を行います。自由編集は即時公開され、承認を必要とする場合は全段階が終わるまで旧版を公開します。",
-    "100-self-approval-blocked": "自分が申請した版の承認待ち状況は確認できますが、自分自身では公開承認できません。別の担当者が判断した後の古い承認操作も受け付けられません。",
-    "110-publication-paused": "「掲載停止」で公開版を非公開にします。添付・引用・通知からも参照できなくなります。「再公開」しても以前の個別閲覧承認は戻らないため、必要な閲覧承認を取り直します。",
-    "145-cover-desktop": "文書を開くと公開版に指定されたカバー画像を確認できます。閲覧可能な版の添付からのみ表示されます。画像が取得できない場合でも別の版のカバーに差し替わりません。",
-    "110-publication-controls": "「受付停止」は新規申請だけを止め、承認済みの閲覧は続きます。「掲載停止」は閲覧も止めます。確定前の影響範囲を確認し、受付再開と再公開を使い分けます。",
-    "110-reader-current": "現在公開されている文書を開き、版番号と公開日を確認します。作業中の改訂理由や旧版の日付は表示されません。",
-    "94-transfer-saved": "組織の変更で移管先の入力が不足していたら修正してから「影響範囲を確認」を押します。確定後に組織の設定を開き直し、上位組織が変更されていることを確認します。",
-    "100-nav-current": "狭い画面ではナビゲーションを開き、目的別のメニューから対象を選びます。画面が切り替わったら現在位置を示す選択状態を確認します。",
-    "100-task-board": "操作履歴から「自分のタスクを開く」を押し、申請や問い合わせを種別で絞り込みます。対象を開いて現在の担当や状態を確認し、更新後は最新のカードに戻ります。",
-    "demo-rich-edit-pc": "文書を整形編集で開き、見出しや文字の強調、表セルを編集します。「Markdown原文」で原文を確認し、整形編集に戻して保存します。",
-    "145-attachment-unavailable": "添付の取得が一時的に失敗した場合は同じボタンから再試行します。閲覧権を失って取得できない場合は文書一覧から開き直し、別の版の添付を取得しないようにします。",
-    "109-notice-tab-read": "同じ利用者の別タブで通知を既読にしても、未対応の申請は要対応として残ります。「対応する」を押して対象のタスクを確認します。",
-    "100-share-link": "公開文書を開いて「文書名とリンクをコピー」を押します。共有先の利用者がURLを開くと、許可される文書と版だけを表示します。承認タスクの共有も現在の権限に従います。",
-    "100-review-diff": "担当する公開承認を開き、公開承認の差分で現行版と申請版の削除・追加を見比べます。閲覧できない版や未承認版は閲覧者に公開されません。",
-    "100-bulletin-limit": "通知の題名は200文字以内で入力し、通知対象と内容を確認します。上限を超えた題名は切り落とさず保持され、修正するまで確認や送信を行いません。",
-    "100-profile-limit": "「自分のプロフィールを確認」で氏名・表示名を入力します。200文字を超えた欄を直してから「プロフィールを保存」を押し、開き直して値を確認します。",
-    "100-inquiry-limit": "問い合わせの回答本文は200文字以内で入力します。未入力や上限超過の入力を修正して「回答を送る」を押します。受付が確定するまで同じ回答を重複送信しません。",
-    "100-metadata-key-limit": "メタデータの項目キーは画面に案内する形式と長さに従います。違反した項目キーと公開範囲を確認し、修正して「項目を保存」を押します。",
-    "100-document-create-guard": "文書作成時は所属するプロジェクトを選び、承認経路を32段以内にします。指定が不正な場合はファイルや入力を保持して修正し、「取り込んで編集」を押します。",
-    "100-rule-discard": "未保存の規程の入力を中止するときは、破棄するか編集を続けるかを選びます。編集を続けると入力が残り、破棄を選ぶと保存せず一覧へ戻ります。",
-    "100-metadata-label-limit": "メタデータの項目名は200文字以内にします。上限違反でも項目名、項目キー、公開範囲を保持するので、項目名を修正して保存します。",
-    "100-policy-order-limit": "全体の承認経路の公開順・閲覧順を1行に1段、32段以内で入力します。超過した順序を修正して「全体の経路を保存」を押します。",
     "100-access-return-limit": "「閲覧を差し戻す」ときの理由は任意で、入力する場合は200文字以内です。長すぎる理由は保持したまま修正を求め、修正した一度の判断だけを送ります。",
-    "100-public-question-limit": "公開文書への質問を200文字以内で入力します。上限を超えたら質問を切り落とさず修正を促すので、直して「根拠を調べる」を押します。",
-    "100-reader-question-limit": "文書内で質問するときも200文字以内です。超過した入力を修正して「質問する」を押します。失敗時も同じ文書と以前の回答を保持します。",
-    "100-group-cancel": "組織を編集中に中止を選ぶと、未保存の変更を破棄するか編集を続けるかを確認します。破棄後に開き直すと以前の保存値が表示されます。",
-    "100-personal-draft-byte-limit": "個人下書きの本文はUTF-8で50 KB以内です。超過すると本文、文書名、改訂理由を保持して修正を促します。直して「下書きを保存」を押します。",
-    "100-title-validation-description": "文書名などの必須入力を空欄にすると、該当欄の修正案内を表示します。修正すると入力欄の既存の操作案内だけを残し、エラー表示を解除します。",
-    "100-org-destination-required": "組織の移管でだけ移管先を指定します。移管先が未入力なら確定できません。移管以外の操作では移管先を指定しません。",
-    "100-rich-table-change": "整形編集の表でセルを選んで入力します。「Markdown原文」を開くと変更した表の内容を確認できます。公開時も編集した値を保持します。",
-    "105-graph-access-1280": "並列承認が有効な環境では、閲覧申請の図に自分が判断できる段階が表示されます。対象段階を選択し承認すると、残りの段階が終わるまで閲覧権は付与されません。",
-    "100-suspension-impact": "利用停止の影響範囲で所属外の審査、委任された申請、承認済みの閲覧権を照合します。確認中に内容が変わった場合は最新の影響範囲を取り直します。",
-    "100-audit-snapshot": "監査記録を要求ID・文書・期間・操作で絞ります。同じ検索時点の各ページを確認し、検索結果と同じ全記録を出力できます。権限を失った場合は検索し直します。",
-    "105-graph-edit-1280": "並列承認が有効な環境では、公開条件の承認経路を図で編集し、先行段階と適用条件を指定します。保存前に次回の承認経路を試行し、既存申請と区別します。",
-    "105-graph-progress-1280": "並列承認が有効な環境で公開申請を開くと、担当と先行段階を図で確認できます。自分が担当する有効な段階を選び、合流までの承認状況を確認します。",
-    "115-editor-section-invalid": "公開する本文の節数・各節の文字数・総バイト数を確認します。超過した項目は入力を保持して案内するので、訂正してから公開します。",
-    "115-editor-file-invalid": "添付の個数・ファイル名・1件と全体の容量を確認し、上限違反や重複があればファイル選択を訂正します。訂正前には下書きも公開版も更新しません。",
-    "115-dashboard-period-invalid": "閲覧の集計期間は開始日以前に終了しないよう入力します。終了日を訂正するまで集計や監査の出力は送信されません。",
-    "115-dashboard-trace-invalid": "監査の要求IDはUUID形式で入力します。形式を直すまでは文書や操作、期間の入力を保持したまま検索・出力を停止します。",
-    "115-org-parent": "組織の種別を選ぶと、有効な上位組織だけが表示されます。種別を変更すると一致しない親が解除されるので選び直します。",
-    "115-review-rejected": "規程判定で引用が原文に一致せず拒否された場合、選択した節、引用、判定を残して訂正できます。",
-    "115-replay-rejected": "存在しないレビューIDで過去の判定の再現に失敗した場合、IDを訂正して再実行できます。",
-    "115-rule-title-invalid": "規程名は200文字以内です。上限を超えた場合や提案が一時的に失敗した場合も入力した観点を保持し、直してから再試行します。",
-    "115-metadata-retry": "属性定義の更新が一時的に失敗したときは属性名と公開範囲の入力を保持します。案内を確認して再試行します。",
-    "115-review-old-source-denied": "判定に使った公開版が変更された場合は、古い根拠が消えます。引用と判定を保持したまま現在の根拠を取り直して訂正できます。",
-    "115-review-rights-denied": "根拠の閲覧権を失った場合は過去の判定の内容を表示しません。要求した判定IDは保持されます。",
-    "100-graph-remaining-approver": "順次・並列承認で担当グループの一人が利用停止されても有効な担当者が残っている未承認段階は処理できます。停止前に担当者が投じた無効な票を利用して公開や閲覧承認を確定することはできません。",
-    "100-catalog-page-bounded": "文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。",
-    "100-profile-contact-open": "組織で自分のプロフィールを開き、「確認済みの連絡先を確認」を押します。本人の現在の確認済み情報だけを表示し、プロフィールの保存値は変更しません。",
-    "100-profile-contact-unconfirmed": "連絡先の取得に失敗したときは未確認と表示します。以前の確認値を現在の情報として残しません。必要なら再度照合してください。",
-    "100-stopped-session": "アカウントが利用停止になると、以前にログインしたタブでも操作が拒否されます。ログイン画面に戻り、古い入力からの操作は続けられません。",
-    "100-activity-self": "操作履歴の「操作の詳細」を押すと、同じ要求IDで参照可能な操作だけの件数と時間帯を表示します。必要ならこの要求IDで運営に問い合わせます。",
+    "100-access-revoked": "承認済みの閲覧申請を取り消す前に対象を確認して「取消を確定」を押します。取り消された利用者はその版を開き直せなくなり、必要な場合は改めて閲覧申請します。",
+    "100-account-switch": "同じブラウザーの別タブでログイン・ログアウトすると、他のタブにも切り替えが反映されます。画面上部の利用者名が切り替わったことを確認します。",
     "100-activity-org": "所属組織の監査から操作の詳細を開くと、参照権限のある範囲の記録だけを同じ要求IDでまとめます。件数と操作時間帯を確認できます。",
     "100-activity-revoked": "所属監査の権限を失った後は、以前の要求IDの明細を取得できません。現在参照できる操作履歴を確認します。",
+    "100-activity-self": "操作履歴の「操作の詳細」を押すと、同じ要求IDで参照可能な操作だけの件数と時間帯を表示します。必要ならこの要求IDで運営に問い合わせます。",
+    "100-answer-insufficient": "回答に根拠不足と表示された場合は、「この回答について運営に問い合わせる」を押します。要求IDで受け付けた案内を確認します。ボタンを押すだけで回答が確定するわけではありません。",
+    "100-audit-export": "開始日と終了日を指定して「文書横断で集計」を押します。監査記録は「所属組織の監査を出力」を開き、監査用の開始日・終了日と文書IDなどを指定して「監査記録を検索」を押します。検索結果を確認して「監査記録を出力」を押します。取得したaudit.jsonには同じ検索時点の許可範囲の全記録だけが含まれます。",
+    "100-audit-snapshot": "監査記録を要求ID・文書・期間・操作で絞ります。同じ検索時点の各ページを確認し、検索結果と同じ全記録を出力できます。権限を失った場合は検索し直します。",
+    "100-bulletin-limit": "通知の題名は200文字以内で入力し、通知対象と内容を確認します。上限を超えた題名は切り落とさず保持され、修正するまで確認や送信を行いません。",
+    "100-candidate-boundary": "公開文書への質問で、閲覧を許可された版と節だけが回答の引用に表示されます。引用先を開いて根拠の版と節を確認します。",
+    "100-catalog-page-bounded": "文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。",
+    "100-changed-scope": "文書の公開条件・閲覧範囲を開いて設定を更新します。公開版は変わりませんが、閲覧範囲を変更すると対象の利用者も改めて閲覧承認を受けます。",
+    "100-conditional-approval": "文書の公開条件・閲覧範囲から閲覧承認の担当と省略する役職・所属を設定します。上位の必須承認は省略されません。",
+    "100-create-known-retry": "文書は作成済みとの案内が出たら、作成時の条件をそのままにして「執筆を始める」を押します。同じ文書を開き直し、新しい文書は作成しません。条件の変更は文書を開いてから行います。",
+    "100-create-recovery-denied": "作成済みの文書を開けないと表示された場合は、所属と閲覧範囲を確認します。文書が作成済みの場合があるため、別の文書として再作成しません。必要なら所属先の管理者に確認してください。",
+    "100-create-uncertain": "文書作成の結果を確認できないと表示されたら、作業版一覧に同じ文書がないか確認します。判断できない間は再作成しません。「執筆を始める」で再実行する場合は、確認画面で中止することもできます。",
+    "100-deadline-ambiguity": "期限の質問では公開文書の根拠を確認します。期限を一つに特定できない場合は、根拠不足となり断定しません。",
+    "100-descendant-visibility": "公開された地域などの分類値は組織から確認できます。分類値を参照できるだけでは所属員の名簿は表示できません。",
+    "100-dictionary-scope": "本文から分類候補を選択すると、自分が参照できる分類の別名や判定語から候補を表示します。除外語が含まれる分類は候補になりません。",
+    "100-document-create-guard": "文書作成時は所属するプロジェクトを選び、承認経路を32段以内にします。指定が不正な場合はファイルや入力を保持して修正し、「取り込んで編集」を押します。",
+    "100-fallback-grounding": "推論の一部が利用できない場合でも、公開文書の語句から根拠を確認できれば引用を表示します。根拠が見つからなければ根拠不足と表示します。",
+    "100-field-visibility": "上長は組織から所属員のプロジェクトを確認できます。所属者だけに公開される分類は、上長であっても該当の所属がなければ表示されません。",
+    "100-graph-remaining-approver": "順次・並列承認で担当グループの一人が利用停止されても有効な担当者が残っている未承認段階は処理できます。停止前に担当者が投じた無効な票を利用して公開や閲覧承認を確定することはできません。",
+    "100-group-cancel": "組織を編集中に中止を選ぶと、未保存の変更を破棄するか編集を続けるかを確認します。破棄後に開き直すと以前の保存値が表示されます。",
+    "100-guide-index": "操作ガイドを開いて、自分の役割の一覧を選びます。案内の図と実際の操作箇所、対象画面への入口を確認できます。",
+    "100-inherited-approval": "文書が直接閲覧の設定でも、上位部署の必須承認を引き継ぐ場合は閲覧申請が必要です。承認の担当と状況を確認し、承認後に文書を開きます。",
+    "100-inquiry-limit": "問い合わせの回答本文は200文字以内で入力します。未入力や上限超過の入力を修正して「回答を送る」を押します。受付が確定するまで同じ回答を重複送信しません。",
+    "100-inquiry-response": "「自分のタスクを開く」で受付中の問い合わせを探し、「担当する」を押します。回答を入力して「回答を送る」を押し、入力した回答が記録されたことを確認します。",
+    "100-intake-duplicate": "Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。",
+    "100-intake-missing": "Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。",
+    "100-intake-preview": "取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。",
+    "100-legacy-revision": "添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。",
+    "100-metadata-filter": "文書一覧の検索条件で表示を許可された分類を選び、「検索」を押します。アクセスできない属性や文書は結果に表示されません。",
+    "100-metadata-key-limit": "メタデータの項目キーは画面に案内する形式と長さに従います。違反した項目キーと公開範囲を確認し、修正して「項目を保存」を押します。",
+    "100-metadata-label-limit": "メタデータの項目名は200文字以内にします。上限違反でも項目名、項目キー、公開範囲を保持するので、項目名を修正して保存します。",
+    "100-metrics-page-bounded": "閲覧状況には、現在の権限で集計できる公開文書が表示されます。件数とページを確認し、「次へ」で別の文書を探します。文書を選んで集計や閲覧明細を確認します。",
+    "100-nav-current": "狭い画面ではナビゲーションを開き、目的別のメニューから対象を選びます。画面が切り替わったら現在位置を示す選択状態を確認します。",
+    "100-notice-retry": "通知を開くと未読と要対応の件数が別々に表示されます。取得できない場合は「未読と要対応を確認」を押して再取得します。",
+    "100-org-destination-required": "組織の移管でだけ移管先を指定します。移管先が未入力なら確定できません。移管以外の操作では移管先を指定しません。",
+    "100-pagination-last": "文書一覧のページ送りでは節目のページから最後まで移動できます。最後のページでは次へ、先頭のページでは前へが表示されません。",
+    "100-personal-draft-byte-limit": "個人下書きの本文はUTF-8で50 KB以内です。超過すると本文、文書名、改訂理由を保持して修正を促します。直して「下書きを保存」を押します。",
+    "100-policy-order-limit": "全体の承認経路の公開順・閲覧順を1行に1段、32段以内で入力します。超過した順序を修正して「全体の経路を保存」を押します。",
+    "100-profile-contact-open": "組織で自分のプロフィールを開き、「確認済みの連絡先を確認」を押します。本人の現在の確認済み情報だけを表示し、プロフィールの保存値は変更しません。",
+    "100-profile-contact-unconfirmed": "連絡先の取得に失敗したときは未確認と表示します。以前の確認値を現在の情報として残しません。必要なら再度照合してください。",
+    "100-profile-limit": "「自分のプロフィールを確認」で氏名・表示名を入力します。200文字を超えた欄を直してから「プロフィールを保存」を押し、開き直して値を確認します。",
+    "100-public-question-limit": "公開文書への質問を200文字以内で入力します。上限を超えたら質問を切り落とさず修正を促すので、直して「根拠を調べる」を押します。",
+    "100-publish-confirm": "文書の公開内容と承認条件を確認してから公開の確定操作を行います。自由編集は即時公開され、承認を必要とする場合は全段階が終わるまで旧版を公開します。",
+    "100-reader-deadline-drawer": "狭い画面で文書のAIを開いて質問します。応答期限が過ぎた場合は会話欄の案内を確認し、入力と以前の回答を保ったまま再試行します。",
+    "100-reader-deadline-inline": "文書内で質問して応答期限が過ぎた場合、質問欄の近くに案内が表示されます。以前の回答と入力を保ったまま再試行できます。",
+    "100-reader-question-limit": "文書内で質問するときも200文字以内です。超過した入力を修正して「質問する」を押します。失敗時も同じ文書と以前の回答を保持します。",
+    "100-reassigned-reviewer": "担当者が変更された後は閲覧申請を開き直します。以前の担当者には対象申請や作業版が表示されず、承認できません。",
+    "100-removed-approver": "途中で先行承認者の権限がなくなると、現在の担当者が承認しても公開されません。最新の承認状況を確認し、申請をやり直します。",
+    "100-replayed-grounding": "承認済み規程の判断では、参照する節と原文の引用を指定します。過去の判定の再現にレビューIDを入力すると、同じ版の根拠と結果を確認できます。",
+    "100-review-diff": "担当する公開承認を開き、公開承認の差分で現行版と申請版の削除・追加を見比べます。閲覧できない版や未承認版は閲覧者に公開されません。",
+    "100-revision-body-limit": "本文は50 KB以内です。公開前に上限の案内を確認して修正します。修正中も公開済みの版は変わりません。",
+    "100-revision-conflict": "承認途中で新版が提出されると、以前の版に対する承認は受け付けられません。最新の承認状況を確認し、改めて新しい申請版を判断します。",
+    "100-revision-reason-limit": "改訂理由は200文字以内で入力します。超過すると修正が必要な欄を示して保存を止めます。理由を直すと下書きを保存できます。",
+    "100-revoked-citation": "引用した版への閲覧権を取り消された場合、以前の引用を開き直しても取得できません。文書一覧に戻り、閲覧できる文書を選びます。",
+    "100-revoked-midread": "文書を開いたまま別の利用者に閲覧権を取り消された場合、同じ版の添付を取得できません。文書一覧から開き直します。",
+    "100-rich-ime-cancel": "整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。",
+    "100-rich-raw-preserved": "整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。 外部リンクの原文は[表示名](https://example.test/案内)の形式で記述します。リンクは公開版で参照先を確認し、明示的に開きます。危険な形式や認証情報を含むURLは文字のまま表示されます。",
+    "100-rich-structure-tools": "整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。",
+    "100-rich-table-change": "整形編集の表でセルを選んで入力します。「Markdown原文」を開くと変更した表の内容を確認できます。公開時も編集した値を保持します。",
+    "100-rich-table-row": "本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。",
+    "100-roster-identity": "組織の所属一覧を開くと、所属区分・所属先・氏名・表示名・利用者ID・役割・利用状態を別々に確認できます。氏名だけで利用者を判断せず、利用者IDと利用状態を確認します。",
+    "100-rule-discard": "未保存の規程の入力を中止するときは、破棄するか編集を続けるかを選びます。編集を続けると入力が残り、破棄を選ぶと保存せず一覧へ戻ります。",
+    "100-self-approval-blocked": "自分が申請した版の承認待ち状況は確認できますが、自分自身では公開承認できません。別の担当者が判断した後の古い承認操作も受け付けられません。",
+    "100-semantic-search": "文書一覧で本文とは別の言い方で検索できます。意味の近い公開文書が候補として表示されます。参照できる文書から関連する内容を確認します。",
+    "100-share-link": "公開文書を開いて「文書名とリンクをコピー」を押します。共有先の利用者がURLを開くと、許可される文書と版だけを表示します。承認タスクの共有も現在の権限に従います。",
+    "100-space-filter": "左側のスペースから閲覧可能な部署やプロジェクトを開きます。スペース名と絞り込まれた文書一覧を確認し、対象の文書を開きます。",
+    "100-stopped-session": "アカウントが利用停止になると、以前にログインしたタブでも操作が拒否されます。ログイン画面に戻り、古い入力からの操作は続けられません。",
+    "100-suspension-impact": "利用停止の影響範囲で所属外の審査、委任された申請、承認済みの閲覧権を照合します。確認中に内容が変わった場合は最新の影響範囲を取り直します。",
+    "100-task-board": "操作履歴から「自分のタスクを開く」を押し、申請や問い合わせを種別で絞り込みます。対象を開いて現在の担当や状態を確認し、更新後は最新のカードに戻ります。",
+    "100-three-valued": "規程の観点ごとに適合・不適合・根拠不足を判断して確定します。必要な観点が適合ならOK、不適合があればNG、根拠を確認できない場合は根拠不足と表示されます。",
+    "100-title-validation-description": "文書名などの必須入力を空欄にすると、該当欄の修正案内を表示します。修正すると入力欄の既存の操作案内だけを残し、エラー表示を解除します。",
+    "100-usage-after-move": "「文書横断で集計」で現在の名簿に基づく利用状況を確認します。兼務者は一人として数えます。異動で閲覧範囲外になった人の利用数は集計には含めませんが、正当な監査担当が開く閲覧明細には過去の履歴が残ります。",
     "100-workspace-page-bounded": "編集・承認では、担当する公開承認が先に表示されます。10件ずつ表示するので、件数と現在のページを確認します。目的の文書がなければ「次へ」を押します。",
     "100-workspace-page-return": "一覧から文書の作業版を開きます。「作業版一覧へ戻る」を押すと、開いたときと同じページへ戻ります。権限や件数が変わった場合は、現在利用できるページに移ります。",
     "100-workspace-pending-first": "編集・承認の先頭に、自分が判断できる公開承認が表示されます。見出しの件数は担当する承認の合計です。文書を選び、判断時点の承認状況を確認します。",
-    "100-metrics-page-bounded": "閲覧状況には、現在の権限で集計できる公開文書が表示されます。件数とページを確認し、「次へ」で別の文書を探します。文書を選んで集計や閲覧明細を確認します。",
-    "100-create-uncertain": "文書作成の結果を確認できないと表示されたら、作業版一覧に同じ文書がないか確認します。判断できない間は再作成しません。「執筆を始める」で再実行する場合は、確認画面で中止することもできます。",
-    "100-create-known-retry": "文書は作成済みとの案内が出たら、作成時の条件をそのままにして「執筆を始める」を押します。同じ文書を開き直し、新しい文書は作成しません。条件の変更は文書を開いてから行います。",
-    "100-create-recovery-denied": "作成済みの文書を開けないと表示された場合は、所属と閲覧範囲を確認します。文書が作成済みの場合があるため、別の文書として再作成しません。必要なら所属先の管理者に確認してください。",
-    "100-rich-ime-cancel": "整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。",
-    "100-rich-structure-tools": "整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。",
-    "100-rich-table-row": "本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。",
-    "100-rich-raw-preserved": "整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。 外部リンクの原文は[表示名](https://example.test/案内)の形式で記述します。リンクは公開版で参照先を確認し、明示的に開きます。危険な形式や認証情報を含むURLは文字のまま表示されます。",
-    "157-quote-list-pc": "箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（PC）",
-    "157-quote-list-mobile": "箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（スマートフォン）",
-    "157-quote-table-pc": "表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（PC）",
-    "157-quote-table-mobile": "表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（スマートフォン）",
-    "157-quote-ambiguous-pc": "同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（PC）",
+    "105-graph-access-1280": "並列承認が有効な環境では、閲覧申請の図に自分が判断できる段階が表示されます。対象段階を選択し承認すると、残りの段階が終わるまで閲覧権は付与されません。",
+    "105-graph-edit-1280": "並列承認が有効な環境では、公開条件の承認経路を図で編集し、先行段階と適用条件を指定します。保存前に次回の承認経路を試行し、既存申請と区別します。",
+    "105-graph-progress-1280": "並列承認が有効な環境で公開申請を開くと、担当と先行段階を図で確認できます。自分が担当する有効な段階を選び、合流までの承認状況を確認します。",
+    "105-route-trial-1280": "文書の承認条件を編集し、「承認経路の試行」を開いて申請者を指定します。「保存せず承認経路を試行」で次回の条件と進行中の旧申請の経路を見比べます。試行だけでは保存されません。",
+    "109-notice-tab-read": "同じ利用者の別タブで通知を既読にしても、未対応の申請は要対応として残ります。「対応する」を押して対象のタスクを確認します。",
+    "110-publication-controls": "「受付停止」は新規申請だけを止め、承認済みの閲覧は続きます。「掲載停止」は閲覧も止めます。確定前の影響範囲を確認し、受付再開と再公開を使い分けます。",
+    "110-publication-paused": "「掲載停止」で公開版を非公開にします。添付・引用・通知からも参照できなくなります。「再公開」しても以前の個別閲覧承認は戻らないため、必要な閲覧承認を取り直します。",
+    "110-reader-current": "現在公開されている文書を開き、版番号と公開日を確認します。作業中の改訂理由や旧版の日付は表示されません。",
+    "115-dashboard-period-invalid": "閲覧の集計期間は開始日以前に終了しないよう入力します。終了日を訂正するまで集計や監査の出力は送信されません。",
+    "115-dashboard-trace-invalid": "監査の要求IDはUUID形式で入力します。形式を直すまでは文書や操作、期間の入力を保持したまま検索・出力を停止します。",
+    "115-editor-file-invalid": "添付の個数・ファイル名・1件と全体の容量を確認し、上限違反や重複があればファイル選択を訂正します。訂正前には下書きも公開版も更新しません。",
+    "115-editor-section-invalid": "公開する本文の節数・各節の文字数・総バイト数を確認します。超過した項目は入力を保持して案内するので、訂正してから公開します。",
+    "115-header-search-invalid": "上部の検索欄も200文字以内です。超過した場合は表示された案内に従い語句を直します。変換を確定してから候補を選びます。",
+    "115-invite-invalid": "招待に使うメールアドレスの形式などを確認して、「招待を送る」を押します。修正案内が出たら該当欄を直します。保存しない場合は「入力を中止」を押します。",
+    "115-list-search-invalid": "文書一覧の検索欄は空欄でも利用できます。200文字を超える語句は入力を保ったまま修正を促すので、200文字以内に直して「検索」を押します。",
+    "115-metadata-retry": "属性定義の更新が一時的に失敗したときは属性名と公開範囲の入力を保持します。案内を確認して再試行します。",
+    "115-org-parent": "組織の種別を選ぶと、有効な上位組織だけが表示されます。種別を変更すると一致しない親が解除されるので選び直します。",
+    "115-replay-rejected": "存在しないレビューIDで過去の判定の再現に失敗した場合、IDを訂正して再実行できます。",
+    "115-review-old-source-denied": "判定に使った公開版が変更された場合は、古い根拠が消えます。引用と判定を保持したまま現在の根拠を取り直して訂正できます。",
+    "115-review-quote-invalid": "観点ごとに適合・不適合を判断するときは出典と引用を入力します。引用が1500文字を超えたら修正し、「判定を確定」を押します。未判断にした観点は出典や引用が必須ではありません。",
+    "115-review-rejected": "規程判定で引用が原文に一致せず拒否された場合、選択した節、引用、判定を残して訂正できます。",
+    "115-review-rights-denied": "根拠の閲覧権を失った場合は過去の判定の内容を表示しません。要求した判定IDは保持されます。",
+    "115-rule-checks-duplicate": "レビュー規程の観点を入力し、重複や上限の案内が出たら修正します。入力した観点を見直してから「承認を依頼」を押します。",
+    "115-rule-title-invalid": "規程名は200文字以内です。上限を超えた場合や提案が一時的に失敗した場合も入力した観点を保持し、直してから再試行します。",
+    "115-selection-auto-values": "承認を省略する所属・役職の選択も32件以内です。選択上限の案内が出たら必要なものに絞り、修正した選択だけを保存します。",
+    "115-selection-metadata": "文書メタデータの選択は32件以内です。上限を超えた選択は送信されないので、修正してから下書きなどの保存操作を行います。",
+    "115-selection-viewers": "執筆を始める前に閲覧先を選びます。32件を超えている場合は選択が残るので、32件以内に直して「執筆を始める」を押します。",
+    "145-attachment-unavailable": "添付の取得が一時的に失敗した場合は同じボタンから再試行します。閲覧権を失って取得できない場合は文書一覧から開き直し、別の版の添付を取得しないようにします。",
+    "145-cover-desktop": "文書を開くと公開版に指定されたカバー画像を確認できます。閲覧可能な版の添付からのみ表示されます。画像が取得できない場合でも別の版のカバーに差し替わりません。",
+    "145-header-search-ime": "上部の検索欄に日本語を入力して変換を確定します。変換中のEnterでは画面が移動しません。候補が表示された後にEnterで選択します。",
+    "145-return-reason-limit-1280": "公開申請を差し戻すときは理由を200文字以内で入力します。超過した入力は修正できるよう保持されます。承認するときに理由の入力は不要です。",
     "157-quote-ambiguous-mobile": "同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（スマートフォン）",
-    "157-quote-code-pc": "コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（PC）",
-    "157-quote-code-mobile": "コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（スマートフォン）",
-    "157-quote-blockquote-pc": "引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（PC）",
-    "157-quote-blockquote-mobile": "引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（スマートフォン）",
-    "157-quote-attachment-pc": "添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（PC）",
+    "157-quote-ambiguous-pc": "同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（PC）",
     "157-quote-attachment-mobile": "添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（スマートフォン）",
-    "160-external-citation-pc": "外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（PC）",
+    "157-quote-attachment-pc": "添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（PC）",
+    "157-quote-blockquote-mobile": "引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（スマートフォン）",
+    "157-quote-blockquote-pc": "引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（PC）",
+    "157-quote-code-mobile": "コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（スマートフォン）",
+    "157-quote-code-pc": "コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（PC）",
+    "157-quote-list-mobile": "箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（スマートフォン）",
+    "157-quote-list-pc": "箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（PC）",
+    "157-quote-table-mobile": "表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（スマートフォン）",
+    "157-quote-table-pc": "表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（PC）",
     "160-external-citation-mobile": "外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（スマートフォン）",
-    "166-writer-link-reloaded-pc": "整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（PC）",
-    "166-writer-link-reloaded-mobile": "整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（スマートフォン）"
+    "160-external-citation-pc": "外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（PC）",
+    "166-writer-link-reloaded-mobile": "整形編集で文字を選び、「リンク」を押して安全なHTTP・HTTPSのリンク先を指定します。既存リンクの中で「リンク」を押すと、リンク先全体を変更できます。別のリンクや本文をまたぐ範囲は変更できません。「下書きを保存」し、「自分の作業を読み込む」で再度開いてリンクと原文が保持されることを確認できます。（スマートフォン）",
+    "166-writer-link-reloaded-pc": "整形編集で文字を選び、「リンク」を押して安全なHTTP・HTTPSのリンク先を指定します。既存リンクの中で「リンク」を押すと、リンク先全体を変更できます。別のリンクや本文をまたぐ範囲は変更できません。「下書きを保存」し、「自分の作業を読み込む」で再度開いてリンクと原文が保持されることを確認できます。（PC）",
+    "94-access-withdrawn": "承認待ちの自分の申請で「閲覧申請を取り下げる」を押します。取り下げの完了を確認し、再び必要になったら「再申請」を押して新しい承認状況を確認します。",
+    "94-after-revocation": "文書一覧で語句を入力して検索します。閲覧承認が取り消された文書は、再検索しても表示されません。閲覧可能な文書の結果を確認します。",
+    "94-current-citation": "文書を開き、文書の質問欄から「質問する」を押します。「引用した版と節を開く」を押すと回答で参照した版の節に移り、強調された本文を確認できます。",
+    "94-favorites": "文書を開き、「お気に入りに追加」を押します。文書一覧でお気に入りを開き、保存した文書を確認します。不要になったら「解除」を押します。最近開いた履歴から削除しても、お気に入りは消えません。",
+    "94-first-withdrawn": "公開申請した本人が作業版から「公開申請を取り下げる」を押します。取下げの完了を確認し、その申請に対する古い承認操作ができなくなったことを確認します。",
+    "94-invite-accepted": "組織の「利用者を招待」を開き、メールアドレス、氏名、表示名を入力します。「招待を送る」を押して受付の表示を確認します。",
+    "94-leader-conflict": "同じ申請を開いた別タブで判断が先に確定した場合、古い操作は受け付けられません。表示された最新の承認状況を読み直して、同じ操作を繰り返さないようにします。",
+    "94-notice-outsider": "公開通知で文書名と所属の表示を確認します。参照できないプロジェクトの名称は表示されません。通知の表示だけで他の所属の権限が付与されるわけではありません。",
+    "94-owner-published": "文書名は200文字以内で入力し、本文と添付を選びます。公開の確認を経て、公開完了の表示を確認します。公開版を開き直して添付を取得できます。",
+    "94-personal-files": "文書の本文と添付を選び、「下書きを保存」を押します。開き直したときは「自分の作業を読み込む」を押し、添付と編集内容が戻ることを確認します。",
+    "94-profile-saved": "「自分のプロフィールを確認」を押し、氏名と表示名を入力して「プロフィールを保存」を押します。更新後にもう一度開き、保存した表示名を確認します。",
+    "94-reader-revoked": "添付ファイルを取得するときに閲覧権を失っていたら、一覧から文書を開き直します。権限がなくなった版や添付は取得できません。",
+    "94-role-revoked": "管理権限を変更する際は対象者と影響範囲を確認します。管理権限を失った本人は設定画面を開き直しても管理操作を行えません。",
+    "94-rule-approved": "承認済みの規程を選び、「観点を確認」を押します。入力した事実に対する判定と引用元を確認します。同じ版の記録から判定を再現します。",
+    "94-transfer-saved": "組織の変更で移管先の入力が不足していたら修正してから「影響範囲を確認」を押します。確定後に組織の設定を開き直し、上位組織が変更されていることを確認します。",
+    "access-pending": "文書の一覧で閲覧を申請した後、現在の担当者と承認状況を確認します。",
+    "access-vote": "申請者と承認経路を確認し、担当の段階で承認または差し戻します。",
+    "approval": "担当する文書の作業版を開き、内容を確認して承認または差し戻します。",
+    "demo-rich-edit-pc": "文書を整形編集で開き、見出しや文字の強調、表セルを編集します。「Markdown原文」で原文を確認し、整形編集に戻して保存します。",
+    "group": "部署・プロジェクトを選び、所属とリーダーを確認します。",
+    "inquiry": "「操作の詳細」で対象の操作を開き、「この要求IDで運営に問い合わせる」を押します。",
+    "metadata": "項目ごとの公開範囲と全体の承認経路を設定します。",
+    "notices": "公開された版を開いて内容を確認します。",
+    "org-transfer": "「組織と管理権限の変更」で「移管」を選び、対象の組織IDと移管先部署を指定します。「影響範囲を確認」で配下組織・文書・参照を確認します。内容に問題がなければ「変更を確定」、保存しない場合は「変更を取り消す」を押します。",
+    "preview": "保存前のプレビューで見出しと本文を確認し、新版を保存します。",
+    "question": "質問を入力し、「根拠を調べる」で公開文書の引用を確認します。",
+    "search": "文書名か本文の語句を入力し、「検索」を押します。",
+    "title": "文書を開き、文書名と節ごとの本文を入力します。",
+    "196-formatted-link-writer-pc": "整形編集でリンクの文字を選び、「太字」と「マーカー」を押します。「下書きを保存」し、読み直しても書式とリンク先が残ります。（PC）",
+    "196-formatted-link-writer-mobile": "整形編集でリンクの文字を選び、「太字」と「マーカー」を押します。「下書きを保存」し、読み直しても書式とリンク先が残ります。（スマートフォン）",
+    "196-formatted-link-reader-pc": "文書から質問し、「引用した版と節を開く」を押します。リンクの太字やマーカーを確認し、同じ公開版の添付を取得できます。（PC）",
+    "196-formatted-link-reader-mobile": "文書から質問し、「引用した版と節を開く」を押します。リンクの太字やマーカーを確認し、同じ公開版の添付を取得できます。（スマートフォン）"
   },
   "guide_aliases": {
-    "org-transfer": [
-      "UI-060"
-    ],
-    "94-personal-files": [
-      "PUB-042"
-    ],
-    "110-publication-paused": [
-      "PUB-048"
-    ],
-    "110-publication-controls": [
-      "PUB-042"
-    ],
     "100-rich-ime-cancel": [
+      "UI-053"
+    ],
+    "100-rich-raw-preserved": [
       "UI-053"
     ],
     "100-rich-structure-tools": [
@@ -5286,8 +6350,23 @@
       "UI-053",
       "UI-035"
     ],
-    "100-rich-raw-preserved": [
-      "UI-053"
+    "110-publication-controls": [
+      "PUB-042"
+    ],
+    "110-publication-paused": [
+      "PUB-048"
+    ],
+    "94-personal-files": [
+      "PUB-042"
+    ],
+    "org-transfer": [
+      "UI-060"
+    ],
+    "196-formatted-link-reader-pc": [
+      "UI-055"
+    ],
+    "196-formatted-link-reader-mobile": [
+      "UI-055"
     ]
   }
 }

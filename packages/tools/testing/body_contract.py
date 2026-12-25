@@ -47,8 +47,8 @@ ROUTE_FIELDS = {
     "access_steps": "stages",
     "expected": "integer",
 }
-DOC_FIELDS = ROUTE_FIELDS | {"project": "text", "request_access": "boolean", "viewers": "keys"}
-VOTE_FIELDS = {"expected": "integer", "stage_id": "text", "accept": "boolean", "reason": "text"}
+DOC_FIELDS = ROUTE_FIELDS | {"project": "text", "request_access": "strict_boolean", "viewers": "keys"}
+VOTE_FIELDS = {"expected": "integer", "stage_id": "text", "accept": "strict_boolean", "reason": "text"}
 FORM_FIELDS = {
     "ProfileUpdate": {"expected": "integer", "name": "text", "display_name": "text"},
     "MetadataField": {"label": "text", "visibility": "enum", "expected": "integer"},
@@ -71,7 +71,7 @@ FORM_FIELDS = {
     "ConfirmChange": {"change": "object", "receipt": "hex"},
     "Invitation": {"email": "email", "name": "text", "display_name": "text"},
     "Document": DOC_FIELDS,
-    "ApprovalPreview-Input": {"applicant": "text", "settings": "object"},
+    "ApprovalPreview-Input": {"applicant": "text", "settings": "document-settings"},
     "ShelfChange": {"action": "enum", "revision": "text"},
     "Revision": {
         "title": "text",
@@ -93,6 +93,7 @@ FORM_FIELDS = {
         "text": "drafttext",
         "expected": "integer",
         "generation": "integer",
+        "retry_id": "retryhex",
         "reason": "text",
         "spreadsheet": "object",
         "attachments": "attachments",
@@ -134,14 +135,41 @@ def nested(label, value, error, *suffix):
     return Invalid(label, value, error, suffix)
 
 
+INTEGER_ERRORS = (
+    Invalid("non-integer", "invalid", "value_error"),
+    Invalid("numeric-string", "0", "value_error"),
+    Invalid("boolean-true", True, "value_error"),
+    Invalid("boolean-false", False, "value_error"),
+    Invalid("fraction", 0.5, "int_from_float"),
+    Invalid("object-integer", {}, "value_error"),
+    Invalid("array-integer", [], "value_error"),
+)
+
+
 ERRORS = {
     "text": string_errors(200),
     "drafttext": string_errors(50000, strip=False),
-    "integer": (Invalid("non-integer", "invalid", "int_parsing"),),
-    "boolean": (Invalid("non-boolean", "invalid", "bool_parsing"),),
+    "integer": INTEGER_ERRORS,
+    "strict_boolean": (Invalid("non-boolean", "invalid", "bool_type"),),
     "enum": (Invalid("unknown-choice", "invalid", "literal_error"),),
     "object": (Invalid("non-object", "invalid", "model_attributes_type"),),
+    "document-settings": (Invalid("non-object", "invalid", "model_attributes_type"),)
+    + tuple(
+        nested("expected-" + item.label, DOC | {"expected": item.value}, item.error, "expected")
+        for item in INTEGER_ERRORS
+    ),
     "hex": (Invalid("malformed", "invalid", "string_pattern_mismatch"),),
+    "retryhex": (
+        Invalid("empty", "", "string_pattern_mismatch"),
+        Invalid("malformed", "g" * 32, "string_pattern_mismatch"),
+        Invalid("short", "a" * 31, "string_pattern_mismatch"),
+        Invalid("long", "a" * 33, "string_pattern_mismatch"),
+        Invalid("uppercase", "A" * 32, "string_pattern_mismatch"),
+        Invalid("padded", " " + "a" * 32, "string_pattern_mismatch"),
+        Invalid("non-string", {"unexpected": True}, "string_type"),
+        Invalid("non-string-number", 1, "string_type"),
+        Invalid("non-string-boolean", True, "string_type"),
+    ),
     "email": (
         Invalid("malformed", "not-an-address", "string_pattern_mismatch"),
         Invalid("length-over", "a" * 253 + "@x.y", "string_too_long"),
@@ -180,7 +208,11 @@ ERRORS = {
     + (
         nested("section-min", [FACT | {"section": 0}], "greater_than_equal", 0, "section"),
         nested("quote-over", [FACT | {"quote": "字" * 1501}], "string_too_long", 0, "quote"),
-        nested("holds-type", [FACT | {"holds": "invalid"}], "bool_parsing", 0, "holds"),
+        nested("holds-type", [FACT | {"holds": "invalid"}], "bool_type", 0, "holds"),
+        *(
+            nested("section-" + item.label, [FACT | {"section": item.value}], item.error, 0, "section")
+            for item in INTEGER_ERRORS
+        ),
     ),
 }
 
@@ -262,7 +294,12 @@ SCHEMA_DIGESTS = {
     "Bulletin": "326e952288e3bb2bdf70563aa0393ed79105edc53fdf19b7bbb7cd2351a095e8",
     "Cell": "6bdc2bb360a6d677cff94fee21e50fe069d9d56dc7bd42b14da70783c44a3c65",
     "Chart": "25271ebaa29969cca42022729dc4a456149d9e7873f75344390468b5b07e3d6b",
+    "ChartPlacement": "1374fe6ec341802c0e5cf846cb2d28b420114325a9995c762b733fb97ca6472a",
+    "ChartSeries": "e3c165c634e750ab3a6f15f68262a628ecfb9a9af5977233773a09e6689af3c0",
+    "ChartView": "d82b096243789a3d906f6597ed235decd2c835613ea013ddb34f80226e64041c",
+    "ConditionalRule": "7f2457c3769b76a647d167c8b95631561797430813edff190f30be29ebaadb57",
     "ConfirmChange": "5e504f8d90207289c1ebf0f0a0e687310449937150ea0283b3e8a22aacfdd5ee",
+    "DataFilter": "b540cdbb6a6f76557823f8f8bdf35d78d0e93fdd5d2a51d4875ab01adf983ae5",
     "Document": "abf26dc8c78094b8c7ea2809302f4cd560bc4d31f5ff362b489241d1e99b88c9",
     "Evaluation": "78fe68564ebdea3f90af6c99616e98120c2c13c041bd1ab098831387817ce40d",
     "ExpectedGeneration": "f283da345502744dced197ba903cfba95b6092ca91676ba50dfbc906f16d19bc",
@@ -271,11 +308,17 @@ SCHEMA_DIGESTS = {
     "InquiryAction": "74a1b349119986fc1b422f2058e043d24bbac501dfe109e8bc3f5c7e6fdd5b39",
     "Invitation": "d93ae7e8fe8f02a95bdeae46f13206199c8a39dcca7312b51472dc01ce7ef436",
     "MetadataField": "d1e55b491745550fffdefdf44f3aa2775e7ad4d5f7014a79b669e717106545b7",
+    "NamedDataTable": "6becbcb4c102c78f05678a4b7fed6590f553d6dc59f87abc3755b47ac5c9a409",
     "OrganizationChange": "090506d7e916b8f0dba83d073607ce7ed437be2a58c1587f08f5f6d9467dc949",
-    "PersonalDraft": "8cca24daec4f9c5abdc7b7f5280e64ab70c3c655488ef41825084f3bac07c4cb",
+    "PersonalDraft": "23b44081a33d14ff96353518c4fd0e934f51912e19f7fb402b88c1dee6479b51",
     "Pivot": "bd9ba2d10dff9edd144842d68d500cf0b64d988ac17216be74f50c4f6a5700c5",
+    "PivotAxis": "9ea239a9854b14489a343a87ebd4a072d377bd6ea6092c24d3de0666d36a5d94",
+    "PivotDestination": "03e1e78ad0be810c25e5843852248c4cb7bedaf38356a2eb6266c7cef44488b1",
+    "PivotValue": "d945096b567ab90aec2357c44af15d03dccc73776b9a729e9bc0148e6f73f8d1",
+    "PivotView": "826865ddf928f872c091f9b8d6eca451e1e727d33ec2816854035f3557fdf37d",
     "Placement": "1faae47d571a0ee45538b1957d1825e4b1ae5a8d258f82a6f1d46bce7985ae0e",
     "ProfileUpdate": "551c5005a8287b04597be4c73da3ca29629a76de98b23059bb78bc4098b1e7dd",
+    "Protection": "8d0e191b9cd13c41ce89b51723ab720ffb0b6bb3b440f3f005c7478dfe50bc81",
     "PublicationControl": "15cd4145231521164085181b6acdb9a580a6f1836bfa4a182694e343e3777ea4",
     "Query": "f2fb2567ba4f9bb4bcb30dd0c8073147dd5879703c88bfe23dfcb66adc7e9b21",
     "Range": "c3a147ec53bd8cc3b57c6df3c65ef5ee851753db969d478c0af37e9785f4c126",
@@ -283,13 +326,14 @@ SCHEMA_DIGESTS = {
     "RouteSettings": "daba39f3ca67cb8d053c4dd6028764f376a5039607cdea3667b3038020fe8394",
     "Rule": "846a693a1bf1d44fb12dd7372073c22568577abeb0e936698e7431fca674fa82",
     "Section": "b4635d1ebe160a93aa49449eb74a45386f9a7a71e991c5dde2b1f0e9dc4aac2b",
-    "Sheet": "9c3a2385dd1fa863cb617706635dbe50f557f76017b1b9ac5dd7e571101cfd17",
+    "Sheet": "7cc3ff4c70ceb42dd2b183c7aa80abfcafe371c7577aeed0629ec0d55b1900c7",
     "ShelfChange": "cd151cd23e545f53cc616e18dfdb4e881fbfc0a0396533dc1636eadc1b7ff067",
-    "Style": "b9c0b8cfad80a29bc6d293fb2a96d70bda7d9967dbd58c1c4d02c9fbda0e0d86",
-    "Table": "4ca1d14b6b724f9888a1f36ac4de52cd1baaadc02911d388ea03f831cd537d57",
-    "Value": "9d29cb5de7f0a8d7f54df42d1fc60326b7c284d0586194079070d44103cf72db",
+    "Style": "e17873a97669da3316c0bf79f7ea10f6f4b2e03375b1751b872175f98ade5de5",
+    "Table": "c97fa7c30c51c4e47e3659208f7f5e5a067166ddc7af762b15c2f67a2820253e",
+    "ValidationRule": "9cabdadcdeae6ae2b694d5cbffb00b059bf7e7577e4de53fe63487cdc4b1baf4",
+    "Value": "a6b48c4486f15ee1f445d8f3325fa19afeaeeca26a8dce47c839b0be026b9834",
     "Vote": "e473b814a2f59ff43328c1c8c7909df199ae2cd6899cf107a079bb1c1ccac5a5",
-    "Workbook": "21ec26009073ac1d8a7f646f2bd586cda9ece1f067bb37a100ef10dfda969e65",
+    "Workbook": "69df39ee121faef3297a53d01b624bfefed5d620e17b16959270a768f3fa4f33",
 }
 
 
@@ -312,3 +356,217 @@ def body_inventory(spec):
         )
         raise ValueError(f"本文入力スキーマの境界・型・既定値・組合せの差分: {changed}")
     return CASES
+
+
+# 表計算の各値の意味的制約と正規化後容量は、構造上のフィールド検査と別の実HTTP境界。
+NATIVE_VALUE_ERRORS = {
+    "text-type": {"kind": "text", "value": 1},
+    "number-type": {"kind": "number", "value": "1"},
+    "number-boolean": {"kind": "number", "value": True},
+    "boolean-type": {"kind": "boolean", "value": 1},
+    "blank-type": {"kind": "blank", "value": ""},
+    "text-over": {"kind": "text", "value": "😀" * 8001},
+    "error-over": {"kind": "error", "value": "字" * 8001},
+    "number-upper": {"kind": "number", "value": 10**15 + 1},
+    "number-lower": {"kind": "number", "value": -(10**15 + 1)},
+    "time-invalid": {"kind": "time", "value": "24:00"},
+    "datetime-invalid": {"kind": "datetime", "value": "2023-02-29T23:59"},
+    "date-invalid": {"kind": "date", "value": "2023-02-29"},
+}
+NATIVE_STYLE_ERRORS = {
+    "font-size-lower": {"font_size": 7},
+    "font-size-upper": {"font_size": 41},
+    "font-size-type": {"font_size": True},
+    "orientation-invalid": {"orientation": "unsupported"},
+}
+NATIVE_PATHS = {
+    "publication": ("POST", "/api/documents/{key}/revisions"),
+    "personal-draft": ("PUT", "/api/documents/{key}/personal-draft"),
+}
+NATIVE_BOUNDARIES = {
+    **{
+        f"{mode}-{case}": (*route, 422)
+        for mode, route in NATIVE_PATHS.items()
+        for case in (*NATIVE_VALUE_ERRORS, *NATIVE_STYLE_ERRORS, "normalized-byte-over")
+    },
+    "publication-typed-error": (*NATIVE_PATHS["publication"], 422),
+    "typed-publication": (*NATIVE_PATHS["publication"], 201),
+    "typed-publication-read": ("GET", "/api/documents/{key}", 200),
+    "typed-personal-draft": (*NATIVE_PATHS["personal-draft"], 200),
+    "typed-personal-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "max-personal-draft": (*NATIVE_PATHS["personal-draft"], 200),
+    "max-personal-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "max-publication": (*NATIVE_PATHS["publication"], 201),
+    "max-publication-read": ("GET", "/api/documents/{key}", 200),
+}
+
+
+# 表の入力規則・条件書式・保護範囲の型と同時成立条件は、Value/Styleの既存境界と別に実測する。
+RULE_INVALID_CASES = (
+    "validation-empty-list",
+    "validation-list-over",
+    "validation-list-duplicate",
+    "validation-list-blank",
+    "validation-list-error",
+    "validation-extra-minimum",
+    "validation-extra-formula",
+    "validation-mode",
+    "validation-missing-maximum",
+    "validation-mismatched-type",
+    "validation-reversed",
+    "validation-integer-fraction",
+    "validation-length-negative",
+    "validation-length-upper",
+    "validation-formula-missing",
+    "validation-formula-clock",
+    "validation-formula-over",
+    "format-missing-value",
+    "format-blank-value",
+    "format-error-value",
+    "format-extra-value",
+    "format-extra-formula",
+    "format-missing-style",
+    "format-color",
+    "format-icon",
+    "format-operator",
+    "format-bar-type",
+    "format-formula-clock",
+    "validation-count-over",
+    "format-count-over",
+    "protection-count-over",
+    "removed-count-over",
+    "rule-id-conflict",
+    "rule-id-reused",
+    "scope-over",
+    "total-scope-over",
+    "scope-invalid-axis",
+    "scope-reversed",
+    "partial-merge",
+)
+RULE_POSITIVE_CASES = ("maximum-counts", "maximum-scope")
+RULE_BOUNDARIES = {
+    **{mode + "-" + case: (*route, 422) for mode, route in NATIVE_PATHS.items() for case in RULE_INVALID_CASES},
+    **{
+        case + "-" + action: route
+        for case in RULE_POSITIVE_CASES
+        for action, route in (
+            ("publication", ("POST", "/api/documents/{key}/revisions", 201)),
+            ("publication-read", ("GET", "/api/documents/{key}", 200)),
+            ("draft", ("PUT", "/api/documents/{key}/personal-draft", 200)),
+            ("draft-read", ("GET", "/api/documents/{key}/personal-draft", 200)),
+        )
+    },
+}
+
+LAYOUT_INVALID_CASES = (
+    "version-bool",
+    "version-float",
+    "version-zero",
+    "version-two",
+    "version-text",
+    "legacy-with-layout",
+    "initial-null",
+    "initial-unknown",
+    "initial-hidden",
+    "all-hidden",
+    "empty",
+    "too-many",
+    "duplicate-id",
+    "duplicate-name",
+    "name-empty",
+    "name-over",
+    "invalid-hidden",
+    "removed-duplicate",
+    "removed-reused",
+    "removed-over",
+)
+LAYOUT_BOUNDARIES = {
+    **{mode + "-" + case: (*route, 422) for mode, route in NATIVE_PATHS.items() for case in LAYOUT_INVALID_CASES},
+    "legacy-publication": ("POST", "/api/documents/{key}/revisions", 201),
+    "legacy-read": ("GET", "/api/documents/{key}", 200),
+    "configured-publication": ("POST", "/api/documents/{key}/revisions", 201),
+    "configured-read": ("GET", "/api/documents/{key}", 200),
+    "configured-draft": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "configured-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "legacy-archive": ("GET", "/api/documents/{key}/versions/{revision}", 200),
+    "publication-downgrade": ("POST", "/api/documents/{key}/revisions", 409),
+    "publication-omitted-sheet": ("POST", "/api/documents/{key}/revisions", 409),
+    "publication-lost-tombstone": ("POST", "/api/documents/{key}/revisions", 409),
+    "personal-draft-downgrade": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "personal-draft-omitted-sheet": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "personal-draft-lost-tombstone": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "reader-original": ("GET", "/api/documents/{key}", 200),
+    "hidden-search": ("POST", "/api/search", 200),
+    "hidden-answer": ("POST", "/api/answers", 200),
+    "publication-reader-write": ("POST", "/api/documents/{key}/revisions", 403),
+    "personal-draft-reader-write": ("PUT", "/api/documents/{key}/personal-draft", 403),
+    "explicit-delete-draft": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "explicit-delete-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "published-after-draft-delete": ("GET", "/api/documents/{key}", 200),
+    "explicit-delete-publication": ("POST", "/api/documents/{key}/revisions", 201),
+    "explicit-delete-publication-read": ("GET", "/api/documents/{key}", 200),
+    "configured-archive": ("GET", "/api/documents/{key}/versions/{revision}", 200),
+    "publication-formula-false-cache": ("POST", "/api/documents/{key}/revisions", 422),
+    "publication-formula-unmarked": ("POST", "/api/documents/{key}/revisions", 422),
+    "publication-formula-unmanaged-cache": ("POST", "/api/documents/{key}/revisions", 422),
+    "publication-formula-outside-table": ("POST", "/api/documents/{key}/revisions", 422),
+    "personal-draft-formula-false-cache": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "personal-draft-formula-unmarked": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "personal-draft-formula-unmanaged-cache": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "personal-draft-formula-outside-table": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "formula-publication": ("POST", "/api/documents/{key}/revisions", 201),
+    "formula-publication-read": ("GET", "/api/documents/{key}", 200),
+    "formula-named-draft": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "formula-named-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "publication-deleted-source-cache": ("POST", "/api/documents/{key}/revisions", 422),
+    "personal-draft-deleted-source-cache": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "publication-deleted-source-error": ("POST", "/api/documents/{key}/revisions", 422),
+    "deleted-source-draft": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "deleted-source-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "source-deletion-publication-unchanged": ("GET", "/api/documents/{key}", 200),
+    "publication-pivot-source-unknown": ("POST", "/api/documents/{key}/revisions", 422),
+    "publication-pivot-source-legacy": ("POST", "/api/documents/{key}/revisions", 422),
+    "personal-draft-pivot-source-unknown": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "personal-draft-pivot-source-legacy": ("PUT", "/api/documents/{key}/personal-draft", 422),
+    "pivot-publication": ("POST", "/api/documents/{key}/revisions", 201),
+    "pivot-publication-read": ("GET", "/api/documents/{key}", 200),
+    "pivot-source-search": ("POST", "/api/search", 200),
+    "pivot-hide-source-publication": ("POST", "/api/documents/{key}/revisions", 201),
+    "pivot-hide-source-read": ("GET", "/api/documents/{key}", 200),
+    "pivot-hide-source-search": ("POST", "/api/search", 200),
+    "pivot-hide-source-answer": ("POST", "/api/answers", 200),
+}
+
+
+RETRY_RECEIPTS = {
+    "old-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "old-repeat": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "null-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "null-repeat": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "first-retry-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "lost-response-replay": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "same-id-title": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-text": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-reason": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-metadata": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-spreadsheet": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-attachment": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-cover-presence": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-generation": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "same-id-expected": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "different-id-old-gen": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "private-draft-read": ("GET", "/api/documents/{key}/personal-draft", 200),
+    "next-id-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "first-id-stale": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "second-id-replay": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "outdated-version-replay": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "other-actor-id-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "other-actor-id-replay": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "other-document-id-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "revoked-retry": ("PUT", "/api/documents/{key}/personal-draft", 403),
+    "concurrent-winner-replay": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "concurrent-loser-replay": ("PUT", "/api/documents/{key}/personal-draft", 409),
+    "duplicate-id-converges": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "capacity-initial-save": ("PUT", "/api/documents/{key}/personal-draft", 200),
+    "capacity-initial-candidate-rejected": ("PUT", "/api/documents/{key}/personal-draft", 422),
+}

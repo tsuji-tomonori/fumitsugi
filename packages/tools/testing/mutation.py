@@ -26,6 +26,38 @@ CASES = [
         "[recovery-copy-cleanup] 中断した隔離先を残さない",
     ),
     (
+        "QA-216",
+        "backend/src/wiki.py",
+        "explicit = spreadsheet.validate_draft_references(body.text, native)",
+        "explicit = True",
+        "native_spreadsheets",
+        "[native-draft-reference-binding] 明示された別文書の表を下書きに保存しない",
+    ),
+    (
+        "QA-216",
+        "backend/src/wiki.py",
+        'previous_refs = spreadsheet.validate_draft_references(old["text"], previous_table)',
+        "previous_refs = True",
+        "native_spreadsheets",
+        "[native-draft-corrupt-reference] 保存済みの異なる参照を空表として読まない",
+    ),
+    (
+        "QA-210",
+        "backend/src/approval_graph.py",
+        'parents = sorted({id for parent in stage["after"] for id in resolved[parent]})',
+        'parents = sorted({id for parent in stage["after"] for id in resolved[parent]})[:1]',
+        "approval_graph",
+        "[graph-skipped-parents] 条件外の合流段階の両先行を保つ",
+    ),
+    (
+        "QA-210",
+        "backend/src/approval_graph.py",
+        "parents = terminals",
+        "parents = terminals[:1]",
+        "approval_graph",
+        "[graph-empty-layer-barrier] 全段階省略の中間層でも上位の全終端を保つ",
+    ),
+    (
         "PUB-051",
         "backend/src/governance.py",
         'ready_ids = {stage["id"] for stage in graph.ready(stages, voted)}',
@@ -68,15 +100,15 @@ CASES = [
     (
         "OPS-061",
         "backend/src/operations.py",
-        'group["trace"] != trace or row["id"] in group["ids"]',
-        "False",
+        "events[row_id] = event, None",
+        "events[row_id] = event, stamp",
         "operations",
         "[incident-same-trace] 異なる相関IDを混ぜない",
     ),
     (
         "OPS-061",
         "backend/src/operations.py",
-        "if typed.operation != Operation.INDEX and req != trace:",
+        "if typed.operation != Operation.INDEX and str(execution) != trace:",
         "if False:",
         "operations",
         "[incident-first-trace] 不正相関の先着で正規ログを失わない",
@@ -88,6 +120,14 @@ CASES = [
         'if (event["actor"] == wiki.me if scope == "self" else True)',
         "governance",
         "[activity-scope] 同じ要求の範囲外履歴を返さない",
+    ),
+    (
+        "QA-148",
+        "backend/src/api.py",
+        'handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")',
+        "handoff = handoff",
+        "storage",
+        "[archive-refresh] 読み取った版の権限を再確認する",
     ),
     (
         "QA-114",
@@ -108,7 +148,7 @@ CASES = [
     (
         "ACCESS-054",
         "backend/src/api.py",
-        "    w.refresh()\n    return directory.own_profile(w) | {",
+        "    w.refresh()\n    return catalog.stable_read(w, lambda: directory.own_profile(w)) | {",
         "    return directory.own_profile(w) | {",
         "governance",
         "[contact-stop-recheck] 連絡先照合中に確定した停止を再評価",
@@ -168,8 +208,8 @@ CASES = [
     (
         "QA-095",
         "backend/src/wiki.py",
-        'require(doc is not None, 404, "文書が見つかりません。")',
-        'require(doc is not None, 404, "対象が見つかりません。")',
+        'require(doc is not None, 404, "文書が見つかりません。")\n        if workspace:',
+        'require(doc is not None, 404, "対象が見つかりません。")\n        if workspace:',
         "http_contracts",
         "[private-document-existence] 非公開文書と不存在の区別を公開しない",
     ),
@@ -232,6 +272,16 @@ def check(folder, node, reason=""):
         raise RuntimeError(f"{node} {reason}: {exc}\n{run.stdout}") from exc
 
 
+def copy_package_inputs(folder):
+    """実装と実画面で共有する純粋処理を含めて隔離先へ複製する。"""
+    for package in ("backend", "model", "agent", "database", "frontend"):
+        shutil.copytree(
+            Path("packages") / package / "src",
+            folder / "packages" / package / "src",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+
+
 def copy_tool_inputs(folder):
     """隔離した変異先へ、実テストが参照する検査器の依存一式を複製する。"""
     shutil.copytree(
@@ -239,7 +289,25 @@ def copy_tool_inputs(folder):
     )
 
 
+def preflight():
+    """隔離・pytestを開始する前に、全変異の原本位置を照合する。"""
+    errors = []
+    for cid, filename, original, _, _, reason in CASES:
+        label = f"{cid} {filename} {reason}"
+        try:
+            text = (Path("packages") / filename).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            errors.append(f"{label}: 原本を読めません ({type(exc).__name__})")
+            continue
+        count = text.count(original)
+        if not original or count != 1:
+            errors.append(f"{label}: 原本の一致数 {count} (期待1・空文字不可)")
+    if errors:
+        raise ValueError("変異対象が一意ではありません。\n" + "\n".join(errors))
+
+
 def main():
+    preflight()
     from packages.tools.ci.registry import catalog
 
     records = catalog()
@@ -248,17 +316,16 @@ def main():
     results = []
     for cid, filename, original, mutant, suite, reason in CASES:
         test = records[cid.split("-")[0]]["conditions"][cid]
-        node = f"tests/test_{suite}.py::{test}" + {"PUB-051": "[a]", "ACCESS-045": "[b]", "ACCESS-048": "[a]"}.get(
-            cid, ""
-        )
+        node = f"tests/test_{suite}.py::{test}" + {
+            "PUB-051": "[a]",
+            "ACCESS-045": "[b]",
+            "ACCESS-048": "[a]",
+            "QA-210": "[publication]",
+            "QA-216": "[personal]",
+        }.get(cid, "")
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
-            for package in ("backend", "model", "agent", "database"):
-                shutil.copytree(
-                    Path("packages") / package / "src",
-                    folder / "packages" / package / "src",
-                    ignore=shutil.ignore_patterns("__pycache__"),
-                )
+            copy_package_inputs(folder)
             shutil.copytree(
                 "tests", folder / "tests", ignore=shutil.ignore_patterns("__pycache__", "node_modules")
             )
@@ -272,6 +339,8 @@ def main():
             broken = check(folder, node, reason)
             issue = {
                 "PUB-051": 105,
+                "QA-210": 105,
+                "QA-216": 187,
                 "ACCESS-045": 105,
                 "ACCESS-048": 105,
                 "ACCESS-044": 105,
@@ -281,6 +350,7 @@ def main():
                 "QA-114": 97,
                 "QA-149": 122,
                 "QA-151": 123,
+                "QA-148": 199,
                 "PUB-035": 85,
                 "ACCESS-040": 86,
                 "OPS-051": 126,

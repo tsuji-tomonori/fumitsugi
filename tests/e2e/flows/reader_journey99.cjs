@@ -174,10 +174,17 @@ module.exports=async function readerJourney99(browser,origin){
     async function question(revision,text){
       if(!(await panel.evaluate(e=>e.open)))await panel.locator("summary").click();
       await panel.getByRole("textbox",{name:"質問を入力"}).fill(phrase);
-      const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers");await panel.getByRole("button",{name:"質問する",exact:true}).click();
+      const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers");
+      const permission=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/catalog");
+      await panel.getByRole("button",{name:"質問する",exact:true}).click();
       const response=await pending;assert.deepEqual(response.request().postDataJSON(),{query:phrase,document:doc.id});
       const result=await response.json();assert.equal(result.answer,text);assert.equal(result.status,"引用");
       assert.deepEqual(result.citations.map(c=>[c.document,c.revision,c.section]),[[doc.id,revision,1]]);
+      const rechecked=await permission;
+      assert.equal(rechecked.status(),200);
+      assert.deepEqual([...new URL(rechecked.url()).searchParams],[["references",doc.id]]);
+      const checked=await rechecked.json();
+      assert.deepEqual(checked.permitted.map(row=>[row.id,row.revision]),[[doc.id,revision]]);
       await panel.locator(".reader-turn").last().getByText(text,{exact:true}).waitFor();
     }
     async function cite(revision,text,title){

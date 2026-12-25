@@ -1,22 +1,123 @@
 """並列承認の導入後は、対応済みのHTTP版だけを切戻し先にする。"""
 
+import ast
+import hashlib
 import json
 import re
+from importlib.util import resolve_name
 from pathlib import Path
 
 GRAPH_FORMAT = 1
+# 保存Workbook.format_versionとは別。旧v1 readerは追加型・時刻・式の保存正本を読めない。
+NATIVE_READER_FORMAT = 2
+READER_SOURCES = (
+    "packages/backend/src/approval_graph.py",
+    "packages/backend/src/native_evidence.py",
+    "packages/backend/src/native_review.py",
+    "packages/backend/src/schemas.py",
+    "packages/backend/src/spreadsheet.py",
+    "packages/model/src/spreadsheet_formula.py",
+    "packages/model/src/spreadsheet_functions.py",
+)
 FEATURES = ("approval_graph", "native_spreadsheet")
+
+
+def internal_sources(root, filename):
+    """読取り正本が静的に参照する内部モジュールを配布資材から解決する。"""
+    package = ".".join(Path(filename).parts[:-1])
+
+    def locate(module, aliases=()):
+        if module != "packages" and not module.startswith("packages."):
+            return []
+        path = root.joinpath(*module.split("."))
+        module_file, initializer = path.with_suffix(".py"), path / "__init__.py"
+        if module_file.is_file() and initializer.is_file():
+            raise ValueError("互換性床の内部読取り資材が重複しています。" + module)
+        if module_file.is_file():
+            return [module_file.relative_to(root).as_posix()]
+        if initializer.is_file():
+            result = [initializer.relative_to(root).as_posix()]
+            # packageからの明示importは公開された値と子モジュールの両方があり得る。
+            for alias in aliases:
+                child = path / alias
+                if child.with_suffix(".py").is_file() or child.is_dir():
+                    result.extend(locate(module + "." + alias))
+            return result
+        if path.is_dir() and aliases and all(alias != "*" for alias in aliases):
+            return [file for alias in aliases for file in locate(module + "." + alias)]
+        raise FileNotFoundError("互換性床の内部読取り資材が特定できません。" + module)
+
+    tree = ast.parse((root / filename).read_text(encoding="utf-8"), filename=filename)
+    paths = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                if item.name == "importlib" or item.name.startswith("importlib."):
+                    raise ValueError("互換性床の動的読取り依存は登録できません。")
+                paths.extend(locate(item.name))
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if node.level:
+                module = resolve_name("." * node.level + module, package)
+            if (
+                module == "importlib"
+                or module.startswith("importlib.")
+                or (module == "builtins" and any(item.name == "__import__" for item in node.names))
+            ):
+                raise ValueError("互換性床の動的読取り依存は登録できません。")
+            paths.extend(locate(module, tuple(item.name for item in node.names)))
+        elif isinstance(node, ast.Call) and (
+            isinstance(node.func, ast.Name)
+            and node.func.id == "__import__"
+            or isinstance(node.func, ast.Attribute)
+            and node.func.attr in {"__import__", "import_module"}
+        ):
+            raise ValueError("互換性床の動的読取り依存は登録できません。")
+    return paths
+
+
+def reader_sources(root):
+    """保存段階・表計算・派生証跡の正本と内部依存を配布資材から全て照合する。"""
+    sources = set(READER_SOURCES)
+    for folder, pattern in (
+        ("packages/backend/src", "spreadsheet*.py"),
+        ("packages/backend/src", "native_*.py"),
+        ("packages/model/src", "spreadsheet*.py"),
+    ):
+        sources.update(file.relative_to(root).as_posix() for file in (root / folder).glob(pattern))
+    pending = list(sources)
+    while pending:
+        for dependency in internal_sources(root, pending.pop()):
+            if dependency not in sources:
+                sources.add(dependency)
+                pending.append(dependency)
+    return sorted(sources)
+
+
+def reader_contract(root):
+    """配布する両形式の読取り契約を、実際のソースから識別する。"""
+    digest = hashlib.sha256()
+    for filename in reader_sources(root):
+        source = root / filename
+        digest.update(filename.encode("ascii") + b"\0")
+        digest.update(hashlib.sha256(source.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def floor_record(floor):
     if floor is None:
         return None
-    if not isinstance(floor, dict) or set(floor) != {"version", "source_sha", "production_run"}:
+    fields = {"version", "source_sha", "production_run"}
+    if not isinstance(floor, dict) or set(floor) not in (fields, fields | {"reader_contract"}):
         raise ValueError("並列承認の互換性床を確認してください。")
     if any(type(floor[k]) is not int or floor[k] < 1 for k in ("version", "production_run")):
         raise ValueError("互換性床の関数版・本番実行番号を確認してください。")
     if not isinstance(floor["source_sha"], str) or not re.fullmatch("[a-f0-9]{40}", floor["source_sha"]):
         raise ValueError("互換性床の配備元SHAを確認してください。")
+    if "reader_contract" in floor and (
+        not isinstance(floor["reader_contract"], str) or not re.fullmatch("[a-f0-9]{64}", floor["reader_contract"])
+    ):
+        raise ValueError("互換性床の読取り契約を確認してください。")
     return floor
 
 
@@ -60,6 +161,8 @@ def coordinated_configuration(config, pins):
     floor, other = (row["floor"] for row in settings)
     if floor != other:
         raise ValueError("並列承認と表計算は同一のAPI互換性床を共同登録します。")
+    if floor is not None and "reader_contract" not in floor:
+        raise ValueError("両保存形式の対応読取り契約がない互換性床は登録できません。")
     if (
         floor is not None
         and "Api" in pins

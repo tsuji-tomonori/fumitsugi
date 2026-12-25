@@ -120,6 +120,77 @@ async function bodyFirst(page, doc, width, touch) {
   await page.evaluate(()=>window.scrollTo(0,0));
 }
 
+async function desktopQuestionPosition(page,doc,raw,preview) {
+  const panel=page.locator("#reader-panel-ai"),source=page.locator("[data-source-section='1']");
+  const question=panel.getByRole("textbox",{name:"質問を入力"});
+  const ask=panel.getByRole("button",{name:"質問する",exact:true});
+  const isAnswer=url=>new URL(url).pathname==="/api/answers";
+  assert.equal(await preview.getAttribute("aria-pressed"),"true");
+  await raw.click();
+  const location=page.url(), before=await panel.locator(".reader-turn").count();
+  for(const status of [504,503,200]){
+    let release,entered,finished,intercepted=false;
+    const held=new Promise(resolve=>release=resolve);
+    const ready=new Promise(resolve=>entered=resolve);
+    const done=new Promise(resolve=>finished=resolve);
+    const match=url=>isAnswer(url.href);
+    await page.route(match,async route=>{
+      try {
+        intercepted=true;entered();
+        if(status===200){
+          const result=await route.fetch();
+          assert.equal(result.status(),200);
+          await held;
+          await route.fulfill({response:result});
+        }else{
+          await held;
+          await route.fulfill({status,json:{detail:"テスト用の一時的な失敗"}});
+        }
+      }finally{finished();}
+    },{times:1});
+    try{
+      if(status===504)await question.fill("備品代");
+      else assert.equal(await question.inputValue(),"備品代");
+      const response=page.waitForResponse(r=>isAnswer(r.url()));
+      await ask.click();
+      await ready;
+      // 回答待ちの途中でも読んでいる節を移動する。送信時ではなく現在の位置が正本。
+      await source.evaluate(el=>el.scrollIntoView());
+      await page.evaluate(()=>window.scrollBy(0,170));
+      const expectedY=await source.evaluate(el=>el.getBoundingClientRect().top);
+      assert.ok(expectedY<0);
+      release();
+      const actual=await response;
+      assert.equal(actual.status(),status);
+      assert.deepEqual(actual.request().postDataJSON(),{query:"備品代",document:doc.id});
+      if(status===200){
+        const result=await actual.json();
+        assert.deepEqual(result.citations.map(c=>[c.document,c.revision,c.section]),[[doc.id,doc.revision,2]]);
+        assert.equal(result.answer,deepQuote);
+        await page.waitForFunction(n=>document.querySelectorAll("#reader-panel-ai .reader-turn").length===n,before+1);
+        assert.equal(await question.inputValue(),"");
+      }else{
+        const alert=page.locator("#operation-status[role=alert]");
+        await alert.filter({hasText:status===504?/時間内/:/一時的な失敗/}).waitFor();
+        assert.equal(await question.inputValue(),"備品代");
+        assert.equal(await panel.locator(".reader-turn").count(),before);
+      }
+      await page.waitForFunction(()=>document.getElementById("view-source").getAttribute("aria-pressed")==="true");
+      const current=await source.evaluate(el=>el.getBoundingClientRect().top);
+      assert.ok(Math.abs(current-expectedY)<=3,"[reader-desktop-current-position] "+status+":"+expectedY+" -> "+current);
+      assert.equal(await preview.getAttribute("aria-pressed"),"false");
+      assert.equal(page.url(),location);
+    }finally{
+      release();
+      if(intercepted)await done;
+      await page.unroute(match);
+    }
+  }
+  assert.equal(await panel.locator(".reader-turn").last().getByText(deepQuote,{exact:true}).count(),1,"[reader-desktop-retry-once]");
+  await capture(page,"1440-question-original-position");
+  await preview.click();
+}
+
 async function drawerFlow(page, doc, width, heading, raw, preview) {
   const dialog = page.locator("#reader-drawer");
   const ai = page.getByRole("button",{name:"AIを開く",exact:true});
@@ -133,6 +204,7 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
       node.getBoundingClientRect().left > document.querySelector(".reader-card").getBoundingClientRect().right
     );
     assert.ok(anchored,"PCは従来の右側に会話を表示する");
+    await desktopQuestionPosition(page,doc,raw,preview);
     return {};
   }
   await page.evaluate(()=>window.scrollBy(0,-240));
@@ -200,6 +272,20 @@ async function drawerFlow(page, doc, width, heading, raw, preview) {
   await ai.press("Enter");
   assert.equal(await field.inputValue(),draft,"閉じた会話の書きかけを保持");
   const ask = dialog.getByRole("button",{name:"質問する",exact:true});
+  if(width===390){
+    const past=await dialog.locator(".reader-turn").count();
+    await page.route("**/api/answers",route=>route.fulfill({status:503,json:{detail:"テスト用の一時的な失敗"}}),{times:1});
+    await ask.tap();
+    await dialog.getByRole("alert").filter({hasText:/一時的な失敗/}).waitFor();
+    assert.equal(await field.inputValue(),draft);
+    assert.equal(await dialog.locator(".reader-turn").count(),past);
+    await close.tap();
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(await raw.getAttribute("aria-pressed"),"true");
+    assert.ok(gap(rawY,await y(source))<=3,"[reader-drawer-service-error-position]");
+    await ai.tap();
+    assert.equal(await field.inputValue(),draft);
+  }
   await page.route("**/api/answers",route=>route.fulfill({status:504,json:{detail:"テスト用の応答期限切れ"}}),{times:1});
   await ask.tap();
   await dialog.getByRole("alert").filter({hasText:/時間内/}).waitFor();

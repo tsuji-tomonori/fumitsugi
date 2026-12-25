@@ -15,8 +15,8 @@ from puepy import Page, t
 from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from reader import reader, resume_reader
-from reader_ai import reader_panel
-from reader_state import clear_reader_chat
+from reader_ai import reader_panel, select_citation
+from reader_state import clear_reader_chat, refresh_visible_results
 from review_ui import reviews
 from session import (
     ResourceUnavailable,
@@ -726,7 +726,10 @@ def documents(page):
         if state["result"] is not None:
             for hit in list_page(rows):
                 citation(hit)
-                link("文書を開く", address("文書", hit["document"], source="検索"))
+                if hit.get("native"):
+                    button("引用箇所を開く", select_citation, None, hit, "検索")
+                else:
+                    link("文書を開く", address("文書", hit["document"], source="検索"))
             return
     else:
         notifications()
@@ -827,12 +830,18 @@ class Portal(Page):
                             t.p(result["answer"])
                             for hit in result["citations"]:
                                 citation(hit)
-                                link(
-                                    "引用した版と節を開く",
-                                    address(
-                                        "文書", hit["document"], revision=hit["revision"], section=hit["section"]
-                                    ),
-                                )
+                                if hit.get("native"):
+                                    button("引用した版と節を開く", select_citation, result, hit)
+                                else:
+                                    link(
+                                        "引用した版と節を開く",
+                                        address(
+                                            "文書",
+                                            hit["document"],
+                                            revision=hit["revision"],
+                                            section=hit["section"],
+                                        ),
+                                    )
                             t.p("問い合わせでは受付用の要求IDだけを送ります。")
                             button(
                                 "この回答について運営に問い合わせる",
@@ -893,7 +902,7 @@ def session_changed(event):
 def visibility_changed(_):
     if document.hidden:
         close_search()
-        keep = bool(state.get("reader_turns") or state.get("reader_question"))
+        keep = bool(state.get("reader_turns") or state.get("reader_question") or state.get("reader_request"))
         clear_reader_chat(state)
 
         if state.get("feed"):
@@ -909,8 +918,12 @@ def visibility_changed(_):
             render()
     elif state.pop("refresh_feed", False) and state.get("page") == "公開通知":
         asyncio.ensure_future(perform(open_messages, ()))
-    elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
-        asyncio.ensure_future(perform(visit, (href, True)))
+    elif href := state.get("refresh_results"):
+        asyncio.ensure_future(
+            refresh_visible_results(
+                state, href, lambda: bool(document.hidden), lambda target: perform(visit, (target, True))
+            )
+        )
 
 
 document.addEventListener("visibilitychange", create_proxy(visibility_changed))

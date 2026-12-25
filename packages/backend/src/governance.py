@@ -3,6 +3,7 @@
 import hashlib
 
 from packages.backend.src import approval_graph as graph
+from packages.backend.src import native_evidence
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.organization_changes import administrators
 
@@ -16,6 +17,11 @@ ROLES = {
 
 
 class Governance:
+    def publication_record(self, doc):
+        revision = self.db.get("rev", doc["published"])
+        require(native_evidence.fixed_publication(doc, revision), 404, "対象の公開版がありません。")
+        return revision
+
     def fields(self):
         fields = {k: {"id": k, "label": k, "visibility": v, "generation": 0} for k, v in BUILTINS.items()}
         fields.update({row["id"]: row for row in self.db.rows("field")})
@@ -499,7 +505,7 @@ class Governance:
                 continue
             can_revoke = row["status"] == "承認済み" and self.manages_grant(doc)
             if can_revoke or self.me == row["author"] or self.reviews_route(doc, row, "access_steps"):
-                rev = self.row("rev", doc["published"])
+                rev = self.publication_record(doc)
                 if row["author"] == self.me and row["status"] == "差戻し":
                     row = {
                         **row,

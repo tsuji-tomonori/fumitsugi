@@ -12,13 +12,27 @@ from urllib.parse import parse_qsl, urlencode
 
 from packages.tools.testing.authorization_cases import CASES, CONDITIONS
 from packages.tools.testing.body_contract import CASES as BODY_CASES
+from packages.tools.testing.body_contract import (
+    LAYOUT_BOUNDARIES,
+    NATIVE_BOUNDARIES,
+    RETRY_RECEIPTS,
+    RULE_BOUNDARIES,
+)
 from packages.tools.testing.parameter_contract import PARAMETERS
 from packages.tools.testing.request_contract import (
+    ARCHIVE_RECEIPTS,
+    ATTACHMENT_HEADER_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
+    CITATION_RECEIPTS,
+    DIRECTORY_BOUNDARIES,
+    INCOMPLETE_REVISION_FAULTS,
+    INCOMPLETE_REVISION_RECEIPTS,
     MISSING_TARGETS,
+    PAGE_FRESHNESS_BOUNDARIES,
     POSITIVE_RECEIPTS,
     ROLE_BOUNDARIES,
     ROUTES,
+    SCOPE_BOUNDARIES,
     STALE_PREVIEW,
     envelope_receipts,
     operation_key,
@@ -87,18 +101,29 @@ CONCURRENT_CASE = "tests/test_http_contracts.py::test_concurrent_update_contract
 STALE_SETTING = 'response.json() == {"detail": "設定が更新されています。"}'
 PUBLICATION_ASSERT = 'seen == (expected + 1, submission["revision"], paused, closed)'
 PARAMETER_CONTRACT = "tests/test_http_contracts.py::test_openapi_parameters"
+ATTACHMENT_HEADER_CONTRACT = "tests/test_http_contracts.py::test_openapi_attachment_header_contract"
 BODY_CONSTRAINTS = "tests/test_http_contracts.py::test_openapi_body_business_constraints"
 INTERNAL_FAILURE = "tests/test_http_contracts.py::test_openapi_internal_failure"
 PRIVATE_ERRORS = "tests/test_http_contracts.py::test_openapi_private_errors"
+CITATION_CONTRACT = "tests/test_http_contracts.py::test_native_citation_response_contract"
+ARCHIVE_CONTRACT = "tests/test_http_contracts.py::test_archive_http_boundaries"
+INCOMPLETE_REVISION_CONTRACT = "tests/test_native_spreadsheets.py::test_native_incomplete_revision_read_boundary"
 ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
 ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
 CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
+SCOPE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_scope_and_visibility_contract"
+DIRECTORY_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_directory_dependency_boundary"
+PAGE_FRESHNESS_CONTRACT = "tests/test_storage.py::test_catalog_concurrent_snapshot_probe"
 ROLE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_sensitive_role_boundaries"
 ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
 ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
 BODY_FIELD_BOUNDARIES = "tests/test_http_contracts.py::test_openapi_all_body_fields"
 POSITIVE_CONTRACT = "tests/test_http_contracts.py::test_openapi_positive_and_contact"
 TARGET_CONTRACT = "tests/test_http_contracts.py::test_openapi_missing_target_and_preview"
+RETRY_CONTRACT = "tests/test_http_contracts.py::test_personal_draft_retry_http"
+LAYOUT_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_layout_http_boundaries"
+RULE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_rule_http_boundaries"
+NATIVE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_workbook_http_boundaries"
 REVISION_CONTRACT = "tests/test_http_contracts.py::test_openapi_boundaries"
 SHAPE_CONTRACT = "tests/test_http_contracts.py::test_openapi_error_shapes"
 INPUT_CONTRACT = "tests/test_http_contracts.py::test_openapi_conditional_inputs"
@@ -202,6 +227,49 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    ATTACHMENT_HEADER_CONTRACT: {
+        key: Operation(
+            "Unicode添付の同一版バイナリ・必須ヘッダー・秘匿と原本の照合: " + key,
+            route,
+            "seen == expected",
+            expected_bytes=3 if route[2] == 200 else None,
+            postcondition="adds_one_download(before, snapshot(), revision_id)"
+            if route[2] == 200
+            else "snapshot() == before",
+        )
+        for key, route in ATTACHMENT_HEADER_RECEIPTS.items()
+    },
+    DIRECTORY_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "依存先の障害・不正応答と連絡先の確認状態を区別し保存原本を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="(snapshot(), object_snapshot()) == initial"
+            if key != "invite-normal"
+            else "unchanged == initial",
+        )
+        for key, route in DIRECTORY_BOUNDARIES.items()
+    },
+    PAGE_FRESHNESS_CONTRACT: {
+        key: Operation(
+            "一覧の最新読取境界で再度競合した要求を拒否する: " + key,
+            route,
+            'response.json() == {"detail": "一覧の内容が変わりました。再取得してください。"}',
+        )
+        for key, route in PAGE_FRESHNESS_BOUNDARIES.items()
+    },
+    SCOPE_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "組織・本人スコープ、作業版添付、承認担当不成立の応答と確定原本を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key in {"self-history-normal", "member-auditor-history", "member-auditor-inquiry-repeat"}
+            else None,
+        )
+        for key, route in SCOPE_BOUNDARIES.items()
+    },
     ROLE_BOUNDARY_CONTRACT: {
         key: Operation(
             "主体別の権限制御と秘匿・応答ヘッダー・確定原本を実HTTPで照合する: " + key,
@@ -219,6 +287,55 @@ CASE_OPERATIONS = {
             postcondition="snapshot() == before" if route[2] >= 400 else None,
         )
         for key, route in envelope_receipts().items()
+    },
+    RETRY_CONTRACT: {
+        key: Operation(
+            "個人下書きの同一再送・世代・権限・競合と確定差分を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key
+            in {
+                "lost-response-replay",
+                "private-draft-read",
+                "second-id-replay",
+                "other-actor-id-replay",
+                "concurrent-winner-replay",
+                "duplicate-id-converges",
+            }
+            else None,
+        )
+        for key, route in RETRY_RECEIPTS.items()
+    },
+    LAYOUT_BODY_CONTRACT: {
+        key: Operation(
+            "表計算の配置・旧版保全・可視性を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400 or key in {"hidden-search", "pivot-hide-source-search"}
+            else None,
+        )
+        for key, route in LAYOUT_BOUNDARIES.items()
+    },
+    RULE_BODY_CONTRACT: {
+        key: Operation(
+            "表計算規則の入力と保存境界、拒否時の不変性を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before" if route[2] == 422 else None,
+        )
+        for key, route in RULE_BOUNDARIES.items()
+    },
+    NATIVE_BODY_CONTRACT: {
+        key: Operation(
+            "表計算の型・範囲・容量のHTTP境界を検証する: " + key,
+            route,
+            "seen == expected",
+            postcondition="db_snapshot() == before" if route[2] == 422 else None,
+        )
+        for key, route in NATIVE_BOUNDARIES.items()
     },
     TARGET_CONTRACT: {
         **{
@@ -289,6 +406,36 @@ CASE_OPERATIONS = {
             for case in ("missing-cookie", "mismatched-cookie")
         },
     },
+    CITATION_CONTRACT: {
+        key: Operation(
+            "本文・表計算の固定公開版の引用と権限境界を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="citation_snapshot() == before",
+        )
+        for key, route in CITATION_RECEIPTS.items()
+    },
+    ARCHIVE_CONTRACT: {
+        key: Operation(
+            "固定公開版の成功・拒否と業務行の境界を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="archive_snapshot() == before",
+        )
+        for key, route in ARCHIVE_RECEIPTS.items()
+    },
+    **{
+        f"{INCOMPLETE_REVISION_CONTRACT}[{fault}]": {
+            key: Operation(
+                "不完全な同一版の部分返却を拒否する: " + key,
+                route,
+                "response.json() == expected",
+                postcondition="snapshot() == before",
+            )
+            for key, route in INCOMPLETE_REVISION_RECEIPTS.items()
+        }
+        for fault in INCOMPLETE_REVISION_FAULTS
+    },
     ALL_STOPPED: {
         operation_key(method, path, 403): Operation(
             "利用停止の確定後は全操作の受付を拒否する",
@@ -329,6 +476,7 @@ CASE_OPERATIONS = {
                 "roster-max": ("GET", "/api/groups/{key}/members", 200),
                 "valid-metadata-key": ("PUT", "/api/metadata/{key}", 200),
                 "valid-revision": ("GET", DOCUMENT, 200),
+                "valid-archive": ("GET", DOCUMENT + "/versions/{revision}", 200),
                 "valid-attachment": ("GET", ATTACHMENT, 200),
             }.items()
         },

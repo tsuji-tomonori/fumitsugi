@@ -49,6 +49,13 @@ def role_screens():
     return result
 
 
+LOCAL_REQUIRE = re.compile(r"""require\(["'](\./[^"'\n]+\.cjs)["']\)""")
+
+
+def imports(file, source):
+    return [file.parent / name for name in LOCAL_REQUIRE.findall(source)]
+
+
 def browser_sources(checkout=Path(".")):
     """実際のブラウザー工程が読み込む静的なローカル試験モジュール。"""
     result = {}
@@ -61,11 +68,36 @@ def browser_sources(checkout=Path(".")):
                 continue
             source = (checkout / file).read_bytes().decode("utf-8")
             files[file] = source
-            pending.extend(
-                file.parent / name for name in re.findall(r"""require\(["'](\./[^"'\n]+\.cjs)["']\)""", source)
-            )
+            pending.extend(imports(file, source))
         result[stage] = files
     return result
+
+
+def capture_sources(stage_sources, shot):
+    """撮影のちょうど一つの起点と、その実際のローカル依存を取得する。"""
+    pattern = r'(?:capture\((?:[^,\n]+,\s*)?|(?:captureOn|guideCapture)\([^,]+,\s*)"' + re.escape(shot) + r'"\s*,'
+    captures = [file for file, text in stage_sources.items() for _ in re.finditer(pattern, text)]
+    if len(captures) != 1:
+        raise ValueError(f"操作ガイドの撮影箇所に欠落または重複があります。{shot}")
+    result = {}
+    pending = captures
+    while pending:
+        file = pending.pop()
+        if file in result:
+            continue
+        if file not in stage_sources:
+            raise ValueError(f"操作ガイドの撮影元の依存が不明です。{shot}: {file}")
+        text = result[file] = stage_sources[file]
+        pending.extend(imports(file, text))
+    return result
+
+
+def validate_capture_labels(stage_sources, shot, instruction):
+    # 同じ工程の無関係な画面にだけ存在する操作名は、撮影元の確認とみなさない。
+    related = capture_sources(stage_sources, shot)
+    for label in re.findall(r"「([^」]+)」", instruction):
+        if not any(f'"{label}"' in source or f"/^{label}$/" in source for source in related.values()):
+            raise ValueError(f"操作案内の操作名を撮影元のブラウザー試験で確認できません。{shot}: {label}")
 
 
 def associations(active, manifest, screens, followups, links):
@@ -324,7 +356,7 @@ RECENT_PRODUCT_STEPS = (
         "workspace",
         "editor_external_link166.cjs",
         "[guide-166-writer-link-reloaded-pc]",
-        ("リンク", "下書きを保存", "自分の作業を読み込む"),
+        ("リンク", "既存リンクの中で", "別のリンクや本文をまたぐ", "下書きを保存", "自分の作業を読み込む"),
     ),
     (
         "166-writer-link-reloaded-mobile",
@@ -333,7 +365,7 @@ RECENT_PRODUCT_STEPS = (
         "workspace",
         "editor_external_link166.cjs",
         "[guide-166-writer-link-reloaded-mobile]",
-        ("リンク", "下書きを保存", "自分の作業を読み込む"),
+        ("リンク", "既存リンクの中で", "別のリンクや本文をまたぐ", "下書きを保存", "自分の作業を読み込む"),
     ),
 )
 
@@ -525,6 +557,16 @@ def workflow_refs(*groups):
 
 WORKFLOW_CHECKPOINTS.update(
     {
+        "UI-053": workflow_refs(
+            (
+                "editor_external_link166",
+                "[writer-existing-link-updated]",
+                "[writer-existing-link-boundary]",
+                "[writer-existing-link-two]",
+                "[writer-existing-link-history]",
+                "[writer-existing-link-no-write]",
+            ),
+        ),
         "ACCESS-004": workflow_refs(
             (
                 "portal",
@@ -1214,24 +1256,15 @@ def validate(requirements, manifest=None, *, followups=None):
     role_ids = {role: key for key, role in ROLES.items()}
     for shot, (role, page, route, cid) in followups.items():
         stage_sources = sources[stages.get(shot, "portal")]
-        portal = "\n".join(stage_sources.values())
         if (
             shot not in screens
             or guides[shot][:2] != (role, page)
             or address(page) != route
             or cid not in user
             or not any(location[:2] == [role_ids[role], PATHS[page]] for location in user[cid]["locations"])
-            or not re.search(
-                r'(?:capture\((?:[^,\n]+,\s*)?|(?:captureOn|guideCapture)\([^,]+,\s*)"'
-                + re.escape(shot)
-                + r'"\s*,',
-                portal,
-            )
         ):
             raise ValueError(f"操作ガイドの画面・役割・条件・実行箇所が一致しません。{shot}")
-        for label in re.findall(r"「([^」]+)」", guides[shot][2]):
-            if not any(f'"{label}"' in source for source in stage_sources.values()):
-                raise ValueError(f"操作案内の操作名をブラウザー試験で確認できません。{shot}: {label}")
+        validate_capture_labels(stage_sources, shot, guides[shot][2])
     aliases = manifest.get("guide_aliases", {})
     for shot, conditions in aliases.items():
         if shot not in followups or not conditions or len(conditions) != len(set(conditions)):
@@ -1257,9 +1290,9 @@ def validate(requirements, manifest=None, *, followups=None):
             or not instructions.strip()
             or not any(location[:2] == ["guest", "login"] for location in user[cid]["locations"])
             or stages.get(shot, "portal") != "portal"
-            or not any("captureOn(" in source and f'"{shot}"' in source for source in sources["portal"].values())
         ):
             raise ValueError(f"公開ログイン手順の画面・条件・実行箇所が一致しません。{shot}")
+        validate_capture_labels(sources["portal"], shot, instructions)
     for cid, row in user.items():
         if set(row.get("public_guide", [])) != {shot for shot, values in public_steps.items() if values[0] == cid}:
             raise ValueError(f"公開ログイン手順の対応が不正です。{cid}")
@@ -1309,14 +1342,43 @@ def verify_browser(out, screens, source):
 
 def condition_items(out, active, source):
     """受入結果を同じ実行の検査ケースへ逆引きする。"""
+    from xml.etree import ElementTree
+
     from packages.tools.testing.evidence import item_name
 
     report = load(out / "condition-results.json")
     rows = report["conditions"]
-    if report["source"] != source or not set(active) <= rows.keys():
+    retired = {cid for record in catalog().values() for cid in record.get("retired", {})}
+    if report["source"] != source or set(active) | retired != rows.keys():
         raise ValueError("条件別の受入結果の版または登録が不一致です。")
-    result = {}
-    for cid, (node, _) in active.items():
+    if any(
+        rows[cid]["status"] != "対象外" or rows[cid]["test"] is not None or rows[cid]["cases"] for cid in retired
+    ):
+        raise ValueError("廃止した条件を実行済みと扱えません。")
+    plan = load(out / "test-plan.json")
+    if (
+        not isinstance(plan, list)
+        or not plan
+        or any(not isinstance(node, str) for node in plan)
+        or len(plan) != len(set(plan))
+    ):
+        raise ValueError("受入条件の全実行計画が不正です。")
+    observed = set()
+    for case in ElementTree.parse(out / "tests.xml").iter("testcase"):
+        names = case.findall('./properties/property[@name="nodeid"]')
+        if len(names) != 1 or any(case.find(tag) is not None for tag in ("error", "failure", "skipped")):
+            raise ValueError("受入条件に未実行または不合格のケースがあります。")
+        key = names[0].get("value")
+        if key not in plan or key in observed:
+            raise ValueError("受入条件の実行元ケースに欠落または重複があります。")
+        observed.add(key)
+    if observed != set(plan):
+        raise ValueError("受入条件の実行元ケースに欠落があります。")
+    result, used = {}, set()
+    items = out / "items"
+    if not items.is_dir() or items.is_symlink():
+        raise ValueError("検査結果への対応先が不正です。")
+    for cid, (node, claim) in active.items():
         row = rows[cid]
         cases = row["cases"]
         if row["status"] != "合格" or row["test"] != node.split("::")[-1] or not cases:
@@ -1330,12 +1392,21 @@ def condition_items(out, active, source):
                 or case["result"] != "合格"
                 or case["item"] != path
                 or case["node"] in seen
+                or case["node"] in used
+                or case["node"] not in observed
                 or not (out / path).is_file()
+                or (out / path).is_symlink()
+                or not (out / path)
+                .read_text(encoding="utf-8")
+                .startswith(f"# {claim}\n\n検査項目 `{case['node']}`\n\n")
             ):
                 raise ValueError(f"検査結果への対応が不正です。{cid}")
             seen.add(case["node"])
+            used.add(case["node"])
             paths.append(path)
         result[cid] = paths
+    if used != observed:
+        raise ValueError("検査結果への対応に実行済みケースの欠落があります。")
     return result
 
 
@@ -1343,11 +1414,19 @@ def write(out, requirements, *, verify=False):
     active, manifest, screens, guides, linked, routes = validate(requirements)
     user, outside = manifest["user"], manifest["outside"]
     evidence = {}
+    observation_summary = None
     if verify:
         from packages.tools.ci.provenance import identity
 
         source = identity()
         verify_browser(out, screens, source)
+        from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+        from packages.tools.ci.guide_stage_ranges import check_report
+        from packages.tools.ci.native_distribution import attempt
+
+        observation_summary = check_report(
+            load(out / RANGE_REPORT.name), source, Path("."), attempt(), (out / RUN_RECEIPT.name).read_bytes()
+        )
         evidence = condition_items(out, active, source)
         status = f"検証元: `{source['sha']}`／実行ID: `{source['run']}`。全ブラウザー工程成功。"
     else:
@@ -1376,8 +1455,14 @@ def write(out, requirements, *, verify=False):
         f"案内・画面の登録網羅：{completeness}。",
         status,
         "",
-        "## 役割別の全画面索引",
     ]
+    if observation_summary is not None:
+        from packages.tools.ci.guide_stage_ranges import markdown
+
+        lines.extend(["", "## 同一実行の条件別案内観測点", "", *markdown(observation_summary), ""])
+        pending = sum(value != "全実行範囲あり" for value in observation_summary["conditions"].values())
+        lines.append(f"実行範囲に未確認を含む通常条件：{pending}件（実行範囲だけで合否・業務保証を判定しない）。")
+    lines.extend(["", "## 役割別の全画面索引"])
     for role, name in ROLES.items():
         lines.extend(["", f"### {name}", "", "| 入口 | 受入条件 |", "| --- | --- |"])
         for slug, page in sorted(routes[role].items()):
@@ -1431,7 +1516,17 @@ def write(out, requirements, *, verify=False):
         if cid in missing_checks:
             lines.append("- 未完了：条件固有の表示・保存結果のブラウザー観測点は未登録。")
         for stage, file, marker in row.get("followups", []):
-            lines.append(f"- 追試観測点：工程 `{stage}`、`{file}`、`{marker}`（条件単独の実行結果なし）")
+            if observation_summary is not None and not row.get("scope"):
+                measured = next(
+                    entry
+                    for entry in observation_summary["rows"]
+                    if (entry["condition"], entry["stage"], entry["file"], entry["marker"])
+                    == (cid, stage, file, marker)
+                )
+                detail = measured["status"] + "・" + measured["measurement"] + "（実行範囲。検査式の結果ではない）"
+            else:
+                detail = "条件単独の実行結果なし"
+            lines.append(f"- 追試観測点：工程 `{stage}`、`{file}`、`{marker}`（{detail}）")
         if row.get("scope"):
             lines.append(
                 "- 隔離範囲：" + row["scope"] + f" [専用索引](native-guide-traceability.md#{cid.lower()})"
