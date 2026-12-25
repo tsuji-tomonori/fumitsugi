@@ -129,6 +129,45 @@ def test_deadline_evidence(monkeypatch):
             "status": "引用",
         }
 
+    # 期限候補が複数でも質問に一致する原文が一つだけなら、その節と期限を対応させる。
+    two_deadlines = source | {
+        "revision": "approved-travel",
+        "text": "出張精算速報は3営業日以内。別の月次報告は7営業日以内。",
+    }
+    assert extract("出張精算速報はいつまで？", [two_deadlines]) == {
+        "answer": "出張精算速報は3営業日以内。",
+        "citations": [two_deadlines],
+        "status": "引用",
+    }
+    assert extract("精算期限はいつまで？", [two_deadlines])["citations"] == []
+
+    # 表の期限セルは文を分割せず、表・シート・セルの固定した根拠を返す。
+    from packages.agent.src.retrieval import evidence_key
+
+    cell = source | {
+        "revision": "approved-travel",
+        "title": "出張精算速報",
+        "heading": "精算期限",
+        "text": "出張精算速報 / 期限 B2: 3営業日以内",
+        "native": {"kind": "cell", "table": "travel", "sheet": "guide", "row": 1, "column": 1, "target": None},
+    }
+    assert extract("出張精算速報はいつまで？", [cell]) == {
+        "answer": cell["text"],
+        "citations": [cell],
+        "status": "引用",
+    }
+    assert evidence_key(two_deadlines) == ("wiki", "approved-travel", 1)
+    assert evidence_key(cell) == ("wiki", "approved-travel", 1, "cell", "travel", "guide", 1, 1, None)
+    # 同一根拠が重複した場合は一セルに固定し、同名だが別セル・別版なら断定しない。
+    by_cell = "出張精算速報 B2"
+    assert extract(by_cell, [cell, dict(cell)])["citations"] == [cell]
+    another = cell | {"revision": "another-revision", "text": cell["text"].replace("3営業日", "5営業日")}
+    assert extract(by_cell, [cell, another]) == {
+        "answer": "閲覧できる公開文書から回答の根拠を確認できませんでした。",
+        "citations": [],
+        "status": "根拠不足",
+    }
+
     from packages.agent.src.candidates import rank_keys
 
     query = "設備点検の報告期限は？"

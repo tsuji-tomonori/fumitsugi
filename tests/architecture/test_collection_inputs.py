@@ -41,7 +41,7 @@ def test_collection_input_limits():
                 (legacy,) = (
                     candidate
                     for candidate in items["anyOf"]
-                    if candidate.get("type") == "string" and "pattern" not in candidate
+                    if candidate.get("type") == "string" and candidate.get("x-strip-whitespace") is True
                 )
                 (stored,) = (
                     candidate

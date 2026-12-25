@@ -60,6 +60,140 @@ def test_response_schema_contract(expected_error):
 
     with expected_error(ResponseValidationError):
         TestClient(fixture).get("/api/example")
+    from pydantic import ValidationError
+
+    from packages.backend.src.responses.common import ErrorDetail, Output
+    from packages.backend.src.responses.knowledge import Answer, NativeCitation, ReviewRecord
+
+    # 実応答型の委譲先Pydanticを通して厳密な型、列挙と旧応答の可変項目を独立に確認する。
+    assert Output.model_validate({"extra": "保持"}).model_dump() == {"extra": "保持"}
+    assert ErrorDetail.model_validate({"detail": "状態が変化しました。"}).model_dump() == {
+        "detail": "状態が変化しました。"
+    }
+    for invalid in ({"detail": 2}, {"detail": "失敗", "private": "秘密"}):
+        with expected_error(ValidationError):
+            ErrorDetail.model_validate(invalid)
+    native = {
+        "kind": "pivot",
+        "table": "t",
+        "sheet": "s",
+        "row": 1,
+        "column": 2,
+        "source_sheet": "sheet1",
+        "source_sheet_name": "明細",
+        "source_range": "A1:B2",
+    }
+    assert NativeCitation.model_validate(native).model_dump()["source_sheet_name"] == "明細"
+    for altered in ({"kind": "unknown"}, {"row": "1"}, {"column": True}):
+        with expected_error(ValidationError):
+            NativeCitation.model_validate(native | altered)
+    quote = {
+        "document": "doc",
+        "revision": "v1",
+        "number": 1,
+        "title": "手順",
+        "section": 1,
+        "heading": "明細",
+        "text": "2000",
+        "native": native,
+    }
+    answer = {
+        "request_id": "trace",
+        "inquiry_proof": "proof",
+        "answer": "2000",
+        "citations": [quote],
+        "status": "引用",
+    }
+    assert Answer.model_validate(answer).model_dump()["citations"][0]["native"]["sheet"] == "s"
+    with expected_error(ValidationError):
+        Answer.model_validate(answer | {"status": "推測"})
+    record = {
+        "id": "r",
+        "rule": "rule",
+        "reviewer": "person",
+        "time": "2026-12-25",
+        "trace": [],
+        "project": "p",
+        "verdict": "根拠不足",
+    }
+    assert ReviewRecord.model_validate(record).verdict == "根拠不足"
+    with expected_error(ValidationError):
+        ReviewRecord.model_validate(record | {"verdict": "承認済み"})
+    from packages.backend.src.responses.documents import ArchivedVersion, CatalogPage, DocumentVersion, SavedDraft
+    from packages.backend.src.responses.governance import ChangeImpact, OwnProfileContact
+
+    # 新旧画面の省略可能な型はNoneのみを除き、0・False・空の集合を勝手に欠測へ変えない。
+    identity = {"subject": "reader", "auditor": False, "admin": False}
+    assert Identity.model_validate(identity).model_dump(exclude_none=True) == identity
+    enabled = identity | {"catalog_paging": True, "catalog_views": True, "native_spreadsheets": False}
+    assert Identity.model_validate(enabled).model_dump(exclude_none=True) == enabled
+    with expected_error(ValidationError):
+        Identity.model_validate(identity | {"catalog_paging": False})
+    listing = {"number": 1, "total": 0, "rows": [], "spaces": [], "work": False, "metrics": False, "permitted": []}
+    assert CatalogPage.model_validate(listing).model_dump() == listing
+    assert CatalogPage.model_validate(listing | {"pending_total": 0}).model_dump() == listing | {
+        "pending_total": 0
+    }
+    with expected_error(ValidationError):
+        CatalogPage.model_validate(listing | {"pending_total": "0"})
+    change = {"receipt": "confirm", "generation": 1, "groups": [], "documents": [], "references": 0}
+    assert ChangeImpact.model_validate(change).model_dump() == change
+    extended = change | {
+        "sole": [],
+        "tickets": [],
+        "pending": [],
+        "reviews": [],
+        "grants": [],
+        "admin_possible": [],
+        "admin_retained": "owner",
+        "basis": "current",
+        "profile_generation": 0,
+    }
+    assert ChangeImpact.model_validate(extended).model_dump() == extended
+    profile = {"id": "reader", "name": "利用者", "display_name": "本人", "generation": 1}
+    assert OwnProfileContact.model_validate(profile).model_dump() == profile
+    assert OwnProfileContact.model_validate(profile | {"contact_status": "未確認"}).model_dump() == profile | {
+        "contact_status": "未確認"
+    }
+    confirmed = profile | {"contact_status": "確認済み", "verified_contact": "reader@example.invalid"}
+    assert OwnProfileContact.model_validate(confirmed).model_dump() == confirmed
+    with expected_error(ValidationError):
+        OwnProfileContact.model_validate(profile | {"contact_status": "推測"})
+    workbook = {"format_version": 1, "document": "a" * 32, "tables": [], "placements": []}
+    revision = {
+        "id": "v1",
+        "document": "a" * 32,
+        "title": "手順",
+        "author": "owner",
+        "created": "2026-12-25",
+        "number": 1,
+        "sections": [],
+    }
+    ordinary = revision | {"status": "公開済み", "attachments": [], "attachment_details": [], "metadata": {}}
+    comparison = {
+        "base": None,
+        "base_number": None,
+        "proposed": "v1",
+        "reason": None,
+        "changes": [],
+        "spreadsheet_changes": [],
+    }
+    draft = {"title": "手順", "text": "初版", "reason": None, "expected": 0, "generation": 1}
+    for model, data in ((DocumentVersion, ordinary), (ArchivedVersion, revision), (SavedDraft, draft)):
+        assert "spreadsheet" not in model.model_validate(data).model_dump()
+        version = model.model_validate(data | {"spreadsheet": workbook}).model_dump()
+        assert (
+            version["spreadsheet"]["document"] == revision["document"] and version["spreadsheet"]["tables"] == []
+        )
+        with expected_error(ValidationError):
+            model.model_validate(data | {"spreadsheet": workbook | {"format_version": "1"}})
+    assert "publication_comparison" not in DocumentVersion.model_validate(ordinary).model_dump()
+    assert (
+        DocumentVersion.model_validate(ordinary | {"publication_comparison": comparison}).model_dump()[
+            "publication_comparison"
+        ]
+        == comparison
+    )
     with expected_error(ValueError, match="公開操作"):
         validate_registry(catalog(), public_operations([*app.routes, *fixture.routes]))
 

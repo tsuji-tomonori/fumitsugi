@@ -25,6 +25,12 @@ def snapshot():
         "bulletin",
         "profile",
         "read-receipt",
+        "access",
+        "access-history",
+        "decision",
+        "field",
+        "governance",
+        "org-audit",
     }
     return {
         "rows": {

@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Path, Request
+from fastapi import Depends, FastAPI, Header, Path, Request
 from fastapi import Query as Parameter
 from fastapi.responses import JSONResponse, Response
 
@@ -95,14 +95,18 @@ async def conflict(_, exc):
     return JSONResponse({"detail": "同時に更新されました。再読み込みしてください。"}, status_code=409)
 
 
-def principal(request: Request):
-    claims = (
+def jwt_claims(request: Request):
+    return (
         request.scope.get("aws.event", {})
         .get("requestContext", {})
         .get("authorizer", {})
         .get("jwt", {})
         .get("claims", {})
     )
+
+
+def principal(request: Request):
+    claims = jwt_claims(request)
     if not claims.get("sub") or claims.get("token_use") != "access":
         raise Problem(401, "ログインが必要です。")
     scheme, _, access = request.headers.get("authorization", "").partition(" ")
@@ -126,8 +130,10 @@ def principal(request: Request):
 def session(request: Request, actor=Depends(principal)):
     pattern = request.scope["route"].path_format
     handoff = pattern in {"/api/search", "/api/answers"} or (
-        request.method == "GET" and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}"}
+        request.method == "GET"
+        and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}
     )
+    handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")
     read_only_preview = pattern == "/api/documents/{key}/approval-preview"
     with transaction(
         write=not handoff and not read_only_preview and (request.method != "GET" or "/documents/" in pattern)
@@ -167,13 +173,26 @@ def me(w: Wiki = W, catalog: bool = False):
         "admin": w.admin,
         "approval_graph_enabled": True if os.environ.get("FUMITSUGI_APPROVAL_GRAPH_ENABLED") == "1" else None,
         "native_spreadsheets": True if spreadsheet.native_enabled() else None,
-        **({"catalog_paging": True} if catalog else {}),
+        **({"catalog_paging": True, "catalog_views": True} if catalog else {}),
     }
 
 
-@app.get("/api/profile", response_model=gov_out.OwnProfile)
-def my_profile(w: Wiki = W):
-    return directory.own_profile(w)
+@app.get(
+    "/api/profile",
+    response_model=gov_out.OwnProfileContact,
+    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}},
+)
+def my_profile(request: Request, response: Response, contact: bool = False, w: Wiki = W):
+    response.headers["Cache-Control"] = "private, no-store"
+    if not contact:
+        return directory.own_profile(w)
+    address = directory.verified_contact(w, jwt_claims(request).get("username"))
+    # 外部確認中に利用停止が確定していれば、連絡先を含む応答は返さない。
+    w.refresh()
+    return directory.own_profile(w) | {
+        "contact_status": "確認済み" if address else "未確認",
+        "verified_contact": address,
+    }
 
 
 @app.put("/api/profile", response_model=gov_out.OwnProfile, responses=CONFLICT)
@@ -324,8 +343,9 @@ def catalog_page(
     metadata: str = "",
     space: str = "",
     references: Annotated[list[DocumentKey] | None, Parameter(max_length=200)] = None,
+    view: Literal["public", "workspace", "metrics"] = "public",
 ):
-    return catalog.page(w, number, metadata, space, references or [])
+    return catalog.page(w, number, metadata, space, references or [], view=view)
 
 
 @app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
@@ -406,11 +426,35 @@ def activity_detail(trace: UUID, scope: Literal["self", "organization"] = "self"
     return activity.history(w, scope, str(trace))
 
 
-@app.post("/api/activity/{trace}/inquiries", response_model=docs_out.Inquiry)
-def submit_inquiry(trace: UUID, request: Request, scope: Literal["self", "organization"] = "self", w: Wiki = W):
+@app.post(
+    "/api/activity/{trace}/inquiries",
+    response_model=docs_out.Inquiry,
+    description="問い合わせ本文は受け付けません。履歴のない回答からは本人用の受付情報が必要です。",
+    openapi_extra={
+        "x-answer-proof": {
+            "scope": "self",
+            "bound_to": ["subject", "trace"],
+            "invalid_status": 404,
+            "request_body": False,
+        }
+    },
+)
+def submit_inquiry(
+    trace: UUID,
+    request: Request,
+    scope: Literal["self", "organization"] = "self",
+    w: Wiki = W,
+    answer_proof: Annotated[
+        str | None,
+        Header(
+            alias="X-Fumitsugi-Answer",
+            description="回答から発行された受付情報。誤った証明値や他人の値は履歴不存在として扱います。",
+        ),
+    ] = None,
+):
     if request.headers.get("transfer-encoding") or request.headers.get("content-length", "0") != "0":
         raise Problem(422, "本文は受け付けません。")
-    return activity.inquire(w, str(trace), scope, request.headers.get("x-fumitsugi-answer"))
+    return activity.inquire(w, str(trace), scope, answer_proof)
 
 
 @app.get("/api/inquiries", response_model=list[docs_out.Inquiry])
@@ -436,10 +480,14 @@ def matches(w, query, document=None):
     return [permitted[key] for key in dict.fromkeys(ranked) if key in permitted]
 
 
-@app.post("/api/search", response_model=list[know_out.Citation])
+@app.post("/api/search", response_model=list[know_out.Citation], response_model_exclude_none=True)
 def search(body: Query, w: Wiki = W):
     hits = matches(w, body.query)[:20]
-    return current_hits(w, hits)
+    return [public_hit(hit) for hit in current_hits(w, hits)]
+
+
+def public_hit(hit):
+    return {key: value for key, value in hit.items() if key != "_native_stamp"}
 
 
 def current_hits(w, hits):
@@ -450,17 +498,34 @@ def current_hits(w, hits):
         doc = w.db.get("doc", key)
         if doc and w.visible(doc):
             permitted.add((key, doc["published"]))
-    return [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
+    result = []
+    for hit in hits:
+        if (hit["document"], hit["revision"]) not in permitted:
+            continue
+        if "_native_stamp" in hit:
+            rev = w.db.get("rev", hit["revision"])
+            if not rev or (rev.get("spreadsheet_digest"), rev.get("native_derivation")) != hit.get(
+                "_native_stamp"
+            ):
+                continue
+        result.append(hit)
+    return result
 
 
-@app.post("/api/answers", response_model=know_out.Answer)
+@app.post("/api/answers", response_model=know_out.Answer, response_model_exclude_none=True)
 def answer(body: AnswerQuery, w: Wiki = W):
     result = extract(body.query, matches(w, body.query, body.document))
     if current_hits(w, result["citations"]) != result["citations"]:
         result = extract(body.query, [])
     for hit in result["citations"]:
-        w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
-    return {**result, **activity.answer_receipt(w)}
+        w.event(
+            "回答参照",
+            {"id": hit["document"]},
+            hit["revision"],
+            section=hit["section"],
+            **({"native": hit["native"]} if hit.get("native") else {}),
+        )
+    return {**result, "citations": [public_hit(hit) for hit in result["citations"]], **activity.answer_receipt(w)}
 
 
 @app.get("/api/usage", response_model=list[docs_out.Usage])
@@ -511,6 +576,16 @@ def draft_store(key: str, body: PersonalDraft, w: Wiki = W):
 @app.get("/api/documents/{key}/versions", response_model=list[docs_out.PublishedVersion])
 def public_history(key: str, w: Wiki = W):
     return w.published_versions(key)
+
+
+@app.get(
+    "/api/documents/{key}/versions/{revision}",
+    response_model=docs_out.ArchivedVersion,
+    responses=CONFLICT,
+    description="編集権限と実際の公開履歴を確認し、固定された旧版本文・表計算だけを返す。通常の閲覧・添付の旧版リンクは許可しない。",
+)
+def archived_version(key: str, revision: DocumentKey, w: Wiki = W):
+    return w.archive(key, revision)
 
 
 @app.post("/api/documents/{key}/publication", response_model=docs_out.DocumentRecord, responses=CONFLICT)

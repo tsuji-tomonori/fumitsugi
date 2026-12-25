@@ -1,9 +1,19 @@
 import asyncio
 import base64
+from uuid import uuid4
 
 from approval_ui import graph_cards, parse_stage, route_value, selected_stage, stage_selection
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
-from editor import blocks, sections, suggestions, validate_title
+from editor import (
+    blocks,
+    external_href,
+    sections,
+    source_blocks,
+    structured_quote,
+    suggestions,
+    table_quotes,
+    validate_title,
+)
 from editor_contract import (
     BODY_REQUIRED,
     COVER_MAX_BYTES,
@@ -13,19 +23,23 @@ from editor_contract import (
     TITLE_REQUIRED,
 )
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
-from js import Event, Uint8Array, document
+from js import Event, Uint8Array, document, window
 from markdown_import import (
     attachment_spans,
     check_files,
     draft_attachment_names,
     missing_links,
     name_key,
+    reader_ranges,
     validate_sections,
 )
+from native_chart_ui import draw_chart, raw_chart
+from native_export_ui import Export
+from native_inline_ui import render as render_native
 from native_state import form_book, submission_data
 from native_table_ui import controls as native_controls
 from native_table_ui import draw_table
-from native_tables import marker_locations, source_with_markers
+from native_tables import all_locations, source_with_markers
 from navigation import address
 from organization_inputs import eligible_parents, leader_error
 from publication_review import render_comparison
@@ -51,6 +65,7 @@ from ui import (
     progress_summary,
     render,
     route_input,
+    section_pager,
     selected,
     state,
     validation,
@@ -59,23 +74,50 @@ from ui import (
 )
 
 
-async def create_doc():
-    obj = await request(
-        "documents",
-        "POST",
-        {"project": value("project"), **conditions()},
-    )
-    await open_doc({"id": obj["id"]}, True)
+async def created_document(project, pending):
+    proposed = {"project": project, **conditions()}
+    if pending.get("document") is not None:
+        if proposed != pending["command"]:
+            raise ValueError("文書は作成済みです。元の条件で文書を開いてから設定を変更してください。")
+        return pending["document"]
+    if pending.get("uncertain") and not window.confirm(
+        "前回の文書作成の結果が不明です。作業版一覧で重複がないことを確認して、再実行しますか？"
+    ):
+        raise ValueError("文書作成の再実行を中止しました。入力内容を保持しています。")
+    try:
+        obj = await request("documents", "POST", proposed)
+    except ServiceUnavailable as exc:
+        pending["uncertain"] = True
+        raise ValueError("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。") from exc
+    except ValueError:
+        # 認証・業務条件・入力エラーの明示的な拒否は再確認を要求しない。
+        raise
+    except Exception as exc:
+        pending["uncertain"] = True
+        raise ValueError("文書作成の結果を確認できませんでした。作業版一覧をご確認ください。") from exc
+    # POST成功を確認したら、その後の画面取得障害では同じ文書を開く操作だけ再試行する。
+    pending.clear()
+    pending.update(command=proposed, document=obj)
+    return obj
+
+
+async def open_created_document(obj):
+    try:
+        await open_doc(obj, True, recover_created=True)
+    except ServiceUnavailable as exc:
+        raise ValueError("文書は作成済みです。同じ条件で文書を開き直してください。") from exc
+    doc = state.get("view")
+    if not doc or doc["settings"]["id"] != obj["id"] or state.get("denied"):
+        raise ValueError("作成済みの文書を開けませんでした。")
+    return doc
+
+
+async def create_doc(pending):
+    await open_created_document(await created_document(value("project"), pending))
 
 
 async def prepare_import(project, intake, pending):
-    if project not in pending:
-        pending[project] = await request("documents", "POST", {"project": project, **conditions()})
-    obj = pending[project]
-    await open_doc(obj, True)
-    doc = state.get("view")
-    if not doc or doc["settings"]["id"] != obj["id"] or state.get("denied"):
-        raise ValueError("取り込み先の文書を開けませんでした。")
+    doc = await open_created_document(await created_document(project, pending))
     doc["intake"] = intake
     state["dirty"] = True
     state["message"] = "Markdownと添付を読み込みました。内容を確認して保存してください。"
@@ -153,10 +195,8 @@ def preview(event):
                 child.setAttribute("class", "attachment-link")
                 child.setAttribute("title", f"添付：{attachment}")
 
-    append("h3", value("title"))
-    for section in draft:
-        append("h4", section["heading"])
-        for tag, entries in blocks(section["text"]):
+    def draw_text(source):
+        for tag, entries in blocks(source):
             if tag == "table":
                 wrapper = document.createElement("div")
                 wrapper.className = "table-scroll"
@@ -183,6 +223,24 @@ def preview(event):
                     node.appendChild(parent)
                 for kind, text in pieces:
                     append_inline(parent, kind, text, allow_links=tag != "pre")
+
+    append("h3", value("title"))
+    tables = {table["id"]: table for table in native[1]["tables"]} if native and native[1] else {}
+    charts = {chart["id"]: chart for chart in native[1].get("chart_views", [])} if native and native[1] else {}
+    for section in draft:
+        append("h4", section["heading"])
+        pos = 0
+        for start, end, identifier, is_chart in all_locations(section["text"]) if tables or charts else []:
+            draw_text(section["text"][pos:start])
+            block = document.createElement("div")
+            block.className = "native-preview"
+            target.appendChild(block)
+            if is_chart:
+                raw_chart(block, native[1], charts[identifier])
+            else:
+                render_native(block, tables[identifier], False)
+            pos = end
+        draw_text(section["text"][pos:])
 
 
 def cover_candidates(doc, kept, uploads):
@@ -339,6 +397,59 @@ async def save():
     state["message"] = "公開申請しました。" if view.get("publication_plan") else "公開しました。"
 
 
+def personal_signature():
+    files = file_list(document.getElementById("files").files)
+    native = document.getElementById("native-book")
+    grid = document.getElementById("native-grid-dialog")
+    return (
+        value("title"),
+        value("body"),
+        value("revision-reason"),
+        str(native.value) if native else None,
+        tuple(selected("keep-files")),
+        tuple((str(f.name), int(f.size), int(f.lastModified)) for f in files),
+        tuple(selected("doc-metadata")),
+        str(document.getElementById("cover-attachment").value),
+        bool(document.querySelector("[data-native-editing]")),
+        bool(grid and grid.open),
+    )
+
+
+def personal_finished(saved, signature):
+    latest = personal_signature() != signature
+    state["personal"] = saved
+    state["view"].pop("intake", None)
+    state.update(use_personal=True, dirty=latest, message="下書きを保存しました。")
+    if latest:
+        state["preserve_editor_after_save"] = True
+        notify("下書きは保存されました。保存中に変更した入力は未保存のままこの画面に保持しています。")
+
+
+async def personal_request(key, body):
+    try:
+        saved = await request("documents/" + key + "/personal-draft", "PUT", body)
+        if (
+            not isinstance(saved, dict)
+            or type(saved.get("generation")) is not int
+            or saved["generation"] != body["generation"] + 1
+            or type(saved.get("expected")) is not int
+            or saved["expected"] != body["expected"]
+            or any(saved.get(key) != body.get(key) for key in ("title", "text", "reason"))
+            or not isinstance(saved.get("attachments"), list)
+            or ("spreadsheet" in body and not isinstance(saved.get("spreadsheet"), dict))
+        ):
+            raise ServiceUnavailable("保存応答と送信した版が一致しません。再試行してください。")
+        return saved
+    except ServiceUnavailable:
+        # A server commit may have preceded an incomplete or unavailable response.
+        raise
+    except ValueError:
+        # A definitive refusal (including an obsolete session) cannot be replayed
+        # instead of the next corrected input.
+        state.pop("personal_retry", None)
+        raise
+
+
 async def keep_personal():
     text = value("body")
     if len(text.encode()) > PERSONAL_DRAFT_BODY_MAX_BYTES:
@@ -351,30 +462,60 @@ async def keep_personal():
     notify("下書きを保存中…")
     try:
         settings = state["view"]["settings"]
-        attachments = await collect_attachments()
+        signature = personal_signature()
         native = submission_data(text, settings["id"])
-        body = dict(
+        attachments = await collect_attachments()
+        if personal_signature() != signature:
+            raise ValueError("保存の準備中に入力が変わりました。新しい入力を保持しているので再試行してください。")
+        candidate = dict(
             title=value("title"),
             text=text,
             reason=value("revision-reason") or None,
             **({"spreadsheet": native[1]} if native else {}),
-            generation=(state.get("personal") or {}).get("generation", 0),
             expected=settings["sequence"],
             attachments=attachments,
             metadata=selected("doc-metadata"),
             cover_attachment=str(document.getElementById("cover-attachment").value) or None,
         )
-        state["personal"] = await request("documents/" + settings["id"] + "/personal-draft", "PUT", body)
+        pending = state.get("personal_retry")
+        if pending and pending["document"] == settings["id"]:
+            prior = pending["body"]
+            if prior["expected"] != settings["sequence"]:
+                state.pop("personal_retry", None)
+                raise ValueError(
+                    "公開版が更新されました。未確定の保存内容はこの画面に保持しています。最新版を確認してください。"
+                )
+            # An uncertain earlier PUT must be resolved before saving a changed local snapshot.
+            saved = await personal_request(settings["id"], prior)
+            state["personal"] = saved
+            state.pop("personal_retry", None)
+            if candidate == {k: v for k, v in prior.items() if k not in ("generation", "retry_id")}:
+                personal_finished(saved, signature)
+                return
+            if personal_signature() != signature:
+                state.update(use_personal=True, dirty=True, preserve_editor_after_save=True)
+                notify("前回の保存は確定しました。新しい入力は未保存です。再試行してください。")
+                return
+        body = {
+            **candidate,
+            "generation": (state.get("personal") or {}).get("generation", 0),
+            "retry_id": uuid4().hex,
+        }
+        state["personal_retry"] = {"document": settings["id"], "body": body}
+        saved = await personal_request(settings["id"], body)
+        state.pop("personal_retry", None)
+        personal_finished(saved, signature)
     except StaleDecision as exc:
+        state.pop("personal_retry", None)
         if form_book() is None:
             raise
         raise ValueError(
             f"保存が競合しました。本文と表の入力はこの画面に残っています。最新版を別タブで確認してください。{exc}"
         ) from exc
     except ServiceUnavailable as exc:
-        raise ValueError(f"下書きの保存を確認できませんでした。入力内容はこの画面に残っています。{exc}") from exc
-    state["view"].pop("intake", None)
-    state.update(use_personal=True, dirty=False, message="下書きを保存しました。")
+        raise ValueError(
+            f"下書きの保存を確認できませんでした。入力内容はこの画面に残っています。再試行できます。{exc}"
+        ) from exc
 
 
 def open_submission(event):
@@ -449,7 +590,13 @@ async def load_personal():
 
 
 async def show_versions(key):
+    state["history_detail"] = None
     state["versions"] = await request("documents/" + key + "/versions")
+
+
+async def show_archived_version(key, revision):
+    state["history_detail"] = None
+    state["history_detail"] = await request("documents/" + key + "/versions/" + revision)
 
 
 PUBLICATION_CONFIRMATIONS = {
@@ -544,46 +691,59 @@ async def download(key, name, work, revision=None):
         raise ResourceUnavailable(UNAVAILABLE) from exc
 
 
-def draw_attachment_inline(kind, text, doc, work):
-    parts = list(attachment_spans(text, doc["attachments"])) if kind == "span" else []
-    if not any(name for _, _, name in parts):
+def draw_inline_links(kind, text, doc, work, selected=None):
+    parts = list(reader_ranges(text, doc.get("attachments", []), external_href)) if kind == "span" else []
+    if not any(link_kind for _, link_kind, _, _ in parts):
         return False
-    for tag, label, name in parts:
-        if not name:
-            getattr(t, tag)(label)
+
+    for label, link_kind, target, (first, last) in parts:
+        start, end = (max(first, selected[0]), min(last, selected[1])) if selected else (0, 0)
+        quoted = start == first and end == last
+        if not link_kind:
+            draw_evidence([("span", label)], (start - first, end - first) if start < end else None)
+        elif link_kind == "external":
+            t.a(
+                label,
+                href=target,
+                target="_blank",
+                rel="noopener noreferrer",
+                **({"data_reader_quote": True} if quoted else {}),
+            )
         elif work:
-            button(label, download, doc["document"], name, work, doc.get("id"), style="attachment-link")
+            button(label, download, doc["document"], target, work, doc.get("id"), style="attachment-link")
         else:
-            reader_attachment_button(name, doc, inline_label=label)
+            reader_attachment_button(target, doc, inline_label=label, quoted=quoted)
     return True
 
 
-def draw_body_pieces(pieces, excerpt, doc, work):
-    draw_evidence(pieces, excerpt, render=lambda kind, text: draw_attachment_inline(kind, text, doc, work))
+def draw_body_pieces(pieces, bounds, doc, work):
+    draw_evidence(
+        pieces, bounds, render=lambda kind, text, selected: draw_inline_links(kind, text, doc, work, selected)
+    )
 
 
 def draw_body_section(section, excerpt, doc, work):
-    for tag, entries in blocks(section["text"]):
+    for tag, entries, source in source_blocks(section["text"]):
         if tag == "table":
             with t.div(classes="table-scroll", tabindex="0"), t.table():
-                for j, row in enumerate(entries):
+                for j, (row, raw) in enumerate(zip(entries, source, strict=True)):
                     with t.tr():
-                        for cell in row:
+                        for cell, bounds in zip(row, table_quotes(raw, excerpt), strict=True):
                             with t.td() if j else t.th(scope="col"):
-                                draw_body_pieces(cell, excerpt, doc, work)
+                                draw_body_pieces(cell, bounds, doc, work)
             continue
         with getattr(t, tag)():
             if tag in ("ol", "ul"):
-                for pieces in entries:
+                for pieces, raw in zip(entries, source, strict=True):
                     with t.li():
-                        draw_body_pieces(pieces, excerpt, doc, work)
+                        draw_body_pieces(pieces, structured_quote(raw, excerpt, tag), doc, work)
             elif tag == "pre":
-                draw_evidence(entries, excerpt)
+                draw_evidence(entries, structured_quote(source, excerpt, tag))
             else:
-                draw_body_pieces(entries, excerpt, doc, work)
+                draw_body_pieces(entries, structured_quote(source, excerpt, tag), doc, work)
 
 
-def content(doc, work=False, *, show_attachments=True, show_revision=True):
+def content(doc, work=False, *, show_attachments=True, show_revision=True, scope="reader"):
     if work and doc["title"]:
         t.h2(doc["title"])
     if doc.get("metadata"):
@@ -598,27 +758,33 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True):
             if targeted:
                 t.p("引用した節", classes="badge")
             excerpt = state.get("reader_excerpt") if targeted else None
+            reference = state.get("reader_native") if targeted else None
             book = doc.get("spreadsheet")
             if book:
                 tables = {table["id"]: table for table in book["tables"]}
                 shown, pos = set(), 0
-                for start, end, identifier in marker_locations(section["text"]):
+                charts = {chart["id"]: chart for chart in book.get("chart_views", [])}
+                for start, end, identifier, is_chart in all_locations(section["text"]):
                     draw_body_section({"text": section["text"][pos:start]}, excerpt, doc, work)
-                    if identifier in tables:
-                        draw_table(tables[identifier])
+                    if is_chart and identifier in charts:
+                        draw_chart(book, charts[identifier], scope, reference=reference)
+                    elif identifier in tables:
+                        draw_table(tables[identifier], book, scope, reference=reference)
                         shown.add(identifier)
                     pos = end
                 draw_body_section({"text": section["text"][pos:]}, excerpt, doc, work)
                 for ref in book["placements"]:
                     if ref["section"] == i and ref["table"] not in shown:
-                        draw_table(tables[ref["table"]])
+                        draw_table(tables[ref["table"]], book, scope, reference=reference)
             else:
                 draw_body_section(section, excerpt, doc, work)
+    if not work and scope == "reader" and doc.get("spreadsheet") and doc.get("id"):
+        Export(doc, save_attachment).controls()
     if show_attachments:
         attachment_list(doc, work)
 
 
-def reader_attachment_button(name, doc, *, inline_label=None):
+def reader_attachment_button(name, doc, *, inline_label=None, quoted=False):
     def click(event):
         event.preventDefault()
         trigger = event.currentTarget
@@ -660,6 +826,7 @@ def reader_attachment_button(name, doc, *, inline_label=None):
         type="button",
         classes="attachment-link" if inline_label else "",
         on_click=click,
+        **({"data_reader_quote": True} if quoted else {}),
     )
     t.small(
         classes="reader-file-status",
@@ -894,6 +1061,12 @@ def edit_page():
                     + "　"
                     + (version["reason"] or "改訂理由なし")
                 )
+                button("この公開版の内容を確認", show_archived_version, settings_doc["id"], version["id"])
+            archived = state.get("history_detail")
+            if archived and archived["document"] == settings_doc["id"]:
+                with t.section(aria_label="公開履歴の固定版", data_archive_revision=archived["id"]):
+                    t.h3("公開履歴の固定版（編集・再計算なし）")
+                    content(archived, work=True, show_attachments=False, scope="archive")
             if doc.get("can_configure"):
                 t.p("通常の改訂では閲覧権を維持します。掲載停止や閲覧範囲変更後は再承認が必要です。")
                 for action in (
@@ -983,19 +1156,28 @@ def edit_page():
         approval_preview_controls()
         return
     if state["projects"]:
+        pending_create = {}
         with t.details(classes="panel create", data_edit="true"):
             t.summary("文書を作成")
             choices("project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True)
             with t.details(on_input=update_summary):
                 t.summary(condition_summary({}))
                 restrictions({})
-            button("執筆を始める", create_doc, style="primary", validate=True, cancel=True)
-            import_form(prepare_import, sections)
+            button("執筆を始める", create_doc, pending_create, style="primary", validate=True, cancel=True)
+            import_form(prepare_import, sections, pending_create)
     pending = [row for row in state["docs"] if (row.get("progress") or {}).get("can_vote")]
     others = [row for row in state["docs"] if row not in pending]
-    for heading, rows in (("自分が担当する公開承認", pending), ("作業版と公開承認の履歴", others)):
+    page = state.get("section_page")
+    if page:
+        section_pager("編集・承認", page)
+    pending_count = page["pending_total"] if page else len(pending)
+    other_count = page["total"] - pending_count if page else len(others)
+    for heading, rows, count in (
+        ("自分が担当する公開承認", pending, pending_count),
+        ("作業版と公開承認の履歴", others, other_count),
+    ):
         if rows:
-            t.h2(f"{heading}（{len(rows)}件）")
+            t.h2(f"{heading}（{count}件）")
         for row in rows:
             with t.div(classes="entry"):
                 link(row["title"], address("編集・承認", row["id"]), style="actionlink")
@@ -1205,6 +1387,22 @@ async def load_profile():
     state["profile"] = await request("profile")
 
 
+async def load_profile_contact():
+    profile = state["profile"]
+    profile.pop("verified_contact", None)
+    profile.pop("contact_status", None)
+    previous = document.getElementById("profile-contact-value")
+    if previous:
+        previous.textContent = "連絡先：確認中"
+    try:
+        state["profile"] = await request("profile?contact=true")
+    except Exception:
+        if previous:
+            previous.textContent = "連絡先：未確認"
+        raise
+    state["dirty"] = False
+
+
 async def save_profile(profile):
     await request(
         "profile",
@@ -1220,6 +1418,13 @@ def organizations():
     if group is None:
         button("自分のプロフィールを確認", load_profile, element_id="profile-open")
         if profile := state.get("profile"):
+            button("確認済みの連絡先を確認", load_profile_contact, element_id="profile-contact")
+            if "contact_status" in profile:
+                t.p(
+                    "連絡先：" + (profile.get("verified_contact") or "未確認"),
+                    classes="muted",
+                    id="profile-contact-value",
+                )
             with t.div(classes="panel", data_edit="true", id="profile-editor"):
                 field("my-name", "自分の氏名", profile["name"], count_characters=True)
                 field("my-display", "自分の表示名", profile["display_name"], count_characters=True)

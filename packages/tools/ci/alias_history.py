@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
@@ -36,16 +37,45 @@ def collect(cfn, functions, site_sha):
         aliases[key] = {"version": version, "source_sha": origin, "code_sha256": config["CodeSha256"]}
         if key == "Api":
             variables = config.get("Environment", {}).get("Variables", {})
-            for feature, format_key, enabled_key in (
-                ("approval_graph", "FUMITSUGI_APPROVAL_GRAPH_FORMAT", "FUMITSUGI_APPROVAL_GRAPH_ENABLED"),
-                ("native_spreadsheet", "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT", "FUMITSUGI_NATIVE_SPREADSHEETS"),
+            for feature, format_key, enabled_key, versions in (
+                ("approval_graph", "FUMITSUGI_APPROVAL_GRAPH_FORMAT", "FUMITSUGI_APPROVAL_GRAPH_ENABLED", ("1",)),
+                (
+                    "native_spreadsheet",
+                    "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT",
+                    "FUMITSUGI_NATIVE_SPREADSHEETS",
+                    ("1", "2"),
+                ),
             ):
-                if variables.get(format_key) == "1":
-                    enabled = variables.get(enabled_key)
+                version_marker = variables.get(format_key)
+                enabled = variables.get(enabled_key)
+                if version_marker is not None or enabled is not None:
+                    if version_marker not in versions and not (version_marker is None and enabled == "0"):
+                        raise ValueError(f"公開中の{feature}の読取り形式を確認できません。")
+                    if version_marker is None:
+                        continue
                     if enabled not in ("0", "1"):
                         raise ValueError(f"公開中の{feature}の有効化状態を確認できません。")
-                    aliases[key][feature + "_format"] = 1
+                    aliases[key][feature + "_format"] = int(version_marker)
                     aliases[key][feature + "_enabled"] = enabled == "1"
+            contract = variables.get("FUMITSUGI_SHARED_READER_SHA256")
+            if contract is not None or aliases[key].get("native_spreadsheet_format") == 2:
+                if not isinstance(contract, str) or not re.fullmatch("[a-f0-9]{64}", contract):
+                    raise ValueError("公開中APIの共同読取り契約を確認できません。")
+                aliases[key]["reader_contract"] = contract
+            if aliases[key].get("native_spreadsheet_format") == 2:
+                for feature, run_key in (
+                    ("approval_graph", "FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"),
+                    ("native_spreadsheet", "FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"),
+                ):
+                    run = variables.get(run_key)
+                    enabled = aliases[key].get(feature + "_enabled")
+                    if (
+                        not isinstance(run, str)
+                        or not re.fullmatch("0|[1-9][0-9]*", run)
+                        or ((run != "0") != (enabled is True))
+                    ):
+                        raise ValueError(f"公開中の{feature}の有効化証跡を確認できません。")
+                    aliases[key][feature + "_activation_run"] = int(run) or None
     return {"release_sha": site_sha, "functions": aliases}
 
 

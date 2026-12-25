@@ -66,7 +66,7 @@ module.exports = async function operationTrace(browser, origin) {
             assert.equal(query,"workspace=true&document="+document);
             query="workspace=true&document={key}";
           }
-          assert.ok(["","catalog=true","workspace=true","workspace=true&document={key}"].includes(query),"未登録の照会条件");
+          assert.ok(["","catalog=true","workspace=true","workspace=true&document={key}","view=workspace&number=1"].includes(query),"未登録の照会条件");
           return [req.method(),normalized,status,query];
         });
         // Compare all browser requests, not just POSTs. Server-side report repeats the comparison independently.
@@ -77,7 +77,7 @@ module.exports = async function operationTrace(browser, origin) {
           create:[...auto,one,["POST","/api/documents",201,""],["GET",draft,200,""]],
           open:[...auto,one,["GET","/api/me",200,""],["GET",doc,200,"workspace=true"],["GET",draft,200,""]],
           preview:[],cancel:[],draft:[["PUT",draft,200,""]],
-          submit:[...auto,["GET","/api/documents",200,"workspace=true"],["POST",doc+"/revisions",201,""]],
+          submit:[...auto,["GET","/api/catalog",200,"view=workspace&number=1"],["POST",doc+"/revisions",201,""]],
         };
         assert.deepEqual(rows.map(row=>JSON.stringify(row)).sort(),expected[name].map(row=>JSON.stringify(row)).sort(),name);
         await verify();

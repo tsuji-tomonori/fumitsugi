@@ -87,9 +87,8 @@ def draw_failures(problems):
     return chooser if first is None and additions else first
 
 
-def import_form(start, parse_sections):
+def import_form(start, parse_sections, pending):
     files = []
-    pending = {}
 
     def descriptors():
         return [(file.name, file.size) for file in files]

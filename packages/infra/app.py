@@ -13,6 +13,7 @@ from aws_cdk import (
     App,
     CfnOutput,
     CfnParameter,
+    CfnResource,
     Duration,
     Environment,
     RemovalPolicy,
@@ -68,9 +69,9 @@ from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 
 if __package__:
-    from .approval_graph_floor import GRAPH_FORMAT, deployment_configuration
+    from .approval_graph_floor import GRAPH_FORMAT, NATIVE_READER_FORMAT, deployment_configuration, reader_contract
 else:
-    from approval_graph_floor import GRAPH_FORMAT, deployment_configuration
+    from approval_graph_floor import GRAPH_FORMAT, NATIVE_READER_FORMAT, deployment_configuration, reader_contract
 
 
 class PortalStack(Stack):
@@ -138,7 +139,10 @@ class PortalStack(Stack):
             code=code,
             runtime=fn.Runtime.PYTHON_3_14,
             handler="packages.backend.src.operations.notify",
-            environment={"DELIVERY_ARN": delivery.state_machine_arn},
+            environment={
+                "DELIVERY_ARN": delivery.state_machine_arn,
+                "FAILURE_LOG_GROUP": operations.log_group_name,
+            },
             timeout=Duration.seconds(20),
         )
         delivery.grant_start_execution(reporter)
@@ -233,6 +237,9 @@ class PortalStack(Stack):
                 **options,
             )
 
+        contract = reader_contract(asset_root / "build/lambda")
+        if approval_graph["floor"] is not None and approval_graph["floor"]["reader_contract"] != contract:
+            raise ValueError("共同床の読取り契約と配備するAPIの保存形式が一致しません。")
         backend = function(
             "ApiHandler",
             "packages.backend.src.api.handler",
@@ -244,8 +251,11 @@ class PortalStack(Stack):
                 "ORIGIN_SECRET": origin_key,
                 "FUMITSUGI_APPROVAL_GRAPH_FORMAT": str(GRAPH_FORMAT),
                 "FUMITSUGI_APPROVAL_GRAPH_ENABLED": "1" if approval_graph["enabled"] else "0",
-                "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": str(GRAPH_FORMAT),
+                "FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN": str(approval_graph["activation_run"] or 0),
+                "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": str(NATIVE_READER_FORMAT),
+                "FUMITSUGI_SHARED_READER_SHA256": contract,
                 "FUMITSUGI_NATIVE_SPREADSHEETS": "0",
+                "FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN": "0",
             },
         )
         worker = function(
@@ -307,6 +317,7 @@ class PortalStack(Stack):
             mfa_second_factor=cognito.MfaSecondFactor(otp=True, sms=False),
             removal_policy=RemovalPolicy.RETAIN,
         )
+        pool.node.default_child.user_pool_tags = {"Application": "Fumitsugi"}
         invitation = function(
             "DirectoryInvite", "packages.backend.src.directory.provision", environment={"POOL": pool.user_pool_id}
         )
@@ -444,6 +455,9 @@ class PortalStack(Stack):
             "UserPool": pool.user_pool_id,
         }.items():
             CfnOutput(self, key, value=value)
+        for resource in self.node.find_all():
+            if isinstance(resource, CfnResource):
+                resource.add_metadata("FumitsugiConstruct", resource.node.path)
 
 
 if __name__ == "__main__":

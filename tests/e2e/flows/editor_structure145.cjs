@@ -3,7 +3,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {createHash}=require("node:crypto");
 
-module.exports=async function editorStructure145(browser,origin,folder=process.env.FUMITSUGI_EDITOR_STRUCTURE_DIR){
+module.exports=async function editorStructure145(browser,origin,folder=process.env.FUMITSUGI_EDITOR_STRUCTURE_DIR,guideCapture){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
   const paragraph="精算票を確認します。";
@@ -50,7 +50,8 @@ module.exports=async function editorStructure145(browser,origin,folder=process.e
         console.log("QA133 IME取消観測",width,JSON.stringify(cancelEvents),JSON.stringify(cancelled));
         await truth(original,"変換を取り消して選択前の原文を保持する");
         assert.equal(cancelled,paragraph,"取消後も整形済み本文を保持する");
-        assert.equal(await page.evaluate(()=>getSelection().toString()),"精算票","取消前の選択も復元する");
+        assert.equal(await page.evaluate(()=>getSelection().toString()),"精算票","[rich-ime-cancel-preserves] 取消前の選択も復元する");
+        if(guideCapture&&!touch)await guideCapture(page,"100-rich-ime-cancel",body.locator('p[data-rich-block="p"]').first());
         await activate(button("元に戻す"));await truth(original,"取消だけでは履歴を増やさない");
         // 確定は取り消しと別の実入力経路。Ctrl+Z、やり直し後とも原文と比較する。
         await focus("p");for(let i=0;i<3;i++)await page.keyboard.press("Shift+ArrowRight");
@@ -67,7 +68,8 @@ module.exports=async function editorStructure145(browser,origin,folder=process.e
         await capture("heading");
         await activate(button("元に戻す"));await truth(original,"見出し取り消し");await activate(button("やり直す"));await truth(original.replace(paragraph,"### "+paragraph),"見出しやり直し");
         await focus("h3");await activate(button("箇条書き"));await truth(original.replace(paragraph,"- "+paragraph),"箇条書き");assert.equal(await target("list").getAttribute("data-marker"),"-");
-        await focus("list");await activate(button("番号付きリスト"));await truth(original.replace(paragraph,"1. "+paragraph),"番号付きリスト");assert.equal(await target("list").getAttribute("data-marker"),"1.");
+        await focus("list");await activate(button("番号付きリスト"));await truth(original.replace(paragraph,"1. "+paragraph),"[rich-structure-controls] 番号付きリスト");assert.equal(await target("list").getAttribute("data-marker"),"1.");
+        if(guideCapture&&!touch)await guideCapture(page,"100-rich-structure-tools",page.locator("#rich-tools"));
         await capture("numbered-list");
         await focus("list");await activate(button("節見出し"));await truth(original.replace(paragraph,"## "+paragraph),"節見出し");assert.equal(await target("h2").innerText(),paragraph);
         await focus("h2");await activate(button("標準"));await truth(original,"標準本文に戻す");
@@ -91,6 +93,8 @@ module.exports=async function editorStructure145(browser,origin,folder=process.e
           assert.equal(await cell.innerText(),"交通費");await truth(final,"表セルの変換取消も原文を保持する");
           assert.equal(await page.evaluate(()=>getSelection().toString()),"交通費","表セルの選択も復元する");
         }finally{await cellSession.detach()}
+        assert.equal(await row.getByRole("textbox",{name:"表のセル 2",exact:true}).innerText(),"領収書","[rich-table-row]");
+        if(guideCapture&&!touch)await guideCapture(page,"100-rich-table-row",row);
         await activate(button("Markdown原文"));await truth(final,"原文への往復");await activate(button("整形編集"));assert.equal(await row.getByRole("textbox",{name:"表のセル 2",exact:true}).innerText(),"領収書");
         await capture("table");
         const response=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/documents/"+doc.id+"/personal-draft");
@@ -98,6 +102,8 @@ module.exports=async function editorStructure145(browser,origin,folder=process.e
         await page.getByText("下書きを保存しました。",{exact:true}).waitFor();await page.reload();await activate(button("自分の作業を読み込む"));await activate(button("整形編集"));
         assert.equal(await source.inputValue(),final);assert.equal(await body.locator("table tr").last().innerText(),"交通費\t領収書");assert.equal(await body.locator("pre").first().innerText(),"```settings\n## 設定用見出し\nvalue = [1,2]\n```");assert.deepEqual(writes,["PUT"]);
         const pub=await fixture.request.get(new URL("api/documents/"+doc.id,origin).href,{headers:{Authorization:"Bearer browser-fixture","X-Test-Screen":"fixture"}});assert.equal(pub.status(),200);const view=await pub.json();assert.equal(view.id,record.published);assert.equal(view.sections[0].text,paragraph+"\n\n"+raw);
+        assert.equal(await body.locator("pre").first().innerText(),"```settings\n## 設定用見出し\nvalue = [1,2]\n```","[rich-fence-save]");
+        if(guideCapture&&!touch)await guideCapture(page,"100-rich-raw-preserved",body.locator("pre").first());
         await capture("reloaded");const restored=await source.inputValue();
         const request=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/documents/"+doc.id+"/revisions");
         await require("./publication145.cjs").submitPublication(page);const publicationResponse=await request;assert.equal(publicationResponse.status(),201);

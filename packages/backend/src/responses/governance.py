@@ -13,6 +13,7 @@ class Identity(Output):
     approval_graph_enabled: bool | None = None
     native_spreadsheets: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     catalog_paging: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
+    catalog_views: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FieldDefinition(Output):
@@ -158,3 +159,10 @@ class ChangeAudit(Output):
 
 class OwnProfile(Profile):
     generation: int
+
+
+class OwnProfileContact(OwnProfile):
+    contact_status: Literal["確認済み", "未確認"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    verified_contact: str | None = Field(default=None, exclude_if=lambda value: value is None)

@@ -423,7 +423,7 @@ def test_parallel_access_graph(client, monkeypatch, tmp_path, first):
 def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first):
     """両機能を停止しても表付き公開版と承認中の原本を保持し、旧クライアントによる表の消失・段階の省略・権限の早期付与を拒む。"""
     from packages.backend.src.spreadsheet import Workbook
-    from tests.test_native_spreadsheets import workbook
+    from tests.test_native_spreadsheets import managed_workbook, payload
 
     project, _, _ = seed(client, monkeypatch)
     monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
@@ -433,11 +433,17 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
     created = request(client, "POST", "/api/documents", {"project": project}, 201)
     key = created["id"]
     url = "/api/documents/" + key
-    old_book = workbook(key, 2000)
-    new_book = workbook(key, 4000)
+    old_book = managed_workbook(key, 2000)
+    new_book = managed_workbook(key, 4000)
     old_canonical = Workbook.model_validate(old_book).model_dump()
     new_canonical = Workbook.model_validate(new_book).model_dump()
-    body = {"title": "表付き文書", "sections": [{"heading": "明細", "text": ""}]}
+    from packages.backend.src.native_review import derivation_receipt
+
+    markers = payload(created, old_book)["sections"]
+    assert markers == payload(created, new_book)["sections"]
+    body = {"title": "表付き文書", "sections": [{"heading": "明細", "text": markers[0]["text"]}]}
+    assert len(old_canonical["tables"]) == len(new_canonical["tables"]) == 2
+    assert len(old_canonical["chart_views"]) == len(new_canonical["chart_views"]) == 2
     published = request(
         client, "POST", url + "/revisions", {**body, "expected": created["sequence"], "spreadsheet": old_book}, 201
     )
@@ -478,7 +484,11 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
     original_bytes = old_file.read_bytes(), new_file.read_bytes()
     with transaction() as db:
         before_digests = [db.get("rev", rev)["spreadsheet_digest"] for rev in (old_id, new_id)]
+        before_derivations = [db.get("rev", rev)["native_derivation"] for rev in (old_id, new_id)]
     assert before_digests[0] != before_digests[1]
+    assert before_derivations == [derivation_receipt(old_canonical), derivation_receipt(new_canonical)]
+    assert before_derivations[0] != before_derivations[1]
+    assert [json.loads(raw)["native_derivation"] for raw in original_bytes] == before_derivations
 
     monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "0")
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "0")
@@ -601,8 +611,163 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
             key + "/" + name for name in (second, first, "joint")
         ]
         assert [db.get("rev", rev)["spreadsheet_digest"] for rev in (old_id, new_id)] == before_digests
+        assert [db.get("rev", rev)["native_derivation"] for rev in (old_id, new_id)] == before_derivations
         assert db.get("doc", key)["published"] == new_id
     assert (old_file.read_bytes(), new_file.read_bytes()) == original_bytes
+
+
+def test_joint_off_native_layout_reader(client, monkeypatch, tmp_path):
+    """複数シートの新形式を両機能停止後も読み、版・式・集計・グラフ・非表示・権限を保ち暗黙の変更を拒む。"""
+    from copy import deepcopy
+
+    from packages.backend.src import native_evidence
+    from packages.backend.src.native_review import derivation_receipt
+    from packages.backend.src.spreadsheet import Workbook
+    from packages.model.src import spreadsheet_chart as charts
+    from packages.model.src import spreadsheet_layout as layout
+    from packages.model.src import spreadsheet_pivot as pivots
+    from tests.test_native_sheets import cross_pivot_chart, select_sheet
+    from tests.test_native_spreadsheets import payload
+
+    project, _, _ = seed(client, monkeypatch)
+    monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    created = request(client, "POST", "/api/documents", {"project": project}, 201)
+    key = created["id"]
+    url = "/api/documents/" + key
+    grid, source, target, old_book = cross_pivot_chart(key)
+    old_book = deepcopy(old_book)
+    old_canonical = Workbook.model_validate(old_book).model_dump()
+    old = request(client, "POST", url + "/revisions", payload(created, old_book), 201)
+    assert old["published"] and not old["draft"]
+    stages = [
+        {"id": "a", "assignee": "person/review-a"},
+        {"id": "b", "assignee": "person/review-b"},
+        {"id": "join", "assignee": "person/lead", "after": ["a", "b"]},
+    ]
+    configured = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "expected": old["sequence"],
+            "project": project,
+            "steps": stages,
+            "request_access": True,
+            "access_steps": stages,
+        },
+    )
+    select_sheet(grid, source)
+    grid.select(1, 1)
+    grid.write("40", kind="number")
+    grid.sheet_hide(True)
+    new_book = deepcopy(old_book)
+    new_book["tables"][0] = grid.table
+    new_canonical = Workbook.model_validate(new_book).model_dump()
+    draft = request(client, "POST", url + "/revisions", payload(configured, new_book), 201)
+    revisions = [old["published"], draft["draft"]]
+    assert draft["published"] == revisions[0] and revisions[0] != revisions[1]
+    paths = [tmp_path / "objects" / i for i in revisions]
+    originals = [p.read_bytes() for p in paths]
+    receipts = [derivation_receipt(book) for book in (old_canonical, new_canonical)]
+    with transaction() as db:
+        digests = [db.get("rev", i)["spreadsheet_digest"] for i in revisions]
+        assert [db.get("rev", i)["native_derivation"] for i in revisions] == receipts
+    assert digests[0] != digests[1] and receipts[0] != receipts[1]
+    assert [json.loads(raw)["native_derivation"] for raw in originals] == receipts
+    login("reader")
+    access = request(client, "POST", url + "/access-requests", {}, 201)
+    request(client, "GET", url, status=404)
+
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "0")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "0")
+    login("owner")
+    assert request(client, "GET", "/api/me") == {"subject": "owner", "auditor": False, "admin": False}
+
+    def check_layout(response, which, amount, hidden):
+        book = response["spreadsheet"]
+        assert response["id"] == revisions[which]
+        assert book == [old_canonical, new_canonical][which]
+        table = book["tables"][0]
+        assert table["layout_version"] == 1 and len(table["sheets"]) == 2
+        assert layout.sheet(table, source).get("hidden", False) is hidden
+        assert {s["id"] for s in table["sheets"]} == {source, target}
+        sheet = layout.sheet(table, target)
+        assert sheet["cells"][0]["formula"] == "=SUM('明細 1'!'明細 範囲')"
+        assert sheet["cells"][0]["result"]["value"] == amount + 20
+        pivot = pivots.compute(sheet, sheet["pivot_views"][0], table)
+        assert pivot["matrix"][-1][1]["value"] == amount + 20
+        chart = charts.compute(book, book["chart_views"][0])
+        assert [row["values"] for row in chart["items"]] == [[amount], [20]]
+        projections = list(native_evidence.projections(book))
+        derived = [row["native"] for row in projections if row["native"]["kind"] in {"pivot", "chart"}]
+        if hidden:
+            assert not derived and all(row["native"]["sheet"] != source for row in projections)
+        else:
+            assert {row["kind"] for row in derived} == {"pivot", "chart"}
+            assert all(row["source_sheet"] == source for row in derived)
+
+    check_layout(request(client, "GET", url), 0, 10, False)
+    check_layout(request(client, "GET", url + "?workspace=true"), 1, 40, True)
+
+    def approve(stage, current):
+        login("lead" if stage == "join" else "review-" + stage)
+        return request(
+            client,
+            "POST",
+            url + "/votes",
+            {
+                "revision": revisions[1],
+                "expected": current["sequence"],
+                "accept": True,
+                "stage_id": key + "/" + stage,
+            },
+        )
+
+    for stage in ("a", "b"):
+        draft = approve(stage, draft)
+        assert draft["published"] == revisions[0]
+        login("owner")
+        check_layout(request(client, "GET", url), 0, 10, False)
+    final = approve("join", draft)
+    assert final["published"] == revisions[1] and final["draft"] is None
+    login("owner")
+    check_layout(request(client, "GET", url), 1, 40, True)
+    check_layout(request(client, "GET", url + "/versions/" + revisions[0]), 0, 10, False)
+    before = snapshot(tmp_path)
+    request(client, "POST", url + "/revisions", payload(final), 409)
+    request(client, "POST", url + "/revisions", payload(final, old_book), 409)
+    assert snapshot(tmp_path) == before
+    for stage in ("b", "a", "join"):
+        login("lead" if stage == "join" else "review-" + stage)
+        access = request(
+            client,
+            "POST",
+            "/api/access-requests/" + access["id"] + "/votes",
+            {
+                "expected": access["generation"],
+                "accept": True,
+                "stage_id": key + "/" + stage,
+            },
+        )
+        login("reader")
+        if stage != "join":
+            request(client, "GET", url, status=404)
+    assert access["status"] == "承認済み"
+    check_layout(request(client, "GET", url), 1, 40, True)
+    before = snapshot(tmp_path)
+    request(client, "GET", url + "/versions/" + revisions[0], status=403)
+    request(client, "POST", url + "/revisions", payload(final, new_book), 403)
+    login("outsider")
+    request(client, "GET", url, status=404)
+    assert snapshot(tmp_path) == before
+    with transaction() as db:
+        assert db.get("doc", key)["published"] == revisions[1]
+        assert [db.get("rev", i)["spreadsheet_digest"] for i in revisions] == digests
+        assert [db.get("rev", i)["native_derivation"] for i in revisions] == receipts
+    assert [p.read_bytes() for p in paths] == originals
 
 
 @pytest.mark.parametrize("structured", [False, True])
@@ -809,3 +974,157 @@ def test_suspension_graph_and_legacy_routes(client, monkeypatch, tmp_path, struc
             record = db.get(kind, key)
             assert record["vote_stages"] == [published["id"] + "/" + name for name in ("b", "a", "c")]
             assert record["votes"] == ["review-b", actor, "review-c"]
+
+
+@pytest.mark.parametrize("channel", ["publication", "access"])
+def test_parallel_same_generation_requests(client, monkeypatch, tmp_path, channel):
+    """同じ世代の二つの並列段階を同時送信しても一票だけが確定し、再試行と別文書を分離して全段階後だけ公開・閲覧を許可する。"""
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+
+    from packages.database.src import store
+    from tests.test_governance import session111
+
+    project, _, condition = seed(client, monkeypatch)
+    login("owner")
+    documents = [new_published(client, project, title) for title in ("対象同時承認", "別文書同時承認")]
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    stages = graph(condition)
+    requests = []
+    for url, published in documents:
+        settings = {"project": project, "expected": published["sequence"]}
+        if channel == "publication":
+            settings["steps"] = stages
+        else:
+            settings.update(request_access=True, access_steps=stages)
+        configured = request(client, "PUT", url + "/settings", settings)
+        if channel == "publication":
+            state = request(
+                client,
+                "POST",
+                url + "/revisions",
+                {
+                    "title": "新版",
+                    "sections": [{"heading": "節", "text": "保持する新版"}],
+                    "expected": configured["sequence"],
+                },
+                201,
+            )
+            requests.append((url + "/votes", state["draft"], state["sequence"]))
+        else:
+            login("reader1")
+            state = request(client, "POST", url + "/access-requests", {}, 201)
+            requests.append(("/api/access-requests/" + state["id"] + "/votes", state["id"], state["generation"]))
+            login("owner")
+    app.dependency_overrides.pop(principal, None)
+    originals = snapshot(tmp_path)
+    kind = "rev" if channel == "publication" else "access"
+    operation = "承認" if channel == "publication" else "閲覧承認"
+    generation_key = "sequence" if channel == "publication" else "generation"
+
+    def body(index, stage, expected):
+        result = {"accept": True, "stage_id": documents[index][1]["id"] + "/" + stage, "expected": expected}
+        if channel == "publication":
+            result["revision"] = requests[index][1]
+        return result
+
+    def cast(index, stage, expected):
+        actor = "lead" if stage == "joint" else "review-" + stage
+        loop = asyncio.new_event_loop()
+        try:
+            asyncio.set_event_loop(loop)
+            status, received, _ = session111(
+                actor, requests[index][0], method="POST", body=body(index, stage, expected)
+            )
+            return status, received
+        finally:
+            asyncio.set_event_loop(None)
+            loop.close()
+
+    def simultaneous(*calls):
+        # 二つのHTTP入口がDB接続まで実際に到達した後、SQLiteのトランザクション競合へ進める。
+        barrier, lock = Barrier(len(calls), timeout=8), Lock()
+        connected = []
+        connect = store.connect
+
+        def synchronized(*args, **kwargs):
+            with lock:
+                connected.append(True)
+            barrier.wait()
+            return connect(*args, **kwargs)
+
+        with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=len(calls)) as pool:
+            patch.setattr(store, "connect", synchronized)
+            jobs = [pool.submit(cast, *args) for args in calls]
+            results = [job.result(timeout=15) for job in jobs]
+        assert len(connected) == len(calls)
+        return results
+
+    def readback(index):
+        doc_id = documents[index][1]["id"]
+        with transaction() as db:
+            record = db.get(kind, requests[index][1])
+            doc = db.get("doc", doc_id)
+            audit = [row for row in db.rows("audit") if row["document"] == doc_id and row["kind"] == operation]
+        return record, doc, audit
+
+    def unchanged_public(index):
+        url, previous = documents[index]
+        status, received, _ = session111("reader1", url)
+        if channel == "publication":
+            assert (status, received["id"]) == (200, previous["published"])
+        else:
+            assert status == 404
+
+    old_version = requests[0][2]
+    assert cast(0, "joint", old_version)[0] == 409 and snapshot(tmp_path) == originals
+    before_other = readback(1)
+    results = simultaneous((0, "a", old_version), (0, "b", old_version))
+    assert sorted(status for status, _ in results) == [200, 409]
+    winner = "a" if results[0][0] == 200 else "b"
+    loser = "b" if winner == "a" else "a"
+    accepted = results[0 if winner == "a" else 1][1]
+    assert accepted[generation_key] == old_version + 1
+    record, doc_state, audit = readback(0)
+    assert record["votes"] == ["review-" + winner]
+    assert record["vote_stages"] == [body(0, winner, old_version)["stage_id"]]
+    assert [row["actor"] for row in audit] == ["review-" + winner]
+    assert readback(1) == before_other
+    assert doc_state["published"] == documents[0][1]["published"]
+    assert snapshot(tmp_path)[1] == originals[1]
+    unchanged_public(0)
+
+    before = snapshot(tmp_path)
+    assert cast(0, "joint", old_version + 1)[0] == 409
+    assert cast(0, winner, old_version + 1)[0] == 409
+    assert snapshot(tmp_path) == before
+
+    # 別文書の段階と失敗した段階を最新世代で同時に再試行する。両文書に混線はない。
+    results = simultaneous((0, loser, old_version + 1), (1, "a", requests[1][2]))
+    assert [status for status, _ in results] == [200, 200]
+    assert results[0][1][generation_key] == old_version + 2
+    assert results[1][1][generation_key] == requests[1][2] + 1
+    record, doc_state, audit = readback(0)
+    assert record["vote_stages"] == [body(0, name, old_version)["stage_id"] for name in (winner, loser)]
+    assert record["votes"] == ["review-" + winner, "review-" + loser]
+    assert {row["actor"] for row in audit} == {"review-a", "review-b"} and len(audit) == 2
+    other_record, other_doc, other_audit = readback(1)
+    assert other_record["vote_stages"] == [body(1, "a", requests[1][2])["stage_id"]]
+    assert other_record["votes"] == ["review-a"] and [row["actor"] for row in other_audit] == ["review-a"]
+    assert other_doc["published"] == documents[1][1]["published"]
+    unchanged_public(0)
+    unchanged_public(1)
+    assert cast(0, "joint", old_version + 2)[0] == 200
+    record, doc_state, audit = readback(0)
+    assert record["status"] == ("公開済み" if channel == "publication" else "承認済み")
+    assert record["votes"] == ["review-" + winner, "review-" + loser, "lead"] and len(audit) == 3
+    assert readback(1) == (other_record, other_doc, other_audit)
+    assert snapshot(tmp_path)[1] == originals[1]
+    status, final, _ = session111("reader1", documents[0][0])
+    expected = requests[0][1] if channel == "publication" else documents[0][1]["published"]
+    assert (status, final["id"]) == (200, expected)
+    unchanged_public(1)
+    before = snapshot(tmp_path)
+    assert cast(0, "joint", old_version + 2)[0] == 409
+    assert snapshot(tmp_path) == before

@@ -1,13 +1,11 @@
+const coverage=require("./native_coverage.cjs");
 const assert = require("node:assert/strict");
 
 module.exports=async function nativeGrid189(browser, origin, width, external, errors,capture=async()=>{}) {
   const mobile=width!==1280;
   const context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile});
   try{
-    await context.route("**/*",route=>{
-      if(new URL(route.request().url()).origin===new URL(origin).origin)return route.continue();
-      external.push(route.request().url());return route.abort();
-    });
+    await coverage.route(context,origin,external);
     const headers={Authorization:"Bearer browser-fixture"};
     async function api(path,method="GET",data){
       const result=await context.request.fetch(origin+"api/"+path,{method,headers,data});
@@ -282,6 +280,7 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     const current=await api("documents/"+doc.id);
     assert.equal(current.id,published.published);
     assert.equal(current.spreadsheet.tables[0].sheets[0].cells[1].input.value,"旧入力");
+    await coverage.checkpoint("grid-"+width,page);
     return "grid-"+width;
   }finally{await context.close();}
 };
@@ -289,10 +288,7 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
 module.exports.permissionRestore=async function permissionRestore(browser,origin,external,errors){
   const context=await browser.newContext({locale:"ja-JP",viewport:{width:1280,height:960}});
   try{
-    await context.route("**/*",route=>{
-      if(new URL(route.request().url()).origin===new URL(origin).origin)return route.continue();
-      external.push(route.request().url());return route.abort();
-    });
+    await coverage.route(context,origin,external);
     const owner={Authorization:"Bearer browser-fixture"}, writer={Authorization:"Bearer editor-fixture"};
     async function request(path,method="GET",data,headers=owner){
       return context.request.fetch(origin+"api/"+path,{method,headers,data});
@@ -363,6 +359,7 @@ module.exports.permissionRestore=async function permissionRestore(browser,origin
     assert.deepEqual((await api("documents/"+doc.id,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     // 権限復帰後も元のタブの未保存入力を自動上書きしない。
     assert.deepEqual(JSON.parse(await page.locator("#native-book").inputValue()),currentBook);
+    await coverage.checkpoint("grid-permission-restore",page);
     return ["grid-permission-revoked","grid-restore-old-version"];
   }finally{await context.close();}
 };
@@ -506,10 +503,7 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
 module.exports.boundsSave=async function boundsSave(browser,origin,width,external,errors,capture=async()=>{}){
   const context=await browser.newContext({locale:"ja-JP",viewport:{width,height:900},isMobile:width===390,hasTouch:width===390});
   try{
-    await context.route("**/*",route=>{
-      if(new URL(route.request().url()).origin===new URL(origin).origin)return route.continue();
-      external.push(route.request().url());return route.abort();
-    });
+    await coverage.route(context,origin,external);
     async function api(path,method="GET",data){
       const r=await context.request.fetch(origin+"api/"+path,{method,data,headers:{Authorization:"Bearer browser-fixture"}});
       assert.ok(r.ok(),await r.text());return r.json();
@@ -584,6 +578,11 @@ module.exports.boundsSave=async function boundsSave(browser,origin,width,externa
     const maxRead=(await api("documents/"+huge.id+"/personal-draft")).draft.spreadsheet.tables[0].sheets[0];
     assert.deepEqual([maxRead.rows.length,maxRead.columns.length],[1000,100],"[native-max-axes-http-readback]");
     if(width===1280)await module.exports.markdownBounds(page,origin,api,project.id);
+    await coverage.checkpoint("grid-input-bounds-"+width,page);
+    if(width===1280){
+      await module.exports.pasteBounds(page,origin,api,project.id);
+      await coverage.checkpoint("grid-paste-bounds-"+width,page);
+    }
     return "grid-input-bounds-"+width;
   }finally{await context.close();}
 };
@@ -630,10 +629,22 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
     await button("表計算に変換").click();await button("変換を確定").click();
     const local=await book.inputValue(),localBody=await body.inputValue();
     assert.equal(JSON.parse(local).tables[0].sheets[0].rows.length,1000);
-    const rejected=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
-    await button("下書きを保存").click();const failure=await rejected;
-    assert.equal(failure.status(),422);assert.match(await failure.text(),/100 KB/);
+    // #205: the exact normalized-size preflight now rejects on the client. Verify the actual
+    // error and zero browser writes, then independently submit the same impossible native data
+    // as an older client, so the server's 422 and atomic persistence boundary remain tested.
+    await button("下書きを保存").click();
+    await page.locator("#operation-status").filter({hasText:"100 KB以内"}).waitFor();
+    assert.deepEqual(writes,[]);
     assert.equal(await book.inputValue(),local);assert.equal(await body.inputValue(),localBody);
+    const oversizedBook=JSON.parse(local);
+    oversizedBook.placements=oversizedBook.tables.map(table=>({section:1,table:table.id}));
+    const failure=await page.request.put(origin+"api/"+resource+"/personal-draft",{
+      headers:{Authorization:"Bearer browser-fixture"},
+      data:{title:"Markdown変換の実境界",text:localBody,expected:doc.sequence,generation:oldDraft.draft?.generation||0,
+        spreadsheet:oversizedBook,attachments:[]},
+    });
+    assert.equal(failure.status(),422);assert.match(await failure.text(),/100 KB/);
+    assert.deepEqual(writes,[]);
     assert.deepEqual(await api(resource+"/personal-draft"),oldDraft,"[native-markdown-oversize-no-persist]");
     await button("表計算の操作を元に戻す").click();
     assert.equal(await body.inputValue(),oversized,"[native-markdown-oversize-undo]");
@@ -645,6 +656,60 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
     assert.equal(draft.tables.length,1);
     assert.equal(draft.tables[0].sheets[0].columns.length,100,"[native-markdown-corrected-http-readback]");
     assert.equal(draft.tables[0].sheets[0].cells.length,100);
-    assert.deepEqual(writes,["PUT","PUT"]);
+    assert.deepEqual(writes,["PUT"]);
+  }finally{page.off("request",observe);}
+};
+
+// 5,000個の入力領域と実セル数、TSV容量と正規化後容量を混同しない。
+module.exports.pasteBounds=async function pasteBounds(page,origin,api,project){
+  const doc=await api("documents","POST",{project}),resource="documents/"+doc.id,id=doc.id+"/paste";
+  const sheet={id:"sheet",name:"貼付",rows:Array.from({length:82},(_,i)=>({id:"r"+(i+1)})),
+    columns:Array.from({length:100},(_,i)=>({id:"c"+(i+1)})),cells:[]};
+  await api(resource+"/revisions","POST",{title:"貼付境界",expected:doc.sequence,
+    sections:[{heading:"合成",text:"<!--表計算:"+id+"-->"}],
+    spreadsheet:{format_version:1,document:doc.id,placements:[{section:1,table:id}],tables:[{id,name:"貼付",sheets:[sheet]}]}});
+  const published=await api(resource),initial=await api(resource+"/personal-draft");
+  const loaded=page.waitForResponse(r=>r.request().method()==="GET"&&new URL(r.url()).pathname==="/api/"+resource+"/personal-draft");
+  await page.goto(origin+"#/workspace/"+doc.id);assert.equal((await loaded).status(),200);
+  await page.locator("#title").waitFor();
+  await page.waitForFunction(()=>document.getElementById("title")?.value==="貼付境界");
+  const button=name=>page.getByRole("button",{name,exact:true}),book=page.locator("#native-book");
+  const original=await book.inputValue(),body=await page.locator("#body").inputValue();
+  await page.locator("#native-tools summary").click();
+  await page.locator("#native-existing").selectOption(id);await button("表計算を編集").click();
+  const dialog=page.locator("#native-grid-dialog"),first=page.locator('#grid-scroll [data-grid-row="0"][data-grid-column="0"]');
+  await first.click();await dialog.getByText("コピー・連続入力・検索置換",{exact:true}).click();
+  const input=page.locator("#grid-paste-text"),writes=[];
+  const observe=r=>{if(new URL(r.url()).pathname.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))writes.push(r.method());};
+  page.on("request",observe);
+  try{
+    const sparse=Array.from({length:50},()=>Array(100).fill(""));
+    sparse[0][0]="先頭";sparse[49][99]="末尾";
+    await input.fill(sparse.map(row=>row.join("\t")).join("\n"));
+    await button("TSVを値として貼り付け").click();
+    await first.filter({hasText:"先頭"}).waitFor();
+    assert.equal(await first.innerText(),"先頭","[grid-paste-5000-sparse]");
+    const rows=(r,c)=>Array(r).fill(Array(c).fill("x").join("\t")).join("\n");
+    const hundredKB=("x".repeat(7999)+"\n").repeat(12)+"x".repeat(4000);
+    assert.equal(Buffer.byteLength(hundredKB),100000);
+    for(const [raw,message] of [[rows(61,82),"行列数の上限"],[rows(50,100),"保存容量"],[hundredKB,"保存容量"],[hundredKB+"x","100KB以内"]]){
+      await input.fill(raw);await button("TSVを値として貼り付け").click();
+      await page.locator("#grid-message").filter({hasText:message}).waitFor();
+      assert.equal(await input.inputValue(),raw,"[grid-paste-invalid-input-kept]");
+      assert.equal(await first.innerText(),"先頭");
+      assert.equal(await book.inputValue(),original);
+    }
+    assert.deepEqual(writes,[],"[grid-paste-before-save-no-write]");
+    await button("本文へ反映して戻る").click();
+    const local=JSON.parse(await book.inputValue()).tables[0].sheets[0];
+    assert.deepEqual(local.cells.map(c=>[c.row,c.column,c.input.value]),[["r1","c1","先頭"],["r50","c100","末尾"]],"[grid-paste-invalid-atomic]");
+    const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/personal-draft"));
+    await button("下書きを保存").click();assert.equal((await saved).status(),200);
+    const read=(await api(resource+"/personal-draft")).draft;
+    assert.notDeepEqual(read,initial.draft);
+    assert.equal(read.text,body);assert.deepEqual(read.spreadsheet.tables[0].sheets[0].cells.map(c=>[c.row,c.column,c.input.value]),
+      [["r1","c1","先頭"],["r50","c100","末尾"]],"[grid-paste-http-readback]");
+    assert.deepEqual((await api(resource)).spreadsheet,published.spreadsheet);
+    assert.deepEqual(writes,["PUT"]);
   }finally{page.off("request",observe);}
 };

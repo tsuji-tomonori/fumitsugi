@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
 from packages.backend.src import approval_graph as graph
-from packages.backend.src import cover_image, publication_review_data, spreadsheet
+from packages.backend.src import cover_image, native_evidence, native_review, publication_review_data, spreadsheet
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
@@ -201,7 +201,9 @@ class Wiki(Governance):
     def publish(self, doc, rev):
         if rev.get("spreadsheet_digest") is not None:
             body = spreadsheet.load_body(self.objects, rev["id"])
-            spreadsheet.read_data(body, doc["id"], rev["spreadsheet_digest"])
+            native = spreadsheet.read_data(body, doc["id"], rev["spreadsheet_digest"])
+            native_review.require_publishable(native)
+            native_review.verify_derivation(native, body, rev, required=True)
         doc["published"], doc["draft"] = rev["id"], None
         trace = str(emit(Operation.PUBLICATION, 200).trace)
         self.db.put(
@@ -251,6 +253,52 @@ class Wiki(Governance):
                 )
         return sorted(result, key=lambda r: r["number"], reverse=True)
 
+    def archive(self, key, revision):
+        """公開履歴の編集権限を現在の所属・公開範囲で確認し、実際に公開した版だけ読取る。"""
+
+        def allowed():
+            doc = self.db.get("doc", key)
+            require(doc is not None, 404, "文書が見つかりません。")
+            require(self.editor(doc), 403, "公開履歴の閲覧権限がありません。")
+            require(
+                any(row["kind"] == "公開" and row["revision"] == revision for row in self.db.document_audit(key)),
+                404,
+                "公開した版が見つかりません。",
+            )
+            rev = self.db.get("rev", revision)
+            require(rev is not None and rev["document"] == key, 404, "公開した版が見つかりません。")
+            return doc, rev
+
+        doc, rev = allowed()
+        body = (
+            spreadsheet.load_body(self.objects, revision)
+            if rev.get("spreadsheet_digest")
+            else self.objects.read(revision)
+        )
+        stored_digest = rev.get("spreadsheet_digest")
+        native = spreadsheet.read_data(body, key, stored_digest)
+        native_review.verify_derivation(native, body, rev)
+        derivation = rev.get("native_derivation")
+        if self.refresh:
+            self.refresh()
+            doc, rev = allowed()
+            require(
+                rev.get("spreadsheet_digest") == stored_digest and rev.get("native_derivation") == derivation,
+                409,
+                "公開履歴の版を再取得してください。",
+            )
+        self.event("公開履歴閲覧", doc, revision)
+        return {
+            "id": revision,
+            "document": key,
+            "title": rev["title"],
+            "author": rev["author"],
+            "created": rev["created"],
+            "number": rev["number"],
+            "sections": body["sections"],
+            **({"spreadsheet": native} if native is not None else {}),
+        }
+
     def personal_draft(self, key, body=None):
         from packages.backend.src.activity import personal_key
 
@@ -260,6 +308,26 @@ class Wiki(Governance):
         old = self.db.get("personal-draft", identity)
         slots = old.get("attachment_slots", []) if old else []
         previous_table = spreadsheet.read_data(old or {}, key, (old or {}).get("spreadsheet_digest"))
+        retry_digest = None
+        if body and body.retry_id:
+            import json
+            from hashlib import sha256
+
+            material = {"payload": body.model_dump(mode="json"), "fields": sorted(body.model_fields_set)}
+            retry_digest = sha256(
+                json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            if old and old.get("retry_id") == body.retry_id:
+                # A response lost after commit may be replayed only with exactly the original request.
+                # No fence, attachment rewrite or generation increment occurs on replay.
+                require(
+                    old.get("retry_digest") == retry_digest
+                    and old["generation"] == body.generation + 1
+                    and old["expected"] == body.expected == doc["sequence"],
+                    409,
+                    "同じ再試行IDで作業内容または版が変わりました。",
+                )
+                body = None
         if body:
             # 旧クライアントが現在の表計算付き文書の個人下書きを初めて保存する場合も、
             # 表を省略した作業内容で暗黙に上書きさせない。
@@ -274,7 +342,9 @@ class Wiki(Governance):
                 409,
                 "作業内容または公開版が変わりました。",
             )
-            changes = body.model_dump(exclude={"attachments", "spreadsheet"})
+            changes = body.model_dump(exclude={"attachments", "spreadsheet", "retry_id"})
+            if body.retry_id:
+                changes.update(retry_id=body.retry_id, retry_digest=retry_digest)
             native = spreadsheet.new_data(
                 key, body.spreadsheet.model_dump() if body.spreadsheet is not None else None, previous_table
             )
@@ -342,8 +412,10 @@ class Wiki(Governance):
             previous_body = spreadsheet.load_body(self.objects, previous)
             previous_table = spreadsheet.read_data(previous_body, key, previous_rev["spreadsheet_digest"])
         native = spreadsheet.new_data(key, values.get("spreadsheet"), previous_table, sections=body["sections"])
+        native_review.require_publishable(native)
         if native is not None:
             body["spreadsheet"] = native
+            body["native_derivation"] = native_review.derivation_receipt(native)
         self.fence(doc)
         doc["sequence"] += 1
         revision = {
@@ -359,6 +431,7 @@ class Wiki(Governance):
         }
         if native is not None:
             revision["spreadsheet_digest"] = spreadsheet.digest(native)
+            revision["native_derivation"] = body["native_derivation"]
         if values.get("reason"):
             revision["reason"] = values["reason"]
         existing = previous_rev.get("metadata", [])
@@ -409,14 +482,24 @@ class Wiki(Governance):
         )
         current = self.active_stage(rev, stage_id, expected)
         require(self.me != rev["author"] and self.route_assigned(current, doc, self.me))
-        self.event("承認" if accept else "差戻し", doc, revision, step=graph.assignee(current))
+        decision_key = "publication/" + revision + ("/" + str(doc["sequence"] + 1) if accept else "")
+        recorded = not accept or bool(reason)
+        event = self.event(
+            "承認" if accept else "差戻し",
+            doc,
+            revision,
+            step=graph.assignee(current),
+            reason_recorded=bool(reason),
+            **({"decision_key": decision_key} if recorded else {}),
+        )
+        if recorded:
+            self.decision(decision_key, rev, reason, event)
         if accept:
             self.record_vote(rev, current)
             if len(rev["votes"]) == len(steps):
                 rev["status"] = "公開済み"
                 self.publish(doc, rev)
         else:
-            self.decision("publication/" + revision, rev, reason)
             rev.update(status="差戻し", rejected_by=self.me)
             self.record_rejection(rev, current)
             doc["draft"] = None
@@ -434,11 +517,13 @@ class Wiki(Governance):
         return None
 
     def page(self, limit, after="", workspace=False, metadata=None, notices=False):
-        groups = {g["id"]: g["name"] for g in self.groups()}
+        displayed = self.groups()
+        groups = {g["id"]: g["name"] for g in displayed}
+        memberships = sorted(g["id"] for g in displayed if g["is_member"])
         result = []
         batch = max(20, limit or 100)
         while True:
-            docs = self.db.window("doc", after, batch)
+            docs = self.db.window("doc", after, batch, memberships=memberships)
             if not docs:
                 break
             after = docs[-1]["id"]
@@ -447,7 +532,14 @@ class Wiki(Governance):
                 candidates = [d for d in docs if d["published"] and not d.get("paused") and self.audience(d)]
                 self.db.prefetch("notice", (d["published"] for d in candidates))
                 candidates = [d for d in candidates if self.db.get("notice", d["published"])]
-            rows = self.listing(workspace, metadata, candidates, labels=groups)
+            rows = self.listing(
+                workspace,
+                metadata,
+                candidates,
+                labels=groups,
+                limit=limit - len(result) if limit else None,
+                notices=notices,
+            )
             if notices:
                 originals = {d["id"]: d for d in candidates}
                 for row in rows:
@@ -461,10 +553,19 @@ class Wiki(Governance):
                 break
         return result[:limit]
 
-    def listing(self, workspace=False, metadata=None, source=None, *, labels=None):
+    def listing(self, workspace=False, metadata=None, source=None, *, labels=None, limit=None, notices=False):
         groups = labels if labels is not None else {g["id"]: g["name"] for g in self.groups()}
         rows = []
         documents = [doc for doc in (self.db.rows("doc") if source is None else source) if self.audience(doc)]
+        if limit is not None and not workspace and not metadata:
+            documents = [doc for doc in documents if doc["published"] and not doc.get("paused")]
+            if not notices:
+                documents = documents[:limit]
+        self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
+        if notices:
+            documents = [doc for doc in documents if self.visible(doc)]
+            if limit is not None:
+                documents = documents[:limit]
         self.db.prefetch(
             "rev",
             (
@@ -472,7 +573,6 @@ class Wiki(Governance):
                 for doc in documents
             ),
         )
-        self.db.prefetch("access", (self.access_id(doc) for doc in documents if self.requires_access(doc)))
         for doc in documents:
             if not workspace and (not doc["published"] or doc.get("paused")):
                 continue
@@ -535,6 +635,8 @@ class Wiki(Governance):
             else self.objects.read(rev_id)
         )
         native = spreadsheet.read_data(body, key, rev.get("spreadsheet_digest"))
+        native_review.verify_derivation(native, body, rev)
+        native_stamp = (rev.get("spreadsheet_digest"), rev.get("native_derivation"))
         review = (
             publication_review_data.comparison(self, doc, rev, body) if workspace and attachment is None else None
         )
@@ -542,6 +644,11 @@ class Wiki(Governance):
             self.refresh()
             doc, rev = self.readable_revision(key, workspace)
             require(rev["id"] == rev_id, 404, "対象の版がありません。")
+            require(
+                (rev.get("spreadsheet_digest"), rev.get("native_derivation")) == native_stamp,
+                409,
+                "対象版の表計算を再取得してください。",
+            )
             if (
                 review
                 and review["base_number"] is not None
@@ -584,6 +691,7 @@ class Wiki(Governance):
         }
         result.pop("comparison_base", None)
         result.pop("spreadsheet_digest", None)
+        result.pop("native_derivation", None)
         if native is not None:
             result["spreadsheet"] = native
         groups = {g["id"]: g["name"] for g in self.groups()}
@@ -607,8 +715,18 @@ class Wiki(Governance):
                     result["published_on"] = day
         return result
 
+    def search_documents(self):
+        memberships = sorted(g["id"] for g in self.db.rows("group") if self.member(g))
+        after = ""
+        batch = 400
+        while docs := self.db.window("doc", after, batch, memberships=memberships):
+            yield from docs
+            if len(docs) < batch:
+                break
+            after = docs[-1]["id"]
+
     def evidence_sections(self, scores=None, document=None):
-        candidates = (self.db.get("doc", document),) if document is not None else self.db.rows("doc")
+        candidates = (self.db.get("doc", document),) if document is not None else self.search_documents()
         published = [doc for doc in candidates if doc and doc["published"] and self.audience(doc)]
         self.db.prefetch("access", (self.access_id(doc) for doc in published if self.requires_access(doc)))
         visible = [doc for doc in published if self.visible(doc)]
@@ -617,23 +735,47 @@ class Wiki(Governance):
         for doc in visible:
             rev = self.row("rev", doc["published"])
             index = self.db.get("index", rev["id"])
-            sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
-            if scores is not None and index and index.get("encoder"):
+            native = None
+            if rev.get("spreadsheet_digest"):
+                body, native = native_evidence.available(self.objects, rev)
+                if body is None:
+                    continue
+                sections = native_evidence.public_text(body["sections"])
+                # 旧索引のベクトルに内部markerが混ざる可能性があるため、現方式と一致したものだけを使用。
+                if index and index.get("native_source") != rev.get("native_derivation"):
+                    index = None
+            else:
+                raw = index["sections"] if index else self.objects.read(rev["id"])["sections"]
+                sections = native_evidence.public_text(raw)
+                if sections != raw:
+                    index = None
+            if (
+                scores is not None
+                and index
+                and index.get("encoder")
+                and (not rev.get("spreadsheet_digest") or rev.get("native_derivation"))
+            ):
                 scores.update(
                     {
                         (rev["id"], i): {"model": index["encoder"], "values": v}
                         for i, v in enumerate(index.get("model_embeddings", []), 1)
                     }
                 )
+            base = {"document": doc["id"], "revision": rev["id"], "number": rev["number"], "title": rev["title"]}
+            if rev.get("spreadsheet_digest"):
+                base["_native_stamp"] = (rev["spreadsheet_digest"], rev.get("native_derivation"))
             for i, section in enumerate(sections, 1):
-                yield {
-                    "document": doc["id"],
-                    "revision": rev["id"],
-                    "number": rev["number"],
-                    "title": rev["title"],
-                    "section": i,
-                    **section,
-                }
+                yield {**base, "section": i, **section}
+            projected = list(native_evidence.projections(native))
+            if (
+                index
+                and "native_projection" in index
+                and index["native_projection"] != native_evidence.index_receipt(projected)
+            ):
+                # 同じ公開版の索引指紋が壊れた場合、別版や推測値に置き換えない。
+                continue
+            for item in projected:
+                yield {**base, "heading": sections[item["section"] - 1]["heading"], **item}
 
     def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
         doc = self.row("doc", key)
