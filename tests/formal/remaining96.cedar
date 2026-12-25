@@ -84,3 +84,12 @@ when {
     (principal.currentAdmin || principal.auditor) && principal in resource.scopeMembers
     && principal == resource.snapshotIssuer && resource.snapshotCurrent
 };
+
+// 作業一覧は停止した版も編集可能。利用集計は現在の業務範囲の公開中文書のみ。
+permit(principal, action in [Action::"catalog_workspace", Action::"catalog_workspace_paused"], resource)
+when { principal in resource.projectMembers && principal in resource.upperAudience && principal in resource.documentAudience };
+permit(principal, action in [Action::"catalog_metrics", Action::"catalog_metrics_paused"], resource)
+when {
+    resource.catalogActive && principal in resource.upperAudience && principal in resource.documentAudience
+    && (principal == resource.owner || ((principal.currentAdmin || principal.auditor) && principal in resource.scopeMembers))
+};

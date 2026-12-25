@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from packages.backend.src.responses.common import Output
 from packages.backend.src.spreadsheet import Workbook
@@ -69,6 +69,27 @@ class CoverImage(Output):
     height: int
 
 
+class TextChange(Output):
+    removed: list[str]
+    added: list[str]
+
+
+class NativeChange(Output):
+    kind: str
+    target: str
+    before: JsonValue
+    after: JsonValue
+
+
+class PublicationComparison(Output):
+    base: str | None
+    base_number: int | None
+    proposed: str
+    reason: str | None
+    changes: list[TextChange]
+    spreadsheet_changes: list[NativeChange]
+
+
 class DocumentVersion(Output):
     id: str
     document: str
@@ -80,6 +101,9 @@ class DocumentVersion(Output):
     status: str
     sections: list[SectionContent]
     spreadsheet: Workbook | None = Field(default=None, exclude_if=lambda value: value is None)
+    publication_comparison: PublicationComparison | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     attachments: list[str]
     attachment_details: list[AttachmentDetails]
     cover: CoverImage | None = None
@@ -200,6 +224,17 @@ class SavedDraft(Output):
 
 class DraftLookup(Output):
     draft: SavedDraft | None
+
+
+class ArchivedVersion(Output):
+    id: str
+    document: str
+    title: str
+    author: str
+    created: str
+    number: int
+    sections: list[SectionContent]
+    spreadsheet: Workbook | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PublishedVersion(Output):

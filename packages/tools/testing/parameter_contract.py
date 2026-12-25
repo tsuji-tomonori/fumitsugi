@@ -52,6 +52,15 @@ SCOPE = {"type": "string", "enum": ["self", "organization"]}
 
 PARAMETERS = (
     Parameter(
+        "GET",
+        DOCUMENT + "/versions/{revision}",
+        "path",
+        "revision",
+        {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        True,
+        REVISION_ERRORS,
+    ),
+    Parameter(
         "PUT",
         METADATA,
         "path",

@@ -53,6 +53,10 @@ OPERATIONS = {
     "catalog_reference": ("カタログの引用版ID", "GET /api/catalog", "PUB-052", VISIBLE),
     "catalog_metadata": ("権限付きメタデータ絞込み", "GET /api/catalog", "PUB-052", {"owner", "reader-granted"}),
     "catalog_paused": ("掲載停止後の引用版ID", "GET /api/catalog", "PUB-052", set()),
+    "catalog_workspace": ("作業一覧の対象版", "GET /api/catalog", "QA-141", EDITORS),
+    "catalog_workspace_paused": ("掲載停止後の編集対象版", "GET /api/catalog", "QA-141", EDITORS),
+    "catalog_metrics": ("利用集計の対象文書", "GET /api/catalog", "QA-141", {"owner", "upper-auditor"}),
+    "catalog_metrics_paused": ("掲載停止後の利用集計対象", "GET /api/catalog", "QA-141", set()),
     "audit_records": ("監査一覧の対象行", "GET /api/audit-records", "OPS-059", {"upper-auditor"}),
     "audit_snapshot": (
         "監査の同一主体・同一範囲の次ページ",
@@ -75,6 +79,10 @@ PROJECTIONS = {
     "catalog_reference",
     "catalog_metadata",
     "catalog_paused",
+    "catalog_workspace",
+    "catalog_workspace_paused",
+    "catalog_metrics",
+    "catalog_metrics_paused",
 }
 CREATES = {
     "group_create",
@@ -136,7 +144,9 @@ def expected_status(actor, op):
 
 def inventory(spec):
     base = inventory96(spec)
-    extra = {r[1] for r in OPERATIONS.values()}
+    from packages.tools.testing.archive_policy96 import ROUTE as archive_route
+
+    extra = {r[1] for r in OPERATIONS.values()} | {archive_route}
     remainder = {r["route"] for r in base["excluded"]}
     # 既存監査出力に失効後の検索票を追加で試すため、その1ルートの重複は意図したもの。
     if extra - remainder != {"POST /api/audit-export"} or remainder - extra:
@@ -145,7 +155,7 @@ def inventory(spec):
         "covered": sorted(set(base["covered"]) | extra),
         "excluded": [],
         "total": base["total"],
-        "scope": "各操作に登録した主体・状態・投影だけ。全入力の保証ではない。",
+        "scope": "各操作に登録した主体・状態・投影だけ。固定公開履歴はarchive96の独立実測を含む。全入力の保証ではない。",
     }
 
 

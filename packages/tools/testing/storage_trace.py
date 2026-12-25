@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from packages.database.src import store
-from packages.tools.testing.storage_inventory import INVARIANTS
+from packages.tools.testing.storage_inventory import INVARIANTS, SQL_CONSTANTS
 
 
 def snapshot():
@@ -53,24 +53,44 @@ def operation(statement, args):
 def native_operation(statement):
     """SQLiteの実際に実行したSQLから、業務データ本文を残さず対象キーを抽出する。"""
     literal = r"'((?:[^']|'')*)'"
+    quoted = r"'(?:[^']|'')*'"
     verb = statement.split()[0].upper()
-    if verb in {"BEGIN", "COMMIT", "ROLLBACK"}:
+    if statement in {"BEGIN", "BEGIN IMMEDIATE", "COMMIT", "ROLLBACK"}:
         return verb, None, None
-    patterns = {
-        "SELECT": r"^SELECT (?:id,version,payload|payload) FROM entries WHERE kind=" + literal,
-        "INSERT": r"^INSERT INTO entries\(kind,id,version,payload\) VALUES\("
-        + literal
-        + ","
-        + literal
-        + r",1,'(?:[^']|'')*'\)$",
-        "UPDATE": r"^UPDATE entries SET version=version\+1,payload='(?:[^']|'')*' WHERE kind="
-        + literal
-        + " AND id="
-        + literal
-        + r" AND version=\d+$",
-        "DELETE": r"^DELETE FROM entries WHERE kind=" + literal + " AND id=" + literal + "$",
-    }
-    match = re.match(patterns.get(verb, r"(?!)"), statement)
+    if verb == "SELECT":
+        select = r"SELECT id,version,payload FROM entries WHERE kind=" + literal
+        in_list = r" AND id IN \(" + quoted + r"(?:," + quoted + r")*\)"
+        range_clause = r" AND id>=" + quoted + r" AND id<" + quoted
+        catalog = re.escape(SQL_CONSTANTS["CATALOG_SQLITE"]).replace(r"\?", literal, 1)
+        catalog = catalog.replace(r"\?", quoted, 2).replace(r"\?", r"[0-9]+")
+        patterns = (
+            select + r" AND id=" + quoted,
+            select + in_list,
+            select + r" ORDER BY id",
+            select + r" AND id>" + quoted + r" ORDER BY id LIMIT [0-9]+",
+            r"SELECT id,version FROM entries WHERE kind=" + literal + in_list,
+            r"SELECT payload FROM entries WHERE kind='(audit)'" + range_clause,
+            r"SELECT payload FROM entries WHERE kind='(audit)' AND id(?:<|>=)" + quoted,
+            r"SELECT id,payload FROM entries WHERE kind='(audit-trace)'" + range_clause,
+            catalog,
+        )
+    else:
+        patterns = (
+            {
+                "INSERT": r"INSERT INTO entries\(kind,id,version,payload\) VALUES\("
+                + literal
+                + ","
+                + literal
+                + r",1,'(?:[^']|'')*'\)",
+                "UPDATE": r"UPDATE entries SET version=version\+1,payload='(?:[^']|'')*' WHERE kind="
+                + literal
+                + " AND id="
+                + literal
+                + r" AND version=\d+",
+                "DELETE": r"DELETE FROM entries WHERE kind=" + literal + " AND id=" + literal,
+            }.get(verb, r"(?!)"),
+        )
+    match = next((found for pattern in patterns if (found := re.fullmatch(pattern, statement))), None)
     if not match:
         return "UNREGISTERED", None, None
     keys = [value.replace("''", "'") for value in match.groups()]
@@ -101,7 +121,10 @@ class Observer:
                 while frame:
                     filename = Path(frame.f_code.co_filename)
                     if "/packages/backend/src/" in str(filename) or "/packages/database/src/" in str(filename):
-                        target.add((filename.name, frame.f_code.co_name, frame.f_lineno, kind, verb))
+                        names = frame.f_code.co_qualname.split(".<locals>.")
+                        # 台帳はクラス名を除き、入れ子の関数名は保持している。
+                        function = ".".join([names[0].rsplit(".", 1)[-1], *names[1:]])
+                        target.add((filename.name, function, frame.f_lineno, kind, verb))
                     frame = frame.f_back
             finally:
                 del frame

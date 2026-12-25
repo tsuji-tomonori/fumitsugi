@@ -4,7 +4,6 @@ import json
 import shutil
 from pathlib import Path
 
-import pytest
 import yaml
 
 from packages.backend.src.api import app
@@ -14,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_required_verification_jobs():
-    """マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届く。"""
+    """マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届き、固定依存環境で最終判定する。"""
+    import tomllib
+
     jobs = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8"))["jobs"]
     pending = ["test"]
     required = set()
@@ -25,9 +26,31 @@ def test_required_verification_jobs():
             needs = jobs[name].get("needs", [])
             pending.extend([needs] if isinstance(needs, str) else needs)
     assert {"quality", "acceptance", "quint", "lean", "distribution"} <= required
+    final = jobs["test"]
+    assert final["needs"] == ["G1", "G2", "G3", "G4", "G5"] and final["if"] == "always()"
+    check, checkout, setup, download, verdict = final["steps"]
+    assert check["run"] == '''jq -e 'length == 5 and all(.[]; .result == "success")' <<< "$RESULTS"'''
+    assert checkout["with"] == {"ref": "${{ env.VERIFIED_COMMIT }}", "persist-credentials": False}
+    assert setup["uses"] == "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
+    assert download["with"] == {
+        "artifact-ids": "${{ needs.G4.outputs.accepted }}",
+        "merge-multiple": True,
+        "path": "build",
+    }
+    assert verdict["run"].splitlines() == [
+        'uv run --locked --group dev python -m packages.tools.ci.acceptance_verdict build > "$RUNNER_TEMP/verdict.json"',
+        'cat "$RUNNER_TEMP/verdict.json" >> "$GITHUB_STEP_SUMMARY"',
+    ]
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    assert "pytest-cov" in project["dependency-groups"]["dev"]
+    [pytest_cov] = [package for package in lock["package"] if package["name"] == "pytest-cov"]
+    [coverage] = [package for package in lock["package"] if package["name"] == "coverage"]
+    assert "coverage" in {dependency["name"] for dependency in pytest_cov["dependencies"]}
+    assert coverage["version"] and coverage["source"]["registry"]
 
 
-def test_generated_contracts(tmp_path, monkeypatch):
+def test_generated_contracts(tmp_path, monkeypatch, expected_error):
     """仕様生成は登録済みAPIの契約とテストに記載した受入条件を出力する。"""
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("PR_BASE", raising=False)
@@ -39,12 +62,14 @@ def test_generated_contracts(tmp_path, monkeypatch):
     shutil.copytree(ROOT / "tests", "tests", ignore=shutil.ignore_patterns("__pycache__"))
     claim = "追加した受入条件を仕様に反映する。"
     case.write_text(f'def test_example():\n    """{claim}"""\n    assert 1 + 1 == 2\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="登録されていない受入テスト"):
+    with expected_error(ValueError, match="登録されていない受入テスト"):
         generate()
     case.unlink()
     generate()
     evidence = Path("build/evidence")
     assert "backend --> database" in (evidence / "architecture.md").read_text(encoding="utf-8")
+    assert "[リポジトリの責務と実配置](repository-layout.md)" in (evidence / "README.md").read_text()
+    assert "packages/backend/src/api.py" in (evidence / "repository-layout.md").read_text()
     assert json.loads((evidence / "openapi.json").read_text(encoding="utf-8")) == app.openapi()
     requirements = json.loads((evidence / "requirements.json").read_text(encoding="utf-8"))
     assert requirements["tests/architecture/test_verification.py::test_generated_contracts"]
@@ -71,19 +96,42 @@ def test_evidence_fan_in():
     assert all(step["with"]["ref"] == "${{ env.VERIFIED_COMMIT }}" for step in checkouts)
     deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     browser_jobs = [
-        jobs[name]
-        for name in ("distribution-capture", "distribution-guides", "distribution-core", "native-browser")
-    ] + [deploy["jobs"]["deploy"]]
+        jobs["distribution-capture"],
+        jobs["distribution-guides"],
+        jobs["distribution-core"],
+        jobs["native-browser"],
+        deploy["jobs"]["deploy"],
+    ]
     for job in browser_jobs:
         assert job["runs-on"] == "ubuntu-24.04"
         assert any("playwright" in step.get("run", "") for step in job["steps"])
-    sources = ("distribution", "acceptance", "scale", "architecture", "replay", "references")
-    assert all(not jobs[name].get("needs") for name in (*sources[1:], "distribution-capture", "native-browser"))
+    sources = (
+        "distribution",
+        "acceptance",
+        "scale",
+        "architecture",
+        "replay",
+        "references",
+        "native-coverage",
+        "native-pyodide-unit",
+    )
+    assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-capture", "native-browser"))
     assert jobs["distribution-guides"]["needs"] == ["distribution-capture"]
     assert jobs["distribution-core"]["needs"] == ["distribution-capture", "distribution-guides"]
     assert jobs["distribution-capture"]["timeout-minutes"] == jobs["distribution-guides"]["timeout-minutes"] == 25
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
+    parts = ("native-coverage-a", "native-coverage-b", "native-coverage-c")
+    for name in ("native-browser", *parts):
+        commands = "\n".join(step.get("run", "") for step in jobs[name]["steps"])
+        assert "pdftotext" in commands and "poppler-utils" in commands
+        assert "fonts-noto-cjk" in commands and "fc-list :lang=ja" in commands
+    assert jobs["native-pyodide-unit"]["needs"] == ["distribution-core"]
+    assert all(
+        jobs[name]["needs"] == ["distribution-core"] and jobs[name]["timeout-minutes"] == 25 for name in parts
+    )
+    assert jobs["native-coverage"]["needs"] == ["distribution-core", *parts]
+    assert jobs["native-coverage"]["timeout-minutes"] == 10
     assert {
         "distribution-capture",
         "distribution-guides",
@@ -91,8 +139,9 @@ def test_evidence_fan_in():
         "native-browser",
         "distribution",
     } <= set(jobs["G4"]["needs"])
-    assert set(jobs["reports"]["needs"]) == set(sources)
-    assert "reports" in jobs["G5"]["needs"] and "G5" in jobs["test"]["needs"]
+    assert set(jobs["reports"]["needs"]) == set(sources) | set(parts)
+    assert set(jobs["G5"]["needs"]) == {"reports", "native-pyodide-unit", "native-coverage", *parts}
+    assert "G5" in jobs["test"]["needs"]
     downloads = [
         step["with"] for step in jobs["reports"]["steps"] if "actions/download-artifact@" in step.get("uses", "")
     ]
@@ -101,11 +150,12 @@ def test_evidence_fan_in():
     }
     for name in (
         *sources,
+        *parts,
+        "reports",
         "distribution-capture",
         "distribution-guides",
         "distribution-core",
         "native-browser",
-        "reports",
     ):
         identity = {"architecture": "coverage_upload", "references": "reachability_upload"}.get(name, "upload")
         assert jobs[name]["outputs"]["artifact"] == "${{ steps." + identity + ".outputs.artifact-id }}"
@@ -144,6 +194,29 @@ def test_evidence_fan_in():
     [core_upload] = [step for step in core["steps"] if step.get("id") == "upload"]
     assert "distribution-capture-proof.json" in core_upload["with"]["path"]
     assert "build/privacy-control.png" not in core_upload["with"]["path"]
+
+    # The normalized storage contract uses the actual locked Pydantic Workbook.
+    for name in ("distribution", "native-coverage"):
+        job = jobs[name]
+        assert any(step.get("uses", "").startswith("astral-sh/setup-uv@") for step in job["steps"])
+        assert any(step.get("run") == "uv sync --locked --all-groups" for step in job["steps"])
+    checks = {
+        "native-browser": ".venv/bin/python -m packages.tools.ci.provenance stamp native-browser",
+        "distribution": ".venv/bin/python -m packages.tools.ci.native_distribution ",
+        "native-coverage": ".venv/bin/python -m packages.tools.ci.native_spreadsheet_coverage ",
+        "reports": "uv run --locked --all-groups python -m packages.tools.ci.provenance stage-reports distribution ",
+    }
+    for name, command in checks.items():
+        assert any(command in step.get("run", "") for step in jobs[name]["steps"])
+    for module in ("native_spreadsheet_coverage", "native_pyodide_unit"):
+        assert any(
+            f"uv run --locked --all-groups python -m packages.tools.ci.{module}" in step.get("run", "")
+            for step in jobs["reports"]["steps"]
+        )
+    assert any(
+        ".venv/bin/python - <<'PY'" in step.get("run", "") and 'manifest("distribution"' in step.get("run", "")
+        for step in deploy["jobs"]["deploy"]["steps"]
+    )
 
 
 def test_deploy_browser_preflight():
@@ -247,3 +320,284 @@ def test_sdk_type_detection(tmp_path):
     for diagnostics in results.values():
         assert {"typed_argument", "typed_result"} <= set(diagnostics)
         assert not any("valid" in case for case in diagnostics)
+
+
+def test_verify_orchestration_independent_inputs(tmp_path, monkeypatch, expected_error):
+    """公開生成器の独立境界試験。各別検査器は既知入力に対する結果を返し、本物のG5成功とは区別する。"""
+    from copy import deepcopy
+
+    from packages.tools import verify as generator
+    from packages.tools.ci import (
+        browser_coverage,
+        capacity,
+        native_pyodide_unit,
+        native_spreadsheet_coverage,
+    )
+    from packages.tools.testing import (
+        coverage_gate,
+        encoder_unit,
+        frontend_build_coverage,
+        lambda_build_coverage,
+        synthetic_lifecycle,
+        tools_cli_coverage,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    out = Path("build/evidence")
+    for relative in ("pyproject.toml", ".github/workflows/check.yml"):
+        path = Path(relative)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((ROOT / path).read_bytes())
+    source = {"sha": "a" * 40, "run": "fixture", "event": "local"}
+    calls = []
+    requirements = {"fixture::test": [{"id": "FIX-001"}]}
+    plan = ["fixture plan"]
+    spec = app.openapi()
+
+    def write(name, value):
+        file = out / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps(value))
+
+    def make_requirements(path):
+        assert path == out
+        write("requirements.json", requirements)
+
+    monkeypatch.setattr("packages.tools.ci.requirements.main", make_requirements)
+    monkeypatch.setattr("packages.tools.ci.provenance.identity", lambda: source)
+    monkeypatch.setattr(generator, "GUIDES", {"fixture役割": [("操作名", "fixture", "確認して進む")]})
+
+    def bind(target, label, args, result=None, kwargs=None):
+        """各検査器に渡された原本・実行・配布位置を独立した固定値と照合する。"""
+
+        def check(*actual, **actual_kwargs):
+            assert actual == args, (label, actual)
+            assert actual_kwargs == (kwargs or {}), label
+            calls.append(label)
+            return deepcopy(result)
+
+        monkeypatch.setattr(target, check) if isinstance(target, str) else monkeypatch.setattr(*target, check)
+
+    bind("packages.tools.testing.permission_inventory.inventory", "permissions", (spec,), ["fixture permissions"])
+    for name, args in (
+        ("api_docs", (out, spec)),
+        ("database_docs", (out,)),
+        ("log_dictionary", (out,)),
+        ("architecture_docs", (out,)),
+        ("boundary_docs", (out, ROOT / "packages")),
+        ("formal_docs", (out, Path("tests/formal"))),
+    ):
+        bind((generator, name), name, args)
+
+    def trace_call(path, actual, steps, *, verify):
+        assert path == out and actual == requirements
+        assert steps == (plan if (out / "evidence.md").exists() else [])
+        calls.append("trace-verify" if verify else "trace-design")
+
+    def guide_call(path, actual, *, verify):
+        assert path == out and actual == requirements
+        calls.append("guide-verify" if verify else "guide-design")
+
+    monkeypatch.setattr(generator, "trace", trace_call)
+    monkeypatch.setattr("packages.tools.ci.guide_traceability.write", guide_call)
+    write("test-plan.json", plan)
+    generator.generate(False, out)
+    assert "操作案内の画像" not in (out / "quickstart.md").read_text()
+    assert "確認して進む" in (out / "quickstart.md").read_text()
+    assert not (out / "coverage.md").exists()
+    assert "trace-design" in calls and "guide-design" in calls
+
+    template = Path("cdk.out/Fumitsugi.template.json")
+    template.parent.mkdir()
+    infrastructure = {"Resources": {"fixture": {"Type": "AWS::S3::Bucket"}}}
+    template.write_text(json.dumps(infrastructure))
+    cap_record = {"fixture": "capacity"}
+    cap_result = {"validated": "capacity"}
+
+    def infra(path, config, evidence):
+        assert path == out and config == infrastructure
+        assert evidence == (cap_result if (out / capacity.REPORT.name).exists() else None)
+        calls.append("infra")
+
+    monkeypatch.setattr(generator, "infra_docs", infra)
+    bind("packages.tools.testing.crypto_inventory.generate", "crypto", (out, infrastructure, ROOT))
+    bind("packages.tools.log_inventory.write_log_inventory", "logs", (out, infrastructure, spec))
+    bind(
+        "packages.tools.ci.capacity.validate_report",
+        "capacity",
+        (infrastructure, cap_record, source, capacity.sha_file(template)),
+        cap_result,
+    )
+    write("demo-review/manifest.json", {"fixture": "demo"})
+    generator.generate(False, out)
+    assert "demo-review/manifest.json" in (out / "README.md").read_text()
+    assert calls.count("infra") == 1
+    write(capacity.REPORT.name, cap_record)
+    with expected_error(ValueError, match="受入条件別の証跡"):
+        generator.generate(True, out)
+    write("evidence.md", {"fixture": "evidence"})
+    bind("packages.tools.ci.assurance.write", "assurance", (out,))
+    bind("packages.tools.ci.history.history", "history", (out,))
+    bind("packages.tools.testing.browser_contract.report", "browser-contract", (out, spec))
+    bind((generator, "contract_docs"), "http-contracts", (out, spec))
+
+    encoder = {"fixture": "encoder"}
+    probe = {"fixture": "probe"}
+    encoder_tools = {"fixture": "encoder-tools"}
+    synthetic = {"attempt": 7, "fixture": "synthetic"}
+    synthetic_tools = {"fixture": "synthetic-tools"}
+    failure_tools = {"fixture": "failure-tools"}
+    compat = {"attempt": 7, "base": "b" * 40, "fixture": "compat"}
+    cli = {"attempt": 7, "fixture": "cli"}
+    lambda_record = {"fixture": "lambda"}
+    frontend = {"fixture": "frontend"}
+    measurement = {
+        "encoder-source": {"line": (91, 100), "branch": (87, 100)},
+        "compat-source": {"line": (92, 100), "branch": (88, 100)},
+        "synthetic-source": {"line": (93, 100), "branch": (89, 100)},
+        "failure-source": {"line": (95, 100), "branch": (92, 100)},
+    }
+    for name, value in (
+        (encoder_unit.REPORT.name, encoder),
+        (encoder_unit.PROBE.name, probe),
+        (coverage_gate.ENCODER_TOOLS_REPORT.name, encoder_tools),
+        (coverage_gate.COMPATIBILITY_TOOLS_REPORT.name, compat),
+        (coverage_gate.SYNTHETIC_TOOL_REPORT.name, synthetic_tools),
+        (coverage_gate.FAILURE_TOOL_REPORT.name, failure_tools),
+        ("failure-delivery.json", {"fixture": "failure-delivery"}),
+        (synthetic_lifecycle.REPORT, synthetic),
+        (synthetic_lifecycle.TEMPLATE, infrastructure),
+        (tools_cli_coverage.REPORT.name, cli),
+        (lambda_build_coverage.REPORT.name, lambda_record),
+        (frontend_build_coverage.REPORT.name, frontend),
+        (browser_coverage.REPORT.name, {"report": {"fixture": "browser"}}),
+        (native_spreadsheet_coverage.REPORT.name, {"measurements": {"report": {"fixture": "native"}}}),
+        (native_pyodide_unit.REPORT.name, {"report": {"fixture": "wasm"}}),
+    ):
+        write(name, value)
+    bind(
+        "packages.tools.testing.synthetic_lifecycle.verify",
+        "synthetic",
+        (synthetic, out / synthetic_lifecycle.TEMPLATE, source, 7, template),
+        synthetic,
+    )
+    bind(
+        "packages.tools.testing.coverage_gate.verify_synthetic_tools",
+        "synthetic-tools",
+        (tmp_path, out, synthetic_tools, source, 7),
+        {"synthetic-source": measurement["synthetic-source"]},
+    )
+    bind(
+        "packages.tools.testing.coverage_gate.verify_failure_tools",
+        "failure-tools",
+        (tmp_path, out, failure_tools, source, 7),
+        {"failure-source": measurement["failure-source"]},
+    )
+    bind(
+        "packages.tools.testing.encoder_unit.check_report",
+        "encoder",
+        (tmp_path, encoder, probe, source),
+        {"line": (94, 100, 90), "branch": (90, 100, 85)},
+    )
+    bind(
+        "packages.tools.testing.coverage_gate.verify_encoder_tools",
+        "encoder-tools",
+        (tmp_path, out, encoder_tools, source),
+        {"encoder-source": measurement["encoder-source"]},
+    )
+    bind(
+        "packages.tools.testing.coverage_gate.verify_compatibility_tools",
+        "compat",
+        (tmp_path, out, compat, source, 7, compat["base"]),
+        {"compat-source": measurement["compat-source"]},
+    )
+    bind(
+        "packages.tools.testing.lambda_build_coverage.verify_checkout_receipt",
+        "lambda",
+        (tmp_path, lambda_record, source["sha"]),
+    )
+    bind(
+        "packages.tools.testing.tools_cli_coverage.verify_receipt",
+        "cli",
+        (cli, tmp_path, source, 7),
+        {"fixture": "cli-validated"},
+    )
+    bind(
+        "packages.tools.testing.frontend_build_coverage.verify_receipt",
+        "frontend",
+        (frontend, tmp_path, source),
+        {"fixture": "frontend-validated"},
+    )
+    bind(
+        "packages.tools.testing.lambda_build_coverage.summary",
+        "lambda-summary",
+        (lambda_record,),
+        ["Lambda fixture"],
+    )
+    bind(
+        "packages.tools.testing.tools_cli_coverage.summary",
+        "cli-summary",
+        ({"fixture": "cli-validated"},),
+        ["CLI fixture"],
+    )
+    bind(
+        "packages.tools.testing.frontend_build_coverage.summary",
+        "frontend-summary",
+        ({"fixture": "frontend-validated"},),
+        ["Frontend fixture"],
+    )
+    bind(
+        "packages.tools.ci.browser_coverage.markdown",
+        "browser-summary",
+        ({"fixture": "browser"},),
+        ["Browser fixture"],
+    )
+    bind(
+        "packages.tools.ci.native_spreadsheet_coverage.markdown",
+        "native-summary",
+        ({"fixture": "native"},),
+        ["Native fixture"],
+    )
+    bind(
+        "packages.tools.ci.native_pyodide_unit.markdown", "wasm-summary", ({"fixture": "wasm"},), ["Wasm fixture"]
+    )
+
+    def coverage_fixture(*args, **options):
+        if args:
+            assert args == ("build/unit-coverage.json",) and not options
+            calls.append("unit-coverage")
+        else:
+            assert options == {"require_registered": True}
+            calls.append("strict-full-coverage")
+        return ["header1", "header2", "coverage fixture"]
+
+    monkeypatch.setattr(generator, "coverage_report", coverage_fixture)
+    write("screenshots/fixture.png", {"synthetic": "image marker, tested only for existence here"})
+    write("demo-review/index.html", {"fixture": "comparison"})
+    start = len(calls)
+    generator.generate(True, out)
+    seen = calls[start:]
+    assert seen.index("synthetic") < seen.index("synthetic-tools") < seen.index("encoder")
+    assert seen.index("encoder") < seen.index("encoder-tools") < seen.index("compat")
+    assert seen.index("lambda") < seen.index("lambda-summary")
+    assert seen.index("strict-full-coverage") < seen.index("unit-coverage")
+    assert seen.index("guide-verify") > seen.index("wasm-summary")
+    report = (out / "coverage.md").read_text()
+    assert all(
+        f"| {name} | {row['line'][0]}/100 | {row['branch'][0]}/100 |" in report
+        for name, row in measurement.items()
+    )
+    assert "94.00％" in report and "90.00％" in report
+    assert "Lambda fixture" in report and "Wasm fixture" in report
+    index = (out / "README.md").read_text()
+    assert "demo-review/index.html" in index and "demo-review/manifest.json" not in index
+    assert "合成AWS経路の実測・未実行（本番G6とは別）" in index
+    assert "screenshots/fixture.png" in (out / "quickstart.md").read_text()
+    (out / "screenshots/fixture.png").unlink()
+    with expected_error(ValueError, match="操作案内の画像"):
+        generator.generate(True, out)
+    (out / coverage_gate.SYNTHETIC_TOOL_REPORT.name).unlink()
+    (out / "coverage.md").unlink()
+    with expected_error(FileNotFoundError):
+        generator.generate(True, out)
+    assert not (out / "coverage.md").exists()

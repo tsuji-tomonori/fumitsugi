@@ -423,7 +423,7 @@ def test_parallel_access_graph(client, monkeypatch, tmp_path, first):
 def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first):
     """両機能を停止しても表付き公開版と承認中の原本を保持し、旧クライアントによる表の消失・段階の省略・権限の早期付与を拒む。"""
     from packages.backend.src.spreadsheet import Workbook
-    from tests.test_native_spreadsheets import workbook
+    from tests.test_native_spreadsheets import managed_workbook, payload
 
     project, _, _ = seed(client, monkeypatch)
     monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
@@ -433,11 +433,17 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
     created = request(client, "POST", "/api/documents", {"project": project}, 201)
     key = created["id"]
     url = "/api/documents/" + key
-    old_book = workbook(key, 2000)
-    new_book = workbook(key, 4000)
+    old_book = managed_workbook(key, 2000)
+    new_book = managed_workbook(key, 4000)
     old_canonical = Workbook.model_validate(old_book).model_dump()
     new_canonical = Workbook.model_validate(new_book).model_dump()
-    body = {"title": "表付き文書", "sections": [{"heading": "明細", "text": ""}]}
+    from packages.backend.src.native_review import derivation_receipt
+
+    markers = payload(created, old_book)["sections"]
+    assert markers == payload(created, new_book)["sections"]
+    body = {"title": "表付き文書", "sections": [{"heading": "明細", "text": markers[0]["text"]}]}
+    assert len(old_canonical["tables"]) == len(new_canonical["tables"]) == 2
+    assert len(old_canonical["chart_views"]) == len(new_canonical["chart_views"]) == 2
     published = request(
         client, "POST", url + "/revisions", {**body, "expected": created["sequence"], "spreadsheet": old_book}, 201
     )
@@ -478,7 +484,11 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
     original_bytes = old_file.read_bytes(), new_file.read_bytes()
     with transaction() as db:
         before_digests = [db.get("rev", rev)["spreadsheet_digest"] for rev in (old_id, new_id)]
+        before_derivations = [db.get("rev", rev)["native_derivation"] for rev in (old_id, new_id)]
     assert before_digests[0] != before_digests[1]
+    assert before_derivations == [derivation_receipt(old_canonical), derivation_receipt(new_canonical)]
+    assert before_derivations[0] != before_derivations[1]
+    assert [json.loads(raw)["native_derivation"] for raw in original_bytes] == before_derivations
 
     monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "0")
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "0")
@@ -601,8 +611,163 @@ def test_joint_graph_native_off_transition(client, monkeypatch, tmp_path, first)
             key + "/" + name for name in (second, first, "joint")
         ]
         assert [db.get("rev", rev)["spreadsheet_digest"] for rev in (old_id, new_id)] == before_digests
+        assert [db.get("rev", rev)["native_derivation"] for rev in (old_id, new_id)] == before_derivations
         assert db.get("doc", key)["published"] == new_id
     assert (old_file.read_bytes(), new_file.read_bytes()) == original_bytes
+
+
+def test_joint_off_native_layout_reader(client, monkeypatch, tmp_path):
+    """複数シートの新形式を両機能停止後も読み、版・式・集計・グラフ・非表示・権限を保ち暗黙の変更を拒む。"""
+    from copy import deepcopy
+
+    from packages.backend.src import native_evidence
+    from packages.backend.src.native_review import derivation_receipt
+    from packages.backend.src.spreadsheet import Workbook
+    from packages.model.src import spreadsheet_chart as charts
+    from packages.model.src import spreadsheet_layout as layout
+    from packages.model.src import spreadsheet_pivot as pivots
+    from tests.test_native_sheets import cross_pivot_chart, select_sheet
+    from tests.test_native_spreadsheets import payload
+
+    project, _, _ = seed(client, monkeypatch)
+    monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    created = request(client, "POST", "/api/documents", {"project": project}, 201)
+    key = created["id"]
+    url = "/api/documents/" + key
+    grid, source, target, old_book = cross_pivot_chart(key)
+    old_book = deepcopy(old_book)
+    old_canonical = Workbook.model_validate(old_book).model_dump()
+    old = request(client, "POST", url + "/revisions", payload(created, old_book), 201)
+    assert old["published"] and not old["draft"]
+    stages = [
+        {"id": "a", "assignee": "person/review-a"},
+        {"id": "b", "assignee": "person/review-b"},
+        {"id": "join", "assignee": "person/lead", "after": ["a", "b"]},
+    ]
+    configured = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {
+            "expected": old["sequence"],
+            "project": project,
+            "steps": stages,
+            "request_access": True,
+            "access_steps": stages,
+        },
+    )
+    select_sheet(grid, source)
+    grid.select(1, 1)
+    grid.write("40", kind="number")
+    grid.sheet_hide(True)
+    new_book = deepcopy(old_book)
+    new_book["tables"][0] = grid.table
+    new_canonical = Workbook.model_validate(new_book).model_dump()
+    draft = request(client, "POST", url + "/revisions", payload(configured, new_book), 201)
+    revisions = [old["published"], draft["draft"]]
+    assert draft["published"] == revisions[0] and revisions[0] != revisions[1]
+    paths = [tmp_path / "objects" / i for i in revisions]
+    originals = [p.read_bytes() for p in paths]
+    receipts = [derivation_receipt(book) for book in (old_canonical, new_canonical)]
+    with transaction() as db:
+        digests = [db.get("rev", i)["spreadsheet_digest"] for i in revisions]
+        assert [db.get("rev", i)["native_derivation"] for i in revisions] == receipts
+    assert digests[0] != digests[1] and receipts[0] != receipts[1]
+    assert [json.loads(raw)["native_derivation"] for raw in originals] == receipts
+    login("reader")
+    access = request(client, "POST", url + "/access-requests", {}, 201)
+    request(client, "GET", url, status=404)
+
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "0")
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "0")
+    login("owner")
+    assert request(client, "GET", "/api/me") == {"subject": "owner", "auditor": False, "admin": False}
+
+    def check_layout(response, which, amount, hidden):
+        book = response["spreadsheet"]
+        assert response["id"] == revisions[which]
+        assert book == [old_canonical, new_canonical][which]
+        table = book["tables"][0]
+        assert table["layout_version"] == 1 and len(table["sheets"]) == 2
+        assert layout.sheet(table, source).get("hidden", False) is hidden
+        assert {s["id"] for s in table["sheets"]} == {source, target}
+        sheet = layout.sheet(table, target)
+        assert sheet["cells"][0]["formula"] == "=SUM('明細 1'!'明細 範囲')"
+        assert sheet["cells"][0]["result"]["value"] == amount + 20
+        pivot = pivots.compute(sheet, sheet["pivot_views"][0], table)
+        assert pivot["matrix"][-1][1]["value"] == amount + 20
+        chart = charts.compute(book, book["chart_views"][0])
+        assert [row["values"] for row in chart["items"]] == [[amount], [20]]
+        projections = list(native_evidence.projections(book))
+        derived = [row["native"] for row in projections if row["native"]["kind"] in {"pivot", "chart"}]
+        if hidden:
+            assert not derived and all(row["native"]["sheet"] != source for row in projections)
+        else:
+            assert {row["kind"] for row in derived} == {"pivot", "chart"}
+            assert all(row["source_sheet"] == source for row in derived)
+
+    check_layout(request(client, "GET", url), 0, 10, False)
+    check_layout(request(client, "GET", url + "?workspace=true"), 1, 40, True)
+
+    def approve(stage, current):
+        login("lead" if stage == "join" else "review-" + stage)
+        return request(
+            client,
+            "POST",
+            url + "/votes",
+            {
+                "revision": revisions[1],
+                "expected": current["sequence"],
+                "accept": True,
+                "stage_id": key + "/" + stage,
+            },
+        )
+
+    for stage in ("a", "b"):
+        draft = approve(stage, draft)
+        assert draft["published"] == revisions[0]
+        login("owner")
+        check_layout(request(client, "GET", url), 0, 10, False)
+    final = approve("join", draft)
+    assert final["published"] == revisions[1] and final["draft"] is None
+    login("owner")
+    check_layout(request(client, "GET", url), 1, 40, True)
+    check_layout(request(client, "GET", url + "/versions/" + revisions[0]), 0, 10, False)
+    before = snapshot(tmp_path)
+    request(client, "POST", url + "/revisions", payload(final), 409)
+    request(client, "POST", url + "/revisions", payload(final, old_book), 409)
+    assert snapshot(tmp_path) == before
+    for stage in ("b", "a", "join"):
+        login("lead" if stage == "join" else "review-" + stage)
+        access = request(
+            client,
+            "POST",
+            "/api/access-requests/" + access["id"] + "/votes",
+            {
+                "expected": access["generation"],
+                "accept": True,
+                "stage_id": key + "/" + stage,
+            },
+        )
+        login("reader")
+        if stage != "join":
+            request(client, "GET", url, status=404)
+    assert access["status"] == "承認済み"
+    check_layout(request(client, "GET", url), 1, 40, True)
+    before = snapshot(tmp_path)
+    request(client, "GET", url + "/versions/" + revisions[0], status=403)
+    request(client, "POST", url + "/revisions", payload(final, new_book), 403)
+    login("outsider")
+    request(client, "GET", url, status=404)
+    assert snapshot(tmp_path) == before
+    with transaction() as db:
+        assert db.get("doc", key)["published"] == revisions[1]
+        assert [db.get("rev", i)["spreadsheet_digest"] for i in revisions] == digests
+        assert [db.get("rev", i)["native_derivation"] for i in revisions] == receipts
+    assert [p.read_bytes() for p in paths] == originals
 
 
 @pytest.mark.parametrize("structured", [False, True])
@@ -963,3 +1128,640 @@ def test_parallel_same_generation_requests(client, monkeypatch, tmp_path, channe
     before = snapshot(tmp_path)
     assert cast(0, "joint", old_version + 2)[0] == 409
     assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("channel", ["publication", "access"])
+def test_layered_skipped_join_and_changed_applicant(client, monkeypatch, tmp_path, channel):
+    """複数先行の条件外段階と全段階を省略した層でも合流を早めず、所属変更後は旧申請を保存したまま新経路で再申請できる。"""
+    _, _, condition = seed(client, monkeypatch)
+    login("owner", True)
+    department = request(
+        client,
+        "POST",
+        "/api/groups",
+        {"kind": "部署", "name": "継承中間層", "leaders": ["owner"], "members": ["reader1"]},
+        201,
+    )
+    project = request(
+        client,
+        "POST",
+        "/api/groups",
+        {"kind": "プロジェクト", "name": "継承対象", "parent": department["id"], "leaders": ["owner"]},
+        201,
+    )
+    documents = [new_published(client, project["id"], title) for title in ("省略経路", "所属変更対象")]
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    route = "steps" if channel == "publication" else "access_steps"
+    response_route = "publication_graph" if channel == "publication" else "access_graph"
+    pending_route = "pending_publication" if channel == "publication" else "pending_access"
+    applicant = "owner" if channel == "publication" else "reader1"
+    kind = "rev" if channel == "publication" else "access"
+    version = "sequence" if channel == "publication" else "generation"
+    workflow = [
+        {"id": "left", "assignee": "person/review-a"},
+        {"id": "right", "assignee": "person/review-b"},
+        {"id": "bridge", "assignee": "person/review-c", "after": ["left", "right"], "when_any": [condition]},
+        {"id": "tail", "assignee": "person/lead", "after": ["bridge"]},
+        {"id": "free", "assignee": "person/review-c"},
+    ]
+    middle = [{"id": "middle", "assignee": "person/review-b", "when_any": [condition]}]
+    final_stage = [{"id": "final", "assignee": "person/review-b"}]
+    request(client, "PUT", "/api/approval-policy", {route: workflow})
+    request(
+        client,
+        "PUT",
+        "/api/groups/" + department["id"],
+        {
+            "kind": "部署",
+            "name": "継承中間層",
+            "leaders": ["owner"],
+            "members": ["reader1"],
+            "expected": department["generation"],
+            route: middle,
+        },
+    )
+    request(
+        client,
+        "PUT",
+        "/api/groups/" + project["id"],
+        {
+            "kind": "プロジェクト",
+            "name": "継承対象",
+            "parent": department["id"],
+            "leaders": ["owner"],
+            "expected": project["generation"],
+            route: ["person/review-a"],
+        },
+    )
+
+    def settings_for(expected, *, next_stage=final_stage):
+        return {
+            "project": project["id"],
+            "expected": expected,
+            route: next_stage,
+            "request_access": channel == "access",
+        }
+
+    configured = [
+        request(client, "PUT", url + "/settings", settings_for(old["sequence"])) for url, old in documents
+    ]
+
+    def independent_plan(document, matched):
+        # Explicit expected DAG, not the resolver's ordering or predecessor implementation.
+        dept = department["id"] + "/middle"
+        legacy = project["id"] + "/0"
+
+        def stage(identifier, person, predecessors=()):
+            return {"id": identifier, "assignee": "person/" + person, "after": sorted(predecessors)}
+
+        rows = [
+            stage("workflow/left", "review-a"),
+            stage("workflow/right", "review-b"),
+            stage("workflow/free", "review-c"),
+        ]
+        if matched:
+            rows.append(stage("workflow/bridge", "review-c", ("workflow/left", "workflow/right")))
+        rows.append(
+            stage(
+                "workflow/tail", "lead", ("workflow/bridge",) if matched else ("workflow/left", "workflow/right")
+            )
+        )
+        upper = ("workflow/free", "workflow/tail")
+        if matched:
+            rows.append(stage(dept, "review-b", upper))
+            upper = (dept,)
+        rows.extend([stage(legacy, "review-a", upper), stage(document + "/final", "review-b", (legacy,))])
+        return rows
+
+    def preview(index, current, next_stage=final_stage):
+        login("owner", True)
+        before = snapshot(tmp_path)
+        result = request(
+            client,
+            "POST",
+            documents[index][0] + "/approval-preview",
+            {
+                "applicant": applicant,
+                "settings": settings_for(current, next_stage=next_stage),
+            },
+        )
+        assert snapshot(tmp_path) == before, "[graph-preview-readonly] 試行で行・監査・原本を変更しない"
+        return result
+
+    def submit(index, expected):
+        login(applicant)
+        url, _ = documents[index]
+        if channel == "publication":
+            return request(
+                client,
+                "POST",
+                url + "/revisions",
+                {
+                    "title": "条件変更の新版",
+                    "sections": [{"heading": "節", "text": "条件の試行"}],
+                    "expected": expected,
+                },
+                201,
+            )
+        return request(client, "POST", url + "/access-requests", {}, 201)
+
+    def record(index, state):
+        key = state["draft"] if channel == "publication" else state["id"]
+        with transaction() as db:
+            return db.get(kind, key), db.get("doc", documents[index][1]["id"])
+
+    def vote(index, state, stage, who, status=200, *, message=None):
+        login(who)
+        url, _ = documents[index]
+        data = {"expected": state[version], "stage_id": stage, "accept": True}
+        if channel == "publication":
+            endpoint = url + "/votes"
+            data["revision"] = state["draft"]
+        else:
+            endpoint = "/api/access-requests/" + state["id"] + "/votes"
+        before = snapshot(tmp_path) if status != 200 else None
+        result = request(client, "POST", endpoint, data, status, message)
+        if before is not None:
+            assert snapshot(tmp_path) == before
+        return result
+
+    def visible(index, completed):
+        login("reader1")
+        url, previous = documents[index]
+        if channel == "publication":
+            view = request(client, "GET", url)
+            assert (view["id"] != previous["published"]) == completed
+        else:
+            request(client, "GET", url, status=200 if completed else 404)
+
+    first_id = documents[0][1]["id"]
+    expected = independent_plan(first_id, False)
+    planned = preview(0, configured[0]["sequence"])["candidate"][response_route]
+    by_id = {stage["id"]: stage for stage in planned}
+    assert by_id["workflow/tail"]["after"] == ["workflow/left", "workflow/right"], (
+        "[graph-skipped-parents] 条件外の合流段階の両先行を保つ"
+    )
+    assert by_id[project["id"] + "/0"]["after"] == ["workflow/free", "workflow/tail"], (
+        "[graph-empty-layer-barrier] 全段階省略の中間層でも上位の全終端を保つ"
+    )
+    assert planned == expected
+    first = submit(0, configured[0]["sequence"])
+    stored, _ = record(0, first)
+    assert encoded_plan(stored["steps"]) == expected
+    visible(0, False)
+    vote(0, first, "workflow/bridge", "review-c", 409)
+    vote(0, first, department["id"] + "/middle", "review-b", 409)
+    pos = vote(0, first, "workflow/right", "review-b")
+    vote(
+        0,
+        pos,
+        "workflow/tail",
+        "lead",
+        409,
+        message="[graph-skipped-parents] 一方の先行だけでは条件外合流の後続を承認できない",
+    )
+    pos = vote(0, pos, "workflow/left", "review-a")
+    pos = vote(0, pos, "workflow/tail", "lead")
+    vote(
+        0,
+        pos,
+        project["id"] + "/0",
+        "review-a",
+        409,
+        message="[graph-empty-layer-barrier] 省略された層の前にある独立終端も完了する必要がある",
+    )
+    pos = vote(0, pos, "workflow/free", "review-c")
+    pos = vote(0, pos, project["id"] + "/0", "review-a")
+    visible(0, False)
+    completed = vote(0, pos, first_id + "/final", "review-b")
+    assert (
+        completed.get("published") == first["draft"]
+        if channel == "publication"
+        else completed["status"] == "承認済み"
+    )
+    visible(0, True)
+    first_final, first_doc = record(0, first)
+    assert first_final["vote_stages"] == [
+        "workflow/right",
+        "workflow/left",
+        "workflow/tail",
+        "workflow/free",
+        project["id"] + "/0",
+        first_id + "/final",
+    ]
+
+    second_id = documents[1][1]["id"]
+    old_expected = independent_plan(second_id, False)
+    pending = submit(1, configured[1]["sequence"])
+    partial = vote(1, pending, "workflow/left", "review-a")
+    pending_record, pending_doc = record(1, pending)
+    current_doc_sequence = pending_doc["sequence"]
+    trial = preview(1, current_doc_sequence, [{"id": "next", "assignee": "person/review-c"}])
+    assert trial["saved"][response_route] == old_expected
+    assert trial["candidate"][response_route][-1]["id"] == second_id + "/next"
+    assert trial[pending_route] == {"steps": pending_record["steps"], "status": "承認待ち"}
+
+    login("owner", True)
+    with transaction() as db:
+        prior_condition = db.get("group", condition)
+    request(
+        client,
+        "PUT",
+        "/api/groups/" + condition,
+        {
+            "expected": prior_condition["generation"],
+            "kind": "部署",
+            "name": "追加審査対象",
+            "leaders": ["condition-lead"],
+            "members": ["author2", "reader2", applicant],
+        },
+    )
+    expected = independent_plan(second_id, True)
+    trial = preview(1, current_doc_sequence)
+    assert trial["saved"][response_route] == trial["candidate"][response_route] == expected
+    assert trial[pending_route] == {"steps": pending_record["steps"], "status": "再申請が必要"}
+    vote(1, partial, "workflow/right", "review-b", 409)
+    vote(1, partial, "workflow/bridge", "review-c", 409)
+    assert record(1, pending)[0] == pending_record
+    visible(1, False)
+    login(applicant)
+    if channel == "publication":
+        abandoned = request(client, "POST", documents[1][0] + "/withdrawal", {"expected": current_doc_sequence})
+        fresh = submit(1, abandoned["sequence"])
+        old_record, _ = record(1, pending)
+        assert old_record["status"] == "取下げ" and old_record["steps"] == pending_record["steps"]
+    else:
+        fresh = submit(1, current_doc_sequence)
+        with transaction() as db:
+            historical = db.get("access-history", pending["id"] + "/" + str(partial["generation"]))
+        assert {k: v for k, v in historical.items() if k != "id"} == {
+            k: v for k, v in pending_record.items() if k != "id"
+        }
+    fresh_record, _ = record(1, fresh)
+    assert encoded_plan(fresh_record["steps"]) == expected
+    assert fresh_record["votes"] == []
+    pos = fresh
+    for stage in expected:
+        pos = vote(1, pos, stage["id"], stage["assignee"].removeprefix("person/"))
+    visible(1, True)
+    assert record(0, first) == (first_final, first_doc)
+
+
+def test_graph_partial_settings_preview_matches_save(client, monkeypatch, tmp_path):
+    """未指定の閲覧条件を保持した試行が実保存と一致し、進行中の公開・閲覧承認と別文書を混同しない。"""
+    from collections import Counter
+
+    from packages.tools.testing.storage_trace import Observer, object_snapshot
+    from packages.tools.testing.storage_trace import snapshot as row_snapshot
+
+    project, _, automatic = seed(client, monkeypatch)
+    login("owner", True)
+    request(
+        client,
+        "POST",
+        "/api/groups",
+        {"kind": "部署", "name": "合成閲覧申請者", "leaders": ["owner"], "members": ["reader1"]},
+        201,
+    )
+    url, published = new_published(client, project, "対象文書")
+    other_url, other = new_published(client, project, "別文書")
+    key = published["id"]
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    steps = [
+        {"id": "left", "assignee": "person/review-a"},
+        {"id": "right", "assignee": "person/review-b"},
+        {"id": "join", "assignee": "person/lead", "after": ["left", "right"]},
+    ]
+    access_steps = [
+        {"id": "read-left", "assignee": "person/review-a"},
+        {"id": "read-right", "assignee": "person/review-b"},
+    ]
+    configuration = {
+        "project": project,
+        "steps": steps,
+        "access_steps": access_steps,
+        "request_access": True,
+        "auto_values": [automatic],
+    }
+    configured = request(client, "PUT", url + "/settings", configuration | {"expected": published["sequence"]})
+    request(
+        client,
+        "PUT",
+        other_url + "/settings",
+        configuration | {"expected": other["sequence"], "access_steps": [], "auto_values": []},
+    )
+    other_id = other["id"]
+
+    def independent_plan(rows, document):
+        return [
+            {
+                "id": document + "/" + stage["id"],
+                "assignee": stage["assignee"],
+                "after": [document + "/" + item for item in stage.get("after", [])],
+            }
+            for stage in rows
+        ]
+
+    old_plan = independent_plan(steps, key)
+    read_plan = independent_plan(access_steps, key)
+    login("owner")
+    draft = request(
+        client,
+        "POST",
+        url + "/revisions",
+        {
+            "title": "承認中新版",
+            "sections": [{"heading": "内容", "text": "未公開"}],
+            "expected": configured["sequence"],
+        },
+        201,
+    )
+    login("reader1")
+    access = request(client, "POST", url + "/access-requests", {}, 201)
+    login("review-a")
+    vote = request(
+        client,
+        "POST",
+        url + "/votes",
+        {"expected": draft["sequence"], "revision": draft["draft"], "stage_id": key + "/left", "accept": True},
+    )
+    access_vote = request(
+        client,
+        "POST",
+        "/api/access-requests/" + access["id"] + "/votes",
+        {"expected": access["generation"], "stage_id": key + "/read-left", "accept": True},
+    )
+    login("owner", True)
+    with transaction() as db:
+        prior_doc = db.get("doc", key)
+        prior_other = db.get("doc", other_id)
+        prior_revision = db.get("rev", draft["draft"])
+        prior_access = db.get("access", access["id"])
+    assert prior_doc["sequence"] == vote["sequence"] and prior_doc["published"] == published["published"]
+    assert prior_revision["vote_stages"] == [key + "/left"]
+    assert prior_access["vote_stages"] == [key + "/read-left"]
+    assert encoded_plan(prior_revision["steps"]) == old_plan
+    assert encoded_plan(prior_access["steps"]) == read_plan
+
+    observer = Observer(monkeypatch)
+    receipts = []
+    baseline, bodies = row_snapshot(), object_snapshot()
+    next_steps = [{"id": "next", "assignee": "person/review-c"}]
+    change = {"project": project, "expected": prior_doc["sequence"], "steps": next_steps}
+    expected_next = independent_plan(next_steps, key)
+
+    def preview(applicant, settings, status=200, *, path=url):
+        login("owner", True)
+        before = row_snapshot()
+        with observer.capture():
+            result = request(
+                client, "POST", path + "/approval-preview", {"applicant": applicant, "settings": settings}, status
+            )
+        receipt = observer.receipt(before, row_snapshot(), set(), rollback=status >= 400)
+        assert receipt == {"commit": status < 400, "changed": 0, "mutations": {}}
+        assert observer.events and all(event[0] == "SELECT" for event in observer.events)
+        receipts.append(
+            {
+                "status": status,
+                **receipt,
+                "reads": dict(sorted(Counter(event[1] for event in observer.events).items())),
+            }
+        )
+        assert object_snapshot() == bodies
+        return result
+
+    reading = preview("reader1", change)
+    assert reading["saved"]["publication_graph"] == old_plan
+    assert reading["candidate"]["publication_graph"] == expected_next
+    assert reading["saved"]["access_graph"] == reading["candidate"]["access_graph"] == read_plan
+    assert reading["candidate"]["requires_access"] is True
+    assert reading["pending_access"] == {"steps": prior_access["steps"], "status": "承認待ち"}
+    assert reading["pending_publication"] is None
+    writing = preview("owner", change)
+    assert writing["pending_publication"] == {"steps": prior_revision["steps"], "status": "承認待ち"}
+    assert writing["pending_access"] is None
+    # 明示的な実在グループ参照でも参照版を更新しない。
+    assert preview("reader1", change | {"auto_values": [automatic]}) == reading
+    automatic_reader = preview("reader2", change)
+    assert automatic_reader["saved"]["access"] == automatic_reader["candidate"]["access"] == []
+    assert automatic_reader["candidate"]["requires_access"] is True
+    requires_manual = preview("reader2", change | {"auto_values": []})
+    assert requires_manual["candidate"]["access_graph"] == read_plan
+    cleared = preview("reader1", change | {"request_access": False, "access_steps": [], "auto_values": []})
+    assert cleared["candidate"]["access"] == [] and cleared["candidate"]["requires_access"] is False
+    other_change = {"project": project, "expected": prior_other["sequence"], "steps": next_steps}
+    other_trial = preview("reader1", other_change, path=other_url)
+    assert other_trial["candidate"]["access"] == [] and other_trial["candidate"]["requires_access"] is True
+    assert (
+        preview("reader1", other_change | {"request_access": False}, path=other_url)["candidate"][
+            "requires_access"
+        ]
+        is False
+    )
+    preview("reader1", change | {"expected": change["expected"] - 1}, 409)
+    preview("reader1", change | {"steps": [{"id": "x", "assignee": "person/missing"}]}, 422)
+    assert row_snapshot() == baseline
+
+    # OFFでは試行は読み取りのまま実保存を禁止する。合成環境以外のフラグは触らない。
+    monkeypatch.delenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED")
+    assert preview("reader1", change) == reading
+    login("owner", True)
+    request(client, "PUT", url + "/settings", change, 409)
+    assert row_snapshot() == baseline and object_snapshot() == bodies
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+    changed = request(client, "PUT", url + "/settings", change)
+    assert changed["sequence"] == prior_doc["sequence"] + 1
+    with transaction() as db:
+        stored = db.get("doc", key)
+        assert stored["access_epoch"] == prior_doc["access_epoch"]
+        for name in ("access_steps", "request_access", "auto_values", "published", "draft"):
+            assert stored[name] == prior_doc[name]
+        assert db.get("doc", other_id) == prior_other
+        assert db.get("rev", draft["draft"]) == prior_revision
+        assert db.get("access", access["id"]) == prior_access
+    assert object_snapshot() == bodies
+
+    updated_change = change | {"expected": changed["sequence"]}
+    next_reader = preview("reader1", updated_change)
+    assert next_reader["saved"] == next_reader["candidate"] == reading["candidate"]
+    assert next_reader["pending_access"] == reading["pending_access"]
+    next_writer = preview("owner", updated_change)
+    assert next_writer["saved"] == next_writer["candidate"] == writing["candidate"]
+    assert next_writer["pending_publication"] == {"steps": prior_revision["steps"], "status": "再申請が必要"}
+    assert preview("reader2", updated_change)["saved"] == automatic_reader["candidate"]
+
+    # 公開の旧票は新設定で継続不可、別系統の閲覧は従来の残り票で完結する。
+    login("review-b")
+    before = row_snapshot()
+    request(
+        client,
+        "POST",
+        url + "/votes",
+        {"expected": changed["sequence"], "revision": draft["draft"], "stage_id": key + "/right", "accept": True},
+        409,
+    )
+    assert row_snapshot() == before
+    final_access = request(
+        client,
+        "POST",
+        "/api/access-requests/" + access["id"] + "/votes",
+        {"expected": access_vote["generation"], "stage_id": key + "/read-right", "accept": True},
+    )
+    assert final_access["status"] == "承認済み"
+    login("reader1")
+    assert request(client, "GET", url)["id"] == published["published"]
+    with transaction() as db:
+        assert db.get("doc", other_id) == prior_other
+        assert db.get("rev", draft["draft"]) == prior_revision
+        assert db.get("access", access["id"])["vote_stages"] == [key + "/read-left", key + "/read-right"]
+    assert object_snapshot() == bodies
+    assert Counter(row["status"] for row in receipts) == {200: 12, 409: 1, 422: 1}
+    (tmp_path / "qa254-preview-receipt.json").write_text(json.dumps(receipts, ensure_ascii=False, sort_keys=True))
+
+
+@pytest.mark.parametrize("layer", ["policy", "department", "project"])
+@pytest.mark.parametrize("route", ["steps", "access_steps"])
+def test_layered_unknown_assignee_preserves_pending(client, monkeypatch, tmp_path, layer, route):
+    """全体・部署・プロジェクトの未知担当設定を公開・閲覧の両経路で拒否し、既存の進行中申請と原本を保持する。"""
+    from packages.tools.testing.storage_trace import Observer, object_snapshot
+    from packages.tools.testing.storage_trace import snapshot as row_snapshot
+
+    _, _, condition = seed(client, monkeypatch)
+    login("owner", True)
+    department_input = {"kind": "部署", "name": "合成・未知担当を拒否する部署", "leaders": ["owner"]}
+    department = request(client, "POST", "/api/groups", department_input, 201)
+    project_input = {
+        "kind": "プロジェクト",
+        "name": "合成・未知担当を拒否するプロジェクト",
+        "parent": department["id"],
+        "leaders": ["owner"],
+        "members": ["author2"],
+    }
+    project = request(client, "POST", "/api/groups", project_input, 201)
+    url, published = new_published(client, project["id"], "公開承認と閲覧承認が進行する文書")
+    other_url, other = new_published(client, project["id"], "変更対象外の文書")
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+
+    publication = [
+        {"id": "a", "assignee": "person/review-a"},
+        {"id": "b", "assignee": "person/review-b"},
+        {"id": "join", "assignee": "person/lead", "after": ["a", "b"]},
+    ]
+    access = [
+        {"id": "ra", "assignee": "person/review-a"},
+        {"id": "rb", "assignee": "person/review-b"},
+        {"id": "rjoin", "assignee": "person/lead", "after": ["ra", "rb"]},
+    ]
+    if layer == "policy":
+        path, namespace, base, old = "/api/approval-policy", "workflow", {}, {"generation": 0}
+    else:
+        old, base = (department, department_input) if layer == "department" else (project, project_input)
+        path, namespace = "/api/groups/" + old["id"], old["id"]
+    settings = {**base, "steps": publication, "access_steps": access, "expected": old["generation"]}
+    valid = request(client, "PUT", path, settings)
+    assert valid["generation"] == old["generation"] + 1
+    assert len(valid["steps"]) == len(valid["access_steps"]) == 3
+    configured = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {"project": project["id"], "expected": published["sequence"], "request_access": True},
+    )
+    login("owner")
+    draft = request(
+        client,
+        "POST",
+        url + "/revisions",
+        {
+            "title": "進行中新版",
+            "sections": [{"heading": "節", "text": "未公開"}],
+            "expected": configured["sequence"],
+        },
+        201,
+    )
+    login("reader1")
+    pending = request(client, "POST", url + "/access-requests", {}, 201)
+    expected_pub = [
+        {"id": namespace + "/a", "assignee": "person/review-a", "after": []},
+        {"id": namespace + "/b", "assignee": "person/review-b", "after": []},
+        {"id": namespace + "/join", "assignee": "person/lead", "after": [namespace + "/a", namespace + "/b"]},
+    ]
+    expected_access = [
+        {"id": namespace + "/ra", "assignee": "person/review-a", "after": []},
+        {"id": namespace + "/rb", "assignee": "person/review-b", "after": []},
+        {"id": namespace + "/rjoin", "assignee": "person/lead", "after": [namespace + "/ra", namespace + "/rb"]},
+    ]
+    assert encoded_plan(pending["steps"]) == expected_access
+    with transaction() as db:
+        assert encoded_plan(db.get("rev", draft["draft"])["steps"]) == expected_pub
+
+    def vote_public(current, actor, stage):
+        login(actor)
+        return request(
+            client,
+            "POST",
+            url + "/votes",
+            {
+                "revision": draft["draft"],
+                "expected": current["sequence"],
+                "stage_id": namespace + "/" + stage,
+                "accept": True,
+            },
+        )
+
+    def vote_access(current, actor, stage):
+        login(actor)
+        return request(
+            client,
+            "POST",
+            "/api/access-requests/" + pending["id"] + "/votes",
+            {"expected": current["generation"], "stage_id": namespace + "/" + stage, "accept": True},
+        )
+
+    partial_pub = vote_public(draft, "review-a", "a")
+    partial_access = vote_access(pending, "review-a", "ra")
+    assert partial_pub["published"] == published["published"] and partial_access["status"] == "承認待ち"
+    before, bodies = row_snapshot(), object_snapshot()
+    assert before[("rev", draft["draft"])][1]["vote_stages"] == [namespace + "/a"]
+    assert before[("access", pending["id"])][1]["vote_stages"] == [namespace + "/ra"]
+
+    # 全体の設定者は管理者、組織の設定者は対象組織のリーダー。
+    # 未知担当の確認前に実在グループをロックする更新SQLまで進んでも、拒否時には確定しない。
+    login("owner", layer == "policy")
+    observer = Observer(monkeypatch)
+    invalid_route = [
+        {"id": "first", "assignee": "person/review-a", "when_any": [condition]},
+        {"id": "missing", "assignee": "person/unregistered-qa348", "after": ["first"]},
+    ]
+    invalid = {**settings, "expected": valid["generation"], "auto_values": [condition], route: invalid_route}
+    with observer.capture():
+        rejected = request(client, "PUT", path, invalid, 422)
+    assert "所属先に登録されている利用者" in rejected["detail"]
+    receipt = observer.receipt(before, row_snapshot(), set(), rollback=True, attempted={("group", condition)})
+    assert receipt == {"commit": False, "changed": 0, "mutations": {"UPDATE group": 2}}
+    assert object_snapshot() == bodies
+    assert row_snapshot() == before
+
+    # 既存設定の正本・公開版・閲覧権・先行票は、拒否後も元の経路で処理できる。
+    second = vote_access(partial_access, "review-b", "rb")
+    assert second["status"] == "承認待ち"
+    finalized_access = vote_access(second, "lead", "rjoin")
+    assert finalized_access["status"] == "承認済み"
+    login("reader1")
+    assert request(client, "GET", url)["id"] == published["published"]
+    two_public = vote_public(partial_pub, "review-b", "b")
+    assert two_public["published"] == published["published"]
+    finalized = vote_public(two_public, "lead", "join")
+    assert finalized["published"] == draft["draft"]
+    assert finalized["draft"] is None
+    after = row_snapshot()
+    settings_key = ("policy", "workflow") if layer == "policy" else ("group", old["id"])
+    assert after[settings_key][1] == before[settings_key][1]
+    assert after[("doc", other["id"])] == before[("doc", other["id"])]
+    login("reader1")
+    request(client, "GET", other_url, status=404)
+    login("owner")
+    assert request(client, "GET", other_url)["id"] == other["published"]
+    (tmp_path / "qa348-layered-assignee-rejection.json").write_text(
+        json.dumps({"layer": layer, "route": route, "status": 422, **receipt}, ensure_ascii=False, sort_keys=True)
+    )

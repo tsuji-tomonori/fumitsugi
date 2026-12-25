@@ -45,6 +45,11 @@ BROWSER_EDGES = {
     ("workspace", "rich_editor"),
     ("workspace", "native_tables"),
     ("workspace", "native_table_ui"),
+    ("workspace", "native_export_ui"),
+    ("native_export_ui", "native_borders"),
+    ("native_export_ui", "native_data_ui"),
+    ("native_export_ui", "native_format"),
+    ("native_export_ui", "native_state"),
     ("rich_editor", "native_tables"),
     ("workspace", "native_state"),
     ("rich_editor", "native_state"),
@@ -56,12 +61,87 @@ BROWSER_EDGES = {
     ("native_table_ui", "native_tables"),
     ("native_table_ui", "editor"),
     ("native_table_ui", "native_grid_ui"),
+    ("native_table_ui", "native_import_ui"),
+    ("native_import_ui", "native_state"),
     ("native_grid_ui", "native_grid"),
+    ("native_grid_ui", "native_state"),
     ("native_grid", "native_tables"),
+    ("native_tables", "native_data_model"),
+    ("native_tables", "native_format"),
+    ("native_tables", "editor"),
+    ("native_format", "editor"),
+    ("native_grid", "native_borders"),
+    ("native_grid", "native_merges"),
+    ("native_grid", "native_format"),
+    ("native_grid", "native_batch"),
+    ("native_grid", "native_formula"),
+    ("native_grid", "native_data_model"),
+    ("native_batch", "native_data_model"),
+    ("native_grid_ui", "native_data_model"),
+    ("native_grid_ui", "native_data_ui"),
+    ("native_grid_ui", "native_pivot_ui"),
+    ("native_chart_ui", "native_data_model"),
+    ("native_chart_ui", "native_data_ui"),
+    ("native_chart_ui", "native_formula"),
+    ("native_chart_ui", "native_tables"),
+    ("native_chart_ui", "native_state"),
+    ("native_table_ui", "native_chart_ui"),
+    ("workspace", "native_chart_ui"),
+    ("rich_editor", "native_chart_ui"),
+    ("native_table_ui", "native_pivot_ui"),
+    ("native_pivot_ui", "native_data_model"),
+    ("native_pivot_ui", "native_data_ui"),
+    ("native_pivot_ui", "native_grid"),
+    ("native_pivot_ui", "native_format"),
+    ("native_pivot_ui", "native_formula"),
+    ("native_pivot_ui", "native_tables"),
+    ("native_pivot_ui", "native_state"),
+    ("native_table_ui", "native_data_ui"),
+    ("native_data_ui", "native_data_model"),
+    ("native_data_ui", "native_format"),
+    ("native_data_ui", "native_tables"),
+    ("native_data_ui", "native_state"),
+    ("native_inline_ui", "native_data_model"),
+    ("native_table_ui", "native_data_model"),
+    ("native_inline_ui", "native_formula"),
+    ("native_grid_ui", "native_formula"),
+    ("native_inline_ui", "native_formula"),
+    ("native_batch", "native_formula"),
+    ("native_grid_ui", "native_batch"),
+    ("native_batch", "native_tables"),
+    ("native_batch", "native_format"),
+    ("native_batch", "native_merges"),
+    ("native_batch", "native_borders"),
+    ("native_grid_ui", "native_format"),
+    ("native_inline_ui", "native_format"),
+    ("native_table_ui", "native_format"),
+    ("native_grid_ui", "native_merges"),
+    ("native_inline_ui", "native_merges"),
+    ("native_table_ui", "native_merges"),
+    ("native_table_ui", "native_grid"),
+    ("native_merges", "native_borders"),
+    ("native_merges", "native_formula"),
+    ("native_tables", "native_merges"),
+    ("native_grid_ui", "native_borders"),
+    ("native_inline_ui", "native_borders"),
+    ("native_table_ui", "native_borders"),
+    ("workspace", "native_inline_ui"),
     ("intake_ui", "markdown_import"),
+    ("markdown_import", "editor"),
     ("reader_ai", "editor"),
+    # 質問の完了と非表示時の失効は同じ会話状態の正本を使う。
+    ("reader_ai", "reader_state"),
+    ("reader_ai", "reader"),  # 表示の位置はreaderの既存処理に一方向で委ねる。
     ("rich_editor", "editor"),
     ("ui", "reader_state"),
+    ("native_grid_ui", "native_rule_ui"),
+    ("native_inline_ui", "native_rule_ui"),
+    ("native_table_ui", "native_rule_ui"),
+    ("native_rule_ui", "native_data_model"),
+    ("native_rule_ui", "native_format"),
+    ("native_rule_ui", "native_tables"),
+    ("native_rule_ui", "native_state"),
+    ("native_formula", "native_data_model"),
 }
 
 
@@ -87,6 +167,28 @@ def violations(path, source, screens):
             or (top == "packages" and target not in DEPENDENCIES[owner] | {owner})
             or (top in FRAMEWORK_OWNERS and owner not in FRAMEWORK_OWNERS[top] | {"tools"})
         )
+        if path == BROWSER / "native_data_model.py" and name in {
+            "packages.model.src.spreadsheet_data_table",
+            "packages.model.src.spreadsheet_pivot",
+            "packages.model.src.spreadsheet_chart",
+            "packages.model.src.spreadsheet_rules",
+            "packages.model.src.spreadsheet_layout",
+            "packages.model.src.spreadsheet_limits",
+            "packages.model.src.spreadsheet_workbook",
+        }:
+            forbidden = False
+        if path == BROWSER / "native_format.py" and name in {
+            "packages.model.src.spreadsheet_display.FORMAT",
+            "packages.model.src.spreadsheet_display.MARKDOWN_EMPHASIS",
+            "packages.model.src.spreadsheet_display.display",
+            "packages.model.src.spreadsheet_display.raw_text",
+        }:
+            forbidden = False
+        if path == BROWSER / "native_formula.py" and name in {
+            "packages.model.src.spreadsheet_formula",
+            "packages.model.src.spreadsheet_formula.*",
+        }:
+            forbidden = False  # 同一バイトを配布する副作用なしの数式正本だけ。
         if owner in {"agent", "backend", "database", "model"} and top == "packages":
             forbidden |= tail.split(".")[1:2] == ["encoder"] or path.parts[2] == "encoder"
         if owner == "model" and path.parts[2] == "src":
@@ -140,6 +242,16 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
+        ("frontend/src/web_app/editor.py", "from .markdown_import import unmasked_links", True),
+        ("frontend/src/web_app/markdown_import.py", "from .editor import unmasked_links", False),
+        ("frontend/src/web_app/markdown_import.py", "from editor import unmasked_links", False),
+        ("frontend/src/web_app/native_format.py", "from editor import markdown_emphasis_runs", False),
+        (
+            "frontend/src/web_app/native_format.py",
+            "from packages.model.src.spreadsheet_display import MARKDOWN_EMPHASIS",
+            False,
+        ),
+        ("frontend/src/web_app/native_format.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/native_tables.py", "from native_table_ui import controls", True),
         ("frontend/src/web_app/native_table_ui.py", "from workspace import save", True),
         ("frontend/src/web_app/rich_editor.py", "from native_tables import MARKER", False),
@@ -154,6 +266,10 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/native_inline_ui.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
         ("frontend/src/web_app/app.py", "from workspace import content", False),
+        ("frontend/src/web_app/reader_ai.py", "from reader_state import begin_reader_request", False),
+        ("frontend/src/web_app/reader_ai.py", "from reader import remember_reader_position", False),
+        ("frontend/src/web_app/reader.py", "from reader_ai import ask_reader", True),
+        ("frontend/src/web_app/reader_state.py", "from reader_ai import ask_reader", True),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
         ("agent/src/retrieval.py", "from . import semantic", False),
     ],
@@ -183,6 +299,35 @@ def test_source_safety():
         assert list(violations(bad, "example.py")), bad
     for valid in ["cursor.execute('SELECT id FROM items WHERE key=?',(key,))", "node.textContent = value"]:
         assert list(violations(valid, "example.py")) == []
+    path = "packages/database/src/store.py"
+    batch = """def read(self, kind, batch):
+    params = ",".join("?" for _ in batch)
+    return self.sql(f"SELECT id,version FROM entries WHERE kind=? AND id IN ({params})", (kind, *batch))
+"""
+    assert not list(violations(batch, path))
+    for unsafe in (
+        batch.replace('join("?" for _ in batch)', "join(batch)"),
+        batch.replace("(kind, *batch)", "(kind,)"),
+        batch.replace("    return self.sql", "    params = batch[0]\n    return self.sql"),
+        batch.replace("    return self.sql", "    if batch:\n        return self.sql"),
+    ):
+        assert list(violations(unsafe, path)), unsafe
+    audit_batch = """def read(self, batch):
+    observed = set()
+    params = ",".join("?" for _ in batch)
+    for key, _, data in self.sql(f"SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})", ("audit", *batch)):
+        observed.add(key)
+    return observed
+"""
+    assert not list(violations(audit_batch, path))
+    for unsafe in (
+        audit_batch.replace('join("?" for _ in batch)', "join(batch)"),
+        audit_batch.replace('("audit", *batch)', '("audit",)'),
+        audit_batch.replace("    for key", "    params = batch[0]\n    for key"),
+        audit_batch.replace("    for key", "    observed = set()\n    for key"),
+        audit_batch.replace("IN ({params})", "IN ({params}) UNION SELECT id,version,payload FROM entries"),
+    ):
+        assert list(violations(unsafe, path)), unsafe
     parser = Entry()
     parser.feed('<script>run()</script><div onclick="run()"></div>')
     assert len(parser.errors) == 2
@@ -209,6 +354,35 @@ def test_packaged_references():
     assert ("feature", "app") in cycles and ("app", "feature._hidden") in private
     assert not unused
     assert regression(before, before | {entry: "pass"}, {"app"})[-1] == ["feature"]
+
+    # 実配布先へ登録された共有正本と、条件付きimportの明示的な再公開だけをたどる。
+    from packages.tools.ci.reachability import analyze, resource_graph, shared_browser_paths
+
+    bridge = root + "bridge.py"
+    model = "packages/model/src/shared.py"
+    other = "packages/model/src/unregistered.py"
+    build = "packages/tools/build_frontend.py"
+    modules = {
+        entry: "from feature import invoke\ninvoke()\n",
+        feature: "from bridge import engine\ndef invoke(): return engine.used()\n",
+        bridge: "if __package__:\n from packages.model.src import shared as engine\nelse:\n import shared as engine\n",
+        model: "def used(): return 1\ndef unused(): return 2\n",
+        other: "def used(): return 3\n",
+    }
+    explicit = modules | {build: 'SHARED = Path("packages/model/src/shared.py")\nSHARED_MODELS = (SHARED,)\n'}
+    assert shared_browser_paths(explicit) == {model}
+    lost, cycles, private, orphan = analyze(modules, {"app"}, shared={model})
+    assert "packages.model.src.shared.used" not in lost
+    assert "packages.model.src.shared.unused" in lost
+    assert "packages.model.src.unregistered.used" in lost
+    assert not cycles and not private and "packages.model.src.unregistered" in orphan
+    assert model in resource_graph(explicit)[0][bridge]
+    # 配布未登録の短縮名は解決できない。たとえ同じファイル名が存在しても孤立を隠さない。
+    assert "packages.model.src.shared.used" in analyze(modules, {"app"})[0]
+    invalid = modules | {bridge: "def local():\n from packages.model.src import shared as engine\n"}
+    assert "packages.model.src.shared.used" in analyze(invalid, {"app"}, shared={model})[0]
+    wrong = modules | {bridge: modules[bridge].replace("import shared as engine", "import unregistered as engine")}
+    assert "packages.model.src.shared.used" in analyze(wrong, {"app"}, shared={model})[0]
 
 
 def test_cdk_script_import_resolution():

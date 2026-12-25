@@ -29,6 +29,7 @@ CHECKS = (
     "閲覧承認後の本文・添付・通知・検索",
     "取消後の本文・添付・通知・検索の拒否",
     "取消後も所有者の本文・通知を保持",
+    "同一キューの公開2件で部分失敗を分離し、再受信上限まで失敗した原本だけを隔離キューへ移送",
 )
 MEASUREMENTS = {
     "before_publication": {"outbox": 0, "notice": 0, "index": 0},
@@ -51,14 +52,25 @@ MEASUREMENTS = {
     "object_versions": 1,
     "attachment_bytes": 20,
     "after_revocation": {"outbox": 0, "notice": 1, "index": 1},
-    "http_methods": {"GET": 21, "POST": 11},
-    "http_status": {"403": 1, "401": 1, "200": 21, "201": 5, "404": 4},
+    "mixed_batch": {
+        "initial_messages": 2,
+        "failure_counts": [1, 1, 1, 1, 1],
+        "failed_receive_counts": [1, 2, 3, 4, 5],
+        "dead_messages": 1,
+        "same_failed_identity": True,
+        "source_empty": True,
+        "successful_index_and_notice": True,
+        "failed_retained_outbox_only": True,
+        "after_redrive": {"outbox": 1, "notice": 2, "index": 2},
+    },
+    "http_methods": {"GET": 21, "POST": 17},
+    "http_status": {"403": 1, "401": 1, "200": 23, "201": 9, "404": 4},
 }
 
 UNSUPPORTED = {
     "CloudFront・API Gateway・Cognito": "構成参照とHTTPイベントで代替。実配信、JWT署名、ネットワークは未実行",
     "Aurora DSQL": "sqliteの独立DBで代替。DSQLの並行性・認証・実移行は未実行",
-    "Lambda実行環境・イベントソースマッピング": "模擬SQSの可視性・再受信と直接ハンドラー実行。実関数の起動・配信・再配信は未実行",
+    "Lambda実行環境・イベントソースマッピング": "模擬SQSの可視性・再受信・隔離移送と直接ハンドラー実行。実関数の起動・配信・再配信・隔離移送は未実行",
     "IAM・Secrets Manager": "ロールの必要な構成権限と合成秘密値を照合。AWSの実効権限・秘密解決は未実行",
     "埋め込み推論": "推論を明示的に未設定とした語彙検索。実推論は未実行",
     "障害メール・SNS": "別の障害通知模擬試験の対象。ここでの通知は業務内の公開通知",
@@ -112,6 +124,20 @@ def plan(template, sha, *, local_unbound=False):
         ),
         "関数の配備元SHA",
     )
+    # APIと索引は同じ配布資材を使う。合成用のダミー資材と実配布のハッシュ自体は別々に検査する。
+    asset = api.get("Code")
+    require(
+        isinstance(asset, dict)
+        and set(asset) == {"S3Bucket", "S3Key"}
+        and asset == index.get("Code")
+        and isinstance(asset["S3Bucket"], str)
+        and isinstance(asset["S3Key"], str)
+        and re.fullmatch(r"[a-f0-9]{64}\.zip", asset["S3Key"]),
+        "API・索引の同じ配布資材",
+    )
+    location = re.fullmatch(r"cdk-hnb659fds-assets-(\d{12})-([a-z0-9-]+)", asset["S3Bucket"])
+    require(location is not None, "配布資材のアカウント・リージョン")
+    account, region = location.groups()
     bucket = target(api_env["BODY_BUCKET"], "AWS::S3::Bucket")
     require(worker_env["BODY_BUCKET"] == ref(bucket), "本文バケットの共有")
     b = resources[bucket]["Properties"]
@@ -133,6 +159,37 @@ def plan(template, sha, *, local_unbound=False):
         and q.get("VisibilityTimeout") == 180,
         "再配信・隔離キュー",
     )
+
+    # TLS拒否と参照先を実合成の資源ポリシーで照合する。模擬IAMの実効判定とは区別する。
+    _, body_policy = one("AWS::S3::BucketPolicy", lambda p: p.get("Bucket") == ref(bucket))
+    require(
+        body_policy["PolicyDocument"]["Statement"]
+        == [
+            {
+                "Action": "s3:*",
+                "Effect": "Deny",
+                "Principal": {"AWS": "*"},
+                "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+                "Resource": [attr(bucket, "Arn"), join(attr(bucket, "Arn"), "/*")],
+            }
+        ],
+        "本文のTLS限定資源ポリシー",
+    )
+    for key in (queue, dead):
+        _, queue_policy = one("AWS::SQS::QueuePolicy", lambda p: p.get("Queues") == [ref(key)])
+        require(
+            queue_policy["PolicyDocument"]["Statement"]
+            == [
+                {
+                    "Action": "sqs:*",
+                    "Effect": "Deny",
+                    "Principal": {"AWS": "*"},
+                    "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+                    "Resource": attr(key, "Arn"),
+                }
+            ],
+            "キューのTLS限定資源ポリシー",
+        )
 
     def live_alias(function):
         key, props = one(
@@ -160,7 +217,8 @@ def plan(template, sha, *, local_unbound=False):
         mapping.get("FunctionName") == ref(worker_alias)
         and mapping.get("EventSourceArn") == attr(queue, "Arn")
         and mapping.get("FunctionResponseTypes") == ["ReportBatchItemFailures"]
-        and mapping.get("BatchSize") == 5,
+        and mapping.get("BatchSize") == 5
+        and mapping.get("Enabled", True) is True,
         "キューの索引先・部分失敗",
     )
     _, route = one("AWS::ApiGatewayV2::Route", lambda p: p["RouteKey"] == "ANY /api/{proxy+}")
@@ -191,6 +249,32 @@ def plan(template, sha, *, local_unbound=False):
         "入口のAPI統合",
     )
     gateway = target(route["ApiId"], "AWS::ApiGatewayV2::Api")
+    _, stage = one("AWS::ApiGatewayV2::Stage", lambda props: props.get("ApiId") == ref(gateway))
+    require(stage.get("StageName") == "$default" and stage.get("AutoDeploy") is True, "入口の配備ステージ")
+    # ルートが正しくても起動許可の欠落・別API・過剰対象では全経路が実行できない。
+    invoke = [
+        p
+        for p in by_type("AWS::Lambda::Permission").values()
+        if p.get("FunctionName") in (ref(api_alias), ref(backend), attr(backend, "Arn"), attr(api_alias, "Arn"))
+    ]
+    require(
+        invoke
+        == [
+            {
+                "Action": "lambda:InvokeFunction",
+                "FunctionName": ref(api_alias),
+                "Principal": "apigateway.amazonaws.com",
+                "SourceArn": join(
+                    "arn:",
+                    ref("AWS::Partition"),
+                    f":execute-api:{region}:{account}:",
+                    ref(gateway),
+                    "/*/*/api/{proxy+}",
+                ),
+            }
+        ],
+        "入口の限定されたLambda起動許可",
+    )
     _, distribution = one("AWS::CloudFront::Distribution")
     config = distribution["DistributionConfig"]
     [behavior] = [b for b in config["CacheBehaviors"] if b["PathPattern"] == "api/*"]
@@ -207,13 +291,69 @@ def plan(template, sha, *, local_unbound=False):
         "APIの非キャッシュ・認証ヘッダー転送",
     )
     [header] = [h for h in origin["OriginCustomHeaders"] if h["HeaderName"].lower() == "x-fumitsugi-origin"]
-    require(header["HeaderValue"] == api_env["ORIGIN_SECRET"], "入口の専用ヘッダー")
-    require(ref(gateway) in origin["DomainName"]["Fn::Join"][1], "CloudFrontのAPI転送先")
+    # 同じ空欄や固定文字列は入口の秘密値ではない。実際に生成する単一の
+    # Secrets Manager資源を指し、API・ログイン・CloudFrontで同じ参照を使う。
+    origin_secret = api_env.get("ORIGIN_SECRET")
+    expression = origin_secret.get("Fn::Join") if isinstance(origin_secret, dict) else None
+    require(
+        isinstance(expression, list)
+        and len(expression) == 2
+        and expression[0] == ""
+        and isinstance(expression[1], list)
+        and len(expression[1]) == 3
+        and expression[1][0] == "{{resolve:secretsmanager:"
+        and isinstance(expression[1][1], dict)
+        and set(expression[1][1]) == {"Ref"}
+        and isinstance(expression[1][1]["Ref"], str)
+        and expression[1][2] == ":SecretString:::}}",
+        "入口秘密値の動的参照",
+    )
+    secret = target(expression[1][1], "AWS::SecretsManager::Secret")
+    require(
+        origin_secret == join("{{resolve:secretsmanager:", ref(secret), ":SecretString:::}}")
+        and resources[secret]["Properties"].get("GenerateSecretString") == {"ExcludePunctuation": True}
+        and "SecretString" not in resources[secret]["Properties"],
+        "入口秘密値の生成設定",
+    )
+    login, login_function = one(
+        "AWS::Lambda::Function", lambda p: p["Handler"] == "packages.backend.src.browser_session.handler"
+    )
+    require(
+        login_function.get("Environment", {}).get("Variables", {}).get("ORIGIN_SECRET") == origin_secret
+        and header["HeaderValue"] == origin_secret,
+        "入口の専用ヘッダーとログインの秘密値参照",
+    )
+    require(
+        origin.get("DomainName") == join(ref(gateway), f".execute-api.{region}.", ref("AWS::URLSuffix")),
+        "CloudFrontのAPI転送先",
+    )
 
     # 全部を模擬してIAMの実効権限と称さず、実テンプレートから必要な許可を厳密に検出する。
     def role(props):
         key, name = props["Role"]["Fn::GetAtt"]
-        require(name == "Arn" and key in by_type("AWS::IAM::Role"), "Lambdaロール")
+        roles = by_type("AWS::IAM::Role")
+        require(name == "Arn" and key in roles, "Lambdaロール")
+        role_props = roles[key]
+        require(
+            role_props.get("AssumeRolePolicyDocument")
+            == {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Action": "sts:AssumeRole",
+                        "Effect": "Allow",
+                        "Principal": {"Service": "lambda.amazonaws.com"},
+                    }
+                ],
+            },
+            "Lambdaロールの信頼関係",
+        )
+        require(
+            not role_props.get("Policies")
+            and role_props.get("ManagedPolicyArns")
+            == [join("arn:", ref("AWS::Partition"), ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole")],
+            "未評価の追加IAMポリシー",
+        )
         return key
 
     def permits(role_id, resource, *actions):
@@ -256,6 +396,8 @@ def plan(template, sha, *, local_unbound=False):
         "backend": backend,
         "worker": worker,
         "gateway": gateway,
+        "login": login,
+        "origin_secret": secret,
         "batch": mapping["BatchSize"],
         "visibility": q["VisibilityTimeout"],
         "receive_limit": q["RedrivePolicy"]["maxReceiveCount"],
@@ -612,6 +754,139 @@ def exercise(configuration):
             measurements["object_versions"] = len(versions)
             measurements["attachment_bytes"] = len(base64.b64decode(saved["attachments"][0]["data"]))
             measurements["after_revocation"] = {kind: count(kind) for kind in ("outbox", "notice", "index")}
+
+            # 実公開から2件を同一バッチに入れ、一方の本文読取だけを継続して拒否する。
+            # SDKのエラー注入であり、実IAM判定やLambdaイベントソースマッピングの模擬ではない。
+            from botocore.exceptions import ClientError
+
+            revisions = []
+            with freeze_time(tick=True) as clock:
+                for label in ("成功側", "継続失敗側"):
+                    second_doc = call(
+                        owner,
+                        "documents",
+                        201,
+                        "POST",
+                        {"project": project["id"], "steps": ["project_leader"], "viewers": [audience["id"]]},
+                    )
+                    second_path = "documents/" + second_doc["id"]
+                    second_draft = call(
+                        owner,
+                        second_path + "/revisions",
+                        201,
+                        "POST",
+                        {
+                            "expected": second_doc["sequence"],
+                            "title": label,
+                            "sections": [{"heading": "確認", "text": "合成の混在バッチ"}],
+                        },
+                    )
+                    second_published = call(
+                        lead,
+                        second_path + "/votes",
+                        200,
+                        "POST",
+                        {"revision": second_draft["draft"], "accept": True, "expected": second_draft["sequence"]},
+                    )
+                    assert second_published["published"] == second_draft["draft"]
+                    revisions.append(second_published["published"])
+                good_revision, denied_revision = revisions
+                assert good_revision != denied_revision and count("outbox") == 2
+                assert count("notice") == count("index") == 1
+                clock.tick(61)
+
+                def receive(url):
+                    return sqs.receive_message(
+                        QueueUrl=url,
+                        MaxNumberOfMessages=configuration["batch"],
+                        MessageAttributeNames=["All"],
+                        AttributeNames=["ApproximateReceiveCount"],
+                    ).get("Messages", [])
+
+                def worker_records(items):
+                    return [
+                        {
+                            "body": item["Body"],
+                            "messageId": item["MessageId"],
+                            "messageAttributes": {
+                                "trace": {"stringValue": item["MessageAttributes"]["trace"]["StringValue"]}
+                            },
+                        }
+                        for item in items
+                    ]
+
+                def read_object(params, **_):
+                    if params.get("Key") == "revisions/" + denied_revision:
+                        raise ClientError({"Error": {"Code": "AccessDenied", "Message": "synthetic"}}, "GetObject")
+
+                restricted = boto3.client("s3")
+                restricted.meta.events.register("before-parameter-build.s3.GetObject", read_object)
+                initial = receive(queue)
+                assert len(initial) == 2 and {item["Body"] for item in initial} == set(revisions)
+                [bad] = [item for item in initial if item["Body"] == denied_revision]
+                [good] = [item for item in initial if item["Body"] == good_revision]
+                assert bad["MessageId"] != good["MessageId"]
+                failure_counts, received_counts = [], []
+                same = True
+                factory = boto3.client
+                with patch(
+                    "boto3.client",
+                    side_effect=lambda service, *a, **kw: (
+                        restricted if service == "s3" else factory(service, *a, **kw)
+                    ),
+                ):
+                    for attempt in range(1, configuration["receive_limit"] + 1):
+                        batch = initial if attempt == 1 else receive(queue)
+                        assert len(batch) == (2 if attempt == 1 else 1)
+                        [current] = [item for item in batch if item["Body"] == denied_revision]
+                        received_counts.append(int(current["Attributes"]["ApproximateReceiveCount"]))
+                        same = same and all(
+                            current[k] == bad[k] for k in ("Body", "MessageId", "MessageAttributes")
+                        )
+                        outcome = consume(
+                            {"Records": worker_records(batch)}, SimpleNamespace(aws_request_id=str(uuid4()))
+                        )
+                        assert outcome == {"batchItemFailures": [{"itemIdentifier": bad["MessageId"]}]}
+                        failure_counts.append(len(outcome["batchItemFailures"]))
+                        if attempt == 1:
+                            # 実workerが返した失敗ID以外だけをアプリ側で明示削除する。
+                            sqs.delete_message(QueueUrl=queue, ReceiptHandle=good["ReceiptHandle"])
+                        with transaction() as db:
+                            assert db.get("index", good_revision) and db.get("notice", good_revision)
+                            assert not db.get("outbox", good_revision)
+                            assert db.get("outbox", denied_revision)
+                            assert not db.get("index", denied_revision) and not db.get("notice", denied_revision)
+                        assert not receive(queue)
+                        clock.tick(configuration["visibility"] + 1)
+                # redriveは模擬SQSの実処理。手作業でDLQへ送らない。
+                source_empty = not receive(queue)
+                isolated = receive(dead)
+                assert source_empty and len(isolated) == 1
+                assert isolated[0]["Body"] == bad["Body"]
+                assert isolated[0]["MessageAttributes"] == bad["MessageAttributes"]
+                assert same and received_counts == list(range(1, configuration["receive_limit"] + 1))
+                with transaction() as db:
+                    good_kept = bool(
+                        db.get("index", good_revision)
+                        and db.get("notice", good_revision)
+                        and not db.get("outbox", good_revision)
+                    )
+                    bad_kept = bool(
+                        db.get("outbox", denied_revision)
+                        and not db.get("index", denied_revision)
+                        and not db.get("notice", denied_revision)
+                    )
+                measurements["mixed_batch"] = {
+                    "initial_messages": len(initial),
+                    "failure_counts": failure_counts,
+                    "failed_receive_counts": received_counts,
+                    "dead_messages": len(isolated),
+                    "same_failed_identity": same,
+                    "source_empty": source_empty,
+                    "successful_index_and_notice": good_kept,
+                    "failed_retained_outbox_only": bad_kept,
+                    "after_redrive": {kind: count(kind) for kind in ("outbox", "notice", "index")},
+                }
     measurements["http_methods"] = dict(methods)
     measurements["http_status"] = dict(statuses)
     return {"checks": list(CHECKS), "measurements": measurements}
@@ -630,7 +905,7 @@ def expected(template, source, attempt):
         "attempt": attempt,
         "template_sha256": hashlib.sha256(data).hexdigest(),
         "scope": "synthetic only; production G6 not evaluated",
-        "conditions": ["OPS-064", "QA-146"],
+        "conditions": ["OPS-064", "QA-146", "QA-206"],
         "configuration": plan(json.loads(data), source["sha"]),
         "checks": list(CHECKS),
         "measurements": MEASUREMENTS,

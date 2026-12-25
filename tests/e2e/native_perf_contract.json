@@ -1,0 +1,12 @@
+{
+  "samples": 30,
+  "warmup": 3,
+  "inputTarget": 100,
+  "derivedTarget": 1000,
+  "originalRows": 1000,
+  "originalColumns": 20,
+  "rows": 240,
+  "columns": 20,
+  "storedCells": 720,
+  "normalizedBytes": 97718
+}

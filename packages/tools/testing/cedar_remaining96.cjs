@@ -33,6 +33,8 @@ module.exports=function compareRemaining96(file){
     staleCatalogGrant:select(stale,"reader-revoked","catalog_reference",true),
     ignoredMetadataMembership:select(ignoredTag,"writer","catalog_metadata",true),
     transferredAuditSnapshot:select(transferableSnapshot,"admin","audit_snapshot",true),
+    staleWorkspaceAudience:select(stale,"excluded-leader","catalog_workspace",true),
+    staleMetricsPause:select(stale,"owner","catalog_metrics_paused",true),
     revokedAuditPage:select(stale,"upper-auditor","audit_snapshot_revoked",true),
     revokedAuditExport:select(stale,"upper-auditor","audit_export_snapshot_revoked",true),
   };

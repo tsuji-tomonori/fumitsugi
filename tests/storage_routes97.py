@@ -125,6 +125,27 @@ def http_storage(client, monkeypatch, properties):
             raise ValueError(
                 f"{label}: {exc} | actual kinds={sorted(set(k for k, _ in before.keys() | after.keys() if before.get((k, _)) != after.get((k, _))))} expected kinds={sorted(k for k, _ in expected)}"
             ) from exc
+        # これらの一覧入口では、認可の再照合に伴う読取り再開を実SQLで確認する。
+        if (
+            status == 200
+            and method == "GET"
+            and route[1]
+            in {
+                "/api/profile",
+                "/api/access-requests",
+                "/api/groups",
+                "/api/groups/{key}/members",
+                "/api/documents",
+                "/api/catalog",
+                "/api/shelf",
+                "/api/messages",
+                "/api/notices",
+            }
+        ):
+            assert renew and not expected and before == after, label
+            tx = [verb for verb, _, _ in observer.native if verb in {"BEGIN", "ROLLBACK", "COMMIT"}]
+            assert tx == ["BEGIN", "ROLLBACK"] * tx.count("ROLLBACK") + ["BEGIN", "COMMIT"], label
+            assert tx.count("ROLLBACK") >= 1 and all(verb == "SELECT" for verb, _, _ in observer.events), label
         current = object_snapshot()
         if new_object:
             ref = new_object(result)
@@ -181,7 +202,7 @@ def http_storage(client, monkeypatch, properties):
         keys={("profile", "owner")},
     )
     assert owner_profile["generation"] == 1
-    get("profile-read", "/api/profile")
+    get("profile-read", "/api/profile", renew=True)
     with monkeypatch.context() as contact_scope:
         contact_scope.setattr("packages.backend.src.api.jwt_claims", lambda request: {"username": "fixture-user"})
         result = get("profile-contact", "/api/profile?contact=true", renew=True)
@@ -205,14 +226,14 @@ def http_storage(client, monkeypatch, properties):
     assert policy["generation"] == 1
     get("policy-read", "/api/approval-policy")
     get("me", "/api/me")
-    get("groups", "/api/groups")
+    get("groups", "/api/groups", renew=True)
     put(
         "group-update",
         "/api/groups/" + project_id,
         group | {"expected": project["generation"], "name": "合成CRUD更新"},
         keys={("group", project_id)},
     )
-    get("members", "/api/groups/" + project_id + "/members")
+    get("members", "/api/groups/" + project_id + "/members", renew=True)
     doc = create("doc-new")
     key = doc["id"]
     path = "/api/documents/" + key
@@ -227,7 +248,7 @@ def http_storage(client, monkeypatch, properties):
         path + "/approval-preview",
         {"applicant": "owner", "settings": {"project": project_id, "expected": doc["sequence"]}},
     )
-    get("document-list", "/api/documents")
+    get("document-list", "/api/documents", renew=True)
     data = {
         "title": "運用手順",
         "sections": [{"heading": "復旧", "text": "復旧手順を実施。"}],
@@ -282,8 +303,8 @@ def http_storage(client, monkeypatch, properties):
         get("audit-global", "/api/audit-records")
         get("audit-trace", "/api/audit-records?trace=" + trace)
         get("audit-document-trace", "/api/audit-records?document=" + key + "&trace=" + trace)
-        get("document-single-list", "/api/documents?document=" + key)
-        get("shelf-recent", "/api/shelf?kind=最近")
+        get("document-single-list", "/api/documents?document=" + key, renew=True)
+        get("shelf-recent", "/api/shelf?kind=最近", renew=True)
         post(
             "preview-known-group",
             path + "/approval-preview",
@@ -373,7 +394,7 @@ def http_storage(client, monkeypatch, properties):
         {"action": "追加", "revision": rev},
         keys=doc_fence(key) | {("favorite", personal)},
     )
-    get("shelf", "/api/shelf?kind=お気に入り")
+    get("shelf", "/api/shelf?kind=お気に入り", renew=True)
     put(
         "favorite-remove",
         "/api/shelf/" + key,
@@ -426,7 +447,7 @@ def http_storage(client, monkeypatch, properties):
     )
     login("reader")
     if "audit-trace" in INVARIANTS:
-        get("access-list-rejected", "/api/access-requests")
+        get("access-list-rejected", "/api/access-requests", renew=True)
     post(
         "access-apply-again",
         "/api/documents/" + rkey + "/access-requests",
@@ -449,14 +470,14 @@ def http_storage(client, monkeypatch, properties):
         keys=acl,
         audit=[(rkey, rrev, "閲覧承認取消")],
     )
-    get("access-list", "/api/access-requests")
+    get("access-list", "/api/access-requests", renew=True)
     if "audit-trace" in INVARIANTS:
         get("usage-restricted", "/api/usage")
         get("audit-access-rejected", "/api/audit-records?document=" + rkey)
     if "audit-trace" in INVARIANTS:
-        listed = get("catalog", "/api/catalog?number=1&references=" + key)
+        listed = get("catalog", "/api/catalog?number=1&references=" + key, renew=True)
         assert any(row["id"] == key for row in listed["rows"])
-        searched = get("catalog-filtered", "/api/catalog?number=1&metadata=" + other_id)
+        searched = get("catalog-filtered", "/api/catalog?number=1&metadata=" + other_id, renew=True)
         assert not searched["rows"]
     login("reader")
     get("revoked-read", "/api/documents/" + rkey, status=404, renew=True)
@@ -590,10 +611,10 @@ def http_storage(client, monkeypatch, properties):
         bulletin | {"receipt": preview["receipt"]},
         keys={("bulletin", preview["receipt"])},
     )
-    feed = get("messages", "/api/messages")
+    feed = get("messages", "/api/messages", renew=True)
     notice = next(row for row in feed["items"] if row["kind"] == "周知")
     put("message-read", "/api/messages/" + notice["id"] + "/read", None, keys={("read-receipt", notice["id"])})
-    get("notices", "/api/notices")
+    get("notices", "/api/notices", renew=True)
     # 規程・評価の実保存先を承認者、参照版と照合。
     login("writer")
     rule = post(
@@ -691,7 +712,7 @@ def http_storage(client, monkeypatch, properties):
     assert derived["parent"] == parent_id
     if "audit-trace" in INVARIANTS:
         from packages.backend.src.spreadsheet import Workbook
-        from tests.test_native_spreadsheets import workbook
+        from tests.test_native_spreadsheets import managed_workbook, payload
 
         monkeypatch.delenv("FUMITSUGI_SOURCE_SHA", raising=False)
         monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
@@ -714,12 +735,23 @@ def http_storage(client, monkeypatch, properties):
         gkey = graph_doc["id"]
         gurl = "/api/documents/" + gkey
         ordinary = {("group", gid), ("policy", "workflow"), ("doc", gkey)}
-        old_book = workbook(gkey, 2000)
-        new_book = workbook(gkey, 4000)
+        old_book = managed_workbook(gkey, 2000)
+        new_book = managed_workbook(gkey, 4000)
+        native_data = data | {
+            "sections": [
+                data["sections"][0]
+                | {
+                    "text": data["sections"][0]["text"]
+                    + "\n"
+                    + payload(graph_doc, old_book)["sections"][0]["text"]
+                }
+            ]
+        }
+        assert payload(graph_doc, old_book)["sections"] == payload(graph_doc, new_book)["sections"]
         graph_doc = post(
             "native-old",
             gurl + "/revisions",
-            data | {"expected": graph_doc["sequence"], "spreadsheet": old_book},
+            native_data | {"expected": graph_doc["sequence"], "spreadsheet": old_book},
             status=201,
             keys=lambda r: ordinary | {("rev", r["published"]), ("outbox", r["published"])},
             audit=lambda r: [(gkey, r["published"], "保存"), (gkey, r["published"], "公開")],
@@ -741,7 +773,7 @@ def http_storage(client, monkeypatch, properties):
         graph_doc = post(
             "native-graph-new",
             gurl + "/revisions",
-            data | {"expected": graph_doc["sequence"], "spreadsheet": new_book},
+            native_data | {"expected": graph_doc["sequence"], "spreadsheet": new_book},
             status=201,
             keys=lambda r: full | {("rev", r["draft"])},
             audit=lambda r: [(gkey, r["draft"], "保存")],
@@ -767,7 +799,7 @@ def http_storage(client, monkeypatch, properties):
         login("owner", True)
         post("graph-stop-impact", "/api/organization-changes/preview", {"action": "利用停止", "target": "graph-a"})
         login("reader")
-        get("catalog-draft-preview", "/api/catalog?number=1")
+        get("catalog-draft-preview", "/api/catalog?number=1", renew=True)
         login("graph-a")
         get("leader-workspace", gurl + "?workspace=true", audit=[(gkey, ref, "作業版閲覧")], renew=True)
         login("owner", True)
@@ -810,6 +842,9 @@ def http_storage(client, monkeypatch, properties):
         login("owner", True)
         got = get("native-old-read", gurl, audit=[(gkey, old_ref, "閲覧")], renew=True)
         assert got["spreadsheet"] == Workbook.model_validate(old_book).model_dump()
+        archive_path = gurl + "/versions/"
+        get("archive-unpublished", archive_path + ref, status=404)
+        get("archive-other-document", archive_path + rev, status=404)
         login("graph-b")
         graph_doc = post(
             "graph-last",
@@ -822,6 +857,25 @@ def http_storage(client, monkeypatch, properties):
         login("owner", True)
         got = get("native-new-read", gurl, audit=[(gkey, ref, "閲覧")], renew=True)
         assert got["spreadsheet"] == Workbook.model_validate(new_book).model_dump()
+        archived = get("archive-old", archive_path + old_ref, audit=[(gkey, old_ref, "公開履歴閲覧")], renew=True)
+        assert archived["id"] == old_ref and archived["document"] == gkey
+        assert archived["spreadsheet"] == Workbook.model_validate(old_book).model_dump()
+        assert archived["sections"] == native_data["sections"]
+        current_archive = get(
+            "archive-current", archive_path + ref, audit=[(gkey, ref, "公開履歴閲覧")], renew=True
+        )
+        assert current_archive["spreadsheet"] == got["spreadsheet"]
+        assert current_archive["id"] == ref and current_archive["document"] == gkey
+        login("reader")
+        get("archive-reader-denied", archive_path + old_ref, status=403)
+        get("archive-ordinary-old-denied", gurl + "?revision=" + old_ref, status=404, renew=True)
+        get(
+            "archive-attachment-old-denied",
+            gurl + "/attachments/fixture.txt?revision=" + old_ref,
+            status=404,
+            renew=True,
+        )
+        login("owner", True)
         assert before == object_snapshot()
         get("audit-reasoned-publication", "/api/audit-records?document=" + gkey)
         post(
@@ -854,8 +908,27 @@ def http_storage(client, monkeypatch, properties):
 
     consume("worker", rev, {("index", rev), ("notice", rev), ("outbox", rev)})
     consume("worker-duplicate", rev, set())
+    indexed_hits = post("indexed-search-source-binding", "/api/search", {"query": "復旧"}, renew=True)
+    assert any(hit["revision"] == rev and hit["document"] == key for hit in indexed_hits)
+    assert all("_indexed_text" not in hit for hit in indexed_hits)
     if "audit-trace" in INVARIANTS:
-        get("notices-page", "/api/notices?limit=10")
+        consume("native-worker", ref, {("index", ref), ("notice", ref), ("outbox", ref)})
+        indexed = snapshot()["index", ref][1]
+        revision = snapshot()["rev", ref][1]
+        assert indexed["native_source"] == revision["native_derivation"]
+        assert indexed["native_projection"]["count"] > 3
+        assert indexed["native_projection"]["version"] == 1
+        assert "<!--" not in str(indexed["sections"])
+        consume("native-worker-duplicate", ref, set())
+        assert snapshot()["index", ref][1] == indexed
+        hits = post("native-search", "/api/search", {"query": "旅費明細 B2"}, renew=True)
+        native_hits = [
+            hit for hit in hits if hit["document"] == gkey and hit.get("native", {}).get("range") == "B2"
+        ]
+        assert native_hits and all(hit["revision"] == ref for hit in native_hits)
+        assert all("4,000" in hit["text"] or "4000" in hit["text"] for hit in native_hits)
+        assert not any(hit["revision"] == old_ref for hit in hits)
+        get("notices-page", "/api/notices?limit=10", renew=True)
     # 検証実行の合成データだけを削除する入口。通常の文書、同じDBの全版と原本は保持する。
     from packages.backend.src.verification_cleanup import cleanup
 

@@ -4,6 +4,7 @@ import ast
 import json
 import re
 from collections import defaultdict
+from functools import lru_cache
 from importlib.util import resolve_name
 from pathlib import Path, PurePosixPath
 
@@ -87,21 +88,23 @@ def cdk_script_imports(tree, owner):
     return pairs
 
 
-def runtime_imports(node, bindings):
+def runtime_imports(node, bindings, *, module_scope=False):
     """TYPE_CHECKING分岐は型検査専用。本番import循環に数えない。"""
+    if module_scope and isinstance(node, DEFS):
+        return
     if isinstance(node, ast.If):
         test = qualified(node.test)
         head, dot, tail = test.partition(".")
         ref = bindings.get(head, head) + (dot + tail if dot else "")
         if ref == "typing.TYPE_CHECKING":
             for child in node.orelse:
-                yield from runtime_imports(child, bindings)
+                yield from runtime_imports(child, bindings, module_scope=module_scope)
             return
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         yield node
         return
     for child in ast.iter_child_nodes(node):
-        yield from runtime_imports(child, bindings)
+        yield from runtime_imports(child, bindings, module_scope=module_scope)
 
 
 def registration(node, owner):
@@ -130,12 +133,53 @@ def registration(node, owner):
                 yield value.value, "CDK Lambda handler登録"
 
 
-def graph(files, *, include_reasons=False):
+def shared_browser_paths(files):
+    """配布正本に明記された共有モデルのみ、Pyodideでの短縮import名に対応する。"""
+    build = files.get("packages/tools/build_frontend.py")
+    if not build:
+        return set()
+    constants, names = {}, None
+    for node in ast.parse(build).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            continue
+        name, value = node.targets[0].id, node.value
+        if (
+            isinstance(value, ast.Call)
+            and qualified(value.func) == "Path"
+            and len(value.args) == 1
+            and isinstance(value.args[0], ast.Constant)
+            and isinstance(value.args[0].value, str)
+        ):
+            constants[name] = value.args[0].value
+        if name == "SHARED_MODELS":
+            names = value
+    if names is None:
+        return set()
+    if not isinstance(names, (ast.Tuple, ast.List)) or any(
+        not isinstance(item, ast.Name) or item.id not in constants for item in names.elts
+    ):
+        raise ValueError("共有ブラウザー配布正本が解決できません。")
+    paths = [constants[item.id] for item in names.elts]
+    if len(paths) != len(set(paths)) or any(
+        path not in files or not re.fullmatch(r"packages/model/src/[a-z_][a-z_0-9]*\.py", path) for path in paths
+    ):
+        raise ValueError("共有ブラウザー配布正本が欠落または重複しています。")
+    return set(paths)
+
+
+def graph(files, *, include_reasons=False, shared=()):
     sources = {
         module(path): ast.parse(text) for path, text in files.items() if path.endswith(".py") and text is not None
     }
     originals = {module(path): raw_module(path) for path in files if path.endswith(".py")}
     aliases_by_module = {original: canonical for canonical, original in originals.items()}
+    for path in shared:
+        canonical, alias = raw_module(path), Path(path).stem
+        if canonical not in sources or alias in sources or alias in aliases_by_module:
+            raise ValueError("共有ブラウザーのimport名が欠落または衝突しています。")
+        aliases_by_module[alias] = canonical
+    exported = {}
+
     if "packages.model.encoder.handler" in sources:
         aliases_by_module["handler"] = "packages.model.encoder.handler"
     names = {m + "." + n.name for m, tree in sources.items() for n in tree.body if isinstance(n, DEFS)}
@@ -154,10 +198,30 @@ def graph(files, *, include_reasons=False):
     reasons = {}
     seen_registrations = {}
 
-    def resolve(ref):
-        for original in sorted(aliases_by_module, key=len, reverse=True):
+    ordered_aliases = sorted(aliases_by_module, key=len, reverse=True)
+
+    def canonical(ref):
+        for original in ordered_aliases:
             if ref == original or ref.startswith(original + "."):
                 return aliases_by_module[original] + ref[len(original) :]
+        return ref
+
+    @lru_cache(maxsize=None)
+    def resolve(ref):
+        seen = set()
+        while (ref := canonical(ref)) not in seen:
+            seen.add(ref)
+            target = next(
+                (
+                    name
+                    for name in sorted(exported, key=len, reverse=True)
+                    if ref == name or ref.startswith(name + ".")
+                ),
+                None,
+            )
+            if not target:
+                return ref
+            ref = exported[target] + ref[len(target) :]
         return ref
 
     def declared_in(ref):
@@ -201,12 +265,31 @@ def graph(files, *, include_reasons=False):
                 add_private(owner, ref)
                 bindings[key] = binding
 
+    module_bindings = {}
+    # 条件付きのmodule-level import（CPython/Pyodideの分岐を含む）を後続関数へ引き継ぐ。
+    # importされた別名の明示再公開だけを解決し、関数内部の別名はmoduleへ輸出しない。
     for m, tree in sources.items():
         package = originals[m].rpartition(".")[0]
         outer = {}
         local_imports(m, tree.body, package, outer, m)
+        for node in tree.body:
+            if m == "packages.infra.app" and isinstance(node, ast.If) and qualified(node.test) == "__package__":
+                continue  # CDK script/module imports must match exactly via paired resolution.
+            if not isinstance(node, (ast.Import, ast.ImportFrom, *DEFS)):
+                local_imports(m, runtime_imports(node, outer, module_scope=True), package, outer, m)
         for relative, direct in pairs[m]:
             local_imports(m, (relative, direct), package, outer, m)
+        module_bindings[m] = outer
+        # Moduleの実定義による上書きは登録済importの再公開ではない。
+        for key, target in outer.items():
+            name = m + "." + key
+            if name not in names and name not in assigned and canonical(target) != name and declared_in(target):
+                exported[name] = canonical(target)
+                resolve.cache_clear()
+
+    for m, tree in sources.items():
+        package = originals[m].rpartition(".")[0]
+        outer = module_bindings[m]
         for node in tree.body:
             caller = m + "." + node.name if isinstance(node, DEFS) else m
             bindings = dict(outer)
@@ -260,8 +343,8 @@ def expand(edges, start):
     return seen
 
 
-def analyze(files, entry):
-    modules, names, edges, imports, roots, private = graph(files)
+def analyze(files, entry, *, shared=()):
+    modules, names, edges, imports, roots, private = graph(files, shared=shared)
     active = expand(edges, set(entry) | roots)
     # 函数を入口に指定した場合もそのモジュールは配布されている。
     active |= {module_name for module_name in modules if any(ref.startswith(module_name + ".") for ref in active)}
@@ -392,6 +475,7 @@ def resource_graph(files):
     module_paths.update(
         {module(path): path for path in files if path.startswith(BROWSER) and path.endswith(".py")}
     )
+    module_paths.update({Path(path).stem: path for path in shared_browser_paths(files)})
     by_name = defaultdict(set)
     for path in files:
         by_name[PurePosixPath(path).name].add(path)
@@ -490,8 +574,9 @@ def production(files):
 
 def inspect_snapshot(files):
     product = production(files)
+    shared = shared_browser_paths(files)
     _modules, _names, _edges, _imports, _roots, _private, registered, registration_refs = graph(
-        product, include_reasons=True
+        product, include_reasons=True, shared=shared
     )
     unresolved = {
         name: reason
@@ -499,7 +584,7 @@ def inspect_snapshot(files):
         if name not in registered and name not in INLINE_HANDLERS
     }
     unused, roots = asset_analysis(files)
-    return (*analyze(product, set(ENTRY)), unused, set(unresolved)), registered, unresolved, roots
+    return (*analyze(product, set(ENTRY), shared=shared), unused, set(unresolved)), registered, unresolved, roots
 
 
 def evidence(before, after, base_sha, source_sha):

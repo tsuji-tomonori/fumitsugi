@@ -50,12 +50,18 @@ def browser_actor(request: Request):
 
 app.dependency_overrides[principal] = browser_actor
 install_model_fixture()
+native_atomic = os.getenv("FUMITSUGI_NATIVE_GUIDE_ATOMIC") == "1"
+if native_atomic:
+    from tests.e2e.native_atomic_fixture100 import install as install_native_atomic
+
+    install_native_atomic()
+
 if os.environ.get("RECORD_BROWSER") == "1":
     from packages.tools.testing.browser_contract import observe
 
     api = TestClient(observe(app))
 else:
-    api = TestClient(app)
+    api = TestClient(app, raise_server_exceptions=not native_atomic)
 
 
 class Portal(SimpleHTTPRequestHandler):

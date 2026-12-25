@@ -2,9 +2,17 @@
   "ACCESS-048": {
     "role": "閲覧する人・執筆する人・承認する人",
     "guide": "両機能を停止しても公開済みの表を読み、承認中の原本を保持します。旧版で表や承認段階を省略して書き換えられません。",
-    "images": [],
-    "cases": [],
-    "gap": "共同のOFF切替、旧クライアントとDAG・表の同時保護はtest_joint_graph_native_off_transitionの独立試験対象。現在のnative ON隔離画面にはOFF切替と両機能同時状態の画像がない。"
+    "images": [
+      "native-joint-off-reader",
+      "native-joint-off-work",
+      "native-joint-off-final"
+    ],
+    "cases": [
+      "joint-off-reads-old",
+      "joint-off-rejects-legacy",
+      "joint-off-finishes-existing-stages"
+    ],
+    "gap": "両機能ONで作った専用合成DBを別プロセスの両機能OFFから参照し、旧公開版の表示・承認中原本の保持・既存段階完了後の新版切替を確認。旧クライアントの段階省略・暗黙削除を実HTTPで拒否。"
   },
   "PUB-187": {
     "role": "閲覧する人・執筆する人",
@@ -21,16 +29,25 @@
   "PUB-188": {
     "role": "執筆する人",
     "guide": "表の位置・セル・範囲・参照と本文の対応を確認して保存します。不明な形式や別文書の表は公開できません。",
-    "images": [],
-    "cases": [],
-    "gap": "不正形式・ID/範囲・別文書参照の全拒否はtest_native_spreadsheet_invalid_references。拒否の個別実画面は未登録。"
+    "images": [
+      "native-foreign-reference"
+    ],
+    "cases": [
+      "foreign-reference-before-save"
+    ],
+    "gap": "隔離画面は別文書参照の保存前拒否と公開版不変。全不正形式・ID範囲は受入試験で別検証。"
   },
   "PUB-189": {
     "role": "執筆する人・閲覧する人",
     "guide": "部分保存の障害時は旧公開版を維持し、再試行しても同じ版を重複して公開しません。",
-    "images": [],
-    "cases": [],
-    "gap": "ストレージやDB確定中断の再実行はtest_native_spreadsheet_atomic_retryで隔離障害を注入。操作画面中断の個別画像は未登録。"
+    "images": [
+      "native-atomic-failure",
+      "native-atomic-retry"
+    ],
+    "cases": [
+      "atomic-object-write-retry"
+    ],
+    "gap": "隔離画面は実オブジェクト保存直後の中断から旧公開を維持し、同じ入力で再送して一版だけ公開。版・文書DB確定時の中断は独立の受入試験で別検証。"
   },
   "PUB-190": {
     "role": "執筆する人",
@@ -46,24 +63,40 @@
   },
   "UI-187": {
     "role": "執筆する人",
-    "guide": "Markdown本文から変換候補を更新し、対象の表を選びます。変換前の表示で文字列と数値を照合して確定するか取り消します。",
+    "guide": "Markdown本文から変換候補を更新し、対象の表を選びます。変換前の表示で文字列と数値を照合して確定するか取り消します。 強調のあるMarkdownを変換すると、元の文字列を保ったまま本文・拡大グリッド・公開版で部分強調を表示します。",
     "images": [
-      "native-convert-preview"
+      "native-convert-preview",
+      "emphasis-convert-1280",
+      "emphasis-inline-1280",
+      "emphasis-grid-1280",
+      "emphasis-reader-1280",
+      "emphasis-convert-320",
+      "emphasis-inline-320",
+      "emphasis-grid-320",
+      "emphasis-reader-320"
     ],
     "cases": [
       "select-convert",
       "cancel",
       "undo",
-      "source-visual"
+      "source-visual",
+      "emphasis-1280",
+      "emphasis-320"
     ],
     "gap": ""
   },
   "UI-188": {
     "role": "執筆する人",
-    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。",
-    "images": [],
-    "cases": [],
-    "gap": "表単位の移動・複製・削除の全操作はtest_native_table_placement_operations。現隔離ブラウザーには個別実画像が未登録。"
+    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。表を参照しているグラフがある場合は、先にグラフの削除を確定してください。対象の表を選び、削除を確定して本文を保存します。",
+    "images": [
+      "native-placement-duplicate",
+      "native-placement-move",
+      "native-placement-delete"
+    ],
+    "cases": [
+      "placement-duplicate-move-delete"
+    ],
+    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。管理表の削除記録・参照中グラフ・旧版保全・再送・権限境界はQA-352の実HTTPで検証し、管理表削除画面の専用撮影は未確認。"
   },
   "UI-189": {
     "role": "執筆する人",
@@ -90,7 +123,7 @@
   },
   "UI-191": {
     "role": "執筆する人",
-    "guide": "セルまたは範囲を選択して日本語や改行を含む値を編集します。文字列001や数式に似た文字列は文字のまま保持できます。 セルの文字数上限は8,000文字です。数値型で許容範囲外の値を入力すると確定せず、その値を保ったまま訂正できます。",
+    "guide": "本文内のセルを選び、「表を拡大表示」で選択位置を引き継ぎます。PCではセルをドラッグするかShift＋矢印、タッチ画面では範囲の始点・終点ハンドルで範囲を選びます。F2または「セルを編集」で入力を始めます。日本語変換中のEnterではセルは移動しません。変換の確定後、EnterやTabで入力を確定して移動し、Escで入力を取り消します。編集中の矢印は文字の入力位置を移動します。Alt＋Enterでセル内に改行できます。文字列001や数式に似た文字列は文字のまま保持できます。 セルの文字数上限は8,000文字です。数値型で許容範囲外の値を入力すると確定せず、その値を保ったまま訂正できます。",
     "images": [
       "native-grid-edit",
       "native-grid-input-cell",
@@ -107,7 +140,7 @@
   },
   "UI-192": {
     "role": "執筆する人",
-    "guide": "行や列の挿入・移動・寸法・固定を変更して、既存セルが別のIDへ移らないことを確認します。本文へ反映して下書きに保存します。 行列の寸法は1〜2,000px、固定範囲は現在の行列数以下で入力します。",
+    "guide": "行・列の操作欄で挿入、移動、削除、非表示、再表示を行います。削除確認で取り消すと値と寸法は変わりません。PCでは見出しの寸法調整ハンドルをドラッグできます。数値による行列の寸法は1〜2,000px、自動調整も選べます。固定範囲は現在の行列数以下で設定し、0で解除します。横に大きな表は表の中だけをスクロールします。「本文へ反映して戻る」で本文の入力位置に戻り、下書きを保存します。表を開き直すと選択位置を引き継ぎます。",
     "images": [
       "native-grid-axis",
       "native-grid-input-dimension"
@@ -123,9 +156,928 @@
   },
   "UI-193": {
     "role": "執筆する人",
-    "guide": "数式や結合など既存の参照を壊す操作は受け付けません。元の表を保持したまま、許可された操作だけを行います。",
-    "images": [],
-    "cases": [],
-    "gap": "未対応数式・結合・参照の構造保護はtest_native_grid_protects_references_and_format。現隔離ブラウザーに禁止状態の個別実画像がない。"
+    "guide": "計算契約を持たない旧版の未対応数式など既存の参照を壊す操作は受け付けません。式と表示結果を保持し、対応済みの式・結合は専用の編集操作を使います。",
+    "images": [
+      "native-protected-formula"
+    ],
+    "cases": [
+      "formula-structure-protected"
+    ],
+    "gap": "隔離画面は数式参照を持つ行列の変更拒否、本文と原本不変。その他の参照、形式などの負例は個別受入試験。"
+  },
+  "UI-195": {
+    "role": "執筆する人",
+    "guide": "表の拡大表示で罫線を開きます。範囲の内側・外周・縦横の境界を選び、線種・色・太さを設定します。ペンや消しゴムは隣接セルの同じ境界に作用します。取消・やり直しで元の境界を確認します。",
+    "images": [
+      "native-border-pen",
+      "native-border-pen-320"
+    ],
+    "cases": [
+      "border-1280",
+      "border-320"
+    ],
+    "gap": "共有辺の一意性・塗り・取消は隔離試験の実値と描画で照合。"
+  },
+  "UI-196": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "斜線や外周の設定後、本文・プレビュー・公開版で同じ罫線が表示されることを確認します。編集を取り消すと保存前の変更は反映されません。元の版を復元しても過去の版は変更しません。",
+    "images": [
+      "native-border-diagonal",
+      "native-border-diagonal-320",
+      "native-border-reader"
+    ],
+    "cases": [
+      "border-1280",
+      "border-320"
+    ],
+    "gap": "拡大率、印刷、保存競合・権限失効の組合せは隔離試験で別計測。画像は代表3場面。"
+  },
+  "UI-197": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "結合する範囲と結合方法（長方形・行ごと・列ごと）を選びます。左上以外に値や管理数式がある場合は、消えるセルの番地と内容を確認します。残す必要がある場合は「結合を取消」を押します。「左上だけ残して結合」を押すと確定します。管理数式は再計算され、参照範囲の結合セルは一度だけ集計されます。新しい計算エラーが生じる結合・解除は中止されます。「行列・セルの操作を元に戻す」で元の値・数式・結果・罫線を確認できます。通常の解除では左上の現在値を残し、内部は空欄に戻します。結合を分断する複数セル操作は対象番地を表示して中止します。旧未管理式や未対応の集計・グラフがある表は保護します。",
+    "images": [
+      "native-merge-confirm",
+      "native-merge-confirm-320",
+      "native-merged-grid",
+      "native-merged-grid-320",
+      "native-merge-formula-confirm",
+      "native-merge-formula-confirm-320",
+      "native-merge-formula-cancel",
+      "native-merge-formula-cancel-320",
+      "native-merge-formula-recalculated",
+      "native-merge-formula-recalculated-320",
+      "native-merge-formula-undo",
+      "native-merge-formula-undo-320"
+    ],
+    "cases": [
+      "merge-1280",
+      "merge-320"
+    ],
+    "gap": "文字列を含む結合に加え、管理数式の明示確認・取消後の集計値22・確定後の集計値10・元に戻した数式をPC/320両幅で撮影。公開版・印刷・旧版復元、権限失効は隔離実試験の値/HTTPで照合。"
+  },
+  "UI-198": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "セルを選び、文字・表示書式でパーセント・通貨・数値・日付などを設定します。表示例を確認し、セル編集では元の入力値も確認できます。文字列001などの型と値は書式で変更しません。",
+    "images": [
+      "native-format-example",
+      "native-format-example-320",
+      "native-format-raw-value",
+      "native-format-raw-value-320"
+    ],
+    "cases": [
+      "format-1280",
+      "format-320"
+    ],
+    "gap": "各書式の組合せ、印刷、公開・権限失効は隔離試験で確認する。"
+  },
+  "UI-199": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "コピー・連続入力・検索置換を開き、TSV貼付や範囲のコピー・切り取りを実行します。文字列001や=1+2は値として保持されます。連続入力は適用範囲を指定し、範囲外・上限超過で部分反映しません。",
+    "images": [
+      "native-batch-tsv",
+      "native-batch-tsv-320",
+      "native-batch-fill",
+      "native-batch-fill-320"
+    ],
+    "cases": [
+      "batch-1280",
+      "batch-320"
+    ],
+    "gap": "転置、書式だけの貼付、範囲外、上限、保存・公開の正負は隔離試験で別検証する。"
+  },
+  "UI-200": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "対象語でセルを検索し、一括置換の対象を確認します。取消では元の値を保持します。値だけ・書式だけの消去を選び、元に戻す操作で復元できます。",
+    "images": [
+      "native-replace-confirm",
+      "native-replace-confirm-320",
+      "native-clear-undo",
+      "native-clear-undo-320"
+    ],
+    "cases": [
+      "batch-1280",
+      "batch-320"
+    ],
+    "gap": "検索置換・消去・履歴・保存・公開・権限失効は隔離試験の実値で別検証する。"
+  },
+  "UI-201": {
+    "role": "執筆する人",
+    "guide": "数式バーに式を入力して確定します。計算結果と参照範囲を確認し、ゼロ除算などのエラーを区別します。式の種類・構文・評価上限を独立検査します。",
+    "images": [
+      "native-formula-eval",
+      "native-formula-eval-320",
+      "native-formula-divzero",
+      "native-formula-divzero-320"
+    ],
+    "cases": [
+      "formula-1280",
+      "formula-320"
+    ],
+    "gap": "画像は正常計算とゼロ除算。許可演算・型・構文・資源上限・結合参照の全種類は正本の独立受入試験で検査。"
+  },
+  "UI-202": {
+    "role": "執筆する人",
+    "guide": "参照範囲と依存先を表示し、相対参照と絶対参照を使ってコピーします。参照元の値を変更すると依存先の値が更新されます。循環、部分切取り、参照先の削除を区別し、元に戻すことができます。",
+    "images": [
+      "native-formula-dependency",
+      "native-formula-dependency-320",
+      "native-formula-cycle",
+      "native-formula-cycle-320",
+      "native-formula-ref",
+      "native-formula-ref-320"
+    ],
+    "cases": [
+      "formula-1280",
+      "formula-320"
+    ],
+    "gap": "範囲の相対絶対移動、部分切取りの拒否、回復まで隔離試験で照合。画像は代表操作。"
+  },
+  "UI-203": {
+    "role": "執筆する人",
+    "guide": "式の上限を超えると確定できません。未確定の式は取り消すか訂正します。許容範囲内の式だけ元の表に反映されます。",
+    "images": [
+      "native-formula-limit",
+      "native-formula-limit-320"
+    ],
+    "cases": [
+      "formula-1280",
+      "formula-320"
+    ],
+    "gap": "隔離画面は2000文字超の拒否。演算数・参照数・依存・式数等の上限は独立受入試験で実測。"
+  },
+  "UI-204": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "数式の入力と結果を区別して下書きに保存します。公開すると同じ版の計算結果を参照できます。虚偽の計算結果・旧形式への降格・失効した権限での保存は受け付けません。",
+    "images": [
+      "native-formula-draft",
+      "native-formula-draft-320",
+      "native-formula-reader"
+    ],
+    "cases": [
+      "formula-1280",
+      "formula-320"
+    ],
+    "gap": "画像は保存された下書き・公開版の結果。虚偽キャッシュ422、降格409、失効403、確定行不変は実HTTP/受入試験で別確認。"
+  },
+  "UI-206": {
+    "role": "執筆する人",
+    "guide": "数式バーの関数検索に用途を入力し、候補の日本語の説明・引数・例を確認します。例を挿入して数式を確定すると、条件に合う営業の金額3500が表示されます。検索語に一致しなければ候補がないことを表示します。",
+    "images": [
+      "native-functions-catalog",
+      "native-functions-catalog-320",
+      "native-functions-sumifs",
+      "native-functions-sumifs-320",
+      "native-functions-no-result",
+      "native-functions-no-result-320"
+    ],
+    "cases": [
+      "functions-1280",
+      "functions-320"
+    ],
+    "gap": "全41関数の個別の正常・境界・異常値は独立受入試験で照合。画像は候補の絞込、実計算結果、不存在の案内。"
+  },
+  "UI-207": {
+    "role": "執筆する人",
+    "guide": "検索用途からXLOOKUPを選択すると一致しない場合の代替値が表示されます。集計範囲と条件範囲の行列数が異なる式では #VALUE! と理由が表示されます。範囲を直して正しい計算結果へ戻します。",
+    "images": [
+      "native-functions-lookup",
+      "native-functions-lookup-320",
+      "native-functions-shape-error",
+      "native-functions-shape-error-320"
+    ],
+    "cases": [
+      "functions-1280",
+      "functions-320"
+    ],
+    "gap": "検索方式・ワイルドカード・型・小計・評価上限と短絡評価は独立試験で照合。画像は代表正常・異常。"
+  },
+  "UI-208": {
+    "role": "執筆する人",
+    "guide": "TODAY と NOW を式として確定し、シートの計算時点（UTC）と日本時間帯 Asia/Tokyo を確認します。確定値と計算時点を同じ版に保持します。",
+    "images": [
+      "native-functions-clock",
+      "native-functions-clock-320"
+    ],
+    "cases": [
+      "functions-1280",
+      "functions-320"
+    ],
+    "gap": "時刻の再計算照合と循環参照・短絡評価は独立受入試験で検査。"
+  },
+  "UI-209": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "下書きを保存して読み込み直し、変更時の計算時点とNOWの同じ値を確認します。公開後に閲覧し直しても同じ版の値・計算時点を表示します。",
+    "images": [
+      "native-functions-reopened-clock",
+      "native-functions-reopened-clock-320",
+      "native-functions-reader-clock"
+    ],
+    "cases": [
+      "functions-1280",
+      "functions-320"
+    ],
+    "gap": "欠落・不正タイムゾーン・未来・偽結果の422、確定行不変、失効時の403は別の実HTTPで照合する。"
+  },
+  "UI-211": {
+    "role": "執筆する人",
+    "guide": "見出しを含めて明細の範囲を選び、テーブル化します。列の条件に営業を指定し、全3件中2件と集計結果を確認します。非表示行を除く小計と全件合計は区別されます。部署、日付の順に複数キーで並べ替え、行と式の対応を保持します。",
+    "images": [
+      "native-data-filter-count",
+      "native-data-filter-count-320",
+      "native-data-subtotal-hidden",
+      "native-data-subtotal-hidden-320",
+      "native-data-multisort",
+      "native-data-multisort-320"
+    ],
+    "cases": [
+      "data-table-1280",
+      "data-table-320"
+    ],
+    "gap": "条件の組合せ、型別ソート、ID・参照の対応・全件集計と小計は独立モデル試験でも照合。"
+  },
+  "UI-212": {
+    "role": "執筆する人",
+    "guide": "明細行を追記すると既存の列式と書式が引き継がれます。単価を入力して計算結果を確認します。同じ名前の列見出しは確定できず、入力を取り消すと元の見出しを保持します。",
+    "images": [
+      "native-data-append-formula",
+      "native-data-append-formula-320",
+      "native-data-duplicate-header",
+      "native-data-duplicate-header-320"
+    ],
+    "cases": [
+      "data-table-1280",
+      "data-table-320"
+    ],
+    "gap": "結合・範囲・列名・型・履歴の全拒否条件は独立モデル試験で検査。"
+  },
+  "UI-213": {
+    "role": "閲覧する人",
+    "guide": "公開済み文書を開き、明細テーブルの絞り込みを解除して小計を確認します。金額で降順に並べ替え、最上段の値を確認します。閲覧者の一時操作は保存されず、文書原本を変更しません。",
+    "images": [
+      "native-data-reader-clear-filter",
+      "native-data-reader-clear-filter-320",
+      "native-data-reader-sort",
+      "native-data-reader-sort-320"
+    ],
+    "cases": [
+      "data-table-1280",
+      "data-table-320"
+    ],
+    "gap": "読者の元の版・時刻・原本不変、型付き条件の検査は独立モデル試験でも照合。"
+  },
+  "UI-214": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "明細の定義と式・条件を本文へ反映して下書きを保存します。読み込み直して同じ小計を確認します。公開後の閲覧者の一時操作は再読込すると消え、保存された公開版の条件と小計に戻ります。",
+    "images": [
+      "native-data-reopened-draft",
+      "native-data-reopened-draft-320",
+      "native-data-reader-restored",
+      "native-data-reader-restored-320"
+    ],
+    "cases": [
+      "data-table-1280",
+      "data-table-320"
+    ],
+    "gap": "不正見出し、偽の計算cache、式列の絞り込み422、定義降格409、確定行不変は別の実HTTPで確認。"
+  },
+  "UI-216": {
+    "role": "執筆する人",
+    "guide": "ピボットテーブルから集計元を指定し、部署を行、金額を合計・件数・平均に設定します。営業の3500・2・1750と根拠明細2件を確認します。日付を列に追加し、年月別の集計を表示します。",
+    "images": [
+      "native-pivot-basis",
+      "native-pivot-basis-320",
+      "native-pivot-month",
+      "native-pivot-month-320"
+    ],
+    "cases": [
+      "pivot-1280",
+      "pivot-320"
+    ],
+    "gap": "階層展開、小計・総計比、型別の集計と根拠の全組合せは独立モデル試験でも照合。"
+  },
+  "UI-217": {
+    "role": "執筆する人",
+    "guide": "集計内の日付条件を指定し、該当する明細が0件なら0/全3件と表示します。抽出範囲を表示行のみにして明細の営業条件を反映すると、集計2/全3件に更新されます。",
+    "images": [
+      "native-pivot-empty",
+      "native-pivot-empty-320",
+      "native-pivot-visible",
+      "native-pivot-visible-320"
+    ],
+    "cases": [
+      "pivot-1280",
+      "pivot-320"
+    ],
+    "gap": "明細追記と読者の一時条件解除の再集計も独立モデル試験で照合。"
+  },
+  "UI-218": {
+    "role": "執筆する人",
+    "guide": "集計結果を反映すると結果セルは読み取り専用です。明細と重なる出力場所を指定した場合はエラーとなり、既存の明細と集計定義を保持します。",
+    "images": [
+      "native-pivot-readonly",
+      "native-pivot-readonly-320",
+      "native-pivot-collision",
+      "native-pivot-collision-320"
+    ],
+    "cases": [
+      "pivot-1280",
+      "pivot-320"
+    ],
+    "gap": "結合・既存セル・参照への衝突、型・零・空値、比率の異常は独立試験で別検査。"
+  },
+  "UI-220": {
+    "role": "執筆する人",
+    "guide": "選択範囲を集計元として集計を定義します。集計元の列を削除すると、集計定義は消えずエラーを表示します。行列操作を元に戻すと、元の集計結果に復帰します。",
+    "images": [
+      "native-pivot-source-deleted",
+      "native-pivot-source-deleted-320",
+      "native-pivot-source-restored",
+      "native-pivot-source-restored-320"
+    ],
+    "cases": [
+      "pivot-1280",
+      "pivot-320"
+    ],
+    "gap": "異なる型・値のグループを同一視しないことは独立モデル試験で検査。"
+  },
+  "UI-221": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "集計を反映して下書きを保存・再度開き、同じ結果を確認します。公開後の閲覧者は明細の絞り込みを一時解除できます。再読込では同じ公開版に戻り、原本を変更しません。",
+    "images": [
+      "native-pivot-draft",
+      "native-pivot-draft-320",
+      "native-pivot-reader-clear",
+      "native-pivot-reader-clear-320"
+    ],
+    "cases": [
+      "pivot-1280",
+      "pivot-320"
+    ],
+    "gap": "不正出力先・直接編集・不明参照422、定義降格409、権限不足403、既存版不変は実HTTP試験で照合。"
+  },
+  "UI-222": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "ピボットを元にしたグラフを本文へ反映します。明細の単価を変更すると、営業の3500が4000になり、棒と数値表が同時に変わります。閲覧者は一時条件によって営業だけのグラフを表示できます。",
+    "images": [
+      "native-chart-updated",
+      "native-chart-updated-320",
+      "native-chart-reader-filter",
+      "native-chart-reader-filter-320"
+    ],
+    "cases": [
+      "chart-1280",
+      "chart-320"
+    ],
+    "gap": "元値と図形の厳密対応、旧版保持、絞込0件と警告はモデル/実HTTPでも照合。"
+  },
+  "UI-223": {
+    "role": "執筆する人",
+    "guide": "種別を縦棒・横棒・積み上げ棒・折れ線・円・面・散布図から選んでプレビューします。散布図は数値XとYの列を指定します。図形の数値は数値表でも参照できます。",
+    "images": [
+      "native-chart-bar",
+      "native-chart-bar-320",
+      "native-chart-horizontal",
+      "native-chart-horizontal-320",
+      "native-chart-long-category",
+      "native-chart-long-category-320",
+      "native-chart-stacked",
+      "native-chart-stacked-320",
+      "native-chart-line",
+      "native-chart-line-320",
+      "native-chart-pie",
+      "native-chart-pie-320",
+      "native-chart-area",
+      "native-chart-area-320",
+      "native-chart-scatter",
+      "native-chart-scatter-320"
+    ],
+    "cases": [
+      "chart-1280",
+      "chart-320"
+    ],
+    "gap": "欠測と零、向き、複数系列、負値などの全型・異常値は独立モデルの検査。画像は7種類の実描画。"
+  },
+  "UI-224": {
+    "role": "執筆する人",
+    "guide": "グラフだけをMarkdownのカーソル位置へ移動します。複製すると参照が増え、削除確認でグラフだけを削除します。表の参照と内容は保持します。",
+    "images": [
+      "native-chart-move",
+      "native-chart-move-320",
+      "native-chart-copy",
+      "native-chart-copy-320",
+      "native-chart-delete-confirm",
+      "native-chart-delete-confirm-320"
+    ],
+    "cases": [
+      "chart-1280",
+      "chart-320"
+    ],
+    "gap": "参照と版・表の不変、未知参照や重複参照の拒否は実値・モデルで照合。"
+  },
+  "UI-225": {
+    "role": "執筆する人",
+    "guide": "既存グラフの幅を変更します。上限・下限の範囲外の幅を指定すると反映されず、元の本文とグラフ定義が残ります。有効な480へ訂正すると反映されます。",
+    "images": [
+      "native-chart-width-error",
+      "native-chart-width-error-320",
+      "native-chart-resize",
+      "native-chart-resize-320"
+    ],
+    "cases": [
+      "chart-1280",
+      "chart-320"
+    ],
+    "gap": "色、代替説明、軸、系列数、データなしなどの全境界を独立モデルでも検査。"
+  },
+  "UI-226": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "グラフを含む本文を下書き保存し、読み込み直して同じ数値を確認します。公開版は印刷でも同じ図形の値を保持し、一時条件を変更しても再読み込みで公開版の数値表へ戻ります。",
+    "images": [
+      "native-chart-reopened-draft",
+      "native-chart-reopened-draft-320",
+      "native-chart-print",
+      "native-chart-print-320",
+      "native-chart-reader-restored",
+      "native-chart-reader-restored-320"
+    ],
+    "cases": [
+      "chart-1280",
+      "chart-320"
+    ],
+    "gap": "同じ版・配置、明示削除・旧形式等の拒否と確定行は実HTTPで別照合。"
+  },
+  "UI-227": {
+    "role": "執筆する人",
+    "guide": "散布図のX軸の上限を元データの数値より小さく設定すると、グラフを描画せずエラーが表示されます。上限を解除してプレビューし直すと元の点が戻ります。",
+    "images": [
+      "native-chart-axis-error",
+      "native-chart-axis-error-320"
+    ],
+    "cases": [
+      "chart-1280",
+      "chart-320"
+    ],
+    "gap": "軸の欠測や合計0、無効ピボット、マーカーの型は独立モデルでも検査。画面は実際の軸範囲外入力と復帰。"
+  },
+  "UI-228": {
+    "role": "承認者",
+    "guide": "申請中の文書を開き、公開承認の差分を展開します。計算結果が同じでも、変更前後の数式や計算時点を別々に確認できます。",
+    "images": [
+      "native-review-formula-difference",
+      "native-review-formula-difference-320",
+      "native-review-clock",
+      "native-review-clock-320"
+    ],
+    "cases": [
+      "review-1280",
+      "review-320"
+    ],
+    "gap": "実画像は同額の式差分と計算時点。セル書式・罫線・行・版配置・ピボット/グラフ差分の完全な列挙は純受入test_native_review_cell_formula_style_and_graph_diffで検証。"
+  },
+  "UI-229": {
+    "role": "執筆する人",
+    "guide": "数式エラーのある表を下書きへ保存できますが、公開申請時は拒否されます。エラーを確認し、表の数式を訂正してから再申請します。",
+    "images": [
+      "native-review-cell-error",
+      "native-review-cell-error-320",
+      "native-review-publish-refused",
+      "native-review-publish-refused-320",
+      "native-review-corrected",
+      "native-review-corrected-320"
+    ],
+    "cases": [
+      "review-1280",
+      "review-320"
+    ],
+    "gap": "隔離画面で計算誤り、公開422、下書き・現行公開の保持、入力訂正後201を実HTTP照合。旧式・未計算の全境界は受入試験。"
+  },
+  "UI-230": {
+    "role": "執筆する人・承認者",
+    "guide": "変更前後を確認して差戻し理由を記入し、再申請後に承認します。公開履歴から権限のある固定公開版を開いて保存時の値を確認します。",
+    "images": [
+      "native-review-reject",
+      "native-review-reject-320",
+      "native-review-approve",
+      "native-review-approve-320",
+      "native-review-archive",
+      "native-review-archive-320"
+    ],
+    "cases": [
+      "review-1280",
+      "review-320"
+    ],
+    "gap": "差戻し前後の現行読取・再承認後の固定版・履歴の直接403/404・権限喪失を実HTTPで確認。旧形式データ互換はUI-231の実HTTP検証。"
+  },
+  "UI-234": {
+    "role": "閲覧する人",
+    "guide": "公開版の表でAIに支給額を尋ね、回答から同じ版のセルを開いて表示値を確認します。非表示列の値を尋ねても根拠不足となります。",
+    "images": [
+      "native-evidence-cell",
+      "native-evidence-cell-320",
+      "native-evidence-hidden",
+      "native-evidence-hidden-320"
+    ],
+    "cases": [
+      "evidence-1280",
+      "evidence-320"
+    ],
+    "gap": "隔離実画面で同版セルの¥3,500と非表示列への根拠不足を確認。非表示行・内部式・型・可視集計の全組合せは純受入試験。"
+  },
+  "UI-235": {
+    "role": "閲覧する人",
+    "guide": "公開文書内のAIでグラフと集計を質問し、引用先からその系列・計算結果を確認できます。会話は継続します。公開版が切り替わった旧引用は別版へ自動変更しません。 新版に対する質問から新しい値を確認できます。閲覧権を失った引用は表示を消し、別版へ移りません。",
+    "images": [
+      "native-evidence-chart",
+      "native-evidence-chart-320",
+      "native-evidence-pivot",
+      "native-evidence-pivot-320",
+      "native-evidence-conversation",
+      "native-evidence-conversation-320",
+      "native-evidence-stale",
+      "native-evidence-stale-320",
+      "native-evidence-latest",
+      "native-evidence-latest-320",
+      "native-evidence-revoked",
+      "native-evidence-revoked-320"
+    ],
+    "cases": [
+      "evidence-1280",
+      "evidence-320"
+    ],
+    "gap": "隔離実画面でグラフ/ピボットの正確な位置・会話保持・旧引用404・新版回答・権限喪失後404と値消去を確認。同名文書の根拠選択と承認状態も実HTTP照合。"
+  },
+  "UI-238": {
+    "role": "執筆する人",
+    "guide": "表を拡大表示し、選択範囲の入力規則を設定します。整数や数値、日付、文字数、数式、選択肢を指定できます。拒否の場合は入力値を訂正し、警告の場合は内容を確認して保存へ進みます。",
+    "images": [
+      "native-rules-integer",
+      "native-rules-integer-320",
+      "native-rules-reject",
+      "native-rules-reject-320",
+      "native-rules-warn",
+      "native-rules-warn-320",
+      "native-rules-number",
+      "native-rules-number-320",
+      "native-rules-date",
+      "native-rules-date-320",
+      "native-rules-length",
+      "native-rules-length-320",
+      "native-rules-formula",
+      "native-rules-formula-320",
+      "native-rules-list",
+      "native-rules-list-320"
+    ],
+    "cases": [
+      "rules-1280",
+      "rules-320"
+    ],
+    "gap": "両画面幅で全6種の一組ずつ成功/拒否、整数0/1/99/100/空欄、警告100、入力保持を確認。型・境界・原子性の全組合せは独立純試験。"
+  },
+  "UI-239": {
+    "role": "執筆する人",
+    "guide": "条件書式で値・重複・空欄・数式に応じた色、アイコン、データバーを確認できます。条件を外れると元書式へ戻ります。規則の順序を変更すると優先する表示も変わります。",
+    "images": [
+      "native-rules-format-value",
+      "native-rules-format-value-320",
+      "native-rules-format-base",
+      "native-rules-format-base-320",
+      "native-rules-format-duplicate",
+      "native-rules-format-duplicate-320",
+      "native-rules-format-blank",
+      "native-rules-format-blank-320",
+      "native-rules-format-formula",
+      "native-rules-format-formula-320",
+      "native-rules-format-order",
+      "native-rules-format-order-320",
+      "native-rules-locked",
+      "native-rules-locked-320",
+      "native-rules-protected-paste",
+      "native-rules-protected-paste-320"
+    ],
+    "cases": [
+      "rules-1280",
+      "rules-320"
+    ],
+    "gap": "両画面幅で元色復帰、4種の条件書式、順序、保護中の編集・跨ぎ貼付・消去・置換の拒否と値保持を確認。"
+  },
+  "UI-240": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "保護したセルを変更するときは解除対象を確認し、明示的に解除します。必要な編集後は再保護します。保存できないときは入力規則を訂正し、再読込・承認後の公開版を確認できます。",
+    "images": [
+      "native-rules-unlock-confirm",
+      "native-rules-unlock-confirm-320",
+      "native-rules-unlocked",
+      "native-rules-unlocked-320",
+      "native-rules-relocked",
+      "native-rules-relocked-320",
+      "native-rules-save-refused",
+      "native-rules-save-refused-320",
+      "native-rules-reopened",
+      "native-rules-reopened-320",
+      "native-rules-published",
+      "native-rules-published-320"
+    ],
+    "cases": [
+      "rules-1280",
+      "rules-320"
+    ],
+    "gap": "両画面幅で解除確認の取消/確定、値297へ訂正・再保護、保存422の入力と旧版保持、警告へ訂正して保存/申請201、承認後の公開値と権限失効403を実HTTP照合。"
+  },
+  "UI-244": {
+    "role": "執筆する人",
+    "guide": "シート管理で追加・改名・複製・並べ替え・非表示・再表示・削除確認を行い、初期表示にするシートを指定します。",
+    "images": [
+      "native-sheets-add",
+      "native-sheets-add-320",
+      "native-sheets-reorder",
+      "native-sheets-reorder-320",
+      "native-sheets-hidden",
+      "native-sheets-hidden-320",
+      "native-sheets-delete-confirm",
+      "native-sheets-delete-confirm-320",
+      "native-sheets-initial",
+      "native-sheets-initial-320"
+    ],
+    "cases": [
+      "sheets-1280",
+      "sheets-320"
+    ],
+    "gap": "配置ID・削除履歴の負例は純モデル・HTTP境界で確認。"
+  },
+  "UI-245": {
+    "role": "執筆する人",
+    "guide": "数式バーから別シートのセルまたは名前付き範囲を指定し、確定します。元シートを改名・更新すると参照先と集計値が更新されます。",
+    "images": [
+      "native-sheets-cell-reference",
+      "native-sheets-cell-reference-320",
+      "native-sheets-named-reference",
+      "native-sheets-named-reference-320",
+      "native-sheets-recalculated",
+      "native-sheets-recalculated-320"
+    ],
+    "cases": [
+      "sheets-1280",
+      "sheets-320"
+    ],
+    "gap": "循環・旧形式の互換・資源上限は別純モデル。"
+  },
+  "UI-247": {
+    "role": "執筆する人",
+    "guide": "ピボットの集計元シートと範囲を指定し、集計を反映します。集計または明細をグラフの元として本文へ配置できます。参照中の集計元は削除できません。",
+    "images": [
+      "native-sheets-pivot-error",
+      "native-sheets-pivot-error-320",
+      "native-sheets-pivot-preview",
+      "native-sheets-pivot-preview-320",
+      "native-sheets-source-refused",
+      "native-sheets-source-refused-320",
+      "native-sheets-pivot-chart",
+      "native-sheets-pivot-chart-320",
+      "native-sheets-source-chart",
+      "native-sheets-source-chart-320"
+    ],
+    "cases": [
+      "sheets-1280",
+      "sheets-320"
+    ],
+    "gap": "実グラフの系列数値と保存版の元シート・集計IDを照合。非表示シートに対する索引の拒否は受入試験。"
+  },
+  "UI-248": {
+    "role": "閲覧する人・執筆する人",
+    "guide": "承認された公開文書を開くと、指定した初期シートが表示されます。タブを切り替え、元シートの値やグラフの集計値を確認します。",
+    "images": [
+      "native-sheets-reader-initial",
+      "native-sheets-reader-initial-320",
+      "native-sheets-reader-chart",
+      "native-sheets-reader-chart-320",
+      "native-sheets-reader-source",
+      "native-sheets-reader-source-320"
+    ],
+    "cases": [
+      "sheets-1280",
+      "sheets-320"
+    ],
+    "gap": "承認前旧版、承認後の同一版、権限失効403を実HTTPで照合。"
+  },
+  "UI-253": {
+    "role": "執筆する人",
+    "guide": "CSVを選び、文字コードと区切り・見出し・列の型を指定してプレビューします。先頭ゼロの識別子と式に見える文字列を元の文字として確認できます。",
+    "images": [
+      "native-import-utf8",
+      "native-import-utf8-320",
+      "native-import-cp932",
+      "native-import-cp932-320",
+      "native-import-csv-preview",
+      "native-import-csv-preview-320"
+    ],
+    "cases": [
+      "import-1280",
+      "import-320"
+    ],
+    "gap": "両文字コードで取り込んだ表の全セルが一致。型・文字コード・区切り、データ範囲の負例は純モデル。"
+  },
+  "UI-254": {
+    "role": "執筆する人・閲覧する人",
+    "guide": "Excelのシートとセル範囲を選び、プレビューで数値・書式・数式を確認します。取り込めない内容を一覧で確認し、同意して新規表を作成します。承認後の公開表で同じ値を確認します。",
+    "images": [
+      "native-import-other-sheet",
+      "native-import-other-sheet-320",
+      "native-import-xlsx-preview",
+      "native-import-xlsx-preview-320",
+      "native-import-loss",
+      "native-import-loss-320",
+      "native-import-applied",
+      "native-import-applied-320",
+      "native-import-reader",
+      "native-import-reader-320"
+    ],
+    "cases": [
+      "import-1280",
+      "import-320"
+    ],
+    "gap": "合成XLSXの元ファイルと添付の不変性、保存版と承認前後の一致をHTTPで検査。"
+  },
+  "UI-255": {
+    "role": "執筆する人",
+    "guide": "破損したファイルの取り込みは拒否され、未対応内容の同意前には新しい表を作成しません。取り込みを取消しても、作業中の本文・表を保持します。",
+    "images": [
+      "native-import-damaged",
+      "native-import-damaged-320",
+      "native-import-refused",
+      "native-import-refused-320",
+      "native-import-cancelled",
+      "native-import-cancelled-320"
+    ],
+    "cases": [
+      "import-1280",
+      "import-320"
+    ],
+    "gap": "不正ZIP/XML・資源制限・マクロ・不正キャッシュ等の拒否は純モデルで網羅。画面は破損・同意拒否・取消の合成実試験。"
+  },
+  "UI-259": {
+    "role": "閲覧する人",
+    "guide": "公開文書で「表の出力・印刷」を開き、対象の表・シート・範囲・列を選択します。対象版と非表示箇所の除外、変換内容を確認します。以前の公開版や閲覧権限を失った場合は出力できません。",
+    "images": [
+      "native-export-range",
+      "native-export-range-320",
+      "native-export-warnings",
+      "native-export-warnings-320",
+      "native-export-stale",
+      "native-export-stale-320",
+      "native-export-revoked",
+      "native-export-revoked-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "出力前に指定版をno-storeで再取得し、一致する公開版と権限を照合。旧版・権限失効後は出力0件。"
+  },
+  "UI-260": {
+    "role": "閲覧する人",
+    "guide": "変換内容に同意してExcelまたはCSVを取得します。CSVの文字コード・区切りと、Excelの数式を式または値として扱うかを選択できます。",
+    "images": [
+      "native-export-consent-required",
+      "native-export-consent-required-320",
+      "native-export-excel",
+      "native-export-excel-320",
+      "native-export-csv",
+      "native-export-csv-320",
+      "native-export-cp932",
+      "native-export-cp932-320",
+      "native-export-value",
+      "native-export-value-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "実ダウンロードのExcel XML・CSVバイトで結合・書式・型・CSV式注入防止・非表示除外を検査。OSの保存先への書込み完了とは区別。"
+  },
+  "UI-261": {
+    "role": "閲覧する人",
+    "guide": "ピボットおよびグラフを対象範囲に含めてプレビューし、グラフ画像を取得します。",
+    "images": [
+      "native-export-chart",
+      "native-export-chart-320",
+      "native-export-chart-download",
+      "native-export-chart-download-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320"
+    ],
+    "gap": "実SVG画像ZIP・集計値3500と印刷の図表を確認。"
+  },
+  "UI-262": {
+    "role": "閲覧する人",
+    "guide": "用紙・方向・余白・改ページ・見出しなどを指定し、印刷プレビューを確認してPDFへ進みます。 部分強調がある表は、元の文字列や数式結果を混同しない印刷表示も確認します。",
+    "images": [
+      "native-export-print",
+      "native-export-print-320",
+      "emphasis-print-preview-1280",
+      "emphasis-print-preview-320"
+    ],
+    "cases": [
+      "export-1280",
+      "export-320",
+      "emphasis-1280",
+      "emphasis-320"
+    ],
+    "gap": "実Chromium PDFと独立抽出テキストで改ページ・反復見出し・末尾・結合・グラフ集計・非表示除外を検査し、両幅の原本を保全。 Markdown強調を含む表の両幅実PDFと原文文字列の別表示も検査。"
+  },
+  "UI-266": {
+    "role": "執筆する人",
+    "guide": "大きな表は行列数と保存容量の範囲で作業します。計算待ちの入力を中断しても入力欄と元セルを保持し、待機中に変更した入力を勝手に確定しません。関連グラフの更新プレビューで依存した値を確認します。",
+    "images": [
+      "native-perf-capacity",
+      "native-perf-capacity-768",
+      "native-perf-cancel",
+      "native-perf-cancel-768",
+      "native-perf-changed",
+      "native-perf-changed-768",
+      "native-perf-derived",
+      "native-perf-derived-768"
+    ],
+    "cases": [
+      "perf-1280",
+      "perf-768"
+    ],
+    "gap": "隔離した合法な240行×20列・保存セル720個の実操作。初期候補1000×20は現容量超過であり測定しない。各幅30回の入力/派生処理の生計測は別証跡で、閾値未達ならそのまま記録する。"
+  },
+  "UI-272": {
+    "role": "執筆する人",
+    "guide": "下書き保存の応答を確認できない場合、入力を残したまま再試行できます。前回の保存が確定済みなら世代を重ねず同じ結果を取得します。保存中に変更した新しい入力は未保存として残るため、もう一度保存します。",
+    "images": [
+      "native-perf-save-failure",
+      "native-perf-save-failure-768",
+      "native-perf-save-retry",
+      "native-perf-save-retry-768",
+      "native-perf-save-concurrent",
+      "native-perf-save-concurrent-768"
+    ],
+    "cases": [
+      "perf-1280",
+      "perf-768"
+    ],
+    "gap": "未送信・確定後応答消失・応答破損・不正と正常再送を同一IDの実HTTPで確認し、確定世代と公開済み旧版が保たれる。"
+  },
+  "UI-278": {
+    "role": "執筆する人",
+    "guide": "旅費明細のMarkdown表から表計算へ変換し、数量×単価の式をコピーして金額欄を作ります。罫線と結合で表題を整え、部署×月のピボットと棒グラフを作ります。PC操作と狭幅タッチ・IMEの入力条件を区別します。",
+    "images": [
+      "travel-parent-markdown-convert",
+      "travel-parent-formula-copy",
+      "travel-parent-borders",
+      "travel-parent-merge-title",
+      "travel-parent-pivot-preview",
+      "travel-parent-chart-preview",
+      "travel-parent-personal-draft",
+      "travel-parent-pc-focus",
+      "travel-independent-markdown-convert",
+      "travel-independent-formula-copy",
+      "travel-independent-borders",
+      "travel-independent-merge-title",
+      "travel-independent-pivot-preview",
+      "travel-independent-chart-preview",
+      "travel-independent-personal-draft",
+      "travel-independent-touch-ime"
+    ],
+    "cases": [
+      "travel-parent",
+      "travel-independent"
+    ],
+    "gap": "独立2明細・各3計算式、PCとChromiumの狭幅タッチ模擬。物理端末での実測ではない。"
+  },
+  "UI-280": {
+    "role": "執筆する人・承認する人・閲覧する人",
+    "guide": "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。 閲覧権限のある最新版を検索し、AI回答の引用した版・セルを開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。",
+    "images": [
+      "travel-parent-initial-published",
+      "travel-parent-pending-old",
+      "travel-parent-reject-diff",
+      "travel-parent-rejected-old",
+      "travel-parent-approve-diff",
+      "travel-parent-updated-published",
+      "travel-parent-old-archive",
+      "travel-independent-initial-published",
+      "travel-independent-pending-old",
+      "travel-independent-reject-diff",
+      "travel-independent-rejected-old",
+      "travel-independent-approve-diff",
+      "travel-independent-updated-published",
+      "travel-independent-old-archive",
+      "travel-parent-search-current",
+      "travel-parent-exact-citation",
+      "travel-parent-immediate-published",
+      "travel-independent-search-current",
+      "travel-independent-exact-citation",
+      "travel-independent-immediate-published"
+    ],
+    "cases": [
+      "travel-parent",
+      "travel-independent"
+    ],
+    "gap": "実HTTPの保存版・旧版・差戻し中・承認済み新版と閲覧描画の値を独立期待式で照合。 検索・AI引用・即時公開・失効は実HTTPの版と対象セル、403/404で確認。"
   }
 }
