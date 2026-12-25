@@ -11,18 +11,23 @@ def test_mutation_runner_independent_unit(tmp_path, monkeypatch, expected_error,
 
     root = tmp_path / "source"
     original = root / "packages/backend/src/counter.py"
-    for package in ("backend", "model", "agent", "database"):
+    for package in ("backend", "model", "agent", "database", "frontend"):
         (root / "packages" / package / "src").mkdir(parents=True)
     (root / "packages/tools").mkdir()
     (root / "packages/tools/source.py").write_text("X = 1\n")
+    shared = root / "packages/frontend/src/fixture_shared.py"
+    shared.write_text("EXPECTED = 2\n")
     original.write_text("VALUE = 2\n")
     tests = root / "tests"
     tests.mkdir()
     actual = tests / "test_demo.py"
     actual.write_text(
         "from pathlib import Path\n"
+        "from packages.frontend.src.fixture_shared import EXPECTED\n"
+        "from packages.tools.source import X\n"
         "def test_counter(record_property):\n"
         '    record_property("nodeid", "tests/test_demo.py::test_counter")\n'
+        '    assert EXPECTED == 2 and X == 1, "隔離先の画面・検査器依存を保持する"\n'
         '    assert Path("packages/backend/src/counter.py").read_text() == "VALUE = 2\\n", "値は2"\n'
     )
     monkeypatch.chdir(root)
@@ -32,6 +37,7 @@ def test_mutation_runner_independent_unit(tmp_path, monkeypatch, expected_error,
     monkeypatch.setattr(mutation, "CASES", [case])
     mutation.main()
     assert original.read_text() == "VALUE = 2\n"
+    assert shared.read_text() == "EXPECTED = 2\n"
     report = root / "build/evidence/mutations.json"
     [receipt] = json.loads(report.read_text())
     assert receipt["condition"] == "QA-114" and receipt["node"] == node
@@ -53,3 +59,14 @@ def test_mutation_runner_independent_unit(tmp_path, monkeypatch, expected_error,
         mutation.main()
     assert json.loads(report.read_text()) == [receipt]
     assert Path("packages/tools/source.py").read_text() == "X = 1\n"
+    # 画面の共有純処理が欠落した隔離コピーは、変異結果を生成せず拒否する。
+    original.write_text("VALUE = 2\n")
+    hidden = shared.parent.with_name("missing-src")
+    shared.parent.rename(hidden)
+    try:
+        with expected_error(FileNotFoundError, match="frontend/src"):
+            mutation.main()
+    finally:
+        hidden.rename(shared.parent)
+    assert json.loads(report.read_text()) == [receipt]
+    assert shared.read_text() == "EXPECTED = 2\n"
