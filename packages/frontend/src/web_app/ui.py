@@ -375,6 +375,7 @@ def button(
     validate_inline=None,
     cancel=False,
     preserve_on_error=False,
+    render_label=None,
 ):
     def click(event):
         event.preventDefault()
@@ -398,7 +399,11 @@ def button(
         asyncio.ensure_future(perform(fn, args, event.currentTarget, preserve_on_error=preserve_on_error))
 
     attrs = {"id": element_id} if element_id else {}
-    t.button(label, type="button", classes=style, on_click=click, **attrs)
+    if render_label:
+        with t.button(type="button", classes=style, on_click=click, **attrs):
+            render_label()
+    else:
+        t.button(label, type="button", classes=style, on_click=click, **attrs)
     if cancel:
         link("入力を中止", state.get("board_return") or address(state["page"]), style="cancel")
 

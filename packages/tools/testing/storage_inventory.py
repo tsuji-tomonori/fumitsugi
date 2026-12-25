@@ -66,7 +66,7 @@ DYNAMIC = {
 DIRECT = {
     ("store.py", "connect", "SCHEMA"),
     ("store.py", "sql", "query if self.sqlite else query.replace('?', '%s')"),
-    ("store.py", "renew_read", "'BEGIN IMMEDIATE'"),
+    ("store.py", "renew_read", "'BEGIN IMMEDIATE' if write else 'BEGIN'"),
     ("store.py", "transaction", "'BEGIN IMMEDIATE' if write else 'BEGIN'"),
     ("worker.py", "migrate", "SCHEMA"),
     ("worker.py", "migrate", "\"SELECT 1 FROM pg_roles WHERE rolname='fumitsugi_app'\""),
@@ -74,9 +74,34 @@ DIRECT = {
     ("worker.py", "migrate", "f\"AWS IAM GRANT fumitsugi_app TO '{role}'\""),
     ("worker.py", "migrate", "'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.entries TO fumitsugi_app'"),
 }
+SQL_CONSTANTS = {
+    "CATALOG_SQLITE": (
+        "SELECT id,version,payload FROM entries WHERE kind=? AND id>? AND "
+        "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+        "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+        "ELSE 1 END ORDER BY id LIMIT ?"
+    ),
+    "CATALOG_DSQL": (
+        "SELECT id,version,payload FROM entries WHERE kind=? AND id>? AND "
+        "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+        "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE TRUE END ORDER BY id LIMIT ?"
+    ),
+    "AUDIT_RANGE": "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?",
+    "LEGACY_AUDIT": "SELECT payload FROM entries WHERE kind='audit' AND id<?",
+    "AUDIT_AFTER": "SELECT payload FROM entries WHERE kind='audit' AND id>=?",
+    "TRACE_RANGE": "SELECT id,payload FROM entries WHERE kind='audit-trace' AND id>=? AND id<?",
+    "AUDIT_BETWEEN": "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?",
+}
+
 STORE_SQL = {
     ("get", "SELECT id,version,payload FROM entries WHERE kind=? AND id=?"),
     ("prefetch", "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})"),
+    ("same_read_stamp", "SELECT id,version FROM entries WHERE kind=? AND id IN ({params})"),
     ("rows", "SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id"),
     ("window", "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?"),
     ("window", "CATALOG_SQLITE if self.sqlite else CATALOG_DSQL"),
@@ -298,18 +323,29 @@ FORMAL_SCOPE = {
 FORMAL_UNREGISTERED = {}
 
 
-def physical_schema():
+def physical_schema(schema=None):
     with sqlite3.connect(":memory:") as db:
-        db.execute(SCHEMA)
+        db.execute(SCHEMA if schema is None else schema)
         tables = db.execute("SELECT name FROM sqlite_schema WHERE type='table'").fetchall()
         columns = db.execute("PRAGMA table_info(entries)").fetchall()
+        ddl = db.execute("SELECT sql FROM sqlite_schema WHERE type='table' AND name='entries'").fetchone()
     result = [(row[1], row[2], row[3], row[5]) for row in columns]
-    if tables != [("entries",)] or result != [
-        ("kind", "varchar(32)", 1, 1),
-        ("id", "varchar(100)", 1, 2),
-        ("version", "bigint", 1, 0),
-        ("payload", "TEXT", 1, 0),
-    ]:
+    expected_ddl = (
+        "CREATE TABLE entries ( kind varchar(32) NOT NULL, id varchar(100) NOT NULL, "
+        "version bigint NOT NULL, payload text NOT NULL, PRIMARY KEY (kind, id) )"
+    )
+    if (
+        tables != [("entries",)]
+        or not ddl
+        or re.sub(r"\s+", " ", ddl[0].strip()) != expected_ddl
+        or result
+        != [
+            ("kind", "varchar(32)", 1, 1),
+            ("id", "varchar(100)", 1, 2),
+            ("version", "bigint", 1, 0),
+            ("payload", "TEXT", 1, 0),
+        ]
+    ):
         raise ValueError("物理表の定義か主キーが登録と異なります。")
     return result
 
@@ -339,7 +375,9 @@ class Calls(ast.NodeVisitor):
         arg = node.args[0]
         function = ".".join(self.functions)
         site = (self.path.name, function, method)
-        if method == "execute":
+        if method in {"execute", "executemany", "executescript"}:
+            if method != "execute":
+                raise ValueError(f"未登録の直接SQL呼出しです。{self.path.name}:{node.lineno}")
             self.direct.add((self.path.name, function, ast.unparse(arg)))
         elif method == "sql":
             if self.path.name != "store.py" or owner != "self":
@@ -420,7 +458,7 @@ def dynamic_sources(root):
 def guard_call_shapes(tree, path):
     """書込やSQLの別名呼出しを黙って対象外にせず、直接の登録可能な呼出しだけ許す。"""
     writes = {method for method, operation in METHODS.items() if operation != "R"}
-    protected = writes | {"execute", "sql"}
+    protected = writes | {"execute", "executemany", "executescript", "sql"}
 
     def store_owner(node):
         owner = ast.unparse(node)
@@ -450,7 +488,9 @@ def guard_call_shapes(tree, path):
             if not isinstance(parent, ast.Call) or parent.func is not node:
                 raise ValueError(f"保存先の別名・非直接呼出しが未登録です。{path.name}:{node.lineno}")
             if node.attr not in writes:
-                if not parent.args and (node.attr in {"execute", "sql"} or store_owner(node.value)):
+                if not parent.args and (
+                    node.attr in {"execute", "executemany", "executescript", "sql"} or store_owner(node.value)
+                ):
                     raise ValueError(f"保存先の読取り・SQL呼出しが未登録です。{path.name}:{node.lineno}")
                 continue
             owner = ast.unparse(node.value)
@@ -482,7 +522,40 @@ def guard_call_shapes(tree, path):
                 raise ValueError(f"保存先の反射呼出しが未登録です。{path.name}:{node.lineno}")
 
 
+def check_sql_constants(root):
+    tree = ast.parse((root / "packages/database/src/store.py").read_text())
+    required = {"SCHEMA", *SQL_CONSTANTS}
+    assigned = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id in required and isinstance(node.ctx, ast.Store)
+    ]
+    values = {}
+    approved = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            name = node.targets[0]
+            if isinstance(name, ast.Name) and name.id in required:
+                try:
+                    value = ast.literal_eval(node.value)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("SQL定数の登録が不一致です。") from exc
+                if not isinstance(value, str):
+                    raise ValueError("SQL定数の登録が不一致です。")
+                values[name.id] = value
+                approved.add(name)
+    if (
+        set(assigned) != approved
+        or len(assigned) != len(required)
+        or set(values) != required
+        or {k: v for k, v in values.items() if k != "SCHEMA"} != SQL_CONSTANTS
+    ):
+        raise ValueError("SQL定数の登録が不一致です。")
+    physical_schema(values["SCHEMA"])
+
+
 def sources(root=Path(".")):
+    check_sql_constants(root)
     dynamic_sources(root)
     rows = []
     dynamic, direct, sql = set(), set(), set()

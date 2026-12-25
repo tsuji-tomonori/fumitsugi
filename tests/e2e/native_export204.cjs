@@ -11,6 +11,13 @@ function unzipStored(buf){
   }
   return result;
 }
+function physicalPages(pdf,text){
+  const info=execFileSync("pdfinfo",["-"],{input:pdf}).toString("utf8");
+  const match=info.match(/^Pages:\s+(\d+)$/m);assert.ok(match,"実PDFのページツリーを読めない");
+  const physical=Number(match[1]);assert.ok(physical>0);
+  assert.equal(text.split("\f").filter(x=>x.trim()).length,physical,"空白または抽出できない物理ページ");
+  return physical;
+}
 module.exports=async function nativeExport204(browser,origin,width,external,errors,capture=async()=>{}){
   const mobile=width!==1280,context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?844:1000},isMobile:mobile,hasTouch:mobile,acceptDownloads:true});
   try{
@@ -21,6 +28,17 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     const groupData={kind:"プロジェクト",name:"公開表出力204 "+width,leaders:["reviewer"],members:["writer"]};
     const group=await api("groups","POST",groupData),doc=await api("documents","POST",{project:group.id,steps:["project_leader"]},writer),resource="documents/"+doc.id;
     const book=JSON.parse(JSON.stringify(fixture).replaceAll("a".repeat(32),doc.id));
+    // 既存出力範囲には含まれない独立の形式境界。原本JSON fixtureは変更しない。
+    book.tables[0].sheets[0].cells.push(
+      {row:"r8",column:"c4",input:{kind:"text",value:"前\u0001後"}},
+      {row:"r8",column:"c5",input:{kind:"text",value:"確認😀"}},
+      {row:"r8",column:"c1",input:{kind:"text",value:"長文".repeat(1800)+"極長行末尾"}}
+    );
+    const chartSheet=book.tables[1].sheets[0],mergeRow=14,mergeCol=15;
+    const mr=chartSheet.rows[mergeRow].id,mc=chartSheet.columns[mergeCol].id;
+    chartSheet.merges=[{first_row:mr,last_row:chartSheet.rows[mergeRow+1].id,first_column:mc,last_column:mc}];
+    chartSheet.cells.push({row:mr,column:mc,input:{kind:"text",value:"縦結合継続"},style:{borders:{bottom:{line:"double",width:3,color:"#123456"}}}});
+
     const title="公開表出力204 "+width,sections=[{heading:"帳票",text:"前\n"+book.tables.map(t=>"<!--表計算:"+t.id+"-->").join("\n")+"\n<!--グラフ:"+book.chart_views[0].id+"-->\n後"}];
     const first=await api(resource+"/revisions","POST",{expected:doc.sequence,title,sections,spreadsheet:book},writer);
     let current=await api(resource+"/votes","POST",{revision:first.draft,expected:first.sequence,accept:true},reviewer);
@@ -73,12 +91,41 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     await coverage.checkpoint("export-"+width+"-formats",page);
     await n("formula").evaluate(el=>el.scrollIntoView({block:"center"}));
     if(mobile)await capture(page,"native-export-value-320",n("formula"));else await capture(page,"native-export-value",n("formula"));
+    // 出力不能理由の確認後も、別形式は取得できる。失敗は新規ダウンロード・原本変更を起こさない。
+    await n("range").fill("E8");await n("columns").fill("");await n("breaks").fill("");await preview();await n("ack").check();
+    assert.match(await n("issues").innerText(),/CSVはこの条件では取得できません。.*UTF-8/);
+    assert.doesNotMatch(await n("issues").innerText(),/Excelはこの条件では取得できません/);
+    let preflightBefore=downloads.length;await button("CSVを取得").click();await n("status").getByText(/文字コードで表せない文字.*UTF-8/).waitFor();assert.equal(downloads.length,preflightBefore);
+    const otherExcel=unzipStored(await download("Excelを取得"))["xl/worksheets/sheet1.xml"].toString("utf8");assert.match(otherExcel,/確認😀/);
+    await n("encoding").selectOption("utf-8-sig");await preview();assert.doesNotMatch(await n("issues").innerText(),/CSVはこの条件では取得できません/);await n("ack").check();
+    const correctedCsv=await download("CSVを取得");assert.equal(correctedCsv.toString("utf8"),"\ufeff確認😀\r\n");
+    await n("range").fill("D8");await preview();await n("ack").check();
+    assert.match(await n("issues").innerText(),/Excelはこの条件では取得できません。.*Excel XML/);
+    assert.doesNotMatch(await n("issues").innerText(),/CSVはこの条件では取得できません/);
+    preflightBefore=downloads.length;await button("Excelを取得").click();await n("status").getByText(/Excel XMLで表現できない制御文字/).waitFor();assert.equal(downloads.length,preflightBefore);
+    assert.equal((await download("CSVを取得")).toString("utf8"),"\ufeff前\u0001後\r\n");
+    await n("range").fill("E8");await preview();assert.doesNotMatch(await n("issues").innerText(),/Excelはこの条件では取得できません/);await n("ack").check();
+    assert.match(unzipStored(await download("Excelを取得"))["xl/worksheets/sheet1.xml"].toString("utf8"),/確認😀/);
+    assert.deepEqual(writes,[]);assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+    await n("range").fill("A8");await preview();await n("ack").check();
+    assert.match(await n("issues").innerText(),/印刷・PDFはこの条件では実行できません。.*用紙の高さ/);
+    assert.equal(await n("preview").locator(".native-export-page").count(),0);
+    await button("印刷・PDFへ").click();await n("status").getByText(/紙面に収まる条件へ変更/).waitFor();assert.equal(await page.evaluate(()=>window.printCalls),0);
+    assert.match((await download("CSVを取得")).toString("utf8"),/極長行末尾/);
+    await n("encoding").selectOption("cp932");await n("range").fill("A1:D7");await n("columns").fill("A,B,D");await n("breaks").fill("4");await preview();await n("ack").check();
+    const layout=async root=>root.locator(".native-export-page").evaluateAll(papers=>papers.map(p=>({rows:[...p.querySelectorAll("tr")].map(r=>Number(r.dataset.exportRowIndex)),charts:[...p.querySelectorAll("[data-export-chart-index]")].map(c=>Number(c.dataset.exportChartIndex))})));
+    const firstPlan=await layout(n("preview"));
     // 実PDFはプレビューの同じ射影・明示改ページ・見出しから生成する。テキストを実抽出する。
     await button("印刷・PDFへ").click();await page.waitForFunction(()=>window.printCalls===1&&document.body.dataset.nativeExportPrint==="true");
     if(mobile)await capture(page,"native-export-print-320",n("preview").locator(".native-export-page").first());else await capture(page,"native-export-print",n("preview").locator(".native-export-page").first());
+    assert.deepEqual(await layout(page.locator("#native-export-print-sheet")),firstPlan);
     const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
     const pdfText=execFileSync("pdftotext",["-layout","-","-"],{input:pdf}).toString("utf8"),compact=pdfText.replace(/\s+/g,"");
-    assert.ok(pdfText.split("\f").filter(x=>x.trim()).length>=2);
+    const printCounts={preview:await n("preview").locator(".native-export-page").count(),physical:physicalPages(pdf,pdfText)};
+    console.error(JSON.stringify({exportLayout:width,document:"table",...printCounts}));
+    assert.ok(printCounts.physical>=2);
+    assert.equal(printCounts.physical,printCounts.preview);
+    assert.equal(await n("preview").locator("[rowspan][colspan]").filter({hasText:"結合の原文"}).getAttribute("colspan"),"2");
     assert.ok((compact.match(/見出し/g)||[]).length>=2,compact);
     assert.match(compact,/最後まで印刷されます/);assert.match(compact,/結合の原文/);assert.doesNotMatch(compact,/秘密行|秘密列/);
     await coverage.checkpoint("export-"+width+"-print",page);
@@ -86,10 +133,20 @@ module.exports=async function nativeExport204(browser,origin,width,external,erro
     await n("table").selectOption(book.tables[1].id);await n("range").fill("A1:R20");await n("columns").fill("");await n("breaks").fill("");await n("pivots").check();await n("charts").check();await preview();
     assert.equal(await n("preview").locator("img").count(),1);assert.match(await n("preview").innerText(),/3500/);
     if(mobile)await capture(page,"native-export-chart-320",n("preview").locator("img"));else await capture(page,"native-export-chart",n("preview").locator("img"));await n("ack").check();
+    const chartPlan=await layout(n("preview"));
+    assert.equal(chartPlan.flatMap(p=>p.charts).length,1);assert.deepEqual(chartPlan.flatMap((p,i)=>i?p.rows.slice(1):p.rows),Array.from({length:20},(_,i)=>i));
+    assert.ok(chartPlan.some(p=>p.rows.includes(mergeRow)&&p.rows.includes(mergeRow+1)),"縦結合を途中で分割しない");
+    const span=n("preview").locator("[rowspan='2']").filter({hasText:"縦結合継続"});assert.equal(await span.count(),1);
+    assert.equal(await span.evaluate(el=>getComputedStyle(el).borderBottomStyle),"double");
     const images=unzipStored(await download("グラフ画像を取得"));assert.match(images["chart-1.svg"].toString("utf8"),/3500/);
     if(mobile)await capture(page,"native-export-chart-download-320",button("グラフ画像を取得"));else await capture(page,"native-export-chart-download",button("グラフ画像を取得"));
     await button("印刷・PDFへ").click();await page.waitForFunction(()=>window.printCalls===2&&[...document.querySelectorAll("#native-export-print-sheet img")].length===1&&[...document.querySelectorAll("#native-export-print-sheet img")].every(i=>i.complete&&i.naturalWidth>0));
-    const chartPdf=await page.pdf({preferCSSPageSize:true,printBackground:true}),chartText=execFileSync("pdftotext",["-layout","-","-"],{input:chartPdf}).toString("utf8").replace(/\s+/g,"");
+    assert.deepEqual(await layout(page.locator("#native-export-print-sheet")),chartPlan);
+    const chartPdf=await page.pdf({preferCSSPageSize:true,printBackground:true}),chartExtract=execFileSync("pdftotext",["-layout","-","-"],{input:chartPdf}).toString("utf8"),chartText=chartExtract.replace(/\s+/g,"");
+    const chartCounts={preview:await n("preview").locator(".native-export-page").count(),physical:physicalPages(chartPdf,chartExtract)};
+    console.error(JSON.stringify({exportLayout:width,document:"chart",...chartCounts}));
+    assert.ok(chartCounts.physical>=2);assert.equal(chartCounts.physical,chartCounts.preview);
+    assert.match(chartText,/縦結合継続/);
     assert.match(chartText,/3500/);assert.match(chartText,/総計/);assert.match(chartText,/売上/);
     if(process.env.FUMITSUGI_EXPORT_PDF_DIR){fs.writeFileSync(process.env.FUMITSUGI_EXPORT_PDF_DIR+"/export-chart-"+width+".pdf",chartPdf);fs.writeFileSync(process.env.FUMITSUGI_EXPORT_PDF_DIR+"/export-chart-"+width+".txt",chartText)}
     assert.deepEqual(writes,[]);assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);

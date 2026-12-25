@@ -47,7 +47,7 @@ CATALOG_DSQL = (
 AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
 AUDIT_AFTER = "SELECT payload FROM entries WHERE kind='audit' AND id>=?"
-TRACE_RANGE = "SELECT payload FROM entries WHERE kind='audit-trace' AND id>=? AND id<?"
+TRACE_RANGE = "SELECT id,payload FROM entries WHERE kind='audit-trace' AND id>=? AND id<?"
 AUDIT_BETWEEN = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 
 
@@ -96,12 +96,35 @@ class Store:
     def sql(self, query, args=()):
         return self.conn.execute(query if self.sqlite else query.replace("?", "%s"), args)
 
-    def renew_read(self):
+    def renew_read(self, *, write=True):
         self.conn.rollback()
         self.lookup.clear()
         self.versions.clear()
         if self.sqlite:
-            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+
+    def read_stamp(self):
+        observed = dict(self.versions)
+        observed.update((key, None) for key, payload in self.lookup.items() if payload is None)
+        return observed
+
+    def same_read_stamp(self, observed):
+        # 認可済み候補・参照・認可設定に限り、本文を再取得せず物理世代を主キーで照合する。
+        kinds = {}
+        for (kind, identifier), version in observed.items():
+            kinds.setdefault(kind, {})[identifier] = version
+        for kind, versions in sorted(kinds.items()):
+            keys = sorted(versions)
+            for start in range(0, len(keys), 400):
+                batch = keys[start : start + 400]
+                params = ",".join("?" for _ in batch)
+                rows = self.sql(
+                    f"SELECT id,version FROM entries WHERE kind=? AND id IN ({params})", (kind, *batch)
+                )
+                current = dict(rows.fetchall())
+                if any(current.get(key) != versions[key] for key in batch):
+                    return False
+        return True
 
     def decode(self, kind, row):
         key, version, data = row
@@ -159,7 +182,7 @@ class Store:
 
     def record_audit(self, row):
         index = self.audit_index_key(row)
-        if not row["id"].startswith("y/") or len(index) > 100:
+        if not row["id"].startswith("y/" + row["document"] + "/") or len(index) > 100:
             raise ValueError("監査索引のキーが不正です。")
         self.put("audit", row)
         self.put("audit-trace", {"id": index, "event": row["id"]})
@@ -167,16 +190,31 @@ class Store:
 
     def indexed_audit(self, trace):
         prefix = trace.replace("-", "") + "/"
-        keys = [json.loads(data)["event"] for (data,) in self.sql(TRACE_RANGE, (prefix, prefix[:-1] + "0"))]
+        keys = []
+        for key, data in self.sql(TRACE_RANGE, (prefix, prefix[:-1] + "0")):
+            entry = json.loads(data)
+            event = entry["event"]
+            if not event.startswith("y/") or key != entry["id"] or key != prefix + event[2:]:
+                raise ValueError("監査索引の対応が一致しません。")
+            keys.append(event)
         for offset in range(0, len(keys), 400):
             batch = keys[offset : offset + 400]
+            observed = set()
             params = ",".join("?" for _ in batch)
-            for _, _, data in self.sql(
+            for key, _, data in self.sql(
                 f"SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})", ("audit", *batch)
             ):
                 row = json.loads(data)
-                if row.get("trace") == trace:
-                    yield row
+                if (
+                    key != row["id"]
+                    or row.get("trace") != trace
+                    or not key.startswith("y/" + row["document"] + "/")
+                ):
+                    raise ValueError("監査索引の対応が一致しません。")
+                observed.add(key)
+                yield row
+            if observed != set(batch):
+                raise ValueError("監査索引の参照先がありません。")
         # y/ の行だけが同一トランザクションで索引登録される。旧版の追記も読み落とさない。
         for (data,) in chain(self.sql(LEGACY_AUDIT, ("y/",)), self.sql(AUDIT_AFTER, ("y0",))):
             row = json.loads(data)
@@ -187,7 +225,10 @@ class Store:
         for version in ("y/", "z/"):
             prefix = version + document + "/"
             for (data,) in self.sql(AUDIT_RANGE, (prefix, prefix[:-1] + "0")):
-                yield json.loads(data)
+                row = json.loads(data)
+                if row["document"] != document or not row["id"].startswith(prefix):
+                    raise ValueError("監査の文書が一致しません。")
+                yield row
         for (data,) in chain(self.sql(LEGACY_AUDIT, ("y/",)), self.sql(AUDIT_BETWEEN, ("y0", "z/"))):
             row = json.loads(data)
             if row["document"] == document:

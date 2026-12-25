@@ -441,7 +441,9 @@ def fixture_scopes(path):
 @lru_cache(maxsize=1024)
 def catalog_blob(blob):
     try:
-        return read_catalog(blob_text(blob))
+        catalog = read_catalog(blob_text(blob))
+        ids = [cid for record in catalog.values() for cid in record["conditions"]]
+        return catalog if len(ids) == len(set(ids)) else None
     except AttributeError, SyntaxError, KeyError, TypeError, ValueError:
         return None
 

@@ -853,6 +853,43 @@ def validate_sections(sections, workbook):
         raise ValueError("節の本文または同じ節の表を指定してください。")
 
 
+def validate_draft_references(source, workbook):
+    """明示参照を持つ個人下書きは配置と一致させ、参照なしの旧原文は変更しない。"""
+    section = 0
+    fence = None
+    refs, charts = [], []
+    for raw in source.splitlines(keepends=True):
+        line = raw.rstrip("\r\n")
+        opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        active = fence is None and opening is None
+        if opening:
+            mark = opening[1]
+            if fence is None:
+                fence = mark
+            elif mark[0] == fence[0] and len(mark) >= len(fence) and not line[opening.end() :].strip():
+                fence = None
+        if active and line.startswith("## "):
+            section += 1
+            continue
+        table = re.fullmatch(r"<!--表計算:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->", line) if active else None
+        chart = re.fullmatch(r"<!--グラフ:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->", line) if active else None
+        if section == 0:
+            if table or chart:
+                raise ValueError("表計算やグラフは節の本文に置いてください。")
+            section = 1
+        elif table:
+            refs.append({"section": section, "table": table[1]})
+        elif chart:
+            charts.append({"section": section, "chart": chart[1]})
+    if not (refs or charts):
+        # 参照を本文に持たない従来の下書きと、コード例内の文字列を保持する。
+        return False
+    if refs != (workbook or {}).get("placements", []) or charts != (workbook or {}).get("chart_placements", []):
+        raise ValueError("下書き本文の表計算・グラフ参照と配置が一致しません。編集画面で再取得してください。")
+
+    return True
+
+
 def digest(data):
     return hashlib.sha256(
         json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()

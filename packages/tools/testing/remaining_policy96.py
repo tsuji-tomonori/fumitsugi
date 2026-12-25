@@ -53,6 +53,10 @@ OPERATIONS = {
     "catalog_reference": ("カタログの引用版ID", "GET /api/catalog", "PUB-052", VISIBLE),
     "catalog_metadata": ("権限付きメタデータ絞込み", "GET /api/catalog", "PUB-052", {"owner", "reader-granted"}),
     "catalog_paused": ("掲載停止後の引用版ID", "GET /api/catalog", "PUB-052", set()),
+    "catalog_workspace": ("作業一覧の対象版", "GET /api/catalog", "QA-141", EDITORS),
+    "catalog_workspace_paused": ("掲載停止後の編集対象版", "GET /api/catalog", "QA-141", EDITORS),
+    "catalog_metrics": ("利用集計の対象文書", "GET /api/catalog", "QA-141", {"owner", "upper-auditor"}),
+    "catalog_metrics_paused": ("掲載停止後の利用集計対象", "GET /api/catalog", "QA-141", set()),
     "audit_records": ("監査一覧の対象行", "GET /api/audit-records", "OPS-059", {"upper-auditor"}),
     "audit_snapshot": (
         "監査の同一主体・同一範囲の次ページ",
@@ -75,6 +79,10 @@ PROJECTIONS = {
     "catalog_reference",
     "catalog_metadata",
     "catalog_paused",
+    "catalog_workspace",
+    "catalog_workspace_paused",
+    "catalog_metrics",
+    "catalog_metrics_paused",
 }
 CREATES = {
     "group_create",

@@ -1,6 +1,6 @@
 """文書のMarkdownを失わずにブラウザーの整形済み本文を編集する。"""
 
-from editor import inline_link, visual_blocks, visual_inline
+from editor import combined_markup, encode_table_cell, inline, inline_link, visual_blocks, visual_inline
 from js import Event, document, window
 from native_chart_ui import raw_chart
 from native_inline_ui import InlineEditor
@@ -55,19 +55,24 @@ def add(parent, tag, content=None, **attrs):
     return node
 
 
+def append_rich_text(node, kind, content):
+    if kind == "span":
+        node.appendChild(document.createTextNode(content))
+    elif kind == "strong_mark":
+        add(add(node, "mark"), "strong", content)
+    else:
+        add(node, kind, content)
+
+
 def render_inline(node, text):
     for kind, content, target in visual_inline(text):
-        if kind == "link":
-            if inline_link(content, target):
-                add(node, "span", content, data_rich_link=target, title=target)
-            else:
-                node.appendChild(document.createTextNode(f"[{content}](<{target}>)"))
-        elif kind == "span":
-            node.appendChild(document.createTextNode(content))
-        elif kind == "strong_mark":
-            add(add(node, "mark"), "strong", content)
+        if kind == "link" or kind.startswith("link_"):
+            link = add(node, "span", data_rich_link=target, title=target)
+            outer = kind.removeprefix("link_") if kind != "link" else "span"
+            for style, part in inline(content):
+                append_rich_text(link, combined_markup(outer, style), part)
         else:
-            add(node, kind, content)
+            append_rich_text(node, kind, content)
 
 
 def read_inline(parent):
@@ -111,7 +116,7 @@ def read_block(block):
     if kind == "table":
         output = []
         for i, row in enumerate(block.querySelectorAll("tr")):
-            columns = [read_inline(cell).replace("\n", " ").replace("|", r"\|") for cell in row.cells]
+            columns = [encode_table_cell(read_inline(cell)) for cell in row.cells]
             output.append("|" + "|".join(columns) + "|")
             if not i:
                 output.append("|" + str(block.dataset.alignment) + "|")

@@ -1,6 +1,7 @@
 """APIとLambdaのログ経路を合成済みの配備定義から一覧にする。"""
 
 import ast
+import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -167,7 +168,9 @@ def writer_rows(root, functions, subscribed):
             "### 障害通知の調査",
             "",
             "購読対象LambdaのAWS実行ログでERROR・error・timeoutも通知対象です。業務ログのないLambdaには業務イベントを仮定しません。",
-            "同一実行（索引は実行IDと相関IDの組）を購読配信内でまとめ、重複行を除く件数と最初・最後の時刻の前後5分を示します。",
+            "同一実行（索引は実行IDと相関IDの組）を購読配信内でまとめ、重複行を除く件数と確認できた最初・最後の時刻の前後5分を示します。",
+            "同じログ行IDの実行・相関・障害分類が対立する場合は除外し、時刻だけ対立する場合はその行の時刻を採用しません。",
+            "ログ内とAWSの外側に正しい形式の実行IDがあり、両者が対立する場合は通知に含めません。",
             "API・公開で実行IDと相関IDが異なる業務ログは、不正な相関として先着・後着の順序に関係なく通知から除外します。",
             "別配信の同じ実行は既配送の識別子で重複防止します。通知済みの内容を再送で書き換えません。",
             "絞り込みは要求ID・相関IDに限定します。時刻や識別子が未記録なら未記録と表示します。",
@@ -249,6 +252,91 @@ def subscription_terms(pattern):
     return set(terms)
 
 
+def delivery_binding(template, functions, receiver, group):
+    """通知の購読権限から配送定義とSNSまで、合成済みの接続を照合する。"""
+    failure = "障害の通知経路または配送権限が合成結果と一致しません。"
+    try:
+        reporter = functions[receiver]
+        if reporter["Handler"] != "packages.backend.src.operations.notify":
+            raise ValueError(failure)
+        receiver_arn = {"Fn::GetAtt": [receiver, "Arn"]}
+        group_arn = {"Fn::GetAtt": [group, "Arn"]}
+        permissions = [
+            item
+            for item in resources(template, "AWS::Lambda::Permission").values()
+            if item["FunctionName"] in ({"Ref": receiver}, receiver_arn)
+        ]
+        if permissions != [
+            {
+                "Action": "lambda:InvokeFunction",
+                "FunctionName": receiver_arn,
+                "Principal": "logs.amazonaws.com",
+                "SourceArn": group_arn,
+            }
+        ]:
+            raise ValueError(failure)
+
+        flow_id = ref(reporter["Environment"]["Variables"]["DELIVERY_ARN"])
+        flow = resources(template, "AWS::StepFunctions::StateMachine")[flow_id]
+        if flow.get("StateMachineType", "STANDARD") != "STANDARD":
+            raise ValueError(failure)
+        topics = resources(template, "AWS::SNS::Topic")
+        join = flow["DefinitionString"]["Fn::Join"]
+        if join[0] != "":
+            raise ValueError(failure)
+        # 参照を論理IDに置換する。実ARNや環境値は生成物へ転記しない。
+        references = []
+        parts = []
+        for piece in join[1]:
+            if isinstance(piece, str):
+                parts.append(piece)
+            else:
+                key = ref(piece)
+                references.append(key)
+                parts.append("aws" if key == "AWS::Partition" else key)
+        [topic] = [key for key in references if key in topics]
+        if references != ["AWS::Partition", topic]:
+            raise ValueError(failure)
+        expected = {
+            "StartAt": "SendFailure",
+            "States": {
+                "SendFailure": {
+                    "End": True,
+                    "Retry": [{"ErrorEquals": ["SNS.InternalError", "SNS.Throttled"], "MaxAttempts": 3}],
+                    "Type": "Task",
+                    "Resource": "arn:aws:states:::sns:publish",
+                    "Parameters": {
+                        "TopicArn": topic,
+                        "Message.$": "$.message",
+                        "Subject": "文継の処理で障害が発生しました",
+                    },
+                }
+            },
+        }
+        if json.loads("".join(parts)) != expected:
+            raise ValueError(failure)
+
+        policies = resources(template, "AWS::IAM::Policy")
+        roles = resources(template, "AWS::IAM::Role")
+        for role_id, action, target in (
+            (ref(reporter["Role"]), "states:StartExecution", flow_id),
+            (ref(flow["RoleArn"]), "sns:Publish", topic),
+        ):
+            if role_id not in roles or roles[role_id].get("Policies"):
+                raise ValueError(failure)
+            statements = [
+                statement
+                for policy in policies.values()
+                if {"Ref": role_id} in policy.get("Roles", [])
+                for statement in policy["PolicyDocument"]["Statement"]
+            ]
+            if statements != [{"Action": action, "Effect": "Allow", "Resource": {"Ref": target}}]:
+                raise ValueError(failure)
+    except (KeyError, TypeError, IndexError, ValueError) as error:
+        raise ValueError(failure) from error
+    return flow_id, topic
+
+
 def write_log_inventory(out, template, spec, *, source_root=None):
     functions = resources(template, "AWS::Lambda::Function")
     groups = resources(template, "AWS::Logs::LogGroup")
@@ -279,12 +367,15 @@ def write_log_inventory(out, template, spec, *, source_root=None):
         raise ValueError(f"業務イベントの掲載先がありません。{names}")
     if functions[receiver].get("Environment", {}).get("Variables", {}).get("FAILURE_LOG_GROUP") != {"Ref": group}:
         raise ValueError("配送関数の通知元グループが購読先と一致しません。")
+    delivery, topic = delivery_binding(template, functions, receiver, group)
     rows = [
         "# API・Lambdaのログ経路",
         "",
         "FastAPIのOpenAPIとCDKの合成結果を突合した設計情報です。実環境のログや通知を読み出した結果ではありません。",
         "",
         f"通知対象のロググループ：`{group}`。配送関数：`{receiver}`。",
+        f"発行経路：`{delivery}` → `{topic}`（合成済みの購読元制限と配送権限を照合）。",
+        "この台帳ではSNSの実購読者・受信やCloudWatchの実利用者の権限を確認していません。",
         "",
         "対象ロググループの購読条件（CloudFormation）：",
         "",
