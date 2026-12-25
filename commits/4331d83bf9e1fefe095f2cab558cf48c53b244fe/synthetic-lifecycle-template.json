@@ -1,0 +1,2910 @@
+{
+ "Resources": {
+  "SiteE53D7754": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "BucketEncryption": {
+     "ServerSideEncryptionConfiguration": [
+      {
+       "ServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    },
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "BlockPublicPolicy": true,
+     "IgnorePublicAcls": true,
+     "RestrictPublicBuckets": true
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     },
+     {
+      "Key": "aws-cdk:cr-owned:b5f5b556",
+      "Value": "true"
+     },
+     {
+      "Key": "FumitsugiPurpose",
+      "Value": "portal"
+     }
+    ],
+    "VersioningConfiguration": {
+     "Status": "Enabled"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Site/Resource"
+   }
+  },
+  "SitePolicyC4000D7D": {
+   "Type": "AWS::S3::BucketPolicy",
+   "Properties": {
+    "Bucket": {
+     "Ref": "SiteE53D7754"
+    },
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "s3:*",
+       "Condition": {
+        "Bool": {
+         "aws:SecureTransport": "false"
+        }
+       },
+       "Effect": "Deny",
+       "Principal": {
+        "AWS": "*"
+       },
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "SiteE53D7754",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "SiteE53D7754",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": "s3:GetObject",
+       "Condition": {
+        "StringEquals": {
+         "AWS:SourceArn": {
+          "Fn::Join": [
+           "",
+           [
+            "arn:",
+            {
+             "Ref": "AWS::Partition"
+            },
+            ":cloudfront::",
+            {
+             "Ref": "AWS::AccountId"
+            },
+            ":distribution/",
+            {
+             "Ref": "PortalDF61C365"
+            }
+           ]
+          ]
+         }
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "cloudfront.amazonaws.com"
+       },
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Fn::GetAtt": [
+            "SiteE53D7754",
+            "Arn"
+           ]
+          },
+          "/*"
+         ]
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Site/Policy/Resource"
+   }
+  },
+  "Documents7E5B2978": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "BucketEncryption": {
+     "ServerSideEncryptionConfiguration": [
+      {
+       "ServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    },
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "BlockPublicPolicy": true,
+     "IgnorePublicAcls": true,
+     "RestrictPublicBuckets": true
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     },
+     {
+      "Key": "FumitsugiPurpose",
+      "Value": "revisions"
+     }
+    ],
+    "VersioningConfiguration": {
+     "Status": "Enabled"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Documents/Resource"
+   }
+  },
+  "DocumentsPolicy2E972B69": {
+   "Type": "AWS::S3::BucketPolicy",
+   "Properties": {
+    "Bucket": {
+     "Ref": "Documents7E5B2978"
+    },
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "s3:*",
+       "Condition": {
+        "Bool": {
+         "aws:SecureTransport": "false"
+        }
+       },
+       "Effect": "Deny",
+       "Principal": {
+        "AWS": "*"
+       },
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "Documents7E5B2978",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "Documents7E5B2978",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Documents/Policy/Resource"
+   }
+  },
+  "Evidence4CC26D68": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "BucketEncryption": {
+     "ServerSideEncryptionConfiguration": [
+      {
+       "ServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    },
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "BlockPublicPolicy": true,
+     "IgnorePublicAcls": true,
+     "RestrictPublicBuckets": true
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     },
+     {
+      "Key": "FumitsugiPurpose",
+      "Value": "verification"
+     }
+    ],
+    "VersioningConfiguration": {
+     "Status": "Enabled"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Evidence/Resource"
+   }
+  },
+  "EvidencePolicy94E40009": {
+   "Type": "AWS::S3::BucketPolicy",
+   "Properties": {
+    "Bucket": {
+     "Ref": "Evidence4CC26D68"
+    },
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "s3:*",
+       "Condition": {
+        "Bool": {
+         "aws:SecureTransport": "false"
+        }
+       },
+       "Effect": "Deny",
+       "Principal": {
+        "AWS": "*"
+       },
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "Evidence4CC26D68",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "Evidence4CC26D68",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+       ],
+       "Effect": "Allow",
+       "Principal": {
+        "AWS": {
+         "Ref": "E2EInvoker"
+        }
+       },
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Fn::GetAtt": [
+            "Evidence4CC26D68",
+            "Arn"
+           ]
+          },
+          "/commits/*/production.json"
+         ]
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Evidence/Policy/Resource"
+   }
+  },
+  "Database": {
+   "Type": "AWS::DSQL::Cluster",
+   "Properties": {
+    "DeletionProtectionEnabled": true,
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Database"
+   }
+  },
+  "ApplicationRole90C00724": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ApplicationRole/Resource"
+   }
+  },
+  "ApplicationRoleDefaultPolicy2A2BCE7E": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "dsql:DbConnect",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Database",
+         "ResourceArn"
+        ]
+       }
+      },
+      {
+       "Action": "lambda:InvokeFunction",
+       "Effect": "Allow",
+       "Resource": {
+        "Ref": "EncoderLiveCFF13274"
+       }
+      },
+      {
+       "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Fn::GetAtt": [
+            "Documents7E5B2978",
+            "Arn"
+           ]
+          },
+          "/revisions/*"
+         ]
+        ]
+       }
+      },
+      {
+       "Action": [
+        "sqs:SendMessage",
+        "sqs:GetQueueAttributes",
+        "sqs:GetQueueUrl"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "PublicationBB6C00E4",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": [
+        "sqs:ReceiveMessage",
+        "sqs:ChangeMessageVisibility",
+        "sqs:GetQueueUrl",
+        "sqs:DeleteMessage",
+        "sqs:GetQueueAttributes"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "PublicationBB6C00E4",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": "lambda:InvokeFunction",
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "DirectoryInvite3E028A08",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "DirectoryInvite3E028A08",
+             "Arn"
+            ]
+           },
+           ":*"
+          ]
+         ]
+        }
+       ]
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "ApplicationRoleDefaultPolicy2A2BCE7E",
+    "Roles": [
+     {
+      "Ref": "ApplicationRole90C00724"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ApplicationRole/DefaultPolicy/Resource"
+   }
+  },
+  "OriginSecret5DDC59F1": {
+   "Type": "AWS::SecretsManager::Secret",
+   "Properties": {
+    "GenerateSecretString": {
+     "ExcludePunctuation": true
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/OriginSecret/Resource"
+   }
+  },
+  "FailedIndex316FA9BF": {
+   "Type": "AWS::SQS::Queue",
+   "Properties": {
+    "MessageRetentionPeriod": 1209600,
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/FailedIndex/Resource"
+   }
+  },
+  "FailedIndexPolicy63D35B10": {
+   "Type": "AWS::SQS::QueuePolicy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sqs:*",
+       "Condition": {
+        "Bool": {
+         "aws:SecureTransport": "false"
+        }
+       },
+       "Effect": "Deny",
+       "Principal": {
+        "AWS": "*"
+       },
+       "Resource": {
+        "Fn::GetAtt": [
+         "FailedIndex316FA9BF",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "Queues": [
+     {
+      "Ref": "FailedIndex316FA9BF"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/FailedIndex/Policy/Resource"
+   }
+  },
+  "PublicationBB6C00E4": {
+   "Type": "AWS::SQS::Queue",
+   "Properties": {
+    "RedrivePolicy": {
+     "deadLetterTargetArn": {
+      "Fn::GetAtt": [
+       "FailedIndex316FA9BF",
+       "Arn"
+      ]
+     },
+     "maxReceiveCount": 5
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "VisibilityTimeout": 180
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Publication/Resource"
+   }
+  },
+  "PublicationPolicyE08928F3": {
+   "Type": "AWS::SQS::QueuePolicy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sqs:*",
+       "Condition": {
+        "Bool": {
+         "aws:SecureTransport": "false"
+        }
+       },
+       "Effect": "Deny",
+       "Principal": {
+        "AWS": "*"
+       },
+       "Resource": {
+        "Fn::GetAtt": [
+         "PublicationBB6C00E4",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "Queues": [
+     {
+      "Ref": "PublicationBB6C00E4"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Publication/Policy/Resource"
+   }
+  },
+  "Operations993AC38D": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "RetentionInDays": 30,
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Operations/Resource"
+   }
+  },
+  "OperationsErrorsCanInvokeLambda0E9C50CA": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "ErrorReporterB18E7FA2",
+      "Arn"
+     ]
+    },
+    "Principal": "logs.amazonaws.com",
+    "SourceArn": {
+     "Fn::GetAtt": [
+      "Operations993AC38D",
+      "Arn"
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Operations/Errors/CanInvokeLambda"
+   }
+  },
+  "OperationsErrors092EDD5D": {
+   "Type": "AWS::Logs::SubscriptionFilter",
+   "Properties": {
+    "DestinationArn": {
+     "Fn::GetAtt": [
+      "ErrorReporterB18E7FA2",
+      "Arn"
+     ]
+    },
+    "FilterPattern": "{ ($.level = \"ERROR\") || ($.record.status = \"error\") || ($.record.status = \"timeout\") }",
+    "LogGroupName": {
+     "Ref": "Operations993AC38D"
+    }
+   },
+   "DependsOn": [
+    "OperationsErrorsCanInvokeLambda0E9C50CA"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Operations/Errors/Resource"
+   }
+  },
+  "Failures8A3E1A2F": {
+   "Type": "AWS::SNS::Topic",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Failures/Resource"
+   }
+  },
+  "FailureDeliveryRoleE4265A9E": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Condition": {
+        "ArnLike": {
+         "aws:SourceArn": {
+          "Fn::Join": [
+           "",
+           [
+            "arn:",
+            {
+             "Ref": "AWS::Partition"
+            },
+            ":states:ap-northeast-1:111111111111:stateMachine:*"
+           ]
+          ]
+         }
+        },
+        "StringEquals": {
+         "aws:SourceAccount": "111111111111"
+        }
+       },
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "states.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/FailureDelivery/Role/Resource"
+   }
+  },
+  "FailureDeliveryRoleDefaultPolicyF3C9908B": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sns:Publish",
+       "Effect": "Allow",
+       "Resource": {
+        "Ref": "Failures8A3E1A2F"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "FailureDeliveryRoleDefaultPolicyF3C9908B",
+    "Roles": [
+     {
+      "Ref": "FailureDeliveryRoleE4265A9E"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/FailureDelivery/Role/DefaultPolicy/Resource"
+   }
+  },
+  "FailureDelivery21E3CE4A": {
+   "Type": "AWS::StepFunctions::StateMachine",
+   "Properties": {
+    "DefinitionString": {
+     "Fn::Join": [
+      "",
+      [
+       "{\"StartAt\":\"SendFailure\",\"States\":{\"SendFailure\":{\"End\":true,\"Retry\":[{\"ErrorEquals\":[\"SNS.InternalError\",\"SNS.Throttled\"],\"MaxAttempts\":3}],\"Type\":\"Task\",\"Resource\":\"arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":states:::sns:publish\",\"Parameters\":{\"TopicArn\":\"",
+       {
+        "Ref": "Failures8A3E1A2F"
+       },
+       "\",\"Message.$\":\"$.message\",\"Subject\":\"文継の処理で障害が発生しました\"}}}}"
+      ]
+     ]
+    },
+    "RoleArn": {
+     "Fn::GetAtt": [
+      "FailureDeliveryRoleE4265A9E",
+      "Arn"
+     ]
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "DependsOn": [
+    "FailureDeliveryRoleDefaultPolicyF3C9908B",
+    "FailureDeliveryRoleE4265A9E"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/FailureDelivery/Resource"
+   }
+  },
+  "ErrorReporterServiceRole04F2CF8E": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ErrorReporter/ServiceRole/Resource"
+   }
+  },
+  "ErrorReporterServiceRoleDefaultPolicy8EF0129A": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "states:StartExecution",
+       "Effect": "Allow",
+       "Resource": {
+        "Ref": "FailureDelivery21E3CE4A"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "ErrorReporterServiceRoleDefaultPolicy8EF0129A",
+    "Roles": [
+     {
+      "Ref": "ErrorReporterServiceRole04F2CF8E"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ErrorReporter/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "ErrorReporterB18E7FA2": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "DELIVERY_ARN": {
+       "Ref": "FailureDelivery21E3CE4A"
+      },
+      "FAILURE_LOG_GROUP": {
+       "Ref": "Operations993AC38D"
+      }
+     }
+    },
+    "Handler": "packages.backend.src.operations.notify",
+    "Role": {
+     "Fn::GetAtt": [
+      "ErrorReporterServiceRole04F2CF8E",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 20
+   },
+   "DependsOn": [
+    "ErrorReporterServiceRoleDefaultPolicy8EF0129A",
+    "ErrorReporterServiceRole04F2CF8E"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ErrorReporter/Resource"
+   }
+  },
+  "JapaneseEncoderServiceRole9C929D1E": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/JapaneseEncoder/ServiceRole/Resource"
+   }
+  },
+  "JapaneseEncoder65A25017": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "2d5a07afbe9bf53e023395a94988bbc6142d78128c8b3a386a0ce6569380cb76.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "FUMITSUGI_SOURCE_SHA": "4331d83bf9e1fefe095f2cab558cf48c53b244fe"
+     }
+    },
+    "Handler": "handler.handler",
+    "LoggingConfig": {
+     "LogFormat": "JSON",
+     "LogGroup": {
+      "Ref": "Operations993AC38D"
+     }
+    },
+    "MemorySize": 2048,
+    "Role": {
+     "Fn::GetAtt": [
+      "JapaneseEncoderServiceRole9C929D1E",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 25
+   },
+   "DependsOn": [
+    "JapaneseEncoderServiceRole9C929D1E"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/JapaneseEncoder/Resource"
+   }
+  },
+  "JapaneseEncoderCurrentVersion13C6196Ffaab79f78ecea6779e62e02a72be6dfa": {
+   "Type": "AWS::Lambda::Version",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "JapaneseEncoder65A25017"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:do-not-refactor": true,
+    "FumitsugiConstruct": "Fumitsugi/JapaneseEncoder/CurrentVersion/Resource"
+   }
+  },
+  "EncoderLiveCFF13274": {
+   "Type": "AWS::Lambda::Alias",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "JapaneseEncoder65A25017"
+    },
+    "FunctionVersion": {
+     "Fn::GetAtt": [
+      "JapaneseEncoderCurrentVersion13C6196Ffaab79f78ecea6779e62e02a72be6dfa",
+      "Version"
+     ]
+    },
+    "Name": "live"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/EncoderLive/Resource"
+   }
+  },
+  "DatabaseDependencies5004E53B": {
+   "Type": "AWS::Lambda::LayerVersion",
+   "Properties": {
+    "CompatibleArchitectures": [
+     "x86_64"
+    ],
+    "CompatibleRuntimes": [
+     "python3.14"
+    ],
+    "Content": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "06035c452412ada705d7cf07b679c07a98a0c8f27de5d1572e76bb96c1dcda09.zip"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/DatabaseDependencies/Resource"
+   }
+  },
+  "ApiHandler5E7490E8": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "BODY_BUCKET": {
+       "Ref": "Documents7E5B2978"
+      },
+      "DSQL_HOST": {
+       "Fn::GetAtt": [
+        "Database",
+        "Endpoint"
+       ]
+      },
+      "ENCODER": {
+       "Ref": "EncoderLiveCFF13274"
+      },
+      "FUMITSUGI_APPROVAL_GRAPH_ENABLED": "0",
+      "FUMITSUGI_APPROVAL_GRAPH_FORMAT": "1",
+      "FUMITSUGI_NATIVE_SPREADSHEETS": "0",
+      "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": "1",
+      "FUMITSUGI_SOURCE_SHA": "4331d83bf9e1fefe095f2cab558cf48c53b244fe",
+      "INVITE_FUNCTION": {
+       "Ref": "DirectoryInvite3E028A08"
+      },
+      "ORIGIN_SECRET": {
+       "Fn::Join": [
+        "",
+        [
+         "{{resolve:secretsmanager:",
+         {
+          "Ref": "OriginSecret5DDC59F1"
+         },
+         ":SecretString:::}}"
+        ]
+       ]
+      },
+      "QUEUE_URL": {
+       "Ref": "PublicationBB6C00E4"
+      }
+     }
+    },
+    "Handler": "packages.backend.src.api.handler",
+    "Layers": [
+     {
+      "Ref": "DatabaseDependencies5004E53B"
+     }
+    ],
+    "LoggingConfig": {
+     "LogFormat": "JSON",
+     "LogGroup": {
+      "Ref": "Operations993AC38D"
+     }
+    },
+    "MemorySize": 1024,
+    "Role": {
+     "Fn::GetAtt": [
+      "ApplicationRole90C00724",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 30
+   },
+   "DependsOn": [
+    "ApplicationRoleDefaultPolicy2A2BCE7E",
+    "ApplicationRole90C00724"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ApiHandler/Resource"
+   }
+  },
+  "ApiHandlerCurrentVersion5C7F0A60d1f386acd3ad9d74cb23b2040b170963": {
+   "Type": "AWS::Lambda::Version",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "ApiHandler5E7490E8"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:do-not-refactor": true,
+    "FumitsugiConstruct": "Fumitsugi/ApiHandler/CurrentVersion/Resource"
+   }
+  },
+  "IndexHandler384A1098": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "BODY_BUCKET": {
+       "Ref": "Documents7E5B2978"
+      },
+      "DSQL_HOST": {
+       "Fn::GetAtt": [
+        "Database",
+        "Endpoint"
+       ]
+      },
+      "ENCODER": {
+       "Ref": "EncoderLiveCFF13274"
+      },
+      "FUMITSUGI_SOURCE_SHA": "4331d83bf9e1fefe095f2cab558cf48c53b244fe"
+     }
+    },
+    "Handler": "packages.backend.src.worker.consume",
+    "Layers": [
+     {
+      "Ref": "DatabaseDependencies5004E53B"
+     }
+    ],
+    "LoggingConfig": {
+     "LogFormat": "JSON",
+     "LogGroup": {
+      "Ref": "Operations993AC38D"
+     }
+    },
+    "MemorySize": 1024,
+    "Role": {
+     "Fn::GetAtt": [
+      "ApplicationRole90C00724",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 30
+   },
+   "DependsOn": [
+    "ApplicationRoleDefaultPolicy2A2BCE7E",
+    "ApplicationRole90C00724"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/IndexHandler/Resource"
+   }
+  },
+  "IndexHandlerCurrentVersion16C6AA357615d28773e8a1eacbb300e351b057fa": {
+   "Type": "AWS::Lambda::Version",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "IndexHandler384A1098"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:do-not-refactor": true,
+    "FumitsugiConstruct": "Fumitsugi/IndexHandler/CurrentVersion/Resource"
+   }
+  },
+  "IndexHandlerSqsEventSourceFumitsugiPublication282F04D6A3565371": {
+   "Type": "AWS::Lambda::EventSourceMapping",
+   "Properties": {
+    "BatchSize": 5,
+    "EventSourceArn": {
+     "Fn::GetAtt": [
+      "PublicationBB6C00E4",
+      "Arn"
+     ]
+    },
+    "FunctionName": {
+     "Ref": "WorkerLive5169039E"
+    },
+    "FunctionResponseTypes": [
+     "ReportBatchItemFailures"
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/IndexHandler/SqsEventSource:FumitsugiPublication282F04D6/Resource"
+   }
+  },
+  "MigrateServiceRoleF758B893": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Migrate/ServiceRole/Resource"
+   }
+  },
+  "MigrateServiceRoleDefaultPolicyD70BB8B0": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "dsql:DbConnectAdmin",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Database",
+         "ResourceArn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "MigrateServiceRoleDefaultPolicyD70BB8B0",
+    "Roles": [
+     {
+      "Ref": "MigrateServiceRoleF758B893"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Migrate/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "MigrateD5E6BFF0": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "DSQL_HOST": {
+       "Fn::GetAtt": [
+        "Database",
+        "Endpoint"
+       ]
+      },
+      "APP_ROLE": {
+       "Fn::GetAtt": [
+        "ApplicationRole90C00724",
+        "Arn"
+       ]
+      },
+      "CLEANUP_ROLE": {
+       "Fn::GetAtt": [
+        "TestDataCleanupServiceRoleFACF5B73",
+        "Arn"
+       ]
+      }
+     }
+    },
+    "FunctionName": "Fumitsugi-Migrate",
+    "Handler": "packages.backend.src.worker.migrate",
+    "Layers": [
+     {
+      "Ref": "DatabaseDependencies5004E53B"
+     }
+    ],
+    "LoggingConfig": {
+     "LogFormat": "JSON",
+     "LogGroup": {
+      "Ref": "Operations993AC38D"
+     }
+    },
+    "MemorySize": 1024,
+    "Role": {
+     "Fn::GetAtt": [
+      "MigrateServiceRoleF758B893",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 30
+   },
+   "DependsOn": [
+    "MigrateServiceRoleDefaultPolicyD70BB8B0",
+    "MigrateServiceRoleF758B893"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Migrate/Resource"
+   }
+  },
+  "ApiLiveBD57B0D2": {
+   "Type": "AWS::Lambda::Alias",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "ApiHandler5E7490E8"
+    },
+    "FunctionVersion": {
+     "Fn::GetAtt": [
+      "ApiHandlerCurrentVersion5C7F0A60d1f386acd3ad9d74cb23b2040b170963",
+      "Version"
+     ]
+    },
+    "Name": "live"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/ApiLive/Resource"
+   }
+  },
+  "WorkerLive5169039E": {
+   "Type": "AWS::Lambda::Alias",
+   "Properties": {
+    "FunctionName": {
+     "Ref": "IndexHandler384A1098"
+    },
+    "FunctionVersion": {
+     "Fn::GetAtt": [
+      "IndexHandlerCurrentVersion16C6AA357615d28773e8a1eacbb300e351b057fa",
+      "Version"
+     ]
+    },
+    "Name": "live"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/WorkerLive/Resource"
+   }
+  },
+  "ApiF70053CD": {
+   "Type": "AWS::ApiGatewayV2::Api",
+   "Properties": {
+    "Name": "Api",
+    "ProtocolType": "HTTP",
+    "Tags": {
+     "Application": "Fumitsugi"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/Resource"
+   }
+  },
+  "ApiDefaultStage189A7074": {
+   "Type": "AWS::ApiGatewayV2::Stage",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "AutoDeploy": true,
+    "StageName": "$default",
+    "Tags": {
+     "Application": "Fumitsugi"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/DefaultStage/Resource"
+   }
+  },
+  "ApiANYapiproxyBackend5D664226": {
+   "Type": "AWS::ApiGatewayV2::Integration",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "IntegrationType": "AWS_PROXY",
+    "IntegrationUri": {
+     "Ref": "ApiLiveBD57B0D2"
+    },
+    "PayloadFormatVersion": "2.0"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/ANY--api--{proxy+}/Backend/Resource"
+   }
+  },
+  "ApiANYapiproxyBackendPermission5B12A57D": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Ref": "ApiLiveBD57B0D2"
+    },
+    "Principal": "apigateway.amazonaws.com",
+    "SourceArn": {
+     "Fn::Join": [
+      "",
+      [
+       "arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":execute-api:ap-northeast-1:111111111111:",
+       {
+        "Ref": "ApiF70053CD"
+       },
+       "/*/*/api/{proxy+}"
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/ANY--api--{proxy+}/Backend-Permission"
+   }
+  },
+  "ApiANYapiproxy48D28B00": {
+   "Type": "AWS::ApiGatewayV2::Route",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "AuthorizationScopes": [
+     "openid"
+    ],
+    "AuthorizationType": "JWT",
+    "AuthorizerId": {
+     "Ref": "ApiIdentity8244F574"
+    },
+    "RouteKey": "ANY /api/{proxy+}",
+    "Target": {
+     "Fn::Join": [
+      "",
+      [
+       "integrations/",
+       {
+        "Ref": "ApiANYapiproxyBackend5D664226"
+       }
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/ANY--api--{proxy+}/Resource"
+   }
+  },
+  "ApiIdentity8244F574": {
+   "Type": "AWS::ApiGatewayV2::Authorizer",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "AuthorizerType": "JWT",
+    "IdentitySource": [
+     "$request.header.Authorization"
+    ],
+    "JwtConfiguration": {
+     "Audience": [
+      {
+       "Ref": "UsersBrowser427D6876"
+      }
+     ],
+     "Issuer": {
+      "Fn::GetAtt": [
+       "Users0A0EEA89",
+       "ProviderURL"
+      ]
+     }
+    },
+    "Name": "Identity"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/Identity/Resource"
+   }
+  },
+  "ApiPOSTloginsessionLoginSessionD5BE1A9B": {
+   "Type": "AWS::ApiGatewayV2::Integration",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "IntegrationType": "AWS_PROXY",
+    "IntegrationUri": {
+     "Fn::GetAtt": [
+      "BrowserSession5D438D5E",
+      "Arn"
+     ]
+    },
+    "PayloadFormatVersion": "2.0"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/POST--login--session/LoginSession/Resource"
+   }
+  },
+  "ApiPOSTloginsessionLoginSessionPermission5DAC6F6C": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "BrowserSession5D438D5E",
+      "Arn"
+     ]
+    },
+    "Principal": "apigateway.amazonaws.com",
+    "SourceArn": {
+     "Fn::Join": [
+      "",
+      [
+       "arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":execute-api:ap-northeast-1:111111111111:",
+       {
+        "Ref": "ApiF70053CD"
+       },
+       "/*/*/login/session"
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/POST--login--session/LoginSession-Permission"
+   }
+  },
+  "ApiPOSTloginsessionF087DED7": {
+   "Type": "AWS::ApiGatewayV2::Route",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "AuthorizationType": "NONE",
+    "RouteKey": "POST /login/session",
+    "Target": {
+     "Fn::Join": [
+      "",
+      [
+       "integrations/",
+       {
+        "Ref": "ApiPOSTloginsessionLoginSessionD5BE1A9B"
+       }
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/POST--login--session/Resource"
+   }
+  },
+  "ApiDELETEloginsessionLoginSessionPermission105449C1": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "BrowserSession5D438D5E",
+      "Arn"
+     ]
+    },
+    "Principal": "apigateway.amazonaws.com",
+    "SourceArn": {
+     "Fn::Join": [
+      "",
+      [
+       "arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":execute-api:ap-northeast-1:111111111111:",
+       {
+        "Ref": "ApiF70053CD"
+       },
+       "/*/*/login/session"
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/DELETE--login--session/LoginSession-Permission"
+   }
+  },
+  "ApiDELETEloginsession26323F05": {
+   "Type": "AWS::ApiGatewayV2::Route",
+   "Properties": {
+    "ApiId": {
+     "Ref": "ApiF70053CD"
+    },
+    "AuthorizationType": "NONE",
+    "RouteKey": "DELETE /login/session",
+    "Target": {
+     "Fn::Join": [
+      "",
+      [
+       "integrations/",
+       {
+        "Ref": "ApiPOSTloginsessionLoginSessionD5BE1A9B"
+       }
+      ]
+     ]
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Api/DELETE--login--session/Resource"
+   }
+  },
+  "PortalOrigin1S3OriginAccessControl8908121C": {
+   "Type": "AWS::CloudFront::OriginAccessControl",
+   "Properties": {
+    "OriginAccessControlConfig": {
+     "Name": "FumitsugiPortalOrigin1S3OriginAccessControlFF295E9A",
+     "OriginAccessControlOriginType": "s3",
+     "SigningBehavior": "always",
+     "SigningProtocol": "sigv4"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Portal/Origin1/S3OriginAccessControl/Resource"
+   }
+  },
+  "PortalDF61C365": {
+   "Type": "AWS::CloudFront::Distribution",
+   "Properties": {
+    "DistributionConfig": {
+     "CacheBehaviors": [
+      {
+       "AllowedMethods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PUT",
+        "PATCH",
+        "POST",
+        "DELETE"
+       ],
+       "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+       "Compress": true,
+       "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+       "PathPattern": "api/*",
+       "TargetOriginId": "FumitsugiPortalOrigin2A8DD46CD",
+       "ViewerProtocolPolicy": "https-only"
+      },
+      {
+       "AllowedMethods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PUT",
+        "PATCH",
+        "POST",
+        "DELETE"
+       ],
+       "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+       "Compress": true,
+       "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+       "PathPattern": "login/session",
+       "TargetOriginId": "FumitsugiPortalOrigin2A8DD46CD",
+       "ViewerProtocolPolicy": "https-only"
+      }
+     ],
+     "DefaultCacheBehavior": {
+      "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+      "Compress": true,
+      "ResponseHeadersPolicyId": "67f7725c-6f97-4210-82d7-5512b31e9d03",
+      "TargetOriginId": "FumitsugiPortalOrigin193C144D2",
+      "ViewerProtocolPolicy": "redirect-to-https"
+     },
+     "DefaultRootObject": "index.html",
+     "Enabled": true,
+     "HttpVersion": "http2",
+     "IPV6Enabled": true,
+     "Origins": [
+      {
+       "DomainName": {
+        "Fn::GetAtt": [
+         "SiteE53D7754",
+         "RegionalDomainName"
+        ]
+       },
+       "Id": "FumitsugiPortalOrigin193C144D2",
+       "OriginAccessControlId": {
+        "Fn::GetAtt": [
+         "PortalOrigin1S3OriginAccessControl8908121C",
+         "Id"
+        ]
+       },
+       "S3OriginConfig": {
+        "OriginAccessIdentity": ""
+       }
+      },
+      {
+       "CustomOriginConfig": {
+        "OriginProtocolPolicy": "https-only",
+        "OriginSSLProtocols": [
+         "TLSv1.2"
+        ]
+       },
+       "DomainName": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Ref": "ApiF70053CD"
+          },
+          ".execute-api.ap-northeast-1.",
+          {
+           "Ref": "AWS::URLSuffix"
+          }
+         ]
+        ]
+       },
+       "Id": "FumitsugiPortalOrigin2A8DD46CD",
+       "OriginCustomHeaders": [
+        {
+         "HeaderName": "X-Fumitsugi-Origin",
+         "HeaderValue": {
+          "Fn::Join": [
+           "",
+           [
+            "{{resolve:secretsmanager:",
+            {
+             "Ref": "OriginSecret5DDC59F1"
+            },
+            ":SecretString:::}}"
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Portal/Resource"
+   }
+  },
+  "Users0A0EEA89": {
+   "Type": "AWS::Cognito::UserPool",
+   "Properties": {
+    "AccountRecoverySetting": {
+     "RecoveryMechanisms": [
+      {
+       "Name": "verified_phone_number",
+       "Priority": 1
+      },
+      {
+       "Name": "verified_email",
+       "Priority": 2
+      }
+     ]
+    },
+    "AdminCreateUserConfig": {
+     "AllowAdminCreateUserOnly": true
+    },
+    "AutoVerifiedAttributes": [
+     "email"
+    ],
+    "EmailVerificationMessage": "The verification code to your new account is {####}",
+    "EmailVerificationSubject": "Verify your new account",
+    "EnabledMfas": [
+     "SOFTWARE_TOKEN_MFA"
+    ],
+    "MfaConfiguration": "ON",
+    "SmsVerificationMessage": "The verification code to your new account is {####}",
+    "UserPoolTags": {
+     "Application": "Fumitsugi"
+    },
+    "UsernameAttributes": [
+     "email"
+    ],
+    "VerificationMessageTemplate": {
+     "DefaultEmailOption": "CONFIRM_WITH_CODE",
+     "EmailMessage": "The verification code to your new account is {####}",
+     "EmailSubject": "Verify your new account",
+     "SmsMessage": "The verification code to your new account is {####}"
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Users/Resource"
+   }
+  },
+  "UsersLogin5F5F2B8C": {
+   "Type": "AWS::Cognito::UserPoolDomain",
+   "Properties": {
+    "Domain": "fumitsugi-111111111111-ap-northeast-1",
+    "UserPoolId": {
+     "Ref": "Users0A0EEA89"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Users/Login/Resource"
+   }
+  },
+  "UsersBrowser427D6876": {
+   "Type": "AWS::Cognito::UserPoolClient",
+   "Properties": {
+    "AllowedOAuthFlows": [
+     "code"
+    ],
+    "AllowedOAuthFlowsUserPoolClient": true,
+    "AllowedOAuthScopes": [
+     "openid"
+    ],
+    "CallbackURLs": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "https://",
+        {
+         "Fn::GetAtt": [
+          "PortalDF61C365",
+          "DomainName"
+         ]
+        },
+        "/"
+       ]
+      ]
+     }
+    ],
+    "GenerateSecret": false,
+    "LogoutURLs": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "https://",
+        {
+         "Fn::GetAtt": [
+          "PortalDF61C365",
+          "DomainName"
+         ]
+        },
+        "/"
+       ]
+      ]
+     }
+    ],
+    "PreventUserExistenceErrors": "ENABLED",
+    "SupportedIdentityProviders": [
+     "COGNITO"
+    ],
+    "UserPoolId": {
+     "Ref": "Users0A0EEA89"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Users/Browser/Resource"
+   }
+  },
+  "DirectoryInviteServiceRoleFED062DB": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/DirectoryInvite/ServiceRole/Resource"
+   }
+  },
+  "DirectoryInviteServiceRoleDefaultPolicy8FB4D183": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminGetUser"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Users0A0EEA89",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "DirectoryInviteServiceRoleDefaultPolicy8FB4D183",
+    "Roles": [
+     {
+      "Ref": "DirectoryInviteServiceRoleFED062DB"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/DirectoryInvite/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "DirectoryInvite3E028A08": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "POOL": {
+       "Ref": "Users0A0EEA89"
+      }
+     }
+    },
+    "Handler": "packages.backend.src.directory.provision",
+    "LoggingConfig": {
+     "LogFormat": "JSON",
+     "LogGroup": {
+      "Ref": "Operations993AC38D"
+     }
+    },
+    "MemorySize": 1024,
+    "Role": {
+     "Fn::GetAtt": [
+      "DirectoryInviteServiceRoleFED062DB",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 30
+   },
+   "DependsOn": [
+    "DirectoryInviteServiceRoleDefaultPolicy8FB4D183",
+    "DirectoryInviteServiceRoleFED062DB"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/DirectoryInvite/Resource"
+   }
+  },
+  "TestIdentityServiceRoleD1CD1CC6": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestIdentity/ServiceRole/Resource"
+   }
+  },
+  "TestIdentityServiceRoleDefaultPolicy9F1A478B": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminDeleteUser"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Users0A0EEA89",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "TestIdentityServiceRoleDefaultPolicy9F1A478B",
+    "Roles": [
+     {
+      "Ref": "TestIdentityServiceRoleD1CD1CC6"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestIdentity/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "TestIdentity748DD340": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "265868a2c9ccf13e47d631f3ca51d6fb0441e9fdf5a386a7d95fc40ca1430767.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "POOL": {
+       "Ref": "Users0A0EEA89"
+      }
+     }
+    },
+    "Handler": "index.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "TestIdentityServiceRoleD1CD1CC6",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 15
+   },
+   "DependsOn": [
+    "TestIdentityServiceRoleDefaultPolicy9F1A478B",
+    "TestIdentityServiceRoleD1CD1CC6"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestIdentity/Resource"
+   }
+  },
+  "TestIdentityMainDeploymentB150B96F": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "TestIdentity748DD340",
+      "Arn"
+     ]
+    },
+    "Principal": {
+     "Ref": "E2EInvoker"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestIdentity/MainDeployment"
+   }
+  },
+  "TestDataCleanupServiceRoleFACF5B73": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestDataCleanup/ServiceRole/Resource"
+   }
+  },
+  "TestDataCleanupServiceRoleDefaultPolicyD94809B0": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": "dsql:DbConnect",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Database",
+         "ResourceArn"
+        ]
+       }
+      },
+      {
+       "Action": "cognito-idp:AdminGetUser",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Users0A0EEA89",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": "s3:ListBucketVersions",
+       "Condition": {
+        "StringLike": {
+         "s3:prefix": "revisions/*"
+        }
+       },
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "Documents7E5B2978",
+         "Arn"
+        ]
+       }
+      },
+      {
+       "Action": "s3:DeleteObjectVersion",
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Fn::GetAtt": [
+            "Documents7E5B2978",
+            "Arn"
+           ]
+          },
+          "/revisions/*"
+         ]
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "TestDataCleanupServiceRoleDefaultPolicyD94809B0",
+    "Roles": [
+     {
+      "Ref": "TestDataCleanupServiceRoleFACF5B73"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestDataCleanup/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "TestDataCleanup345DE0C7": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "POOL": {
+       "Ref": "Users0A0EEA89"
+      },
+      "BODY_BUCKET": {
+       "Ref": "Documents7E5B2978"
+      },
+      "DSQL_HOST": {
+       "Fn::GetAtt": [
+        "Database",
+        "Endpoint"
+       ]
+      }
+     }
+    },
+    "Handler": "packages.backend.src.verification_cleanup.handler",
+    "Layers": [
+     {
+      "Ref": "DatabaseDependencies5004E53B"
+     }
+    ],
+    "Role": {
+     "Fn::GetAtt": [
+      "TestDataCleanupServiceRoleFACF5B73",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 60
+   },
+   "DependsOn": [
+    "TestDataCleanupServiceRoleDefaultPolicyD94809B0",
+    "TestDataCleanupServiceRoleFACF5B73"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestDataCleanup/Resource"
+   }
+  },
+  "TestDataCleanupMainDeployment8D4A6405": {
+   "Type": "AWS::Lambda::Permission",
+   "Properties": {
+    "Action": "lambda:InvokeFunction",
+    "FunctionName": {
+     "Fn::GetAtt": [
+      "TestDataCleanup345DE0C7",
+      "Arn"
+     ]
+    },
+    "Principal": {
+     "Ref": "E2EInvoker"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/TestDataCleanup/MainDeployment"
+   }
+  },
+  "AdminGroup": {
+   "Type": "AWS::Cognito::UserPoolGroup",
+   "Properties": {
+    "GroupName": "admins",
+    "UserPoolId": {
+     "Ref": "Users0A0EEA89"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/AdminGroup"
+   }
+  },
+  "AuditGroup": {
+   "Type": "AWS::Cognito::UserPoolGroup",
+   "Properties": {
+    "GroupName": "auditors",
+    "UserPoolId": {
+     "Ref": "Users0A0EEA89"
+    }
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/AuditGroup"
+   }
+  },
+  "BrowserSessionServiceRoleE5283841": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/BrowserSession/ServiceRole/Resource"
+   }
+  },
+  "BrowserSession5D438D5E": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "955eb0a4801096e394804b193c1f521c6638644f3d8a660a134868ef5c122564.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "PORTAL_URL": {
+       "Fn::Join": [
+        "",
+        [
+         "https://",
+         {
+          "Fn::GetAtt": [
+           "PortalDF61C365",
+           "DomainName"
+          ]
+         },
+         "/"
+        ]
+       ]
+      },
+      "BROWSER_CLIENT": {
+       "Ref": "UsersBrowser427D6876"
+      },
+      "TOKEN_ENDPOINT": {
+       "Fn::Join": [
+        "",
+        [
+         "https://",
+         {
+          "Ref": "UsersLogin5F5F2B8C"
+         },
+         ".auth.ap-northeast-1.amazoncognito.com/oauth2/token"
+        ]
+       ]
+      },
+      "ORIGIN_SECRET": {
+       "Fn::Join": [
+        "",
+        [
+         "{{resolve:secretsmanager:",
+         {
+          "Ref": "OriginSecret5DDC59F1"
+         },
+         ":SecretString:::}}"
+        ]
+       ]
+      }
+     }
+    },
+    "Handler": "packages.backend.src.browser_session.handler",
+    "LoggingConfig": {
+     "LogFormat": "JSON",
+     "LogGroup": {
+      "Ref": "Operations993AC38D"
+     }
+    },
+    "MemorySize": 1024,
+    "Role": {
+     "Fn::GetAtt": [
+      "BrowserSessionServiceRoleE5283841",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.14",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 30
+   },
+   "DependsOn": [
+    "BrowserSessionServiceRoleE5283841"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/BrowserSession/Resource"
+   }
+  },
+  "PublishSiteAwsCliLayerD4FFE3DF": {
+   "Type": "AWS::Lambda::LayerVersion",
+   "Properties": {
+    "Content": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "fa8e14e761e0a29058a42409f160eea065c3dd13909951db47e4a0f1c44f01aa.zip"
+    },
+    "Description": "/opt/awscli/aws"
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/PublishSite/AwsCliLayer/Resource"
+   }
+  },
+  "PublishSiteCustomResourceBA8A8E93": {
+   "Type": "Custom::CDKBucketDeployment",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536",
+      "Arn"
+     ]
+    },
+    "SourceBucketNames": [
+     "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "cdk-hnb659fds-assets-111111111111-ap-northeast-1"
+    ],
+    "SourceObjectKeys": [
+     "d6217658a542be7591b489a6f20823c95d2199635c6b1321463f84961a343efa.zip",
+     "6fd95a55f8fa984bc24806d6516f474a4926d78de64c1a798c9e8e644e60f95c.zip"
+    ],
+    "SourceMarkers": [
+     {},
+     {
+      "<<marker:0xbaba:0>>": {
+       "Ref": "UsersLogin5F5F2B8C"
+      },
+      "<<marker:0xbaba:1>>": {
+       "Ref": "UsersBrowser427D6876"
+      }
+     }
+    ],
+    "SourceMarkersConfig": [
+     {},
+     {
+      "jsonEscape": true
+     }
+    ],
+    "DestinationBucketName": {
+     "Ref": "SiteE53D7754"
+    },
+    "WaitForDistributionInvalidation": true,
+    "Prune": true,
+    "DistributionId": {
+     "Ref": "PortalDF61C365"
+    },
+    "OutputObjectKeys": true
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/PublishSite/CustomResource/Default"
+   }
+  },
+  "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ],
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C/ServiceRole/Resource"
+   }
+  },
+  "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRoleDefaultPolicy88902FDF": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "s3:GetObject*",
+        "s3:GetBucket*",
+        "s3:List*"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":s3:::cdk-hnb659fds-assets-111111111111-ap-northeast-1"
+          ]
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           "arn:",
+           {
+            "Ref": "AWS::Partition"
+           },
+           ":s3:::cdk-hnb659fds-assets-111111111111-ap-northeast-1/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "s3:GetObject*",
+        "s3:GetBucket*",
+        "s3:List*",
+        "s3:DeleteObject*",
+        "s3:PutObject",
+        "s3:PutObjectLegalHold",
+        "s3:PutObjectRetention",
+        "s3:PutObjectTagging",
+        "s3:PutObjectVersionTagging",
+        "s3:Abort*"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "SiteE53D7754",
+          "Arn"
+         ]
+        },
+        {
+         "Fn::Join": [
+          "",
+          [
+           {
+            "Fn::GetAtt": [
+             "SiteE53D7754",
+             "Arn"
+            ]
+           },
+           "/*"
+          ]
+         ]
+        }
+       ]
+      },
+      {
+       "Action": [
+        "cloudfront:GetInvalidation",
+        "cloudfront:CreateInvalidation"
+       ],
+       "Effect": "Allow",
+       "Resource": "*"
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRoleDefaultPolicy88902FDF",
+    "Roles": [
+     {
+      "Ref": "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265"
+     }
+    ]
+   },
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Architectures": [
+     "arm64"
+    ],
+    "Code": {
+     "S3Bucket": "cdk-hnb659fds-assets-111111111111-ap-northeast-1",
+     "S3Key": "a12efc822af4855efaddc35cac5d42dfa7a132ded579c17dbca95a4a89d0db43.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "AWS_CA_BUNDLE": "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem"
+     }
+    },
+    "Handler": "index.handler",
+    "Layers": [
+     {
+      "Ref": "PublishSiteAwsCliLayerD4FFE3DF"
+     }
+    ],
+    "MemorySize": 1024,
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.13",
+    "Tags": [
+     {
+      "Key": "Application",
+      "Value": "Fumitsugi"
+     }
+    ],
+    "Timeout": 900
+   },
+   "DependsOn": [
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRoleDefaultPolicy88902FDF",
+    "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756CServiceRole89A01265"
+   ],
+   "Metadata": {
+    "FumitsugiConstruct": "Fumitsugi/Custom::CDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C/Resource"
+   }
+  }
+ },
+ "Outputs": {
+  "ApprovalGraphFloor": {
+   "Value": "null"
+  },
+  "NativeSpreadsheetFloor": {
+   "Value": "null"
+  },
+  "EncoderVersion": {
+   "Value": {
+    "Fn::GetAtt": [
+     "JapaneseEncoderCurrentVersion13C6196Ffaab79f78ecea6779e62e02a72be6dfa",
+     "Version"
+    ]
+   }
+  },
+  "ApiVersion": {
+   "Value": {
+    "Fn::GetAtt": [
+     "ApiHandlerCurrentVersion5C7F0A60d1f386acd3ad9d74cb23b2040b170963",
+     "Version"
+    ]
+   }
+  },
+  "WorkerVersion": {
+   "Value": {
+    "Fn::GetAtt": [
+     "IndexHandlerCurrentVersion16C6AA357615d28773e8a1eacbb300e351b057fa",
+     "Version"
+    ]
+   }
+  },
+  "VerificationBucket": {
+   "Value": {
+    "Ref": "Evidence4CC26D68"
+   }
+  },
+  "TestIdentityFunction": {
+   "Value": {
+    "Ref": "TestIdentity748DD340"
+   }
+  },
+  "TestDataCleanupFunction": {
+   "Value": {
+    "Ref": "TestDataCleanup345DE0C7"
+   }
+  },
+  "FailureTopic": {
+   "Value": {
+    "Ref": "Failures8A3E1A2F"
+   }
+  },
+  "FailureLogGroup": {
+   "Value": {
+    "Ref": "Operations993AC38D"
+   }
+  },
+  "PortalUrl": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "https://",
+      {
+       "Fn::GetAtt": [
+        "PortalDF61C365",
+        "DomainName"
+       ]
+      },
+      "/"
+     ]
+    ]
+   }
+  },
+  "Migration": {
+   "Value": {
+    "Ref": "MigrateD5E6BFF0"
+   }
+  },
+  "OriginUrl": {
+   "Value": {
+    "Fn::GetAtt": [
+     "ApiF70053CD",
+     "ApiEndpoint"
+    ]
+   }
+  },
+  "UserPool": {
+   "Value": {
+    "Ref": "Users0A0EEA89"
+   }
+  }
+ },
+ "Parameters": {
+  "E2EInvoker": {
+   "Type": "String",
+   "AllowedPattern": "arn:[^:]+:iam::[0-9]{12}:role/.+"
+  },
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,33 @@
+# 実配布モデルの順位・原本引用・異版の縮退を同一ソースの証跡で検査し、欠落や異なるモデルの未検証を拒む。
+
+検査項目 `tests/architecture/test_distribution.py::test_encoder_journey_evidence_guard`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L1457 validate_report(ROOT, probe, source) → True
+期待した例外 ValueError → 検索の実モデル・実行元・呼出し証跡が一致しません。
+期待した例外 ValueError → 検索の実モデル・実行元・呼出し証跡が一致しません。
+期待した例外 ValueError → 検索の実モデル・実行元・呼出し証跡が一致しません。
+期待した例外 ValueError → 検索の実モデル・実行元・呼出し証跡が一致しません。
+期待した例外 ValueError → 検索の実モデル・実行元・呼出し証跡が一致しません。
+期待した例外 ValueError → 検索の実モデル・実行元・呼出し証跡が一致しません。
+期待した例外 ValueError → 検索の順位・引用・互換性の受入条件が一致しません。
+期待した例外 ValueError → 検索の順位・引用・互換性の受入条件が一致しません。
+期待した例外 ValueError → 検索の順位・引用・互換性の受入条件が一致しません。
+期待した例外 ValueError → 検索の順位・引用・互換性の受入条件が一致しません。
+期待した例外 ValueError → 検索の順位・引用・互換性の受入条件が一致しません。
+L1476 all(re.fullmatch(r"[0-9a-f]{64}", digest) for _, _, _, _, digest in build_encoder.ASSETS) → True
+L1481 len(scripts) == 1 → 1 == 1
+L1483 script.index("encoder_probe.py") < script.index("encoder_journey") < script.index("encoder_unit") → 280 < 345
+L1484 "distribution-core" in jobs["distribution"]["needs"] → 'distribution-core' in ['distribution-core', 'native-browser']
+L1485 "distribution" in jobs["reports"]["needs"] → 'distribution' in ['acceptance', 'distribution', 'scale', 'architecture', 'replay', 'references']
+```

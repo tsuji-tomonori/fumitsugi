@@ -1,0 +1,140 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "4331d83bf9e1fefe095f2cab558cf48c53b244fe",
+    "run": "51722597100",
+    "pr": "",
+    "event": "push"
+  },
+  "template_sha256": "1f949b31d6af653bdb943f015bd6b8e64d6813618776b402a33f0cc04af5fdf7",
+  "retained": [
+    "Database",
+    "Documents7E5B2978",
+    "Evidence4CC26D68",
+    "SiteE53D7754",
+    "Users0A0EEA89"
+  ],
+  "limits": [
+    {
+      "name": "スタック資源数",
+      "scope": "公式",
+      "value": 500,
+      "source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html",
+      "at": "2026-12-24T16:50:31+00:00",
+      "kind": "固定上限"
+    },
+    {
+      "name": "最大関数サイズ（バイト）",
+      "scope": "公式",
+      "value": 262144000,
+      "source": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+      "at": "2026-12-24T16:50:31+00:00",
+      "kind": "展開後・レイヤー込み・固定上限"
+    },
+    {
+      "name": "最大付属レイヤー数",
+      "scope": "公式",
+      "value": 5,
+      "source": "https://docs.aws.amazon.com/general/latest/gr/lambda-service.html",
+      "at": "2026-12-24T18:58:30+00:00",
+      "kind": "関数当たりの固定上限"
+    },
+    {
+      "name": "同時実行",
+      "scope": "公式",
+      "value": 1000,
+      "source": "https://docs.aws.amazon.com/general/latest/gr/lambda-service.html",
+      "at": "2026-12-24T16:50:31+00:00",
+      "kind": "リージョン既定割当・調整可能（アカウント実値ではない）"
+    }
+  ],
+  "measurements": {
+    "layers": {
+      "DatabaseDependencies5004E53B": 11790944,
+      "PublishSiteAwsCliLayerD4FFE3DF": 136694876
+    },
+    "functions": {
+      "ErrorReporterB18E7FA2": {
+        "code": 10277499,
+        "layers": [],
+        "total": 10277499,
+        "reserved": null
+      },
+      "JapaneseEncoder65A25017": {
+        "code": 211890127,
+        "layers": [],
+        "total": 211890127,
+        "reserved": null
+      },
+      "ApiHandler5E7490E8": {
+        "code": 10277499,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22068443,
+        "reserved": null
+      },
+      "IndexHandler384A1098": {
+        "code": 10277499,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22068443,
+        "reserved": null
+      },
+      "MigrateD5E6BFF0": {
+        "code": 10277499,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22068443,
+        "reserved": null
+      },
+      "DirectoryInvite3E028A08": {
+        "code": 10277499,
+        "layers": [],
+        "total": 10277499,
+        "reserved": null
+      },
+      "TestIdentity748DD340": {
+        "code": 1295,
+        "layers": [],
+        "total": 1295,
+        "reserved": null
+      },
+      "TestDataCleanup345DE0C7": {
+        "code": 10277499,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22068443,
+        "reserved": null
+      },
+      "BrowserSession5D438D5E": {
+        "code": 10277499,
+        "layers": [],
+        "total": 10277499,
+        "reserved": null
+      },
+      "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536": {
+        "code": 20278,
+        "layers": [
+          "PublishSiteAwsCliLayerD4FFE3DF"
+        ],
+        "total": 136715154,
+        "reserved": null
+      }
+    }
+  },
+  "observations": {
+    "スタック資源数": 76,
+    "最大関数サイズ（バイト）": 211890127,
+    "最大付属レイヤー数": 1,
+    "同時実行": null
+  },
+  "account": {
+    "status": "未取得",
+    "reason": "CIは隔離合成。アカウント固有の割当と使用中の同時実行は未観測。"
+  },
+  "reserved_concurrency": 0
+}

@@ -1,0 +1,119 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "4331d83bf9e1fefe095f2cab558cf48c53b244fe",
+    "run": "51722597100",
+    "pr": "",
+    "event": "push"
+  },
+  "attempt": 1,
+  "template_sha256": "5ac33a046bd30db8d18e726dd56cb516edcc731f10a3fc233f5498ad4e6e0ad7",
+  "scope": "synthetic only; production G6 not evaluated",
+  "conditions": [
+    "OPS-064",
+    "QA-146"
+  ],
+  "configuration": {
+    "body": "Documents7E5B2978",
+    "queue": "PublicationBB6C00E4",
+    "dead": "FailedIndex316FA9BF",
+    "backend": "ApiHandler5E7490E8",
+    "worker": "IndexHandler384A1098",
+    "gateway": "ApiF70053CD",
+    "batch": 5,
+    "visibility": 180,
+    "receive_limit": 5,
+    "dead_retention": 1209600,
+    "versioning": "Enabled",
+    "public_access_block": {
+      "BlockPublicAcls": true,
+      "BlockPublicPolicy": true,
+      "IgnorePublicAcls": true,
+      "RestrictPublicBuckets": true
+    }
+  },
+  "checks": [
+    "入口の直接呼出し拒否・合成認証",
+    "承認前の本文・索引・通知の非公開",
+    "確定公開版とS3本文・添付の一致",
+    "キュー権限不足の注入・確定済み送信待ちの再送",
+    "合成キューの受信・実索引処理・通知の一意性",
+    "本文の非公開・キューの設定を模擬サービスから読み戻す",
+    "索引のS3読取拒否・可視性待ち・同一メッセージ再受信",
+    "閲覧承認後の本文・添付・通知・検索",
+    "取消後の本文・添付・通知・検索の拒否",
+    "取消後も所有者の本文・通知を保持"
+  ],
+  "measurements": {
+    "bucket_versioning": "Enabled",
+    "public_access_block": {
+      "BlockPublicAcls": true,
+      "IgnorePublicAcls": true,
+      "BlockPublicPolicy": true,
+      "RestrictPublicBuckets": true
+    },
+    "queue_settings": {
+      "visibility": 180,
+      "receive_limit": 5,
+      "dead_retention": 1209600
+    },
+    "before_publication": {
+      "outbox": 0,
+      "notice": 0,
+      "index": 0
+    },
+    "after_denied_delivery": {
+      "outbox": 1,
+      "notice": 0,
+      "index": 0
+    },
+    "retry_interval_seconds": 300,
+    "queue_messages": 1,
+    "after_denied_worker": {
+      "outbox": 1,
+      "notice": 0,
+      "index": 0
+    },
+    "queue_receive_counts": [
+      1,
+      2
+    ],
+    "same_message_redelivered": true,
+    "worker_failures_by_delivery": [
+      1,
+      0,
+      0
+    ],
+    "after_worker": {
+      "outbox": 0,
+      "notice": 1,
+      "index": 1
+    },
+    "object_versions": 1,
+    "attachment_bytes": 20,
+    "after_revocation": {
+      "outbox": 0,
+      "notice": 1,
+      "index": 1
+    },
+    "http_methods": {
+      "GET": 21,
+      "POST": 11
+    },
+    "http_status": {
+      "403": 1,
+      "401": 1,
+      "200": 21,
+      "201": 5,
+      "404": 4
+    }
+  },
+  "not_executed": {
+    "CloudFront・API Gateway・Cognito": "構成参照とHTTPイベントで代替。実配信、JWT署名、ネットワークは未実行",
+    "Aurora DSQL": "sqliteの独立DBで代替。DSQLの並行性・認証・実移行は未実行",
+    "Lambda実行環境・イベントソースマッピング": "模擬SQSの可視性・再受信と直接ハンドラー実行。実関数の起動・配信・再配信は未実行",
+    "IAM・Secrets Manager": "ロールの必要な構成権限と合成秘密値を照合。AWSの実効権限・秘密解決は未実行",
+    "埋め込み推論": "推論を明示的に未設定とした語彙検索。実推論は未実行",
+    "障害メール・SNS": "別の障害通知模擬試験の対象。ここでの通知は業務内の公開通知"
+  }
+}

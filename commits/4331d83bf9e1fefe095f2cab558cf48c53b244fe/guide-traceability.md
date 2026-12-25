@@ -1,0 +1,3350 @@
+# 受入条件と役割別の操作ガイド・画面追試
+
+全346条件：利用者向け133、画面操作対象外213。
+条件ID付き画面証跡 121/133、通常ガイド手順 119/133、公開ログイン手順 2条件。
+条件別の画面対応は全条件の操作・保存・権限境界の合格を意味しません。
+画像のない条件を合格扱いせず、実行工程の成功と個別の画面・検査結果を区別します。
+通常利用者向け121条件・隔離案内12条件。個別ブラウザー観測点：121/121条件。
+個別ブラウザー観測点未登録：0条件。画像・受入試験だけでは条件ごとの表示・保存・権限境界の全実測を保証しません。
+[本番OFFのネイティブ表・共同OFFの隔離操作索引](native-guide-traceability.md)（通常案内の件数に含めない）。
+案内・画面の登録網羅：未完了。
+検証元: `4331d83bf9e1fefe095f2cab558cf48c53b244fe`／実行ID: `51722597100`。全ブラウザー工程成功。
+
+## 役割別の全画面索引
+
+### 未ログイン
+
+| 入口 | 受入条件 |
+| --- | --- |
+| ログイン（`/`） | [ACCESS-001](#access-001)、[ACCESS-015](#access-015) |
+
+### 閲覧する人
+
+| 入口 | 受入条件 |
+| --- | --- |
+| 操作履歴（`#/activity-history`） | [OPS-030](#ops-030)、[UI-036](#ui-036) |
+| 文書（`#/documents`） | [ACCESS-003](#access-003)、[ACCESS-008](#access-008)、[ACCESS-009](#access-009)、[ACCESS-014](#access-014)、[ACCESS-023](#access-023)、[ACCESS-035](#access-035)、[ACCESS-040](#access-040)、[ACCESS-041](#access-041)、[ACCESS-046](#access-046)、[ACCESS-048](#access-048)、[KNOW-002](#know-002)、[KNOW-006](#know-006)、[KNOW-035](#know-035)、[KNOW-039](#know-039)、[KNOW-040](#know-040)、[PUB-001](#pub-001)、[PUB-039](#pub-039)、[PUB-041](#pub-041)、[PUB-042](#pub-042)、[PUB-046](#pub-046)、[PUB-047](#pub-047)、[PUB-048](#pub-048)、[PUB-049](#pub-049)、[PUB-050](#pub-050)、[PUB-052](#pub-052)、[PUB-187](#pub-187)、[PUB-189](#pub-189)、[QA-047](#qa-047)、[UI-003](#ui-003)、[UI-037](#ui-037)、[UI-054](#ui-054)、[UI-055](#ui-055)、[UI-056](#ui-056)、[UI-066](#ui-066)、[UI-067](#ui-067)、[UI-081](#ui-081)、[UI-084](#ui-084) |
+| 操作ガイド（`#/guide`） | [UI-002](#ui-002) |
+| 公開通知（`#/notices`） | [ACCESS-029](#access-029)、[KNOW-006](#know-006)、[OPS-045](#ops-045)、[PUB-040](#pub-040)、[PUB-041](#pub-041)、[PUB-042](#pub-042)、[PUB-050](#pub-050)、[UI-061](#ui-061)、[UI-062](#ui-062) |
+| 組織（`#/organization`） | [ACCESS-013](#access-013)、[ACCESS-043](#access-043)、[ACCESS-053](#access-053)、[ACCESS-054](#access-054)、[UI-003](#ui-003)、[UI-069](#ui-069) |
+| 質問（`#/questions`） | [ACCESS-003](#access-003)、[KNOW-003](#know-003)、[KNOW-006](#know-006)、[KNOW-035](#know-035)、[KNOW-036](#know-036)、[KNOW-037](#know-037)、[KNOW-038](#know-038)、[KNOW-040](#know-040)、[PUB-042](#pub-042)、[PUB-050](#pub-050)、[UI-057](#ui-057)、[UI-080](#ui-080) |
+| 閲覧申請（`#/requests`） | [ACCESS-008](#access-008)、[ACCESS-011](#access-011)、[ACCESS-014](#access-014)、[ACCESS-042](#access-042) |
+
+### 執筆する人
+
+| 入口 | 受入条件 |
+| --- | --- |
+| 閲覧状況（`#/activity`） | [OPS-051](#ops-051) |
+| 操作履歴（`#/activity-history`） | 対象条件の個別登録なし |
+| 文書（`#/documents`） | 対象条件の個別登録なし |
+| 操作ガイド（`#/guide`） | 対象条件の個別登録なし |
+| 公開通知（`#/notices`） | [PUB-040](#pub-040) |
+| 組織（`#/organization`） | [UI-089](#ui-089) |
+| 質問（`#/questions`） | 対象条件の個別登録なし |
+| 閲覧申請（`#/requests`） | 対象条件の個別登録なし |
+| レビュー（`#/reviews`） | [UI-092](#ui-092) |
+| 編集・承認（`#/workspace`） | [ACCESS-004](#access-004)、[ACCESS-011](#access-011)、[ACCESS-012](#access-012)、[ACCESS-035](#access-035)、[ACCESS-044](#access-044)、[ACCESS-048](#access-048)、[KNOW-006](#know-006)、[KNOW-039](#know-039)、[PUB-001](#pub-001)、[PUB-002](#pub-002)、[PUB-003](#pub-003)、[PUB-004](#pub-004)、[PUB-033](#pub-033)、[PUB-034](#pub-034)、[PUB-036](#pub-036)、[PUB-038](#pub-038)、[PUB-042](#pub-042)、[PUB-046](#pub-046)、[PUB-047](#pub-047)、[PUB-048](#pub-048)、[PUB-050](#pub-050)、[PUB-051](#pub-051)、[PUB-187](#pub-187)、[PUB-188](#pub-188)、[PUB-189](#pub-189)、[PUB-190](#pub-190)、[QA-047](#qa-047)、[QA-133](#qa-133)、[QA-134](#qa-134)、[QA-141](#qa-141)、[UI-001](#ui-001)、[UI-003](#ui-003)、[UI-035](#ui-035)、[UI-052](#ui-052)、[UI-053](#ui-053)、[UI-057](#ui-057)、[UI-064](#ui-064)、[UI-065](#ui-065)、[UI-071](#ui-071)、[UI-073](#ui-073)、[UI-083](#ui-083)、[UI-086](#ui-086)、[UI-087](#ui-087)、[UI-187](#ui-187)、[UI-188](#ui-188)、[UI-189](#ui-189)、[UI-190](#ui-190)、[UI-191](#ui-191)、[UI-192](#ui-192)、[UI-193](#ui-193) |
+
+### 承認する人
+
+| 入口 | 受入条件 |
+| --- | --- |
+| 閲覧状況（`#/activity`） | 対象条件の個別登録なし |
+| 操作履歴（`#/activity-history`） | [UI-036](#ui-036) |
+| 文書（`#/documents`） | 対象条件の個別登録なし |
+| 操作ガイド（`#/guide`） | 対象条件の個別登録なし |
+| 公開通知（`#/notices`） | 対象条件の個別登録なし |
+| 組織（`#/organization`） | [ACCESS-007](#access-007) |
+| 質問（`#/questions`） | 対象条件の個別登録なし |
+| 閲覧申請（`#/requests`） | [ACCESS-008](#access-008)、[ACCESS-010](#access-010)、[ACCESS-014](#access-014)、[ACCESS-035](#access-035)、[ACCESS-042](#access-042)、[ACCESS-045](#access-045)、[ACCESS-047](#access-047)、[ACCESS-048](#access-048)、[UI-003](#ui-003)、[UI-079](#ui-079) |
+| レビュー（`#/reviews`） | [KNOW-004](#know-004)、[KNOW-005](#know-005)、[KNOW-007](#know-007)、[UI-001](#ui-001)、[UI-074](#ui-074)、[UI-075](#ui-075)、[UI-085](#ui-085)、[UI-091](#ui-091)、[UI-093](#ui-093) |
+| 編集・承認（`#/workspace`） | [ACCESS-003](#access-003)、[ACCESS-010](#access-010)、[ACCESS-047](#access-047)、[KNOW-005](#know-005)、[PUB-001](#pub-001)、[PUB-002](#pub-002)、[PUB-003](#pub-003)、[PUB-007](#pub-007)、[PUB-036](#pub-036)、[PUB-038](#pub-038)、[PUB-045](#pub-045)、[PUB-051](#pub-051)、[QA-029](#qa-029)、[QA-141](#qa-141)、[UI-078](#ui-078) |
+
+### 管理者
+
+| 入口 | 受入条件 |
+| --- | --- |
+| 操作履歴（`#/activity-history`） | [OPS-045](#ops-045)、[OPS-063](#ops-063)、[QA-072](#qa-072)、[UI-036](#ui-036)、[UI-070](#ui-070) |
+| 文書（`#/documents`） | 対象条件の個別登録なし |
+| 操作ガイド（`#/guide`） | 対象条件の個別登録なし |
+| 公開通知（`#/notices`） | [PUB-040](#pub-040)、[UI-068](#ui-068) |
+| 組織（`#/organization`） | [ACCESS-006](#access-006)、[ACCESS-010](#access-010)、[ACCESS-013](#access-013)、[ACCESS-024](#access-024)、[ACCESS-025](#access-025)、[ACCESS-027](#access-027)、[ACCESS-028](#access-028)、[ACCESS-043](#access-043)、[ACCESS-046](#access-046)、[ACCESS-047](#access-047)、[ACCESS-054](#access-054)、[KNOW-039](#know-039)、[PUB-007](#pub-007)、[PUB-041](#pub-041)、[QA-072](#qa-072)、[UI-001](#ui-001)、[UI-057](#ui-057)、[UI-059](#ui-059)、[UI-060](#ui-060)、[UI-063](#ui-063)、[UI-082](#ui-082)、[UI-089](#ui-089) |
+| 質問（`#/questions`） | 対象条件の個別登録なし |
+| 閲覧申請（`#/requests`） | 対象条件の個別登録なし |
+| メタデータ・承認設定（`#/settings`） | [ACCESS-004](#access-004)、[ACCESS-007](#access-007)、[ACCESS-009](#access-009)、[ACCESS-011](#access-011)、[ACCESS-012](#access-012)、[ACCESS-028](#access-028)、[UI-003](#ui-003)、[UI-072](#ui-072)、[UI-076](#ui-076)、[UI-077](#ui-077)、[UI-092](#ui-092) |
+
+### 監査担当
+
+| 入口 | 受入条件 |
+| --- | --- |
+| 閲覧状況（`#/activity`） | [KNOW-006](#know-006)、[OPS-030](#ops-030)、[OPS-051](#ops-051)、[OPS-053](#ops-053)、[OPS-059](#ops-059)、[PUB-050](#pub-050)、[QA-141](#qa-141)、[UI-003](#ui-003)、[UI-088](#ui-088) |
+| 操作履歴（`#/activity-history`） | [OPS-063](#ops-063) |
+| 文書（`#/documents`） | 対象条件の個別登録なし |
+| 操作ガイド（`#/guide`） | 対象条件の個別登録なし |
+| 公開通知（`#/notices`） | 対象条件の個別登録なし |
+| 組織（`#/organization`） | 対象条件の個別登録なし |
+| 質問（`#/questions`） | 対象条件の個別登録なし |
+| 閲覧申請（`#/requests`） | 対象条件の個別登録なし |
+
+## 条件別の操作案内と期待結果
+
+### ACCESS-001
+ログイン元でコードを交換したときだけ画面専用Cookieを発行し、更新資格はブラウザーに返さない。
+
+受入テスト：`tests/test_operations.py::test_browser_session_exchange`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 未ログイン | ログイン | 社内アカウントでログインする |
+- 受入テスト結果：合格（[実測1](items/tests-test_operations-py--test_browser_session_exchange-8cabb55e0c.md)）
+- 公開ログイン手順：社内アカウントでログインを押して本人確認を行います。ログインが成功すると、最初に開こうとした画面へ進みます。
+  - light：[実画面](screenshots/guide-images/100-login-light-original.png)・[操作箇所](screenshots/guide-images/100-login-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-login-dark-original.png)・[操作箇所](screenshots/guide-images/100-login-dark-marked.png)
+- 画面：[ACCESS-001：社内アカウントでログインを押して本人確認を行います。ログインが成功すると、最初に開こうとした画面へ進みます。](screenshots/100-login.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.ok(signedCookie && signedCookie.httpOnly && signedCookie.secure)`（条件単独の実行結果なし）
+- 補足：ログイン前のため認証済み操作ガイドではなく公開手順として案内します。
+
+### ACCESS-003
+閲覧権の取消が一覧・検索・添付・作業版に反映される。
+
+受入テスト：`tests/test_publication.py::test_visibility`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 閲覧権を失った文書と添付を開き直す |
+| 閲覧する人 | 質問 | 検索と回答を確認する |
+| 承認する人 | 編集・承認 | 作業版を開き直す |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_visibility-e0d4cee9b6.md)）
+- ガイド：閲覧する人／文書：引用した版への閲覧権を取り消された場合、以前の引用を開き直しても取得できません。文書一覧に戻り、閲覧できる文書を選びます。（100-revoked-citation）
+  - light：[実画面](screenshots/guide-images/100-revoked-citation-light-original.png)・[操作箇所](screenshots/guide-images/100-revoked-citation-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-revoked-citation-dark-original.png)・[操作箇所](screenshots/guide-images/100-revoked-citation-dark-marked.png)
+- 画面：[ACCESS-003：引用した版への閲覧権を取り消された場合、以前の引用を開き直しても取得できません。文書一覧に戻り、閲覧できる文書を選びます。](screenshots/100-revoked-citation.png)
+- 追試観測点：工程 `lifecycle`、`tests/e2e/flows/revocation145.cjs`、`[revoked-attachment-guidance]`（条件単独の実行結果なし）
+
+### ACCESS-004
+上位方針の追加後は旧経路の承認を止め、現在の設定で再提出する。
+
+受入テスト：`tests/test_publication.py::test_policy_changes`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | 全体の承認経路を設定する |
+| 執筆する人 | 編集・承認 | 最新経路で再提出する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_policy_changes-1fb441cfa6.md)）
+- ガイド：管理者／メタデータ・承認設定：項目ごとの公開範囲と全体の承認経路を設定します。（metadata）
+  - light：[実画面](screenshots/guide-images/metadata-light-original.png)・[操作箇所](screenshots/guide-images/metadata-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/metadata-dark-original.png)・[操作箇所](screenshots/guide-images/metadata-dark-marked.png)
+- 画面：[管理者が業務分類の公開範囲を保存すると設定一覧に反映される。](screenshots/metadata.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[policy-limit-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[policy-single-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(actual.generation,oldPolicy.generation+1)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/settings_trace99.cjs`、`assert.equal(d[0].key,"policy/workflow")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/settings_trace99.cjs`、`assert.deepEqual(await api("approval-policy"),saved)`（条件単独の実行結果なし）
+
+### ACCESS-006
+上位部署のリーダーとプロジェクト所属を照合し設定の競合を止める。
+
+受入テスト：`tests/test_controls.py::test_group_controls`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 部署・プロジェクトと所属を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_controls-py--test_group_controls-10437c8a9a.md)）
+- ガイド：管理者／組織：部署・プロジェクトを選び、所属とリーダーを確認します。（group）
+  - light：[実画面](screenshots/guide-images/group-light-original.png)・[操作箇所](screenshots/guide-images/group-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/group-dark-original.png)・[操作箇所](screenshots/guide-images/group-dark-marked.png)
+- 画面：[組織を保存すると一覧にプロジェクト名が表示される。](screenshots/group.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(groupCreates.length, 0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.deepEqual(groupCreates.map(payload => payload.members), [["writer"]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.deepEqual(groupCreates.map(payload => payload.leaders), [["browser-user", "reviewer"]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/admin_trace99.cjs`、`assert.deepEqual(next,{...prev,generation:prev.generation+1,name:"照合99確定組織"})`（条件単独の実行結果なし）
+
+### ACCESS-007
+管理者が項目ごとに値の表示範囲を選び、上長は所属員のプロジェクトを確認できる。
+
+受入テスト：`tests/test_governance.py::test_field_visibility`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | 項目の公開範囲を設定する |
+| 承認する人 | 組織 | 所属員のプロジェクトを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_field_visibility-781734ea48.md)）
+- ガイド：承認する人／組織：上長は組織から所属員のプロジェクトを確認できます。所属者だけに公開される分類は、上長であっても該当の所属がなければ表示されません。（100-field-visibility）
+  - light：[実画面](screenshots/guide-images/100-field-visibility-light-original.png)・[操作箇所](screenshots/guide-images/100-field-visibility-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-field-visibility-dark-original.png)・[操作箇所](screenshots/guide-images/100-field-visibility-dark-marked.png)
+- 画面：[ACCESS-007：上長は組織から所属員のプロジェクトを確認できます。所属者だけに公開される分類は、上長であっても該当の所属がなければ表示されません。](screenshots/100-field-visibility.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.ok(supervisor.some(g=>g.id===reportProject.id))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.ok(!supervisor.some(g=>g.id===restricted.id))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.equal(await row(managerPage,restricted.name).count(),0)`（条件単独の実行結果なし）
+
+### ACCESS-008
+閲覧申請者は進捗と差戻しを確認し、再申請して全段の承認を受けた後に本文と添付を読める。
+
+受入テスト：`tests/test_governance.py::test_access_route`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 閲覧申請 | 進捗と差戻しを確認し再申請する |
+| 承認する人 | 閲覧申請 | 担当段階を承認する |
+| 閲覧する人 | 文書 | 本文・添付を読む |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_access_route-dc69bf977b.md)）
+- ガイド：閲覧する人／閲覧申請：文書の一覧で閲覧を申請した後、現在の担当者と承認状況を確認します。（access-pending）
+  - light：[実画面](screenshots/guide-images/access-pending-light-original.png)・[操作箇所](screenshots/guide-images/access-pending-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/access-pending-dark-original.png)・[操作箇所](screenshots/guide-images/access-pending-dark-marked.png)
+- ガイド：承認する人／閲覧申請：申請者と承認経路を確認し、担当の段階で承認または差し戻します。（access-vote）
+  - light：[実画面](screenshots/guide-images/access-vote-light-original.png)・[操作箇所](screenshots/guide-images/access-vote-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/access-vote-dark-original.png)・[操作箇所](screenshots/guide-images/access-vote-dark-marked.png)
+- 画面：[承認後の閲覧申請には承認担当と処理者が表示される。](screenshots/access-approved.png)
+- 画面：[閲覧申請者は中間承認後に次の担当と前段の処理者を確認できる。](screenshots/access-intermediate.png)
+- 画面：[閲覧申請者は承認待ちの段階と担当を確認できる。](screenshots/access-pending.png)
+- 画面：[担当する閲覧申請を開き、承認操作を確認できる。](screenshots/access-vote.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await capture("access-intermediate")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await page.getByText(/承認待ち（/).count(),0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await page.getByText("復旧には手順書を使います。",{exact:true}).waitFor()`（条件単独の実行結果なし）
+
+### ACCESS-009
+文書に付けた属性で公開一覧を絞り込み、非公開にした属性は一覧・本文・絞り込みから消える。
+
+受入テスト：`tests/test_governance.py::test_governance_http`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 属性で絞り込む |
+| 管理者 | メタデータ・承認設定 | 属性の公開範囲を変更する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_governance_http-ec2621405f.md)）
+- ガイド：閲覧する人／文書：文書一覧の検索条件で表示を許可された分類を選び、「検索」を押します。アクセスできない属性や文書は結果に表示されません。（100-metadata-filter）
+  - light：[実画面](screenshots/guide-images/100-metadata-filter-light-original.png)・[操作箇所](screenshots/guide-images/100-metadata-filter-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-metadata-filter-dark-original.png)・[操作箇所](screenshots/guide-images/100-metadata-filter-dark-marked.png)
+- 画面：[ACCESS-009：許可された分類を選んで文書検索すると、選択した属性の結果を確認できる。](screenshots/100-metadata-filter.png)
+- 画面：[閲覧申請者は承認待ちの段階と担当を確認できる。](screenshots/access-pending.png)
+- 画面：[管理者が業務分類の公開範囲を保存すると設定一覧に反映される。](screenshots/metadata.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal((await changedMetadata).status(),200)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await page.waitForURL(/tag=/)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await page.locator("#metadata-filter option:checked").innerText(),"運用")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/settings_trace99.cjs`、`assert.deepEqual(b.rows[fieldKey],[(a.rows[fieldKey]?.[0]??0)+1,result])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/settings_trace99.cjs`、`assert.deepEqual(readback,result)`（条件単独の実行結果なし）
+
+### ACCESS-010
+承認担当を変更すると、以前の担当者は作業版と閲覧申請の一覧を参照できなくなる。
+
+受入テスト：`tests/test_governance.py::test_reassigned_reviewer`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 承認担当者を変更する |
+| 承認する人 | 編集・承認 | 作業版を開き直す |
+| 承認する人 | 閲覧申請 | 申請一覧を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_reassigned_reviewer-5b008dcabf.md)）
+- ガイド：承認する人／閲覧申請：担当者が変更された後は閲覧申請を開き直します。以前の担当者には対象申請や作業版が表示されず、承認できません。（100-reassigned-reviewer）
+  - light：[実画面](screenshots/guide-images/100-reassigned-reviewer-light-original.png)・[操作箇所](screenshots/guide-images/100-reassigned-reviewer-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-reassigned-reviewer-dark-original.png)・[操作箇所](screenshots/guide-images/100-reassigned-reviewer-dark-marked.png)
+- 画面：[ACCESS-010：担当者が変更された後は閲覧申請を開き直します。以前の担当者には対象申請や作業版が表示されず、承認できません。](screenshots/100-reassigned-reviewer.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.equal(before.progress.can_vote,true)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`await call("lead",path(base)+"?workspace=true",403)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.equal(await reviewPage.getByRole("heading",{name:title,exact:true}).count(),0)`（条件単独の実行結果なし）
+
+### ACCESS-011
+文書を直接閲覧に設定しても、上位部署で必須にした閲覧承認と所属条件を引き継ぐ。
+
+受入テスト：`tests/test_governance.py::test_inherited_access_policy`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | 上位部署の閲覧承認を設定する |
+| 執筆する人 | 編集・承認 | 文書の閲覧条件を設定する |
+| 閲覧する人 | 閲覧申請 | 閲覧申請の経路を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_inherited_access_policy-28e2ac0d93.md)）
+- ガイド：閲覧する人／閲覧申請：文書が直接閲覧の設定でも、上位部署の必須承認を引き継ぐ場合は閲覧申請が必要です。承認の担当と状況を確認し、承認後に文書を開きます。（100-inherited-approval）
+  - light：[実画面](screenshots/guide-images/100-inherited-approval-light-original.png)・[操作箇所](screenshots/guide-images/100-inherited-approval-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-inherited-approval-dark-original.png)・[操作箇所](screenshots/guide-images/100-inherited-approval-dark-marked.png)
+- 画面：[ACCESS-011：文書が直接閲覧の設定でも、上位部署の必須承認を引き継ぐ場合は閲覧申請が必要です。承認の担当と状況を確認し、承認後に文書を開きます。](screenshots/100-inherited-approval.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.deepEqual(inheritedRequest.steps,["project_leader"])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.ok((await table.innerText()).includes("承認待ち"))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.equal((await call("reader",path(inherited),200)).id,inherited.published)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.ok(!(await call("reader","documents",200)).some(r=>r.id===inherited.id))`（条件単独の実行結果なし）
+
+### ACCESS-012
+所属・役職による自動承認と部署への委任を設定し、上位の必須承認と所属変更を反映できる。
+
+受入テスト：`tests/test_governance.py::test_conditional_approval`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | 承認条件と委任を設定する |
+| 執筆する人 | 編集・承認 | 閲覧承認を省略する所属・役職を設定する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_conditional_approval-8db0f09da2.md)）
+- ガイド：執筆する人／編集・承認：文書の公開条件・閲覧範囲から閲覧承認の担当と省略する役職・所属を設定します。上位の必須承認は省略されません。（100-conditional-approval）
+  - light：[実画面](screenshots/guide-images/100-conditional-approval-light-original.png)・[操作箇所](screenshots/guide-images/100-conditional-approval-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-conditional-approval-dark-original.png)・[操作箇所](screenshots/guide-images/100-conditional-approval-dark-marked.png)
+- 画面：[ACCESS-012：文書の公開条件・閲覧範囲から閲覧承認の担当と省略する役職・所属を設定します。上位の必須承認は省略されません。](screenshots/100-conditional-approval.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.deepEqual(directorReq.steps,["admin"])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.deepEqual(staffReq.steps,["admin",delegate.id])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.deepEqual(await values.evaluate(el=>Array.from(el.selectedOptions).map(x=>x.value)),[director.id])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`await call("lead",path(conditional),404)`（条件単独の実行結果なし）
+
+### ACCESS-013
+上位の属性値のリーダーは配下の所属を確認でき、公開値を参照する一般利用者には名簿を伏せる。
+
+受入テスト：`tests/test_governance.py::test_metadata_descendants`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 配下の所属を確認する |
+| 閲覧する人 | 組織 | 閲覧可能な項目だけを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_metadata_descendants-24349de3f5.md)）
+- ガイド：閲覧する人／組織：公開された地域などの分類値は組織から確認できます。分類値を参照できるだけでは所属員の名簿は表示できません。（100-descendant-visibility）
+  - light：[実画面](screenshots/guide-images/100-descendant-visibility-light-original.png)・[操作箇所](screenshots/guide-images/100-descendant-visibility-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-descendant-visibility-dark-original.png)・[操作箇所](screenshots/guide-images/100-descendant-visibility-dark-marked.png)
+- 画面：[ACCESS-013：公開された地域などの分類値は組織から確認できます。分類値を参照できるだけでは所属員の名簿は表示できません。](screenshots/100-descendant-visibility.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.ok(visible && !Object.hasOwn(visible,"members"))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.equal(await childRow.getByRole("button",{name:"所属一覧",exact:true}).count(),0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/authorization_gap100.cjs`、`assert.ok(!(await childRow.innerText()).includes("writer"))`（条件単独の実行結果なし）
+
+### ACCESS-014
+部署リーダーが既存の閲覧承認を取り消すと、本文・添付・検索へのアクセスが終了し、再度申請できる。
+
+受入テスト：`tests/test_governance.py::test_revoke_document_access`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 閲覧申請 | 既存の閲覧承認を取り消す |
+| 閲覧する人 | 文書 | 本文・添付を再度開く |
+| 閲覧する人 | 閲覧申請 | 再申請する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_revoke_document_access-2a6c864fcf.md)）
+- ガイド：承認する人／閲覧申請：承認済みの閲覧申請を取り消す前に対象を確認して「取消を確定」を押します。取り消された利用者はその版を開き直せなくなり、必要な場合は改めて閲覧申請します。（100-access-revoked）
+  - light：[実画面](screenshots/guide-images/100-access-revoked-light-original.png)・[操作箇所](screenshots/guide-images/100-access-revoked-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-access-revoked-dark-original.png)・[操作箇所](screenshots/guide-images/100-access-revoked-dark-marked.png)
+- 画面：[ACCESS-014：既存の閲覧承認を取り消し、完了の案内と処理結果を確認する。](screenshots/100-access-revoked.png)
+- 画面：[UI-036：取消済みの閲覧承認は状態と文書名を残し、承認リンクを表示しない。](screenshots/108-access-revoked-board.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await capture("100-access-revoked"`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await taskPage.getByText("この承認タスクを開けません。"`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/board_expired_access108.cjs`、`[board-expired-link]`（条件単独の実行結果なし）
+
+### ACCESS-015
+未ログインの利用者には、どのAPI操作でも本人確認を求める。
+
+受入テスト：`tests/test_http_contracts.py::test_login_required`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 未ログイン | ログイン | 本人確認なしで業務画面へ進もうとする |
+- 受入テスト結果：合格（[実測1](items/tests-test_http_contracts-py--test_login_required-GET--api-access-requests--19362282fd.md)、[実測2](items/tests-test_http_contracts-py--test_login_required-GET--api-activity--trace---4b7b8ce8ac.md)、[実測3](items/tests-test_http_contracts-py--test_login_required-GET--api-activity--d8abceb2ae.md)、[実測4](items/tests-test_http_contracts-py--test_login_required-GET--api-approval-policy--c4c077dfee.md)、[実測5](items/tests-test_http_contracts-py--test_login_required-GET--api-audit-records--c4b515ecaa.md)、[実測6](items/tests-test_http_contracts-py--test_login_required-GET--api-catalog--123f474e1a.md)、[実測7](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--attachments--name---c721322a44.md)、[実測8](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--audit--38e855209f.md)、[実測9](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--metrics--800809bff5.md)、[実測10](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--personal-draft--aad370879e.md)、[実測11](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key--versions--3e941ae1b8.md)、[実測12](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--key---13c2905c89.md)、[実測13](items/tests-test_http_contracts-py--test_login_required-GET--api-documents--d3cf346fc5.md)、[実測14](items/tests-test_http_contracts-py--test_login_required-GET--api-groups--key--members--5e1d4607c4.md)、[実測15](items/tests-test_http_contracts-py--test_login_required-GET--api-groups--d7b31ebbbe.md)、[実測16](items/tests-test_http_contracts-py--test_login_required-GET--api-inquiries--8f89a1d547.md)、[実測17](items/tests-test_http_contracts-py--test_login_required-GET--api-inquiry-threads--847927bf75.md)、[実測18](items/tests-test_http_contracts-py--test_login_required-GET--api-me--c56ae51781.md)、[実測19](items/tests-test_http_contracts-py--test_login_required-GET--api-messages--48392cdc46.md)、[実測20](items/tests-test_http_contracts-py--test_login_required-GET--api-metadata--83ae15b4fc.md)、[実測21](items/tests-test_http_contracts-py--test_login_required-GET--api-notices--a2863ad563.md)、[実測22](items/tests-test_http_contracts-py--test_login_required-GET--api-profile--27aeca479a.md)、[実測23](items/tests-test_http_contracts-py--test_login_required-GET--api-reviews--key---1f8edafbe5.md)、[実測24](items/tests-test_http_contracts-py--test_login_required-GET--api-rules--cd4d0ad040.md)、[実測25](items/tests-test_http_contracts-py--test_login_required-GET--api-shelf--77c1af33fd.md)、[実測26](items/tests-test_http_contracts-py--test_login_required-GET--api-usage--be8b5d61d8.md)、[実測27](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--revocation--2c024e6236.md)、[実測28](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--votes--8f0e1ddb22.md)、[実測29](items/tests-test_http_contracts-py--test_login_required-POST--api-access-requests--key--withdrawal--933213ab1b.md)、[実測30](items/tests-test_http_contracts-py--test_login_required-POST--api-activity--trace--inquiries--0d6937947e.md)、[実測31](items/tests-test_http_contracts-py--test_login_required-POST--api-answers--98d2bd7cd6.md)、[実測32](items/tests-test_http_contracts-py--test_login_required-POST--api-audit-export--89ac534eb2.md)、[実測33](items/tests-test_http_contracts-py--test_login_required-POST--api-bulletins--4d3f1c31f8.md)、[実測34](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--access-requests--64e4a83879.md)、[実測35](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--approval-preview--1a6db6fb11.md)、[実測36](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--publication--cac7496f16.md)、[実測37](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--revisions--f225a9e123.md)、[実測38](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--votes--c3413a6873.md)、[実測39](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--key--withdrawal--6be42ccd04.md)、[実測40](items/tests-test_http_contracts-py--test_login_required-POST--api-documents--b153c23373.md)、[実測41](items/tests-test_http_contracts-py--test_login_required-POST--api-groups--cc3c5d09b8.md)、[実測42](items/tests-test_http_contracts-py--test_login_required-POST--api-inquiry-threads--key---89d4089f91.md)、[実測43](items/tests-test_http_contracts-py--test_login_required-POST--api-invitations--9a4e52e8ca.md)、[実測44](items/tests-test_http_contracts-py--test_login_required-POST--api-organization-changes-preview--5953f0275e.md)、[実測45](items/tests-test_http_contracts-py--test_login_required-POST--api-organization-changes--806f91b815.md)、[実測46](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--key--approve--2430953079.md)、[実測47](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--key--reviews--82e5dad647.md)、[実測48](items/tests-test_http_contracts-py--test_login_required-POST--api-rules--d2f9c7d526.md)、[実測49](items/tests-test_http_contracts-py--test_login_required-POST--api-search--b4b593c828.md)、[実測50](items/tests-test_http_contracts-py--test_login_required-PUT--api-approval-policy--9538d5542a.md)、[実測51](items/tests-test_http_contracts-py--test_login_required-PUT--api-documents--key--personal-draft--14bc937347.md)、[実測52](items/tests-test_http_contracts-py--test_login_required-PUT--api-documents--key--settings--9fa9923d3f.md)、[実測53](items/tests-test_http_contracts-py--test_login_required-PUT--api-groups--key---9e95b8fb8a.md)、[実測54](items/tests-test_http_contracts-py--test_login_required-PUT--api-messages--key--read--4a2f1c0ee9.md)、[実測55](items/tests-test_http_contracts-py--test_login_required-PUT--api-metadata--key---ca0e91e5e3.md)、[実測56](items/tests-test_http_contracts-py--test_login_required-PUT--api-profile--bccb207894.md)、[実測57](items/tests-test_http_contracts-py--test_login_required-PUT--api-shelf--key---0405164bee.md)）
+- 公開ログイン手順：ログインしていないときは、業務画面のURLを直接開いてもログイン画面が表示されます。社内アカウントで本人確認してから進みます。
+  - light：[実画面](screenshots/guide-images/100-login-required-light-original.png)・[操作箇所](screenshots/guide-images/100-login-required-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-login-required-dark-original.png)・[操作箇所](screenshots/guide-images/100-login-required-dark-marked.png)
+- 画面：[ACCESS-015：ログインしていないときは、業務画面のURLを直接開いてもログイン画面が表示されます。社内アカウントで本人確認してから進みます。](screenshots/100-login-required.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await separate.getByRole("heading",{name:"文継にログイン"}).waitFor()`（条件単独の実行結果なし）
+- 補足：ログイン前のため認証済み操作ガイドではなく公開手順として案内します。
+
+### ACCESS-023
+本人確認時と異なるタブの認証状態で更新せず、以前の応答で新しいログインを消さない。
+
+受入テスト：`tests/test_operations.py::test_tab_session_binding`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 別タブでログイン・ログアウトし画面を更新する |
+- 受入テスト結果：合格（[実測1](items/tests-test_operations-py--test_tab_session_binding-f12fcf2b8b.md)）
+- ガイド：閲覧する人／文書：同じブラウザーの別タブでログイン・ログアウトすると、他のタブにも切り替えが反映されます。画面上部の利用者名が切り替わったことを確認します。（100-account-switch）
+  - light：[実画面](screenshots/guide-images/100-account-switch-light-original.png)・[操作箇所](screenshots/guide-images/100-account-switch-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-account-switch-dark-original.png)・[操作箇所](screenshots/guide-images/100-account-switch-dark-marked.png)
+- 画面：[ACCESS-023：同じブラウザーの別タブでログイン・ログアウトすると、他のタブにも切り替えが反映されます。画面上部の利用者名が切り替わったことを確認します。](screenshots/100-account-switch.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(who,"second-reader")`（条件単独の実行結果なし）
+
+### ACCESS-024
+同名の利用者を別IDで扱い、部署の直接所属・配下の所属と氏名の開示を区別する。
+
+受入テスト：`tests/test_governance.py::test_directory_membership`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 所属一覧と氏名・表示名を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_directory_membership-adbfa5969e.md)）
+- ガイド：管理者／組織：組織の所属一覧を開くと、所属区分・所属先・氏名・表示名・利用者ID・役割・利用状態を別々に確認できます。氏名だけで利用者を判断せず、利用者IDと利用状態を確認します。（100-roster-identity）
+  - light：[実画面](screenshots/guide-images/100-roster-identity-light-original.png)・[操作箇所](screenshots/guide-images/100-roster-identity-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-roster-identity-dark-original.png)・[操作箇所](screenshots/guide-images/100-roster-identity-dark-marked.png)
+- 画面：[ACCESS-024：組織の所属一覧を開くと、所属区分・所属先・氏名・表示名・利用者ID・役割・利用状態を別々に確認できます。氏名だけで利用者を判断せず、利用者IDと利用状態を確認します。](screenshots/100-roster-identity.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.deepEqual([directCells[0],directCells[1],directCells[4],directCells[5],directCells[6]],["直接","開発","writer","メンバー","有効"])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal(roster.find(row=>row.subject===target).status,"利用停止")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal(roster.find(row=>row.subject===peer).status,"有効")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.deepEqual(await row.getByRole("cell").allTextContents(),["直接",delegated.name,names.name,names.display_name,subject,role,status])`（条件単独の実行結果なし）
+
+### ACCESS-025
+招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。
+
+受入テスト：`tests/test_governance.py::test_directory_invitation`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 利用者を招待する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_directory_invitation-4194404dd0.md)）
+- ガイド：管理者／組織：組織の「利用者を招待」を開き、メールアドレス、氏名、表示名を入力します。「招待を送る」を押して受付の表示を確認します。（94-invite-accepted）
+  - light：[実画面](screenshots/guide-images/94-invite-accepted-light-original.png)・[操作箇所](screenshots/guide-images/94-invite-accepted-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-invite-accepted-dark-original.png)・[操作箇所](screenshots/guide-images/94-invite-accepted-dark-marked.png)
+- 画面：[UI-063：招待のメールアドレス形式の誤りを入力欄で知らせ、修正先にフォーカスを戻す。](screenshots/115-invite-invalid.png)
+- 画面：[ACCESS-025：再試行で合成の201応答を受けた後に招待の完了を表示する。実際の送信や配達を示すものではない。](screenshots/94-invite-accepted.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/invitation115.cjs`、`[invite-boundary-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/invitation115.cjs`、`assert.deepEqual(await result.json(),accepted)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/admin_trace99.cjs`、`assert.deepEqual(d[0].after[1],{id:"trace99-invite-subject",name:inviteBody.name,display_name:inviteBody.display_name})`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/admin_trace99.cjs`、`await api("invitations","POST",inviteBody,403,ordinary)`（条件単独の実行結果なし）
+
+### ACCESS-027
+移管前に配下・文書・参照を確認し、古い承認を失効させ、再送・削除で監査を重複させない。
+
+受入テスト：`tests/test_governance.py::test_move_and_remove_group`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 組織の移管・削除前に影響を確認して確定する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_move_and_remove_group-f0da98076b.md)）
+- ガイド：管理者／組織：「組織と管理権限の変更」で「移管」を選び、対象の組織IDと移管先部署を指定します。「影響範囲を確認」で配下組織・文書・参照を確認します。内容に問題がなければ「変更を確定」、保存しない場合は「変更を取り消す」を押します。（org-transfer）
+  - light：[実画面](screenshots/guide-images/org-transfer-light-original.png)・[操作箇所](screenshots/guide-images/org-transfer-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/org-transfer-dark-original.png)・[操作箇所](screenshots/guide-images/org-transfer-dark-marked.png)
+- 画面：[UI-060：組織の移管先と影響範囲を確定前に確認し、取り消せる。](screenshots/org-transfer.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[org-transfer-no-mutation]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_evidence94.cjs`、`assert.deepEqual([audit.command,audit.actor,audit.id,audit.impact.receipt]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_evidence94.cjs`、`assert.equal(await parent.inputValue(),department.id)`（条件単独の実行結果なし）
+
+### ACCESS-028
+管理権限の剥奪を次の要求で反映し、自己剥奪、古い確認結果と非権限者による再送を拒否する。
+
+受入テスト：`tests/test_governance.py::test_admin_role_change`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 管理権限を変更する |
+| 管理者 | メタデータ・承認設定 | 設定を開き直す |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_admin_role_change-f5796e4993.md)）
+- ガイド：管理者／組織：管理権限を変更する際は対象者と影響範囲を確認します。管理権限を失った本人は設定画面を開き直しても管理操作を行えません。（94-role-revoked）
+  - light：[実画面](screenshots/guide-images/94-role-revoked-light-original.png)・[操作箇所](screenshots/guide-images/94-role-revoked-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-role-revoked-dark-original.png)・[操作箇所](screenshots/guide-images/94-role-revoked-dark-marked.png)
+- 画面：[ACCESS-028：管理権限を失った本人が設定画面を再読み込みすると、権限がないことを案内して管理操作を表示しない。](screenshots/94-role-revoked.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await rolePreview("付与")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await rolePreview("剥奪")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(afterRevoke.status(),200)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await roleTab.getByRole("button",{name:"メタデータ項目を追加"}).count(),0)`（条件単独の実行結果なし）
+
+### ACCESS-029
+公開通知には閲覧者が参照できる部署・プロジェクト名だけを表示する。
+
+受入テスト：`tests/test_governance.py::test_notification_organizations`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 公開通知 | 通知に表示される部署・プロジェクトを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_notification_organizations-cc16b8e81d.md)）
+- ガイド：閲覧する人／公開通知：公開通知で文書名と所属の表示を確認します。参照できないプロジェクトの名称は表示されません。通知の表示だけで他の所属の権限が付与されるわけではありません。（94-notice-outsider）
+  - light：[実画面](screenshots/guide-images/94-notice-outsider-light-original.png)・[操作箇所](screenshots/guide-images/94-notice-outsider-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-notice-outsider-dark-original.png)・[操作箇所](screenshots/guide-images/94-notice-outsider-dark-marked.png)
+- 画面：[ACCESS-029：所属する責任者には公開通知に部署とプロジェクトの両方を表示する。](screenshots/94-notice-member.png)
+- 画面：[ACCESS-029：所属していない閲覧者には同じ公開通知で部署名だけを表示する。](screenshots/94-notice-outsider.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual(row.organizations,names)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`if(!member)assert.ok(!JSON.stringify(row).includes(privateName))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`if(!member)assert.ok(!(await browserPage.locator("body").innerText()).includes(privateName))`（条件単独の実行結果なし）
+
+### ACCESS-035
+公開版・作業版・承認の旧新URLと件名を復元し、種類・長さが不正な識別子を拒否する。
+
+受入テスト：`tests/architecture/test_portal.py::test_task_share_routes`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 共有URLで本文を開く |
+| 執筆する人 | 編集・承認 | 作業版への共有URLを開く |
+| 承認する人 | 閲覧申請 | 閲覧承認への共有URLを開く |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_task_share_routes-13d703f0ee.md)）
+- ガイド：閲覧する人／文書：公開文書を開いて「文書名とリンクをコピー」を押します。共有先の利用者がURLを開くと、許可される文書と版だけを表示します。承認タスクの共有も現在の権限に従います。（100-share-link）
+  - light：[実画面](screenshots/guide-images/100-share-link-light-original.png)・[操作箇所](screenshots/guide-images/100-share-link-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-share-link-dark-original.png)・[操作箇所](screenshots/guide-images/100-share-link-dark-marked.png)
+- 画面：[ACCESS-035：公開文書の件名とリンクをコピーし、版を特定したURLから許可された文書を開く。](screenshots/100-share-link.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.match(publicationLink`（条件単独の実行結果なし）
+
+### ACCESS-040
+非公開添付をキャッシュさせず、取消後の最初の取得で拒否し、機密URLを応答・ログに出さない。
+
+受入テスト：`tests/test_model_authorization.py::test_attachment_revocation_window`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 取消直後に同じ版の添付を開く |
+- 受入テスト結果：合格（[実測1](items/tests-test_model_authorization-py--test_attachment_revocation_window-d650417cfd.md)）
+- ガイド：閲覧する人／文書：添付ファイルを取得するときに閲覧権を失っていたら、一覧から文書を開き直します。権限がなくなった版や添付は取得できません。（94-reader-revoked）
+  - light：[実画面](screenshots/guide-images/94-reader-revoked-light-original.png)・[操作箇所](screenshots/guide-images/94-reader-revoked-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-reader-revoked-dark-original.png)・[操作箇所](screenshots/guide-images/94-reader-revoked-dark-marked.png)
+- 画面：[ACCESS-040：閲覧承認の取消直後、同じ版の添付を取得できず、文書一覧からの開き直しを案内する。](screenshots/94-reader-revoked.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(file.status(),200)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(denied.status(),404)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.ok(!(await denied.body()).includes(Buffer.from("abc")))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(downloads,0)`（条件単独の実行結果なし）
+
+### ACCESS-041
+別接続で確定した取消・所属変更・新版公開を返却前に反映し、変更がなければ閲覧できる。
+
+受入テスト：`tests/test_model_authorization.py::test_revocation_during_read`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 閲覧中に別接続の取消・改訂後を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_model_authorization-py--test_revocation_during_read-replace-answers--d7e337b110.md)、[実測2](items/tests-test_model_authorization-py--test_revocation_during_read-replace-attachment--2f118fabcb.md)、[実測3](items/tests-test_model_authorization-py--test_revocation_during_read-replace-document--71d693378a.md)、[実測4](items/tests-test_model_authorization-py--test_revocation_during_read-replace-search--7416a34527.md)、[実測5](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-answers--d4df79ef4a.md)、[実測6](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-attachment--882d02dfa4.md)、[実測7](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-document--d8d7c55ec2.md)、[実測8](items/tests-test_model_authorization-py--test_revocation_during_read-revoke-search--2c1b9ce923.md)、[実測9](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-answers--747fd85317.md)、[実測10](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-attachment--fe630d7592.md)、[実測11](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-document--6335c08e4c.md)、[実測12](items/tests-test_model_authorization-py--test_revocation_during_read-transfer-search--88e5b658f1.md)、[実測13](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-answers--09f7f8d769.md)、[実測14](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-attachment--a699dc7484.md)、[実測15](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-document--f9acfbacd6.md)、[実測16](items/tests-test_model_authorization-py--test_revocation_during_read-unchanged-search--c597ce9f43.md)）
+- ガイド：閲覧する人／文書：文書を開いたまま別の利用者に閲覧権を取り消された場合、同じ版の添付を取得できません。文書一覧から開き直します。（100-revoked-midread）
+  - light：[実画面](screenshots/guide-images/100-revoked-midread-light-original.png)・[操作箇所](screenshots/guide-images/100-revoked-midread-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-revoked-midread-dark-original.png)・[操作箇所](screenshots/guide-images/100-revoked-midread-dark-marked.png)
+- 画面：[ACCESS-041：文書を開いたまま別の利用者に閲覧権を取り消された場合、同じ版の添付を取得できません。文書一覧から開き直します。](screenshots/100-revoked-midread.png)
+- 追試観測点：工程 `lifecycle`、`tests/e2e/flows/revocation145.cjs`、`[shelf-access-current]`（条件単独の実行結果なし）
+
+### ACCESS-042
+閲覧申請の取下げと差戻しの後に本人だけが理由を読め、前回の決裁を次の申請に使えない。
+
+受入テスト：`tests/test_governance.py::test_access_withdrawal`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 閲覧申請 | 閲覧申請を取り下げ、理由と再申請を確認する |
+| 承認する人 | 閲覧申請 | 申請を差し戻す |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_access_withdrawal-b82b69dd45.md)）
+- ガイド：閲覧する人／閲覧申請：承認待ちの自分の申請で「閲覧申請を取り下げる」を押します。取り下げの完了を確認し、再び必要になったら「再申請」を押して新しい承認状況を確認します。（94-access-withdrawn）
+  - light：[実画面](screenshots/guide-images/94-access-withdrawn-light-original.png)・[操作箇所](screenshots/guide-images/94-access-withdrawn-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-access-withdrawn-dark-original.png)・[操作箇所](screenshots/guide-images/94-access-withdrawn-dark-marked.png)
+- 画面：[ACCESS-042：申請者が自分の閲覧申請を取り下げると、完了の案内と再申請の操作が表示される。](screenshots/94-access-withdrawn.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await capture("94-access-withdrawn"`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await button("再申請").click()`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await page.getByText("承認待ち（1/2段階・管理者）"`（条件単独の実行結果なし）
+
+### ACCESS-043
+本人情報の同時更新と権限の混入を防ぎ、利用停止後は既存セッション・同名者・古い確認票を区別する。
+
+受入テスト：`tests/test_governance.py::test_profile_suspension`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 組織 | 本人のプロフィールを保存する |
+| 管理者 | 組織 | 利用停止を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_profile_suspension-0df5716528.md)）
+- ガイド：閲覧する人／組織：「自分のプロフィールを確認」を押し、氏名と表示名を入力して「プロフィールを保存」を押します。更新後にもう一度開き、保存した表示名を確認します。（94-profile-saved）
+  - light：[実画面](screenshots/guide-images/94-profile-saved-light-original.png)・[操作箇所](screenshots/guide-images/94-profile-saved-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-profile-saved-dark-original.png)・[操作箇所](screenshots/guide-images/94-profile-saved-dark-marked.png)
+- 画面：[ACCESS-043：本人のプロフィールを保存し、開き直すと更新した表示名が入力欄にある。](screenshots/94-profile-saved.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/profile_conflict111.cjs`、`[profile-conflict-no-overwrite]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal(denied.detail,"このアカウントの利用は停止されています。")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal((await api(peerToken,"profile",200)).display_name,names.display_name)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal(roster.find(row=>row.subject===target).status,"利用停止")`（条件単独の実行結果なし）
+
+### ACCESS-044
+文書管理者は未保存の条件で次回の公開・閲覧経路を試行し、旧申請と全保存行を変えずに確認できる。
+
+受入テスト：`tests/test_approval_preview.py::test_approval_preview`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 未保存の条件で次回の公開・閲覧経路を試行する |
+- 受入テスト結果：合格（[実測1](items/tests-test_approval_preview-py--test_approval_preview-647f759ad6.md)）
+- ガイド：執筆する人／編集・承認：文書の承認条件を編集し、「承認経路の試行」を開いて申請者を指定します。「保存せず承認経路を試行」で次回の条件と進行中の旧申請の経路を見比べます。試行だけでは保存されません。（105-route-trial-1280）
+  - light：[実画面](screenshots/guide-images/105-route-trial-1280-light-original.png)・[操作箇所](screenshots/guide-images/105-route-trial-1280-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/105-route-trial-1280-dark-original.png)・[操作箇所](screenshots/guide-images/105-route-trial-1280-dark-marked.png)
+- 画面：[ACCESS-044：全体・部署・順次の継承経路の試行と旧申請の再申請案内（1280px）。](screenshots/105-graph-layer-trial-1280.png)
+- 画面：[ACCESS-044：全体・部署・順次の継承経路の試行と旧申請の再申請案内（390px）。](screenshots/105-graph-layer-trial-390.png)
+- 画面：[ACCESS-044：未保存の条件で次回経路を試行し、申請中の経路と比較する（1280px）。](screenshots/105-route-trial-1280.png)
+- 画面：[ACCESS-044：未保存の条件で次回経路を試行し、申請中の経路と比較する（390px）。](screenshots/105-route-trial-390.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_preview105.cjs`、`assert.deepEqual(shown.saved.publication,saved)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_preview105.cjs`、`assert.deepEqual(shown.candidate.publication,candidate)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_preview105.cjs`、`[approval-preview-invalidated-on-edit]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_preview105.cjs`、`assert.equal(persisted.settings.sequence,submitted.sequence)`（条件単独の実行結果なし）
+
+### ACCESS-045
+閲覧承認は並列段階と条件付き段階の全決定を待ち、担当資格の喪失・再送・別文書の干渉を拒む。
+
+受入テスト：`tests/test_approval_graph.py::test_parallel_access_graph`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 閲覧申請 | 並列段階を選択し閲覧承認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_approval_graph-py--test_parallel_access_graph-a--deb420cedd.md)、[実測2](items/tests-test_approval_graph-py--test_parallel_access_graph-b--c8396affbe.md)）
+- ガイド：承認する人／閲覧申請：並列承認が有効な環境では、閲覧申請の図に自分が判断できる段階が表示されます。対象段階を選択し承認すると、残りの段階が終わるまで閲覧権は付与されません。（105-graph-access-1280）
+  - light：[実画面](screenshots/guide-images/105-graph-access-1280-light-original.png)・[操作箇所](screenshots/guide-images/105-graph-access-1280-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/105-graph-access-1280-dark-original.png)・[操作箇所](screenshots/guide-images/105-graph-access-1280-dark-marked.png)
+- 画面：[ACCESS-045：閲覧承認で自分が判断できる並列段階を表示する（1280px）。](screenshots/105-graph-access-1280.png)
+- 画面：[ACCESS-045：閲覧承認で自分が判断できる並列段階を表示する（390px）。](screenshots/105-graph-access-390.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph105.cjs`、`assert.equal((await verified.json()).status,stage==="s1"?"承認済み":"承認待ち")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph105.cjs`、`assert.equal((await api(path,"GET",undefined,reader)).id,proposal.draft)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph_layers105.cjs`、`assert.deepEqual(routeIds(access.steps.map(decoded)),routeIds(trial.candidate.access_graph))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph_layers105.cjs`、`assert.equal(voted.status,stage===dept.id+"/s1"?"承認済み":"承認待ち")`（条件単独の実行結果なし）
+
+### ACCESS-046
+停止前に所属外の審査・委任・既承認の影響を照合し、古い票と停止後の経路を拒否する。同名の別人と残る管理者の操作を保持する。
+
+受入テスト：`tests/test_governance.py::test_suspension_approval_impact`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 利用停止の影響を確認して確定する |
+| 閲覧する人 | 文書 | 別タブで利用停止後の状態を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_suspension_approval_impact-445ed13368.md)）
+- ガイド：管理者／組織：利用停止の影響範囲で所属外の審査、委任された申請、承認済みの閲覧権を照合します。確認中に内容が変わった場合は最新の影響範囲を取り直します。（100-suspension-impact）
+  - light：[実画面](screenshots/guide-images/100-suspension-impact-light-original.png)・[操作箇所](screenshots/guide-images/100-suspension-impact-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-suspension-impact-dark-original.png)・[操作箇所](screenshots/guide-images/100-suspension-impact-dark-marked.png)
+- 画面：[ACCESS-046：利用停止の影響範囲で所属外の審査、委任された申請、承認済みの閲覧権を照合します。確認中に内容が変わった場合は最新の影響範囲を取り直します。](screenshots/100-suspension-impact.png)
+- 画面：[ACCESS-046：停止対象の所属外公開審査・委任申請・承認済み閲覧権と操作中の管理者を確認する。](screenshots/111-suspension-impact.png)
+- 画面：[ACCESS-046：同一の既存セッションを保持していた別タブも閉じ、停止後に旧操作を送らない。](screenshots/111-suspension-other-tab.png)
+- 画面：[ACCESS-046：利用停止後の既存タブから保存を試みると拒否され、プロフィール編集を閉じてログイン画面に戻る。](screenshots/111-suspension-session.png)
+- 画面：[ACCESS-046：確認中に審査が進んだ旧影響票を拒否し、最新の影響範囲を明示して再確認する。](screenshots/111-suspension-stale-impact.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`[suspension-direct-impact]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`[suspension-delegated-impact]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`[suspension-grant-impact]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.deepEqual(applied.impact,after)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal((await staleDecision).status(),409)`（条件単独の実行結果なし）
+
+### ACCESS-047
+順次とDAGの停止・移管後の既投票と未投票を照合し、残る担当者による正当な承認だけを認める。
+
+受入テスト：`tests/test_approval_graph.py::test_suspension_graph_and_legacy_routes`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 停止・移管後の承認資格を確認する |
+| 承認する人 | 編集・承認 | 順次・並列の残る段階を承認する |
+| 承認する人 | 閲覧申請 | 順次・並列の閲覧承認を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-positive-access-False--51b6c69157.md)、[実測2](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-positive-access-True--7c3633135b.md)、[実測3](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-positive-publication-Fals-b8914339cc.md)、[実測4](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-positive-publication-True-4052fb7459.md)、[実測5](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-unvoted-negative-access-F-009991871d.md)、[実測6](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-unvoted-negative-access-T-6181538bd5.md)、[実測7](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-unvoted-negative-publicat-772f8d393b.md)、[実測8](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-unvoted-negative-publicat-fa94b21e9f.md)、[実測9](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-voted-negative-access-Fal-a92c500a53.md)、[実測10](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-voted-negative-access-Tru-cfddde4d7b.md)、[実測11](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-voted-negative-publicatio-efc16ca392.md)、[実測12](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-move-voted-negative-publicatio-e114516e9d.md)、[実測13](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-completed-access-False--384c861fd4.md)、[実測14](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-completed-access-True--71cd1e3a25.md)、[実測15](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-completed-publication-Fal-2d386deb9e.md)、[実測16](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-completed-publication-Tru-28ba68f397.md)、[実測17](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-negative-access-F-c3d70cc527.md)、[実測18](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-negative-access-T-3c5a642a9c.md)、[実測19](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-negative-publicat-a727d1c533.md)、[実測20](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-negative-publicat-63ef887c0f.md)、[実測21](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-positive-access-F-58dd72f2d9.md)、[実測22](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-positive-access-T-b1cba58ccd.md)、[実測23](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-positive-publicat-06354e9c07.md)、[実測24](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-unvoted-positive-publicat-c4dc91a28d.md)、[実測25](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-voted-negative-access-Fal-72275b4eb6.md)、[実測26](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-voted-negative-access-Tru-1ed4f127e0.md)、[実測27](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-voted-negative-publicatio-b6f90cb46d.md)、[実測28](items/tests-test_approval_graph-py--test_suspension_graph_and_legacy_routes-stop-voted-negative-publicatio-97e4468672.md)）
+- ガイド：承認する人／編集・承認：順次・並列承認で担当グループの一人が利用停止されても有効な担当者が残っている未承認段階は処理できます。停止前に担当者が投じた無効な票を利用して公開や閲覧承認を確定することはできません。（100-graph-remaining-approver）
+  - light：[実画面](screenshots/guide-images/100-graph-remaining-approver-light-original.png)・[操作箇所](screenshots/guide-images/100-graph-remaining-approver-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-graph-remaining-approver-dark-original.png)・[操作箇所](screenshots/guide-images/100-graph-remaining-approver-dark-marked.png)
+- 画面：[ACCESS-047：順次・並列承認で担当グループの一人が利用停止されても有効な担当者が残っている未承認段階は処理できます。停止前に担当者が投じた無効な票を利用して公開や閲覧承認を確定することはできません。](screenshots/100-graph-remaining-approver.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`shared unvoted stage remains eligible`（条件単独の実行結果なし）
+
+### ACCESS-048
+両機能を停止しても表付き公開版と承認中の原本を保持し、旧クライアントによる表の消失・段階の省略・権限の早期付与を拒む。
+
+受入テスト：`tests/test_approval_graph.py::test_joint_graph_native_off_transition`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 表付き公開版を機能停止後も読む |
+| 執筆する人 | 編集・承認 | 機能停止後の表付き原本を保つ |
+| 承認する人 | 閲覧申請 | 並列承認を省略できないことを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_approval_graph-py--test_joint_graph_native_off_transition-a--0f4335acc3.md)、[実測2](items/tests-test_approval_graph-py--test_joint_graph_native_off_transition-b--3dd9de6585.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#access-048)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### ACCESS-053
+本人が必要なときだけ確認済みの連絡先を照合し、未確認・別人・取得失敗を開示せず、同期で氏名や所属を上書きしない。
+
+受入テスト：`tests/test_governance.py::test_verified_profile_contact`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 組織 | 自分のプロフィールで必要なときだけ連絡先を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_verified_profile_contact-e6e159df54.md)）
+- ガイド：閲覧する人／組織：組織で自分のプロフィールを開き、「確認済みの連絡先を確認」を押します。本人の現在の確認済み情報だけを表示し、プロフィールの保存値は変更しません。（100-profile-contact-open）
+  - light：[実画面](screenshots/guide-images/100-profile-contact-open-light-original.png)・[操作箇所](screenshots/guide-images/100-profile-contact-open-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-profile-contact-open-dark-original.png)・[操作箇所](screenshots/guide-images/100-profile-contact-open-dark-marked.png)
+- ガイド：閲覧する人／組織：連絡先の取得に失敗したときは未確認と表示します。以前の確認値を現在の情報として残しません。必要なら再度照合してください。（100-profile-contact-unconfirmed）
+  - light：[実画面](screenshots/guide-images/100-profile-contact-unconfirmed-light-original.png)・[操作箇所](screenshots/guide-images/100-profile-contact-unconfirmed-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-profile-contact-unconfirmed-dark-original.png)・[操作箇所](screenshots/guide-images/100-profile-contact-unconfirmed-dark-marked.png)
+- 画面：[ACCESS-053：確認済みの連絡先を照合する前の入口、明示操作と既存氏名の維持を確認する。](screenshots/100-profile-contact-open.png)
+- 画面：[ACCESS-053：再取得が失敗したときに以前の連絡先を画面や保存値に残さない。](screenshots/100-profile-contact-unconfirmed.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/profile_conflict111.cjs`、`[profile-contact-keeps-dirty]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/profile_conflict111.cjs`、`assert.equal(contact.headers()["cache-control"],"private, no-store")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/profile_conflict111.cjs`、`[profile-contact-read-only]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/profile_conflict111.cjs`、`assert.equal(await second.getByText("連絡先：browser-contact@example.invalid",{exact:true}).count(),0)`（条件単独の実行結果なし）
+
+### ACCESS-054
+利用停止前に発行された同じセッションでも、停止確定後の本人情報・委任・文書操作を拒み、連絡先照合中の停止も反映する。
+
+受入テスト：`tests/test_governance.py::test_stopped_contact_session`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 組織 | 停止前に表示していたプロフィールを更新する |
+| 管理者 | 組織 | 利用停止を確定し旧セッションを失効させる |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_stopped_contact_session-87ca6fe768.md)）
+- ガイド：閲覧する人／組織：アカウントが利用停止になると、以前にログインしたタブでも操作が拒否されます。ログイン画面に戻り、古い入力からの操作は続けられません。（100-stopped-session）
+  - light：[実画面](screenshots/guide-images/100-stopped-session-light-original.png)・[操作箇所](screenshots/guide-images/100-stopped-session-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-stopped-session-dark-original.png)・[操作箇所](screenshots/guide-images/100-stopped-session-dark-marked.png)
+- 画面：[ACCESS-054：利用停止前のタブが実403でログイン画面に戻り、他のタブの操作も失効する。](screenshots/100-stopped-session.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`[suspension-shared-token-removed]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`[suspension-token-not-restored]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/suspension111.cjs`、`assert.equal(await second.page.getByRole("button",{name:"プロフィールを保存",exact:true}).count(),0)`（条件単独の実行結果なし）
+
+### KNOW-002
+語の異なる観点でも意味の近い公開節を提案し無関係な節を除く。
+
+受入テスト：`tests/test_embeddings.py::test_semantic_retrieval`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 意味の近い公開文書を検索する |
+- 受入テスト結果：合格（[実測1](items/tests-test_embeddings-py--test_semantic_retrieval-7641c60511.md)）
+- ガイド：閲覧する人／文書：文書一覧で本文とは別の言い方で検索できます。意味の近い公開文書が候補として表示されます。参照できる文書から関連する内容を確認します。（100-semantic-search）
+  - light：[実画面](screenshots/guide-images/100-semantic-search-light-original.png)・[操作箇所](screenshots/guide-images/100-semantic-search-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-semantic-search-dark-original.png)・[操作箇所](screenshots/guide-images/100-semantic-search-dark-marked.png)
+- 画面：[KNOW-002：文書一覧で本文とは別の言い方で検索できます。意味の近い公開文書が候補として表示されます。参照できる文書から関連する内容を確認します。](screenshots/100-semantic-search.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.ok(hits.some(h=>h.document===relevant.id&&h.revision===relevant.published&&h.section===1))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.ok(!hits.some(h=>h.document===unrelated.id))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.equal(await search.locator("article strong").filter({hasText:/^食事手順（合成）$/}).count(),0)`（条件単独の実行結果なし）
+
+### KNOW-003
+本文と質問が対応するときだけ版と節を付けて引用する。
+
+受入テスト：`tests/test_publication.py::test_answer`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 根拠を調べる |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_answer-b9f4eff7b8.md)）
+- ガイド：閲覧する人／質問：質問を入力し、「根拠を調べる」で公開文書の引用を確認します。（question）
+  - light：[実画面](screenshots/guide-images/question-light-original.png)・[操作箇所](screenshots/guide-images/question-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/question-dark-original.png)・[操作箇所](screenshots/guide-images/question-dark-marked.png)
+- 画面：[質問を入力して引用付きの回答を求められる。](screenshots/question.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(reply.answer,answer)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual(reply.citations.map(c=>[c.document,c.revision,c.section]),[[guide.id,current.published,1]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual([missing.status,missing.citations],["根拠不足",[]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.match(grounded,/revision=[a-f0-9]{32}&section=1/)`（条件単独の実行結果なし）
+
+### KNOW-004
+承認済み規程と版・節の引用から三値を再現し、失効した閲覧権を確認する。
+
+受入テスト：`tests/test_publication.py::test_grounded_review`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 承認済み規程と根拠で判定する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_grounded_review-a4b425798c.md)）
+- ガイド：承認する人／レビュー：承認済み規程の判断では、参照する節と原文の引用を指定します。過去の判定の再現にレビューIDを入力すると、同じ版の根拠と結果を確認できます。（100-replayed-grounding）
+  - light：[実画面](screenshots/guide-images/100-replayed-grounding-light-original.png)・[操作箇所](screenshots/guide-images/100-replayed-grounding-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-replayed-grounding-dark-original.png)・[操作箇所](screenshots/guide-images/100-replayed-grounding-dark-marked.png)
+- 画面：[KNOW-004：承認済み規程の判断では、参照する節と原文の引用を指定します。過去の判定の再現にレビューIDを入力すると、同じ版の根拠と結果を確認できます。](screenshots/100-replayed-grounding.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[fact-corrected-write-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[replay-corrected-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.equal(await proof.innerText(),initialProof)`（条件単独の実行結果なし）
+
+### KNOW-005
+担当者が文書を承認し、公開した版の引用を根拠に規程の判定を再現できる。
+
+受入テスト：`tests/test_http_contracts.py::test_approval_and_review_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 承認した規程の判定・再現を確認する |
+| 承認する人 | 編集・承認 | 文書を承認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_http_contracts-py--test_approval_and_review_contract-9c3413c6f1.md)）
+- ガイド：承認する人／レビュー：承認済みの規程を選び、「観点を確認」を押します。入力した事実に対する判定と引用元を確認します。同じ版の記録から判定を再現します。（94-rule-approved）
+  - light：[実画面](screenshots/guide-images/94-rule-approved-light-original.png)・[操作箇所](screenshots/guide-images/94-rule-approved-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-rule-approved-dark-original.png)・[操作箇所](screenshots/guide-images/94-rule-approved-dark-marked.png)
+- 画面：[KNOW-005：承認された規程から観点の確認へ進める。](screenshots/94-rule-approved.png)
+- 画面：[KNOW-005：承認した規程で判定を確定し、OKの根拠を確認する。](screenshots/94-rule-evaluated.png)
+- 画面：[KNOW-005：保存した判定を開き直し、同じレビューIDと根拠を確認する。](screenshots/94-rule-replayed.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[fact-corrected-write-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.ok(writesForFact[1].facts[0].document && writesForFact[1].facts[0].revision)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[replay-backend-rejected]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.equal(await proof.innerText(),initialProof)`（条件単独の実行結果なし）
+
+### KNOW-006
+通常のHTTP入口から公開・検索・回答・監査・通知を一巡する。
+
+受入テスト：`tests/test_api.py::test_portal_journey`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 文書を検索し公開版を読む |
+| 閲覧する人 | 質問 | 回答と引用を確認する |
+| 執筆する人 | 編集・承認 | 文書を公開する |
+| 監査担当 | 閲覧状況 | 集計を確認する |
+| 閲覧する人 | 公開通知 | 通知を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_api-py--test_portal_journey-3a81329485.md)）
+- ガイド：閲覧する人／文書：文書名か本文の語句を入力し、「検索」を押します。（search）
+  - light：[実画面](screenshots/guide-images/search-light-original.png)・[操作箇所](screenshots/guide-images/search-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/search-dark-original.png)・[操作箇所](screenshots/guide-images/search-dark-marked.png)
+- 画面：[KNOW-006：二段目で差し戻した後、読者の文書内AIは旧公開版の提出期日を引用し、旧版の該当箇所を強調する（1280px）。](screenshots/145-returned-citation-1280.png)
+- 画面：[KNOW-006：二段目で差し戻した後、読者の文書内AIは旧公開版の提出期日を引用し、旧版の該当箇所を強調する（390px）。](screenshots/145-returned-citation-390.png)
+- 画面：[質問に対して公開文書の該当箇所が回答に表示される。](screenshots/answer.png)
+- 画面：[組織を保存すると一覧にプロジェクト名が表示される。](screenshots/group.png)
+- 画面：[閲覧数・閲覧者数・引用数に操作の結果が反映される。](screenshots/metrics.png)
+- 画面：[文書の検索欄を確認できる。](screenshots/search.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.deepEqual(rows.map(r=>[r.document,r.revision]),[[doc.id,old]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.deepEqual(result.citations.map(c=>[c.document,c.revision,c.section]),[[doc.id,revision,1]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.equal(published.published,newer)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.equal(await page.getByText(oldText,{exact:true}).count(),0)`（条件単独の実行結果なし）
+
+### KNOW-007
+規程の確認者は根拠の真偽・不足・空の組合せから三値を一意に判断できる。
+
+受入テスト：`tests/test_controls.py::test_decision_table`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 規程の観点を判定する |
+- 受入テスト結果：合格（[実測1](items/tests-test_controls-py--test_decision_table-1ddedf6192.md)）
+- ガイド：承認する人／レビュー：規程の観点ごとに適合・不適合・根拠不足を判断して確定します。必要な観点が適合ならOK、不適合があればNG、根拠を確認できない場合は根拠不足と表示されます。（100-three-valued）
+  - light：[実画面](screenshots/guide-images/100-three-valued-light-original.png)・[操作箇所](screenshots/guide-images/100-three-valued-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-three-valued-dark-original.png)・[操作箇所](screenshots/guide-images/100-three-valued-dark-marked.png)
+- 画面：[KNOW-007：規程の観点ごとに適合・不適合・根拠不足を判断して確定します。必要な観点が適合ならOK、不適合があればNG、根拠を確認できない場合は根拠不足と表示されます。](screenshots/100-three-valued.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.equal(persisted.verdict,expected)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.equal(response.request().postDataJSON().facts[0].holds,false)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.deepEqual(response.request().postDataJSON().facts,[])`（条件単独の実行結果なし）
+
+### KNOW-035
+同じ検索語が公開・要申請文書にある場合の結果・節・引用・件数と直接取得を権限変更前後で照合する。
+
+受入テスト：`tests/test_model_authorization.py::test_search_revocation_projection`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 権限変更前後に文書を検索する |
+| 閲覧する人 | 質問 | 回答の引用を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_model_authorization-py--test_search_revocation_projection-787c0d7a5b.md)）
+- ガイド：閲覧する人／文書：文書一覧で語句を入力して検索します。閲覧承認が取り消された文書は、再検索しても表示されません。閲覧可能な文書の結果を確認します。（94-after-revocation）
+  - light：[実画面](screenshots/guide-images/94-after-revocation-light-original.png)・[操作箇所](screenshots/guide-images/94-after-revocation-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-after-revocation-dark-original.png)・[操作箇所](screenshots/guide-images/94-after-revocation-dark-marked.png)
+- 画面：[KNOW-035：同じ検索語を含む2件から、閲覧承認の取消後は一般公開の1件だけが残る。](screenshots/94-after-revocation.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(revoked.status,"取消済み")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual(ids(await hits.json()),visible)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.ok(!(await view.locator("article").innerText()).includes(limited))`（条件単独の実行結果なし）
+
+### KNOW-036
+根拠不足の問い合わせは明示操作時だけ生成され、質問・本文や他人の受付番号を引き継がない。
+
+受入テスト：`tests/test_governance.py::test_answer_handoff_requires_owner`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 根拠不足の回答から問い合わせる |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_answer_handoff_requires_owner-db8782cd00.md)）
+- ガイド：閲覧する人／質問：回答に根拠不足と表示された場合は、「この回答について運営に問い合わせる」を押します。要求IDで受け付けた案内を確認します。ボタンを押すだけで回答が確定するわけではありません。（100-answer-insufficient）
+  - light：[実画面](screenshots/guide-images/100-answer-insufficient-light-original.png)・[操作箇所](screenshots/guide-images/100-answer-insufficient-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-answer-insufficient-dark-original.png)・[操作箇所](screenshots/guide-images/100-answer-insufficient-dark-marked.png)
+- 画面：[KNOW-036：閲覧者が根拠不足の状態から問い合わせボタンを押す前に、本人が選べる操作を表示する。](screenshots/100-answer-insufficient.png)
+- 画面：[KNOW-036：根拠不足の回答から、本人が問い合わせボタンを押した後に受付を案内する。](screenshots/94-answer-ticket.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual([missing.status,missing.citations],["根拠不足",[]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(handoffs,0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.ok(inquiry.reporter==="reader"&&inquiry.trace===missing.request_id&&inquiry.status==="受付")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(handoffs,1)`（条件単独の実行結果なし）
+
+### KNOW-037
+固定の公開節で推論障害・件数不一致・不正ベクトル時は語彙検索の根拠だけを使う。
+
+受入テスト：`tests/test_embeddings.py::test_model_failure_falls_back`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 推論障害時の回答と根拠を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_embeddings-py--test_model_failure_falls_back-c6325b7b0b.md)）
+- ガイド：閲覧する人／質問：推論の一部が利用できない場合でも、公開文書の語句から根拠を確認できれば引用を表示します。根拠が見つからなければ根拠不足と表示します。（100-fallback-grounding）
+  - light：[実画面](screenshots/guide-images/100-fallback-grounding-light-original.png)・[操作箇所](screenshots/guide-images/100-fallback-grounding-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-fallback-grounding-dark-original.png)・[操作箇所](screenshots/guide-images/100-fallback-grounding-dark-marked.png)
+- 画面：[KNOW-037：推論の一部が利用できない場合でも、公開文書の語句から根拠を確認できれば引用を表示します。根拠が見つからなければ根拠不足と表示します。](screenshots/100-fallback-grounding.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.deepEqual(rescued.citations.map(h=>[h.document,h.revision,h.section]),[[fallback.id,fallback.published,1]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.equal(missing.status,"根拠不足")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.deepEqual(missing.citations,[])`（条件単独の実行結果なし）
+
+### KNOW-038
+候補が未許可の文書・別版を返しても本文を開示せず、権限のある正本だけを回答と監査に使う。
+
+受入テスト：`tests/test_model_authorization.py::test_answer_candidate_boundary`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 許可された版・節だけが引用されることを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_model_authorization-py--test_answer_candidate_boundary-7e693a55db.md)）
+- ガイド：閲覧する人／質問：公開文書への質問で、閲覧を許可された版と節だけが回答の引用に表示されます。引用先を開いて根拠の版と節を確認します。（100-candidate-boundary）
+  - light：[実画面](screenshots/guide-images/100-candidate-boundary-light-original.png)・[操作箇所](screenshots/guide-images/100-candidate-boundary-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-candidate-boundary-dark-original.png)・[操作箇所](screenshots/guide-images/100-candidate-boundary-dark-marked.png)
+- 画面：[KNOW-038：公開文書への質問で、閲覧を許可された版と節だけが回答の引用に表示されます。引用先を開いて根拠の版と節を確認します。](screenshots/100-candidate-boundary.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.deepEqual(answer.citations.map(h=>[h.document,h.revision,h.section]),[[boundary.id,boundary.published,1]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.ok(!JSON.stringify(answer).includes(hidden.id))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.equal(await source.count(),1)`（条件単独の実行結果なし）
+
+### KNOW-039
+分類値の別名・判定語・除外語を表示範囲内で使い、同名の別分類や権限に影響させない。
+
+受入テスト：`tests/test_governance.py::test_dictionary_scope`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 分類候補の辞書を設定する |
+| 閲覧する人 | 文書 | 分類値を検索する |
+| 執筆する人 | 編集・承認 | 本文から対象分類だけを提案する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_dictionary_scope-39d020f30d.md)）
+- ガイド：執筆する人／編集・承認：本文から分類候補を選択すると、自分が参照できる分類の別名や判定語から候補を表示します。除外語が含まれる分類は候補になりません。（100-dictionary-scope）
+  - light：[実画面](screenshots/guide-images/100-dictionary-scope-light-original.png)・[操作箇所](screenshots/guide-images/100-dictionary-scope-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-dictionary-scope-dark-original.png)・[操作箇所](screenshots/guide-images/100-dictionary-scope-dark-marked.png)
+- 画面：[KNOW-039：本文から分類候補を選択すると、自分が参照できる分類の別名や判定語から候補を表示します。除外語が含まれる分類は候補になりません。](screenshots/100-dictionary-scope.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.ok(visible.some(g=>g.id===first.id)&&!visible.some(g=>g.id===second.id))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[]);`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.deepEqual(await picker.evaluate(el=>Array.from(el.selectedOptions).map(o=>o.value)),[first.id])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.equal(await picker.locator("option[value='"+second.id+"']").count(),0)`（条件単独の実行結果なし）
+
+### KNOW-040
+期限の質問には関連する見出しで一つに定まる原文を示し、候補が複数なら断定しない。
+
+受入テスト：`tests/test_embeddings.py::test_deadline_evidence`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 期限について質問する |
+| 閲覧する人 | 文書 | 文書内で期限について質問する |
+- 受入テスト結果：合格（[実測1](items/tests-test_embeddings-py--test_deadline_evidence-5182d9c117.md)）
+- ガイド：閲覧する人／質問：期限の質問では公開文書の根拠を確認します。期限を一つに特定できない場合は、根拠不足となり断定しません。（100-deadline-ambiguity）
+  - light：[実画面](screenshots/guide-images/100-deadline-ambiguity-light-original.png)・[操作箇所](screenshots/guide-images/100-deadline-ambiguity-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-deadline-ambiguity-dark-original.png)・[操作箇所](screenshots/guide-images/100-deadline-ambiguity-dark-marked.png)
+- 画面：[KNOW-040：期限の質問では公開文書の根拠を確認します。期限を一つに特定できない場合は、根拠不足となり断定しません。](screenshots/100-deadline-ambiguity.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.equal(definite.answer,"5営業日以内。")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.deepEqual(definite.citations.map(h=>[h.document,h.revision]),[[deadline.id,deadline.published]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/knowledge_gap100.cjs`、`assert.equal(ambiguous.status,"根拠不足")`（条件単独の実行結果なし）
+
+### OPS-030
+本人の履歴・所属監査・運営受付を分け、失効後の詳細と問い合わせを拒否し本文とトークンを保存しない。
+
+受入テスト：`tests/test_governance.py::test_activity_inquiry_access`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 操作履歴 | 操作の詳細を開き要求IDで問い合わせる |
+| 監査担当 | 閲覧状況 | 所属の監査を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_activity_inquiry_access-d10a89f9a5.md)）
+- ガイド：閲覧する人／操作履歴：「操作の詳細」で対象の操作を開き、「この要求IDで運営に問い合わせる」を押します。（inquiry）
+  - light：[実画面](screenshots/guide-images/inquiry-light-original.png)・[操作箇所](screenshots/guide-images/inquiry-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/inquiry-dark-original.png)・[操作箇所](screenshots/guide-images/inquiry-dark-marked.png)
+- 画面：[OPS-030：自分の操作の詳細から、要求IDに対応する問い合わせを始められる。](screenshots/inquiry.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await docLink("所属組織の監査").count(),0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await capture("inquiry"`（条件単独の実行結果なし）
+
+### OPS-045
+問い合わせの担当交代後は旧担当の回答を拒み、回答の再送・完了の重複でも履歴と通知を増やさない。
+
+受入テスト：`tests/test_governance.py::test_inquiry_thread`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 操作履歴 | 問い合わせに回答して完了する |
+| 閲覧する人 | 公開通知 | 回答の通知を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_inquiry_thread-a4535b7471.md)）
+- ガイド：管理者／操作履歴：「自分のタスクを開く」で受付中の問い合わせを探し、「担当する」を押します。回答を入力して「回答を送る」を押し、入力した回答が記録されたことを確認します。（100-inquiry-response）
+  - light：[実画面](screenshots/guide-images/100-inquiry-response-light-original.png)・[操作箇所](screenshots/guide-images/100-inquiry-response-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-inquiry-response-dark-original.png)・[操作箇所](screenshots/guide-images/100-inquiry-response-dark-marked.png)
+- 画面：[OPS-045：担当を引き受けた管理者が回答内容を入力し、送信する操作を確認する。](screenshots/100-inquiry-response.png)
+- 画面：[UI-036：スマートフォン幅で受付済みの回答にフォーカスが戻り、再送する操作は表示しない。](screenshots/108-inquiry-acknowledged.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（1280px・ダーク）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-1280-dark.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（1280px・ライト）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-1280-light.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（390px・ダーク）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-390-dark.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（390px・ライト）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-390-light.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/inquiry_reply108.cjs`、`[inquiry-answer-length-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/inquiry_reply108.cjs`、`[inquiry-answer-single-post]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/inquiry_reply108.cjs`、`[inquiry-answer-single-notice]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/inquiry_race108.cjs`、`[inquiry-race-single-commit]`（条件単独の実行結果なし）
+
+### OPS-051
+利用者と公開状態で集計範囲を絞り、所属監査の出力を要求IDと期間で限定する。
+
+受入テスト：`tests/test_governance.py::test_usage_and_audit_export`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 閲覧状況 | 文書横断で集計する |
+| 監査担当 | 閲覧状況 | 閲覧明細と所属監査を確認して出力する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_usage_and_audit_export-00d9fcebe0.md)）
+- ガイド：監査担当／閲覧状況：開始日と終了日を指定して「文書横断で集計」を押します。監査記録は「所属組織の監査を出力」を開き、監査用の開始日・終了日と文書IDなどを指定して「監査記録を検索」を押します。検索結果を確認して「監査記録を出力」を押します。取得したaudit.jsonには同じ検索時点の許可範囲の全記録だけが含まれます。（100-audit-export）
+  - light：[実画面](screenshots/guide-images/100-audit-export-light-original.png)・[操作箇所](screenshots/guide-images/100-audit-export-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-audit-export-dark-original.png)・[操作箇所](screenshots/guide-images/100-audit-export-dark-marked.png)
+- 画面：[OPS-051：監査担当が対象文書と監査期間の検索結果を確認し、同じ検索票で全記録を出力する操作。](screenshots/100-audit-export.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ライト）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ダーク）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts-1280-dark.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ライト）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts-1280-light.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ダーク）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts-390-dark.png)
+- 画面：[OPS-051 / UI-003：担当部署の名簿を扱う監査担当の閲覧状況（320px・ライト）。監査出力欄をキーボードで閉じた後も、180字の合成所属名が表内で折り返され、監査の操作に重ならない。](screenshots/usage-group-closed-narrow.png)
+- 画面：[OPS-051 / UI-003：担当部署の名簿を扱う監査担当の閲覧状況（320px・ライト）。監査出力欄をキーボードで開いた後も、180字の合成所属名が表内で折り返され、監査の操作に重ならない。](screenshots/usage-group-open-narrow.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ライト）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ダーク）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry-1280-dark.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ライト）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry-1280-light.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ダーク）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry-390-dark.png)
+- 画面：[OPS-051：監査担当には現在の所属で参照できる文書の集計と明細だけを表示する。](screenshots/usage-scope.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-audit-search-required]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-audit-export-snapshot]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-audit-export-all-pages]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-audit-export-file]`（条件単独の実行結果なし）
+
+### OPS-053
+兼務は一人として集計し、異動で閲覧権がなくなった後も所属監査の履歴は保持する。
+
+受入テスト：`tests/test_governance.py::test_usage_after_membership_move`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 監査担当 | 閲覧状況 | 異動後の集計範囲と所属監査履歴を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_usage_after_membership_move-533c00ae84.md)）
+- ガイド：監査担当／閲覧状況：「文書横断で集計」で現在の名簿に基づく利用状況を確認します。兼務者は一人として数えます。異動で閲覧範囲外になった人の利用数は集計には含めませんが、正当な監査担当が開く閲覧明細には過去の履歴が残ります。（100-usage-after-move）
+  - light：[実画面](screenshots/guide-images/100-usage-after-move-light-original.png)・[操作箇所](screenshots/guide-images/100-usage-after-move-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-usage-after-move-dark-original.png)・[操作箇所](screenshots/guide-images/100-usage-after-move-dark-marked.png)
+- 画面：[OPS-053：兼務を一人と数え、異動後に集計数から対象者を除いても過去の閲覧明細を保持する。](screenshots/100-usage-after-move.png)
+- 画面：[OPS-051：監査担当には現在の所属で参照できる文書の集計と明細だけを表示する。](screenshots/usage-scope.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-single-affiliation]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-membership-move]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-membership-history]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/usage126.cjs`、`[usage-membership-history-screen]`（条件単独の実行結果なし）
+
+### OPS-059
+監査担当は要求ID・文書・日付・操作で実際の承認判断と版を照合し、許可された全頁と出力を同じ時点で読む。途中失効・遅延確定は取り直す。
+
+受入テスト：`tests/test_governance.py::test_audit_scope_snapshot`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 監査担当 | 閲覧状況 | 検索時点・条件別の監査記録と全ページを出力する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_audit_scope_snapshot-28580791d6.md)）
+- ガイド：監査担当／閲覧状況：監査記録を要求ID・文書・期間・操作で絞ります。同じ検索時点の各ページを確認し、検索結果と同じ全記録を出力できます。権限を失った場合は検索し直します。（100-audit-snapshot）
+  - light：[実画面](screenshots/guide-images/100-audit-snapshot-light-original.png)・[操作箇所](screenshots/guide-images/100-audit-snapshot-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-audit-snapshot-dark-original.png)・[操作箇所](screenshots/guide-images/100-audit-snapshot-dark-marked.png)
+- 画面：[OPS-059：監査記録を要求ID・文書・期間・操作で絞ります。同じ検索時点の各ページを確認し、検索結果と同じ全記録を出力できます。権限を失った場合は検索し直します。](screenshots/100-audit-snapshot.png)
+- 画面：[OPS-059：スマホ幅で検索時点と監査記録の全件数・第1頁を確認する。](screenshots/114-audit-first-mobile.png)
+- 画面：[OPS-059：所属から外された後の出力を拒否し、再検索で許可範囲だけを表示する。](screenshots/114-audit-revoked-desktop.png)
+- 画面：[OPS-059：同じ検索時点の第2頁を開き、全頁と同じ記録を保存できる。](screenshots/114-audit-second-desktop.png)
+- 画面：[OPS-059：同じ文書・操作に要求IDを追加して、該当記録だけを照合する。](screenshots/114-audit-trace-desktop.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/audit114.cjs`、`assert.deepEqual(cells.map(row=>row[1]),data.rows.map(row=>row.trace))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/audit114.cjs`、`assert.deepEqual(exported,[...first.rows,...second.rows])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/audit114.cjs`、`assert.equal(downloads,0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/audit114.cjs`、`assert.deepEqual(current.rows,[])`（条件単独の実行結果なし）
+
+### OPS-063
+同じ要求IDでも本人・所属監査に許可された履歴だけを時刻順に投影し、他人・範囲外・失効後の調査を拒否する。
+
+受入テスト：`tests/test_governance.py::test_activity_trace_summary`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 操作履歴 | 自分の操作の要求IDから詳細を確認する |
+| 監査担当 | 操作履歴 | 所属組織の監査で参照可能な要求IDを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_activity_trace_summary-586d8d1eeb.md)）
+- ガイド：管理者／操作履歴：操作履歴の「操作の詳細」を押すと、同じ要求IDで参照可能な操作だけの件数と時間帯を表示します。必要ならこの要求IDで運営に問い合わせます。（100-activity-self）
+  - light：[実画面](screenshots/guide-images/100-activity-self-light-original.png)・[操作箇所](screenshots/guide-images/100-activity-self-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-activity-self-dark-original.png)・[操作箇所](screenshots/guide-images/100-activity-self-dark-marked.png)
+- ガイド：監査担当／操作履歴：所属組織の監査から操作の詳細を開くと、参照権限のある範囲の記録だけを同じ要求IDでまとめます。件数と操作時間帯を確認できます。（100-activity-org）
+  - light：[実画面](screenshots/guide-images/100-activity-org-light-original.png)・[操作箇所](screenshots/guide-images/100-activity-org-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-activity-org-dark-original.png)・[操作箇所](screenshots/guide-images/100-activity-org-dark-marked.png)
+- ガイド：監査担当／操作履歴：所属監査の権限を失った後は、以前の要求IDの明細を取得できません。現在参照できる操作履歴を確認します。（100-activity-revoked）
+  - light：[実画面](screenshots/guide-images/100-activity-revoked-light-original.png)・[操作箇所](screenshots/guide-images/100-activity-revoked-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-activity-revoked-dark-original.png)・[操作箇所](screenshots/guide-images/100-activity-revoked-dark-marked.png)
+- 画面：[OPS-063：自分の操作の詳細を開き、要求ID・件数・時刻帯・本文非開示を照合する。](screenshots/100-activity-self.png)
+- 画面：[OPS-063：所属組織の監査で、実際の要求IDの詳細・許された履歴だけ表示する。](screenshots/100-activity-org.png)
+- 画面：[OPS-063：所属を失った監査担当に古い要求IDや時刻帯が表示されない。](screenshots/100-activity-revoked.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/activity119.cjs`、`assert.deepEqual(await response.json(),detail)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/activity119.cjs`、`assert.equal(await page.locator("#activity-count").textContent()`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/activity119.cjs`、`assert.equal(await page.locator("#activity-window").textContent()`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/activity119.cjs`、`assert.equal(await revoked.page.locator("#activity-window").count(),0)`（条件単独の実行結果なし）
+
+### PUB-001
+自由編集は即時公開し、上位と文書の承認が揃うまで旧版を維持する。
+
+受入テスト：`tests/test_publication.py::test_publication`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 版を保存して公開申請する |
+| 承認する人 | 編集・承認 | 承認して公開する |
+| 閲覧する人 | 文書 | 旧版・新版を読む |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_publication-87bfdf4804.md)）
+- ガイド：執筆する人／編集・承認：文書の公開内容と承認条件を確認してから公開の確定操作を行います。自由編集は即時公開され、承認を必要とする場合は全段階が終わるまで旧版を公開します。（100-publish-confirm）
+  - light：[実画面](screenshots/guide-images/100-publish-confirm-light-original.png)・[操作箇所](screenshots/guide-images/100-publish-confirm-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-publish-confirm-dark-original.png)・[操作箇所](screenshots/guide-images/100-publish-confirm-dark-marked.png)
+- 画面：[PUB-001：文書の即時公開前に公開の確認を示す。](screenshots/100-publish-confirm.png)
+- 画面：[公開した文書を一覧から開き、見出しと本文を読める。](screenshots/document.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[publish-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(after.published,ready.draft)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(rev.status,"公開済み")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(outbox.id,ready.draft)`（条件単独の実行結果なし）
+
+### PUB-002
+改訂・差戻し・承認者変更で以前の署名を再利用できない。
+
+受入テスト：`tests/test_publication.py::test_revision_conflict`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 改訂する |
+| 承認する人 | 編集・承認 | 古い審査対象を開いて判断する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_revision_conflict-8e58e9bfee.md)）
+- ガイド：承認する人／編集・承認：承認途中で新版が提出されると、以前の版に対する承認は受け付けられません。最新の承認状況を確認し、改めて新しい申請版を判断します。（100-revision-conflict）
+  - light：[実画面](screenshots/guide-images/100-revision-conflict-light-original.png)・[操作箇所](screenshots/guide-images/100-revision-conflict-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-revision-conflict-dark-original.png)・[操作箇所](screenshots/guide-images/100-revision-conflict-dark-marked.png)
+- 画面：[PUB-002：承認途中で新版が提出されると、以前の版に対する承認は受け付けられません。最新の承認状況を確認し、改めて新しい申請版を判断します。](screenshots/100-revision-conflict.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(result.status(),409)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(result.request().postDataJSON().revision,previous)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(after.id,replacement.draft)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(after.settings.sequence,replacement.sequence)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`[demo145-approval-link-race-denied]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`[demo145-approval-link-race-pinned]`（条件単独の実行結果なし）
+
+### PUB-003
+編集者は公開済み・承認待ち・差戻しを区別でき、全体方針と所属部署の承認を順番に受ける。
+
+受入テスト：`tests/test_governance.py::test_publication_roles_and_history`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 編集一覧で承認段階を確認する |
+| 承認する人 | 編集・承認 | 担当の版を開いて判断する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_publication_roles_and_history-7763b9a8a5.md)）
+- ガイド：承認する人／編集・承認：担当する文書の作業版を開き、内容を確認して承認または差し戻します。（approval）
+  - light：[実画面](screenshots/guide-images/approval-light-original.png)・[操作箇所](screenshots/guide-images/approval-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/approval-dark-original.png)・[操作箇所](screenshots/guide-images/approval-dark-marked.png)
+- 画面：[改訂版について現在の承認段階と担当を確認できる。](screenshots/approval.png)
+- 画面：[執筆者は編集一覧で改訂版の承認段階数と現在の担当を確認できる。](screenshots/publication-list.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(await button("この版を承認",page).count(),0)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.deepEqual(rev.votes,["reviewer"])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(before.published,old)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.deepEqual(history.map(row=>[row.id,row.current]),[[versions[1],true],[versions[0],false]])`（条件単独の実行結果なし）
+- 追試観測点：工程 `intake`、`tests/e2e/flows/same_document145.cjs`、`[demo145-owner-progress-api]`（条件単独の実行結果なし）
+- 追試観測点：工程 `intake`、`tests/e2e/flows/same_document145.cjs`、`[demo145-owner-stage-screen]`（条件単独の実行結果なし）
+
+### PUB-004
+添付名の重複と本文・添付のサイズ超過を公開前に弾く。
+
+受入テスト：`tests/test_controls.py::test_revision_limits`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 本文・添付を入力し修正する |
+- 受入テスト結果：合格（[実測1](items/tests-test_controls-py--test_revision_limits-12f4ce43c1.md)）
+- ガイド：執筆する人／編集・承認：本文は50 KB以内です。公開前に上限の案内を確認して修正します。修正中も公開済みの版は変わりません。（100-revision-body-limit）
+  - light：[実画面](screenshots/guide-images/100-revision-body-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-revision-body-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-revision-body-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-revision-body-limit-dark-marked.png)
+- 画面：[PUB-004：本文は50 KB以内です。公開前に上限の案内を確認して修正します。修正中も公開済みの版は変わりません。](screenshots/100-revision-body-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.deepEqual(writes,[],"公開前の上限違反は通信しない")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal((await api(writer,resource(base),200)).id,published.published)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(current.sections[0].text,"新しい本文")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(hash("verify"),original`（条件単独の実行結果なし）
+
+### PUB-007
+二段階の公開承認で先行管理者を剥奪した場合は、最後の承認と公開を拒否する。
+
+受入テスト：`tests/test_governance.py::test_revoked_publication_approver`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 管理権限を変更する |
+| 承認する人 | 編集・承認 | 残り段階を承認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_revoked_publication_approver-e4db2469bc.md)）
+- ガイド：承認する人／編集・承認：途中で先行承認者の権限がなくなると、現在の担当者が承認しても公開されません。最新の承認状況を確認し、申請をやり直します。（100-removed-approver）
+  - light：[実画面](screenshots/guide-images/100-removed-approver-light-original.png)・[操作箇所](screenshots/guide-images/100-removed-approver-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-removed-approver-dark-original.png)・[操作箇所](screenshots/guide-images/100-removed-approver-dark-marked.png)
+- 画面：[PUB-007：途中で先行承認者の権限がなくなると、現在の担当者が承認しても公開されません。最新の承認状況を確認し、申請をやり直します。](screenshots/100-removed-approver.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.match((await result.json()).detail,/承認者が変更/)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(state.settings.published,null)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_integrity100.cjs`、`assert.equal(state.settings.sequence,voted.sequence)`（条件単独の実行結果なし）
+
+### PUB-033
+保存用の節と表示要素を分離し、見出し・タイトルの入力エラーとプレビューの無害な表示を確かめる。
+
+受入テスト：`tests/architecture/test_portal.py::test_editor_preview_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 入力エラーを直して保存前プレビューを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_editor_preview_contract-5f9bb5b445.md)）
+- ガイド：執筆する人／編集・承認：保存前のプレビューで見出しと本文を確認し、新版を保存します。（preview）
+  - light：[実画面](screenshots/guide-images/preview-light-original.png)・[操作箇所](screenshots/guide-images/preview-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/preview-dark-original.png)・[操作箇所](screenshots/guide-images/preview-dark-marked.png)
+- 画面：[新版を保存する前に見出しと本文を確認できる。](screenshots/preview.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.deepEqual(await page.locator("#preview-content th").allTextContents(),["作業","担当"])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await page.locator("#preview-content").getByText("復旧には手順書を使います。").waitFor()`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await page.locator("#body").inputValue(),authored)`（条件単独の実行結果なし）
+
+### PUB-034
+添付や分類がなかった既存版を読み、改訂後も旧オブジェクトと版番号の連続性を保持する。
+
+受入テスト：`tests/test_publication.py::test_editor_old_revision`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 既存版を開いて改訂履歴を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_editor_old_revision-fd846afd8a.md)）
+- ガイド：執筆する人／編集・承認：添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。（100-legacy-revision）
+  - light：[実画面](screenshots/guide-images/100-legacy-revision-light-original.png)・[操作箇所](screenshots/guide-images/100-legacy-revision-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-legacy-revision-dark-original.png)・[操作箇所](screenshots/guide-images/100-legacy-revision-dark-marked.png)
+- 画面：[PUB-034：添付や分類が未登録の旧形式の文書も編集画面で本文を確認できます。新たに改訂して公開しても旧版の本文と版番号は維持されます。](screenshots/100-legacy-revision.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.deepEqual(history.map(row=>[row.id,row.current])`（条件単独の実行結果なし）
+
+### PUB-036
+署名できる担当でも自己承認と置き換わった草稿への判断は確定できない。
+
+受入テスト：`tests/test_publication.py::test_rejected_vote_state`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 編集・承認 | 担当の版を承認するか差し戻す |
+| 執筆する人 | 編集・承認 | 自分の承認待ちの版を開いて操作できないことを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_rejected_vote_state-4150171ee1.md)）
+- ガイド：執筆する人／編集・承認：自分が申請した版の承認待ち状況は確認できますが、自分自身では公開承認できません。別の担当者が判断した後の古い承認操作も受け付けられません。（100-self-approval-blocked）
+  - light：[実画面](screenshots/guide-images/100-self-approval-blocked-light-original.png)・[操作箇所](screenshots/guide-images/100-self-approval-blocked-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-self-approval-blocked-dark-original.png)・[操作箇所](screenshots/guide-images/100-self-approval-blocked-dark-marked.png)
+- 画面：[PUB-036：作成者本人には自分の承認待ちの版への承認操作を表示しない。](screenshots/100-self-approval-blocked.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(selected(b,"rev",submitted.draft).status,"差戻し")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(selected(b,"rev",submitted.draft).rejected_by,"reviewer")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(outcome.published,old)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await button("この版を承認").count(),0)`（条件単独の実行結果なし）
+
+### PUB-038
+本人の公開取下げ後は古い承認を拒否し、差戻し理由を本人の作業画面だけに表示する。
+
+受入テスト：`tests/test_governance.py::test_publication_withdrawal`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 公開申請を取り下げ、差戻し理由を確認する |
+| 承認する人 | 編集・承認 | 古い申請を判断する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_publication_withdrawal-c470cc543e.md)）
+- ガイド：執筆する人／編集・承認：公開申請した本人が作業版から「公開申請を取り下げる」を押します。取下げの完了を確認し、その申請に対する古い承認操作ができなくなったことを確認します。（94-first-withdrawn）
+  - light：[実画面](screenshots/guide-images/94-first-withdrawn-light-original.png)・[操作箇所](screenshots/guide-images/94-first-withdrawn-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-first-withdrawn-dark-original.png)・[操作箇所](screenshots/guide-images/94-first-withdrawn-dark-marked.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（1280px・ダーク）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-1280-dark.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（1280px・ライト）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-1280-light.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（390px・ダーク）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-390-dark.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（390px・ライト）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-390-light.png)
+- 画面：[PUB-038：初回の公開申請を本人が取り下げ、完了の案内を確認する。](screenshots/94-first-withdrawn.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_evidence94.cjs`、`assert.deepEqual([saved.draft,saved.published,saved.sequence],[null,null,draft.sequence+1])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(selected(b,"rev",resubmitted.draft).status,"取下げ")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.deepEqual(reply.request().postDataJSON(),{expected:resubmitted.sequence})`（条件単独の実行結果なし）
+
+### PUB-039
+最近開いた文書とお気に入りを本人ごとに分け、削除後も監査を保持し、失効後は題名を隠す。
+
+受入テスト：`tests/test_governance.py::test_personal_shelf`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | お気に入りと最近見た文書を確認し解除する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_personal_shelf-d2ddc9154a.md)）
+- ガイド：閲覧する人／文書：文書を開き、「お気に入りに追加」を押します。文書一覧でお気に入りを開き、保存した文書を確認します。不要になったら「解除」を押します。最近開いた履歴から削除しても、お気に入りは消えません。（94-favorites）
+  - light：[実画面](screenshots/guide-images/94-favorites-light-original.png)・[操作箇所](screenshots/guide-images/94-favorites-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-favorites-dark-original.png)・[操作箇所](screenshots/guide-images/94-favorites-dark-marked.png)
+- 画面：[PUB-039：自分のお気に入りに追加した文書が、最近開いた文書の履歴から削除した後もお気に入りに残る。](screenshots/94-favorites.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.equal(Boolean(after.favorites[favoriteKey]),add)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.deepEqual(reply.request().postDataJSON(),{revision:newer,action:"解除"})`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.equal(await page.getByRole("link",{name:newTitle,exact:true}).count(),0)`（条件単独の実行結果なし）
+
+### PUB-040
+管理者の送信前確認と所属を照合し、再送・二人の既読・所属変更・未対応の承認を独立に管理する。
+
+受入テスト：`tests/test_governance.py::test_personal_notices`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 公開通知 | 通知対象を確認して送信する |
+| 閲覧する人 | 公開通知 | 未読と要対応を確認する |
+| 執筆する人 | 公開通知 | 公開された版を開いて内容を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_personal_notices-92e7e5f317.md)）
+- ガイド：執筆する人／公開通知：公開された版を開いて内容を確認します。（notices）
+  - light：[実画面](screenshots/guide-images/notices-light-original.png)・[操作箇所](screenshots/guide-images/notices-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/notices-dark-original.png)・[操作箇所](screenshots/guide-images/notices-dark-marked.png)
+- 画面：[UI-062：同じ利用者が別タブに戻っても既読が反映され、要対応は残る。](screenshots/109-notice-tab-read.png)
+- 画面：[公開通知の一覧を開ける。](screenshots/notices.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-same-user]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-other-user]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-refetch]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/admin_trace99.cjs`、`assert.deepEqual(d[0].after[1],{id:row.id,owner:"reader"})`（条件単独の実行結果なし）
+
+### PUB-041
+権限外の文書を除いて文書と公開通知をID順に区切り、名簿の取得範囲とページの境界を照合する。
+
+受入テスト：`tests/test_storage.py::test_document_windows`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 文書一覧の範囲とページを確認する |
+| 閲覧する人 | 公開通知 | 通知一覧を確認する |
+| 管理者 | 組織 | 名簿を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_storage-py--test_document_windows-4a55c21f3a.md)）
+- ガイド：閲覧する人／文書：文書一覧のページ送りでは節目のページから最後まで移動できます。最後のページでは次へ、先頭のページでは前へが表示されません。（100-pagination-last）
+  - light：[実画面](screenshots/guide-images/100-pagination-last-light-original.png)・[操作箇所](screenshots/guide-images/100-pagination-last-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-pagination-last-dark-original.png)・[操作箇所](screenshots/guide-images/100-pagination-last-dark-marked.png)
+- 画面：[PUB-041：文書一覧のページ送りでは節目のページから最後まで移動できます。最後のページでは次へ、先頭のページでは前へが表示されません。](screenshots/100-pagination-last.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/list_return112.cjs`、`assert.deepEqual([first.total,first.rows.length,first.rows.every(row=>row.project===deepScope.id)],[111,10,true])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/list_return112.cjs`、`assert.deepEqual([data.total,data.number,data.rows.length],[111,to,rows])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/list_return112.cjs`、`assert.equal(await page.locator("article .entry").count(),rows)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/list_return112.cjs`、`assert.deepEqual(legacyLoads,[],"ページ遷移で全件取得に戻らない")`（条件単独の実行結果なし）
+
+### PUB-042
+個人の作業保存は公開版と履歴に混ぜず、掲載停止で添付・引用・通知を隠し、再公開時は閲覧承認を取り直す。
+
+受入テスト：`tests/test_governance.py::test_publication_control`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 個人下書きを保存し掲載停止・再公開する |
+| 閲覧する人 | 文書 | 公開版と添付を確認する |
+| 閲覧する人 | 質問 | 引用を確認する |
+| 閲覧する人 | 公開通知 | 通知を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_publication_control-b3306d9087.md)）
+- ガイド：執筆する人／編集・承認：「受付停止」は新規申請だけを止め、承認済みの閲覧は続きます。「掲載停止」は閲覧も止めます。確定前の影響範囲を確認し、受付再開と再公開を使い分けます。（110-publication-controls）
+  - light：[実画面](screenshots/guide-images/110-publication-controls-light-original.png)・[操作箇所](screenshots/guide-images/110-publication-controls-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/110-publication-controls-dark-original.png)・[操作箇所](screenshots/guide-images/110-publication-controls-dark-marked.png)
+- ガイド：執筆する人／編集・承認：「掲載停止」で公開版を非公開にします。添付・引用・通知からも参照できなくなります。「再公開」しても以前の個別閲覧承認は戻らないため、必要な閲覧承認を取り直します。（110-publication-paused）
+  - light：[実画面](screenshots/guide-images/110-publication-paused-light-original.png)・[操作箇所](screenshots/guide-images/110-publication-paused-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/110-publication-paused-dark-original.png)・[操作箇所](screenshots/guide-images/110-publication-paused-dark-marked.png)
+- ガイド：執筆する人／編集・承認：文書の本文と添付を選び、「下書きを保存」を押します。開き直したときは「自分の作業を読み込む」を押し、添付と編集内容が戻ることを確認します。（94-personal-files）
+  - light：[実画面](screenshots/guide-images/94-personal-files-light-original.png)・[操作箇所](screenshots/guide-images/94-personal-files-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-personal-files-dark-original.png)・[操作箇所](screenshots/guide-images/94-personal-files-dark-marked.png)
+- 画面：[PUB-048：受付停止と掲載停止を別々に表示し、現行版・公開履歴・改訂理由を確認できる。](screenshots/110-publication-controls.png)
+- 画面：[PUB-048：掲載停止中の公開版と旧版を区別し、個人下書きを公開履歴に含めない。](screenshots/110-publication-paused.png)
+- 画面：[PUB-048：即時公開した改訂版と旧版の理由、通常改訂と閲覧範囲変更での再承認の違いを確認できる。](screenshots/110-revision-grant.png)
+- 画面：[PUB-046 / PUB-042：作成者が個人下書きを読み込み直すと、保存した3バイトの添付が選択されている。](screenshots/94-personal-files.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`[publication-cancel]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`[publication-paused-badge]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.deepEqual(writes,["受付停止","掲載停止","再公開","受付再開"])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(document(b).access_epoch,document(a).access_epoch)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/writer_journey99.cjs`、`assert.equal(selected(snapshot(),"access",grant.id).generation,grant.generation)`（条件単独の実行結果なし）
+
+### PUB-045
+承認者は申請版と許可された現行版の差分を確認し、未承認の版や閲覧できない比較元を公開しない。
+
+受入テスト：`tests/test_publication.py::test_review_comparison`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 編集・承認 | 申請版と公開版の差分を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication-py--test_review_comparison-8657d714b9.md)）
+- ガイド：承認する人／編集・承認：担当する公開承認を開き、公開承認の差分で現行版と申請版の削除・追加を見比べます。閲覧できない版や未承認版は閲覧者に公開されません。（100-review-diff）
+  - light：[実画面](screenshots/guide-images/100-review-diff-light-original.png)・[操作箇所](screenshots/guide-images/100-review-diff-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-review-diff-dark-original.png)・[操作箇所](screenshots/guide-images/100-review-diff-dark-marked.png)
+- 画面：[PUB-045：担当者が申請版と公開版の差分を開き、公開版がまだ切り替わらないことを確認する。](screenshots/100-review-diff.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_diff145.cjs`、`assert.deepEqual([proposalView.publication_comparison.base,proposalView.publication_comparison.proposed]`（条件単独の実行結果なし）
+
+### PUB-046
+添付を含む個人下書きは本人が再取得でき、公開・他人の下書きからは参照できない。
+
+受入テスト：`tests/test_governance.py::test_personal_draft_attachments`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 添付付き個人下書きを保存して読み直す |
+| 閲覧する人 | 文書 | 公開版を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_personal_draft_attachments-4065749f39.md)）
+- ガイド：執筆する人／編集・承認：文書の本文と添付を選び、「下書きを保存」を押します。開き直したときは「自分の作業を読み込む」を押し、添付と編集内容が戻ることを確認します。（94-personal-files）
+  - light：[実画面](screenshots/guide-images/94-personal-files-light-original.png)・[操作箇所](screenshots/guide-images/94-personal-files-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-personal-files-dark-original.png)・[操作箇所](screenshots/guide-images/94-personal-files-dark-marked.png)
+- 画面：[PUB-046 / PUB-042：作成者が個人下書きを読み込み直すと、保存した3バイトの添付が選択されている。](screenshots/94-personal-files.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual((await saved.json()).attachments,[attachment])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(personal.generation,1)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.deepEqual(personal.attachments,[attachment])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_reader94.cjs`、`assert.equal(await editor.locator("#title").inputValue(),"非公開案")`（条件単独の実行結果なし）
+
+### PUB-047
+文書のカバーは添付した版に固定し、不正なPNG・別版・権限外の読み出しを拒否する。
+
+受入テスト：`tests/test_api.py::test_revision_cover_roundtrip`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 添付からカバーを指定する |
+| 閲覧する人 | 文書 | 版とカバーを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_api-py--test_revision_cover_roundtrip-91cbd7f46e.md)）
+- ガイド：閲覧する人／文書：文書を開くと公開版に指定されたカバー画像を確認できます。閲覧可能な版の添付からのみ表示されます。画像が取得できない場合でも別の版のカバーに差し替わりません。（145-cover-desktop）
+  - light：[実画面](screenshots/guide-images/145-cover-desktop-light-original.png)・[操作箇所](screenshots/guide-images/145-cover-desktop-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/145-cover-desktop-dark-original.png)・[操作箇所](screenshots/guide-images/145-cover-desktop-dark-marked.png)
+- 画面：[デモ0:03〜0:08。添付の中から指定したカバーを同じ版の本文と確認できる。](screenshots/145-cover-desktop.png)
+- 画面：[スマートフォン幅でも版に対応するカバーと文書名が横にはみ出さない。](screenshots/145-cover-mobile.png)
+- 追試観測点：工程 `portal`、`tests/e2e/cover_reader.cjs`、`assert.equal((await submitted).postDataJSON().cover_attachment,name)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/cover_reader.cjs`、`assert.equal(await page.getByLabel("カバー画像",{exact:true}).inputValue(),name)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/cover_reader.cjs`、`assert.equal(pin,(await current.json()).id)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/cover_reader.cjs`、`assert.deepEqual(await response.body(),Buffer.from(sample,"base64"))`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/cover_reader.cjs`、`assert.equal(await page.locator(".reader-cover").count(),0)`（条件単独の実行結果なし）
+
+### PUB-048
+受付停止と掲載停止、受付再開と再公開で、承認済みの閲覧に及ぶ違いを確定前に確認できる。掲載停止中は承認結果と公開履歴で停止対象の版を旧版と区別できる。通常の改訂では閲覧を続けられ、閲覧範囲の変更後は再承認で同じ版を読める。
+
+受入テスト：`tests/architecture/test_portal.py::test_publication_control_explains_each_effect`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 公開履歴と受付停止・掲載停止・再公開を確認する |
+| 閲覧する人 | 文書 | 閲覧承認によるアクセスを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_publication_control_explains_each_effect-5065600195.md)）
+- ガイド：執筆する人／編集・承認：「受付停止」は新規申請だけを止め、承認済みの閲覧は続きます。「掲載停止」は閲覧も止めます。確定前の影響範囲を確認し、受付再開と再公開を使い分けます。（110-publication-controls）
+  - light：[実画面](screenshots/guide-images/110-publication-controls-light-original.png)・[操作箇所](screenshots/guide-images/110-publication-controls-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/110-publication-controls-dark-original.png)・[操作箇所](screenshots/guide-images/110-publication-controls-dark-marked.png)
+- ガイド：執筆する人／編集・承認：「掲載停止」で公開版を非公開にします。添付・引用・通知からも参照できなくなります。「再公開」しても以前の個別閲覧承認は戻らないため、必要な閲覧承認を取り直します。（110-publication-paused）
+  - light：[実画面](screenshots/guide-images/110-publication-paused-light-original.png)・[操作箇所](screenshots/guide-images/110-publication-paused-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/110-publication-paused-dark-original.png)・[操作箇所](screenshots/guide-images/110-publication-paused-dark-marked.png)
+- 画面：[PUB-048：受付停止と掲載停止を別々に表示し、現行版・公開履歴・改訂理由を確認できる。](screenshots/110-publication-controls.png)
+- 画面：[PUB-048：掲載停止中の公開版と旧版を区別し、個人下書きを公開履歴に含めない。](screenshots/110-publication-paused.png)
+- 画面：[PUB-048：即時公開した改訂版と旧版の理由、通常改訂と閲覧範囲変更での再承認の違いを確認できる。](screenshots/110-revision-grant.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`[publication-stop-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`[publication-cancel]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`[publication-paused-badge]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.ok(message.startsWith(action+"を確定しますか？")&&impacts[action].every(phrase=>message.includes(phrase))`（条件単独の実行結果なし）
+
+### PUB-049
+読者には現行版の公開日を日本時間で示し、記録のない日付や旧版を推測せず、編集・審査用の改訂理由を渡さない。
+
+受入テスト：`tests/test_governance.py::test_reader_current_publication`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 現行版の公開日を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_governance-py--test_reader_current_publication-624543c249.md)）
+- ガイド：閲覧する人／文書：現在公開されている文書を開き、版番号と公開日を確認します。作業中の改訂理由や旧版の日付は表示されません。（110-reader-current）
+  - light：[実画面](screenshots/guide-images/110-reader-current-light-original.png)・[操作箇所](screenshots/guide-images/110-reader-current-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/110-reader-current-dark-original.png)・[操作箇所](screenshots/guide-images/110-reader-current-dark-marked.png)
+- 画面：[PUB-049：一般の読者には現行の版と公開日を表示し、編集や審査の理由を含めない。](screenshots/110-reader-current.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_publication110.cjs`、`[reader-public-fields]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_publication110.cjs`、`assert.equal(await badge.innerText(),"第"+result.number+"版 · 現行 · 公開日 "+result.published_on+"（日本時間）")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_publication110.cjs`、`assert.equal(file.status(),expected ? 200 : 404)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_publication110.cjs`、`assert.equal((await api(resource+"?workspace=true",reviewer,200)).reason,reason)`（条件単独の実行結果なし）
+
+### PUB-050
+同じ文書の通常改訂では閲覧権を維持し、範囲変更後は参照・添付・検索・引用・通知・所属監査に新しい権限を反映する。
+
+受入テスト：`tests/test_publication_scope_journey.py::test_publication_scopes_and_versions_across_channels`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 通常改訂と閲覧範囲変更を行う |
+| 閲覧する人 | 文書 | 閲覧権と添付を確認する |
+| 閲覧する人 | 質問 | 検索と回答を確認する |
+| 閲覧する人 | 公開通知 | 通知を確認する |
+| 監査担当 | 閲覧状況 | 所属監査を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_publication_scope_journey-py--test_publication_scopes_and_versions_across_channels-8e56f0833d.md)）
+- ガイド：執筆する人／編集・承認：文書の公開条件・閲覧範囲を開いて設定を更新します。公開版は変わりませんが、閲覧範囲を変更すると対象の利用者も改めて閲覧承認を受けます。（100-changed-scope）
+  - light：[実画面](screenshots/guide-images/100-changed-scope-light-original.png)・[操作箇所](screenshots/guide-images/100-changed-scope-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-changed-scope-dark-original.png)・[操作箇所](screenshots/guide-images/100-changed-scope-dark-marked.png)
+- 画面：[PUB-050：文書の公開条件・閲覧範囲を開いて設定を更新します。公開版は変わりませんが、閲覧範囲を変更すると対象の利用者も改めて閲覧承認を受けます。](screenshots/100-changed-scope.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.deepEqual(configured.viewers,[narrow.id])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.equal(configured.published,current.published)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`assert.equal(again.status,"承認待ち"`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.equal(body.id,newer);assert.equal(body.sections[0].text,newText)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_journey99.cjs`、`assert.deepEqual(after.objects,before.objects)`（条件単独の実行結果なし）
+
+### PUB-051
+公開承認は先行段階と適用条件を満たす担当者がどちらの順でも決定でき、合流まで公開版を切り替えない。
+
+受入テスト：`tests/test_approval_graph.py::test_parallel_publication_graph`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 並列・条件分岐と合流を編集する |
+| 承認する人 | 編集・承認 | 自分の担当段階を個別に承認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_approval_graph-py--test_parallel_publication_graph-a--ab7c57af9b.md)、[実測2](items/tests-test_approval_graph-py--test_parallel_publication_graph-b--19fe0f37ab.md)）
+- ガイド：執筆する人／編集・承認：並列承認が有効な環境では、公開条件の承認経路を図で編集し、先行段階と適用条件を指定します。保存前に次回の承認経路を試行し、既存申請と区別します。（105-graph-edit-1280）
+  - light：[実画面](screenshots/guide-images/105-graph-edit-1280-light-original.png)・[操作箇所](screenshots/guide-images/105-graph-edit-1280-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/105-graph-edit-1280-dark-original.png)・[操作箇所](screenshots/guide-images/105-graph-edit-1280-dark-marked.png)
+- ガイド：承認する人／編集・承認：並列承認が有効な環境で公開申請を開くと、担当と先行段階を図で確認できます。自分が担当する有効な段階を選び、合流までの承認状況を確認します。（105-graph-progress-1280）
+  - light：[実画面](screenshots/guide-images/105-graph-progress-1280-light-original.png)・[操作箇所](screenshots/guide-images/105-graph-progress-1280-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/105-graph-progress-1280-dark-original.png)・[操作箇所](screenshots/guide-images/105-graph-progress-1280-dark-marked.png)
+- 画面：[PUB-051：並列段階・条件・合流を図から編集する（1280px）。](screenshots/105-graph-edit-1280.png)
+- 画面：[PUB-051：並列段階・条件・合流を図から編集する（390px）。](screenshots/105-graph-edit-390.png)
+- 画面：[PUB-051：上位部署の並列承認設定を保存し再表示した図（1280px）。](screenshots/105-graph-group-1280.png)
+- 画面：[PUB-051：上位部署の並列承認設定を保存し再表示した図（390px）。](screenshots/105-graph-group-390.png)
+- 画面：[PUB-051：全体の並列・条件分岐を保存し再表示した図（1280px）。](screenshots/105-graph-policy-1280.png)
+- 画面：[PUB-051：全体の並列・条件分岐を保存し再表示した図（390px）。](screenshots/105-graph-policy-390.png)
+- 画面：[PUB-051：並列承認の担当と先行段階を表示する（1280px）。](screenshots/105-graph-progress-1280.png)
+- 画面：[PUB-051：並列承認の担当と先行段階を表示する（390px）。](screenshots/105-graph-progress-390.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph105.cjs`、`assert.deepEqual(readback.settings.steps,configured.steps)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph105.cjs`、`assert.equal((await verified.json()).published,index===2?proposal.draft:base.published)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph_layers105.cjs`、`[graph-group-cycle-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/approval_graph_layers105.cjs`、`assert.equal(voted.published,stage===project.id+"/0"?next.draft:published.published)`（条件単独の実行結果なし）
+
+### PUB-052
+所属・停止・メタデータを適用した文書だけを件数とページに含め、版の読取と返却量をページに限定する。
+
+受入テスト：`tests/test_storage.py::test_catalog_pages`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 所属・停止・メタデータを反映した文書一覧と件数を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_storage-py--test_catalog_pages-5440269fc5.md)）
+- ガイド：閲覧する人／文書：文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。（100-catalog-page-bounded）
+  - light：[実画面](screenshots/guide-images/100-catalog-page-bounded-light-original.png)・[操作箇所](screenshots/guide-images/100-catalog-page-bounded-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-catalog-page-bounded-dark-original.png)・[操作箇所](screenshots/guide-images/100-catalog-page-bounded-dark-marked.png)
+- 画面：[PUB-052：文書一覧で所属先やメタデータを選ぶと、参照可能な文書だけが件数とページに含まれます。表示された件数とページを確認し、目的の文書を開きます。](screenshots/100-catalog-page-bounded.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/list_return112.cjs`、`ページ遷移で全件取得に戻らない`（条件単独の実行結果なし）
+
+### PUB-187
+表なしの文書を保ちつつ二つの同名表と本文を同一版として保存し、承認前後で読者へ正しい版を返す。
+
+受入テスト：`tests/test_native_spreadsheets.py::test_native_spreadsheet_revision_roundtrip`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 表付き本文を保存し承認を申請する |
+| 閲覧する人 | 文書 | 表を含む同じ公開版を読む |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_revision_roundtrip-22e24eb79f.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#pub-187)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### PUB-188
+不明な形式、重複したID、別文書、セルと範囲・集計の不正参照は公開・保存の前に拒否する。
+
+受入テスト：`tests/test_native_spreadsheets.py::test_native_spreadsheet_invalid_references`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 不正な表参照を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-chart-two-sources--cf7dc7e483.md)、[実測2](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-analytic--5338323aad.md)、[実測3](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-cell--33cbcc2472.md)、[実測4](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-column--5019c040c5.md)、[実測5](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-placement--cc12b975d8.md)、[実測6](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-row--7b6b90c63e.md)、[実測7](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-sheet--d84e2f2689.md)、[実測8](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-duplicate-table--24c5ff9a8b.md)、[実測9](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-foreign-id--0e03975cd8.md)、[実測10](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-cell--590b475657.md)、[実測11](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-chart--5d25266be7.md)、[実測12](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-date--c991d5d3bd.md)、[実測13](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-formula--e920b7d702.md)、[実測14](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-number--871f3981d9.md)、[実測15](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-pivot--734c385796.md)、[実測16](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-range--ffc9b26721.md)、[実測17](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-invalid-type--3191eabea9.md)、[実測18](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-overlap--c46e95658e.md)、[実測19](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-oversized-value--cc2f28afe4.md)、[実測20](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-oversized-workbook--d9970265fc.md)、[実測21](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-reverse-range--c82ee94a10.md)、[実測22](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-section--d0265f7c3f.md)、[実測23](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-unknown-placement--314bc1378c.md)、[実測24](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-version-bool--588966f1e9.md)、[実測25](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-version-float--54d2551098.md)、[実測26](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_invalid_references-version--137a54ea34.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#pub-188)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### PUB-189
+本文・表のオブジェクト保存または版・文書の確定途中に停止しても、旧版を保持し再送で版を増やさない。
+
+受入テスト：`tests/test_native_spreadsheets.py::test_native_spreadsheet_atomic_retry`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 部分保存の失敗後に入力を保持し再試行する |
+| 閲覧する人 | 文書 | 旧公開版を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_atomic_retry-doc--020e625b86.md)、[実測2](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_atomic_retry-object--6dce801ba5.md)、[実測3](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_atomic_retry-rev--6c259f596e.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#pub-189)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### PUB-190
+本人の表付き下書きを世代で保護し、旧クライアント・無効化時・破損時の空表上書きを防ぐ。
+
+受入テスト：`tests/test_native_spreadsheets.py::test_native_spreadsheet_draft_and_recovery`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 本人の表付き下書きを保存・復元し競合を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_spreadsheets-py--test_native_spreadsheet_draft_and_recovery-e419092965.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#pub-190)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### QA-029
+設定・組織・文書・承認の競合理由を操作ごとに応答と照合し、対象や監査を変えない。
+
+受入テスト：`tests/test_http_contracts.py::test_concurrent_update_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 編集・承認 | 同じ版に二つのタブから判断して結果を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_http_contracts-py--test_concurrent_update_contract-5601aedcfb.md)）
+- ガイド：承認する人／編集・承認：同じ申請を開いた別タブで判断が先に確定した場合、古い操作は受け付けられません。表示された最新の承認状況を読み直して、同じ操作を繰り返さないようにします。（94-leader-conflict）
+  - light：[実画面](screenshots/guide-images/94-leader-conflict-light-original.png)・[操作箇所](screenshots/guide-images/94-leader-conflict-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-leader-conflict-dark-original.png)・[操作箇所](screenshots/guide-images/94-leader-conflict-dark-marked.png)
+- 画面：[QA-029：管理者ではないプロジェクトリーダーが、別タブですでに承認した版を承認しようとすると、最新の状態に更新される。](screenshots/94-leader-conflict.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.equal(conflict.status(),409)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.deepEqual([request.revision,request.expected,request.accept],[draft.draft,draft.sequence,true])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.equal(fingerprint(),before,"競合した承認で保存行・監査が変化した")`（条件単独の実行結果なし）
+
+### QA-047
+OpenAPIの必須・長さ・添付形式と実際の受付を照合し、不正入力で版や監査を増やさない。
+
+受入テスト：`tests/test_http_contracts.py::test_openapi_boundaries`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 上限の入力と添付を使って公開する |
+| 閲覧する人 | 文書 | 添付を取得する |
+- 受入テスト結果：合格（[実測1](items/tests-test_http_contracts-py--test_openapi_boundaries-ddd9d602a1.md)）
+- ガイド：執筆する人／編集・承認：文書名は200文字以内で入力し、本文と添付を選びます。公開の確認を経て、公開完了の表示を確認します。公開版を開き直して添付を取得できます。（94-owner-published）
+  - light：[実画面](screenshots/guide-images/94-owner-published-light-original.png)・[操作箇所](screenshots/guide-images/94-owner-published-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-owner-published-dark-original.png)・[操作箇所](screenshots/guide-images/94-owner-published-dark-marked.png)
+- 画面：[QA-047：作成者本人が同じ公開版のa.txtを取得し、ダウンロード開始の案内を確認する。](screenshots/94-owner-downloaded.png)
+- 画面：[QA-047：作成者本人が200文字の題名と3バイトの添付を含む文書を公開する。](screenshots/94-owner-published.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.equal(result.status(),201)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.deepEqual(input.sections,[{heading:"題",text:"本文"}])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.deepEqual(await downloaded.body(),bytes)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_edges94.cjs`、`assert.deepEqual(await fs.readFile(await file.path()),bytes)`（条件単独の実行結果なし）
+
+### QA-072
+移管先と回答本文を必要な操作だけで受け付け、組合せの契約と実際の応答を一致させる。
+
+受入テスト：`tests/test_http_contracts.py::test_openapi_conditional_inputs`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 移管先の必須入力を確認する |
+| 管理者 | 操作履歴 | 問い合わせの回答本文を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-test_http_contracts-py--test_openapi_conditional_inputs-45bedf95aa.md)）
+- ガイド：管理者／組織：組織の変更で移管先の入力が不足していたら修正してから「影響範囲を確認」を押します。確定後に組織の設定を開き直し、上位組織が変更されていることを確認します。（94-transfer-saved）
+  - light：[実画面](screenshots/guide-images/94-transfer-saved-light-original.png)・[操作箇所](screenshots/guide-images/94-transfer-saved-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-transfer-saved-dark-original.png)・[操作箇所](screenshots/guide-images/94-transfer-saved-dark-marked.png)
+- 画面：[QA-072：管理者がプロジェクトの移管を確定し、設定を開くと移管先の部署が選択されている。](screenshots/94-transfer-saved.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[org-transfer-required]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.deepEqual(observedChanges,[])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await destinationField.isDisabled(),true)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_evidence94.cjs`、`assert.deepEqual([audit.command,audit.actor,audit.id,audit.impact.receipt],[command,"browser-user",receipt,receipt])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_evidence94.cjs`、`assert.equal(await parent.inputValue(),department.id)`（条件単独の実行結果なし）
+
+### QA-133
+編集の見出し・リスト・表の追加行と未対応原文を損なわず、PCと狭幅のIME取消・再保存をブラウザーで実行する。
+
+受入テスト：`tests/architecture/test_portal.py::test_editor_structure_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 日本語変換の取り消しと履歴を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_editor_structure_contract-95bd45d340.md)）
+- ガイド：執筆する人／編集・承認：整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。（100-rich-ime-cancel）
+  - light：[実画面](screenshots/guide-images/100-rich-ime-cancel-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-ime-cancel-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-ime-cancel-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-ime-cancel-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。（100-rich-structure-tools）
+  - light：[実画面](screenshots/guide-images/100-rich-structure-tools-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-structure-tools-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-structure-tools-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-structure-tools-dark-marked.png)
+- ガイド：執筆する人／編集・承認：本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。（100-rich-table-row）
+  - light：[実画面](screenshots/guide-images/100-rich-table-row-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-row-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-table-row-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-row-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。 外部リンクの原文は[表示名](https://example.test/案内)の形式で記述します。リンクは公開版で参照先を確認し、明示的に開きます。危険な形式や認証情報を含むURLは文字のまま表示されます。（100-rich-raw-preserved）
+  - light：[実画面](screenshots/guide-images/100-rich-raw-preserved-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-raw-preserved-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-raw-preserved-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-raw-preserved-dark-marked.png)
+- 画面：[QA-133 UI-053：整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。](screenshots/100-rich-ime-cancel.png)
+- 画面：[QA-133 UI-053：整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。](screenshots/100-rich-structure-tools.png)
+- 画面：[QA-133 UI-053 UI-035：本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。](screenshots/100-rich-table-row.png)
+- 画面：[QA-133 UI-053：整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。](screenshots/100-rich-raw-preserved.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-ime-cancel-preserves]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-structure-controls]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-table-row]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-fence-save]`（条件単独の実行結果なし）
+
+### QA-134
+作成確定後の取得失敗で新たな作成要求を出さず、同条件だけで作成済み文書を開く。
+
+受入テスト：`tests/architecture/test_portal.py::test_document_create_recovery_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 文書作成結果が不明なとき重複を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_document_create_recovery_contract-812d172c11.md)）
+- ガイド：執筆する人／編集・承認：文書作成の結果を確認できないと表示されたら、作業版一覧に同じ文書がないか確認します。判断できない間は再作成しません。「執筆を始める」で再実行する場合は、確認画面で中止することもできます。（100-create-uncertain）
+  - light：[実画面](screenshots/guide-images/100-create-uncertain-light-original.png)・[操作箇所](screenshots/guide-images/100-create-uncertain-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-create-uncertain-dark-original.png)・[操作箇所](screenshots/guide-images/100-create-uncertain-dark-marked.png)
+- ガイド：執筆する人／編集・承認：文書は作成済みとの案内が出たら、作成時の条件をそのままにして「執筆を始める」を押します。同じ文書を開き直し、新しい文書は作成しません。条件の変更は文書を開いてから行います。（100-create-known-retry）
+  - light：[実画面](screenshots/guide-images/100-create-known-retry-light-original.png)・[操作箇所](screenshots/guide-images/100-create-known-retry-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-create-known-retry-dark-original.png)・[操作箇所](screenshots/guide-images/100-create-known-retry-dark-marked.png)
+- ガイド：執筆する人／編集・承認：作成済みの文書を開けないと表示された場合は、所属と閲覧範囲を確認します。文書が作成済みの場合があるため、別の文書として再作成しません。必要なら所属先の管理者に確認してください。（100-create-recovery-denied）
+  - light：[実画面](screenshots/guide-images/100-create-recovery-denied-light-original.png)・[操作箇所](screenshots/guide-images/100-create-recovery-denied-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-create-recovery-denied-dark-original.png)・[操作箇所](screenshots/guide-images/100-create-recovery-denied-dark-marked.png)
+- 画面：[QA-134：文書作成の結果を確認できないと表示されたら、作業版一覧に同じ文書がないか確認します。判断できない間は再作成しません。「執筆を始める」で再実行する場合は、確認画面で中止することもできます。](screenshots/100-create-uncertain.png)
+- 画面：[QA-134：文書は作成済みとの案内が出たら、作成時の条件をそのままにして「執筆を始める」を押します。同じ文書を開き直し、新しい文書は作成しません。条件の変更は文書を開いてから行います。](screenshots/100-create-known-retry.png)
+- 画面：[QA-134：作成済みの文書を開けないと表示された場合は、所属と閲覧範囲を確認します。文書が作成済みの場合があるため、別の文書として再作成しません。必要なら所属先の管理者に確認してください。](screenshots/100-create-recovery-denied.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/document_guard115.cjs`、`[create-uncertain-retry-cancel-no-post]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/document_guard115.cjs`、`[create-known-commit-retry-no-post]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/document_guard115.cjs`、`[create-access-lost-no-repeat]`（条件単独の実行結果なし）
+
+### QA-141
+編集・承認と閲覧状況は現在の権限で絞って件数・順序を維持し、ページの応答だけを返す。
+
+受入テスト：`tests/test_storage.py::test_workspace_metrics_pages`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 作業版の件数とページを確認する |
+| 承認する人 | 編集・承認 | 担当する公開承認を一覧の先頭から確認する |
+| 監査担当 | 閲覧状況 | 閲覧状況の集計対象をページで確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_storage-py--test_workspace_metrics_pages-077109f4b2.md)）
+- ガイド：執筆する人／編集・承認：編集・承認では、担当する公開承認が先に表示されます。10件ずつ表示するので、件数と現在のページを確認します。目的の文書がなければ「次へ」を押します。（100-workspace-page-bounded）
+  - light：[実画面](screenshots/guide-images/100-workspace-page-bounded-light-original.png)・[操作箇所](screenshots/guide-images/100-workspace-page-bounded-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-workspace-page-bounded-dark-original.png)・[操作箇所](screenshots/guide-images/100-workspace-page-bounded-dark-marked.png)
+- ガイド：執筆する人／編集・承認：一覧から文書の作業版を開きます。「作業版一覧へ戻る」を押すと、開いたときと同じページへ戻ります。権限や件数が変わった場合は、現在利用できるページに移ります。（100-workspace-page-return）
+  - light：[実画面](screenshots/guide-images/100-workspace-page-return-light-original.png)・[操作箇所](screenshots/guide-images/100-workspace-page-return-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-workspace-page-return-dark-original.png)・[操作箇所](screenshots/guide-images/100-workspace-page-return-dark-marked.png)
+- ガイド：承認する人／編集・承認：編集・承認の先頭に、自分が判断できる公開承認が表示されます。見出しの件数は担当する承認の合計です。文書を選び、判断時点の承認状況を確認します。（100-workspace-pending-first）
+  - light：[実画面](screenshots/guide-images/100-workspace-pending-first-light-original.png)・[操作箇所](screenshots/guide-images/100-workspace-pending-first-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-workspace-pending-first-dark-original.png)・[操作箇所](screenshots/guide-images/100-workspace-pending-first-dark-marked.png)
+- ガイド：監査担当／閲覧状況：閲覧状況には、現在の権限で集計できる公開文書が表示されます。件数とページを確認し、「次へ」で別の文書を探します。文書を選んで集計や閲覧明細を確認します。（100-metrics-page-bounded）
+  - light：[実画面](screenshots/guide-images/100-metrics-page-bounded-light-original.png)・[操作箇所](screenshots/guide-images/100-metrics-page-bounded-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-metrics-page-bounded-dark-original.png)・[操作箇所](screenshots/guide-images/100-metrics-page-bounded-dark-marked.png)
+- 画面：[QA-141：編集・承認では、担当する公開承認が先に表示されます。10件ずつ表示するので、件数と現在のページを確認します。目的の文書がなければ「次へ」を押します。](screenshots/100-workspace-page-bounded.png)
+- 画面：[QA-141：一覧から文書の作業版を開きます。「作業版一覧へ戻る」を押すと、開いたときと同じページへ戻ります。権限や件数が変わった場合は、現在利用できるページに移ります。](screenshots/100-workspace-page-return.png)
+- 画面：[QA-141：編集・承認の先頭に、自分が判断できる公開承認が表示されます。見出しの件数は担当する承認の合計です。文書を選び、判断時点の承認状況を確認します。](screenshots/100-workspace-pending-first.png)
+- 画面：[QA-141：閲覧状況には、現在の権限で集計できる公開文書が表示されます。件数とページを確認し、「次へ」で別の文書を探します。文書を選んで集計や閲覧明細を確認します。](screenshots/100-metrics-page-bounded.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/catalog_views141.cjs`、`[workspace-paged-count]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/catalog_views141.cjs`、`[workspace-paged-return]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/catalog_views141.cjs`、`[workspace-paged-pending-first]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/catalog_views141.cjs`、`[metrics-paged-count]`（条件単独の実行結果なし）
+
+### UI-001
+文書・組織・規程の必須入力を共通部品に表示し、文書名が空白だけなら修正案内を残し、修正後の確定は一度だけ保存する。
+
+受入テスト：`tests/architecture/test_portal.py::test_required_fields_match_models`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 文書名・本文の必須入力を修正する |
+| 管理者 | 組織 | 組織の必須入力を修正する |
+| 承認する人 | レビュー | 規程の入力を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_required_fields_match_models-ea8ed53e0e.md)）
+- ガイド：執筆する人／編集・承認：文書を開き、文書名と節ごとの本文を入力します。（title）
+  - light：[実画面](screenshots/guide-images/title-light-original.png)・[操作箇所](screenshots/guide-images/title-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/title-dark-original.png)・[操作箇所](screenshots/guide-images/title-dark-marked.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（1280px・ダーク）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-1280-dark.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（1280px・ライト）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-1280-light.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（390px・ダーク）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-390-dark.png)
+- 画面：[UI-001 / OPS-045：運営担当の問い合わせ回答（390px・ライト）。回答が空または空白のみなら送信せず、項目の直下に案内し、同じ欄に焦点を戻す。](screenshots/115-inquiry-empty-390-light.png)
+- 画面：[文書名と本文の必須欄を確認できる。](screenshots/title.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await page.locator("#title").evaluate(el => el.required), true)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.deepEqual(invalidWrites,[])`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[schema-pattern-normal-title]`（条件単独の実行結果なし）
+
+### UI-002
+各役割の操作案内には、ブラウザーで確認する画面と手順ごとの画像がある。
+
+受入テスト：`tests/architecture/test_portal.py::test_guide_steps_have_browser_evidence`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 操作ガイド | 操作案内を開く |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_guide_steps_have_browser_evidence-0950609b37.md)）
+- ガイド：閲覧する人／操作ガイド：操作ガイドを開いて、自分の役割の一覧を選びます。案内の図と実際の操作箇所、対象画面への入口を確認できます。（100-guide-index）
+  - light：[実画面](screenshots/guide-images/100-guide-index-light-original.png)・[操作箇所](screenshots/guide-images/100-guide-index-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-guide-index-dark-original.png)・[操作箇所](screenshots/guide-images/100-guide-index-dark-marked.png)
+- 画面：[UI-002：操作ガイドを開いて、自分の役割の一覧を選びます。案内の図と実際の操作箇所、対象画面への入口を確認できます。](screenshots/100-guide-index.png)
+- 追試観測点：工程 `guides`、`tests/e2e/guide_check.cjs`、`[guide-role-routes-all]`（条件単独の実行結果なし）
+- 追試観測点：工程 `guides`、`tests/e2e/guide_check.cjs`、`[guide-role-images-all]`（条件単独の実行結果なし）
+- 追試観測点：工程 `guides`、`tests/e2e/guide_check.cjs`、`assert.equal(await step.locator("p").innerText(),guideInstructions[id],id)`（条件単独の実行結果なし）
+
+### UI-003
+プロフィールは氏名欄から入力でき、未編集ならすぐに、編集後は破棄確認を経て保存せずに中止し、起点に戻る。狭幅の目的別ナビは Escape で画面を変えずに閉じてメニューボタンに戻る。許可された画面だけを表示し、一覧の先頭・近傍・節目・最後に移動できる。一覧に戻ると検索条件・ページ・位置・焦点を復元し、共有URLを維持する。検索解除で表示範囲を変えない。最後のページが消えたら条件を保って戻る。閲覧失効後に棚を再取得すると古い題名や件数を残さない。
+
+受入テスト：`tests/architecture/test_portal.py::test_purpose_menu_matches_permissions_and_addresses`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 目的別ナビと一覧の復帰を確認する |
+| 閲覧する人 | 組織 | プロフィールを編集して中止する |
+| 執筆する人 | 編集・承認 | 目的別ナビを開閉する |
+| 承認する人 | 閲覧申請 | 現在の申請を確認する |
+| 管理者 | メタデータ・承認設定 | 設定画面の現在位置を確認する |
+| 監査担当 | 閲覧状況 | 閲覧状況の現在位置を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_purpose_menu_matches_permissions_and_addresses-913357f4eb.md)）
+- ガイド：閲覧する人／文書：狭い画面ではナビゲーションを開き、目的別のメニューから対象を選びます。画面が切り替わったら現在位置を示す選択状態を確認します。（100-nav-current）
+  - light：[実画面](screenshots/guide-images/100-nav-current-light-original.png)・[操作箇所](screenshots/guide-images/100-nav-current-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-nav-current-dark-original.png)・[操作箇所](screenshots/guide-images/100-nav-current-dark-marked.png)
+- 画面：[UI-003：狭幅のナビゲーションで現在位置を確認する。](screenshots/100-nav-current.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（320px・ダーク）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-320-closed-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（320px・ライト）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-320-closed-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（320px・ダーク）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-320-open-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（320px・ライト）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-320-open-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px・ダーク）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-390-closed-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px・ライト）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-390-closed-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px・ダーク）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-390-open-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px・ライト）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-390-open-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（781px・ダーク）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-781-closed-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（781px・ライト）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-781-closed-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（781px・ダーク）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-781-open-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（781px・ライト）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-781-open-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（900px・ダーク）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-900-closed-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（900px・ライト）。長い表示名と所属を用い、「利用者・所属」を閉じた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-900-closed-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（900px・ダーク）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-900-open-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（900px・ライト）。長い表示名と所属を用い、「利用者・所属」を開いた後、Tab でログアウトに移っても枠が隠れない。](screenshots/116-account-900-open-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（320px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-320-closed-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（320px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-320-closed-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（320px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-320-open-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（320px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-320-open-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（390px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-390-closed-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（390px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-390-closed-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（390px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-390-open-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（390px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-390-open-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（781px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-781-closed-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（781px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-781-closed-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（781px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-781-open-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（781px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-781-open-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（900px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-900-closed-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（900px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-900-closed-light.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（900px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-900-open-dark.png)
+- 画面：[UI-003：監査担当のみ（管理者ではない）の文書一覧（900px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-auditor-900-open-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（320px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-320-closed-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（320px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-320-closed-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（320px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-320-open-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（320px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-320-open-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（390px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-390-closed-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（390px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-390-closed-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（390px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-390-open-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（390px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-390-open-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（781px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-781-closed-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（781px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-781-closed-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（781px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-781-open-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（781px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-781-open-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（900px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-900-closed-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（900px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-900-closed-light.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（900px・ダーク）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-900-open-dark.png)
+- 画面：[UI-003：一般閲覧者の文書一覧（900px・ライト）。長い日本語の表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reader-900-open-light.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-320-closed-dark.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（320px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-320-closed-light.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-320-open-dark.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（320px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-320-open-light.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（390px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-390-closed-dark.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（390px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-390-closed-light.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（390px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-390-open-dark.png)
+- 画面：[UI-003：審査担当（管理者・非監査）の閲覧申請（390px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-reviewer-390-open-light.png)
+- 画面：[UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-320-closed-dark.png)
+- 画面：[UI-003：執筆者の編集・承認（320px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-320-closed-light.png)
+- 画面：[UI-003：執筆者の編集・承認（320px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-320-open-dark.png)
+- 画面：[UI-003：執筆者の編集・承認（320px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-320-open-light.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-390-closed-dark.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を閉じた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-390-closed-light.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ダーク）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-390-open-dark.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ライト）。長い合成表示名と所属を用い、「利用者・所属」を開いた後にTabでログアウトへ移る。表示名の省略は許容し、焦点枠は隠れない。](screenshots/116-account-writer-390-open-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px）。ダーク表示で Escape を押すとナビが閉じ、メニューボタンに戻る。](screenshots/116-nav-closed-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px）。ライト表示で Escape を押すとナビが閉じ、メニューボタンに戻る。](screenshots/116-nav-closed-light.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px）。ダーク表示で目的別ナビを開き、現在の文書一覧にフォーカスする。](screenshots/116-nav-open-dark.png)
+- 画面：[UI-003：管理者・監査担当を兼務する利用者の文書一覧（390px）。ライト表示で目的別ナビを開き、現在の文書一覧にフォーカスする。](screenshots/116-nav-open-light.png)
+- 画面：[UI-003：管理者のメタデータ・承認設定（390px・ダーク）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-admin-closed-dark.png)
+- 画面：[UI-003：管理者のメタデータ・承認設定（390px・ライト）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-admin-closed-light.png)
+- 画面：[UI-003：管理者のメタデータ・承認設定（390px・ダーク）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-admin-open-dark.png)
+- 画面：[UI-003：管理者のメタデータ・承認設定（390px・ライト）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-admin-open-light.png)
+- 画面：[UI-003：監査担当の閲覧状況（390px・ダーク）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-auditor-closed-dark.png)
+- 画面：[UI-003：監査担当の閲覧状況（390px・ライト）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-auditor-closed-light.png)
+- 画面：[UI-003：監査担当の閲覧状況（390px・ダーク）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-auditor-open-dark.png)
+- 画面：[UI-003：監査担当の閲覧状況（390px・ライト）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-auditor-open-light.png)
+- 画面：[UI-003：非管理者のプロジェクト責任者のレビュー（390px・ダーク）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-leader-closed-dark.png)
+- 画面：[UI-003：非管理者のプロジェクト責任者のレビュー（390px・ライト）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-leader-closed-light.png)
+- 画面：[UI-003：非管理者のプロジェクト責任者のレビュー（390px・ダーク）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-leader-open-dark.png)
+- 画面：[UI-003：非管理者のプロジェクト責任者のレビュー（390px・ライト）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-leader-open-light.png)
+- 画面：[UI-003：閲覧者の文書一覧（390px・ダーク）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-reader-closed-dark.png)
+- 画面：[UI-003：閲覧者の文書一覧（390px・ライト）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-reader-closed-light.png)
+- 画面：[UI-003：閲覧者の文書一覧（390px・ダーク）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-reader-open-dark.png)
+- 画面：[UI-003：閲覧者の文書一覧（390px・ライト）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-reader-open-light.png)
+- 画面：[UI-003：審査担当の閲覧申請（390px・ダーク）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-reviewer-closed-dark.png)
+- 画面：[UI-003：審査担当の閲覧申請（390px・ライト）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-reviewer-closed-light.png)
+- 画面：[UI-003：審査担当の閲覧申請（390px・ダーク）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-reviewer-open-dark.png)
+- 画面：[UI-003：審査担当の閲覧申請（390px・ライト）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-reviewer-open-light.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ダーク）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-writer-closed-dark.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ライト）。Escapeで現在の画面を維持してナビを閉じ、メニューボタンに焦点を戻す。](screenshots/116-role-nav-writer-closed-light.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ダーク）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-writer-open-dark.png)
+- 画面：[UI-003：執筆者の編集・承認（390px・ライト）。目的別ナビを開いてTabで現在位置に移動する。](screenshots/116-role-nav-writer-open-light.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ライト）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ダーク）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts-1280-dark.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ライト）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts-1280-light.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ダーク）。作成者が文書を横断集計し、表の列見出しと合成2文書の各セルを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-counts-390-dark.png)
+- 画面：[OPS-051 / UI-003：担当部署の名簿を扱う監査担当の閲覧状況（320px・ライト）。監査出力欄をキーボードで閉じた後も、180字の合成所属名が表内で折り返され、監査の操作に重ならない。](screenshots/usage-group-closed-narrow.png)
+- 画面：[OPS-051 / UI-003：担当部署の名簿を扱う監査担当の閲覧状況（320px・ライト）。監査出力欄をキーボードで開いた後も、180字の合成所属名が表内で折り返され、監査の操作に重ならない。](screenshots/usage-group-open-narrow.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ライト）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ダーク）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry-1280-dark.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（1280px・ライト）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry-1280-light.png)
+- 画面：[OPS-051 / UI-003：閲覧状況（390px・ダーク）。作成者が文書を横断集計し、集計失敗時に以前の表を消し、エラー案内と再集計ボタンを確認する。文字のコントラストは4.5:1以上。](screenshots/usage-retry-390-dark.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/navigation116.cjs`、`assert.deepEqual(await sub.allTextContents(),[heading],label)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/navigation116.cjs`、`assert.equal(await sub.getAttribute("href"),"#/"+path,label)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/navigation116.cjs`、`[activity-current]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/navigation116.cjs`、`[purpose-current-text-contrast]`（条件単独の実行結果なし）
+
+### UI-035
+表のセルと原文を保ち、不正な区切りや列数のずれ、HTMLは文字として表示する。
+
+受入テスト：`tests/architecture/test_portal.py::test_editor_table_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 整形編集でMarkdown表を編集する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_editor_table_contract-23f811473b.md)）
+- ガイド：執筆する人／編集・承認：整形編集の表でセルを選んで入力します。「Markdown原文」を開くと変更した表の内容を確認できます。公開時も編集した値を保持します。（100-rich-table-change）
+  - light：[実画面](screenshots/guide-images/100-rich-table-change-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-change-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-table-change-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-change-dark-marked.png)
+- ガイド：執筆する人／編集・承認：本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。（100-rich-table-row）
+  - light：[実画面](screenshots/guide-images/100-rich-table-row-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-row-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-table-row-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-row-dark-marked.png)
+- 画面：[UI-035：表セル編集前の値と操作位置を確認し、原文と保存した値を照合する。](screenshots/100-rich-table-change.png)
+- 画面：[QA-133 UI-053 UI-035：本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。](screenshots/100-rich-table-row.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-table-row]`（条件単独の実行結果なし）
+
+### UI-036
+兼務者のタスク件数と最終ページが一致し、失効した閲覧承認に操作画面を出さない。
+
+受入テスト：`tests/architecture/test_portal.py::test_task_board`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 操作履歴 | 操作履歴のタスクを確認する |
+| 承認する人 | 操作履歴 | 審査カードへ戻る |
+| 管理者 | 操作履歴 | 問い合わせに回答する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_task_board-69fe6ee60a.md)）
+- ガイド：承認する人／操作履歴：操作履歴から「自分のタスクを開く」を押し、申請や問い合わせを種別で絞り込みます。対象を開いて現在の担当や状態を確認し、更新後は最新のカードに戻ります。（100-task-board）
+  - light：[実画面](screenshots/guide-images/100-task-board-light-original.png)・[操作箇所](screenshots/guide-images/100-task-board-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-task-board-dark-original.png)・[操作箇所](screenshots/guide-images/100-task-board-dark-marked.png)
+- 画面：[UI-036：担当者が自分のタスクを開いて種別ごとのカードの状態を確認する。](screenshots/100-task-board.png)
+- 画面：[UI-036：承認経路が変わった閲覧申請は再申請が必要と表示し、古い承認リンクを残さない。](screenshots/108-access-review-changed-board.png)
+- 画面：[UI-036：取消済みの閲覧承認は状態と文書名を残し、承認リンクを表示しない。](screenshots/108-access-revoked-board.png)
+- 画面：[UI-036：PC幅で再取得失敗時にも古い閲覧承認操作を残さず、取得し直した一覧から該当カードが消える。](screenshots/108-access-role-lost-1280.png)
+- 画面：[UI-036：スマホ幅で承認担当を外された人の閲覧承認操作を拒否し、該当カードが元の一覧から消える。](screenshots/108-access-role-lost-390.png)
+- 画面：[UI-036：PC幅でタスクの絞り込みと2ページ目を保ち、開いた審査カードに戻る。](screenshots/108-board-return-desktop.png)
+- 画面：[UI-036：スマートフォン幅で承認待ちの2ページ目に戻り、開いた審査カードにフォーカスが戻る。](screenshots/108-board-return-mobile.png)
+- 画面：[UI-036：スマートフォン幅で受付済みの回答にフォーカスが戻り、再送する操作は表示しない。](screenshots/108-inquiry-acknowledged.png)
+- 画面：[UI-036：PC幅で同じ世代の担当引受けが競合した後、旧操作を除き現在の担当に更新する。](screenshots/108-inquiry-conflict-1280.png)
+- 画面：[UI-036：スマホ幅で同じ世代の担当引受けが競合した後、旧操作を除き現在の担当に更新する。](screenshots/108-inquiry-conflict-390.png)
+- 画面：[UI-036：PC幅で回答と担当交代の逆の到達順を検証し、確定した回答を表示する。](screenshots/108-inquiry-race-1280.png)
+- 画面：[UI-036：スマホ幅で回答と担当交代が競合しても、一方だけを反映し確定した回答を表示する。](screenshots/108-inquiry-race-390.png)
+- 画面：[UI-036：問い合わせへの回答を送れなかったときは、入力を残して回答欄へ戻る。](screenshots/108-inquiry-reply-kept.png)
+- 画面：[UI-036：PC幅で一覧の再取得に失敗しても、成功済みの回答の状態にフォーカスが戻る。](screenshots/108-inquiry-result-focus-desktop.png)
+- 画面：[UI-036：PC幅で再取得失敗時にも古い公開承認操作を残さず、取得し直した一覧で現在の担当を確認できる。](screenshots/108-publication-role-lost-1280.png)
+- 画面：[UI-036：スマホ幅で承認担当を外された人の公開承認操作を拒否し、元の一覧から現在の担当を確認できる。](screenshots/108-publication-role-lost-390.png)
+- 画面：[UI-036：別担当の閲覧承認取消が先に確定した後の古い取消を拒否し、再取得失敗でも古い操作を残さず一覧から消えたことを確認する。](screenshots/108-stale-access-revoke.png)
+- 画面：[UI-036：閲覧承認が先に確定した後の古い閲覧取下げを拒否し、元の承認待ち一覧に戻る。](screenshots/108-stale-access-withdraw.png)
+- 画面：[UI-036：別担当の公開承認が先に確定した後の古い公開取下げを拒否し、元の承認待ち一覧に戻る。](screenshots/108-stale-publication-withdraw.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（1280px・ダーク）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-1280-dark.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（1280px・ライト）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-1280-light.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（390px・ダーク）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-390-dark.png)
+- 画面：[UI-036 / PUB-038：公開差戻し（390px・ライト）。理由が空なら送信せず、入力欄の直下に案内して焦点を戻す。](screenshots/115-publication-return-empty-390-light.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/task_board_return108.cjs`、`[board-return-focus]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/task_board_return108.cjs`、`assert.equal(await sameTask.count(),0,"処理済みのカードを承認待ち一覧に残さない")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/task_board_return108.cjs`、`[board-dirty-cancel-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/task_board_return108.cjs`、`[board-dirty-cancel-stored]`（条件単独の実行結果なし）
+
+### UI-037
+閲覧可能な一覧の文書だけをスペースで絞り込み、同名の所属や非表示の上位組織と混同しない。
+
+受入テスト：`tests/architecture/test_portal.py::test_space_navigation_preserves_visible_scope`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | スペースから文書を探し、表示範囲を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_space_navigation_preserves_visible_scope-0f50ef55e3.md)）
+- ガイド：閲覧する人／文書：左側のスペースから閲覧可能な部署やプロジェクトを開きます。スペース名と絞り込まれた文書一覧を確認し、対象の文書を開きます。（100-space-filter）
+  - light：[実画面](screenshots/guide-images/100-space-filter-light-original.png)・[操作箇所](screenshots/guide-images/100-space-filter-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-space-filter-dark-original.png)・[操作箇所](screenshots/guide-images/100-space-filter-dark-marked.png)
+- 画面：[UI-037：閲覧できるスペースを開き、所属名と文書一覧の範囲が一致する。](screenshots/100-space-filter.png)
+- 画面：[広い画面で版・公開状態・作成者と目次を表示し、原文表示から同じ文書のプレビューに戻れる。](screenshots/145-reader-desktop.png)
+- 画面：[狭い画面でも本文が横にはみ出さず、文書と開閉できる目次を読める。](screenshots/145-reader-mobile.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await page.getByText("スペース： 開発",{exact:true}).waitFor()`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(page.url(),filteredUrl)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await page.locator("#metadata-filter option:checked").innerText(),"運用")`（条件単独の実行結果なし）
+
+### UI-052
+文書名・節・同梱した添付を編集中に確認でき、同名を含む選択対象ごとにエラーが分かる。
+
+受入テスト：`tests/architecture/test_markdown_intake.py::test_markdown_intake`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | Markdownと添付を一括取り込みする |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_markdown_intake-py--test_markdown_intake-ee08f9c289.md)）
+- ガイド：執筆する人／編集・承認：Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。（100-intake-duplicate）
+  - light：[実画面](screenshots/guide-images/100-intake-duplicate-light-original.png)・[操作箇所](screenshots/guide-images/100-intake-duplicate-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-intake-duplicate-dark-original.png)・[操作箇所](screenshots/guide-images/100-intake-duplicate-dark-marked.png)
+- 画面：[UI-052：Markdownと添付を取り込みます。同名の添付が重複すると後から追加した添付だけに確認の案内が出ます。重複を外してから取り込みます。](screenshots/100-intake-duplicate.png)
+- 追試観測点：工程 `intake`、`tests/e2e/markdown-intake.cjs`、`[intake-duplicate-no-write]`（条件単独の実行結果なし）
+
+### UI-053
+空の節から書き始めても、見出し・リスト・表・強調・対応外の記法と相対リンクを原文に残す。
+
+受入テスト：`tests/architecture/test_portal.py::test_rich_editor_roundtrip_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 整形編集と原文を読み直して保存する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_rich_editor_roundtrip_contract-72c5c22dbe.md)）
+- ガイド：執筆する人／編集・承認：文書を整形編集で開き、見出しや文字の強調、表セルを編集します。「Markdown原文」で原文を確認し、整形編集に戻して保存します。（demo-rich-edit-pc）
+  - light：[実画面](screenshots/guide-images/demo-rich-edit-pc-light-original.png)・[操作箇所](screenshots/guide-images/demo-rich-edit-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/demo-rich-edit-pc-dark-original.png)・[操作箇所](screenshots/guide-images/demo-rich-edit-pc-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。（100-rich-ime-cancel）
+  - light：[実画面](screenshots/guide-images/100-rich-ime-cancel-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-ime-cancel-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-ime-cancel-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-ime-cancel-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。（100-rich-structure-tools）
+  - light：[実画面](screenshots/guide-images/100-rich-structure-tools-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-structure-tools-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-structure-tools-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-structure-tools-dark-marked.png)
+- ガイド：執筆する人／編集・承認：本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。（100-rich-table-row）
+  - light：[実画面](screenshots/guide-images/100-rich-table-row-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-row-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-table-row-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-table-row-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。 外部リンクの原文は[表示名](https://example.test/案内)の形式で記述します。リンクは公開版で参照先を確認し、明示的に開きます。危険な形式や認証情報を含むURLは文字のまま表示されます。（100-rich-raw-preserved）
+  - light：[実画面](screenshots/guide-images/100-rich-raw-preserved-light-original.png)・[操作箇所](screenshots/guide-images/100-rich-raw-preserved-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rich-raw-preserved-dark-original.png)・[操作箇所](screenshots/guide-images/100-rich-raw-preserved-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（PC）（166-writer-link-reloaded-pc）
+  - light：[実画面](screenshots/guide-images/166-writer-link-reloaded-pc-light-original.png)・[操作箇所](screenshots/guide-images/166-writer-link-reloaded-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/166-writer-link-reloaded-pc-dark-original.png)・[操作箇所](screenshots/guide-images/166-writer-link-reloaded-pc-dark-marked.png)
+- ガイド：執筆する人／編集・承認：整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（スマートフォン）（166-writer-link-reloaded-mobile）
+  - light：[実画面](screenshots/guide-images/166-writer-link-reloaded-mobile-light-original.png)・[操作箇所](screenshots/guide-images/166-writer-link-reloaded-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/166-writer-link-reloaded-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/166-writer-link-reloaded-mobile-dark-marked.png)
+- 画面：[空の新規文書に整形編集だけで見出しと本文を入れ、個人下書きを保存して読み戻せる。](screenshots/demo-rich-edit-empty-draft.png)
+- 画面：[デモ0:08〜0:16。スマートフォン幅でも整形編集から原文を確認し、保存できる。](screenshots/demo-rich-edit-mobile.png)
+- 画面：[デモ0:08〜0:16。PCで整形済み本文を編集し、太字・マーカーと表を原文に残せる。](screenshots/demo-rich-edit-pc.png)
+- 画面：[デモ0:08〜0:16。タブレット幅でも本文と整形の操作を表示する。](screenshots/demo-rich-edit-tablet.png)
+- 画面：[QA-133 UI-053：整形編集で文字を選び、日本語入力の変換を取り消します。変換前の文字と選択範囲が戻ります。変換を確定した後は「元に戻す」「やり直す」で編集履歴を操作できます。](screenshots/100-rich-ime-cancel.png)
+- 画面：[QA-133 UI-053：整形編集で本文の行を選びます。「小見出し」「箇条書き」「番号付きリスト」などで行の書式を変更します。通常の本文へ戻すときは「標準」を押します。](screenshots/100-rich-structure-tools.png)
+- 画面：[QA-133 UI-053 UI-035：本文の行を選び、「表を挿入」を押します。表のセルを選び、「表の行を追加」で増やしたセルに値を入力します。セルの日本語変換を取り消しても元の値が残ります。](screenshots/100-rich-table-row.png)
+- 画面：[QA-133 UI-053：整形編集が対応しないコードブロックなどは原文のまま残します。「Markdown原文」で確認し、「下書きを保存」を押します。再度開いて「自分の作業を読み込む」と、原文と編集内容が戻ります。](screenshots/100-rich-raw-preserved.png)
+- 画面：[UI-053：整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（PC）](screenshots/166-writer-link-reloaded-pc.png)
+- 画面：[UI-053：整形編集でリンクにする文字を選び、「リンク」を押します。安全なHTTP・HTTPSのリンク先を指定して「下書きを保存」します。「自分の作業を読み込む」で再度開き、リンクの表示と原文が保持されることを確認できます。（スマートフォン）](screenshots/166-writer-link-reloaded-mobile.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-ime-cancel-preserves]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-structure-controls]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-table-row]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_structure145.cjs`、`[rich-fence-save]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_external_link166.cjs`、`[writer-link-reloaded]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_external_link166.cjs`、`[guide-166-writer-link-reloaded-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_external_link166.cjs`、`[guide-166-writer-link-reloaded-pc]`（条件単独の実行結果なし）
+
+### UI-054
+開いている文書だけを質問でき、引用と添付は別の版へ差し替わらない。
+
+受入テスト：`tests/test_api.py::test_reader_citation_scope_and_revision`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 文書内AIで公開版と引用箇所を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_api-py--test_reader_citation_scope_and_revision-ee615e80b3.md)）
+- ガイド：閲覧する人／文書：文書を開き、文書の質問欄から「質問する」を押します。「引用した版と節を開く」を押すと回答で参照した版の節に移り、強調された本文を確認できます。（94-current-citation）
+  - light：[実画面](screenshots/guide-images/94-current-citation-light-original.png)・[操作箇所](screenshots/guide-images/94-current-citation-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/94-current-citation-dark-original.png)・[操作箇所](screenshots/guide-images/94-current-citation-dark-marked.png)
+- ガイド：閲覧する人／文書：箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（PC）（157-quote-list-pc）
+  - light：[実画面](screenshots/guide-images/157-quote-list-pc-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-list-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-list-pc-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-list-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（スマートフォン）（157-quote-list-mobile）
+  - light：[実画面](screenshots/guide-images/157-quote-list-mobile-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-list-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-list-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-list-mobile-dark-marked.png)
+- ガイド：閲覧する人／文書：表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（PC）（157-quote-table-pc）
+  - light：[実画面](screenshots/guide-images/157-quote-table-pc-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-table-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-table-pc-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-table-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（スマートフォン）（157-quote-table-mobile）
+  - light：[実画面](screenshots/guide-images/157-quote-table-mobile-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-table-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-table-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-table-mobile-dark-marked.png)
+- ガイド：閲覧する人／文書：同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（PC）（157-quote-ambiguous-pc）
+  - light：[実画面](screenshots/guide-images/157-quote-ambiguous-pc-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-ambiguous-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-ambiguous-pc-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-ambiguous-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（スマートフォン）（157-quote-ambiguous-mobile）
+  - light：[実画面](screenshots/guide-images/157-quote-ambiguous-mobile-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-ambiguous-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-ambiguous-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-ambiguous-mobile-dark-marked.png)
+- ガイド：閲覧する人／文書：コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（PC）（157-quote-code-pc）
+  - light：[実画面](screenshots/guide-images/157-quote-code-pc-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-code-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-code-pc-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-code-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（スマートフォン）（157-quote-code-mobile）
+  - light：[実画面](screenshots/guide-images/157-quote-code-mobile-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-code-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-code-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-code-mobile-dark-marked.png)
+- ガイド：閲覧する人／文書：引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（PC）（157-quote-blockquote-pc）
+  - light：[実画面](screenshots/guide-images/157-quote-blockquote-pc-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-blockquote-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-blockquote-pc-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-blockquote-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（スマートフォン）（157-quote-blockquote-mobile）
+  - light：[実画面](screenshots/guide-images/157-quote-blockquote-mobile-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-blockquote-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-blockquote-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-blockquote-mobile-dark-marked.png)
+- ガイド：閲覧する人／文書：外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（PC）（160-external-citation-pc）
+  - light：[実画面](screenshots/guide-images/160-external-citation-pc-light-original.png)・[操作箇所](screenshots/guide-images/160-external-citation-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/160-external-citation-pc-dark-original.png)・[操作箇所](screenshots/guide-images/160-external-citation-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（スマートフォン）（160-external-citation-mobile）
+  - light：[実画面](screenshots/guide-images/160-external-citation-mobile-light-original.png)・[操作箇所](screenshots/guide-images/160-external-citation-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/160-external-citation-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/160-external-citation-mobile-dark-marked.png)
+- 画面：[UI-054：同じ語句の別冊ではなく改訂後の版と第1節を引用し、本文で同じ期限を確認できる。](screenshots/94-current-citation.png)
+- 画面：[UI-054：箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（PC）](screenshots/157-quote-list-pc.png)
+- 画面：[UI-054：箇条書きの引用を開くと、選択された同じ版・節の箇条書き項目に移り、引用に一致する太字の本文を確認できます。（スマートフォン）](screenshots/157-quote-list-mobile.png)
+- 画面：[UI-054：表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（PC）](screenshots/157-quote-table-pc.png)
+- 画面：[UI-054：表を引用した回答から「引用した版と節を開く」を押すと、同じ版の表の対応する行とセルが強調されます。（スマートフォン）](screenshots/157-quote-table-mobile.png)
+- 画面：[UI-054：同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（PC）](screenshots/157-quote-ambiguous-pc.png)
+- 画面：[UI-054：同一文が複数あるなど、引用箇所を一意に決められない場合は節だけを示します。どの文か推測して強調することはありません。（スマートフォン）](screenshots/157-quote-ambiguous-mobile.png)
+- 画面：[UI-054：コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（PC）](screenshots/157-quote-code-pc.png)
+- 画面：[UI-054：コードの引用を開くと、整形前の記号を含むコードブロックの該当する内容が強調されます。（スマートフォン）](screenshots/157-quote-code-mobile.png)
+- 画面：[UI-054：引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（PC）](screenshots/157-quote-blockquote-pc.png)
+- 画面：[UI-054：引用記号のある本文を質問した場合も、公開された節の元の表示内で該当部分を確認できます。（スマートフォン）](screenshots/157-quote-blockquote-mobile.png)
+- 画面：[UI-054：外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（PC）](screenshots/160-external-citation-pc.png)
+- 画面：[UI-054：外部案内の引用を開くと、安全なHTTP・HTTPSリンクを参照先として表示します。リンクを明示的に押したときだけ別タブで開き、引用元の文書はそのまま残ります。画像の自動読込や危険な形式への移動は行いません。（スマートフォン）](screenshots/160-external-citation-mobile.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[structured-quote-exact]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[structured-quote-ambiguous]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_external_link160.cjs`、`[external-link-explicit-popup]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-list-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-list-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-table-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-table-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-ambiguous-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-ambiguous-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-code-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-code-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-blockquote-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-blockquote-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_external_link160.cjs`、`[guide-160-external-citation-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_external_link160.cjs`、`[guide-160-external-citation-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `intake`、`tests/e2e/flows/same_document145.cjs`、`[demo145-citation-metadata-api]`（条件単独の実行結果なし）
+- 追試観測点：工程 `intake`、`tests/e2e/flows/same_document145.cjs`、`[demo145-trusted-touch]`（条件単独の実行結果なし）
+
+### UI-055
+本文と添付欄で結果を共有する。一時障害は同じ版で再試行し、権限失効や古い版では一覧を開き直す。
+
+受入テスト：`tests/architecture/test_portal.py::test_attachment_failure_then_retry_uses_same_revision`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 添付を取得し失敗時に同じ版で再試行する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_attachment_failure_then_retry_uses_same_revision-a75a5b006b.md)）
+- ガイド：閲覧する人／文書：添付の取得が一時的に失敗した場合は同じボタンから再試行します。閲覧権を失って取得できない場合は文書一覧から開き直し、別の版の添付を取得しないようにします。（145-attachment-unavailable）
+  - light：[実画面](screenshots/guide-images/145-attachment-unavailable-light-original.png)・[操作箇所](screenshots/guide-images/145-attachment-unavailable-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/145-attachment-unavailable-dark-original.png)・[操作箇所](screenshots/guide-images/145-attachment-unavailable-dark-marked.png)
+- ガイド：閲覧する人／文書：添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（PC）（157-quote-attachment-pc）
+  - light：[実画面](screenshots/guide-images/157-quote-attachment-pc-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-attachment-pc-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-attachment-pc-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-attachment-pc-dark-marked.png)
+- ガイド：閲覧する人／文書：添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（スマートフォン）（157-quote-attachment-mobile）
+  - light：[実画面](screenshots/guide-images/157-quote-attachment-mobile-light-original.png)・[操作箇所](screenshots/guide-images/157-quote-attachment-mobile-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/157-quote-attachment-mobile-dark-original.png)・[操作箇所](screenshots/guide-images/157-quote-attachment-mobile-dark-marked.png)
+- 画面：[UI-055：添付を開いている間に閲覧権限が失効したらファイルを渡さず、文書一覧から開き直す案内を添付のそばに表示する。](screenshots/145-attachment-unavailable.png)
+- 画面：[UI-055：添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（PC）](screenshots/157-quote-attachment-pc.png)
+- 画面：[UI-055：添付のある節を引用した回答から該当節を開き、添付名を押すとその引用と同じ公開版の添付を取得できます。別版の添付は取得しません。（スマートフォン）](screenshots/157-quote-attachment-mobile.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[structured-quote-attachment]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-attachment-mobile]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_structured_quote157.cjs`、`[guide-157-quote-attachment-pc]`（条件単独の実行結果なし）
+- 追試観測点：工程 `intake`、`tests/e2e/flows/same_document145.cjs`、`[demo145-file-metadata-api]`（条件単独の実行結果なし）
+- 追試観測点：工程 `intake`、`tests/e2e/flows/same_document145.cjs`、`[demo145-touch-after-download-version]`（条件単独の実行結果なし）
+
+### UI-056
+日本語確定前のキーで画面遷移せず、確定した語だけで横断検索してから通常のEnterで選ぶ。
+
+受入テスト：`tests/architecture/test_portal.py::test_header_search_uses_committed_text`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | ヘッダー検索に確定した文字を入力する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_header_search_uses_committed_text-da230f4820.md)）
+- ガイド：閲覧する人／文書：上部の検索欄に日本語を入力して変換を確定します。変換中のEnterでは画面が移動しません。候補が表示された後にEnterで選択します。（145-header-search-ime）
+  - light：[実画面](screenshots/guide-images/145-header-search-ime-light-original.png)・[操作箇所](screenshots/guide-images/145-header-search-ime-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/145-header-search-ime-dark-original.png)・[操作箇所](screenshots/guide-images/145-header-search-ime-dark-marked.png)
+- 画面：[UI-056：スマートフォン幅で日本語の変換確定後にだけ横断検索の候補が表示される。](screenshots/145-header-search-ime.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/header_search_ime145.cjs`、`assert.deepEqual(queries,[final],"未確定の読みを送らず、確定後に一度だけ検索する")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/header_search_ime145.cjs`、`assert.deepEqual(nativeKeys,[true,true,true],"変換中のキー操作はIMEに渡す")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/header_search_ime145.cjs`、`assert.equal(acceptedLegacyKey,true`（条件単独の実行結果なし）
+
+### UI-057
+共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。
+
+受入テスト：`tests/architecture/test_portal.py::test_field_validation_accessible_description`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 入力エラーから修正欄へ戻る |
+| 執筆する人 | 編集・承認 | 入力エラーから修正欄へ戻る |
+| 管理者 | 組織 | 入力エラーから修正欄へ戻る |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_field_validation_accessible_description-538f308a82.md)）
+- ガイド：執筆する人／編集・承認：文書名などの必須入力を空欄にすると、該当欄の修正案内を表示します。修正すると入力欄の既存の操作案内だけを残し、エラー表示を解除します。（100-title-validation-description）
+  - light：[実画面](screenshots/guide-images/100-title-validation-description-light-original.png)・[操作箇所](screenshots/guide-images/100-title-validation-description-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-title-validation-description-dark-original.png)・[操作箇所](screenshots/guide-images/100-title-validation-description-dark-marked.png)
+- 画面：[UI-057：必須欄の既存案内と追加エラーを結び、修正後に元の案内を保持する。](screenshots/100-title-validation-description.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[field-validation-a11y]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[blank-title-remains-invalid]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await titleField.getAttribute("aria-describedby"),"test-title-guide")`（条件単独の実行結果なし）
+
+### UI-059
+移管先は移管のときだけ必須とし、未入力と中止では組織を変えない。
+
+受入テスト：`tests/architecture/test_portal.py::test_admin_move_destination_follows_action`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 移管先の条件を変更する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_admin_move_destination_follows_action-316185b77c.md)）
+- ガイド：管理者／組織：組織の移管でだけ移管先を指定します。移管先が未入力なら確定できません。移管以外の操作では移管先を指定しません。（100-org-destination-required）
+  - light：[実画面](screenshots/guide-images/100-org-destination-required-light-original.png)・[操作箇所](screenshots/guide-images/100-org-destination-required-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-org-destination-required-dark-original.png)・[操作箇所](screenshots/guide-images/100-org-destination-required-dark-marked.png)
+- 画面：[UI-059：移管のときだけ移管先必須、未入力時には変更APIへ送信しない。](screenshots/100-org-destination-required.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[org-transfer-required]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await destinationField.getAttribute("aria-describedby"),"validation-for-change-parent")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await destinationField.isDisabled(),true)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`assert.equal(await destinationField.getAttribute("aria-describedby"),null)`（条件単独の実行結果なし）
+
+### UI-060
+管理者だけが移管の影響範囲と取り消しの案内を読み、対応する実画面の証拠を開ける。
+
+受入テスト：`tests/architecture/test_portal.py::test_organization_move_guide_matches_preview`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 操作ガイドの移管手順に沿って確認し取り消す |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_organization_move_guide_matches_preview-3baaa2cdbe.md)）
+- ガイド：管理者／組織：「組織と管理権限の変更」で「移管」を選び、対象の組織IDと移管先部署を指定します。「影響範囲を確認」で配下組織・文書・参照を確認します。内容に問題がなければ「変更を確定」、保存しない場合は「変更を取り消す」を押します。（org-transfer）
+  - light：[実画面](screenshots/guide-images/org-transfer-light-original.png)・[操作箇所](screenshots/guide-images/org-transfer-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/org-transfer-dark-original.png)・[操作箇所](screenshots/guide-images/org-transfer-dark-marked.png)
+- 画面：[UI-060：組織の移管先と影響範囲を確定前に確認し、取り消せる。](screenshots/org-transfer.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[org-transfer-no-mutation]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/operation_evidence94.cjs`、`assert.equal(await parent.inputValue(),department.id)`（条件単独の実行結果なし）
+
+### UI-061
+通知画面を開くと未読と要対応が別に見え、取得できない場合は件数を出さず再試行できる。
+
+受入テスト：`tests/architecture/test_portal.py::test_notice_feed_is_visible_on_entry`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 公開通知 | 通知を開いて未読と要対応を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_notice_feed_is_visible_on_entry-166f83e32a.md)）
+- ガイド：閲覧する人／公開通知：通知を開くと未読と要対応の件数が別々に表示されます。取得できない場合は「未読と要対応を確認」を押して再取得します。（100-notice-retry）
+  - light：[実画面](screenshots/guide-images/100-notice-retry-light-original.png)・[操作箇所](screenshots/guide-images/100-notice-retry-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-notice-retry-dark-original.png)・[操作箇所](screenshots/guide-images/100-notice-retry-dark-marked.png)
+- 画面：[UI-061：通知の取得に失敗したとき、未確認を0件と表示せず、再取得する操作を案内する。](screenshots/100-notice-retry.png)
+- 画面：[UI-061：通知を開くだけで未読と要対応を別々に確認できる。](screenshots/notices-auto-count.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[notice-unavailable-count]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[notice-count-status]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`await page.getByText(/^未読 [0-9]+件　要対応 [0-9]+件$/).and(page.locator("#notice-count")).waitFor()`（条件単独の実行結果なし）
+
+### UI-062
+同じ本人の別タブに既読を反映し、要対応と別利用者の未読・閲覧範囲を変えない。
+
+受入テスト：`tests/architecture/test_portal.py::test_notice_tabs_share_receipts_only_for_same_reader`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 公開通知 | 二つのタブで既読の反映を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_notice_tabs_share_receipts_only_for_same_reader-d296563fd7.md)）
+- ガイド：閲覧する人／公開通知：同じ利用者の別タブで通知を既読にしても、未対応の申請は要対応として残ります。「対応する」を押して対象のタスクを確認します。（109-notice-tab-read）
+  - light：[実画面](screenshots/guide-images/109-notice-tab-read-light-original.png)・[操作箇所](screenshots/guide-images/109-notice-tab-read-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/109-notice-tab-read-dark-original.png)・[操作箇所](screenshots/guide-images/109-notice-tab-read-dark-marked.png)
+- 画面：[UI-062：同じ利用者が別タブに戻っても既読が反映され、要対応は残る。](screenshots/109-notice-tab-read.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-hides-stale]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-refetch]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-same-user]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/notice_tabs109.cjs`、`[notice-tab-other-user]`（条件単独の実行結果なし）
+
+### UI-063
+招待の形式を送信前に検査し、中止や形式違反では送信せず、失敗後は同じ入力で一度だけ再試行できる。
+
+受入テスト：`tests/architecture/test_portal.py::test_invitation_input_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 招待の入力を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_invitation_input_contract-e4fd32b61f.md)）
+- ガイド：管理者／組織：招待に使うメールアドレスの形式などを確認して、「招待を送る」を押します。修正案内が出たら該当欄を直します。保存しない場合は「入力を中止」を押します。（115-invite-invalid）
+  - light：[実画面](screenshots/guide-images/115-invite-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-invite-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-invite-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-invite-invalid-dark-marked.png)
+- 画面：[UI-063：招待のメールアドレス形式の誤りを入力欄で知らせ、修正先にフォーカスを戻す。](screenshots/115-invite-invalid.png)
+- 画面：[UI-063：招待の氏名201コードポイントなど上限超過を送信前に知らせ、元の入力を保持する。](screenshots/115-invite-length.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/invitation115.cjs`、`[invite-over-limit-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/invitation115.cjs`、`[invite-boundary-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/invitation115.cjs`、`assert.deepEqual(await result.json(),accepted)`（条件単独の実行結果なし）
+
+### UI-064
+不足した添付はファイル選択を案内し、同じ名前へのあいまいな参照はMarkdownの行で知らせる。
+
+受入テスト：`tests/architecture/test_markdown_intake.py::test_intake_missing_attachment_recovery`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 取り込み時に不足した添付を選択し直す |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_markdown_intake-py--test_intake_missing_attachment_recovery-5b72d2b99a.md)）
+- ガイド：執筆する人／編集・承認：Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。（100-intake-missing）
+  - light：[実画面](screenshots/guide-images/100-intake-missing-light-original.png)・[操作箇所](screenshots/guide-images/100-intake-missing-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-intake-missing-dark-original.png)・[操作箇所](screenshots/guide-images/100-intake-missing-dark-marked.png)
+- 画面：[UI-064：Markdownに添付ファイルへのリンクがある場合、不足の添付名を確認してファイル選択欄から追加します。入力済みのMarkdownは維持されます。](screenshots/100-intake-missing.png)
+- 追試観測点：工程 `intake`、`tests/e2e/markdown-intake.cjs`、`[intake-missing-cleared]`（条件単独の実行結果なし）
+
+### UI-065
+保存前のプレビューは引継ぎ・取込み・追加から選んだ添付にだけMarkdownのリンクを結び付ける。
+
+受入テスト：`tests/architecture/test_markdown_intake.py::test_intake_preview_attachment_names`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 取り込みのプレビューで添付名を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_markdown_intake-py--test_intake_preview_attachment_names-66cafe770f.md)）
+- ガイド：執筆する人／編集・承認：取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。（100-intake-preview）
+  - light：[実画面](screenshots/guide-images/100-intake-preview-light-original.png)・[操作箇所](screenshots/guide-images/100-intake-preview-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-intake-preview-dark-original.png)・[操作箇所](screenshots/guide-images/100-intake-preview-dark-marked.png)
+- 画面：[UI-065：取り込んだ文書の保存前のプレビューを開きます。本文の添付リンクと表を確認します。添付の選択を解除するとリンクが消えますが、本文と表は変わりません。](screenshots/100-intake-preview.png)
+- 追試観測点：工程 `intake`、`tests/e2e/markdown-intake.cjs`、`[intake-preview-attachment]`（条件単独の実行結果なし）
+
+### UI-066
+文書の質問で回答待ちと時間切れが操作位置から見え、同じ入力を保って再試行できる。
+
+受入テスト：`tests/architecture/test_portal.py::test_reader_deadline_feedback`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 文書内の質問で期限時の案内を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_reader_deadline_feedback-ebe5d58b8e.md)）
+- ガイド：閲覧する人／文書：文書内で質問して応答期限が過ぎた場合、質問欄の近くに案内が表示されます。以前の回答と入力を保ったまま再試行できます。（100-reader-deadline-inline）
+  - light：[実画面](screenshots/guide-images/100-reader-deadline-inline-light-original.png)・[操作箇所](screenshots/guide-images/100-reader-deadline-inline-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-reader-deadline-inline-dark-original.png)・[操作箇所](screenshots/guide-images/100-reader-deadline-inline-dark-marked.png)
+- 画面：[UI-066：文書内で質問して応答期限が過ぎた場合、質問欄の近くに案内が表示されます。以前の回答と入力を保ったまま再試行できます。](screenshots/100-reader-deadline-inline.png)
+- 追試観測点：工程 `demo`、`tests/e2e/flows/reader_panel.cjs`、`[reader-deadline-cleared]`（条件単独の実行結果なし）
+
+### UI-067
+狭い画面の質問パネルで待機と時間切れを読み、閉じても入力と本文の位置を保つ。
+
+受入テスト：`tests/architecture/test_portal.py::test_drawer_deadline_feedback`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 狭い画面の会話欄で期限時の案内を確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_drawer_deadline_feedback-713adc0825.md)）
+- ガイド：閲覧する人／文書：狭い画面で文書のAIを開いて質問します。応答期限が過ぎた場合は会話欄の案内を確認し、入力と以前の回答を保ったまま再試行します。（100-reader-deadline-drawer）
+  - light：[実画面](screenshots/guide-images/100-reader-deadline-drawer-light-original.png)・[操作箇所](screenshots/guide-images/100-reader-deadline-drawer-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-reader-deadline-drawer-dark-original.png)・[操作箇所](screenshots/guide-images/100-reader-deadline-drawer-dark-marked.png)
+- 画面：[UI-067：狭い画面で文書のAIを開いて質問します。応答期限が過ぎた場合は会話欄の案内を確認し、入力と以前の回答を保ったまま再試行します。](screenshots/100-reader-deadline-drawer.png)
+- 追試観測点：工程 `demo`、`tests/e2e/flows/reader_panel.cjs`、`[reader-drawer-cleared]`（条件単独の実行結果なし）
+
+### UI-068
+周知の対象と内容だけを入力欄に結び付け、必須・文字数はAPI定義に従う。
+
+受入テスト：`tests/architecture/test_portal.py::test_bulletin_inputs_use_the_api_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 公開通知 | 通知の題名と対象を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_bulletin_inputs_use_the_api_contract-f2cadcbb85.md)）
+- ガイド：管理者／公開通知：通知の題名は200文字以内で入力し、通知対象と内容を確認します。上限を超えた題名は切り落とさず保持され、修正するまで確認や送信を行いません。（100-bulletin-limit）
+  - light：[実画面](screenshots/guide-images/100-bulletin-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-bulletin-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-bulletin-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-bulletin-limit-dark-marked.png)
+- 画面：[UI-068：通知題名の201文字を保持し、上限超過では確認通信を送らない。](screenshots/100-bulletin-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/bulletin115.cjs`、`[bulletin-codepoint-limit]`（条件単独の実行結果なし）
+
+### UI-069
+氏名と表示名だけを更新入力に結び、必須・文字数はAPI定義に従う。
+
+受入テスト：`tests/architecture/test_portal.py::test_profile_inputs_use_the_api_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 組織 | プロフィールの氏名と表示名を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_profile_inputs_use_the_api_contract-a9e41b3940.md)）
+- ガイド：閲覧する人／組織：「自分のプロフィールを確認」で氏名・表示名を入力します。200文字を超えた欄を直してから「プロフィールを保存」を押し、開き直して値を確認します。（100-profile-limit）
+  - light：[実画面](screenshots/guide-images/100-profile-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-profile-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-profile-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-profile-limit-dark-marked.png)
+- 画面：[UI-069：プロフィールの表示名上限を検査し、不正入力を保持したまま更新通信を送らない。](screenshots/100-profile-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/profile_input115.cjs`、`[profile-oversize-no-update]`（条件単独の実行結果なし）
+
+### UI-070
+回答時だけ本文を必須とし、回答の文字数をAPI定義から取り出す。
+
+受入テスト：`tests/architecture/test_portal.py::test_inquiry_answer_uses_conditional_api_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 操作履歴 | 問い合わせ回答を入力・修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_inquiry_answer_uses_conditional_api_contract-e17726ee6f.md)）
+- ガイド：管理者／操作履歴：問い合わせの回答本文は200文字以内で入力します。未入力や上限超過の入力を修正して「回答を送る」を押します。受付が確定するまで同じ回答を重複送信しません。（100-inquiry-limit）
+  - light：[実画面](screenshots/guide-images/100-inquiry-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-inquiry-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-inquiry-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-inquiry-limit-dark-marked.png)
+- 画面：[UI-070：問い合わせの回答上限を超えた入力を保持し、送信・通知を増やさない。](screenshots/100-inquiry-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/inquiry_reply108.cjs`、`[inquiry-answer-notice-before-commit]`（条件単独の実行結果なし）
+
+### UI-071
+改訂理由を任意とし、下書きと改訂申請の共通の長さに従う。
+
+受入テスト：`tests/architecture/test_portal.py::test_revision_reason_uses_optional_api_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 改訂理由を入力する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_revision_reason_uses_optional_api_contract-aeaf2186e7.md)）
+- ガイド：執筆する人／編集・承認：改訂理由は200文字以内で入力します。超過すると修正が必要な欄を示して保存を止めます。理由を直すと下書きを保存できます。（100-revision-reason-limit）
+  - light：[実画面](screenshots/guide-images/100-revision-reason-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-revision-reason-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-revision-reason-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-revision-reason-limit-dark-marked.png)
+- 画面：[UI-071：改訂理由は200文字以内で入力します。超過すると修正が必要な欄を示して保存を止めます。理由を直すと下書きを保存できます。](screenshots/100-revision-reason-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/draft_feedback145.cjs`、`[draft-reason-long-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/draft_feedback145.cjs`、`assert.equal(stored.reason,intended)`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/draft_feedback145.cjs`、`assert.equal(await reason.inputValue(),intended||"")`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/draft_feedback145.cjs`、`assert.deepEqual((await api(resource+"/personal-draft",200,{token})).draft,stored)`（条件単独の実行結果なし）
+
+### UI-072
+管理者が新規属性のキーを切り詰めずに検証し、編集では既存キーの公開範囲を更新できる。
+
+受入テスト：`tests/architecture/test_portal.py::test_metadata_inputs_use_the_api_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | メタデータの項目キーと公開範囲を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_metadata_inputs_use_the_api_contract-769cb3c5df.md)）
+- ガイド：管理者／メタデータ・承認設定：メタデータの項目キーは画面に案内する形式と長さに従います。違反した項目キーと公開範囲を確認し、修正して「項目を保存」を押します。（100-metadata-key-limit）
+  - light：[実画面](screenshots/guide-images/100-metadata-key-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-metadata-key-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-metadata-key-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-metadata-key-limit-dark-marked.png)
+- 画面：[UI-072：項目キーの形式・長さに違反すると送信せず、公開範囲の選択を維持する。](screenshots/100-metadata-key-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[metadata-key-before-request]`（条件単独の実行結果なし）
+
+### UI-073
+執筆者は所属先と承認順を指定でき、作成を拒否されても入力を保ってやり直せる。
+
+受入テスト：`tests/architecture/test_portal.py::test_document_creation_requires_member_project`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 所属プロジェクトと承認順を選んで執筆を始める |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_document_creation_requires_member_project-00ec96a63e.md)）
+- ガイド：執筆する人／編集・承認：文書作成時は所属するプロジェクトを選び、承認経路を32段以内にします。指定が不正な場合はファイルや入力を保持して修正し、「取り込んで編集」を押します。（100-document-create-guard）
+  - light：[実画面](screenshots/guide-images/100-document-create-guard-light-original.png)・[操作箇所](screenshots/guide-images/100-document-create-guard-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-document-create-guard-dark-original.png)・[操作箇所](screenshots/guide-images/100-document-create-guard-dark-marked.png)
+- 画面：[UI-073：新規文書の閲覧承認順超過を拒否し、取込ファイルと所属先を保持する。](screenshots/100-document-create-guard.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/document_guard115.cjs`、`[document-guard-no-write]`（条件単独の実行結果なし）
+
+### UI-074
+規程の提案では未保存の入力を確認し、破棄するまでは入力を保ち、破棄しても送信しない。
+
+受入テスト：`tests/architecture/test_portal.py::test_rule_proposal_can_discard_without_submitting`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 規程の未保存の提案を破棄する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_rule_proposal_can_discard_without_submitting-8272d54c19.md)）
+- ガイド：承認する人／レビュー：未保存の規程の入力を中止するときは、破棄するか編集を続けるかを選びます。編集を続けると入力が残り、破棄を選ぶと保存せず一覧へ戻ります。（100-rule-discard）
+  - light：[実画面](screenshots/guide-images/100-rule-discard-light-original.png)・[操作箇所](screenshots/guide-images/100-rule-discard-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-rule-discard-dark-original.png)・[操作箇所](screenshots/guide-images/100-rule-discard-dark-marked.png)
+- 画面：[UI-074：未保存の規程提案の中止を取り消すと、入力を保持し更新しない。](screenshots/100-rule-discard.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[rule-cancel-no-mutation]`（条件単独の実行結果なし）
+
+### UI-075
+規程の観点が件数・1行の上限を超えるか重複するとき、修正欄を示し、送信せず入力を保つ。
+
+受入テスト：`tests/architecture/test_portal.py::test_rule_checks_follow_list_size_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 規程の観点の個数を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_rule_checks_follow_list_size_contract-bfd84206e9.md)）
+- ガイド：承認する人／レビュー：レビュー規程の観点を入力し、重複や上限の案内が出たら修正します。入力した観点を見直してから「承認を依頼」を押します。（115-rule-checks-duplicate）
+  - light：[実画面](screenshots/guide-images/115-rule-checks-duplicate-light-original.png)・[操作箇所](screenshots/guide-images/115-rule-checks-duplicate-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-rule-checks-duplicate-dark-original.png)・[操作箇所](screenshots/guide-images/115-rule-checks-duplicate-dark-marked.png)
+- 画面：[UI-075：空白を除いた規程の観点に重複があると入力を保持して修正を案内する。](screenshots/115-rule-checks-duplicate.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[rule-limit-no-mutation]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[rule-item-length-no-mutation]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[rule-duplicate-no-mutation]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`await row().waitFor()`（条件単独の実行結果なし）
+
+### UI-076
+管理者が項目名を直す間、入力と公開範囲を保ち、修正前は送信しない。
+
+受入テスト：`tests/architecture/test_portal.py::test_metadata_label_keeps_over_limit_value_for_correction`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | 項目名を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_metadata_label_keeps_over_limit_value_for_correction-2342c3d448.md)）
+- ガイド：管理者／メタデータ・承認設定：メタデータの項目名は200文字以内にします。上限違反でも項目名、項目キー、公開範囲を保持するので、項目名を修正して保存します。（100-metadata-label-limit）
+  - light：[実画面](screenshots/guide-images/100-metadata-label-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-metadata-label-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-metadata-label-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-metadata-label-limit-dark-marked.png)
+- 画面：[UI-076：項目名201文字と他欄の値を維持し、無効な保存を拒否する。](screenshots/100-metadata-label-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[metadata-label-before-request]`（条件単独の実行結果なし）
+
+### UI-077
+管理者が承認順を修正する間は入力を保ち、修正前は送信せず、保存の連続操作でも一度だけ反映する。
+
+受入テスト：`tests/architecture/test_portal.py::test_approval_policy_orders_use_the_route_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | メタデータ・承認設定 | 全体の承認順を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_approval_policy_orders_use_the_route_contract-ce59d231d0.md)）
+- ガイド：管理者／メタデータ・承認設定：全体の承認経路の公開順・閲覧順を1行に1段、32段以内で入力します。超過した順序を修正して「全体の経路を保存」を押します。（100-policy-order-limit）
+  - light：[実画面](screenshots/guide-images/100-policy-order-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-policy-order-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-policy-order-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-policy-order-limit-dark-marked.png)
+- 画面：[UI-077：全体公開順の33段を保持し、閲覧順を変えず保存しない。](screenshots/100-policy-order-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[policy-limit-no-write]`（条件単独の実行結果なし）
+
+### UI-078
+差戻し理由の上限はVoteから読み、承認では理由の入力を要求しない。
+
+受入テスト：`tests/architecture/test_portal.py::test_review_return_uses_vote_reason_length`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 編集・承認 | 公開版の差戻し理由を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_review_return_uses_vote_reason_length-27aa115655.md)）
+- ガイド：承認する人／編集・承認：公開申請を差し戻すときは理由を200文字以内で入力します。超過した入力は修正できるよう保持されます。承認するときに理由の入力は不要です。（145-return-reason-limit-1280）
+  - light：[実画面](screenshots/guide-images/145-return-reason-limit-1280-light-original.png)・[操作箇所](screenshots/guide-images/145-return-reason-limit-1280-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/145-return-reason-limit-1280-dark-original.png)・[操作箇所](screenshots/guide-images/145-return-reason-limit-1280-dark-marked.png)
+- 画面：[UI-078：公開差戻し（1280px）。文字数の上限を超えた理由を残し、送信せず入力欄に戻す。](screenshots/145-return-reason-limit-1280.png)
+- 画面：[UI-078：公開差戻し（390px）。文字数の上限を超えた理由を残し、送信せず入力欄に戻す。](screenshots/145-return-reason-limit-390.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_diff145.cjs`、`[review-return-reason-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_diff145.cjs`、`[return-reason-retained]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_diff145.cjs`、`[return-reason-retry-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_diff145.cjs`、`assert.deepEqual(stillPublished.sections,first)`（条件単独の実行結果なし）
+
+### UI-079
+閲覧差戻し理由は任意のまま、文字数はAccessVoteの定義に従う。
+
+受入テスト：`tests/architecture/test_portal.py::test_access_return_reason_uses_optional_api_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | 閲覧申請 | 閲覧差戻し理由を入力する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_access_return_reason_uses_optional_api_contract-835d2651db.md)）
+- ガイド：承認する人／閲覧申請：「閲覧を差し戻す」ときの理由は任意で、入力する場合は200文字以内です。長すぎる理由は保持したまま修正を求め、修正した一度の判断だけを送ります。（100-access-return-limit）
+  - light：[実画面](screenshots/guide-images/100-access-return-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-access-return-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-access-return-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-access-return-limit-dark-marked.png)
+- 画面：[UI-079：閲覧差戻し理由の201文字超過を拒否し、元の承認状態を維持する。](screenshots/100-access-return-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/access_stages116.cjs`、`[access-return-reason-before-request]`（条件単独の実行結果なし）
+
+### UI-080
+公開文書への質問が上限を超えたら入力を保って送信せず、修正した質問だけを一度送る。
+
+受入テスト：`tests/architecture/test_portal.py::test_public_question_preserves_over_limit_input`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 質問 | 公開文書への質問を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_public_question_preserves_over_limit_input-1752c7c1a8.md)）
+- ガイド：閲覧する人／質問：公開文書への質問を200文字以内で入力します。上限を超えたら質問を切り落とさず修正を促すので、直して「根拠を調べる」を押します。（100-public-question-limit）
+  - light：[実画面](screenshots/guide-images/100-public-question-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-public-question-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-public-question-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-public-question-limit-dark-marked.png)
+- 画面：[UI-080：公開文書への質問201文字を保持し、修正前に回答APIを呼ばない。](screenshots/100-public-question-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/portal.cjs`、`[question-before-request]`（条件単独の実行結果なし）
+
+### UI-081
+文書内の質問が上限を超えたら入力と会話を保持し、修正後は同じ文書に一度だけ質問する。
+
+受入テスト：`tests/architecture/test_portal.py::test_document_question_preserves_over_limit_input`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 文書内の質問を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_document_question_preserves_over_limit_input-0959bbed3a.md)）
+- ガイド：閲覧する人／文書：文書内で質問するときも200文字以内です。超過した入力を修正して「質問する」を押します。失敗時も同じ文書と以前の回答を保持します。（100-reader-question-limit）
+  - light：[実画面](screenshots/guide-images/100-reader-question-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-reader-question-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-reader-question-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-reader-question-limit-dark-marked.png)
+- 画面：[UI-081：文書内質問の上限超過時に通信せず、同じ文書と会話履歴を保持する。](screenshots/100-reader-question-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/reader_anchor145.cjs`、`[reader-question-before-request]`（条件単独の実行結果なし）
+
+### UI-082
+保存前の組織編集を破棄するか確認し、中止しても更新せず一覧から元の値を開ける。
+
+受入テスト：`tests/architecture/test_portal.py::test_group_cancel_preserves_saved_settings`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 編集を中止して保存済みの値を開く |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_group_cancel_preserves_saved_settings-6f9371586f.md)）
+- ガイド：管理者／組織：組織を編集中に中止を選ぶと、未保存の変更を破棄するか編集を続けるかを確認します。破棄後に開き直すと以前の保存値が表示されます。（100-group-cancel）
+  - light：[実画面](screenshots/guide-images/100-group-cancel-light-original.png)・[操作箇所](screenshots/guide-images/100-group-cancel-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-group-cancel-dark-original.png)・[操作箇所](screenshots/guide-images/100-group-cancel-dark-marked.png)
+- 画面：[UI-082：組織の編集を破棄して開き直し、保存済みの名称と更新0件を確認する。](screenshots/100-group-cancel.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/group115.cjs`、`[group-cancel-avoids-writes]`（条件単独の実行結果なし）
+
+### UI-083
+個人下書きの本文が上限を超えたら入力を保って通信せず、修正後は一度だけ保存する。
+
+受入テスト：`tests/architecture/test_portal.py::test_personal_draft_body_bytes_before_request`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 個人下書きの本文を修正して保存する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_portal-py--test_personal_draft_body_bytes_before_request-2c36626a51.md)）
+- ガイド：執筆する人／編集・承認：個人下書きの本文はUTF-8で50 KB以内です。超過すると本文、文書名、改訂理由を保持して修正を促します。直して「下書きを保存」を押します。（100-personal-draft-byte-limit）
+  - light：[実画面](screenshots/guide-images/100-personal-draft-byte-limit-light-original.png)・[操作箇所](screenshots/guide-images/100-personal-draft-byte-limit-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/100-personal-draft-byte-limit-dark-original.png)・[操作箇所](screenshots/guide-images/100-personal-draft-byte-limit-dark-marked.png)
+- 画面：[UI-083：個人下書きの本文バイト上限違反を拒否し、他欄を維持する。](screenshots/100-personal-draft-byte-limit.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/publication_control110.cjs`、`[personal-draft-before-request]`（条件単独の実行結果なし）
+
+### UI-084
+2つの検索欄は空欄のまま使え、200文字を超えた入力は保持して通信せず、取得失敗の後も一覧位置を保って再試行できる。
+
+受入テスト：`tests/architecture/test_search_inputs.py::test_search_input_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 閲覧する人 | 文書 | 文書一覧・ヘッダーの検索語を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_search_inputs-py--test_search_input_contract-572f060a5a.md)）
+- ガイド：閲覧する人／文書：上部の検索欄も200文字以内です。超過した場合は表示された案内に従い語句を直します。変換を確定してから候補を選びます。（115-header-search-invalid）
+  - light：[実画面](screenshots/guide-images/115-header-search-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-header-search-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-header-search-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-header-search-invalid-dark-marked.png)
+- ガイド：閲覧する人／文書：文書一覧の検索欄は空欄でも利用できます。200文字を超える語句は入力を保ったまま修正を促すので、200文字以内に直して「検索」を押します。（115-list-search-invalid）
+  - light：[実画面](screenshots/guide-images/115-list-search-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-list-search-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-list-search-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-list-search-invalid-dark-marked.png)
+- 画面：[UI-084：ヘッダー検索にも同じ上限を示し、入力を切り詰めない。](screenshots/115-header-search-invalid.png)
+- 画面：[UI-084：検索語が200文字を超える場合は入力を保持し、修正欄と上限を示す。](screenshots/115-list-search-invalid.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/search_input115.cjs`、`[list-search-before-request]`（条件単独の実行結果なし）
+
+### UI-085
+適合・不適合を選んだ観点だけ出典と引用を必須にし、未入力や1500文字超過の引用を送信しない。
+
+受入テスト：`tests/architecture/test_review_inputs.py::test_review_fact_conditional_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 規程の判定に必要な引用を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_review_inputs-py--test_review_fact_conditional_contract-38e2c53ee0.md)）
+- ガイド：承認する人／レビュー：観点ごとに適合・不適合を判断するときは出典と引用を入力します。引用が1500文字を超えたら修正し、「判定を確定」を押します。未判断にした観点は出典や引用が必須ではありません。（115-review-quote-invalid）
+  - light：[実画面](screenshots/guide-images/115-review-quote-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-review-quote-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-review-quote-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-review-quote-invalid-dark-marked.png)
+- 画面：[UI-085：上限を超える引用は保持して修正箇所を示し、判定を送信しない。](screenshots/115-review-quote-invalid.png)
+- 画面：[UI-085：適合・不適合時は根拠となる節と原文の引用が必須になる。](screenshots/115-review-required.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[fact-over-limit-before-request]`（条件単独の実行結果なし）
+
+### UI-086
+閲覧先・承認省略・文書メタデータの上限を選択前に保ち、新規・変更・下書きで訂正後だけ反映する。
+
+受入テスト：`tests/architecture/test_collection_inputs.py::test_collection_input_limits`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 閲覧先・承認省略・メタデータの選択を修正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_collection_inputs-py--test_collection_input_limits-1d706304fe.md)）
+- ガイド：執筆する人／編集・承認：承認を省略する所属・役職の選択も32件以内です。選択上限の案内が出たら必要なものに絞り、修正した選択だけを保存します。（115-selection-auto-values）
+  - light：[実画面](screenshots/guide-images/115-selection-auto-values-light-original.png)・[操作箇所](screenshots/guide-images/115-selection-auto-values-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-selection-auto-values-dark-original.png)・[操作箇所](screenshots/guide-images/115-selection-auto-values-dark-marked.png)
+- ガイド：執筆する人／編集・承認：文書メタデータの選択は32件以内です。上限を超えた選択は送信されないので、修正してから下書きなどの保存操作を行います。（115-selection-metadata）
+  - light：[実画面](screenshots/guide-images/115-selection-metadata-light-original.png)・[操作箇所](screenshots/guide-images/115-selection-metadata-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-selection-metadata-dark-original.png)・[操作箇所](screenshots/guide-images/115-selection-metadata-dark-marked.png)
+- ガイド：執筆する人／編集・承認：執筆を始める前に閲覧先を選びます。32件を超えている場合は選択が残るので、32件以内に直して「執筆を始める」を押します。（115-selection-viewers）
+  - light：[実画面](screenshots/guide-images/115-selection-viewers-light-original.png)・[操作箇所](screenshots/guide-images/115-selection-viewers-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-selection-viewers-dark-original.png)・[操作箇所](screenshots/guide-images/115-selection-viewers-dark-marked.png)
+- 画面：[UI-086：閲覧承認を省略する所属・役職の選択上限を同様に検査する。](screenshots/115-selection-auto-values.png)
+- 画面：[UI-086：既存組織の承認省略先33件を保存せず保持する。](screenshots/115-selection-group-auto.png)
+- 画面：[UI-086：既存組織の閲覧範囲33件を保存せず保持する。](screenshots/115-selection-group-viewers.png)
+- 画面：[UI-086：文書メタデータの上限を超える選択は下書きや公開申請を送信しない。](screenshots/115-selection-metadata.png)
+- 画面：[UI-086：全体承認経路で承認省略先33件を保存せず保持する。](screenshots/115-selection-policy.png)
+- 画面：[UI-086：閲覧先の選択上限を超えると選択を保持して修正先と上限を示す。](screenshots/115-selection-viewers.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/collection_limits115.cjs`、`[selection-count-no-write]`（条件単独の実行結果なし）
+
+### UI-087
+公開用の節・本文と共通添付の上限を保存前に照合し、節構造の未完成な個人下書きは保存できる。
+
+受入テスト：`tests/architecture/test_editor_limits.py::test_direct_editor_input_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 公開用の節・本文・添付上限の入力を訂正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_editor_limits-py--test_direct_editor_input_contract-a1c7a64c1f.md)）
+- ガイド：執筆する人／編集・承認：公開する本文の節数・各節の文字数・総バイト数を確認します。超過した項目は入力を保持して案内するので、訂正してから公開します。（115-editor-section-invalid）
+  - light：[実画面](screenshots/guide-images/115-editor-section-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-editor-section-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-editor-section-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-editor-section-invalid-dark-marked.png)
+- ガイド：執筆する人／編集・承認：添付の個数・ファイル名・1件と全体の容量を確認し、上限違反や重複があればファイル選択を訂正します。訂正前には下書きも公開版も更新しません。（115-editor-file-invalid）
+  - light：[実画面](screenshots/guide-images/115-editor-file-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-editor-file-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-editor-file-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-editor-file-invalid-dark-marked.png)
+- 画面：[UI-087：カバーの容量上限に合わない選択を保持して送信しない。](screenshots/115-editor-cover-invalid.png)
+- 画面：[UI-087：添付名と容量の条件に合わない選択を保持して修正箇所を示す。](screenshots/115-editor-file-invalid.png)
+- 画面：[UI-087：公開する本文の節と総バイト数を照合し、保存せずに修正箇所を示す。](screenshots/115-editor-section-invalid.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_limits115.cjs`、`[editor-section-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_limits115.cjs`、`[editor-file-before-publication]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_limits115.cjs`、`[editor-file-before-draft]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_limits115.cjs`、`[editor-cover-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/editor_limits115.cjs`、`assert.deepEqual(result.attachments,[attachment.name])`（条件単独の実行結果なし）
+
+### UI-088
+任意の期間・要求IDを狭めずに検証し、訂正後は実際の集計・出力を行う。
+
+受入テスト：`tests/architecture/test_dashboard_inputs.py::test_dashboard_input_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 監査担当 | 閲覧状況 | 期間と要求IDを訂正し集計・監査出力する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_dashboard_inputs-py--test_dashboard_input_contract-7d398070a1.md)）
+- ガイド：監査担当／閲覧状況：閲覧の集計期間は開始日以前に終了しないよう入力します。終了日を訂正するまで集計や監査の出力は送信されません。（115-dashboard-period-invalid）
+  - light：[実画面](screenshots/guide-images/115-dashboard-period-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-dashboard-period-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-dashboard-period-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-dashboard-period-invalid-dark-marked.png)
+- ガイド：監査担当／閲覧状況：監査の要求IDはUUID形式で入力します。形式を直すまでは文書や操作、期間の入力を保持したまま検索・出力を停止します。（115-dashboard-trace-invalid）
+  - light：[実画面](screenshots/guide-images/115-dashboard-trace-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-dashboard-trace-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-dashboard-trace-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-dashboard-trace-invalid-dark-marked.png)
+- 画面：[UI-088：集計・閲覧明細・監査出力の逆転した期間を送信せず修正箇所を示す。](screenshots/115-dashboard-period-invalid.png)
+- 画面：[UI-088：形式に合わない要求IDと併用する絞り込み条件を保持して出力しない。](screenshots/115-dashboard-trace-invalid.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/dashboard_inputs115.cjs`、`[dashboard-audit-period-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/dashboard_inputs115.cjs`、`[dashboard-trace-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/dashboard_inputs115.cjs`、`[dashboard-corrected-requests]`（条件単独の実行結果なし）
+
+### UI-089
+種別と管理権限に一致する候補だけを表示し、非管理者は自分をリーダーに含める。
+
+受入テスト：`tests/architecture/test_organization_inputs.py::test_organization_input_contract`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 管理者 | 組織 | 種別と権限別の上位組織を選ぶ |
+| 執筆する人 | 組織 | 自分をリーダーから外せないことを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_organization_inputs-py--test_organization_input_contract-039e146fad.md)）
+- ガイド：管理者／組織：組織の種別を選ぶと、有効な上位組織だけが表示されます。種別を変更すると一致しない親が解除されるので選び直します。（115-org-parent）
+  - light：[実画面](screenshots/guide-images/115-org-parent-light-original.png)・[操作箇所](screenshots/guide-images/115-org-parent-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-org-parent-dark-original.png)・[操作箇所](screenshots/guide-images/115-org-parent-dark-marked.png)
+- 画面：[UI-089：既存の組織の種別と上位組織を保存値として変更不可にする。](screenshots/115-org-immutable.png)
+- 画面：[UI-089：非管理者が自分をリーダーから外すと修正箇所を表示し送信しない。](screenshots/115-org-leader.png)
+- 画面：[UI-089：種別に合わない上位組織を解除し、選択できる親だけを表示する。](screenshots/115-org-parent.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/organization_inputs115.cjs`、`[org-parent-immutable]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/organization_inputs115.cjs`、`[org-self-leader-before-request]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/organization_inputs115.cjs`、`[org-existing-self-leader-corrected]`（条件単独の実行結果なし）
+
+### UI-091
+規程判定の不一致引用や存在しない判定IDを送信したとき、原因を案内し入力を保持して修正する。
+
+受入テスト：`tests/architecture/test_review_inputs.py::test_review_error_input_retention`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 誤った引用・判定IDを訂正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_review_inputs-py--test_review_error_input_retention-5ce7a5e5b8.md)）
+- ガイド：承認する人／レビュー：規程判定で引用が原文に一致せず拒否された場合、選択した節、引用、判定を残して訂正できます。（115-review-rejected）
+  - light：[実画面](screenshots/guide-images/115-review-rejected-light-original.png)・[操作箇所](screenshots/guide-images/115-review-rejected-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-review-rejected-dark-original.png)・[操作箇所](screenshots/guide-images/115-review-rejected-dark-marked.png)
+- ガイド：承認する人／レビュー：存在しないレビューIDで過去の判定の再現に失敗した場合、IDを訂正して再実行できます。（115-replay-rejected）
+  - light：[実画面](screenshots/guide-images/115-replay-rejected-light-original.png)・[操作箇所](screenshots/guide-images/115-replay-rejected-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-replay-rejected-dark-original.png)・[操作箇所](screenshots/guide-images/115-replay-rejected-dark-marked.png)
+- 画面：[UI-091：存在しない判定IDの取得が拒否された後もIDを保持し修正できる。](screenshots/115-replay-rejected.png)
+- 画面：[UI-091：引用が実際の節に一致せず、サーバーで拒否された後も参照節・引用・判定を保持する。](screenshots/115-review-rejected.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[fact-backend-rejected]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[fact-backend-input-retained]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[replay-backend-input-retained]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`[replay-corrected-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/rule_review.cjs`、`assert.equal(await proof.innerText(),initialProof)`（条件単独の実行結果なし）
+
+### UI-092
+規程名201文字は送信せず、規程提案・属性更新の失敗後も入力を保持する。
+
+受入テスト：`tests/architecture/test_form_retry.py::test_form_retry_preserves_input`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | レビュー | 規程名の超過・提案失敗後に訂正する |
+| 管理者 | メタデータ・承認設定 | 属性名の更新失敗後に入力を訂正する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_form_retry-py--test_form_retry_preserves_input-6bafab3d25.md)）
+- ガイド：執筆する人／レビュー：規程名は200文字以内です。上限を超えた場合や提案が一時的に失敗した場合も入力した観点を保持し、直してから再試行します。（115-rule-title-invalid）
+  - light：[実画面](screenshots/guide-images/115-rule-title-invalid-light-original.png)・[操作箇所](screenshots/guide-images/115-rule-title-invalid-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-rule-title-invalid-dark-original.png)・[操作箇所](screenshots/guide-images/115-rule-title-invalid-dark-marked.png)
+- ガイド：管理者／メタデータ・承認設定：属性定義の更新が一時的に失敗したときは属性名と公開範囲の入力を保持します。案内を確認して再試行します。（115-metadata-retry）
+  - light：[実画面](screenshots/guide-images/115-metadata-retry-light-original.png)・[操作箇所](screenshots/guide-images/115-metadata-retry-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-metadata-retry-dark-original.png)・[操作箇所](screenshots/guide-images/115-metadata-retry-dark-marked.png)
+- 画面：[UI-092：属性定義の更新失敗後も名称・公開範囲の入力を保持する。](screenshots/115-metadata-retry.png)
+- 画面：[UI-092：規程名201コードポイントを入力のまま保持し送信前に案内する。](screenshots/115-rule-title-invalid.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/form_retry115.cjs`、`[rule-proposal-retry-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/form_retry115.cjs`、`[metadata-error-input-retained]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/form_retry115.cjs`、`[metadata-cancel-no-write]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/form_retry115.cjs`、`[metadata-corrected-once]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/form_retry115.cjs`、`[metadata-conflict-current]`（条件単独の実行結果なし）
+
+### UI-093
+認可・公開版の不一致で拒否された根拠は表示を消し、入力を残して現在の候補を取得する。
+
+受入テスト：`tests/architecture/test_review_inputs.py::test_review_authority_loss_removes_proof`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 承認する人 | レビュー | 認可・版の失効後に古い根拠を除き再取得する |
+- 受入テスト結果：合格（[実測1](items/tests-architecture-test_review_inputs-py--test_review_authority_loss_removes_proof-4bb4740513.md)）
+- ガイド：承認する人／レビュー：判定に使った公開版が変更された場合は、古い根拠が消えます。引用と判定を保持したまま現在の根拠を取り直して訂正できます。（115-review-old-source-denied）
+  - light：[実画面](screenshots/guide-images/115-review-old-source-denied-light-original.png)・[操作箇所](screenshots/guide-images/115-review-old-source-denied-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-review-old-source-denied-dark-original.png)・[操作箇所](screenshots/guide-images/115-review-old-source-denied-dark-marked.png)
+- ガイド：承認する人／レビュー：根拠の閲覧権を失った場合は過去の判定の内容を表示しません。要求した判定IDは保持されます。（115-review-rights-denied）
+  - light：[実画面](screenshots/guide-images/115-review-rights-denied-light-original.png)・[操作箇所](screenshots/guide-images/115-review-rights-denied-light-marked.png)
+  - dark：[実画面](screenshots/guide-images/115-review-rights-denied-dark-original.png)・[操作箇所](screenshots/guide-images/115-review-rights-denied-dark-marked.png)
+- 画面：[UI-093：公開版不一致による拒否後に古い根拠候補を消し、入力した引用・判定を保持する。](screenshots/115-review-old-source-denied.png)
+- 画面：[UI-093：根拠閲覧権を失った判定は再現できず、古い結果を消して要求したIDを保持する。](screenshots/115-review-rights-denied.png)
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_authority115.cjs`、`[review-old-source-denied]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_authority115.cjs`、`[review-denied-source-removed]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_authority115.cjs`、`[replay-rights-loss-denied]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_authority115.cjs`、`[replay-denied-proof-removed]`（条件単独の実行結果なし）
+- 追試観測点：工程 `portal`、`tests/e2e/flows/review_authority115.cjs`、`[review-rights-loss-filtered]`（条件単独の実行結果なし）
+
+### UI-187
+選択した表だけを変換し、列揃え、文字列001・式に見える文字、強調、空欄とエスケープを保つ。
+
+受入テスト：`tests/test_native_table_editor.py::test_native_table_conversion`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 選択した表をネイティブ表計算に変換する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_table_editor-py--test_native_table_conversion-d40a2257be.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-187)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### UI-188
+表の移動・複製・削除は個別のIDを操作し、複製した表の編集が元表に影響しない。
+
+受入テスト：`tests/test_native_table_editor.py::test_native_table_placement_operations`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 表を移動・複製・削除する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_table_editor-py--test_native_table_placement_operations-e452043eba.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-188)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### UI-189
+コードブロック・壊れた表・異文書・不明な参照と表名・行列の範囲外入力を拒否する。
+
+受入テスト：`tests/test_native_table_editor.py::test_native_table_conversion_guards`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 不正な表や参照を変換できないことを確認する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_table_editor-py--test_native_table_conversion_guards-3c555f6a30.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-189)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### UI-190
+数式は表示値としてMarkdownに書き出し、ネイティブ表のデータは変更しない。
+
+受入テスト：`tests/test_native_table_editor.py::test_native_table_export_preserves_original`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | ネイティブ表をMarkdownへ書き出す |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_table_editor-py--test_native_table_export_preserves_original-d5f8371bc0.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-190)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### UI-191
+選択範囲を拡張し、文字列と数値の入力境界・型を維持し、消去を元に戻せる。
+
+受入テスト：`tests/test_native_grid.py::test_native_grid_selection_and_values`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 表のセル選択・値編集・消去・元に戻す |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_grid-py--test_native_grid_selection_and_values-0607bb77ba.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-191)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### UI-192
+行列を挿入・移動・削除し、値と寸法・固定の正当な境界を維持する。
+
+受入テスト：`tests/test_native_grid.py::test_native_grid_axis_and_dimensions`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 行・列と固定・寸法を操作する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_grid-py--test_native_grid_axis_and_dimensions-6202614d8f.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-192)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+### UI-193
+未対応の数式や結合がある行列を壊さず、旧形式と追加表示属性を厳格に検証する。
+
+受入テスト：`tests/test_native_grid.py::test_native_grid_protects_references_and_format`
+
+| 役割 | 入口 | 操作 |
+| --- | --- | --- |
+| 執筆する人 | 編集・承認 | 数式・結合・参照に影響する操作を拒否する |
+- 受入テスト結果：合格（[実測1](items/tests-test_native_grid-py--test_native_grid_protects_references_and_format-08901c1bfc.md)）
+- 隔離範囲：本番は機能既定OFF。専用隔離ブラウザーと受入試験の証跡を通常案内から分ける。 [専用索引](native-guide-traceability.md#ui-193)
+- 未完了：通常の利用者向け案内は未登録。専用隔離の実操作索引を別に提供する。
+- 未完了：通常画面には未提供。専用隔離の条件別実画像と本番OFFを区別し、未検証を合格にしない。
+
+## 画像から条件への逆引き
+
+| 画像 | 受入条件 |
+| --- | --- |
+| 100-access-return-limit | [UI-079](#ui-079) |
+| 100-access-revoked | [ACCESS-014](#access-014) |
+| 100-account-switch | [ACCESS-023](#access-023) |
+| 100-activity-org | [OPS-063](#ops-063) |
+| 100-activity-revoked | [OPS-063](#ops-063) |
+| 100-activity-self | [OPS-063](#ops-063) |
+| 100-answer-insufficient | [KNOW-036](#know-036) |
+| 100-audit-export | [OPS-051](#ops-051) |
+| 100-audit-snapshot | [OPS-059](#ops-059) |
+| 100-bulletin-limit | [UI-068](#ui-068) |
+| 100-candidate-boundary | [KNOW-038](#know-038) |
+| 100-catalog-page-bounded | [PUB-052](#pub-052) |
+| 100-changed-scope | [PUB-050](#pub-050) |
+| 100-conditional-approval | [ACCESS-012](#access-012) |
+| 100-create-known-retry | [QA-134](#qa-134) |
+| 100-create-recovery-denied | [QA-134](#qa-134) |
+| 100-create-uncertain | [QA-134](#qa-134) |
+| 100-deadline-ambiguity | [KNOW-040](#know-040) |
+| 100-descendant-visibility | [ACCESS-013](#access-013) |
+| 100-dictionary-scope | [KNOW-039](#know-039) |
+| 100-document-create-guard | [UI-073](#ui-073) |
+| 100-fallback-grounding | [KNOW-037](#know-037) |
+| 100-field-visibility | [ACCESS-007](#access-007) |
+| 100-graph-remaining-approver | [ACCESS-047](#access-047) |
+| 100-group-cancel | [UI-082](#ui-082) |
+| 100-guide-index | [UI-002](#ui-002) |
+| 100-inherited-approval | [ACCESS-011](#access-011) |
+| 100-inquiry-limit | [UI-070](#ui-070) |
+| 100-inquiry-response | [OPS-045](#ops-045) |
+| 100-intake-duplicate | [UI-052](#ui-052) |
+| 100-intake-missing | [UI-064](#ui-064) |
+| 100-intake-preview | [UI-065](#ui-065) |
+| 100-legacy-revision | [PUB-034](#pub-034) |
+| 100-login | [ACCESS-001](#access-001) |
+| 100-login-required | [ACCESS-015](#access-015) |
+| 100-metadata-filter | [ACCESS-009](#access-009) |
+| 100-metadata-key-limit | [UI-072](#ui-072) |
+| 100-metadata-label-limit | [UI-076](#ui-076) |
+| 100-metrics-page-bounded | [QA-141](#qa-141) |
+| 100-nav-current | [UI-003](#ui-003) |
+| 100-notice-retry | [UI-061](#ui-061) |
+| 100-org-destination-required | [UI-059](#ui-059) |
+| 100-pagination-last | [PUB-041](#pub-041) |
+| 100-personal-draft-byte-limit | [UI-083](#ui-083) |
+| 100-policy-order-limit | [UI-077](#ui-077) |
+| 100-profile-contact-open | [ACCESS-053](#access-053) |
+| 100-profile-contact-unconfirmed | [ACCESS-053](#access-053) |
+| 100-profile-limit | [UI-069](#ui-069) |
+| 100-public-question-limit | [UI-080](#ui-080) |
+| 100-publish-confirm | [PUB-001](#pub-001) |
+| 100-reader-deadline-drawer | [UI-067](#ui-067) |
+| 100-reader-deadline-inline | [UI-066](#ui-066) |
+| 100-reader-question-limit | [UI-081](#ui-081) |
+| 100-reassigned-reviewer | [ACCESS-010](#access-010) |
+| 100-removed-approver | [PUB-007](#pub-007) |
+| 100-replayed-grounding | [KNOW-004](#know-004) |
+| 100-review-diff | [PUB-045](#pub-045) |
+| 100-revision-body-limit | [PUB-004](#pub-004) |
+| 100-revision-conflict | [PUB-002](#pub-002) |
+| 100-revision-reason-limit | [UI-071](#ui-071) |
+| 100-revoked-citation | [ACCESS-003](#access-003) |
+| 100-revoked-midread | [ACCESS-041](#access-041) |
+| 100-rich-ime-cancel | [QA-133](#qa-133)、[UI-053](#ui-053) |
+| 100-rich-raw-preserved | [QA-133](#qa-133)、[UI-053](#ui-053) |
+| 100-rich-structure-tools | [QA-133](#qa-133)、[UI-053](#ui-053) |
+| 100-rich-table-change | [UI-035](#ui-035) |
+| 100-rich-table-row | [QA-133](#qa-133)、[UI-035](#ui-035)、[UI-053](#ui-053) |
+| 100-roster-identity | [ACCESS-024](#access-024) |
+| 100-rule-discard | [UI-074](#ui-074) |
+| 100-self-approval-blocked | [PUB-036](#pub-036) |
+| 100-semantic-search | [KNOW-002](#know-002) |
+| 100-share-link | [ACCESS-035](#access-035) |
+| 100-space-filter | [UI-037](#ui-037) |
+| 100-stopped-session | [ACCESS-054](#access-054) |
+| 100-suspension-impact | [ACCESS-046](#access-046) |
+| 100-task-board | [UI-036](#ui-036) |
+| 100-three-valued | [KNOW-007](#know-007) |
+| 100-title-validation-description | [UI-057](#ui-057) |
+| 100-usage-after-move | [OPS-053](#ops-053) |
+| 100-workspace-page-bounded | [QA-141](#qa-141) |
+| 100-workspace-page-return | [QA-141](#qa-141) |
+| 100-workspace-pending-first | [QA-141](#qa-141) |
+| 105-graph-access-1280 | [ACCESS-045](#access-045) |
+| 105-graph-access-390 | [ACCESS-045](#access-045) |
+| 105-graph-edit-1280 | [PUB-051](#pub-051) |
+| 105-graph-edit-390 | [PUB-051](#pub-051) |
+| 105-graph-group-1280 | [PUB-051](#pub-051) |
+| 105-graph-group-390 | [PUB-051](#pub-051) |
+| 105-graph-layer-trial-1280 | [ACCESS-044](#access-044) |
+| 105-graph-layer-trial-390 | [ACCESS-044](#access-044) |
+| 105-graph-policy-1280 | [PUB-051](#pub-051) |
+| 105-graph-policy-390 | [PUB-051](#pub-051) |
+| 105-graph-progress-1280 | [PUB-051](#pub-051) |
+| 105-graph-progress-390 | [PUB-051](#pub-051) |
+| 105-route-trial-1280 | [ACCESS-044](#access-044) |
+| 105-route-trial-390 | [ACCESS-044](#access-044) |
+| 108-access-review-changed-board | [UI-036](#ui-036) |
+| 108-access-revoked-board | [ACCESS-014](#access-014)、[UI-036](#ui-036) |
+| 108-access-role-lost-1280 | [UI-036](#ui-036) |
+| 108-access-role-lost-390 | [UI-036](#ui-036) |
+| 108-board-return-desktop | [UI-036](#ui-036) |
+| 108-board-return-mobile | [UI-036](#ui-036) |
+| 108-inquiry-acknowledged | [OPS-045](#ops-045)、[UI-036](#ui-036) |
+| 108-inquiry-conflict-1280 | [UI-036](#ui-036) |
+| 108-inquiry-conflict-390 | [UI-036](#ui-036) |
+| 108-inquiry-race-1280 | [UI-036](#ui-036) |
+| 108-inquiry-race-390 | [UI-036](#ui-036) |
+| 108-inquiry-reply-kept | [UI-036](#ui-036) |
+| 108-inquiry-result-focus-desktop | [UI-036](#ui-036) |
+| 108-publication-role-lost-1280 | [UI-036](#ui-036) |
+| 108-publication-role-lost-390 | [UI-036](#ui-036) |
+| 108-stale-access-revoke | [UI-036](#ui-036) |
+| 108-stale-access-withdraw | [UI-036](#ui-036) |
+| 108-stale-publication-withdraw | [UI-036](#ui-036) |
+| 109-notice-tab-read | [PUB-040](#pub-040)、[UI-062](#ui-062) |
+| 110-publication-controls | [PUB-042](#pub-042)、[PUB-048](#pub-048) |
+| 110-publication-paused | [PUB-042](#pub-042)、[PUB-048](#pub-048) |
+| 110-reader-current | [PUB-049](#pub-049) |
+| 110-revision-grant | [PUB-042](#pub-042)、[PUB-048](#pub-048) |
+| 111-suspension-impact | [ACCESS-046](#access-046) |
+| 111-suspension-other-tab | [ACCESS-046](#access-046) |
+| 111-suspension-session | [ACCESS-046](#access-046) |
+| 111-suspension-stale-impact | [ACCESS-046](#access-046) |
+| 114-audit-first-mobile | [OPS-059](#ops-059) |
+| 114-audit-revoked-desktop | [OPS-059](#ops-059) |
+| 114-audit-second-desktop | [OPS-059](#ops-059) |
+| 114-audit-trace-desktop | [OPS-059](#ops-059) |
+| 115-dashboard-period-invalid | [UI-088](#ui-088) |
+| 115-dashboard-trace-invalid | [UI-088](#ui-088) |
+| 115-editor-cover-invalid | [UI-087](#ui-087) |
+| 115-editor-file-invalid | [UI-087](#ui-087) |
+| 115-editor-section-invalid | [UI-087](#ui-087) |
+| 115-header-search-invalid | [UI-084](#ui-084) |
+| 115-inquiry-empty-1280-dark | [OPS-045](#ops-045)、[UI-001](#ui-001) |
+| 115-inquiry-empty-1280-light | [OPS-045](#ops-045)、[UI-001](#ui-001) |
+| 115-inquiry-empty-390-dark | [OPS-045](#ops-045)、[UI-001](#ui-001) |
+| 115-inquiry-empty-390-light | [OPS-045](#ops-045)、[UI-001](#ui-001) |
+| 115-invite-invalid | [ACCESS-025](#access-025)、[UI-063](#ui-063) |
+| 115-invite-length | [UI-063](#ui-063) |
+| 115-list-search-invalid | [UI-084](#ui-084) |
+| 115-metadata-retry | [UI-092](#ui-092) |
+| 115-org-immutable | [UI-089](#ui-089) |
+| 115-org-leader | [UI-089](#ui-089) |
+| 115-org-parent | [UI-089](#ui-089) |
+| 115-publication-return-empty-1280-dark | [PUB-038](#pub-038)、[UI-036](#ui-036) |
+| 115-publication-return-empty-1280-light | [PUB-038](#pub-038)、[UI-036](#ui-036) |
+| 115-publication-return-empty-390-dark | [PUB-038](#pub-038)、[UI-036](#ui-036) |
+| 115-publication-return-empty-390-light | [PUB-038](#pub-038)、[UI-036](#ui-036) |
+| 115-replay-rejected | [UI-091](#ui-091) |
+| 115-review-old-source-denied | [UI-093](#ui-093) |
+| 115-review-quote-invalid | [UI-085](#ui-085) |
+| 115-review-rejected | [UI-091](#ui-091) |
+| 115-review-required | [UI-085](#ui-085) |
+| 115-review-rights-denied | [UI-093](#ui-093) |
+| 115-rule-checks-duplicate | [UI-075](#ui-075) |
+| 115-rule-title-invalid | [UI-092](#ui-092) |
+| 115-selection-auto-values | [UI-086](#ui-086) |
+| 115-selection-group-auto | [UI-086](#ui-086) |
+| 115-selection-group-viewers | [UI-086](#ui-086) |
+| 115-selection-metadata | [UI-086](#ui-086) |
+| 115-selection-policy | [UI-086](#ui-086) |
+| 115-selection-viewers | [UI-086](#ui-086) |
+| 116-account-320-closed-dark | [UI-003](#ui-003) |
+| 116-account-320-closed-light | [UI-003](#ui-003) |
+| 116-account-320-open-dark | [UI-003](#ui-003) |
+| 116-account-320-open-light | [UI-003](#ui-003) |
+| 116-account-390-closed-dark | [UI-003](#ui-003) |
+| 116-account-390-closed-light | [UI-003](#ui-003) |
+| 116-account-390-open-dark | [UI-003](#ui-003) |
+| 116-account-390-open-light | [UI-003](#ui-003) |
+| 116-account-781-closed-dark | [UI-003](#ui-003) |
+| 116-account-781-closed-light | [UI-003](#ui-003) |
+| 116-account-781-open-dark | [UI-003](#ui-003) |
+| 116-account-781-open-light | [UI-003](#ui-003) |
+| 116-account-900-closed-dark | [UI-003](#ui-003) |
+| 116-account-900-closed-light | [UI-003](#ui-003) |
+| 116-account-900-open-dark | [UI-003](#ui-003) |
+| 116-account-900-open-light | [UI-003](#ui-003) |
+| 116-account-auditor-320-closed-dark | [UI-003](#ui-003) |
+| 116-account-auditor-320-closed-light | [UI-003](#ui-003) |
+| 116-account-auditor-320-open-dark | [UI-003](#ui-003) |
+| 116-account-auditor-320-open-light | [UI-003](#ui-003) |
+| 116-account-auditor-390-closed-dark | [UI-003](#ui-003) |
+| 116-account-auditor-390-closed-light | [UI-003](#ui-003) |
+| 116-account-auditor-390-open-dark | [UI-003](#ui-003) |
+| 116-account-auditor-390-open-light | [UI-003](#ui-003) |
+| 116-account-auditor-781-closed-dark | [UI-003](#ui-003) |
+| 116-account-auditor-781-closed-light | [UI-003](#ui-003) |
+| 116-account-auditor-781-open-dark | [UI-003](#ui-003) |
+| 116-account-auditor-781-open-light | [UI-003](#ui-003) |
+| 116-account-auditor-900-closed-dark | [UI-003](#ui-003) |
+| 116-account-auditor-900-closed-light | [UI-003](#ui-003) |
+| 116-account-auditor-900-open-dark | [UI-003](#ui-003) |
+| 116-account-auditor-900-open-light | [UI-003](#ui-003) |
+| 116-account-reader-320-closed-dark | [UI-003](#ui-003) |
+| 116-account-reader-320-closed-light | [UI-003](#ui-003) |
+| 116-account-reader-320-open-dark | [UI-003](#ui-003) |
+| 116-account-reader-320-open-light | [UI-003](#ui-003) |
+| 116-account-reader-390-closed-dark | [UI-003](#ui-003) |
+| 116-account-reader-390-closed-light | [UI-003](#ui-003) |
+| 116-account-reader-390-open-dark | [UI-003](#ui-003) |
+| 116-account-reader-390-open-light | [UI-003](#ui-003) |
+| 116-account-reader-781-closed-dark | [UI-003](#ui-003) |
+| 116-account-reader-781-closed-light | [UI-003](#ui-003) |
+| 116-account-reader-781-open-dark | [UI-003](#ui-003) |
+| 116-account-reader-781-open-light | [UI-003](#ui-003) |
+| 116-account-reader-900-closed-dark | [UI-003](#ui-003) |
+| 116-account-reader-900-closed-light | [UI-003](#ui-003) |
+| 116-account-reader-900-open-dark | [UI-003](#ui-003) |
+| 116-account-reader-900-open-light | [UI-003](#ui-003) |
+| 116-account-reviewer-320-closed-dark | [UI-003](#ui-003) |
+| 116-account-reviewer-320-closed-light | [UI-003](#ui-003) |
+| 116-account-reviewer-320-open-dark | [UI-003](#ui-003) |
+| 116-account-reviewer-320-open-light | [UI-003](#ui-003) |
+| 116-account-reviewer-390-closed-dark | [UI-003](#ui-003) |
+| 116-account-reviewer-390-closed-light | [UI-003](#ui-003) |
+| 116-account-reviewer-390-open-dark | [UI-003](#ui-003) |
+| 116-account-reviewer-390-open-light | [UI-003](#ui-003) |
+| 116-account-writer-320-closed-dark | [UI-003](#ui-003) |
+| 116-account-writer-320-closed-light | [UI-003](#ui-003) |
+| 116-account-writer-320-open-dark | [UI-003](#ui-003) |
+| 116-account-writer-320-open-light | [UI-003](#ui-003) |
+| 116-account-writer-390-closed-dark | [UI-003](#ui-003) |
+| 116-account-writer-390-closed-light | [UI-003](#ui-003) |
+| 116-account-writer-390-open-dark | [UI-003](#ui-003) |
+| 116-account-writer-390-open-light | [UI-003](#ui-003) |
+| 116-nav-closed-dark | [UI-003](#ui-003) |
+| 116-nav-closed-light | [UI-003](#ui-003) |
+| 116-nav-open-dark | [UI-003](#ui-003) |
+| 116-nav-open-light | [UI-003](#ui-003) |
+| 116-role-nav-admin-closed-dark | [UI-003](#ui-003) |
+| 116-role-nav-admin-closed-light | [UI-003](#ui-003) |
+| 116-role-nav-admin-open-dark | [UI-003](#ui-003) |
+| 116-role-nav-admin-open-light | [UI-003](#ui-003) |
+| 116-role-nav-auditor-closed-dark | [UI-003](#ui-003) |
+| 116-role-nav-auditor-closed-light | [UI-003](#ui-003) |
+| 116-role-nav-auditor-open-dark | [UI-003](#ui-003) |
+| 116-role-nav-auditor-open-light | [UI-003](#ui-003) |
+| 116-role-nav-leader-closed-dark | [UI-003](#ui-003) |
+| 116-role-nav-leader-closed-light | [UI-003](#ui-003) |
+| 116-role-nav-leader-open-dark | [UI-003](#ui-003) |
+| 116-role-nav-leader-open-light | [UI-003](#ui-003) |
+| 116-role-nav-reader-closed-dark | [UI-003](#ui-003) |
+| 116-role-nav-reader-closed-light | [UI-003](#ui-003) |
+| 116-role-nav-reader-open-dark | [UI-003](#ui-003) |
+| 116-role-nav-reader-open-light | [UI-003](#ui-003) |
+| 116-role-nav-reviewer-closed-dark | [UI-003](#ui-003) |
+| 116-role-nav-reviewer-closed-light | [UI-003](#ui-003) |
+| 116-role-nav-reviewer-open-dark | [UI-003](#ui-003) |
+| 116-role-nav-reviewer-open-light | [UI-003](#ui-003) |
+| 116-role-nav-writer-closed-dark | [UI-003](#ui-003) |
+| 116-role-nav-writer-closed-light | [UI-003](#ui-003) |
+| 116-role-nav-writer-open-dark | [UI-003](#ui-003) |
+| 116-role-nav-writer-open-light | [UI-003](#ui-003) |
+| 145-attachment-unavailable | [UI-055](#ui-055) |
+| 145-cover-desktop | [PUB-047](#pub-047) |
+| 145-cover-mobile | [PUB-047](#pub-047) |
+| 145-header-search-ime | [UI-056](#ui-056) |
+| 145-reader-desktop | [UI-037](#ui-037) |
+| 145-reader-mobile | [UI-037](#ui-037) |
+| 145-return-reason-limit-1280 | [UI-078](#ui-078) |
+| 145-return-reason-limit-390 | [UI-078](#ui-078) |
+| 145-returned-citation-1280 | [KNOW-006](#know-006) |
+| 145-returned-citation-390 | [KNOW-006](#know-006) |
+| 157-quote-ambiguous-mobile | [UI-054](#ui-054) |
+| 157-quote-ambiguous-pc | [UI-054](#ui-054) |
+| 157-quote-attachment-mobile | [UI-055](#ui-055) |
+| 157-quote-attachment-pc | [UI-055](#ui-055) |
+| 157-quote-blockquote-mobile | [UI-054](#ui-054) |
+| 157-quote-blockquote-pc | [UI-054](#ui-054) |
+| 157-quote-code-mobile | [UI-054](#ui-054) |
+| 157-quote-code-pc | [UI-054](#ui-054) |
+| 157-quote-list-mobile | [UI-054](#ui-054) |
+| 157-quote-list-pc | [UI-054](#ui-054) |
+| 157-quote-table-mobile | [UI-054](#ui-054) |
+| 157-quote-table-pc | [UI-054](#ui-054) |
+| 160-external-citation-mobile | [UI-054](#ui-054) |
+| 160-external-citation-pc | [UI-054](#ui-054) |
+| 166-writer-link-reloaded-mobile | [UI-053](#ui-053) |
+| 166-writer-link-reloaded-pc | [UI-053](#ui-053) |
+| 94-access-withdrawn | [ACCESS-042](#access-042) |
+| 94-after-revocation | [KNOW-035](#know-035) |
+| 94-answer-ticket | [KNOW-036](#know-036) |
+| 94-current-citation | [UI-054](#ui-054) |
+| 94-favorites | [PUB-039](#pub-039) |
+| 94-first-withdrawn | [PUB-038](#pub-038) |
+| 94-invite-accepted | [ACCESS-025](#access-025) |
+| 94-leader-conflict | [QA-029](#qa-029) |
+| 94-notice-member | [ACCESS-029](#access-029) |
+| 94-notice-outsider | [ACCESS-029](#access-029) |
+| 94-owner-downloaded | [QA-047](#qa-047) |
+| 94-owner-published | [QA-047](#qa-047) |
+| 94-personal-files | [PUB-042](#pub-042)、[PUB-046](#pub-046) |
+| 94-profile-saved | [ACCESS-043](#access-043) |
+| 94-reader-revoked | [ACCESS-040](#access-040) |
+| 94-role-revoked | [ACCESS-028](#access-028) |
+| 94-rule-approved | [KNOW-005](#know-005) |
+| 94-rule-evaluated | [KNOW-005](#know-005) |
+| 94-rule-replayed | [KNOW-005](#know-005) |
+| 94-transfer-saved | [QA-072](#qa-072) |
+| access-approved | [ACCESS-008](#access-008) |
+| access-intermediate | [ACCESS-008](#access-008) |
+| access-pending | [ACCESS-008](#access-008)、[ACCESS-009](#access-009) |
+| access-vote | [ACCESS-008](#access-008) |
+| answer | [KNOW-006](#know-006) |
+| approval | [PUB-003](#pub-003) |
+| demo-rich-edit-empty-draft | [UI-053](#ui-053) |
+| demo-rich-edit-mobile | [UI-053](#ui-053) |
+| demo-rich-edit-pc | [UI-053](#ui-053) |
+| demo-rich-edit-tablet | [UI-053](#ui-053) |
+| document | [PUB-001](#pub-001) |
+| group | [ACCESS-006](#access-006)、[KNOW-006](#know-006) |
+| inquiry | [OPS-030](#ops-030) |
+| metadata | [ACCESS-004](#access-004)、[ACCESS-009](#access-009) |
+| metrics | [KNOW-006](#know-006) |
+| notices | [PUB-040](#pub-040) |
+| notices-auto-count | [UI-061](#ui-061) |
+| org-transfer | [ACCESS-027](#access-027)、[UI-060](#ui-060) |
+| preview | [PUB-033](#pub-033) |
+| publication-list | [PUB-003](#pub-003) |
+| question | [KNOW-003](#know-003) |
+| search | [KNOW-006](#know-006) |
+| title | [UI-001](#ui-001) |
+| usage-counts | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-counts-1280-dark | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-counts-1280-light | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-counts-390-dark | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-group-closed-narrow | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-group-open-narrow | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-retry | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-retry-1280-dark | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-retry-1280-light | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-retry-390-dark | [OPS-051](#ops-051)、[UI-003](#ui-003) |
+| usage-scope | [OPS-051](#ops-051)、[OPS-053](#ops-053) |
+
+## 画面操作対象外の条件
+
+| 受入条件 | 対象外の理由 |
+| --- | --- |
+| ACCESS-002：接続元の検査と入力の検査は権限を変更しない。 | 接続元・直接HTTP入力の境界検証。画面による入力修正はUI-001等を案内する。 |
+| ACCESS-005：アクセス用トークンと監査グループの所属をAPI Gatewayのクレームから読む。 | API Gatewayによるクレームの解釈。利用者の操作ではない。 |
+| ACCESS-016：定義外の入力項目を送ると、どの更新操作でも項目名を含む検証エラーが返る。 | 定義外のHTTP入力項目を直接送信する異常系。画面の入力制約とは異なる。 |
+| ACCESS-017：登録したすべてのHTTP操作は本人確認を通り、OpenAPIに一意に掲載される。 | OpenAPIの全経路登録・本人確認の静的契約。 |
+| ACCESS-018：業務APIの全経路はJWT認証とopenidスコープを要求し、コード交換とログアウトだけを別経路に置く。 | JWT/openidと別経路のインフラ境界。 |
+| ACCESS-019：CloudFrontは画面を非公開S3から配信し、APIは専用オリジンにHTTPSで転送する。 | 非公開S3と専用オリジンの配布・転送設定。 |
+| ACCESS-020：環境に閉じた専用利用者を通知なしで作成し、この実行が作った本人だけを削除する。 | 配備後スモーク用の一時利用者作成・削除。 |
+| ACCESS-021：未設定と本人確認失敗を区別し、本人確認成功後も初期描画を待ってから画面操作を許可する。 | 配備後スモークの本人確認待ち判定の内部検査。 |
+| ACCESS-022：認証の失敗時も一時利用者を片付け、実行情報や設定が欠けたときは利用者を作らない。 | 配備後スモークの障害時片付け。 |
+| ACCESS-026：招待の再試行で同じCognitoアカウントを確認し、異なる氏名への置換や二重送信を防ぐ。 | 招待のCognito外部連携と再送の内部境界。招待画面はACCESS-025を案内する。 |
+| ACCESS-030：要件に結び付けたQuintの全操作を、同一役割・同一承認段階の業務判定と照合する。 | Quintと業務判定の形式再生。利用者が実行する画面操作ではない。 |
+| ACCESS-031：同じ形式ケースをHTTPで再生し、拒否後の版・節・添付・索引・通知と外部処理回数が変わらないことを確認する。 | 形式ケースのHTTP・DB再生と外部処理回数の検査。 |
+| ACCESS-032：モデルの全役割・全段階の正負両方を実在する受入条件に対応付け、欠落・重複を検出する。 | 形式モデルの全ケースと受入条件の対応検査。 |
+| ACCESS-033：全公開操作に権限を必須とし、順序を変えても同じ一覧を生成し、定義の欠落を検出する。 | OpenAPIの権限台帳を生成・検査する開発作業。 |
+| ACCESS-049：最新の所属・旧属性・失効を、文書管理・個人下書き・閲覧取消・監査の独立期待値と実HTTP・確定行で照合する。 | 認可の層横断検証。独立期待値と確定行を照合する開発工程が本条件の対象。文書・下書き・取消・監査の利用操作は既存の各業務条件で案内する。 |
+| ACCESS-050：追加認可の全ケース・属性取得元・独立期待値と未比較のHTTP操作一覧を改変や欠落から守る。 | 認可検証台帳・属性出所・全ケースを欠落や改変から守る開発検査であり、新規の画面操作はない。 |
+| ACCESS-051：全HTTP操作の残りを本人・所属・通知受信者・引用の独立期待値と実入口・確定行・本文・外部呼出しで照合する。 | 全HTTP入口の認可モデルと実行した行・本文・外部呼出しを照合する開発検証。既存の文書・通知・質問の業務導線とは区別する。 |
+| ACCESS-052：現行の全HTTPルートを比較対象とし、残りの測定・権限属性・本文・外部呼出し記録の欠落や改変を拒否する。 | HTTPルート一覧と認可試験記録の改変・欠落を拒む開発検査であり、利用者画面への追加操作はない。 |
+| KNOW-001：入力を分割し推論失敗・欠落を検出する。 | エンコーダーの入力分割と推論障害の内部単体検査。 |
+| KNOW-041：実行版を持つ索引だけを同じ関数版の質問と比較し、旧索引・版変更・分割中の切替・障害で語彙検索を保つ。 | 索引と推論の実行版・分割中に版が替わった場合の内部比較。利用者が版を指定する操作はなく、語彙縮退の画面はKNOW-037で案内する。 |
+| KNOW-042：実配布モデルの順位・原本引用・異版の縮退を同一ソースの証跡で検査し、欠落や異なるモデルの未検証を拒む。 | 実配布モデル・ソース同一性・証跡欠落を拒否する配備検査。利用者の検索・引用画面はKNOW-002・038を案内する。 |
+| OPS-001：索引処理を過去の版に固定しても、HTTP APIと推論は各自の最新公開版に追随する。 | 個別Lambda版を切り戻す運用操作。文書ポータルの画面ではない。 |
+| OPS-002：同じ認証セッションの操作を照合でき、ログにはトークンや認証クレーム原文が残らない。 | 認証セッションとログ相関、秘密値除外の内部観測。 |
+| OPS-003：障害通知からログを開ける。通知の対象はエラーの識別子と件数に限定する。 | 障害通知とログを運用基盤で追う。文書ポータルの画面ではない。 |
+| OPS-004：同時更新や重複登録を拒否し途中の変更をロールバックする。 | DB更新の競合・ロールバックの内部検証。 |
+| OPS-005：本文・版キー・TLS接続・移行用と実行用の資格情報を確認する。 | AWSアダプターと資格情報・TLSの内部境界。 |
+| OPS-006：移行は許可した実行ロールだけに再実行可能な権限を付ける。 | 移行用実行ロールと再実行可能性の配備検査。 |
+| OPS-007：索引に失敗したメッセージだけを再配信する。 | 非同期索引の失敗だけを再配信する運用検証。 |
+| OPS-008：旧形式と現形式の監査履歴を統合し、他文書の新しい履歴を索引で読み飛ばす。 | 監査索引・旧形式・規模のSQL計測。画面はOPS-051を案内する。 |
+| OPS-009：800件を超える公開文書と閲覧申請を複数の一括照会で読み、文書数に比例する個別SQLを防ぐ。 | 一覧の個別SQL退行を検査する内部性能測定。 |
+| OPS-010：API・索引・推論の公開版を個別に保持し、業務関数の障害だけを専用通知先へ転送する。 | 関数別配備版と障害通知先のインフラ設定。 |
+| OPS-011：文書とサイトのバケットを非公開かつ世代管理付きに保ち、削除時もデータを保持する。 | バケットの非公開・世代管理・削除保護の設定。 |
+| OPS-012：業務Lambdaは実行する4パッケージの全モジュールを同じ階層で配布する。 | Lambda配布ソースの配置検査。 |
+| OPS-013：エンコーダーは固定したリビジョンのモデルと語彙を配布し、重みのハッシュを照合できる。 | 固定モデルと語彙・重みの配布資材検査。 |
+| OPS-014：運用担当者は旧版・新版の監査を文書別に取得でき、削除したレコードのキャッシュを再利用しない。 | 保存レコードの版・文書別の整合性とキャッシュの検査。閲覧明細はOPS-051で案内する。 |
+| OPS-015：同じ接続依存から再現可能なLayerを生成し、CAが欠けた配布物を拒否する。 | DSQL接続依存とCAの配布物検査。 |
+| OPS-016：後片付けは実行名・所有者・閲覧範囲を検証し、別グループと通常の文書を保持する。 | 配備後試験用の合成データ片付け。 |
+| OPS-017：本番のすべての文書操作が同じ統合SHAで完走した場合だけG6を通す。 | 同じ配備版で本番確認を完走したか判定する運用ゲート。 |
+| OPS-018：同一要求の公開・索引・障害通知を追跡し、別利用者、本文、添付、認証秘密をログに混ぜない。 | 公開・索引・障害通知のログ相関検査。 |
+| OPS-019：業務ログの全項目と列挙値を型から生成し、本番コードのログ出力を共通ロガーに限定する。 | ログ辞書と共通ロガーの型・ソース検査。 |
+| OPS-020：障害を処理・DB・タイムアウト・外部依存・非同期に分け、正常・不正形式と機密値を除外する。 | 障害分類と機密値除外の内部判定。 |
+| OPS-039：関数別の保持版と配備元を結び、未知の旧版を区別し、誤った切戻し先・別SHAと機密値を拒否する。 | 関数別保持版・配備元と切戻し先の台帳。 |
+| OPS-040：全バケットで用途・暗号化・TLSを検査し、公開入口・版・配備記録の権限混在を拒否する。 | バケット用途と暗号化・TLS・権限の設定検査。 |
+| OPS-041：実配備の最小記録を新規保存・再読込し、同じ版の再送を許しつつ異なる内容を拒否する。 | 実配備の最小証跡の再読込および再送検査。 |
+| OPS-042：同じ条件で同じ版・権限・監査履歴を生成し、クエリの退行を検出する。 | 規模とクエリの退行を合成データで測定する性能検査。 |
+| OPS-044：合成設定とソースを並べ替えても台帳が一致し、変更した方式を反映し未知の方式と秘密値を除外する。 | 暗号技術の合成設定・ソース台帳。 |
+| OPS-046：配備失敗の実行URLを全状態で照合し、再実行では同じ障害を、別の実行では別の障害を追跡する。 | 配備障害と再実行の記録を照合する運用検査。 |
+| OPS-047：モデル呼出しを50節・3バッチに制限し、失敗と縮退を区別して送信文字数だけを記録する。 | モデル呼び出しの上限・失敗と縮退ログの内部検査。 |
+| OPS-048：入口での応答と円建て請求を対象月別に集計し、欠測・未確定・合成値を実績の合格に含めない。 | 月次の応答・請求実績と未確定値を照合する運用検査。 |
+| OPS-049：合成した全資源の用途と関数をたどり、割当の境界・超過・未取得を区別する。 | 合成資源・関数の用途・割当とクォータの照合。 |
+| OPS-050：合成の隔離先・時点・費用を照合し、誤指定、古い復元点による権限復活、DBと原本不一致を拒否し、実HTTPとRPO/RTOの局所実測を確認する。 | 隔離した復元先の構成と実復旧を検証する運用演習。 |
+| OPS-052：障害時の空応答やHTMLでもHTTP結果を保存し、本文や認証情報は証跡から除く。 | 配備後通し試験のHTTP応答・秘匿証跡の記録。 |
+| OPS-054：合成テンプレートの文字列置換から実資源の依存をたどり、エスケープと別名を依存に含めない。 | 合成テンプレートの資源依存の解析検査。 |
+| OPS-055：通知を実行と相関IDで分け、一時障害後の再送では通知済みを飛ばして残りを届ける。 | 障害通知の配送再開と重複防止の内部運用検査。 |
+| OPS-056：APIの全操作と配備先のログ経路を照合し、通知漏れ・再帰と配備設定の転載を防ぐ。 | API操作と配備先ログ経路の台帳検査。 |
+| OPS-057：配備対象の判定だけを成功とせず、スタックの実行・出力と同じ版の本番確認がそろった時だけ完了にする。 | スタック・配備・本番確認の同版照合ゲート。 |
+| OPS-058：要求IDの新規索引と旧監査を統合し、他の新規監査の走査を避け、削除と失敗を原子的に反映する。 | 監査の要求ID索引の内部物理検索と原子的更新。監査画面はOPS-059で案内する。 |
+| OPS-060：並列承認の対応版と本番証跡を先に固定し、床登録前の活性化・旧版への切戻し・証跡の流用を拒む。 | 並列承認を有効化する前の本番床・証跡・切戻しの運用検査。通常画面の操作ではない。 |
+| OPS-061：同一実行の重複障害だけをまとめて調査時間帯と安全な絞り込み先を示し、別相関・長大入力・通知元外を混入させない。 | 運用通知の同一相関・障害集約と安全な調査リンクの組立てを検査する運用処理。文継のログイン後画面操作ではない。 |
+| OPS-062：型・実装出力式・APIとCDKの受け口を照合し、運用台帳から出力箇所・条件・重要度・対応が漏れない。 | ログ実装とAPI/CDK出力・運用台帳を照合する開発・運用検査。画面上の監査検索とは別。 |
+| OPS-064：合成したAWSの入口・本文・索引・ロールを実際の参照と照合し、欠落・誤接続・古い証跡を拒む。 | 合成AWS資源の入口・本文・索引・ロール接続を検査する配備工程。新規の業務UIはない。 |
+| OPS-070：合成した全資源の構築パス・用途と実管理タグを照合し、補助・タグ非対応、保持資源の論理IDを識別する。 | CDKの全資源構築パス・用途・タグ・論理IDを管理するインフラ検査。利用者向け操作画面は対象外。 |
+| OPS-071：実配布フォルダとZIPの展開サイズをLambdaと付属レイヤーへ結び、未観測・版ずれ・未登録を合格扱いしない。 | 配布ZIP・レイヤーの実サイズと資源の対応を検査する配備資材管理。利用者の画面操作ではない。 |
+| OPS-072：公式固定上限とアカウント固有割当を混同せず、境界値・超過・未取得・計測元不明を別々に扱う。 | AWS固定上限・アカウント割当・計測値を区別する運用容量検査。設定値を閲覧する文継画面はない。 |
+| OPS-187：両形式対応OFF、同一APIの共同床登録OFF、G6後の個別活性化、床へのOFF切戻しの順だけを許す。 | 共同床と同一APIの配備順序および機能スイッチの運用条件。画面の操作ではない。 |
+| OPS-188：別々の床、早すぎる活性化、床の削除・置換・旧版pin、片機能ONの切戻しを拒否する。 | 共同床の危険な撤去・置換・旧版pinの拒否。画面の操作ではない。 |
+| OPS-189：成功していないG6、別の実行・試行・SHA、失効または不一致の成果物を採用しない。 | 配備済みG6・ソース・実行・証跡の正当性検査。利用者の業務操作ではない。 |
+| PUB-005：公開版に対応する索引メッセージだけを遅延配信する。 | 索引キューの遅延配信の内部整合性。公開・画面表示はPUB-001で案内する。 |
+| PUB-006：執筆者と承認者の操作列を再生し、公開版・下書き・署名数・公開通知を各段階で照合する。 | 公開状態遷移のモデル再生と内部状態観測。画面操作はPUB-001、003を案内する。 |
+| PUB-031：Quintの競合順を公開・閲覧のHTTPとDBで再生し、並列決定と再送の世代・監査を一意に保つ。 | HTTP・DBの競合順の形式再生。利用者導線はPUB-002、036で案内する。 |
+| PUB-032：世代を省略する旧クライアントの再送で同一担当者の二段目を確定させず、最新世代でだけ続行できる。 | 世代を送らない旧HTTPクライアントの互換性。現画面の操作ではない。 |
+| PUB-035：未確定の本文を公開せず、送信失敗と重複配送の後も公開監査・索引・通知を一度だけ残す。 | 送信・索引・通知の内部outbox整合性。画面はPUB-040を案内する。 |
+| PUB-037：本文・版・決裁・送信・索引・通知の各中断後に別接続から確定版とキューを照合する。 | 永続化・キューの中断と再開を内部状態で再生する運用検証。 |
+| PUB-194：共同床の実配備確認までは配備版でflagを指定しても活性化せず、旧クライアントの省略を拒否する。 | 実配備された共同床の成立前の機能有効化拒否と旧クライアント書込保護。運用・HTTP互換性の検査。 |
+| QA-001：新しいパッケージを加えるときは依存できる相手を明示する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-002：各パッケージは許可された層だけに依存し、画面や永続化の責務を分離する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-003：別名・相対・関数内のインポートでも、許可した参照と違反を区別できる。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-004：レビュー担当者はHTTP検査と関連画面を往復でき、結果・画像・対応の欠落を検出できる。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-005：認証値を除いた実測値を証跡に残し、標準出力の原文は公開しない。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-006：仕様の変更がAPI詳細・スキーマ・DB定義・インフラ設定の各資料に反映される。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-007：レビュー担当者は日本語の対象業務と、Quintの不変条件・Leanの定理を検証対象のソースと照合できる。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-008：マージ判定には品質・受入・Quint・Lean・配布の各検証結果がすべて届く。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-009：仕様生成は登録済みAPIの契約とテストに記載した受入条件を出力する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-010：配布・受入・負荷・独立計測を並列で実行し、同じ実行の成果物だけを証跡に集約する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-011：仕様の成功応答・未認証・入力エラーを照合し、本人の閲覧履歴は識別子を載せず件数と検査式を確認できる。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-012：基準未満のパッケージを他で相殺せず、ファイル別に実行0件と分岐なしを区別する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-013：すべての受入条件を利用者の要求に対応させ、孤立したケースや削除された検査を検出する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-014：レビュー担当者の必須ゲートは失敗・中断・未実行・欠落のどれでも止まる。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-015：異なる版・PR・実行・リポジトリの証跡や改変した成果物は受け入れない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-016：掲載版の手編集・欠落・余剰を、空の出力先から再生成した版との差分で特定する。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-017：運用担当者はIDの再利用、公開操作の未対応、理由のない受入変更を検出できる。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-018：未登録のパッケージと規約外の配置をパス付きで拒否し、全追跡ファイルを検査する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-019：試験配備の成功、異なる版の公開失敗、直前版への復旧をHTTP応答で確認する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-020：全変更種別・不明なパスでも同じ版の必須検査が選ばれ、集約条件は実設定と一致する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-021：証跡公開は照合済みのチェックアウト・統合イベント・一件のマージ済みPRだけを受け入れる。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-022：運用担当者は条件ごとに未実行・部分実行・検査式未実行・不合格・対象外・成功を区別できる。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-023：引き継ぎ表の17タスクは実在する正本を指し、定期検査と配備確認を追跡できる。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-024：公開境界の和名・入出力・副作用を生成資料に反映し、内部・第三者・生成ファイルを検査対象から除く。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-025：最終判定は部分実行・別版・未達と、測定対象の欠落や実行明細と集計値の不一致を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-026：一時Git履歴への保存・無変更の再実行・欠落だけの復旧を区別し、別版や破損証跡を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-027：通常PRは読み取り専用とし、証跡の書き込みを統合版またはmain環境で確認した復旧に限定する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-028：Lambda呼出しの正常例を通し、SDKの引数・戻り値の誤りを両検査器で検出して比較できる。 | 直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。 |
+| QA-030：JSON応答と添付のバイナリ契約を登録し、誤った成功応答と未登録の操作を拒否する。 | 直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。 |
+| QA-031：依存の通常・セキュリティ更新を区別し、画像・JUnit・受入JSONの欠落や改変を検出する。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-032：差分で影響する検査を追跡し、全件計画に対するシャードの欠落・重複・途中失敗を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-033：変異を検出したと判定するのは同一ケースで指定した業務上の検査式が失敗した場合に限る。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-034：配布コードではSQL値を束縛し、未検証のHTML、動的実行とテスト専用の依存を拒否する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-035：通常・浅い取得で部分ステージを検査し、mainの削除と履歴消失を送信前に拒否する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-036：失敗分だけを再実行しても各ジョブの成功した試行だけを採用し、失効・別版・重複・失敗を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-037：配布物の不足・旧資材・内容差と準備済み依存の改変をオフラインで検出する。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-038：同じ障害例で修正前後の検査式と既存の正常例を照合し、誤合格・誤不合格・証跡を別々に集計する。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-039：固定依存の脆弱性と取得失敗を区別し、ブラウザーの一時的な取得障害だけを最大3回試す。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-040：配布対象の欠測と定数・自己比較・明らかに到達しない検査式を拒み、期待例外を区別する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-041：複数のHTTP応答を順序と検査式で照合し、添付のサイズと空の一覧と本文なしを区別する。拒否応答の本文や認証情報を掲載しない。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-042：型付き要求から全条件を復元し、重複、複合、空の観測点と理由のない廃止を検出する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-043：開発規則の検査先と実行を確認し、規則番号や理由のない抑止、合格扱いの未実行を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-044：各公開操作の中断・逆順・重複と、認可の未知操作、古い所属と権限拡大を検出する。 | 直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。 |
+| QA-045：第一親から形式仕様・DB移行・永続ストレージ配備・非掲載経路の検査先をたどり、履歴欠損と行移動を区別する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-046：合成画面とSQLの対応では未登録の更新先、認可の欠落と主要な成功通信の欠測を拒否する。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-048：認証拒否・秘匿・入力拒否・内部障害の形式を検査し、OpenAPIとHTTPの対応漏れを検出する。 | 直接SDK・HTTPや形式再生の契約検査。通常画面から実行する操作ではない。 |
+| QA-049：画面の短縮名と別名を解決し、移動では増えない孤立・相互再帰・循環・非公開参照を検出する。 | 配置・依存・静的な設計と正本の検査。利用者の直接操作ではない。 |
+| QA-050：合成した実テンプレートから固定版・配備元を確かめ、不正な指定では合成を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-051：配備と証跡生成は展開後の配布版を照合し、専用計測の未達や版・実行・内容の不一致を拒否する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-052：出典の版・視点が一致し、AIの操作証跡に欠落・混入・差し替えがあれば配布しない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-053：掲載画像がない場合や、対照の未検出、認証値やメールの写り込み、文字認識の失敗で配布前の検査を止める。 | 検査証跡・秘密値除外・再現可能性を検証する開発作業。画面の業務操作ではない。 |
+| QA-054：ブラウザー試験は分割しても全工程を一度ずつ行い、画像の親工程を待ち、欠落・重複・別の実行を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-055：画面の計測は同じ版・全工程の実行明細だけを受け入れ、空や別版を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-056：4工程の計測を独立に記録し、生成物や空の計測を合格に混ぜない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-057：Lambda配布生成は単体と固定ロックからの実ビルドを別々に判定し、未達・欠測・別の版を拒否する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-058：実pytestで未到達の直接検査を拒み、補助関数の同じ行や期待例外を混同しない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-059：二度実行した行や分岐を一度だけ数え、未計測ファイルと別局面の分母を保つ。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-060：件数が同じでも異なる位置は混ぜず、片方の局面や実行明細が欠けたら止める。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-061：実行結果がないか、全ファイルの分岐分母が空の場合は、比率を出さない。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-062：集計結果に実行した局面を記録し、すでにある結果を上書きしない。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-063：どの局面も同じファイルを欠かした場合や、同名の異なるソースを使った場合を拒む。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-064：規程の提案・承認・判定・再現がそろうときだけ、実行位置の和集合を集計する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-065：閉じた証跡に既存と追加導線の実行局面をそろえ、配布元と異なる記録や加算した集計を拒む。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-066：計測に必要な資材だけを固定URL・ハッシュで取得し、内容やパスが異なる資材を拒む。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-067：通常版・計測版の利用集計は別々のDBとポートで走り、終了時に両方停止する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-068：境界検査の拒否内容は掲載せず、実行した式と経路が違う応答を拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-069：デモの9場面を3つの幅で比べ、切り抜きや誤った版・差し替え画像を証跡に載せない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-070：同じ409を観測しただけでは合格にせず、同じ見た目の別経路と実行していない検査式を拒む。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-071：同名の画面モジュールも配布・実行観測・網羅率で別々の相対パスを使う。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-073：本番の確認に使うChromiumをAWS認証前に起動し、準備失敗時は配備を始めない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-074：配布・公開証跡の照合だけを測り、同じ下限で行・分岐の未達と測定漏れを拒否する。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-075：独立計測の保存前に元データ・変更版・試行を再照合し、違う結果を証跡に入れない。 | CIの実行・必須ゲート・別版や欠落の判定。利用者の直接操作ではない。 |
+| QA-076：同じパッケージが合格しても、規程判定・文書取込み・網羅率検査器の単体計測が下限未満・未取得なら拒否する。 | 独立カバレッジ・配布計測・資材を照合する開発検査。画面の業務操作ではない。 |
+| QA-077：実CLIの各局面の文脈・実行位置・同版を独立照合し、別領域での相殺や子プロセスの欠測を拒否する。 | ツールCLIの実行文脈・同版・計測漏れを照合するCI検査。 |
+| QA-078：実配布・再生成・不正資材拒否の各局面を同版の生成物と照合し、CLIの欠測や異なる分母を拒否する。 | フロントエンドのビルド・再生成と欠測、別分母の拒否を行うCI検査。 |
+| QA-091：OpenAPIに制約を持つURL入力の正常・最小最大・不正境界を照合し、拒否時のJSONと全保存行の不変を確認する。 | URL・OpenAPIパラメータ制約と全記録の不変性を照合するHTTP契約検査。 |
+| QA-092：OpenAPIのURL制約変更、拒否・競合・依存先障害の応答掲載漏れ・検査未実行を独立に検出する。 | 不正HTTPの応答・失敗時記録とOpenAPIの独立整合検査。 |
+| QA-093：下書きのUTF-8サイズ・添付合計・名前重複と規程観点の個数・重複を実HTTPとOpenAPIで照合する。 | HTTP本体の業務境界とOpenAPIの照合。画面の入力はUI-083・087・075で案内する。 |
+| QA-094：内部障害が実HTTPの500になり、部分更新を残さず、再実行で初めて確定する。 | 内部障害時のHTTP500・原子性・再実行を隔離した技術試験。 |
+| QA-095：実在する非公開文書と不存在文書は同じ404を返し、権限外の操作は403で、添付・識別子・変更を残さない。 | HTTP403・404を直接呼ぶ境界および情報非開示の検査。 |
+| QA-096：同じ全導線を1・2並列で一度ずつ実行し、時間・独立ポート・依存の記録の欠落や改変を拒む。 | 独立した全導線の並行計測の実行分母・時間・記録を照合する品質検査。 |
+| QA-097：成功・限定再試行・OS依存・恒久障害・終了コード不一致を診断に保存し、失敗を成功と扱わない。 | ブラウザー依存ファイル取得の限定再試行と診断記録の検査。 |
+| QA-098：キャッシュは固定資材の取得だけを省き、再取得・改変拒否・同じ配布・全検査を保つ。 | 固定配布資材のハッシュ・キャッシュ再利用を確認する開発検査。 |
+| QA-099：相対・別名・短縮importを解決し、実際の登録以外を入口として扱わない。 | 配布対象のコード参照・別名解決と入口判定の静的検査。 |
+| QA-100：CI・Gitフック・HTML/CSS・Nodeの参照を追い、入口を外した資材と未利用画像を検出する。 | CI・フック・HTML/CSS/Nodeと未利用画像の参照到達性の静的検査。 |
+| QA-101：同一SHAの比較結果と失敗根拠を保存し、未比較の棚卸しを差分合格と混同しない。 | 同一SHAでの到達性比較と未比較・合格の区別を検査する開発条件。 |
+| QA-102：間接実装・fixture・資材・操作登録から当時の受入IDへ逆引きし、根拠のない影響・変更理由を確定扱いしない。 | 過去の実装変更・資材から当時のACへ逆引きする履歴管理の検査。 |
+| QA-103：機能追加・変更を要件・検査先に結び付け、影響なしの根拠欠落や受入IDの付け漏れを拒否する。 | PRで根拠と変更対象・受入検査を宣言する開発ゲート。 |
+| QA-104：追加導線では実測と通常版を別DBで動かし、並列承認の明示機能有効化をその導線だけに限定する。 | 追加ブラウザーの合成DB・機能flag・計測を分離する試験工程の検査。 |
+| QA-110：OpenAPIの経路を画面起点または明示された非画面用途に分類し、実通信未観測を区別する。 | OpenAPI経路と画面起点の棚卸し・未観測の区別。利用者導線の独立CI検査。 |
+| QA-111：閲覧操作の許可・失効後の拒否を同一版の取得、実SQL、確定行に結び付け、欠測・誤更新・漏えいを拒否する。 | 閲覧者の実通信受入とSQL・確定行を照合する品質ゲート。閲覧操作の案内は各ACCESS・KNOW条件に置く。 |
+| QA-112：管理・公開・通知の実通信と確定物理行、原本、外部境界を照合し、欠測・余分な更新・取消後の送信を拒否する。 | 管理者・公開・通知の実通信とSQL・原本を照合する品質ゲート。利用者操作は各OPS・PUB条件に置く。 |
+| QA-113：CDK appの実在する兄弟モジュールを両起動経路からたどり、任意のスクリプト名や不一致の別名を入口にしない。 | CDK起動経路の兄弟モジュール import の解決と偽入口を拒否する依存・配備設計検査。利用者の業務画面操作ではない。 |
+| QA-114：全業務HTTP入口を合成SQLiteで実行し、許可対象の物理行・確定版・拒否時の副作用と未実測の箇所を照合する。 | 業務HTTPの合成DB実行と許可された確定行・版・拒否副作用を比較する開発品質検査。各業務操作の案内は既存条件にある。 |
+| QA-115：既知種別の未登録更新・別行の確定・拒否後の書込み・証跡欠落を許さない。 | 未登録更新、拒否後書込み、証跡欠落を検出する検証機構の条件。新規の画面操作はない。 |
+| QA-116：閲覧資格と版を照合し、共有先・分類・添付・表操作の正常値と境界で誤った情報を保持しない。 | 独立単体テストの正常値・境界・異常系による純粋ロジック検査。既存の文書・権限・表の画面案内とは別の品質指標。 |
+| QA-117：並列承認の設定から実行順を解決し、偽の承認履歴と不正PNGを拒否し、権限エラーの状態を区別する。 | 承認順・表紙画像・認可とエラーの純規則を開発時に独立単体計測する条件。利用者の操作手順ではない。 |
+| QA-118：利用停止確定後の全公開操作を実HTTPで拒否し、本人・管理者を問わず保存行が変化しないことを確認する。 | 全公開APIで利用停止時の拒否とDB内部故障を合成HTTP・確定行で検査する開発品質条件。日常画面操作ではない。 |
+| QA-119：全公開操作が共通DB開始障害時に内部情報を隠した500応答を返し、永続状態を変更しない。 | OpenAPIの入力参照・認証条件・エラー母集団と実行証跡を照合する開発検査。日常画面操作ではない。 |
+| QA-120：固定した全本文入力モデルの必須・長さ・型・列挙・入れ子の不正境界を各HTTP操作で拒否し、保存行を変更しない。 | 全本文入力モデルの必須・型・長さ・選択値とエラー応答の実HTTP検査。 |
+| QA-121：正常な最大値・旧入力互換性と連絡先取得の明示条件・依存先障害を実HTTPの応答・ヘッダー・副作用で照合する。 | URL入力の正常・上限と連絡先の取得条件・依存先障害の実HTTP契約検査。 |
+| QA-122：不存在の対象・参照先の404と古い世代の承認試行409を全保存行の不変・訂正後の正常な応答まで照合する。 | 対象不存在・試行の世代競合と入力エラー本文の実HTTP・OpenAPI照合を開発時に行う条件。利用者の操作手順ではない。 |
+| QA-123：検査元と実行された直接検査を照合し、不正な元・重複・未実行を拒否して、URL入力の制約欠落を検出する。 | 受入証跡・入力台帳・SQL観測・暗号資材の独立単体検査と欠測拒否。利用者の操作手順ではない。 |
+| QA-124：閲覧申請の実通信と認可担当、確定世代、再申請履歴、理由、監査索引を照合して欠測・誤更新・古い承認を拒否する。 | 閲覧申請の役割別操作と確定行・実通信を照合する品質ゲート。利用者操作は各ACCESS条件に置く。 |
+| QA-125：検索・本文・質問引用・個人棚の全通信と版・確定行を照合し、古い引用の取得や別対象の更新を拒否する。 | 検索・閲覧・AI引用・本人棚の実画面HTTPと確定行・原本を照合する開発検査。画面の操作案内は既存業務条件に紐づける。 |
+| QA-126：実行元・再試行・要件変更・再生成・公開証跡を独立期待値で照合し、欠測や改変を拒む。 | 証跡生成・形式範囲・要求・公開前マスキングと実行元の独立単体検査。利用者の操作手順ではない。 |
+| QA-128：必須ゲート・画面工程・証跡復旧の実際の入口で、欠落・失敗・別版・意図しない上書きを拒む。 | 品質ゲート・画面試験工程・証跡復旧の独立検査と異常時拒否。利用者の操作手順ではない。 |
+| QA-129：個人下書き復元・属性付き申請・差戻し・取下げ・受付・最終承認の実通信と新版・確定行を照合する。 | 執筆・差戻し・取下げ・受付再公開・最終承認の全実HTTPと確定行を検査する品質ゲート。既存の業務条件の操作案内とは別。 |
+| QA-130：公開HTTP全経路の独立入力台帳、拒否の対応先、未実測応答の表示を別々に照合する。 | HTTP公開契約の全操作・本文スキーマ・拒否証跡の独立単体検査。利用者の操作手順ではない。 |
+| QA-131：組織・全体設定の名簿範囲、設定世代と業務確定行、削除確認を実通信と照合し、欠測・誤更新を拒否する。 | 名簿・全体設定・組織変更の実通信と確定行を照合する品質ゲート。利用者操作は各ACCESS条件に置く。 |
+| QA-136：有限保存モデルの再申請履歴・決定理由・二人の個人領域を実HTTPと確定したSQLite行で対応させる。 | 保存形式の有限モデルとSQL確定行を対応させる品質検査。既存の処理案内は各業務条件に置く。 |
+| QA-138：権限で先に候補を絞り、文書・通知・検索の旧応答同値と名簿の各ページの実SQL・読取量を保証する。 | 文書・通知・検索・名簿の実HTTP候補削減・権限・索引実行計画の開発検査。利用者の操作案内はPUB-041・PUB-052等に紐づける。 |
+| QA-139：設定世代・組織確認票・周知・問い合わせ・規程評価・監査出力の確定記録を実HTTPで照合し拒否時の副作用を防ぐ。 | 設定・組織・問い合わせ・周知・監査・規程評価の有限モデルと確定行を照合する開発品質検査。 |
+| QA-140：同じ合成本人の認証クレームでも、ブラウザー証明不足・別トークンの証明は全操作で拒否する。
+
+Gatewayが検証済みとする合成クレームだけをASGI入口に設定し、製品のprincipalを差し替えない。
+CognitoによるJWT署名そのものの検証をこの試験で行ったとはみなさない。 | 合成された有効な認証クレームについて、全操作のブラウザー証明の欠落・不一致を実HTTPで拒否し、保存行の不変性を確認する品質検査。 |
+| QA-142：一覧の旧API利用者・新API利用者の契約を、生成OpenAPIから独立した期待値と照合する。 | 一覧の旧既定値、能力通知、経路の独立契約と新旧の実操作証跡を照合する品質検査。操作案内は一覧の業務別条件に置く。 |
+| QA-143：正規のAPI・公開・索引ログだけを配信条件に沿ってまとめ、不正相関の順序・壊れた一行・再送で通知を失わない。 | 障害通知の相関・順序・購読条件と異常入力を照合する運用品質検査。画面操作はOPS-063で案内。 |
+| QA-145：公開時も実モデルの識別子と順位・誤案内・回答保留を別の指標として照合し、不足や改変を拒む。 | 配布モデルの版・検索順位・誤案内・回答保留と公開時証跡の欠落を開発時に検査する。利用者操作はKNOW-006等に紐づける。 |
+| QA-146：合成の本文保護・キュー再受信の実測が欠けたり旧版関数を指したりした場合を拒否し、本番G6を代用しない。 | 合成環境の本文とキュー設定、同一メッセージ再受信、現行関数参照、実配備G6との区別を検査する。 |
+| QA-147：作業版・閲覧状況のページ、作成復帰、整形原文の各業務案内と実追試の同時欠落や誤リンクを拒む。 | 新しい利用者の操作案内・個別実画面・実行観測の同時削除や誤リンクを拒否する品質検査。利用者操作はQA-133・QA-134・QA-141等に紐づける。 |
+| QA-149：転送の中断・転送後の不一致・復元点自身への上書きを拒否し、同じ復元点から実DBと原本を再復元できる。 | 隔離復旧の転送中断・不一致・再試行の検査であり、通常の利用画面を対象にしない。 |
+| QA-151：実ZIPの展開量と関数当たりのレイヤー数を分け、用途タグ欠落・重複、境界超過と破損ZIPを拒否する。 | 合成資源の管理タグと付属レイヤー数・配布ZIP内容を確認する構成・配備検査。 |
+| QA-154：同一要求IDにまたがる多数の文書を現在の所属で一括照合し、旧形式・同時刻・遅延確定・失効の全頁と出力を実HTTPで確認する。 | 多数文書にわたる監査の実HTTP・実SQL計画と認可、旧形式、並行更新を開発時に独立検査する。利用者操作はOPS-059等に紐づける。 |
+| QA-157：引用原文を見出し・箇条書き・表・コード・添付の表示位置へ一意に対応させ、曖昧な引用は節だけを示す。 | 引用の原文と整形表示の位置対応、重複した根拠の非強調、添付操作を独立検査する。利用者操作はUI-054・UI-055に紐づける。 |
+| QA-159：明示型・validator・DOM操作から当時の条件を逆引きし、無関係な型・普通のメソッド・コメントを候補にしない。 | 文脈管理型・明示された検証器・画面操作の静的依存を過去の要件へ結び付ける検査。 |
+| QA-160：編集時の安全なHTTPリンクだけを原文と対応づけて表示し、認証情報・危険形式・コード・画像は文字として保つ。 | 外部リンクの表示と明示操作、危険なURL・埋込み・自動通信の拒否、原文と引用位置を独立検査する。利用者操作はUI-053・UI-054に紐づける。 |
+| QA-161：同名者の招待再送、本人訂正の別タブ、連絡先の同期失敗、停止と新しい主体での再参加を実セッションと確定行で照合する。 | 合成認証・外部照会と実HTTP・確定行で再送、別タブ、停止、再参加時の同一性と非公開属性を確認する開発検査。操作案内はACCESS条件に置く。 |
+| QA-163：通知の出力先は設定されたロググループとLambdaが生成する形式に限定し、異常な短い名前とクエリを転記しない。 | 障害通知に含めるログストリームの構文と固定配備元・秘密非転載を検査する開発条件。運用者の操作案内はOPS-063に紐づける。 |
+| QA-165：執筆・審査と利用状況の先頭・中間・末尾で認可済み候補だけをSQLで取得し、旧順序、必須索引、読取行と返却量を検査する。 | 執筆・審査と利用状況の実ページの権限付きSQL・読取量・転送量・計測と退行を確認する開発条件。画面操作はQA-141に対応する。 |
+| QA-166：安全リンクを実際の執筆操作から同じ公開版へ保存し、案内の画面・役割・試験の欠落を拒否する。 | 整形編集での安全リンク作成・危険URL拒否・再保存・公開読取と原文同一性の開発検査。実ユーザー操作案内はUI-053に対応。 |
+| QA-167：書込み・SQLの未登録別名や動的呼出しを静的台帳から消さず、既存の実参照と正規API定義を維持する。 | 保存先の書込み・SQLを未登録の別名・反射で実行する静的漏れを拒否する開発検査。利用者の操作手順ではない。 |
+| QA-169：同じ世代の二つの並列段階を同時送信しても一票だけが確定し、再試行と別文書を分離して全段階後だけ公開・閲覧を許可する。 | 同じ世代の並列承認と再試行を独立した実HTTP入口・確定行で照合する品質検査。利用者の操作案内はPUB-051・ACCESS-045に対応する。 |
+| QA-170：条件固有の観測点と指定役割の入口を維持し、原画・赤枠・実画面の欠測や形式・寸法不一致を拒否する。 | 条件別の案内と実行観測点、画像原寸、役割別入口の欠落を拒否する開発品質検査。通常画面の利用者操作は各業務条件に紐づける。 |
+| QA-178：本物のNodeで案内の観測点を計測し、未実行分岐・重複の一部・未読込・別ソースを成功範囲から区別する。 | Nodeの実行範囲と操作観測点を開発時に照合し、未実行・未計測・一部実行を区別する小実証。全ブラウザー工程や個別アサーションの成功を代替しない。 |
+| QA-182：各HTTP操作の認証と本文外形の不正を区別し、拒否で確定行・物体・応答ヘッダーを変更しない。 | 全操作の未認証・本文外形・JSON媒体・拒否ヘッダーと保存原本不変を実HTTPで検査する品質条件。 |
+| QA-185：同じ有効対象への主体別拒否を停止アカウントの共通拒否と区別し、秘匿応答と保存原本を確認する。 | 主体別の全体設定・所属・公開・規程の拒否と所属名簿の秘匿を確定行・物体・HTTP応答から独立に検査する品質条件。 |
+| QA-288：案内と撮影を別工程で実行しても、全HTTP・全遷移・全5工程を同じ版・試行・撮影原本からだけ結合する。 | 撮影と案内の同一版の結合を検査する開発条件。利用者の直接操作ではない。 |
+| UI-034：手順ごとのテーマ・操作例の欠落、異種画像の重複、不正な形式を配布前に拒否する。 | ガイド画像の生成・掲載時に欠落や重複を拒否するCI検査。 |
+| UI-058：役割ごとの案内を対応する画面・受入条件と照合し、案内を削除しても検査対象から外さない。 | ガイド手順と正本条件を照合するCI検査。利用者向け画面そのものの操作ではない。 |
+| UI-090：入力宣言と台帳を双方向に照合し、実試験の根拠と未検証事項を区別する。 | 入力正本・宣言・独立試験の台帳一致を検証する開発ゲート。利用者の入力操作はUI-087〜089・091〜093に対応する。 |
