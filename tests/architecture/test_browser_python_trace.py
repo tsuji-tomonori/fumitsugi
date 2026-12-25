@@ -288,7 +288,7 @@ def test_browser_formula_uses_exact_shared_source(trace, expected_error):
         copy_python_sources(root / DIST, root)
 
 
-def test_guide_capture_rejoins_same_source(trace, expected_error):
+def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expected_error):
     """案内と撮影を別工程で実行しても、全HTTP・全遷移・全5工程を同じ版・試行・撮影原本からだけ結合する。"""
     from copy import deepcopy
     from hashlib import sha256
@@ -375,3 +375,55 @@ def test_guide_capture_rejoins_same_source(trace, expected_error):
     log.write_text(original_http + guide_http.replace("/api/me", "/api/other"))
     with expected_error(ValueError, match="HTTP観測"):
         capture.combine_reports(root, root, source, record, bundle, check=True)
+
+    # Gの正式条件QA-288が含んでいた独立core検査も同じ条件のもとに残す。
+    from tests.architecture.test_expanded_unit88 import test_core_capture_independent_unit
+
+    independent = tmp_path / "capture-boundaries"
+    independent.mkdir()
+    test_core_capture_independent_unit(independent, monkeypatch, expected_error)
+
+
+def test_guide_capture_producer_boundary(tmp_path, expected_error):
+    """同じ版・試行でも別撮影の案内を混ぜず、producerダイジェスト表記差とHTTP断片の欠損を拒む。"""
+    from copy import deepcopy
+
+    from packages.tools.ci import core_capture as capture
+
+    source = {"sha": "a" * 40, "run": "707", "repository": "fixture/wiki", "event": "push", "pr": ""}
+    record = {"source": source, "attempt": 3, "files": {"example.png": "1" * 64}}
+    other_capture = record | {"files": {"example.png": "2" * 64}}
+    origin = {"artifact": "11", "digest": "b" * 64, "attempt": 3}
+    guide_origin = {"artifact": "12", "digest": "sha256:" + "c" * 64, "attempt": "3"}
+    evidence = {
+        "imported": capture.import_record(record, origin),
+        "receipt": {},
+        "trace": {},
+        "http": '["guide","GET","/api/me",200,[]]\n',
+    }
+    # ここでは案内成果物の署名元と正規化されたdigestを照合する。ブラウザー実行そのものはQA-288で検査。
+    path = tmp_path / capture.GUIDES
+    capture.write_new(path, evidence)
+    accepted = capture.read_guides(tmp_path, record, origin, guide_origin, source, 3)
+    assert accepted["data"] == evidence
+    assert accepted["sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert accepted["producer"]["artifact"] == "12" and accepted["producer"]["attempt"] == 3
+    before = path.read_bytes()
+    for duplicate in (guide_origin | {"artifact": "11"}, guide_origin | {"digest": "sha256:" + origin["digest"]}):
+        with expected_error(ValueError, match="成果物が重複"):
+            capture.read_guides(tmp_path, record, origin, duplicate, source, 3)
+    with expected_error(ValueError, match="版・生成元・原本"):
+        capture.read_guides(tmp_path, other_capture, origin, guide_origin, source, 3)
+    tampered = deepcopy(evidence)
+    tampered["imported"]["capture_sha256"] = "f" * 64
+    path.write_bytes(capture.encoded(tampered))
+    with expected_error(ValueError, match="版・生成元・原本"):
+        capture.read_guides(tmp_path, record, origin, guide_origin, source, 3)
+    path.write_bytes(before)
+    primary = '["initial","GET","/api/catalog",200,[]]\n'
+    extended = '["guide","GET","/api/me",200,[],"fixture-screen","fixture-action"]\n'
+    capture.validate_http(primary + extended)
+    for incomplete in (primary.rstrip(), extended.replace(',"fixture-action"', ""), "{}\n"):
+        with expected_error(ValueError, match="HTTP観測"):
+            capture.validate_http(incomplete)
+    assert path.read_bytes() == before
