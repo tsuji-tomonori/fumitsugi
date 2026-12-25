@@ -89,7 +89,7 @@ module.exports = async function documentGuard(browser, portal, guideCapture) {
 module.exports.createRecovery=async function createRecovery(browser,portal,guideCapture){
   assert.equal(new URL(portal).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
-  const owner="browser-fixture",writer="editor-fixture",reader="reader-fixture";
+  const owner="browser-fixture",writer="editor-fixture",reader="document-recovery-reader-fixture";
   async function api(path,method="GET",data,actor=owner,status=200){
     const r=await fixture.request.fetch(new URL("api/"+path,portal).href,{method,data,headers:{Authorization:"Bearer "+actor}});
     assert.equal(r.status(),status,await r.text());return r.json();
@@ -186,6 +186,13 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
       retryDelta:afterRetry.length-after.length,newDelta:afterNew.length-afterRetry.length,posts:posts.length,
     });
 
+    // 共有のreaderは他の操作試験で所属を得る。未所属専用の実本人・権限を事前照合する。
+    const identity=await api("me?catalog=true","GET",undefined,reader);
+    assert.deepEqual([identity.subject,identity.admin,identity.auditor],["document-recovery-outsider",false,false]);
+    const memberships=(await api("groups","GET",undefined,reader)).filter(g=>g.kind==="プロジェクト"&&g.is_member);
+    const permission=await api("catalog","GET",undefined,reader);
+    const workspaceRows=await api("documents?workspace=true","GET",undefined,reader);
+    assert.equal(memberships.length,0);assert.equal(permission.work,false);assert.deepEqual(workspaceRows,[]);
     // 未所属者は新規作成操作を表示せず、直接要求も拒否する。
     const unrelated=await pageOf(reader,"document-recovery-reader");
     await unrelated.page.locator(".workspace").waitFor();
@@ -200,7 +207,8 @@ module.exports.createRecovery=async function createRecovery(browser,portal,guide
     const afterForbidden=await list();assert.deepEqual(afterForbidden,beforeForbidden,"[create-forbidden-no-write]");
     browser.coverageObservation?.(unrelated.context,{
       createControls:readerControls,directStatus:forbidden.status(),documentDelta:afterForbidden.length-beforeForbidden.length,
-      deniedPage:await deniedPage.isVisible(),
+      deniedPage:await deniedPage.isVisible(),projectMemberships:memberships.length,
+      workspaceRows:workspaceRows.length,workAvailable:permission.work,admin:identity.admin,auditor:identity.auditor,
     });
 
     // 作成成功と文書取得の間に所属を失った場合は、同じ文書の取得も拒否される。

@@ -25,6 +25,7 @@ def browser_actor(request: Request):
         "Bearer review-fixture": ("reviewer", False, True),
         "Bearer editor-fixture": ("writer", False, False),
         "Bearer reader-fixture": ("reader", False, False),
+        "Bearer document-recovery-reader-fixture": ("document-recovery-outsider", False, False),
         "Bearer reader-fixture-auditor": ("usage-auditor", True, False),
         "Bearer suspension-fixture": ("suspend-reviewer", False, True),
         "Bearer suspension-peer-fixture": ("suspend-peer", False, False),

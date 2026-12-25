@@ -132,13 +132,28 @@ def input_validation_observations(receipt):
         or owner["recoveryReads"] != [[503, None], [200, 1], [200, 1]]
         or owner["outcome"] != {"failedDelta": 0, "committedDelta": 1, "retryDelta": 0, "newDelta": 1, "posts": 3}
         or not all(type(n) is int for n in owner["outcome"].values())
-        or reader["subject"] != "reader"
+        or reader["subject"] != "document-recovery-outsider"
         or reader["route"] != "#/workspace"
         or reader["writes"]
         or reader["recoveryReads"]
-        or reader["outcome"] != {"createControls": 0, "directStatus": 403, "documentDelta": 0, "deniedPage": True}
-        or not all(type(reader["outcome"][k]) is int for k in ("createControls", "directStatus", "documentDelta"))
+        or reader["outcome"]
+        != {
+            "createControls": 0,
+            "directStatus": 403,
+            "documentDelta": 0,
+            "deniedPage": True,
+            "projectMemberships": 0,
+            "workspaceRows": 0,
+            "workAvailable": False,
+            "admin": False,
+            "auditor": False,
+        }
+        or not all(
+            type(reader["outcome"][k]) is int
+            for k in ("createControls", "directStatus", "documentDelta", "projectMemberships", "workspaceRows")
+        )
         or reader["outcome"]["deniedPage"] is not True
+        or any(reader["outcome"][k] is not False for k in ("workAvailable", "admin", "auditor"))
         or writer["subject"] != "writer"
         or writer["route"] != "#/workspace"
         or writer["writes"] != [["POST", "/api/documents", 201]]
