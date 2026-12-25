@@ -16,7 +16,11 @@ module.exports=async function trace99(browser,origin){
     try{
       await require("./operation_trace99.cjs")(browser,origin);
       await require("./reader_trace99.cjs")(browser,origin);
+      await require("./reader_journey99.cjs")(browser,origin);
+      await require("./writer_journey99.cjs")(browser,origin);
       await require("./admin_trace99.cjs")(browser,origin);
+      await require("./access_trace99.cjs")(browser,origin);
+      await require("./settings_trace99.cjs")(browser,origin);
     }finally{
       const current=await policy();
       if(isolate){

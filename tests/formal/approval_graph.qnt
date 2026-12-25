@@ -87,4 +87,11 @@ module approval_graph {
     .then(cast("a", "review-a", 2, 1)).expect(state.generation == 2)
     .then(withdrawEligibility)
     .then(cast("b", "review-b", 2, 1)).expect(state.generation == 2 and not(complete(state)))
+  run concurrentExpectedTest = (state' = initial(false))
+    .then(cast("root", "admin-reviewer", 0, 1))
+    .then(cast("b", "review-b", 1, 1))
+    .then(cast("a", "review-a", 1, 1)).expect(state.generation == 2 and state.b and not(state.a))
+    .then(cast("joint", "lead", 2, 1)).expect(state.generation == 2 and not(complete(state)))
+    .then(cast("a", "review-a", 2, 1))
+    .then(cast("joint", "lead", 3, 1)).expect(complete(state) and state.generation == 4)
 }

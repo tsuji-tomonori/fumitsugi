@@ -730,5 +730,203 @@
     "文書",
     "#/documents",
     "PUB-052"
+  ],
+  "100-profile-contact-open": [
+    "閲覧する人",
+    "組織",
+    "#/organization",
+    "ACCESS-053"
+  ],
+  "100-profile-contact-unconfirmed": [
+    "閲覧する人",
+    "組織",
+    "#/organization",
+    "ACCESS-053"
+  ],
+  "100-stopped-session": [
+    "閲覧する人",
+    "組織",
+    "#/organization",
+    "ACCESS-054"
+  ],
+  "100-activity-self": [
+    "管理者",
+    "操作履歴",
+    "#/activity-history",
+    "OPS-063"
+  ],
+  "100-activity-org": [
+    "監査担当",
+    "操作履歴",
+    "#/activity-history",
+    "OPS-063"
+  ],
+  "100-activity-revoked": [
+    "監査担当",
+    "操作履歴",
+    "#/activity-history",
+    "OPS-063"
+  ],
+  "100-workspace-page-bounded": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-141"
+  ],
+  "100-workspace-page-return": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-141"
+  ],
+  "100-workspace-pending-first": [
+    "承認する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-141"
+  ],
+  "100-metrics-page-bounded": [
+    "監査担当",
+    "閲覧状況",
+    "#/activity",
+    "QA-141"
+  ],
+  "100-create-uncertain": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-134"
+  ],
+  "100-create-known-retry": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-134"
+  ],
+  "100-create-recovery-denied": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-134"
+  ],
+  "100-rich-ime-cancel": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-133"
+  ],
+  "100-rich-structure-tools": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-133"
+  ],
+  "100-rich-table-row": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-133"
+  ],
+  "100-rich-raw-preserved": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "QA-133"
+  ],
+  "157-quote-list-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-list-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-table-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-table-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-ambiguous-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-ambiguous-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-code-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-code-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-blockquote-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-blockquote-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "157-quote-attachment-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-055"
+  ],
+  "157-quote-attachment-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-055"
+  ],
+  "160-external-citation-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "160-external-citation-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "166-writer-link-reloaded-pc": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
+  ],
+  "166-writer-link-reloaded-mobile": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
   ]
 }

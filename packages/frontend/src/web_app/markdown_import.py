@@ -37,13 +37,18 @@ def relative_path(href):
     return tuple(p for p in parts if p != ".")
 
 
-def links(text):
+def unmasked_links(text):
     skip = [span.span() for span in CODE.finditer(text)]
     for match in LINK.finditer(text):
         if not any(first <= match.start() < last for first, last in skip):
-            path = relative_path(match[2] or match[3])
-            if path:
-                yield match, path
+            yield match
+
+
+def links(text):
+    for match in unmasked_links(text):
+        path = relative_path(match[2] or match[3])
+        if path:
+            yield match, path
 
 
 def draft_attachment_names(kept, imported, added):
@@ -51,18 +56,34 @@ def draft_attachment_names(kept, imported, added):
     return [*kept, *(item["name"] for item in imported), *added]
 
 
-def attachment_spans(text, names):
+def reader_ranges(text, names, external=None):
     matched = attachments_by_key(names)
     position = 0
-    for match, path in links(text):
-        if not (filename := matched.get(name_key(path[-1]))):
+    for match in unmasked_links(text):
+        target = match[2] or match[3]
+        path = relative_path(target)
+        if path and (filename := matched.get(name_key(path[-1]))):
+            kind, href = "attachment", filename
+        elif external and (href := external(target)):
+            kind = "external"
+        else:
             continue
         if position < match.start():
-            yield "span", text[position : match.start()], None
-        yield "span", match[1], filename
+            yield text[position : match.start()], None, None, (position, match.start())
+        yield match[1], kind, href, match.span(1)
         position = match.end()
     if position < len(text):
-        yield "span", text[position:], None
+        yield text[position:], None, None, (position, len(text))
+
+
+def attachment_ranges(text, names):
+    for label, _, name, position in reader_ranges(text, names):
+        yield label, name, position
+
+
+def attachment_spans(text, names):
+    for label, name, _ in attachment_ranges(text, names):
+        yield "span", label, name
 
 
 def body_lines(text):

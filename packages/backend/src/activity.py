@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import os
+from datetime import datetime
 from uuid import uuid4
 
 from packages.backend.src.errors import now, require
@@ -12,24 +13,37 @@ def organizational(wiki, doc):
     return bool((wiki.admin or wiki.auditor) and any(wiki.member(group) for group in wiki.scopes(doc)))
 
 
+def audit_documents(wiki, events=None):
+    if events is None:
+        documents = wiki.db.rows("doc")
+    else:
+        keys = sorted({row["document"] for row in events})
+        wiki.db.prefetch("doc", keys)
+        documents = []
+        for key in keys:
+            if doc := wiki.db.get("doc", key):
+                documents.append(doc)
+    return {doc["id"] for doc in documents if doc and organizational(wiki, doc)}
+
+
 def history(wiki, scope, trace=None):
     if scope == "organization":
         require(wiki.admin or wiki.auditor)
-    allowed = set()
-    if scope == "organization":
-        allowed = {doc["id"] for doc in wiki.db.rows("doc") if organizational(wiki, doc)}
-    result = []
-    events = wiki.db.indexed_audit(trace) if trace else wiki.db.rows("audit")
-    for event in events:
-        if scope == "self":
-            if event["actor"] != wiki.me:
-                continue
-        elif event["document"] not in allowed:
-            continue
-        result.append({"time": event["time"], "kind": event["kind"], "trace": event.get("trace")})
+    events = list(wiki.db.indexed_audit(trace)) if trace else wiki.db.rows("audit")
+    allowed = audit_documents(wiki, events if trace else None) if scope == "organization" else set()
+    result = [
+        event
+        for event in events
+        if (event["actor"] == wiki.me if scope == "self" else event["document"] in allowed)
+    ]
     if trace:
         require(bool(result), 404, "履歴が見つかりません。")
-    return sorted(result, key=lambda r: (r["time"], r["kind"]), reverse=True)
+    return [
+        {"time": event["time"], "kind": event["kind"], "trace": event.get("trace")}
+        for event in sorted(
+            result, key=lambda row: (datetime.fromisoformat(row["time"]), row["kind"], row["id"]), reverse=True
+        )
+    ]
 
 
 def answer_proof(subject, trace):

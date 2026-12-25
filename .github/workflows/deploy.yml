@@ -203,7 +203,7 @@ jobs:
         env:
           SOURCE_RUN: ${{ needs.verify-main.outputs.run_id }}
         run: |
-          python - <<'PY'
+          .venv/bin/python - <<'PY'
           import os
           from pathlib import Path
           from packages.tools.ci.provenance import manifest

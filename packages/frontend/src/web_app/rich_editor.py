@@ -2,10 +2,11 @@
 
 from editor import inline_link, visual_blocks, visual_inline
 from js import Event, document, window
+from native_chart_ui import raw_chart
 from native_inline_ui import InlineEditor
 from native_inline_ui import render as render_native
-from native_state import lookup, pending
-from native_tables import MARKER
+from native_state import form_book, lookup, pending
+from native_tables import CHART_MARKER, MARKER
 from puepy import t
 from pyodide.ffi import create_proxy
 from ui import bubbles_options
@@ -192,6 +193,21 @@ class RichEditor:
                 node = add(self.surface, "div", data_rich_block="raw", data_native_marker=raw, tabindex=0)
                 box = document.getElementById("native-book")
                 render_native(node, table, str(box.dataset.nativeEnabled) == "true")
+            elif (
+                kind == "raw"
+                and (match := CHART_MARKER.fullmatch(raw))
+                and (book := form_book())
+                and (chart := next((item for item in book.get("chart_views", []) if item["id"] == match[1]), None))
+            ):
+                node = add(
+                    self.surface,
+                    "div",
+                    data_rich_block="raw",
+                    data_native_marker=raw,
+                    data_chart_editor=chart["id"],
+                    tabindex=0,
+                )
+                raw_chart(node, book, chart)
             elif kind == "raw":
                 node = add(
                     self.surface, "pre", raw, data_rich_block=kind, aria_label="原文の記法を保持", tabindex=0
