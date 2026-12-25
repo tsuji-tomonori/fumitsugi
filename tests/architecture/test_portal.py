@@ -1347,7 +1347,7 @@ const {capturePair}=require("./tests/e2e/guide_capture.cjs");
 const images=process.argv.slice(1).map(p=>fs.readFileSync(p));
 async function run(continuous,movement="none"){
   let height=900,calls=0,frames=0,pixelChecks=0,outline="1px solid blue",priority="important";
-  const element={getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
+  const element={isConnected:true,getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
     getPropertyValue:()=>outline,getPropertyPriority:()=>priority,
     setProperty:(_,value,next="")=>{outline=value;priority=next;}
   }};
@@ -1362,13 +1362,19 @@ async function run(continuous,movement="none"){
     assert.equal(position.behavior,"instant");
     if(movement!=="no-restore"){global.scrollX=position.left;global.scrollY=position.top;}
   }}});
-  const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(element,...args)};
+  let current=element;
+  let handles=0,disposed=0;
+  const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(current,...args),elementHandle:async()=>{
+    const anchor=current;handles++;
+    // The mock represents the same element as the handle used in the browser argument.
+    return Object.assign(anchor,{evaluate:async(fn,...args)=>fn(anchor,...args),dispose:async()=>{disposed++;}});
+  }};
   const page={evaluate:async(_fn,pair)=>{
     // この合成試験は位置と寸法の再撮影に限定。画素の検査式はQA-368で独立検証する。
     assert.deepEqual([pair.box.x,pair.box.y,pair.box.width,pair.box.height,pair.offset],[1,2,10,15,0]);
     assert.notEqual(pair.original,pair.marked);
     pixelChecks++;
-    return {red:movement==="no-red"?0:1};
+    return {red:movement==="no-red"||(movement==="late-red"&&pixelChecks===1)?0:1};
   },screenshot:async options=>{
     assert.deepEqual(options,{fullPage:true,animations:"disabled"});
     const marked=outline==="3px solid #b42318";
@@ -1378,6 +1384,7 @@ async function run(continuous,movement="none"){
     const result=images[(height===900?0:2)+Number(marked)];
     calls++;
     if(continuous||(movement==="none"&&calls===1))height=height===900?901:900;
+    if(movement==="replacement"&&calls===2)current={...element};
     if(movement==="capture-scroll"||movement==="no-restore")global.scrollY+=40;
     return result;
   }};
@@ -1386,7 +1393,13 @@ async function run(continuous,movement="none"){
     assert.equal(calls,0);assert.equal(pixelChecks,0);
   } else if(movement==="no-red"){
     await assert.rejects(()=>capturePair(page,target,"no-red","light"),/対象の位置/);
-    assert.equal(calls,2);assert.equal(pixelChecks,1);
+    assert.equal(calls,6);assert.equal(pixelChecks,3);
+  } else if(movement==="late-red"){
+    assert.deepEqual(await capturePair(page,target,"late-red","light"),images.slice(0,2));
+    assert.equal(calls,4);assert.equal(pixelChecks,2);
+  } else if(movement==="replacement"){
+    assert.deepEqual(await capturePair(page,target,"replacement","light"),images.slice(0,2));
+    assert.equal(calls,4);assert.equal(pixelChecks,1);
   } else if(movement==="settles"||movement==="capture-scroll"){
     assert.deepEqual(await capturePair(page,target,"settled","light"),images.slice(0,2));
     assert.equal(calls,2);assert.equal(pixelChecks,1);
@@ -1397,10 +1410,11 @@ async function run(continuous,movement="none"){
     assert.deepEqual(await capturePair(page,target,"delayed","light"),images.slice(2));
     assert.equal(calls,4);assert.equal(pixelChecks,1);
   }
-  assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");
+  assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");assert.equal(handles,disposed);
 }
 (async()=>{await run(false);await run(true);await run(false,"settles");await run(false,"never");
-  await run(false,"capture-scroll");await run(false,"no-restore");await run(false,"no-red")})()
+  await run(false,"capture-scroll");await run(false,"no-restore");await run(false,"no-red");
+  await run(false,"late-red");await run(false,"replacement")})()
   .catch(e=>{console.error(e);process.exitCode=1});
 """,
             str(valid_png),
