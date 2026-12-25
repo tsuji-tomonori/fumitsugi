@@ -38,6 +38,8 @@ const report={sha:process.env.VERIFIED_COMMIT,attempt:process.env.GITHUB_RUN_ATT
 report.operations96 = require("./cedar_operations96.cjs")("build/cedar-operations96.json");
 report.lifecycle96 = require("./cedar_lifecycle96.cjs")("build/cedar-lifecycle96.json");
 report.remaining96 = require("./cedar_remaining96.cjs")("build/cedar-remaining96.json");
+report.archive96 = require("./cedar_archive96.cjs")("build/cedar-archive96.json");
+assert.ok(report.remaining96.inventory.covered.includes(report.archive96.route));
 fs.writeFileSync("build/cedar-differences.json",JSON.stringify(report,null,2));
 assert.ok(report.stale && report.widened && report.narrowed);
 assert.deepEqual(report.lifecycle96.differences, []);
@@ -52,3 +54,5 @@ console.log(`HTTPの実測とCedarの比較 ${observations.length}件、差異 $
 console.log(`追加認可のHTTP・DB・Cedar照合 ${report.operations96.cases}件、差異0件。限定変異と古い権限を検出。`);
 console.log(`文書管理・失効の実HTTP・確定行・Cedar照合 ${report.lifecycle96.cases}件、差異0件。旧属性・両方向変異10件を検出。`);
 console.log(`残りHTTP操作の照合 ${report.remaining96.cases}件、差異0件。全${report.remaining96.inventory.total}ルートに登録済みの照合範囲あり。`);
+
+console.log(`固定公開履歴の照合 ${report.archive96.cases}件、差異0件、変異8観測。`);

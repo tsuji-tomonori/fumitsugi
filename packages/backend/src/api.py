@@ -133,6 +133,7 @@ def session(request: Request, actor=Depends(principal)):
         request.method == "GET"
         and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}
     )
+    handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")
     read_only_preview = pattern == "/api/documents/{key}/approval-preview"
     with transaction(
         write=not handoff and not read_only_preview and (request.method != "GET" or "/documents/" in pattern)
@@ -479,10 +480,14 @@ def matches(w, query, document=None):
     return [permitted[key] for key in dict.fromkeys(ranked) if key in permitted]
 
 
-@app.post("/api/search", response_model=list[know_out.Citation])
+@app.post("/api/search", response_model=list[know_out.Citation], response_model_exclude_none=True)
 def search(body: Query, w: Wiki = W):
     hits = matches(w, body.query)[:20]
-    return current_hits(w, hits)
+    return [public_hit(hit) for hit in current_hits(w, hits)]
+
+
+def public_hit(hit):
+    return {key: value for key, value in hit.items() if key != "_native_stamp"}
 
 
 def current_hits(w, hits):
@@ -493,17 +498,34 @@ def current_hits(w, hits):
         doc = w.db.get("doc", key)
         if doc and w.visible(doc):
             permitted.add((key, doc["published"]))
-    return [hit for hit in hits if (hit["document"], hit["revision"]) in permitted]
+    result = []
+    for hit in hits:
+        if (hit["document"], hit["revision"]) not in permitted:
+            continue
+        if "_native_stamp" in hit:
+            rev = w.db.get("rev", hit["revision"])
+            if not rev or (rev.get("spreadsheet_digest"), rev.get("native_derivation")) != hit.get(
+                "_native_stamp"
+            ):
+                continue
+        result.append(hit)
+    return result
 
 
-@app.post("/api/answers", response_model=know_out.Answer)
+@app.post("/api/answers", response_model=know_out.Answer, response_model_exclude_none=True)
 def answer(body: AnswerQuery, w: Wiki = W):
     result = extract(body.query, matches(w, body.query, body.document))
     if current_hits(w, result["citations"]) != result["citations"]:
         result = extract(body.query, [])
     for hit in result["citations"]:
-        w.event("回答参照", {"id": hit["document"]}, hit["revision"], section=hit["section"])
-    return {**result, **activity.answer_receipt(w)}
+        w.event(
+            "回答参照",
+            {"id": hit["document"]},
+            hit["revision"],
+            section=hit["section"],
+            **({"native": hit["native"]} if hit.get("native") else {}),
+        )
+    return {**result, "citations": [public_hit(hit) for hit in result["citations"]], **activity.answer_receipt(w)}
 
 
 @app.get("/api/usage", response_model=list[docs_out.Usage])
@@ -554,6 +576,16 @@ def draft_store(key: str, body: PersonalDraft, w: Wiki = W):
 @app.get("/api/documents/{key}/versions", response_model=list[docs_out.PublishedVersion])
 def public_history(key: str, w: Wiki = W):
     return w.published_versions(key)
+
+
+@app.get(
+    "/api/documents/{key}/versions/{revision}",
+    response_model=docs_out.ArchivedVersion,
+    responses=CONFLICT,
+    description="編集権限と実際の公開履歴を確認し、固定された旧版本文・表計算だけを返す。通常の閲覧・添付の旧版リンクは許可しない。",
+)
+def archived_version(key: str, revision: DocumentKey, w: Wiki = W):
+    return w.archive(key, revision)
 
 
 @app.post("/api/documents/{key}/publication", response_model=docs_out.DocumentRecord, responses=CONFLICT)

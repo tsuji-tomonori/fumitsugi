@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from mimetypes import guess_file_type
 
 from packages.backend.src import approval_graph as graph
-from packages.backend.src import cover_image, publication_review_data, spreadsheet
+from packages.backend.src import cover_image, native_evidence, native_review, publication_review_data, spreadsheet
 from packages.backend.src.activity import organizational
 from packages.backend.src.errors import Problem, now, require
 from packages.backend.src.event_log import Operation, active, emit
@@ -201,7 +201,9 @@ class Wiki(Governance):
     def publish(self, doc, rev):
         if rev.get("spreadsheet_digest") is not None:
             body = spreadsheet.load_body(self.objects, rev["id"])
-            spreadsheet.read_data(body, doc["id"], rev["spreadsheet_digest"])
+            native = spreadsheet.read_data(body, doc["id"], rev["spreadsheet_digest"])
+            native_review.require_publishable(native)
+            native_review.verify_derivation(native, body, rev, required=True)
         doc["published"], doc["draft"] = rev["id"], None
         trace = str(emit(Operation.PUBLICATION, 200).trace)
         self.db.put(
@@ -251,6 +253,52 @@ class Wiki(Governance):
                 )
         return sorted(result, key=lambda r: r["number"], reverse=True)
 
+    def archive(self, key, revision):
+        """公開履歴の編集権限を現在の所属・公開範囲で確認し、実際に公開した版だけ読取る。"""
+
+        def allowed():
+            doc = self.db.get("doc", key)
+            require(doc is not None, 404, "文書が見つかりません。")
+            require(self.editor(doc), 403, "公開履歴の閲覧権限がありません。")
+            require(
+                any(row["kind"] == "公開" and row["revision"] == revision for row in self.db.document_audit(key)),
+                404,
+                "公開した版が見つかりません。",
+            )
+            rev = self.db.get("rev", revision)
+            require(rev is not None and rev["document"] == key, 404, "公開した版が見つかりません。")
+            return doc, rev
+
+        doc, rev = allowed()
+        body = (
+            spreadsheet.load_body(self.objects, revision)
+            if rev.get("spreadsheet_digest")
+            else self.objects.read(revision)
+        )
+        stored_digest = rev.get("spreadsheet_digest")
+        native = spreadsheet.read_data(body, key, stored_digest)
+        native_review.verify_derivation(native, body, rev)
+        derivation = rev.get("native_derivation")
+        if self.refresh:
+            self.refresh()
+            doc, rev = allowed()
+            require(
+                rev.get("spreadsheet_digest") == stored_digest and rev.get("native_derivation") == derivation,
+                409,
+                "公開履歴の版を再取得してください。",
+            )
+        self.event("公開履歴閲覧", doc, revision)
+        return {
+            "id": revision,
+            "document": key,
+            "title": rev["title"],
+            "author": rev["author"],
+            "created": rev["created"],
+            "number": rev["number"],
+            "sections": body["sections"],
+            **({"spreadsheet": native} if native is not None else {}),
+        }
+
     def personal_draft(self, key, body=None):
         from packages.backend.src.activity import personal_key
 
@@ -260,6 +308,26 @@ class Wiki(Governance):
         old = self.db.get("personal-draft", identity)
         slots = old.get("attachment_slots", []) if old else []
         previous_table = spreadsheet.read_data(old or {}, key, (old or {}).get("spreadsheet_digest"))
+        retry_digest = None
+        if body and body.retry_id:
+            import json
+            from hashlib import sha256
+
+            material = {"payload": body.model_dump(mode="json"), "fields": sorted(body.model_fields_set)}
+            retry_digest = sha256(
+                json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            if old and old.get("retry_id") == body.retry_id:
+                # A response lost after commit may be replayed only with exactly the original request.
+                # No fence, attachment rewrite or generation increment occurs on replay.
+                require(
+                    old.get("retry_digest") == retry_digest
+                    and old["generation"] == body.generation + 1
+                    and old["expected"] == body.expected == doc["sequence"],
+                    409,
+                    "同じ再試行IDで作業内容または版が変わりました。",
+                )
+                body = None
         if body:
             # 旧クライアントが現在の表計算付き文書の個人下書きを初めて保存する場合も、
             # 表を省略した作業内容で暗黙に上書きさせない。
@@ -274,7 +342,9 @@ class Wiki(Governance):
                 409,
                 "作業内容または公開版が変わりました。",
             )
-            changes = body.model_dump(exclude={"attachments", "spreadsheet"})
+            changes = body.model_dump(exclude={"attachments", "spreadsheet", "retry_id"})
+            if body.retry_id:
+                changes.update(retry_id=body.retry_id, retry_digest=retry_digest)
             native = spreadsheet.new_data(
                 key, body.spreadsheet.model_dump() if body.spreadsheet is not None else None, previous_table
             )
@@ -342,8 +412,10 @@ class Wiki(Governance):
             previous_body = spreadsheet.load_body(self.objects, previous)
             previous_table = spreadsheet.read_data(previous_body, key, previous_rev["spreadsheet_digest"])
         native = spreadsheet.new_data(key, values.get("spreadsheet"), previous_table, sections=body["sections"])
+        native_review.require_publishable(native)
         if native is not None:
             body["spreadsheet"] = native
+            body["native_derivation"] = native_review.derivation_receipt(native)
         self.fence(doc)
         doc["sequence"] += 1
         revision = {
@@ -359,6 +431,7 @@ class Wiki(Governance):
         }
         if native is not None:
             revision["spreadsheet_digest"] = spreadsheet.digest(native)
+            revision["native_derivation"] = body["native_derivation"]
         if values.get("reason"):
             revision["reason"] = values["reason"]
         existing = previous_rev.get("metadata", [])
@@ -562,6 +635,8 @@ class Wiki(Governance):
             else self.objects.read(rev_id)
         )
         native = spreadsheet.read_data(body, key, rev.get("spreadsheet_digest"))
+        native_review.verify_derivation(native, body, rev)
+        native_stamp = (rev.get("spreadsheet_digest"), rev.get("native_derivation"))
         review = (
             publication_review_data.comparison(self, doc, rev, body) if workspace and attachment is None else None
         )
@@ -569,6 +644,11 @@ class Wiki(Governance):
             self.refresh()
             doc, rev = self.readable_revision(key, workspace)
             require(rev["id"] == rev_id, 404, "対象の版がありません。")
+            require(
+                (rev.get("spreadsheet_digest"), rev.get("native_derivation")) == native_stamp,
+                409,
+                "対象版の表計算を再取得してください。",
+            )
             if (
                 review
                 and review["base_number"] is not None
@@ -611,6 +691,7 @@ class Wiki(Governance):
         }
         result.pop("comparison_base", None)
         result.pop("spreadsheet_digest", None)
+        result.pop("native_derivation", None)
         if native is not None:
             result["spreadsheet"] = native
         groups = {g["id"]: g["name"] for g in self.groups()}
@@ -654,23 +735,47 @@ class Wiki(Governance):
         for doc in visible:
             rev = self.row("rev", doc["published"])
             index = self.db.get("index", rev["id"])
-            sections = index["sections"] if index else self.objects.read(rev["id"])["sections"]
-            if scores is not None and index and index.get("encoder"):
+            native = None
+            if rev.get("spreadsheet_digest"):
+                body, native = native_evidence.available(self.objects, rev)
+                if body is None:
+                    continue
+                sections = native_evidence.public_text(body["sections"])
+                # 旧索引のベクトルに内部markerが混ざる可能性があるため、現方式と一致したものだけを使用。
+                if index and index.get("native_source") != rev.get("native_derivation"):
+                    index = None
+            else:
+                raw = index["sections"] if index else self.objects.read(rev["id"])["sections"]
+                sections = native_evidence.public_text(raw)
+                if sections != raw:
+                    index = None
+            if (
+                scores is not None
+                and index
+                and index.get("encoder")
+                and (not rev.get("spreadsheet_digest") or rev.get("native_derivation"))
+            ):
                 scores.update(
                     {
                         (rev["id"], i): {"model": index["encoder"], "values": v}
                         for i, v in enumerate(index.get("model_embeddings", []), 1)
                     }
                 )
+            base = {"document": doc["id"], "revision": rev["id"], "number": rev["number"], "title": rev["title"]}
+            if rev.get("spreadsheet_digest"):
+                base["_native_stamp"] = (rev["spreadsheet_digest"], rev.get("native_derivation"))
             for i, section in enumerate(sections, 1):
-                yield {
-                    "document": doc["id"],
-                    "revision": rev["id"],
-                    "number": rev["number"],
-                    "title": rev["title"],
-                    "section": i,
-                    **section,
-                }
+                yield {**base, "section": i, **section}
+            projected = list(native_evidence.projections(native))
+            if (
+                index
+                and "native_projection" in index
+                and index["native_projection"] != native_evidence.index_receipt(projected)
+            ):
+                # 同じ公開版の索引指紋が壊れた場合、別版や推測値に置き換えない。
+                continue
+            for item in projected:
+                yield {**base, "heading": sections[item["section"] - 1]["heading"], **item}
 
     def metrics(self, key, detail=False, *, start: date | None = None, end: date | None = None, by_group=False):
         doc = self.row("doc", key)

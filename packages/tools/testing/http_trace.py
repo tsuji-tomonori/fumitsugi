@@ -12,13 +12,22 @@ from urllib.parse import parse_qsl, urlencode
 
 from packages.tools.testing.authorization_cases import CASES, CONDITIONS
 from packages.tools.testing.body_contract import CASES as BODY_CASES
+from packages.tools.testing.body_contract import (
+    LAYOUT_BOUNDARIES,
+    NATIVE_BOUNDARIES,
+    RETRY_RECEIPTS,
+    RULE_BOUNDARIES,
+)
 from packages.tools.testing.parameter_contract import PARAMETERS
 from packages.tools.testing.request_contract import (
+    ARCHIVE_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
+    CITATION_RECEIPTS,
     MISSING_TARGETS,
     POSITIVE_RECEIPTS,
     ROLE_BOUNDARIES,
     ROUTES,
+    SCOPE_BOUNDARIES,
     STALE_PREVIEW,
     envelope_receipts,
     operation_key,
@@ -90,15 +99,22 @@ PARAMETER_CONTRACT = "tests/test_http_contracts.py::test_openapi_parameters"
 BODY_CONSTRAINTS = "tests/test_http_contracts.py::test_openapi_body_business_constraints"
 INTERNAL_FAILURE = "tests/test_http_contracts.py::test_openapi_internal_failure"
 PRIVATE_ERRORS = "tests/test_http_contracts.py::test_openapi_private_errors"
+CITATION_CONTRACT = "tests/test_http_contracts.py::test_native_citation_response_contract"
+ARCHIVE_CONTRACT = "tests/test_http_contracts.py::test_archive_http_boundaries"
 ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
 ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
 CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
+SCOPE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_scope_and_visibility_contract"
 ROLE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_sensitive_role_boundaries"
 ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
 ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
 BODY_FIELD_BOUNDARIES = "tests/test_http_contracts.py::test_openapi_all_body_fields"
 POSITIVE_CONTRACT = "tests/test_http_contracts.py::test_openapi_positive_and_contact"
 TARGET_CONTRACT = "tests/test_http_contracts.py::test_openapi_missing_target_and_preview"
+RETRY_CONTRACT = "tests/test_http_contracts.py::test_personal_draft_retry_http"
+LAYOUT_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_layout_http_boundaries"
+RULE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_rule_http_boundaries"
+NATIVE_BODY_CONTRACT = "tests/test_http_contracts.py::test_native_workbook_http_boundaries"
 REVISION_CONTRACT = "tests/test_http_contracts.py::test_openapi_boundaries"
 SHAPE_CONTRACT = "tests/test_http_contracts.py::test_openapi_error_shapes"
 INPUT_CONTRACT = "tests/test_http_contracts.py::test_openapi_conditional_inputs"
@@ -202,6 +218,18 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    SCOPE_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "組織・本人スコープ、作業版添付、承認担当不成立の応答と確定原本を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key in {"self-history-normal", "member-auditor-history", "member-auditor-inquiry-repeat"}
+            else None,
+        )
+        for key, route in SCOPE_BOUNDARIES.items()
+    },
     ROLE_BOUNDARY_CONTRACT: {
         key: Operation(
             "主体別の権限制御と秘匿・応答ヘッダー・確定原本を実HTTPで照合する: " + key,
@@ -219,6 +247,55 @@ CASE_OPERATIONS = {
             postcondition="snapshot() == before" if route[2] >= 400 else None,
         )
         for key, route in envelope_receipts().items()
+    },
+    RETRY_CONTRACT: {
+        key: Operation(
+            "個人下書きの同一再送・世代・権限・競合と確定差分を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400
+            or key
+            in {
+                "lost-response-replay",
+                "private-draft-read",
+                "second-id-replay",
+                "other-actor-id-replay",
+                "concurrent-winner-replay",
+                "duplicate-id-converges",
+            }
+            else None,
+        )
+        for key, route in RETRY_RECEIPTS.items()
+    },
+    LAYOUT_BODY_CONTRACT: {
+        key: Operation(
+            "表計算の配置・旧版保全・可視性を実HTTPで照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before"
+            if route[2] >= 400 or key in {"hidden-search", "pivot-hide-source-search"}
+            else None,
+        )
+        for key, route in LAYOUT_BOUNDARIES.items()
+    },
+    RULE_BODY_CONTRACT: {
+        key: Operation(
+            "表計算規則の入力と保存境界、拒否時の不変性を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="snapshot() == before" if route[2] == 422 else None,
+        )
+        for key, route in RULE_BOUNDARIES.items()
+    },
+    NATIVE_BODY_CONTRACT: {
+        key: Operation(
+            "表計算の型・範囲・容量のHTTP境界を検証する: " + key,
+            route,
+            "seen == expected",
+            postcondition="db_snapshot() == before" if route[2] == 422 else None,
+        )
+        for key, route in NATIVE_BOUNDARIES.items()
     },
     TARGET_CONTRACT: {
         **{
@@ -289,6 +366,24 @@ CASE_OPERATIONS = {
             for case in ("missing-cookie", "mismatched-cookie")
         },
     },
+    CITATION_CONTRACT: {
+        key: Operation(
+            "本文・表計算の固定公開版の引用と権限境界を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="citation_snapshot() == before",
+        )
+        for key, route in CITATION_RECEIPTS.items()
+    },
+    ARCHIVE_CONTRACT: {
+        key: Operation(
+            "固定公開版の成功・拒否と業務行の境界を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="archive_snapshot() == before",
+        )
+        for key, route in ARCHIVE_RECEIPTS.items()
+    },
     ALL_STOPPED: {
         operation_key(method, path, 403): Operation(
             "利用停止の確定後は全操作の受付を拒否する",
@@ -329,6 +424,7 @@ CASE_OPERATIONS = {
                 "roster-max": ("GET", "/api/groups/{key}/members", 200),
                 "valid-metadata-key": ("PUT", "/api/metadata/{key}", 200),
                 "valid-revision": ("GET", DOCUMENT, 200),
+                "valid-archive": ("GET", DOCUMENT + "/versions/{revision}", 200),
                 "valid-attachment": ("GET", ATTACHMENT, 200),
             }.items()
         },

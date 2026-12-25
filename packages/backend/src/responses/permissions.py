@@ -4,6 +4,7 @@ PERMISSIONS = {
     "draft_read": "現在編集できる本人のみ",
     "draft_store": "現在編集できる本人、同一世代のみ",
     "public_history": "編集担当、確定した公開版のみ",
+    "archived_version": "現在の編集担当、同じ文書の実公開履歴にある固定版のみ",
     "publication_control": "文書の管理担当",
     "my_profile": "利用中の本人の氏名と表示名、明示取得時の確認済み連絡先",
     "save_profile": "利用中の本人、読込時と同じ世代のみ",

@@ -213,13 +213,17 @@ def files(root, group, *, checkout=Path(".")):
         from packages.tools.build_frontend import DIST, inventory
         from packages.tools.ci.native_distribution import GUIDES, INPUTS, NATIVE_REPORT
         from packages.tools.ci.native_guide_index import hashes as native_guide_hashes
+        from packages.tools.ci.native_print_evidence import DIRECTORY as PRINTS
+        from packages.tools.ci.native_print_evidence import hashes as print_hashes
 
         native_images = native_guide_hashes(root / GUIDES, checkout)
+        printed = print_hashes(root / PRINTS)
         return [
             INPUTS.as_posix(),
             NATIVE_REPORT.as_posix(),
             *((DIST / name).as_posix() for name in sorted(inventory(root / DIST))),
             *((GUIDES / name).as_posix() for name in sorted(native_images)),
+            *((PRINTS / name).as_posix() for name in sorted(printed)),
         ]
     if group == "distribution":
         from packages.tools.ci.native_distribution import CORE, NATIVE, PRODUCERS
@@ -372,9 +376,8 @@ def manifest(group, root, source, check=False, *, checkout=None):
     }
     if group in ("distribution-core", "native-browser"):
         content["attempt"] = producer_attempt
-    if check:
-        if json.loads(path.read_text()) != content:
-            raise ValueError(f"版・実行元・内容の不一致: {group}")
+    if check and json.loads(path.read_text()) != content:
+        raise ValueError(f"版・実行元・内容の不一致: {group}")
     if group == "distribution-core":
         check_proof(root, checkout, source, producer_attempt)
     if not check:
@@ -385,9 +388,10 @@ def manifest(group, root, source, check=False, *, checkout=None):
 def stage_report_inputs(root, checkout, source):
     if root.resolve().is_relative_to(checkout.resolve()) or checkout.resolve().is_relative_to(root.resolve()):
         raise ValueError("配布物はチェックアウトと別の展開先が必要です。")
-    from packages.tools.ci.native_distribution import attempt, combined_record
+    from packages.tools.ci.native_distribution import PRODUCERS, attempt
 
-    combined_record(root, source, checkout, expected_attempt=attempt())
+    if json.loads((root / PRODUCERS).read_text())["attempt"] != attempt():
+        raise ValueError("配布結合の過去試行を採用できません。")
     verified = manifest("distribution", root, source, check=True, checkout=checkout)
     inputs = [
         Path(name)
@@ -424,7 +428,7 @@ def lineage(pulls, source):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["stamp", "check", "lineage", "stage-reports"])
+    parser.add_argument("action", choices=["stamp", "check", "check-extracted", "lineage", "stage-reports"])
     parser.add_argument("group")
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
@@ -435,5 +439,7 @@ if __name__ == "__main__":
         if args.group != "distribution":
             parser.error("stage-reports は distribution 専用です。")
         stage_report_inputs(args.root, Path.cwd(), source)
+    elif args.action == "check-extracted":
+        manifest(args.group, args.root, source, check=True, checkout=Path.cwd())
     else:
         manifest(args.group, args.root, source, check=args.action == "check")

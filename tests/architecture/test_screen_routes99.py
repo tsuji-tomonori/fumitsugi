@@ -23,6 +23,13 @@ def test_screen_route_inventory(tmp_path, expected_error):
     assert any(row[4:6] == ("GET", "/api/catalog") and row[1] == "画面遷移時の自動読込" for row in rows)
     assert any(row[4:6] == ("GET", "/api/audit-records") and "手動検索" in row[1] for row in rows)
     assert any(
+        row[0] == "編集・承認"
+        and "固定版" in row[1]
+        and row[3] == "show_archived_version"
+        and row[4:6] == ("GET", "/api/documents/{key}/versions/{revision}")
+        for row in rows
+    )
+    assert any(
         row[0] == "組織"
         and row[1] == "本人の確認済み連絡先を手動読込"
         and row[3] == "load_profile_contact"
@@ -31,6 +38,13 @@ def test_screen_route_inventory(tmp_path, expected_error):
     )
     assert any(
         row[0] == "編集・承認" and row[4:6] == ("PUT", "/api/documents/{key}/personal-draft") for row in rows
+    )
+    assert any(
+        row[0] == "文書"
+        and "固定版を再認可" in row[1]
+        and row[3] == "fresh"
+        and row[4:6] == ("GET", "/api/documents/{key}")
+        for row in rows
     )
     detail = [row for row in rows if row[3] == "visit.load_detail"]
     assert len(detail) == 2
@@ -196,7 +210,7 @@ def test_admin_action_receipt(expected_error):
         )
         for request in requests:
             queries = set(REQUIRED_READS.get(action, set()))
-            if request[0] != "GET":
+            if request[0] != "GET" or action == "archive-view":
                 queries |= WRITES.get(action, set()) | (
                     FENCES if action in ("publication-stop", "document-settings") else set()
                 )
@@ -211,6 +225,8 @@ def test_admin_action_receipt(expected_error):
         lambda rows: next(r for r in rows if r[5] == "bulletin-preview")[4].append("INSERT bulletin"),
         lambda rows: next(r for r in rows if r[5] == "invitation" and r[1] == "POST")[4].remove("INSERT profile"),
         lambda rows: next(r for r in rows if r[5] == "versions-view")[4].remove("SELECT audit"),
+        lambda rows: next(r for r in rows if r[5] == "archive-view")[4].remove("INSERT audit"),
+        lambda rows: next(r for r in rows if r[5] == "archive-view")[4].append("UPDATE doc"),
         lambda rows: next(r for r in rows if r[5] == "audit-search")[4].remove("SELECT audit"),
         lambda rows: next(r for r in rows if r[5] == "group-settings" and r[1] == "PUT")[4].append("UPDATE doc"),
         lambda rows: rows[0].__setitem__(0, "notices"),

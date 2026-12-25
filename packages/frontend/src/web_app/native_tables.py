@@ -4,7 +4,13 @@ import copy
 import re
 from uuid import uuid4
 
+if __package__:
+    from .native_data_model import limit_engine
+else:
+    from native_data_model import limit_engine
+
 MARKER = re.compile(r"^<!--表計算:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->$")
+CHART_MARKER = re.compile(r"^<!--グラフ:([0-9a-f]{32}/[A-Za-z0-9_-]{1,64})-->$")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 SEP = re.compile(r":?-{3,}:?")
 NUMBER = re.compile(r"[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
@@ -71,7 +77,12 @@ def candidates(source):
             i += 1
         raw = lines[start:i]
         rows = [split_cells(line[2]) for line in raw]
-        if len(rows) < 2 or not rows[0] or len(rows[0]) > 100 or len(rows) > 1001:
+        if (
+            len(rows) < 2
+            or not rows[0]
+            or len(rows[0]) > limit_engine.COLUMNS
+            or len(rows) > limit_engine.ROWS + 1
+        ):
             continue
         if any(len(row) != len(rows[0]) for row in rows) or not all(SEP.fullmatch(cell) for cell in rows[1]):
             continue
@@ -103,9 +114,9 @@ def from_markdown(document, name, candidate, numeric_columns=()):
     rows = candidate["rows"]
     width = len(rows[0])
     # Markdown変換では空セルも配置を維持するため、変換前にシートのセル数を検査する。
-    if len(rows) * width > 5000:
+    if len(rows) * width > limit_engine.CELLS:
         raise ValueError("1シートのセル数は5,000個以内にしてください。")
-    if any(len(text) > 8000 for row in rows for text in row):
+    if any(len(text) > limit_engine.CELL_TEXT for row in rows for text in row):
         raise ValueError("セルの文字列は8,000文字以内にしてください。")
     if not all(1 <= column <= width for column in numeric_columns):
         raise ValueError("数値列は表の列範囲内で指定してください。")
@@ -132,9 +143,9 @@ def new_table(document, name, rows, columns):
         raise ValueError("表名を入力してください。")
     if len(name) > 200:
         raise ValueError("表名は200文字以内で入力してください。")
-    if not 1 <= rows <= 1000:
+    if not 1 <= rows <= limit_engine.ROWS:
         raise ValueError("行数は1〜1000行です。")
-    if not 1 <= columns <= 100:
+    if not 1 <= columns <= limit_engine.COLUMNS:
         raise ValueError("列数は1〜100列です。")
     return {
         "id": document + "/" + uuid4().hex,
@@ -157,7 +168,7 @@ def replace_table(source, candidate, table):
     return source[: candidate["start"]] + marker(table["id"]) + source[candidate["end"] :]
 
 
-def line_insert(source, position, identifier):
+def line_insert(source, position, identifier, chart=False):
     if not source.strip():
         source, position = "## 概要\n", len("## 概要\n")
     if not 0 <= position <= len(source):
@@ -178,7 +189,7 @@ def line_insert(source, position, identifier):
     return (
         prefix
         + ("" if prefix.endswith("\n") else "\n")
-        + marker(identifier)
+        + (chart_marker(identifier) if chart else marker(identifier))
         + ("" if not suffix or suffix.startswith("\n") else "\n")
         + suffix
     )
@@ -192,9 +203,59 @@ def marker_locations(source):
     ]
 
 
+def chart_marker(identifier):
+    return f"<!--グラフ:{identifier}-->"
+
+
+def chart_locations(source):
+    return [
+        (begin, end, match[1])
+        for begin, end, line, active in active_lines(source)
+        if active and (match := CHART_MARKER.fullmatch(line))
+    ]
+
+
+def all_locations(source):
+    return sorted(
+        [
+            *[(begin, end, key, False) for begin, end, key in marker_locations(source)],
+            *[(begin, end, key, True) for begin, end, key in chart_locations(source)],
+        ]
+    )
+
+
+def change_chart(source, book, identifier, action, position=None):
+    result = copy.deepcopy(book)
+    charts = result.setdefault("chart_views", [])
+    chart = next((c for c in charts if c["id"] == identifier), None)
+    matches = [entry for entry in chart_locations(source) if entry[2] == identifier]
+    if chart is None or len(matches) != 1:
+        raise ValueError("操作するグラフを選び直してください。")
+    start, end, _ = matches[0]
+    if action == "duplicate":
+        clone = copy.deepcopy(chart)
+        clone["id"] = book["document"] + "/chart" + uuid4().hex
+        charts.append(clone)
+        return line_insert(source, end if position is None else position, clone["id"], chart=True), result
+    if action == "delete":
+        charts.remove(chart)
+        result.setdefault("removed_charts", []).append(identifier)
+        if len(result["removed_charts"]) > 100:
+            raise ValueError("削除記録の上限です。管理者へ確認してください。")
+        return source[:start] + source[end:], result
+    if action != "move" or position is None or start <= position <= end:
+        raise ValueError("移動先を選択してください。")
+    return line_insert(
+        source[:start] + source[end:],
+        position - (end - start) if position > end else position,
+        identifier,
+        chart=True,
+    ), result
+
+
 def collect(source, book, document):
     if book is None:
-        if marker_locations(source):
+        if marker_locations(source) or chart_locations(source):
             raise ValueError("対応する表がありません。表計算の編集画面で再取得してください。")
         return None
     if book.get("format_version") != 1 or book.get("document") != document:
@@ -203,7 +264,7 @@ def collect(source, book, document):
     if len(set(ids)) != len(ids) or any(not value.startswith(document + "/") for value in ids):
         raise ValueError("別文書または重複した表です。")
     # コードフェンス内の見出しを節として扱わない。
-    sections, heading, body, refs = [], None, [], []
+    sections, heading, body, refs, chart_refs = [], None, [], [], []
     for _, _, line, active in active_lines(source):
         if active and line.startswith("## "):
             if heading is not None:
@@ -216,6 +277,8 @@ def collect(source, book, document):
             body.append(line)
             if active and (match := MARKER.fullmatch(line)):
                 refs.append({"section": len(sections) + 1, "table": match[1]})
+            if active and (match := CHART_MARKER.fullmatch(line)):
+                chart_refs.append({"section": len(sections) + 1, "chart": match[1]})
     if heading is not None:
         sections.append({"heading": heading, "text": "\n".join(body).strip()})
     placed = [ref["table"] for ref in refs]
@@ -223,7 +286,17 @@ def collect(source, book, document):
         raise ValueError("表の位置が不足・重複しています。表の移動・削除は専用操作を使ってください。")
     if not sections or any(not item["heading"] or not item["text"] for item in sections):
         raise ValueError("各節に見出し・本文または表を配置してください。")
-    return sections, {**book, "placements": refs}
+    chart_ids = [chart["id"] for chart in book.get("chart_views", [])]
+    if (
+        sorted(chart_ids) != sorted(ref["chart"] for ref in chart_refs)
+        or len(set(chart_ids)) != len(chart_ids)
+        or any(not key.startswith(document + "/") for key in chart_ids)
+    ):
+        raise ValueError("グラフの位置が不足・重複しています。専用操作を使ってください。")
+    result = {**book, "placements": refs}
+    if chart_refs or "chart_placements" in result:
+        result["chart_placements"] = chart_refs
+    return sections, result
 
 
 def source_with_markers(sections, book):
@@ -261,13 +334,19 @@ def change_table(source, book, identifier, action, position=None):
 
 
 def markdown(table):
+    if __package__:
+        from .native_merges import Merges
+    else:
+        from native_merges import Merges
+
     sheet = table["sheets"][0]
+    merges = Merges(sheet)
     cells = {(c["row"], c["column"]): c for c in sheet["cells"]}
     rows = []
-    for row in sheet["rows"]:
+    for r, row in enumerate(sheet["rows"]):
         line = []
-        for col in sheet["columns"]:
-            cell = cells.get((row["id"], col["id"]), {})
+        for c, col in enumerate(sheet["columns"]):
+            cell = cells.get((row["id"], col["id"]), {}) if merges.anchor(r, c) == (r, c) else {}
             value = (cell.get("result") or cell.get("input") or {}).get("value")
             text = "" if value is None else str(value)
             line.append(text.replace("|", r"\|").replace("\n", " "))

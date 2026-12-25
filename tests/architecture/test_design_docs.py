@@ -294,8 +294,11 @@ def test_browser_contract(expected_error):
     assert checked_actions(observed, checks) == ACTIONS
     source = "\n".join(source_rows())
     assert "|編集・承認|workspace|bool(projects or work)|" in source
-    assert "|keep_personal|'PUT'|" in source
-    assert "state['personal']" in source
+    assert "|personal_request|'PUT'|" in source
+    assert "|fresh|'GET'|" in source
+    assert "|personal_finished|更新|'personal'|" in source
+    assert "|keep_personal|更新|'personal'|" in source
+    assert "|button|'下書きを保存'|arguments=keep_personal|" in source
     assert "|button|'執筆を始める'|arguments=create_doc" in source
     for change in (
         lambda rows: rows.pop(),

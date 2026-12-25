@@ -1,7 +1,18 @@
 """合成有効化時の表計算グリッド。編集中の本文と表のIDを保持する。"""
 
+import asyncio
+
 from js import Object, document, window
-from native_grid import AXES, SIZES, Grid, cell_label, column_label, displayed, shown
+from native_batch import parse_tsv, tsv
+from native_borders import border_value, css
+from native_data_model import data_engine, layout_engine, pivot_engine, rule_engine, workbook_engine
+from native_data_ui import Controls as DataControls
+from native_format import FIELDS, display, edit_kind, raw_text
+from native_formula import diagnostics, engine, formula_text, protected
+from native_grid import AXES, LIMITS, SIZES, Grid, cell_label, column_label, displayed, shown
+from native_merges import Merges
+from native_pivot_ui import PivotControls
+from native_rule_ui import RuleControls, append_decorations, rule_style
 from puepy import t
 
 
@@ -26,11 +37,36 @@ def cell_position(target):
 
 
 class Editor:
-    def __init__(self, commit, restore_inline):
+    def __init__(self, commit, restore_inline, chart_source=None, chart_refs=None, chart_preview=None):
         self.commit = commit
         self.restore_inline = restore_inline
+        self.chart_source = chart_source
+        self.chart_refs = chart_refs or (lambda *_: [])
+        self.chart_preview = chart_preview
+        self.rendered_values = {}
+        self.formula_highlights = {}
+        self.calculation_pending = None
+        self.sheet_scroll = {}
+        self.restore_sheet_scroll = None
+        self.sheet_removal = None
+        self.data_controls = DataControls(
+            "grid-table", lambda: self.grid, self.render, report=self.message, guard=self.guard_table_controls
+        )
+        self.pivot_controls = PivotControls(lambda: self.grid, self.render, self.guard_table_controls)
+        self.rule_controls = RuleControls(lambda: self.grid, self.render, self.message, self.guard_table_controls)
         self.grid = None
         self.positions = {}
+        self.copied_formats = None
+        self.clipboard = None
+        self.search_context = None
+        self.replace_pending = None
+        self.fill_drag = False
+        self.last_pointer_type = ""
+        self.formula_target = None
+        self.formula_dirty = False
+        self.formula_cache_sheet = None
+        self.formula_cache = ({}, {})
+        self.cross_links = {}
         self.return_point = None
         self.inline_return = None
         self.drag = False
@@ -38,6 +74,13 @@ class Editor:
         self.handle_drag = None
         self.extend_touch = False
         self.composing = False
+        self.stroke = None
+        self.last_pointer = None
+        self.merge_pending = None
+
+    def guard_table_controls(self):
+        self.ensure_formula_idle()
+        self.ensure_settled()
 
     def message(self, text):
         node("grid-message").textContent = text
@@ -55,6 +98,9 @@ class Editor:
         self.inline_return = inline
         self.return_point = (window.scrollY, int(node("body").selectionStart), int(node("body").selectionEnd))
         self.grid = Grid(table)
+        self.calculation_pending = None
+        node("grid-cell-editor").removeAttribute("aria-busy")
+        node("grid-calculation-cancel").hidden = True
         if inline is not None:
             self.grid.choose_sheet(inline[0])
             self.grid.select(*inline[1])
@@ -67,16 +113,28 @@ class Editor:
             except (ValueError, IndexError) as exc:
                 self.grid.reset_selection()
                 self.message(str(exc))
-        picker = node("grid-sheet")
-        picker.replaceChildren()
-        for i, sheet in enumerate(table["sheets"]):
-            add(picker, "option", sheet["name"], value=i)
-        picker.value = str(self.grid.sheet_index)
+        self.refresh_sheets()
+        self.data_controls.reset_name()
+        self.cancel_sheet_remove(None)
         node("grid-cell-editor").hidden = True
+        self.cancel_merge(None)
+        self.rule_controls.cancel_remove(None)
+        self.formula_target = None
+        self.formula_dirty = False
+        self.formula_cache_sheet = None
+        self.search_context = None
+        self.replace_pending = None
+        self.fill_drag = False
+        node("grid-replace-confirm").hidden = True
+        node("grid-search-results").replaceChildren()
+        node("grid-pen-mode").value = "select"
+        self.pen_mode(None)
+        self.border_preview(None)
         node("native-grid-dialog").classList.remove("native-grid-expanded")
         if inline is not None:
             node("native-grid-dialog").classList.add("native-grid-expanded")
         node("native-grid-dialog").showModal()
+        self.filter_functions(None)
         self.render()
 
     def visible_window(self, items, active, width):
@@ -133,8 +191,12 @@ class Editor:
         grid = self.grid
         sheet = grid.sheet
         wrapper = node("grid-scroll")
-        top, left = wrapper.scrollTop, wrapper.scrollLeft
+        top, left = self.restore_sheet_scroll or (wrapper.scrollTop, wrapper.scrollLeft)
+        self.restore_sheet_scroll = None
+        self.refresh_sheets()
         wrapper.replaceChildren()
+        self.rendered_values = {}
+        self.formula_highlights = {}
         table = add(
             wrapper,
             "table",
@@ -142,12 +204,18 @@ class Editor:
             aria_label="表計算セル",
             aria_rowcount=len(sheet["rows"]) + 1,
             aria_colcount=len(sheet["columns"]) + 1,
+            data_grid_guides=str(bool(node("grid-show-guides").checked)).lower(),
         )
         self.compressed = False
+        filtered = data_engine.filtered_rows(sheet)
+        rows_for_display = [
+            dict(row, hidden=True) if i in filtered else row for i, row in enumerate(sheet["rows"])
+        ]
         display_rows = self.responsive_axes(
-            sheet["rows"], "row", max(wrapper.clientHeight, round(window.innerHeight * 0.46))
+            rows_for_display, "row", max(wrapper.clientHeight, round(window.innerHeight * 0.46))
         )
         display_cols = self.responsive_axes(sheet["columns"], "column", wrapper.clientWidth or 600)
+        self.display_rows, self.display_cols = display_rows, display_cols
         rows = self.visible_window(display_rows, grid.active[0], 30)
         cols = self.visible_window(display_cols, grid.active[1], 12)
         head = add(add(table, "thead"), "tr", role="row")
@@ -166,7 +234,11 @@ class Editor:
                 **{"class": "grid-resize"},
             )
         body = add(table, "tbody")
-        values = {(cell["row"], cell["column"]): cell for cell in sheet["cells"]}
+        merges = Merges(sheet)
+        values = merges.borders.cells
+        pivot_cells = grid.pivot_cells()
+        overlay = rule_engine.appearance(sheet)
+        locked = rule_engine.protected_cells(sheet)
         for r in rows:
             tr = add(body, "tr", role="row", aria_rowindex=r + 2)
             header = add(tr, "th", str(r + 1), role="rowheader", scope="row")
@@ -182,30 +254,76 @@ class Editor:
                 **{"class": "grid-resize"},
             )
             for c in cols:
-                item = values.get(grid.coordinates(r, c), {})
-                selected = grid.selected(r, c)
+                layout = merges.layout(r, c, rows, cols)
+                if layout is None:
+                    continue
+                rect, rr, cc = layout
+                ar, ac = rect[0], rect[2]
+                item = values.get(grid.coordinates(ar, ac), {})
+                derived = pivot_cells.get((ar, ac))
+                text = pivot_engine.text(derived) if derived else displayed(item)
+                selected = grid.selected(ar, ac)
+                label = cell_label(ar, ac)
+                if rect[0] != rect[1] or rect[2] != rect[3]:
+                    label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
                 cell = add(
                     tr,
                     "td",
-                    displayed(item),
+                    text,
                     role="gridcell",
-                    data_grid_row=r,
-                    data_grid_column=c,
-                    aria_colindex=c + 2,
+                    aria_readonly=str(bool(derived) or (ar, ac) in locked).lower(),
+                    data_rule_protected=str((ar, ac) in locked).lower(),
+                    data_pivot_output=str(bool(derived)).lower(),
+                    data_formula_reference="",
+                    data_grid_row=ar,
+                    data_grid_column=ac,
+                    data_grid_rows=",".join(map(str, rr)),
+                    data_grid_columns=",".join(map(str, cc)),
+                    aria_colindex=ac + 2,
                     aria_selected=str(selected).lower(),
-                    aria_label=f"{cell_label(r, c)} {displayed(item) or '空欄'}",
-                    tabindex=0 if (r, c) == grid.active else -1,
+                    aria_label=f"{label} {text or '空欄'}" + (" 集計結果" if derived else ""),
+                    tabindex=0 if (ar, ac) == grid.active else -1,
+                    rowspan=len(rr),
+                    colspan=len(cc),
+                    aria_rowspan=rect[1] - rect[0] + 1,
+                    aria_colspan=rect[3] - rect[2] + 1,
                 )
-                self.sticky(cell, display_rows, r, "row", 32)
-                self.sticky(cell, display_cols, c, "column", 44)
-                alignment = (item.get("style") or {}).get("alignment")
+                self.rendered_values[(ar, ac)] = (cell, item, derived)
+                cell.style.cssText = (
+                    merges.format(rect, rr, cc, rows, cols, display_rows, display_cols)
+                    + ";"
+                    + rule_style(item, overlay.get((ar, ac), {}))
+                )
+                append_decorations(cell, overlay.get((ar, ac), {}), add)
+                self.sticky(cell, display_rows, rr[0], "row", 32)
+                self.sticky(cell, display_cols, cc[0], "column", 44)
+                if len(rr) > 1:
+                    cell.style.height = str(sum(display_rows[i].get("size") or SIZES["row"] for i in rr)) + "px"
+                if len(cc) > 1:
+                    size = str(sum(display_cols[i].get("size") or SIZES["column"] for i in cc)) + "px"
+                    cell.style.width = size
+                    cell.style.minWidth = size
+                style = {**(item.get("style") or {}), **overlay.get((ar, ac), {})}
+                if style.get("background"):
+                    cell.style.backgroundColor = style["background"]
+                alignment = style.get("alignment")
                 if alignment in ("left", "right", "center"):
                     cell.style.textAlign = alignment
         self.handles()
+        self.update_mixed()
+        self.update_formula()
+        self.refresh_chart()
+        if node("grid-table-status").closest("details").open:
+            self.data_controls.refresh()
+        if node("grid-pivot-status").closest("details").open:
+            self.pivot_controls.refresh()
+        if node("grid-rule-info").closest("details").open:
+            self.rule_controls.refresh()
         wrapper.scrollTop, wrapper.scrollLeft = top, left
         self.message(
             f"{grid.selection} 選択中・{len(sheet['rows'])}行 × {len(sheet['columns'])}列"
             + ("。狭幅の固定表示を縮小しています。保存寸法は変更しません。" if self.compressed else "")
+            + ("。" + rule_engine.warnings(sheet) if sheet.get("validation_rules") else "")
         )
         if focus:
             current = wrapper.querySelector('[role="gridcell"][tabindex="0"]')
@@ -218,7 +336,7 @@ class Editor:
 
     def handles(self):
         wrapper = node("grid-scroll")
-        for handle in wrapper.querySelectorAll("[data-range-handle]"):
+        for handle in wrapper.querySelectorAll("[data-range-handle],[data-fill-handle]"):
             handle.remove()
         for end, (r, c) in (("anchor", self.grid.anchor), ("focus", self.grid.active)):
             cell = wrapper.querySelector(f'[data-grid-row="{r}"][data-grid-column="{c}"]')
@@ -233,16 +351,133 @@ class Editor:
                     **{"class": "grid-range-handle " + end},
                 )
 
+        if node("grid-batch-controls").open:
+            _, r, _, c = self.grid.bounds
+            cell = wrapper.querySelector(f'[data-grid-row="{r}"][data-grid-column="{c}"]')
+            if cell:
+                add(
+                    cell,
+                    "button",
+                    type="button",
+                    tabindex=-1,
+                    aria_label="フィルハンドル",
+                    data_fill_handle="true",
+                    **{"class": "grid-fill-handle"},
+                )
+
+    def batch_toggle(self, _event):
+        if self.grid:
+            self.handles()
+
     def selection_only(self):
         for cell in node("grid-scroll").querySelectorAll("[data-grid-row][data-grid-column]"):
             r, c = cell_position(cell)
             cell.setAttribute("aria-selected", str(self.grid.selected(r, c)).lower())
             cell.tabIndex = 0 if (r, c) == self.grid.active else -1
         self.message(f"{self.grid.selection} 選択中")
+        self.update_mixed()
+        self.update_formula()
         if not self.handle_drag:
             self.handles()
 
+    def pen_value(self):
+        return border_value(
+            str(node("grid-border-line").value),
+            int(node("grid-border-width").value),
+            str(node("grid-border-color").value),
+        )
+
+    def border_preview(self, _event):
+        spec = self.pen_value()
+        requested = int(node("grid-border-width").value)
+        node("grid-border-sample").style.cssText = css({side: spec for side in ("top", "right", "bottom", "left")})
+        node("grid-border-hint").textContent = (
+            "二重線は間隔を確保するため3pxに補正します。"
+            if requested != spec["width"]
+            else f"{spec['width']}px・{spec['color']}"
+        )
+
+    def apply_border(self, _event):
+        mode = str(node("grid-border-placement").value)
+        self.grid.borders(mode, self.pen_value() if mode != "none" else None)
+        self.render()
+
+    def pen_mode(self, _event):
+        mode = str(node("grid-pen-mode").value)
+        node("grid-scroll").setAttribute("data-pen-mode", mode)
+        self.stroke = None
+        self.last_pointer = None
+
+    def trace_edge(self, x, y):
+        target = document.elementFromPoint(x, y)
+        pos = cell_position(target)
+        if not pos:
+            return
+        cell = target.closest("[data-grid-row][data-grid-column]")
+        rect = cell.getBoundingClientRect()
+        distance, side = min(
+            (abs(y - rect.top), "top"),
+            (abs(x - rect.right), "right"),
+            (abs(y - rect.bottom), "bottom"),
+            (abs(x - rect.left), "left"),
+        )
+        if distance <= 15:
+            rows = [int(i) for i in str(cell.dataset.gridRows).split(",")]
+            cols = [int(i) for i in str(cell.dataset.gridColumns).split(",")]
+
+            def segment(items, indexes, axis, fraction):
+                sizes = [items[i].get("size") or SIZES[axis] for i in indexes]
+                length = max(0, min(0.99999, fraction)) * sum(sizes)
+                for index, size in zip(indexes, sizes, strict=True):
+                    if length < size:
+                        return index
+                    length -= size
+                return indexes[-1]
+
+            r = (
+                rows[0]
+                if side == "top"
+                else rows[-1]
+                if side == "bottom"
+                else segment(self.display_rows, rows, "row", (y - rect.top) / rect.height)
+            )
+            c = (
+                cols[0]
+                if side == "left"
+                else cols[-1]
+                if side == "right"
+                else segment(self.display_cols, cols, "column", (x - rect.left) / rect.width)
+            )
+            self.stroke.add((r, c, side))
+
+    def stroke_move(self, event):
+        x, y = event.clientX, event.clientY
+        oldx, oldy = self.last_pointer or (x, y)
+        samples = min(100, max(1, round(max(abs(x - oldx), abs(y - oldy)) / 8)))
+        for i in range(1, samples + 1):
+            self.trace_edge(oldx + (x - oldx) * i / samples, oldy + (y - oldy) * i / samples)
+        self.last_pointer = x, y
+        self.message(f"罫線を選択中：{len(self.stroke)}辺")
+
     def pointer_down(self, event):
+        self.last_pointer_type = str(event.pointerType or "")
+        if not node("grid-cell-editor").hidden:
+            event.preventDefault()
+            raise ValueError("セルの確定または取消を先に実行してください。")
+        if str(node("grid-pen-mode").value) != "select":
+            if self.stroke is not None:
+                return
+            event.preventDefault()
+            self.stroke = set()
+            self.last_pointer = (event.clientX, event.clientY)
+            self.stroke_move(event)
+            node("grid-scroll").setPointerCapture(event.pointerId)
+            return
+        if fill := event.target.closest("[data-fill-handle]"):
+            event.preventDefault()
+            self.fill_drag = True
+            fill.setPointerCapture(event.pointerId)
+            return
         handle = event.target.closest("[data-range-handle]")
         if handle:
             event.preventDefault()
@@ -267,6 +502,13 @@ class Editor:
             event.target.focus()
 
     def pointer_move(self, event):
+        if self.fill_drag:
+            event.preventDefault()
+            return
+        if self.stroke is not None:
+            event.preventDefault()
+            self.stroke_move(event)
+            return
         if self.handle_drag:
             event.preventDefault()
             pos = cell_position(document.elementFromPoint(event.clientX, event.clientY))
@@ -281,6 +523,32 @@ class Editor:
                 self.selection_only()
 
     def pointer_up(self, event):
+        if self.fill_drag:
+            self.fill_drag = False
+            pos = cell_position(document.elementFromPoint(event.clientX, event.clientY))
+            if not pos:
+                raise ValueError("連続入力する終点を選択してください。")
+            r1, r2, c1, c2 = self.grid.bounds
+            r, c = pos
+            if r > r2 and c1 <= c <= c2:
+                direction, count = "down", r - r2
+            elif c > c2 and r1 <= r <= r2:
+                direction, count = "right", c - c2
+            else:
+                raise ValueError("フィルハンドルは選択範囲の下または右へ移動してください。")
+            self.grid.fill_range(direction, count, node("grid-fill-series").checked)
+            self.render()
+            return
+        if self.stroke is not None:
+            event.preventDefault()
+            self.stroke_move(event)
+            edges = self.stroke
+            self.stroke = None
+            self.last_pointer = None
+            if edges:
+                self.grid.border_edges(edges, self.pen_value() if node("grid-pen-mode").value == "pen" else None)
+            self.render()
+            return
         self.drag = False
         if self.handle_drag:
             self.handle_drag = None
@@ -296,27 +564,155 @@ class Editor:
             self.render()
 
     def pointer_cancel(self, _event):
+        self.stroke = None
+        self.last_pointer = None
+        self.fill_drag = False
         self.drag = False
         self.resize_drag = None
         self.handle_drag = None
         self.selection_only()
 
     def edit(self, _event=None):
+        self.grid.guard_pivot([self.grid.active])
+        if self.grid.active in rule_engine.protected_cells(self.grid.sheet):
+            raise ValueError("保護セルです。規則を明示解除してから編集してください。")
+        self.ensure_formula_idle()
+        if _event is not None and _event.type == "dblclick" and self.last_pointer_type == "touch":
+            return  # タッチ範囲選択の連続タップを入力開始に変えない。
+        self.ensure_settled()
         item = self.grid.cell()
-        if item.get("formula"):
-            raise ValueError("数式編集は計算機能の対応後に利用できます。")
-        node("grid-value").value = displayed(item)
-        node("grid-value-kind").value = "number" if item.get("input", {}).get("kind") == "number" else "text"
+        if protected(self.grid.sheet):
+            raise ValueError("旧形式の数式と集計・グラフは値を保持します。")
+        node("grid-value").value = item.get("formula") or raw_text(item)
+        node("grid-value-kind").value = "formula" if item.get("formula") else edit_kind(item)
         node("grid-cell-editor").hidden = False
         node("grid-value").focus()
 
+    def refresh_chart(self, _=None):
+        if self.chart_preview and self.grid and node("grid-live-charts").closest("details").open:
+            self.chart_preview(node("grid-live-charts"), self.grid.table)
+
+    def refresh_values(self, prior, active, anchor):
+        current = self.grid.sheet
+        if (
+            data_engine.visible_rows(prior) != data_engine.visible_rows(current)
+            or active != self.grid.active
+            or anchor != self.grid.anchor
+            or any(
+                prior.get(key) != current.get(key)
+                for key in (
+                    "rows",
+                    "columns",
+                    "merges",
+                    "data_tables",
+                    "validation_rules",
+                    "format_rules",
+                    "protections",
+                    "pivot_views",
+                )
+            )
+            or any(current.get(k) for k in ("merges", "validation_rules", "format_rules", "protections"))
+        ):
+            self.render()
+            return
+        # Value-only updates in the current window retain DOM/layout; derived cells still come from
+        # the full same-table calculation. Complex layout/rule changes use the ordinary renderer.
+        values = data_engine.cells(current)
+        pivots = self.grid.pivot_cells()
+        for pos, (element, old_item, old_derived) in list(self.rendered_values.items()):
+            item = values.get(pos, {})
+            derived = pivots.get(pos)
+            if item == old_item and derived == old_derived:
+                continue
+            text = pivot_engine.text(derived) if derived else displayed(item)
+            element.textContent = text
+            element.setAttribute(
+                "aria-label", f"{cell_label(*pos)} {text or '空欄'}" + (" 集計結果" if derived else "")
+            )
+            element.setAttribute("aria-readonly", str(bool(derived)).lower())
+            element.setAttribute("data-pivot-output", str(bool(derived)).lower())
+            self.rendered_values[pos] = (element, item, derived)
+        self.handles()
+        self.update_mixed()
+        self.update_formula()
+        if node("grid-table-status").closest("details").open:
+            self.data_controls.refresh()
+        if node("grid-pivot-status").closest("details").open:
+            self.pivot_controls.refresh()
+        if node("grid-rule-info").closest("details").open:
+            self.rule_controls.refresh()
+        self.refresh_chart()
+        self.message(
+            f"{self.grid.selection} 選択中・{len(current['rows'])}行 × {len(current['columns'])}列"
+            + ("。狭幅の固定表示を縮小しています。保存寸法は変更しません。" if self.compressed else "")
+        )
+        focus = node("grid-scroll").querySelector('[role="gridcell"][tabindex="0"]')
+        if focus:
+            focus.focus()
+
     def finish_cell(self, dr=0, dc=0):
-        self.grid.write(str(node("grid-value").value), str(node("grid-value-kind").value) == "number")
+        if self.calculation_pending is not None:
+            self.message("計算処理中です。中断または完了を待ってください。")
+            return
+        text = str(node("grid-value").value)
+        kind = str(node("grid-value-kind").value)
+        if len(self.grid.sheet["cells"]) < 200:
+            self.finish_value(text, kind, dr, dc)
+            return
+        token = object()
+        self.calculation_pending = token
+        self.message("計算中…")
+        node("grid-cell-editor").setAttribute("aria-busy", "true")
+        node("grid-calculation-cancel").hidden = False
+        # Allow a paint/abort before bounded synchronous calculation. The candidate is independent;
+        # a newer edit/cancellation never gets overwritten by an earlier queued operation.
+        asyncio.ensure_future(
+            self.calculate(token, self.grid, self.grid.sheet["id"], self.grid.active, text, kind, dr, dc)
+        )
+
+    async def calculate(self, token, grid, sheet, active, text, kind, dr, dc):
+        await asyncio.sleep(0.016)
+        if self.calculation_pending is not token:
+            return
+        try:
+            if (
+                self.grid is not grid
+                or grid.sheet["id"] != sheet
+                or not node("native-grid-dialog").open
+                or grid.active != active
+                or str(node("grid-value").value) != text
+                or str(node("grid-value-kind").value) != kind
+            ):
+                raise ValueError("計算前に入力が変わりました。新しい入力を保持しています。再試行してください。")
+            self.finish_value(text, kind, dr, dc)
+        except (ValueError, KeyError, IndexError) as exc:
+            self.message(str(exc))
+        finally:
+            if self.calculation_pending is token:
+                self.calculation_pending = None
+                node("grid-cell-editor").removeAttribute("aria-busy")
+                node("grid-calculation-cancel").hidden = True
+
+    def stop_calculation(self, _=None):
+        self.calculation_pending = None
+        node("grid-cell-editor").removeAttribute("aria-busy")
+        node("grid-calculation-cancel").hidden = True
+        self.message("計算を中断しました。入力を保持しています。再試行できます。")
+
+    def finish_value(self, text, kind, dr, dc):
+        prior = self.grid.sheet
+        active, anchor = self.grid.active, self.grid.anchor
+        self.message("計算中…")
+        self.grid.write(text, kind=kind)
         node("grid-cell-editor").hidden = True
-        self.grid.move(dr, dc)
-        self.render()
+        if dc:
+            self.grid.tab(dc)
+        elif dr or self.grid.anchor != self.grid.active:
+            self.grid.move(dr, dc)
+        self.refresh_values(prior, active, anchor)
 
     def cancel_cell(self, _event=None):
+        self.stop_calculation()
         node("grid-cell-editor").hidden = True
         self.composing = False
         self.render()
@@ -340,6 +736,11 @@ class Editor:
     def key(self, event):
         if event.isComposing or not cell_position(event.target):
             return
+        self.ensure_settled()
+        if (event.ctrlKey or event.metaKey) and event.key.lower() in ("d", "r"):
+            event.preventDefault()
+            self.keyboard_fill("down" if event.key.lower() == "d" else "right")
+            return
         directions = {"ArrowUp": (-1, 0), "ArrowDown": (1, 0), "ArrowLeft": (0, -1), "ArrowRight": (0, 1)}
         if event.key in directions:
             event.preventDefault()
@@ -349,35 +750,138 @@ class Editor:
             event.preventDefault()
             self.edit()
         elif event.key == "Tab":
-            # 最後の表示セルからは通常のTabで操作欄へ戻れる。
-            r, c = self.grid.active
-            columns, rows = shown(self.grid.sheet["columns"]), shown(self.grid.sheet["rows"])
-            if (
-                (r, c) == (rows[0], columns[0])
-                and event.shiftKey
-                or (r, c) == (rows[-1], columns[-1])
-                and not event.shiftKey
-            ):
-                return
-            event.preventDefault()
-            if event.shiftKey and c == columns[0]:
-                self.grid.select(rows[rows.index(r) - 1], columns[-1])
-            elif not event.shiftKey and c == columns[-1]:
-                self.grid.select(rows[rows.index(r) + 1], columns[0])
-            else:
-                self.grid.move(0, -1 if event.shiftKey else 1)
-            self.render()
+            if self.grid.tab(-1 if event.shiftKey else 1):
+                event.preventDefault()
+                self.render()
         elif event.key in ("Delete", "Backspace"):
             event.preventDefault()
-            self.grid.clear()
-            self.render()
+            self.clear_cells(None)
+
+    def refresh_sheets(self):
+        picker = node("grid-sheet")
+        tabs = node("grid-sheet-tabs")
+        picker.replaceChildren()
+        tabs.replaceChildren()
+        for i, sheet in enumerate(self.grid.table["sheets"]):
+            label = sheet["name"] + ("（非表示）" if sheet.get("hidden") else "")
+            add(picker, "option", label, value=i)
+            if not sheet.get("hidden"):
+                add(
+                    tabs,
+                    "button",
+                    label,
+                    type="button",
+                    data_sheet_index=i,
+                    aria_pressed=str(i == self.grid.sheet_index).lower(),
+                )
+        picker.value = str(self.grid.sheet_index)
+        node("grid-sheet-status").textContent = (
+            "編集中 "
+            + self.grid.sheet["name"]
+            + "・本文の初期表示: "
+            + (
+                layout_engine.require_sheet(self.grid.table, self.grid.table["initial_sheet"])["name"]
+                if self.grid.table.get("initial_sheet")
+                else "従来の全シート"
+            )
+        )
+        node("grid-sheet-hide").textContent = (
+            "シートを再表示" if self.grid.sheet.get("hidden") else "シートを非表示"
+        )
+        picker = node("grid-cross-sheet")
+        previous = str(picker.value)
+        picker.replaceChildren()
+        for item in self.grid.table["sheets"]:
+            add(picker, "option", item["name"], value=item["id"])
+        picker.value = previous if layout_engine.sheet(self.grid.table, previous) else self.grid.sheet["id"]
+        self.refresh_cross_named(None)
+
+    def preserve_sheet_scroll(self):
+        holder = node("grid-scroll")
+        self.sheet_scroll[(self.grid.table["id"], self.grid.sheet["id"])] = (holder.scrollTop, holder.scrollLeft)
+
+    def switch_sheet(self, index):
+        self.guard_table_controls()
+        self.cancel_sheet_remove(None)
+        self.preserve_sheet_scroll()
+        self.grid.choose_sheet(index)
+        self.restore_sheet_scroll = self.sheet_scroll.get((self.grid.table["id"], self.grid.sheet["id"]), (0, 0))
+        self.formula_cache_sheet = None
+        self.render(focus=False)
 
     def select_sheet(self, event):
-        self.grid.choose_sheet(int(event.target.value))
-        self.render()
+        self.switch_sheet(int(event.target.value))
+
+    def select_sheet_tab(self, event):
+        button = event.target.closest("[data-sheet-index]")
+        if button:
+            self.switch_sheet(int(button.dataset.sheetIndex))
+
+    def sheet_action(self, action):
+        self.guard_table_controls()
+        self.cancel_sheet_remove(None)
+        self.preserve_sheet_scroll()
+        if action == "add":
+            self.grid.sheet_add(
+                str(node("grid-sheet-name").value),
+                int(node("grid-sheet-rows").value),
+                int(node("grid-sheet-columns").value),
+            )
+        elif action == "rename":
+            self.grid.sheet_rename(str(node("grid-sheet-name").value))
+        elif action == "duplicate":
+            self.grid.sheet_duplicate(str(node("grid-sheet-name").value))
+        elif action == "hide":
+            self.grid.sheet_hide(not self.grid.sheet.get("hidden"))
+        elif action == "initial":
+            self.grid.sheet_initial()
+        elif action in ("up", "down"):
+            self.grid.sheet_move(-1 if action == "up" else 1)
+        self.restore_sheet_scroll = self.sheet_scroll.get((self.grid.table["id"], self.grid.sheet["id"]), (0, 0))
+        self.formula_cache_sheet = None
+        self.render(focus=False)
+
+    def prepare_sheet_remove(self, _):
+        self.guard_table_controls()
+        self.sheet_removal = self.grid.sheet["id"]
+        refs = self.chart_refs(self.grid.table["id"], self.sheet_removal)
+        formulas = workbook_engine.impacts(self.grid.table, self.sheet_removal)
+        pivots = [
+            s["name"] + "の集計 " + p["id"]
+            for s in self.grid.table["sheets"]
+            if s["id"] != self.sheet_removal
+            for p in s.get("pivot_views", [])
+            if p.get("source_sheet") == self.sheet_removal
+        ]
+        node("grid-sheet-remove-impact").textContent = (
+            "削除対象: "
+            + self.grid.sheet["name"]
+            + "。数式の影響（確定後#REF!）: "
+            + ("、".join(formulas) if formulas else "なし")
+            + "。グラフ・集計の参照（先に変更が必要）: "
+            + ("、".join(refs + pivots) if refs or pivots else "なし")
+        )
+        node("grid-sheet-remove-confirm").hidden = False
+        node("grid-sheet-remove-cancel").focus()
+
+    def cancel_sheet_remove(self, _):
+        self.sheet_removal = None
+        node("grid-sheet-remove-confirm").hidden = True
+
+    def confirm_sheet_remove(self, _):
+        self.guard_table_controls()
+        if self.sheet_removal != self.grid.sheet["id"]:
+            raise ValueError("削除対象が変わりました。")
+        self.preserve_sheet_scroll()
+        self.grid.sheet_delete(self.chart_refs(self.grid.table["id"], self.sheet_removal))
+        self.cancel_sheet_remove(None)
+        self.restore_sheet_scroll = self.sheet_scroll.get((self.grid.table["id"], self.grid.sheet["id"]), (0, 0))
+        self.formula_cache_sheet = None
+        self.render(focus=False)
 
     def operation(self, axis, action):
         def run(_event):
+            self.ensure_formula_idle()
             if action == "delete" and not window.confirm("選択した行列と値を削除しますか？"):
                 return
             self.grid.structure(axis, action)
@@ -387,6 +891,7 @@ class Editor:
 
     def axis_action(self, axis, action):
         def run(_event):
+            self.ensure_formula_idle()
             if action == "resize":
                 self.grid.resize(axis, int(node("grid-size-" + axis).value))
             elif action == "freeze":
@@ -398,12 +903,492 @@ class Editor:
         return self.safe(run)
 
     def undo(self, _event):
+        self.ensure_formula_idle()
         self.grid.undo()
         self.render()
 
-    def finish(self, apply):
-        if apply and not node("grid-cell-editor").hidden:
+    def begin_merge(self, _event):
+        self.ensure_formula_idle()
+        mode = str(node("grid-merge-mode").value)
+        center = bool(node("grid-merge-center").checked)
+        discarded = self.grid.merge_preview(mode)
+        if not discarded:
+            self.grid.merge(mode, center)
+            self.render()
+            return
+        self.merge_pending = (self.grid.bounds, mode, center, discarded)
+        node("grid-merge-lost").textContent = "\n".join(
+            f"{cell_label(r, c)} {value['kind']}: {value['value']}" for r, c, value in discarded
+        )
+        node("grid-merge-confirm").hidden = False
+        node("grid-merge-cancel").focus()
+
+    def cancel_merge(self, _event):
+        self.merge_pending = None
+        node("grid-merge-confirm").hidden = True
+
+    def confirm_merge(self, _event):
+        self.ensure_formula_idle()
+        if self.merge_pending is None:
+            raise ValueError("結合内容を確認してください。")
+        bounds, mode, center, discarded = self.merge_pending
+        if self.grid.bounds != bounds or self.grid.merge_preview(mode) != discarded:
+            self.cancel_merge(None)
+            raise ValueError("選択範囲または内容が変化しました。再度確認してください。")
+        self.grid.merge(mode, center, confirmed=True)
+        self.cancel_merge(None)
+        self.render()
+
+    def update_formula(self):
+        if self.grid is None:
+            return
+        sheet = self.grid.sheet
+        if self.formula_cache_sheet is not sheet:
+            saved = self.grid.render_diagnostics
+            if saved is not None and saved[0] is sheet:
+                self.formula_cache = saved[1]
+                self.cross_links = saved[2]
+            elif self.grid.table.get("layout_version"):
+                _, all_problems, self.cross_links = workbook_engine.recalculate(self.grid.table)
+                sid = sheet["id"]
+                local = {
+                    key[1:]: {dep[1:] for dep in inputs if dep[0] == sid}
+                    for key, inputs in self.cross_links.items()
+                    if key[0] == sid
+                }
+                self.formula_cache = (all_problems.get(sid, {}), local)
+            else:
+                self.formula_cache = diagnostics(sheet, self.grid.table)
+                self.cross_links = {}
+            self.formula_cache_sheet = sheet
+        problems, dependencies = self.formula_cache
+        active = self.formula_target if self.formula_dirty else self.grid.active
+        label = cell_label(*active)
+        if not self.formula_dirty:
+            self.formula_target = active
+            node("grid-formula-text").value = formula_text(self.grid.cell(*active))
+        node("grid-formula-clock").textContent = (
+            "計算時点（UTC）: " + sheet["calculation_at"] + " / " + sheet["calculation_zone"]
+            if sheet.get("calculation_at")
+            else "現在時刻を使わない式"
+        )
+        node("grid-formula-target").textContent = label + (" の未確定数式" if self.formula_dirty else " の数式")
+        refs = dependencies.get(active, set())
+        dependents = {pos for pos, inputs in dependencies.items() if active in inputs}
+        note = problems.get(active, "")
+        if not engine.managed(sheet) and self.grid.cell(*active).get("formula"):
+            note = "旧数式・保存時の結果（未検証）。"
+        node("grid-formula-status").textContent = (
+            note
+            + " 参照元："
+            + "、".join(cell_label(*p) for p in sorted(refs))
+            + "、".join(
+                layout_engine.require_sheet(self.grid.table, p[0])["name"] + "!" + cell_label(*p[1:])
+                for p in sorted(self.cross_links.get((sheet["id"], *active), set()))
+                if p[0] != sheet["id"]
+            )
+            + " / 参照先："
+            + "、".join(cell_label(*p) for p in sorted(dependents))
+            + "、".join(
+                layout_engine.require_sheet(self.grid.table, p[0])["name"] + "!" + cell_label(*p[1:])
+                for p, inputs in self.cross_links.items()
+                if p[0] != sheet["id"] and (sheet["id"], *active) in inputs
+            )
+        )
+        highlights = {p: "source" for p in refs}
+        highlights.update({p: "dependent" for p in dependents if p not in highlights})
+        for pos in self.formula_highlights.keys() | highlights.keys():
+            if self.formula_highlights.get(pos) != highlights.get(pos) and pos in self.rendered_values:
+                self.rendered_values[pos][0].setAttribute("data-formula-reference", highlights.get(pos, ""))
+        self.formula_highlights = highlights
+
+    def filter_functions(self, _event):
+        query = str(node("grid-function-query").value).strip().casefold()
+        picker = node("grid-function-choice")
+        selected = str(picker.value)
+        picker.replaceChildren()
+        for name, spec in engine.FUNCTIONS.items():
+            if query in " ".join((name, *spec[:3])).casefold():
+                add(picker, "option", f"{spec[0]} / {name} — {spec[1]}", value=name)
+        if selected in engine.FUNCTIONS and any(str(option.value) == selected for option in picker.options):
+            picker.value = selected
+        self.function_help(None)
+
+    def function_help(self, _event):
+        name = str(node("grid-function-choice").value)
+        if name not in engine.FUNCTIONS:
+            node("grid-function-help").textContent = "該当する関数がありません。"
+            return
+        category, meaning, args, example, _, _ = engine.FUNCTIONS[name]
+        node(
+            "grid-function-help"
+        ).textContent = (
+            f"{category}：{meaning}。引数：{args}。入力例：={example}。型・引数・範囲の不一致はエラーになります。"
+        )
+
+    def insert_function(self, _event):
+        self.ensure_settled()
+        name = str(node("grid-function-choice").value)
+        if name not in engine.FUNCTIONS:
+            raise ValueError("入力候補から関数を選択してください。")
+        box = node("grid-formula-text")
+        example = engine.FUNCTIONS[name][3]
+        if not self.formula_dirty or not str(box.value):
+            box.value = "=" + example
+        else:
+            box.setRangeText(example, int(box.selectionStart), int(box.selectionEnd), "end")
+        self.formula_dirty = True
+        box.focus()
+        self.update_formula()
+
+    def edit_formula(self, _event):
+        self.formula_dirty = True
+        self.update_formula()
+
+    def insert_reference(self, _event):
+        self.ensure_settled()
+        if not self.formula_dirty:
+            raise ValueError("数式欄を編集してから参照範囲を選択してください。")
+        box = node("grid-formula-text")
+        start, end = int(box.selectionStart), int(box.selectionEnd)
+        box.setRangeText(self.grid.selection, start, end, "end")
+        box.focus()
+        self.update_formula()
+
+    def refresh_cross_named(self, _):
+        sheet = layout_engine.require_sheet(self.grid.table, str(node("grid-cross-sheet").value))
+        choice = node("grid-cross-named")
+        previous = str(choice.value)
+        choice.replaceChildren()
+        add(choice, "option", "セルまたは範囲", value="")
+        for named in sheet.get("data_tables", []):
+            add(choice, "option", named["name"], value=named["id"])
+        if any(str(o.value) == previous for o in choice.options):
+            choice.value = previous
+
+    def insert_cross_reference(self, _):
+        self.ensure_settled()
+        source = layout_engine.require_sheet(self.grid.table, str(node("grid-cross-sheet").value))
+        named = str(node("grid-cross-named").value)
+        if named:
+            target = data_engine.table(source, named)["name"]
+            text = engine.qualified_address(source["name"], target, True)
+        else:
+            refs = str(node("grid-cross-address").value).strip().upper().split(":")
+            if not 1 <= len(refs) <= 2:
+                raise ValueError("別シートの参照はA1またはA1:B2です。")
+            for value in refs:
+                r, c, *_ = engine.reference(value)
+                if not 0 <= r < len(source["rows"]) or not 0 <= c < len(source["columns"]):
+                    raise ValueError("別シートのセル範囲を確認してください。")
+            text = engine.qualified_address(source["name"], refs[0], False, refs[1] if len(refs) == 2 else None)
+        box = node("grid-formula-text")
+        if not self.formula_dirty and not str(box.value):
+            box.value = "=" + text
+        else:
+            box.setRangeText(text, int(box.selectionStart), int(box.selectionEnd), "end")
+        self.formula_dirty = True
+        box.focus()
+        self.update_formula()
+
+    def commit_formula(self, _event):
+        self.ensure_settled()
+        if self.formula_target is None:
+            raise ValueError("数式の対象セルを選択してください。")
+        previous = self.grid.anchor, self.grid.active
+        try:
+            self.grid.select(*self.formula_target)
+            self.grid.write(str(node("grid-formula-text").value), kind="formula")
+        except ValueError:
+            self.grid.anchor, self.grid.active = previous
+            raise
+        self.formula_dirty = False
+        self.render()
+
+    def cancel_formula(self, _event):
+        self.formula_dirty = False
+        self.update_formula()
+
+    def clear_cells(self, _event):
+        self.ensure_formula_idle()
+        self.grid.clear()
+        self.render()
+
+    def ensure_formula_idle(self):
+        if self.formula_dirty:
+            raise ValueError("未確定の数式欄を先に確定または取り消してください。")
+
+    def ensure_settled(self):
+        if not node("grid-cell-editor").hidden:
             raise ValueError("セルの確定または取消を先に実行してください。")
+
+    def copy_batch(self, cut=False, event=None):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        data = self.grid.copy_range()
+        text = tsv(data)
+        self.clipboard = (self.grid.table["id"], self.grid.sheet_index, self.grid.bounds, data, cut)
+        box = node("grid-paste-text")
+        box.value = text
+        if event is not None:
+            event.clipboardData.setData("text/plain", text)
+            event.preventDefault()
+        else:
+            box.focus()
+            box.select()
+        self.message(
+            "切り取り元は貼付確定まで保持します。"
+            if cut
+            else "範囲をコピーしました。TSVは文字列として外部へ渡せます。"
+        )
+
+    def paste_batch(self, external=False, event=None):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        mode = str(node("grid-paste-mode").value)
+        if external or event is not None:
+            if event is not None:
+                event.preventDefault()
+                text = str(event.clipboardData.getData("text/plain"))
+            else:
+                text = str(node("grid-paste-text").value)
+            data = parse_tsv(text)
+            # 外部TSVに型・書式・数式はない。すべて文字列で読み込む。
+            self.grid.paste_range(data, "values")
+        else:
+            if self.clipboard is None:
+                raise ValueError("先に範囲をコピーしてください。")
+            table, idx, bounds, data, cut = self.clipboard
+            if cut and (table != self.grid.table["id"] or idx != self.grid.sheet_index):
+                raise ValueError("別シートへの切り取りは未対応です。元データは保持します。")
+            self.grid.paste_range(data, mode, (bounds, data) if cut else None)
+            if cut:
+                self.clipboard = None
+        self.render()
+
+    def clear_batch(self, _event):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        self.grid.clear_range(str(node("grid-clear-mode").value))
+        self.render()
+
+    def fill_batch(self, _event):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        self.grid.fill_range(
+            str(node("grid-fill-direction").value),
+            int(node("grid-fill-count").value),
+            node("grid-fill-series").checked,
+        )
+        self.render()
+
+    def keyboard_fill(self, direction):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        r1, r2, c1, c2 = self.grid.bounds
+        if direction == "down" and r2 > r1:
+            source, count = (r1, r1, c1, c2), r2 - r1
+        elif direction == "right" and c2 > c1:
+            source, count = (r1, r2, c1, c1), c2 - c1
+        else:
+            raise ValueError("複製元と複製先を選択してください。")
+        old = self.grid.anchor, self.grid.active
+        try:
+            self.grid.select(source[0], source[2])
+            self.grid.select(source[1], source[3], True)
+            self.grid.fill_range(direction, count, False)
+        finally:
+            self.grid.anchor, self.grid.active = old
+        self.render()
+
+    def search_batch(self, _event):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        query, mode = str(node("grid-search-query").value), str(node("grid-search-mode").value)
+        matches = self.grid.find_range(query, mode, node("grid-search-whole").checked)
+        self.search_context = (self.grid.table["id"], self.grid.sheet_index, query, mode, matches)
+        result = node("grid-search-results")
+        result.replaceChildren()
+        for i, (r, c, text) in enumerate(matches):
+            add(result, "option", f"{cell_label(r, c)}: {text}", value=i)
+        self.message(f"{len(matches)}件見つかりました。")
+
+    def move_to_match(self, _event):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        matches = self.current_matches()
+        value = str(node("grid-search-results").value)
+        if value == "":
+            raise ValueError("検索結果を選択してください。")
+        r, c, _ = matches[int(value)]
+        self.grid.select(r, c)
+        self.render()
+
+    def current_matches(self):
+        if self.search_context is None:
+            raise ValueError("先に検索してください。")
+        table, idx, query, mode, matches = self.search_context
+        if (table, idx, query, mode) != (
+            self.grid.table["id"],
+            self.grid.sheet_index,
+            str(node("grid-search-query").value),
+            str(node("grid-search-mode").value),
+        ):
+            raise ValueError("検索条件が変化しました。再度検索してください。")
+        return matches
+
+    def begin_replace(self, every):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        matches = self.current_matches()
+        selected = str(node("grid-search-results").value)
+        if not every and selected == "":
+            raise ValueError("置換する検索結果を選択してください。")
+        chosen = matches if every else [matches[int(selected)]]
+        if not chosen:
+            raise ValueError("置換するセルがありません。")
+        text = str(node("grid-replace-text").value)
+        self.replace_pending = (self.search_context, chosen, text)
+        node("grid-replace-list").textContent = "\n".join(f"{cell_label(r, c)}: {value}" for r, c, value in chosen)
+        node("grid-replace-confirm").hidden = False
+        node("grid-replace-cancel").focus()
+
+    def cancel_replace(self, _event):
+        self.replace_pending = None
+        node("grid-replace-confirm").hidden = True
+
+    def confirm_replace(self, _event):
+        self.ensure_formula_idle()
+        self.ensure_settled()
+        self.current_matches()
+        if self.replace_pending is None:
+            raise ValueError("置換内容を確認してください。")
+        context, chosen, text = self.replace_pending
+        if context != self.search_context or text != str(node("grid-replace-text").value):
+            raise ValueError("置換内容が変化しました。再度確認してください。")
+        self.grid.replace_range(chosen, context[2], text, context[3])
+        self.cancel_replace(None)
+        self.search_context = None
+        node("grid-search-results").replaceChildren()
+        self.render()
+
+    def update_mixed(self, _event=None):
+        indicator = node("grid-format-mixed")
+        if not indicator.closest("details").open or self.grid is None:
+            return
+        mixed = self.grid.mixed_format()
+        labels = [str(node("grid-format-" + key).labels[0].textContent) for key in mixed]
+        indicator.textContent = "混在: " + "、".join(labels) if mixed else "共通書式"
+
+    @staticmethod
+    def format_options(key):
+        if key == "number_format":
+            return [
+                ("standard", "標準"),
+                ("text", "文字列"),
+                ("integer", "整数"),
+                ("date", "日付"),
+                ("time", "時刻"),
+                ("datetime", "日時"),
+            ] + [
+                (f"{name}:{n}", f"{label} 小数{n}桁")
+                for name, label in (
+                    ("decimal", "数値"),
+                    ("group", "桁区切り"),
+                    ("percent", "割合"),
+                    ("currency:JPY", "円"),
+                    ("currency:USD", "米ドル"),
+                    ("currency:EUR", "ユーロ"),
+                    ("currency:GBP", "英ポンド"),
+                )
+                for n in range(7)
+            ]
+        labels = {
+            "sans": "ゴシック系",
+            "serif": "明朝系",
+            "mono": "等幅",
+            "left": "左",
+            "center": "中央",
+            "right": "右",
+            "top": "上",
+            "middle": "中央",
+            "bottom": "下",
+            "horizontal": "横",
+            "vertical": "縦",
+            "rotated": "横倒し",
+            "minus": "負号",
+            "parentheses": "括弧",
+            "zero": "0",
+            "blank": "空表示",
+            "dash": "ダッシュ",
+        }
+        return [
+            (str(v), "有効" if v is True else "無効" if v is False else labels.get(v, str(v))) for v in FIELDS[key]
+        ]
+
+    def format_patch(self):
+        values = {}
+        for key in FIELDS:
+            raw = str(node("grid-format-" + key).value).strip()
+            if not raw:
+                continue
+            if raw == "reset":
+                values[key] = None
+            elif key in ("bold", "italic", "underline", "strikethrough", "wrap"):
+                values[key] = raw == "True"
+            elif key in ("font_size", "indent"):
+                values[key] = int(raw)
+            else:
+                values[key] = raw
+        return values
+
+    def preview_format(self, _event):
+        patch = self.format_patch()
+        node("grid-format-example").textContent = "例: " + " / ".join(
+            display({"input": {"kind": "number", "value": v}, "style": patch}) for v in (0.125, -1234.5, 0)
+        )
+
+    def apply_format(self, _event):
+        self.ensure_formula_idle()
+        self.grid.format(self.format_patch())
+        for key in FIELDS:
+            node("grid-format-" + key).value = ""
+        self.render()
+
+    def copy_format(self, _event):
+        self.copied_formats = self.grid.copy_format()
+        self.message("文字・表示書式をコピーしました。値・罫線は含みません。")
+
+    def paste_format(self, _event):
+        self.ensure_formula_idle()
+        self.grid.paste_format(self.copied_formats)
+        self.render()
+
+    def redo(self, _event):
+        self.ensure_formula_idle()
+        self.grid.redo()
+        self.render()
+
+    def use_chart_range(self, _event):
+        r1, r2, c1, c2 = self.grid.bounds
+        if r1 == r2:
+            raise ValueError("見出しと明細の範囲を選択してください。")
+        table, sheet = self.grid.table["id"], self.grid.sheet["id"]
+        self.finish(True)
+        self.chart_source(table, sheet, (r1, r2, c1, c2))
+
+    def finish(self, apply):
+        if apply and (
+            not node("grid-cell-editor").hidden
+            or self.merge_pending is not None
+            or self.replace_pending is not None
+            or self.rule_controls.removal is not None
+            or self.sheet_removal is not None
+            or self.formula_dirty
+        ):
+            raise ValueError("セルの確定または取消を先に実行してください。")
+        if not apply and self.calculation_pending is not None:
+            self.stop_calculation()
         self.positions[self.grid.table["id"]] = self.grid.sheet_index, self.grid.active, self.grid.anchor
         if apply:
             self.commit(self.grid.table)
@@ -442,7 +1427,77 @@ class Editor:
                 t.button("表の編集を取消", type="button", on_click=self.safe(lambda _: self.finish(False)))
             t.label("シート", for_="grid-sheet")
             t.select(id="grid-sheet", on_change=self.safe(self.select_sheet))
+            t.div(
+                id="grid-sheet-tabs",
+                classes="row",
+                on_click=self.safe(self.select_sheet_tab),
+                aria_label="シートタブ",
+            )
+            with t.details():
+                t.summary("シートの管理")
+                t.p(id="grid-sheet-status", role="status")
+                t.label("シート名（追加・改名・複製）", for_="grid-sheet-name")
+                t.input(id="grid-sheet-name", type="text")
+                t.label("追加するシートの行数", for_="grid-sheet-rows")
+                t.input(id="grid-sheet-rows", type="number", min=1, max=LIMITS["row"], value=10)
+                t.label("追加するシートの列数", for_="grid-sheet-columns")
+                t.input(id="grid-sheet-columns", type="number", min=1, max=LIMITS["column"], value=5)
+                for label, action in (
+                    ("シートを追加", "add"),
+                    ("シート名を変更", "rename"),
+                    ("シートを複製", "duplicate"),
+                    ("シートを左へ", "up"),
+                    ("シートを右へ", "down"),
+                    ("本文の初期シートに指定", "initial"),
+                ):
+                    t.button(
+                        label, type="button", on_click=self.safe(lambda _, key=action: self.sheet_action(key))
+                    )
+                t.button(
+                    "シートを非表示",
+                    id="grid-sheet-hide",
+                    type="button",
+                    on_click=self.safe(lambda _: self.sheet_action("hide")),
+                )
+                t.button("シートを削除", type="button", on_click=self.safe(self.prepare_sheet_remove))
+                with t.div(
+                    id="grid-sheet-remove-confirm", hidden=True, role="group", aria_label="シート削除の確認"
+                ):
+                    t.p(id="grid-sheet-remove-impact")
+                    t.button(
+                        "シート削除を取消",
+                        id="grid-sheet-remove-cancel",
+                        type="button",
+                        on_click=self.cancel_sheet_remove,
+                    )
+                    t.button("シートの削除を確定", type="button", on_click=self.safe(self.confirm_sheet_remove))
             t.p(id="grid-message", role="status", aria_live="polite")
+            with t.details():
+                t.summary("数式バー")
+                t.p(id="grid-formula-target")
+                t.label("数式（=から始める）", for_="grid-formula-text")
+                t.input(id="grid-formula-text", type="text", on_input=self.safe(self.edit_formula))
+                t.button("選択範囲を数式へ挿入", type="button", on_click=self.safe(self.insert_reference))
+                t.label("参照するシート", for_="grid-cross-sheet")
+                t.select(id="grid-cross-sheet", on_change=self.safe(self.refresh_cross_named))
+                t.label("名前付き明細またはセル", for_="grid-cross-named")
+                t.select(id="grid-cross-named")
+                t.label("別シートのセルまたは範囲", for_="grid-cross-address")
+                t.input(id="grid-cross-address", type="text")
+                t.button("別シートの参照を挿入", type="button", on_click=self.safe(self.insert_cross_reference))
+                t.button("数式を確定", type="button", on_click=self.safe(self.commit_formula))
+                t.button("数式欄を取消", type="button", on_click=self.safe(self.cancel_formula))
+                t.p(id="grid-formula-status", role="status")
+                t.p(id="grid-formula-clock", role="status")
+                t.label("用途・関数名で候補検索", for_="grid-function-query")
+                t.input(id="grid-function-query", type="text", on_input=self.safe(self.filter_functions))
+                t.label("関数候補", for_="grid-function-choice")
+                t.select(id="grid-function-choice", on_change=self.safe(self.function_help))
+                t.p(id="grid-function-help", role="status")
+                t.button("関数の入力例を挿入", type="button", on_click=self.safe(self.insert_function))
+            with t.details(on_toggle=self.safe(self.refresh_chart)):
+                t.summary("関連グラフの更新プレビュー")
+                t.div(id="grid-live-charts", aria_label="未保存の同じ表のグラフ結果")
             t.p("矢印で移動、Shift＋矢印で範囲選択、Enter/F2で編集、Alt＋Enterで改行。")
             with t.div(classes="row"):
                 t.button(
@@ -458,13 +1513,102 @@ class Editor:
                 t.button(
                     "選択セルを消去",
                     type="button",
-                    on_click=self.safe(lambda _: (self.grid.clear(), self.render())),
+                    on_click=self.safe(self.clear_cells),
                 )
                 t.button("行列・セルの操作を元に戻す", type="button", on_click=self.safe(self.undo))
+                t.button("表計算の操作をやり直す", type="button", on_click=self.safe(self.redo))
+            with t.details():
+                t.summary("罫線")
+                t.label("描画方法", for_="grid-pen-mode")
+                with t.select(id="grid-pen-mode", on_change=self.safe(self.pen_mode)):
+                    for value, label in (("select", "選択"), ("pen", "罫線ペン"), ("eraser", "消しゴム")):
+                        t.option(label, value=value)
+                t.p("ペン・消しゴムはセルの辺に沿ってなぞります。指を離すと一操作として確定します。")
+                t.label("罫線の位置", for_="grid-border-placement")
+                with t.select(id="grid-border-placement"):
+                    for value, label in (
+                        ("top", "上"),
+                        ("bottom", "下"),
+                        ("left", "左"),
+                        ("right", "右"),
+                        ("outer", "外枠"),
+                        ("vertical", "内側の縦だけ"),
+                        ("horizontal", "内側の横だけ"),
+                        ("grid", "格子"),
+                        ("diagonal_down", "右下への斜線"),
+                        ("diagonal_up", "右上への斜線"),
+                        ("none", "罫線なし"),
+                    ):
+                        t.option(label, value=value)
+                t.label("線種", for_="grid-border-line")
+                with t.select(id="grid-border-line", on_change=self.safe(self.border_preview)):
+                    for value, label in (
+                        ("solid", "実線"),
+                        ("double", "二重線"),
+                        ("dotted", "点線"),
+                        ("dashed", "破線"),
+                    ):
+                        t.option(label, value=value)
+                t.label("線幅（1〜6px）", for_="grid-border-width")
+                t.input(
+                    id="grid-border-width",
+                    type="number",
+                    min=1,
+                    max=6,
+                    value=1,
+                    on_input=self.safe(self.border_preview),
+                )
+                with t.div(classes="row"):
+                    for width, label in ((1, "細"), (2, "中"), (4, "太")):
+                        t.button(
+                            label,
+                            type="button",
+                            on_click=self.safe(
+                                lambda _, n=width: (
+                                    setattr(node("grid-border-width"), "value", str(n)),
+                                    self.border_preview(None),
+                                )
+                            ),
+                        )
+                t.label("罫線色（RGB）", for_="grid-border-color")
+                t.input(
+                    id="grid-border-color", type="color", value="#223366", on_input=self.safe(self.border_preview)
+                )
+                with t.div(classes="row"):
+                    for color, label in (
+                        ("#223366", "紺"),
+                        ("#808080", "灰"),
+                        ("#d03030", "赤"),
+                        ("#111111", "黒"),
+                    ):
+                        t.button(
+                            label,
+                            type="button",
+                            on_click=self.safe(
+                                lambda _, v=color: (
+                                    setattr(node("grid-border-color"), "value", v),
+                                    self.border_preview(None),
+                                )
+                            ),
+                        )
+                t.p("罫線の見本", id="grid-border-sample")
+                t.p(id="grid-border-hint", role="status")
+                t.button("選択範囲に罫線を適用", type="button", on_click=self.safe(self.apply_border))
+                with t.label():
+                    t.input(
+                        id="grid-show-guides",
+                        type="checkbox",
+                        checked=True,
+                        on_change=self.safe(lambda _: self.render()),
+                    )
+                    t.span("補助グリッドを表示")
             t.div(
                 id="grid-scroll",
                 classes="native-grid-scroll",
                 on_keydown=self.safe(self.key),
+                on_copy=self.safe(lambda e: self.copy_batch(False, e)),
+                on_cut=self.safe(lambda e: self.copy_batch(True, e)),
+                on_paste=self.safe(lambda e: self.paste_batch(event=e)),
                 on_dblclick=self.safe(self.edit),
                 on_pointerdown=self.safe(self.pointer_down),
                 on_pointermove=self.safe(self.pointer_move),
@@ -483,8 +1627,159 @@ class Editor:
                 with t.select(id="grid-value-kind"):
                     t.option("文字列", value="text")
                     t.option("数値", value="number")
+                    t.option("数式（=から）", value="formula")
+                    for label, kind in (
+                        ("日付", "date"),
+                        ("時刻", "time"),
+                        ("日時", "datetime"),
+                        ("真偽値", "boolean"),
+                        ("エラー値", "error"),
+                    ):
+                        t.option(label, value=kind)
                 t.button("セル入力を確定", type="button", on_click=self.safe(lambda _: self.finish_cell()))
+                t.button(
+                    "計算を中断（入力を保持）",
+                    id="grid-calculation-cancel",
+                    hidden=True,
+                    type="button",
+                    on_click=self.stop_calculation,
+                )
                 t.button("セル入力を取消", type="button", on_click=self.cancel_cell)
+            with t.details(id="grid-batch-controls", on_toggle=self.safe(self.batch_toggle)):
+                t.summary("コピー・連続入力・検索置換")
+                t.button("範囲をコピー", type="button", on_click=self.safe(lambda _: self.copy_batch()))
+                t.button("範囲を切り取り", type="button", on_click=self.safe(lambda _: self.copy_batch(True)))
+                t.label("貼り付ける形式", for_="grid-paste-mode")
+                with t.select(id="grid-paste-mode"):
+                    for key, label in (
+                        ("all", "すべて"),
+                        ("values", "値のみ"),
+                        ("formats", "書式のみ"),
+                        ("transpose", "行列入れ替え"),
+                        ("formulas", "式のみ"),
+                    ):
+                        t.option(label, value=key)
+                t.button(
+                    "コピーした範囲を貼り付け", type="button", on_click=self.safe(lambda _: self.paste_batch())
+                )
+                t.label("外部のタブ区切り文字列（文字列のみ、式は実行しない）", for_="grid-paste-text")
+                t.textarea(id="grid-paste-text", rows=4)
+                t.button(
+                    "TSVを値として貼り付け", type="button", on_click=self.safe(lambda _: self.paste_batch(True))
+                )
+                t.label("消去対象", for_="grid-clear-mode")
+                with t.select(id="grid-clear-mode"):
+                    for key, label in (("values", "内容のみ"), ("formats", "書式のみ"), ("all", "内容と書式")):
+                        t.option(label, value=key)
+                t.button("選択範囲を消去", type="button", on_click=self.safe(self.clear_batch))
+                t.label("連続入力の方向", for_="grid-fill-direction")
+                with t.select(id="grid-fill-direction"):
+                    t.option("下", value="down")
+                    t.option("右", value="right")
+                t.label("追加する行または列の数", for_="grid-fill-count")
+                t.input(id="grid-fill-count", type="number", min=1, max=LIMITS["row"], value=1)
+                with t.label():
+                    t.input(id="grid-fill-series", type="checkbox")
+                    t.span("数値・日付の連続値（オフは複製）")
+                t.button("選択範囲から連続入力", type="button", on_click=self.safe(self.fill_batch))
+                t.p("フィルハンドルで下・右へドラッグ。Ctrl+D/Rで選択範囲内を複製できます。")
+                t.label("検索語", for_="grid-search-query")
+                t.input(id="grid-search-query", type="text")
+                t.label("検索対象", for_="grid-search-mode")
+                with t.select(id="grid-search-mode"):
+                    t.option("表示値", value="values")
+                    t.option("数式", value="formulas")
+                with t.label():
+                    t.input(id="grid-search-whole", type="checkbox", checked=True)
+                    t.span("シート全体（オフは選択範囲）")
+                t.button("セルを検索", type="button", on_click=self.safe(self.search_batch))
+                t.label("検索結果", for_="grid-search-results")
+                t.select(id="grid-search-results")
+                t.button("選択した結果へ移動", type="button", on_click=self.safe(self.move_to_match))
+                t.label("置換後の文字列", for_="grid-replace-text")
+                t.input(id="grid-replace-text", type="text")
+                t.button(
+                    "選択した一件を置換", type="button", on_click=self.safe(lambda _: self.begin_replace(False))
+                )
+                t.button(
+                    "検索結果を一括置換", type="button", on_click=self.safe(lambda _: self.begin_replace(True))
+                )
+                with t.div(id="grid-replace-confirm", hidden=True, classes="panel", role="alert"):
+                    t.p("置換対象を確認してください。")
+                    t.pre(id="grid-replace-list")
+                    t.button("置換を取消", id="grid-replace-cancel", type="button", on_click=self.cancel_replace)
+                    t.button("対象を置換する", type="button", on_click=self.safe(self.confirm_replace))
+            with t.details(on_toggle=self.update_mixed):
+                t.summary("文字・表示書式")
+                t.p(id="grid-format-mixed", role="status")
+                for key, label in (
+                    ("font", "フォント"),
+                    ("font_size", "文字サイズ"),
+                    ("bold", "太字"),
+                    ("italic", "斜体"),
+                    ("underline", "下線"),
+                    ("strikethrough", "取り消し線"),
+                    ("alignment", "横揃え"),
+                    ("vertical", "縦揃え"),
+                    ("indent", "インデント"),
+                    ("wrap", "折り返し"),
+                    ("orientation", "文字の向き"),
+                    ("negative", "負数"),
+                    ("zero", "ゼロ"),
+                    ("number_format", "表示形式"),
+                ):
+                    t.label(label, for_="grid-format-" + key)
+                    with t.select(id="grid-format-" + key, on_change=self.safe(self.preview_format)):
+                        t.option("変更しない", value="")
+                        t.option("既定に戻す", value="reset")
+                        for value, option in self.format_options(key):
+                            t.option(option, value=str(value))
+                for key, label in (("foreground", "文字色"), ("background", "背景色")):
+                    t.label(label + "（#RRGGBB、空欄は変更しない）", for_="grid-format-" + key)
+                    t.input(id="grid-format-" + key, type="text", placeholder="#223366")
+                t.p(id="grid-format-example", role="status")
+                t.button("選択範囲に文字・表示書式を適用", type="button", on_click=self.safe(self.apply_format))
+                t.button(
+                    "文字・表示書式を解除",
+                    type="button",
+                    on_click=self.safe(lambda _: (self.grid.clear_format(), self.render())),
+                )
+                t.button("文字・表示書式をコピー", type="button", on_click=self.safe(self.copy_format))
+                t.button("文字・表示書式を貼り付け", type="button", on_click=self.safe(self.paste_format))
+                for name, label in (
+                    ("heading", "見出し書式"),
+                    ("stripe", "交互色"),
+                    ("total", "最終行を合計書式"),
+                ):
+                    t.button(
+                        label,
+                        type="button",
+                        on_click=self.safe(lambda _, n=name: (self.grid.format_preset(n), self.render())),
+                    )
+            self.data_controls.controls()
+            self.pivot_controls.controls()
+            self.rule_controls.controls()
+            if self.chart_source:
+                t.button("選択範囲をグラフ元に指定", type="button", on_click=self.safe(self.use_chart_range))
+            with t.details():
+                t.summary("セルの結合・解除")
+                t.label("結合範囲", for_="grid-merge-mode")
+                with t.select(id="grid-merge-mode"):
+                    t.option("長方形", value="rectangle")
+                    t.option("行ごと", value="rows")
+                    t.option("列ごと", value="columns")
+                with t.label():
+                    t.input(id="grid-merge-center", type="checkbox")
+                    t.span("結合して中央揃え")
+                t.button("結合する", type="button", on_click=self.safe(self.begin_merge))
+                t.button(
+                    "結合を解除", type="button", on_click=self.safe(lambda _: (self.grid.unmerge(), self.render()))
+                )
+                with t.div(id="grid-merge-confirm", hidden=True, classes="panel", role="alert"):
+                    t.p("左上以外の入力が空欄になります。対象番地と内容を確認してください。")
+                    t.pre(id="grid-merge-lost")
+                    t.button("結合を取消", id="grid-merge-cancel", type="button", on_click=self.cancel_merge)
+                    t.button("左上だけ残して結合", type="button", on_click=self.safe(self.confirm_merge))
             for axis, label in (("row", "行"), ("column", "列")):
                 with t.details():
                     t.summary(label + "の操作")
