@@ -7,6 +7,76 @@ const stages=require("./screen_stages.json");
 function expected(stage) {
   return new Set(Object.keys(screens).filter(id=>(stages[id]||"portal")===stage));
 }
+// fullPage撮影中に非同期描画でページの高さや対象の位置が変化した場合は、
+// 不一致の2枚を成果物にせず、同じ画面の実描画が安定した時点で撮り直す。
+async function capturePair(page,target,id,mode) {
+  const geometry=()=>target.evaluate((element,labels)=>new Promise((resolve,reject)=>{
+    // 引用移動のsmooth scrollも含め、実画面の位置が3フレーム連続で同じになるまで待つ。
+    // 位置の変化を無視せず、継続するスクロールやレイアウト変化は期限内に失敗させる。
+    let previous,last,stable=0,frames=0,done=false;
+    const finish=(complete,value)=>{
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      complete(value);
+    };
+    const failure=()=>finish(reject,Error("画面位置が安定しません: "+JSON.stringify({...labels,frames,last})));
+    const timer=setTimeout(failure,2500);
+    function sample(){
+      if(done)return;
+      const {x,y,width,height}=element.getBoundingClientRect();
+      const root=document.documentElement,body=document.body;
+      last={x:x+scrollX,y:y+scrollY,width,height,scrollX,scrollY,
+        viewport:[innerWidth,innerHeight],document:[root.scrollWidth,root.scrollHeight,body.scrollWidth,body.scrollHeight]};
+      const current=JSON.stringify(last);
+      stable=current===previous?stable+1:1;
+      previous=current;
+      frames++;
+      if(stable>=3)finish(resolve,last);
+      else if(frames>=120)failure();
+      else requestAnimationFrame(sample);
+    }
+    document.fonts.ready.then(()=>requestAnimationFrame(sample),error=>finish(reject,error));
+  }),{id,mode});
+  const dimensions=png=>[png.readUInt32BE(16),png.readUInt32BE(20)];
+  const sameGeometry=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const sameLayout=({scrollX:ax,scrollY:ay,...a},{scrollX:bx,scrollY:by,...b})=>sameGeometry(a,b);
+  async function restoreScroll(before,raw){
+    // Chromiumのモバイル全画面撮影は、撮影後にビューポートを復元すると
+    // スクロール位置をずらす場合がある。次の画像も同じ実座標で開始する。
+    if(raw.scrollX===before.scrollX&&raw.scrollY===before.scrollY)return raw;
+    await target.evaluate((_,position)=>window.scrollTo({
+      left:position.scrollX,top:position.scrollY,behavior:"instant"
+    }),before);
+    return geometry();
+  }
+  const initial=await target.evaluate(el=>[el.style.getPropertyValue("outline"),el.style.getPropertyPriority("outline")]);
+  const restore=()=>target.evaluate((el,[value,priority])=>el.style.setProperty("outline",value,priority),initial);
+  let observation;
+  for(let attempt=1;attempt<=3;attempt++){
+    await target.waitFor({state:"visible"});
+    const before=await geometry();
+    const original=await page.screenshot({fullPage:true,animations:"disabled"});
+    const rawMiddle=await geometry(),middle=await restoreScroll(before,rawMiddle);
+    let marked,rawAfter,after;
+    try{
+      await target.evaluate(el=>el.style.setProperty("outline","3px solid #b42318"));
+      marked=await page.screenshot({fullPage:true,animations:"disabled"});
+      rawAfter=await geometry();
+      after=await restoreScroll(before,rawAfter);
+    } finally { await restore(); }
+    const originalSize=dimensions(original),markedSize=dimensions(marked);
+    observation={id,mode,attempt,before,rawMiddle,middle,rawAfter,after,originalSize,markedSize};
+    if(sameLayout(before,rawMiddle)&&sameLayout(before,rawAfter)&&
+        sameGeometry(before,middle)&&sameGeometry(middle,after)&&
+        originalSize[0]===markedSize[0]&&originalSize[1]===markedSize[1]){
+      assert.ok(!original.equals(marked),id+" "+mode+" 赤枠が画面に反映されません");
+      return [original,marked];
+    }
+    console.log("guide capture layout changed",JSON.stringify(observation));
+  }
+  assert.fail("原画と赤枠の実画面が安定しません: "+JSON.stringify(observation));
+}
 function createCapture(stage,captured=new Set()) {
   fs.mkdirSync("build/evidence/screenshots",{recursive:true});
   const guideIds=JSON.parse(require("node:child_process").execFileSync(
@@ -71,11 +141,9 @@ function createCapture(stage,captured=new Set()) {
           });
           assert.deepEqual(issues,[],id+" "+mode);
           const prefix = path.join(guideDir,id+"-"+mode);
-          await page.screenshot({path:prefix+"-original.png",fullPage:true,animations:"disabled"});
-          await target.evaluate(element => element.style.outline = "3px solid #b42318");
-          await page.screenshot({path:prefix+"-marked.png",fullPage:true,animations:"disabled"});
-          assert.ok(!fs.readFileSync(prefix+"-original.png").equals(fs.readFileSync(prefix+"-marked.png")),id+" 赤枠が画面に反映されません");
-          await target.evaluate(element => element.style.removeProperty("outline"));
+          const [original,marked]=await capturePair(page,target,id,mode);
+          fs.writeFileSync(prefix+"-original.png",original);
+          fs.writeFileSync(prefix+"-marked.png",marked);
         }
         await page.locator("html").evaluate((root,value) => value===null?root.removeAttribute("data-mode"):root.setAttribute("data-mode",value),previous);
       }
@@ -87,4 +155,4 @@ function createCapture(stage,captured=new Set()) {
 
   return {captureOn,captured,complete:()=>assert.deepEqual(captured,expected(stage))};
 }
-module.exports={createCapture,expected};
+module.exports={createCapture,expected,capturePair};

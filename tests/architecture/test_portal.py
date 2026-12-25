@@ -789,6 +789,151 @@ assert.throws(()=>pngInfo(Buffer.concat([image,Buffer.from("extra")]),"extra"));
         check=True,
     )
 
+    # 原画の直後に遅延描画が完了した場合は、同じ実画面を再撮影する。
+    # 変化し続ける場合は、上限まで失敗した組の画像を採用しない。
+    stable_marked = tmp_path / "marked.png"
+    stable_marked.write_bytes(_png(1280, 900, 1))
+    taller_original = tmp_path / "taller-original.png"
+    taller_original.write_bytes(_png(1280, 901, 0))
+    taller_marked = tmp_path / "taller-marked.png"
+    taller_marked.write_bytes(_png(1280, 901, 1))
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict"),fs=require("node:fs");
+const {capturePair}=require("./tests/e2e/guide_capture.cjs");
+const images=process.argv.slice(1).map(p=>fs.readFileSync(p));
+async function run(continuous,movement="none"){
+  let height=900,calls=0,frames=0,outline="1px solid blue",priority="important";
+  const element={getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
+    getPropertyValue:()=>outline,getPropertyPriority:()=>priority,
+    setProperty:(_,value,next="")=>{outline=value;priority=next;}
+  }};
+  const geometry={scrollWidth:1280,get scrollHeight(){return height;}};
+  global.document={fonts:{ready:Promise.resolve()},documentElement:geometry,body:geometry};
+  Object.assign(global,{scrollX:0,scrollY:0,innerWidth:1280,innerHeight:720,requestAnimationFrame:f=>{
+    frames++;
+    if(movement==="never"||(movement==="settles"&&frames<=8))global.scrollY++;
+    f();
+  },window:{scrollTo:position=>{
+    assert.equal(position.behavior,"instant");
+    if(movement!=="no-restore"){global.scrollX=position.left;global.scrollY=position.top;}
+  }}});
+  const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(element,...args)};
+  const page={screenshot:async options=>{
+    assert.deepEqual(options,{fullPage:true,animations:"disabled"});
+    const marked=outline==="3px solid #b42318";
+    assert.equal(marked,calls%2===1);
+    if(movement==="settles")assert.equal(global.scrollY,8,"移動中の画面を撮影してはいけない");
+    if(movement==="capture-scroll")assert.equal(global.scrollY,0,"同じ実座標で開始する");
+    const result=images[(height===900?0:2)+Number(marked)];
+    calls++;
+    if(continuous||(movement==="none"&&calls===1))height=height===900?901:900;
+    if(movement==="capture-scroll"||movement==="no-restore")global.scrollY+=40;
+    return result;
+  }};
+  if(movement==="never"){
+    await assert.rejects(()=>capturePair(page,target,"moving","dark"),/moving.*dark.*frames.*120/);
+    assert.equal(calls,0);
+  } else if(movement==="settles"||movement==="capture-scroll"){
+    assert.deepEqual(await capturePair(page,target,"settled","light"),images.slice(0,2));
+    assert.equal(calls,2);
+  } else if(continuous||movement==="no-restore"){
+    await assert.rejects(()=>capturePair(page,target,"unstable","dark"),/unstable.*dark.*attempt.*3/);
+    assert.equal(calls,6);
+  } else {
+    assert.deepEqual(await capturePair(page,target,"delayed","light"),images.slice(2));
+    assert.equal(calls,4);
+  }
+  assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");
+}
+(async()=>{await run(false);await run(true);await run(false,"settles");await run(false,"never");
+  await run(false,"capture-scroll");await run(false,"no-restore")})()
+  .catch(e=>{console.error(e);process.exitCode=1});
+""",
+            str(valid_png),
+            str(stable_marked),
+            str(taller_original),
+            str(taller_marked),
+        ],
+        check=True,
+    )
+
+    # 分離する案内工程は新規合成DBだけを使う。実HTTPの入口と応答分類を単独で検査する。
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict");
+const {seedGuideRoles}=require("./tests/e2e/guide_check.cjs");
+const origin="http://127.0.0.1:8042/",id="a".repeat(32);
+const identities={
+  "browser-fixture":{subject:"browser-user",admin:true,auditor:true},
+  "editor-fixture":{subject:"writer",admin:false,auditor:false},
+  "review-fixture":{subject:"reviewer",admin:true,auditor:false},
+  "reader-fixture":{subject:"reader",admin:false,auditor:false},
+  "reader-fixture-auditor":{subject:"usage-auditor",admin:false,auditor:true}
+};
+function fixture(fault=""){
+  let group=null,requests=[];
+  const request=async(url,options)=>{
+    assert.equal(url.origin,new URL(origin).origin);
+    assert.equal(options.redirect,"error");
+    assert.equal(options.headers["X-Test-Screen"],"fixture");
+    const token=options.headers.Authorization.slice(7),method=options.method,path=url.pathname;
+    requests.push([token,method,path]);
+    const response=(status,value)=>({status,json:async()=>value});
+    if(path==="/api/me")return response(200,{...identities[token],
+      ...(fault==="identity" && token==="editor-fixture"?{admin:true}:{})});
+    if(method==="POST"){
+      assert.equal(token,"browser-fixture");
+      assert.equal(path,"/api/groups");
+      assert.equal(group,null);
+      const body=JSON.parse(options.body);
+      assert.deepEqual(body.leaders,["browser-user","reviewer"]);
+      assert.deepEqual(body.members,["writer"]);
+      group={...body,id,generation:1,is_member:true};
+      return response(201,group);
+    }
+    if(method==="PUT"){
+      assert.equal(path,"/api/groups/"+id);
+      assert.deepEqual(JSON.parse(options.body).members,["writer","reader"]);
+      if(fault==="write")return response(200,group);
+      if(fault==="mutation")group={...group,members:["writer","reader"]};
+      return response(403,{});
+    }
+    assert.equal(method,"GET");
+    assert.equal(path,"/api/groups");
+    if(fault==="existing")return response(200,[{id}]);
+    if(group===null)return response(200,[]);
+    if(token==="reader-fixture"||token==="reader-fixture-auditor")
+      return response(200,fault==="extra-member"?[group]:[]);
+    return response(200,[group]);
+  };
+  return {request,requests};
+}
+(async()=>{
+  const accepted=fixture();
+  assert.equal(await seedGuideRoles(origin,accepted.request),id);
+  assert.equal(accepted.requests.length,17);
+  assert.deepEqual(accepted.requests.filter(([,method])=>method==="PUT").map(([actor])=>actor),
+    ["editor-fixture","reader-fixture","reader-fixture-auditor"]);
+  for(const [fault,message] of [["identity",/Expected values/],["existing",/新規/],
+    ["extra-member",/非所属/],["write",/PUT/],["mutation",/拒否後/]]){
+    await assert.rejects(()=>seedGuideRoles(origin,fixture(fault).request),message);
+  }
+  const external=fixture();
+  await assert.rejects(()=>seedGuideRoles("https://example.invalid/",external.request));
+  assert.deepEqual(external.requests,[]);
+})().catch(e=>{console.error(e);process.exitCode=1});
+""",
+        ],
+        check=True,
+    )
+
     # 本物のCLIを別Nodeプロセスから起動。合成PlaywrightはChromeを起動せず、起動依存・
     # コンテキスト作成・実資材コピー・意図した失敗時のブラウザー解放だけを検査する。
     smoke = tmp_path / "guide-cli-smoke"
