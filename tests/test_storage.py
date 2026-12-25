@@ -1,6 +1,8 @@
 import io
 from unittest.mock import MagicMock
 
+import pytest
+
 from packages.backend.src import worker
 from packages.database.src import store
 
@@ -213,6 +215,8 @@ def test_worker_retries(monkeypatch, expected_error):
         records["outbox", key] = {"id": key, "document": target}
     records["outbox", "stale"] = {"id": "stale", "document": "doc-plain"}
     records["outbox", "missing-doc"] = {"id": "missing-doc", "document": "absent"}
+    for key in ("plain", "failure"):
+        records["rev", key] = {"id": key, "document": "doc-" + key}
     for key in ("native", "unverified"):
         records["rev", key] = {"id": key, "document": document, "spreadsheet_digest": spreadsheet.digest(book)}
     records["rev", "native"]["native_derivation"] = receipt
@@ -306,7 +310,7 @@ def test_document_listing_query_budget(wiki):
             "request_access": True,
         }
         wiki.db.put("doc", doc)
-        wiki.db.put("rev", {"id": f"r{i}", "title": f"手順{i}", "number": 1})
+        wiki.db.put("rev", {"id": f"r{i}", "document": doc["id"], "title": f"手順{i}", "number": 1})
     wiki.me = "reader"
     statements = []
     wiki.db.conn.set_trace_callback(statements.append)
@@ -527,9 +531,8 @@ def test_lifecycle_verdict(expected_error):
             verify(changed, sha)
 
 
-def test_wiki_scale_distribution_and_budget():
+def test_wiki_scale_distribution_and_budget(expected_error):
     """同じ条件で同じ版・権限・監査履歴を生成し、クエリの退行を検出する。"""
-    import pytest
 
     from packages.tools.testing.wiki_scale import enforce, workload
 
@@ -538,7 +541,7 @@ def test_wiki_scale_distribution_and_budget():
     assert first["dataset_sha256"] == second["dataset_sha256"]
     assert first["authorized"] == 36 and first["audit_events"] == 576
     for metric, budget in first["budgets"].items():
-        with pytest.raises(ValueError, match=metric):
+        with expected_error(ValueError, match=metric):
             enforce({**first["search"], metric: budget + 1}, first["budgets"])
 
 
@@ -741,7 +744,7 @@ def test_document_windows(checked_response):
         assert response.json() == roster
 
 
-def test_audit_trace_lookup(wiki):
+def test_audit_trace_lookup(wiki, expected_error):
     """要求IDの新規索引と旧監査を統合し、他の新規監査の走査を避け、削除と失敗を原子的に反映する。"""
     import json
     from uuid import UUID
@@ -769,9 +772,8 @@ def test_audit_trace_lookup(wiki):
     current = event("y/doc/current", "doc", trace)
     db.record_audit(current)
     assert len(db.audit_index_key(event("y/" + "a" * 32 + "/" + "b" * 32, "a" * 32, trace))) == 98
-    import pytest
 
-    with pytest.raises(ValueError, match="索引のキー"):
+    with expected_error(ValueError, match="索引のキー"):
         db.record_audit(event("z/doc/not-indexed", "doc", trace))
     for i in range(2000):
         db.record_audit(event(f"y/other/new{i}", "other", other))
@@ -831,7 +833,7 @@ def test_audit_trace_lookup(wiki):
     index = {"id": db.audit_index_key(collision), "event": "y/other/new1"}
     db.put("audit-trace", index)
     db.conn.commit()
-    with pytest.raises(Conflict), transaction(True) as batch:
+    with expected_error(Conflict), transaction(True) as batch:
         batch.record_audit(collision)
     with transaction() as read:
         assert read.get("audit", collision["id"]) is None
@@ -1137,6 +1139,289 @@ def test_audit_multidocument_boundary(client, monkeypatch, request):
     )
 
 
+def test_audit_parallel_commit_boundary(client, monkeypatch, request):
+    """監査の読取中に別HTTP要求が確定しても同じ検索時点で整列し、遅着・所属失効後の全頁と出力を拒否する。"""
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime
+    from threading import Event
+    from uuid import uuid4
+
+    from fastapi import Request
+
+    from packages.backend.src import wiki
+    from packages.backend.src.api import app, principal
+    from packages.backend.src.event_log import scope
+
+    # 合成DBだけをWALにして、読取と書込を別の実取引として同時進行させる。
+    with store.connect() as connection:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    connection.close()
+
+    def identity(req: Request):
+        subject = req.headers["X-Test-Actor"]
+        return subject, subject == "auditor", subject == "owner"
+
+    app.dependency_overrides[principal] = identity
+    owner, auditor = ({"X-Test-Actor": name} for name in ("owner", "auditor"))
+
+    def make_document(name, members):
+        group_body = {"name": name, "kind": "プロジェクト", "leaders": ["owner"], "members": members}
+        group = client.post("/api/groups", headers=owner, json=group_body)
+        assert group.status_code == 201
+        target = group.json()
+        document = client.post("/api/documents", headers=owner, json={"project": target["id"]})
+        assert document.status_code == 201
+        doc = document.json()
+        path = "/api/documents/" + doc["id"]
+        published = client.post(
+            path + "/revisions",
+            headers=owner,
+            json={
+                "expected": doc["sequence"],
+                "title": "合成監査の本文",
+                "sections": [{"heading": "手順", "text": "合成秘密・出力対象外"}],
+            },
+        )
+        assert published.status_code == 201 and published.json()["published"]
+        return target, group_body, doc["id"], published.json()["published"]
+
+    first_group, second_group, outside_group = [
+        make_document(name, people)
+        for name, people in (("第一組織", ["auditor"]), ("第二組織", ["auditor"]), ("別組織", []))
+    ]
+    trace = str(uuid4())
+    same = "2026-12-01T15:00:00+00:00"
+    other_offset = "2026-12-02T00:00:00+09:00"
+
+    def event(key, doc, moment):
+        return {
+            "id": key,
+            "document": doc[2],
+            "revision": doc[3],
+            "trace": trace,
+            "kind": "閲覧",
+            "actor": "owner",
+            "time": moment,
+            "question": "合成秘密・出力対象外",
+        }
+
+    expected = [
+        event("old-a", first_group, same),
+        event("z/" + first_group[2] + "/old", first_group, other_offset),
+        event("y/" + first_group[2] + "/new", first_group, same),
+        event("y/" + second_group[2] + "/first", second_group, other_offset),
+        event("y/" + second_group[2] + "/second", second_group, same),
+    ]
+    with store.transaction(True) as db:
+        for row in expected + [event("old-hidden", outside_group, same)]:
+            if row["id"].startswith("y/"):
+                db.record_audit(row)
+            else:
+                db.put("audit", row)
+
+    list_path, export_path = "/api/audit-records", "/api/audit-export"
+    query = {"trace": trace, "limit": 2}
+    sql = store.Store.sql
+    entered, release = Event(), Event()
+    statements = []
+    armed = False
+
+    def observe(db, statement, args=()):
+        nonlocal armed
+        result = sql(db, statement, args)
+        if statement.startswith("SELECT "):
+            statements.append((db.conn, statement, tuple(args)))
+        if armed and statement == store.TRACE_RANGE and args[0] == trace.replace("-", "") + "/":
+            armed = False
+            entered.set()
+            if not release.wait(10):
+                raise TimeoutError("並走する書込の確定を待ち切れません。")
+        return result
+
+    monkeypatch.setattr(store.Store, "sql", observe)
+
+    def read_page(params):
+        return client.get(list_path, headers=auditor, params=params)
+
+    def concurrent_read(pool, params, write):
+        nonlocal armed
+        entered.clear()
+        release.clear()
+        armed = True
+        reading = pool.submit(read_page, params)
+        try:
+            if not entered.wait(10):
+                raise TimeoutError("読取SQLの開始を確認できません。")
+            # 先行する読取SQLを停止したまま、別HTTPの書込と実コミットを完了する。
+            written = pool.submit(write).result(timeout=10)
+            if reading.done():
+                raise AssertionError("並行書込より先に読取が完了しました。")
+        finally:
+            release.set()
+        return reading.result(timeout=10), written
+
+    def view(group):
+        # 実APIの同じ相関IDで発生した監査と索引をDBから読み戻す。
+        with scope(trace=trace):
+            return client.get("/api/documents/" + group[2], headers=owner)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        response, viewed = concurrent_read(pool, query, lambda: view(first_group))
+        assert viewed.status_code == 200 and viewed.json()["id"] == first_group[3]
+        assert response.status_code == 200
+        first = response.json()
+        assert (first["total"], first["pages"], first["page"]) == (5, 3, 1)
+        with store.transaction() as db:
+            added = [
+                row
+                for row in db.indexed_audit(trace)
+                if row["id"] not in {r["id"] for r in expected} | {"old-hidden"}
+            ]
+            assert len(added) == 1 and added[0]["document"] == first_group[2] and added[0]["kind"] == "閲覧"
+            assert db.get("audit-trace", db.audit_index_key(added[0])) == {
+                "id": db.audit_index_key(added[0]),
+                "event": added[0]["id"],
+            }
+        assert datetime.fromisoformat(added[0]["time"]) > datetime.fromisoformat(first["as_of"])
+        snap = {**query, "as_of": first["as_of"], "snapshot": first["snapshot"]}
+        page2, page3 = [read_page({**snap, "page": i}) for i in (2, 3)]
+        assert page2.status_code == page3.status_code == 200
+        seen = first["rows"] + page2.json()["rows"] + page3.json()["rows"]
+        order = sorted(expected, key=lambda row: (datetime.fromisoformat(row["time"]), row["id"]), reverse=True)
+        assert [row["id"] for row in seen] == [row["id"] for row in order]
+        assert len({row["id"] for row in seen}) == 5
+        export_query = {k: v for k, v in snap.items() if k != "limit"}
+        exported = client.post(export_path, headers=auditor, params=export_query)
+        assert exported.status_code == 200 and exported.json() == seen
+        assert "合成秘密・出力対象外" not in exported.text
+
+        # 記録時刻は過去でも確定が遅れた場合、先行読取は整合、次頁と出力は取り直す。
+        with monkeypatch.context() as late:
+            late.setattr(wiki, "now", lambda: other_offset)
+            response, viewed = concurrent_read(pool, {**snap, "page": 2}, lambda: view(second_group))
+        assert viewed.status_code == 200 and viewed.json()["id"] == second_group[3]
+        assert response.status_code == 200 and response.json() == page2.json()
+        assert read_page({**snap, "page": 2}).status_code == 409
+        assert client.post(export_path, headers=auditor, params=export_query).status_code == 409
+        fresh = read_page(query)
+        assert fresh.status_code == 200 and fresh.json()["total"] == 7
+        current_snap = {**query, "as_of": fresh.json()["as_of"], "snapshot": fresh.json()["snapshot"]}
+
+        # 先行読取と所属変更の両順序を実HTTPで作り、以降の範囲を確認する。
+        def revoke():
+            group, body, _, _ = second_group
+            return client.put(
+                "/api/groups/" + group["id"],
+                headers=owner,
+                json={**body, "members": [], "expected": group["generation"]},
+            )
+
+        reading, revoked = concurrent_read(pool, {**current_snap, "page": 2}, revoke)
+        assert revoked.status_code == 200 and revoked.json()["members"] == []
+        assert reading.status_code == 200 and reading.json()["snapshot"] == current_snap["snapshot"]
+        assert read_page({**current_snap, "page": 2}).status_code == 409
+        current_export = {k: v for k, v in current_snap.items() if k != "limit"}
+        assert client.post(export_path, headers=auditor, params=current_export).status_code == 409
+        new_page = read_page({**query, "limit": 100})
+        assert new_page.status_code == 200 and new_page.json()["total"] == 4
+        assert {row["document"] for row in new_page.json()["rows"]} == {first_group[2]}
+        new_history = client.get("/api/activity/" + trace, headers=auditor, params={"scope": "organization"})
+        assert new_history.status_code == 200 and len(new_history.json()) == 4
+        assert all(row["trace"] == trace for row in new_history.json())
+        # 出力は書込み取引のため、認可・原本の読取・出力記録の確定までSQLiteでは失効取引を待たせる。
+        new_export_query = {
+            "trace": trace,
+            "as_of": new_page.json()["as_of"],
+            "snapshot": new_page.json()["snapshot"],
+        }
+        waiting_for_lock, observe_lock = Event(), Event()
+        original_connect = store.connect
+
+        def observe_connect(admin=False):
+            conn = original_connect(admin)
+            if observe_lock.is_set():
+                conn.set_trace_callback(
+                    lambda statement: waiting_for_lock.set() if statement == "BEGIN IMMEDIATE" else None
+                )
+            return conn
+
+        monkeypatch.setattr(store, "connect", observe_connect)
+        entered.clear()
+        release.clear()
+        armed = True
+        exporting = pool.submit(client.post, export_path, headers=auditor, params=new_export_query)
+        try:
+            assert entered.wait(10)
+            observe_lock.set()
+            group, body, _, _ = first_group
+            revoking = pool.submit(
+                client.put,
+                "/api/groups/" + group["id"],
+                headers=owner,
+                json={**body, "members": [], "expected": group["generation"]},
+            )
+            assert waiting_for_lock.wait(4)
+            assert not exporting.done() and not revoking.done()
+        finally:
+            release.set()
+            observe_lock.clear()
+        next_export, final_revocation = exporting.result(timeout=10), revoking.result(timeout=10)
+        assert next_export.status_code == 200 and next_export.json() == new_page.json()["rows"]
+        assert final_revocation.status_code == 200 and final_revocation.json()["members"] == []
+        assert client.post(export_path, headers=auditor, params=new_export_query).status_code == 409
+        assert read_page(query).json()["rows"] == []
+        assert (
+            client.get("/api/activity/" + trace, headers=auditor, params={"scope": "organization"}).status_code
+            == 404
+        )
+
+    with store.transaction() as db:
+        receipts = db.rows("audit-export")
+        assert len(receipts) == 2 and {row["count"] for row in receipts} == {4, 5}
+        assert {row["snapshot"] for row in receipts} == {first["snapshot"], new_page.json()["snapshot"]}
+        assert all(row["actor"] == "auditor" and row["trace"] for row in receipts)
+        assert "合成秘密・出力対象外" not in str(receipts)
+        plans = db.sql(
+            "EXPLAIN QUERY PLAN " + store.TRACE_RANGE, (trace.replace("-", "") + "/", trace.replace("-", "") + "0")
+        ).fetchall()
+        assert any("INDEX" in row[-1] and "kind=? AND id>? AND id<?" in row[-1] for row in plans)
+        # 実計画と個別文書照会なしを確認する。書込側のdoc単体取得は区別される。
+        trace_queries = [
+            (conn, params) for conn, statement, params in statements if statement == store.TRACE_RANGE
+        ]
+        audit_connections = {conn for conn, _ in trace_queries}
+        audit_docs = [
+            (conn, statement, params)
+            for conn, statement, params in statements
+            if conn in audit_connections and params and params[0] == "doc"
+        ]
+        assert len(trace_queries) >= 12 and audit_docs
+        assert all(" id IN (" in statement and len(args) == 4 for _, statement, args in audit_docs)
+        assert len(audit_docs) == len({conn for conn, _, _ in audit_docs})
+    request.node.user_properties.append(
+        (
+            "audit_parallel_measurement",
+            json.dumps(
+                {
+                    "engine": "SQLite WAL",
+                    "overlap": 4,
+                    "first_rows": 5,
+                    "after_late": 7,
+                    "after_revoke": 4,
+                    "after_full_revoke": 0,
+                    "exports": 2,
+                    "trace_queries": len(trace_queries),
+                    "doc_batches": len(audit_docs),
+                    "individual_doc_queries": 0,
+                    "plans": [row[-1] for row in plans],
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )
+
+
 def test_catalog_pages(checked_response, monkeypatch, request):
     """所属・停止・メタデータを適用した文書だけを件数とページに含め、版の読取と返却量をページに限定する。"""
     import json
@@ -1177,7 +1462,15 @@ def test_catalog_pages(checked_response, monkeypatch, request):
                 document["viewers"] = [hidden["id"]]
             db.put("doc", document)
             db.put(
-                "rev", dict(id=revision, title=f"合成文書 {i}", number=1, metadata=[tag_id] if i % 3 == 0 else [])
+                "rev",
+                dict(
+                    id=revision,
+                    document=key,
+                    status="公開済み",
+                    title=f"合成文書 {i}",
+                    number=1,
+                    metadata=[tag_id] if i % 3 == 0 else [],
+                ),
             )
             if i % 3 != 2:
                 db.put("notice", dict(id=revision, document=key))
@@ -1201,11 +1494,17 @@ def test_catalog_pages(checked_response, monkeypatch, request):
             "EXPLAIN QUERY PLAN SELECT id,version,payload FROM entries WHERE kind=? AND id IN (?,?)",
             ("notice", visible[0][1], visible[1][1]),
         ).fetchall()
+        version_plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN SELECT id,version FROM entries WHERE kind=? AND id IN (?,?)",
+            ("doc", visible[0][0], visible[1][0]),
+        ).fetchall()
     assert any("INDEX" in row[-1] and "kind=? AND id>?" in row[-1] for row in plan)
     assert len(visible) == 405
     assert any("INDEX" in row[-1] and "kind=? AND id=?" in row[-1] for row in lookup_plan)
-    reads = Counter()
+    reads, version_reads, version_bytes = Counter(), Counter(), Counter()
     statements = []
+    from tests.paging125 import count_versions, measure
+
     decode, sql = store.Store.decode, store.Store.sql
 
     def count_decode(db, kind, row):
@@ -1214,7 +1513,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
 
     def count_sql(db, statement, args=()):
         statements.append((statement, args))
-        return sql(db, statement, args)
+        return count_versions(sql(db, statement, args), statement, args, version_reads, version_bytes)
 
     monkeypatch.setattr(store.Store, "decode", count_decode)
     monkeypatch.setattr(store.Store, "sql", count_sql)
@@ -1244,16 +1543,33 @@ def test_catalog_pages(checked_response, monkeypatch, request):
             assert seen == (actual, len(visible), visible[(actual - 1) * 10 : actual * 10])
         assert reads["rev"] == len(visible[(actual - 1) * 10 : actual * 10]) and reads["doc"] == len(visible) + 2
         assert len(response.content) * 5 < legacy_size
-        assert all(
-            statement == store.CATALOG_SQLITE for statement, args in statements if args and args[0] == "doc"
+        payload_sql = [
+            statement for statement, args in statements if args and args[0] == "doc" and "payload" in statement
+        ]
+        version_sql = [
+            statement for statement, args in statements if args and args[0] == "doc" and "payload" not in statement
+        ]
+        assert payload_sql and all(statement == store.CATALOG_SQLITE for statement in payload_sql)
+        assert version_sql and all(
+            statement.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN (")
+            for statement in version_sql
         )
-    from tests.paging125 import measure
 
     receipt = measure(
-        app, reads, statements, visible, notice_rows, roster_group["id"], sorted(subjects + ["reader", "owner"])
+        app,
+        reads,
+        statements,
+        visible,
+        notice_rows,
+        roster_group["id"],
+        sorted(subjects + ["reader", "owner"]),
+        version_reads,
+        version_bytes,
     )
     receipt["plans"] = [row[-1] for row in plan + lookup_plan]
     receipt["candidate_plan"] = [row[-1] for row in candidate_plan]
+    receipt["version_plan"] = [row[-1] for row in version_plan]
+    assert receipt["version_plan"] == ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"]
     assert any(
         "SEARCH entries USING INDEX" in line and "kind=? AND id>?" in line for line in receipt["candidate_plan"]
     )
@@ -1717,10 +2033,12 @@ def test_paged_candidates_remaining(client, monkeypatch, request):
                     steps=[],
                 ),
             )
-            db.put("rev", dict(id=revision, title=f"合成復旧手順 {i}", number=1))
+            db.put("rev", dict(id=revision, document=key, title=f"合成復旧手順 {i}", number=1))
             db.put("notice", dict(id=revision, document=key))
             extra = " 末尾専用語" if i == 804 else ""
-            db.put("index", dict(id=revision, sections=[dict(heading="復旧", text=f"復旧手順 {i}" + extra)]))
+            sections = [dict(heading="復旧", text=f"復旧手順 {i}" + extra)]
+            w.objects.save(revision, {"sections": sections})
+            db.put("index", dict(id=revision, sections=sections))
             if actor:
                 keys[actor].append(key)
         plan = db.conn.execute(
@@ -2271,7 +2589,7 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
                     "steps": [],
                 },
             )
-            db.put("rev", {"id": rev, "title": "非公開の合成文書", "number": 1})
+            db.put("rev", {"id": rev, "document": key, "title": "非公開の合成文書", "number": 1})
         params = ("doc", "", json.dumps([visible_scope["id"], project["id"]]), 100)
         plan = db.conn.execute("EXPLAIN QUERY PLAN " + store.CATALOG_SQLITE, params).fetchall()
 
@@ -2280,8 +2598,9 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
     app.dependency_overrides[principal] = lambda: (actor, True, False)
     before = db_snapshot()
     decode, sql = store.Store.decode, store.Store.sql
-    reads, decoded = Counter(), Counter()
+    reads, decoded, version_reads, version_bytes = Counter(), Counter(), Counter(), Counter()
     statements = []
+    from tests.paging125 import count_versions
 
     def note_decode(db, kind, row):
         reads[kind] += 1
@@ -2290,7 +2609,7 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
 
     def note_sql(db, query, args=()):
         statements.append((query, args))
-        return sql(db, query, args)
+        return count_versions(sql(db, query, args), query, args, version_reads, version_bytes)
 
     monkeypatch.setattr(store.Store, "decode", note_decode)
     monkeypatch.setattr(store.Store, "sql", note_sql)
@@ -2301,6 +2620,8 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
             reads.clear()
             decoded.clear()
             statements.clear()
+            version_reads.clear()
+            version_bytes.clear()
             start = perf_counter()
             response = client.get(path, params=params)
             elapsed.append((perf_counter() - start) * 1000)
@@ -2312,7 +2633,12 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
                     "decoded_rows": dict(reads),
                     "decoded_bytes": dict(decoded),
                     "response_bytes": len(response.content),
-                    "doc_sql": [q for q, args in statements if args and args[0] == "doc"],
+                    "doc_sql": [q for q, args in statements if args and args[0] == "doc" and "payload" in q],
+                    "doc_version_sql": [
+                        q for q, args in statements if args and args[0] == "doc" and "payload" not in q
+                    ],
+                    "version_rows": dict(version_reads),
+                    "version_logical_bytes": dict(version_bytes),
                 }
             )
             bodies.append(response.json())
@@ -2342,6 +2668,11 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
             assert cost["decoded_rows"]["doc"] == len(visible) < old_cost["decoded_rows"]["doc"]
             assert cost["decoded_bytes"]["doc"] < old_cost["decoded_bytes"]["doc"]
             assert cost["doc_sql"] == [store.CATALOG_SQLITE, store.CATALOG_SQLITE]
+            assert len(cost["doc_version_sql"]) == 1 and cost["doc_version_sql"][0].startswith(
+                "SELECT id,version FROM entries WHERE kind=? AND id IN ("
+            )
+            assert cost["version_rows"]["doc"] == len(visible)
+            assert old_cost["version_rows"]["doc"] == 205
             assert cost["response_bytes"] < old_cost["response_bytes"]
             if view == "metrics":
                 assert cost["decoded_rows"]["rev"] == len(page)
@@ -2399,3 +2730,1115 @@ def test_storage_write_call_shapes(tmp_path, expected_error):
         check_writers(tmp_path)
     target.write_text(original)
     assert baseline == sources(tmp_path)
+
+
+def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch, tmp_path, request):
+    """ページ取得中の掲載停止・所属取消を最新境界で反映し、再構成中の再競合は全一覧経路で拒否する。"""
+    import asyncio
+    import json
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from urllib.parse import urlencode
+
+    from fastapi import Request
+
+    from packages.backend.src.api import app, principal
+    from packages.backend.src.wiki import Wiki
+    from tests.test_governance import session111
+    from tests.test_http_contracts import db_snapshot
+    from tests.test_publication import doc, group, update
+
+    with store.transaction(True) as db:
+        w = Wiki(db, store.Objects(), "owner", admin=True)
+        scope = group(w, "部署", name="確認対象", members=["reader"])
+        hidden = group(w, "部署", name="非表示")
+        project = group(w, members=["reader"])
+        visible = []
+        for i in range(35):
+            viewers = [scope["id"]] if i < 12 else [] if i < 28 else [hidden["id"]]
+            w.me = "reader" if i < 28 else "owner"
+            w.admin = i >= 28
+            item = update(w, doc(w, project, viewers=viewers))
+            db.put("notice", {"id": item["published"], "document": item["id"]})
+            if i < 28:
+                visible.append((item["id"], item["published"], item["sequence"], bool(viewers)))
+        visible.sort()
+    connection = sqlite3.connect(tmp_path / "wiki.db")
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.close()
+    stopped = next(item for item in visible if not item[3])
+    restricted = next(item for item in visible if item[3])
+    query = "/api/catalog?" + urlencode([("number", 1), ("references", stopped[0]), ("references", restricted[0])])
+    begin, committed = Event(), Event()
+    normal_window = store.Store.window
+
+    def paused_window(db, kind, after, limit, **options):
+        result = normal_window(db, kind, after, limit, **options)
+        if kind == "doc" and not begin.is_set():
+            begin.set()
+            assert committed.wait(5)
+        return result
+
+    def threaded(fn):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return fn()
+        finally:
+            loop.close()
+            asyncio.set_event_loop(None)
+
+    def change():
+        assert begin.wait(5)
+        try:
+            status, _, _ = session111(
+                "owner",
+                "/api/documents/" + stopped[0] + "/publication",
+                method="POST",
+                body={"action": "掲載停止", "expected": stopped[2]},
+                admin=True,
+            )
+            assert status == 200
+            status, _, _ = session111(
+                "owner",
+                "/api/groups/" + scope["id"],
+                method="PUT",
+                body={
+                    "kind": "部署",
+                    "name": scope["name"],
+                    "leaders": ["owner"],
+                    "members": [],
+                    "expected": scope["generation"],
+                },
+                admin=True,
+            )
+            assert status == 200
+        finally:
+            committed.set()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.Store, "window", paused_window)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            reader = workers.submit(threaded, lambda: session111("reader", query))
+            writer = workers.submit(threaded, change)
+            writer.result()
+            status, body, _ = reader.result()
+    assert status == 200
+    remaining = [
+        (identifier, rev) for identifier, rev, _, gated in visible if not gated and identifier != stopped[0]
+    ]
+    assert body["total"] == len(remaining) == 15
+    assert body["permitted"] == []
+    assert [(row["id"], row["revision"]) for row in body["rows"]] == remaining[:10]
+    status, second_page, _ = session111("reader", "/api/catalog?number=2")
+    assert status == 200 and second_page["total"] == 15
+    assert [(row["id"], row["revision"]) for row in second_page["rows"]] == remaining[10:]
+    status, next_page, _ = session111("reader", query)
+    assert status == 200 and next_page == body
+    for path in ("/api/documents", "/api/notices"):
+        status, first, _ = session111("reader", path + "?limit=10")
+        assert status == 200 and [(row["id"], row["revision"]) for row in first] == remaining[:10]
+        status, last, _ = session111("reader", path + "?limit=10&after=" + remaining[9][0])
+        assert status == 200 and [(row["id"], row["revision"]) for row in last] == remaining[10:]
+    for item in (stopped, restricted):
+        assert session111("reader", "/api/documents/" + item[0])[0] == 404
+    assert session111("reader", "/api/groups/" + scope["id"] + "/members?limit=10")[0] == 404
+    status, work, _ = session111("reader", "/api/catalog?view=workspace&number=1")
+    assert status == 200 and work["total"] == 16  # 掲載停止は作業版の編集権を奪わない。
+    assert restricted[0] not in {row["id"] for row in work["rows"]}
+    status, metrics, _ = session111("reader", "/api/catalog?view=metrics&number=1")
+    assert status == 200 and metrics["total"] == 15
+
+    # 再構成の直後にも別トランザクションで対象の物理世代を変更した場合。
+    # テスト用の認証主体は要求自身で固定し、処理を並行させても別主体に変わらない。
+    def identity(request_: Request):
+        actor = request_.headers.get("authorization", "").removeprefix("Bearer synthetic-account-")
+        assert actor in ("reader", "owner")
+        return actor, False, actor == "owner"
+
+    app.dependency_overrides[principal] = identity
+    allowed = next(item for item in visible if not item[3] and item[0] != stopped[0])
+    sequence = allowed[2]
+    group_version = project["generation"]
+    report = []
+    for name, path, params in (
+        ("catalog-recheck", "/api/catalog", {"number": 1}),
+        ("documents-recheck", "/api/documents", {"limit": 10}),
+        ("notices-recheck", "/api/notices", {"limit": 10}),
+        ("messages-recheck", "/api/messages", {}),
+        ("roster-recheck", "/api/groups/" + project["id"] + "/members", {"limit": 10}),
+    ):
+        events = [Event(), Event()]
+        finished = [Event(), Event()]
+        external = []
+        before = db_snapshot()
+        count = 0
+        read_stamp = store.Store.read_stamp
+
+        def staged_stamp(db):
+            nonlocal count
+            observed = read_stamp(db)
+            index = count
+            count += 1
+            assert index < 2, "一覧の無制限再照合"
+            events[index].set()
+            assert finished[index].wait(5)
+            return observed
+
+        def writer():
+            nonlocal sequence, group_version
+            for index in range(2):
+                assert events[index].wait(5)
+                try:
+                    if name == "roster-recheck":
+                        status, changed, _ = session111(
+                            "owner",
+                            "/api/groups/" + project["id"],
+                            method="PUT",
+                            admin=True,
+                            body={
+                                "kind": "プロジェクト",
+                                "name": project["name"],
+                                "leaders": ["owner"],
+                                "members": ["reader", "other"] if index == 0 else ["reader"],
+                                "expected": group_version,
+                            },
+                        )
+                        assert status == 200
+                        group_version = changed["generation"]
+                    else:
+                        status, changed, _ = session111(
+                            "owner",
+                            "/api/documents/" + allowed[0] + "/publication",
+                            method="POST",
+                            admin=True,
+                            body={"action": "掲載停止" if index == 0 else "再公開", "expected": sequence},
+                        )
+                        assert status == 200
+                        sequence = changed["sequence"]
+                    external.append(db_snapshot())
+                finally:
+                    finished[index].set()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store.Store, "read_stamp", staged_stamp)
+            with ThreadPoolExecutor(max_workers=1) as workers:
+                future = workers.submit(threaded, writer)
+                with checked_response(
+                    name, path, params=params, headers={"Authorization": "Bearer synthetic-account-reader"}
+                ) as response:
+                    assert response.json() == {"detail": "一覧の内容が変わりました。再取得してください。"}
+                future.result()
+        assert count == 2 and len(external) == 2 and external[0] != before
+        assert db_snapshot() == external[-1]
+        report.append(
+            {
+                "operation": name,
+                "rechecks": count,
+                "status": 409,
+                "committed_writer_changes": len(external),
+                "reader_writes": 0,
+            }
+        )
+    # 認可主体自体が読取中に停止した場合も旧セッションに一覧を返さない。
+    app.dependency_overrides.pop(principal, None)
+    status, _, _ = session111(
+        "reader", "/api/profile", method="PUT", body={"name": "本人", "display_name": "本人", "expected": 0}
+    )
+    assert status == 200
+    route = "/api/organization-changes"
+    command = {"action": "利用停止", "target": "reader"}
+    status, impact, _ = session111("owner", route + "/preview", method="POST", body=command, admin=True)
+    assert status == 200
+    begin.clear()
+    committed.clear()
+    stopped_state = []
+
+    def suspend():
+        assert begin.wait(5)
+        try:
+            status, _, _ = session111(
+                "owner",
+                route,
+                method="POST",
+                body={"change": command, "receipt": impact["receipt"]},
+                admin=True,
+            )
+            assert status == 200
+            stopped_state.append(db_snapshot())
+        finally:
+            committed.set()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.Store, "window", paused_window)
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            reader = workers.submit(threaded, lambda: session111("reader", query))
+            writer = workers.submit(threaded, suspend)
+            writer.result()
+            status, body, _ = reader.result()
+    assert (status, body) == (403, {"detail": "このアカウントの利用は停止されています。"})
+    for path in ("/api/catalog", "/api/documents", "/api/notices", "/api/groups/" + project["id"] + "/members"):
+        assert session111("reader", path)[:2] == (403, body)
+    assert len(stopped_state) == 1 and stopped_state[0] == db_snapshot()
+
+    request.node.user_properties.append(("paging_freshness202", json.dumps(report, ensure_ascii=False)))
+
+
+def test_native_storage_replay_boundaries(client, monkeypatch, request):
+    """表計算の下書き再送・拒否と索引異常・中断・再配送の実SQLを公開版・確定行・原本から独立に照合する。"""
+    import hashlib
+    import json
+
+    from packages.tools.testing.storage_trace import Observer, object_snapshot, snapshot
+    from tests.test_native_spreadsheets import create, login, managed_workbook, payload
+
+    for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    login("owner")
+    doc = create(client, approval=False)
+    identifier = doc["id"]
+    path = f"/api/documents/{identifier}"
+    book = managed_workbook(identifier)
+    data = payload(doc, book)
+    response = client.post(path + "/revisions", json=data)
+    assert response.status_code == 201, response.text
+    doc = response.json()
+    revision = doc["published"]
+    keep = object_snapshot()
+    body = json.loads(keep[revision])
+    assert body["spreadsheet"]["tables"][0]["sheets"][0]["cells"][2]["result"]["value"] == 2000
+    assert ("outbox", revision) in snapshot()
+    observer = Observer(monkeypatch, record_sites=True)
+    receipts = {}
+    draft_id = hashlib.sha256(("owner\0" + identifier).encode()).hexdigest()
+    slot = draft_id + "/0"
+    draft_body = {
+        "title": "合成再送",
+        "text": "## 明細\n" + data["sections"][0]["text"],
+        "expected": doc["sequence"],
+        "generation": 0,
+        "retry_id": "a" * 32,
+        "spreadsheet": book,
+        "attachments": [{"name": "synthetic.txt", "data": "eA=="}],
+    }
+    targets = {
+        ("doc", identifier),
+        ("group", doc["project"]),
+        ("policy", "workflow"),
+        ("personal-draft", draft_id),
+        ("personal-draft-file", slot),
+    }
+
+    def draft(label, submitted, status, keys=()):
+        before = snapshot()
+        with observer.capture():
+            response = client.put(path + "/personal-draft", json=submitted)
+        assert response.status_code == status, response.text
+        receipts[label] = {"status": status, **observer.receipt(before, snapshot(), keys, rollback=status >= 400)}
+        assert object_snapshot() == keep
+        return response.json()
+
+    saved = draft("draft-write", draft_body, 200, targets)
+    prior = snapshot()
+    assert saved["generation"] == 1 and prior["personal-draft", draft_id][1]["retry_id"] == "a" * 32
+    assert prior["doc", identifier][1]["published"] == revision
+    assert prior["personal-draft-file", slot][1]["data"] == "eA=="
+    assert draft("draft-replay", draft_body, 200) == saved
+    assert draft("draft-changed", draft_body | {"title": "別の内容"}, 409)["detail"]
+    assert draft("draft-stale", draft_body | {"retry_id": "b" * 32}, 409)["detail"]
+    login("reader")
+    assert draft("draft-denied", draft_body, 403)["detail"]
+    assert snapshot() == prior
+    login("owner")
+
+    def deliver(label, failure, keys=(), attempted=()):
+        before = snapshot()
+        with observer.capture():
+            result = worker.consume({"Records": [{"body": revision, "messageId": "native-fixture"}]}, None)
+        assert result == {"batchItemFailures": [{"itemIdentifier": "native-fixture"}] if failure else []}
+        receipts[label] = {
+            "status": 500 if failure else 200,
+            **observer.receipt(before, snapshot(), keys, rollback=failure, attempted=attempted),
+        }
+        assert object_snapshot() == keep
+
+    original_read = store.Objects.read
+
+    def corrupt(objects, key):
+        original = original_read(objects, key)
+        if key == revision:
+            original["spreadsheet"]["tables"][0]["sheets"][0]["cells"][2]["result"]["value"] = 9000
+        return original
+
+    # 読み取り境界への破損注入は不変の原本を書き換えず、実ワーカーの整合性検査を通す。
+    with monkeypatch.context() as patch:
+        patch.setattr(store.Objects, "read", corrupt)
+        deliver("native-mismatch", True)
+    assert snapshot() == prior
+
+    original_put = store.Store.put
+
+    def interrupt(db, kind, row):
+        value = original_put(db, kind, row)
+        if (kind, row["id"]) == ("notice", revision):
+            raise RuntimeError("synthetic interruption after notice SQL")
+        return value
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store.Store, "put", interrupt)
+        deliver("native-interrupt", True, attempted={("index", revision), ("notice", revision)})
+    assert snapshot() == prior
+    deliver("native-retry", False, {("outbox", revision), ("index", revision), ("notice", revision)})
+    indexed = snapshot()
+    assert indexed["index", revision][1]["native_source"] == indexed["rev", revision][1]["native_derivation"]
+    assert indexed["index", revision][1]["native_projection"]["count"] > 3
+    assert indexed["notice", revision][1]["document"] == identifier
+    assert indexed["personal-draft", draft_id] == prior["personal-draft", draft_id]
+    deliver("native-duplicate", False)
+    assert snapshot() == indexed
+    expected = {
+        "draft-write": {
+            "status": 200,
+            "commit": True,
+            "changed": 5,
+            "mutations": {
+                "INSERT personal-draft": 1,
+                "INSERT personal-draft-file": 1,
+                "UPDATE doc": 1,
+                "UPDATE group": 1,
+                "UPDATE policy": 1,
+            },
+        },
+        "draft-replay": {"status": 200, "commit": True, "changed": 0, "mutations": {}},
+        "draft-changed": {"status": 409, "commit": False, "changed": 0, "mutations": {}},
+        "draft-stale": {"status": 409, "commit": False, "changed": 0, "mutations": {}},
+        "draft-denied": {"status": 403, "commit": False, "changed": 0, "mutations": {}},
+        "native-mismatch": {"status": 500, "commit": False, "changed": 0, "mutations": {}},
+        "native-interrupt": {
+            "status": 500,
+            "commit": False,
+            "changed": 0,
+            "mutations": {"INSERT index": 1, "INSERT notice": 1},
+        },
+        "native-retry": {
+            "status": 200,
+            "commit": True,
+            "changed": 3,
+            "mutations": {"DELETE outbox": 1, "INSERT index": 1, "INSERT notice": 1},
+        },
+        "native-duplicate": {"status": 200, "commit": True, "changed": 0, "mutations": {}},
+    }
+    assert receipts == expected
+    request.node.user_properties.append(("storage_native212", json.dumps(receipts, sort_keys=True)))
+
+
+def test_audit_index_and_legacy_binding(client, expected_error, caplog):
+    """要求ID索引と原本の矛盾や旧判断の別版混線を拒み、正しい旧形式を保持する。"""
+    import json
+    from urllib.parse import urlencode
+    from uuid import UUID
+
+    from tests.test_governance import session111
+
+    trace, other = str(UUID(int=238)), str(UUID(int=239))
+    moment = "2026-12-01T15:00:00+00:00"
+
+    def event(key, document="allowed", **extra):
+        return {
+            "id": key,
+            "trace": trace,
+            "actor": "reviewer",
+            "document": document,
+            "revision": "original",
+            "kind": "閲覧",
+            "time": moment,
+            **extra,
+        }
+
+    old = event("old-legacy")
+    rejected = event("z/allowed/rejected", kind="差戻し")
+    wrong = event("z/allowed/wrong", kind="差戻し", revision="another", decision_key="publication/original")
+    current = event("y/allowed/current")
+    hidden = event("y/hidden/current", "hidden")
+    with store.transaction(True) as db:
+        for name, people in (("ours", ["auditor"]), ("theirs", ["other"])):
+            db.put("group", {"id": name, "members": people, "leaders": [], "parent": None})
+        for document, group in (("allowed", "ours"), ("hidden", "theirs")):
+            db.put("doc", {"id": document, "project": group, "owner": "owner"})
+        for row in (old, rejected, wrong):
+            db.put("audit", row)
+        for row in (current, hidden):
+            db.record_audit(row)
+        db.put(
+            "decision",
+            {
+                "id": "publication/original",
+                "actor": "reviewer",
+                "author": "applicant",
+                "time": moment,
+                "reason": "合成監査秘密",
+            },
+        )
+    prefix = trace.replace("-", "") + "/"
+
+    def call(path, **params):
+        return session111("auditor", path + "?" + urlencode(params), admin=True)
+
+    status, initial, _ = call("/api/audit-records", trace=trace, limit=2)
+    assert status == 200 and initial["total"] == 4
+    query = {"trace": trace, "as_of": initial["as_of"], "snapshot": initial["snapshot"]}
+    code, second, _ = call("/api/audit-records", **query, limit=2, page=2)
+    assert code == 200
+    rows = initial["rows"] + second["rows"]
+    assert [row["id"] for row in rows] == [
+        "z/allowed/wrong",
+        "z/allowed/rejected",
+        "y/allowed/current",
+        "old-legacy",
+    ]
+    assert rows[0]["decision"] is None and rows[0]["reason_recorded"] is None
+    assert rows[1]["decision"] == {
+        "id": "publication/original",
+        "actor": "reviewer",
+        "time": moment,
+        "result": "差戻し",
+        "reason_recorded": True,
+    }
+
+    def exported():
+        return session111("auditor", "/api/audit-export?" + urlencode(query), method="POST", admin=True)
+
+    assert exported()[:2] == (200, rows)
+    with store.transaction() as db:
+        baseline = db.rows("audit-export")
+        assert len(baseline) == 1 and baseline[0]["count"] == 4
+
+    with store.transaction(True) as db:
+        decision = db.get("decision", "publication/original")
+        db.sql(
+            "UPDATE entries SET payload=? WHERE kind=? AND id=?",
+            (json.dumps(decision | {"id": "publication/some-other"}), "decision", decision["id"]),
+        )
+    status, changed, _ = call("/api/audit-records", trace=trace)
+    assert status == 200 and all(row["decision"] is None for row in changed["rows"])
+    assert exported()[0] == 409
+    with store.transaction(True) as db:
+        db.sql(
+            "UPDATE entries SET payload=? WHERE kind=? AND id=?",
+            (json.dumps(decision), "decision", decision["id"]),
+        )
+        assert db.rows("audit-export") == baseline
+
+    with expected_error(ValueError, match="監査索引のキー"), store.transaction(True) as db:
+        db.record_audit(event("y/hidden/wrong-document"))
+    # 正しい索引と無関係な同じ要求IDの旧行・別名・欠落・別要求IDを混入する。
+    for bad in (
+        {"id": prefix + "legacy-alias", "event": old["id"]},
+        {"id": prefix + "alias", "event": current["id"]},
+        {"id": prefix + "allowed/missing", "event": "y/allowed/missing"},
+    ):
+        with store.transaction(True) as db:
+            db.put("audit-trace", bad)
+        status, body, _ = call("/api/audit-records", **query, limit=2, page=2)
+        assert (status, body) == (500, {"detail": "処理中に障害が発生しました。"})
+        assert exported()[:2] == (500, body)
+        with store.transaction(True) as db:
+            assert db.rows("audit-export") == baseline
+            db.remove("audit-trace", bad["id"])
+
+    # SQL原本キーとpayloadのIDが一致しない場合も別の原本へ結合しない。
+    index_key = prefix + current["id"][2:]
+    with store.transaction(True) as db:
+        index_original = db.get("audit-trace", index_key)
+        db.sql(
+            "UPDATE entries SET payload=? WHERE kind=? AND id=?",
+            (json.dumps(index_original | {"id": prefix + "alias"}), "audit-trace", index_key),
+        )
+    assert call("/api/audit-records", trace=trace)[0] == 500 and exported()[0] == 500
+    with store.transaction(True) as db:
+        db.sql(
+            "UPDATE entries SET payload=? WHERE kind=? AND id=?",
+            (json.dumps(index_original), "audit-trace", index_key),
+        )
+        original = db.get("audit", current["id"])
+        db.sql(
+            "UPDATE entries SET payload=? WHERE kind=? AND id=?",
+            (json.dumps(original | {"id": "y/hidden/foreign"}), "audit", current["id"]),
+        )
+    assert call("/api/audit-records", trace=trace)[0] == 500 and exported()[0] == 500
+    assert call("/api/documents/allowed/audit")[0] == 500
+    with store.transaction(True) as db:
+        db.sql(
+            "UPDATE entries SET payload=? WHERE kind=? AND id=?", (json.dumps(original), "audit", current["id"])
+        )
+        db.get("audit", current["id"])
+        db.put("audit", original | {"trace": other})
+    assert call("/api/audit-records", trace=trace)[0] == 500
+    assert exported()[0] == 500
+    with store.transaction(True) as db:
+        db.get("audit", current["id"])
+        db.put("audit", original | {"document": "hidden"})
+    assert call("/api/audit-records", trace=trace)[0] == 500
+    assert call("/api/documents/allowed/audit")[0] == 500
+    with store.transaction(True) as db:
+        db.get("audit", current["id"])
+        db.put("audit", original)
+        assert db.rows("audit-export") == baseline
+        assert list(db.indexed_audit(trace))
+        plan = db.sql("EXPLAIN QUERY PLAN " + store.TRACE_RANGE, (prefix, prefix[:-1] + "0")).fetchall()
+        assert any("INDEX" in item[-1] and "kind=? AND id>?" in item[-1] for item in plan)
+    assert exported()[:2] == (200, rows)
+    with store.transaction() as db:
+        assert len(db.rows("audit-export")) == 2
+        assert db.get("audit", rejected["id"]) == rejected
+        assert db.get("audit", wrong["id"]) == wrong
+        assert db.get("audit", hidden["id"]) == hidden
+    assert "合成監査秘密" not in repr(rows) + caplog.text
+
+
+def test_storage_sql_full_statement_boundaries(client, monkeypatch, tmp_path, expected_error):
+    """実行SQL全体と固定のSQL・DDLを照合し、未登録の結合・別種別・直接更新を拒否する。"""
+    import shutil
+
+    from packages.tools.testing import storage_inventory, storage_trace
+
+    # 合成DBのレコード識別子と実SQLを観測し、本文を検査器の証跡へ持ち込まない。
+    with store.transaction(True) as db:
+        db.put("doc", {"id": "public", "text": "公開合成"})
+        db.put("profile", {"id": "private", "secret": "非公開合成"})
+        db.record_audit({"id": "y/public/one", "document": "public", "trace": "a" * 32})
+    before = storage_trace.snapshot()
+    observer = storage_trace.Observer(monkeypatch)
+    with observer.capture(), store.transaction() as db:
+        assert [row["id"] for row in db.rows("doc")] == ["public"]
+        assert len(list(db.indexed_audit("a" * 32))) == 1
+        assert [row["id"] for row in db.window("doc", "", 1, memberships=[])] == ["public"]
+    assert observer.receipt(before, storage_trace.snapshot(), set()) == {
+        "commit": True,
+        "changed": 0,
+        "mutations": {},
+    }
+    assert ("SELECT", "audit-trace", None) in observer.native
+    for sql, args in (
+        ("SELECT id,version,payload FROM entries WHERE kind=? OR kind=?", ("doc", "profile")),
+        (
+            "SELECT id,version,payload FROM entries WHERE kind=? UNION "
+            "SELECT id,version,payload FROM entries WHERE kind=?",
+            ("doc", "profile"),
+        ),
+        (
+            "SELECT id,version,payload FROM entries WHERE kind=? AND id IN (SELECT id FROM entries WHERE kind=?)",
+            ("doc", "profile"),
+        ),
+    ):
+        with observer.capture(), store.transaction() as db:
+            # SQLiteが実際に解釈した文を受領する。Storeの入口だけ見ればいずれもdoc読取り。
+            db.sql(sql, args).fetchall()
+        assert observer.events == [("SELECT", "doc", None)]
+        assert ("UNREGISTERED", None, None) in observer.native
+        with expected_error(ValueError, match="未登録の直接SQL"):
+            observer.receipt(before, storage_trace.snapshot(), set())
+    # 実行された直接SQLを観測し、確定差分がゼロでも共通Storeと食い違えば拒否する。
+    with observer.capture(), store.transaction() as db:
+        db.conn.execute("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", ("profile",)).fetchall()
+    assert ("SELECT", "profile", None) in observer.native and observer.events == []
+    with expected_error(ValueError, match="共通Store"):
+        observer.receipt(before, storage_trace.snapshot(), set())
+    for sql in ("SAVEPOINT hidden", "ROLLBACK TO hidden", "BEGIN EXCLUSIVE", "COMMIT /* extra */"):
+        assert storage_trace.native_operation(sql) == ("UNREGISTERED", None, None)
+    assert storage_trace.snapshot() == before
+    assert "非公開合成" not in repr(observer.events) + repr(observer.native)
+
+    # 実コードのSQLと全登録を読む。定数の名前だけ残して本文やDDLを変える欠陥を拒否する。
+    candidate = tmp_path / "candidate"
+    for base in ("packages/backend/src", "packages/database/src"):
+        shutil.copytree(base, candidate / base, ignore=shutil.ignore_patterns("__pycache__"))
+    expected = storage_inventory.sources()
+    assert storage_inventory.sources(candidate) == expected
+    src = candidate / "packages/database/src/store.py"
+    original = src.read_text()
+    for old, new, error in (
+        (
+            storage_inventory.SQL_CONSTANTS["TRACE_RANGE"],
+            storage_inventory.SQL_CONSTANTS["TRACE_RANGE"] + " OR 1=1",
+            "SQL定数",
+        ),
+        (
+            storage_inventory.SQL_CONSTANTS["AUDIT_RANGE"],
+            storage_inventory.SQL_CONSTANTS["AUDIT_RANGE"] + " OR 1=1",
+            "SQL定数",
+        ),
+        ("PRIMARY KEY (kind, id)", "PRIMARY KEY (id)", "物理表の定義か主キー"),
+        ("version bigint NOT NULL", "version bigint NOT NULL CHECK(version > 0)", "物理表の定義か主キー"),
+    ):
+        assert original.count(old) >= 1
+        src.write_text(original.replace(old, new, 1))
+        with expected_error(ValueError, match=error):
+            storage_inventory.sources(candidate)
+    src.write_text(original + "\ndef shadow():\n    TRACE_RANGE = 'SELECT 1'\n")
+    with expected_error(ValueError, match="SQL定数"):
+        storage_inventory.sources(candidate)
+    src.write_text(original)
+    activity = candidate / "packages/backend/src/activity.py"
+    body = activity.read_text()
+    for code in (
+        """wiki.db.conn.executemany("DELETE FROM entries", [()])""",
+        """wiki.db.conn.executescript("DELETE FROM entries;")""",
+        """writer = wiki.db.conn.executemany""",
+        """getattr(wiki.db.conn, "executescript")""",
+    ):
+        activity.write_text(body + f"\ndef surprise(wiki): {code}\n")
+        with expected_error(ValueError, match="未登録"):
+            storage_inventory.sources(candidate)
+    activity.write_text(body)
+    assert storage_inventory.sources(candidate) == expected
+
+
+def test_grant_revocation_paged_and_message_handoff(client, monkeypatch, tmp_path, request, expected_error):
+    """閲覧権取消が頁・引用候補・本人通知の読取り中に確定した場合も最新の許可範囲に絞る。"""
+    import asyncio
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from urllib.parse import urlencode
+
+    from packages.backend.src import messages
+    from packages.backend.src.wiki import Wiki
+    from tests.test_governance import session111
+    from tests.test_http_contracts import db_snapshot
+    from tests.test_publication import doc, group, update
+
+    with store.transaction(True) as db:
+        w = Wiki(db, store.Objects(), "owner", admin=True)
+        tag = group(w, "部署", name="合成タグ", members=["reader"])["id"]
+        hidden = group(w, "部署", name="合成非公開")["id"]
+        project = group(w)
+        allowed, forbidden = [], []
+        for i in range(37):
+            item = update(w, doc(w, project, viewers=[] if i < 25 else [hidden]))
+            revision = db.get("rev", item["published"])
+            db.put("rev", revision | {"metadata": [tag]})
+            db.put("notice", {"id": item["published"], "document": item["id"]})
+            (allowed if i < 25 else forbidden).append((item["id"], item["published"]))
+        allowed.sort()
+        target, target_revision = allowed[0]
+        chosen = db.get("doc", target)
+        w.document(
+            {
+                "project": project["id"],
+                "expected": chosen["sequence"],
+                "steps": [],
+                "viewers": [],
+                "request_access": True,
+                "access_steps": ["person/owner"],
+            },
+            target,
+        )
+    remaining = allowed[1:]
+    with store.connect() as db:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    db.close()
+
+    def call(actor, path, params=(), **options):
+        return session111(
+            actor, path + ("?" + urlencode(params) if params else ""), admin=actor == "owner", **options
+        )
+
+    def grant():
+        status, row, _ = call("reader", "/api/documents/" + target + "/access-requests", method="POST", body={})
+        assert status == 201 and row["status"] == "承認待ち"
+        status, row, _ = call(
+            "owner",
+            "/api/access-requests/" + row["id"] + "/votes",
+            method="POST",
+            body={"expected": row["generation"], "accept": True},
+        )
+        assert status == 200 and row["status"] == "承認済み"
+        return row
+
+    def pairs(rows):
+        return [(row["id"], row["revision"]) for row in rows]
+
+    def expected(name, body, live):
+        candidates = allowed if live else remaining
+        if name == "catalog":
+            assert body["number"] == 1 and body["total"] == len(candidates)
+            assert pairs(body["rows"]) == candidates[:10]
+            assert [(row["id"], row["revision"]) for row in body["permitted"]] == (
+                [(target, target_revision)] if live else []
+            )
+        elif name in ("documents", "notices"):
+            assert pairs(body) == candidates[:10]
+        elif name == "reference":
+            assert len(body) == 1 and body[0]["id"] == target
+            assert (body[0]["revision"], body[0]["requires_request"]) == (
+                (target_revision, False) if live else (None, True)
+            )
+            if not live:
+                assert body[0]["metadata"] == {}
+        else:
+            assert body["unread"] == len(candidates) and body["pending"] == 0
+            assert len(body["items"]) == len({row["id"] for row in body["items"]}) == len(candidates)
+            assert {row["target"] for row in body["items"]} == {key for key, _ in candidates}
+        assert not (
+            {key for key, _ in forbidden}
+            & {row.get("id") for row in (body if isinstance(body, list) else body.get("rows", []))}
+        )
+
+    def threaded(fn):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return fn()
+        finally:
+            loop.close()
+            asyncio.set_event_loop(None)
+
+    evidence = []
+    cases = (
+        ("catalog", "/api/catalog", [("number", 1), ("metadata", tag), ("references", target)]),
+        ("documents", "/api/documents", [("limit", 10), ("metadata", tag)]),
+        ("notices", "/api/notices", [("limit", 10)]),
+        ("reference", "/api/documents", [("document", target)]),
+        ("messages", "/api/messages", []),
+    )
+    for name, path, params in cases:
+        access = grant()
+        code, initial, _ = call("reader", path, params)
+        assert code == 200
+        expected(name, initial, True)
+        begin, committed = Event(), Event()
+        sql = store.Store.sql
+        read_stamp = store.Store.read_stamp
+        feed = messages.feed
+        connections = []
+        sql_calls = []
+        stamps = []
+        after_writer = []
+
+        def observe(db, statement, args=()):
+            sql_calls.append((db.conn, statement, args))
+            return sql(db, statement, args)
+
+        def wait(conn):
+            if not begin.is_set():
+                connections.append(conn)
+                begin.set()
+                assert committed.wait(5)
+
+        def after_fetch(db):
+            observed = read_stamp(db)
+            if name != "messages":
+                wait(db.conn)
+            stamps.append(db.conn)
+            return observed
+
+        def old_feed(wiki, mark=None):
+            result = feed(wiki, mark)
+            if wiki.me == "reader" and mark is None:
+                wait(wiki.db.conn)
+            return result
+
+        def revoke():
+            assert begin.wait(5)
+            try:
+                code_, revoked, _ = call(
+                    "owner",
+                    "/api/access-requests/" + access["id"] + "/revocation",
+                    method="POST",
+                    body={"expected": access["generation"]},
+                )
+                assert code_ == 200 and revoked["status"] == "取消済み"
+                after_writer.append(db_snapshot())
+            finally:
+                committed.set()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store.Store, "sql", observe)
+            patch.setattr(store.Store, "read_stamp", after_fetch)
+            if name == "messages":
+                patch.setattr(messages, "feed", old_feed)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                reader = workers.submit(threaded, lambda: call("reader", path, params))
+                writer = workers.submit(threaded, revoke)
+                writer.result()
+                code, result, _ = reader.result()
+        assert code == 200 and len(after_writer) == len(connections) == 1
+        expected(name, result, False)
+        assert db_snapshot() == after_writer[0]
+        reader_sql = [statement for conn, statement, _ in sql_calls if conn is connections[0]]
+        assert reader_sql and all(statement.startswith("SELECT ") for statement in reader_sql)
+        assert len(stamps) == 2 and all(conn is connections[0] for conn in stamps)
+        assert call("reader", path, params)[:2] == (200, result)
+        assert call("reader", "/api/documents/" + target)[0] == 404
+        assert call("reader", "/api/documents", [("document", target), ("metadata", tag)])[:2] == (200, [])
+        if name == "messages":
+            old_item = next(row["id"] for row in initial["items"] if row["target"] == target)
+            before = db_snapshot()
+            assert call("reader", "/api/messages/" + old_item + "/read", method="PUT")[0] == 404
+            assert db_snapshot() == before
+        if name in ("catalog", "documents", "notices"):
+            payload_sql = [
+                statement
+                for conn, statement, args in sql_calls
+                if conn is connections[0] and args and args[0] == "doc" and "payload" in statement
+            ]
+            assert payload_sql and all(statement == store.CATALOG_SQLITE for statement in payload_sql)
+        evidence.append(
+            {
+                "endpoint": name,
+                "status": code,
+                "snapshot_checks": len(stamps),
+                "sql": len(reader_sql),
+                "reader_writes": 0,
+            }
+        )
+    # 一覧に残す申請対象の題名と、引用できる公開版・通知を区別したまま、全ページを再取得する。
+    for number in (1, 2, 3, 99):
+        code, body, _ = call("reader", "/api/catalog", [("number", number), ("metadata", tag)])
+        page = min(number, 3)
+        assert code == 200 and body["number"] == page and body["total"] == 24
+        assert pairs(body["rows"]) == remaining[(page - 1) * 10 : page * 10]
+    status, public, _ = call("reader", "/api/catalog", [("number", 1), ("references", target)])
+    assert status == 200 and public["total"] == 25 and public["permitted"] == []
+    assert (public["rows"][0]["id"], public["rows"][0]["revision"], public["rows"][0]["requires_request"]) == (
+        target,
+        None,
+        True,
+    )
+    # 追加した409公開応答も、定義・独立台帳・受領証跡から消してはいけない。
+    from copy import deepcopy
+
+    from packages.backend.src.api import app
+    from packages.tools.testing.http_contracts import missing_negative_receipts, negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, PAGE_FRESHNESS_CONTRACT
+
+    spec = app.openapi()
+    required = negative_operations(spec)
+    route = ("GET", "/api/messages", 409)
+    measurement = (PAGE_FRESHNESS_CONTRACT, "messages-recheck")
+    assert required[route] == {measurement}
+    broken = deepcopy(required)
+    broken[route].remove(measurement)
+    assert missing_negative_receipts(required, broken) == [
+        f"GET /api/messages → 409: 操作別の拒否・境界検査が未実行（messages-recheck：{PAGE_FRESHNESS_CONTRACT}）"
+    ]
+    wrong = deepcopy(spec)
+    wrong["paths"]["/api/messages"]["get"]["responses"].pop("409")
+    with expected_error(ValueError, match="OpenAPIに拒否応答がありません: GET /api/messages → 409"):
+        negative_operations(wrong)
+    with monkeypatch.context() as patch:
+        patch.setitem(
+            CASE_OPERATIONS,
+            PAGE_FRESHNESS_CONTRACT,
+            {
+                key: operation
+                for key, operation in CASE_OPERATIONS[PAGE_FRESHNESS_CONTRACT].items()
+                if key != "messages-recheck"
+            },
+        )
+        with expected_error(ValueError, match="一覧の最新読取境界"):
+            negative_operations(spec)
+    assert len(evidence) == 5
+    request.node.user_properties.append(("paging_grant262", json.dumps(evidence, sort_keys=True)))
+
+
+@pytest.mark.parametrize("mode", ["listing", "index"])
+def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_path, record_property, mode):
+    """文書一覧の他文書版混入と索引由来の本文偽引用を拒み、原本照合後の失効も確認する。"""
+    import copy
+    import hashlib
+    import json
+
+    from tests.test_http_contracts import db_snapshot
+    from tests.test_native_spreadsheets import create, login, payload, submit
+
+    for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(worker, "vectors", lambda texts, prefix: [])
+    login("owner")
+
+    def publish(name, text, hidden=False):
+        doc = create(client, approval=False)
+        if hidden:
+            viewer = client.post(
+                "/api/groups",
+                json={
+                    "kind": "部署",
+                    "name": "限定部署",
+                    "leaders": ["owner"],
+                    "members": [],
+                },
+            )
+            assert viewer.status_code == 201
+            updated = client.put(
+                "/api/documents/" + doc["id"] + "/settings",
+                json={
+                    "project": doc["project"],
+                    "steps": [],
+                    "expected": doc["sequence"],
+                    "viewers": [viewer.json()["id"]],
+                },
+            )
+            assert updated.status_code == 200
+            doc = updated.json()
+        data = payload(doc) | {"title": name, "sections": [{"heading": "支給額", "text": text}]}
+        result = submit(client, doc, data)
+        assert result.status_code == 201, result.text
+        record = result.json()
+        worker.process(record["published"])
+        return record
+
+    first = publish("閲覧可能な出張精算", "出張精算 支給額 3500円")
+    other = publish("限定部署の出張精算", "出張精算 支給額 9876円", hidden=True)
+    fid, rid, hidden_id, hidden_revision = first["id"], first["published"], other["id"], other["published"]
+    query = {"query": "出張精算 支給額", "document": fid}
+    login("reader")
+    result = client.post("/api/answers", json=query)
+    assert result.status_code == 200 and result.json()["answer"] == "出張精算 支給額 3500円"
+    assert client.get("/api/documents/" + hidden_id).status_code == 404
+    assert all(row["id"] != hidden_id for row in client.get("/api/documents").json())
+    with store.transaction() as db:
+        original_doc = db.get("doc", fid)
+        original_index = db.get("index", rid)
+
+    def snapshot():
+        return db_snapshot(), {
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in (tmp_path / "objects").iterdir()
+            if p.is_file()
+        }
+
+    receipt = {"mode": mode, "revision": rid, "refusals": []}
+    if mode == "listing":
+        for case, ref in (("foreign", hidden_revision), ("missing", "0" * 32)):
+            with store.transaction(True) as db:
+                db.get("doc", fid)
+                db.put("doc", {**original_doc, "published": ref})
+            before = snapshot()
+            for route, params in (
+                ("/api/documents", {"limit": 10}),
+                ("/api/documents", {"document": fid}),
+                ("/api/catalog", {"number": 1}),
+                ("/api/catalog", {"references": [fid]}),
+                ("/api/messages", {}),
+                ("/api/shelf", {"kind": "最近"}),
+            ):
+                rejected = client.get(route, params=params)
+                assert rejected.status_code == 404, (case, route, rejected.status_code, rejected.text)
+                assert "限定部署" not in rejected.text and "9876" not in rejected.text
+                assert snapshot() == before
+                receipt["refusals"].append([case, route, 404])
+            if case == "foreign":
+                notice = client.get("/api/notices", params={"limit": 10})
+                assert notice.status_code == 404 and "限定部署" not in notice.text
+                assert snapshot() == before
+                receipt["refusals"].append([case, "/api/notices", 404])
+            with store.transaction(True) as db:
+                db.get("doc", fid)
+                db.put("doc", original_doc)
+        assert any(row["id"] == fid and row["revision"] == rid for row in client.get("/api/documents").json())
+        assert client.get("/api/catalog", params={"references": [fid]}).json()["permitted"][0]["revision"] == rid
+    else:
+        # 同一索引キー・正常次元でも、原本にない文言を引用することはできない。
+        with store.transaction(True) as db:
+            source = db.get("index", rid)
+            wrong = copy.deepcopy(source)
+            wrong["sections"][0]["text"] = "出張精算 支給額 9876円"
+            db.put("index", wrong)
+        before = snapshot()
+        answer = client.post("/api/answers", json=query)
+        assert answer.status_code == 200 and answer.json()["status"] == "根拠不足", answer.json()
+        assert not answer.json()["citations"] and "9876" not in answer.text
+        search = client.post("/api/search", json={"query": query["query"]})
+        assert search.status_code == 200 and search.json() == []
+        assert snapshot() == before
+        receipt["refusals"].append(["forged-index-text", 200, 200])
+        with store.transaction(True) as db:
+            polluted = db.get("index", rid)
+            polluted["sections"][0].update(
+                {
+                    "_indexed_text": False,
+                    "document": fid,
+                    "revision": rid,
+                    "title": "限定部署の出張精算",
+                    "section": 1,
+                }
+            )
+            db.put("index", polluted)
+        before = snapshot()
+        answer = client.post("/api/answers", json=query)
+        assert answer.status_code == 200 and answer.json()["citations"] == [] and "9876" not in answer.text
+        search = client.post("/api/search", json={"query": query["query"]})
+        assert search.status_code == 200 and search.json() == [] and snapshot() == before
+        receipt["refusals"].append(["forged-origin-flag", 200, 200])
+        with store.transaction(True) as db:
+            db.get("index", rid)
+            db.put("index", original_index)
+        assert client.post("/api/answers", json=query).json()["answer"] == result.json()["answer"]
+
+        conn = store.connect()
+        assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+        conn.close()
+        original_read = store.Objects.read
+        for route in ("search", "answers"):
+            calls = []
+
+            def revoke_after_read(objects, key):
+                body = original_read(objects, key)
+                if key == rid:
+                    calls.append(key)
+                    with store.transaction(True) as db:
+                        doc = db.get("doc", fid)
+                        db.put("doc", {**doc, "paused": True})
+                return body
+
+            with monkeypatch.context() as patch:
+                patch.setattr(store.Objects, "read", revoke_after_read)
+                response = client.post(
+                    "/api/" + route, json=query if route == "answers" else {"query": query["query"]}
+                )
+            assert response.status_code == 200 and calls == [rid]
+            assert (response.json()["citations"] if route == "answers" else response.json()) == []
+            assert "3500" not in response.text
+            receipt["refusals"].append(["after-body-read", route, 200])
+            with store.transaction(True) as db:
+                db.get("doc", fid)
+                db.put("doc", original_doc)
+        assert client.post("/api/answers", json=query).json()["answer"] == result.json()["answer"]
+
+        login("owner")
+        many = create(client, approval=False)
+        published = submit(
+            client,
+            many,
+            payload(many)
+            | {
+                "title": "同版の複数根拠",
+                "sections": [
+                    {"heading": "旅備品台帳", "text": "貸与備品管理 一覧甲"},
+                    {"heading": "旅備品台帳", "text": "貸与備品管理 一覧乙"},
+                ],
+            },
+        )
+        assert published.status_code == 201
+        ref = published.json()["published"]
+        worker.process(ref)
+        login("reader")
+        reads = []
+
+        def count_body(objects, key):
+            reads.append(key)
+            return original_read(objects, key)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store.Objects, "read", count_body)
+            multiple = client.post("/api/search", json={"query": "貸与備品管理 旅備品台帳"})
+        assert multiple.status_code == 200
+        hits = [row for row in multiple.json() if row["revision"] == ref]
+        assert {row["section"] for row in hits} == {1, 2} and reads == [ref]
+        assert all("_indexed_text" not in row for row in hits)
+        receipt["same_revision_reads"] = len(reads)
+    record_property("public_reference296", json.dumps(receipt, ensure_ascii=False, sort_keys=True))

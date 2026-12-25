@@ -1326,6 +1326,8 @@ const {openPublication, submitPublication} = require("./flows/publication145.cjs
     assert.equal(externalLinks.length,2);
     const writerLinks=await require("./flows/editor_external_link166.cjs")(browser,portal,captureOn);
     assert.deepEqual(writerLinks,[1280,390]);
+    const formattedLinks=await require("./flows/formatted_link196.cjs")(browser,portal,captureOn);
+    assert.deepEqual(formattedLinks,[1280,390]);
     complete();
   } finally {
     await browser.close();

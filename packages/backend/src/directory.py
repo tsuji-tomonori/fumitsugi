@@ -3,9 +3,15 @@
 import json
 import os
 import re
+from contextlib import closing
 
 from packages.backend.src.errors import Problem, require
 from packages.backend.src.organization_changes import administrators
+
+
+def unique_attributes(rows):
+    actual = {item["Name"]: item["Value"] for item in rows}
+    return actual if len(actual) == len(rows) else {}
 
 
 def provision(event, context):
@@ -20,7 +26,7 @@ def provision(event, context):
     if event.get("operation") == "verified_contact":
         # 招待と同じ限定ロールで、自分のsubjectと照合した確認済み連絡先だけ返す。
         record = client.admin_get_user(UserPoolId=pool, Username=event["username"])
-        actual = {item["Name"]: item["Value"] for item in record["UserAttributes"]}
+        actual = unique_attributes(record["UserAttributes"])
         if actual.get("sub") != event["subject"] or record.get("Enabled") is not True:
             return {"conflict": True}
         address = actual.get("email")
@@ -41,9 +47,10 @@ def provision(event, context):
     except ClientError as exc:
         if exc.response["Error"]["Code"] != "UsernameExistsException":
             raise
-        attributes = client.admin_get_user(UserPoolId=pool, Username=email)["UserAttributes"]
-    actual = {item["Name"]: item["Value"] for item in attributes}
-    if not all(actual.get(key) == value for key, value in values.items()):
+        response = client.admin_get_user(UserPoolId=pool, Username=email)
+        attributes = response["UserAttributes"]
+    actual = unique_attributes(attributes)
+    if response.get("Enabled") is not True or not all(actual.get(key) == value for key, value in values.items()):
         return {"conflict": True}
     return {"subject": actual["sub"]}
 
@@ -64,11 +71,18 @@ def directory_request(payload, unavailable):
             FunctionName=os.environ["INVITE_FUNCTION"],
             Payload=json.dumps(payload).encode(),
         )
-        require(not response.get("FunctionError"), 503, unavailable)
-        identity = json.load(response["Payload"])
-    except (BotoCoreError, ClientError, KeyError, TypeError, ValueError) as exc:
+        require(isinstance(response, dict), 503, unavailable)
+        stream = response.get("Payload")
+        require(
+            callable(getattr(stream, "read", None)) and callable(getattr(stream, "close", None)), 503, unavailable
+        )
+        with closing(stream):
+            require(not response.get("FunctionError"), 503, unavailable)
+            identity = json.load(stream)
+    except (BotoCoreError, ClientError, KeyError, TypeError, ValueError, OSError) as exc:
         raise Problem(503, unavailable) from exc
     require(isinstance(identity, dict), 503, unavailable)
+    require("conflict" not in identity or type(identity["conflict"]) is bool, 503, unavailable)
     return identity
 
 

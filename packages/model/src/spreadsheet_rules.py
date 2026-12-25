@@ -80,7 +80,7 @@ def valid_config(rule, group):
     expr = rule.get("formula")
     if kind == "formula":
         if not expr or len(expr) > 2000 or not expr.startswith("="):
-            raise ValueError("条件の数式は=で始めてください。")
+            raise ValueError("条件の数式は=で始まり2,000文字以内です。")
         try:
             formula.Parser(expr).parse()
         except (formula.FormulaProblem, formula.FormulaLimit) as exc:

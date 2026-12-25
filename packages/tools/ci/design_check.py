@@ -45,13 +45,20 @@ INPUTS = (
     "encoder.json",
     "capacity.json",
     "encoder-unit-coverage.json",
+    "encoder-tools-coverage.json",
     LAMBDA_REPORT.name,
     "provenance-coverage-raw.json",
     "provenance-coverage.json",
     TOOLS_CLI_REPORT.name,
+    "compatibility-tools-coverage.json",
+    "native-spreadsheet-compatibility.json",
+    "approval-graph-compatibility.json",
     FRONTEND_BUILD_REPORT.name,
     "synthetic-lifecycle-template.json",
     "synthetic-lifecycle.json",
+    "synthetic-lifecycle-coverage.json",
+    "failure-delivery.json",
+    "failure-delivery-coverage.json",
 )
 
 

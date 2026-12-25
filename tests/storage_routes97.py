@@ -212,7 +212,7 @@ def http_storage(client, monkeypatch, properties):
         group | {"expected": project["generation"], "name": "合成CRUD更新"},
         keys={("group", project_id)},
     )
-    get("members", "/api/groups/" + project_id + "/members")
+    get("members", "/api/groups/" + project_id + "/members", renew=True)
     doc = create("doc-new")
     key = doc["id"]
     path = "/api/documents/" + key
@@ -227,7 +227,7 @@ def http_storage(client, monkeypatch, properties):
         path + "/approval-preview",
         {"applicant": "owner", "settings": {"project": project_id, "expected": doc["sequence"]}},
     )
-    get("document-list", "/api/documents")
+    get("document-list", "/api/documents", renew=True)
     data = {
         "title": "運用手順",
         "sections": [{"heading": "復旧", "text": "復旧手順を実施。"}],
@@ -282,7 +282,7 @@ def http_storage(client, monkeypatch, properties):
         get("audit-global", "/api/audit-records")
         get("audit-trace", "/api/audit-records?trace=" + trace)
         get("audit-document-trace", "/api/audit-records?document=" + key + "&trace=" + trace)
-        get("document-single-list", "/api/documents?document=" + key)
+        get("document-single-list", "/api/documents?document=" + key, renew=True)
         get("shelf-recent", "/api/shelf?kind=最近")
         post(
             "preview-known-group",
@@ -454,9 +454,9 @@ def http_storage(client, monkeypatch, properties):
         get("usage-restricted", "/api/usage")
         get("audit-access-rejected", "/api/audit-records?document=" + rkey)
     if "audit-trace" in INVARIANTS:
-        listed = get("catalog", "/api/catalog?number=1&references=" + key)
+        listed = get("catalog", "/api/catalog?number=1&references=" + key, renew=True)
         assert any(row["id"] == key for row in listed["rows"])
-        searched = get("catalog-filtered", "/api/catalog?number=1&metadata=" + other_id)
+        searched = get("catalog-filtered", "/api/catalog?number=1&metadata=" + other_id, renew=True)
         assert not searched["rows"]
     login("reader")
     get("revoked-read", "/api/documents/" + rkey, status=404, renew=True)
@@ -590,10 +590,10 @@ def http_storage(client, monkeypatch, properties):
         bulletin | {"receipt": preview["receipt"]},
         keys={("bulletin", preview["receipt"])},
     )
-    feed = get("messages", "/api/messages")
+    feed = get("messages", "/api/messages", renew=True)
     notice = next(row for row in feed["items"] if row["kind"] == "周知")
     put("message-read", "/api/messages/" + notice["id"] + "/read", None, keys={("read-receipt", notice["id"])})
-    get("notices", "/api/notices")
+    get("notices", "/api/notices", renew=True)
     # 規程・評価の実保存先を承認者、参照版と照合。
     login("writer")
     rule = post(
@@ -778,7 +778,7 @@ def http_storage(client, monkeypatch, properties):
         login("owner", True)
         post("graph-stop-impact", "/api/organization-changes/preview", {"action": "利用停止", "target": "graph-a"})
         login("reader")
-        get("catalog-draft-preview", "/api/catalog?number=1")
+        get("catalog-draft-preview", "/api/catalog?number=1", renew=True)
         login("graph-a")
         get("leader-workspace", gurl + "?workspace=true", audit=[(gkey, ref, "作業版閲覧")], renew=True)
         login("owner", True)
@@ -887,6 +887,9 @@ def http_storage(client, monkeypatch, properties):
 
     consume("worker", rev, {("index", rev), ("notice", rev), ("outbox", rev)})
     consume("worker-duplicate", rev, set())
+    indexed_hits = post("indexed-search-source-binding", "/api/search", {"query": "復旧"}, renew=True)
+    assert any(hit["revision"] == rev and hit["document"] == key for hit in indexed_hits)
+    assert all("_indexed_text" not in hit for hit in indexed_hits)
     if "audit-trace" in INVARIANTS:
         consume("native-worker", ref, {("index", ref), ("notice", ref), ("outbox", ref)})
         indexed = snapshot()["index", ref][1]
@@ -904,7 +907,7 @@ def http_storage(client, monkeypatch, properties):
         assert native_hits and all(hit["revision"] == ref for hit in native_hits)
         assert all("4,000" in hit["text"] or "4000" in hit["text"] for hit in native_hits)
         assert not any(hit["revision"] == old_ref for hit in hits)
-        get("notices-page", "/api/notices?limit=10")
+        get("notices-page", "/api/notices?limit=10", renew=True)
     # 検証実行の合成データだけを削除する入口。通常の文書、同じDBの全版と原本は保持する。
     from packages.backend.src.verification_cleanup import cleanup
 

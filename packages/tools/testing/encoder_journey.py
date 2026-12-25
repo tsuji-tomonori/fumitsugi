@@ -34,7 +34,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def replay(dist, *, legacy=False):
+def replay(dist, *, legacy=False, probe_command=None):
     from fastapi.testclient import TestClient
 
     from packages.backend.src import worker
@@ -48,6 +48,7 @@ def replay(dist, *, legacy=False):
         "tokenizer.json": sha(dist / "tokenizer.json"),
         "lock": sha(Path("packages/model/encoder/uv.lock")),
     }
+    command = probe_command or [sys.executable, "-I", "-S", str(probe), "--serve", str(dist)]
     model_version = "11"
     offline = False
     model_calls = []
@@ -55,7 +56,7 @@ def replay(dist, *, legacy=False):
     with (
         tempfile.TemporaryDirectory() as temp,
         subprocess.Popen(
-            [sys.executable, "-I", "-S", str(probe), "--serve", str(dist)],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -301,13 +302,15 @@ def validate_report(root, report, source):
     return True
 
 
-def main():
+def main(probe_command=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", type=Path, default=Path("build/encoder"))
     parser.add_argument("--capture-baseline", type=Path)
     parser.add_argument("--legacy", action="store_true")
     args = parser.parse_args()
-    result = replay(args.dist.resolve(), legacy=args.legacy)
+    result = replay(
+        args.dist.resolve(), legacy=args.legacy, **({"probe_command": probe_command} if probe_command else {})
+    )
     if args.capture_baseline:
         args.capture_baseline.write_text(json.dumps(summarize(result), ensure_ascii=False, indent=2) + "\n")
         return

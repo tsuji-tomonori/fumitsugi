@@ -6,8 +6,6 @@ import io
 import zipfile
 from xml.etree import ElementTree as ET
 
-import pytest
-
 from packages.frontend.src.web_app.native_grid import Grid
 from packages.frontend.src.web_app.native_tables import new_table
 from packages.model.src import spreadsheet_chart as chart_engine
@@ -81,7 +79,7 @@ def book_fixture():
     )
 
 
-def test_spreadsheet_export_visible_projection_and_formula_scope():
+def test_spreadsheet_export_visible_projection_and_formula_scope(expected_error):
     """非表示・範囲外・他表を除外し、内参照式だけ再配置、外参照は既表示値に固定する。"""
     b, tid, sid, hidden = book_fixture()
     prior = copy.deepcopy(b)
@@ -95,7 +93,7 @@ def test_spreadsheet_export_visible_projection_and_formula_scope():
     assert p["merges"] == [(4, 4, 0, 1)]
     assert exp.projection(b, tid, sid, "A1:D7", preserve_formulas=False)["cells"][(3, 1)].get("formula") is None
     assert b == prior
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.projection(b, tid, hidden, "A1")
     for area, cols in (
         ("A1:Z2", None),
@@ -105,14 +103,14 @@ def test_spreadsheet_export_visible_projection_and_formula_scope():
         ("A1:D2", [4]),
         ("A1:D2", []),
     ):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             exp.projection(b, tid, sid, area, cols)
     assert exp.formula_for_range("=SUM(A1:B2)", {0: 0, 1: 1}, {0: 0, 1: 1}) == "=SUM(A1:B2)"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.formula_for_range("=SUM(A1:A3)", {0: 0, 2: 1}, {0: 0})
 
 
-def test_spreadsheet_export_excel_roundtrip_csv_injection():
+def test_spreadsheet_export_excel_roundtrip_csv_injection(expected_error):
     """xlsxの値・対応式・型・色・罫線・結合・寸法を実再読込しCSVの文字注入だけを防ぐ。"""
     b, tid, sid, _ = book_fixture()
     p = exp.projection(b, tid, sid, "A1:D7")
@@ -156,17 +154,17 @@ def test_spreadsheet_export_excel_roundtrip_csv_injection():
         assert exp.csv_safe({"kind": "text", "value": value}) == "'" + value
     assert exp.csv_safe({"kind": "number", "value": -12}) == "-12"
     assert exp.csv_safe({"kind": "boolean", "value": False}) == "FALSE"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.csv_safe({"kind": "text", "value": "A\x00B"})
     invalid = p | {"cells": {(0, 0): {"input": {"kind": "text", "value": "😀"}}}}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.csv_bytes(invalid, "cp932", ",")
     invalid = p | {"cells": {(0, 0): {"input": {"kind": "text", "value": "\x00"}}}}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.xlsx_bytes(invalid)
 
 
-def test_spreadsheet_export_pivot_chart_scope_and_image():
+def test_spreadsheet_export_pivot_chart_scope_and_image(expected_error):
     """集計・画像を実データから生成し、選択外や非表示参照のデータを含めない。"""
     g, b, chart, cfg = chart_fixture()
     b["chart_views"] = [chart]
@@ -186,17 +184,17 @@ def test_spreadsheet_export_pivot_chart_scope_and_image():
     assert not excluded["charts"]
     assert not any("集計値のみ" in m for m in excluded["issues"])
     bad = p["charts"][0] | {"geometry": {"width": 1, "height": 1, "shapes": [("script", {}, "x")]}}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.svg_bytes(bad)
     bad = p["charts"][0] | {
         "geometry": {"width": 1, "height": 1, "shapes": [("rect", {"onload": "alert(1)"}, "x")]}
     }
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.svg_bytes(bad)
     assert b == prior
 
 
-def test_spreadsheet_export_print_plan_and_errors():
+def test_spreadsheet_export_print_plan_and_errors(expected_error):
     """用紙実寸・余白・見出しの繰り返し・結合分断拒否と表示値を保持する。"""
     b, tid, sid, _ = book_fixture()
     p = exp.projection(b, tid, sid, "A1:D7")
@@ -213,23 +211,23 @@ def test_spreadsheet_export_print_plan_and_errors():
         ("A4", "portrait", 10, True, [0], True),
         ("A4", "portrait", 10, True, [2, 2], True),
     ):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             exp.print_pages(p, *args)
     wide = p | {"column_sizes": [1000, 200, 200]}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.print_pages(wide, "A4", "portrait", 10, False, [], False)
     merged = p | {"merges": [(2, 4, 0, 1)]}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.print_pages(merged, "A4", "portrait", 10, True, [3], False)
     header = p | {"merges": [(0, 1, 0, 1)]}
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.print_pages(header, "A4", "portrait", 10, True, [], True)
 
 
-def test_spreadsheet_export_styles_values_and_boundaries():
+def test_spreadsheet_export_styles_values_and_boundaries(expected_error):
     """全表示型・日付時刻・罫線線種・配置の書式を実Excelで保持し、非対応の損失を明示する。"""
     b, tid, sid, _ = book_fixture()
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.projection(b, "unknown", sid, "A1")
     source = b["tables"][0]["sheets"][0]
     source["name"] = "長" * 33 + "[]"
@@ -313,7 +311,7 @@ def test_spreadsheet_export_styles_values_and_boundaries():
     assert exp.excel_serial({"kind": "date", "value": "1900-02-28"}) == 59
     assert exp.excel_serial({"kind": "date", "value": "1900-03-01"}) == 61
     assert exp.excel_serial({"kind": "datetime", "value": "1900-03-01T12:00:00"}) == 61.5
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         exp.csv_bytes(data, "ascii", ",")
 
 
@@ -389,3 +387,85 @@ def test_spreadsheet_export_browser_fixture_exact():
 
     recorded = json.loads(Path("tests/e2e/native_export_fixture.json").read_text())
     assert canonical_fixture(recorded) == canonical_fixture(browser_fixture())
+
+
+def test_spreadsheet_export_preflight_independent_formats(expected_error):
+    """出力不能の文字を事前に形式別に知らせ、他形式と修正後の正規値・原本を保つ。"""
+    book, tid, sid, _ = book_fixture()
+    source = copy.deepcopy(book)
+    p = exp.projection(book, tid, sid, "A1:B2")
+    assert exp.export_failures(p, "cp932", ",") == {}
+    emoji = p | {"cells": {(0, 0): {"input": {"kind": "text", "value": "確認😀"}}}}
+    before = copy.deepcopy(emoji)
+    failures = exp.export_failures(emoji, "cp932", ",")
+    assert set(failures) == {"csv"} and "UTF-8" in failures["csv"]
+    with expected_error(ValueError, match="UTF-8"):
+        exp.csv_bytes(emoji, "cp932", ",")
+    assert "確認😀" in exp.csv_bytes(emoji, "utf-8-sig", ",").decode("utf-8-sig")
+    with zipfile.ZipFile(io.BytesIO(exp.xlsx_bytes(emoji))) as archive:
+        assert "確認😀".encode() in archive.read("xl/worksheets/sheet1.xml")
+    assert exp.export_failures(emoji, "utf-8-sig", ",") == {}
+    assert emoji == before
+    control = p | {"cells": {(0, 0): {"input": {"kind": "text", "value": "A\x01B"}}}}
+    before = copy.deepcopy(control)
+    failures = exp.export_failures(control, "utf-8-sig", ",")
+    assert set(failures) == {"xlsx"} and "Excel XML" in failures["xlsx"]
+    with expected_error(ValueError, match="Excel XML"):
+        exp.xlsx_bytes(control)
+    assert b"A\x01B" in exp.csv_bytes(control, "utf-8-sig", ",")
+    assert control == before
+    # 式のリテラルの禁止文字も、結果が数値でも壊れたXMLとして出さない。
+    formula = p | {"cells": {(0, 0): {"input": {"kind": "number", "value": 1}, "formula": '=LEN("\x01")'}}}
+    assert set(exp.export_failures(formula, "utf-8-sig", ",")) == {"xlsx"}
+    with expected_error(ValueError, match="Excel XML"):
+        exp.xlsx_bytes(formula)
+    both = p | {"cells": {(0, 0): {"input": {"kind": "text", "value": "A\x00B"}}}}
+    assert set(exp.export_failures(both, "utf-8-sig", ",")) == {"xlsx", "csv"}
+    fixed = p | {
+        "cells": {
+            (0, 0): {"input": {"kind": "text", "value": "確認"}},
+            (1, 0): {"input": {"kind": "number", "value": -12.5}},
+            (1, 1): {"input": {"kind": "text", "value": "=1+2"}},
+        }
+    }
+    assert exp.export_failures(fixed, "cp932", ",") == {}
+    csv_value = exp.csv_bytes(fixed, "cp932", ",").decode("cp932")
+    assert "確認" in csv_value and "-12.5" in csv_value and "'=1+2" in csv_value
+    with zipfile.ZipFile(io.BytesIO(exp.xlsx_bytes(fixed))) as archive:
+        xml = archive.read("xl/worksheets/sheet1.xml")
+        assert b"<v>-12.5</v>" in xml and b"=1+2" in xml and b"<f>" not in xml
+    assert book == source
+
+
+def test_spreadsheet_export_physical_page_partition(expected_error):
+    """紙面の実測高から手動・自動改ページ、結合・見出し・グラフを一つの計画で欠落なく確定する。"""
+    projected = {"rows": list(range(6)), "merges": [(2, 3, 0, 1)], "charts": [{"id": "A"}, {"id": "B"}]}
+    # 100mm -> printable ~374px, overhead 50px -> 323px.
+    manual = {"height_mm": 100, "repeat": True, "pages": [[0, 1, 2, 3], [0, 4, 5]]}
+    before = copy.deepcopy((projected, manual))
+    plan = exp.physical_pages(projected, manual, [30, 180, 70, 70, 150, 150], [100, 190], 50)
+    assert plan["pages"] == [[0, 1], [0, 2, 3], [0, 4], [0, 5], [0]]
+    assert plan["chart_pages"] == [[], [], [], [0], [1]]
+    assert (projected, manual) == before
+    budget = exp.printable_height(manual) - 50
+    assert all(
+        sum([30, 180, 70, 70, 150, 150][r] for r in rows) + sum([100, 190][i] for i in charts) <= budget
+        for rows, charts in zip(plan["pages"], plan["chart_pages"])
+    )
+    no_repeat = {"height_mm": 100, "repeat": False, "pages": [list(range(6))]}
+    one = exp.physical_pages(projected, no_repeat, [20, 20, 20, 20, 20, 20], [300, 300], 50)
+    assert one["pages"] == [list(range(6)), [], []]
+    assert one["chart_pages"] == [[], [0], [1]]
+    for rows, charts, overhead, reason in (
+        ([30, 180, 200, 200, 150, 150], [100, 190], 50, "結合"),
+        ([30, 180, 70, 70, 150, 150], [100, 400], 50, "グラフ"),
+        ([30, 180, 70, 70, 150, 150], [100, 190], 400, "用紙"),
+        ([30, 180, 70, 70, 150], [100, 190], 50, "測定"),
+        ([30, 180, 70, True, 150, 150], [100, 190], 50, "測定"),
+        ([30, 180, 70, 70, 150, 150], [100, float("nan")], 50, "測定"),
+    ):
+        with expected_error(ValueError, match=reason):
+            exp.physical_pages(projected, manual, rows, charts, overhead)
+    damaged = manual | {"pages": [[0, 1, 2, 3], [0, 5]]}
+    with expected_error(ValueError, match="欠落"):
+        exp.physical_pages(projected, damaged, [30, 180, 70, 70, 150, 150], [100, 190], 50)

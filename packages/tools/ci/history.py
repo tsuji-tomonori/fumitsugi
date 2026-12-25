@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 
@@ -140,15 +140,20 @@ def test_fingerprints(files, load=definitions):
                             break
 
     result = {}
+    ambiguous = set()
     for path, (defs, _) in modules.items():
         if not Path(path).match("test_*.py"):
             continue
         for name, node in defs.items():
             if not name.startswith("test_") or not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
+            if name in result:
+                ambiguous.add(name)
+                continue
             dependencies_json = json.dumps(sorted(dependencies(path, name)), ensure_ascii=False)
             result[name] = (path, hashlib.sha256(dependencies_json.encode()).hexdigest())
-    return result
+    # 固定IDは検査名を登録する。複数ファイルの同名定義を読取順で選ぶことはできない。
+    return {name: value for name, value in result.items() if name not in ambiguous}
 
 
 def transition(before, after):
@@ -160,6 +165,19 @@ def transition(before, after):
         if a and b and b[0] and a[0] != b[0]:
             raise ValueError(f"ID再利用: {cid}")
         yield cid, "追加" if not a else "廃止" if not b or not b[0] else "変更", (b or a)[1]
+
+
+def remember_conditions(known, current):
+    """復元できた固定IDの生涯を追う。読めない版からは廃止・追加を推定しない。"""
+    if current is None:
+        return
+    names = {cid: item[0] for cid, item in current.items()}
+    for cid, name in names.items():
+        if cid in known and name is not None and known[cid] != name:
+            raise ValueError(f"過去の固定ID再利用: {cid}")
+    # 読み取れた台帳から消えたIDは、明示廃止と同じく再利用できない。
+    known.update(dict.fromkeys(known.keys() - names.keys()))
+    known.update(names)
 
 
 def snapshot(sha):
@@ -180,6 +198,8 @@ def snapshot(sha):
         definition = json.dumps([*meaning, sorted(area.get("operations", ()))], ensure_ascii=False)
         scope_hash = hashlib.sha256(definition.encode()).hexdigest()
         for cid, name in area["conditions"].items():
+            if cid in result:
+                raise ValueError(f"当時の固定IDが重複しています: {cid}")
             path, body = lookup.get(name, ("廃止" if not name else "当時の検査先不明", ""))
             result[cid] = (name, path + ("::" + name if name else ""), (scope_hash, body))
     return result
@@ -741,6 +761,35 @@ def save_reverse_index(out, rows, head):
     save(out / "history-by-condition.md", lines)
 
 
+def history_summary(rows, head, expected_count):
+    """第一親全履歴の分母と未追跡・未記録を、実行結果と分けて集計する。"""
+    if (
+        not rows
+        or len(rows) != expected_count
+        or len({row["sha"] for row in rows}) != len(rows)
+        or rows[0]["first_parent"] is not None
+        or rows[-1]["sha"] != head
+        or any(right["first_parent"] != left["sha"] for left, right in zip(rows, rows[1:], strict=False))
+    ):
+        raise ValueError("第一親の履歴が不足・重複または断絶しています。")
+    statuses = Counter(row["status"] for row in rows)
+    reasons = Counter(row["recorded_reason"]["status"] for row in rows)
+    untraced = [item for row in rows for item in row["implementation_impact"]["untraced"]]
+    unparsed = [item for row in rows for item in row["implementation_impact"]["unparsed"]]
+    latest = rows[-1]["implementation_impact"]
+    return [
+        "## 全第一親履歴の集計",
+        "",
+        f"- 対象：全{len(rows)}版、最初のSHA `{rows[0]['sha']}`、検証対象SHA `{head}`。",
+        "- 状態：" + "、".join(f"{key} {value}版" for key, value in sorted(statuses.items())) + "。",
+        "- 変更理由：" + "、".join(f"{key} {value}版" for key, value in sorted(reasons.items())) + "。",
+        f"- 静的未追跡：延べ{len(untraced)}件（異なる識別子{len(set(untraced))}件）。復元不能：延べ{len(unparsed)}ファイル。",
+        f"- 最新統合差分の未追跡：{len(latest['untraced'])}件、復元不能：{len(latest['unparsed'])}ファイル。",
+        "- 過去の未記録・未追跡を推定で埋めない。延べ件数を現行の未テスト件数に読み替えない。",
+        "",
+    ]
+
+
 def history(out):
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         raise ValueError("履歴が不足しています。")
@@ -757,6 +806,7 @@ def history(out):
         "実装・資材影響候補は当時の静的な検査参照と公開操作の登録に基づく。動的実行、要件の意味変更、検査成功は推定しない。",
         "固定Pathのソース読取と明示比較、CJSの固定撮影ID・同じ呼出に明示された一意な要素を区別する。動的な撮影IDや曖昧な参照は推定しない。",
         "Gitの本文に明記された理由だけを根拠とし、記載がない時期は未記録として残す。",
+        "読取可能な全版で同じ固定IDの再利用を拒否する。比較不能な版を挟んでも既知の検査を別名に置き換えない。同名検査が複数ある場合は検査先不明とする。",
         "[受入条件から統合SHAを逆引き](history-by-condition.md)",
         "",
     ]
@@ -766,10 +816,16 @@ def history(out):
 
     introduced = False
     previous = {}
+    known = {}
     rows = []
     parent = None
-    for line in git("log", "--reverse", "--first-parent", "--format=%H%x09%s", head).splitlines():
-        sha, reason = line.split("\t", 1)
+    summary_position = len(lines)
+    expected_count = int(git("rev-list", "--count", "--first-parent", head).strip())
+    for line in git("log", "--reverse", "--first-parent", "--format=%H%x09%P%x09%s", head).splitlines():
+        sha, parents, reason = line.split("\t", 2)
+        first_parent = parents.split()[0] if parents else None
+        if first_parent != parent:
+            raise ValueError("第一親の実コミットと履歴が一致しません。")
         changes = []
         comparison_base = previous
         try:
@@ -785,6 +841,8 @@ def history(out):
                 if state != "固定IDの導入前":
                     previous = None
             else:
+                # 第一親の比較不能を、既知IDの再利用許可として扱わない。
+                remember_conditions(known, current)
                 introduced = True
                 if previous is None:
                     state = "第一親を復元できず比較不能"
@@ -870,6 +928,11 @@ def history(out):
         lines.append("")
     if not rows:
         raise ValueError("統合履歴がありません。")
+    lines[summary_position:summary_position] = [
+        *history_summary(rows, head, expected_count),
+        f"- 読取可能な全版で既知の固定ID {len(known)} 件（現行参照 {sum(name is not None for name in known.values())} 件）。再利用拒否。",
+        "",
+    ]
     save(out / "history.md", lines)
     (out / "history.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
     save_reverse_index(out, rows, head)

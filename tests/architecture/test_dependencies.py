@@ -65,6 +65,9 @@ BROWSER_EDGES = {
     ("native_grid_ui", "native_grid"),
     ("native_grid", "native_tables"),
     ("native_tables", "native_data_model"),
+    ("native_tables", "native_format"),
+    ("native_tables", "editor"),
+    ("native_format", "editor"),
     ("native_grid", "native_borders"),
     ("native_grid", "native_merges"),
     ("native_grid", "native_format"),
@@ -112,12 +115,14 @@ BROWSER_EDGES = {
     ("native_table_ui", "native_merges"),
     ("native_table_ui", "native_grid"),
     ("native_merges", "native_borders"),
+    ("native_merges", "native_formula"),
     ("native_tables", "native_merges"),
     ("native_grid_ui", "native_borders"),
     ("native_inline_ui", "native_borders"),
     ("native_table_ui", "native_borders"),
     ("workspace", "native_inline_ui"),
     ("intake_ui", "markdown_import"),
+    ("markdown_import", "editor"),
     ("reader_ai", "editor"),
     ("rich_editor", "editor"),
     ("ui", "reader_state"),
@@ -165,6 +170,7 @@ def violations(path, source, screens):
             forbidden = False
         if path == BROWSER / "native_format.py" and name in {
             "packages.model.src.spreadsheet_display.FORMAT",
+            "packages.model.src.spreadsheet_display.MARKDOWN_EMPHASIS",
             "packages.model.src.spreadsheet_display.display",
             "packages.model.src.spreadsheet_display.raw_text",
         }:
@@ -227,6 +233,16 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
+        ("frontend/src/web_app/editor.py", "from .markdown_import import unmasked_links", True),
+        ("frontend/src/web_app/markdown_import.py", "from .editor import unmasked_links", False),
+        ("frontend/src/web_app/markdown_import.py", "from editor import unmasked_links", False),
+        ("frontend/src/web_app/native_format.py", "from editor import markdown_emphasis_runs", False),
+        (
+            "frontend/src/web_app/native_format.py",
+            "from packages.model.src.spreadsheet_display import MARKDOWN_EMPHASIS",
+            False,
+        ),
+        ("frontend/src/web_app/native_format.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/native_tables.py", "from native_table_ui import controls", True),
         ("frontend/src/web_app/native_table_ui.py", "from workspace import save", True),
         ("frontend/src/web_app/rich_editor.py", "from native_tables import MARKER", False),
@@ -270,6 +286,35 @@ def test_source_safety():
         assert list(violations(bad, "example.py")), bad
     for valid in ["cursor.execute('SELECT id FROM items WHERE key=?',(key,))", "node.textContent = value"]:
         assert list(violations(valid, "example.py")) == []
+    path = "packages/database/src/store.py"
+    batch = """def read(self, kind, batch):
+    params = ",".join("?" for _ in batch)
+    return self.sql(f"SELECT id,version FROM entries WHERE kind=? AND id IN ({params})", (kind, *batch))
+"""
+    assert not list(violations(batch, path))
+    for unsafe in (
+        batch.replace('join("?" for _ in batch)', "join(batch)"),
+        batch.replace("(kind, *batch)", "(kind,)"),
+        batch.replace("    return self.sql", "    params = batch[0]\n    return self.sql"),
+        batch.replace("    return self.sql", "    if batch:\n        return self.sql"),
+    ):
+        assert list(violations(unsafe, path)), unsafe
+    audit_batch = """def read(self, batch):
+    observed = set()
+    params = ",".join("?" for _ in batch)
+    for key, _, data in self.sql(f"SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})", ("audit", *batch)):
+        observed.add(key)
+    return observed
+"""
+    assert not list(violations(audit_batch, path))
+    for unsafe in (
+        audit_batch.replace('join("?" for _ in batch)', "join(batch)"),
+        audit_batch.replace('("audit", *batch)', '("audit",)'),
+        audit_batch.replace("    for key", "    params = batch[0]\n    for key"),
+        audit_batch.replace("    for key", "    observed = set()\n    for key"),
+        audit_batch.replace("IN ({params})", "IN ({params}) UNION SELECT id,version,payload FROM entries"),
+    ):
+        assert list(violations(unsafe, path)), unsafe
     parser = Entry()
     parser.feed('<script>run()</script><div onclick="run()"></div>')
     assert len(parser.errors) == 2

@@ -1067,6 +1067,7 @@ def test_incident_source_and_order(monkeypatch, caplog, expected_error):
     }
     malformed = [
         {"id": "broken-json", "message": "{" + secret},
+        {"id": "over-deep", "message": "[" * 100_000 + '"' + secret + '"' + "]" * 100_000},
         {"id": "not-text", "message": None},
         {"message": secret},
         {"id": "", "message": secret},
@@ -1189,9 +1190,162 @@ def test_incident_stream_metadata_boundary(monkeypatch):
         assert request in summary and "secret42" not in summary and "short-document-question-token" not in summary
         assert len(summary.encode()) <= NOTICE_MAX_BYTES
     assert send(FIXTURE_STREAM, logGroup="/fixture/secret42") is None
+    # 数字32桁を文字列に変換して別実行のUUIDと誤認しない。
+    numeric = 12345678901234567890123456789012
+    previous = batch["logEvents"]
+    batch["logEvents"] = [
+        {
+            "id": "numeric-request",
+            "timestamp": 1_000_000,
+            "message": json.dumps({"level": "ERROR", "requestId": numeric, "record": {"requestId": [numeric]}}),
+        }
+    ]
+    _, malformed_request = send(FIXTURE_STREAM)
+    assert "要求ID未記録" in malformed_request and str(numeric) not in malformed_request
+    batch["logEvents"] = previous
     # 旧設定（購読元記録なし）では通知・識別子は維持するが、任意のロググループをリンクへコピーしない。
     monkeypatch.delenv("FAILURE_LOG_GROUP")
     unchanged, summary = send(FIXTURE_STREAM)
     assert unchanged == name and "cloudwatch/home" not in summary and request in summary
     _, summary = send(FIXTURE_STREAM, logGroup="short-document-question-token")
     assert "short-document-question-token" not in summary and "cloudwatch/home" not in summary
+
+
+def test_incident_conflicting_origin_and_timestamp(monkeypatch, caplog):
+    """実出力ログの行ID・外側実行ID・時刻が対立した場合は別実行に結び付けず、正規原本・通知の再送識別子を維持する。"""
+    from hashlib import sha256
+
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src.event_log import Failure, Operation, emit, scope
+    from packages.backend.src.operations import NOTICE_MAX_BYTES, failure_event
+
+    request, other, worker, independent = [
+        f"00000000-0000-4000-a000-{value:012d}" for value in (270, 271, 272, 273)
+    ]
+    secret = "fixture-do-not-forward-question-document-signature-token"
+    with caplog.at_level(logging.ERROR), scope(SimpleNamespace(aws_request_id=request), session="a" * 24):
+        emit(Operation.API, 503, Failure.DEPENDENCY)
+        emit(Operation.PUBLICATION, 503, Failure.ASYNC)
+    with caplog.at_level(logging.ERROR), scope(SimpleNamespace(aws_request_id=worker), trace=other):
+        emit(Operation.INDEX, 500, Failure.DATABASE)
+    with caplog.at_level(logging.ERROR), scope(SimpleNamespace(aws_request_id=independent)):
+        emit(Operation.API, 500, Failure.APPLICATION)
+    records = [item.message for item in caplog.records]
+    assert len(records) == 4 and all(item.levelno == logging.ERROR for item in caplog.records)
+    assert secret not in caplog.text and json.loads(records[0])["requestId"] == request
+
+    def row(identifier, record, stamp, outer=None):
+        envelope = {
+            "level": "ERROR",
+            "message": records[record],
+            "question": secret,
+            "document": secret,
+            "signature": secret,
+            "token": secret,
+        }
+        if outer is not None:
+            envelope["requestId"] = outer
+        return {"id": identifier, "timestamp": stamp, "message": json.dumps(envelope)}
+
+    valid = row("valid", 0, 1_000_000, request)
+    time_a = row("ambiguous-time", 1, 400_000, request)
+    time_b = row("ambiguous-time", 1, 9_000_000, request)
+    collision_a = row("ambiguous-id", 0, 8_000_000, request)
+    collision_b = row("ambiguous-id", 2, 7_000_000, worker)
+    category_a = row("ambiguous-category", 0, 6_000_000, request)
+    category_b = row("ambiguous-category", 1, 5_000_000, request)
+    rejected_outer = row("foreign-outer", 0, 9_000_000, other)
+    valid_index = row("index", 2, 2_000_000, worker)
+    missing_time_a = row("only-uncertain-time", 3, 3_000_000, independent)
+    missing_time_b = row("only-uncertain-time", 3, 4_000_000, independent)
+    runtime_bad = {
+        "id": "runtime-foreign",
+        "timestamp": 9_000_000,
+        "message": json.dumps(
+            {
+                "level": "ERROR",
+                "requestId": other,
+                "record": {"status": "timeout", "requestId": request},
+                "token": secret,
+            }
+        ),
+    }
+    runtime_good = {
+        "id": "runtime-valid",
+        "timestamp": 1_600_000,
+        "message": json.dumps(
+            {
+                "level": "ERROR",
+                "requestId": request,
+                "record": {"status": "error", "requestId": request},
+                "token": secret,
+            }
+        ),
+    }
+    assert failure_event(rejected_outer) is None and failure_event(runtime_bad) is None
+    assert failure_event(valid) is not None and failure_event(runtime_good) is not None
+    # AWS外側がない従来形式は従来と同じ実行名・相関を保持する。
+    assert failure_event(row("legacy", 0, 1_000_000)) == failure_event(valid)
+
+    client = Mock()
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: client)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    group = "/fixture/operations"
+    monkeypatch.setenv("FAILURE_LOG_GROUP", group)
+    monkeypatch.setenv("DELIVERY_ARN", "fixture-delivery")
+    rows = [
+        collision_a,
+        time_a,
+        valid,
+        category_a,
+        valid_index,
+        runtime_bad,
+        missing_time_a,
+        collision_b,
+        time_b,
+        rejected_outer,
+        category_b,
+        runtime_good,
+        missing_time_b,
+        valid,
+        collision_a,  # 矛盾判定後の再出現でも、別実行へ復活させない。
+        time_a,  # 矛盾判定後に最初と同じ時刻が再出現しても根拠に戻さない。
+    ]
+
+    def send(items, source=group):
+        client.reset_mock()
+        data = json.dumps(
+            {"messageType": "DATA_MESSAGE", "logGroup": source, "logStream": FIXTURE_STREAM, "logEvents": items}
+        ).encode()
+        notify({"awslogs": {"data": base64.b64encode(gzip.compress(data)).decode()}}, None)
+        return {
+            call.kwargs["name"]: json.loads(call.kwargs["input"])["message"]
+            for call in client.start_execution.call_args_list
+        }
+
+    def name(*parts):
+        return sha256(json.dumps([group, list(parts)]).encode()).hexdigest()
+
+    expected = send(rows)
+    assert set(expected) == {name(request), name(worker, other), name(independent)}
+    message = expected[name(request)]
+    assert "障害ログ件数：3" in message and "外部依存" in message and "非同期" in message and "処理" in message
+    assert "タイムアウト" not in message and "700000〜1900000" in message
+    assert "start$3D700000$26end$3D1900000" in message and other not in message and worker not in message
+    assert f'"{request}"' in message and independent not in message
+    index_message = expected[name(worker, other)]
+    assert "障害ログ件数：1" in index_message and "start$3D1700000$26end$3D2300000" in index_message
+    assert f'"{worker}" "{other}"' in index_message and request not in index_message
+    uncertain = expected[name(independent)]
+    assert "障害ログ件数：1" in uncertain and "調査時間帯：記録なし" in uncertain and "start$3D" not in uncertain
+    assert all(
+        secret not in value and "a" * 24 not in value and len(value.encode()) <= NOTICE_MAX_BYTES
+        for value in expected.values()
+    )
+    assert send(list(reversed(rows))) == expected
+    assert send(rows, "/fixture/reporter") == {}
+    client.start_execution.side_effect = ClientError(
+        {"Error": {"Code": "ExecutionAlreadyExists"}}, "StartExecution"
+    )
+    assert send(rows) == expected

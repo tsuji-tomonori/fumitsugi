@@ -7,7 +7,13 @@ from native_chart_ui import ChartControls, raw_chart, update_chart_blocks, updat
 from native_data_model import data_engine, layout_engine, limit_engine, pivot_engine, rule_engine
 from native_data_ui import Controls as DataControls
 from native_data_ui import append
-from native_format import display
+from native_format import (
+    append_marked_runs,
+    display,
+    markdown_cell_intent,
+    marked_text_runs,
+    reader_number_no_wrap,
+)
 from native_grid import Grid, cell_label
 from native_grid_ui import Editor as GridEditor
 from native_import_ui import FileImport, check_workbook_size
@@ -60,22 +66,34 @@ def redraw_reader_table(sheet, identifier, book=None, table_id=None, table_conte
             rect, rr, cc = layout
             ar, ac = rect[0], rect[2]
             item = merges.borders.cell(ar, ac)
+            derived = pivots.get((ar, ac))
+            runs = marked_text_runs(item) if derived is None else []
+            text = (
+                pivot_engine.text(derived)
+                if derived is not None
+                else "".join(text for _, text in runs)
+                if runs
+                else display(item)
+            )
             label = cell_label(ar, ac)
             if rect[0] != rect[1] or rect[2] != rect[3]:
                 label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
             td = append(
                 tr,
                 "td",
-                pivot_engine.text(pivots[(ar, ac)]) if (ar, ac) in pivots else display(item),
+                "" if runs else text,
                 data_native_row=ar,
                 data_native_column=ac,
+                data_native_number_nowrap=str(reader_number_no_wrap(item, derived)).lower(),
                 rowspan=len(rr),
                 colspan=len(cc),
-                aria_label=f"{label} {display(item)}",
+                aria_label=f"{label} {text}",
             )
             td.style.cssText = (
                 merges.format(rect, rr, cc, rows, cols) + ";" + rule_style(item, overlay.get((ar, ac), {}))
             )
+            if runs:
+                append_marked_runs(td, runs, append)
             append_decorations(td, overlay.get((ar, ac), {}), append)
 
 
@@ -101,6 +119,19 @@ def select_reader_sheet(event, identifier):
         button.setAttribute(
             "aria-pressed", str(str(button.getAttribute("data-reader-sheet-tab")) == identifier).lower()
         )
+
+
+def draw_marked_runs(runs):
+    for kind, text in runs:
+        if kind == "strong_mark":
+            with t.mark(data_native_emphasis="mark"):
+                t.strong(text)
+        elif kind == "strong":
+            t.strong(text)
+        elif kind == "mark":
+            t.mark(text, data_native_emphasis="mark")
+        else:
+            t.span(text)
 
 
 def draw_table(table, book=None, scope="reader", *, reference=None):
@@ -167,6 +198,15 @@ def draw_table(table, book=None, scope="reader", *, reference=None):
                                 rect, rr, cc = layout
                                 ar, ac = rect[0], rect[2]
                                 item = merges.borders.cell(ar, ac)
+                                derived = pivots.get((ar, ac))
+                                runs = marked_text_runs(item) if derived is None else []
+                                text = (
+                                    pivot_engine.text(derived)
+                                    if derived is not None
+                                    else "".join(value for _, value in runs)
+                                    if runs
+                                    else display(item)
+                                )
                                 style = (
                                     merges.format(rect, rr, cc, rows, cols)
                                     + ";"
@@ -202,15 +242,15 @@ def draw_table(table, book=None, scope="reader", *, reference=None):
                                     **quote,
                                     data_native_row=ar,
                                     data_native_column=ac,
+                                    data_native_number_nowrap=str(reader_number_no_wrap(item, derived)).lower(),
                                     rowspan=len(rr),
                                     colspan=len(cc),
-                                    aria_label=f"{label} {display(item)}",
+                                    aria_label=f"{label} {text}",
                                 ):
-                                    t.span(
-                                        pivot_engine.text(pivots[(ar, ac)])
-                                        if (ar, ac) in pivots
-                                        else display(item)
-                                    )
+                                    if runs:
+                                        draw_marked_runs(runs)
+                                    else:
+                                        t.span(text)
                                     draw_decorations(overlay.get((ar, ac), {}))
 
 
@@ -301,6 +341,7 @@ def controls(doc, book, editor, latest_href, enabled):
         preview = candidate, table
         element("native-confirm-preview").textContent = "\n".join(
             f"{cell['row']}/{cell['column']}: {cell['input']['kind']} = {cell_text(cell)}"
+            + ("（Markdown強調表示・元文字列保持）" if markdown_cell_intent(cell) else "")
             for cell in table["sheets"][0]["cells"]
         )
         element("native-confirm").showModal()

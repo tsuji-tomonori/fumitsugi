@@ -621,6 +621,73 @@ def test_extended_browser_fixtures_are_isolated(tmp_path):
         assert calls == [("baseline", 8045, expected), ("measured", 8044, expected)]
 
 
+def actual_cross_sheet_chart_trace():
+    """別シートの実ピボット行列をグラフへ返す位置と観測内容を独立プロセスで検証する。"""
+    import inspect
+
+    from packages.model.src import spreadsheet_chart as charts
+    from packages.tools.ci import native_spreadsheet_coverage as measure
+    from tests.test_native_sheets import cross_pivot_chart, select_sheet
+
+    g, source, target, book = cross_pivot_chart()
+    graph = book["chart_views"][0]
+    named = g.sheet["pivot_views"][0]["table"]
+    assert g.sheet["id"] == target and g.sheet["pivot_views"][0]["source_sheet"] == source != target
+    source_lines, start = inspect.getsourcelines(charts.raw_grid)
+    [row] = [start + i for i, line in enumerate(source_lines) if measure.PIVOT_CHART_ROWS in line]
+    [recompute] = [
+        start + i for i, line in enumerate(source_lines) if "result = pivot.compute(sheet, p, table)" in line
+    ]
+    select_sheet(g, source)
+    g.select(1, 1)
+    g.write("22", kind="number")
+    g.filter_named(named, {"column": "c1", "mode": "values", "values": [{"kind": "text", "value": "営業"}]})
+    book["tables"][0] = g.table
+
+    def observed(candidate):
+        executed = set()
+
+        def trace(frame, event, _arg):
+            if frame.f_code is charts.raw_grid.__code__:
+                if event == "line":
+                    executed.add(frame.f_lineno)
+                return trace
+            return None
+
+        previous = sys.gettrace()
+        try:
+            sys.settrace(trace)
+            result = charts.observation(book, candidate)
+        finally:
+            sys.settrace(previous)
+        return executed, result
+
+    all_lines, all_result = observed(graph)
+    assert all_result["error"] is None
+    assert [item["values"] for item in all_result["items"]] == [[22], [20]]
+    assert row in all_lines and recompute not in all_lines
+    visible_lines, visible_result = observed(graph | {"scope": "visible"})
+    assert visible_result["error"] is None
+    assert [item["values"] for item in visible_result["items"]] == [[22]]
+    assert {row, recompute} <= visible_lines
+    detail_lines, detail_result = observed(
+        graph
+        | {
+            "sheet": source,
+            "pivot": None,
+            "named": named,
+            "category": "c1",
+            "series": [graph["series"][0] | {"field": "c2"}],
+        }
+    )
+    assert detail_result["error"] is None
+    assert [item["values"] for item in detail_result["items"]] == [[22], [20]]
+    assert row not in detail_lines and recompute not in detail_lines
+    missing_lines, missing_result = observed(graph | {"pivot": "missing"})
+    assert "ピボット" in missing_result["error"]
+    assert row not in missing_lines and recompute not in missing_lines
+
+
 def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_error):
     """同一の配布版で表計算有効の全局面と無効版を別に記録し、欠落・別実行・水増しを拒む。"""
     from copy import deepcopy
@@ -647,6 +714,50 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         for label, (name, expression) in measure.expected_anchors(phase).items():
             positions = [line for line in sources[name].read_text().splitlines() if expression in line]
             assert len(positions) == 1, (phase, label, name, positions)
+
+    # 装飾文字列のspanを通常セルの描画として数えない。実ソースの関数所属と
+    # JS計測側の選択式も照合し、元のセル値描画の観測を維持する。
+    import ast
+
+    native_source = sources["native_table_ui.py"].read_text()
+    lines = native_source.splitlines()
+    functions = {node.name: node for node in ast.parse(native_source).body if isinstance(node, ast.FunctionDef)}
+
+    def cell_span(function):
+        return [
+            node.lineno
+            for node in ast.walk(functions[function])
+            if isinstance(node, ast.Call) and ast.unparse(node) == "t.span(text)"
+        ]
+
+    [cell_line] = cell_span("draw_table")
+    [decoration_line] = cell_span("draw_marked_runs")
+    assert cell_line != decoration_line
+    assert measure.PUBLIC_CELL_DRAW in lines[cell_line - 1]
+    assert measure.PUBLIC_CELL_DRAW not in lines[decoration_line - 1]
+    assert [index for index, line in enumerate(lines, 1) if measure.PUBLIC_CELL_DRAW in line] == [cell_line]
+    script = Path("tests/e2e/native_coverage.cjs").read_text()
+    assert f'const publicCellDraw="{measure.PUBLIC_CELL_DRAW}";' in script
+    assert script.count("publicCellDraw,") == 7
+    assert '["t.span(",' not in script and "['t.span('," not in script
+
+    # 同scopeで再集計を省略しても、実ピボット行列を返す位置を必須とする。
+    assert f"const pivotChartRows='{measure.PIVOT_CHART_ROWS}';" in script
+    assert script.count("pivotChartRows,") == 1
+    for width in (1280, 320):
+        assert measure.expected_anchors(f"sheets-{width}-chart")["異なるシートのピボットを描画"] == (
+            "spreadsheet_chart.py",
+            measure.PIVOT_CHART_ROWS,
+        )
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from tests.architecture.test_frontend_coverage_report import actual_cross_sheet_chart_trace; "
+            "actual_cross_sheet_chart_trace()",
+        ],
+        check=True,
+    )
 
     # 店舗や本番ではなく、計測照合器を検証するための既知の位置を持つ合成Git正本。
     by_file = {}
@@ -1545,7 +1656,8 @@ def test_native_pyodide_unit_rejects_missing_or_mixed_measurement(tmp_path, expe
     capacity_fixture.write_text(capacity_imports + pure_test + capacity_exclusions)
     with patch.dict(sys.modules):
         module, excluded = runner.fixture_module("test_native_capacity", expected_error, mixed)
-        assert excluded == excluded_capacity and len(excluded) == 3
+        assert excluded == excluded_capacity and len(excluded) == 4
+        assert "test_native_capacity.test_personal_draft_response_consistency" in excluded
         assert module.test_pure() is None
     capacity_fixture.write_text(
         capacity_imports.replace("Sheet, Value", "Sheet, Value, unknown") + pure_test + capacity_exclusions
