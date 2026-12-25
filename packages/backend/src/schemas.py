@@ -1,7 +1,7 @@
 import base64
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
 from packages.backend.src.spreadsheet import Workbook, validate_sections
 
@@ -15,6 +15,17 @@ Keys = Annotated[list[Text], Field(max_length=32)]
 PERSONAL_DRAFT_TEXT_MAX_BYTES = 50_000
 CUSTOM_METADATA_KEY_MAX = 63
 CUSTOM_METADATA_KEY = rf"[a-z][a-z0-9-]{{0,{CUSTOM_METADATA_KEY_MAX - 1}}}"
+
+
+def require_json_number(value: object) -> object:
+    if type(value) not in (int, float):
+        raise ValueError("JSONの数値で整数を指定してください。")
+    return value
+
+
+# JSON Schema の integer は数値の積分値。Pydantic の整数変換は維持し、
+# 数値文字列・真偽値を含む非数値型を事前に拒否する。
+JsonInteger = Annotated[int, BeforeValidator(require_json_number)]
 
 
 class Input(BaseModel):
@@ -34,7 +45,7 @@ class Invitation(Input):
 class MetadataField(Input):
     label: Text
     visibility: Literal["全員", "所属者", "所属者と上長"]
-    expected: int = 0
+    expected: JsonInteger = 0
 
 
 StageId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,24}$")]
@@ -57,7 +68,7 @@ class RouteSettings(Input):
     auto_values: Keys = []
     steps: RouteEntries = []
     access_steps: RouteEntries = []
-    expected: int = 0
+    expected: JsonInteger = 0
 
 
 def _text_for_action(action, field):
@@ -99,7 +110,7 @@ class Group(RouteSettings):
 
 
 class Document(RouteSettings):
-    request_access: bool = False
+    request_access: StrictBool = False
     project: Text
     viewers: Keys = []
 
@@ -144,7 +155,7 @@ class Revision(Input):
     )
     metadata: Keys | None = None
     title: Text
-    expected: int
+    expected: JsonInteger
     sections: Annotated[list[Section], Field(min_length=1, max_length=50)]
     expected_route: Annotated[list[Text | PlanStage], Field(max_length=320)] | None = None
     spreadsheet: Workbook | None = None
@@ -167,19 +178,19 @@ class Revision(Input):
 
 class Vote(Input):
     stage_id: Text | None = None
-    expected: int | None = None
+    expected: JsonInteger | None = None
     revision: Text
-    accept: bool
+    accept: StrictBool
     reason: Text | None = None
 
 
 class ExpectedGeneration(Input):
-    expected: int
+    expected: JsonInteger
 
 
 class AccessVote(ExpectedGeneration):
     stage_id: Text | None = None
-    accept: bool
+    accept: StrictBool
     reason: Text | None = None
 
 
@@ -212,13 +223,13 @@ class Fact(Input):
     check: Text
     document: Text
     revision: Text
-    section: Annotated[int, Field(ge=1)]
+    section: Annotated[int, Field(ge=1), BeforeValidator(require_json_number)]
     quote: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=1500, pattern=r"\S"),
         Field(json_schema_extra={"x-strip-whitespace": True}),
     ]
-    holds: bool
+    holds: StrictBool
 
 
 class Evaluation(Input):
@@ -265,8 +276,8 @@ class PersonalDraft(Input):
     title: Text
     text: Annotated[str, StringConstraints(min_length=1, max_length=PERSONAL_DRAFT_TEXT_MAX_BYTES)]
     reason: Text | None = None
-    expected: int
-    generation: int
+    expected: JsonInteger
+    generation: JsonInteger
     retry_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")] | None = None
     spreadsheet: Workbook | None = None
     attachments: Annotated[list[Attachment], Field(max_length=5)] | None = None

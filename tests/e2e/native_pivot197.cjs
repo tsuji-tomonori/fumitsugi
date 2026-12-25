@@ -29,10 +29,30 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
     const original=await body.inputValue();await button("整形編集").click();await button("表を拡大表示").click();
     const dialog=page.locator("#native-grid-dialog"),popover=dialog.getByText("ピボットテーブル",{exact:true});
     await popover.click();const p=key=>page.locator("#grid-pivot-"+key);
+    const formWrites=[];page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&r.method()!=="GET")formWrites.push(r.url())});
+    const rawBook=await page.locator("#native-book").inputValue();
+    assert.equal(await page.locator('label[for="grid-pivot-destination"] .required').isVisible(),true,"[pivot-destination-required]");
+    assert.match(await dialog.getByText("集計値は1〜6件の指定が必須です。",{exact:true}).innerText(),/必須/);
     await p("named").selectOption("details");await button("集計元を指定").click();
     await p("destination").fill("A9");await p("row-0").selectOption("c1");
+    for(let i=0;i<6;i++)await p("value-"+i).selectOption("");
+    await button("集計を反映").click();await p("status").filter({hasText:"集計値を1件以上"}).waitFor();
+    assert.equal(await p("value-0").getAttribute("aria-invalid"),"true");assert.equal(await p("value-0").evaluate(e=>document.activeElement===e),true);
+    assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
     for(const [i,name] of [[0,"sum"],[1,"count"],[2,"average"]]){await p("value-"+i).selectOption("c5");await p("aggregate-"+i).selectOption(name)}
-    await button("集計を更新・プレビュー").click();const preview=p("preview");
+    for(const [key,raw,message] of [["column-0","c1","集計軸の列が重複"],["row-1","c1","集計軸の列が重複"],["value-3","c5","集計値・方法・比率"]]){
+      if(key==="value-3")await p("aggregate-3").selectOption("sum");
+      await p(key).selectOption(raw);await button("集計を反映").click();await p("status").filter({hasText:message}).waitFor();
+      assert.equal(await p(key).inputValue(),raw);assert.equal(await p(key).getAttribute("aria-invalid"),"true");
+      assert.equal(await p(key).evaluate(e=>document.activeElement===e),true,"[pivot-axis-metric-focus]");assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
+      await p(key).selectOption("");
+    }
+    for(const [value,message] of [["","A1形式"],["Z99","存在しません"]]){
+      await p("destination").fill(value);await button("集計を反映").click();await p("status").filter({hasText:message}).waitFor();
+      assert.equal(await p("destination").inputValue(),value);assert.equal(await p("destination").getAttribute("aria-invalid"),"true");assert.equal(await p("destination").evaluate(e=>document.activeElement===e),true,"[pivot-destination-focus]");assert.deepEqual(formWrites,[]);assert.equal(await page.locator("#native-book").inputValue(),rawBook);
+    }
+    await p("destination").fill("A9");await button("集計を更新・プレビュー").click();const preview=p("preview");
+    assert.equal(await p("destination").getAttribute("aria-invalid"),null);assert.equal(await p("value-0").getAttribute("aria-invalid"),null);
     assert.match(await preview.innerText(),/集計 3 \/ 全 3件/);const sales=preview.locator("tr").filter({hasText:"text:営業"});
     assert.deepEqual(await sales.locator("summary").allTextContents(),["3500","2","1750"]);
     await sales.locator("summary").first().click();assert.match(await sales.innerText(),/根拠明細 2件/);
@@ -47,10 +67,24 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
     if(mobile)await capture(page,"native-pivot-month-320",preview.locator("th").filter({hasText:"2024-01"}).first());else await capture(page,"native-pivot-month",preview.locator("th").filter({hasText:"2024-01"}).first());
     await p("row-depth").selectOption("0");await button("集計を更新・プレビュー").click();assert.equal(await preview.locator("tbody tr").count(),1);
     await p("row-depth").selectOption("3");await p("column-0").selectOption("");
-    await p("filter-col-0").selectOption("c3");await p("filter-mode-0").selectOption("date");await p("filter-low-0").fill("2025-01-01");
+    await p("filter-col-0").selectOption("c3");await p("filter-mode-0").selectOption("contains");
+    const beforeFilter=await preview.innerText(),beforeSaved=await p("saved").innerText();
+    const invalidPivotFilter=async(key,raw,message)=>{
+      const field=p(key);await field.fill(raw);await button("集計を反映").click();await p("status").filter({hasText:message}).waitFor();
+      assert.equal(await field.getAttribute("aria-invalid"),"true");assert.equal(await field.evaluate(e=>document.activeElement===e),true,"[pivot-filter-value-focus]");assert.equal(await field.inputValue(),raw);
+      assert.equal(await preview.innerText(),beforeFilter);assert.equal(await p("saved").innerText(),beforeSaved);assert.deepEqual(formWrites,[]);
+    };
+    assert.equal(await p("filter-low-0").getAttribute("aria-required"),"true");assert.equal(await p("filter-text-required-0").isVisible(),true);
+    await invalidPivotFilter("filter-low-0","","部分一致の文字列");
+    await p("filter-mode-0").selectOption("date");assert.equal(await p("filter-low-0").getAttribute("aria-required"),null);assert.equal(await p("filter-bounds-required-0").isVisible(),true);
+    await p("filter-high-0").fill("");await invalidPivotFilter("filter-low-0","","下限または上限");
+    await invalidPivotFilter("filter-low-0","2026/01/01","日付は");await p("filter-low-0").fill("2025-01-01");
+    await invalidPivotFilter("filter-high-0","2024-01-01","下限を上限以下");await p("filter-high-0").fill("");
+    await p("filter-mode-0").selectOption("date");await p("filter-low-0").fill("2025-01-01");
     await button("集計を更新・プレビュー").click();assert.match(await preview.innerText(),/集計 0 \/ 全 3件/);assert.match(await preview.innerText(),/該当なし/);
     if(mobile)await capture(page,"native-pivot-empty-320",preview.getByRole("status"));else await capture(page,"native-pivot-empty",preview.getByRole("status"));
-    await p("filter-col-0").selectOption("");
+    assert.equal(await p("filter-low-0").getAttribute("aria-invalid"),null);assert.equal(await p("filter-high-0").getAttribute("aria-invalid"),null);
+    await p("filter-col-0").selectOption("");assert.equal(await p("filter-bounds-required-0").isVisible(),false);
     // 出力先の重複で候補のみ拒否、既存集計と明細は残る。
     await p("destination").fill("A1");await button("集計を更新・プレビュー").click();assert.match(await p("status").innerText(),/重なります/);assert.equal(await cell(0,0).innerText(),"部署");
     if(mobile)await capture(page,"native-pivot-collision-320",p("status"));else await capture(page,"native-pivot-collision",p("status"));
@@ -62,7 +96,7 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
     assert.match(await p("saved").innerText(),/集計 2 \/ 全 3件/);
     if(mobile)await capture(page,"native-pivot-visible-320",p("saved").getByRole("status"));else await capture(page,"native-pivot-visible",p("saved").getByRole("status"));
     await button("本文へ反映して戻る").click();assert.equal(await body.inputValue(),original);
-    const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await pending).status(),200);
+    const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();assert.equal((await pending).status(),200);assert.deepEqual(formWrites,[origin+"api/"+resource+"/personal-draft"]);
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;assert.equal(draft.spreadsheet.tables[0].sheets[0].pivot_views[0].id,pivotId);
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
     await coverage.checkpoint("pivot-"+width+"-edited",page);

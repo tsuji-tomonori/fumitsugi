@@ -19,6 +19,10 @@ ARCHIVE = re.compile(
 )
 HTTP = re.compile(r"Error: Download failed: server returned code (502|503|504) body '([^']*)'\. URL: (\S+)")
 REASONS = {"502": "Bad Gateway", "503": "Service Unavailable", "504": "Gateway Timeout"}
+# 同じ公式実行の正常対照はOS依存25秒未満、配布資材7秒未満。未分類のハングは再試行しない。
+OS_TIMEOUT = 180
+DOWNLOAD_TIMEOUT = 120
+MAX_PARTIAL_LINES = 20
 TIMED_OUT = re.compile(r"Error: Request to (\S+) timed out after [0-9]+ms")
 CONNECT_TIMEOUT = re.compile(r"Error: connect ETIMEDOUT ([0-9.]+|\[[0-9a-fA-F:]+\]):443")
 PROGRESS = re.compile(r"\|[ ■]+\|\s+[0-9]{1,3}% of [0-9.]+ (?:Bytes|[KMG]i?B)")
@@ -87,6 +91,28 @@ def retryable_download(log):
     return recap == 3
 
 
+def safe_partial_output(output):
+    """時間切れ時も固定取得先の既知ログだけを残し、任意の出力やローカルパスは保存しない。"""
+    if isinstance(output, bytes):
+        output = output.decode("utf-8", errors="replace")
+    lines = (output or "").splitlines()
+    safe = []
+    url = ""
+    for line in lines:
+        if match := DOWNLOAD.fullmatch(line):
+            label, address = match.groups()
+            url = address if requested_archive(label, address) else ""
+            if url:
+                safe.append(line)
+        elif url and (PROGRESS.fullmatch(line) or network_error(line, url)):
+            safe.append(line)
+        elif FINISHED.fullmatch(line):
+            # 完了先のパスは診断に残す必要がない。
+            url = ""
+    retained = safe[-MAX_PARTIAL_LINES:]
+    return {"lines": retained, "omitted": len(lines) - len(retained)}
+
+
 def browser(command, run=subprocess.run, wait=time.sleep, *, report=None):
     """取得の失敗も実行元・段階・限定再試行の結果を記録し、成功判定を変えない。"""
     if report is not None and Path(report).exists():
@@ -105,21 +131,34 @@ def browser(command, run=subprocess.run, wait=time.sleep, *, report=None):
 
     def step(*options):
         started = time.monotonic_ns()
+        limit = OS_TIMEOUT if options[0] == "install-deps" else DOWNLOAD_TIMEOUT
         row = {
             "stage": options[0],
+            "timeout_seconds": limit,
             "exit": None,
             "result": "実行失敗",
             "retry": False,
             "delay_seconds": None,
         }
         receipt["attempts"].append(row)
+        print(f"Chromium {options[0]} 開始（上限 {limit}秒）", flush=True)
         try:
-            result = run([command[0], *options], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            result = run(
+                [command[0], *options], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=limit
+            )
             row["exit"] = result.returncode
-            print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+            print(result.stdout, end="" if result.stdout.endswith("\n") else "\n", flush=True)
             return result, row
+        except subprocess.TimeoutExpired as exc:
+            row["result"] = "時間切れ"
+            row["partial_output"] = safe_partial_output(exc.output)
+            for line in row["partial_output"]["lines"]:
+                print(line, flush=True)
+            # 完全なCDN失敗ログがないため、未知のタイムアウトを一時障害とみなさない。
+            raise
         finally:
             row["elapsed_ms"] = (time.monotonic_ns() - started) // 1_000_000
+            print(f"Chromium {options[0]} 終了（{row['elapsed_ms']} ms）", flush=True)
 
     try:
         if (

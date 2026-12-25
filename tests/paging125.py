@@ -6,7 +6,26 @@ from time import perf_counter
 from fastapi.testclient import TestClient
 
 
-def measure(app, reads, statements, visible, notices, group, subjects):
+class VersionCursor:
+    """世代だけの実SQL返却行を、本文decodeとは別に計上する。"""
+
+    def __init__(self, cursor, rows, bytes_, kind):
+        self.cursor, self.rows, self.bytes, self.kind = cursor, rows, bytes_, kind
+
+    def fetchall(self):
+        found = self.cursor.fetchall()
+        self.rows[self.kind] += len(found)
+        self.bytes[self.kind] += sum(len(key.encode()) + len(str(version).encode()) for key, version in found)
+        return found
+
+
+def count_versions(cursor, statement, args, rows, bytes_):
+    if statement.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN ("):
+        return VersionCursor(cursor, rows, bytes_, args[0])
+    return cursor
+
+
+def measure(app, reads, statements, visible, notices, group, subjects, version_reads, version_bytes):
     samples = 20
     results = {}
     # 受入の通信証跡とは独立に、実FastAPIを同じ認証・DBで繰返す。
@@ -18,19 +37,50 @@ def measure(app, reads, statements, visible, notices, group, subjects):
             for _ in range(samples):
                 reads.clear()
                 statements.clear()
+                version_reads.clear()
+                version_bytes.clear()
                 start = perf_counter()
                 response = http.get(path, params=params)
                 elapsed.append((perf_counter() - start) * 1000)
                 assert response.status_code == 200 and pick(response.json()) == expected
                 assert all(statement.startswith("SELECT ") for statement, _ in statements)
-                counts.append((len(statements), dict(sorted(reads.items())), len(response.content)))
+                version_keys = {}
+                for query, args in statements:
+                    if query.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN ("):
+                        kind = args[0]
+                        version_keys[kind] = version_keys.get(kind, 0) + len(args) - 1
+                identity_sql = sum(
+                    query == "SELECT id,version,payload FROM entries WHERE kind=? AND id=?"
+                    and tuple(args) == ("governance", "administrators")
+                    for query, args in statements
+                )
+                counts.append(
+                    (
+                        len(statements),
+                        dict(sorted(reads.items())),
+                        len(response.content),
+                        dict(sorted(version_reads.items())),
+                        dict(sorted(version_bytes.items())),
+                        sum(q.startswith("SELECT id,version FROM entries") for q, _ in statements),
+                        version_keys,
+                        identity_sql,
+                    )
+                )
             assert all(row == counts[0] for row in counts)
-            count, decoded, size = counts[0]
+            count, decoded, size, checked_rows, checked_bytes, version_sql, version_keys, identity_sql = counts[0]
+            assert version_sql == sum(ceil(n / 400) for n in version_keys.values()) and identity_sql == 2
+            assert checked_rows.get("doc", 0) == decoded.get("doc", 0)
             results[label] = dict(
                 samples=samples,
                 sql=count,
                 rows=decoded,
                 bytes=size,
+                version_sql=version_sql,
+                version_keys=version_keys,
+                identity_sql=identity_sql,
+                version_rows=checked_rows,
+                version_logical_bytes=checked_bytes,
+                elapsed_ms=elapsed,
                 p95_ms=round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
             )
             return results[label]
@@ -198,6 +248,7 @@ def remaining_measurements(client, monkeypatch, actors, groups, visible):
             rows=decoded,
             decoded_bytes=read_bytes,
             bytes=length,
+            elapsed_ms=elapsed,
             p95_ms=round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
             document_statements=statements,
         )

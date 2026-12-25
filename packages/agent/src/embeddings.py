@@ -55,9 +55,11 @@ def encode(texts, prefix, stats):
             batch = json.loads(stream.read())
             if not isinstance(batch, list) or not all(valid_vector(row) for row in batch):
                 raise ValueError("推論の形式が一致しません。")
+            if len(batch) != len(payload["texts"]):
+                raise ValueError("推論の件数が一致しません。")
+            if any(len(row) != len(rows[0] if rows else batch[0]) for row in batch):
+                raise ValueError("推論の次元が一致しません。")
             rows.extend(batch)
-    if len(rows) != len(texts):
-        raise ValueError("推論の件数が一致しません。")
     return rows
 
 

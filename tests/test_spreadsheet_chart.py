@@ -245,3 +245,46 @@ def test_chart_sparse_axis_and_invalid_pivot_output():
         "rows"
     ][0]["id"]
     assert "集計を更新" in charts.observation(invalid, conf)["error"]
+
+
+def test_horizontal_chart_long_category_layout_and_export():
+    """長い日本語の横棒項目名を描画領域に収め、完全値・元明細・系列色を保持する。"""
+    from packages.model.src import spreadsheet_export as export
+
+    grid, book, conf, cfg = chart_fixture()
+    label = "長い日本語の品質保証部門選択肢分類名前を確認する"
+    grid.select(1, 1)
+    grid.write(label, kind="text")
+    book["tables"][0] = grid.table
+    columns = [c["id"] for c in grid.sheet["columns"]]
+    graph = conf | {
+        "kind": "horizontal",
+        "named": cfg["table"],
+        "pivot": None,
+        "category": columns[1],
+        "series": [conf["series"][0] | {"field": columns[4], "color": "#bc4a1a"}],
+    }
+    book["chart_views"] = [graph]
+    before = copy.deepcopy(book)
+    observed = charts.observation(book, graph)
+    assert not observed["error"]
+    assert [r["label"] for r in observed["items"]] == [label, "C", "B"]
+    assert [r["values"] for r in observed["items"]] == [[1000], [3000], [2500]]
+    shapes = observed["geometry"]["shapes"]
+    [(attrs, display)] = [
+        (attrs, text) for tag, attrs, text in shapes if tag == "text" and attrs.get("aria-label") == label
+    ]
+    assert display.endswith("…") and label.startswith(display[:-1])
+    assert int(attrs["x"]) - len(display) * int(attrs["font-size"]) >= 30
+    assert any(tag == "text" and text == "B" and "aria-label" not in attrs for tag, attrs, text in shapes)
+    assert any(tag == "rect" and attrs["fill"] == "#bc4a1a" and label in text for tag, attrs, text in shapes)
+    projected = export.projection(book, grid.table["id"], grid.sheet["id"], "A1:R20", include_charts=True)
+    assert len(projected["charts"]) == 1
+    assert label.encode() in export.csv_bytes(projected, "utf-8-sig", ",")
+    from xml.etree import ElementTree as ET
+
+    root = ET.fromstring(export.svg_bytes(projected["charts"][0]))
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    assert any(node.get("aria-label") == label for node in root.findall("s:text", ns))
+    assert any(label in node.text for node in root.findall("s:rect/s:title", ns))
+    assert book == before

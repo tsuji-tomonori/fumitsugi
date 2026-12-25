@@ -1,16 +1,26 @@
 """公開文書の閲覧位置を保ったまま使う質問パネル。"""
 
 import asyncio
+from urllib.parse import urlencode
 
 from editor import inline, unique_quote
-from js import document, window
-from navigation import address
+from js import document
+from navigation import address, catalog_support
 from puepy import t
+from reader import remember_reader_position
+from reader_state import (
+    begin_reader_request,
+    finish_reader_request,
+    hide_unconfirmed_reader_chat,
+    prune_reader_chat,
+    public_revisions,
+)
 from session import ResponseDeadline, current_access, request
-from ui import button, field, state, visit
+from ui import button, field, render, state, visit
 
 MAX_TURNS = 12
 DEADLINE = "回答が時間内に届きませんでした。質問を残したまま再試行できます。"
+RECHECK = "参照元の閲覧権限を確認できませんでした。質問を残したまま再試行できます。"
 
 
 def reader_feedback(text, *, error=False):
@@ -28,33 +38,95 @@ def reader_feedback(text, *, error=False):
             drawer.scrollTop += overflow
 
 
+async def recheck_reader_citations(result):
+    previous = [turn.get("result") for turn in state.get("reader_turns", ())]
+    references = sorted({hit["document"] for item in [*previous, result] if item for hit in item["citations"]})
+    if not references:
+        return [], []
+    if len(references) > 200:
+        raise ValueError(RECHECK)
+    supported = catalog_support(state["me"])
+    if supported:
+        rows = (await request("catalog?" + urlencode([("references", key) for key in references]), fresh=True))[
+            "permitted"
+        ]
+    else:
+        # capabilityで確認できた旧APIだけに縮退する。失敗したcatalogの代替にはしない。
+        rows = await request("documents", fresh=True)
+    found = {}
+    for row in rows:
+        key = row["id"]
+        if key not in references and not supported:
+            continue
+        if key not in references or key in found or not isinstance(row.get("requires_request", False), bool):
+            raise ValueError(RECHECK)
+        found[key] = row
+    return references, list(found.values())
+
+
 async def ask_reader(doc):
     question = state.get("reader_question", "").strip()
-    previous_scroll = window.scrollY
-    drawer = state.get("reader_drawer")
     data = {"query": question}
     if state.get("reader_scope") != "all":
         data["document"] = doc["document"]
+    token = begin_reader_request(state)
     reader_feedback("回答を待っています…")
+    result = failure = None
     try:
         result = await asyncio.wait_for(request("answers", "POST", data), timeout=25)
         current_access()
-    except (TimeoutError, ResponseDeadline) as exc:
-        reader_feedback(DEADLINE, error=True)
-        raise ValueError(DEADLINE) from exc
-    except Exception:
+    except Exception as exc:
+        failure = exc
+        result = None
+    if state.get("reader_request") is not token or document.hidden:
+        finish_reader_request(state, token)
+        return
+    try:
+        # 応答自体が成功した場合も、その再描画で既存・新規の公開版をすべて現在の権限で照合する。
+        references, permitted = await asyncio.wait_for(recheck_reader_citations(result), timeout=25)
+        allowed = public_revisions(permitted)
+        current_access()
+    except Exception as exc:
+        if not finish_reader_request(state, token) or document.hidden:
+            return
+        changed = hide_unconfirmed_reader_chat(state)
+        remember_reader_position(state, doc["id"])
+        # 既存のエラー処理は入力を保持するため再描画を省く。
+        # 開示を取り消した場合だけ先に明示再描画し、消えたstateの内容をDOMに残さない。
+        if changed:
+            render()
+        reader_feedback(RECHECK, error=True)
+        if failure is not None:
+            if isinstance(failure, (TimeoutError, ResponseDeadline)):
+                raise ValueError(DEADLINE) from failure
+            raise failure
+        raise ValueError(RECHECK) from exc
+    if not finish_reader_request(state, token) or document.hidden:
+        return
+    changed = False
+    if doc["document"] in references and (doc["document"], doc["id"]) not in allowed:
+        for key in ("reader_excerpt", "reader_native"):
+            if key in state:
+                state.pop(key)
+                changed = True
+    if failure is not None:
+        changed = prune_reader_chat(state, permitted) or changed
+        remember_reader_position(state, doc["id"])
+        if changed:
+            render()
+        if isinstance(failure, (TimeoutError, ResponseDeadline)):
+            reader_feedback(DEADLINE, error=True)
+            raise ValueError(DEADLINE) from failure
         reader_feedback("")
-        raise
+        raise failure
     reader_feedback("")
     rows = state.setdefault("reader_turns", [])
     scope = doc["title"] if "document" in data else "閲覧できるすべての公開文書"
     rows.append({"question": question, "scope": scope, "result": result})
     del rows[:-MAX_TURNS]
+    prune_reader_chat(state, permitted)
     state.update(reader_question="", reader_latest=True)
-    if not drawer:
-        state["restore_scroll"] = previous_scroll
-    elif not state.get("reader_drawer") and (returned := drawer.get("returned")):
-        state["reader_resume"] = returned
+    remember_reader_position(state, doc["id"])
 
 
 async def select_citation(result, hit, source=None):
@@ -108,7 +180,12 @@ def reader_panel(doc):
                     t.small(turn["scope"])
                     t.p(turn["question"], classes="reader-question")
                     if not (result := turn.get("result")):
-                        t.p("引用した版を参照できません。", role="status")
+                        t.p(
+                            "参照元の閲覧権限を確認できませんでした。もう一度質問してください。"
+                            if turn.get("unverified")
+                            else "引用した版を参照できません。",
+                            role="status",
+                        )
                         continue
                     t.h3("回答" if result["citations"] else "根拠不足")
                     if result["citations"]:

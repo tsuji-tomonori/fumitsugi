@@ -8,6 +8,7 @@ import os
 
 from packages.agent.src.embeddings import model_used, vectors
 from packages.backend.src import native_evidence
+from packages.backend.src.errors import require
 from packages.backend.src.event_log import Failure, Operation, emit, scope
 from packages.database.src.store import Objects, transaction
 
@@ -20,16 +21,15 @@ def process(key):
         doc = db.get("doc", job["document"])
         if doc and doc["published"] == key:
             rev = db.get("rev", key)
+            require(native_evidence.fixed_publication(doc, rev), 409, "索引対象の公開版を再取得してください。")
+            body, book = native_evidence.book_for(Objects(), rev)
+            sections = native_evidence.public_text(body["sections"])
             native_source = {}
-            if rev and rev.get("spreadsheet_digest"):
-                body, book = native_evidence.book_for(Objects(), rev)
-                sections = native_evidence.public_text(body["sections"])
+            if rev.get("spreadsheet_digest"):
                 native_source = {
                     "native_source": rev.get("native_derivation"),
                     "native_projection": native_evidence.index_receipt(list(native_evidence.projections(book))),
                 }
-            else:
-                sections = native_evidence.public_text(Objects().read(key)["sections"])
             embeddings = vectors([s["heading"] + " " + s["text"] for s in sections], "検索文書: ")
             db.put(
                 "index",

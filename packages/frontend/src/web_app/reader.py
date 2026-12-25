@@ -108,6 +108,15 @@ def jump_to(index):
         heading.scrollIntoView()
 
 
+def remember_reader_position(state, revision):
+    """同じ版を表示したままの再描画で、原文・節・直前のフォーカス位置を保つ。"""
+    if state.get("reader_drawer") or document.hidden or (state.get("view") or {}).get("id") != revision:
+        return
+    active = document.activeElement
+    focus = str(active.id or "") if active and active.closest(".reading-layout") else ""
+    state["reader_resume"] = revision, focus, reader_position()
+
+
 def resume_reader(state):
     dialog = document.getElementById("reader-drawer")
     pending = state.pop("reader_resume", None)
@@ -161,8 +170,6 @@ def close_drawer(state, *, restore=True):
     if restore:
         trigger.focus()
         restore_position(data["position"])
-        if state["busy"]:
-            data["returned"] = (data["revision"], str(trigger.id), reader_position())
 
 
 def close_reader_key(event, state):

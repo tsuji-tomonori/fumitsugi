@@ -5,11 +5,12 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
-from packages.tools.ci.browser_runs import COMMANDS, RUN_RECEIPT, check_receipt
+from packages.tools.ci.browser_runs import CAPTURE_STAGES, COMMANDS, GUIDE_STAGES, RUN_RECEIPT, check_receipt
 from packages.tools.ci.guide_range_probe import covered_sources, digest, range_segments, spans
 
 REPORT = Path("build/evidence/guide-node-ranges.json")
 FORMAT = "guide-node-v8-ranges-v1"
+PARTS = {"capture": CAPTURE_STAGES, "guides": GUIDE_STAGES}
 SCOPE = "Nodeの実行範囲。assert式の評価結果や業務条件の合否、ブラウザー内部、物理端末の保証とは区別します。"
 ALL, SOME, NONE, UNKNOWN = "全実行範囲あり", "一部実行範囲あり", "未実行範囲", "未計測"
 
@@ -189,6 +190,48 @@ def report(source, attempt, expected, stages, *, official, browser_receipt=None)
     }
 
 
+def part_report(source, attempt, expected, stages, part, browser_receipt):
+    """一つの実撮影runnerで成功した登録工程と範囲を封印する。"""
+    if part not in PARTS or stages.keys() != set(PARTS[part]):
+        raise ValueError("分割案内の計測工程に過不足があります。")
+    if type(attempt) is not int or attempt < 1:
+        raise ValueError("分割案内の計測試行が不正です。")
+    receipt = json.loads(browser_receipt)
+    check_receipt(receipt, source, PARTS[part])
+    for stage, sample in stages.items():
+        checked_samples(sample, stage, expected, official=True)
+    # 分割JSONは他のproducerに埋め込まれるので、受領書のJSON正本を正規化して結ぶ。
+    return {
+        "format": FORMAT + "-part",
+        "part": part,
+        "source": source,
+        "attempt": attempt,
+        "browser_run_sha256": digest(json.dumps(receipt, sort_keys=True, ensure_ascii=False).encode()),
+        "map_sha256": expected["map_sha256"],
+        "files": {stage: expected["files"][stage] for stage in PARTS[part]},
+        "stage_samples": stages,
+    }
+
+
+def check_part(data, source, checkout, attempt, browser_receipt, part, *, expected=None):
+    source_guard(checkout, source)
+    expected = plan(checkout) if expected is None else expected
+    if data != part_report(source, attempt, expected, data["stage_samples"], part, browser_receipt):
+        raise ValueError("分割案内の実行元・原本・実行範囲が不一致です。")
+    return data["stage_samples"]
+
+
+def join_parts(primary, secondary, source, checkout, attempt, primary_receipt, secondary_receipt, full_receipt):
+    expected = plan(checkout)
+    first = check_part(primary, source, checkout, attempt, primary_receipt, "capture", expected=expected)
+    second = check_part(secondary, source, checkout, attempt, secondary_receipt, "guides", expected=expected)
+    receipt_a, receipt_b = json.loads(primary_receipt), json.loads(secondary_receipt)
+    if json.loads(full_receipt) != receipt_a | {"stages": receipt_a["stages"] + receipt_b["stages"]}:
+        raise ValueError("分割案内と全工程の実行記録が不一致です。")
+    # 完了した四工程＋一工程だけを正式全工程として生成する。結果は範囲の実測であってassertの値ではない。
+    return report(source, attempt, expected, first | second, official=True, browser_receipt=full_receipt)
+
+
 def check_report(data, source, checkout, attempt, browser_receipt):
     """別SHA、別試行、局所測定の公式流用、改変された集計を拒否。範囲の充足率は合否を決めない。"""
     source_guard(checkout, source)
@@ -226,22 +269,29 @@ class GuideStageRanges:
             **collected(self.directory / stage, self.checkout, self.expected["files"][stage]),
         }
 
-    def write(self, path=REPORT, browser_receipt=RUN_RECEIPT):
+    def write(self, path=REPORT, browser_receipt=RUN_RECEIPT, *, part=None):
         source_guard(self.checkout, self.source)
         if plan(self.checkout) != self.expected:
             raise ValueError("案内の計測前後でソースが一致しません。")
-        if self.stages.keys() != COMMANDS.keys():
-            raise ValueError("Nodeの計測工程に過不足があります。")
-        data = report(
-            self.source,
-            self.attempt,
-            self.expected,
-            self.stages,
-            official=True,
-            browser_receipt=browser_receipt.read_bytes(),
-        )
+        if part is None:
+            if self.stages.keys() != COMMANDS.keys():
+                raise ValueError("Nodeの計測工程に過不足があります。")
+            data = report(
+                self.source,
+                self.attempt,
+                self.expected,
+                self.stages,
+                official=True,
+                browser_receipt=browser_receipt.read_bytes(),
+            )
+        else:
+            data = part_report(
+                self.source, self.attempt, self.expected, self.stages, part, browser_receipt.read_bytes()
+            )
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2, sort_keys=part is not None) + "\n", encoding="utf-8"
+        )
 
 
 def markdown(summary):

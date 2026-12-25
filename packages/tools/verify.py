@@ -94,6 +94,7 @@ def generate(require_infra=False, out=Path("build/evidence")):
     links = [
         ("業務パッケージ間の依存", "architecture.md"),
         ("公開モジュールの責務", "boundaries.md"),
+        ("リポジトリの責務と実配置", "repository-layout.md"),
         ("API一覧", "api.md"),
         ("OpenAPI", "openapi.json"),
         ("入出力スキーマ", "schemas.md"),
@@ -153,6 +154,16 @@ def generate(require_infra=False, out=Path("build/evidence")):
         from packages.tools.ci.browser_coverage import REPORT as BROWSER_COVERAGE
         from packages.tools.ci.browser_coverage import markdown as browser_coverage_summary
         from packages.tools.ci.provenance import identity
+        from packages.tools.testing.coverage_gate import (
+            COMPATIBILITY_TOOLS_REPORT,
+            ENCODER_TOOLS_REPORT,
+            FAILURE_TOOL_REPORT,
+            SYNTHETIC_TOOL_REPORT,
+            verify_compatibility_tools,
+            verify_encoder_tools,
+            verify_failure_tools,
+            verify_synthetic_tools,
+        )
         from packages.tools.testing.encoder_unit import PROBE, REPORT, check_report
         from packages.tools.testing.frontend_build_coverage import REPORT as FRONTEND_BUILD_REPORT
         from packages.tools.testing.frontend_build_coverage import summary as frontend_build_summary
@@ -170,6 +181,21 @@ def generate(require_infra=False, out=Path("build/evidence")):
         synthetic = json.loads((out / SYNTHETIC_REPORT).read_bytes())
         verify_synthetic(synthetic, out / SYNTHETIC_TEMPLATE, identity(), synthetic["attempt"], template)
         links.append(("合成AWS経路の実測・未実行（本番G6とは別）", SYNTHETIC_REPORT))
+        synthetic_tools = verify_synthetic_tools(
+            Path.cwd(),
+            out,
+            json.loads((out / SYNTHETIC_TOOL_REPORT.name).read_text()),
+            identity(),
+            synthetic["attempt"],
+        )
+        failure_tools = verify_failure_tools(
+            Path.cwd(),
+            out,
+            json.loads((out / FAILURE_TOOL_REPORT.name).read_text()),
+            identity(),
+            synthetic["attempt"],
+        )
+        links.append(("合成障害通知の配信実測（実メール・AWSは別）", "failure-delivery.json"))
         links.append(("模擬試験に渡した合成構成", SYNTHETIC_TEMPLATE))
 
         encoder = check_report(
@@ -178,17 +204,24 @@ def generate(require_infra=False, out=Path("build/evidence")):
             json.loads((out / PROBE.name).read_text()),
             identity(),
         )
+        encoder_tools = verify_encoder_tools(
+            Path.cwd(), out, json.loads((out / ENCODER_TOOLS_REPORT.name).read_text()), identity()
+        )
         lambda_coverage = json.loads((out / LAMBDA_REPORT.name).read_text())
         verify_checkout_receipt(Path.cwd(), lambda_coverage, identity()["sha"])
         cli_record = json.loads((out / TOOLS_CLI_REPORT.name).read_text())
         cli_coverage = verify_receipt(cli_record, Path.cwd(), identity(), cli_record["attempt"])
+        compat_record = json.loads((out / COMPATIBILITY_TOOLS_REPORT.name).read_text())
+        compatibility = verify_compatibility_tools(
+            Path.cwd(), out, compat_record, identity(), compat_record["attempt"], compat_record["base"]
+        )
         frontend_build = verify_frontend_build(
             json.loads((out / FRONTEND_BUILD_REPORT.name).read_text()), Path.cwd(), identity()
         )
         save(
             out / "coverage.md",
             [
-                *coverage_report(),
+                *coverage_report(require_registered=True),
                 "",
                 "## 単体測定の対象モジュール",
                 "",
@@ -210,9 +243,54 @@ def generate(require_infra=False, out=Path("build/evidence")):
                     )
                 ),
                 "",
+                "## エンコーダー検査器の独立単体計測",
+                "",
+                f"[全計測位置]({ENCODER_TOOLS_REPORT.name})",
+                "",
+                "| 対象 | C0 | C1 |",
+                "| --- | ---: | ---: |",
+                *(
+                    f"| {name} | {row['line'][0]}/{row['line'][1]} | {row['branch'][0]}/{row['branch'][1]} |"
+                    for name, row in sorted(encoder_tools.items())
+                ),
+                "",
                 *lambda_coverage_summary(lambda_coverage),
                 "",
                 *tools_cli_summary(cli_coverage),
+                "",
+                "## 合成ライフサイクル検査器の独立位置別計測",
+                "",
+                f"[全計測位置]({SYNTHETIC_TOOL_REPORT.name})・[実合成経路と未実行境界]({SYNTHETIC_REPORT})",
+                "",
+                "| 対象 | C0 | C1 |",
+                "| --- | ---: | ---: |",
+                *(
+                    f"| {name} | {row['line'][0]}/{row['line'][1]} | {row['branch'][0]}/{row['branch'][1]} |"
+                    for name, row in sorted(synthetic_tools.items())
+                ),
+                "",
+                "## 合成障害配信検査器の独立位置別計測",
+                "",
+                f"[全計測位置]({FAILURE_TOOL_REPORT.name})・[合成障害配信原本](failure-delivery.json)",
+                "",
+                "| 対象 | C0 | C1 |",
+                "| --- | ---: | ---: |",
+                *(
+                    f"| {name} | {row['line'][0]}/{row['line'][1]} | {row['branch'][0]}/{row['branch'][1]} |"
+                    for name, row in sorted(failure_tools.items())
+                ),
+                "",
+                "## 旧版・新版の互換検査器の独立位置別計測",
+                "",
+                f"[全計測位置]({COMPATIBILITY_TOOLS_REPORT.name})・[承認原本](approval-graph-compatibility.json)・[表計算原本](native-spreadsheet-compatibility.json)",
+                "同じ合成DBで新旧版を接続した実HTTPと、検査器自身の行・分岐です。本番有効化ではありません。",
+                "",
+                "| 対象 | C0 | C1 |",
+                "| --- | ---: | ---: |",
+                *(
+                    f"| {name} | {row['line'][0]}/{row['line'][1]} | {row['branch'][0]}/{row['branch'][1]} |"
+                    for name, row in sorted(compatibility.items())
+                ),
                 "",
                 *frontend_build_summary(frontend_build),
                 "",

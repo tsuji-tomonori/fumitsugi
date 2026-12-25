@@ -41,7 +41,7 @@ def trace(tmp_path):
     )
 
 
-def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace):
+def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace, expected_error):
     """画面の計測は同じ版・全工程の実行明細だけを受け入れ、空や別版を拒否する。"""
     root, source, hashes, report = trace
     check_report(report, source, root, hashes, PORTS)
@@ -58,14 +58,14 @@ def test_browser_python_trace_rejects_stale_or_incomplete_measurements(trace):
     for title, change in rejected:
         candidate = json.loads(json.dumps(report))
         change(candidate)
-        with pytest.raises(ValueError, match="ブラウザーPython"):
+        with expected_error(ValueError, match="ブラウザーPython"):
             check_report(candidate, source, root, hashes, PORTS)
         assert candidate != report, title
-    with pytest.raises(ValueError, match="配布元の正本"):
+    with expected_error(ValueError, match="配布元の正本"):
         check_report(report, source, root, hashes | {"app.py": "b" * 64}, PORTS)
 
 
-def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypatch):
+def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypatch, expected_error):
     """4工程の計測を独立に記録し、生成物や空の計測を合格に混ぜない。"""
     root, source, _, report = trace
     monkeypatch.chdir(root)
@@ -83,7 +83,7 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     namespace = {}
     exec(compile(compiled, "test-fixture-browser-trace", "exec"), namespace)
     assert namespace["start"]() == 1 and (dist / "app.py").read_bytes() == original
-    with pytest.raises(ValueError, match="入口と正本"):
+    with expected_error(ValueError, match="入口と正本"):
         traced_app("0" * 64)
     raw = root / "raw"
     raw.mkdir()
@@ -101,10 +101,10 @@ def test_browser_python_trace_keeps_source_and_runtime_separate(trace, monkeypat
     assert "| portal | 3.12.7 | 2/2 | 4 |" in summary(report)
     assert "C0/C1" in summary(report)
     (raw / "demo.json").unlink()
-    with pytest.raises(FileNotFoundError):
+    with expected_error(FileNotFoundError):
         recorder.write(target)
     (dist / "app.py").write_text("different = True\n")
-    with pytest.raises(ValueError, match="テスト配布物が正本と一致しません"):
+    with expected_error(ValueError, match="テスト配布物が正本と一致しません"):
         BrowserTrace(raw, source, PORTS)
 
 
@@ -294,6 +294,7 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
     from hashlib import sha256
 
     from packages.tools.ci import core_capture as capture
+    from packages.tools.ci import guide_stage_ranges as ranges
     from packages.tools.ci.browser_runs import (
         CAPTURE_STAGES,
         COMMANDS,
@@ -303,7 +304,11 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
         run,
     )
     from packages.tools.ci.browser_trace import REPORT as TRACE_REPORT
+    from tests.distribution_fixtures import guide_range_fixture, synthetic_guide_range_plan
 
+    expected_ranges = synthetic_guide_range_plan()
+    monkeypatch.setattr(ranges, "plan", lambda _: expected_ranges)
+    monkeypatch.setattr(ranges, "source_guard", lambda *_: None)
     root, source, hashes, complete = trace
     frontend = root / "build/frontend.json"
     frontend.parent.mkdir()
@@ -324,12 +329,16 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
         run(source, 1, receipt, stages=("portal",))
     initial_trace = complete | {"stages": {key: complete["stages"][key] for key in CAPTURE_STAGES}}
     (root / TRACE_REPORT).write_bytes(capture.encoded(initial_trace, ascii=True))
+    primary_ranges = guide_range_fixture(
+        source, root, receipt.read_bytes(), part="capture", expected=expected_ranges
+    )
+    (root / ranges.REPORT).write_bytes(capture.encoded(primary_ranges))
     record = {
         "source": source,
         "attempt": 1,
         "files": {
             name.as_posix(): sha256((root / name).read_bytes()).hexdigest()
-            for name in (RUN_RECEIPT, TRACE_REPORT, capture.HTTP_LOG)
+            for name in (RUN_RECEIPT, TRACE_REPORT, capture.HTTP_LOG, ranges.REPORT)
         },
     }
     first = {"artifact": "13", "digest": "c" * 64, "attempt": 1}
@@ -341,6 +350,9 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
         "receipt": json.loads(guide_receipt.read_text()),
         "trace": complete | {"stages": {"guides": complete["stages"]["guides"]}},
         "http": guide_http,
+        "ranges": guide_range_fixture(
+            source, root, guide_receipt.read_bytes(), part="guides", expected=expected_ranges
+        ),
     }
     for other in (second | {"attempt": "2"}, first):
         with expected_error(ValueError, match="成果物"):
@@ -366,6 +378,14 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
         with expected_error(ValueError):
             capture.combine_reports(root, root, source, record, bad, check=False)
         assert log.read_text() == original_http
+    wrong_source_ranges = (root / ranges.REPORT).read_bytes()
+    # 元撮影の封印済み範囲を同じ版の別内容へ差し替えても拒否する。
+    mutated = json.loads(wrong_source_ranges)
+    mutated["map_sha256"] = "0" * 64
+    (root / ranges.REPORT).write_bytes(capture.encoded(mutated))
+    with expected_error(ValueError, match="観測点記録"):
+        capture.combine_reports(root, root, source, record, bundle, check=False)
+    (root / ranges.REPORT).write_bytes(wrong_source_ranges)
     assert capture.combine_reports(root, root, source, record, bundle, check=False) == set(record["files"])
     check_receipt(json.loads(receipt.read_text()), source)
     assert [row["elapsed_ms"] for row in json.loads(receipt.read_text())["stages"]] == [1, 1, 1, 1, 2]
@@ -376,11 +396,12 @@ def test_guide_capture_rejoins_same_source(trace, tmp_path, monkeypatch, expecte
     with expected_error(ValueError, match="HTTP観測"):
         capture.combine_reports(root, root, source, record, bundle, check=True)
 
-    from tests.architecture.test_expanded_unit88 import check_core_capture_independent_unit
+    # Gの正式条件QA-288が含んでいた独立core検査も同じ条件のもとに残す。
+    from tests.architecture.test_expanded_unit88 import test_core_capture_independent_unit
 
     independent = tmp_path / "capture-boundaries"
     independent.mkdir()
-    check_core_capture_independent_unit(independent, monkeypatch, expected_error)
+    test_core_capture_independent_unit(independent, monkeypatch, expected_error)
 
 
 def test_guide_capture_producer_boundary(tmp_path, expected_error):
@@ -388,16 +409,30 @@ def test_guide_capture_producer_boundary(tmp_path, expected_error):
     from copy import deepcopy
 
     from packages.tools.ci import core_capture as capture
+    from tests.distribution_fixtures import guide_range_fixture, synthetic_guide_range_plan
 
     source = {"sha": "a" * 40, "run": "707", "repository": "fixture/wiki", "event": "push", "pr": ""}
     record = {"source": source, "attempt": 3, "files": {"example.png": "1" * 64}}
     other_capture = record | {"files": {"example.png": "2" * 64}}
     origin = {"artifact": "11", "digest": "b" * 64, "attempt": 3}
     guide_origin = {"artifact": "12", "digest": "sha256:" + "c" * 64, "attempt": "3"}
+    guide_receipt = {
+        "source": source,
+        "workers": 1,
+        "stages": [{"id": "guides", "result": "成功", "elapsed_ms": 1}],
+    }
     evidence = {
         "imported": capture.import_record(record, origin),
-        "receipt": {},
+        "receipt": guide_receipt,
         "trace": {},
+        "ranges": guide_range_fixture(
+            source,
+            tmp_path,
+            capture.encoded(guide_receipt, sort=False),
+            attempt=3,
+            part="guides",
+            expected=synthetic_guide_range_plan(),
+        ),
         "http": '["guide","GET","/api/me",200,[]]\n',
     }
     # ここでは案内成果物の署名元と正規化されたdigestを照合する。ブラウザー実行そのものはQA-288で検査。
@@ -407,7 +442,12 @@ def test_guide_capture_producer_boundary(tmp_path, expected_error):
     assert accepted["data"] == evidence
     assert accepted["sha256"] == sha256(path.read_bytes()).hexdigest()
     assert accepted["producer"]["artifact"] == "12" and accepted["producer"]["attempt"] == 3
+    assert accepted["data"]["ranges"]["attempt"] == 3
     before = path.read_bytes()
+    path.write_bytes(capture.encoded({key: value for key, value in evidence.items() if key != "ranges"}))
+    with expected_error(ValueError, match="版・生成元・原本"):
+        capture.read_guides(tmp_path, record, origin, guide_origin, source, 3)
+    path.write_bytes(before)
     for duplicate in (guide_origin | {"artifact": "11"}, guide_origin | {"digest": "sha256:" + origin["digest"]}):
         with expected_error(ValueError, match="成果物が重複"):
             capture.read_guides(tmp_path, record, origin, duplicate, source, 3)

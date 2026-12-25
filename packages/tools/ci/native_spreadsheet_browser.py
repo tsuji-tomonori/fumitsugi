@@ -48,13 +48,23 @@ TRAVEL_OBSERVATIONS = {
     "scope": "independent parent and disjoint values",
     "device": "PC and Chromium emulation; no physical device",
     "workflow": "conversion, edit, derivation, draft, reject and resubmit, approval, archive, citation, immediate, revocation",
+    "numeric": "reader amount and pivot one line; current citation exact text selection",
+}
+EMPHASIS_SCRIPT = Path("tests/e2e/native_emphasis188.cjs")
+EMPHASIS_RUNNER = Path("tests/e2e/native_emphasis188_runner.cjs")
+EMPHASIS_WIDTHS = (1280, 320)
+EMPHASIS_CASES = [f"emphasis-{width}" for width in EMPHASIS_WIDTHS]
+EMPHASIS_OBSERVATIONS = {
+    "display": "explicit markdown emphasis; raw old literal/formula/numeric; format undo/copy/reset",
+    "storage": "draft/reopen/publish/same-revision reader",
+    "print": "actual PDF both widths with raw literal and formula",
 }
 PERF_SCRIPT = Path("tests/e2e/native_perf205.cjs")
 PERF_RUNNER = Path("tests/e2e/native_perf_runner.cjs")
 PERF_CASES = [f"perf-{width}" for width in perf.WIDTHS]
 PERF_OBSERVATIONS = {
     "capacity": "240x20/720 stored cells/normalized near 100KB; 1000x20 candidate beyond current storage",
-    "recovery": "queue abort/current-input kept; changed queued input rejected; request abort/response loss/idempotent retry; save concurrent edit retained",
+    "recovery": "queue abort/current-input kept; changed queued input rejected; request abort/response loss/HTTP 504 before and after commit/idempotent retry; save concurrent edit retained",
 }
 EXPORT_SCRIPT = Path("tests/e2e/native_export204.cjs")
 EXPORT_RUNNER = Path("tests/e2e/native_export_runner.cjs")
@@ -123,6 +133,7 @@ DATA_CASES = ["data-table-1280", "data-table-320"]
 DATA_OBSERVATIONS = {
     "data": "named-range; stable-typed-sort; AND-filter/count; SUM6500/SUBTOTAL3500; hidden109; append/formula/style",
     "storage": "draft/reopen/publish; temporary-reader/filter/sort/no-write; duplicate-header-rejected",
+    "readerNumeric": "typed nowrap; explicit wrap/vertical/text retained; actual narrow scroll and text selection before/after redraw",
 }
 FUNCTION_SCRIPT = Path("tests/e2e/native_functions195.cjs")
 FUNCTION_CASES = ["functions-1280", "functions-320"]
@@ -199,6 +210,128 @@ def fingerprint(files):
     return sha256("\n".join(f"{name} {value}" for name, value in sorted(files.items())).encode()).hexdigest()
 
 
+def check_emphasis_measurements(rows, widths=EMPHASIS_WIDTHS, printed=None):
+    """実幅・元文字列・表示値・同一公開版と実PDFの全件対応を厳格に照合する。"""
+    import re
+
+    keys = {
+        "case",
+        "width",
+        "id",
+        "revision",
+        "printRevision",
+        "marked",
+        "literal",
+        "formulaRaw",
+        "print",
+        "pdf",
+        "save",
+        "publish",
+        "intent",
+        "sourceKept",
+        "raw",
+        "rendered",
+        "printed",
+        "pdfSha",
+        "pdfTextSha",
+    }
+    raw = {"marked": "前**重要**後", "literal": "**通常値**", "numeric": 12.5, "formula": "前**重要**後"}
+    rendered = {
+        "marked": "前重要後",
+        "literal": "**通常値**",
+        "numeric": "12.5",
+        "formula": "前**重要**後",
+        "highlight": "確認",
+        "combined": "同時",
+    }
+    if type(rows) is not list or len(rows) != len(widths):
+        raise ValueError("部分強調の幅別実測が不足・余剰です。")
+    documents, revisions = set(), set()
+    for row, width in zip(rows, widths, strict=True):
+        if (
+            type(row) is not dict
+            or set(row) != keys
+            or type(row["width"]) is not int
+            or row["width"] != width
+            or row["case"] != f"emphasis-{width}"
+            or not isinstance(row["id"], str)
+            or not re.fullmatch(r"[a-f0-9]{32}/[A-Za-z0-9_-]{1,64}", row["id"])
+            or not isinstance(row["revision"], str)
+            or not re.fullmatch(r"[a-f0-9]{32}", row["revision"])
+            or row["printRevision"] != row["revision"]
+            or any(
+                row[key] is not True for key in ("marked", "literal", "formulaRaw", "print", "pdf", "sourceKept")
+            )
+            or type(row["save"]) is not int
+            or row["save"] != 200
+            or type(row["publish"]) is not int
+            or row["publish"] != 201
+            or row["intent"] != "fumitsugi:markdown-emphasis:v1"
+            or row["raw"] != raw
+            or type(row["raw"]["numeric"]) is not float
+            or row["rendered"] != rendered
+            or row["printed"] != rendered
+            or any(
+                not isinstance(row[key], str) or not re.fullmatch(r"[a-f0-9]{64}", row[key])
+                for key in ("pdfSha", "pdfTextSha")
+            )
+        ):
+            raise ValueError("部分強調の元文字列・表示・保存・印刷実測が不一致です。")
+        document = row["id"].split("/")[0]
+        if document in documents or row["revision"] in revisions:
+            raise ValueError("部分強調の別幅実測を重複した版で代用できません。")
+        documents.add(document)
+        revisions.add(row["revision"])
+        if printed is not None and (
+            printed.get(f"emphasis-print-{width}.pdf") != row["pdfSha"]
+            or printed.get(f"emphasis-print-{width}.txt") != row["pdfTextSha"]
+        ):
+            raise ValueError("部分強調の実PDF・抽出原本と幅別観測が不一致です。")
+
+
+def check_chart_presentation(rows):
+    """編集・公開画面の全幅、明暗、焦点、表示域を実測結果で照合する。"""
+    expected = [
+        (width, mode, view)
+        for widths in ((1280, 768), (320, 390))
+        for view in ("editing", "published")
+        for width in widths
+        for mode in ("light", "dark")
+    ]
+    error = "グラフ表示の幅・テーマ・コントラスト・焦点が不一致です。"
+    if not isinstance(rows, list) or len(rows) != len(expected):
+        raise ValueError(error)
+    for row, (width, mode, view) in zip(rows, expected, strict=True):
+        if (
+            not isinstance(row, dict)
+            or set(row)
+            != {
+                "width",
+                "mode",
+                "view",
+                "textContrast",
+                "focusContrast",
+                "focusWidth",
+                "fit",
+                "svgFits",
+                "fullLabel",
+                "fold",
+            }
+            or type(row["width"]) is not int
+            or (row["width"], row["mode"], row["view"]) != (width, mode, view)
+            or any(row[key] is not True for key in ("fit", "svgFits", "fullLabel", "fold"))
+            or any(
+                type(row[key]) not in (int, float) or not minimum <= row[key] <= maximum
+                for key, minimum, maximum in (
+                    ("textContrast", 4.5, 21),
+                    ("focusContrast", 3, 21),
+                    ("focusWidth", 2, 20),
+                )
+            )
+        ):
+            raise ValueError(error)
+
+
 def check_report(
     report, source, files, checkout=Path("."), *, guide_directory=DIRECTORY, print_directory=PRINT_DIRECTORY
 ):
@@ -217,6 +350,11 @@ def check_report(
         or report["journey_runner"] != sha256((checkout / TRAVEL_RUNNER).read_bytes()).hexdigest()
         or report["journey_fixture"] != sha256((checkout / travel.FIXTURE).read_bytes()).hexdigest()
         or report["journey_receipt"] != sha256((checkout / TRAVEL_RECEIPT).read_bytes()).hexdigest()
+        or report.get("emphasisCases") != EMPHASIS_CASES
+        or report.get("emphasisObservations") != EMPHASIS_OBSERVATIONS
+        or report.get("emphasisBrowser") != report["browser"]
+        or report.get("emphasis_script") != sha256((checkout / EMPHASIS_SCRIPT).read_bytes()).hexdigest()
+        or report.get("emphasis_runner") != sha256((checkout / EMPHASIS_RUNNER).read_bytes()).hexdigest()
         or report["perfCases"] != PERF_CASES
         or report["perfObservations"] != PERF_OBSERVATIONS
         or report["perfBrowser"] != report["browser"]
@@ -340,11 +478,14 @@ def check_report(
         or report["pageErrors"] != 0
     ):
         raise ValueError("ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません。")
+    check_chart_presentation(report.get("chartPresentation"))
     travel.check_measurements(report["journeyMeasurements"], checkout)
     perf.check(report, checkout)
     check_guide(report, source, guide_directory, checkout)
-    if report["print_artifacts"] != print_hashes(print_directory):
+    printed = print_hashes(print_directory)
+    if report["print_artifacts"] != printed:
         raise ValueError("隔離印刷のPDFと抽出内容のhashが一致しません。")
+    check_emphasis_measurements(report.get("emphasisMeasurements"), printed=printed)
 
 
 def free_port():
@@ -441,6 +582,7 @@ def run(source, output=REPORT):
                 raise ValueError("ピボット集計の隔離工程で異なるブラウザーが使われました。")
             observed |= pivot
             chart = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "chart"})
+            check_chart_presentation(chart.get("chartPresentation"))
             if observed["browser"] != chart["browser"]:
                 raise ValueError("グラフの隔離工程で異なるブラウザーが使われました。")
             observed |= chart
@@ -468,6 +610,28 @@ def run(source, output=REPORT):
             if observed["browser"] != exported["browser"]:
                 raise ValueError("公開表出力の隔離工程で異なるブラウザーが使われました。")
             observed |= exported
+            emphasis_measures, emphasis_cases = [], []
+            for width in EMPHASIS_WIDTHS:
+                emphasized = observed_cases(EMPHASIS_RUNNER, env | {"FUMITSUGI_EMPHASIS_WIDTH": str(width)})
+                if (
+                    emphasized["emphasisBrowser"] != observed["browser"]
+                    or emphasized["emphasisCases"] != [f"emphasis-{width}"]
+                    or emphasized["emphasisObservations"] != EMPHASIS_OBSERVATIONS
+                    or type(emphasized["externalRequests"]) is not int
+                    or emphasized["externalRequests"] != 0
+                    or type(emphasized["pageErrors"]) is not int
+                    or emphasized["pageErrors"] != 0
+                ):
+                    raise ValueError("部分強調の幅・観測・配布元が一致しません。")
+                check_emphasis_measurements(emphasized["emphasisMeasurements"], widths=(width,))
+                emphasis_measures.extend(emphasized["emphasisMeasurements"])
+                emphasis_cases.extend(emphasized["emphasisCases"])
+            observed |= {
+                "emphasisCases": emphasis_cases,
+                "emphasisMeasurements": emphasis_measures,
+                "emphasisObservations": EMPHASIS_OBSERVATIONS,
+                "emphasisBrowser": observed["browser"],
+            }
             measurements, cases = [], []
             for width in perf.WIDTHS:
                 measured = observed_cases(PERF_RUNNER, env | {"FUMITSUGI_NATIVE_PERF_WIDTH": str(width)})
@@ -604,6 +768,8 @@ def run(source, output=REPORT):
         "export_runner": sha256(EXPORT_RUNNER.read_bytes()).hexdigest(),
         "export_fixture": sha256(EXPORT_FIXTURE.read_bytes()).hexdigest(),
         "export_model": sha256(SHARED_EXPORT.read_bytes()).hexdigest(),
+        "emphasis_script": sha256(EMPHASIS_SCRIPT.read_bytes()).hexdigest(),
+        "emphasis_runner": sha256(EMPHASIS_RUNNER.read_bytes()).hexdigest(),
         "scope": "isolated-synthetic-only",
         "feature_flag": "on-for-fixture",
         "guide_images": guide_images,
@@ -622,7 +788,7 @@ if __name__ == "__main__":
 
     result = run(identity())
     print(
-        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['perfCases']) + len(result['journeyCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(PERF_CASES) + len(TRAVEL_CASES)} 成功。本番有効化なし。"
+        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['emphasisCases']) + len(result['perfCases']) + len(result['journeyCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(EMPHASIS_CASES) + len(PERF_CASES) + len(TRAVEL_CASES)} 成功。本番有効化なし。"
     )
     print("\n".join(perf.markdown(result)))
     print("\n### 独立した旅費業務の実測結果")

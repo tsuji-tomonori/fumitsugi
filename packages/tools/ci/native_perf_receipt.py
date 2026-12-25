@@ -119,6 +119,8 @@ def check_perf_measurements(measured, cases, browser, checkout=Path("."), *, ope
     }
     allow.update(name for kind in operations for name in (kind, kind + "P95"))
     allow.add("thresholdMetWithinLegalFixture" if operation is None else "operation")
+    if operation in (None, "recovery"):
+        allow.add("timeoutRecovery")
     for width, receipt in zip(widths, measured, strict=True):
         legal = expected["legal_fixture"]
         if (
@@ -139,6 +141,19 @@ def check_perf_measurements(measured, cases, browser, checkout=Path("."), *, ope
             or any(type(receipt[name]) is not int or receipt[name] != value for name, value in legal.items())
         ):
             raise ValueError("表計算性能試験の幅・fixture・CPU・配布環境が不一致です。")
+        if operation in (None, "recovery"):
+            # Compare canonical JSON as well as structure: bool/float must not pass as integer.
+            expected_recovery = {
+                "before": {"status": 504, "generation": None},
+                "after": {"status": 504, "generation": 1},
+                "retryAttempts": 7,
+                "retryStatus": 200,
+                "finalGeneration": 1,
+            }
+            if json.dumps(receipt["timeoutRecovery"], sort_keys=True) != json.dumps(
+                expected_recovery, sort_keys=True
+            ):
+                raise ValueError("表計算のHTTP 504復帰・確定世代の実観測が不一致です。")
         statistics = {kind: p95(receipt[kind], expected["samples"]) for kind in operations}
         if (
             any(

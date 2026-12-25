@@ -49,6 +49,7 @@ BROWSER_EDGES = {
     ("native_export_ui", "native_borders"),
     ("native_export_ui", "native_data_ui"),
     ("native_export_ui", "native_format"),
+    ("native_export_ui", "native_state"),
     ("rich_editor", "native_tables"),
     ("workspace", "native_state"),
     ("rich_editor", "native_state"),
@@ -63,8 +64,12 @@ BROWSER_EDGES = {
     ("native_table_ui", "native_import_ui"),
     ("native_import_ui", "native_state"),
     ("native_grid_ui", "native_grid"),
+    ("native_grid_ui", "native_state"),
     ("native_grid", "native_tables"),
     ("native_tables", "native_data_model"),
+    ("native_tables", "native_format"),
+    ("native_tables", "editor"),
+    ("native_format", "editor"),
     ("native_grid", "native_borders"),
     ("native_grid", "native_merges"),
     ("native_grid", "native_format"),
@@ -79,6 +84,7 @@ BROWSER_EDGES = {
     ("native_chart_ui", "native_data_ui"),
     ("native_chart_ui", "native_formula"),
     ("native_chart_ui", "native_tables"),
+    ("native_chart_ui", "native_state"),
     ("native_table_ui", "native_chart_ui"),
     ("workspace", "native_chart_ui"),
     ("rich_editor", "native_chart_ui"),
@@ -89,10 +95,12 @@ BROWSER_EDGES = {
     ("native_pivot_ui", "native_format"),
     ("native_pivot_ui", "native_formula"),
     ("native_pivot_ui", "native_tables"),
+    ("native_pivot_ui", "native_state"),
     ("native_table_ui", "native_data_ui"),
     ("native_data_ui", "native_data_model"),
     ("native_data_ui", "native_format"),
     ("native_data_ui", "native_tables"),
+    ("native_data_ui", "native_state"),
     ("native_inline_ui", "native_data_model"),
     ("native_table_ui", "native_data_model"),
     ("native_inline_ui", "native_formula"),
@@ -112,13 +120,18 @@ BROWSER_EDGES = {
     ("native_table_ui", "native_merges"),
     ("native_table_ui", "native_grid"),
     ("native_merges", "native_borders"),
+    ("native_merges", "native_formula"),
     ("native_tables", "native_merges"),
     ("native_grid_ui", "native_borders"),
     ("native_inline_ui", "native_borders"),
     ("native_table_ui", "native_borders"),
     ("workspace", "native_inline_ui"),
     ("intake_ui", "markdown_import"),
+    ("markdown_import", "editor"),
     ("reader_ai", "editor"),
+    # 質問の完了と非表示時の失効は同じ会話状態の正本を使う。
+    ("reader_ai", "reader_state"),
+    ("reader_ai", "reader"),  # 表示の位置はreaderの既存処理に一方向で委ねる。
     ("rich_editor", "editor"),
     ("ui", "reader_state"),
     ("native_grid_ui", "native_rule_ui"),
@@ -127,6 +140,7 @@ BROWSER_EDGES = {
     ("native_rule_ui", "native_data_model"),
     ("native_rule_ui", "native_format"),
     ("native_rule_ui", "native_tables"),
+    ("native_rule_ui", "native_state"),
     ("native_formula", "native_data_model"),
 }
 
@@ -165,6 +179,7 @@ def violations(path, source, screens):
             forbidden = False
         if path == BROWSER / "native_format.py" and name in {
             "packages.model.src.spreadsheet_display.FORMAT",
+            "packages.model.src.spreadsheet_display.MARKDOWN_EMPHASIS",
             "packages.model.src.spreadsheet_display.display",
             "packages.model.src.spreadsheet_display.raw_text",
         }:
@@ -227,6 +242,16 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/rich_editor.py", "from editor import visual_blocks", False),
         ("frontend/src/web_app/rich_editor.py", "from workspace import content", True),
         ("frontend/src/web_app/editor.py", "from rich_editor import rich_controls", True),
+        ("frontend/src/web_app/editor.py", "from .markdown_import import unmasked_links", True),
+        ("frontend/src/web_app/markdown_import.py", "from .editor import unmasked_links", False),
+        ("frontend/src/web_app/markdown_import.py", "from editor import unmasked_links", False),
+        ("frontend/src/web_app/native_format.py", "from editor import markdown_emphasis_runs", False),
+        (
+            "frontend/src/web_app/native_format.py",
+            "from packages.model.src.spreadsheet_display import MARKDOWN_EMPHASIS",
+            False,
+        ),
+        ("frontend/src/web_app/native_format.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/native_tables.py", "from native_table_ui import controls", True),
         ("frontend/src/web_app/native_table_ui.py", "from workspace import save", True),
         ("frontend/src/web_app/rich_editor.py", "from native_tables import MARKER", False),
@@ -241,6 +266,10 @@ def test_package_dependencies(owner):
         ("frontend/src/web_app/native_inline_ui.py", "from native_grid_ui import Editor", True),
         ("frontend/src/web_app/review_ui.py", "from .workspace import content", True),
         ("frontend/src/web_app/app.py", "from workspace import content", False),
+        ("frontend/src/web_app/reader_ai.py", "from reader_state import begin_reader_request", False),
+        ("frontend/src/web_app/reader_ai.py", "from reader import remember_reader_position", False),
+        ("frontend/src/web_app/reader.py", "from reader_ai import ask_reader", True),
+        ("frontend/src/web_app/reader_state.py", "from reader_ai import ask_reader", True),
         ("backend/src/wiki.py", "from ...database.src.store import uid", False),
         ("agent/src/retrieval.py", "from . import semantic", False),
     ],
@@ -270,6 +299,35 @@ def test_source_safety():
         assert list(violations(bad, "example.py")), bad
     for valid in ["cursor.execute('SELECT id FROM items WHERE key=?',(key,))", "node.textContent = value"]:
         assert list(violations(valid, "example.py")) == []
+    path = "packages/database/src/store.py"
+    batch = """def read(self, kind, batch):
+    params = ",".join("?" for _ in batch)
+    return self.sql(f"SELECT id,version FROM entries WHERE kind=? AND id IN ({params})", (kind, *batch))
+"""
+    assert not list(violations(batch, path))
+    for unsafe in (
+        batch.replace('join("?" for _ in batch)', "join(batch)"),
+        batch.replace("(kind, *batch)", "(kind,)"),
+        batch.replace("    return self.sql", "    params = batch[0]\n    return self.sql"),
+        batch.replace("    return self.sql", "    if batch:\n        return self.sql"),
+    ):
+        assert list(violations(unsafe, path)), unsafe
+    audit_batch = """def read(self, batch):
+    observed = set()
+    params = ",".join("?" for _ in batch)
+    for key, _, data in self.sql(f"SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})", ("audit", *batch)):
+        observed.add(key)
+    return observed
+"""
+    assert not list(violations(audit_batch, path))
+    for unsafe in (
+        audit_batch.replace('join("?" for _ in batch)', "join(batch)"),
+        audit_batch.replace('("audit", *batch)', '("audit",)'),
+        audit_batch.replace("    for key", "    params = batch[0]\n    for key"),
+        audit_batch.replace("    for key", "    observed = set()\n    for key"),
+        audit_batch.replace("IN ({params})", "IN ({params}) UNION SELECT id,version,payload FROM entries"),
+    ):
+        assert list(violations(unsafe, path)), unsafe
     parser = Entry()
     parser.feed('<script>run()</script><div onclick="run()"></div>')
     assert len(parser.errors) == 2

@@ -6,7 +6,10 @@ from approval_ui import graph_cards, parse_stage, route_value, selected_stage, s
 from attachment_download import UNAVAILABLE, fetch_attachment, transfer_attachment
 from editor import (
     blocks,
+    draft_response_matches,
     external_href,
+    inline,
+    link_label_projection,
     sections,
     source_blocks,
     structured_quote,
@@ -25,7 +28,6 @@ from editor_contract import (
 from intake_ui import draw_imported_files, file_list, import_form, imported_files
 from js import Event, Uint8Array, document, window
 from markdown_import import (
-    attachment_spans,
     check_files,
     draft_attachment_names,
     missing_links,
@@ -181,19 +183,35 @@ def preview(event):
         (str(file.name) for file in file_list(document.getElementById("files").files)),
     )
 
+    def append_piece(parent, kind, text=None):
+        child = document.createElement("mark" if kind == "strong_mark" else kind)
+        parent.appendChild(child)
+        if kind == "strong_mark":
+            strong = document.createElement("strong")
+            child.appendChild(strong)
+            child = strong
+        if text is not None:
+            child.textContent = text
+        return child
+
     def append_inline(parent, kind, text, allow_links=True):
-        parts = attachment_spans(text, names) if kind == "span" and allow_links else [(kind, text, None)]
-        for tag, label, attachment in parts:
-            child = document.createElement("mark" if tag == "strong_mark" else tag)
-            parent.appendChild(child)
-            if tag == "strong_mark":
-                strong = document.createElement("strong")
-                child.appendChild(strong)
-                child = strong
-            child.textContent = label
-            if attachment:
+        parts = list(reader_ranges(text, names, external_href)) if allow_links and kind != "code" else []
+        if not any(link_kind for _, link_kind, _, _ in parts):
+            append_piece(parent, kind, text)
+            return
+        target = append_piece(parent, kind) if kind != "span" else parent
+        for label, link_kind, href, _ in parts:
+            if not link_kind:
+                append_piece(target, "span", label)
+                continue
+            child = append_piece(target, "span")
+            if link_kind == "attachment":
                 child.setAttribute("class", "attachment-link")
-                child.setAttribute("title", f"添付：{attachment}")
+                child.setAttribute("title", f"添付：{href}")
+            else:
+                child.setAttribute("title", href)
+            for style, part in inline(label):
+                append_piece(child, style, part)
 
     def draw_text(source):
         for tag, entries in blocks(source):
@@ -428,16 +446,7 @@ def personal_finished(saved, signature):
 async def personal_request(key, body):
     try:
         saved = await request("documents/" + key + "/personal-draft", "PUT", body)
-        if (
-            not isinstance(saved, dict)
-            or type(saved.get("generation")) is not int
-            or saved["generation"] != body["generation"] + 1
-            or type(saved.get("expected")) is not int
-            or saved["expected"] != body["expected"]
-            or any(saved.get(key) != body.get(key) for key in ("title", "text", "reason"))
-            or not isinstance(saved.get("attachments"), list)
-            or ("spreadsheet" in body and not isinstance(saved.get("spreadsheet"), dict))
-        ):
+        if not draft_response_matches(body, saved):
             raise ServiceUnavailable("保存応答と送信した版が一致しません。再試行してください。")
         return saved
     except ServiceUnavailable:
@@ -692,27 +701,56 @@ async def download(key, name, work, revision=None):
 
 
 def draw_inline_links(kind, text, doc, work, selected=None):
-    parts = list(reader_ranges(text, doc.get("attachments", []), external_href)) if kind == "span" else []
+    parts = list(reader_ranges(text, doc.get("attachments", []), external_href)) if kind != "code" else []
     if not any(link_kind for _, link_kind, _, _ in parts):
         return False
 
-    for label, link_kind, target, (first, last) in parts:
-        start, end = (max(first, selected[0]), min(last, selected[1])) if selected else (0, 0)
-        quoted = start == first and end == last
-        if not link_kind:
-            draw_evidence([("span", label)], (start - first, end - first) if start < end else None)
-        elif link_kind == "external":
-            t.a(
-                label,
-                href=target,
-                target="_blank",
-                rel="noopener noreferrer",
-                **({"data_reader_quote": True} if quoted else {}),
-            )
-        elif work:
-            button(label, download, doc["document"], target, work, doc.get("id"), style="attachment-link")
-        else:
-            reader_attachment_button(target, doc, inline_label=label, quoted=quoted)
+    def render():
+        for label, link_kind, target, (first, last) in parts:
+            start, end = (max(first, selected[0]), min(last, selected[1])) if selected else (0, 0)
+            quoted = start == first and end == last
+            bounds = (start - first, end - first) if start < end else None
+            if not link_kind:
+                draw_evidence([("span", label)], bounds)
+                continue
+            pieces, selection = link_label_projection(label, None if quoted else bounds)
+            display = "".join(value for _, value in pieces)
+
+            def label_content():
+                draw_evidence(pieces, selection)
+
+            if link_kind == "external":
+                with t.a(
+                    href=target,
+                    target="_blank",
+                    rel="noopener noreferrer",
+                    **({"data_reader_quote": True} if quoted else {}),
+                ):
+                    label_content()
+            elif work:
+                button(
+                    display,
+                    download,
+                    doc["document"],
+                    target,
+                    work,
+                    doc.get("id"),
+                    style="attachment-link",
+                    render_label=label_content,
+                )
+            else:
+                reader_attachment_button(
+                    target, doc, inline_label=display, quoted=quoted, render_label=label_content
+                )
+
+    if kind == "strong_mark":
+        with t.strong(), t.mark():
+            render()
+    elif kind != "span":
+        with getattr(t, kind)():
+            render()
+    else:
+        render()
     return True
 
 
@@ -784,7 +822,7 @@ def content(doc, work=False, *, show_attachments=True, show_revision=True, scope
         attachment_list(doc, work)
 
 
-def reader_attachment_button(name, doc, *, inline_label=None, quoted=False):
+def reader_attachment_button(name, doc, *, inline_label=None, quoted=False, render_label=None):
     def click(event):
         event.preventDefault()
         trigger = event.currentTarget
@@ -821,13 +859,17 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False):
             raise
         show("started", "ダウンロードを開始しました。")
 
-    t.button(
-        inline_label or "添付 · " + name,
-        type="button",
-        classes="attachment-link" if inline_label else "",
-        on_click=click,
+    attrs = {
+        "type": "button",
+        "classes": "attachment-link" if inline_label else "",
+        "on_click": click,
         **({"data_reader_quote": True} if quoted else {}),
-    )
+    }
+    if render_label:
+        with t.button(**attrs):
+            render_label()
+    else:
+        t.button(inline_label or "添付 · " + name, **attrs)
     t.small(
         classes="reader-file-status",
         data_reader_attachment=name,
