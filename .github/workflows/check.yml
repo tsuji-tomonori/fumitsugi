@@ -313,7 +313,8 @@ jobs:
           lifecycle_server=$!
           trap 'kill "$server" "$lifecycle_server" || true' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8043/ >/dev/null
-          NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace --part capture
+          RECORD_BROWSER=1 NODE_PATH="$RUNNER_TEMP/fumitsugi-browser/node_modules" .venv/bin/python -m packages.tools.ci.browser_runs --workers 2 --trace --part capture
+          .venv/bin/python -m packages.tools.testing.settings_actions99
           cp -a build/evidence/screenshots/guide-images packages/frontend/dist/guide-images
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage reproduce "$RUNNER_TEMP/frontend-build-coverage"
           uv run --locked --offline --all-groups python -m packages.tools.testing.frontend_build_coverage finalize "$RUNNER_TEMP/frontend-build-coverage" >> "$GITHUB_STEP_SUMMARY"

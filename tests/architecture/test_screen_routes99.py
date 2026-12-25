@@ -486,13 +486,14 @@ def test_writer_journey_receipt(expected_error):
             checked_actions(events, altered)
 
 
-def test_settings_action_receipt(expected_error):
+def test_settings_action_receipt(tmp_path, monkeypatch, expected_error):
     """組織・全体設定の名簿範囲、設定世代と業務確定行、削除確認を実通信と照合し、欠測・誤更新を拒否する。"""
     from packages.tools.testing.settings_actions99 import (
         ACTIONS,
         READS,
         SCREENS,
         WRITES,
+        check_browser_file,
         checked_settings_actions,
         delta_for,
         query_shape,
@@ -524,6 +525,52 @@ def test_settings_action_receipt(expected_error):
             events.append([SCREENS[action], method, path, status, sorted(queries), action, query])
     checked_settings_actions(events, checks)
     assert "QA-131" in "\n".join(report_rows(events, checks))
+    # workflowでサーバーにのみ渡したinline環境がNodeへ継承されない場合を実プロセスで再現する。
+    import json
+    import os
+    import runpy
+    import subprocess
+
+    env = {key: value for key, value in os.environ.items() if key != "RECORD_BROWSER"}
+    observed = subprocess.check_output(
+        [
+            "bash",
+            "-c",
+            'RECORD_BROWSER=1 node -e "console.log(process.env.RECORD_BROWSER)"; '
+            'node -e "console.log(process.env.RECORD_BROWSER || 0)"; '
+            'RECORD_BROWSER=1 node -e "console.log(process.env.RECORD_BROWSER)"',
+        ],
+        env=env,
+        text=True,
+    ).splitlines()
+    assert observed == ["1", "0", "1"]
+    receipt = tmp_path / "build/evidence/browser.jsonl"
+    receipt.parent.mkdir(parents=True)
+
+    def write(rows, observations):
+        receipt.write_text("".join(json.dumps(row) + "\n" for row in [*rows, *observations]), encoding="utf-8")
+
+    # 旧CIのようにprofile計測を全て省略しても、設定9区間だけでは封印前の判定を通さない。
+    other_events = [row for row in events if not row[5].startswith("profile-")]
+    other_checks = [row for row in checks if not row["action"].startswith("profile-")]
+    assert len(other_checks) == 9 and len(checks) == 16
+    write(other_events, other_checks)
+    with expected_error(ValueError, match="欠落.*profile-open-first.*profile-contact"):
+        check_browser_file(receipt)
+    write(events, [*checks, checks[0]])
+    with expected_error(ValueError, match="余剰.*profile-open-first"):
+        check_browser_file(receipt)
+    for malformed in (None, ["organization", "GET", "/api/profile", 200]):
+        write([*events, malformed], checks)
+        with expected_error(ValueError, match="画面通信記録の形式"):
+            check_browser_file(receipt)
+    write(other_events, other_checks)
+    monkeypatch.chdir(tmp_path)
+    with expected_error(ValueError, match="欠落.*profile-open-first.*profile-contact"):
+        runpy.run_module("packages.tools.testing.settings_actions99", run_name="__main__")
+    write(events, checks)
+    check_browser_file(receipt)
+    runpy.run_module("packages.tools.testing.settings_actions99", run_name="__main__")
     for change in (
         lambda rows: rows.pop(),
         lambda rows: rows.append(rows[0]),

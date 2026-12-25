@@ -2867,6 +2867,17 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
         for name in required:
             (step,) = [step for step in following if step.get("name") == name]
             assert "if" not in step
+    [capture_run] = [
+        step["run"]
+        for step in workflow["jobs"]["distribution-capture"]["steps"]
+        if "--part capture" in step.get("run", "")
+    ]
+    [server_line] = [
+        line for line in capture_run.splitlines() if "RECORD_BROWSER=1" in line and "tests.e2e.server" in line
+    ]
+    [runner_line] = [line for line in capture_run.splitlines() if "browser_runs --workers" in line]
+    assert "RECORD_BROWSER=1" in server_line and runner_line.strip().startswith("RECORD_BROWSER=1 ")
+    assert capture_run.index(runner_line) < capture_run.index("-m packages.tools.testing.settings_actions99")
     guide_steps = workflow["jobs"]["distribution-guides"]["steps"]
     assert not any("actions/cache@" in step.get("uses", "") for step in guide_steps)
     assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
