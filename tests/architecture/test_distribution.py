@@ -162,8 +162,11 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
     overview = dest / "01-overview.png"
     screenshot = nested / "02-approve.png"
     ignored = dest / "not-published.txt"
-    for path in (control, overview, screenshot, ignored):
-        path.touch()
+    from tests.distribution_fixtures import _png
+
+    for path in (control, overview, screenshot):
+        path.write_bytes(_png(32, 32))
+    ignored.touch()
 
     observed = []
     simultaneous = Barrier(2)
@@ -222,6 +225,78 @@ def test_published_image_privacy(tmp_path, monkeypatch, expected_error, case, ob
             message = str(caught.value)
             assert screenshot.name in message and observation not in message
         assert observed[0] == control and sorted(observed[1:]) == sorted([overview, screenshot])
+
+    if case == "問題なし":
+        from functools import partial
+        from threading import Lock
+
+        from packages.tools.ci import screen_privacy
+
+        low = nested / "03-near-limit.png"
+        high = dest / "04-large.png"
+        giant = dest / "05-giant.png"
+        low.write_bytes(_png(2999, 2000))
+        high.write_bytes(_png(3000, 2000))
+        giant.write_bytes(_png(1280, 19596))
+        assert screen_privacy.png_pixels(low) == 5_998_000
+        assert screen_privacy.png_pixels(high) == 6_000_000
+        assert screen_privacy.png_pixels(giant) == 25_082_880
+        invalid = dest / "06-invalid.png"
+        invalid.touch()
+        with expected_error(ValueError, match="PNG寸法"):
+            screen_privacy.png_pixels(invalid)
+        invalid.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 8)
+        with expected_error(ValueError, match="PNG寸法"):
+            screen_privacy.png_pixels(invalid)
+        invalid.unlink()
+
+        # 実際に小画像2件を並行開始し、全小画像終了後だけ大画像を一件ずつ検査する。
+        small = {overview, screenshot, low}
+        large = [high, giant]
+        lock = Lock()
+
+        def inspected(path, mode, active, completed, called, first_pair):
+            called.append(path)
+            if path == control:
+                return True
+            with lock:
+                if path in large:
+                    assert not active and small <= completed
+                else:
+                    assert not (set(large) & active)
+                active.add(path)
+            if path in {overview, screenshot}:
+                first_pair.wait(timeout=5)
+            if path == giant:
+                if mode == "timeout":
+                    raise subprocess.TimeoutExpired(["tesseract", str(path)], 60)
+                if mode == "leak":
+                    return True
+            with lock:
+                active.remove(path)
+                completed.add(path)
+            return False
+
+        for mode in ("clean", "leak", "timeout"):
+            active, completed, called = set(), set(), []
+            monkeypatch.setattr(
+                screen_privacy,
+                "inspect",
+                partial(
+                    inspected, mode=mode, active=active, completed=completed, called=called, first_pair=Barrier(2)
+                ),
+            )
+            if mode == "clean":
+                screen_privacy.verify(dest, control)
+                assert completed == small | set(large)
+            elif mode == "timeout":
+                with expected_error(subprocess.TimeoutExpired):
+                    screen_privacy.verify(dest, control)
+            else:
+                with expected_error(ValueError, match=giant.name):
+                    screen_privacy.verify(dest, control)
+            assert called[0] == control and called[-2:] == large
+            assert len(called) == len(set(called)) == 6
 
 
 def encoder_journey_fixture(source, hashes):
