@@ -909,6 +909,8 @@ def stage_receipts(stages, source, files, checkout, baseline, required):
         ):
             raise ValueError(f"表計算計測の工程・通常版との実操作比較が不一致です: {stage}")
         comparable = row["observations"]
+        if stage == "base":
+            native.check_base_capability(comparable)
         if stage.startswith("travel-"):
             case, segment = stage.rsplit("-", 1)
             if comparable["journeyCases"] != [case] or comparable["journeyTraceSegment"] != segment:

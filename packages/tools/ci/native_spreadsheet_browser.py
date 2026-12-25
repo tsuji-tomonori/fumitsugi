@@ -38,6 +38,7 @@ from packages.tools.ci.native_print_evidence import hashes as print_hashes
 
 REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
+CAPABILITY = "native-spreadsheet-187-206"
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
 TRAVEL_SCRIPT = Path("tests/e2e/native_travel206.cjs")
 TRAVEL_RUNNER = Path("tests/e2e/native_travel_runner.cjs")
@@ -208,7 +209,7 @@ def check_report(
         report["source"] != source
         or report["distribution"] != fingerprint(files)
         or report["script"] != sha256((checkout / SCRIPT).read_bytes()).hexdigest()
-        or report["capability"] != "native-spreadsheet-187-206"
+        or report["capability"] != CAPABILITY
         or report["journeyCases"] != TRAVEL_CASES
         or report["journeyObservations"] != TRAVEL_OBSERVATIONS
         or report["journeyBrowser"] != report["browser"]
@@ -381,6 +382,12 @@ def server_at(env, logfile):
                     server.wait()
 
 
+def check_base_capability(observations):
+    """通常版・計測版の元観測能力世代を後から上書きせず検証する。"""
+    if observations.get("capability") != CAPABILITY:
+        raise ValueError("表計算の計測元の能力世代が不一致です。")
+
+
 def observed_cases(script, env):
     result = subprocess.run(
         ["node", str(script)],
@@ -412,6 +419,7 @@ def run(source, output=REPORT):
         }
         with server_at(env, root / "server.log"):
             observed = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "base"})
+            check_base_capability(observed)
             advanced = observed_cases(SCRIPT, env | {"FUMITSUGI_NATIVE_STAGE": "advanced"})
             if observed["browser"] != advanced["browser"]:
                 raise ValueError("同じ隔離工程で異なるブラウザーが使われました。")
@@ -505,7 +513,7 @@ def run(source, output=REPORT):
                 "journeyObservations": TRAVEL_OBSERVATIONS,
                 "journeyBrowser": observed["browser"],
             }
-            observed["capability"] = "native-spreadsheet-187-206"
+            check_base_capability(observed)
         # 共同OFFは同じソース・別の合成DBの隔離工程。通常の180秒制限を延ばさない。
         joint = env | {
             "WIKI_DB": str(root / "joint.sqlite"),
