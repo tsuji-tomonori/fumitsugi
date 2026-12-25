@@ -4,6 +4,9 @@ import re
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
+# 文字列の表示意図。数値書式FORMATには含めず、旧readerも値の原文を返す。
+MARKDOWN_EMPHASIS = "fumitsugi:markdown-emphasis:v1"
+
 FORMAT = re.compile(
     r"(?:standard|text|integer|decimal:[0-6]|group:[0-6]|percent:[0-6]|currency:(?:JPY|USD|EUR|GBP):[0-6]|date|time|datetime)"
 )

@@ -2,8 +2,6 @@
 
 import copy
 
-import pytest
-
 from packages.backend.src.spreadsheet import Workbook
 from packages.frontend.src.web_app.native_grid import Grid
 from packages.frontend.src.web_app.native_tables import new_table
@@ -55,7 +53,7 @@ def book(grid, doc=DOC):
     }
 
 
-def test_native_validation_boundaries_and_atomicity():
+def test_native_validation_boundaries_and_atomicity(expected_error):
     """上下限0/1/99/100・小数・空欄・貼付違反を拒否し、修正・警告・型別規則を独立に扱う。"""
     g = Grid(new_table(DOC, "数量", 4, 4))
     g.select(0, 0)
@@ -63,7 +61,7 @@ def test_native_validation_boundaries_and_atomicity():
     assert "A1" in rules.warnings(g.sheet)
     for invalid in ("0", "100", "1.5", ""):
         before = copy.deepcopy(g.sheet)
-        with pytest.raises(ValueError, match="A1"):
+        with expected_error(ValueError, match="A1"):
             g.write(invalid, kind="number")
         assert g.sheet == before
     for accepted in ("1", "99"):
@@ -76,31 +74,31 @@ def test_native_validation_boundaries_and_atomicity():
     g.write("1.5", kind="number")
     g.select(1, 0)
     g.rule_set("validation_rules", validation("list", choices=[value("text", "申請"), value("number", 1)]))
-    with pytest.raises(ValueError, match="A2"):
+    with expected_error(ValueError, match="A2"):
         g.write("1")
     g.write("1", kind="number")
     g.write("申請")
     g.select(1, 1)
     g.rule_set("validation_rules", validation("date", value("date", "20240201"), value("date", "2024-02-29")))
     g.write("2024-02-28", kind="date")
-    with pytest.raises(ValueError, match="B2"):
+    with expected_error(ValueError, match="B2"):
         g.write("2024-03-01", kind="date")
     g.select(2, 0)
     g.rule_set("validation_rules", validation("length", value("number", 1), value("number", 2), blank=True))
     g.write("😀😀")
-    with pytest.raises(ValueError, match="A3"):
+    with expected_error(ValueError, match="A3"):
         g.write("😀😀😀")
     g.clear()
     g.select(2, 1)
     g.rule_set("validation_rules", validation("formula", expr="=B3>0"))
     g.write("1", kind="number")
-    with pytest.raises(ValueError, match="B3"):
+    with expected_error(ValueError, match="B3"):
         g.write("0", kind="number")
     g.select(0, 0)
     before = copy.deepcopy(g.sheet)
     from packages.frontend.src.web_app.native_batch import parse_tsv
 
-    with pytest.raises(ValueError, match="A1"):
+    with expected_error(ValueError, match="A1"):
         g.paste_range(parse_tsv("100\t2"), "all")
     assert g.sheet == before
     rules.require_valid(g.sheet)
@@ -113,9 +111,9 @@ def test_native_validation_boundaries_and_atomicity():
     g.write("101", kind="number")
     assert g.cell()["input"]["value"] == 101
     before = copy.deepcopy(g.table)
-    with pytest.raises(ValueError, match="規則の種類"):
+    with expected_error(ValueError, match="規則の種類"):
         g.rule_set("unknown", {})
-    with pytest.raises(ValueError, match="解除する規則"):
+    with expected_error(ValueError, match="解除する規則"):
         g.rule_remove("validation_rules", "missing")
     g.rule_move("validation_rules", identifier, -1)
     assert g.table == before
@@ -124,18 +122,18 @@ def test_native_validation_boundaries_and_atomicity():
         limited.select(i // 5, i % 5)
         limited.rule_set("validation_rules", validation("length", value("number", 0), value("number", 5)))
     before = copy.deepcopy(limited.table)
-    with pytest.raises(ValueError, match="20件"):
+    with expected_error(ValueError, match="20件"):
         limited.rule_set("validation_rules", validation("length", value("number", 0), value("number", 5)))
     assert limited.table == before
     limited.sheet_add("規則なし")
     limited.choose_sheet(0)
     before = copy.deepcopy(limited.table)
-    with pytest.raises(ValueError, match="規則・保護"):
+    with expected_error(ValueError, match="規則・保護"):
         limited.sheet_delete()
     assert limited.table == before
 
 
-def test_native_conditional_format_order_and_protection():
+def test_native_conditional_format_order_and_protection(expected_error):
     """値・重複・空欄・式の表示上書き、データバーと保護解除、消去・貼付を原子拒否する。"""
     g = Grid(new_table(DOC, "予算", 4, 4))
     g.select(0, 0)
@@ -173,18 +171,18 @@ def test_native_conditional_format_order_and_protection():
     lock = g.rule_set("protections", {})
     assert rules.protected_cells(g.sheet) == {(0, 1)}
     before = copy.deepcopy(g.sheet)
-    with pytest.raises(ValueError, match="保護"):
+    with expected_error(ValueError, match="保護"):
         g.write("0", kind="number")
     assert g.sheet == before
     g.select(0, 0)
     g.select(0, 1, True)
-    with pytest.raises(ValueError, match="保護"):
+    with expected_error(ValueError, match="保護"):
         g.clear()
     assert g.sheet == before
     g.select(0, 0)
     from packages.frontend.src.web_app.native_batch import parse_tsv
 
-    with pytest.raises(ValueError, match="保護"):
+    with expected_error(ValueError, match="保護"):
         g.paste_range(parse_tsv("8\t9"), "all")
     assert g.sheet == before
     # 許可された元セルの変更に伴う保護された式の計算結果は更新できる。
@@ -272,7 +270,7 @@ def test_native_rules_http_reject_warn_and_explicit_unlock(table_client, monkeyp
     assert (tmp_path / "objects" / old).read_bytes() == old_bytes
 
 
-def test_native_rule_invalid_combinations_and_formula_fail_closed():
+def test_native_rule_invalid_combinations_and_formula_fail_closed(expected_error):
     """型の排他・境界、無効式と時刻依存、範囲・ID・結合の欠陥を明示拒否する。"""
     g = Grid(new_table(DOC, "規則境界", 5, 5))
     checks = [
@@ -292,9 +290,13 @@ def test_native_rule_invalid_combinations_and_formula_fail_closed():
     ]
     for item in checks:
         before = copy.deepcopy(g.sheet)
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             g.rule_set("validation_rules", item)
         assert g.sheet == before
+    exact = "=A1>0" + " " * (2000 - len("=A1>0"))
+    rules.valid_config(validation("formula", expr=exact), "validation_rules")
+    with expected_error(ValueError, match="2,000文字"):
+        rules.valid_config(validation("formula", expr=exact + " "), "validation_rules")
     for item in (
         formatting("value", foreground="#112233"),
         formatting("duplicate", expected=value("number", 1), icon="warning"),
@@ -302,45 +304,45 @@ def test_native_rule_invalid_combinations_and_formula_fail_closed():
         formatting("blank", background="#bad"),
         formatting("blank"),
     ):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             g.rule_set("format_rules", item)
     rule = {"id": "x", "range": rules.range_for(g.sheet, (0, 0, 0, 0))}
     unknown = copy.deepcopy(rule)
     unknown["range"]["first_row"] = "missing"
-    with pytest.raises(ValueError, match="存在"):
+    with expected_error(ValueError, match="存在"):
         rules.positions(g.sheet, unknown)
     invalid = copy.deepcopy(rule)
     invalid["range"]["first_row"] = "r2"
-    with pytest.raises(ValueError, match="長方形"):
+    with expected_error(ValueError, match="長方形"):
         rules.positions(g.sheet, invalid)
     sheet = copy.deepcopy(g.sheet)
     sheet["protections"] = [rule, rule]
-    with pytest.raises(ValueError, match="重複"):
+    with expected_error(ValueError, match="重複"):
         rules.validate(sheet)
     sheet["protections"] = [rule]
     sheet["removed_rules"] = ["x"]
-    with pytest.raises(ValueError, match="再利用"):
+    with expected_error(ValueError, match="再利用"):
         rules.validate(sheet)
     sheet["removed_rules"] = []
     sheet["merges"] = [rules.range_for(sheet, (0, 1, 0, 1))]
-    with pytest.raises(ValueError, match="結合"):
+    with expected_error(ValueError, match="結合"):
         rules.validate(sheet)
     huge = Grid(new_table(DOC, "大きい範囲", 1000, 20)).sheet
-    with pytest.raises(ValueError, match="5,000"):
+    with expected_error(ValueError, match="5,000"):
         rules.bounds(huge, {"range": rules.range_for(huge, (0, 500, 0, 19))})
     rect = rules.range_for(huge, (0, 249, 0, 19))
     huge["protections"] = [{"id": str(i), "range": rect} for i in range(5)]
-    with pytest.raises(ValueError, match="20,000"):
+    with expected_error(ValueError, match="20,000"):
         rules.validate(huge)
     g.select(0, 0)
     g.write("1", kind="number")
     g.rule_set("validation_rules", validation("formula", expr="=A1/0>1"))
     assert rules.warnings(g.sheet)
-    with pytest.raises(ValueError, match="A1"):
+    with expected_error(ValueError, match="A1"):
         rules.require_valid(g.sheet)
 
 
-def test_native_rule_scope_comparison_and_transition_boundaries():
+def test_native_rule_scope_comparison_and_transition_boundaries(expected_error):
     """日付等の型を比較し、範囲移動・保護変更・旧解除履歴消失の負例と依存式の入力拒否を検証する。"""
     assert rules.comparison(value("date", "20240201"), value("date", "2024-02-01"), "eq")
     assert rules.comparison(value("time", "12:01"), value("time", "12:00:59"), "gt")
@@ -362,21 +364,21 @@ def test_native_rule_scope_comparison_and_transition_boundaries():
     before = copy.deepcopy(g.sheet)
     changed = copy.deepcopy(before)
     changed["protections"][0]["range"]["last_row"] = "r3"
-    with pytest.raises(ValueError, match="保護範囲"):
+    with expected_error(ValueError, match="保護範囲"):
         rules.check_transition(before, changed)
     changed = copy.deepcopy(before)
     changed["rows"].insert(1, {"id": "between"})
-    with pytest.raises(ValueError, match="対象"):
+    with expected_error(ValueError, match="対象"):
         rules.check_transition(before, changed)
     changed = copy.deepcopy(before)
     replaced = changed.pop("protections")[0]
     changed["format_rules"].append(replaced)
-    with pytest.raises(ValueError, match="種類"):
+    with expected_error(ValueError, match="種類"):
         rules.check_transition(before, changed)
     g.rule_remove("protections", lock)
     changed = copy.deepcopy(g.sheet)
     changed.pop("removed_rules")
-    with pytest.raises(ValueError, match="解除"):
+    with expected_error(ValueError, match="解除"):
         rules.check_transition(g.sheet, changed)
     g.select(0, 0)
     g.write("1", kind="number")
@@ -384,7 +386,7 @@ def test_native_rule_scope_comparison_and_transition_boundaries():
     g.write("1", kind="number")
     g.rule_set("validation_rules", validation("formula", expr="=$A$1>0"))
     g.select(0, 0)
-    with pytest.raises(ValueError, match="B1"):
+    with expected_error(ValueError, match="B1"):
         g.write("0", kind="number")
     assert g.cell()["input"]["value"] == 1
 

@@ -2,12 +2,19 @@
 
 from js import Object, document
 from native_data_model import data_engine, pivot_engine, rule_engine
-from native_format import edit_kind, raw_text
-from native_formula import protected
+from native_format import (
+    MARKDOWN_EMPHASIS,
+    InputValueError,
+    append_marked_runs,
+    edit_kind,
+    marked_text_runs,
+    raw_text,
+)
+from native_formula import engine, protected
 from native_grid import Grid, cell_label, column_label, displayed, shown
 from native_merges import Merges
 from native_rule_ui import append_decorations, rule_style
-from native_state import lookup, pending
+from native_state import input_error, lookup, pending
 
 
 def append(parent, tag, text="", **attrs):
@@ -106,6 +113,13 @@ def render(block, table, enabled, position=None):
                 rect, rr, cc = layout
                 ar, ac = rect[0], rect[2]
                 item = cells.get((sheet["rows"][ar]["id"], sheet["columns"][ac]["id"]), {})
+                derived = pivot_cells.get((ar, ac))
+                runs = (
+                    marked_text_runs(item)
+                    if not derived and (item.get("style") or {}).get("number_format") == MARKDOWN_EMPHASIS
+                    else []
+                )
+                visual = "".join(text for _, text in runs) if runs else displayed(item)
                 label = cell_label(ar, ac)
                 if rect[0] != rect[1] or rect[2] != rect[3]:
                     label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
@@ -123,7 +137,7 @@ def render(block, table, enabled, position=None):
                     colspan=len(cc),
                     aria_rowspan=rect[1] - rect[0] + 1,
                     aria_colspan=rect[3] - rect[2] + 1,
-                    aria_label=f"{sheet['name']} {label} {displayed(item) or '空欄'}",
+                    aria_label=f"{sheet['name']} {label} {visual or '空欄'}",
                 )
                 cell.style.cssText = (
                     merges.format(rect, rr, cc, row_positions, col_positions)
@@ -137,23 +151,26 @@ def render(block, table, enabled, position=None):
                     cell.style.textAlign = alignment
                 if background := ({**(item.get("style") or {}), **overlay.get((ar, ac), {})}).get("background"):
                     cell.style.backgroundColor = background
-                derived = pivot_cells.get((ar, ac))
-                text = pivot_engine.text(derived) if derived else displayed(item)
+                text = pivot_engine.text(derived) if derived else visual
                 if derived:
                     cell.textContent = text
                     cell.setAttribute("aria-readonly", "true")
                     cell.setAttribute("data-pivot-output", "true")
                 elif enabled:
-                    append(
+                    button = append(
                         cell,
                         "button",
-                        text or "空欄",
+                        "" if runs else text or "空欄",
                         type="button",
                         data_inline_action="edit",
                         aria_label=f"{sheet['name']} {label} {text or '空欄'} を編集",
                         tabindex=0 if position == (index, (ar, ac)) else -1,
                         **{"class": "native-inline-cell"},
                     )
+                    if runs:
+                        append_marked_runs(button, runs, append)
+                elif runs:
+                    append_marked_runs(cell, runs, append)
                 else:
                     cell.textContent = text
                 append_decorations(cell, overlay.get((ar, ac), {}), append)
@@ -196,7 +213,7 @@ class InlineEditor:
         cell.setAttribute("data-native-editing", "true")
         cell.replaceChildren()
         label = cell_label(*grid.active)
-        textarea = append(cell, "textarea", aria_label=f"{label} セル入力", rows=2)
+        textarea = append(cell, "textarea", aria_label=f"{label} セル入力", aria_describedby="rich-status", rows=2)
         textarea.value = item.get("formula") or raw_text(item)
         kind = append(cell, "select", aria_label=f"{label} 入力の型")
         append(kind, "option", "文字列", value="text")
@@ -262,7 +279,16 @@ class InlineEditor:
             return
         grid = self.grid(cell)
         if apply:
-            grid.write(str(cell.querySelector("textarea").value), kind=str(cell.querySelector("select").value))
+            entry = cell.querySelector("textarea")
+            try:
+                grid.write(str(entry.value), kind=str(cell.querySelector("select").value))
+            except (
+                InputValueError,
+                engine.FormulaLimit,
+                rule_engine.EditViolation,
+                data_engine.ColumnHeaderError,
+            ) as error:
+                input_error(entry, str(error))
         block = cell.closest("[data-native-marker]")
         # 未確定状態を解除してから既存の文書保存データへ反映する。
         cell.removeAttribute("data-native-editing")

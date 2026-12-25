@@ -22,6 +22,18 @@ def border_value(line, width, color):
     return {"line": line, "width": max(3, width) if line == "double" else width, "color": color.lower()}
 
 
+def stroke_side(bounds, point, movement):
+    """直線の途中で別方向の境界と交差しても、なぞる方向に平行な辺だけを選ぶ。"""
+    left, top, right, bottom = bounds
+    x, y = point
+    dx, dy = map(abs, movement)
+    horizontal = ((abs(y - top), "top"), (abs(y - bottom), "bottom"))
+    vertical = ((abs(x - right), "right"), (abs(x - left), "left"))
+    candidates = horizontal if dx > dy else vertical if dy > dx else horizontal + vertical
+    distance, side = min(candidates)
+    return side if distance <= 15 else None
+
+
 def owners(sheet, r, c, side):
     if not 0 <= r < len(sheet["rows"]) or not 0 <= c < len(sheet["columns"]) or side not in (*SIDES, *DIAGONALS):
         raise ValueError("罫線の位置が表の範囲外です。")

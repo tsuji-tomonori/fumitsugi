@@ -7,9 +7,11 @@ const ref = (type,id) => ({__entity: uid(type,id)});
 const group = id => uid("Group",id);
 const policy = fs.readFileSync("tests/formal/operations96.cedar","utf8");
 
-function decide(row, actors, policies, stale=false) {
-  const [tokenAdmin, currentAdmin, auditor, disabled, leader, member, parentManager] = actors[row.actor];
-  const effectiveLeader = leader || (stale && row.actor === "stale-leader");
+function decide(row, policies, stale=false) {
+  const f = row.facts;
+  const {tokenAdmin, currentAdmin, auditor, disabled} = f;
+  const effectiveLeader = f.projectLeaders.includes(row.actor) || (stale && row.actor === "stale-leader");
+  const member = f.projectMembers.includes(row.actor), parentManager = f.verifiedParentManagers.includes(row.actor);
   const principal = uid("User",row.actor);
   const resource = uid("Governance","synthetic-96");
   const groupEntities = [
@@ -19,14 +21,15 @@ function decide(row, actors, policies, stale=false) {
     {uid:group("scope"),attrs:{},parents:[]}
   ];
   const attrs = {
-    receiptOwner:ref("User","admin"), reporter:ref("User","reporter"), assignee:ref("User","assigned"),
-    author:ref("User","author"), projectLeaders:ref("Group","leaders"),
+    receiptOwner:ref("User",f.receiptOwner??"not-issued"), reporter:ref("User",f.reporter), assignee:ref("User",f.assignee),
+    author:ref("User",f.ruleAuthor), projectLeaders:ref("Group","leaders"),
     projectMembers:ref("Group","members"), verifiedParentManagers:ref("Group","verified-parent"),
-    organizationScope:ref("Group","scope"), inProgress:true, approved:false,
+    organizationScope:ref("Group","scope"), inProgress:f.inProgress, approved:f.approved,
   };
   const parents = [
     ...(effectiveLeader ? [group("leaders")] : member ? [group("members")] : []),
-    ...(parentManager ? [group("verified-parent")] : [])
+    ...(parentManager ? [group("verified-parent")] : []),
+    ...(f.organizationScope.includes(row.actor) ? [group("scope")] : [])
   ];
   const result = isAuthorized({principal,resource,action:uid("Action",row.operation),context:{},
     policies:{staticPolicies:policies},entities:[
@@ -39,9 +42,9 @@ function decide(row, actors, policies, stale=false) {
 }
 
 module.exports = function compareOperations96(file) {
-  const {actors, rows, excluded} = JSON.parse(fs.readFileSync(file,"utf8"));
+  const {rows, excluded, attribute_sources} = JSON.parse(fs.readFileSync(file,"utf8"));
   const diffs = (policies, stale=false) => rows.flatMap(row => {
-    const cedar = decide(row,actors,policies,stale);
+    const cedar = decide(row,policies,stale);
     return cedar === row.allowed ? [] : [{...row,cedar}];
   });
   const mismatches = diffs(policy);
@@ -59,7 +62,7 @@ module.exports = function compareOperations96(file) {
   assert.deepEqual(mismatches,[]);
   const minimal = (values, predicate) => values.find(predicate) ?? null;
   return {
-    source:"tests/formal/operations96.cedar", cases:rows.length, excluded,
+    source:"tests/formal/operations96.cedar", cases:rows.length, excluded, attribute_sources,
     expectedAllows:rows.filter(row=>row.expected).length,
     expectedDenials:rows.filter(row=>!row.expected).length, differences:mismatches,
     widened:minimal(widened,row=>row.actor==="stale-admin"),

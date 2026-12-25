@@ -510,6 +510,57 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/guide_range_probe.py",
         "packages/tools/ci/guide_stage_ranges.py",
         "packages/tools/ci/browser_download.py",
+        "packages/tools/testing/screen_routes.py",
+        "packages/tools/testing/reader_actions99.py",
+        "packages/tools/testing/admin_actions99.py",
+        "packages/tools/testing/reader_journey99.py",
+        "packages/tools/testing/access_actions99.py",
+        "packages/tools/testing/writer_journey99.py",
+        "packages/tools/testing/settings_actions99.py",
+        "packages/tools/testing/review_actions99.py",
+        "packages/tools/testing/inquiry_actions99.py",
+        "packages/tools/testing/dashboard_actions99.py",
+        "packages/tools/testing/operations_policy96.py",
+        "packages/tools/testing/lifecycle_policy96.py",
+        "packages/tools/testing/remaining_policy96.py",
+        "packages/tools/testing/archive_policy96.py",
+        "packages/tools/testing/graph_policy96.py",
+        "packages/tools/testing/native_policy96.py",
+        "packages/tools/testing/cedar_observations.py",
+        "packages/tools/testing/storage_trace.py",
+        "packages/tools/testing/storage_evidence.py",
+        "packages/tools/testing/storage_routes.py",
+        "packages/tools/testing/paging_evidence.py",
+        "packages/tools/testing/browser_contract.py",
+        "packages/tools/testing/browser_actions.py",
+        "packages/tools/testing/release_drill.py",
+        "packages/tools/ci/native_distribution.py",
+        "packages/tools/ci/native_guide_index.py",
+        "packages/tools/ci/native_pyodide_unit.py",
+        "packages/tools/ci/lifecycle.py",
+        "packages/tools/ci/rollout.py",
+        "packages/tools/testing/type_detection.py",
+        "packages/tools/ci/quint_checks.py",
+        "packages/tools/ci/dependencies.py",
+        "packages/tools/build_encoder.py",
+        "packages/tools/testing/tools_cli_coverage.py",
+        "packages/tools/testing/frontend_build_coverage.py",
+        "packages/tools/testing/lambda_build_coverage.py",
+        "packages/tools/ci/capacity.py",
+        "packages/tools/testing/audit_scale.py",
+        "packages/tools/testing/wiki_scale.py",
+        "packages/tools/log_inventory.py",
+        "packages/tools/ci/browser_coverage.py",
+        "packages/tools/ci/native_spreadsheet_coverage.py",
+        "packages/tools/ci/native_spreadsheet_browser.py",
+        "packages/tools/testing/evidence.py",
+        "packages/tools/testing/mutation.py",
+        "packages/tools/ci/reachability.py",
+        "packages/tools/testing/frontend_pyodide_unit.py",
+        "packages/tools/testing/frontend_coverage_boot.py",
+        "packages/tools/ci/history.py",
+        "packages/tools/ci/history_impact.py",
+        "packages/tools/ci/guide_traceability.py",
         "packages/tools/ci/incident.py",
         "packages/tools/ci/objectives.py",
         "packages/tools/ci/screen_privacy.py",
@@ -528,6 +579,10 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/ci/gates.py",
         "packages/tools/ci/browser_runs.py",
         "packages/tools/ci/core_capture.py",
+        "packages/tools/design_docs.py",
+        "packages/tools/testing/http_trace.py",
+        "packages/tools/testing/recovery.py",
+        "packages/tools/verify.py",
         "packages/tools/ci/browser_trace.py",
         "packages/tools/ci/recover_evidence.py",
         "packages/tools/testing/http_contracts.py",
@@ -546,7 +601,6 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "packages/backend/src/responses/common.py",
             "packages/backend/src/responses/knowledge.py",
             "packages/backend/src/responses/documents.py",
-            "packages/backend/src/responses/governance.py",
         ):
             package_files[branchless]["summary"] = dict(
                 num_statements=1, covered_lines=1, num_branches=0, covered_branches=0
@@ -607,8 +661,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (4770, 5300),
-            "branch": (4505, 5300),
+            "line": (9720, 10800),
+            "branch": (9180, 10800),
         }
         import runpy
         import sys
@@ -636,7 +690,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 4769/5300",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 9719/10800",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -1289,7 +1343,7 @@ def test_repository_hooks(tmp_path, monkeypatch):
         assert git(bare, "rev-parse", "main") == current
 
 
-def test_retry_selection():
+def test_retry_selection(expected_error):
     """失敗分だけを再実行しても各ジョブの成功した試行だけを採用し、失効・別版・重複・失敗を拒否する。"""
     from packages.tools.ci.artifact_source import producers, select
 
@@ -1300,12 +1354,12 @@ def test_retry_selection():
     assert len(producers(jobs, 1)) == 3
     jobs["distribution"]["outputs"]["attempt"] = "2"
     assert producers(jobs, 2)["scale"]["attempt"] == "1"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         producers(jobs, 1)
     for changed in [dict(digest="missing"), dict(artifact="1"), dict(attempt="0")]:
         bad = deepcopy(jobs)
         bad["distribution"]["outputs"].update(changed)
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             producers(bad, 2)
     job = dict(name="distribution", conclusion="success", head_sha="v", run_attempt=2)
     item = dict(
@@ -1320,7 +1374,7 @@ def test_retry_selection():
     archive = {"jobs": producers(jobs, 2), "attempt": 2}
     assert archived(archive, "distribution", item) == 2
     for mismatch in [dict(id=3), dict(name="distribution-1"), dict(digest="sha256:" + "0" * 64)]:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             archived(archive, "distribution", dict(item, **mismatch))
     previous = dict(item, name="distribution-1", id=3)
     assert select([job], [previous, item], "distribution", "v", "1") == 2
@@ -1332,7 +1386,7 @@ def test_retry_selection():
         ([job], [dict(item, workflow_run=dict(head_sha="other", id=1))]),
         ([job], [dict(item, workflow_run=dict(head_sha="v", id=2))]),
     ]:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             select(sources, files, "distribution", "v", "1")
 
 
@@ -1440,8 +1494,16 @@ def check_browser_retries(tmp_path, expected_error):
         + stack
         + recap
     )
-    setup = call([tool, "install-deps", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    get = call([tool, "install", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    setup = call(
+        [tool, "install-deps", "chromium"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=180,
+    )
+    get = call(
+        [tool, "install", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120
+    )
 
     def result(code=0, text=""):
         return subprocess.CompletedProcess([], code, text)
@@ -1883,7 +1945,7 @@ def test_provenance_coverage_archive_rechecks_receipt(tmp_path, expected_error, 
     assert step["run"].count("provenance-coverage-raw.json") == 2
 
 
-def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
+def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error, monkeypatch):
     """実CLIの各局面の文脈・実行位置・同版を独立照合し、別領域での相殺や子プロセスの欠測を拒否する。"""
     from copy import deepcopy
 
@@ -1895,6 +1957,7 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
         VERSION,
         aggregate,
         hashes,
+        text_cases,
         verify_receipt,
     )
 
@@ -1947,7 +2010,13 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
     result = verify_receipt(accepted, tmp_path, source, 1)
     assert result[TEXT]["line"] == {"covered": 90, "total": 100, "minimum": 90}
     assert result[VERSION]["branch"] == {"covered": 85, "total": 100, "minimum": 85}
+    with expected_error(ValueError, match="照合先SHA"):
+        hashes(tmp_path, "0" * 40)
     child = "version-01-new-create"
+    unmeasured = deepcopy(accepted)
+    unmeasured["stages"][child]["meta"]["branch_coverage"] = False
+    with expected_error(ValueError, match="分岐計測がありません"):
+        verify_receipt(unmeasured, tmp_path, source, 1)
     missing = deepcopy(accepted)
     del missing["stages"][child]
     with expected_error(ValueError, match="局面が不足"):
@@ -1991,6 +2060,24 @@ def test_tools_cli_coverage_receipt(tmp_path, coverage_samples, expected_error):
     (tmp_path / TEXT).write_text("changed = 1\n")
     with expected_error(ValueError, match="確定コミットと実CLI入力"):
         verify_receipt(accepted, tmp_path, source, 1)
+
+    # 子プロセスの応答受領に同じ判定器を使い、成功・拒否の誤採用を別々に拒否する。
+    for label, status, stdout, stderr in (
+        ("status", 1, "", ""),
+        ("stdout", 0, "予期しない出力", ""),
+        ("diagnostic", 0, "", "予期しない診断\n"),
+    ):
+        directory = tmp_path / label
+        directory.mkdir()
+
+        def child_result(args, **kwargs):
+            assert "--context=text-checkout" in args and kwargs["capture_output"]
+            return subprocess.CompletedProcess(args, status, stdout=stdout, stderr=stderr)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(subprocess, "run", child_result)
+            with expected_error(ValueError, match="text-checkout: CLIの判定が一致しません"):
+                text_cases(tmp_path, directory)
 
     jobs = yaml.safe_load(Path(".github/workflows/check.yml").read_text())["jobs"]
     replay = jobs["replay"]
@@ -2484,6 +2571,16 @@ def check_history_fixture(root, monkeypatch, expected_error):
     assert rows[4]["changes"] == [["QA-001", "変更", "tests/test_example.py::test_sample"]]
     assert rows[4]["paths"] == ["deploy/rollback.json", "tests/test_example.py"]
     assert rows[4]["reason"] == "Merge side branch" and rows[4]["reason_source"] == "git_subject"
+    from packages.tools.ci.history import history_summary
+
+    summary = "\n".join(history_summary(rows, merged, 5))
+    assert "対象：全5版" in summary and initial in summary and merged in summary
+    assert "固定IDの導入前 1版" in summary and "旧形式を復元できず 1版" in summary
+    assert "Gitに明記なし（件名のみ） 5版" in summary
+    assert summary in (out / "history.md").read_text()
+    for damaged in (rows[:-1], rows + [rows[-1]], rows[:2] + rows[3:], rows[:2] + [rows[3], rows[2], rows[4]]):
+        with expected_error(ValueError, match="第一親の履歴"):
+            history_summary(damaged, merged, 5)
 
     check_publication_model_history(registry, test, commit, out, history)
     check_deployment_storage_history(registry, command, commit, out, history)
@@ -3020,11 +3117,11 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
             assert "Skipping the older deployment." in result.stdout
 
 
-def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
-    """成功・限定再試行・OS依存・恒久障害・終了コード不一致を診断に保存し、失敗を成功と扱わない。"""
+def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error, capsys):
+    """成功・限定再試行・OS依存・恒久障害・終了コード不一致・時間切れを診断に保存し、失敗を成功と扱わない。"""
     from unittest.mock import Mock
 
-    from packages.tools.ci.browser_download import browser
+    from packages.tools.ci.browser_download import DOWNLOAD_TIMEOUT, OS_TIMEOUT, browser, safe_partial_output
 
     source = {
         "repository": "fixture/repo",
@@ -3076,10 +3173,88 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
         assert [row["exit"] for row in observed["attempts"]] == [reply.returncode for reply in replies]
         assert all(row["elapsed_ms"] >= 0 for row in observed["attempts"])
         assert all("stdout" not in row for row in observed["attempts"])
+        assert [row["timeout_seconds"] for row in observed["attempts"]] == [
+            OS_TIMEOUT,
+            *([DOWNLOAD_TIMEOUT] * (len(observed["attempts"]) - 1)),
+        ]
+        assert [call.kwargs["timeout"] for call in run.call_args_list] == [
+            row["timeout_seconds"] for row in observed["attempts"]
+        ]
         before = report.read_bytes()
         with expected_error(ValueError, match="上書き"):
             browser(command, Mock(), waits.append, report=report)
         assert report.read_bytes() == before
+    assert (OS_TIMEOUT, DOWNLOAD_TIMEOUT) == (180, 120)
+    capsys.readouterr()
+    # 確認できないハングは、固定取得先の進捗があっても再試行しない。
+    start = f"Downloading {label} from {url}"
+    progress = "| ■ | 50% of 1 MiB"
+    private = "credential-fixture@example.invalid"
+    log = "\n".join(
+        (start, progress, private, f"{label} downloaded to /tmp/private-fixture", start + "?key=fixture")
+    )
+    for name, replies, stage, limits, expected_waits, safe in (
+        (
+            "os",
+            [subprocess.TimeoutExpired(command, OS_TIMEOUT)],
+            "OS依存",
+            [OS_TIMEOUT],
+            [],
+            {"lines": [], "omitted": 0},
+        ),
+        (
+            "archive",
+            [good, subprocess.TimeoutExpired(command, DOWNLOAD_TIMEOUT, output=log.encode())],
+            "配布資材",
+            [OS_TIMEOUT, DOWNLOAD_TIMEOUT],
+            [],
+            {"lines": [start, progress], "omitted": 3},
+        ),
+        (
+            "after-transient",
+            [good, failed, subprocess.TimeoutExpired(command, DOWNLOAD_TIMEOUT, output=log)],
+            "配布資材",
+            [OS_TIMEOUT, DOWNLOAD_TIMEOUT, DOWNLOAD_TIMEOUT],
+            [1],
+            {"lines": [start, progress], "omitted": 3},
+        ),
+    ):
+        report = tmp_path / f"timeout-{name}.json"
+        waits = []
+        run = Mock(side_effect=replies)
+        with expected_error(subprocess.TimeoutExpired):
+            browser(command, run, waits.append, report=report)
+        observed = json.loads(report.read_text())
+        assert observed["source"] == source and observed["status"] == "取得失敗"
+        assert (observed["stage"], observed["error"]) == (stage, "TimeoutExpired")
+        last = observed["attempts"][-1]
+        assert last["result"] == "時間切れ" and last["exit"] is None
+        assert not last["retry"] and last["delay_seconds"] is None and last["elapsed_ms"] >= 0
+        assert last["partial_output"] == safe
+        assert [call.kwargs["timeout"] for call in run.call_args_list] == limits and waits == expected_waits
+        assert all(value not in report.read_text() for value in (private, "/tmp/private-fixture", "?key=fixture"))
+        printed = capsys.readouterr().out
+        assert "開始（上限" in printed and "終了（" in printed
+        assert all(value not in printed for value in (private, "/tmp/private-fixture", "?key=fixture"))
+
+    # 診断量を固定し、実際に停止した子プロセスでも終了状態と原本を残す。
+    assert safe_partial_output("\n".join([start, *([progress] * 25)])) == {"lines": [progress] * 20, "omitted": 6}
+    executable = Path(command[0])
+    executable.parent.mkdir(parents=True)
+    executable.write_text(f"#!{sys.executable}\nimport time\nprint({private!r}, flush=True)\ntime.sleep(30)\n")
+    executable.chmod(0o755)
+    report = tmp_path / "actual-timeout.json"
+
+    def limited(args, **kwargs):
+        assert kwargs["timeout"] == OS_TIMEOUT
+        return subprocess.run(args, **(kwargs | {"timeout": 0.2}))
+
+    with expected_error(subprocess.TimeoutExpired):
+        browser(command, limited, report=report)
+    recorded = json.loads(report.read_text())
+    assert recorded["status"] == "取得失敗" and recorded["error"] == "TimeoutExpired"
+    assert recorded["attempts"][0]["result"] == "時間切れ" and recorded["attempts"][0]["elapsed_ms"] >= 100
+    assert private not in report.read_text() and private not in capsys.readouterr().out
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     for job, report in (
         ("distribution-capture", "build/browser-download.json"),
@@ -3177,7 +3352,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
     assert any("core_capture seal-guides" in step.get("run", "") for step in guide_steps)
     (guide_run,) = [step["run"] for step in guide_steps if "--part guides" in step.get("run", "")]
-    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --part guides" in guide_run
+    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --guide-ranges --part guides" in guide_run
     assert 'WIKI_DB="$RUNNER_TEMP/guide.sqlite"' in guide_run
     assert 'WIKI_OBJECTS="$RUNNER_TEMP/guide-objects"' in guide_run
     assert all(
@@ -3441,3 +3616,76 @@ def test_raw_evidence_inputs_match_verified_producers(tmp_path, expected_error, 
         < run.index("packages.tools.ci.requirements")
         < run.index("design_check\n")
     )
+
+
+def test_registered_exception_observation_inventory(tmp_path, monkeypatch, expected_error):
+    """受入条件の直接検査は正本と実観測位置へ接続し、例外観測を迂回した条件や直接検査なしを拒否する。"""
+    from packages.tools.ci.objectives import catalog
+    from packages.tools.ci.requirements import acceptance
+    from packages.tools.testing.condition_results import check_inventory
+
+    registered = {name for objective in catalog().values() for name in objective["conditions"].values() if name}
+    actual = {}
+    for path in sorted(Path("tests").rglob("test_*.py")):
+        actual.update(acceptance(path.read_text(encoding="utf-8"), path.as_posix()))
+    assert set(key.split("::")[-1] for key in actual) == registered
+    assert len(registered) == len(actual)
+    sources = {}
+    inventories = {key: check_inventory(key, sources) for key in actual}
+    assert all(any(record.values()) for record in inventories.values())
+    assert (
+        len(
+            inventories["tests/test_native_travel_journey.py::test_native_travel_real_grid_and_derived"][
+                "assertions"
+            ]
+        )
+        == 5
+    )
+    monkeypatch.chdir(tmp_path)
+    fixtures = {
+        "raw_module.py": (
+            "import pytest\ndef test_raw():\n    with pytest.raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_assert.py": (
+            "import pytest\ndef test_raw():\n    assert pytest.raises(ValueError, int, 'bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_star.py": (
+            "from pytest import *\ndef test_raw():\n    with raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_alias.py": (
+            "import pytest as pt\ndef test_raw():\n    with pt.raises(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "raw_import.py": (
+            "from pytest import raises as reject\ndef test_raw():\n    with reject(ValueError):\n        int('bad')\n",
+            "expected_errorを使用",
+        ),
+        "naked_fixture.py": (
+            "def test_raw(expected_error):\n    expected_error(ValueError)\n    assert True\n",
+            "expected_errorを使用",
+        ),
+        "missing_fixture.py": (
+            "def test_raw():\n    with expected_error(ValueError):\n        int('bad')\n",
+            "観測fixtureがありません",
+        ),
+        "helper_only.py": (
+            "def test_raw():\n    def helper():\n        assert False\n    helper()\n",
+            "実観測点がありません",
+        ),
+    }
+    for filename, (body, message) in fixtures.items():
+        Path(filename).write_text(body)
+        with expected_error(ValueError, match=message):
+            check_inventory(f"{filename}::test_raw", {})
+    Path("recorded.py").write_text(
+        "def test_raw(expected_error):\n"
+        "    def helper():\n"
+        "        assert 2 > 1\n"
+        "    with expected_error(ValueError, match='bad'):\n"
+        "        int('bad')\n"
+        "    assert 2 > 1\n"
+    )
+    assert check_inventory("recorded.py::test_raw", {}) == {"assertions": {6}, "expected_errors": {4}}

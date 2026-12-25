@@ -98,15 +98,15 @@ if __name__ == "__main__":
     parser.add_argument("--report-directory", type=Path, default=RUN_RECEIPT.parent)
     args = parser.parse_args()
     stages = {"all": tuple(COMMANDS), "capture": CAPTURE_STAGES, "guides": GUIDE_STAGES}[args.part]
-    if args.guide_ranges and args.part != "all":
-        parser.error("案内範囲の診断には全工程を指定してください。")
     report = args.report_directory / RUN_RECEIPT.name
     source = identity()
     if args.guide_ranges:
         from packages.tools.ci.guide_stage_ranges import REPORT as GUIDE_REPORT
         from packages.tools.ci.guide_stage_ranges import GuideStageRanges
 
-        GUIDE_REPORT.unlink(missing_ok=True)
+        guide_report = args.report_directory / GUIDE_REPORT.name
+        guide_report.unlink(missing_ok=True)
+        part = None if args.part == "all" else args.part
     if args.trace:
         from packages.tools.ci.browser_trace import REPORT, BrowserTrace
 
@@ -129,11 +129,11 @@ if __name__ == "__main__":
             )
             trace.write(trace_report)
             if guide_ranges is not None:
-                guide_ranges.write()
+                guide_ranges.write(guide_report, report, part=part)
     elif args.guide_ranges:
         with tempfile.TemporaryDirectory(prefix="fumitsugi-guide-ranges-") as directory:
             guide_ranges = GuideStageRanges(Path(directory), source, int(os.environ["GITHUB_RUN_ATTEMPT"]))
             run(source, args.workers, report, runner=partial(execute, guide_ranges=guide_ranges), stages=stages)
-            guide_ranges.write()
+            guide_ranges.write(guide_report, report, part=part)
     else:
         run(source, args.workers, report, stages=stages)

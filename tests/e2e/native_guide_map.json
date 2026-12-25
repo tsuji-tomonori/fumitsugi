@@ -63,21 +63,31 @@
   },
   "UI-187": {
     "role": "執筆する人",
-    "guide": "Markdown本文から変換候補を更新し、対象の表を選びます。変換前の表示で文字列と数値を照合して確定するか取り消します。",
+    "guide": "Markdown本文から変換候補を更新し、対象の表を選びます。変換前の表示で文字列と数値を照合して確定するか取り消します。 強調のあるMarkdownを変換すると、元の文字列を保ったまま本文・拡大グリッド・公開版で部分強調を表示します。",
     "images": [
-      "native-convert-preview"
+      "native-convert-preview",
+      "emphasis-convert-1280",
+      "emphasis-inline-1280",
+      "emphasis-grid-1280",
+      "emphasis-reader-1280",
+      "emphasis-convert-320",
+      "emphasis-inline-320",
+      "emphasis-grid-320",
+      "emphasis-reader-320"
     ],
     "cases": [
       "select-convert",
       "cancel",
       "undo",
-      "source-visual"
+      "source-visual",
+      "emphasis-1280",
+      "emphasis-320"
     ],
     "gap": ""
   },
   "UI-188": {
     "role": "執筆する人",
-    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。",
+    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。表を参照しているグラフがある場合は、先にグラフの削除を確定してください。対象の表を選び、削除を確定して本文を保存します。",
     "images": [
       "native-placement-duplicate",
       "native-placement-move",
@@ -86,7 +96,7 @@
     "cases": [
       "placement-duplicate-move-delete"
     ],
-    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。個別の不正位置・複製内容は受入試験で別検証。"
+    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。管理表の削除記録・参照中グラフ・旧版保全・再送・権限境界はQA-352の実HTTPで検証し、管理表削除画面の専用撮影は未確認。"
   },
   "UI-189": {
     "role": "執筆する人",
@@ -113,7 +123,7 @@
   },
   "UI-191": {
     "role": "執筆する人",
-    "guide": "セルまたは範囲を選択して日本語や改行を含む値を編集します。文字列001や数式に似た文字列は文字のまま保持できます。 セルの文字数上限は8,000文字です。数値型で許容範囲外の値を入力すると確定せず、その値を保ったまま訂正できます。",
+    "guide": "本文内のセルを選び、「表を拡大表示」で選択位置を引き継ぎます。PCではセルをドラッグするかShift＋矢印、タッチ画面では範囲の始点・終点ハンドルで範囲を選びます。F2または「セルを編集」で入力を始めます。日本語変換中のEnterではセルは移動しません。変換の確定後、EnterやTabで入力を確定して移動し、Escで入力を取り消します。編集中の矢印は文字の入力位置を移動します。Alt＋Enterでセル内に改行できます。文字列001や数式に似た文字列は文字のまま保持できます。 セルの文字数上限は8,000文字です。数値型で許容範囲外の値を入力すると確定せず、その値を保ったまま訂正できます。",
     "images": [
       "native-grid-edit",
       "native-grid-input-cell",
@@ -130,7 +140,7 @@
   },
   "UI-192": {
     "role": "執筆する人",
-    "guide": "行や列の挿入・移動・寸法・固定を変更して、既存セルが別のIDへ移らないことを確認します。本文へ反映して下書きに保存します。 行列の寸法は1〜2,000px、固定範囲は現在の行列数以下で入力します。",
+    "guide": "行・列の操作欄で挿入、移動、削除、非表示、再表示を行います。削除確認で取り消すと値と寸法は変わりません。PCでは見出しの寸法調整ハンドルをドラッグできます。数値による行列の寸法は1〜2,000px、自動調整も選べます。固定範囲は現在の行列数以下で設定し、0で解除します。横に大きな表は表の中だけをスクロールします。「本文へ反映して戻る」で本文の入力位置に戻り、下書きを保存します。表を開き直すと選択位置を引き継ぎます。",
     "images": [
       "native-grid-axis",
       "native-grid-input-dimension"
@@ -184,18 +194,26 @@
   },
   "UI-197": {
     "role": "執筆する人・閲覧する人",
-    "guide": "結合する範囲を選び、結合前に消える値を確認します。左上だけ残す操作を明示的に確定します。外周の罫線を維持し、解除または元に戻す操作で状態を確認します。重なる既存範囲は勝手に変更しません。",
+    "guide": "結合する範囲と結合方法（長方形・行ごと・列ごと）を選びます。左上以外に値や管理数式がある場合は、消えるセルの番地と内容を確認します。残す必要がある場合は「結合を取消」を押します。「左上だけ残して結合」を押すと確定します。管理数式は再計算され、参照範囲の結合セルは一度だけ集計されます。新しい計算エラーが生じる結合・解除は中止されます。「行列・セルの操作を元に戻す」で元の値・数式・結果・罫線を確認できます。通常の解除では左上の現在値を残し、内部は空欄に戻します。結合を分断する複数セル操作は対象番地を表示して中止します。旧未管理式や未対応の集計・グラフがある表は保護します。",
     "images": [
       "native-merge-confirm",
       "native-merge-confirm-320",
       "native-merged-grid",
-      "native-merged-grid-320"
+      "native-merged-grid-320",
+      "native-merge-formula-confirm",
+      "native-merge-formula-confirm-320",
+      "native-merge-formula-cancel",
+      "native-merge-formula-cancel-320",
+      "native-merge-formula-recalculated",
+      "native-merge-formula-recalculated-320",
+      "native-merge-formula-undo",
+      "native-merge-formula-undo-320"
     ],
     "cases": [
       "merge-1280",
       "merge-320"
     ],
-    "gap": "公開版・印刷・旧版復元、権限失効は実試験の値/HTTPで照合。"
+    "gap": "文字列を含む結合に加え、管理数式の明示確認・取消後の集計値22・確定後の集計値10・元に戻した数式をPC/320両幅で撮影。公開版・印刷・旧版復元、権限失効は隔離実試験の値/HTTPで照合。"
   },
   "UI-198": {
     "role": "執筆する人・閲覧する人",
@@ -520,6 +538,8 @@
       "native-chart-bar-320",
       "native-chart-horizontal",
       "native-chart-horizontal-320",
+      "native-chart-long-category",
+      "native-chart-long-category-320",
       "native-chart-stacked",
       "native-chart-stacked-320",
       "native-chart-line",
@@ -951,16 +971,20 @@
   },
   "UI-262": {
     "role": "閲覧する人",
-    "guide": "用紙・方向・余白・改ページ・見出しなどを指定し、印刷プレビューを確認してPDFへ進みます。",
+    "guide": "用紙・方向・余白・改ページ・見出しなどを指定し、印刷プレビューを確認してPDFへ進みます。 部分強調がある表は、元の文字列や数式結果を混同しない印刷表示も確認します。",
     "images": [
       "native-export-print",
-      "native-export-print-320"
+      "native-export-print-320",
+      "emphasis-print-preview-1280",
+      "emphasis-print-preview-320"
     ],
     "cases": [
       "export-1280",
-      "export-320"
+      "export-320",
+      "emphasis-1280",
+      "emphasis-320"
     ],
-    "gap": "実Chromium PDFと独立抽出テキストで改ページ・反復見出し・末尾・結合・グラフ集計・非表示除外を検査し、両幅の原本を保全。"
+    "gap": "実Chromium PDFと独立抽出テキストで改ページ・反復見出し・末尾・結合・グラフ集計・非表示除外を検査し、両幅の原本を保全。 Markdown強調を含む表の両幅実PDFと原文文字列の別表示も検査。"
   },
   "UI-266": {
     "role": "執筆する人",

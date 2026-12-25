@@ -157,11 +157,11 @@ def capacity_evidence(root, source):
                 "files": {
                     "code": {
                         "source": {"path": "code", "packaging": "zip"},
-                        "destinations": {"fixture": {"objectKey": "code.zip"}},
+                        "destinations": {"fixture": {"objectKey": "code.zip", "bucketName": "fixture-bucket"}},
                     },
                     "layer": {
                         "source": {"path": "layer.zip", "packaging": "file"},
-                        "destinations": {"fixture": {"objectKey": "layer.zip"}},
+                        "destinations": {"fixture": {"objectKey": "layer.zip", "bucketName": "fixture-bucket"}},
                     },
                 }
             }
@@ -190,14 +190,22 @@ def capacity_evidence(root, source):
         for key, kind in RETAINED.items()
     }
     resources["Layer"] = resource(
-        "AWS::Lambda::LayerVersion", "DatabaseDependencies", {"Content": {"S3Key": "layer.zip"}}
+        "AWS::Lambda::LayerVersion",
+        "DatabaseDependencies",
+        {"Content": {"S3Key": "layer.zip", "S3Bucket": "fixture-bucket"}},
     )
     resources["Api"] = resource(
         "AWS::Lambda::Function",
         "ApiHandler",
-        {"Code": {"S3Key": "code.zip"}, "Layers": [{"Ref": "Layer"}], "Tags": tags},
+        {"Code": {"S3Key": "code.zip", "S3Bucket": "fixture-bucket"}, "Layers": [{"Ref": "Layer"}], "Tags": tags},
     )
     template = {"Resources": resources}
+    # CLIの独立構築パス照合器に渡す合成fixture。実CDKの出力・実績ではない。
+    metadata = {
+        "/" + row["Metadata"]["FumitsugiConstruct"]: [{"type": "aws:cdk:logicalId", "data": key}]
+        for key, row in resources.items()
+    }
+    (directory / "Fumitsugi.metadata.json").write_text(json.dumps(metadata))
     path = root / "cdk.out/Fumitsugi.template.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(template), encoding="utf-8")
@@ -225,4 +233,87 @@ def native_print_fixture(directory):
         )
         (directory / f"export-chart-{width}.pdf").write_bytes(f"%PDF-1.4\nchart fixture {width}\n%%EOF\n".encode())
         (directory / f"export-chart-{width}.txt").write_text("売上 総計 3500\f", encoding="utf-8")
+        (directory / f"emphasis-print-{width}.pdf").write_bytes(
+            f"%PDF-1.4\nemphasis fixture {width}\n%%EOF\n".encode()
+        )
+        (directory / f"emphasis-print-{width}.txt").write_text(
+            "前重要後 **通常値** 前**重要**後 12.5 先確認後 同時\f", encoding="utf-8"
+        )
     return {"print_artifacts": hashes(directory)}
+
+
+def native_emphasis_fixture(print_artifacts=None, widths=(1280, 320)):
+    """normal native report構造検査専用の合成値。実DOM/PDFは隔離Chromeで別に取得する。"""
+    return [
+        {
+            "case": f"emphasis-{width}",
+            "width": width,
+            "id": f"{index + 1:032x}/table",
+            "revision": f"{index + 3:032x}",
+            "printRevision": f"{index + 3:032x}",
+            "marked": True,
+            "literal": True,
+            "formulaRaw": True,
+            "print": True,
+            "pdf": True,
+            "save": 200,
+            "publish": 201,
+            "intent": "fumitsugi:markdown-emphasis:v1",
+            "sourceKept": True,
+            "raw": {"marked": "前**重要**後", "literal": "**通常値**", "numeric": 12.5, "formula": "前**重要**後"},
+            "rendered": {
+                "marked": "前重要後",
+                "literal": "**通常値**",
+                "numeric": "12.5",
+                "formula": "前**重要**後",
+                "highlight": "確認",
+                "combined": "同時",
+            },
+            "printed": {
+                "marked": "前重要後",
+                "literal": "**通常値**",
+                "numeric": "12.5",
+                "formula": "前**重要**後",
+                "highlight": "確認",
+                "combined": "同時",
+            },
+            "pdfSha": print_artifacts[f"emphasis-print-{width}.pdf"] if print_artifacts else "a" * 64,
+            "pdfTextSha": print_artifacts[f"emphasis-print-{width}.txt"] if print_artifacts else "b" * 64,
+        }
+        for width in widths
+        for index in ((1280, 320).index(width),)
+    ]
+
+
+def guide_range_fixture(source, checkout, receipt, *, attempt=1, part=None, expected=None):
+    """合成配布fixture用の範囲データ。実ブラウザー観測として公表しない。"""
+    from packages.tools.ci.browser_runs import COMMANDS
+    from packages.tools.ci.guide_stage_ranges import PARTS, part_report, plan, report
+
+    expected = plan(checkout) if expected is None else expected
+    stages = {
+        stage: {
+            "command": ["node", *COMMANDS[stage]],
+            "coverage_files": 1,
+            "ranges": {
+                name: [[[0, expected["lengths"][stage][name], 1, True]]] for name in expected["files"][stage]
+            },
+        }
+        for stage in (COMMANDS if part is None else PARTS[part])
+    }
+    if part is None:
+        return report(source, attempt, expected, stages, official=True, browser_receipt=receipt)
+    return part_report(source, attempt, expected, stages, part, receipt)
+
+
+def synthetic_guide_range_plan():
+    """独立単体の最小範囲正本。実際のNode試験は別のfixtureで検査する。"""
+    from packages.tools.ci.browser_runs import COMMANDS
+
+    return {
+        "map_sha256": "a" * 64,
+        "files": {stage: {entry: "b" * 64} for stage, (entry, *_) in COMMANDS.items()},
+        "lengths": {stage: {entry: 10} for stage, (entry, *_) in COMMANDS.items()},
+        "conditions": ["UI-001"],
+        "observations": [("UI-001", stage, entry, "fixture", [(1, 2)]) for stage, (entry, *_) in COMMANDS.items()],
+    }

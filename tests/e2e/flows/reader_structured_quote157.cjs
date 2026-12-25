@@ -10,6 +10,43 @@ const cases=[
   {heading:"添付資料",text:"添付資料は[照合票](./照合票.txt)です。",query:"添付資料",answer:"添付資料は[照合票](./照合票.txt)です。",marks:["添付資料は","照合票","です。"],target:"p"},
 ];
 
+// 回答POSTの到着は、現在の閲覧権限の再確認・回答描画の完了とは異なる。
+async function openCurrentQuote(page,panel,doc,test,sectionNumber,activate){
+  const expectedHash="#/documents/"+doc.id+"?revision="+doc.revision+"&section="+sectionNumber;
+  const expectedUrl=new URL(expectedHash,page.url()).href;
+  assert.notEqual(page.url(),expectedUrl,"同じ節への既存URLを新しい引用移動とみなさない");
+  await page.bringToFront();
+  await page.waitForFunction(()=>document.visibilityState==="visible");
+  await panel.getByRole("textbox",{name:"質問を入力",exact:true}).fill(test.query);
+  const received=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers"&&r.request().method()==="POST");
+  const checked=page.waitForResponse(r=>{
+    const url=new URL(r.url());
+    return r.request().method()==="GET"&&url.pathname==="/api/catalog"&&url.searchParams.getAll("references").includes(doc.id);
+  });
+  const [response,permission]=await Promise.all([
+    received,checked,activate(panel.getByRole("button",{name:"質問する",exact:true}))
+  ]);
+  assert.equal(response.status(),200);
+  assert.deepEqual(response.request().postDataJSON(),{query:test.query,document:doc.id});
+  const result=await response.json();assert.equal(result.status,"引用",test.query);
+  assert.deepEqual(result.citations.map(hit=>[hit.document,hit.revision,hit.section,hit.text]),[[doc.id,doc.revision,sectionNumber,test.text]]);
+  assert.equal(result.answer,test.answer,test.query);
+  assert.equal(permission.status(),200);
+  assert.deepEqual((await permission.json()).permitted.map(row=>[row.id,row.revision,!!row.requires_request]),[[doc.id,doc.revision,false]]);
+  // 既存の前回答ではなく今回の質問と参照元を実DOMで確認し、performの処理完了後だけ操作する。
+  const turn=panel.locator(".reader-turn").last();
+  await turn.locator(".reader-question").getByText(test.query,{exact:true}).waitFor();
+  const [hit]=result.citations;
+  await turn.getByText("参照元："+hit.title+" · 第"+hit.number+"版 · §"+sectionNumber+" "+hit.heading,{exact:true}).waitFor();
+  await panel.locator(".reader-ask:not([aria-busy='true']):enabled").waitFor();
+  const citation=turn.getByRole("button",{name:"引用した版と節を開く",exact:true});
+  await citation.waitFor();
+  await activate(citation);
+  // アプリはpushStateによる同一文書内の移動。loadイベントではなく実URLと後続の実節表示を照合する。
+  await page.waitForURL(url=>url.href===expectedUrl,{waitUntil:"commit"});
+  return result;
+}
+
 module.exports=async function structuredQuotes157(browser,origin,folder=process.env.FUMITSUGI_STRUCTURED_QUOTE_DIR,guideCapture=async()=>{}){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const fixture=await browser.newContext();
@@ -41,18 +78,21 @@ module.exports=async function structuredQuotes157(browser,origin,folder=process.
           const test=cases[i];
           if(touch)await activate(page.getByRole("button",{name:"AIを開く",exact:true}));
           else if(!await panel.evaluate(el=>el.open))await activate(panel.locator("summary"));
-          const box=panel.getByRole("textbox",{name:"質問を入力",exact:true});
-          await box.fill(test.query);
-          const received=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers"&&r.request().method()==="POST");
-          await activate(panel.getByRole("button",{name:"質問する",exact:true}));
-          const response=await received;assert.equal(response.status(),200);
-          const result=await response.json();assert.equal(result.status,"引用",test.query);
-          assert.deepEqual(result.citations.map(hit=>[hit.document,hit.revision,hit.section,hit.text]),[[doc.id,doc.revision,i+1,test.text]]);
-          assert.equal(result.answer,test.answer,test.query);
-          const turn=panel.locator(".reader-turn").last();
-          await turn.getByRole("button",{name:"引用した版と節を開く",exact:true}).waitFor();
-          await activate(turn.getByRole("button",{name:"引用した版と節を開く",exact:true}));
-          await page.waitForURL(url=>url.hash.endsWith("revision="+doc.revision+"&section="+(i+1)));
+          let result;
+          try{
+            result=await openCurrentQuote(page,panel,doc,test,i+1,activate);
+          }catch(error){
+            const diagnostic=await page.evaluate(()=>({
+              visible:document.visibilityState,open:document.querySelector("#reader-panel-ai")?.open,
+              busy:document.querySelector(".reader-ask")?.getAttribute("aria-busy"),
+              feedback:document.querySelector("[data-reader-answer-feedback]")?.textContent,
+              turns:document.querySelectorAll(".reader-turn").length,
+              lastQuestion:[...document.querySelectorAll(".reader-question")].at(-1)?.textContent,
+              url:location.hash,
+            })).catch(()=>null);
+            console.error("[structured-quote-diagnostic]",JSON.stringify({width,section:i+1,query:test.query,diagnostic}));
+            throw error;
+          }
           const section=page.locator("#read-section-"+(i+1));
           await section.getByText("引用した節",{exact:true}).waitFor();
           await page.waitForFunction(({n,marks})=>{
@@ -109,3 +149,5 @@ module.exports=async function structuredQuotes157(browser,origin,folder=process.
     return observations;
   }finally{await fixture.close()}
 };
+
+module.exports.openCurrentQuote=openCurrentQuote;

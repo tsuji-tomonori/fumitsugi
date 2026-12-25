@@ -7,14 +7,20 @@ from native_chart_ui import ChartControls, raw_chart, update_chart_blocks, updat
 from native_data_model import data_engine, layout_engine, limit_engine, pivot_engine, rule_engine
 from native_data_ui import Controls as DataControls
 from native_data_ui import append
-from native_format import display
+from native_format import (
+    append_marked_runs,
+    display,
+    markdown_cell_intent,
+    marked_text_runs,
+    reader_number_no_wrap,
+)
 from native_grid import Grid, cell_label
 from native_grid_ui import Editor as GridEditor
 from native_import_ui import FileImport, check_workbook_size
 from native_merges import Merges
 from native_pivot_ui import draw_result, render_results
 from native_rule_ui import append_decorations, draw_decorations, rule_style
-from native_state import element, lookup, pending
+from native_state import action_text, element, lookup, pending, required_label
 from native_tables import (
     candidates,
     change_table,
@@ -60,22 +66,34 @@ def redraw_reader_table(sheet, identifier, book=None, table_id=None, table_conte
             rect, rr, cc = layout
             ar, ac = rect[0], rect[2]
             item = merges.borders.cell(ar, ac)
+            derived = pivots.get((ar, ac))
+            runs = marked_text_runs(item) if derived is None else []
+            text = (
+                pivot_engine.text(derived)
+                if derived is not None
+                else "".join(text for _, text in runs)
+                if runs
+                else display(item)
+            )
             label = cell_label(ar, ac)
             if rect[0] != rect[1] or rect[2] != rect[3]:
                 label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
             td = append(
                 tr,
                 "td",
-                pivot_engine.text(pivots[(ar, ac)]) if (ar, ac) in pivots else display(item),
+                "" if runs else text,
                 data_native_row=ar,
                 data_native_column=ac,
+                data_native_number_nowrap=str(reader_number_no_wrap(item, derived)).lower(),
                 rowspan=len(rr),
                 colspan=len(cc),
-                aria_label=f"{label} {display(item)}",
+                aria_label=f"{label} {text}",
             )
             td.style.cssText = (
                 merges.format(rect, rr, cc, rows, cols) + ";" + rule_style(item, overlay.get((ar, ac), {}))
             )
+            if runs:
+                append_marked_runs(td, runs, append)
             append_decorations(td, overlay.get((ar, ac), {}), append)
 
 
@@ -101,6 +119,19 @@ def select_reader_sheet(event, identifier):
         button.setAttribute(
             "aria-pressed", str(str(button.getAttribute("data-reader-sheet-tab")) == identifier).lower()
         )
+
+
+def draw_marked_runs(runs):
+    for kind, text in runs:
+        if kind == "strong_mark":
+            with t.mark(data_native_emphasis="mark"):
+                t.strong(text)
+        elif kind == "strong":
+            t.strong(text)
+        elif kind == "mark":
+            t.mark(text, data_native_emphasis="mark")
+        else:
+            t.span(text)
 
 
 def draw_table(table, book=None, scope="reader", *, reference=None):
@@ -167,6 +198,15 @@ def draw_table(table, book=None, scope="reader", *, reference=None):
                                 rect, rr, cc = layout
                                 ar, ac = rect[0], rect[2]
                                 item = merges.borders.cell(ar, ac)
+                                derived = pivots.get((ar, ac))
+                                runs = marked_text_runs(item) if derived is None else []
+                                text = (
+                                    pivot_engine.text(derived)
+                                    if derived is not None
+                                    else "".join(value for _, value in runs)
+                                    if runs
+                                    else display(item)
+                                )
                                 style = (
                                     merges.format(rect, rr, cc, rows, cols)
                                     + ";"
@@ -202,15 +242,15 @@ def draw_table(table, book=None, scope="reader", *, reference=None):
                                     **quote,
                                     data_native_row=ar,
                                     data_native_column=ac,
+                                    data_native_number_nowrap=str(reader_number_no_wrap(item, derived)).lower(),
                                     rowspan=len(rr),
                                     colspan=len(cc),
-                                    aria_label=f"{label} {display(item)}",
+                                    aria_label=f"{label} {text}",
                                 ):
-                                    t.span(
-                                        pivot_engine.text(pivots[(ar, ac)])
-                                        if (ar, ac) in pivots
-                                        else display(item)
-                                    )
+                                    if runs:
+                                        draw_marked_runs(runs)
+                                    else:
+                                        t.span(text)
                                     draw_decorations(overlay.get((ar, ac), {}))
 
 
@@ -296,11 +336,12 @@ def controls(doc, book, editor, latest_href, enabled):
             raise ValueError("本文が変化しました。候補を更新してください。")
         columns = str(element("native-numeric").value).strip()
         numbers = [int(item.strip()) for item in columns.split(",")] if columns else []
-        name = str(element("native-name").value)
+        name = action_text(element("native-name"), "表名", 200)
         table = from_markdown(doc, name, candidate, numbers)
         preview = candidate, table
         element("native-confirm-preview").textContent = "\n".join(
             f"{cell['row']}/{cell['column']}: {cell['input']['kind']} = {cell_text(cell)}"
+            + ("（Markdown強調表示・元文字列保持）" if markdown_cell_intent(cell) else "")
             for cell in table["sheets"][0]["cells"]
         )
         element("native-confirm").showModal()
@@ -323,7 +364,7 @@ def controls(doc, book, editor, latest_href, enabled):
     def create(_event):
         table = new_table(
             doc,
-            str(element("native-name").value),
+            action_text(element("native-name"), "表名", 200),
             int(element("native-rows").value),
             int(element("native-columns").value),
         )
@@ -419,8 +460,8 @@ def controls(doc, book, editor, latest_href, enabled):
     with t.details(classes="panel", id="native-tools", on_toggle=guard(refresh)):
         t.summary("表計算の挿入・変換")
         t.p("Markdown原文で挿入位置を選択します。既存表は対象を選び、変換前に確認できます。")
-        t.label("表名", for_="native-name")
-        t.input(id="native-name", value="表", aria_describedby="native-status")
+        required_label("native-name", "表名（200文字まで）")
+        t.input(id="native-name", value="表", aria_required="true", aria_describedby="native-status")
         with t.div(classes="row"):
             t.label("行数", for_="native-rows")
             t.input(id="native-rows", type="number", min=1, max=limit_engine.ROWS, value=3)
@@ -453,11 +494,12 @@ def controls(doc, book, editor, latest_href, enabled):
         t.button("変換を取消", type="button", on_click=cancel)
     with t.dialog(id="native-delete-confirm", aria_label="表計算の削除確認"):
         t.p("この表と参照を削除します。保存前に元へ戻せます。")
+        t.p("この表を参照するグラフがある場合は、先にグラフを削除してください。")
         t.button("削除を確定", type="button", on_click=guard(delete))
         t.button("削除を取消", type="button", on_click=lambda _: element("native-delete-confirm").close())
     with t.dialog(id="native-export-dialog", aria_label="Markdown書き出し"):
         t.p(
-            "先頭シートの表示値を書き出します。数式・結合・罫線・集計・グラフ・他シートは失われます。元の表は変更しません。"
+            "先頭シートの表示値を書き出します。数式・結合・罫線・集計・グラフ・他シートは失われます。セル内の改行は空白に置き換えます。元の表は変更しません。"
         )
         t.textarea(id="native-export", readonly=True)
         t.button("閉じる", type="button", on_click=lambda _: element("native-export-dialog").close())

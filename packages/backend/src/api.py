@@ -25,11 +25,12 @@ from packages.backend.src import (
     directory,
     insights,
     messages,
+    native_evidence,
     organization_changes,
     outbox,
     spreadsheet,
 )
-from packages.backend.src.browser_session import COOKIE, proof
+from packages.backend.src.browser_session import COOKIE, origin_allowed, proof
 from packages.backend.src.event_log import Operation, emit, failure_kind, scope, session_id
 from packages.backend.src.operations import api_result
 from packages.backend.src.responses import documents as docs_out
@@ -129,9 +130,24 @@ def principal(request: Request):
 
 def session(request: Request, actor=Depends(principal)):
     pattern = request.scope["route"].path_format
-    handoff = pattern in {"/api/search", "/api/answers"} or (
-        request.method == "GET"
-        and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}
+    paged_read = request.method == "GET" and pattern in {
+        "/api/catalog",
+        "/api/documents",
+        "/api/notices",
+        "/api/messages",
+        "/api/shelf",
+        "/api/access-requests",
+        "/api/groups",
+        "/api/groups/{key}/members",
+        "/api/profile",
+    }
+    handoff = (
+        paged_read
+        or pattern in {"/api/search", "/api/answers"}
+        or (
+            request.method == "GET"
+            and pattern in {"/api/documents/{key}", "/api/documents/{key}/attachments/{name}", "/api/profile"}
+        )
     )
     handoff = handoff or (request.method == "GET" and pattern == "/api/documents/{key}/versions/{revision}")
     read_only_preview = pattern == "/api/documents/{key}/approval-preview"
@@ -149,7 +165,10 @@ def session(request: Request, actor=Depends(principal)):
             wiki.admin = roles["roles"].get(wiki.me, initial_admin)
 
         def renew():
-            db.renew_read()
+            if paged_read:
+                db.renew_read(write=False)
+            else:
+                db.renew_read()
             reload_role()
 
         reload_role()
@@ -180,16 +199,16 @@ def me(w: Wiki = W, catalog: bool = False):
 @app.get(
     "/api/profile",
     response_model=gov_out.OwnProfileContact,
-    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}},
+    responses={200: {"headers": {"Cache-Control": {"schema": {"const": "private, no-store"}}}}, **CONFLICT},
 )
 def my_profile(request: Request, response: Response, contact: bool = False, w: Wiki = W):
     response.headers["Cache-Control"] = "private, no-store"
     if not contact:
-        return directory.own_profile(w)
+        return catalog.stable_read(w, lambda: directory.own_profile(w))
     address = directory.verified_contact(w, jwt_claims(request).get("username"))
     # 外部確認中に利用停止が確定していれば、連絡先を含む応答は返さない。
     w.refresh()
-    return directory.own_profile(w) | {
+    return catalog.stable_read(w, lambda: directory.own_profile(w)) | {
         "contact_status": "確認済み" if address else "未確認",
         "verified_contact": address,
     }
@@ -226,9 +245,9 @@ def set_policy(body: RouteSettings, w: Wiki = W):
     return w.configure("policy", "workflow", body.model_dump())
 
 
-@app.get("/api/access-requests", response_model=list[gov_out.AccessTask])
+@app.get("/api/access-requests", response_model=list[gov_out.AccessTask], responses=CONFLICT)
 def requests(w: Wiki = W):
-    return w.access_requests()
+    return catalog.stable_read(w, w.access_requests)
 
 
 @app.post(
@@ -261,9 +280,9 @@ def revoke_access(key: str, body: ExpectedGeneration, w: Wiki = W):
     return w.revoke_access(key, body.expected)
 
 
-@app.get("/api/groups", response_model=list[gov_out.VisibleGroup])
+@app.get("/api/groups", response_model=list[gov_out.VisibleGroup], responses=CONFLICT)
 def groups(w: Wiki = W):
-    return w.groups()
+    return catalog.stable_read(w, w.groups)
 
 
 @app.post("/api/organization-changes/preview", response_model=gov_out.ChangeImpact)
@@ -281,14 +300,14 @@ def invite_member(body: Invitation, w: Wiki = W):
     return directory.invite(w, body)
 
 
-@app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership])
+@app.get("/api/groups/{key}/members", response_model=list[gov_out.Membership], responses=CONFLICT)
 def group_members(
     key: str,
     w: Wiki = W,
     limit: Annotated[int | None, Parameter(ge=1, le=100)] = None,
     offset: Annotated[int, Parameter(ge=0)] = 0,
 ):
-    return directory.roster(w, key, limit, offset)
+    return catalog.stable_read(w, lambda: directory.roster(w, key, limit, offset))
 
 
 @app.post("/api/groups", status_code=201, response_model=gov_out.GroupRecord)
@@ -307,21 +326,25 @@ def doc_new(body: Document, w: Wiki = W):
     return {**doc, "publication_plan": w.publication_plan(doc)}
 
 
+def document_settings_values(body: Document):
+    return body.model_dump(exclude_unset=True) | {
+        "viewers": body.viewers,
+        "steps": body.model_dump()["steps"],
+        "expected": body.expected,
+    }
+
+
 @app.put("/api/documents/{key}/settings", response_model=docs_out.DocumentRecord, responses=CONFLICT)
 def doc_settings(key: str, body: Document, w: Wiki = W):
-    return w.document(
-        body.model_dump(exclude_unset=True)
-        | {"viewers": body.viewers, "steps": body.model_dump()["steps"], "expected": body.expected},
-        key,
-    )
+    return w.document(document_settings_values(body), key)
 
 
 @app.post("/api/documents/{key}/approval-preview", response_model=gov_out.ApprovalPreview, responses=CONFLICT)
 def approval_preview(key: str, body: ApprovalPreview, w: Wiki = W):
-    return w.approval_preview(key, body.applicant, body.settings.model_dump())
+    return w.approval_preview(key, body.applicant, document_settings_values(body.settings))
 
 
-@app.get("/api/documents", response_model=list[docs_out.DocumentSummary])
+@app.get("/api/documents", response_model=list[docs_out.DocumentSummary], responses=CONFLICT)
 def documents(
     workspace: bool = False,
     metadata: str | None = None,
@@ -330,13 +353,16 @@ def documents(
     after: str = "",
     document: DocumentKey | None = None,
 ):
-    if document:
-        doc = w.db.get("doc", document)
-        return w.listing(workspace, metadata, [doc] if doc else [])
-    return w.page(limit, after, workspace, metadata) if limit or after else w.listing(workspace, metadata)
+    def fetch():
+        if document:
+            doc = w.db.get("doc", document)
+            return w.listing(workspace, metadata, [doc] if doc else [])
+        return w.page(limit, after, workspace, metadata) if limit or after else w.listing(workspace, metadata)
+
+    return catalog.stable_read(w, fetch)
 
 
-@app.get("/api/catalog", response_model=docs_out.CatalogPage)
+@app.get("/api/catalog", response_model=docs_out.CatalogPage, responses=CONFLICT)
 def catalog_page(
     w: Wiki = W,
     number: Annotated[int, Parameter(ge=0, le=99999999)] = 0,
@@ -345,12 +371,12 @@ def catalog_page(
     references: Annotated[list[DocumentKey] | None, Parameter(max_length=200)] = None,
     view: Literal["public", "workspace", "metrics"] = "public",
 ):
-    return catalog.page(w, number, metadata, space, references or [], view=view)
+    return catalog.stable_read(w, lambda: catalog.page(w, number, metadata, space, references or [], view=view))
 
 
-@app.get("/api/shelf", response_model=list[docs_out.DocumentSummary])
+@app.get("/api/shelf", response_model=list[docs_out.DocumentSummary], responses=CONFLICT)
 def personal_shelf(kind: Literal["最近", "お気に入り"], w: Wiki = W):
-    return activity.shelf(w, kind)
+    return catalog.stable_read(w, lambda: activity.shelf(w, kind))
 
 
 @app.put("/api/shelf/{key}", response_model=docs_out.Favorite, responses=CONFLICT)
@@ -358,7 +384,7 @@ def change_shelf(key: str, body: ShelfChange, w: Wiki = W):
     return activity.bookmark(w, key, body)
 
 
-@app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion)
+@app.get("/api/documents/{key}", response_model=docs_out.DocumentVersion, responses=CONFLICT)
 def doc_read(
     key: str,
     workspace: bool = False,
@@ -373,7 +399,10 @@ def doc_read(
     "/api/documents/{key}/attachments/{name}",
     response_class=Response,
     description="取得の都度閲覧権限を確認します。権限取消が確定すると次の取得から拒否します。取得済みのコピーは回収できません。",
-    responses={200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
+    responses={
+        200: {"content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
+        **CONFLICT,
+    },
 )
 def download(
     key: str,
@@ -487,27 +516,56 @@ def search(body: Query, w: Wiki = W):
 
 
 def public_hit(hit):
-    return {key: value for key, value in hit.items() if key != "_native_stamp"}
+    return {key: value for key, value in hit.items() if key not in ("_native_stamp", "_indexed_text")}
+
+
+def verified_index_hits(w, hits):
+    # 索引は順位の候補にすぎない。引用する版だけの原本を一度読んで表示本文を照合する。
+    sources = {}
+    for hit in hits:
+        if not hit.get("_indexed_text"):
+            yield hit
+            continue
+        key = hit["document"], hit["revision"]
+        if key not in sources:
+            doc = w.db.get("doc", key[0])
+            rev = w.db.get("rev", key[1])
+            source = None
+            if doc and w.visible(doc) and native_evidence.fixed_publication(doc, rev):
+                body, _ = native_evidence.available(w.objects, rev)
+                if body is not None:
+                    source = native_evidence.public_text(body["sections"])
+            sources[key] = source
+        sections = sources[key]
+        section = hit["section"]
+        if sections is not None and 1 <= section <= len(sections):
+            original = sections[section - 1]
+            if (original["heading"], original["text"]) == (hit["heading"], hit["text"]):
+                yield hit
 
 
 def current_hits(w, hits):
+    hits = list(verified_index_hits(w, hits))
     if w.refresh:
         w.refresh()
-    permitted = set()
+    permitted = {}
     for key in dict.fromkeys(hit["document"] for hit in hits):
         doc = w.db.get("doc", key)
-        if doc and w.visible(doc):
-            permitted.add((key, doc["published"]))
+        if doc and w.visible(doc) and doc["published"]:
+            permitted[(key, doc["published"])] = doc
+    w.db.prefetch("rev", (revision for _, revision in permitted))
     result = []
     for hit in hits:
-        if (hit["document"], hit["revision"]) not in permitted:
+        doc = permitted.get((hit["document"], hit["revision"]))
+        if doc is None:
             continue
-        if "_native_stamp" in hit:
-            rev = w.db.get("rev", hit["revision"])
-            if not rev or (rev.get("spreadsheet_digest"), rev.get("native_derivation")) != hit.get(
-                "_native_stamp"
-            ):
-                continue
+        rev = w.db.get("rev", hit["revision"])
+        if not native_evidence.fixed_publication(doc, rev):
+            continue
+        if "_native_stamp" in hit and (rev.get("spreadsheet_digest"), rev.get("native_derivation")) != hit.get(
+            "_native_stamp"
+        ):
+            continue
         result.append(hit)
     return result
 
@@ -593,9 +651,9 @@ def publication_control(key: str, body: PublicationControl, w: Wiki = W):
     return w.control(key, body)
 
 
-@app.get("/api/messages", response_model=docs_out.Feed)
+@app.get("/api/messages", response_model=docs_out.Feed, responses=CONFLICT)
 def messages_list(w: Wiki = W):
-    return messages.feed(w)
+    return catalog.stable_read(w, lambda: messages.feed(w))
 
 
 @app.put("/api/messages/{key}/read", response_model=docs_out.Feed)
@@ -608,9 +666,9 @@ def send_bulletin(body: Bulletin, w: Wiki = W):
     return messages.bulletin(w, body)
 
 
-@app.get("/api/notices", response_model=list[docs_out.DocumentSummary])
+@app.get("/api/notices", response_model=list[docs_out.DocumentSummary], responses=CONFLICT)
 def notices(w: Wiki = W, limit: Annotated[int | None, Parameter(ge=1, le=100)] = None, after: str = ""):
-    return w.page(limit, after, notices=True)
+    return catalog.stable_read(w, lambda: w.page(limit, after, notices=True))
 
 
 @app.get("/api/rules", response_model=list[know_out.RuleRecord])
@@ -641,8 +699,7 @@ def replay(key: str, w: Wiki = W):
 def handler(event, context):
     from mangum import Mangum
 
-    secret = os.environ["ORIGIN_SECRET"]
-    if not hmac.compare_digest(event.get("headers", {}).get("x-fumitsugi-origin", ""), secret):
+    if not origin_allowed(event):
         return {"statusCode": 403, "body": ""}
     with scope(context, session=session_id(event)):
         try:

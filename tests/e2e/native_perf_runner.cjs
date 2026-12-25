@@ -18,7 +18,7 @@ const {nativeCapture}=require("./native_guide_capture.cjs");
       guide.complete();
     }
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
-    const result={perfCases:perfMeasurements.map(x=>x.case),perfMeasurements,perfObservations:{capacity:"240x20/720 stored cells/normalized near 100KB; 1000x20 candidate beyond current storage",recovery:"queue abort/current-input kept; changed queued input rejected; request abort/response loss/idempotent retry; save concurrent edit retained"},perfBrowser:"Chromium "+browser.version(),externalRequests:external.length,pageErrors:errors.length};
+    const result={perfCases:perfMeasurements.map(x=>x.case),perfMeasurements,perfObservations:{capacity:"240x20/720 stored cells/normalized near 100KB; 1000x20 candidate beyond current storage",recovery:"queue abort/current-input kept; changed queued input rejected; request abort/response loss/HTTP 504 before and after commit/idempotent retry; save concurrent edit retained"},perfBrowser:"Chromium "+browser.version(),externalRequests:external.length,pageErrors:errors.length};
     if(measured){
       result.browser=result.perfBrowser;
       result.perfTraceMeasurements=result.perfMeasurements;

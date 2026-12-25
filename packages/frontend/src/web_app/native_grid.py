@@ -1,6 +1,8 @@
 """表計算の編集状態。行・列のIDは位置と独立し、原文や公開版に触れない。"""
 
+import asyncio
 import copy
+import json
 from unicodedata import east_asian_width
 from uuid import uuid4
 
@@ -15,9 +17,9 @@ if __package__:
         rule_engine,
         workbook_engine,
     )
-    from .native_format import FIELDS, display, typed_special, validate_style
+    from .native_format import FIELDS, InputValueError, display, typed_special, validate_style
     from .native_formula import calculated, calculated_details, engine, protected
-    from .native_merges import Merges, contains, merge, merge_plan, overlaps, unmerge
+    from .native_merges import Merges, contains, merge, merge_plan, overlaps, range_label, unmerge
     from .native_tables import typed_cell
 else:
     import native_batch
@@ -30,9 +32,9 @@ else:
         rule_engine,
         workbook_engine,
     )
-    from native_format import FIELDS, display, typed_special, validate_style
+    from native_format import FIELDS, InputValueError, display, typed_special, validate_style
     from native_formula import calculated, calculated_details, engine, protected
-    from native_merges import Merges, contains, merge, merge_plan, overlaps, unmerge
+    from native_merges import Merges, contains, merge, merge_plan, overlaps, range_label, unmerge
     from native_tables import typed_cell
 
 AXES = {"row": "rows", "column": "columns"}
@@ -65,6 +67,22 @@ def displayed(cell):
     return display(cell)
 
 
+def schedule_cell_calculation(callback, *args):
+    """取消可能な16msの一回のタイマーで、同期確定を実行待ちにする。"""
+    return asyncio.get_event_loop().call_later(0.016, callback, *args)
+
+
+def copy_value_tree(value):
+    """JSON値の個別所有コピー。行列・セル・書式・値に共有参照を残さない。"""
+    if type(value) is dict:
+        return {k: copy_value_tree(v) for k, v in value.items()}
+    if type(value) is list:
+        return [copy_value_tree(v) for v in value]
+    if value is None or type(value) in (str, bool, int, float):
+        return value
+    return copy.deepcopy(value)
+
+
 class Grid:
     def __init__(self, table):
         self.original = copy.deepcopy(table)
@@ -78,6 +96,8 @@ class Grid:
         self.render_diagnostics = None
         self._pivot_cache = None
         self._syntax_cache = {}
+        self._arithmetic_cache = {}
+        self._pivot_tokens = {}
         self.reset_selection()
 
     @property
@@ -111,7 +131,7 @@ class Grid:
 
     def snapshot(self):
         return (
-            copy.deepcopy(self.table),
+            json.dumps(self.table, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
             self.sheet_index,
             self.active,
             self.anchor,
@@ -123,17 +143,23 @@ class Grid:
         self.undo_state = self.undo_state[-32:]
         self.redo_state = []
 
+    def restore(self, snapshot):
+        encoded, self.sheet_index, self.active, self.anchor, self.sheet_positions = snapshot
+        self.table = json.loads(encoded)
+        self.render_diagnostics = None
+        self._pivot_cache = None
+
     def undo(self):
         if not self.undo_state:
             raise ValueError("戻せる操作がありません。")
         self.redo_state.append(self.snapshot())
-        self.table, self.sheet_index, self.active, self.anchor, self.sheet_positions = self.undo_state.pop()
+        self.restore(self.undo_state.pop())
 
     def redo(self):
         if not self.redo_state:
             raise ValueError("やり直せる操作がありません。")
         self.undo_state.append(self.snapshot())
-        self.table, self.sheet_index, self.active, self.anchor, self.sheet_positions = self.redo_state.pop()
+        self.restore(self.redo_state.pop())
 
     def replace_layout(self, changed, identifier):
         if changed == self.table:
@@ -243,12 +269,12 @@ class Grid:
     def merge(self, mode, center, confirmed=False):
         self.merge_preview(mode)
         changed = merge(self.sheet, self.bounds, mode, center, confirmed)
-        self.save_batch(changed, reselect=False)
+        self.save_batch(calculated(changed), reselect=False, reject_new_merge_errors=True)
         self.select(self.bounds[0], self.bounds[2])
 
     def unmerge(self):
         changed = unmerge(self.sheet, self.bounds)
-        self.save_batch(changed, reselect=False)
+        self.save_batch(calculated(changed), reselect=False, reject_new_merge_errors=True)
         r, c = self.active
         self.select(
             min(self.visible_rows(), key=lambda i: abs(i - r)),
@@ -299,6 +325,13 @@ class Grid:
 
     @property
     def bounds(self):
+        if not self.sheet.get("merges"):
+            return (
+                min(self.anchor[0], self.active[0]),
+                max(self.anchor[0], self.active[0]),
+                min(self.anchor[1], self.active[1]),
+                max(self.anchor[1], self.active[1]),
+            )
         view = Merges(self.sheet)
         a, b = view.rect(*self.anchor), view.rect(*self.active)
         return min(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), max(a[3], b[3])
@@ -321,7 +354,11 @@ class Grid:
             or self._pivot_cache[0] is not self.table
             or self._pivot_cache[1] != self.sheet_index
         ):
-            self._pivot_cache = (self.table, self.sheet_index, pivot_engine.observations(self.sheet, self.table))
+            self._pivot_cache = (
+                self.table,
+                self.sheet_index,
+                pivot_engine.observations(self.sheet, self.table, self._pivot_tokens),
+            )
         return self._pivot_cache[2]
 
     def pivot_cells(self):
@@ -358,12 +395,12 @@ class Grid:
 
     def write(self, text, numeric=False, kind=None):
         if len(text) > limit_engine.CELL_TEXT:
-            raise ValueError("セルの入力は8,000文字以内です。")
+            raise InputValueError("セルの入力は8,000文字以内です。")
         if self.active[0] not in self.visible_rows() or self.active[1] not in shown(self.sheet["columns"]):
             raise ValueError("結合の起点を表示してから変更してください。")
         if protected(self.sheet):
             raise ValueError("旧数式・集計・グラフの参照を保持するため、現在は変更しません。")
-        target = copy.deepcopy(self.sheet)
+        target = copy_value_tree(self.sheet)
         position = Merges(self.sheet).anchor(*self.active) if self.sheet.get("merges") else self.active
         row, column = self.coordinates(*position)
         item = next((c for c in target["cells"] if (c["row"], c["column"]) == (row, column)), None)
@@ -374,24 +411,31 @@ class Grid:
             target["cells"].append(item)
         if kind == "formula":
             if not text.startswith("="):
-                raise ValueError("数式は=で始めてください。")
+                raise InputValueError("数式は=で始めてください。")
             if len(text) > engine.MAX_FORMULA:
                 raise engine.FormulaLimit("数式は2,000文字以内です。")
             target["calculation_version"] = 1
             item.update(input={"kind": "blank", "value": None}, formula=text)
         else:
-            value = (
-                typed_special(text, kind)
-                if kind and kind not in ("text", "number")
-                else typed_cell(text, numeric or kind == "number")
-            )
+            try:
+                value = (
+                    typed_special(text, kind)
+                    if kind and kind not in ("text", "number")
+                    else typed_cell(text, numeric or kind == "number")
+                )
+            except ValueError as error:
+                raise InputValueError(str(error)) from error
             if (numeric or kind == "number") and value["kind"] == "text":
-                raise ValueError("数値として入力できません。文字列を選んでください。")
+                raise InputValueError("数値として入力できません。文字列を選んでください。")
             item["input"] = value
             item.pop("formula", None)
             item.pop("result", None)
         changed, problems, links = calculated_details(
-            target, defer=bool(self.table.get("layout_version")), owned=True, syntax_cache=self._syntax_cache
+            target,
+            defer=bool(self.table.get("layout_version")),
+            owned=True,
+            syntax_cache=self._syntax_cache,
+            value_cache=self._arithmetic_cache,
         )
         self.save_batch(changed, attempted=[self.active], diagnostic=(problems, links))
 
@@ -519,6 +563,7 @@ class Grid:
         reselect=True,
         moved=None,
         diagnostic=None,
+        reject_new_merge_errors=False,
     ):
         if len(sheet["cells"]) > limit_engine.CELLS:
             raise ValueError("保存できるセルの上限です。")
@@ -562,6 +607,8 @@ class Grid:
             )
         else:
             cross = {}
+        if reject_new_merge_errors:
+            self.guard_merge_formula_errors(candidate)
         rule_engine.validate(sheet)
         if sheet.get("format_rules"):
             rule_engine.appearance(sheet)
@@ -576,11 +623,11 @@ class Grid:
                     rule_engine.check_transition(self.table["sheets"][i], other)
                     rule_engine.check_edit(self.table["sheets"][i], other)
         if self.sheet.get("pivot_views"):
-            old_cells, new_cells = data_engine.cells(self.sheet), data_engine.cells(sheet)
             # Stable row/column keys are needed when insertion/sort moves physical positions.
+            # The cells already carry exactly those keys; no intermediate position map is needed.
             old_index = {self.coordinates(*p) for p in self.pivot_cells()}
-            before = {(c["row"], c["column"]): c for c in old_cells.values()}
-            after = {(c["row"], c["column"]): c for c in new_cells.values()}
+            before = {(c["row"], c["column"]): c for c in self.sheet["cells"]}
+            after = {(c["row"], c["column"]): c for c in sheet["cells"]}
             if any(before.get(key) != after.get(key) for key in old_index):
                 raise ValueError("ピボットの集計結果は編集できません。")
         visible = data_engine.visible_rows(sheet)
@@ -592,6 +639,24 @@ class Grid:
             self.render_diagnostics = (sheet, diagnostic, cross) if diagnostic is not None else None
             if reselect and (self.active[0] not in visible or self.anchor[0] not in visible):
                 self.select(min(visible, key=lambda r: abs(r - self.active[0])), self.active[1])
+
+    def guard_merge_formula_errors(self, candidate):
+        """結合・解除が範囲外の管理式に新しい計算エラーを発生させるなら確定しない。"""
+
+        def errors(table):
+            return {
+                (sheet["id"], cell["row"], cell["column"]): cell["result"]["value"]
+                for sheet in table["sheets"]
+                for cell in sheet["cells"]
+                if cell.get("formula") and (cell.get("result") or {}).get("kind") == "error"
+            }
+
+        previous = errors(self.table)
+        for key, error in errors(candidate).items():
+            if previous.get(key) != error:
+                raise ValueError(
+                    "結合・解除で数式の参照に新しい計算エラーが発生します。先に式を修正してください。"
+                )
 
     def copy_range(self):
         return native_batch.matrix(self.sheet, self.bounds)
@@ -716,6 +781,9 @@ class Grid:
 
     def sort_named(self, identifier, keys, temporary=False):
         old = self.sheet
+        if old.get("merges"):
+            label = range_label(Merges(old).rects[0])
+            raise ValueError(f"結合範囲 {label} を含む表の並べ替えは未対応です。解除後に実行してください。")
         if protected(old):
             raise ValueError("旧数式・集計・グラフの参照を保持するため並べ替えできません。")
         changed = data_engine.sort_table(old, identifier, keys)
@@ -780,7 +848,12 @@ class Grid:
         target = copy.deepcopy(old)
         items = target[AXES[axis]]
         start, end = self.span(axis)
-        if old.get("merges") or old.get("data_tables") or protected(old):
+        if old.get("merges"):
+            label = range_label(Merges(old).rects[0])
+            raise ValueError(
+                f"結合範囲 {label} を分断しないため、行列の構造を変更できません。解除後に実行してください。"
+            )
+        if old.get("data_tables") or protected(old):
             raise ValueError("数式・結合・集計・グラフの参照を保護するため、現在は行列の構造を変更できません。")
         if action == "insert" and len(items) >= LIMITS[axis]:
             raise ValueError("行列数の上限です。")

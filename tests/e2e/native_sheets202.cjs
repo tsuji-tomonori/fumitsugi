@@ -25,15 +25,53 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     const click=async(r,c)=>mobile?cell(r,c).tap():cell(r,c).click();
     const tab=async(n)=>mobile?tabs.getByRole("button",{name:n,exact:true}).tap():tabs.getByRole("button",{name:n,exact:true}).click();
     await dialog.getByText("シートの管理",{exact:true}).click();await click(2,1);
-    await page.locator("#grid-sheet-name").fill("集計 2");await page.locator("#grid-sheet-rows").fill("8");await page.locator("#grid-sheet-columns").fill("4");await button("シートを追加").click();
+    const edits=[];page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))edits.push(r.url())});
+    const sheetName=page.locator("#grid-sheet-name"),rowCount=page.locator("#grid-sheet-rows"),colCount=page.locator("#grid-sheet-columns"),addSheet=button("シートを追加");
+    for(const field of [sheetName,rowCount,colCount]){
+      const id=await field.getAttribute("id");assert.equal(await dialog.locator('label[for="'+id+'"] .required').isVisible(),true);
+      assert.equal(await field.getAttribute("aria-required"),"true");assert.equal(await field.getAttribute("required"),null);
+    }
+    await rowCount.fill("8");await colCount.fill("4");const oldTabs=await tabs.getByRole("button").allTextContents();
+    for(const name of ["","あ".repeat(201)," 明細 1 "]){
+      await sheetName.fill(name);await addSheet.click();assert.match(await msg.innerText(),/1〜200文字/);
+      assert.equal(await sheetName.inputValue(),name);assert.deepEqual(await tabs.getByRole("button").allTextContents(),oldTabs);assert.equal(edits.length,0);
+      assert.equal(await sheetName.getAttribute("aria-invalid"),"true");assert.equal(await sheetName.evaluate(e=>document.activeElement===e),true,"[sheet-name-action-focus]");
+    }
+    await sheetName.fill("集計 2");
+    for(const [field,correct,values] of [[rowCount,"8",["","0","1001"]],[colCount,"4",["","0","101"]]]){
+      for(const value of values){await field.fill(value);await addSheet.click();assert.match(await msg.innerText(),/行列数/);assert.equal(await field.inputValue(),value);assert.equal(await sheetName.inputValue(),"集計 2");assert.deepEqual(await tabs.getByRole("button").allTextContents(),oldTabs);assert.equal(edits.length,0);
+        assert.equal(await field.getAttribute("aria-invalid"),"true");assert.equal(await field.evaluate(e=>document.activeElement===e),true,"[sheet-axis-action-focus]")}
+      await field.fill(correct);
+    }
+    assert.equal(await cell(2,1).getAttribute("aria-selected"),"true");
+    assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+    const maxSheetName="あ".repeat(200);await sheetName.fill(maxSheetName);await rowCount.fill("8");await colCount.fill("4");await addSheet.click();
+    assert.equal(await tabs.getByRole("button",{name:maxSheetName,exact:true}).count(),1);
+    for(const field of [sheetName,rowCount,colCount])assert.equal(await field.getAttribute("aria-invalid"),null);
+    await sheetName.fill("明細 1");await button("シート名を変更").click();
+    assert.match(await msg.innerText(),/1〜200文字/);assert.equal(await sheetName.getAttribute("aria-invalid"),"true");assert.equal(await sheetName.evaluate(e=>document.activeElement===e),true);
+    assert.equal(await sheetName.inputValue(),"明細 1");assert.equal(await tabs.getByRole("button",{name:maxSheetName,exact:true}).count(),1);assert.deepEqual(edits,[]);
+    await sheetName.fill("集計 2");await button("シート名を変更").click();
+    assert.equal(await tabs.getByRole("button",{name:maxSheetName,exact:true}).count(),0);
     assert.equal(await tabs.getByRole("button").count(),2);await tab("明細 1");assert.equal(await cell(2,1).getAttribute("aria-selected"),"true");await tab("集計 2");
     await coverage.checkpoint("sheets-"+width+"-add",page);
     if(mobile)await capture(page,"native-sheets-add-320",tabs);else await capture(page,"native-sheets-add",tabs);
     await click(0,0);await dialog.getByText("数式バー",{exact:true}).click();
-    await page.locator("#grid-cross-sheet").selectOption("source");await page.locator("#grid-cross-address").fill("B2");await button("別シートの参照を挿入").click();
+    await page.locator("#grid-cross-sheet").selectOption("source");
+    const address=page.locator("#grid-cross-address"),formulaBar=page.locator("#grid-formula-text"),addressMarker=page.locator("#grid-cross-address-required");
+    assert.equal(await addressMarker.isVisible(),true);assert.equal(await address.getAttribute("aria-required"),"true");assert.equal(await address.getAttribute("required"),null);
+    const originalFormula=await formulaBar.inputValue();
+    for(const bad of ["","Z99","A1:B2:C3"]){
+      await address.fill(bad);await button("別シートの参照を挿入").click();assert.match(await msg.innerText(),/参照|範囲/);
+      assert.equal(await address.inputValue(),bad);assert.equal(await address.getAttribute("aria-invalid"),"true");assert.equal(await address.evaluate(e=>document.activeElement===e),true,"[cross-address-focus]");
+      assert.equal(await formulaBar.inputValue(),originalFormula);assert.equal(await cell(0,0).innerText(),"");assert.deepEqual(edits,[]);
+    }
+    await page.locator("#grid-cross-address").fill("B2");await button("別シートの参照を挿入").click();assert.equal(await address.getAttribute("aria-invalid"),null);
     assert.equal(await page.locator("#grid-formula-text").inputValue(),"='明細 1'!B2");
     if(mobile)await capture(page,"native-sheets-cell-reference-320",page.locator("#grid-formula-text"));else await capture(page,"native-sheets-cell-reference",page.locator("#grid-formula-text"));await button("数式を確定").click();assert.equal(await cell(0,0).innerText(),"10");
-    await click(0,1);await page.locator("#grid-cross-sheet").selectOption("source");await page.locator("#grid-cross-named").selectOption("details");
+    await click(0,1);await page.locator("#grid-cross-sheet").selectOption("source");
+    await address.fill("");await button("別シートの参照を挿入").click();assert.equal(await address.getAttribute("aria-invalid"),"true");
+    await page.locator("#grid-cross-named").selectOption("details");assert.equal(await addressMarker.isVisible(),false);assert.equal(await address.getAttribute("aria-required"),null);assert.equal(await address.getAttribute("aria-invalid"),null);assert.equal(await address.inputValue(),"");assert.deepEqual(edits,[]);
     await page.locator("#grid-formula-text").fill("=SUM()");await page.locator("#grid-formula-text").evaluate(e=>e.setSelectionRange(5,5));
     await button("別シートの参照を挿入").click();assert.equal(await page.locator("#grid-formula-text").inputValue(),"=SUM('明細 1'!'明細 範囲')");
     if(mobile)await capture(page,"native-sheets-named-reference-320",page.locator("#grid-formula-text"));else await capture(page,"native-sheets-named-reference",page.locator("#grid-formula-text"));await button("数式を確定").click();assert.equal(await cell(0,1).innerText(),"30");
@@ -51,8 +89,8 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     await coverage.checkpoint("sheets-"+width+"-layout",page);
     if(mobile)await capture(page,"native-sheets-initial-320",page.locator("#grid-sheet-status"));else await capture(page,"native-sheets-initial",page.locator("#grid-sheet-status"));
     await dialog.getByText("ピボットテーブル",{exact:true}).click();const p=key=>page.locator("#grid-pivot-"+key);
-    await p("source-sheet").selectOption("source");await p("named").selectOption("");await p("source-range").fill("Z99:Z100");await button("集計元を指定").click();assert.match(await p("status").innerText(),/範囲|参照/);
-    if(mobile)await capture(page,"native-sheets-pivot-error-320",p("status"));else await capture(page,"native-sheets-pivot-error",p("status"));await p("source-range").fill("A1:B3");await button("集計元を指定").click();await p("named").selectOption("details");await button("集計元を指定").click();
+    await p("source-sheet").selectOption("source");await p("named").selectOption("");assert.equal(await p("source-range").getAttribute("aria-required"),"true");await p("source-range").fill("Z99:Z100");await button("集計元を指定").click();assert.match(await p("status").innerText(),/範囲|参照/);assert.equal(await p("source-range").inputValue(),"Z99:Z100");assert.equal(await p("source-range").getAttribute("aria-invalid"),"true");assert.equal(await p("source-range").evaluate(e=>document.activeElement===e),true,"[pivot-foreign-range-focus]");
+    if(mobile)await capture(page,"native-sheets-pivot-error-320",p("status"));else await capture(page,"native-sheets-pivot-error",p("status"));await p("source-range").fill("A1:B3");await button("集計元を指定").click();await p("named").selectOption("details");assert.equal(await p("source-range").getAttribute("aria-required"),null);assert.equal(await p("source-range").getAttribute("aria-invalid"),null);await button("集計元を指定").click();
     await p("destination").fill("A4");await p("row-0").selectOption("c1");await p("value-0").selectOption("c2");await p("aggregate-0").selectOption("sum");
     await button("集計を更新・プレビュー").click();assert.match(await p("preview").innerText(),/30/);
     if(mobile)await capture(page,"native-sheets-pivot-preview-320",p("preview"));else await capture(page,"native-sheets-pivot-preview",p("preview"));await button("集計を反映").click();assert.match(await p("status").innerText(),/集計定義を反映/);
