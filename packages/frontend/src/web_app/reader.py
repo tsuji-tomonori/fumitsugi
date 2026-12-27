@@ -108,6 +108,15 @@ def jump_to(index):
         heading.scrollIntoView()
 
 
+def remember_reader_position(state, revision):
+    """同じ版を表示したままの再描画で、原文・節・直前のフォーカス位置を保つ。"""
+    if state.get("reader_drawer") or document.hidden or (state.get("view") or {}).get("id") != revision:
+        return
+    active = document.activeElement
+    focus = str(active.id or "") if active and active.closest(".reading-layout") else ""
+    state["reader_resume"] = revision, focus, reader_position()
+
+
 def resume_reader(state):
     dialog = document.getElementById("reader-drawer")
     pending = state.pop("reader_resume", None)
@@ -161,8 +170,6 @@ def close_drawer(state, *, restore=True):
     if restore:
         trigger.focus()
         restore_position(data["position"])
-        if state["busy"]:
-            data["returned"] = (data["revision"], str(trigger.id), reader_position())
 
 
 def close_reader_key(event, state):
@@ -207,7 +214,7 @@ def drawer_controls(state, doc):
             )
 
 
-def reader(doc, draw_content, draw_side, state):
+def reader(doc, draw_content, draw_side, draw_ai, state):
     with t.div(classes="reading-layout"):
         with t.div(classes="reading reader-card"):
             cover_image(doc)
@@ -243,9 +250,10 @@ def reader(doc, draw_content, draw_side, state):
                     with t.pre(classes="source-section", data_source_section=index):
                         t.code("## " + section["heading"] + "\n" + section["text"])
         with t.aside(id="reader-side", classes="reading-side", aria_label="文書の補助情報"):
-            with t.details(
-                id="reader-panel-toc", classes="reading-toc panel", open=not window.matchMedia(NARROW).matches
-            ):
+            narrow = window.matchMedia(NARROW).matches
+            if not narrow:
+                draw_ai(doc)
+            with t.details(id="reader-panel-toc", classes="reading-toc panel", open=not narrow):
                 t.summary("目次")
                 with t.nav(aria_label="文書の目次"):
                     for index, section in enumerate(doc["sections"]):
@@ -255,6 +263,8 @@ def reader(doc, draw_content, draw_side, state):
                             on_click=lambda _, n=index: choose_heading(state, n),
                         )
             draw_side(doc)
+            if narrow:
+                draw_ai(doc)
     with t.dialog(
         id="reader-drawer", aria_labelledby="reader-drawer-title", on_cancel=lambda e: close_reader_key(e, state)
     ):

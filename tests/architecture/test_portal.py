@@ -554,6 +554,488 @@ def test_drawer_deadline_feedback():
     ).read_text(encoding="utf-8")
 
 
+def test_reader_visibility_request_boundary():
+    """タブを非表示にして消去した会話は遅れて届いた回答で復活せず、表示に戻ると操作終了後に再確認する。"""
+    import asyncio
+    from types import SimpleNamespace
+
+    from packages.frontend.src.web_app.reader_state import (
+        begin_reader_request,
+        clear_reader_chat,
+        finish_reader_request,
+        hide_unconfirmed_reader_chat,
+        prune_reader_chat,
+        public_revisions,
+        refresh_visible_results,
+    )
+
+    node = next(
+        item
+        for item in ast.parse((FRONT / "reader_ai.py").read_text()).body
+        if isinstance(item, ast.AsyncFunctionDef) and item.name == "ask_reader"
+    )
+
+    async def trial(kind):
+        started, release = asyncio.Event(), asyncio.Event()
+        state = {"reader_question": "期限", "reader_scope": "all", "busy": True, "url": "here"}
+        doc = {"title": "合成文書", "document": "current", "id": "rev"}
+        response = {"answer": "合成回答", "citations": [{"document": "restricted", "revision": "old"}]}
+        messages = []
+        current = []
+        positions = []
+
+        async def request(path, method, data):
+            assert (path, method, data) == ("answers", "POST", {"query": "期限"})
+            started.set()
+            await release.wait()
+            if kind == "late-timeout":
+                raise TimeoutError()
+            if kind == "late-error":
+                raise ValueError("通信失敗")
+            return response
+
+        async def refresh(href):
+            assert not state["busy"]
+            current.append(href)
+
+        dom = SimpleNamespace(hidden=False)
+
+        async def recheck(result):
+            assert result is response
+            return ["restricted"], [{"id": "restricted", "revision": "old"}]
+
+        namespace = {
+            "asyncio": asyncio,
+            "state": state,
+            "window": SimpleNamespace(scrollY=0),
+            "document": dom,
+            "reader_feedback": lambda text, **kwargs: messages.append((text, kwargs)),
+            "current_access": lambda: None,
+            "request": request,
+            "ResponseDeadline": TimeoutError,
+            "DEADLINE": "時間切れ",
+            "MAX_TURNS": 12,
+            "begin_reader_request": begin_reader_request,
+            "finish_reader_request": finish_reader_request,
+            "recheck_reader_citations": recheck,
+            "hide_unconfirmed_reader_chat": hide_unconfirmed_reader_chat,
+            "prune_reader_chat": prune_reader_chat,
+            "public_revisions": public_revisions,
+            "RECHECK": "再認可できません",
+            "remember_reader_position": lambda state, revision: positions.append(revision),
+        }
+        exec(compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec"), namespace)
+        task = asyncio.create_task(namespace["ask_reader"](doc))
+        await started.wait()
+        assert state.get("reader_request") is not None
+        if kind != "normal":
+            dom.hidden = True
+            clear_reader_chat(state)
+            state["refresh_results"] = "here"
+            dom.hidden = False
+            refreshing = asyncio.create_task(refresh_visible_results(state, "here", lambda: dom.hidden, refresh))
+            await asyncio.sleep(0)
+            assert state["refresh_results"] == "here" and not current
+        release.set()
+        await task
+        assert "reader_request" not in state
+        if kind == "normal":
+            assert state["reader_turns"][0]["result"] is response
+            assert state["reader_question"] == ""
+            assert messages[-1] == ("", {})
+            assert positions == ["rev"]
+            return
+        assert not positions
+        assert "reader_turns" not in state and "reader_question" not in state
+        assert messages == [("回答を待っています…", {})]
+        state["busy"] = False
+        await refreshing
+        assert current == ["here"] and "refresh_results" not in state
+
+    async def superseded():
+        state = {"busy": False, "url": "other", "refresh_results": "here"}
+        calls = []
+
+        async def refresh(href):
+            calls.append(href)
+
+        await refresh_visible_results(state, "here", lambda: True, refresh)
+        assert state["refresh_results"] == "here" and not calls
+        await refresh_visible_results(state, "here", lambda: False, refresh)
+        assert "refresh_results" not in state and not calls
+        first = begin_reader_request(state)
+        clear_reader_chat(state)
+        second = begin_reader_request(state)
+        assert not finish_reader_request(state, first)
+        assert state["reader_request"] is second
+        assert finish_reader_request(state, second)
+        assert not finish_reader_request(state, second)
+        assert "reader_request" not in state
+
+    async def interrupted_refresh(mode):
+        # 操作待機中の非表示・別文書への遷移・再確認の取消は、古い文書の再取得を起こさない。
+        state = {"busy": True, "url": "here", "refresh_results": "here", "reader_question": "入力を保持"}
+        dom = SimpleNamespace(hidden=False)
+        calls = []
+
+        async def refresh(href):
+            calls.append(href)
+
+        pending = asyncio.create_task(refresh_visible_results(state, "here", lambda: dom.hidden, refresh))
+        await asyncio.sleep(0)
+        assert not pending.done() and state["refresh_results"] == "here" and not calls
+        if mode == "hidden":
+            dom.hidden = True
+            expected = "here"
+        elif mode == "replaced":
+            state.update(url="other", refresh_results="other")
+            expected = "other"
+        elif mode == "cancelled":
+            state.pop("refresh_results")
+            expected = None
+        else:
+            state.update(url="other", busy=False)
+            expected = None
+        await asyncio.wait_for(pending, 1)
+        assert not calls and state.get("refresh_results") == expected
+        assert state["reader_question"] == "入力を保持"
+        # 再表示後は現在の文書の確認を一度だけ行い、古い要求は二重実行しない。
+        state.update(busy=False, url="other", refresh_results="other")
+        dom.hidden = False
+        await refresh_visible_results(state, "here", lambda: dom.hidden, refresh)
+        assert state["refresh_results"] == "other" and not calls
+        await refresh_visible_results(state, "other", lambda: dom.hidden, refresh)
+        await refresh_visible_results(state, "other", lambda: dom.hidden, refresh)
+        assert calls == ["other"] and "refresh_results" not in state
+
+    for case in ("normal", "late-answer", "late-timeout", "late-error"):
+        asyncio.run(trial(case))
+    asyncio.run(superseded())
+    for case in ("hidden", "replaced", "cancelled", "navigated"):
+        asyncio.run(interrupted_refresh(case))
+
+    flow = Path("tests/e2e/flows/reader_panel.cjs").read_text()
+    for marker in ("reader-hidden-old-response", "reader-visible-recheck", "reader-visible-current-answer"):
+        assert flow.count(f"[{marker}]") == 1
+    assert "await readerVisibilityFlow(browser)" in flow
+    app_source = (FRONT / "app.py").read_text()
+    assert "refresh_visible_results(" in app_source and "clear_reader_chat(state)" in app_source
+
+
+def test_reader_answer_preserves_reading_position():
+    """回答待ちに読み進めた原文の位置と次の質問を保ち、PCでは引用した文と回答を並べて読める。"""
+    import asyncio
+    from types import SimpleNamespace
+
+    from packages.frontend.src.web_app.reader_state import (
+        begin_reader_request,
+        clear_reader_chat,
+        finish_reader_request,
+        hide_unconfirmed_reader_chat,
+        prune_reader_chat,
+        public_revisions,
+    )
+
+    def source_function(name, path):
+        node = next(
+            item for item in ast.parse((FRONT / path).read_text()).body if getattr(item, "name", None) == name
+        )
+        return compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / path), "exec")
+
+    revision = "current-revision"
+    focus = SimpleNamespace(id="reader-question", closest=lambda selector: selector == ".reading-layout")
+    dom = SimpleNamespace(hidden=False, activeElement=focus)
+    position = [(True, (1, -50), 1700)]
+    events = []
+
+    def reader_position():
+        return position[-1]
+
+    ns = {"document": dom, "reader_position": reader_position}
+    exec(source_function("remember_reader_position", "reader.py"), ns)
+    remember = ns["remember_reader_position"]
+    state = {"view": {"id": revision}}
+    remember(state, revision)
+    assert state["reader_resume"] == (revision, "reader-question", position[-1])
+    clear_reader_chat(state)
+    assert "reader_resume" not in state
+    for unavailable in ({"reader_drawer": {"kind": "ai"}}, {"view": {"id": "other"}}, {"view": None}):
+        changed = state | unavailable
+        remember(changed, revision)
+        assert "reader_resume" not in changed
+    dom.hidden = True
+    remember(state, revision)
+    assert "reader_resume" not in state
+    dom.hidden = False
+
+    async def trial(kind):
+        held, started = asyncio.Event(), asyncio.Event()
+        state = {"reader_question": "合成の期限", "view": {"id": revision}}
+        captured = []
+
+        async def request(path, method, data):
+            assert path == "answers" and method == "POST"
+            assert data == {"query": "合成の期限", "document": "doc"}
+            started.set()
+            await held.wait()
+            if kind == "timeout":
+                raise TimeoutError()
+            if kind == "service":
+                raise ValueError("一時停止")
+            return {"answer": "合成の回答", "citations": []}
+
+        def remember_now(current, key):
+            remember(current, key)
+            captured.append(current.get("reader_resume"))
+
+        async def recheck(result):
+            assert result is None or result["citations"] == []
+            return [], []
+
+        namespace = {
+            "state": state,
+            "document": dom,
+            "asyncio": asyncio,
+            "request": request,
+            "reader_feedback": lambda text, **kwargs: events.append((text, kwargs)),
+            "current_access": lambda: None,
+            "MAX_TURNS": 12,
+            "ResponseDeadline": TimeoutError,
+            "DEADLINE": "期限切れ",
+            "begin_reader_request": begin_reader_request,
+            "finish_reader_request": finish_reader_request,
+            "recheck_reader_citations": recheck,
+            "hide_unconfirmed_reader_chat": hide_unconfirmed_reader_chat,
+            "prune_reader_chat": prune_reader_chat,
+            "public_revisions": public_revisions,
+            "RECHECK": "再認可できません",
+            "remember_reader_position": remember_now,
+        }
+        exec(source_function("ask_reader", "reader_ai.py"), namespace)
+        task = asyncio.create_task(namespace["ask_reader"]({"id": revision, "document": "doc", "title": "合成"}))
+        await started.wait()
+        position.append((True, (2, -182), 3700))
+        held.set()
+        if kind in ("timeout", "service"):
+            try:
+                await task
+            except ValueError as exc:
+                assert str(exc) == ("期限切れ" if kind == "timeout" else "一時停止")
+            else:
+                raise AssertionError("通信の失敗が失われました。")
+            assert state["reader_question"] == "合成の期限"
+            assert "reader_turns" not in state
+        else:
+            await task
+            assert state["reader_question"] == ""
+            assert len(state["reader_turns"]) == 1
+        assert captured == [(revision, "reader-question", position[-1])]
+        assert "restore_scroll" not in state  # 絶対Yへ強制的に戻して原文位置を上書きしない。
+
+    for kind in ("success", "timeout", "service"):
+        asyncio.run(trial(kind))
+    assert events
+    anchor = Path("tests/e2e/flows/reader_anchor145.cjs").read_text()
+    revoked = Path("tests/e2e/flows/revocation145.cjs").read_text()
+    for marker in (
+        "reader-desktop-current-position",
+        "reader-desktop-retry-once",
+        "reader-answer-alongside-quote",
+        "reader-next-question",
+        "reader-drawer-service-error-position",
+    ):
+        assert anchor.count(f"[{marker}]") == 1
+    assert revoked.count("[reader-revoked-position]") == 1
+
+
+def test_reader_citation_reauthorization(expected_error):
+    """再質問で閲覧できなくなった引用を消し、表示中の文書への質問に別の版で回答しない。"""
+    import asyncio
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlencode, urlsplit
+
+    from packages.frontend.src.web_app.navigation import catalog_support
+    from packages.frontend.src.web_app.reader_state import (
+        begin_reader_request,
+        clear_reader_chat,
+        finish_reader_request,
+        hide_unconfirmed_reader_chat,
+        prune_reader_chat,
+        public_revisions,
+    )
+
+    tree = ast.parse((FRONT / "reader_ai.py").read_text())
+    functions = {
+        node.name: compile(ast.Module(body=[node], type_ignores=[]), str(FRONT / "reader_ai.py"), "exec")
+        for node in tree.body
+        if getattr(node, "name", None) in {"ask_reader", "recheck_reader_citations"}
+    }
+    current = {"document": "a", "revision": "r1"}
+    revoked = {"document": "b", "revision": "r0"}
+    old = {"answer": "以前の根拠", "citations": [revoked]}
+    good = {"answer": "正当な根拠", "citations": [current]}
+    identity = {"subject": "reader", "admin": False, "auditor": False}
+
+    async def trial(mode):
+        state = {
+            "me": identity | ({} if mode == "legacy" else {"catalog_paging": True}),
+            "reader_turns": [
+                {"question": "以前の質問", "result": old},
+                {"question": "正当な質問", "result": good},
+            ],
+            "reader_excerpt": "古い強調",
+            "reader_native": {"range": "A1"},
+            "reader_question": "新しい質問",
+        }
+        dom = SimpleNamespace(hidden=False)
+        calls, notices, renders = [], [], []
+        started, release = asyncio.Event(), asyncio.Event()
+        allowed = [{"id": "a", "revision": "r1"}, {"id": "b", "revision": "r2"}]
+
+        async def request(path, method="GET", data=None, *, fresh=False):
+            calls.append((path, method, data, fresh))
+            if method == "POST":
+                assert path == "answers" and data == {"query": "新しい質問", "document": "a"} and not fresh
+                if mode == "answer-failure":
+                    raise ValueError("回答一時停止")
+                if mode == "republished":
+                    allowed[0]["revision"] = "r3"
+                    return {"answer": "新版の回答", "citations": [{"document": "a", "revision": "r3"}]}
+                return good
+            assert fresh
+            if mode == "legacy":
+                assert path == "documents"
+                return allowed + [{"id": "not-requested", "revision": "r0"}]
+            assert urlsplit(path).path == "catalog" and parse_qs(urlsplit(path).query) == {
+                "references": ["a", "b"]
+            }
+            if mode == "catalog-failure":
+                raise ValueError("再認可の一時停止")
+            if mode == "hidden":
+                started.set()
+                await release.wait()
+            if mode == "malformed":
+                return {"permitted": allowed + [allowed[0]]}
+            if mode == "unauthorized-shape":
+                return {"permitted": [{"id": "unrelated", "revision": "r0"}]}
+            if mode == "requires-request":
+                return {"permitted": [{"id": "a", "revision": "r1", "requires_request": True}]}
+            return {"permitted": allowed}
+
+        ns = {
+            "state": state,
+            "document": dom,
+            "asyncio": asyncio,
+            "request": request,
+            "urlencode": urlencode,
+            "catalog_support": catalog_support,
+            "reader_feedback": lambda text, **kwargs: notices.append((text, kwargs)),
+            "current_access": lambda: None,
+            "MAX_TURNS": 12,
+            "ResponseDeadline": TimeoutError,
+            "DEADLINE": "期限切れ",
+            "RECHECK": "再認可できません",
+            "begin_reader_request": begin_reader_request,
+            "finish_reader_request": finish_reader_request,
+            "hide_unconfirmed_reader_chat": hide_unconfirmed_reader_chat,
+            "prune_reader_chat": prune_reader_chat,
+            "public_revisions": public_revisions,
+            "remember_reader_position": lambda *_: None,
+            "render": lambda: renders.append([turn.get("result") for turn in state.get("reader_turns", ())]),
+        }
+        for function in functions.values():
+            exec(function, ns)
+        task = asyncio.create_task(ns["ask_reader"]({"id": "r1", "document": "a", "title": "合成"}))
+        if mode == "hidden":
+            await started.wait()
+            clear_reader_chat(state)
+            release.set()
+        if mode == "republished":
+            with expected_error(ValueError, match="表示中の版と異なります"):
+                await task
+            assert renders == [[None, None]]
+            assert state["reader_question"] == "新しい質問"
+            assert "新版の回答" not in str(state)
+            return
+        if mode in ("catalog-failure", "malformed", "unauthorized-shape", "answer-failure"):
+            with expected_error(
+                ValueError, match="回答一時停止" if mode == "answer-failure" else "再認可できません"
+            ):
+                await task
+        else:
+            await task
+        assert len(calls) == 2 and calls[0][1] == "POST" and calls[1][1] == "GET"
+        assert "reader_request" not in state
+        if mode == "hidden":
+            assert "reader_turns" not in state and "reader_question" not in state
+            assert not renders
+            return
+        turns = state["reader_turns"]
+        assert turns[0]["result"] is None and turns[0]["unavailable"]
+        if mode in ("catalog-failure", "malformed", "unauthorized-shape"):
+            assert all(turn["result"] is None and turn["unverified"] for turn in turns)
+            assert state["reader_question"] == "新しい質問"
+            assert not state.get("reader_excerpt") and not state.get("reader_native")
+            assert renders == [[None, None]]
+        elif mode == "requires-request":
+            assert len(turns) == 3
+            assert all(turn["result"] is None for turn in turns)
+            assert "reader_excerpt" not in state and "reader_native" not in state
+        elif mode == "answer-failure":
+            assert turns[1]["result"] == good and len(turns) == 2
+            assert state["reader_question"] == "新しい質問"
+            assert renders == [[None, good]]
+        else:
+            assert turns[1]["result"] == turns[2]["result"] == good
+            assert state["reader_question"] == ""
+
+    for case in (
+        "success",
+        "legacy",
+        "catalog-failure",
+        "republished",
+        "malformed",
+        "unauthorized-shape",
+        "answer-failure",
+        "requires-request",
+        "hidden",
+    ):
+        asyncio.run(trial(case))
+
+    async def bounds():
+        async def unexpected(*args, **kwargs):
+            raise AssertionError("参照上限外または空で通信しました。")
+
+        current = {"reader_turns": [], "me": identity | {"catalog_paging": True}}
+        namespace = {
+            "state": current,
+            "request": unexpected,
+            "RECHECK": "再認可できません",
+            "catalog_support": catalog_support,
+            "urlencode": urlencode,
+        }
+        exec(functions["recheck_reader_citations"], namespace)
+        recheck = namespace["recheck_reader_citations"]
+        assert await recheck(None) == ([], [])
+        too_many = {"citations": [{"document": str(index)} for index in range(201)]}
+        with expected_error(ValueError, match="再認可できません"):
+            await recheck(too_many)
+
+    asyncio.run(bounds())
+    assert "[reader-no-silent-upgrade]" in Path("tests/e2e/flows/reader_panel.cjs").read_text()
+    flow = Path("tests/e2e/flows/reader_reauth356.cjs").read_text()
+    for marker in (
+        "reader-reauth-revoked",
+        "reader-reauth-permitted",
+        "reader-reauth-unconfirmed",
+        "reader-reauth-retry",
+        "reader-reauth-legacy-capability",
+    ):
+        assert flow.count(f"[{marker}]") == 1
+    assert Path("tests/e2e/portal.cjs").read_text().count('require("./flows/reader_reauth356.cjs")') == 1
+    assert "[reader-revoked-old-answer-hidden]" in Path("tests/e2e/flows/revocation145.cjs").read_text()
+
+
 def test_field_validation_accessible_description():
     """共通の入力検査は、未入力欄と修正案内を結び、正しい値に戻ると既存のガイドを残して解除する。"""
     sources = (FRONT / "ui.py").read_text(encoding="utf-8")

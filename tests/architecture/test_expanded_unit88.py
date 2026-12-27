@@ -163,6 +163,14 @@ def test_expanded_pure_unit_boundaries():
     assert revoked == outdated == {"result": None, "unavailable": True}
     assert no_result == {"result": None, "error": "確認できません"}
     reader_state.prune_reader_chat({}, [])
+    assert reader_state.hide_unconfirmed_reader_chat(evidence)
+    assert current == {"result": None, "unavailable": True, "unverified": True}
+    assert revoked == outdated == {"result": None, "unavailable": True}
+    assert no_result == {"result": None, "error": "確認できません"}
+    assert "reader_excerpt" not in evidence
+    assert not reader_state.hide_unconfirmed_reader_chat({"reader_turns": [{"result": {"citations": []}}]})
+    assert not reader_state.hide_unconfirmed_reader_chat({})
+    assert reader_state.hide_unconfirmed_reader_chat({"reader_native": {"range": "A1"}})
     reader_state.clear_reader_chat(evidence)
     assert evidence == {"other": 42}
 

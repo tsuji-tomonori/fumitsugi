@@ -336,13 +336,47 @@ async function sameDocumentRevision(browser, writer, portal, imported, browserOp
     const stored = await readerApi(exact,200);
     assertStyled(stored.sections[0].text);
     const literal = '<span data-answer-probe="literal">合成の文字列</span>';
-    await read.route("**/api/answers",route=>route.fulfill({status:200,json:{...ai,answer:literal}}),{times:1});
-    await pane.getByRole("textbox",{name:"質問を入力"}).fill("回答をそのまま文字で表示");
-    await respond(read,"/api/answers",pane.getByRole("button",{name:"質問する",exact:true}),200);
-    const probe = pane.locator(".reader-turn h3 + p").last();
-    await probe.getByText(literal,{exact:true}).waitFor();
-    assert.equal(await probe.innerText(),literal);
-    assert.equal(await read.locator("[data-answer-probe]").count(),0);
+    const literalQuestion = "回答をそのまま文字で表示";
+    // ダウンロード後も前面の読者と実タッチを使用する。非表示の回答は製品仕様で破棄される。
+    await read.bringToFront();
+    await read.waitForFunction(()=>document.visibilityState==="visible");
+    await read.route("**/api/answers",route=>{
+      assert.deepEqual(route.request().postDataJSON(),{query:literalQuestion,document});
+      return route.fulfill({status:200,json:{...ai,answer:literal}});
+    },{times:1});
+    await pane.getByRole("textbox",{name:"質問を入力"}).fill(literalQuestion);
+    // 回答HTTPの受信と、現在の公開版・閲覧権限を再確認したHTTPの両方が必要。
+    const permission = read.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method()==="GET" && url.pathname==="/api/catalog" &&
+        url.searchParams.getAll("references").includes(document);
+    });
+    try {
+      const [reply,checked] = await Promise.all([
+        respond(read,"/api/answers",pane.getByRole("button",{name:"質問する",exact:true}),200,"POST",activateReader),
+        permission,
+      ]);
+      assert.equal(reply.answer,literal);
+      assert.deepEqual(reply.citations,ai.citations);
+      assert.equal(checked.status(),200);
+      assert.deepEqual((await checked.json()).permitted.map(row=>[row.id,row.revision,!!row.requires_request]),
+        [[document,pending.draft,false]],"[demo145-literal-current-permission]");
+      const turn = pane.locator(".reader-turn").last();
+      await turn.locator(".reader-question").getByText(literalQuestion,{exact:true}).waitFor();
+      const probe = turn.locator("h3 + p");
+      await probe.getByText(literal,{exact:true}).waitFor();
+      assert.equal(await probe.innerText(),literal);
+      assert.equal(await read.locator("[data-answer-probe]").count(),0);
+    } catch(error) {
+      console.error("[demo145-literal-diagnostic]",JSON.stringify(await read.evaluate(()=>({
+        visible:document.visibilityState,open:document.querySelector(".reader-ai")?.open,
+        busy:document.querySelector(".reader-ask")?.getAttribute("aria-busy"),
+        feedback:document.querySelector("[data-reader-answer-feedback]")?.textContent,
+        turns:document.querySelectorAll(".reader-turn").length,
+        url:location.hash,
+      }))));
+      throw error;
+    }
     const retained = await readerApi(exact,200);
     assert.equal(retained.id,stored.id);
     assert.deepEqual(retained.sections,stored.sections);

@@ -35,6 +35,7 @@ OWNERS = {
     "governance_ui.save_policy": ("メタデータ・承認設定", "手動送信"),
     "reader.fill_cover": ("文書", "表紙の自動読込"),
     "reader_ai.ask_reader": ("文書", "手動送信"),
+    "reader_ai.recheck_reader_citations": ("文書", "質問後に表示する会話の引用版を再認可して読込"),
     "native_export_ui.fresh": ("文書", "公開表の出力・印刷前に固定版を再認可して読込"),
     "review_ui.propose": ("レビュー", "手動送信"),
     "review_ui.approve": ("レビュー", "手動送信"),

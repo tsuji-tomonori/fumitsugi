@@ -810,6 +810,13 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False):
                     else:
                         alias.removeAttribute("aria-busy")
 
+            if not inline_label and (side := trigger.closest(".reading-side")):
+                bounds = trigger.getBoundingClientRect()
+                limit = min(window.innerHeight, side.getBoundingClientRect().bottom)
+                status = trigger.nextElementSibling
+                if bounds.bottom > 0 and bounds.top < limit and status.getBoundingClientRect().bottom > limit:
+                    status.scrollIntoView(False)
+
         show("loading", "取得中…")
         try:
             await download(doc["document"], name, False, doc["id"])
