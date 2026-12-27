@@ -118,7 +118,23 @@ def test_evidence_fan_in():
     assert all(not jobs[name].get("needs") for name in (*sources[1:-2], "distribution-capture", "native-browser"))
     assert jobs["distribution-guides"]["needs"] == ["distribution-capture"]
     assert jobs["distribution-core"]["needs"] == ["distribution-capture", "distribution-guides"]
-    assert jobs["distribution-capture"]["timeout-minutes"] == jobs["distribution-guides"]["timeout-minutes"] == 25
+    capture_job = jobs["distribution-capture"]
+    assert capture_job["timeout-minutes"] == 35
+    assert jobs["distribution-guides"]["timeout-minutes"] == 25
+    (capture_step,) = [step for step in capture_job["steps"] if "--part capture" in step.get("run", "")]
+    assert capture_step["timeout-minutes"] == 32
+    assert capture_job["timeout-minutes"] - capture_step["timeout-minutes"] == 3
+    (seal,) = [step for step in capture_job["steps"] if "core_capture seal ." in step.get("run", "")]
+    (upload,) = [step for step in capture_job["steps"] if step.get("id") == "upload"]
+    assert (
+        capture_job["steps"].index(capture_step)
+        < capture_job["steps"].index(seal)
+        < capture_job["steps"].index(upload)
+    )
+    # 時間切れでも中間証跡を成功扱いせず、封印・正式原本の転送に進まない。
+    assert all("if" not in step and "continue-on-error" not in step for step in (capture_step, seal, upload))
+    assert "continue-on-error" not in capture_job
+    assert upload["with"]["if-no-files-found"] == "error"
     assert set(jobs["distribution"]["needs"]) == {"distribution-core", "native-browser"}
     assert jobs["distribution-core"]["timeout-minutes"] == jobs["native-browser"]["timeout-minutes"] == 25
     parts = ("native-coverage-a", "native-coverage-b", "native-coverage-c")

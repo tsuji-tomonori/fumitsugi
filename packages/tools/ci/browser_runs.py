@@ -68,7 +68,13 @@ def run(source, workers, report=RUN_RECEIPT, runner=execute, *, stages=tuple(COM
     report.unlink(missing_ok=True)
 
     def chain(*stages):
-        return [{"id": stage, "result": "成功", "elapsed_ms": runner(stage)} for stage in stages]
+        rows = []
+        for stage in stages:
+            print(f"Browser stage {stage} start", flush=True)
+            elapsed = runner(stage)
+            print(f"Browser stage {stage} complete ({elapsed} ms)", flush=True)
+            rows.append({"id": stage, "result": "成功", "elapsed_ms": elapsed})
+        return rows
 
     if stages == GUIDE_STAGES:
         rows = []

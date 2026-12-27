@@ -296,7 +296,8 @@ jobs:
       digest: ${{ steps.upload.outputs.artifact-digest }}
       attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 全原画・赤枠検査を維持する。2026-12-27の25分打切りではportal最終導線まで進行していた。
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -315,6 +316,7 @@ jobs:
           uv run --locked --all-groups python -m packages.tools.testing.frontend_build_coverage build "$RUNNER_TEMP/frontend-build-coverage"
           node packages/tools/testing/frontend_browser_coverage.cjs --check-flow-anchors
       - name: ブラウザーで公開・引用・閲覧集計を確認
+        timeout-minutes: 32
         env:
           BROWSER_DOWNLOAD_REPORT: build/browser-download.json
         run: |

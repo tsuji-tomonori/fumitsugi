@@ -1173,7 +1173,7 @@ def test_quint_shard_plan(tmp_path, expected_error):
         implementation_bindings(junit, sha, sha)
 
 
-def test_browser_run_inventory(tmp_path, expected_error):
+def test_browser_run_inventory(tmp_path, expected_error, capsys):
     """ブラウザー試験は分割しても全工程を一度ずつ行い、画像の親工程を待ち、欠落・重複・別の実行を拒否する。"""
     from threading import Event
 
@@ -1214,6 +1214,11 @@ def test_browser_run_inventory(tmp_path, expected_error):
         check_receipt(receipt, source)
     assert inventories[0] == inventories[1]
     assert tuple(row["id"] for row in inventories[0]) == tuple(COMMANDS)
+    logs = capsys.readouterr().out.splitlines()
+    for stage in COMMANDS:
+        assert (
+            logs.count(f"Browser stage {stage} start") == logs.count(f"Browser stage {stage} complete (0 ms)") == 2
+        )
 
     captured, rebuilt = tmp_path / "captured", tmp_path / "rebuilt"
     captured.mkdir()
@@ -1247,6 +1252,25 @@ def test_browser_run_inventory(tmp_path, expected_error):
         with expected_error(RuntimeError, match="撮影失敗"):
             run(source, 2, report, failed)
         assert not report.exists()
+        log = capsys.readouterr().out
+        assert f"Browser stage {failed_stage} start" in log
+        assert f"Browser stage {failed_stage} complete" not in log and "Browser stage demo start" not in log
+
+    # 工程の時間切れも通常の失敗と同様に、前回の成功原本で置き換えられない。
+    report.write_text(json.dumps(receipt))
+
+    def timed_out(name):
+        if name == "portal":
+            raise subprocess.TimeoutExpired(["node", "portal.cjs"], 32 * 60)
+        assert name != "demo", "撮影時間切れ後にデモ比較を実行した"
+        return 0
+
+    with expected_error(subprocess.TimeoutExpired):
+        run(source, 2, report, timed_out)
+    assert not report.exists()
+    log = capsys.readouterr().out
+    assert "Browser stage portal start" in log and "Browser stage portal complete" not in log
+    assert "Browser stage demo start" not in log
 
 
 def test_guide_range_probe(tmp_path, expected_error):
