@@ -216,6 +216,7 @@ jobs:
         if: steps.current.outputs.deploy == 'true'
         env:
           INVOKER: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          FUMITSUGI_NATIVE_DEPLOYMENT_GATE: ${{ runner.temp }}/aliases/graph-gate.json
         run: |
           test ! -e packages/frontend/dist
           cp -R "$RUNNER_TEMP/verified-distribution/build/verified-site" packages/frontend/dist

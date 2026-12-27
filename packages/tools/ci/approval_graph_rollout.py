@@ -13,6 +13,7 @@ from zipfile import ZipFile
 from packages.infra.approval_graph_floor import (
     GRAPH_FORMAT,
     deployment_configuration,
+    deployment_identity,
     floor_record,
     graph_configuration,
 )
@@ -87,7 +88,7 @@ def verify_archive(archive, metadata, name):
         return json.loads(files.read("verified.json"))
 
 
-def get_proof(repository, floor, *, joint=False):
+def get_proof(repository, floor, *, joint=False, include_identity=False):
     """GitHub Actionsの成功した本番実行から、ダイジェスト付きの成果物だけを取得する。"""
 
     def gh(*args):
@@ -115,7 +116,14 @@ def get_proof(repository, floor, *, joint=False):
         from packages.tools.ci.native_spreadsheet_floor import read_proof
 
         return read_proof(
-            run, jobs, meta, raw, repository=repository, run_id=floor["production_run"], sha=floor["source_sha"]
+            run,
+            jobs,
+            meta,
+            raw,
+            repository=repository,
+            run_id=floor["production_run"],
+            sha=floor["source_sha"],
+            include_identity=include_identity,
         )
     return verify_archive(raw, meta, name)
 
@@ -187,6 +195,43 @@ def verify_after(config, pins, current):
         raise ValueError("配備した互換性床の版と配備元が一致しません。")
 
 
+def native_gate_record(config, pins, previous, proof):
+    """直前OFF G6を確認した共同床から、同一配布へ引き渡す証跡を組み立てる。
+
+    本番機能probe・片付け準備が未完了のため、現行runはこの証跡をまだ発行しない。
+    """
+    from packages.tools.ci.native_spreadsheet_floor import api_marker, gate, stored_floor
+
+    identity = deployment_identity()
+    api = api_marker(previous)
+    if (
+        api["native_spreadsheet_enabled"]
+        or not config["native_spreadsheet"]["enabled"]
+        or config["approval_graph"]["enabled"] is not api["approval_graph_enabled"]
+        or config["approval_graph"]["activation_run"] != api["approval_graph_activation_run"]
+        or pins
+    ):
+        raise ValueError("実本番表計算の初回有効化は単独で行ってください。")
+    result = gate(config, pins, previous, activation={"native_spreadsheet": proof})
+    proof_id = proof.get("proof_identity") if proof else None
+    if (
+        not isinstance(proof_id, dict)
+        or proof_id.get("repository") != identity["repository"]
+        or proof_id.get("source_sha") != previous["release_sha"]
+        or proof_id.get("run") != config["native_spreadsheet"]["activation_run"]
+    ):
+        raise ValueError("本番表計算の直前G6と成果物の実行証跡が必要です。")
+    return {
+        "deployment": identity,
+        "floor": result["floor"],
+        "features": config,
+        "previous_floor": stored_floor(previous),
+        "previous_release": previous["release_sha"],
+        "previous_api": api,
+        "proof": proof_id,
+    }
+
+
 def run(before, output, repository):
     from packages.tools.ci.native_spreadsheet_floor import (
         FEATURES,
@@ -203,6 +248,8 @@ def run(before, output, repository):
     config = deployment_configuration(
         Path("deploy/approval-graph.json"), Path("deploy/native-spreadsheet.json"), pins
     )
+    if config["native_spreadsheet"]["enabled"]:
+        deployment_identity()
     previous = json.loads(before.read_text())
     floor = config["approval_graph"]["floor"]
     stored = stored_floor(previous)
@@ -217,8 +264,14 @@ def run(before, output, repository):
                     "production_run": config[feature]["activation_run"],
                 },
                 joint=True,
+                **({"include_identity": True} if feature == "native_spreadsheet" else {}),
             )
     result = joint_gate(config, pins, previous, registration=registration, activation=activation)
+    if config["native_spreadsheet"]["enabled"]:
+        native_gate_record(config, pins, previous, activation.get("native_spreadsheet"))
+        # 実G6ではまだ表計算の書込み実測、原本・利用者等の安全な片付け、および
+        # 継続ONの前版G6を検証できない。合成証跡から本番ONの証跡を発行しない。
+        raise ValueError("表計算の本番編集はG6実測と片付け・継続配備の検証後に有効化します。")
     result["previous_release"] = previous.get("release_sha")
     result["previous_api"] = previous.get("functions", {}).get("Api")
     result["target_sha"] = os.environ["GITHUB_SHA"]

@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import os
 import re
 from importlib.util import resolve_name
 from pathlib import Path
@@ -182,3 +183,113 @@ def deployment_configuration(graph_file: Path, native_file: Path, pins):
     if native["enabled"] and native["activation_run"] == floor["production_run"]:
         raise ValueError("表計算の有効化には共同床を登録した後の本番検証が必要です。")
     return config
+
+
+NATIVE_ACTIVATION_ASSET = "native-activation.json"
+
+
+def deployment_identity():
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    sha = os.environ.get("GITHUB_SHA", "")
+    run = os.environ.get("GITHUB_RUN_ID", "")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "")
+    if (
+        not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
+        or not re.fullmatch("[a-f0-9]{40}", sha)
+        or (os.environ.get("VERIFIED_COMMIT") and os.environ["VERIFIED_COMMIT"] != sha)
+        or not re.fullmatch("[1-9][0-9]*", run)
+        or not re.fullmatch("[1-9][0-9]*", attempt)
+        or os.environ.get("GITHUB_ACTIONS") != "true"
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+        or os.environ.get("GITHUB_WORKFLOW_REF") != repository + "/.github/workflows/deploy.yml@refs/heads/main"
+        or os.environ.get("GITHUB_EVENT_NAME") not in ("push", "workflow_dispatch")
+    ):
+        raise ValueError("本番編集の配備実行・元SHAを確認してください。")
+    return {"repository": repository, "sha": sha, "run": int(run), "attempt": int(attempt)}
+
+
+def native_activation_payload(config, pins, root):
+    """保護された配備内の共同床G6判定と、実際のLambda読取り資材を照合する。"""
+    floor = coordinated_configuration(config, pins)
+    if not config["native_spreadsheet"]["enabled"]:
+        return None
+    gate_path = os.environ.get("FUMITSUGI_NATIVE_DEPLOYMENT_GATE")
+    if not gate_path:
+        raise ValueError("本番編集には共同床登録後のG6配備証跡が必要です。")
+    identity = deployment_identity()
+    temp = Path(os.environ.get("RUNNER_TEMP", ""))
+    expected = temp / "aliases/graph-gate.json"
+    if not temp.is_absolute() or Path(gate_path) != expected or expected.resolve() != expected:
+        raise ValueError("本番編集の保護配備が生成した証跡だけを使用してください。")
+    gate = json.loads(expected.read_text(encoding="utf-8"))
+    if not isinstance(gate, dict) or set(gate) != {
+        "deployment",
+        "floor",
+        "features",
+        "previous_floor",
+        "previous_release",
+        "previous_api",
+        "proof",
+    }:
+        raise ValueError("本番編集の共同床G6配備証跡を確認してください。")
+    if (
+        gate["deployment"] != identity
+        or type(gate["deployment"].get("run")) is not int
+        or type(gate["deployment"].get("attempt")) is not int
+        or floor_record(gate["floor"]) != floor
+        or floor_record(gate["previous_floor"]) != floor
+        or coordinated_configuration(gate["features"], pins) != floor
+        or gate["features"] != config
+        or floor["reader_contract"] != reader_contract(root)
+        or pins
+    ):
+        raise ValueError("本番編集の同一版・共同床・実配布資材が一致しません。")
+    prior = gate["previous_api"]
+    previous_sha = gate["previous_release"]
+    proof = gate["proof"]
+    native = config["native_spreadsheet"]
+    graph = config["approval_graph"]
+    if (
+        not isinstance(previous_sha, str)
+        or not re.fullmatch("[a-f0-9]{40}", previous_sha)
+        or previous_sha in (identity["sha"], floor["source_sha"])
+        or not isinstance(prior, dict)
+        or not isinstance(prior.get("version"), str)
+        or not re.fullmatch("[1-9][0-9]*", prior["version"])
+        or int(prior["version"]) <= floor["version"]
+        or prior.get("source_sha") != previous_sha
+        or not isinstance(prior.get("code_sha256"), str)
+        or not prior["code_sha256"]
+        or prior.get("reader_contract") != floor["reader_contract"]
+        or type(prior.get("approval_graph_format")) is not int
+        or prior["approval_graph_format"] != GRAPH_FORMAT
+        or type(prior.get("native_spreadsheet_format")) is not int
+        or prior["native_spreadsheet_format"] != NATIVE_READER_FORMAT
+        or prior.get("native_spreadsheet_enabled") is not False
+        or "native_spreadsheet_activation_run" not in prior
+        or prior["native_spreadsheet_activation_run"] is not None
+        or prior.get("approval_graph_enabled") is not graph["enabled"]
+        or "approval_graph_activation_run" not in prior
+        or prior["approval_graph_activation_run"] != graph["activation_run"]
+        or (graph["enabled"] and type(prior["approval_graph_activation_run"]) is not int)
+    ):
+        raise ValueError("本番編集の前に共同床登録済みOFFのAPIとサイトを確認してください。")
+    if (
+        not isinstance(proof, dict)
+        or set(proof) != {"repository", "source_sha", "run", "attempt", "artifact_id", "archive_sha256"}
+        or proof["repository"] != identity["repository"]
+        or proof["source_sha"] != previous_sha
+        or type(proof["run"]) is not int
+        or proof["run"] != native["activation_run"]
+        or proof["run"] == floor["production_run"]
+        or proof["run"] == identity["run"]
+        or any(type(proof[key]) is not int or proof[key] < 1 for key in ("attempt", "artifact_id"))
+        or not isinstance(proof["archive_sha256"], str)
+        or not re.fullmatch("[a-f0-9]{64}", proof["archive_sha256"])
+    ):
+        raise ValueError("本番編集の直前G6実行・試行・成果物を確認してください。")
+    root = root.resolve()
+    sources = reader_sources(root)
+    if any((root / name).resolve() != root / name for name in sources):
+        raise ValueError("本番編集の読取り資材に別配置への参照は許可しません。")
+    return {"format": 1, **gate, "reader_sources": sources}

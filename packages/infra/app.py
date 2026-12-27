@@ -69,9 +69,23 @@ from aws_cdk import aws_stepfunctions as sfn
 from aws_cdk import aws_stepfunctions_tasks as tasks
 
 if __package__:
-    from .approval_graph_floor import GRAPH_FORMAT, NATIVE_READER_FORMAT, deployment_configuration, reader_contract
+    from .approval_graph_floor import (
+        GRAPH_FORMAT,
+        NATIVE_ACTIVATION_ASSET,
+        NATIVE_READER_FORMAT,
+        deployment_configuration,
+        native_activation_payload,
+        reader_contract,
+    )
 else:
-    from approval_graph_floor import GRAPH_FORMAT, NATIVE_READER_FORMAT, deployment_configuration, reader_contract
+    from approval_graph_floor import (
+        GRAPH_FORMAT,
+        NATIVE_ACTIVATION_ASSET,
+        NATIVE_READER_FORMAT,
+        deployment_configuration,
+        native_activation_payload,
+        reader_contract,
+    )
 
 
 class PortalStack(Stack):
@@ -240,6 +254,18 @@ class PortalStack(Stack):
         contract = reader_contract(asset_root / "build/lambda")
         if approval_graph["floor"] is not None and approval_graph["floor"]["reader_contract"] != contract:
             raise ValueError("共同床の読取り契約と配備するAPIの保存形式が一致しません。")
+        native_activation = native_activation_payload(formats, pins, asset_root / "build/lambda")
+        activation_asset = asset_root / "build/lambda" / NATIVE_ACTIVATION_ASSET
+        if native_activation is not None:
+            expected_asset = json.dumps(native_activation, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            if (
+                not activation_asset.is_file()
+                or activation_asset.is_symlink()
+                or activation_asset.read_bytes() != expected_asset
+            ):
+                raise ValueError("本番編集のG6証跡と同一配布資材が一致しません。")
+        elif activation_asset.exists():
+            raise ValueError("無効化中の配布資材に本番編集のG6証跡を含められません。")
         backend = function(
             "ApiHandler",
             "packages.backend.src.api.handler",
@@ -254,7 +280,7 @@ class PortalStack(Stack):
                 "FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN": str(approval_graph["activation_run"] or 0),
                 "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": str(NATIVE_READER_FORMAT),
                 "FUMITSUGI_SHARED_READER_SHA256": contract,
-                "FUMITSUGI_NATIVE_SPREADSHEETS": "1" if native["enabled"] else "0",
+                "FUMITSUGI_NATIVE_SPREADSHEETS": "1" if native_activation is not None else "0",
                 "FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN": str(
                     native["floor"]["production_run"] if native["floor"] else 0
                 ),

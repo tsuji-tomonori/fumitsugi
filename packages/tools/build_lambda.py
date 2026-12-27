@@ -1,5 +1,7 @@
 import argparse
 import hashlib
+import json
+import os
 import shutil
 import ssl
 import subprocess
@@ -25,6 +27,24 @@ def database_layer(installed, dest):
                 archive.writestr(entry, file.read_bytes(), compress_type=ZIP_DEFLATED)
     for member in members:
         shutil.rmtree(member)
+
+
+def stamp_native_activation(staging, config_dir=Path("deploy")):
+    if os.environ.get("FUMITSUGI_NATIVE_DEPLOYMENT_GATE"):
+        from packages.infra.approval_graph_floor import (
+            NATIVE_ACTIVATION_ASSET,
+            deployment_configuration,
+            native_activation_payload,
+        )
+
+        pins = json.loads((config_dir / "rollback.json").read_text(encoding="utf-8"))
+        config = deployment_configuration(
+            config_dir / "approval-graph.json", config_dir / "native-spreadsheet.json", pins
+        )
+        if activation := native_activation_payload(config, pins, staging):
+            (staging / NATIVE_ACTIVATION_ASSET).write_text(
+                json.dumps(activation, sort_keys=True, separators=(",", ":")), encoding="utf-8"
+            )
 
 
 def build():
@@ -63,6 +83,7 @@ def build():
         for part in ("agent", "backend", "database", "model"):
             dest = staging / "packages" / part / "src"
             shutil.copytree(Path("packages") / part / "src", dest, ignore=shutil.ignore_patterns("__pycache__"))
+        stamp_native_activation(staging)
         if target.exists():
             shutil.rmtree(target)
         staging.rename(target)

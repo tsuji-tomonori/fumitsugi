@@ -2,6 +2,8 @@ import ast
 import hashlib
 import json
 import operator
+import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -483,6 +485,93 @@ COMPATIBILITY_TOOLS_REPORT = Path("build/compatibility-tools-coverage.json")
 COMPATIBILITY_RECEIPTS = ("native-spreadsheet-compatibility.json", "approval-graph-compatibility.json")
 
 
+def floor_configs(checkout, sha, *, current=False):
+    """床の変更は作業ツリーや証跡の自己申告ではなく、指定Git版の設定原本で判定する。"""
+    from packages.infra.approval_graph_floor import FEATURES
+
+    paths = {feature: "deploy/" + feature.replace("_", "-") + ".json" for feature in FEATURES}
+    if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{40}", sha):
+        raise ValueError("共同床の設定元SHAが不正です。")
+    try:
+        raw = subprocess.check_output(["git", "ls-tree", "-r", "-z", sha, "--", *paths.values()], cwd=checkout)
+        entries = {
+            name.decode(): meta.split()
+            for entry in raw.split(b"\0")
+            if entry
+            for meta, name in (entry.split(b"\t", 1),)
+        }
+        config = {}
+        for feature, filename in paths.items():
+            if filename not in entries and not current:
+                # 導入前のGit版に設定自体がない場合だけ、未登録・OFFとして扱う。
+                config[feature] = {"enabled": False, "floor": None, "activation_run": None}
+                continue
+            entry = entries.get(filename)
+            if entry is None or entry[:2] not in ([b"100644", b"blob"], [b"100755", b"blob"]):
+                raise ValueError("共同床の設定原本が不足または不正です。")
+            body = subprocess.check_output(["git", "show", sha + ":" + filename], cwd=checkout)
+            path = checkout / filename
+            if current and (path.is_symlink() or not path.is_file() or path.read_bytes() != body):
+                raise ValueError("共同床の設定原本と検査対象SHAが一致しません。")
+            config[feature] = json.loads(body)
+        return config
+    except (subprocess.CalledProcessError, OSError) as exc:
+        raise ValueError("共同床の設定元Git版を取得できません。") from exc
+
+
+def require_floor_transition(checkout, source, base, reader, matched):
+    """初登録または機能をONにする時だけ、実前版との別Git完全互換証跡を必須にする。"""
+    from packages.infra.approval_graph_floor import FEATURES, coordinated_configuration
+
+    sha = source["sha"]
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
+    if head != sha:
+        raise ValueError("共同床の検査対象SHAが一致しません。")
+    # 登録判定より前に実baseを照合する。偽のbase=HEADで設定遷移を隠せない。
+    if event_file := os.getenv("GITHUB_EVENT_PATH"):
+        event = json.loads(Path(event_file).read_text())
+        if source.get("event") == "pull_request":
+            pull = event.get("pull_request", {})
+            actual = pull.get("base", {}).get("sha"), pull.get("head", {}).get("sha")
+        elif source.get("event") == "push":
+            actual = event.get("before"), event.get("after")
+        elif source.get("event") == "schedule":
+            actual = (
+                subprocess.check_output(["git", "rev-parse", "HEAD^1"], cwd=checkout, text=True).strip(),
+                head,
+            )
+        else:
+            raise ValueError("共同床の実イベント種別が未登録です。")
+        if actual != (base, sha):
+            raise ValueError("共同床の実イベントの前版・候補SHAが一致しません。")
+    elif os.getenv("GITHUB_ACTIONS") == "true":
+        raise ValueError("共同床の実イベントが不足しています。")
+    previous = floor_configs(checkout, base)
+    current = floor_configs(checkout, sha, current=True)
+    previous_floor = coordinated_configuration(previous, {})
+    floor = coordinated_configuration(current, {})
+    initial = previous_floor is None and floor is not None
+    activation = any(current[feature]["enabled"] and not previous[feature]["enabled"] for feature in FEATURES)
+    if not initial and not activation:
+        return
+    if (
+        not matched
+        or base == sha
+        or (
+            subprocess.run(["git", "merge-base", "--is-ancestor", base, sha], cwd=checkout, check=False).returncode
+        )
+    ):
+        raise ValueError("共同床の登録・有効化には実前版との同一読取り契約・別Git互換検査が必要です。")
+    from packages.tools.testing.native_spreadsheet_compatibility import archived_reader_contract
+
+    if floor["reader_contract"] != reader or archived_reader_contract(checkout, sha) != reader:
+        raise ValueError("共同床の登録・有効化に使う読取り契約と候補Git原本が一致しません。")
+    if initial and (activation or floor["source_sha"] != base):
+        raise ValueError("共同床を有効化せず、実前版を床として先に登録してください。")
+    if activation and previous_floor != floor:
+        raise ValueError("共同床の登録済み前版を確認してください。")
+
+
 def verify_compatibility_tools(checkout, evidence_dir, report, source, attempt, base):
     """同じ旧版・OFF・新版で実行した互換性証跡の原本と、検査器の位置別下限を再照合する。"""
     from packages.infra.approval_graph_floor import NATIVE_READER_FORMAT, reader_contract
@@ -565,6 +654,7 @@ def verify_compatibility_tools(checkout, evidence_dir, report, source, attempt, 
         )
     ):
         raise ValueError("共同床の前後Git版・停止時の原本・監査索引の実測が一致しません。")
+    require_floor_transition(checkout, source, base, current_contract, matched)
     required = {
         "feature": "OFF",
         "pending_routes": "preserved",
