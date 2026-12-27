@@ -402,6 +402,71 @@ def check_precise_registered_references(tmp_path, monkeypatch):
         "packages.frontend.src.web_app.panel.other",
     }
 
+    # 固定tupleの実生成型を明示呼出へ接続する。再代入・曖昧な戻り・要素数不一致は推定しない。
+    put(
+        "packages/model/src/pair.py",
+        "class Grid:\n    def append(self): return 1\n    def unused(self): return 1\n",
+    )
+    put(
+        "tests/pair.py",
+        "from packages.model.src.pair import Grid\n"
+        "def model():\n    grid = Grid()\n    return grid, 'id'\n"
+        "def wrap():\n    grid, ident = model()\n    return grid, ident\n"
+        "def ambiguous(flag):\n    if flag: return Grid(), 'id'\n    return None, 'id'\n"
+        "def star(): return *[], Grid()\n"
+        "def generator():\n    yield Grid()\n    return Grid(), 'id'\n",
+    )
+    put(
+        "tests/test_pair.py",
+        "from tests.pair import model, wrap, ambiguous, star, generator\n"
+        "def test_pair():\n    grid, ident = model()\n    grid.append()\n"
+        "def test_wrapped():\n    grid, ident = wrap()\n    grid.append()\n"
+        "def test_rebound():\n    grid, ident = model()\n    grid = None\n    grid.append()\n"
+        "def test_ambiguous():\n    grid, ident = ambiguous(False)\n    grid.append()\n"
+        "def test_bad_arity():\n    grid, ident, another = model()\n    grid.append()\n"
+        "def test_unrelated():\n    grid, ident = model()\n    grid.other()\n"
+        "def test_shadow():\n    def model(): return None, None\n    grid, ident = model()\n    grid.append()\n"
+        "def test_star():\n    ident, grid = star()\n    grid.append()\n"
+        "def test_generator():\n    grid, ident = generator()\n    grid.append()\n",
+    )
+    registry = json.loads(Path("packages/tools/ci/conditions.json").read_text())
+    registry["QA"]["conditions"].update(
+        {
+            f"QA-{i:03}": f"test_{name}"
+            for i, name in enumerate(
+                (
+                    "pair",
+                    "wrapped",
+                    "rebound",
+                    "ambiguous",
+                    "bad_arity",
+                    "unrelated",
+                    "shadow",
+                    "star",
+                    "generator",
+                ),
+                7,
+            )
+        }
+    )
+    put("packages/tools/ci/conditions.json", json.dumps(registry))
+    pair_start = commit("Introduce independently registered tuple tests")
+    put(
+        "packages/model/src/pair.py",
+        "class Grid:\n    def append(self): return 2\n    def unused(self): return 2\n",
+    )
+    pair_changed = commit("Change tuple methods without recorded reason")
+    result = impact(pair_start, pair_changed)
+    assert set(result["links"]) == {"QA-007", "QA-008"}
+    assert all(row["symbols"] == ["packages.model.src.pair.Grid.append"] for row in result["links"].values())
+    assert result["untraced"] == ["packages.model.src.pair.Grid.unused"]
+    from packages.tools.ci.history import integration_reasons
+
+    assert integration_reasons(pair_changed, pair_start, {}) == {
+        "status": "Gitに明記なし（件名のみ）",
+        "entries": [],
+    }
+
 
 def test_pr_impact_declaration(expected_error):
     """機能追加・変更を要件・検査先に結び付け、影響なしの根拠欠落や受入IDの付け漏れを拒否する。"""

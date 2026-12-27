@@ -360,6 +360,73 @@ def own_scope(node):
             yield from own_scope(child)
 
 
+def tuple_flow(node, imported, owner):
+    """単一代入された固定tupleの明示的な要素だけを、生成型・呼出位置へ結ぶ。"""
+    if not isinstance(node, ast.FunctionDef) or node.decorator_list:
+        return (), ()
+    if any(item is not node and isinstance(item, (*DEFS, ast.Lambda)) for item in ast.walk(node)):
+        return (), ()
+    stores = defaultdict(int)
+    for item in own_scope(node):
+        if isinstance(item, ast.Name) and isinstance(item.ctx, (ast.Store, ast.Del)):
+            stores[item.id] += 1
+        elif isinstance(item, ast.arg):
+            stores[item.arg] += 1
+        elif isinstance(
+            item,
+            (
+                ast.Global,
+                ast.Nonlocal,
+                ast.Import,
+                ast.ImportFrom,
+                ast.MatchAs,
+                ast.MatchStar,
+                ast.MatchMapping,
+                ast.ExceptHandler,
+                ast.Yield,
+                ast.YieldFrom,
+                ast.Starred,
+            ),
+        ):
+            return (), ()
+    producers, observed = {}, []
+
+    def call(value):
+        raw = qualified(value.func) if isinstance(value, ast.Call) else ""
+        if not raw or stores[raw.partition(".")[0]]:
+            return ""
+        return bind(raw, imported, owner)
+
+    for index, statement in enumerate(node.body):
+        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+            continue
+        target = statement.targets[0]
+        if not (factory := call(statement.value)):
+            continue
+        if isinstance(target, ast.Name) and stores[target.id] == 1:
+            producers[target.id] = (factory, -1, 0)
+        elif isinstance(target, (ast.Tuple, ast.List)) and all(isinstance(item, ast.Name) for item in target.elts):
+            for position, item in enumerate(target.elts):
+                if stores[item.id] != 1:
+                    continue
+                producers[item.id] = (factory, position, len(target.elts))
+                for later in node.body[index + 1 :]:
+                    if isinstance(later, DEFS):
+                        continue
+                    for use in own_scope(later):
+                        if isinstance(use, ast.Call) and isinstance(use.func, ast.Attribute):
+                            if isinstance(use.func.value, ast.Name) and use.func.value.id == item.id:
+                                observed.append((factory, position, len(target.elts), use.func.attr))
+    returns = [item for item in own_scope(node) if isinstance(item, ast.Return)]
+    result = ()
+    if len(returns) == 1 and returns[0] is node.body[-1] and isinstance(returns[0].value, (ast.Tuple, ast.List)):
+        result = tuple(
+            producers.get(item.id, ("", -1, 0)) if isinstance(item, ast.Name) else (call(item), -1, 0)
+            for item in returns[0].value.elts
+        )
+    return result, tuple(observed)
+
+
 def scan(path, source):
     """ASTの定義単位の指紋と、実際に現れる参照・HTTP登録を取り出す。"""
     tree = ast.parse(source)
@@ -578,6 +645,7 @@ def scan(path, source):
             source_fragments=fragments,
             source_names=names,
             source_hash_reads=source_identity_paths(walked, constants, bindings, owner),
+            tuple_flow=tuple_flow(node, imported, owner),
             text="\n".join(lines[node.lineno - 1 : node.end_lineno]) if getattr(node, "lineno", None) else "",
         )
 
@@ -817,6 +885,18 @@ def collect(sha):
             return known_type(returned, (*trail, candidate))
         return None
 
+    def tuple_type(factory, position, count, trail=()):
+        target = lookup(factory)
+        if position == -1:
+            return target if target in classes else None
+        if target not in nodes or target in trail:
+            return None
+        items, _observed = nodes[target]["tuple_flow"]
+        if count != len(items) or position >= len(items):
+            return None
+        producer, slot, arity = items[position]
+        return tuple_type(producer, slot, arity, (*trail, target)) if producer else None
+
     # 引数型は明示された単一の静的呼出からだけ結ぶ。可変の呼出・曖昧な複数呼出は展開しない。
     callsites = defaultdict(list)
     for entry in nodes.values():
@@ -881,6 +961,9 @@ def collect(sha):
             if found := lookup(ref):
                 edges[key].add(found)
             edges[key].update(visitor_dispatch(ref))
+        for factory, position, count, method in entry["tuple_flow"][1]:
+            if (kind := tuple_type(factory, position, count)) and (found := lookup(kind + "." + method)):
+                edges[key].add(found)
         edges[key].update(asset_targets(entry["literals"], entry["path"], assets.keys()))
         for module in entry["python_modules"]:
             edges[key].update(target for ref in entrypoints.get(module, ()) if (target := lookup(ref)))
