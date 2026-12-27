@@ -1,7 +1,9 @@
 """表ファイルをネットワークや実行を伴わず、上限付きで新しいセル候補へ変換する。"""
 
+import copy
 import csv
 import io
+import json
 import math
 import posixpath
 import re
@@ -152,7 +154,44 @@ def sheet_model(name, height, width):
     }
 
 
-normalized_book_bytes = limits.normalized_book_bytes
+def normalized_book_bytes(book):
+    """保存既定値を含めた既存表と取込表のUTF-8バイト見積。保存側も厳密に再検証する。"""
+    normal = copy.deepcopy(book)
+    for chart in normal.get("chart_views", []):
+        for key in ("range", "named", "pivot", "x_min", "x_max", "y_min", "y_max"):
+            chart.setdefault(key, None)
+        for key, default in (
+            ("orientation", "columns"),
+            ("scope", "all"),
+            ("x_label", ""),
+            ("y_label", ""),
+            ("unit", ""),
+            ("legend", True),
+            ("labels", True),
+            ("width", 640),
+            ("height", 360),
+        ):
+            chart.setdefault(key, default)
+    for table in normal["tables"]:
+        for sheet in table["sheets"]:
+            for axis in ("rows", "columns"):
+                sheet[axis] = [{"size": None, "frozen": False, **v} for v in sheet[axis]]
+            for key in ("merges", "pivots", "charts"):
+                sheet.setdefault(key, [])
+            for cell in sheet["cells"]:
+                for key in ("formula", "result", "style"):
+                    cell.setdefault(key, None)
+                if cell["style"] is not None:
+                    cell["style"] = {
+                        "number_format": None,
+                        "alignment": None,
+                        "background": None,
+                        "foreground": None,
+                        "bold": False,
+                        "borders": {},
+                        **cell["style"],
+                    }
+    return len(json.dumps(normal, ensure_ascii=False, separators=(",", ":")).encode())
 
 
 def normalized_import_bytes(sheet):

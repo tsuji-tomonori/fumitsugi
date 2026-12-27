@@ -122,7 +122,7 @@ def test_native_capacity_shared_contract_and_candidate():
     data = large["tables"][0]["sheets"][0]
     assert len(data["cells"]) == 3000 <= c["cells"]
     assert sum(bool(cell.get("formula")) for cell in data["cells"]) == 999
-    assert limits.normalized_book_bytes(large) == 402986 <= c["workbook_bytes"]
+    assert imp.normalized_book_bytes(large) == 402986 <= c["workbook_bytes"]
     assert (
         limits.PERF_SAMPLES == 30
         and limits.CANDIDATE_INPUT_P95_MS == 100

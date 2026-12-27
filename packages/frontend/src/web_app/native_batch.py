@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 if __package__:
+    from packages.model.src.spreadsheet_import import normalized_book_bytes
+
     from .native_borders import DIAGONALS, SIDES, Borders, owners
     from .native_data_model import data_engine, limit_engine
     from .native_format import InputValueError, display, raw_text, typed_special
@@ -20,6 +22,7 @@ else:
     from native_formula import calculated, engine, protected
     from native_merges import Merges, coordinates, overlaps, range_label
     from native_tables import typed_cell
+    from spreadsheet_import import normalized_book_bytes
 
 BLANK = {"kind": "blank", "value": None}
 LIMIT = limit_engine.CELLS
@@ -189,7 +192,7 @@ class Change:
     def finish(self):
         sheet = calculated(self.sheet)
         book = {"tables": [{"sheets": [sheet]}]}
-        if limit_engine.normalized_book_bytes(book) > limit_engine.WORKBOOK_BYTES:
+        if normalized_book_bytes(book) > limit_engine.WORKBOOK_BYTES:
             raise ValueError("表の保存容量を超えます。")
         return sheet
 

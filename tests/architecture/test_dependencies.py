@@ -179,6 +179,11 @@ def violations(path, source, screens):
             "packages.model.src.spreadsheet_workbook",
         }:
             forbidden = False
+        if (
+            path == BROWSER / "native_batch.py"
+            and name == "packages.model.src.spreadsheet_import.normalized_book_bytes"
+        ):
+            forbidden = False
         if path == BROWSER / "native_format.py" and name in {
             "packages.model.src.spreadsheet_display.FORMAT",
             "packages.model.src.spreadsheet_display.MARKDOWN_EMPHASIS",
