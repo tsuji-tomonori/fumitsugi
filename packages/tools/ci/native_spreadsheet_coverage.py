@@ -282,6 +282,7 @@ ANCHORS = {
 # draw_tableの通常セル値を実際に描画する分岐。装飾文字列用helperのspanは別の観測位置。
 PUBLIC_CELL_DRAW = "                                        t.span(text)"
 # 集計scopeが同じ場合も異なる場合も、確定したピボット行列をグラフへ渡す位置。
+PIVOT_SOURCE_SHEET = 'candidate["source_sheet"] = source["id"]'
 PIVOT_CHART_ROWS = 'return field_ids, result["headers"], matrix'
 
 TRAVEL_ANCHORS = {
@@ -555,7 +556,7 @@ def expected_anchors(phase):
                     "native_pivot_ui.py",
                     'raise ValueError("集計元シートの範囲を確認してください。")',
                 ),
-                "別シートを集計元に設定": ("native_pivot_ui.py", 'self.source["source_sheet"] = source["id"]'),
+                "別シートを集計元に設定": ("native_pivot_ui.py", PIVOT_SOURCE_SHEET),
                 "集計定義を確定": ("native_pivot_ui.py", "self.grid().save_pivot(config)"),
             }
         if phase.endswith("-recalc"):

@@ -814,6 +814,44 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         f"const exportAckRejection='{measure.EXPORT_ACK_REJECTION}';" in script
         and script.count("exportAckRejection,") == 1
     )
+    # The candidate must acquire the foreign sheet ID in its distinct branch, then
+    # pass validation before becoming the confirmed source. Reading the selection
+    # or visiting the conditional alone is not the cross-sheet assignment.
+    pivot_source = sources["native_pivot_ui.py"].read_text()
+    pivot_class = next(
+        n for n in ast.parse(pivot_source).body if isinstance(n, ast.ClassDef) and n.name == "PivotControls"
+    )
+    select_source = next(
+        n for n in pivot_class.body if isinstance(n, ast.FunctionDef) and n.name == "source_selected"
+    )
+    [pivot_assignment] = [
+        n
+        for n in ast.walk(select_source)
+        if isinstance(n, ast.Assign) and ast.dump(n) == ast.dump(ast.parse(measure.PIVOT_SOURCE_SHEET).body[0])
+    ]
+    [cross_sheet] = [
+        n
+        for n in ast.walk(select_source)
+        if isinstance(n, ast.If) and same_expr(n.test, 'source["id"] != grid.sheet["id"]')
+    ]
+    assert pivot_assignment in cross_sheet.body and not cross_sheet.orelse
+    [source_validation] = [
+        n
+        for n in ast.walk(select_source)
+        if isinstance(n, ast.Call)
+        and same_expr(
+            n,
+            "checked_input(self.node(self.source_field), lambda: self.populate_columns(grid, candidate))",
+        )
+    ]
+    confirmation = ast.parse("self.source, self.confirmed_source = candidate, self.source_inputs()").body[0]
+    [source_confirmation] = [
+        n for n in ast.walk(select_source) if isinstance(n, ast.Assign) and ast.dump(n) == ast.dump(confirmation)
+    ]
+    assert cross_sheet.lineno < pivot_assignment.lineno < source_validation.lineno < source_confirmation.lineno
+    assert measure.PIVOT_SOURCE_SHEET == 'candidate["source_sheet"] = source["id"]'
+    assert f"const pivotSourceSheet='{measure.PIVOT_SOURCE_SHEET}';" in script
+    assert script.count("pivotSourceSheet,") == 1
     # Actual committed sources and an independently constructed positional unit receipt.
     # This verifies the checker and its false-positive boundary, not browser execution itself.
     targeted = {
@@ -832,6 +870,18 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         ),
         "export-1280-preview": ("同意のない出力を拒否", "native_export_ui.py", ack_error.lineno, ack_guard.lineno),
         "export-320-preview": ("同意のない出力を拒否", "native_export_ui.py", ack_error.lineno, ack_guard.lineno),
+        "sheets-1280-pivot": (
+            "別シートを集計元に設定",
+            "native_pivot_ui.py",
+            pivot_assignment.lineno,
+            cross_sheet.lineno,
+        ),
+        "sheets-320-pivot": (
+            "別シートを集計元に設定",
+            "native_pivot_ui.py",
+            pivot_assignment.lineno,
+            cross_sheet.lineno,
+        ),
     }
     exact_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     changed_labels = {phase: label for phase, (label, _, _, _) in targeted.items()}
@@ -840,7 +890,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
         for phases in measure.PHASES.values()
         for phase in phases
         for label, (_, expression) in measure.expected_anchors(phase).items()
-        if expression in {measure.FORMULA_COMMIT, measure.EXPORT_ACK_REJECTION}
+        if expression in {measure.FORMULA_COMMIT, measure.EXPORT_ACK_REJECTION, measure.PIVOT_SOURCE_SHEET}
     } == changed_labels
     for phase, (label, name, real, nearby) in targeted.items():
         receipt = {"sha": exact_sha, "source_inventory": {}, "flow_trace": {}, "files": {}}
