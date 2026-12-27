@@ -412,8 +412,242 @@ def unit_scope(path, selected):
     raise ValueError(f"単体・専用計測の未分類ソース: {path}")
 
 
+ENCODER_TOOLS = tuple(
+    f"packages/tools/testing/{name}.py" for name in ("encoder_probe", "encoder_journey", "encoder_unit")
+)
+ENCODER_TOOLS_RUNNER = "tests/encoder_tools_runner.py"
+ENCODER_TOOLS_REPORT = Path("build/evidence/encoder-tools-coverage.json")
+
+
+def verify_encoder_tools(checkout, evidence_dir, report, source):
+    """実encoder・単体の原本と独立した検査器位置を、同一checkoutで照合する。"""
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    paths = [
+        *(checkout / name for name in (*ENCODER_TOOLS, ENCODER_TOOLS_RUNNER)),
+        *(evidence_dir / name for name in ("encoder.json", "encoder-unit-coverage.json")),
+    ]
+    if any(not path.is_file() or path.is_symlink() for path in paths):
+        raise ValueError("encoder検査器の配布正本または実測記録が不足しています。")
+    hashes = {name: digest(checkout / name) for name in ENCODER_TOOLS}
+    receipts = {name: digest(evidence_dir / name) for name in ("encoder.json", "encoder-unit-coverage.json")}
+    if (
+        set(report) != {"source", "source_hashes", "runner_sha256", "existing_receipts", "coverage"}
+        or report.get("source") != source
+        or report.get("source_hashes") != hashes
+        or report.get("runner_sha256") != digest(checkout / ENCODER_TOOLS_RUNNER)
+        or report.get("existing_receipts") != receipts
+    ):
+        raise ValueError("encoder検査器の配布元・実行・既存実測記録が一致しません。")
+    return dedicated_tool_positions(checkout, report.get("coverage", {}), ENCODER_TOOLS, "encoder検査器")
+
+
+def dedicated_tool_positions(checkout, measured, names, label):
+    from coverage.parser import PythonParser
+
+    if measured.get("meta", {}).get("branch_coverage") is not True:
+        raise ValueError(f"{label}の分岐測定がありません。")
+    files = measured.get("files", {})
+    inventory(files, set(names), exact=True)
+    limits = tomllib.loads((checkout / "pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
+    result = {}
+    for name, row in files.items():
+        verify_file_details(name, row)
+        parser = PythonParser(text=(checkout / name).read_text(), filename=name)
+        parser.parse_source()
+        branch_starts = {line for line, count in parser.exit_counts().items() if count > 1}
+        expected_arcs = {arc for arc in parser.arcs() if arc[0] in branch_starts}
+        lines = (
+            coverage_points(row, "executed_lines", name) - coverage_points(row, "excluded_lines", name)
+        ) | coverage_points(row, "missing_lines", name)
+        arcs = coverage_points(row, "executed_branches", name) | coverage_points(row, "missing_branches", name)
+        if lines != parser.statements or arcs != expected_arcs or parser.excluded != set(row["excluded_lines"]):
+            raise ValueError(f"{label}の実ソース分母が不一致です: {name}")
+        counts = {
+            metric: (row["summary"][covered], row["summary"][total])
+            for metric, (covered, total) in METRICS.items()
+        }
+        require_floors(name, counts, limits)
+        result[name] = counts
+    return result
+
+
+COMPATIBILITY_TOOLS = (
+    "packages/tools/testing/native_spreadsheet_compatibility.py",
+    "packages/tools/testing/approval_graph_compatibility.py",
+)
+COMPATIBILITY_TOOLS_RUNNER = "tests/compatibility_tools_runner.py"
+COMPATIBILITY_TOOLS_REPORT = Path("build/compatibility-tools-coverage.json")
+COMPATIBILITY_RECEIPTS = ("native-spreadsheet-compatibility.json", "approval-graph-compatibility.json")
+
+
+def verify_compatibility_tools(checkout, evidence_dir, report, source, attempt, base):
+    """同じ旧版・OFF・新版で実行した互換性証跡の原本と、検査器の位置別下限を再照合する。"""
+    from packages.infra.approval_graph_floor import NATIVE_READER_FORMAT, reader_contract
+    from packages.tools.testing.native_spreadsheet_compatibility import LEGACY, LEGACY_READER
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    paths = [
+        *(checkout / name for name in (*COMPATIBILITY_TOOLS, COMPATIBILITY_TOOLS_RUNNER)),
+        *(evidence_dir / name for name in COMPATIBILITY_RECEIPTS),
+    ]
+    if any(not path.is_file() or path.is_symlink() for path in paths):
+        raise ValueError("互換検査器の正本または実行記録が不足しています。")
+    if (
+        set(report)
+        != {"source", "attempt", "base", "source_hashes", "runner_sha256", "existing_receipts", "coverage"}
+        or report["source"] != source
+        or type(report["attempt"]) is not int
+        or report["attempt"] != attempt
+        or type(attempt) is not int
+        or attempt < 1
+        or report["base"] != base
+        or report["source_hashes"] != {name: digest(checkout / name) for name in COMPATIBILITY_TOOLS}
+        or report["runner_sha256"] != digest(checkout / COMPATIBILITY_TOOLS_RUNNER)
+        or report["existing_receipts"] != {name: digest(evidence_dir / name) for name in COMPATIBILITY_RECEIPTS}
+    ):
+        raise ValueError("互換検査器の実行元・試行・旧版・実測原本が一致しません。")
+    native, graph = [json.loads((evidence_dir / name).read_text()) for name in COMPATIBILITY_RECEIPTS]
+    if (
+        native.get("candidate") != source["sha"]
+        or native.get("legacy") != LEGACY
+        or native.get("legacy_reader") != LEGACY_READER
+        or native.get("reader_contract") != reader_contract(checkout)
+        or native.get("native_reader_format") != NATIVE_READER_FORMAT
+        or native.get("production_activation") is not False
+        or native.get("scope") != "synthetic-only"
+        or native.get("legacy_reader_http_statuses") != [409, 409, 409]
+        or native.get("cases") != ["legacy", "off", "on", "old-client", "pending", "rollback-off", "restore-on"]
+        or type(native.get("verified_immutable_versions")) is not int
+        or native["verified_immutable_versions"] < 3
+    ):
+        raise ValueError("表計算互換の旧版・OFF・原本保全の実測が一致しません。")
+    required = {
+        "feature": "OFF",
+        "pending_routes": "preserved",
+        "delete": "refused",
+        "legacy_vote": "refused",
+        "settings": "refused",
+        "publication": "joined",
+        "access": "joined",
+        "storage": "verified",
+    }
+    old, floor = graph.get("old", {}), graph.get("floor", {})
+    if (
+        graph.get("current") != source["sha"]
+        or graph.get("previous") != base
+        or any(floor.get(key) != value for key, value in required.items())
+        or old.get("rejected_operations_unchanged") is not True
+        or type(old.get("legacy_vote")) is not int
+        or old["legacy_vote"] < 400
+        or type(old.get("graph_aware")) is not bool
+        or old["graph_aware"]
+        and (old.get("workspace") != 200 or old.get("delete_references", 0) < 1)
+    ):
+        raise ValueError("並列承認互換の旧版・OFF・拒否・合流実測が一致しません。")
+    for row, status in ((old, old.get("workspace")), (floor, 200)):
+        if type(row.get("audit_index")) is not bool or row.get("read_audit") != (
+            (2 if row["audit_index"] else 1) if status == 200 else 0
+        ):
+            raise ValueError("互換検査の監査原本と索引の確定行が一致しません。")
+    return dedicated_tool_positions(checkout, report["coverage"], COMPATIBILITY_TOOLS, "互換検査器")
+
+
+SYNTHETIC_TOOL = "packages/tools/testing/synthetic_lifecycle.py"
+SYNTHETIC_TOOL_RUNNER = "tests/synthetic_tools_runner.py"
+SYNTHETIC_TOOL_REPORT = Path("build/synthetic-lifecycle-coverage.json")
+
+
+def verify_synthetic_tools(checkout, evidence_dir, report, source, attempt):
+    """同じ実行の合成構成と実Moto経路の証跡、検査器のロック・位置・下限を再照合する。"""
+    from packages.tools.testing.synthetic_lifecycle import REPORT, TEMPLATE, verify
+
+    sources = (SYNTHETIC_TOOL, SYNTHETIC_TOOL + ".lock", SYNTHETIC_TOOL_RUNNER)
+    receipts = (REPORT, TEMPLATE)
+    paths = [*(checkout / name for name in sources), *(evidence_dir / name for name in receipts)]
+    if any(not path.is_file() or path.is_symlink() for path in paths):
+        raise ValueError("合成検査器のソース・ロックまたは実測原本が不足しています。")
+    if (
+        set(report) != {"source", "attempt", "sources", "receipts", "coverage"}
+        or report["source"] != source
+        or type(report["attempt"]) is not int
+        or report["attempt"] != attempt
+        or type(attempt) is not int
+        or attempt < 1
+        or report["sources"]
+        != {name: hashlib.sha256((checkout / name).read_bytes()).hexdigest() for name in sources}
+        or report["receipts"]
+        != {name: hashlib.sha256((evidence_dir / name).read_bytes()).hexdigest() for name in receipts}
+    ):
+        raise ValueError("合成検査器の版・試行・原本が一致しません。")
+    verify(json.loads((evidence_dir / REPORT).read_text()), evidence_dir / TEMPLATE, source, attempt)
+    return dedicated_tool_positions(checkout, report["coverage"], (SYNTHETIC_TOOL,), "合成検査器")
+
+
+FAILURE_TOOL = "packages/tools/testing/failure_delivery.py"
+FAILURE_TOOL_RUNNER = "tests/failure_tools_runner.py"
+FAILURE_TOOL_REPORT = Path("build/failure-delivery-coverage.json")
+
+
+def verify_failure_tools(checkout, evidence_dir, report, source, attempt):
+    """実Moto障害配信記録と同版ロック・構成・位置・下限を照合する。実メールやAWS実測とは区別する。"""
+    from packages.tools.testing.failure_delivery import REPORT, verify_delivery
+    from packages.tools.testing.synthetic_lifecycle import TEMPLATE
+
+    sources = (FAILURE_TOOL, FAILURE_TOOL + ".lock", FAILURE_TOOL_RUNNER, SYNTHETIC_TOOL_RUNNER)
+    receipts = (REPORT, TEMPLATE)
+    paths = [*(checkout / name for name in sources), *(evidence_dir / name for name in receipts)]
+    if any(not path.is_file() or path.is_symlink() for path in paths):
+        raise ValueError("障害配信検査器のソース・ロックまたは実測原本が不足しています。")
+    if (
+        set(report) != {"source", "attempt", "sources", "receipts", "coverage"}
+        or report["source"] != source
+        or type(report["attempt"]) is not int
+        or report["attempt"] != attempt
+        or type(attempt) is not int
+        or attempt < 1
+        or report["sources"]
+        != {name: hashlib.sha256((checkout / name).read_bytes()).hexdigest() for name in sources}
+        or report["receipts"]
+        != {name: hashlib.sha256((evidence_dir / name).read_bytes()).hexdigest() for name in receipts}
+    ):
+        raise ValueError("障害配信検査器の版・試行・実測原本が一致しません。")
+    verify_delivery(json.loads((evidence_dir / REPORT).read_text()), evidence_dir / TEMPLATE, source, attempt)
+    return dedicated_tool_positions(checkout, report["coverage"], (FAILURE_TOOL,), "障害配信検査器")
+
+
 # These entries describe required producers, not claims that a run passed.
 DEDICATED_COVERAGE = {
+    FAILURE_TOOL: (
+        "architecture",
+        "build/failure-delivery-coverage.json",
+        "既存ロック済み実Moto障害配信と独立フィルター境界検査の位置別測定（実AWSではない）",
+    ),
+    SYNTHETIC_TOOL: (
+        "architecture",
+        "build/synthetic-lifecycle-coverage.json",
+        "既存の実Moto経路と合成構成の正負検査を同一ソースで位置別に測定",
+    ),
+    **{
+        name: (
+            "replay",
+            "build/evidence/compatibility-tools-coverage.json",
+            "旧・新版の同一DB実CLI/子処理を独立位置別に測定",
+        )
+        for name in COMPATIBILITY_TOOLS
+    },
+    **{
+        name: (
+            "distribution",
+            ENCODER_TOOLS_REPORT.as_posix(),
+            "同一実encoder実行に連動した独立検査器の位置別下限",
+        )
+        for name in ENCODER_TOOLS
+    },
     "packages/model/encoder/handler.py": (
         "distribution",
         "build/evidence/encoder-unit-coverage.json",
@@ -512,10 +746,15 @@ def scope_inventory(files):
     return {"counts": counts, "files": rows, "scope": "測定対象の分類。個別証跡を未照合のため合格を意味しない。"}
 
 
-def scope_rows(files):
-    """全体報告に含まれた正本を、単体設定および専用計測と行単位で照合する。"""
+def scope_rows(files, *, require_registered=False):
+    """全体報告の正本を独立検査と照合する。正式ゲートは未登録を拒否し、診断表示は残す。"""
     selected = coverage_inventory(True)
     classified = scope_inventory(files)
+    if require_registered and classified["counts"]["unregistered"]:
+        missing = sorted(
+            path for path, row in classified["files"].items() if row["classification"] == "unregistered"
+        )
+        raise ValueError(f"独立単体または専用計測に未登録の正本: {missing}")
     return [
         "",
         "## 単体と専用計測の対象照合",
@@ -552,7 +791,7 @@ def scope_rows(files):
     ]
 
 
-def coverage_report(path="build/coverage.json"):
+def coverage_report(path="build/coverage.json", *, require_registered=False):
     limits = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["fumitsugi"]["coverage"]
     report = json.loads(Path(path).read_text())
     files = report["files"]
@@ -630,7 +869,7 @@ def coverage_report(path="build/coverage.json"):
         for path, proof in branchless_receipts(report, branchless).items():
             rows.append(f"- `{path}`: {proof['reason']}（正本SHA256 `{proof['source_sha256']}`）")
     if not is_unit:
-        rows.extend(scope_rows(files))
+        rows.extend(scope_rows(files, require_registered=require_registered))
     return rows
 
 
@@ -653,7 +892,7 @@ def main():
         )
         print("\n".join(coverage_report(path)))
     else:
-        print("\n".join(coverage_report()))
+        print("\n".join(coverage_report(require_registered=True)))
 
 
 if __name__ == "__main__":

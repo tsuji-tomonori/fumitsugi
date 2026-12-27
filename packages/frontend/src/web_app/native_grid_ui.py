@@ -4,10 +4,18 @@ import asyncio
 
 from js import Object, document, window
 from native_batch import parse_tsv, tsv
-from native_borders import border_value, css
+from native_borders import border_value, css, stroke_side
 from native_data_model import data_engine, layout_engine, pivot_engine, rule_engine, workbook_engine
 from native_data_ui import Controls as DataControls
-from native_format import FIELDS, display, edit_kind, raw_text
+from native_format import (
+    FIELDS,
+    MARKDOWN_EMPHASIS,
+    append_marked_runs,
+    display,
+    edit_kind,
+    marked_text_runs,
+    raw_text,
+)
 from native_formula import diagnostics, engine, formula_text, protected
 from native_grid import AXES, LIMITS, SIZES, Grid, cell_label, column_label, displayed, shown
 from native_merges import Merges
@@ -261,7 +269,18 @@ class Editor:
                 ar, ac = rect[0], rect[2]
                 item = values.get(grid.coordinates(ar, ac), {})
                 derived = pivot_cells.get((ar, ac))
-                text = pivot_engine.text(derived) if derived else displayed(item)
+                runs = (
+                    marked_text_runs(item)
+                    if not derived and (item.get("style") or {}).get("number_format") == MARKDOWN_EMPHASIS
+                    else []
+                )
+                text = (
+                    pivot_engine.text(derived)
+                    if derived
+                    else "".join(text for _, text in runs)
+                    if runs
+                    else displayed(item)
+                )
                 selected = grid.selected(ar, ac)
                 label = cell_label(ar, ac)
                 if rect[0] != rect[1] or rect[2] != rect[3]:
@@ -269,7 +288,7 @@ class Editor:
                 cell = add(
                     tr,
                     "td",
-                    text,
+                    "" if runs else text,
                     role="gridcell",
                     aria_readonly=str(bool(derived) or (ar, ac) in locked).lower(),
                     data_rule_protected=str((ar, ac) in locked).lower(),
@@ -294,6 +313,8 @@ class Editor:
                     + ";"
                     + rule_style(item, overlay.get((ar, ac), {}))
                 )
+                if runs:
+                    append_marked_runs(cell, runs, add)
                 append_decorations(cell, overlay.get((ar, ac), {}), add)
                 self.sticky(cell, display_rows, rr[0], "row", 32)
                 self.sticky(cell, display_cols, cc[0], "column", 44)
@@ -408,20 +429,15 @@ class Editor:
         self.stroke = None
         self.last_pointer = None
 
-    def trace_edge(self, x, y):
+    def trace_edge(self, x, y, movement):
         target = document.elementFromPoint(x, y)
         pos = cell_position(target)
         if not pos:
             return
         cell = target.closest("[data-grid-row][data-grid-column]")
         rect = cell.getBoundingClientRect()
-        distance, side = min(
-            (abs(y - rect.top), "top"),
-            (abs(x - rect.right), "right"),
-            (abs(y - rect.bottom), "bottom"),
-            (abs(x - rect.left), "left"),
-        )
-        if distance <= 15:
+        side = stroke_side((rect.left, rect.top, rect.right, rect.bottom), (x, y), movement)
+        if side is not None:
             rows = [int(i) for i in str(cell.dataset.gridRows).split(",")]
             cols = [int(i) for i in str(cell.dataset.gridColumns).split(",")]
 
@@ -453,9 +469,12 @@ class Editor:
     def stroke_move(self, event):
         x, y = event.clientX, event.clientY
         oldx, oldy = self.last_pointer or (x, y)
-        samples = min(100, max(1, round(max(abs(x - oldx), abs(y - oldy)) / 8)))
+        movement = (x - oldx, y - oldy)
+        if self.last_pointer is not None and movement == (0, 0):
+            return  # 指を離すときに交点の別方向の辺を追加しない。
+        samples = min(100, max(1, round(max(map(abs, movement)) / 8)))
         for i in range(1, samples + 1):
-            self.trace_edge(oldx + (x - oldx) * i / samples, oldy + (y - oldy) * i / samples)
+            self.trace_edge(oldx + movement[0] * i / samples, oldy + movement[1] * i / samples, movement)
         self.last_pointer = x, y
         self.message(f"罫線を選択中：{len(self.stroke)}辺")
 
@@ -469,7 +488,7 @@ class Editor:
                 return
             event.preventDefault()
             self.stroke = set()
-            self.last_pointer = (event.clientX, event.clientY)
+            self.last_pointer = None
             self.stroke_move(event)
             node("grid-scroll").setPointerCapture(event.pointerId)
             return
@@ -624,15 +643,28 @@ class Editor:
             derived = pivots.get(pos)
             if item == old_item and derived == old_derived:
                 continue
+            if MARKDOWN_EMPHASIS in (
+                (item.get("style") or {}).get("number_format"),
+                (old_item.get("style") or {}).get("number_format"),
+            ):
+                # A marked cell can change its DOM runs; the ordinary text-only fast path
+                # remains unchanged for all legacy/unmarked cells.
+                self.render()
+                return
             text = pivot_engine.text(derived) if derived else displayed(item)
-            element.textContent = text
+            # The selection and geometry are unchanged. Preserve the actual range/fill handles
+            # (including their event targets) rather than tearing down and rebuilding their DOM.
+            first = element.firstChild
+            if first and first.nodeType == 3:
+                first.nodeValue = text
+            elif text:
+                element.insertBefore(document.createTextNode(text), first)
             element.setAttribute(
                 "aria-label", f"{cell_label(*pos)} {text or '空欄'}" + (" 集計結果" if derived else "")
             )
             element.setAttribute("aria-readonly", str(bool(derived)).lower())
             element.setAttribute("data-pivot-output", str(bool(derived)).lower())
             self.rendered_values[pos] = (element, item, derived)
-        self.handles()
         self.update_mixed()
         self.update_formula()
         if node("grid-table-status").closest("details").open:
@@ -1205,8 +1237,9 @@ class Editor:
         self.ensure_formula_idle()
         self.ensure_settled()
         query, mode = str(node("grid-search-query").value), str(node("grid-search-mode").value)
-        matches = self.grid.find_range(query, mode, node("grid-search-whole").checked)
-        self.search_context = (self.grid.table["id"], self.grid.sheet_index, query, mode, matches)
+        whole = bool(node("grid-search-whole").checked)
+        matches = self.grid.find_range(query, mode, whole)
+        self.search_context = (self.grid.table["id"], self.grid.sheet_index, query, mode, whole, matches)
         result = node("grid-search-results")
         result.replaceChildren()
         for i, (r, c, text) in enumerate(matches):
@@ -1227,12 +1260,13 @@ class Editor:
     def current_matches(self):
         if self.search_context is None:
             raise ValueError("先に検索してください。")
-        table, idx, query, mode, matches = self.search_context
-        if (table, idx, query, mode) != (
+        table, idx, query, mode, whole, matches = self.search_context
+        if (table, idx, query, mode, whole) != (
             self.grid.table["id"],
             self.grid.sheet_index,
             str(node("grid-search-query").value),
             str(node("grid-search-mode").value),
+            bool(node("grid-search-whole").checked),
         ):
             raise ValueError("検索条件が変化しました。再度検索してください。")
         return matches
@@ -1286,6 +1320,7 @@ class Editor:
             return [
                 ("standard", "標準"),
                 ("text", "文字列"),
+                (MARKDOWN_EMPHASIS, "Markdown強調（文字列の表示のみ）"),
                 ("integer", "整数"),
                 ("date", "日付"),
                 ("time", "時刻"),
@@ -1344,6 +1379,9 @@ class Editor:
 
     def preview_format(self, _event):
         patch = self.format_patch()
+        if patch.get("number_format") == MARKDOWN_EMPHASIS:
+            node("grid-format-example").textContent = "例: 強調表示（元の文字列 **強調** を保持）"
+            return
         node("grid-format-example").textContent = "例: " + " / ".join(
             display({"input": {"kind": "number", "value": v}, "style": patch}) for v in (0.125, -1234.5, 0)
         )
@@ -1436,7 +1474,7 @@ class Editor:
             with t.details():
                 t.summary("シートの管理")
                 t.p(id="grid-sheet-status", role="status")
-                t.label("シート名（追加・改名・複製）", for_="grid-sheet-name")
+                t.label("シート名（追加・改名・複製で必須、200文字まで）", for_="grid-sheet-name")
                 t.input(id="grid-sheet-name", type="text")
                 t.label("追加するシートの行数", for_="grid-sheet-rows")
                 t.input(id="grid-sheet-rows", type="number", min=1, max=LIMITS["row"], value=10)

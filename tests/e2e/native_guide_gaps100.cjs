@@ -57,6 +57,14 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     assert.equal((await body.inputValue()).split(marker(clone.id)).length,2);
     await existing.selectOption(clone.id);
     await capture(page,"native-placement-duplicate",existing);
+    if(!process.env.FUMITSUGI_NATIVE_COVERAGE_OUTPUT){
+      await require("./native_clone188.cjs")(page,id,clone.id);
+      // Undo only the inline value change; the cloned ID and previous placement are retained.
+      await button("表計算の操作を元に戻す").click();
+      assert.deepEqual(await book(),afterClone);
+      assert.equal((await body.inputValue()).split(marker(clone.id)).length,2);
+      await existing.selectOption(clone.id);
+    }
     await body.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
     await button("カーソル位置へ移動").click();
     const moved=await body.inputValue();

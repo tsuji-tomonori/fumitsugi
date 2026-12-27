@@ -928,5 +928,29 @@
     "編集・承認",
     "#/workspace",
     "UI-053"
+  ],
+  "196-formatted-link-writer-pc": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
+  ],
+  "196-formatted-link-writer-mobile": [
+    "執筆する人",
+    "編集・承認",
+    "#/workspace",
+    "UI-053"
+  ],
+  "196-formatted-link-reader-pc": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
+  ],
+  "196-formatted-link-reader-mobile": [
+    "閲覧する人",
+    "文書",
+    "#/documents",
+    "UI-054"
   ]
 }

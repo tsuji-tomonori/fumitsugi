@@ -5,8 +5,10 @@ from urllib.parse import quote
 
 if __package__:
     from .native_borders import Borders, border_value, css, owners
+    from .native_formula import engine, protected
 else:
     from native_borders import Borders, border_value, css, owners
+    from native_formula import engine, protected
 
 
 def rect_bounds(sheet, record):
@@ -18,6 +20,11 @@ def rect_bounds(sheet, record):
         cols[record["first_column"]],
         cols[record["last_column"]],
     )
+
+
+def range_label(rect):
+    r1, r2, c1, c2 = rect
+    return engine.address(r1, c1) + ":" + engine.address(r2, c2)
 
 
 def overlaps(a, b):
@@ -182,12 +189,15 @@ def rectangles(bounds, mode):
 
 def merge_plan(sheet, bounds, mode):
     view = Merges(sheet)
-    if any(cell.get("formula") for cell in sheet["cells"]) or sheet.get("pivots") or sheet.get("charts"):
+    if protected(sheet):
         raise ValueError("数式・集計・グラフの参照を保護するため結合できません。")
     rects = rectangles(bounds, mode)
     for rect in rects:
-        if any(overlaps(rect, old) for old in view.rects):
-            raise ValueError("既存の結合範囲と重複しています。先に結合を解除してください。")
+        for old in view.rects:
+            if overlaps(rect, old):
+                raise ValueError(
+                    f"{range_label(rect)} は既存の結合範囲 {range_label(old)} と重複しています。先に結合を解除してください。"
+                )
         for axis, a, b in (("rows", rect[0], rect[1]), ("columns", rect[2], rect[3])):
             items = sheet[axis][a : b + 1]
             if any(item.get("hidden") for item in items) or len({bool(item.get("frozen")) for item in items}) > 1:
@@ -198,8 +208,11 @@ def merge_plan(sheet, bounds, mode):
     for rect in rects:
         for r, c in coordinates(rect):
             item = view.borders.cell(r, c)
-            if (r, c) != (rect[0], rect[2]) and item.get("input", {}).get("kind", "blank") != "blank":
-                discarded.append((r, c, copy.deepcopy(item["input"])))
+            if (r, c) != (rect[0], rect[2]):
+                if formula := item.get("formula"):
+                    discarded.append((r, c, {"kind": "formula", "value": formula}))
+                elif item.get("input", {}).get("kind", "blank") != "blank":
+                    discarded.append((r, c, copy.deepcopy(item["input"])))
     return rects, discarded
 
 
@@ -227,6 +240,8 @@ def merge(sheet, bounds, mode, center, confirmed):
         for r, c in coordinates(rect):
             if (r, c) != (rect[0], rect[2]) and (cell := view.cell(r, c)):
                 cell["input"] = {"kind": "blank", "value": None}
+                cell.pop("formula", None)
+                cell.pop("result", None)
     return result
 
 
@@ -237,12 +252,15 @@ def unmerge(sheet, bounds):
         raise ValueError("解除する結合範囲を選択してください。")
     if any(not contains(bounds, rect) for rect in matches):
         raise ValueError("結合範囲の一部だけを解除できません。")
-    if any(cell.get("formula") for cell in sheet["cells"]) or sheet.get("pivots") or sheet.get("charts"):
+    if protected(sheet):
         raise ValueError("数式・集計・グラフの参照を保護するため解除できません。")
     for rect in matches:
         if any(
             (r, c) != (rect[0], rect[2])
-            and view.borders.cell(r, c).get("input", {}).get("kind", "blank") != "blank"
+            and (
+                view.borders.cell(r, c).get("input", {}).get("kind", "blank") != "blank"
+                or view.borders.cell(r, c).get("formula")
+            )
             for r, c in coordinates(rect)
         ):
             raise ValueError("旧形式の結合内部の値を保護するため解除できません。")

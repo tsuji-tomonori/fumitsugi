@@ -25,21 +25,40 @@ CONTEXT_MS = 300000
 
 def incidents(rows):
     """購読配信内で同じ実行の行だけをまとめ、異なる相関IDを混ぜない。"""
-    groups = {}
+    # CloudWatch行IDは配信内で一意。重複原本が対立する場合に先着順を根拠にしない。
+    events = {}
+    conflicting = set()
     for row in rows:
         event = failure_event(row)
         if event is None:
             continue
-        category, request_id, trace, key = event
+        row_id = row["id"]
+        stamp = row.get("timestamp")
+        stamp = stamp if type(stamp) is int and 0 < stamp < 10**14 else None
+        if row_id in conflicting:
+            continue
+        if row_id not in events:
+            events[row_id] = event, stamp
+            continue
+        previous, recorded = events[row_id]
+        if previous != event:
+            # 同じ原本IDを異なる実行・相関・障害分類に数えない。
+            conflicting.add(row_id)
+            del events[row_id]
+        elif recorded != stamp:
+            # 同じ実行・障害だが時刻だけ対立する場合は件数を保ち、調査時刻の根拠から外す。
+            events[row_id] = event, None
+
+    groups = {}
+    for row_id, ((category, request_id, trace, key), stamp) in events.items():
         group = groups.setdefault(
             tuple(key), {"request": request_id, "trace": trace, "categories": set(), "ids": set(), "stamps": []}
         )
-        if group["trace"] != trace or row["id"] in group["ids"]:
+        if group["trace"] != trace:
             continue
-        group["ids"].add(row["id"])
+        group["ids"].add(row_id)
         group["categories"].add(category)
-        stamp = row.get("timestamp")
-        if type(stamp) is int and 0 < stamp < 10**14:
+        if stamp is not None:
             group["stamps"].append(stamp)
     return groups
 
@@ -140,7 +159,7 @@ def failure_event(row):
         return None
     try:
         data = json.loads(row["message"])
-    except ValueError:
+    except ValueError, RecursionError:
         return None
     if not isinstance(data, dict):
         return None
@@ -148,10 +167,15 @@ def failure_event(row):
         typed = Event.model_validate_json(data.get("message", ""))
     except ValueError, TypeError:
         typed = None
+    outer = data.get("requestId")
+    outer_id = identifier(outer) if isinstance(outer, str) else None
     if typed:
         if typed.status < 500:
             return None
-        req = str(typed.requestId or typed.trace)
+        execution = typed.requestId or typed.trace
+        if outer_id is not None and execution != outer_id:
+            return None
+        req = str(execution)
         trace = str(typed.trace)
         # API・公開は入口の実行IDを相関IDにする。異なる相関を持つのはキュー索引だけ。
         # 先着した不正な相関で同じ実行の正規ログを上書き・遮断させない。
@@ -164,7 +188,11 @@ def failure_event(row):
     status = runtime.get("status")
     if status not in ("timeout", "error") and data.get("level") != "ERROR":
         return None
-    req = identifier(runtime.get("requestId")) or identifier(data.get("requestId"))
+    runtime_request = runtime.get("requestId")
+    runtime_id = identifier(runtime_request) if isinstance(runtime_request, str) else None
+    if runtime_id is not None and outer_id is not None and runtime_id != outer_id:
+        return None
+    req = runtime_id or outer_id
     event_id = str(row["id"])
     safe = str(req) if req else hashlib.sha256(event_id.encode()).hexdigest()
     category = Failure.TIMEOUT if status == "timeout" else Failure.APPLICATION

@@ -4,8 +4,6 @@ import io
 import zipfile
 from hashlib import sha256
 
-import pytest
-
 from packages.model.src import spreadsheet_import as imp
 
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -49,7 +47,7 @@ def lookup(sheet, r, c):
     return next(v for v in sheet["cells"] if v["row"] == f"r{r}" and v["column"] == f"c{c}")
 
 
-def test_spreadsheet_import_csv_encodings_typed_literals():
+def test_spreadsheet_import_csv_encodings_typed_literals(expected_error):
     """UTF-8 BOMとCP932で同じ引用符・改行・先頭ゼロ・日付を保ち、式に見える文字を評価しない。"""
     source = '識別子,備考,日付,金額\r\n001,"改行\nカンマ,あり",2024-02-29,30\r\n002,=1+2,2026-01-02,=-3\r\n'
     values = []
@@ -59,7 +57,7 @@ def test_spreadsheet_import_csv_encodings_typed_literals():
         preview = imp.csv_preview(raw, encoding, ",", True, ["number", "text", "date", "number"])
         assert not preview["blocked"]
         assert len(preview["issues"]) == 3
-        with pytest.raises(ValueError, match="同意"):
+        with expected_error(ValueError, match="同意"):
             imp.accepted(preview, False)
         sheet = imp.accepted(preview, True)
         assert lookup(sheet, 2, 1)["input"] == {"kind": "text", "value": "001"}
@@ -74,11 +72,11 @@ def test_spreadsheet_import_csv_encodings_typed_literals():
     assert values[0] == values[1]
     assert imp.csv_rows(b"a\tb\n1\t2", "utf-8-sig", "\t") == [["a", "b"], ["1", "2"]]
     for raw in (b'a,b\n"abc', b"a,b\n1", b"x\x00", b"\xff", b"a\n" + b"1\n" * 1001):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             imp.csv_rows(raw, "utf-8-sig", ",")
 
 
-def test_spreadsheet_import_xlsx_styles_formula_and_loss():
+def test_spreadsheet_import_xlsx_styles_formula_and_loss(expected_error):
     """実xlsxのシート選択・範囲、値・日付・書式・結合・罫線・寸法と対応式を復元し、未対応は明示する。"""
     raw = package()
     digest = sha256(raw).hexdigest()
@@ -89,7 +87,7 @@ def test_spreadsheet_import_xlsx_styles_formula_and_loss():
     assert not preview["blocked"]
     issues = "\n".join(preview["issues"])
     assert "D3" in issues and "C4" in issues and "D2" in issues and "グラフ" in issues
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.accepted(preview, False)
     sheet = imp.accepted(preview, True)
     assert lookup(sheet, 2, 1)["input"]["value"] == "001"
@@ -115,7 +113,7 @@ def test_spreadsheet_import_xlsx_styles_formula_and_loss():
     assert sha256(raw).hexdigest() == digest
 
 
-def test_spreadsheet_import_security_bounds_and_no_unknown_cache():
+def test_spreadsheet_import_security_bounds_and_no_unknown_cache(expected_error):
     """破損・マクロ・悪意のあるZIP/XML、範囲超過・不明計算値を拒否して一切確定しない。"""
     invalids = [
         b"not zip",
@@ -133,26 +131,26 @@ def test_spreadsheet_import_security_bounds_and_no_unknown_cache():
         ),
     ]
     for raw in invalids:
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             imp.Xlsx(raw)
     parsed = imp.Xlsx(package())
     for bounds in ("A1:Z9999999", "A1:Z1000", "B2:A1", "A0", "A1:B2:C3"):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             parsed.preview("明細 1", bounds)
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         parsed.preview("他の文書", "A1")
     sheet = f'<worksheet xmlns="{NS}"><sheetData><row r="1"><c r="A1"><f>UNKNOWN()</f></c></row></sheetData></worksheet>'
     preview = imp.Xlsx(package(sheet)).preview("明細 1", "A1")
     assert preview["blocked"] and "確定値不明" in str(preview["issues"])
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.accepted(preview, True)
     over = imp.csv_preview(("a\n" + "長" * 8000 + "\n").encode() * 5, "utf-8-sig", ",", False, ["text"])
     assert over["blocked"]
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.accepted(over, True)
 
 
-def test_spreadsheet_import_typed_and_package_boundaries():
+def test_spreadsheet_import_typed_and_package_boundaries(expected_error):
     """CSVの全型・文字数・区切り・空欄と、Excelの構成・共有文字・XML・未対応書式の境界を照合する。"""
     preview = imp.csv_preview(
         b"time;datetime;bool;number;other\n12:30;2026-01-01T12:30;true;-12;\n25:00;wrong;false;1e3;x",
@@ -176,14 +174,14 @@ def test_spreadsheet_import_typed_and_package_boundaries():
         (b"a," * 101, "utf-8-sig", ","),
         (b",".join([b"x"] * 100) + b"\n" + (b",".join([b"x"] * 100) + b"\n") * 50, "utf-8-sig", ","),
     ):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             imp.csv_rows(*args)
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.csv_preview(b"a,b", "utf-8-sig", ",", False, ["text"])
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.plain("a" * 8001)
     for value in ("Not a number", "NaN", "1e30"):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             imp.numeric(value)
     for additions in (
         {
@@ -201,9 +199,9 @@ def test_spreadsheet_import_typed_and_package_boundaries():
         },
         {"xl/workbook.xml": ("<workbook/>").encode("utf-16")},
     ):
-        with pytest.raises(ValueError):
+        with expected_error(ValueError):
             imp.Xlsx(package(additions=additions))
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.Xlsx(package(additions={f"part{i}.xml": "x" for i in range(510)}))
     blank = imp.Xlsx(package(f'<worksheet xmlns="{NS}"><sheetData/></worksheet>'))
     assert blank.suggested("明細 1") == "A1"
@@ -213,7 +211,7 @@ def test_spreadsheet_import_typed_and_package_boundaries():
         )
     )
     assert derived.suggested("明細 1") == "B3:B3"
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         imp.Xlsx(package("<not-worksheet/>")).preview("明細 1", "A1")
     rich = imp.Xlsx(
         package(
@@ -224,10 +222,41 @@ def test_spreadsheet_import_typed_and_package_boundaries():
     assert "リッチ文字" in str(rich["issues"])
     bare = imp.Xlsx(package(omit=["xl/styles.xml"]))
     assert bare.style(0) == ({}, [])
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         bare.style(1)
-    with pytest.raises(ValueError):
+    with expected_error(ValueError):
         bare.style_item("missing", 0)
+
+    # XMLの部品名でなく実ブックの関係参照を使い、旧部品の値を混ぜない。
+    with zipfile.ZipFile(io.BytesIO(package())) as source:
+        parts = {name: source.read(name).decode() for name in source.namelist()}
+    rel_path = "xl/_rels/workbook.xml.rels"
+    declared = parts[rel_path].replace(
+        "</Relationships>",
+        f'<Relationship Id="styles" Type="{REL}/styles" Target="/xl/data/styles.xml"/>'
+        f'<Relationship Id="strings" Type="{REL}/sharedStrings" Target="data/strings.xml"/></Relationships>',
+    )
+    typed_parts = {
+        rel_path: declared,
+        "xl/data/styles.xml": parts["xl/styles.xml"].replace("FF112233", "FF998877"),
+        "xl/data/strings.xml": parts["xl/sharedStrings.xml"].replace("<t>1</t>", "<t>8</t>"),
+    }
+    alternate = imp.Xlsx(package(additions=typed_parts)).preview("明細 1", "A1:B2")
+    restored = imp.accepted(alternate, True)
+    assert lookup(restored, 2, 1)["input"] == {"kind": "text", "value": "008"}
+    assert lookup(restored, 2, 2)["style"]["borders"]["bottom"]["color"] == "#998877"
+    for changed in (
+        declared.replace("data/strings.xml", "missing.xml"),
+        declared.replace('Target="data/strings.xml"', 'TargetMode="External" Target="data/strings.xml"'),
+        declared.replace(REL + "/styles", "urn:wrong/styles"),
+        declared.replace(
+            "</Relationships>", f'<Relationship Id="dup" Type="{REL}/styles" Target="styles.xml"/></Relationships>'
+        ),
+    ):
+        with expected_error(ValueError, match="部品参照"):
+            imp.Xlsx(package(additions={**typed_parts, rel_path: changed}))
+    with expected_error(ValueError, match="部品形式"):
+        imp.Xlsx(package(additions={**typed_parts, "xl/data/strings.xml": f'<styleSheet xmlns="{NS}"/>'}))
 
 
 def test_spreadsheet_import_styles_dates_objects_and_formula_boundaries():

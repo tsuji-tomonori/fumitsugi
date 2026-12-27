@@ -80,6 +80,9 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     await button("整形編集").click();
     assert.ok(await page.locator("#rich-body [data-native-marker] table").isVisible());
     assert.match(await page.locator("#rich-body [data-native-marker]").innerText(),/001/);
+    const bold=page.locator('#rich-body [data-inline-row="1"][data-inline-column="0"] strong');
+    assert.equal(await bold.innerText(),"日本語");
+    assert.equal((await book()).tables[0].sheets[0].cells.find(c=>c.row==="r2"&&c.column==="c1").input.value,"**日本語**");
     await button("Markdown原文").click();
     assert.equal(await body.inputValue(),text);
     await button("Markdownを書き出す").click();
@@ -110,6 +113,9 @@ const source="## 明細\n前文\n|項目|文字|数|\n|:---|---:|:---:|\n|**日�
     assert.equal((await api("documents/"+doc.id+"/personal-draft")).draft.title,"先に保存した作業");
     assert.equal(await page.getByRole("link",{name:"最新版を別タブで確認（この入力を保持）"}).getAttribute("target"),"_blank");
     await capture(page,"native-draft-conflict",page.getByRole("link",{name:"最新版を別タブで確認（この入力を保持）"}));
+    // Normal acceptance verifies the real popup. Instrumented coverage retains its isolated
+    // editor/reader contexts; the existing normal case cannot pass before the popup read completes.
+    if(!measured)await require("./native_conflict_tab187.cjs")(page,context,(await api("documents/"+doc.id+"/personal-draft")).draft,errors);
     // 公開側の競合も実HTTPで発生させる。
     const published = await api("documents/"+doc.id+"/revisions","POST",{
       title:"先行公開",expected:doc.sequence,sections:[{heading:"明細",text:text.split("\n").slice(1).join("\n")}],
@@ -217,7 +223,7 @@ async function functionCases(browser,origin,external,errors,capture){
 async function dataCases(browser,origin,external,errors,capture){
     const dataFlow=require("./native_data196.cjs"),dataCases=[];
     for(const width of [1280,320])dataCases.push(await dataFlow(browser,origin,width,external,errors,capture));
-    return {dataCases,dataObservations:{data:"named-range; stable-typed-sort; AND-filter/count; SUM6500/SUBTOTAL3500; hidden109; append/formula/style",storage:"draft/reopen/publish; temporary-reader/filter/sort/no-write; duplicate-header-rejected"}};
+    return {dataCases,dataObservations:{data:"named-range; stable-typed-sort; AND-filter/count; SUM6500/SUBTOTAL3500; hidden109; append/formula/style",storage:"draft/reopen/publish; temporary-reader/filter/sort/no-write; duplicate-header-rejected",readerNumeric:"typed nowrap; explicit wrap/vertical/text retained; actual narrow scroll and text selection before/after redraw"}};
 }
 
 async function pivotCases(browser,origin,external,errors,capture){

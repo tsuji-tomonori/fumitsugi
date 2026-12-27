@@ -53,8 +53,11 @@ def source_bounds(sheet, pivot, table=None):
 def columns(sheet, pivot, table=None):
     sheet = source_sheet(sheet, pivot, table)
     bounds = source_bounds(sheet, pivot)
+    return column_labels(sheet, bounds, data.cells(sheet))
+
+
+def column_labels(sheet, bounds, index):
     r1, _, c1, c2 = bounds
-    index = data.cells(sheet)
     return [
         (
             sheet["columns"][c]["id"],
@@ -228,7 +231,7 @@ def compute(sheet, pivot, table=None):
             )
         return result_cache[token]
 
-    labels = dict(columns(sheet, pivot))
+    labels = dict(column_labels(sheet, (r1, r2, c1, c2), index))
     headers = ["行項目"] + [
         label(c)
         + " / "
@@ -261,7 +264,7 @@ def compute(sheet, pivot, table=None):
     }
 
 
-def output(sheet, pivot, result, occupied=None, table=None):
+def output(sheet, pivot, result, occupied=None, table=None, token_cache=None):
     rowmap, colmap = data.indices(sheet)
     dest = pivot["destination"]
     if dest["row"] not in rowmap or dest["column"] not in colmap:
@@ -274,10 +277,10 @@ def output(sheet, pivot, result, occupied=None, table=None):
     forbidden = set(data.cells(sheet)) | (occupied or set())
     if source_sheet(sheet, pivot, table)["id"] == sheet["id"]:
         sr1, sr2, sc1, sc2 = source_bounds(sheet, pivot, table)
-        forbidden.update((i, j) for i in range(sr1, sr2 + 1) for j in range(sc1, sc2 + 1))
+        forbidden.update((i, j) for i, j in positions if sr1 <= i <= sr2 and sc1 <= j <= sc2)
     for item in sheet.get("data_tables", []):
         a, b, d, e = data.bounds(sheet, item)
-        forbidden.update((i, j) for i in range(a, b + 1) for j in range(d, e + 1))
+        forbidden.update((i, j) for i, j in positions if a <= i <= b and d <= j <= e)
     for merge in sheet.get("merges", []):
         a, b, d, e = (
             rowmap[merge["first_row"]],
@@ -285,7 +288,7 @@ def output(sheet, pivot, result, occupied=None, table=None):
             colmap[merge["first_column"]],
             colmap[merge["last_column"]],
         )
-        forbidden.update((i, j) for i in range(a, b + 1) for j in range(d, e + 1))
+        forbidden.update((i, j) for i, j in positions if a <= i <= b and d <= j <= e)
     if positions & forbidden:
         first = min(positions & forbidden)
         raise ValueError(data.cell_address(*first) + " の既存セル・範囲と重なります。移動先を選択してください。")
@@ -311,7 +314,7 @@ def output(sheet, pivot, result, occupied=None, table=None):
     for cell in sheet["cells"]:
         if cell.get("formula"):
             try:
-                formula.rewrite(cell["formula"], check_ref, check_range)
+                formula.rewrite(cell["formula"], check_ref, check_range, token_cache=token_cache)
             except formula.FormulaProblem:
                 pass
     # 他シートからの参照も、実セルの存在しない集計出力を読むことは許さない。
@@ -355,14 +358,14 @@ def reject_pivot_source(sheet, pivot, table):
             raise ValueError("別のピボット出力は直接集計できません。明細セルを集計元に指定してください。")
 
 
-def observations(sheet, table=None):
+def observations(sheet, table=None, token_cache=None):
     results, overlay = {}, {}
     for pivot in sheet.get("pivot_views", []):
         try:
             result = compute(sheet, pivot, table)
             if table and table.get("layout_version"):
                 reject_pivot_source(sheet, pivot, table)
-            cells = output(sheet, pivot, result, set(overlay), table)
+            cells = output(sheet, pivot, result, set(overlay), table, token_cache)
             overlay.update(cells)
             results[pivot["id"]] = result | {"error": None}
         except (ValueError, KeyError) as error:

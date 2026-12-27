@@ -1,18 +1,16 @@
-import pytest
-
 from packages.backend.src.api import app, principal
 from packages.backend.src.wiki import Problem
 from tests.test_publication import doc, group, update
 
 
-def test_field_visibility(wiki):
+def test_field_visibility(wiki, expected_error):
     """管理者が項目ごとに値の表示範囲を選び、上長は所属員のプロジェクトを確認できる。"""
     field = {"label": "業務分類", "visibility": "所属者", "expected": 0}
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.configure("field", "category", field)
     wiki.admin = True
     wiki.configure("field", "category", field)
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.configure("field", "category", field)
     group(wiki, "部署", leaders=["manager"], members=["writer"])
     project = group(wiki, members=["writer"])
@@ -26,25 +24,25 @@ def test_field_visibility(wiki):
     assert project["id"] not in {g["id"] for g in wiki.groups()}
     wiki.me = "writer"
     assert tag["id"] in {g["id"] for g in wiki.groups()}
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         group(wiki, "category")
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         group(wiki, "unknown")
 
 
-def test_access_route(wiki):
+def test_access_route(wiki, expected_error):
     """閲覧申請者は進捗と差戻しを確認し、再申請して全段の承認を受けた後に本文と添付を読める。"""
     p = group(wiki, members=["editor"], leaders=["owner", "leader"])
     d = update(wiki, doc(wiki, p, request_access=True, access_steps=["project_leader", "person/editor"]))
     wiki.me = "reader"
     assert wiki.listing()[0]["requires_request"]
     assert not list(wiki.evidence_sections())
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.read(d["id"], attachment="手順.txt")
     req = wiki.request_access(d["id"])
     assert wiki.request_access(d["id"]) == req
     assert wiki.access_requests()[0]["stages"][1]["status"] == "未到達"
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.access_vote(req["id"], 1, True)
     wiki.me = "other"
     assert not wiki.access_requests()
@@ -54,7 +52,7 @@ def test_access_route(wiki):
     assert wiki.access_requests()[0]["stages"][0]["actor"] == "leader"
     req = wiki.request_access(d["id"])
     wiki.me = "leader"
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.access_vote(req["id"], 1, True)
     voted = wiki.access_vote(req["id"], req["generation"], True)
     wiki.me = "editor"
@@ -71,7 +69,7 @@ def test_access_route(wiki):
     assert wiki.request_access(d["id"])["status"] == "承認済み"
 
 
-def test_publication_roles_and_history(wiki):
+def test_publication_roles_and_history(wiki, expected_error):
     """編集者は公開済み・承認待ち・差戻しを区別でき、全体方針と所属部署の承認を順番に受ける。"""
     wiki.admin = True
     wiki.configure("policy", "workflow", {"expected": 0, "steps": ["admin"], "access_steps": []})
@@ -79,7 +77,7 @@ def test_publication_roles_and_history(wiki):
     project = group(wiki, parent=department["id"], members=["editor"])
     assert wiki.assigned("provider", {"project": project["id"]}, "editor")
     assert not wiki.assigned("person/editor", {}, "other")
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.validate_routes({"steps": ["person/missing"]})
     document = update(wiki, doc(wiki, project, steps=["department"]))
     assert wiki.read(document["id"], True)["publication_plan"] == ["管理者", "上位部署のリーダー"]
@@ -87,7 +85,7 @@ def test_publication_roles_and_history(wiki):
     first = wiki.vote(document["id"], document["draft"], True)
     wiki.admin = False
     wiki.me = "manager"
-    with pytest.raises(Problem, match="承認状態"):
+    with expected_error(Problem, match="承認状態"):
         wiki.vote(document["id"], document["draft"], True, expected=document["sequence"])
     wiki.vote(document["id"], document["draft"], False, expected=first["sequence"])
     wiki.me = "owner"
@@ -184,7 +182,7 @@ def test_governance_http(client, checked_response):
         assert (result["id"], result["metadata"]) == (published["published"], {})
 
 
-def test_reassigned_reviewer(wiki):
+def test_reassigned_reviewer(wiki, expected_error):
     """承認担当を変更すると、以前の担当者は作業版と閲覧申請の一覧を参照できなくなる。"""
     team = group(wiki, members=["owner"])
     reviewers = group(wiki, leaders=["owner", "reviewer"])
@@ -200,11 +198,11 @@ def test_reassigned_reviewer(wiki):
     wiki.document({**d, "expected": d["sequence"], "steps": ["admin"], "access_steps": ["admin"]}, d["id"])
     wiki.me = "reviewer"
     assert wiki.listing(True) == wiki.access_requests() == []
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.read(d["id"], True)
 
 
-def test_inherited_access_policy(wiki):
+def test_inherited_access_policy(wiki, expected_error):
     """文書を直接閲覧に設定しても、上位部署で必須にした閲覧承認と所属条件を引き継ぐ。"""
     readers = group(wiki, members=["reader"])
     department = group(wiki, "部署", access_steps=["project_leader"], viewers=[readers["id"]])
@@ -221,11 +219,11 @@ def test_inherited_access_policy(wiki):
     wiki.group({**readers, "expected": readers["generation"], "members": []}, readers["id"])
     wiki.me = "reader"
     assert wiki.listing() == wiki.access_requests() == []
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.read(document["id"])
 
 
-def test_conditional_approval(wiki):
+def test_conditional_approval(wiki, expected_error):
     """所属・役職による自動承認と部署への委任を設定し、上位の必須承認と所属変更を反映できる。"""
     wiki.admin = True
     wiki.configure("field", "title", {"label": "役職", "visibility": "全員", "expected": 0})
@@ -233,9 +231,9 @@ def test_conditional_approval(wiki):
     dept = group(wiki, "部署", members=["staff"], leaders=["owner", "manager"])
     project = group(wiki, access_steps=["admin"])
     route = ["delegate/" + dept["id"]]
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.validate_routes({"steps": route})
-    with pytest.raises(Problem):
+    with expected_error(Problem):
         wiki.validate_routes({"steps": [title["id"]]})
     d = update(wiki, doc(wiki, project, access_steps=route, auto_values=[title["id"]]))
     wiki.admin = False
@@ -426,7 +424,7 @@ PROFILE_CONFLICT = "プロフィールが変更されました。再度確認し
 PROFILE_SUSPENDED = "このアカウントの利用は停止されています。"
 
 
-def test_directory_invitation(checked_response, monkeypatch):
+def test_directory_invitation(checked_response, monkeypatch, expected_error):
     """招待は管理者に限定し、氏名・表示名を持つ結果を同じ利用者IDに安全に再登録できる。"""
     import io
     import json
@@ -496,10 +494,15 @@ def test_directory_invitation(checked_response, monkeypatch):
     from packages.database.src.store import Objects
 
     with transaction(write=True) as db:
-        check_invitation_identity(Wiki(db, Objects(), "admin", admin=True), function)
+        observed = check_invitation_identity(Wiki(db, Objects(), "admin", admin=True), function, expected_error)
+        assert observed == {
+            "errors": [409, 503, 503, 503, 503, 503, 503],
+            "resumed": "rejoined",
+            "old_disabled": True,
+        }
 
 
-def check_invitation_identity(wiki, svc):
+def check_invitation_identity(wiki, svc, expected_error):
     """再送と同名の別人を区別し、停止した本人を再送で復帰させない。"""
     import io
 
@@ -524,9 +527,10 @@ def check_invitation_identity(wiki, svc):
     apply(wiki, change, receipt)
     before = {key: wiki.db.rows(key) for key in ("profile", "governance", "org-audit")}
     result("first")
-    with pytest.raises(Problem) as failure:
+    with expected_error(Problem) as failure:
         invite(wiki, body)
     assert failure.value.code == 409
+    errors = [failure.value.code]
     assert {key: wiki.db.rows(key) for key in before} == before
     assert not wiki.row("profile", second["id"]).get("disabled")
     assert all("@" not in str(profile) for profile in before["profile"])
@@ -540,14 +544,16 @@ def check_invitation_identity(wiki, svc):
         b'{"subject":"private@example.invalid"}',
     ):
         svc.invoke.return_value = {"Payload": io.BytesIO(malformed)}
-        with pytest.raises(Problem) as failure:
+        with expected_error(Problem) as failure:
             invite(wiki, body)
         assert failure.value.code == 503
+        errors.append(failure.value.code)
         assert {key: wiki.db.rows(key) for key in before} == before
     svc.invoke.side_effect = EndpointConnectionError(endpoint_url="https://example.invalid")
-    with pytest.raises(Problem) as failure:
+    with expected_error(Problem) as failure:
         invite(wiki, body)
     assert failure.value.code == 503
+    errors.append(failure.value.code)
     assert {key: wiki.db.rows(key) for key in before} == before
     svc.invoke.side_effect = None
     # 返された同じsubだけが再登録される。別の同名者や停止済み主体を復活させない。
@@ -565,6 +571,7 @@ def check_invitation_identity(wiki, svc):
     assert first["id"] in roles["disabled"] and resumed["id"] not in roles.get("roles", {})
     assert all(resumed["id"] not in g["members"] + g["leaders"] for g in wiki.db.rows("group"))
     assert all("@" not in str(profile) for profile in wiki.db.rows("profile"))
+    return {"errors": errors, "resumed": resumed["id"], "old_disabled": first["id"] in roles["disabled"]}
 
 
 def test_cognito_invitation_retry(monkeypatch, expected_error):
@@ -584,13 +591,13 @@ def test_cognito_invitation_retry(monkeypatch, expected_error):
         {"Name": k, "Value": v}
         for k, v in {"email": event["email"], "name": "氏名", "nickname": "表示名", "sub": "123"}.items()
     ]
-    client.admin_create_user.return_value = {"User": {"Attributes": attrs}}
+    client.admin_create_user.return_value = {"User": {"Attributes": attrs, "Enabled": True}}
     assert directory.provision(event, None) == {"subject": "123"}
     assert client.admin_create_user.call_args.kwargs["DesiredDeliveryMediums"] == ["EMAIL"]
     client.admin_create_user.side_effect = ClientError(
         {"Error": {"Code": "UsernameExistsException"}}, "AdminCreateUser"
     )
-    client.admin_get_user.return_value = {"UserAttributes": attrs}
+    client.admin_get_user.return_value = {"UserAttributes": attrs, "Enabled": True}
     assert directory.provision(event, None) == {"subject": "123"}
     assert directory.provision({**event, "name": "別人"}, None) == {"conflict": True}
     client.admin_create_user.side_effect = ClientError(
@@ -2840,7 +2847,7 @@ def test_invitation_profile_rejoin_boundary(client, monkeypatch, caplog):
         if address in accounts:
             raise ClientError({"Error": {"Code": "UsernameExistsException"}}, "AdminCreateUser")
         accounts[address] = attributes(address)
-        return {"User": {"Attributes": accounts[address]}}
+        return {"User": {"Attributes": accounts[address], "Enabled": True}}
 
     def get(**options):
         return {"Enabled": True, "UserAttributes": accounts[options["Username"]]}
@@ -2972,3 +2979,385 @@ def test_invitation_profile_rejoin_boundary(client, monkeypatch, caplog):
         assert all(rejoined not in row["leaders"] + row["members"] for row in db.rows("group"))
     assert all(secret not in repr(rows()) for secret in (email, peer_email, "外部非公開"))
     assert all(secret not in caplog.text for secret in (email, peer_email, "外部非公開", "旧主体限定", "別人限定"))
+
+
+def test_concurrent_profile_and_administrator_retirement(client, monkeypatch, tmp_path):
+    """別セッションの相互停止・剥奪と本人訂正の競合を実通信と確定行で照合し、最後の管理者を維持する。"""
+    import asyncio
+    import json
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from threading import Barrier, Event, Lock
+
+    from packages.backend.src import api, directory, organization_changes
+    from packages.backend.src.browser_session import proof
+
+    route = "/api/organization-changes"
+    profile = {"name": "同名", "display_name": "同じ表示", "expected": 0}
+
+    def fresh(label):
+        path = tmp_path / (label + ".db")
+        monkeypatch.setenv("WIKI_DB", str(path))
+        monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / (label + "-objects")))
+        return path
+
+    def call(actor, method, path, body=None, *, admin=False, cookie=None):
+        status, response, headers = session111(actor, path, method=method, body=body, admin=admin, cookie=cookie)
+        return status, response, headers
+
+    def threaded(fn):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return fn()
+        finally:
+            loop.close()
+            asyncio.set_event_loop(None)
+
+    def rows(path):
+        with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as conn:
+            return {
+                (kind, identifier): (version, json.loads(payload))
+                for kind, identifier, version, payload in conn.execute(
+                    "SELECT kind,id,version,payload FROM entries ORDER BY kind,id"
+                )
+            }
+
+    def preview(actor, action, target):
+        command = {"action": action, "target": target}
+        status, data, _ = call(actor, "POST", route + "/preview", command, admin=True)
+        assert status == 200
+        return {"change": command, "receipt": data["receipt"]}
+
+    def add(actor, *, admin=False):
+        status, body, _ = call(actor, "PUT", "/api/profile", profile, admin=admin)
+        assert (status, body) == (200, {"id": actor, "name": "同名", "display_name": "同じ表示", "generation": 1})
+
+    for action in ("利用停止", "剥奪"):
+        path = fresh("mutual-" + action)
+        a, b, namesake = "admin-a", "admin-b", "namesake"
+        for actor in (a, b, namesake):
+            add(actor, admin=actor != namesake)
+        # 管理対象を明示して、外部のトークン属性から最後の管理者数を推測しない。
+        grant_b = preview(a, "付与", b)
+        assert call(a, "POST", route, grant_b, admin=True)[0] == 200
+        grant_a = preview(b, "付与", a)
+        assert call(b, "POST", route, grant_a, admin=True)[0] == 200
+        tickets = {a: preview(a, action, b), b: preview(b, action, a)}
+        assert tickets[a]["receipt"] != tickets[b]["receipt"]
+        before = rows(path)
+        assert call(a, "POST", route, {**tickets[a], "receipt": tickets[b]["receipt"]}, admin=True)[0] == 409
+        assert call(namesake, "POST", route, tickets[a])[0] == 403
+        assert rows(path) == before
+        gate, mutex, concurrent_attempt = Barrier(2), Lock(), Event()
+        attempts = 0
+        normal_tx, normal_apply = api.transaction, organization_changes.apply
+
+        @contextmanager
+        def overlapping_transaction(*, write=False):
+            nonlocal attempts
+            with mutex:
+                attempts += 1
+                if attempts == 2:
+                    concurrent_attempt.set()
+            with normal_tx(write=write) as db:
+                yield db
+
+        def overlapping_change(wiki, command_, receipt):
+            assert concurrent_attempt.wait(5), "別管理者の同時トランザクションがありません。"
+            return normal_apply(wiki, command_, receipt)
+
+        def try_change(actor):
+            gate.wait(timeout=5)
+            return threaded(lambda: call(actor, "POST", route, tickets[actor], admin=True))
+
+        with monkeypatch.context() as local:
+            local.setattr(api, "transaction", overlapping_transaction)
+            local.setattr(organization_changes, "apply", overlapping_change)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                responses = dict(zip((a, b), workers.map(try_change, (a, b)), strict=True))
+        assert attempts == 2 and concurrent_attempt.is_set()
+        assert sorted(r[0] for r in responses.values()) == [200, 403]
+        [winner] = [actor for actor in (a, b) if responses[actor][0] == 200]
+        loser = b if winner == a else a
+        result = responses[winner][1]
+        assert (result["actor"], result["command"], result["id"]) == (
+            winner,
+            tickets[winner]["change"] | {"parent": None},
+            tickets[winner]["receipt"],
+        )
+        if action == "利用停止":
+            assert responses[loser][1] == {"detail": PROFILE_SUSPENDED}
+        else:
+            assert responses[loser][1] == {"detail": DIRECTORY_RESTRICTED}
+        after = rows(path)
+        changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+        audit = ("org-audit", result["id"])
+        expected = {("governance", "administrators"), ("policy", "workflow"), audit}
+        if action == "利用停止":
+            expected.add(("profile", loser))
+        assert changed == expected
+        assert after[audit] == (1, result)
+        assert audit not in before
+        previous = before[("governance", "administrators")][1]
+        roles = after[("governance", "administrators")][1]
+        assert roles["generation"] == previous["generation"] + 1
+        assert after[("governance", "administrators")][0] == before[("governance", "administrators")][0] + 2
+        assert after[("policy", "workflow")][0] == before[("policy", "workflow")][0] + 1
+        assert after[("policy", "workflow")][1] == before[("policy", "workflow")][1]
+        assert roles["roles"] == {winner: True, loser: False}
+        assert roles.get("disabled", []) == ([loser] if action == "利用停止" else [])
+        assert after[("profile", winner)] == before[("profile", winner)]
+        assert after[("profile", namesake)] == before[("profile", namesake)]
+        if action == "利用停止":
+            stopped = after[("profile", loser)][1]
+            assert stopped == before[("profile", loser)][1] | {"disabled": True, "generation": 2}
+            assert after[("profile", loser)][0] == before[("profile", loser)][0] + 1
+            assert call(loser, "GET", "/api/me", admin=True)[:2] == (403, {"detail": PROFILE_SUSPENDED})
+        else:
+            assert after[("profile", loser)] == before[("profile", loser)]
+            assert call(loser, "GET", "/api/me", admin=True)[1]["admin"] is False
+        assert call(winner, "GET", "/api/me", admin=True)[1]["admin"] is True
+        assert call(namesake, "GET", "/api/me")[1]["admin"] is False
+        assert call(winner, "GET", "/api/me", admin=True, cookie=proof("synthetic-account-" + loser))[0] == 401
+        assert call(winner, "POST", route + "/preview", {"action": action, "target": winner}, admin=True)[0] == 422
+        assert call(winner, "POST", route, tickets[winner], admin=True)[:2] == (200, result)
+        assert call(loser, "POST", route, tickets[winner], admin=True)[0] == 403
+        assert rows(path) == after
+
+    # 先行要求が実際の書込みトランザクションに入った後で後行要求を開始する。
+    # 呼出し先は元の処理をそのまま実行し、どちらを先に確定するかだけ合成する。
+    for stop_first in (True, False):
+        path = fresh("profile-first-" + str(stop_first))
+        admin, actor, peer = "remaining-admin", "profile-target", "profile-peer"
+        add(admin, admin=True)
+        add(actor)
+        add(peer)
+        command = preview(admin, "利用停止", actor)
+        changed_profile = {"name": "訂正", "display_name": "本人更新", "expected": 1}
+        before = rows(path)
+        entered, another_transaction = Event(), Event()
+        original_apply, original_own, original_transaction = (
+            organization_changes.apply,
+            directory.own_profile,
+            api.transaction,
+        )
+
+        def pause():
+            entered.set()
+            assert another_transaction.wait(5), "後行要求がトランザクションへの進入を試行していません。"
+
+        @contextmanager
+        def observe_transaction(*, write=False):
+            if entered.is_set():
+                another_transaction.set()
+            with original_transaction(write=write) as db:
+                yield db
+
+        def apply_checked(wiki, command_, receipt):
+            if stop_first:
+                pause()
+            return original_apply(wiki, command_, receipt)
+
+        def own_checked(wiki, command_=None):
+            if not stop_first and command_ is not None:
+                pause()
+            return original_own(wiki, command_)
+
+        def stop():
+            return call(admin, "POST", route, command, admin=True)
+
+        def update_profile():
+            return call(actor, "PUT", "/api/profile", changed_profile)
+
+        first, second = (stop, update_profile) if stop_first else (update_profile, stop)
+
+        def follow():
+            assert entered.wait(5), "先行要求の書込みトランザクションが開始されていません。"
+            return threaded(second)
+
+        with monkeypatch.context() as local:
+            local.setattr(api, "transaction", observe_transaction)
+            local.setattr(organization_changes, "apply", apply_checked)
+            local.setattr(directory, "own_profile", own_checked)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                future1 = workers.submit(threaded, first)
+                future2 = workers.submit(follow)
+                response1, response2 = future1.result(), future2.result()
+        assert entered.is_set() and another_transaction.is_set()
+        if stop_first:
+            assert response1[0] == 200
+            assert response2[:2] == (403, {"detail": PROFILE_SUSPENDED})
+            stopped = response1[1]
+            old = before[("profile", actor)][1]
+            assert rows(path)[("profile", actor)][1] == old | {"generation": 2, "disabled": True}
+        else:
+            assert response1[:2] == (
+                200,
+                {"id": actor, "name": "訂正", "display_name": "本人更新", "generation": 2},
+            )
+            assert response2[:2] == (409, {"detail": CHANGE_REFRESH})
+            intermediate = rows(path)
+            assert {
+                key for key in before.keys() | intermediate.keys() if before.get(key) != intermediate.get(key)
+            } == {("profile", actor)}
+            refreshed = preview(admin, "利用停止", actor)
+            assert refreshed["receipt"] != command["receipt"]
+            status, stopped, _ = call(admin, "POST", route, refreshed, admin=True)
+            assert status == 200
+            assert rows(path)[("profile", actor)][1] == response1[1] | {"generation": 3, "disabled": True}
+        after = rows(path)
+        audit = ("org-audit", stopped["id"])
+        assert after[audit] == (1, stopped)
+        assert (stopped["actor"], stopped["command"]["target"], stopped["impact"]["admin_retained"]) == (
+            admin,
+            actor,
+            admin,
+        )
+        assert {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)} == {
+            ("profile", actor),
+            ("governance", "administrators"),
+            ("policy", "workflow"),
+            audit,
+        }
+        assert call(peer, "GET", "/api/profile")[1] == before[("profile", peer)][1]
+        assert call(actor, "PUT", "/api/profile", changed_profile)[:2] == (403, {"detail": PROFILE_SUSPENDED})
+        assert call(admin, "GET", "/api/me", admin=True)[1]["admin"] is True
+        assert rows(path) == after
+
+
+def test_external_directory_identity_boundary(client, monkeypatch, caplog):
+    """外部本人照合が無効・曖昧・通信欠損なら招待と連絡先返却を確定しない。"""
+    import io
+    import json
+    from unittest.mock import Mock
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.backend.src import directory
+    from packages.database.src.store import transaction
+
+    address = "directory-test@example.invalid"
+    invitation = {"email": address, "name": "同名", "display_name": "同じ表示"}
+    attrs = [
+        {"Name": key, "Value": value}
+        for key, value in {
+            "sub": "existing-directory-subject",
+            "email": address,
+            "email_verified": "true",
+            "name": invitation["name"],
+            "nickname": invitation["display_name"],
+        }.items()
+    ]
+    identity, function = Mock(), Mock()
+    monkeypatch.setenv("POOL", "synthetic-directory-pool")
+    monkeypatch.setenv("INVITE_FUNCTION", "synthetic-directory")
+    monkeypatch.setattr(
+        boto3, "client", lambda service, **kw: {"cognito-idp": identity, "lambda": function}[service]
+    )
+
+    streams = []
+
+    def local_invoke(**options):
+        assert options["FunctionName"] == "synthetic-directory"
+        result = directory.provision(json.loads(options["Payload"]), None)
+        stream = io.BytesIO(json.dumps(result).encode())
+        streams.append(stream)
+        return {"Payload": stream}
+
+    function.invoke.side_effect = local_invoke
+
+    def snapshot():
+        with transaction() as db:
+            return db.sql("SELECT kind,id,version,payload FROM entries ORDER BY kind,id").fetchall()
+
+    def invite():
+        status, data, _ = session111(
+            "directory-admin", "/api/invitations", method="POST", body=invitation, admin=True
+        )
+        return status, data
+
+    def contact():
+        status, data, headers = session111(
+            "existing-directory-subject", "/api/profile?contact=true", username=address
+        )
+        return status, data, headers
+
+    before = snapshot()
+    conflict = (409, {"detail": "登録済みの利用者情報と一致しません。"})
+    unavailable = (503, {"detail": "確認済みの連絡先を取得できません。"})
+    # 新規作成も旧IDの再送も、有効性・一意な属性が確認できるときだけ記録する。
+    for retry in (False, True):
+        identity.admin_create_user.side_effect = (
+            ClientError({"Error": {"Code": "UsernameExistsException"}}, "AdminCreateUser") if retry else None
+        )
+        for extra, values in (
+            ({"Enabled": False}, attrs),
+            ({}, attrs),
+            ({"Enabled": "true"}, attrs),
+            ({"Enabled": True}, [{"Name": "sub", "Value": "other-subject"}, *attrs]),
+            ({"Enabled": True}, [{"Name": "email", "Value": "other@example.invalid"}, *attrs]),
+        ):
+            identity.admin_create_user.return_value = {"User": {"Attributes": values, **extra}}
+            identity.admin_get_user.return_value = {"UserAttributes": values, **extra}
+            assert invite() == conflict
+            assert contact()[:2] == unavailable
+            assert snapshot() == before
+            assert all(stream.closed for stream in streams)
+    identity.admin_get_user.return_value = {"UserAttributes": attrs, "Enabled": True}
+    assert invite() == (
+        201,
+        {"id": "existing-directory-subject", "name": "同名", "display_name": "同じ表示"},
+    )
+    confirmed = snapshot()
+    status, body, headers = contact()
+    assert (status, body["id"], body["verified_contact"], headers["cache-control"]) == (
+        200,
+        "existing-directory-subject",
+        address,
+        "private, no-store",
+    )
+    assert snapshot() == confirmed
+
+    class Interrupted(io.BytesIO):
+        def read(self, *args, **kwargs):
+            raise OSError("合成外部通信の切断")
+
+    interrupted = []
+
+    def failed(**options):
+        stream = Interrupted()
+        interrupted.append(stream)
+        return {"Payload": stream}
+
+    function.invoke.side_effect = failed
+    for _ in range(2):
+        assert invite() == (503, {"detail": "招待の結果を取得できません。同じ内容で再度お試しください。"})
+        assert contact()[:2] == unavailable
+        assert all(stream.closed for stream in interrupted)
+        assert snapshot() == confirmed
+
+    # 実行関数のエラー応答も本文を読まずに閉じる。
+    def function_error(**options):
+        stream = Interrupted()
+        interrupted.append(stream)
+        return {"Payload": stream, "FunctionError": "Unhandled"}
+
+    function.invoke.side_effect = function_error
+    assert invite()[0] == 503 and contact()[:2] == unavailable
+    assert all(stream.closed for stream in interrupted)
+
+    class NoClose:
+        def read(self):
+            raise AssertionError("未確認の本文を読まない")
+
+    function.invoke.side_effect = lambda **options: {"Payload": NoClose()}
+    assert invite()[0] == 503 and contact()[:2] == unavailable
+    assert snapshot() == confirmed
+    function.invoke.side_effect = local_invoke
+    assert invite()[0] == 201 and contact()[0] == 200
+    assert snapshot() == confirmed
+    assert all(stream.closed for stream in streams)
+    assert all(secret not in repr(confirmed) + caplog.text for secret in (address, "other@example.invalid"))

@@ -5,11 +5,27 @@ import re
 from datetime import date, datetime, time
 
 if __package__:
-    from packages.model.src.spreadsheet_display import FORMAT, display, raw_text
-else:
-    from spreadsheet_display import FORMAT, display, raw_text
+    from packages.model.src.spreadsheet_display import FORMAT, MARKDOWN_EMPHASIS, display, raw_text
 
-__all__ = ["FORMAT", "display", "raw_text", "validate_style", "edit_kind", "typed_special", "css_style"]
+    from .editor import markdown_emphasis_runs
+else:
+    from editor import markdown_emphasis_runs
+    from spreadsheet_display import FORMAT, MARKDOWN_EMPHASIS, display, raw_text
+
+__all__ = [
+    "FORMAT",
+    "MARKDOWN_EMPHASIS",
+    "marked_text_runs",
+    "markdown_cell_intent",
+    "append_marked_runs",
+    "display",
+    "raw_text",
+    "validate_style",
+    "edit_kind",
+    "typed_special",
+    "css_style",
+    "reader_number_no_wrap",
+]
 
 FIELDS = {
     "font": ("sans", "serif", "mono"),
@@ -44,7 +60,7 @@ def validate_style(patch):
             field in ("foreground", "background")
             and (not isinstance(value, str) or not COLOR.fullmatch(value))
             or field == "number_format"
-            and (not isinstance(value, str) or not FORMAT.fullmatch(value))
+            and (not isinstance(value, str) or value != MARKDOWN_EMPHASIS and not FORMAT.fullmatch(value))
             or choices is not None
             and value not in choices
             or isinstance(choices, range)
@@ -54,6 +70,38 @@ def validate_style(patch):
         ):
             raise ValueError("書式の値を確認してください。")
     return copy.deepcopy(patch)
+
+
+def markdown_cell_intent(cell):
+    """通常入力や数式結果に対し、文字列の見た目だけで強調意図を推測しない。"""
+    return (cell.get("style") or {}).get("number_format") == MARKDOWN_EMPHASIS
+
+
+def marked_text_runs(cell):
+    if not markdown_cell_intent(cell) or cell.get("formula"):
+        return []
+    value = cell.get("input") or {}
+    return markdown_emphasis_runs(value["value"]) if value.get("kind") == "text" else []
+
+
+def append_marked_runs(parent, runs, append):
+    """既知tagのみ。ユーザー文字列はtextContentによって表示する。"""
+    for kind, text in runs:
+        if kind == "strong_mark":
+            append(append(parent, "mark", data_native_emphasis="mark"), "strong", text)
+        elif kind == "mark":
+            append(parent, "mark", text, data_native_emphasis="mark")
+        else:
+            append(parent, kind, text)
+
+
+def reader_number_no_wrap(cell, derived=None):
+    """既定の横書き数値だけを一行表示する。保存済みの書式は変更しない。"""
+    style = cell.get("style") or {}
+    if style.get("wrap") is not None or (style.get("orientation") or "horizontal") != "horizontal":
+        return False
+    value = derived if derived is not None else cell.get("result") or cell.get("input") or {}
+    return value.get("kind") == "number" and value.get("value") is not None and not value.get("empty")
 
 
 def edit_kind(cell):

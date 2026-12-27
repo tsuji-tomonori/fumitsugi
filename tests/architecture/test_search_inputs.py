@@ -4,7 +4,6 @@ import ast
 import json
 from pathlib import Path
 
-import pytest
 from pydantic import ValidationError
 
 from packages.backend.src.schemas import Query
@@ -13,7 +12,7 @@ from packages.tools.build_frontend import editor_contract
 FRONT = Path("packages/frontend/src/web_app")
 
 
-def test_search_input_contract():
+def test_search_input_contract(expected_error):
     """2つの検索欄は空欄のまま使え、200文字を超えた入力は保持して通信せず、取得失敗の後も一覧位置を保って再試行できる。"""
     schema = Query.model_json_schema()
     fields = editor_contract()["FORM_FIELDS"]
@@ -26,9 +25,9 @@ def test_search_input_contract():
         assert entry["request_required"] is Query.model_fields["query"].is_required() is True
         assert entry["send_when"] == "nonempty" and entry["default"] == ""
     assert Query(query=" ß" + "ß" * 199 + " ").query == "ß" * 200
-    with pytest.raises(ValidationError):
+    with expected_error(ValidationError):
         Query(query="字" * 201)
-    with pytest.raises(ValidationError):
+    with expected_error(ValidationError):
         Query(query="  ")
 
     module = ast.parse((FRONT / "app.py").read_text())

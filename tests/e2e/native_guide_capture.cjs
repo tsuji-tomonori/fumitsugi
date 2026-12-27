@@ -2,8 +2,8 @@ const fs=require("node:fs");
 const path=require("node:path");
 const assert=require("node:assert/strict");
 const rows=require("./native_guide_map.json");
-function nativeCapture(scope="native"){
-  assert.ok(["native","base","advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets","import","export","perf-1280","perf-768","travel-parent","travel-independent","joint"].includes(scope));
+function expectedCaptures(scope="native"){
+  assert.ok(["native","base","advanced","formula","functions","data","pivot","chart","review","evidence","rules","sheets","import","export","perf-1280","perf-768","travel-parent","travel-independent","joint","emphasis-1280","emphasis-320"].includes(scope));
   const advanced=new Set(["UI-195","UI-196","UI-197","UI-198","UI-199","UI-200"]);
   const formula=new Set(["UI-201","UI-202","UI-203","UI-204"]);
   const functions=new Set(["UI-206","UI-207","UI-208","UI-209"]);
@@ -18,7 +18,8 @@ function nativeCapture(scope="native"){
   const exported=new Set(["UI-259","UI-260","UI-261","UI-262"]);
   const perf=new Set(["UI-266","UI-272"]);
   const travel=new Set(["UI-278","UI-280"]);
-  const included=id=>scope==="joint"?id==="ACCESS-048":
+  const included=id=>scope.startsWith("emphasis-")?["UI-187","UI-262"].includes(id):
+    scope==="joint"?id==="ACCESS-048":
     scope==="formula"?formula.has(id):
     scope==="functions"?functions.has(id):
     scope==="data"?data.has(id):
@@ -33,7 +34,15 @@ function nativeCapture(scope="native"){
     scope.startsWith("perf-")?perf.has(id):
     scope.startsWith("travel-")?travel.has(id):
     id!=="ACCESS-048"&&(scope==="native"||(scope==="advanced"?advanced.has(id):!advanced.has(id)&&!formula.has(id)&&!functions.has(id)&&!data.has(id)&&!pivot.has(id)&&!chart.has(id)&&!review.has(id)&&!evidence.has(id)&&!rules.has(id)&&!sheets.has(id)&&!imported.has(id)&&!exported.has(id)&&!perf.has(id)&&!travel.has(id)));
-  const expected=new Set(Object.entries(rows).filter(([id])=>included(id)).flatMap(([,row])=>row.images).filter(image=>scope==="perf-1280"?!image.endsWith("-768"):scope==="perf-768"?image.endsWith("-768"):scope.startsWith("travel-")?image.startsWith(scope+"-"):true));
+  const expected=new Set(Object.entries(rows).filter(([id])=>included(id)).flatMap(([,row])=>row.images).filter(image=>{
+    if(scope.startsWith("emphasis-"))return image.startsWith("emphasis-")&&image.endsWith("-"+scope.split("-")[1]);
+    if(image.startsWith("emphasis-"))return false;
+    return scope==="perf-1280"?!image.endsWith("-768"):scope==="perf-768"?image.endsWith("-768"):scope.startsWith("travel-")?image.startsWith(scope+"-"):true;
+  }));
+  return expected;
+}
+function nativeCapture(scope="native"){
+  const expected=expectedCaptures(scope);
   const directory=process.env.FUMITSUGI_NATIVE_GUIDE_DIR, captured=new Set();
   if(!directory) return {capture:async()=>{},complete:()=>{}};
   fs.mkdirSync(directory,{recursive:true});
@@ -77,4 +86,4 @@ function nativeCapture(scope="native"){
   }
   return {capture,complete:()=>assert.deepEqual(captured,expected)};
 }
-module.exports={nativeCapture};
+module.exports={nativeCapture,expectedCaptures};

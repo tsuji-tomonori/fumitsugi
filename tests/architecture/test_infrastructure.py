@@ -763,6 +763,95 @@ def test_isolated_recovery(template, expected_error, monkeypatch, tmp_path, requ
         drill(data)
 
 
+def test_recovery_checkpoint_integrity(template, tmp_path, monkeypatch, expected_error, request):
+    """同じ合成業務の判断票・取消・失敗再試行を実復元で確認し、隔離外の親リンクとRPO/RTO・未実行記録の改変を拒否する。"""
+
+    from packages.database.src.store import Objects, transaction
+    from packages.tools.testing import recovery
+
+    data = template.to_json()
+    # 実復元した同一の業務checkpointの証跡を再検証する。
+    result = recovery.drill(data)
+    source = recovery.source_identity()
+    receipt = result | {"source": source}
+    assert recovery.validate_receipt(receipt, source, data) is None
+    assert receipt["measurements"] == {
+        "decision_records": 2,
+        "retained_revocations": 1,
+        "lost_revisions": 1,
+        "attachment_bytes": 3,
+        "failed_restore_attempts": 2,
+        "published_index_and_notice": 1,
+        "checkpoint_unchanged": True,
+        "isolated_deleted": True,
+    }
+    assert receipt["checkpoint_fingerprint"] == recovery.fingerprint(receipt["checkpoint_manifest"])
+    ticks = receipt["monotonic_ticks"]
+    assert receipt["rpo_ns"] == ticks["latest"] - ticks["point"] > 0
+    assert receipt["rto_ns"] == ticks["resumed"] - ticks["start"] > 0
+    assert receipt["cleanup_ns"] == ticks["deleted"] - ticks["resumed"] > 0
+    assert receipt["real_rpo_ns"] is None and receipt["real_rto_ns"] is None
+    for key, wrong in (
+        ("unavailable", receipt["unavailable"][:-1]),
+        ("unavailable", ["実災害時の独立した失効台帳・RPO/RTO"]),
+        ("rpo_scope", "実環境のRPO"),
+        ("rto_scope", "実環境のRTO"),
+        ("revocation_guard_scope", "保証済み"),
+        ("measurements", receipt["measurements"] | {"decision_records": 0}),
+        ("measurements", receipt["measurements"] | {"isolated_deleted": 1}),
+        ("measurements", receipt["measurements"] | {"failed_restore_attempts": 1}),
+        ("checkpoint_fingerprint", "0" * 64),
+        ("checkpoint_manifest", receipt["checkpoint_manifest"] | {"db": "0" * 64}),
+        ("cleanup_ns", receipt["cleanup_ns"] + 1),
+        ("monotonic_ticks", ticks | {"deleted": ticks["resumed"] - 1}),
+        ("monotonic_ticks", []),
+    ):
+        with expected_error(ValueError):
+            recovery.validate_receipt(receipt | {key: wrong}, source, data)
+
+    wrong_origin = {"db": receipt["checkpoint_manifest"]["db"], "WrongBucket/" + "a" * 32: "b" * 64}
+    with expected_error(ValueError, match="本文復元点"):
+        recovery.validate_receipt(
+            receipt
+            | {"checkpoint_manifest": wrong_origin, "checkpoint_fingerprint": recovery.fingerprint(wrong_origin)},
+            source,
+            data,
+        )
+
+    # 合成DBと原本を作成するが、復元先の親がリンクである場合は一切コピーしない。
+    origin = tmp_path / "checkpoint"
+    origin.mkdir()
+    with monkeypatch.context() as env:
+        env.delenv("DSQL_HOST", raising=False)
+        env.delenv("BODY_BUCKET", raising=False)
+        env.setenv("WIKI_DB", str(origin / "db"))
+        env.setenv("WIKI_OBJECTS", str(origin / "objects"))
+        with transaction(True) as db:
+            db.put("test", {"id": "fixture"})
+            Objects().save("r1", {"sections": [{"heading": "復旧", "text": "合成"}]})
+    manifest = recovery.inventory(origin)
+    external = tmp_path / "external"
+    external.mkdir()
+    sentinel = external / "sentinel"
+    sentinel.write_bytes(b"existing")
+    alias = tmp_path / "alias"
+    alias.symlink_to(external, target_is_directory=True)
+    with expected_error(ValueError, match="親にリンク"):
+        recovery.restore_point(origin, alias / "restore", manifest)
+    assert list(external.iterdir()) == [sentinel] and sentinel.read_bytes() == b"existing"
+    # 原本側の親のリンクも同じファイル名でハッシュが一致する場合に拒否する。
+    origin_alias = tmp_path / "origin-alias"
+    origin_alias.symlink_to(tmp_path, target_is_directory=True)
+    with expected_error(ValueError, match="実体"):
+        recovery.restore_point(origin_alias / origin.name, tmp_path / "target", manifest)
+    assert not (tmp_path / "target").exists() and recovery.inventory(origin) == manifest
+    recovery.restore_point(origin, tmp_path / "target", manifest)
+    assert recovery.inventory(tmp_path / "target") == manifest
+    request.node.user_properties.append(
+        ("recovery_checkpoint_measurement", json.dumps(receipt, ensure_ascii=False))
+    )
+
+
 def test_synthetic_lifecycle_plan(template, tmp_path, expected_error):
     """合成したAWSの入口・本文・索引・ロールを実際の参照と照合し、欠落・誤接続・古い証跡を拒む。"""
     from copy import deepcopy
@@ -900,13 +989,13 @@ def test_synthetic_redelivery_contract(template, tmp_path, expected_error):
     local = tmp_path / "synthetic-template.json"
     local.write_text(json.dumps(tree))
     receipt = expected(local, source, 1)  # 期待する記録の形だけを検査。実測はarchitectureの別工程。
-    assert receipt["conditions"] == ["OPS-064", "QA-146"]
+    assert receipt["conditions"] == ["OPS-064", "QA-146", "QA-206"]
     measured = receipt["measurements"]
     assert measured["queue_receive_counts"] == [1, 2] and measured["worker_failures_by_delivery"] == [1, 0, 0]
     assert measured["after_denied_worker"] == {"outbox": 1, "notice": 0, "index": 0}
     assert measured["after_worker"] == {"outbox": 0, "notice": 1, "index": 1}
     assert measured["bucket_versioning"] == "Enabled" and all(measured["public_access_block"].values())
-    assert measured["http_methods"] == {"GET": 21, "POST": 11}
+    assert measured["http_methods"] == {"GET": 21, "POST": 17}
     for key, value in (
         ("same_message_redelivered", False),
         ("worker_failures_by_delivery", [0, 0]),
@@ -930,6 +1019,90 @@ def test_synthetic_redelivery_contract(template, tmp_path, expected_error):
     gate_script = "\n".join(step.get("run", "") for step in gate["steps"])
     assert 'test "$LIFECYCLE_SHA" = "$GITHUB_SHA"' in gate_script
     assert 'test "$DEPLOYED_SHA" = "$GITHUB_SHA"' in gate_script
+
+
+def test_synthetic_partial_batch_contract(template, tmp_path, expected_error):
+    """合成の混在バッチと隔離キューの実測を欠測にせず、本文・キューのTLS限定参照が崩れた構成を拒否する。"""
+    from copy import deepcopy
+
+    from packages.tools.testing.synthetic_lifecycle import expected, plan, verify
+
+    source = {"sha": "a" * 40, "repository": "fixture/fumitsugi", "run": "1", "pr": "", "event": "test"}
+    tree = template.to_json()
+    for row in tree["Resources"].values():
+        if row["Type"] == "AWS::Lambda::Function" and row["Properties"]["Handler"] in (
+            "packages.backend.src.api.handler",
+            "packages.backend.src.worker.consume",
+        ):
+            row["Properties"]["Environment"]["Variables"]["FUMITSUGI_SOURCE_SHA"] = source["sha"]
+    config = plan(tree, source["sha"])
+    path = tmp_path / "template.json"
+    path.write_text(json.dumps(tree))
+    baseline = expected(path, source, 1)
+    assert baseline["conditions"] == ["OPS-064", "QA-146", "QA-206"]
+    observed = baseline["measurements"]["mixed_batch"]
+    assert observed["initial_messages"] == 2 and observed["dead_messages"] == 1
+    assert observed["failure_counts"] == [1] * 5 and observed["failed_receive_counts"] == [1, 2, 3, 4, 5]
+    assert observed["same_failed_identity"] and observed["source_empty"]
+    assert observed["successful_index_and_notice"] and observed["failed_retained_outbox_only"]
+    assert observed["after_redrive"] == {"outbox": 1, "notice": 2, "index": 2}
+    assert baseline["scope"] == "synthetic only; production G6 not evaluated"
+    assert (
+        "実関数の起動・配信・再配信・隔離移送は未実行"
+        in baseline["not_executed"]["Lambda実行環境・イベントソースマッピング"]
+    )
+
+    for key, wrong in (
+        ("initial_messages", 1),
+        ("failure_counts", [1]),
+        ("failed_receive_counts", [1, 1, 2, 3, 4]),
+        ("same_failed_identity", False),
+        ("dead_messages", 0),
+        ("source_empty", False),
+        ("successful_index_and_notice", False),
+        ("failed_retained_outbox_only", False),
+        ("after_redrive", {"outbox": 0, "notice": 2, "index": 2}),
+    ):
+        bad = deepcopy(baseline)
+        bad["measurements"]["mixed_batch"][key] = wrong
+        with expected_error(ValueError, match="記録が不一致"):
+            verify(bad, path, source, 1)
+    bad = deepcopy(baseline)
+    del bad["measurements"]["mixed_batch"]
+    with expected_error(ValueError, match="記録が不一致"):
+        verify(bad, path, source, 1)
+    assert verify(baseline, path, source, 1, path) == baseline
+
+    # 実CDK資源ポリシーの参照・拒否・条件を壊して、計画・配布照合の両方で拒否する。
+    for kind, target, reference in (
+        ("AWS::S3::BucketPolicy", config["body"], "Bucket"),
+        ("AWS::SQS::QueuePolicy", config["queue"], "Queues"),
+        ("AWS::SQS::QueuePolicy", config["dead"], "Queues"),
+    ):
+        pointer = {"Ref": target} if reference == "Bucket" else [{"Ref": target}]
+        [name] = [
+            name
+            for name, row in tree["Resources"].items()
+            if row["Type"] == kind and row["Properties"].get(reference) == pointer
+        ]
+        for change in ("missing", "allow", "no-tls", "wrong-resource"):
+            corrupted = deepcopy(tree)
+            if change == "missing":
+                del corrupted["Resources"][name]
+            else:
+                statement = corrupted["Resources"][name]["Properties"]["PolicyDocument"]["Statement"][0]
+                if change == "allow":
+                    statement["Effect"] = "Allow"
+                elif change == "no-tls":
+                    statement.pop("Condition")
+                else:
+                    statement["Resource"] = "*"
+            changed = tmp_path / "wrong.json"
+            changed.write_text(json.dumps(corrupted))
+            with expected_error(ValueError, match="合成構成の不一致"):
+                plan(corrupted, source["sha"])
+            with expected_error(ValueError, match="合成構成の不一致"):
+                verify(baseline, path, source, 1, changed)
 
 
 def test_log_writer_runbook(template, tmp_path, expected_error):
@@ -1008,7 +1181,215 @@ def test_log_writer_runbook(template, tmp_path, expected_error):
     )
 
 
-def test_resource_ownership_inventory(template, expected_error):
+def test_incident_delivery_binding(template, tmp_path, monkeypatch, expected_error, request):
+    """実合成の購読・起動・SNS配送権限を一続きで確認し、複数障害の再送と秘密の非転載を検証する。"""
+    import base64
+    import gzip
+    import hashlib
+    from copy import deepcopy
+
+    import boto3
+    from botocore.exceptions import ClientError
+    from botocore.stub import ANY, Stubber
+
+    from packages.backend.src.api import app
+    from packages.backend.src.operations import NOTICE_MAX_BYTES, notify
+    from packages.tools.log_inventory import write_log_inventory
+
+    source = template.to_json()
+    resources = source["Resources"]
+    spec = app.openapi()
+    [sub] = [r["Properties"] for r in resources.values() if r["Type"] == "AWS::Logs::SubscriptionFilter"]
+    group = sub["LogGroupName"]["Ref"]
+    receiver = sub["DestinationArn"]["Fn::GetAtt"][0]
+    reporter = resources[receiver]["Properties"]
+    flow = reporter["Environment"]["Variables"]["DELIVERY_ARN"]["Ref"]
+    [topic] = [name for name, row in resources.items() if row["Type"] == "AWS::SNS::Topic"]
+    [permission] = [
+        name
+        for name, row in resources.items()
+        if row["Type"] == "AWS::Lambda::Permission"
+        and row["Properties"]["FunctionName"] == {"Fn::GetAtt": [receiver, "Arn"]}
+    ]
+    roles = [reporter["Role"]["Fn::GetAtt"][0], resources[flow]["Properties"]["RoleArn"]["Fn::GetAtt"][0]]
+    policy_names = [
+        name
+        for role in roles
+        for name, row in resources.items()
+        if row["Type"] == "AWS::IAM::Policy" and {"Ref": role} in row["Properties"].get("Roles", [])
+    ]
+    assert len(policy_names) == 2 and len(set(policy_names)) == 2
+    write_log_inventory(tmp_path, source, spec)
+    inventory = tmp_path / "log-inventory.md"
+    original = inventory.read_text()
+    assert f"`{flow}` → `{topic}`" in original and "実購読者" in original
+
+    # 生成前の拒否：購読先だけ一致しても、下流の誤接続や過剰権限を成功としない。
+    mutations = [
+        (permission, "SourceArn", "*"),
+        (permission, "Principal", "*"),
+        (receiver, "Handler", "packages.backend.src.api.handler"),
+        (
+            receiver,
+            "Environment",
+            {"Variables": {"FAILURE_LOG_GROUP": {"Ref": group}, "DELIVERY_ARN": {"Ref": topic}}},
+        ),
+        (flow, "StateMachineType", "EXPRESS"),
+        (flow, "RoleArn", reporter["Role"]),
+    ]
+    for name in policy_names:
+        policy = deepcopy(resources[name]["Properties"]["PolicyDocument"])
+        policy["Statement"][0]["Resource"] = "*"
+        mutations.append((name, "PolicyDocument", policy))
+    for old, new in (('MaxAttempts":3', 'MaxAttempts":0'), ("$.message", "$"), ("sns:publish", "sqs:sendMessage")):
+        definition = deepcopy(resources[flow]["Properties"]["DefinitionString"])
+        parts = definition["Fn::Join"][1]
+        # 実定義へ変更が入ったことを確認してから検査する。
+        original_parts = deepcopy(parts)
+        parts[:] = [piece.replace(old, new) if isinstance(piece, str) else piece for piece in parts]
+        assert parts != original_parts
+        mutations.append((flow, "DefinitionString", definition))
+    for name, key, value in mutations:
+        altered = deepcopy(source)
+        altered["Resources"][name]["Properties"][key] = value
+        with expected_error(ValueError, match="通知経路または配送権限"):
+            write_log_inventory(tmp_path, altered, spec)
+        assert inventory.read_text() == original
+    duplicate = deepcopy(source)
+    duplicate["Resources"]["SyntheticExtraInvocation"] = deepcopy(resources[permission])
+    duplicate["Resources"]["SyntheticExtraInvocation"]["Properties"].pop("SourceArn")
+    with expected_error(ValueError, match="通知経路または配送権限"):
+        write_log_inventory(tmp_path, duplicate, spec)
+    assert inventory.read_text() == original
+
+    # 合成定義で固定された参照先を隔離したSDKスタブに結び、実ハンドラーを実行する。
+    synthetic_arn = "arn:aws:states:ap-northeast-1:111111111111:stateMachine:fixture-delivery"
+    synthetic_group = "/fixture/" + group
+    sdk = boto3.client(
+        "stepfunctions",
+        region_name="ap-northeast-1",
+        aws_access_key_id="synthetic",
+        aws_secret_access_key="synthetic",
+    )
+    delivered = []
+
+    def capture(params, **_):
+        delivered.append(deepcopy(params))
+
+    # AWS SDKの実API形状を通るが、ネットワークへの通信は一切しない。
+    monkeypatch.setattr(boto3, "client", lambda name, **kwargs: sdk)
+    monkeypatch.setenv("AWS_REGION", "ap-northeast-1")
+    monkeypatch.setenv("DELIVERY_ARN", synthetic_arn)
+    monkeypatch.setenv("FAILURE_LOG_GROUP", synthetic_group)
+    rid, worker, unrelated = [f"00000000-0000-4000-a000-{i:012d}" for i in range(710, 713)]
+    private = "fixture-document-question-token-signature"
+
+    def logged(key, operation, req, trace, stamp, failure):
+        return {
+            "id": key,
+            "timestamp": stamp,
+            "message": json.dumps(
+                {
+                    "level": "ERROR",
+                    "requestId": req,
+                    "message": json.dumps(
+                        {
+                            "operation": operation,
+                            "requestId": req,
+                            "trace": trace,
+                            "status": 503,
+                            "failure": failure,
+                            "session": "b" * 24,
+                        }
+                    ),
+                    "document": private,
+                    "authorization": private,
+                }
+            ),
+        }
+
+    first = logged("first", "api", rid, rid, 1_000_000, "外部依存")
+    rows = [
+        {"id": "broken-deep", "message": "[" * 100_000 + '"' + private + '"' + "]" * 100_000},
+        first,
+        logged("second", "publication", rid, rid, 1_500_000, "非同期"),
+        first,
+        logged("invalid", "api", rid, unrelated, 9_000_000, "処理"),
+        logged("index-a", "index", worker, rid, 2_000_000, "非同期"),
+        logged("index-b", "index", worker, unrelated, 3_000_000, "非同期"),
+    ]
+
+    def send(group_name=synthetic_group):
+        data = json.dumps(
+            {
+                "messageType": "DATA_MESSAGE",
+                "logGroup": group_name,
+                "logStream": "2026/12/25/fixture-stream[1][0123456789abcdef0123456789abcdef]",
+                "logEvents": rows,
+            }
+        ).encode()
+        notify({"awslogs": {"data": base64.b64encode(gzip.compress(data)).decode()}}, None)
+
+    names = [
+        hashlib.sha256(json.dumps([synthetic_group, key]).encode()).hexdigest()
+        for key in ([rid], [worker, rid], [worker, unrelated])
+    ]
+
+    def params(name):
+        return {"stateMachineArn": synthetic_arn, "name": name, "input": ANY}
+
+    def success(stub, name):
+        from datetime import datetime, timezone
+
+        stub.add_response(
+            "start_execution",
+            {
+                "executionArn": synthetic_arn.replace("stateMachine:", "execution:") + ":" + name,
+                "startDate": datetime(2026, 12, 25, tzinfo=timezone.utc),
+            },
+            params(name),
+        )
+
+    # 独立のSDKイベントを記録し、期待順に実シリアライズされた引数を検証する。
+    service = sdk.meta.service_model.service_id.hyphenize()
+    sdk.meta.events.register("before-parameter-build." + service + ".StartExecution", capture)
+    with Stubber(sdk) as stub:
+        success(stub, names[0])
+        stub.add_client_error("start_execution", "ThrottlingException", expected_params=params(names[1]))
+        with expected_error(ClientError, match="ThrottlingException"):
+            send()
+        assert [item["name"] for item in delivered] == names[:2]
+        stub.add_client_error("start_execution", "ExecutionAlreadyExists", expected_params=params(names[0]))
+        success(stub, names[1])
+        success(stub, names[2])
+        send()
+        send("/fixture/reporter")
+        stub.assert_no_pending_responses()
+    assert [item["name"] for item in delivered] == [*names[:2], *names]
+    by_name = {item["name"]: json.loads(item["input"])["message"] for item in delivered}
+    assert len(by_name) == 3 and all(len(message.encode()) <= NOTICE_MAX_BYTES for message in by_name.values())
+    assert all(private not in value and "b" * 24 not in value for value in by_name.values())
+    assert "障害ログ件数：2" in by_name[names[0]] and "700000〜1800000" in by_name[names[0]]
+    assert unrelated not in by_name[names[0]] and "処理" not in by_name[names[0]]
+    assert unrelated not in by_name[names[1]] and rid not in by_name[names[2]]
+    request.node.user_properties.append(
+        (
+            "incident_delivery_measurement",
+            json.dumps(
+                {
+                    "synth_bindings": 5,
+                    "rejected_mutations": len(mutations) + 1,
+                    "isolated_sdk_calls": len(delivered),
+                    "unique_incidents": len(by_name),
+                    "max_notice_utf8_bytes": max(len(msg.encode()) for msg in by_name.values()),
+                    "external_delivery": False,
+                }
+            ),
+        )
+    )
+
+
+def test_resource_ownership_inventory(template, tmp_path, expected_error):
     """合成した全資源の構築パス・用途と実管理タグを照合し、補助・タグ非対応、保持資源の論理IDを識別する。"""
     from copy import deepcopy
 
@@ -1049,6 +1430,44 @@ def test_resource_ownership_inventory(template, expected_error):
     with expected_error(ValueError, match="用途"):
         ownership(changed, strict=True)
 
+    from aws_cdk import App, Environment
+
+    from packages.infra.app import PortalStack
+
+    prepare_synthesis(tmp_path)
+    scope = Environment(account="111111111111", region="ap-northeast-1")
+    graph_default = tmp_path / "graph-default.json"
+    graph_default.write_text(json.dumps({"enabled": False, "floor": None, "activation_run": None}))
+    native_default = tmp_path / "native-default.json"
+    native_default.write_text(json.dumps({"enabled": False, "floor": None, "activation_run": None}))
+    # CLIのversion-reportingをON/OFFする実合成。生成資源の独立論理ID記録は実出力から読む。
+    from packages.tools.ci.capacity import verify_assembly_ownership
+
+    assembled = {}
+    for enabled in (False, True):
+        output = tmp_path / f"analytics-{enabled}"
+        app = App(
+            outdir=str(output),
+            analytics_reporting=enabled,
+            context={"aws:cdk:path-metadata": True, "aws:cdk:version-reporting": enabled},
+        )
+        PortalStack(
+            app, "Fumitsugi", env=scope, asset_root=tmp_path, graph_file=graph_default, native_file=native_default
+        )
+        app.synth()
+        actual = json.loads((output / "Fumitsugi.template.json").read_text())
+        paths = verify_assembly_ownership(actual, output)
+        assert set(paths) == set(actual["Resources"])
+        assembled[enabled] = paths
+        if enabled:
+            assert "Metadata" not in actual["Resources"]["CDKMetadata"]
+            assert paths["CDKMetadata"] == "/Fumitsugi/CDKMetadata/Default"
+            tree = json.loads((output / "tree.json").read_text())["tree"]["children"]["Fumitsugi"]["children"]
+            assert tree["CDKMetadata"]["children"]["Default"]["path"] == "Fumitsugi/CDKMetadata/Default"
+        else:
+            assert "CDKMetadata" not in paths
+    assert assembled[True] == assembled[False] | {"CDKMetadata": "/Fumitsugi/CDKMetadata/Default"}
+
 
 def test_capacity_asset_manifest(tmp_path, expected_error):
     """実配布フォルダとZIPの展開サイズをLambdaと付属レイヤーへ結び、未観測・版ずれ・未登録を合格扱いしない。"""
@@ -1080,11 +1499,11 @@ def test_capacity_asset_manifest(tmp_path, expected_error):
                 "files": {
                     "code": {
                         "source": {"path": "code", "packaging": "zip"},
-                        "destinations": {"test": {"objectKey": "code.zip"}},
+                        "destinations": {"test": {"objectKey": "code.zip", "bucketName": "fixture-bucket"}},
                     },
                     "layer": {
                         "source": {"path": "layer.zip", "packaging": "file"},
-                        "destinations": {"test": {"objectKey": "layer.zip"}},
+                        "destinations": {"test": {"objectKey": "layer.zip", "bucketName": "fixture-bucket"}},
                     },
                 }
             }
@@ -1115,13 +1534,15 @@ def test_capacity_asset_manifest(tmp_path, expected_error):
         }
     }
     template["Resources"]["Layer"] = resource(
-        "AWS::Lambda::LayerVersion", "DatabaseDependencies", {"Content": {"S3Key": "layer.zip"}}
+        "AWS::Lambda::LayerVersion",
+        "DatabaseDependencies",
+        {"Content": {"S3Key": "layer.zip", "S3Bucket": "fixture-bucket"}},
     )
     template["Resources"]["Api"] = resource(
         "AWS::Lambda::Function",
         "ApiHandler",
         {
-            "Code": {"S3Key": "code.zip"},
+            "Code": {"S3Key": "code.zip", "S3Bucket": "fixture-bucket"},
             "Layers": [{"Ref": "Layer"}],
             "Tags": [{"Key": "Application", "Value": "Fumitsugi"}],
         },
@@ -1151,7 +1572,8 @@ def test_capacity_asset_manifest(tmp_path, expected_error):
             validate_report(template, bad, source, sha)
     for bad in (
         {"code.zip": index["code.zip"]},
-        index | {"layer.zip": {"path": "../escape.zip", "packaging": "file"}},
+        index
+        | {"layer.zip": {"source": {"path": "../escape.zip", "packaging": "file"}, "buckets": ["fixture-bucket"]}},
     ):
         with expected_error(ValueError):
             measure(template, assets, bad)
@@ -1186,6 +1608,118 @@ def test_capacity_asset_manifest(tmp_path, expected_error):
         capacity_report(expanded, result, source, sha)
 
 
+def test_capacity_asset_bucket_scope(tmp_path, expected_error, request):
+    """実CDK合成の関数・レイヤー資材をバケットとキーで照合し、保持用途・設定予約数と実アカウント割当を区別する。"""
+    from copy import deepcopy
+    from zipfile import ZipFile
+
+    from packages.tools.ci import capacity
+    from packages.tools.design_docs import infra_docs
+
+    prepare_synthesis(tmp_path)
+    # 合成試験専用の本文不要・依存ZIP。実CDKがこのバイトを資材として記録する。
+    with ZipFile(tmp_path / "build/dsql-layer.zip", "w") as archive:
+        archive.writestr("python/fixture.py", b"synthetic")
+    directory = tmp_path / "cdk.out"
+    scope = {
+        "CDK_OUTDIR": str(directory),
+        "CDK_DEFAULT_ACCOUNT": "111111111111",
+        "CDK_DEFAULT_REGION": "ap-northeast-1",
+    }
+    script = Path(__file__).resolve().parents[2] / "packages/infra/app.py"
+    subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=os.environ | scope, check=True)
+    template_path = directory / "Fumitsugi.template.json"
+    template = json.loads(template_path.read_text())
+    assets = capacity.asset_index(directory)
+    measured = capacity.measure(template, directory, assets)
+    source = {"sha": "a" * 40}
+    report = capacity.capacity_report(template, measured, source, capacity.sha_file(template_path))
+    functions, layers = measured["functions"], measured["layers"]
+    assert len(functions) == sum(row["Type"] == "AWS::Lambda::Function" for row in template["Resources"].values())
+    assert len(layers) == sum(row["Type"] == "AWS::Lambda::LayerVersion" for row in template["Resources"].values())
+    assert all(row["total"] > 0 for row in functions.values()) and all(value > 0 for value in layers.values())
+    assert set(report["retained"]) == set(capacity.RETAINED)
+
+    rejected = 0
+    for key, field in [(name, "Code") for name in functions] + [(name, "Content") for name in layers]:
+        props = template["Resources"][key]["Properties"][field]
+        assert props["S3Bucket"] in assets[props["S3Key"]]["buckets"]
+        assert assets[props["S3Key"]]["source"]["path"]
+        for error in ("other-bucket", "missing-bucket", "unknown-version"):
+            wrong = deepcopy(template)
+            modified = wrong["Resources"][key]["Properties"][field]
+            if error == "other-bucket":
+                modified["S3Bucket"] = "synthetic-wrong-bucket"
+            elif error == "missing-bucket":
+                modified.pop("S3Bucket")
+            else:
+                modified["S3ObjectVersion"] = "unmeasured-version"
+            with expected_error(ValueError, match="バケットまたは版"):
+                capacity.measure(wrong, directory, assets)
+            rejected += 1
+    for retained, owner in (("Database", "ApiHandler"), ("Users0A0EEA89", "DirectoryInvite")):
+        wrong = deepcopy(template)
+        wrong["Resources"][retained]["Metadata"]["FumitsugiConstruct"] = "Fumitsugi/" + owner + "/Wrong"
+        with expected_error(ValueError, match="論理IDに対応する用途"):
+            capacity.capacity_report(wrong, measured, source, report["template_sha256"])
+
+    known_account = {
+        "scope": "アカウント",
+        "name": "同時実行",
+        "value": 12,
+        "source": "合成の割当記録",
+        "at": "2026-12-24T15:00:00+00:00",
+    }
+    assert [capacity.margin(used, known_account) for used in (11, 12, 13)] == [1, 0, -1]
+    name = next(iter(functions))
+    for reserved in (0, 999, 1000, 1001):
+        scoped = deepcopy(template)
+        scoped["Resources"][name]["Properties"]["ReservedConcurrentExecutions"] = reserved
+        observation = capacity.capacity_report(
+            scoped, capacity.measure(scoped, directory, assets), source, report["template_sha256"]
+        )
+        # 1000は調整可能な既定値。設定された予約数は実同時実行数を表さない。
+        assert observation["reserved_concurrency"] == reserved
+        assert observation["observations"]["同時実行"] is None
+        assert observation["account"]["status"] == "未取得"
+        assert all(
+            observation["account"][field] is None
+            for field in ("quota", "usage", "remaining", "source", "at", "account", "region")
+        )
+        rows = "\n".join(capacity.inventory(scoped, observation["limits"], observation["observations"]))
+        assert "|同時実行|未取得|公式|1000" in rows and "|同時実行|未取得|アカウント|未取得|未判定|" in rows
+
+    altered = deepcopy(template)
+    altered["Resources"]["Documents7E5B2978"]["Properties"]["Tags"].append(
+        {"Key": "Private", "Value": "synthetic-hidden-tag"}
+    )
+    altered["Resources"]["Users0A0EEA89"]["Properties"]["UserPoolTags"]["Private"] = "synthetic-hidden-tag"
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    infra_docs(docs, altered, report)
+    public = (docs / "infrastructure.md").read_text() + (docs / "storage-protection.md").read_text()
+    assert (
+        "synthetic-hidden-tag" not in public and "その他1件" in public and "FumitsugiPurpose=revisions" in public
+    )
+    request.node.user_properties.append(
+        (
+            "capacity_bucket_measurement",
+            json.dumps(
+                {
+                    "functions": len(functions),
+                    "layers": len(layers),
+                    "resources": len(template["Resources"]),
+                    "artifact_reference_rejections": rejected,
+                    "retained_resources": len(report["retained"]),
+                    "reserved_boundaries": [0, 999, 1000, 1001],
+                    "account_quota_measured": False,
+                    "synthetic_asset_max_bytes": report["observations"]["最大関数サイズ（バイト）"],
+                }
+            ),
+        )
+    )
+
+
 def test_capacity_quota_boundaries(expected_error):
     """公式固定上限とアカウント固有割当を混同せず、境界値・超過・未取得・計測元不明を別々に扱う。"""
     from packages.tools.ci.capacity import CFN_LIMIT, LAMBDA_LIMIT, OFFICIAL_LIMITS, margin
@@ -1211,3 +1745,168 @@ def test_capacity_quota_boundaries(expected_error):
         margin(1, account | {"at": "2026-12-24T16:50:31"})
     with expected_error(ValueError, match="使用量"):
         margin(-1, account)
+
+
+def test_recovery_cli_independent_record(template, tmp_path, monkeypatch, expected_error, capsys):
+    """合成復元の実行CLIは確定した隔離先と同じソースの実測だけをファイルに封印する。"""
+    from packages.tools.testing import recovery
+
+    data = template.to_json()
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    # CIの同一SHA構成を模した合成環境。実アカウントやクラウドには接続しない。
+    for row in data["Resources"].values():
+        if row["Type"] == "AWS::Lambda::Function":
+            env = row["Properties"].get("Environment", {}).get("Variables", {})
+            if row["Properties"]["Handler"] in (
+                "packages.backend.src.api.handler",
+                "packages.backend.src.worker.consume",
+            ):
+                env["FUMITSUGI_SOURCE_SHA"] = sha
+    for key in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in {
+        "VERIFIED_COMMIT": sha,
+        "GITHUB_RUN_ID": "local-recovery-unit",
+        "GITHUB_REPOSITORY": "fixture/only",
+        "GITHUB_EVENT_NAME": "local",
+        "PR_NUMBER": "",
+    }.items():
+        monkeypatch.setenv(key, value)
+    source = recovery.source_identity()
+    assert source == {
+        "sha": sha,
+        "run": "local-recovery-unit",
+        "repository": "fixture/only",
+        "event": "local",
+        "pr": "",
+    }
+    config = tmp_path / "synthetic.json"
+    output = tmp_path / "receipt" / "recovery.json"
+    config.write_text(json.dumps(data))
+    command = ["recovery", str(config), recovery.LOCAL_ACCOUNT, "0", "--output", str(output)]
+    monkeypatch.setattr(sys, "argv", command)
+    recovery.main()
+    receipt = json.loads(output.read_text())
+    assert json.loads(capsys.readouterr().out) == receipt
+    assert receipt["source"] == source and receipt["production"] is False
+    assert receipt["measurements"] == recovery.MEASUREMENTS
+    assert receipt["rto_ns"] > 0 and receipt["real_rto_ns"] is None
+    recovery.validate_receipt(receipt, source, data)
+    before = output.read_bytes()
+    monkeypatch.setattr(sys, "argv", command[:3] + ["1"] + command[4:])
+    with expected_error(ValueError, match="合成環境だけ"):
+        recovery.main()
+    assert output.read_bytes() == before
+
+
+def test_synthetic_entry_worker_binding(template, tmp_path, expected_error):
+    """合成経路の入口権限・配備資材・索引起動を正本から照合し、実モック成功とは別に構成不一致を拒否する。"""
+    from copy import deepcopy
+
+    from packages.tools.testing.synthetic_lifecycle import expected, plan, verify
+
+    source = {"sha": "a" * 40, "repository": "fixture/fumitsugi", "run": "1", "pr": "", "event": "test"}
+    tree = template.to_json()
+    resources = tree["Resources"]
+    for resource in resources.values():
+        if resource["Type"] == "AWS::Lambda::Function" and resource["Properties"]["Handler"] in (
+            "packages.backend.src.api.handler",
+            "packages.backend.src.worker.consume",
+        ):
+            resource["Properties"]["Environment"]["Variables"]["FUMITSUGI_SOURCE_SHA"] = source["sha"]
+    configuration = plan(tree, source["sha"])
+    api, worker = (configuration[key] for key in ("backend", "worker"))
+    role = resources[api]["Properties"]["Role"]["Fn::GetAtt"][0]
+    [alias] = [
+        key
+        for key, resource in resources.items()
+        if resource["Type"] == "AWS::Lambda::Alias" and resource["Properties"]["FunctionName"] == {"Ref": api}
+    ]
+    [permission] = [
+        key
+        for key, resource in resources.items()
+        if resource["Type"] == "AWS::Lambda::Permission"
+        and resource["Properties"]["FunctionName"] == {"Ref": alias}
+    ]
+    [mapping] = [
+        key for key, resource in resources.items() if resource["Type"] == "AWS::Lambda::EventSourceMapping"
+    ]
+    [stage] = [key for key, resource in resources.items() if resource["Type"] == "AWS::ApiGatewayV2::Stage"]
+    [distribution] = [
+        key for key, resource in resources.items() if resource["Type"] == "AWS::CloudFront::Distribution"
+    ]
+    assert resources[api]["Properties"]["Code"] == resources[worker]["Properties"]["Code"]
+    assert resources[permission]["Properties"]["Principal"] == "apigateway.amazonaws.com"
+    assert resources[mapping]["Properties"].get("Enabled", True) is True
+    original = tmp_path / "source-template.json"
+    original.write_text(json.dumps(tree))
+    receipt = expected(original, source, 1)  # 検査器の独立fixture。Moto実測と称しない。
+    assert verify(receipt, original, source, 1, original) == receipt
+    asset = resources[api]["Properties"]["Code"]
+    for resource, key, value, reason in (
+        (worker, "Code", asset | {"S3Key": "f" * 64 + ".zip"}, "同じ配布資材"),
+        (worker, "Code", asset | {"S3Bucket": "another-bucket"}, "同じ配布資材"),
+        (permission, "Principal", "*", "限定されたLambda起動許可"),
+        (permission, "Action", "lambda:GetFunction", "限定されたLambda起動許可"),
+        (permission, "FunctionName", {"Ref": api}, "限定されたLambda起動許可"),
+        (permission, "SourceArn", "*", "限定されたLambda起動許可"),
+        (
+            permission,
+            "SourceArn",
+            {"Fn::Join": ["", [*resources[permission]["Properties"]["SourceArn"]["Fn::Join"][1][:-1], "/*/*/*"]]},
+            "限定されたLambda起動許可",
+        ),
+        (mapping, "Enabled", False, "キューの索引先"),
+        (mapping, "Enabled", 1, "キューの索引先"),
+        (stage, "AutoDeploy", False, "配備ステージ"),
+        (stage, "ApiId", {"Ref": "OtherGateway"}, "AWS::ApiGatewayV2::Stage"),
+        (role, "AssumeRolePolicyDocument", {"Statement": []}, "信頼関係"),
+        (
+            role,
+            "Policies",
+            [
+                {
+                    "PolicyName": "unexpected",
+                    "PolicyDocument": {"Statement": [{"Effect": "Deny", "Action": "sqs:*", "Resource": "*"}]},
+                }
+            ],
+            "追加IAMポリシー",
+        ),
+        (role, "ManagedPolicyArns", [], "追加IAMポリシー"),
+    ):
+        altered = deepcopy(tree)
+        altered["Resources"][resource]["Properties"][key] = value
+        with expected_error(ValueError, match=reason):
+            plan(altered, source["sha"])
+        path = tmp_path / "altered.json"
+        path.write_text(json.dumps(altered))
+        with expected_error(ValueError, match=reason):
+            verify(receipt, original, source, 1, path)
+    for change in ("missing", "duplicate", "wrong-api", "origin-extra", "foreign-asset"):
+        altered = deepcopy(tree)
+        entries = altered["Resources"]
+        if change == "missing":
+            del entries[permission]
+        elif change == "duplicate":
+            entries["UnexpectedDirectInvoke"] = deepcopy(entries[permission])
+        elif change == "wrong-api":
+            entries[permission]["Properties"]["SourceArn"]["Fn::Join"][1][-2] = {"Ref": "OtherGateway"}
+        elif change == "origin-extra":
+            for origin in entries[distribution]["Properties"]["DistributionConfig"]["Origins"]:
+                if origin.get("OriginCustomHeaders"):
+                    origin["DomainName"]["Fn::Join"][1].append(".other.invalid")
+        else:
+            for key in (api, worker):
+                entries[key]["Properties"]["Code"]["S3Bucket"] = "other-bucket"
+        with expected_error(ValueError):
+            plan(altered, source["sha"])
+        path.write_text(json.dumps(altered))
+        with expected_error(ValueError):
+            verify(receipt, original, source, 1, path)
+    # 同じ参照の実配布では資材ハッシュ自体が合成用ダミーとは異なることを許し、内部一致を要求する。
+    distribution_tree = deepcopy(tree)
+    for key in (api, worker):
+        distribution_tree["Resources"][key]["Properties"]["Code"]["S3Key"] = "b" * 64 + ".zip"
+    path.write_text(json.dumps(distribution_tree))
+    assert verify(receipt, original, source, 1, path) == receipt
+    assert receipt["scope"] == "synthetic only; production G6 not evaluated"

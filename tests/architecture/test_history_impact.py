@@ -441,3 +441,112 @@ def test_typed_and_browser_history_candidates(tmp_path, monkeypatch):
     )
     moved = commit("Move unrelated lines")
     assert impact(after, moved)["changes"] == {}
+
+
+def test_history_condition_identity_lifetime(tmp_path, monkeypatch, expected_error, request):
+    """初回登録から廃止・復元不能版をまたぐ固定IDの再利用を拒否し、同名検査や重複IDの誤帰属を防ぐ。"""
+    from packages.tools.ci.history import history, module, remember_conditions, snapshot, test_fingerprints
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    catalog = Path("packages/tools/ci/conditions.json")
+    base = {"QA": {"operations": [], "conditions": {"QA-001": "test_save", "QA-002": "test_unique"}}}
+    put(str(catalog), json.dumps(base))
+    put("tests/test_original.py", "def test_save(): return 1\ndef test_unique(): return 1\n")
+    initial = commit("Register fixed identities")
+    put(str(catalog), "{")
+    gap = commit("Historical format not readable")
+    put(str(catalog), json.dumps(base))
+    recovered = commit("Same identities after historical gap")
+    out = tmp_path / "evidence"
+    out.mkdir()
+    history(out)
+    rows = json.loads((out / "history.json").read_text())
+    assert "既知の固定ID 2 件" in (out / "history.md").read_text()
+    assert [r["sha"] for r in rows] == [initial, gap, recovered]
+    assert rows[1]["status"] == "旧形式を復元できず"
+    assert rows[2]["status"] == "第一親を復元できず比較不能"
+    assert rows[2]["recorded_reason"]["status"] == "Gitに明記なし（件名のみ）"
+
+    # 以前の条件が削除された後は同じ名前であっても復活させない。
+    retired = {"QA": {"operations": [], "conditions": {"QA-002": "test_unique"}}}
+    put(str(catalog), json.dumps(retired))
+    gone = commit("Remove fixed identity")
+    history(out)
+    prior = (out / "history.json").read_bytes()
+    assert json.loads(prior)[-1]["changes"] == [["QA-001", "廃止", "tests/test_original.py::test_save"]]
+    for name in ("test_save", "test_other"):
+        put(
+            str(catalog),
+            json.dumps({"QA": {"operations": [], "conditions": {"QA-001": name, "QA-002": "test_unique"}}}),
+        )
+        put("tests/test_other.py", "def test_other(): return 9\n")
+        commit("Attempt to reuse retired identity")
+        with expected_error(ValueError, match="固定ID再利用"):
+            history(out)
+        assert (out / "history.json").read_bytes() == prior
+        command("reset", "--hard", gone)  # 合成リポジトリだけの分岐を戻す。
+
+    # 台帳が読めない時期の前後も、既知だったIDから別の検査へ替えることを拒否する。
+    command("reset", "--hard", gap)
+    put(
+        str(catalog),
+        json.dumps({"QA": {"operations": [], "conditions": {"QA-001": "test_other", "QA-002": "test_unique"}}}),
+    )
+    put("tests/test_other.py", "def test_other(): return 9\n")
+    commit("Change known identity after unreadable registry")
+    with expected_error(ValueError, match="固定ID再利用"):
+        history(out)
+    assert (out / "history.json").read_bytes() == prior
+
+    # 検査名の衝突は静的な参照先を限定できない。後から読んだファイルを候補にしない。
+    command("reset", "--hard", recovered)
+    put("tests/test_conflict.py", "def test_save(): return 2\n")
+    collision = commit("Duplicate test name")
+    points = snapshot(collision)
+    assert points["QA-001"][1] == "当時の検査先不明::test_save"
+    assert points["QA-002"][1] == "tests/test_original.py::test_unique"
+    assert "test_save" not in test_fingerprints(
+        {
+            "tests/test_a.py": "def test_save(): return 1",
+            "tests/test_b.py": "def test_save(): return 2",
+        },
+        load=module,
+    )
+    history(out)
+    # 古いJSON台帳にも固定IDを重複して掲載し、別の要件群の検査へ置き換えない。
+    duplicate = base | {"OTHER": {"operations": [], "conditions": {"QA-001": "test_other"}}}
+    put(str(catalog), json.dumps(duplicate))
+    commit("Duplicate condition ID")
+    with expected_error(ValueError, match="固定IDが重複"):
+        history(out)
+    from packages.tools.ci.history_impact import catalog_blob
+
+    blob = command("rev-parse", "HEAD:" + catalog.as_posix())
+    assert catalog_blob(blob) is None
+
+    known = {}
+    remember_conditions(known, {"QA-010": ("test_before", "a.py", "body")})
+    remember_conditions(known, None)
+    remember_conditions(known, {"QA-010": ("test_before", "b.py", "body")})
+    remember_conditions(known, {"QA-010": (None, "廃止", "body")})
+    with expected_error(ValueError, match="固定ID再利用"):
+        remember_conditions(known, {"QA-010": ("test_before", "b.py", "body")})
+    request.node.user_properties.append(
+        (
+            "history_identity_measurement",
+            json.dumps(
+                {
+                    "retired_reuse_rejections": 2,
+                    "unreadable_gap_rejections": 1,
+                    "explicit_retirement_rejections": 1,
+                    "duplicate_test_unknown": True,
+                    "duplicate_condition_rejected": True,
+                }
+            ),
+        )
+    )

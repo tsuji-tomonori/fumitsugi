@@ -4,13 +4,12 @@ import json
 from pathlib import Path
 from uuid import UUID
 
-import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from packages.frontend.src.web_app.dashboard_inputs import filter_errors
 
 
-def test_dashboard_input_contract():
+def test_dashboard_input_contract(expected_error):
     """任意の期間・要求IDを狭めずに検証し、訂正後は実際の集計・出力を行う。"""
     for start, end in (("", ""), ("2026-12-25", ""), ("", "2026-12-25"), ("2026-12-25", "2026-12-25")):
         assert filter_errors(start, end) == {}
@@ -29,7 +28,7 @@ def test_dashboard_input_contract():
         "urn:uuid:" + trace.replace("-", ""),
         trace.replace("-", "--"),
     ):
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             adapter.validate_python(invalid)
         assert "audit-trace" in filter_errors("", "", invalid)
     assert set(filter_errors("2026-12-26", "2026-12-25", "x")) == {"period-end", "audit-trace"}

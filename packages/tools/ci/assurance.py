@@ -31,6 +31,12 @@ RULES = (
     Rule("DEV-009", "依存", "取得失敗を監査成功と区別する", "test_audit_outcomes"),
     Rule("DEV-010", "証跡", "本文と認証情報の混入を防ぐ", "test_masked_http_trace"),
     Rule("DEV-011", "開発規則", "抑止や未実行の理由を追跡する", "test_rule_inventory"),
+    Rule(
+        "DEV-012",
+        "画面の依存",
+        "純粋な編集処理から画面・取り込み処理への逆依存を禁止し、共通のリンク解析を一箇所で維持する",
+        "test_dependency_rule_examples",
+    ),
 )
 
 

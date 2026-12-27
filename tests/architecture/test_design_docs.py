@@ -205,6 +205,57 @@ def test_public_module_descriptions(tmp_path, expected_error):
         with expected_error(ValueError, match="public.py"):
             boundary_docs(out, tmp_path, [source.name])
 
+    from packages.tools.design_docs import (
+        LAYOUT_ROLES,
+        lambda_layout,
+        layout_docs,
+        layout_inventory,
+        layout_python,
+    )
+
+    root = Path(__file__).resolve().parents[2]
+    rows = layout_inventory(root)
+    by_path = {row[0]: row for row in rows}
+    assert len(by_path) == len(rows)
+    assert {row[1] for row in rows} == set(LAYOUT_ROLES)
+    assert set(by_path) == {path.as_posix() for path in layout_python(root, "packages")}
+    assert by_path["packages/backend/src/api.py"][2] == ("業務Lambda:packages/backend/src/api.py",)
+    assert by_path["packages/frontend/src/web_app/app.py"][2] == ("Web:app.py",)
+    assert by_path["packages/model/src/spreadsheet_formula.py"][2] == (
+        "業務Lambda:packages/model/src/spreadsheet_formula.py",
+        "Web:spreadsheet_formula.py",
+    )
+    assert by_path["packages/model/encoder/handler.py"][2] == ("独立推論Lambda:handler.py",)
+    assert by_path["packages/tools/ci/cognito/index.py"][2] == ("認証補助Lambda:index.py",)
+    assert "packages/backend/src/wiki.py" in by_path["packages/backend/src/api.py"][3]
+    assert by_path["packages/backend/src/api.py"][4]
+    layout_docs(out, root)
+    current = (out / "repository-layout.md").read_bytes()
+    layout_docs(out, root)
+    assert (out / "repository-layout.md").read_bytes() == current
+    assert "直接参照なしは未テストを意味しない" in current.decode()
+    # Root has no copied real sources: explicitly reject a new unmapped owner and malformed build declarations.
+    shadow = tmp_path / "shadow"
+    (shadow / "packages" / "unknown").mkdir(parents=True)
+    with expected_error(ValueError, match="責務の未登録"):
+        layout_inventory(shadow)
+    for owner in ("backend", "agent"):
+        (shadow / "packages" / owner / "src").mkdir(parents=True)
+    build = shadow / "packages/tools/build_lambda.py"
+    build.parent.mkdir()
+    build.write_text('for part in ("backend", "agent"):\n    pass\n')
+    assert lambda_layout(shadow) == (Path("packages/backend/src"), Path("packages/agent/src"))
+    for invalid in ('("backend", "backend")', '("backend", "unknown")', "selected"):
+        build.write_text(f"for part in {invalid}:\n    pass\n")
+        with expected_error(ValueError, match="配布の正本集合"):
+            lambda_layout(shadow)
+    source_path = shadow / "packages/backend/src/model.py"
+    source_path.write_text("pass\n")
+    linked = shadow / "packages/agent/src/linked.py"
+    linked.symlink_to(source_path)
+    with expected_error(ValueError, match="配置正本にリンク"):
+        layout_python(shadow, "packages")
+
 
 def test_log_dictionary_and_writers(tmp_path):
     """業務ログの全項目と列挙値を型から生成し、本番コードのログ出力を共通ロガーに限定する。"""
@@ -321,3 +372,77 @@ def test_browser_contract(expected_error):
         checked_actions(observed, [*checks[:-1], checks[-1] | {"storage_checked": False}])
     with expected_error(ValueError):
         checked_actions(observed, [*checks[:-1], checks[-1] | {"state": STATES["draft"]}])
+
+
+def test_design_source_independent_boundaries(tmp_path, expected_error):
+    """設計生成の配布・直接依存・保護・容量を独立の既知入力と実正本の双方で確認する。"""
+    from packages.tools.ci.capacity import LAMBDA_LAYER_LIMIT, LAMBDA_LIMIT
+    from packages.tools.design_docs import LAYOUT_ROLES, architecture_docs, layout_imports, layout_inventory
+
+    out = tmp_path / "docs"
+    architecture_docs(out)
+    assert "backend --> database" in (out / "architecture.md").read_text()
+    assert "業務Lambda:packages/backend/src/api.py" in (out / "repository-layout.md").read_text()
+    structured = {
+        "paths": {
+            "/fixed": {
+                "parameters": [],
+                "get": {"operationId": "fixed", "summary": "固定", "responses": {"200": {"description": "成功"}}},
+            }
+        },
+    }
+    api_docs(out, structured)
+    assert "GET /fixed" in (out / "api.md").read_text()
+    assert "PARAMETERS" not in (out / "api.md").read_text()
+    models = tmp_path / "formal"
+    models.mkdir()
+    (models / "note.md").write_text("掲載しない")
+    (models / "bad.qnt").write_text("// \nmodule broken {}")
+    with expected_error(ValueError, match="対象業務"):
+        formal_docs(out, models)
+    (models / "bad.qnt").write_text("// 合成の形式仕様\nmodule checked {}")
+    formal_docs(out, models)
+    report = (out / "formal.md").read_text()
+    assert "合成の形式仕様" in report and "掲載しない" not in report
+    # 固定値の資料表示。AWSアカウントや配備実績ではない。
+    tree = {
+        "Resources": {
+            "Body": {
+                "Type": "AWS::S3::Bucket",
+                "Properties": {
+                    "BucketEncryption": {"rule": "fixture"},
+                    "PublicAccessBlockConfiguration": {"BlockPublicAcls": True},
+                    "UnusedSecret": "do-not-print",
+                },
+            },
+            "Policy": {
+                "Type": "AWS::S3::BucketPolicy",
+                "Properties": {"Bucket": {"Ref": "Body"}, "PolicyDocument": {"Statement": []}},
+            },
+            "Worker": {"Type": "AWS::Lambda::Function", "Properties": {}},
+        }
+    }
+    capacity = {
+        "measurements": {"functions": {"Worker": {"code": 120, "total": 480, "layers": [{"id": "fixture"}]}}},
+        "reserved_concurrency": 2,
+        "account": {"reason": "実割当は未確認"},
+        "observations": None,
+    }
+    infra_docs(out, tree, capacity)
+    protected = (out / "storage-protection.md").read_text()
+    assert '"BlockPublicAcls": true' in protected and '"Ref": "Body"' in protected
+    assert "do-not-print" not in protected
+    report = (out / "infrastructure.md").read_text()
+    assert f"| `Worker` | 120 | 360 | 480 | {LAMBDA_LIMIT - 480} | 1 | {LAMBDA_LAYER_LIMIT - 1} |" in report
+    assert "実割当は未確認" in report and "同じ合成元の容量証跡" in report
+    shadow = tmp_path / "shadow"
+    for owner in LAYOUT_ROLES:
+        (shadow / "packages" / owner).mkdir(parents=True)
+    with expected_error(ValueError, match="ソース欠落"):
+        layout_inventory(shadow)
+    path = Path("packages/backend/src/sub/__init__.py")
+    sibling = path.with_name("sibling.py")
+    (shadow / path.parent).mkdir(parents=True)
+    (shadow / path).write_text("from . import sibling\nfrom unknown import foreign\n")
+    (shadow / sibling).write_text("pass\n")
+    assert layout_imports(shadow, path, {"packages.backend.src.sub.sibling": sibling}, {}) == {sibling}

@@ -13,16 +13,29 @@ from packages.tools.testing.evidence import item_name
 CHECKS = {"assertions": "assertion_line", "expected_errors": "expected_error_line"}
 
 
-def direct_checks(node):
+def pytest_error_aliases(tree):
+    modules, names = {"pytest"}, set()
+    for item in ast.walk(tree):
+        if isinstance(item, ast.Import):
+            modules.update(alias.asname or alias.name for alias in item.names if alias.name == "pytest")
+        elif isinstance(item, ast.ImportFrom) and item.module == "pytest":
+            names.update(alias.asname or "raises" for alias in item.names if alias.name in {"raises", "*"})
+    return modules, names
+
+
+def direct_checks(node, aliases):
     pending = list(node.body)
+    pytest_modules, raises_names = aliases
+    expected_calls = set()
     parameters = (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)
     has_error_fixture = any(arg.arg == "expected_error" for arg in parameters)
     while pending:
         child = pending.pop()
         if isinstance(child, ast.Assert):
             yield "assertions", child.lineno
+            pending.extend(ast.iter_child_nodes(child))
         elif not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if has_error_fixture and isinstance(child, ast.With):
+            if isinstance(child, ast.With):
                 for item in child.items:
                     call = item.context_expr
                     if (
@@ -30,7 +43,26 @@ def direct_checks(node):
                         and isinstance(call.func, ast.Name)
                         and call.func.id == "expected_error"
                     ):
+                        if not has_error_fixture:
+                            raise ValueError(f"期待例外の観測fixtureがありません: {node.name}:{call.lineno}")
+                        expected_calls.add(id(call))
                         yield "expected_errors", call.lineno
+            if isinstance(child, ast.Call):
+                func = child.func
+                raw_raises = (
+                    isinstance(func, ast.Attribute)
+                    and func.attr == "raises"
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id in pytest_modules
+                    or isinstance(func, ast.Name)
+                    and func.id in raises_names
+                )
+                if raw_raises or (
+                    isinstance(func, ast.Name) and func.id == "expected_error" and id(child) not in expected_calls
+                ):
+                    raise ValueError(
+                        f"期待例外の実観測にexpected_errorを使用してください: {node.name}:{child.lineno}"
+                    )
             pending.extend(ast.iter_child_nodes(child))
 
 
@@ -40,14 +72,18 @@ def check_inventory(key, sources):
     if path.is_absolute() or ".." in path.parts or path.suffix != ".py":
         raise ValueError(f"検査式の参照元が不正です: {key}")
     if path not in sources:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        aliases = pytest_error_aliases(tree)
         sources[path] = {
-            node.name: list(direct_checks(node))
-            for node in ast.parse(path.read_text(encoding="utf-8")).body
+            node.name: list(direct_checks(node, aliases))
+            for node in tree.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")
         }
     if name not in sources[path]:
         raise ValueError(f"検査式の参照元がありません: {key}")
     points = sources[path][name]
+    if not points:
+        raise ValueError(f"直接検査の実観測点がありません: {key}")
     if len(points) != len(set(points)):
         raise ValueError(f"一行に複数の検査式があります: {key}")
     return {kind: {line for label, line in points if label == kind} for kind in CHECKS}

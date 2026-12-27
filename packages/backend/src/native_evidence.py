@@ -14,10 +14,19 @@ from packages.model.src.spreadsheet_display import display
 INTERNAL = re.compile(r"<!--(?:表計算|グラフ):[0-9a-f]{32}/[a-zA-Z0-9_-]{1,64}-->")
 
 
+def fixed_publication(doc, revision):
+    """現在の公開ポインタと版の所属・状態を照合する。状態未登録の旧公開版だけは許容する。"""
+    return bool(
+        revision
+        and revision.get("id") == doc.get("published")
+        and revision.get("id") != doc.get("draft")
+        and revision.get("document") == doc.get("id")
+        and revision.get("status", "公開済み") == "公開済み"
+    )
+
+
 def public_text(sections):
-    return [
-        {**s, "heading": INTERNAL.sub("", s["heading"]), "text": INTERNAL.sub("", s["text"])} for s in sections
-    ]
+    return [{"heading": INTERNAL.sub("", s["heading"]), "text": INTERNAL.sub("", s["text"])} for s in sections]
 
 
 def book_for(objects, revision):

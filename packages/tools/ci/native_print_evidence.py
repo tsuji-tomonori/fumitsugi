@@ -6,7 +6,7 @@ from pathlib import Path
 DIRECTORY = Path("build/evidence/native-print")
 NAMES = {
     f"{stem}-{width}.{kind}"
-    for stem in ("export", "export-chart")
+    for stem in ("export", "export-chart", "emphasis-print")
     for width in (1280, 320)
     for kind in ("pdf", "txt")
 }
@@ -33,6 +33,12 @@ def hashes(directory):
             if name.startswith("export-chart-"):
                 if not all(value in compact for value in ("3500", "総計", "売上")):
                     raise ValueError("隔離印刷のグラフと集計の抽出証跡が不正です。")
+            elif name.startswith("emphasis-print-"):
+                if not all(
+                    value in compact
+                    for value in ("前重要後", "**通常値**", "前**重要**後", "12.5", "先確認後", "同時")
+                ) or any(value in compact for value in ("==確認==", "**==同時==**")):
+                    raise ValueError("隔離印刷の部分強調・文字列・数式の抽出証跡が不正です。")
             elif (
                 len(pages) < 2
                 or compact.count("見出し") < 2

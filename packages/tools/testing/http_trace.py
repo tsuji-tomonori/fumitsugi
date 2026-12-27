@@ -23,7 +23,9 @@ from packages.tools.testing.request_contract import (
     ARCHIVE_RECEIPTS,
     CATALOG_VIEW_RECEIPTS,
     CITATION_RECEIPTS,
+    DIRECTORY_BOUNDARIES,
     MISSING_TARGETS,
+    PAGE_FRESHNESS_BOUNDARIES,
     POSITIVE_RECEIPTS,
     ROLE_BOUNDARIES,
     ROUTES,
@@ -105,6 +107,8 @@ ALL_STOPPED = "tests/test_http_contracts.py::test_openapi_all_stopped"
 ALL_FAILURE = "tests/test_http_contracts.py::test_openapi_all_failure"
 CATALOG_VIEW_CONTRACT = "tests/test_storage.py::test_workspace_metrics_pages"
 SCOPE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_scope_and_visibility_contract"
+DIRECTORY_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_directory_dependency_boundary"
+PAGE_FRESHNESS_CONTRACT = "tests/test_storage.py::test_catalog_concurrent_snapshot_probe"
 ROLE_BOUNDARY_CONTRACT = "tests/test_http_contracts.py::test_sensitive_role_boundaries"
 ENVELOPE_CONTRACT = "tests/test_http_contracts.py::test_http_envelope_contract"
 ALL_BROWSER_PROOF = "tests/test_http_contracts.py::test_openapi_browser_proof_boundaries"
@@ -218,6 +222,25 @@ FILE_VALIDATION = '(issue["loc"], issue["type"], reason in issue["msg"]) == (["b
 
 ROLE_CASE = "tests/test_governance.py::test_admin_role_change"
 CASE_OPERATIONS = {
+    DIRECTORY_BOUNDARY_CONTRACT: {
+        key: Operation(
+            "依存先の障害・不正応答と連絡先の確認状態を区別し保存原本を照合する: " + key,
+            route,
+            "seen == expected",
+            postcondition="(snapshot(), object_snapshot()) == initial"
+            if key != "invite-normal"
+            else "unchanged == initial",
+        )
+        for key, route in DIRECTORY_BOUNDARIES.items()
+    },
+    PAGE_FRESHNESS_CONTRACT: {
+        key: Operation(
+            "一覧の最新読取境界で再度競合した要求を拒否する: " + key,
+            route,
+            'response.json() == {"detail": "一覧の内容が変わりました。再取得してください。"}',
+        )
+        for key, route in PAGE_FRESHNESS_BOUNDARIES.items()
+    },
     SCOPE_BOUNDARY_CONTRACT: {
         key: Operation(
             "組織・本人スコープ、作業版添付、承認担当不成立の応答と確定原本を照合する: " + key,
