@@ -48,7 +48,7 @@ def lookup(sheet, r, c):
 
 
 def test_spreadsheet_import_csv_encodings_typed_literals(expected_error):
-    """UTF-8 BOMとCP932で同じ引用符・改行・先頭ゼロ・日付を保ち、式に見える文字を評価しない。"""
+    """UTF-8 BOMとCP932で同じ値を保ち、式に見える文字を評価せず、デコード不一致と構文不正を区別する。"""
     source = '識別子,備考,日付,金額\r\n001,"改行\nカンマ,あり",2024-02-29,30\r\n002,=1+2,2026-01-02,=-3\r\n'
     values = []
     for encoding in ("utf-8-sig", "cp932"):
@@ -71,6 +71,15 @@ def test_spreadsheet_import_csv_encodings_typed_literals(expected_error):
         values.append(sheet)
     assert values[0] == values[1]
     assert imp.csv_rows(b"a\tb\n1\t2", "utf-8-sig", "\t") == [["a", "b"], ["1", "2"]]
+    with expected_error(imp.CsvEncodingError, match="CSVの文字コードまたは引用符"):
+        imp.csv_rows(b"\xff", "utf-8-sig", ",")
+    try:
+        imp.csv_rows(b'a,b\n"abc', "utf-8-sig", ",")
+    except ValueError as error:
+        assert type(error) is ValueError
+        assert str(error) == "CSVの文字コードまたは引用符を確認してください。"
+    else:
+        raise AssertionError("破損した引用符を受け入れた")
     for raw in (b'a,b\n"abc', b"a,b\n1", b"x\x00", b"\xff", b"a\n" + b"1\n" * 1001):
         with expected_error(ValueError):
             imp.csv_rows(raw, "utf-8-sig", ",")
@@ -111,6 +120,28 @@ def test_spreadsheet_import_xlsx_styles_formula_and_loss(expected_error):
     assert lookup(shifted, 2, 2)["formula"] == "=SUM(A1:A2)"
     assert lookup(shifted, 2, 2)["result"]["value"] == 30
     assert sha256(raw).hexdigest() == digest
+    # 選択範囲の外に結合が延びる場合は暗黙の欠落ではなく警告する。
+    subset = parsed.preview("明細 1", "A4:A4")
+    assert any("選択範囲外を含む結合" in issue for issue in subset["issues"])
+    with expected_error(ValueError, match="同意"):
+        imp.accepted(subset, False)
+    assert lookup(imp.accepted(subset, True), 1, 1)["input"]["value"] == "結合"
+    # 幅・高さの上限外は警告、非表示が全行または全列なら拒否する。
+    wide = f'<worksheet xmlns="{NS}"><cols><col min="1" max="1" width="999"/></cols><sheetData><row r="1" ht="9999"><c r="A1"><v>5</v></c></row></sheetData></worksheet>'
+    parsed = imp.Xlsx(package(wide))
+    preview = parsed.preview("明細 1", "A1")
+    assert any("幅の上限外" in issue for issue in preview["issues"])
+    assert any("高さの上限外" in issue for issue in preview["issues"])
+    assert lookup(imp.accepted(preview, True), 1, 1)["input"]["value"] == 5
+    for invalid in (
+        wide.replace('width="999"', 'hidden="1"'),
+        wide.replace('ht="9999"', 'hidden="1"'),
+        wide.replace('min="1"', 'min="0"'),
+    ):
+        with expected_error(ValueError):
+            imp.Xlsx(package(invalid)).preview("明細 1", "A1")
+    with expected_error(ValueError, match="シートを選択"):
+        parsed.preview("存在しないシート", "A1")
 
 
 def test_spreadsheet_import_security_bounds_and_no_unknown_cache(expected_error):

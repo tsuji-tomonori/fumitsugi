@@ -57,6 +57,7 @@ async function checkpoint(phase,page){
   else if(phase.startsWith("grid-input-bounds"))steps={"native_grid_ui.py":[["self.grid.structure(axis, action)","行列の境界操作"]]};
   else if(phase==="grid-paste-bounds-1280")steps={"native_grid_ui.py":[['self.grid.paste_range(data, "values")',"TSVの値貼付"]],"native_batch.py":[['raise ValueError("貼り付けるデータは100KB以内です。")',"容量超過を拒否"],['raise ValueError("貼り付ける行列数の上限です。")',"入力範囲超過を拒否"]]};
   else if(phase.startsWith("grid-"))steps={"native_grid_ui.py":[['self.grid.write(text, kind=kind)',"セル入力の確定"]]};
+  else if(phase==="guide-managed-delete-readback")steps={"native_table_ui.py":[[publicCellDraw,"削除後の公開表を描画"]]};
   else if(phase==="guide-gaps-editor")steps={"native_table_ui.py":[['save_state(*change_table(source(), current, str(element("native-existing").value), "delete"))',"表配置の削除"]]};
   else if(phase.startsWith("data-")&&phase.endsWith("-reader"))steps={"native_data_ui.py":[['self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)',"閲覧時のみ並べ替え"]],"native_table_ui.py":[['body = append(target, "tbody")',"一時表示の再描画"]]};
   else if(phase.startsWith("pivot-")&&phase.endsWith("-source-restore"))steps={"native_grid_ui.py":[["self.grid.undo()","操作の復元"]]};

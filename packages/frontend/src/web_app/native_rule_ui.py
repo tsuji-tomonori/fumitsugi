@@ -253,7 +253,12 @@ class RuleControls:
             else:
                 field = "date" if kind == "date" else "number"
                 for key in ("minimum", "maximum"):
-                    config[key] = checked_input(element(key), lambda: parsed_value(text(key), field))
+                    value = checked_input(element(key), lambda: parsed_value(text(key), field))
+                    checked_input(
+                        element(key),
+                        lambda: rule_engine.valid_config(config | {"minimum": value, "maximum": value}, group),
+                    )
+                    config[key] = value
                 checked_input(element("maximum"), lambda: rule_engine.valid_config(config, group))
         elif group == "format_rules":
             kind = text("format-kind")

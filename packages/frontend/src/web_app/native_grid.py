@@ -479,7 +479,10 @@ class Grid:
         )
         self.save_batch(changed, attempted=[self.active], diagnostic=(problems, links))
         if self.sheet is changed and not problems:
-            self._numeric = NumericDependencies.prepare(self.table, self._syntax_cache, self._arithmetic_cache)
+            try:
+                self._numeric = NumericDependencies.prepare(self.table, self._syntax_cache, self._arithmetic_cache)
+            except engine.FormulaLimit:
+                self._numeric = None
             if self._numeric is not None:
                 self._integral = pivot_engine.exact_sums(changed["cells"])
 

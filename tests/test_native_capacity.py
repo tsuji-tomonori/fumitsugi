@@ -110,6 +110,7 @@ def test_native_capacity_shared_contract_and_candidate():
         and formulas.MAX_DEPTH == c["formula_depth"]
         and formulas.MAX_FORMULAS == c["formulas"]
         and formulas.MAX_OPERATIONS == c["formula_operations"]
+        and formulas.MAX_SECONDS == c["formula_seconds"] == 5
     )
     assert pivots.MAX_OUTPUT == c["pivot_output"] and charts.POINTS == c["chart_points"]
     assert (
@@ -661,7 +662,17 @@ def test_native_capacity_incremental_edits(expected_error):
     with patch.object(formulas, "MAX_OPERATIONS", 4 * 79 - 1), expected_error(formulas.FormulaLimit):
         grid.write("38", kind="number")
     assert grid.table == untouched
-    with patch.object(formulas.Calculator, "calculate", side_effect=AssertionError("不要な全件計算")):
+    cache = copy.deepcopy(grid._numeric.calc.value_cache)
+    with (
+        patch.object(formulas, "monotonic", side_effect=[100.0] + [106.0] * 20),
+        expected_error(formulas.FormulaLimit, match="計算時間"),
+    ):
+        grid.write("38", kind="number")
+    assert grid.table == untouched and grid._numeric.calc.value_cache == cache
+    with (
+        patch.object(formulas, "monotonic", return_value=grid._numeric.calc.deadline + 10),
+        patch.object(formulas.Calculator, "calculate", side_effect=AssertionError("不要な全件計算")),
+    ):
         grid.write("38", kind="number")
     assert grid.cell(1, 2)["result"]["value"] == 76
     assert grid.pivot_results() == pivots.observations(grid.sheet, grid.table)

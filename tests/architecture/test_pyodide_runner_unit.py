@@ -56,6 +56,144 @@ def test_pyodide_runner_independent_unit(tmp_path, monkeypatch, expected_error):
         with expected_error(ValueError, match="資源上限"):
             patcher.setattr(target, name, 1)
 
+    # 期限fixtureは通常の純資源patchを広げず、時計と元処理の事後観測だけを許す。
+    import time
+
+    formula = types.ModuleType("spreadsheet_formula")
+    book = types.ModuleType("spreadsheet_workbook")
+    formula.monotonic = time.monotonic
+
+    class Calculator:
+        def __init__(self):
+            self.memo = {}
+            self.calls = 0
+
+        def remember_simple(self, entry, result):
+            self.calls += 1
+            self.memo[entry] = result
+            return result
+
+        def calculate(self):
+            self.calls += 1
+            self.memo["result"] = 30
+            return self.memo
+
+    class SheetCalculator(Calculator):
+        pass
+
+    formula.Calculator = Calculator
+    book.SheetCalculator = SheetCalculator
+    tick = [100.0]
+
+    def clock():
+        return tick[0]
+
+    original_clock = time.monotonic
+    original_remember = Calculator.remember_simple
+    original_calculate = SheetCalculator.calculate
+    with patch.dict(sys.modules, {"spreadsheet_formula": formula, "spreadsheet_workbook": book}):
+        deadline = runner.Patch(runner.Patch.DEADLINE)
+        deadline.set_deadline_clock(formula, tick)
+        assert formula.monotonic() == 100.0
+        for invalid in (True, "105", -1, float("inf"), float("nan"), 10**1000):
+            tick[0] = invalid
+            with expected_error(ValueError, match="時刻が不正"):
+                formula.monotonic()
+        tick.clear()
+        with expected_error(ValueError, match="時刻が不正"):
+            formula.monotonic()
+        tick.append(100.0)
+        for obj, name, value in (
+            (time, "monotonic", clock),
+            (types.ModuleType("spreadsheet_formula"), "monotonic", clock),
+            (formula, "monotonic", lambda: 105.0),
+            (Calculator, "remember_simple", lambda *args: None),
+            (SheetCalculator, "calculate", lambda *args: {"fake": 1}),
+        ):
+            with expected_error(ValueError, match="資源上限"):
+                deadline.setattr(obj, name, value)
+        for patcher, obj, value in (
+            (runner.Patch("other.fixture"), formula, tick),
+            (runner.Patch(runner.Patch.DEADLINE), time, tick),
+            (runner.Patch(runner.Patch.DEADLINE), types.ModuleType("spreadsheet_formula"), tick),
+            (runner.Patch(runner.Patch.DEADLINE), formula, [float("inf")]),
+            (deadline, formula, [100.0]),
+        ):
+            with expected_error(ValueError, match="期限検査"):
+                patcher.set_deadline_clock(obj, value)
+        for obj, name, state, limit in (
+            (Calculator, "calculate", tick, 105.0),
+            (Calculator, "remember_simple", "not a clock", 105.0),
+            (SheetCalculator, "calculate", tick, 100.0),
+            (SheetCalculator, "calculate", tick, float("inf")),
+        ):
+            with expected_error(ValueError, match="期限"):
+                deadline.observe_deadline_after(obj, name, state, limit)
+        with expected_error(ValueError, match="期限観測"):
+            runner.Patch("other.fixture").observe_deadline_after(Calculator, "remember_simple", tick, 105.0)
+        with deadline.context() as scoped:
+            scoped.observe_deadline_after(Calculator, "remember_simple", tick, 105.0)
+            calc = Calculator()
+            assert calc.remember_simple("A1", 17) == 17 and calc.memo == {"A1": 17} and calc.calls == 1
+            assert formula.monotonic() == 105.0
+        assert Calculator.remember_simple is original_remember
+        tick[0] = 100.0
+        with deadline.context() as scoped:
+            scoped.observe_deadline_after(SheetCalculator, "calculate", tick, 105.0)
+            calc = SheetCalculator()
+            assert calc.calculate() == {"result": 30} and calc.calls == 1
+            assert formula.monotonic() == 105.0
+        assert "calculate" not in vars(SheetCalculator) and SheetCalculator.calculate is original_calculate
+        tick[0] = 100.0
+        with expected_error(AssertionError, match="実行回数"):
+            with deadline.context() as scoped:
+                scoped.observe_deadline_after(Calculator, "remember_simple", tick, 105.0)
+        assert Calculator.remember_simple is original_remember
+        deadline.restore()
+        assert formula.monotonic is original_clock and time.monotonic is original_clock
+        # UI-241の規則個体では元evaluateの戻値と例外をそのまま維持する。
+        rule_module = types.ModuleType("spreadsheet_rules")
+
+        class RuleCalculator:
+            def __init__(self):
+                self.calls = 0
+
+            def evaluate(self, node):
+                self.calls += 1
+                if node == "error":
+                    raise ZeroDivisionError("元の規則評価")
+                if node == "nested":
+                    return self.evaluate("value") + 1
+                return 8
+
+        rule_module.RuleCalculator = RuleCalculator
+        with patch.dict(sys.modules, {"spreadsheet_rules": rule_module}):
+            tick[0] = 100.0
+            rule_patch = runner.Patch(runner.Patch.RULE_DEADLINE)
+            rule_patch.set_deadline_clock(formula, tick)
+            calc = RuleCalculator()
+            with rule_patch.context() as scoped:
+                scoped.observe_rule_deadline_after(calc, tick, 105.0)
+                assert calc.evaluate("nested") == 9 and calc.calls == 2 and formula.monotonic() == 105.0
+            assert "evaluate" not in vars(calc)
+            tick[0] = 100.0
+            with rule_patch.context() as scoped:
+                scoped.observe_rule_deadline_after(calc, tick, 105.0)
+                with expected_error(ZeroDivisionError, match="元の規則評価"):
+                    calc.evaluate("error")
+                assert calc.calls == 3 and formula.monotonic() == 105.0
+            assert "evaluate" not in vars(calc)
+            tick[0] = 100.0
+            for obj, state in ((Calculator(), tick), (calc, [100.0])):
+                with expected_error(ValueError, match="期限観測"):
+                    rule_patch.observe_rule_deadline_after(obj, state, 105.0)
+            with expected_error(ValueError, match="期限観測"):
+                runner.Patch(runner.Patch.DEADLINE).observe_rule_deadline_after(calc, tick, 105.0)
+            with expected_error(ValueError, match="資源上限"):
+                rule_patch.setattr(calc, "evaluate", lambda *args: 0)
+            rule_patch.restore()
+            assert formula.monotonic is original_clock and time.monotonic is original_clock
+
     fixtures = tmp_path / "fixtures"
     fixtures.mkdir()
     governance = (

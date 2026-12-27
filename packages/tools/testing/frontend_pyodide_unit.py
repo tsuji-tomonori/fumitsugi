@@ -4,6 +4,7 @@ import ast
 import hashlib
 import inspect
 import json
+import math
 import os
 import re
 import sys
@@ -139,29 +140,141 @@ class FixtureImports(ast.NodeTransformer):
 
 
 class Patch:
-    """既存試験で使う定数境界の変更だけを実施し、元の値へ戻す。"""
+    """固定資源境界と登録された期限fixtureだけを実行し、元の属性構造へ戻す。"""
 
-    def __init__(self):
+    DEADLINE = "test_spreadsheet_formula.test_formula_resource_and_boundary_limits"
+    RULE_DEADLINE = "test_native_rules.test_native_rule_invalid_combinations_and_formula_fail_closed"
+    MISSING = object()
+
+    def __init__(self, fixture=None):
+        self.fixture = fixture
         self.values = []
+        self.observations = []
+        self.clock = None
+
+    @staticmethod
+    def valid_tick(tick):
+        try:
+            valid = type(tick) in (int, float) and math.isfinite(tick) and tick >= 0
+        except OverflowError:
+            valid = False
+        if not valid:
+            raise ValueError("期限検査用の時刻が不正です。")
+        return tick
+
+    def set_deadline_clock(self, target, tick):
+        if (
+            self.fixture not in (self.DEADLINE, self.RULE_DEADLINE)
+            or target is not sys.modules.get("spreadsheet_formula")
+            or target is None
+            or self.clock is not None
+            or type(tick) is not list
+            or len(tick) != 1
+        ):
+            raise ValueError("期限検査用の登録済み時計が不正です。")
+        self.valid_tick(tick[0])
+        self.clock = tick
+
+        def checked_clock():
+            # 別計算の開始では人工時刻をリセットする。実時刻は変更しない。
+            if len(tick) != 1:
+                raise ValueError("期限検査用の時刻が不正です。")
+            return self.valid_tick(tick[0])
+
+        self._save(target, "monotonic", checked_clock)
+
+    def _save(self, target, name, value):
+        # 継承メソッドは元のclassに属性がなかった状態も復元する。
+        getattr(target, name)
+        self.values.append((target, name, vars(target).get(name, self.MISSING)))
+        setattr(target, name, value)
 
     def setattr(self, target, name, value):
-        if (
-            not isinstance(target, types.ModuleType)
-            or target.__name__ not in {Path(name).stem for name in PURE}
-            or not (name.startswith("MAX_") or target.__name__ == "spreadsheet_chart" and name == "POINTS")
+        if not (
+            isinstance(target, types.ModuleType)
+            and target.__name__ in {Path(name).stem for name in PURE}
+            and (name.startswith("MAX_") or target.__name__ == "spreadsheet_chart" and name == "POINTS")
         ):
             raise ValueError("純処理の資源上限以外を書き換えない")
-        self.values.append((target, name, getattr(target, name)))
-        setattr(target, name, value)
+        self._save(target, name, value)
+
+    def observe_deadline_after(self, target, name, tick, deadline):
+        formula = sys.modules.get("spreadsheet_formula")
+        book = sys.modules.get("spreadsheet_workbook")
+        allowed = (
+            (getattr(formula, "Calculator", None), "remember_simple"),
+            (getattr(book, "SheetCalculator", None), "calculate"),
+        )
+        if (
+            self.fixture != self.DEADLINE
+            or not any(target is obj and obj is not None and name == attr for obj, attr in allowed)
+            or self.clock is not tick
+            or type(tick) is not list
+            or len(tick) != 1
+            or self.valid_tick(deadline) <= self.valid_tick(tick[0])
+        ):
+            raise ValueError("期限観測の登録済み入口または時刻が不正です。")
+        original = getattr(target, name)
+        observed = [0]
+        self.observations.append(observed)
+
+        def after(instance, *args, **kwargs):
+            result = original(instance, *args, **kwargs)
+            if not instance.memo:
+                raise AssertionError("期限観測前に実計算結果がありません。")
+            observed[0] += 1
+            tick[0] = deadline
+            return result
+
+        self._save(target, name, after)
+
+    def observe_rule_deadline_after(self, calculator, tick, deadline):
+        rules = sys.modules.get("spreadsheet_rules")
+        if (
+            self.fixture != self.RULE_DEADLINE
+            or type(calculator) is not getattr(rules, "RuleCalculator", None)
+            or "evaluate" in vars(calculator)
+            or self.clock is not tick
+            or type(tick) is not list
+            or len(tick) != 1
+            or self.valid_tick(deadline) <= self.valid_tick(tick[0])
+        ):
+            raise ValueError("規則の期限観測の登録済み入口または時刻が不正です。")
+        original = calculator.evaluate
+        observed = [0]
+        self.observations.append(observed)
+        depth = 0
+
+        def after(*args, **kwargs):
+            nonlocal depth
+            depth += 1
+            try:
+                return original(*args, **kwargs)
+            finally:
+                depth -= 1
+                if not depth:
+                    observed[0] += 1
+                # 元計算の成功・失敗の両方で期限更新。再帰呼出でも従来のfixtureと同じ。
+                tick[0] = deadline
+
+        self._save(calculator, "evaluate", after)
 
     def restore(self):
         for target, name, value in reversed(self.values):
-            setattr(target, name, value)
+            if value is self.MISSING:
+                delattr(target, name)
+            else:
+                setattr(target, name, value)
         self.values.clear()
+        self.clock = None
+        observed, self.observations = self.observations, []
+        if any(count[0] != 1 for count in observed):
+            raise AssertionError("期限観測の元処理の実行回数が不正です。")
 
     @contextmanager
     def context(self):
-        other = Patch()
+        other = Patch(self.fixture)
+        other.clock = self.clock
         try:
             yield other
         finally:
@@ -313,7 +426,7 @@ def execute(root, fixture_root):
             if not test_name.startswith(("test_", "pyodide_")):
                 continue
             count = len(rejections)
-            patch = Patch()
+            patch = Patch(name + "." + test_name)
             parameters = {
                 name
                 for name, parameter in inspect.signature(function).parameters.items()

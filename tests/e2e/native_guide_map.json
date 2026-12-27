@@ -87,16 +87,21 @@
   },
   "UI-188": {
     "role": "執筆する人",
-    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。表を参照しているグラフがある場合は、先にグラフの削除を確定してください。対象の表を選び、削除を確定して本文を保存します。",
+    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。対象表を参照するグラフがある場合は「グラフを削除」から「グラフ削除を確定」を選びます。対象の表を選んで「表を削除」から「削除を確定」へ進みます。即時公開できる文書の場合は「公開へ」「即時公開する」と進み、保持対象の表が表示されることを確認します。",
     "images": [
       "native-placement-duplicate",
       "native-placement-move",
-      "native-placement-delete"
+      "native-placement-delete",
+      "native-managed-delete-blocked",
+      "native-managed-delete-graph",
+      "native-managed-delete-confirm",
+      "native-managed-delete-saved"
     ],
     "cases": [
-      "placement-duplicate-move-delete"
+      "placement-duplicate-move-delete",
+      "managed-table-removal-readback"
     ],
-    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。管理表の削除記録・参照中グラフ・旧版保全・再送・権限境界はQA-352の実HTTPで検証し、管理表削除画面の専用撮影は未確認。"
+    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。公開済み管理表はグラフ参照中の拒否、グラフ確定削除、対象表の確定削除、公開後の保持表と旧版原本の実HTTP照合を専用画面で検査。再送・権限境界と原本バイト保持はQA-352の実HTTPで独立検証。"
   },
   "UI-189": {
     "role": "執筆する人",
@@ -303,7 +308,7 @@
       "formula-1280",
       "formula-320"
     ],
-    "gap": "隔離画面は2000文字超の拒否。演算数・参照数・依存・式数等の上限は独立受入試験で実測。"
+    "gap": "隔離画面は2000文字超の拒否。5秒の協調計算期限、演算数・参照数・依存・式数の上限は独立受入試験で確認し、時間切れ時は確定しない。"
   },
   "UI-204": {
     "role": "執筆する人・閲覧する人",

@@ -14,6 +14,42 @@ DIRECTORY = Path("build/evidence/native-guides")
 INDEX = "native-guide-traceability.md"
 
 
+MANAGED_REMOVAL_CASE = "managed-table-removal-readback"
+MANAGED_REMOVAL_SHOTS = (
+    "native-managed-delete-blocked",
+    "native-managed-delete-graph",
+    "native-managed-delete-confirm",
+    "native-managed-delete-saved",
+)
+
+
+def validate_managed_removal(rows, source):
+    """既存管理表の案内を複製表の削除へ置き換えても、観測点の欠落を許さない。"""
+    row = rows.get("UI-188", {})
+    if (
+        not set(MANAGED_REMOVAL_SHOTS) <= set(row.get("images", ()))
+        or MANAGED_REMOVAL_CASE not in row.get("cases", ())
+        or not all(
+            f"「{label}」" in row.get("guide", "") and f'"{label}"' in source
+            for label in ("グラフを削除", "グラフ削除を確定", "表を削除", "削除を確定", "公開へ", "即時公開する")
+        )
+        or any(
+            len(re.findall(r'capture\([^,]+,\s*"' + shot + r'"\s*,', source)) != 1
+            for shot in MANAGED_REMOVAL_SHOTS
+        )
+        or not all(
+            marker in source
+            for marker in (
+                "assert.deepEqual(after.removed_tables,[target])",
+                "assert.deepEqual(current.spreadsheet.tables,[retained])",
+                "assert.deepEqual(archived.spreadsheet,initial.spreadsheet)",
+                'assert.equal(await reader.locator(".native-table").count(),1)',
+            )
+        )
+    ):
+        raise ValueError("管理表削除の案内・撮影・実結果の観測点が不足しています。UI-188")
+
+
 def definitions(checkout=Path(".")):
     def unique_pairs(pairs):
         result = {}
@@ -65,6 +101,8 @@ def definitions(checkout=Path(".")):
             "tests/e2e/native_joint100.cjs",
         )
     )
+    validate_managed_removal(rows, (checkout / "tests/e2e/native_guide_gaps100.cjs").read_text(encoding="utf-8"))
+
     from packages.tools.ci.native_travel_receipt import STAGES
 
     travel_source = (checkout / "tests/e2e/native_travel206.cjs").read_text(encoding="utf-8")

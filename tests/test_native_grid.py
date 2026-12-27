@@ -72,7 +72,7 @@ def test_native_grid_selection_and_values(expected_error):
 
 
 def test_native_grid189_keyboard_axis_acceptance():
-    """選択・キー・寸法・本文位置の実ブラウザー観測を登録し、軸と値の取消を独立に照合する。"""
+    """選択・キー・寸法・本文位置の実ブラウザー観測を登録し、軸と値の取消・未確定入力による行列操作の拒否を照合する。"""
     from packages.tools.ci.native_spreadsheet_browser import GRID_SCRIPT
 
     flow = GRID_SCRIPT.read_text()
@@ -84,6 +84,7 @@ def test_native_grid189_keyboard_axis_acceptance():
         "keyboard-cancel",
         "editor-caret-only",
         "delete-cancel-dimensions",
+        "pending-axis-refused",
         "row-move",
         "row-visibility",
         "freeze-release",

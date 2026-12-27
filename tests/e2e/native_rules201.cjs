@@ -36,6 +36,13 @@ module.exports=async function nativeRules201(browser,origin,width,external,error
     await rule("validation-kind").selectOption("integer");assert.equal(await rule("choices").getAttribute("aria-required"),null);assert.equal(await rule("choices").getAttribute("aria-invalid"),null);
     await required("minimum");await required("maximum");await rule("minimum").fill("");await rule("maximum").fill("99");await rejectField("minimum","文字の値");
     await rule("minimum").fill("1");await rule("maximum").fill("0");await rejectField("maximum","下限と上限");
+    await rule("maximum").fill("99");
+    await rule("minimum").fill("1.5");await rejectField("minimum","整数の下限・上限");
+    await rule("minimum").fill("1");await rule("maximum").fill("1.5");await rejectField("maximum","整数の下限・上限");
+    await rule("validation-kind").selectOption("length");
+    await rule("minimum").fill("-1");await rule("maximum").fill("99");await rejectField("minimum","文字数の範囲");
+    await rule("minimum").fill("1");await rule("maximum").fill("8001");await rejectField("maximum","文字数の範囲");
+    await rule("validation-kind").selectOption("integer");await rule("minimum").fill("1");
     await rule("maximum").fill("99");await rule("allow-blank").uncheck();
     if(width===1280) await capture(page,"native-rules-integer",rule("bound-fields")); else await capture(page,"native-rules-integer-320",rule("bound-fields"));
     await setRule();

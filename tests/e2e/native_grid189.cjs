@@ -245,6 +245,37 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
       assert.equal(await input.isVisible(),true);
       await input.dispatchEvent("compositionend",{data:"日本語"});
     }
+    // Structural operations must not retarget the pending input to an inserted/moved cell.
+    const beforeAxes=await grid.locator('[role=gridcell]').evaluateAll(cells=>cells.map(c=>[
+      c.dataset.gridRow,c.dataset.gridColumn,c.textContent,c.style.width,c.style.height,c.style.position,c.getAttribute("tabindex")
+    ]));
+    const pendingBook=await page.locator("#native-book").inputValue();
+    const pendingDraft=await api("documents/"+doc.id+"/personal-draft");
+    const pendingWrites=[];
+    const observePending=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))pendingWrites.push(r.url())};
+    page.on("request",observePending);
+    for(const label of ["行","列"]){
+      await dialog.getByText(label+"の操作",{exact:true}).click();
+      for(const action of [label+"を挿入",label+"を前へ移動",label+"を後へ移動",label+"の寸法を設定",label+"を自動調整",label+"の固定を設定",label+"を非表示",label+"を再表示",label+"を削除"]){
+        await button(action).click();
+        assert.match(await page.locator("#grid-message").innerText(),/セルの確定または取消を先に実行/,"[grid189-pending-axis-refused] "+action);
+        assert.deepEqual(await grid.locator('[role=gridcell]').evaluateAll(cells=>cells.map(c=>[
+          c.dataset.gridRow,c.dataset.gridColumn,c.textContent,c.style.width,c.style.height,c.style.position,c.getAttribute("tabindex")
+        ])),beforeAxes,action);
+        assert.equal(await input.inputValue(),"日本語",action);
+      }
+      await dialog.getByText(label+"の操作",{exact:true}).click();
+    }
+    await button("行列・セルの操作を元に戻す").click();
+    assert.match(await page.locator("#grid-message").innerText(),/セルの確定または取消を先に実行/);
+    await button("表計算の操作をやり直す").click();
+    assert.match(await page.locator("#grid-message").innerText(),/セルの確定または取消を先に実行/);
+    assert.equal(await page.locator("#native-book").inputValue(),pendingBook);
+    assert.deepEqual(await api("documents/"+doc.id+"/personal-draft"),pendingDraft);
+    assert.deepEqual(pendingWrites,[]);
+    assert.equal(await cell(1,1).getAttribute("tabindex"),"0");
+    page.off("request",observePending);
+    await input.focus();
     await input.press("End");
     await input.press("ArrowLeft");
     assert.equal(await input.evaluate(el=>el.selectionStart),2);

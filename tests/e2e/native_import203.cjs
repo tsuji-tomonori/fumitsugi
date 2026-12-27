@@ -68,7 +68,21 @@ module.exports=async function nativeImport203(browser,origin,width,external,erro
     const afterXlsx=await body.inputValue();assert.ok(afterXlsx.includes("<!--表計算:"+xlsx.id+"-->"));
     await coverage.checkpoint("import-"+width+"-accepted",page);
     for(const key of ["utf8","cp932"]){
-      await read(key+".csv",key,"text/csv");await n("encoding").selectOption(key==="cp932"?"cp932":"utf-8-sig");
+      const previousCsvBody=await body.inputValue(),previousCsvBook=await book(),previousCsvDraft=await api(resource+"/personal-draft","GET",undefined,writer);
+      await read(key+".csv",key,"text/csv");
+      if(key==="cp932"){
+        // Incorrect initial UTF-8 decoding is attributable to the encoding field, not the selected file.
+        assert.match(await n("status").innerText(),/文字コード/);
+        assert.equal(await n("encoding").getAttribute("aria-invalid"),"true","[import-csv-encoding-focus]");
+        assert.equal(await n("encoding").evaluate(e=>document.activeElement===e),true);
+        assert.equal(await n("file").evaluate(e=>e.files[0].name),"cp932.csv");
+        assert.deepEqual(Buffer.from(await n("file").evaluate(async e=>Array.from(new Uint8Array(await e.files[0].arrayBuffer())))),Buffer.from(fixtures.cp932,"base64"));
+        assert.equal(await n("preview").innerText(),"");assert.equal(await n("apply").isDisabled(),true);
+        assert.equal(await body.inputValue(),previousCsvBody);assert.deepEqual(await book(),previousCsvBook);
+        assert.deepEqual(writes,[]);
+      }
+      await n("encoding").selectOption(key==="cp932"?"cp932":"utf-8-sig");
+      assert.equal(await n("encoding").getAttribute("aria-invalid"),null);
       if(key==="cp932"){if(mobile)await capture(page,"native-import-cp932-320",n("encoding"));else await capture(page,"native-import-cp932",n("encoding"))}
       else {if(mobile)await capture(page,"native-import-utf8-320",n("encoding"));else await capture(page,"native-import-utf8",n("encoding"))}
 
@@ -76,6 +90,25 @@ module.exports=async function nativeImport203(browser,origin,width,external,erro
       await button("取込プレビューを作成").click();assert.match(await n("preview").innerText(),/text 001/);assert.match(await n("preview").innerText(),/text =1\+2/);assert.match(await n("preview").innerText(),/date 2024-02-29/);assert.match(await n("preview").innerText(),/カンマ,あり/);
       if(key==="utf8"){if(mobile)await capture(page,"native-import-csv-preview-320",n("preview"));else await capture(page,"native-import-csv-preview",n("preview"))}
 
+      const conversionBefore=await n("preview").innerText(),csvBefore=await book(),bodyBefore=await body.inputValue();
+      await n("loss").check();assert.equal(await n("loss").isChecked(),true);
+      await page.locator("#native-import-column-2").selectOption("text");
+      assert.equal(await n("preview").innerText(),"","[import-csv-type-invalidate]");
+      assert.match(await n("status").innerText(),/プレビューを作り直/);
+      assert.equal(await n("loss").isChecked(),false);
+      assert.equal(await n("loss").getAttribute("aria-required"),null);
+      assert.equal(await n("apply").isDisabled(),true);
+      await page.locator("#native-import-column-2").selectOption("number");
+      assert.equal(await n("preview").innerText(),"");
+      assert.equal(await n("loss").isChecked(),false,"[import-csv-no-old-consent]");
+      assert.equal(await n("apply").isDisabled(),true);
+      assert.deepEqual(await book(),csvBefore);assert.equal(await body.inputValue(),bodyBefore);assert.deepEqual(writes,[]);
+      assert.deepEqual(await api(resource+"/personal-draft","GET",undefined,writer),previousCsvDraft);
+      assert.deepEqual(Buffer.from(await n("file").evaluate(async e=>Array.from(new Uint8Array(await e.files[0].arrayBuffer())))),Buffer.from(fixtures[key],"base64"));
+      await button("取込プレビューを作成").click();assert.equal(await n("preview").innerText(),conversionBefore);
+      assert.equal(await n("loss").getAttribute("aria-required"),"true");assert.equal(await n("loss").isChecked(),false);
+      await button("新規表として取り込む").click();assert.match(await n("status").innerText(),/同意/);
+      assert.deepEqual(await book(),csvBefore);assert.deepEqual(writes,[]);
       await n("loss").check();await body.evaluate(e=>e.setSelectionRange(e.value.length,e.value.length));await button("新規表として取り込む").click();assert.match(await n("status").innerText(),/新規の表/);
     }
     const local=await book();assert.equal(local.tables.length,3);assert.deepEqual(local.tables[1].sheets[0],local.tables[2].sheets[0]);

@@ -573,8 +573,8 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
     assert database() == before
 
 
-def test_native_managed_formula_authoritative_http(table_client, monkeypatch):
-    """同じ式正本で再計算し、虚偽結果・遅延結果・旧形式への降格をHTTPと確定行で拒否する。"""
+def test_native_managed_formula_authoritative_http(table_client, monkeypatch, tmp_path):
+    """同じ式正本で再計算し、虚偽結果・時間切れ・遅延結果・旧形式への降格をHTTPと確定行で拒否する。"""
     from packages.model.src.spreadsheet_formula import recalculate
 
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
@@ -615,6 +615,19 @@ def test_native_managed_formula_authoritative_http(table_client, monkeypatch):
     changed = valid["tables"][0]["sheets"][0]
     changed["cells"][1]["input"]["value"] = 3
     valid["tables"][0]["sheets"][0] = recalculate(changed)[0]
+    from packages.model.src import spreadsheet_formula as formula
+
+    objects = tmp_path / "objects"
+    old_files = {p.relative_to(objects): p.read_bytes() for p in objects.rglob("*") if p.is_file()}
+    old_database = database()
+    tick = iter((100.0, 105.0))
+    with monkeypatch.context() as m:
+        m.setattr(formula, "monotonic", lambda: next(tick, 105.0))
+        timed_out = submit(client, doc, payload(doc, valid))
+    assert timed_out.status_code == 422 and "計算時間" in timed_out.text
+    assert database() == old_database
+    assert {p.relative_to(objects): p.read_bytes() for p in objects.rglob("*") if p.is_file()} == old_files
+    assert view(client, doc).json()["spreadsheet"] == existing
     accepted = submit(client, doc, payload(doc, valid))
     assert accepted.status_code == 201, accepted.text
     latest = view(client, accepted.json()).json()["spreadsheet"]

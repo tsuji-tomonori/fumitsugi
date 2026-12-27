@@ -195,6 +195,11 @@ def test_function_extended_lookup_comparisons_subtotal_limits(expected_error, mo
         ('COUNTIF("a","*")', 1),
         ('COUNTIF("a","b*")', 0),
         ('COUNTIF(TRUE,"TRUE")', 1),
+        ('COUNTIF(A2:A4,"<総務")', 2),
+        ("COUNTIF(A2:A4,TRUE)", 0),
+        ("COUNTIF(TRUE,TRUE)", 1),
+        ('XLOOKUP("営*",A2:A4,E2:E4,0,2,-1)', 2500),
+        ('TEXT(DATE(2024,2,29),"hh:mm")', "#VALUE!"),
         ('COUNTIF(DATE(2024,2,29),"2024-02-29")', 1),
         ('COUNTIF(DATE(2024,2,29),"not-date")', 0),
         ('COUNTIF(1,"営業")', 0),
@@ -225,6 +230,11 @@ def test_function_extended_lookup_comparisons_subtotal_limits(expected_error, mo
     )
     assert calculate(sheet, '=TEXT(A1,"yyyy-mm-dd")')[0]["value"] == "2024-02-29"
     assert calculate(sheet, "=MATCH(DATE(2024,2,29),A1,0)")[0]["value"] == 1
+    for column, raw in ((1, "01:02"), (2, "01:02:00"), (3, "01:03:00")):
+        sheet["cells"].append(
+            {"row": "r1", "column": sheet["columns"][column]["id"], "input": {"kind": "time", "value": raw}}
+        )
+    assert calculate(sheet, "=COUNTIF(B1:D1,C1)")[0] == {"kind": "number", "value": 2}
     # 入れ子の小計を二重に数えない。
     target = copy.deepcopy(sheet)
     target["cells"].append(

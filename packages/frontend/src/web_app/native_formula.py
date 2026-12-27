@@ -117,6 +117,8 @@ class NumericDependencies:
             return None
         affected = self.readers.get(pos, ())
         calc = copy.copy(self.calc)
+        calc.deadline = engine.calculation_deadline()
+        calc.value_cache = self.calc.value_cache.copy()
         calc.operations = 0
         calc.spend(self.cost - sum(self.costs[p] for p in affected))
         calc.memo, calc.dependencies, calc.diagnostics, calc.depths, calc.stack = {}, {}, {}, {}, []
@@ -137,4 +139,5 @@ class NumericDependencies:
             i = self.indices[key]
             replaced[i] = calc.sheet["cells"][i]
             calc.sheet["cells"][i] = calc.cells[key]
+        calc.check_time()
         return calc, replaced

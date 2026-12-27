@@ -26,6 +26,7 @@ BASE = {
     "grid-permission-restore",
     "guide-gaps-editor",
     "guide-gaps-reader",
+    "guide-managed-delete-readback",
 }
 
 
@@ -731,6 +732,8 @@ def expected_anchors(phase):
                 "self.grid.write(text, kind=kind)",
             )
         }
+    if phase == "guide-managed-delete-readback":
+        return {"削除後の公開表を描画": ("native_table_ui.py", PUBLIC_CELL_DRAW)}
     if phase == "guide-gaps-editor":
         return {
             "表配置の削除": (

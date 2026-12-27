@@ -193,9 +193,11 @@ def expression(calculator, sheet, rule, pos):
     try:
         adjusted = formula.copied_formula(rule["formula"], (r1, c1), pos, sheet)
         kind, result = calculator.evaluate(formula.Parser(adjusted).parse())
-        return kind == "boolean" and result is True
     except CONDITION_ERRORS:
+        calculator.check_time()
         return False
+    calculator.check_time()
+    return kind == "boolean" and result is True
 
 
 def accepts(rule, value, calculator, sheet, pos):
@@ -217,6 +219,7 @@ def accepts(rule, value, calculator, sheet, pos):
 
 class RuleCalculator(formula.Calculator):
     def lookup(self, pos):
+        self.check_time()
         pos = self.check(*pos)
         if self.sheet.get("table_formula") and pos in self.formulas:
             result = self.cells[pos].get("result")

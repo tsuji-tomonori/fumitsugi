@@ -1384,11 +1384,14 @@
         "tests/e2e/native_functions195.cjs#query.fill(\"条件集計\")",
         "tests/e2e/native_functions195.cjs#choice.selectOption(\"XLOOKUP\")",
         "tests/e2e/native_functions195.cjs#query.fill(\"不存在\")",
+        "tests/e2e/native_functions195.cjs#[function-choice-focus]",
+        "tests/e2e/native_functions195.cjs#[function-choice-required]",
+        "tests/e2e/native_functions195.cjs#[function-catalog-example]",
         "tests/test_native_spreadsheets.py#test_native_clock_formula_revision_snapshot_http",
         "tests/test_native_spreadsheets.py#test_native_value_schema_contract"
       ],
       "remaining": [
-        "全41関数候補を個別に実UIで選択／挿入する試験、実OSのIME、公式CI同一版・本番有効化は未確認。"
+        "実Chrome1280/320で41候補それぞれを選択・独立の期待式と挿入例を照合・取消し、0件時の必須表示・候補欄復帰・検索語保持・無送信を検証。実OSのIME、公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1880,7 +1883,7 @@
         "tests/e2e/native_rules201.cjs#[rule-formula-valid-limit]"
       ],
       "remaining": [
-        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。全選択肢型・2,000文字式の実UI正例・実OS IME・公式CI同一版・本番有効化は未確認。",
+        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。整数下限・上限の小数、文字数の負値・8,001をそれぞれ該当欄に返す回帰を追加。全選択肢型・実OS IME・公式CI同一版・本番有効化は未確認。",
         "QA336実Chrome1280/320で実入力規則拒否を当該セル入力へ返し、値保持/無送信/正常訂正と保護の業務拒否を区別。 公式同版CI・本番有効化は未確認。",
         "QA358実Chrome1280/320で既存2,001拒否後、正当2,000文字の条件式を実入力/適用・セル判定・下書き値読取まで確認。実OS IME・公式同版CI・本番有効化は未確認。"
       ],
@@ -2124,10 +2127,13 @@
         "tests/e2e/native_import203.cjs#n(\"header\").uncheck()",
         "tests/e2e/native_import203.cjs#n(\"delimiter\").selectOption(\"semicolon\")",
         "tests/e2e/native_import203.cjs#native-import-column-2\").selectOption(\"number\")",
-        "tests/test_spreadsheet_import.py#test_spreadsheet_import_csv_encodings_typed_literals"
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_csv_encodings_typed_literals",
+        "tests/e2e/native_import203.cjs#[import-csv-encoding-focus]",
+        "tests/e2e/native_import203.cjs#[import-csv-type-invalidate]",
+        "tests/e2e/native_import203.cjs#[import-csv-no-old-consent]"
       ],
       "remaining": [
-        "全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
+        "実Chrome1280/320でデコード不一致を文字コード欄へ復帰し、型条件変更・元へ戻す操作でも旧プレビューと同意を失効、再確認後のみ取込・同一原本・無送信を確認。全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
