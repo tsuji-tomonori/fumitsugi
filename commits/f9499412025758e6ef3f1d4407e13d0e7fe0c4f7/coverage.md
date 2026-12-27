@@ -1,0 +1,1060 @@
+# パッケージ別カバレッジ
+
+| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |
+| --- | --- | ---: | ---: | ---: |
+| backend | C0（行） | 3624 / 3634 | 99.72％ | 90％ |
+| backend | C1（分岐） | 1215 / 1238 | 98.14％ | 85％ |
+| database | C0（行） | 204 / 204 | 100.00％ | 90％ |
+| database | C1（分岐） | 72 / 74 | 97.30％ | 85％ |
+| agent | C0（行） | 185 / 185 | 100.00％ | 90％ |
+| agent | C1（分岐） | 72 / 72 | 100.00％ | 85％ |
+| model | C0（行） | 3455 / 3563 | 96.97％ | 90％ |
+| model | C1（分岐） | 1738 / 1810 | 96.02％ | 85％ |
+| infra | C0（行） | 248 / 256 | 96.88％ | 90％ |
+| infra | C1（分岐） | 93 / 100 | 93.00％ | 85％ |
+
+## CPython全体の追加観測（全体下限の対象外）
+
+- frontend/ covered_lines 2399 / 10653 （PyScriptの実画面はブラウザーで検証し、一部の純Pythonは単体下限を別に判定）
+- frontend/ covered_branches 1090 / 4128 （PyScriptの実画面はブラウザーで検証し、一部の純Pythonは単体下限を別に判定）
+- tools/ covered_lines 14163 / 15599 （別プロセスで動く検証器を含み、選択した単体・専用領域の下限を別に判定）
+- tools/ covered_branches 6437 / 6924 （別プロセスで動く検証器を含み、選択した単体・専用領域の下限を別に判定）
+
+## ファイル別の観測値
+
+Pythonのテスト実行で観測した値。ブラウザー実測を含まない。別プロセスの専用計測とは区別する。
+
+| ファイル | C0（行） | C1（分岐） |
+| --- | ---: | ---: |
+| `packages/agent/src/candidates.py` | 6 / 6 | 分岐なし |
+| `packages/agent/src/embeddings.py` | 84 / 84 | 32 / 32 |
+| `packages/agent/src/retrieval.py` | 79 / 79 | 32 / 32 |
+| `packages/agent/src/semantic.py` | 16 / 16 | 8 / 8 |
+| `packages/backend/src/activity.py` | 108 / 108 | 38 / 38 |
+| `packages/backend/src/api.py` | 345 / 345 | 55 / 58 |
+| `packages/backend/src/approval_graph.py` | 115 / 115 | 40 / 40 |
+| `packages/backend/src/browser_session.py` | 48 / 48 | 12 / 12 |
+| `packages/backend/src/catalog.py` | 78 / 78 | 34 / 34 |
+| `packages/backend/src/cover_image.py` | 77 / 77 | 35 / 36 |
+| `packages/backend/src/directory.py` | 124 / 124 | 30 / 30 |
+| `packages/backend/src/errors.py` | 10 / 10 | 2 / 2 |
+| `packages/backend/src/event_log.py` | 81 / 81 | 10 / 10 |
+| `packages/backend/src/governance.py` | 359 / 360 | 139 / 140 |
+| `packages/backend/src/insights.py` | 107 / 108 | 43 / 44 |
+| `packages/backend/src/messages.py` | 54 / 54 | 32 / 32 |
+| `packages/backend/src/native_evidence.py` | 128 / 129 | 48 / 50 |
+| `packages/backend/src/native_review.py` | 134 / 134 | 60 / 60 |
+| `packages/backend/src/operations.py` | 153 / 154 | 62 / 64 |
+| `packages/backend/src/organization_changes.py` | 131 / 132 | 51 / 54 |
+| `packages/backend/src/outbox.py` | 29 / 29 | 8 / 8 |
+| `packages/backend/src/publication_review_data.py` | 33 / 33 | 12 / 12 |
+| `packages/backend/src/responses/common.py` | 6 / 6 | 分岐なし |
+| `packages/backend/src/responses/documents.py` | 46 / 46 | 分岐なし |
+| `packages/backend/src/responses/governance.py` | 47 / 47 | 2 / 2 |
+| `packages/backend/src/responses/knowledge.py` | 14 / 14 | 分岐なし |
+| `packages/backend/src/responses/permissions.py` | 8 / 8 | 6 / 6 |
+| `packages/backend/src/responses/security.py` | 26 / 26 | 14 / 16 |
+| `packages/backend/src/reviews.py` | 52 / 52 | 6 / 6 |
+| `packages/backend/src/schemas.py` | 125 / 125 | 18 / 18 |
+| `packages/backend/src/spreadsheet.py` | 489 / 491 | 188 / 192 |
+| `packages/backend/src/verification_cleanup.py` | 64 / 64 | 40 / 40 |
+| `packages/backend/src/wiki.py` | 581 / 584 | 216 / 220 |
+| `packages/backend/src/worker.py` | 52 / 52 | 14 / 14 |
+| `packages/database/src/store.py` | 204 / 204 | 72 / 74 |
+| `packages/frontend/src/web_app/app.py` | 0 / 655 | 0 / 292 |
+| `packages/frontend/src/web_app/approval_ui.py` | 0 / 271 | 0 / 112 |
+| `packages/frontend/src/web_app/attachment_download.py` | 17 / 17 | 2 / 2 |
+| `packages/frontend/src/web_app/dashboard_inputs.py` | 19 / 19 | 8 / 8 |
+| `packages/frontend/src/web_app/editor.py` | 312 / 312 | 175 / 178 |
+| `packages/frontend/src/web_app/governance_ui.py` | 0 / 126 | 0 / 32 |
+| `packages/frontend/src/web_app/guide.py` | 2 / 2 | 分岐なし |
+| `packages/frontend/src/web_app/intake_ui.py` | 0 / 190 | 0 / 50 |
+| `packages/frontend/src/web_app/markdown_import.py` | 133 / 135 | 73 / 76 |
+| `packages/frontend/src/web_app/native_batch.py` | 227 / 248 | 121 / 134 |
+| `packages/frontend/src/web_app/native_borders.py` | 124 / 126 | 60 / 62 |
+| `packages/frontend/src/web_app/native_chart_ui.py` | 0 / 385 | 0 / 136 |
+| `packages/frontend/src/web_app/native_data_model.py` | 9 / 16 | 1 / 2 |
+| `packages/frontend/src/web_app/native_data_ui.py` | 0 / 284 | 0 / 80 |
+| `packages/frontend/src/web_app/native_export_ui.py` | 0 / 354 | 0 / 122 |
+| `packages/frontend/src/web_app/native_format.py` | 78 / 95 | 44 / 62 |
+| `packages/frontend/src/web_app/native_formula.py` | 89 / 91 | 28 / 30 |
+| `packages/frontend/src/web_app/native_grid.py` | 686 / 731 | 277 / 314 |
+| `packages/frontend/src/web_app/native_grid_ui.py` | 0 / 1373 | 0 / 410 |
+| `packages/frontend/src/web_app/native_import_ui.py` | 0 / 237 | 0 / 50 |
+| `packages/frontend/src/web_app/native_inline_ui.py` | 0 / 282 | 0 / 126 |
+| `packages/frontend/src/web_app/native_merges.py` | 144 / 188 | 69 / 94 |
+| `packages/frontend/src/web_app/native_pivot_ui.py` | 0 / 333 | 0 / 112 |
+| `packages/frontend/src/web_app/native_rule_ui.py` | 0 / 281 | 0 / 92 |
+| `packages/frontend/src/web_app/native_state.py` | 0 / 46 | 0 / 8 |
+| `packages/frontend/src/web_app/native_table_ui.py` | 0 / 363 | 0 / 120 |
+| `packages/frontend/src/web_app/native_tables.py` | 227 / 239 | 119 / 130 |
+| `packages/frontend/src/web_app/navigation.py` | 89 / 89 | 26 / 26 |
+| `packages/frontend/src/web_app/organization_inputs.py` | 8 / 8 | 2 / 2 |
+| `packages/frontend/src/web_app/publication_review.py` | 0 / 69 | 0 / 34 |
+| `packages/frontend/src/web_app/reader.py` | 6 / 195 | 2 / 60 |
+| `packages/frontend/src/web_app/reader_ai.py` | 103 / 189 | 47 / 86 |
+| `packages/frontend/src/web_app/reader_state.py` | 43 / 43 | 22 / 22 |
+| `packages/frontend/src/web_app/review_ui.py` | 0 / 139 | 0 / 46 |
+| `packages/frontend/src/web_app/rich_editor.py` | 0 / 468 | 0 / 208 |
+| `packages/frontend/src/web_app/session.py` | 47 / 118 | 6 / 38 |
+| `packages/frontend/src/web_app/shell.py` | 0 / 212 | 0 / 62 |
+| `packages/frontend/src/web_app/ui.py` | 5 / 696 | 1 / 358 |
+| `packages/frontend/src/web_app/workspace.py` | 31 / 1028 | 7 / 352 |
+| `packages/infra/app.py` | 132 / 137 | 19 / 22 |
+| `packages/infra/approval_graph_floor.py` | 116 / 119 | 74 / 78 |
+| `packages/model/encoder/handler.py` | 0 / 29 | 0 / 4 |
+| `packages/model/src/decision.py` | 12 / 12 | 4 / 4 |
+| `packages/model/src/spreadsheet_chart.py` | 269 / 274 | 150 / 152 |
+| `packages/model/src/spreadsheet_data_table.py` | 228 / 228 | 101 / 102 |
+| `packages/model/src/spreadsheet_display.py` | 43 / 43 | 18 / 20 |
+| `packages/model/src/spreadsheet_export.py` | 536 / 553 | 267 / 278 |
+| `packages/model/src/spreadsheet_formula.py` | 571 / 593 | 255 / 270 |
+| `packages/model/src/spreadsheet_functions.py` | 343 / 349 | 198 / 202 |
+| `packages/model/src/spreadsheet_import.py` | 612 / 630 | 337 / 354 |
+| `packages/model/src/spreadsheet_layout.py` | 111 / 112 | 39 / 40 |
+| `packages/model/src/spreadsheet_limits.py` | 30 / 30 | 分岐なし |
+| `packages/model/src/spreadsheet_pivot.py` | 292 / 315 | 151 / 160 |
+| `packages/model/src/spreadsheet_rules.py` | 241 / 250 | 134 / 140 |
+| `packages/model/src/spreadsheet_workbook.py` | 167 / 174 | 84 / 88 |
+| `packages/tools/build_encoder.py` | 21 / 22 | 7 / 8 |
+| `packages/tools/build_frontend.py` | 114 / 173 | 34 / 60 |
+| `packages/tools/build_lambda.py` | 55 / 55 | 22 / 22 |
+| `packages/tools/ci/acceptance_verdict.py` | 47 / 47 | 14 / 14 |
+| `packages/tools/ci/alias_history.py` | 110 / 110 | 54 / 54 |
+| `packages/tools/ci/approval_graph_rollout.py` | 119 / 128 | 57 / 62 |
+| `packages/tools/ci/archive_storage.py` | 221 / 221 | 92 / 92 |
+| `packages/tools/ci/artifact_source.py` | 112 / 112 | 56 / 56 |
+| `packages/tools/ci/assurance.py` | 51 / 51 | 20 / 20 |
+| `packages/tools/ci/auth_smoke.py` | 26 / 26 | 4 / 4 |
+| `packages/tools/ci/browser_coverage.py` | 191 / 202 | 64 / 66 |
+| `packages/tools/ci/browser_download.py` | 246 / 246 | 107 / 108 |
+| `packages/tools/ci/browser_runs.py` | 106 / 106 | 36 / 36 |
+| `packages/tools/ci/browser_trace.py` | 76 / 76 | 30 / 30 |
+| `packages/tools/ci/capacity.py` | 354 / 356 | 198 / 200 |
+| `packages/tools/ci/check_text.py` | 0 / 48 | 0 / 24 |
+| `packages/tools/ci/cognito/index.py` | 22 / 22 | 8 / 8 |
+| `packages/tools/ci/core_capture.py` | 258 / 260 | 92 / 94 |
+| `packages/tools/ci/dependencies.py` | 180 / 186 | 69 / 74 |
+| `packages/tools/ci/design_check.py` | 56 / 56 | 14 / 14 |
+| `packages/tools/ci/evidence_inputs.py` | 134 / 134 | 78 / 80 |
+| `packages/tools/ci/formal_scope.py` | 19 / 19 | 12 / 12 |
+| `packages/tools/ci/gates.py` | 199 / 199 | 119 / 120 |
+| `packages/tools/ci/guide_images.py` | 59 / 59 | 24 / 24 |
+| `packages/tools/ci/guide_range_probe.py` | 100 / 100 | 48 / 48 |
+| `packages/tools/ci/guide_stage_ranges.py` | 168 / 168 | 78 / 78 |
+| `packages/tools/ci/guide_traceability.py` | 321 / 329 | 172 / 180 |
+| `packages/tools/ci/history.py` | 593 / 629 | 260 / 294 |
+| `packages/tools/ci/history_impact.py` | 653 / 669 | 444 / 482 |
+| `packages/tools/ci/incident.py` | 23 / 23 | 6 / 6 |
+| `packages/tools/ci/lifecycle.py` | 60 / 61 | 9 / 10 |
+| `packages/tools/ci/monthly.py` | 44 / 44 | 18 / 18 |
+| `packages/tools/ci/native_distribution.py` | 126 / 130 | 50 / 54 |
+| `packages/tools/ci/native_guide_index.py` | 130 / 130 | 73 / 74 |
+| `packages/tools/ci/native_perf_receipt.py` | 84 / 86 | 40 / 42 |
+| `packages/tools/ci/native_print_evidence.py` | 30 / 30 | 22 / 22 |
+| `packages/tools/ci/native_pyodide_unit.py` | 120 / 121 | 46 / 48 |
+| `packages/tools/ci/native_spreadsheet_browser.py` | 295 / 303 | 78 / 82 |
+| `packages/tools/ci/native_spreadsheet_coverage.py` | 543 / 571 | 291 / 326 |
+| `packages/tools/ci/native_spreadsheet_floor.py` | 85 / 86 | 51 / 52 |
+| `packages/tools/ci/native_travel_receipt.py` | 91 / 91 | 18 / 18 |
+| `packages/tools/ci/objectives.py` | 40 / 40 | 22 / 22 |
+| `packages/tools/ci/production_receipt.py` | 24 / 25 | 7 / 8 |
+| `packages/tools/ci/provenance.py` | 190 / 225 | 75 / 100 |
+| `packages/tools/ci/quint_checks.py` | 110 / 111 | 37 / 40 |
+| `packages/tools/ci/reachability.py` | 423 / 436 | 255 / 264 |
+| `packages/tools/ci/recover_evidence.py` | 46 / 46 | 24 / 24 |
+| `packages/tools/ci/registry.py` | 34 / 34 | 16 / 16 |
+| `packages/tools/ci/release.py` | 32 / 32 | 11 / 12 |
+| `packages/tools/ci/requirements.py` | 33 / 33 | 18 / 18 |
+| `packages/tools/ci/rollout.py` | 27 / 27 | 6 / 6 |
+| `packages/tools/ci/sanitize_evidence.py` | 26 / 26 | 16 / 16 |
+| `packages/tools/ci/screen_privacy.py` | 51 / 51 | 20 / 20 |
+| `packages/tools/ci/source_policy.py` | 148 / 152 | 95 / 100 |
+| `packages/tools/ci/suite_layout.py` | 14 / 14 | 8 / 8 |
+| `packages/tools/design_docs.py` | 217 / 218 | 113 / 114 |
+| `packages/tools/log_inventory.py` | 238 / 240 | 106 / 108 |
+| `packages/tools/testing/access_actions99.py` | 57 / 57 | 30 / 30 |
+| `packages/tools/testing/admin_actions99.py` | 78 / 78 | 38 / 38 |
+| `packages/tools/testing/approval_graph_compatibility.py` | 0 / 181 | 0 / 20 |
+| `packages/tools/testing/archive_policy96.py` | 44 / 44 | 22 / 22 |
+| `packages/tools/testing/audit_scale.py` | 34 / 36 | 8 / 8 |
+| `packages/tools/testing/authorization_cases.py` | 39 / 39 | 16 / 16 |
+| `packages/tools/testing/body_contract.py` | 85 / 85 | 26 / 26 |
+| `packages/tools/testing/browser_actions.py` | 58 / 58 | 26 / 26 |
+| `packages/tools/testing/browser_contract.py` | 194 / 195 | 73 / 74 |
+| `packages/tools/testing/cedar_observations.py` | 29 / 29 | 8 / 8 |
+| `packages/tools/testing/compare_lean.py` | 14 / 14 | 4 / 4 |
+| `packages/tools/testing/condition_results.py` | 117 / 117 | 78 / 78 |
+| `packages/tools/testing/coverage_gate.py` | 422 / 436 | 215 / 228 |
+| `packages/tools/testing/crypto_inventory.py` | 97 / 100 | 36 / 40 |
+| `packages/tools/testing/dashboard_actions99.py` | 48 / 48 | 24 / 24 |
+| `packages/tools/testing/decision_orders.py` | 13 / 13 | 4 / 4 |
+| `packages/tools/testing/encoder_journey.py` | 46 / 176 | 7 / 24 |
+| `packages/tools/testing/encoder_probe.py` | 0 / 56 | 0 / 14 |
+| `packages/tools/testing/encoder_unit.py` | 62 / 152 | 20 / 42 |
+| `packages/tools/testing/evidence.py` | 127 / 128 | 54 / 56 |
+| `packages/tools/testing/failure_delivery.py` | 54 / 102 | 14 / 18 |
+| `packages/tools/testing/frontend_build_coverage.py` | 115 / 116 | 41 / 42 |
+| `packages/tools/testing/frontend_coverage_boot.py` | 50 / 50 | 10 / 10 |
+| `packages/tools/testing/frontend_coverage_report.py` | 158 / 163 | 87 / 92 |
+| `packages/tools/testing/frontend_pyodide_unit.py` | 240 / 242 | 84 / 86 |
+| `packages/tools/testing/graph_policy96.py` | 39 / 39 | 20 / 20 |
+| `packages/tools/testing/http_contracts.py` | 209 / 217 | 155 / 162 |
+| `packages/tools/testing/http_trace.py` | 590 / 614 | 304 / 328 |
+| `packages/tools/testing/inquiry_actions99.py` | 50 / 50 | 24 / 24 |
+| `packages/tools/testing/interruptions.py` | 9 / 9 | 2 / 2 |
+| `packages/tools/testing/lambda_build_coverage.py` | 168 / 171 | 58 / 62 |
+| `packages/tools/testing/lifecycle_policy96.py` | 61 / 61 | 30 / 30 |
+| `packages/tools/testing/mutation.py` | 79 / 81 | 22 / 24 |
+| `packages/tools/testing/native_policy96.py` | 32 / 32 | 18 / 18 |
+| `packages/tools/testing/native_spreadsheet_compatibility.py` | 19 / 241 | 1 / 32 |
+| `packages/tools/testing/operations_policy96.py` | 91 / 91 | 64 / 64 |
+| `packages/tools/testing/paging_evidence.py` | 140 / 140 | 74 / 74 |
+| `packages/tools/testing/parameter_contract.py` | 45 / 45 | 10 / 10 |
+| `packages/tools/testing/permission_inventory.py` | 9 / 9 | 6 / 6 |
+| `packages/tools/testing/provenance_coverage.py` | 59 / 59 | 22 / 22 |
+| `packages/tools/testing/publication_replay.py` | 40 / 40 | 14 / 14 |
+| `packages/tools/testing/reader_actions99.py` | 34 / 35 | 17 / 18 |
+| `packages/tools/testing/reader_journey99.py` | 75 / 75 | 38 / 38 |
+| `packages/tools/testing/recovery.py` | 287 / 295 | 47 / 52 |
+| `packages/tools/testing/recovery_evidence.py` | 28 / 28 | 10 / 10 |
+| `packages/tools/testing/regression.py` | 45 / 47 | 18 / 20 |
+| `packages/tools/testing/release_drill.py` | 24 / 24 | 4 / 4 |
+| `packages/tools/testing/remaining_policy96.py` | 72 / 72 | 40 / 40 |
+| `packages/tools/testing/request_contract.py` | 117 / 117 | 48 / 48 |
+| `packages/tools/testing/review_actions99.py` | 48 / 48 | 24 / 24 |
+| `packages/tools/testing/screen_routes.py` | 231 / 235 | 135 / 140 |
+| `packages/tools/testing/screen_source.py` | 179 / 183 | 74 / 78 |
+| `packages/tools/testing/settings_actions99.py` | 66 / 66 | 28 / 28 |
+| `packages/tools/testing/storage_evidence.py` | 68 / 68 | 32 / 32 |
+| `packages/tools/testing/storage_inventory.py` | 217 / 222 | 116 / 120 |
+| `packages/tools/testing/storage_routes.py` | 92 / 94 | 45 / 48 |
+| `packages/tools/testing/storage_trace.py` | 158 / 158 | 71 / 72 |
+| `packages/tools/testing/synthetic_lifecycle.py` | 156 / 394 | 21 / 44 |
+| `packages/tools/testing/tools_cli_coverage.py` | 190 / 190 | 60 / 60 |
+| `packages/tools/testing/type_detection.py` | 55 / 55 | 26 / 26 |
+| `packages/tools/testing/version_compatibility.py` | 16 / 92 | 1 / 18 |
+| `packages/tools/testing/wiki_scale.py` | 87 / 87 | 26 / 26 |
+| `packages/tools/testing/writer_journey99.py` | 61 / 61 | 30 / 30 |
+| `packages/tools/verify.py` | 141 / 144 | 33 / 34 |
+
+## 単体と専用計測の対象照合
+
+全体報告の正本ごとに、単体の判定対象・専用計測・未登録を明示します。
+専用計測の結果は別の同版証跡で判定します。未登録を合格と扱いません。
+
+| ファイル | 計測の区分 |
+| --- | --- |
+| `packages/agent/src/candidates.py` | 単体下限の対象 |
+| `packages/agent/src/embeddings.py` | 単体下限の対象 |
+| `packages/agent/src/retrieval.py` | 単体下限の対象 |
+| `packages/agent/src/semantic.py` | 単体下限の対象 |
+| `packages/backend/src/activity.py` | 単体下限の対象 |
+| `packages/backend/src/api.py` | 単体下限の対象 |
+| `packages/backend/src/approval_graph.py` | 単体下限の対象 |
+| `packages/backend/src/browser_session.py` | 単体下限の対象 |
+| `packages/backend/src/catalog.py` | 単体下限の対象 |
+| `packages/backend/src/cover_image.py` | 単体下限の対象 |
+| `packages/backend/src/directory.py` | 単体下限の対象 |
+| `packages/backend/src/errors.py` | 単体下限の対象 |
+| `packages/backend/src/event_log.py` | 単体下限の対象 |
+| `packages/backend/src/governance.py` | 単体下限の対象 |
+| `packages/backend/src/insights.py` | 単体下限の対象 |
+| `packages/backend/src/messages.py` | 単体下限の対象 |
+| `packages/backend/src/native_evidence.py` | 単体下限の対象 |
+| `packages/backend/src/native_review.py` | 単体下限の対象 |
+| `packages/backend/src/operations.py` | 単体下限の対象 |
+| `packages/backend/src/organization_changes.py` | 単体下限の対象 |
+| `packages/backend/src/outbox.py` | 単体下限の対象 |
+| `packages/backend/src/publication_review_data.py` | 単体下限の対象 |
+| `packages/backend/src/responses/common.py` | 単体下限の対象 |
+| `packages/backend/src/responses/documents.py` | 単体下限の対象 |
+| `packages/backend/src/responses/governance.py` | 単体下限の対象 |
+| `packages/backend/src/responses/knowledge.py` | 単体下限の対象 |
+| `packages/backend/src/responses/permissions.py` | 単体下限の対象 |
+| `packages/backend/src/responses/security.py` | 単体下限の対象 |
+| `packages/backend/src/reviews.py` | 単体下限の対象 |
+| `packages/backend/src/schemas.py` | 単体下限の対象 |
+| `packages/backend/src/spreadsheet.py` | 単体下限の対象 |
+| `packages/backend/src/verification_cleanup.py` | 単体下限の対象 |
+| `packages/backend/src/wiki.py` | 単体下限の対象 |
+| `packages/backend/src/worker.py` | 単体下限の対象 |
+| `packages/database/src/store.py` | 単体下限の対象 |
+| `packages/frontend/src/web_app/app.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/approval_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/attachment_download.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/dashboard_inputs.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/editor.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/governance_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/guide.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/intake_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/markdown_import.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/native_batch.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_borders.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_chart_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_data_model.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_data_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_export_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_format.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_formula.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_grid.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/native_grid_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_import_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_inline_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_merges.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_pivot_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_rule_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_state.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_table_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/native_tables.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/navigation.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/organization_inputs.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/publication_review.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/reader.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/reader_ai.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/reader_state.py` | 単体下限の対象・ブラウザー配布版の専用計測 |
+| `packages/frontend/src/web_app/review_ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/rich_editor.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/session.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/shell.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/ui.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/frontend/src/web_app/workspace.py` | ブラウザー配布版の専用計測・CPython単体未登録 |
+| `packages/infra/app.py` | 単体下限の対象 |
+| `packages/infra/approval_graph_floor.py` | 単体下限の対象 |
+| `packages/model/encoder/handler.py` | 専用ロックでビルドするエンコーダーの単体計測 |
+| `packages/model/src/decision.py` | 単体下限の対象 |
+| `packages/model/src/spreadsheet_chart.py` | 単体下限の対象・表計算の専用配布計測 |
+| `packages/model/src/spreadsheet_data_table.py` | 単体下限の対象・表計算の専用配布計測 |
+| `packages/model/src/spreadsheet_display.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/model/src/spreadsheet_export.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/model/src/spreadsheet_formula.py` | 単体下限の対象・表計算の専用配布計測 |
+| `packages/model/src/spreadsheet_functions.py` | 単体下限の対象・表計算の専用配布計測 |
+| `packages/model/src/spreadsheet_import.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/model/src/spreadsheet_layout.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/model/src/spreadsheet_limits.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/model/src/spreadsheet_pivot.py` | 単体下限の対象・表計算の専用配布計測 |
+| `packages/model/src/spreadsheet_rules.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/model/src/spreadsheet_workbook.py` | 表計算の専用配布計測・CPython単体未登録 |
+| `packages/tools/build_encoder.py` | 単体下限の対象 |
+| `packages/tools/build_frontend.py` | 画面配布・オフライン再生成CLIの専用計測 |
+| `packages/tools/build_lambda.py` | Lambda・DSQL Layerビルドの専用単体・実ビルド計測 |
+| `packages/tools/ci/acceptance_verdict.py` | 単体下限の対象 |
+| `packages/tools/ci/alias_history.py` | 単体下限の対象 |
+| `packages/tools/ci/approval_graph_rollout.py` | 単体下限の対象 |
+| `packages/tools/ci/archive_storage.py` | 単体下限の対象 |
+| `packages/tools/ci/artifact_source.py` | 単体下限の対象 |
+| `packages/tools/ci/assurance.py` | 単体下限の対象 |
+| `packages/tools/ci/auth_smoke.py` | 単体下限の対象 |
+| `packages/tools/ci/browser_coverage.py` | 単体下限の対象 |
+| `packages/tools/ci/browser_download.py` | 単体下限の対象 |
+| `packages/tools/ci/browser_runs.py` | 単体下限の対象 |
+| `packages/tools/ci/browser_trace.py` | 単体下限の対象 |
+| `packages/tools/ci/capacity.py` | 単体下限の対象 |
+| `packages/tools/ci/check_text.py` | Git検査・版互換CLIの専用計測（子プロセス含む） |
+| `packages/tools/ci/cognito/index.py` | 単体下限の対象 |
+| `packages/tools/ci/core_capture.py` | 単体下限の対象 |
+| `packages/tools/ci/dependencies.py` | 単体下限の対象 |
+| `packages/tools/ci/design_check.py` | 単体下限の対象 |
+| `packages/tools/ci/evidence_inputs.py` | 単体下限の対象 |
+| `packages/tools/ci/formal_scope.py` | 単体下限の対象 |
+| `packages/tools/ci/gates.py` | 単体下限の対象 |
+| `packages/tools/ci/guide_images.py` | 単体下限の対象 |
+| `packages/tools/ci/guide_range_probe.py` | 単体下限の対象 |
+| `packages/tools/ci/guide_stage_ranges.py` | 単体下限の対象 |
+| `packages/tools/ci/guide_traceability.py` | 単体下限の対象 |
+| `packages/tools/ci/history.py` | 単体下限の対象 |
+| `packages/tools/ci/history_impact.py` | 単体下限の対象 |
+| `packages/tools/ci/incident.py` | 単体下限の対象 |
+| `packages/tools/ci/lifecycle.py` | 単体下限の対象 |
+| `packages/tools/ci/monthly.py` | 単体下限の対象 |
+| `packages/tools/ci/native_distribution.py` | 単体下限の対象 |
+| `packages/tools/ci/native_guide_index.py` | 単体下限の対象 |
+| `packages/tools/ci/native_perf_receipt.py` | 単体下限の対象 |
+| `packages/tools/ci/native_print_evidence.py` | 単体下限の対象 |
+| `packages/tools/ci/native_pyodide_unit.py` | 単体下限の対象 |
+| `packages/tools/ci/native_spreadsheet_browser.py` | 単体下限の対象 |
+| `packages/tools/ci/native_spreadsheet_coverage.py` | 単体下限の対象 |
+| `packages/tools/ci/native_spreadsheet_floor.py` | 単体下限の対象 |
+| `packages/tools/ci/native_travel_receipt.py` | 単体下限の対象 |
+| `packages/tools/ci/objectives.py` | 単体下限の対象 |
+| `packages/tools/ci/production_receipt.py` | 単体下限の対象 |
+| `packages/tools/ci/provenance.py` | 配布・公開証跡の専用計測（別プロセス含む） |
+| `packages/tools/ci/quint_checks.py` | 単体下限の対象 |
+| `packages/tools/ci/reachability.py` | 単体下限の対象 |
+| `packages/tools/ci/recover_evidence.py` | 単体下限の対象 |
+| `packages/tools/ci/registry.py` | 単体下限の対象 |
+| `packages/tools/ci/release.py` | 単体下限の対象 |
+| `packages/tools/ci/requirements.py` | 単体下限の対象 |
+| `packages/tools/ci/rollout.py` | 単体下限の対象 |
+| `packages/tools/ci/sanitize_evidence.py` | 単体下限の対象 |
+| `packages/tools/ci/screen_privacy.py` | 単体下限の対象 |
+| `packages/tools/ci/source_policy.py` | 単体下限の対象 |
+| `packages/tools/ci/suite_layout.py` | 単体下限の対象 |
+| `packages/tools/design_docs.py` | 単体下限の対象 |
+| `packages/tools/log_inventory.py` | 単体下限の対象 |
+| `packages/tools/testing/access_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/admin_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/approval_graph_compatibility.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/archive_policy96.py` | 単体下限の対象 |
+| `packages/tools/testing/audit_scale.py` | 単体下限の対象 |
+| `packages/tools/testing/authorization_cases.py` | 単体下限の対象 |
+| `packages/tools/testing/body_contract.py` | 単体下限の対象 |
+| `packages/tools/testing/browser_actions.py` | 単体下限の対象 |
+| `packages/tools/testing/browser_contract.py` | 単体下限の対象 |
+| `packages/tools/testing/cedar_observations.py` | 単体下限の対象 |
+| `packages/tools/testing/compare_lean.py` | 単体下限の対象 |
+| `packages/tools/testing/condition_results.py` | 単体下限の対象 |
+| `packages/tools/testing/coverage_gate.py` | 単体下限の対象 |
+| `packages/tools/testing/crypto_inventory.py` | 単体下限の対象 |
+| `packages/tools/testing/dashboard_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/decision_orders.py` | 単体下限の対象 |
+| `packages/tools/testing/encoder_journey.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/encoder_probe.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/encoder_unit.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/evidence.py` | 単体下限の対象 |
+| `packages/tools/testing/failure_delivery.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/frontend_build_coverage.py` | 単体下限の対象 |
+| `packages/tools/testing/frontend_coverage_boot.py` | 単体下限の対象 |
+| `packages/tools/testing/frontend_coverage_report.py` | 単体下限の対象 |
+| `packages/tools/testing/frontend_pyodide_unit.py` | 単体下限の対象 |
+| `packages/tools/testing/graph_policy96.py` | 単体下限の対象 |
+| `packages/tools/testing/http_contracts.py` | 単体下限の対象 |
+| `packages/tools/testing/http_trace.py` | 単体下限の対象 |
+| `packages/tools/testing/inquiry_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/interruptions.py` | 単体下限の対象 |
+| `packages/tools/testing/lambda_build_coverage.py` | 単体下限の対象 |
+| `packages/tools/testing/lifecycle_policy96.py` | 単体下限の対象 |
+| `packages/tools/testing/mutation.py` | 単体下限の対象 |
+| `packages/tools/testing/native_policy96.py` | 単体下限の対象 |
+| `packages/tools/testing/native_spreadsheet_compatibility.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/operations_policy96.py` | 単体下限の対象 |
+| `packages/tools/testing/paging_evidence.py` | 単体下限の対象 |
+| `packages/tools/testing/parameter_contract.py` | 単体下限の対象 |
+| `packages/tools/testing/permission_inventory.py` | 単体下限の対象 |
+| `packages/tools/testing/provenance_coverage.py` | 単体下限の対象 |
+| `packages/tools/testing/publication_replay.py` | 単体下限の対象 |
+| `packages/tools/testing/reader_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/reader_journey99.py` | 単体下限の対象 |
+| `packages/tools/testing/recovery.py` | 単体下限の対象 |
+| `packages/tools/testing/recovery_evidence.py` | 単体下限の対象 |
+| `packages/tools/testing/regression.py` | 単体下限の対象 |
+| `packages/tools/testing/release_drill.py` | 単体下限の対象 |
+| `packages/tools/testing/remaining_policy96.py` | 単体下限の対象 |
+| `packages/tools/testing/request_contract.py` | 単体下限の対象 |
+| `packages/tools/testing/review_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/screen_routes.py` | 単体下限の対象 |
+| `packages/tools/testing/screen_source.py` | 単体下限の対象 |
+| `packages/tools/testing/settings_actions99.py` | 単体下限の対象 |
+| `packages/tools/testing/storage_evidence.py` | 単体下限の対象 |
+| `packages/tools/testing/storage_inventory.py` | 単体下限の対象 |
+| `packages/tools/testing/storage_routes.py` | 単体下限の対象 |
+| `packages/tools/testing/storage_trace.py` | 単体下限の対象 |
+| `packages/tools/testing/synthetic_lifecycle.py` | 検査・生成処理の全体観測のみ・独立単体未登録 |
+| `packages/tools/testing/tools_cli_coverage.py` | 単体下限の対象 |
+| `packages/tools/testing/type_detection.py` | 単体下限の対象 |
+| `packages/tools/testing/version_compatibility.py` | Git検査・版互換CLIの専用計測（子プロセス含む） |
+| `packages/tools/testing/wiki_scale.py` | 単体下限の対象 |
+| `packages/tools/testing/writer_journey99.py` | 単体下限の対象 |
+| `packages/tools/verify.py` | 単体下限の対象 |
+
+### 独立単体・専用計測・未登録の母集団
+
+測定対象の分類。個別証跡を未照合のため合格を意味しない。
+- independent: 159ファイル
+- package_unit: 2ファイル
+- dedicated: 50ファイル
+- unregistered: 0ファイル
+
+| 正本 | 区分 | SHA256 | 必要な証跡（producer / artifact / 判定範囲） |
+| --- | --- | --- | --- |
+| `packages/agent/src/candidates.py` | independent | `c3a220caf0f94de79581f921493caea99d5097fe4536d96174abb34eac6ea623` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/agent/src/embeddings.py` | independent | `ca38358ca819ab5773be91dc0cf2df283f3deaa6c729efe3fff27c473527f39e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/agent/src/retrieval.py` | independent | `619ef7c1df67f2c6f33943415d8d2d6f5b5677579e2ab79b5672e0384aba4b0f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/agent/src/semantic.py` | independent | `730bc571c9530ff5773422eb9f67dd2044013870e9205a3c1d02bb13033c7ad4` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/activity.py` | independent | `2d8291fa357a6da84f33b52a76dca797ff8f1dcb49e9dc890ab7adad1d2db622` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/api.py` | independent | `80af6615247d9fb7d8e5af939428ba2bce1ff028dcddce65bec457f544137445` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/approval_graph.py` | independent | `a032c6ef548b0ddb7ee936f5077a584faf1b722c539016c36140c2ed01a01e13` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/browser_session.py` | independent | `f2a3d08c3ff2a9556e4d600361cbfda381feedce36927d82162869ffc70a8ace` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/catalog.py` | independent | `4bded70f686185366cc3ee9f04b38d9b379b211a1e4355708ea4a0e54c58de01` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/cover_image.py` | independent | `d731e944e94f1912ffb4d93d5a1a39e2bc89301f08b59f2510774f94bb817722` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/directory.py` | independent | `ef1ce4de659339c416528e3c2857e290bffd2fc9f6856c2c86c74aacd68cf3d4` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/errors.py` | independent | `922df6ef9050cf94488dfe3f9dc5d9150342014926894636d49375df7de33ddc` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/event_log.py` | independent | `2e25c23cb26cf9d1607fa00ee3412e8e7b90d99a7cc102d34563578003fb5c88` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/governance.py` | independent | `541862b1bae31ab452a24f79f332124db3da9d1a196815202dd02b0a65ca0957` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/insights.py` | independent | `a20c4f1f29602179748496deca17547c733d8ca36822ebdaeb565dbba82d0ac4` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/messages.py` | independent | `a308d7e99ec56d403fb5c7395d9beb1c712704b4aacd616034ec18bf8cfd4231` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/native_evidence.py` | independent | `d4bb162e588b0ef1f318311d047de12c4b07da8769618e68ee593adcae4bde2b` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/native_review.py` | independent | `cea593b3ac3ca1c662b3df0ce797cfe317e4a65f20a0cd7071c986cb1c14fa99` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/operations.py` | independent | `2cee9924d33a7226159b0a9b937cb12e7331418f0c8df2712d37a68009d9e5d0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/organization_changes.py` | independent | `f810610c7b00e5596b5c158be1f40e08230fbd3e6cb9121303f1d282dc9f4a9f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/outbox.py` | independent | `62c1463becbb7aff848658e8862f99fcede50e3b28f9c13e39f2a239e33ece22` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/publication_review_data.py` | independent | `816ec25e1328e2b653091d5c47e232796be53daec791c2ea86974a5d2e6008f9` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/responses/common.py` | independent | `8a2d86a0c218fecdce339f5e4f136e7fa3af243635dda460e236fa29f0461cef` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/responses/documents.py` | independent | `f8f6293abd0fbee969000f892b94f5d49743af5d054acaa47d26737a23cf3826` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/responses/governance.py` | independent | `c4dde26d2a6fcc3ede41f9f60e79e135e7918b3cef653ed9f03fa9cd24679107` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/responses/knowledge.py` | independent | `3936b073ff2b78c5018c72dd7d9a605e2c2d7eed3049f07916894968aa9f9e46` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/responses/permissions.py` | independent | `0c41206fe156455f627cbedb01b1773ec87e7cf7baa699224d1c4fb20e64f430` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/responses/security.py` | independent | `29722bca6db5a561febf7d0f9b86cd048d35370b635e84926b06c3c953011bc5` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/reviews.py` | independent | `e086c8ded86df8e004e9b05b7bc923796c977e4f9e7fc8f5c6b876fa3f81d69b` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/schemas.py` | independent | `28fd703ef57ca36103a498a4e61ffa3103086c90456b6764a582161cf2d50b5b` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/spreadsheet.py` | independent | `7e2e54036c701e03113c1d1e4f64b1896788de3110ab378d6dbc3bc09b64ced0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/verification_cleanup.py` | independent | `89195093657fc3b59485e5e1d8c874241b74ae6ebb3a2c041ef9b5161cfeee4f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/wiki.py` | independent | `150d0b60ef6a35b8383fd6164b6b3939b04187eea5cc2e7c77820eec93f969f0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/backend/src/worker.py` | independent | `8ae35c300c12bc094f3fcf2589e5ac481521e556205645950f3824da8f0437fb` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/database/src/store.py` | independent | `1ef6e5da6a1114e88f0559ed11ca7b31a2bf287b8add861d8eac5587d8cf6e62` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/frontend/src/web_app/app.py` | dedicated | `4fb57ee66c04f3107d3788aacc0df0ef0e3089dd6fcdaf0972f05464311da28b` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/approval_ui.py` | dedicated | `4bc50b42213e1194ecfb900c2f2dce4e4f3636138991b7f4417b00f1ddb92f27` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/attachment_download.py` | independent | `a5eb31a6714ec780d19657ee22b96ec02207175baa84b1b139658a36c98ec26f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/dashboard_inputs.py` | independent | `35c9ae96a0dd3919d92906318ffe66f47c61134a7747dcb64c9e42fda3347e6f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/editor.py` | independent | `d8723b55c8fb3259c113fd6ffc4d11cff84ebac29219033d162abf4ad20a677b` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/governance_ui.py` | dedicated | `4ee43915a31985f43406ce621d8cdd08505344a70d292a7e81a4f45bf5b647a3` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/guide.py` | dedicated | `0067d715fc5eb6a8ffddaa8295c881e3138aea8fb0937d97bc9b9faa96cd0bb0` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/intake_ui.py` | dedicated | `11a6a373d043636fb2fd9e975a2a2bb974d9014a5a80caaed588332fa9b50415` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/markdown_import.py` | independent | `3cf80a513a8b5836cff759b980a1a1e295a053491f1258bee6164218b235cc2d` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_batch.py` | dedicated | `184e547d68fd1d0d676fd523ce22907b52b591e971bfb10d3fc7508c2521b248` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_borders.py` | dedicated | `e46b2f4c8ce8996f06a79e1943d572dbc95116d644247aa688f83652dc0813e0` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_chart_ui.py` | dedicated | `40b560b4369417d3fe3a3fcf7d73b99b75ebead8d005ebd9587f8c79ffc2aa36` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_data_model.py` | dedicated | `bb3f30726ba99752b3606519edba2ed937b71b06e67fc5451da37aedc9bcbf8f` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_data_ui.py` | dedicated | `7757a884b2181dbfd0e55982207d43786db1396488b299af397293dbb5e5f345` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_export_ui.py` | dedicated | `1284757d1c6d4f5d8f9b0b8554c8a6d23238d3c0ab3f4c607942726d229404e8` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_format.py` | dedicated | `7244633ef19903594d7f34000959605c28c2dc328ba23c9c0a1d35d9c15e8daf` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_formula.py` | dedicated | `3b83d858c60056e26b3767a7633837749203fb4ca2dfd5374f79dfea4c45655a` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_grid.py` | independent | `4a1908ea06915070d8b6369b5c1d975a911b43707852e2da846ab1cd1a0682bf` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_grid_ui.py` | dedicated | `ad881163f26e4505da18845dadd370a4a775303224ebe857254ac35fe00f019d` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_import_ui.py` | dedicated | `73a4cc586ec0702f31bab339f7501fe8075938b925329946cfb037884c529a04` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_inline_ui.py` | dedicated | `84a09808e5cd363362e61ac8607c119883ecc44069e210688438cf776f11117f` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_merges.py` | dedicated | `17c76d75715dde1d52ab690e013386236a7af95e9e31cd4ff7fac4ab2ee1c147` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/native_pivot_ui.py` | dedicated | `a8d369ce8598c473d8ef3bbb640286b7ac5db2d19adc7e7d6be2d55bccf0f836` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_rule_ui.py` | dedicated | `852ec82ee0f9fb47299a12738dc58114efa1aef6d9f679f29f7113110607c7d6` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_state.py` | dedicated | `bfb91b6a01f40e072bb67a771e1c45a2315da19c16615345992b4963c8fe717c` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_table_ui.py` | dedicated | `38aba2272f2fba7f17affa40baaabff4f397393232ca23a6bcfeac5bd64e277a` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/native_tables.py` | independent | `a2be63c01296784ce75a03be8641c199f94b041b37f228af24defe9486c7fe48` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/frontend/src/web_app/navigation.py` | independent | `6f3be0ac2259bc52791fb4a0dda6f3229ed9906144cdaa39e89aff680f3d7cff` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/organization_inputs.py` | independent | `85cd4f2ea5e014b82fb89f2d6c728fc6b0db195d596fd97c125d43ab3d5497f3` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/publication_review.py` | dedicated | `134373136739d0606e0b7c98e0cd1632d6165525b26402cfc0c8d16929ba2861` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/reader.py` | dedicated | `41f9cae5daf0318b797388cf5f115d769a10315752aef84274cc5427b951579a` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/reader_ai.py` | dedicated | `f82bd1fce0c994a912e9a4a687928f01261174c761906c3950a31d346ac8339b` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/reader_state.py` | independent | `7cb83fe4cf284e078b787e737ed7c3887b0690a3a8904869e96b4c01a49be1ea` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/review_ui.py` | dedicated | `f2a16e57571e31b406a0ca830a18a8dff830669f4d04ab7d67ff477fdb0b7d00` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/rich_editor.py` | dedicated | `bb07102699540acc8ca3905e7f0ded6b7867bd0c04cab96abd8e641e6e9c9c2f` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/session.py` | dedicated | `8303bcaed294d63fa3ff2e3bb2fa942c6b70d729b3496fd41d37ae4dd23e3e7d` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/shell.py` | dedicated | `3118c272ed163f82145d92769f5c0aa3cfe60a99f3ec0771826bf302bd078ce0` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/ui.py` | dedicated | `50ea9a5fc4716ee287f46e7f5062994c0938c758894d3764d608c4c1905441e5` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/frontend/src/web_app/workspace.py` | dedicated | `b9ba6c3ee6c2aa8943a418b57dc91003594173924e057ae3cfe4188cd33d7ddf` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない |
+| `packages/infra/app.py` | package_unit | `f62b57a367df0b3480dc71ad187095665ab25910c4ad467717cb9b3b67504423` | `acceptance` / `build/unit-coverage.json` / CDK単体パッケージ下限<br>`architecture` / `build/synthetic-lifecycle-template.json` / CDK合成構成・用途の実証跡。単体計測の代用ではない |
+| `packages/infra/approval_graph_floor.py` | package_unit | `f28cca317b9eadd99da4be99d121b44eed72baf54042443fb455a8624cb98209` | `acceptance` / `build/unit-coverage.json` / CDK単体パッケージ下限<br>`architecture` / `build/synthetic-lifecycle-template.json` / CDK合成構成・用途の実証跡。単体計測の代用ではない |
+| `packages/model/encoder/handler.py` | dedicated | `6d87ac8a0254006bf9ecbddc0678628a5604e84b79a4f01897e762828a6409f1` | `distribution` / `build/evidence/encoder-unit-coverage.json` / 固定encoderロック・モデル資材と各処理を単体で照合 |
+| `packages/model/src/decision.py` | independent | `2f00b52435a0c127d722fc8de41fc97e8aadc1669abcb481e29437131c381143` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/model/src/spreadsheet_chart.py` | independent | `007b6f1d262d292fa7abd1aef7e27eba636ded72798a299d530110dabceb0dc3` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_data_table.py` | independent | `60dde39388acd8c5fad1c8b2a7d32f6b797736eeb61128432a8ab8ac248a2bce` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_display.py` | dedicated | `e9103f2db8692b19f5eea2af20fd72e2fd1e9e5198b3662b7140f320fbd48e1f` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_export.py` | dedicated | `569c45a33fa1162ec7bd34954344d1a818c6e1a9eb9eb8088ded2b8a2e06e624` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_formula.py` | independent | `fd37fa1023d13574ba0bfa1e7a8109d5415aed0885cb03a0dd36cd6f89b61293` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_functions.py` | independent | `9b27d6d935f7d451598082bfcd338b6e93426f9790c4d5f13514a2eccfaa1380` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_import.py` | dedicated | `3ae2e67701ba9f9f0aa6f0a9126f09168727da32c2aa468d3f99e6da29523c12` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_layout.py` | dedicated | `2f5ec3b1079a72981faeaea20953610f2d000ea650f54d161091435991aa13d7` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_limits.py` | dedicated | `1e01c71faf0233fae850a4e95901ad64ea41010f8d7ebdd083f02b39a2482e4f` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_pivot.py` | independent | `e77a0bb90d17b7f913031fd67822a0b226e23eb6c3fc3a63ffe26727b497aa1d` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限<br>`native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_rules.py` | dedicated | `dd27c026b92f0e1dfd1946873c7e4c111a9c69d98e52c57d46a83646ba24a736` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/model/src/spreadsheet_workbook.py` | dedicated | `667819cdddd2fb0914de12397550b09bb765be58873947a91a3e4ebe6a3293cb` | `native-coverage` / `build/evidence/native-spreadsheet-coverage.json` / 実配布UIの位置別観測。独立単体と合算しない<br>`native-pyodide-unit` / `build/evidence/native-pyodide-unit.json` / 固定Wasmの純処理独立計測。実ブラウザーと合算しない |
+| `packages/tools/build_encoder.py` | independent | `8fdba2f87a3ec85c42e634dbbb8115ca5c0566804cb45ac1096c9bc329c34f0a` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/build_frontend.py` | dedicated | `5db35100126f3d45a1c24cd1fdb90305a61c55f6dbcb14c63c4415057ead1b77` | `distribution` / `build/evidence/frontend-build-coverage.json` / 実CLIの再生成・拒否を子プロセスで測定 |
+| `packages/tools/build_lambda.py` | dedicated | `ef5db0cd67810407bc02c682f4c458d071257ad2a7d7d812689bc9d8443bbdbb` | `distribution` / `build/evidence/lambda-build-coverage.json` / 独立単体と実Layer再生成を別測定 |
+| `packages/tools/ci/acceptance_verdict.py` | independent | `5c395bcaf8c540513092b6519240b833db78afecc3d337caa1d57711fc02b53d` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/alias_history.py` | independent | `a28d128834453981d9234586b7b4ccfff4ff9b5a70ac8de9ecf95c39a4515d8c` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/approval_graph_rollout.py` | independent | `ecda2b5a40e3139b9195a9c84c2070b62ef324d5aa551db4dffc82d3a4ee3cd5` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/archive_storage.py` | independent | `f2f37f0c88b96ad365aed61b0a3c63d75fe68d9eb5ad3890dced8a67461f01b6` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/artifact_source.py` | independent | `53140ac237849d2ad48b36589c272015241b7a9f03ca82338aed9b1209b0ca18` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/assurance.py` | independent | `297e9129bf921625586f0d1950900cae06f83d4c1618230f0d4288500f150de5` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/auth_smoke.py` | independent | `fab9706e43bb0e856c0540f037d64722feffe49dfb22432a3626f686b172b2fe` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/browser_coverage.py` | independent | `8a15b99947a4dc7aa837230b0ff76f81a41d0b37ed4d0cd0144e2b58a91ba899` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/browser_download.py` | independent | `b0ad30498d7f01f6c4dc19d593ead27d78ed841d6c83b9ba47f3fd09e29255a0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/browser_runs.py` | independent | `b748a8e6ff3440f19ae0a869e48ca9d04897097f036fb602da61fe39d19ad090` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/browser_trace.py` | independent | `4c2008ecdf22a032b2a444a369c3142d455abe2576cee42d3d40e626a030cfde` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/capacity.py` | independent | `eac6b7208f01215a2e71bbcd243b22d76751db1899fc7ab24b08c8ff85815a64` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/check_text.py` | dedicated | `c3933cf34e314aaeb1fa395028adf3e4df277dc62c50b95eea332792e68c098a` | `replay` / `build/tools-cli-coverage.json` / 実Git CLIの正常・拒否位置を測定 |
+| `packages/tools/ci/cognito/index.py` | independent | `d90c7f027e66fd96930c06b2043fb5179812630c4557dece1039c45788f450ed` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/core_capture.py` | independent | `035e6df63bdfcfb888ee795449f9a6434226b1c4f9f8bf506369b2b8eefe2de1` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/dependencies.py` | independent | `032e09c727f850082e43582beb5eba946185e5f57fb502ca440090ac9b673961` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/design_check.py` | independent | `6f225529685c3da158d1b6a2e951ae7530a170713505fef2652c7006baa31f4d` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/evidence_inputs.py` | independent | `5c8e408f2e39eb8cd81d05041951bc0c972750601f7007cfd7bf51887fd5e863` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/formal_scope.py` | independent | `aa6d5e1761bc026c0036d3a3d2757b5aa95144ed397b8edf756277b2cd6c003b` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/gates.py` | independent | `0141d8c23774447704c70600b9a0e8bc7f01b67093dd136b9da4703c03156717` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/guide_images.py` | independent | `238c395f57a129422450220e75ff105984c6989164fb79894353a22c39cf633c` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/guide_range_probe.py` | independent | `94f1367e878469c1e3729bc46ac0c26414ab8e4af096cba3859989be3201abf8` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/guide_stage_ranges.py` | independent | `17e915ed337befa433173a666f0499589930c0a19848e11576b381ac4fac3214` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/guide_traceability.py` | independent | `ecf282428a2196aece502fa1993a8310e2f7cca73ac39a1a99e01090494b6894` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/history.py` | independent | `7155c6a4d9a14be16724beaff85d3badda49b43181a7b279d716372f3481faf2` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/history_impact.py` | independent | `75a74572074ce74ce414b937b2a0158835ec047f859aa95ecd190adc53368a04` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/incident.py` | independent | `25bbc1ecf4c4e96d8ea335d7219ae1e9bab4f92a950c40f586a63f19a4a24329` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/lifecycle.py` | independent | `83d8e40b39f8610314cd8c722b5cf378bdf14161a272ad12bc1af032fc045938` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/monthly.py` | independent | `79b2db87b06620248c7440f4416febd961516182cffa68bf6220759043c37009` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_distribution.py` | independent | `71d51573bba310832538c630d946fd4543b9eac2a91ef6a3bc7cec04f6155a30` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_guide_index.py` | independent | `7d64ee58db3f7ab4ce2ca0abdc18ad8e2c77935a32c80f00b11ffd115dcb7b84` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_perf_receipt.py` | independent | `9243b89505cccb48e1f367e538c2c755efd795a85dc64a7ba9b20db262a57829` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_print_evidence.py` | independent | `be7ee0516e483c993d55b8d991e6a99690b5594eefb22037810d4e336b2765ba` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_pyodide_unit.py` | independent | `50cb5a416776cd65276d77f35334f3666a8ce9b4665d2f988279ecab5160f83c` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_spreadsheet_browser.py` | independent | `c5eeefa124c6ed57ece744d35947e97ff492bf42715dc39ddfea25dfeb126a32` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_spreadsheet_coverage.py` | independent | `3fa6636593934e54d84aa23dcf4255ad7d3a96add32f3c38edf7daac2b96a421` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_spreadsheet_floor.py` | independent | `9528622358b6a983517514a83be39506f37c4dd426aebf542218200d237fa0ae` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/native_travel_receipt.py` | independent | `d5f81325d3c779109c0eec638e7ce042645077b132d020238f17d4a473f5191e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/objectives.py` | independent | `dfe400696f104637afe257924209530949f3bc1f5ac096add1bec930ef9ec2f2` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/production_receipt.py` | independent | `92c8349aaf3acca0046188411f604f8d56006318dbfd1e51e03ce180aaabd300` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/provenance.py` | dedicated | `8f5575fe5e0a8f43e5e53cb5bcf36a88337d6fd08460ba9a9a6fe9fc6bfd4967` | `architecture` / `build/provenance-coverage.json` / 別プロセスを含む証跡の実ソース明細 |
+| `packages/tools/ci/quint_checks.py` | independent | `2a098075cd999011a273f787bf6f665c30828de79f900a9d1e2e308819437685` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/reachability.py` | independent | `942bda840854739e9462543e3bc88b9078b2779a865370f8a460643c1fb686c6` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/recover_evidence.py` | independent | `27189a6914037855abac0c755dbd239b2217f60f653e37cd6436c4da5c80c4d5` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/registry.py` | independent | `b684529fdf281e206dc16f3735a22826b158b8a8259efb95185379f2fb9e0298` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/release.py` | independent | `bdc456b28bd72b44c3c0be7e5c2d19df0e3d2c4a7f4b2f5cf6fa81bbb28d843f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/requirements.py` | independent | `0f9fa94abacf3ff3622fca73b1c0793d7f9ab956e510e2c1991570096784ca2a` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/rollout.py` | independent | `55cbaf969a8c4bd4c3e20f9ce5629cbfabc114da7af873b24d9c55b32c4f283e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/sanitize_evidence.py` | independent | `f262500e150ff669a3199e66c73577983199c65c408f5ecb3064ccec372766d8` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/screen_privacy.py` | independent | `4ae1beeb32dc3782521b4f0f5a45e144554d92f1395231bf738fa91a973d8a4e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/source_policy.py` | independent | `9b3290b33c61a3e2530e090205dcc79418758ffa6c422fdc2ebc5358b8d02d31` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/ci/suite_layout.py` | independent | `ca619508a7760bef31dc077941245c2adabe4b40cf2f7c459ae2847ff079766f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/design_docs.py` | independent | `f6ce29b37a909f51f843c7b211096f39b6ae72ab4b5f801407c2a4de4076d901` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/log_inventory.py` | independent | `343856645040478741c9039a6792738a60cbdb6a49043cddb4c3d1dce80ccd8f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/access_actions99.py` | independent | `3475c1b8c2e6e8478d7ad3abecd016d38d5c54934ce0415d1c6146b7e4f663e5` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/admin_actions99.py` | independent | `9fa14dae6e958f9cb44d2917a8d49c78c52a4bd8b73311cb21dca196856cc722` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/approval_graph_compatibility.py` | dedicated | `50e6cbadb87f4b3d3d0b72754cb10618c55ff9e9e3d99d7b457835b0642c19dd` | `replay` / `build/evidence/compatibility-tools-coverage.json` / 旧・新版の同一DB実CLI/子処理を独立位置別に測定 |
+| `packages/tools/testing/archive_policy96.py` | independent | `62d5150757c748525acc0777578acff1b8dc37ae7f155a11f76cbacdb04b4c5b` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/audit_scale.py` | independent | `87a7214b26e9141387ef9e220455c5ab0db2afd456c67d55b97c58db94dada42` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/authorization_cases.py` | independent | `d0c372860e35111bb2e0a91924df15aef3c4d959ee5c3898c76e905ded6bb4c8` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/body_contract.py` | independent | `2a60a8fe9aa2bdae1f4f18b66a45c401d47f78c7ff3c4248826c85e3a90e9c5a` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/browser_actions.py` | independent | `d31bf58019172493d9f8d2cb89ef290921e46a1917d771310f632c38c9001419` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/browser_contract.py` | independent | `99796d7eb1e36bafd6d7a8b0ed68704b2f6740fcaac9e9b4df3c11aa0c9db75e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/cedar_observations.py` | independent | `9ab4f130abd28eb168a49c1824bc81e21b73c73789247fea63756dddd23f7445` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/compare_lean.py` | independent | `e8b3486c245cefa2c81252e9f46a6b835eae557f812fc8384d9aabe1fc3bce70` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/condition_results.py` | independent | `1ed7afb1cac229cd3bc667ba663a34dbe805a5038d5639ecda28f5d728cc98d5` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/coverage_gate.py` | independent | `dd2f403e220283da557ded4c11512e898fe379624ed48ceea1edaaa4d5d2b3a6` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/crypto_inventory.py` | independent | `843e63bacf76141ed758681b39d2d4df60ff088cda474cf3db16703445d7fb9f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/dashboard_actions99.py` | independent | `f49acf1f5e69e3ca1bf0dfb9c9de2eaf8c832f74d887b779763c9f5883188cd3` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/decision_orders.py` | independent | `f683b1604352819e101b0293a101ae6a7ecba2040fb8fc5584c00e8a207cb8a6` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/encoder_journey.py` | dedicated | `8583d9c30abed9872946a0d3da74c67bc5045b120a4a793ce06091c3c39dc75a` | `distribution` / `build/evidence/encoder-tools-coverage.json` / 同一実encoder実行に連動した独立検査器の位置別下限 |
+| `packages/tools/testing/encoder_probe.py` | dedicated | `2302900885bc71e14d219ea884eb67a6fcace454c43cbae882f1292a4903b11d` | `distribution` / `build/evidence/encoder-tools-coverage.json` / 同一実encoder実行に連動した独立検査器の位置別下限 |
+| `packages/tools/testing/encoder_unit.py` | dedicated | `0802696981877690f5f1d36fb3346369f3d0d88298247babde57bcdb33a5c3b5` | `distribution` / `build/evidence/encoder-tools-coverage.json` / 同一実encoder実行に連動した独立検査器の位置別下限 |
+| `packages/tools/testing/evidence.py` | independent | `493aca1873628199a6a998b7e51895d5f39c46f7349ffaab06369f4873a4a79a` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/failure_delivery.py` | dedicated | `277550d310452d0ea2b6313f49d6fdd6caa8b57d0acd8011e1e9e37d0b3a97fd` | `architecture` / `build/failure-delivery-coverage.json` / 既存ロック済み実Moto障害配信と独立フィルター境界検査の位置別測定（実AWSではない） |
+| `packages/tools/testing/frontend_build_coverage.py` | independent | `1ac2f9691e3c8e5e7e7e6cca2ec1a2e064e955312626c08058c92f05fe681aea` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/frontend_coverage_boot.py` | independent | `84b77517d9e255b08231e2b4e02dd5436227f7656bbcfc9d97408d2ad8ff6319` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/frontend_coverage_report.py` | independent | `d28d38048d82f3d7bb531423a5c0c6e2c620ef39c2597984367b710c70852bd4` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/frontend_pyodide_unit.py` | independent | `c582da5abc81100cebbfa37e53998285a1e60b2a765ab1140b4de5ede7d2d7e0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/graph_policy96.py` | independent | `099adf5587f948c7e46efe87d27e02b5f6682232f754718a86a9963bbf047ec0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/http_contracts.py` | independent | `df9a0415fa89da2fc51cbc3452e24a4d0a6df5207a231dafb37912567f7dd428` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/http_trace.py` | independent | `9ea41ee58b8663c79ae2af5d44b7d6804063d00743fc8239f87e2bedad1fdc0e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/inquiry_actions99.py` | independent | `a6c47900113b6b57c8f294029115dceab6fd2dfbb923b70a2519941033f0f5b9` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/interruptions.py` | independent | `30b5bbc1bf41170aecb4140fa10221a1f5dda0b7de6920e878bda97f2ed3ef26` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/lambda_build_coverage.py` | independent | `18de748925fe82beb752826106ef78c39689f8f111af1313b5b2c559de0f5108` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/lifecycle_policy96.py` | independent | `e5084440c30dcb6770bd1c665ec589cbe9f9257e67c0c6386909c8d1ea31b187` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/mutation.py` | independent | `2911eda7fbb1bee7d63977ae06b5849323b0e90c02b6fac8779400441d3764b1` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/native_policy96.py` | independent | `60294c79909c5c0c4ef897149baa2a6793a7e5a552084d0af877f4c77eea6108` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/native_spreadsheet_compatibility.py` | dedicated | `c3144f02c1e3f168b43dc4944f2bae22e8b280037d5ade4bc989c24d209b3553` | `replay` / `build/evidence/compatibility-tools-coverage.json` / 旧・新版の同一DB実CLI/子処理を独立位置別に測定 |
+| `packages/tools/testing/operations_policy96.py` | independent | `80ba9f9a4c22f45546e9bd0c2483decd0a413086a0b2b6f09972d706ce9cce9e` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/paging_evidence.py` | independent | `5f3de0ca9e9d0e0169fcc85ac0c9fb6aa82fc5a1f8b2a98001545a8ffe262f83` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/parameter_contract.py` | independent | `aa0f8086c8a8a85f3e5431061f776f30ff16633b0bcf15ef0bfcfc6d31fdebdc` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/permission_inventory.py` | independent | `d0bb704605267680817358ef8af3ae65ded78a97ee1cbbd8bb216801d72e333f` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/provenance_coverage.py` | independent | `280f4cb56418a9c19363dcec438801a69ce22b0f5a264ff844321534efa3bf74` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/publication_replay.py` | independent | `c32f5a1cdc87f63ceeea942fd247fd7624fd014d623c86744d61fe42da38910a` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/reader_actions99.py` | independent | `95b794819005332a8c82e83b6623d55fa23030c44deb5f9a6b1e27431e92de47` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/reader_journey99.py` | independent | `d3765b615a81f2617988e12ed1d6d15846e721c45d3af248e605d6f906cfa7cc` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/recovery.py` | independent | `29df3a90b7a81a85c878639fa4a06597dca3d0affedba8866d12a0abe781b275` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/recovery_evidence.py` | independent | `c87bd1697e5e4fe7d7fab595ed3ead2a47103d81683c522c58a0feaaf92b8233` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/regression.py` | independent | `197ad5d2c36befd7c122b94e2c8adba0ccd853f9f46e96560676add8bef30276` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/release_drill.py` | independent | `9c1f060fe22048a2fe165311aedb2fb44b8710f9748bfcb63c0ab04a166bc1f0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/remaining_policy96.py` | independent | `50b1731e300bd32b7eedde7307f4a5db443d3ff851ce2b9b81981ed4fdb588cc` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/request_contract.py` | independent | `b0a0ca3ec01267c03a54f30f277329b3e380f8e37875f77a76bd3444724f6806` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/review_actions99.py` | independent | `0a839ddc303a01fc3e3e24b6acc27554b4611e0074113478a21baa17d64f1371` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/screen_routes.py` | independent | `58f732b2a005240b826ee538244ccd5420ceb5cb44774004708351a409f32da0` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/screen_source.py` | independent | `ca76aba15f880f83badcb9378cd892d0e6d299295e51ce1aa1772b1b242b2e8d` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/settings_actions99.py` | independent | `921aa248a1d9790a6face5db5c0ef1ce087eff3ff230201d3760534822c8c789` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/storage_evidence.py` | independent | `52af96491ae43ca4c38723641967982084188d8daf6411f7d1ee03d15f99f746` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/storage_inventory.py` | independent | `d9cba53fb162830c0599c49109bcf0c1963169427268b64cd57a8dc82a63a525` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/storage_routes.py` | independent | `aaffec02bd889250a0b2aa9d0cc1c32dc487f090b9f6b213954d3f637c1bddbc` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/storage_trace.py` | independent | `2c5afc4d3ac68b5fb351d677defe90c8324f7b07a28d5a0b7e583a37451c7d4c` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/synthetic_lifecycle.py` | dedicated | `78e25eb412b5fbc572a9931a74ecbb7ff6d55c5c80b01e3eded6c5cb60976a78` | `architecture` / `build/synthetic-lifecycle-coverage.json` / 既存の実Moto経路と合成構成の正負検査を同一ソースで位置別に測定 |
+| `packages/tools/testing/tools_cli_coverage.py` | independent | `8e4581d3dd2b5b1484263d7d4cb39cd5b97cf02ef957c0f661009d584c0f7486` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/type_detection.py` | independent | `ab2610e4a5d84f44f5a04a4b002744e90611451b774fbcc6b9c449cbfb797133` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/version_compatibility.py` | dedicated | `8444f78421a75b83dc93ee05c048a17e1b5942ff48aee93febcfa551655f50c5` | `replay` / `build/tools-cli-coverage.json` / 旧新版CLIの各局面を別プロセスで測定 |
+| `packages/tools/testing/wiki_scale.py` | independent | `13a5ce2b05cbda9b5957a935491a3eb7ad7d997c13c22c4f767d8e545e4d7808` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/testing/writer_journey99.py` | independent | `c37079c7f05b102e3ce11dd7ac7c5cf420ace9b92a64627d9e4758be415e2762` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+| `packages/tools/verify.py` | independent | `93006cfaba153d0d2a944e0d9eff581d8a0a9e470d2f0f0da6d16f30097e1344` | `acceptance` / `build/unit-coverage.json` / 独立ファイル下限 |
+
+## 単体測定の対象モジュール
+
+| パッケージ | 指標 | 通過数 / 総数 | 実測 | 合格条件 |
+| --- | --- | ---: | ---: | ---: |
+| backend | C0（行） | 3570 / 3634 | 98.24％ | 90％ |
+| backend | C1（分岐） | 1165 / 1238 | 94.10％ | 85％ |
+| database | C0（行） | 200 / 204 | 98.04％ | 90％ |
+| database | C1（分岐） | 68 / 74 | 91.89％ | 85％ |
+| agent | C0（行） | 185 / 185 | 100.00％ | 90％ |
+| agent | C1（分岐） | 72 / 72 | 100.00％ | 85％ |
+| model | C0（行） | 1709 / 1771 | 96.50％ | 90％ |
+| model | C1（分岐） | 854 / 890 | 95.96％ | 85％ |
+| infra | C0（行） | 248 / 256 | 96.88％ | 90％ |
+| infra | C1（分岐） | 93 / 100 | 93.00％ | 85％ |
+| frontend | C0（行） | 1533 / 1593 | 96.23％ | 90％ |
+| frontend | C1（分岐） | 703 / 758 | 92.74％ | 85％ |
+| tools | C0（行） | 13396 / 13704 | 97.75％ | 90％ |
+| tools | C1（分岐） | 6192 / 6506 | 95.17％ | 85％ |
+
+## ファイル別の観測値
+
+Pythonのテスト実行で観測した値。ブラウザー実測を含まない。別プロセスの専用計測とは区別する。
+「独立」は単体でC0 90％、C1 85％を満たした対象。
+
+| ファイル | C0（行） | C1（分岐） |
+| --- | ---: | ---: |
+| `packages/agent/src/candidates.py`（独立・分岐なし） | 6 / 6 | 分岐なし |
+| `packages/agent/src/embeddings.py`（独立） | 84 / 84 | 32 / 32 |
+| `packages/agent/src/retrieval.py`（独立） | 79 / 79 | 32 / 32 |
+| `packages/agent/src/semantic.py`（独立） | 16 / 16 | 8 / 8 |
+| `packages/backend/src/activity.py`（独立） | 108 / 108 | 38 / 38 |
+| `packages/backend/src/api.py`（独立） | 344 / 345 | 53 / 58 |
+| `packages/backend/src/approval_graph.py`（独立） | 115 / 115 | 40 / 40 |
+| `packages/backend/src/browser_session.py`（独立） | 48 / 48 | 12 / 12 |
+| `packages/backend/src/catalog.py`（独立） | 78 / 78 | 34 / 34 |
+| `packages/backend/src/cover_image.py`（独立） | 76 / 77 | 34 / 36 |
+| `packages/backend/src/directory.py`（独立） | 124 / 124 | 30 / 30 |
+| `packages/backend/src/errors.py`（独立） | 10 / 10 | 2 / 2 |
+| `packages/backend/src/event_log.py`（独立） | 81 / 81 | 10 / 10 |
+| `packages/backend/src/governance.py`（独立） | 354 / 360 | 131 / 140 |
+| `packages/backend/src/insights.py`（独立） | 106 / 108 | 42 / 44 |
+| `packages/backend/src/messages.py`（独立） | 54 / 54 | 32 / 32 |
+| `packages/backend/src/native_evidence.py`（独立） | 128 / 129 | 48 / 50 |
+| `packages/backend/src/native_review.py`（独立） | 134 / 134 | 60 / 60 |
+| `packages/backend/src/operations.py`（独立） | 153 / 154 | 62 / 64 |
+| `packages/backend/src/organization_changes.py`（独立） | 130 / 132 | 49 / 54 |
+| `packages/backend/src/outbox.py`（独立） | 29 / 29 | 8 / 8 |
+| `packages/backend/src/publication_review_data.py`（独立） | 33 / 33 | 12 / 12 |
+| `packages/backend/src/responses/common.py`（独立・分岐なし） | 6 / 6 | 分岐なし |
+| `packages/backend/src/responses/documents.py`（独立・分岐なし） | 46 / 46 | 分岐なし |
+| `packages/backend/src/responses/governance.py`（独立） | 47 / 47 | 2 / 2 |
+| `packages/backend/src/responses/knowledge.py`（独立・分岐なし） | 14 / 14 | 分岐なし |
+| `packages/backend/src/responses/permissions.py`（独立） | 8 / 8 | 6 / 6 |
+| `packages/backend/src/responses/security.py`（独立） | 26 / 26 | 14 / 16 |
+| `packages/backend/src/reviews.py`（独立） | 52 / 52 | 6 / 6 |
+| `packages/backend/src/schemas.py`（独立） | 124 / 125 | 17 / 18 |
+| `packages/backend/src/spreadsheet.py`（独立） | 462 / 491 | 166 / 192 |
+| `packages/backend/src/verification_cleanup.py`（独立） | 64 / 64 | 40 / 40 |
+| `packages/backend/src/wiki.py`（独立） | 564 / 584 | 203 / 220 |
+| `packages/backend/src/worker.py`（独立） | 52 / 52 | 14 / 14 |
+| `packages/database/src/store.py`（独立） | 200 / 204 | 68 / 74 |
+| `packages/frontend/src/web_app/attachment_download.py`（独立） | 17 / 17 | 2 / 2 |
+| `packages/frontend/src/web_app/dashboard_inputs.py`（独立） | 19 / 19 | 8 / 8 |
+| `packages/frontend/src/web_app/editor.py`（独立） | 312 / 312 | 175 / 178 |
+| `packages/frontend/src/web_app/markdown_import.py`（独立） | 133 / 135 | 73 / 76 |
+| `packages/frontend/src/web_app/native_grid.py`（独立） | 686 / 731 | 277 / 314 |
+| `packages/frontend/src/web_app/native_tables.py`（独立） | 226 / 239 | 118 / 130 |
+| `packages/frontend/src/web_app/navigation.py`（独立） | 89 / 89 | 26 / 26 |
+| `packages/frontend/src/web_app/organization_inputs.py`（独立） | 8 / 8 | 2 / 2 |
+| `packages/frontend/src/web_app/reader_state.py`（独立） | 43 / 43 | 22 / 22 |
+| `packages/infra/app.py` | 132 / 137 | 19 / 22 |
+| `packages/infra/approval_graph_floor.py` | 116 / 119 | 74 / 78 |
+| `packages/model/src/decision.py`（独立） | 12 / 12 | 4 / 4 |
+| `packages/model/src/spreadsheet_chart.py`（独立） | 268 / 274 | 149 / 152 |
+| `packages/model/src/spreadsheet_data_table.py`（独立） | 228 / 228 | 101 / 102 |
+| `packages/model/src/spreadsheet_formula.py`（独立） | 568 / 593 | 253 / 270 |
+| `packages/model/src/spreadsheet_functions.py`（独立） | 343 / 349 | 198 / 202 |
+| `packages/model/src/spreadsheet_pivot.py`（独立） | 290 / 315 | 149 / 160 |
+| `packages/tools/build_encoder.py`（独立） | 21 / 22 | 7 / 8 |
+| `packages/tools/ci/acceptance_verdict.py`（独立） | 47 / 47 | 14 / 14 |
+| `packages/tools/ci/alias_history.py`（独立） | 110 / 110 | 54 / 54 |
+| `packages/tools/ci/approval_graph_rollout.py`（独立） | 119 / 128 | 57 / 62 |
+| `packages/tools/ci/archive_storage.py`（独立） | 221 / 221 | 92 / 92 |
+| `packages/tools/ci/artifact_source.py`（独立） | 112 / 112 | 56 / 56 |
+| `packages/tools/ci/assurance.py`（独立） | 51 / 51 | 20 / 20 |
+| `packages/tools/ci/auth_smoke.py`（独立） | 26 / 26 | 4 / 4 |
+| `packages/tools/ci/browser_coverage.py`（独立） | 191 / 202 | 64 / 66 |
+| `packages/tools/ci/browser_download.py`（独立） | 246 / 246 | 107 / 108 |
+| `packages/tools/ci/browser_runs.py`（独立） | 106 / 106 | 36 / 36 |
+| `packages/tools/ci/browser_trace.py`（独立） | 76 / 76 | 30 / 30 |
+| `packages/tools/ci/capacity.py`（独立） | 338 / 356 | 181 / 200 |
+| `packages/tools/ci/cognito/index.py`（独立） | 22 / 22 | 8 / 8 |
+| `packages/tools/ci/core_capture.py`（独立） | 258 / 260 | 92 / 94 |
+| `packages/tools/ci/dependencies.py`（独立） | 180 / 186 | 69 / 74 |
+| `packages/tools/ci/design_check.py`（独立） | 56 / 56 | 14 / 14 |
+| `packages/tools/ci/evidence_inputs.py`（独立） | 134 / 134 | 78 / 80 |
+| `packages/tools/ci/formal_scope.py`（独立） | 19 / 19 | 12 / 12 |
+| `packages/tools/ci/gates.py`（独立） | 199 / 199 | 119 / 120 |
+| `packages/tools/ci/guide_images.py`（独立） | 59 / 59 | 24 / 24 |
+| `packages/tools/ci/guide_range_probe.py`（独立） | 100 / 100 | 48 / 48 |
+| `packages/tools/ci/guide_stage_ranges.py`（独立） | 168 / 168 | 78 / 78 |
+| `packages/tools/ci/guide_traceability.py`（独立） | 320 / 329 | 171 / 180 |
+| `packages/tools/ci/history.py`（独立） | 593 / 629 | 260 / 294 |
+| `packages/tools/ci/history_impact.py`（独立） | 653 / 669 | 444 / 482 |
+| `packages/tools/ci/incident.py`（独立） | 23 / 23 | 6 / 6 |
+| `packages/tools/ci/lifecycle.py`（独立） | 60 / 61 | 9 / 10 |
+| `packages/tools/ci/monthly.py`（独立） | 44 / 44 | 18 / 18 |
+| `packages/tools/ci/native_distribution.py`（独立） | 124 / 130 | 48 / 54 |
+| `packages/tools/ci/native_guide_index.py`（独立） | 130 / 130 | 73 / 74 |
+| `packages/tools/ci/native_perf_receipt.py`（独立） | 84 / 86 | 40 / 42 |
+| `packages/tools/ci/native_print_evidence.py`（独立） | 29 / 30 | 21 / 22 |
+| `packages/tools/ci/native_pyodide_unit.py`（独立） | 120 / 121 | 46 / 48 |
+| `packages/tools/ci/native_spreadsheet_browser.py`（独立） | 295 / 303 | 78 / 82 |
+| `packages/tools/ci/native_spreadsheet_coverage.py`（独立） | 543 / 571 | 291 / 326 |
+| `packages/tools/ci/native_spreadsheet_floor.py`（独立） | 85 / 86 | 51 / 52 |
+| `packages/tools/ci/native_travel_receipt.py`（独立） | 91 / 91 | 18 / 18 |
+| `packages/tools/ci/objectives.py`（独立） | 40 / 40 | 22 / 22 |
+| `packages/tools/ci/production_receipt.py`（独立） | 24 / 25 | 7 / 8 |
+| `packages/tools/ci/quint_checks.py`（独立） | 110 / 111 | 37 / 40 |
+| `packages/tools/ci/reachability.py`（独立） | 423 / 436 | 255 / 264 |
+| `packages/tools/ci/recover_evidence.py`（独立） | 46 / 46 | 24 / 24 |
+| `packages/tools/ci/registry.py`（独立） | 34 / 34 | 16 / 16 |
+| `packages/tools/ci/release.py`（独立） | 32 / 32 | 11 / 12 |
+| `packages/tools/ci/requirements.py`（独立） | 33 / 33 | 18 / 18 |
+| `packages/tools/ci/rollout.py`（独立） | 27 / 27 | 6 / 6 |
+| `packages/tools/ci/sanitize_evidence.py`（独立） | 26 / 26 | 16 / 16 |
+| `packages/tools/ci/screen_privacy.py`（独立） | 51 / 51 | 20 / 20 |
+| `packages/tools/ci/source_policy.py`（独立） | 148 / 152 | 95 / 100 |
+| `packages/tools/ci/suite_layout.py`（独立） | 14 / 14 | 8 / 8 |
+| `packages/tools/design_docs.py`（独立） | 217 / 218 | 113 / 114 |
+| `packages/tools/log_inventory.py`（独立） | 235 / 240 | 103 / 108 |
+| `packages/tools/testing/access_actions99.py`（独立） | 57 / 57 | 30 / 30 |
+| `packages/tools/testing/admin_actions99.py`（独立） | 78 / 78 | 38 / 38 |
+| `packages/tools/testing/archive_policy96.py`（独立） | 44 / 44 | 22 / 22 |
+| `packages/tools/testing/audit_scale.py`（独立） | 34 / 36 | 8 / 8 |
+| `packages/tools/testing/authorization_cases.py`（独立） | 39 / 39 | 16 / 16 |
+| `packages/tools/testing/body_contract.py`（独立） | 85 / 85 | 26 / 26 |
+| `packages/tools/testing/browser_actions.py`（独立） | 58 / 58 | 26 / 26 |
+| `packages/tools/testing/browser_contract.py`（独立） | 194 / 195 | 73 / 74 |
+| `packages/tools/testing/cedar_observations.py`（独立） | 29 / 29 | 8 / 8 |
+| `packages/tools/testing/compare_lean.py`（独立） | 14 / 14 | 4 / 4 |
+| `packages/tools/testing/condition_results.py`（独立） | 117 / 117 | 78 / 78 |
+| `packages/tools/testing/coverage_gate.py`（独立） | 422 / 436 | 215 / 228 |
+| `packages/tools/testing/crypto_inventory.py`（独立） | 97 / 100 | 36 / 40 |
+| `packages/tools/testing/dashboard_actions99.py`（独立） | 48 / 48 | 24 / 24 |
+| `packages/tools/testing/decision_orders.py`（独立） | 13 / 13 | 4 / 4 |
+| `packages/tools/testing/evidence.py`（独立） | 127 / 128 | 54 / 56 |
+| `packages/tools/testing/frontend_build_coverage.py`（独立） | 112 / 116 | 38 / 42 |
+| `packages/tools/testing/frontend_coverage_boot.py`（独立） | 50 / 50 | 10 / 10 |
+| `packages/tools/testing/frontend_coverage_report.py`（独立） | 149 / 163 | 86 / 92 |
+| `packages/tools/testing/frontend_pyodide_unit.py`（独立） | 240 / 242 | 84 / 86 |
+| `packages/tools/testing/graph_policy96.py`（独立） | 39 / 39 | 20 / 20 |
+| `packages/tools/testing/http_contracts.py`（独立） | 197 / 217 | 143 / 162 |
+| `packages/tools/testing/http_trace.py`（独立） | 590 / 614 | 304 / 328 |
+| `packages/tools/testing/inquiry_actions99.py`（独立） | 50 / 50 | 24 / 24 |
+| `packages/tools/testing/interruptions.py`（独立） | 9 / 9 | 2 / 2 |
+| `packages/tools/testing/lambda_build_coverage.py`（独立） | 168 / 171 | 58 / 62 |
+| `packages/tools/testing/lifecycle_policy96.py`（独立） | 61 / 61 | 30 / 30 |
+| `packages/tools/testing/mutation.py`（独立） | 79 / 81 | 22 / 24 |
+| `packages/tools/testing/native_policy96.py`（独立） | 32 / 32 | 18 / 18 |
+| `packages/tools/testing/operations_policy96.py`（独立） | 91 / 91 | 64 / 64 |
+| `packages/tools/testing/paging_evidence.py`（独立） | 140 / 140 | 74 / 74 |
+| `packages/tools/testing/parameter_contract.py`（独立） | 45 / 45 | 10 / 10 |
+| `packages/tools/testing/permission_inventory.py`（独立） | 9 / 9 | 6 / 6 |
+| `packages/tools/testing/provenance_coverage.py`（独立） | 59 / 59 | 22 / 22 |
+| `packages/tools/testing/publication_replay.py`（独立） | 40 / 40 | 14 / 14 |
+| `packages/tools/testing/reader_actions99.py`（独立） | 34 / 35 | 17 / 18 |
+| `packages/tools/testing/reader_journey99.py`（独立） | 75 / 75 | 38 / 38 |
+| `packages/tools/testing/recovery.py`（独立） | 287 / 295 | 47 / 52 |
+| `packages/tools/testing/recovery_evidence.py`（独立） | 28 / 28 | 10 / 10 |
+| `packages/tools/testing/regression.py`（独立） | 45 / 47 | 18 / 20 |
+| `packages/tools/testing/release_drill.py`（独立） | 24 / 24 | 4 / 4 |
+| `packages/tools/testing/remaining_policy96.py`（独立） | 72 / 72 | 40 / 40 |
+| `packages/tools/testing/request_contract.py`（独立） | 116 / 117 | 47 / 48 |
+| `packages/tools/testing/review_actions99.py`（独立） | 48 / 48 | 24 / 24 |
+| `packages/tools/testing/screen_routes.py`（独立） | 231 / 235 | 135 / 140 |
+| `packages/tools/testing/screen_source.py`（独立） | 179 / 183 | 74 / 78 |
+| `packages/tools/testing/settings_actions99.py`（独立） | 66 / 66 | 28 / 28 |
+| `packages/tools/testing/storage_evidence.py`（独立） | 68 / 68 | 32 / 32 |
+| `packages/tools/testing/storage_inventory.py`（独立） | 210 / 222 | 109 / 120 |
+| `packages/tools/testing/storage_routes.py`（独立） | 92 / 94 | 45 / 48 |
+| `packages/tools/testing/storage_trace.py`（独立） | 158 / 158 | 69 / 72 |
+| `packages/tools/testing/tools_cli_coverage.py`（独立） | 190 / 190 | 60 / 60 |
+| `packages/tools/testing/type_detection.py`（独立） | 55 / 55 | 26 / 26 |
+| `packages/tools/testing/wiki_scale.py`（独立） | 87 / 87 | 26 / 26 |
+| `packages/tools/testing/writer_journey99.py`（独立） | 61 / 61 | 30 / 30 |
+| `packages/tools/verify.py`（独立） | 141 / 144 | 33 / 34 |
+
+## 独立単体・分岐なしの検証
+
+C0下限は必須です。C1は分岐がない実ソースと0/0の明細が一致したものだけ該当なしです。
+- `packages/agent/src/candidates.py`: 候補の選別と順位はsimilarに委譲し、識別子の写像だけを行う。（正本SHA256 `c3a220caf0f94de79581f921493caea99d5097fe4536d96174abb34eac6ea623`）
+- `packages/backend/src/responses/common.py`: 共通・エラー応答は宣言型であり、型と余剰項目の判定はPydanticに委譲する。（正本SHA256 `8a2d86a0c218fecdce339f5e4f136e7fa3af243635dda460e236fa29f0461cef`）
+- `packages/backend/src/responses/documents.py`: 文書・版・個人下書きの宣言型であり、省略可能な項目と厳密型をPydanticで判定する。（正本SHA256 `f8f6293abd0fbee969000f892b94f5d49743af5d054acaa47d26737a23cf3826`）
+- `packages/backend/src/responses/knowledge.py`: 知識・引用・規程応答の宣言型であり、厳密型と列挙の判定はPydanticに委譲する。（正本SHA256 `3936b073ff2b78c5018c72dd7d9a605e2c2d7eed3049f07916894968aa9f9e46`）
+
+## 配布したエンコーダーの専用単体計測
+
+[単体の実測値](encoder-unit-coverage.json)・[実モデルの順位](encoder.json)
+
+専用ロックでビルドした配布物のPythonソースが対象です。ネイティブライブラリ内部やAWS上の実行は網羅率に含みません。
+
+| 指標 | 通過数 / 総数 | 実測 | 合格条件 |
+| --- | ---: | ---: | ---: |
+| C0（行） | 29 / 29 | 100.00％ | 90％ |
+| C1（分岐） | 4 / 4 | 100.00％ | 85％ |
+
+## エンコーダー検査器の独立単体計測
+
+[全計測位置](encoder-tools-coverage.json)
+
+| 対象 | C0 | C1 |
+| --- | ---: | ---: |
+| packages/tools/testing/encoder_journey.py | 175/176 | 21/24 |
+| packages/tools/testing/encoder_probe.py | 56/56 | 13/14 |
+| packages/tools/testing/encoder_unit.py | 150/152 | 40/42 |
+
+## Lambda・DSQL Layer生成の専用計測
+
+[同じ版の実行明細](lambda-build-coverage.json)
+
+配布物を作るPythonだけを対象にし、単体テストと固定ロックからの実ビルドを別に判定します。
+他のパッケージやAWS上の実行とは合算しません。
+
+| 領域 | 指標 | 実行数 / 総数 | 実測 | 合格条件 |
+| --- | --- | ---: | ---: | ---: |
+| 単体 | C0（行） | 55 / 55 | 100.00％ | 90％ |
+| 単体 | C1（分岐） | 22 / 22 | 100.00％ | 85％ |
+| 実ビルド | C0（行） | 53 / 55 | 96.36％ | 90％ |
+| 実ビルド | C1（分岐） | 19 / 22 | 86.36％ | 85％ |
+
+## Git検査・版互換CLIの専用計測
+
+[同じ版のCLI・子プロセス実測明細](tools-cli-coverage.json)
+
+Gitの正本と隔離Git、旧版・新版の同じ隔離DBを用いた実CLIを測定します。
+旧版の業務コードや他領域の単体・全体計測とは合算しません。
+
+| ファイル | 指標 | 実行数 / 総数 | 実測 | 合格条件 |
+| --- | --- | ---: | ---: | ---: |
+| `packages/tools/ci/check_text.py` | C0（行） | 48 / 48 | 100.00％ | 90％ |
+| `packages/tools/ci/check_text.py` | C1（分岐） | 23 / 24 | 95.83％ | 85％ |
+| `packages/tools/testing/version_compatibility.py` | C0（行） | 92 / 92 | 100.00％ | 90％ |
+| `packages/tools/testing/version_compatibility.py` | C1（分岐） | 16 / 18 | 88.89％ | 85％ |
+
+## 合成ライフサイクル検査器の独立位置別計測
+
+[全計測位置](synthetic-lifecycle-coverage.json)・[実合成経路と未実行境界](synthetic-lifecycle.json)
+
+| 対象 | C0 | C1 |
+| --- | ---: | ---: |
+| packages/tools/testing/synthetic_lifecycle.py | 389/394 | 40/44 |
+
+## 合成障害配信検査器の独立位置別計測
+
+[全計測位置](failure-delivery-coverage.json)・[合成障害配信原本](failure-delivery.json)
+
+| 対象 | C0 | C1 |
+| --- | ---: | ---: |
+| packages/tools/testing/failure_delivery.py | 102/102 | 18/18 |
+
+## 旧版・新版の互換検査器の独立位置別計測
+
+[全計測位置](compatibility-tools-coverage.json)・[承認原本](approval-graph-compatibility.json)・[表計算原本](native-spreadsheet-compatibility.json)
+同じ合成DBで新旧版を接続した実HTTPと、検査器自身の行・分岐です。本番有効化ではありません。
+
+| 対象 | C0 | C1 |
+| --- | ---: | ---: |
+| packages/tools/testing/approval_graph_compatibility.py | 180/181 | 18/20 |
+| packages/tools/testing/native_spreadsheet_compatibility.py | 240/241 | 30/32 |
+
+## 画面配布・オフライン再生成CLIの専用計測
+
+[同じ版の実CLI・拒否局面の明細](frontend-build-coverage.json)
+
+固定資材からの実配布ビルドとオフライン再生成、隔離された不正入力の拒否を観測します。
+画面の操作E2Eや各パッケージの単体・全体計測とは合算しません。
+
+| 指標 | 実行数 / 総数 | 実測 | 合格条件 |
+| --- | ---: | ---: | ---: |
+| C0（行） | 168 / 173 | 97.11％ | 90％ |
+| C1（分岐） | 54 / 60 | 90.00％ | 85％ |
+
+## ブラウザー専用の行・分岐計測
+
+[ブラウザー実測の入力と集計](browser-coverage.json)
+
+合成データを使った画面操作だけを測定しています。本番・単体の合格判定には使いません。
+
+| 指標 | 実行数 / 対象数 | 実測 |
+| --- | ---: | ---: |
+| C0（行） | 4733 / 14206 | 33.32％ |
+| C1（分岐） | 1783 / 7335 | 24.31％ |
+
+## 表計算有効版の独立ブラウザー計測
+
+[実測の全位置・各局面と元データ](native-spreadsheet-coverage.json)
+
+表計算有効・無効の実Pyodide計測と同一配布物での位置和集合。CPythonの単体・全体ゲートとは別です。
+表計算専用は全 native_ モジュールと共有表計算modelを一切除かず抽出します。
+計測器付き性能操作は各幅で入力30回・派生30回・再送回復を独立実行します。回復工程に時間測定値はなく、通常版p95とは合算しません。
+
+| 範囲 | 指標 | 実行 / 対象 | 実測 | 下限 | 判定 |
+| --- | --- | ---: | ---: | ---: | --- |
+| 有効・全配布 | branch | 4598/7335 | 62.69％ | 85％ | 未達 |
+| 有効・全配布 | line | 10324/14206 | 72.67％ | 90％ | 未達 |
+| 無効・全配布 | branch | 1783/7335 | 24.31％ | 85％ | 未達 |
+| 無効・全配布 | line | 4733/14206 | 33.32％ | 90％ | 未達 |
+| 全配布の位置和集合 | branch | 5425/7335 | 73.96％ | 85％ | 未達 |
+| 全配布の位置和集合 | line | 11737/14206 | 82.62％ | 90％ | 未達 |
+| 有効・表計算専用 | branch | 3523/4693 | 75.07％ | 85％ | 未達 |
+| 有効・表計算専用 | line | 7855/9223 | 85.17％ | 90％ | 未達 |
+
+| 表計算専用ソース | C0 実行/対象 | C1 実行/対象 |
+| --- | ---: | ---: |
+| `native_batch.py` | 210/248 | 111/138 |
+| `native_borders.py` | 122/126 | 58/62 |
+| `native_chart_ui.py` | 368/385 | 153/178 |
+| `native_data_model.py` | 9/16 | 1/2 |
+| `native_data_ui.py` | 282/284 | 114/117 |
+| `native_export_ui.py` | 338/354 | 142/159 |
+| `native_format.py` | 82/95 | 49/62 |
+| `native_formula.py` | 79/91 | 31/37 |
+| `native_grid.py` | 621/731 | 268/387 |
+| `native_grid_ui.py` | 1285/1373 | 498/569 |
+| `native_import_ui.py` | 227/237 | 65/76 |
+| `native_inline_ui.py` | 232/282 | 99/138 |
+| `native_merges.py` | 170/188 | 93/108 |
+| `native_pivot_ui.py` | 283/333 | 121/148 |
+| `native_rule_ui.py` | 254/281 | 118/147 |
+| `native_state.py` | 46/46 | 11/12 |
+| `native_table_ui.py` | 324/363 | 137/174 |
+| `native_tables.py` | 203/239 | 103/142 |
+| `spreadsheet_chart.py` | 237/274 | 134/178 |
+| `spreadsheet_data_table.py` | 204/228 | 92/117 |
+| `spreadsheet_display.py` | 41/43 | 21/22 |
+| `spreadsheet_export.py` | 465/553 | 238/312 |
+| `spreadsheet_formula.py` | 488/593 | 219/301 |
+| `spreadsheet_functions.py` | 149/349 | 73/220 |
+| `spreadsheet_import.py` | 439/630 | 223/387 |
+| `spreadsheet_layout.py` | 89/112 | 23/45 |
+| `spreadsheet_limits.py` | 29/30 | 0/0 |
+| `spreadsheet_pivot.py` | 255/315 | 143/193 |
+| `spreadsheet_rules.py` | 206/250 | 120/155 |
+| `spreadsheet_workbook.py` | 118/174 | 65/107 |
+
+## 配布Wasm純処理の独立単体検査
+
+[全計測位置と独立fixture証跡](native-pyodide-unit.json)
+同一配布Pyodide WASMをNodeで実行した独立純処理。ブラウザーUI、CPython単体とは合算しません。
+fixture 85件・期待例外 416件。
+
+| 検査範囲 | C0 実行/総数 | C1 実行/総数 |
+| --- | ---: | ---: |
+| 純処理の独立分母 | 5374/5597 | 2977/3170 |
+| 全配布の分母 | 5374/14206 | 2977/7335 |
+| `editor.py` | 311/312 | 191/195 |
+| `native_batch.py` | 229/248 | 127/138 |
+| `native_borders.py` | 124/126 | 60/62 |
+| `native_data_model.py` | 9/16 | 1/2 |
+| `native_format.py` | 90/95 | 58/62 |
+| `native_formula.py` | 88/91 | 34/37 |
+| `native_grid.py` | 685/731 | 340/387 |
+| `native_merges.py` | 181/188 | 98/108 |
+| `native_tables.py` | 224/239 | 125/142 |
+| `spreadsheet_chart.py` | 270/274 | 172/178 |
+| `spreadsheet_data_table.py` | 228/228 | 116/117 |
+| `spreadsheet_display.py` | 43/43 | 21/22 |
+| `spreadsheet_export.py` | 534/553 | 299/312 |
+| `spreadsheet_formula.py` | 569/593 | 284/301 |
+| `spreadsheet_functions.py` | 343/349 | 216/220 |
+| `spreadsheet_import.py` | 606/630 | 361/387 |
+| `spreadsheet_layout.py` | 111/112 | 44/45 |
+| `spreadsheet_limits.py` | 30/30 | 0/0 |
+| `spreadsheet_pivot.py` | 294/315 | 183/193 |
+| `spreadsheet_rules.py` | 238/250 | 146/155 |
+| `spreadsheet_workbook.py` | 167/174 | 101/107 |
+
+UI固有とパッケージ別の全実行率・個別分岐の未達は別掲し、純処理の合格に置き換えません。

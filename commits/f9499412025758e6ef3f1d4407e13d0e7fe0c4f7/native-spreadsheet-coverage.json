@@ -1,0 +1,40 @@
+{
+  "chunk_bytes": 50331648,
+  "format": "fumitsugi-evidence-parts-v1",
+  "logical_path": "native-spreadsheet-coverage.json",
+  "notice": "このファイルは原本ではなく、検証原本を復元するための記録です。",
+  "parts": [
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000000.part",
+      "raw_size": 50331648,
+      "sha256": "333cfafd54dcfdf29ceda444de86dbd9e03dc59525b086a2b605161e4461bbbf",
+      "size": 3762472
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000001.part",
+      "raw_size": 50331648,
+      "sha256": "3c1966d28b2c3bbe8c2fd1ebb9b7234324fa56e9ae9001bd5ef71ab66f1b4131",
+      "size": 3754916
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000002.part",
+      "raw_size": 50331648,
+      "sha256": "1b14dada58cde515f9bcfca2a57148edcdba49e36316e976ecae192ee44b2e40",
+      "size": 3761168
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000003.part",
+      "raw_size": 49873566,
+      "sha256": "eda264ba360a4d9cc8772ad72bc20bc97521cdbcc69893c111555c2748ed5f8a",
+      "size": 3728607
+    }
+  ],
+  "raw_sha256": "0600ece7718ca0f9cf7ce3ca1dea4273e549d61a2d17f080dd546094b941b831",
+  "raw_size": 200868510,
+  "restore": "python packages/tools/ci/archive_storage.py extract <証跡ディレクトリ> <logical_path> <出力先>",
+  "verification_sha256": "9b251fce940a04439494bfef9a682b84b937281b47ed9c7a44ab466a83c3fd4e"
+}
