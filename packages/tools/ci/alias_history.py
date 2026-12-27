@@ -76,6 +76,12 @@ def collect(cfn, functions, site_sha):
                     ):
                         raise ValueError(f"公開中の{feature}の有効化証跡を確認できません。")
                     aliases[key][feature + "_activation_run"] = int(run) or None
+                if aliases[key]["native_spreadsheet_enabled"]:
+                    for field in ("run", "attempt"):
+                        value = variables.get("FUMITSUGI_NATIVE_RELEASE_" + field.upper(), "")
+                        if not re.fullmatch("[1-9][0-9]*", value):
+                            raise ValueError("表計算を配備した実行・試行を確認できません。")
+                        aliases[key]["native_release_" + field] = int(value)
     return {"release_sha": site_sha, "functions": aliases}
 
 
@@ -125,6 +131,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("phase", choices=("before", "after"))
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--lifecycle", type=Path)
     args = parser.parse_args()
     args.directory.mkdir(exist_ok=True, parents=True)
     previous = args.directory / "previous.json"
@@ -147,6 +154,18 @@ if __name__ == "__main__":
             Path("deploy/approval-graph.json"), Path("deploy/native-spreadsheet.json"), pins
         )
         verify_after(config, pins, snapshot_data)
+        if args.lifecycle or config["native_spreadsheet"]["enabled"]:
+            from packages.infra.approval_graph_floor import deployment_identity
+            from packages.tools.ci.lifecycle import verify_delivery
+
+            if not args.lifecycle:
+                raise ValueError("表計算の本番検証が必要です。")
+            result["lifecycle"] = json.loads(args.lifecycle.read_text())
+            if config["native_spreadsheet"]["enabled"]:
+                result["native_grant"] = json.loads((args.directory / "graph-gate.json").read_text())
+                if result["native_grant"]["features"] != config:
+                    raise ValueError("実配備した表計算の有効化設定が異なります。")
+            verify_delivery(result, deployment_identity())
         (args.directory / "verified.json").write_text(json.dumps(result, sort_keys=True, indent=2))
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             out.write("直前の検証済み配備と関数別の切戻し先\n\n")

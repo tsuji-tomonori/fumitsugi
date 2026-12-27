@@ -473,6 +473,13 @@ def test_alias_source_history(expected_error):
     latest = collect(cfn, functions, sha)["functions"]["Api"]
     assert latest["approval_graph_format"] == 1 and latest["native_spreadsheet_format"] == 2
     assert latest["reader_contract"] == contract and "private-value" not in json.dumps(latest)
+    variables.update(FUMITSUGI_NATIVE_SPREADSHEETS="1", FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN="8")
+    with expected_error(ValueError, match="実行・試行"):
+        collect(cfn, functions, sha)
+    variables.update(FUMITSUGI_NATIVE_RELEASE_RUN="9", FUMITSUGI_NATIVE_RELEASE_ATTEMPT="2")
+    live = collect(cfn, functions, sha)["functions"]["Api"]
+    assert (live["native_release_run"], live["native_release_attempt"]) == (9, 2)
+    variables.update(FUMITSUGI_NATIVE_SPREADSHEETS="0", FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN="0")
     del variables["FUMITSUGI_SHARED_READER_SHA256"]
     with expected_error(ValueError, match="読取り契約"):
         collect(cfn, functions, sha)
@@ -683,7 +690,7 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     )
     source = json.loads(Path("deploy/approval-graph.json").read_text())
     assert graph_configuration(source, json.loads(Path("deploy/rollback.json").read_text())) == source
-    # 実際にdeploy.ymlが呼ぶ入口でも、共同床と表計算の本番ON拒否を使う。
+    # 本番操作と片付けの記録がない旧証跡での有効化を拒否する。
     from packages.tools.ci.approval_graph_rollout import native_gate_record
     from packages.tools.ci.approval_graph_rollout import run as rollout
 

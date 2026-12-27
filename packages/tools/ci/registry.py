@@ -397,6 +397,7 @@ REGISTRY = (
             ["OPS-187", "test_joint_native_floor_stages"],
             ["OPS-188", "test_joint_native_floor_rejects_unsafe"],
             ["OPS-189", "test_joint_native_floor_evidence_identity"],
+            ["OPS-190", "test_native_release_and_continuation"],
             ["OPS-001", "test_individual_rollback"],
             ["OPS-016", "test_lifecycle_cleanup"],
             ["OPS-017", "test_lifecycle_verdict"],

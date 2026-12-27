@@ -40,7 +40,7 @@
     "catalog": {"changed": 0, "commit": true, "mutations": {}, "route": ["GET", "/api/catalog", 200]},
     "catalog-draft-preview": {"changed": 0, "commit": true, "mutations": {}, "route": ["GET", "/api/catalog", 200]},
     "catalog-filtered": {"changed": 0, "commit": true, "mutations": {}, "route": ["GET", "/api/catalog", 200]},
-    "cleanup": {"changed": 10, "commit": true, "mutations": {"DELETE access": 1, "DELETE audit": 1, "DELETE audit-trace": 1, "DELETE doc": 1, "DELETE group": 2, "DELETE index": 1, "DELETE notice": 1, "DELETE outbox": 1, "DELETE rev": 1}, "route": ["WORKER", "cleanup", 200]},
+    "cleanup": {"changed": 16, "commit": true, "mutations": {"DELETE access": 1, "DELETE audit": 2, "DELETE audit-trace": 2, "DELETE doc": 1, "DELETE group": 2, "DELETE index": 2, "DELETE notice": 2, "DELETE outbox": 2, "DELETE rev": 2}, "route": ["WORKER", "cleanup", 200]},
     "compare-workspace": {"changed": 2, "commit": true, "mutations": {"INSERT audit": 1, "INSERT audit-trace": 1}, "route": ["GET", "/api/documents/{key}", 200]},
     "department": {"changed": 1, "commit": true, "mutations": {"INSERT group": 1}, "route": ["POST", "/api/groups", 201]},
     "doc-new": {"changed": 3, "commit": true, "mutations": {"INSERT doc": 1, "UPDATE group": 1, "UPDATE policy": 1}, "route": ["POST", "/api/documents", 201]},

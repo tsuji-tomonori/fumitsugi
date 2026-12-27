@@ -44,9 +44,9 @@ async function api(page, path, status, method = "GET", body) {
   return result.body;
 }
 
-function travelRevision(document, name) {
+function travelRevision(document, name, quantity=3) {
   const table=document+"/travel",chart=document+"/departments";
-  const data=[["部署","月","数量","単価","金額"],["営業","4月",2,1000,2000],["開発","4月",1,3000,3000],["営業","5月",3,500,1500]];
+  const data=[["部署","月","数量","単価","金額"],["営業","4月",2,1000,2000],["開発","4月",1,3000,3000],["営業","5月",quantity,500,quantity*500]];
   const cells=data.flatMap((line,i)=>line.map((value,j)=>{
     const row="r"+(i+1),column="c"+(j+1);
     if(i&&j===4)return {row,column,input:{kind:"blank",value:null},formula:"=C"+(i+1)+"*D"+(i+1),result:{kind:"number",value}};
@@ -64,18 +64,43 @@ function travelRevision(document, name) {
       chart_placements:[{section:1,chart}]}};
 }
 
-async function checkTravel(viewer, path, revision) {
-  const saved=await api(viewer,path+"?revision="+revision,200);
+async function checkTravel(viewer, path, revision, updated=false) {
+  const saved=await api(viewer,path,200);
+  const exact=await api(viewer,path+"?revision="+revision,200);
+  assert.equal(exact.id,revision);
+  assert.deepEqual(exact.spreadsheet,saved.spreadsheet);
   assert.equal(saved.id,revision);
   const sheet=saved.spreadsheet.tables[0].sheets[0];
   const amounts=sheet.cells.filter(c=>c.formula).map(c=>[c.formula,c.result.value]);
-  assert.deepEqual(amounts,[["=C2*D2",2000],["=C3*D3",3000],["=C4*D4",1500]]);
+  assert.deepEqual(amounts,[["=C2*D2",2000],["=C3*D3",3000],["=C4*D4",updated?2000:1500]]);
   const table=viewer.locator(".reader-section .native-table");
   const cell=(row,column)=>table.locator('[data-native-row="'+row+'"][data-native-column="'+column+'"]');
-  for(const [i,total] of [2000,3000,1500].entries()) assert.equal(await cell(i+1,4).innerText(),String(total));
-  assert.equal(await cell(7,1).innerText(),"6500");
+  for(const [i,total] of [2000,3000,updated?2000:1500].entries()) assert.equal(await cell(i+1,4).innerText(),String(total));
+  assert.equal(await cell(7,1).innerText(),updated?"7000":"6500");
   const bars=await viewer.locator(".reader-section [data-chart-mark]").evaluateAll(els=>els.map(el=>el.getAttribute("aria-label")));
-  assert.deepEqual(bars.sort(),["金額 / 営業: 3500 円","金額 / 開発: 3000 円"]);
+  assert.deepEqual(bars.sort(),[updated?"金額 / 営業: 4000 円":"金額 / 営業: 3500 円","金額 / 開発: 3000 円"]);
+  return saved.spreadsheet;
+}
+
+async function reviseTravel(owner,approver,viewer,path,name,initial) {
+  const first=initial.published;
+  const saved=await checkTravel(viewer,path,first);
+  const body={title:name,expected:initial.sequence};
+  await api(owner,path+"/revisions",409,"POST",{...body,sections:[{heading:"検証",text:name}]});
+  const next=await api(owner,path+"/revisions",201,"POST",{...body,...travelRevision(initial.id,name,4)});
+  assert.notEqual(first,next.draft);
+  const pending=await api(viewer,path,200);
+  assert.equal(pending.id,first);
+  assert.deepEqual(pending.spreadsheet,saved);
+  const current=await api(approver,path+"/votes",200,"POST",{revision:next.draft,accept:true,expected:next.sequence});
+  assert.equal(current.published,next.draft);
+  await viewer.reload();
+  await viewer.getByRole("heading",{name,exact:true,level:1}).waitFor();
+  await checkTravel(viewer,path,current.published,true);
+  const old=await api(owner,path+"/versions/"+first,200);
+  assert.equal(old.id,first);
+  assert.deepEqual(old.spreadsheet,saved);
+  return current.published;
 }
 
 async function openListedDocument(article, name, id) {
@@ -141,7 +166,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   advance("文書表示");
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor();
   assert.equal((await api(viewer,path,200)).document,doc.id);
-  if(native) await checkTravel(viewer,path,published.published);
+  const latest=native && await reviseTravel(owner,approver,viewer,path,name,published);
   const observeRevocation = localProbe && await localProbe.observeReader({
     api, owner, viewer, title:name, document:doc.id, revision:published.published, guideCapture,
   });
@@ -153,7 +178,10 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
     await observeRevocation();
   }
   await api(viewer,path,404);
-  if(native) await api(viewer,path+"?revision="+published.published,404);
+  if(native){
+    assert.equal(revoked.status,"取消済み");
+    for(const id of [published.published,latest])await api(viewer,path+"?revision="+id,404);
+  }
   await checkpoint?.("revocation-owner", owner);
   await checkpoint?.("revocation-viewer", viewer);
   await viewer.reload();
@@ -161,17 +189,23 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   await viewer.locator(".workspace").waitFor();
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor({state:"hidden"});
   await checkpoint?.("returned", viewer);
-  return {approved:allowed.status, revoked:revoked.status};
+  const proof=native ? require("node:crypto").createHash("sha256")
+    .update([name,author,lead,reader,doc.id,published.published,latest,request.id].join("/")).digest("hex") : null;
+  return {approved:allowed.status, revoked:revoked.status, proof};
 }
 async function main(config) {
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
+    const portal = new URL(config.portal);
+    assert.equal(portal.protocol,"https:");
+    assert.match(portal.hostname,/^[a-z0-9-]+\.cloudfront\.net$/);
     const marker = await browser.newPage();
     const deployed = await (await marker.request.get(new URL("release.json?sha="+config.sha,config.portal).href)).json();
     assert.equal(deployed.sha,config.sha);
     advance("三人のログイン");
     const [owner,approver,viewer] = await Promise.all(config.accounts.map(a => openSession(browser,config.portal,a)));
+    for(const page of [owner,approver,viewer]) assert.equal(new URL(page.url()).origin,portal.origin);
     advance("入口確認");
     const origin = new URL(config.origin);
     assert.equal(origin.protocol,"https:");
@@ -181,7 +215,7 @@ async function main(config) {
     const direct = await marker.request.get(endpoint.href,{headers:{Authorization:"Bearer "+token},maxRedirects:0});
     assert.equal(direct.status(),403);
     assert.equal(typeof config.native,"boolean");
-    await lifecycle(owner,approver,viewer,config.marker,null,null,null,config.native);
+    const result=await lifecycle(owner,approver,viewer,config.marker,null,null,null,config.native);
     advance("別タブの本人確認");
     const tab = await viewer.context().newPage();
     await tab.goto(config.portal);
@@ -193,7 +227,7 @@ async function main(config) {
     assert.ok((await api(approver,"me",200)).subject);
     const checks=["入口","公開承認","閲覧承認","実ナビ","失効","別タブ"];
     if(config.native)checks.push("表計算の公開値・集計・棒グラフ・版指定の失効");
-    process.stdout.write(JSON.stringify({sha:config.sha, checks}));
+    process.stdout.write(JSON.stringify({sha:config.sha, checks,...(config.native?{native_revisions:result.proof}:{})}));
   } finally { await browser.close(); }
 }
 async function localLifecycle(browser, origin, {name="FT-ローカル検証",prepare,checkpoint,guideCapture,native=false} = {}) {
