@@ -773,7 +773,7 @@ class Workbook(Data):
         strict=True,
         json_schema_extra={
             "x-normalized-max-bytes": MAX_BYTES,
-            "description": "正規化したmodel_dump_json()のUTF-8バイト数が100,000以内。",
+            "description": f"正規化したmodel_dump_json()のUTF-8バイト数が{MAX_BYTES:,}以内。",
         },
     )
 
@@ -816,7 +816,7 @@ class Workbook(Data):
         ):
             raise ValueError("文書とグラフの参照が一致しません。")
         if len(self.model_dump_json().encode()) > MAX_BYTES:
-            raise ValueError("表計算データは100 KB以内にしてください。")
+            raise ValueError(f"表計算データは{MAX_BYTES // 1000} KB以内にしてください。")
         return self
 
 
@@ -926,12 +926,24 @@ def verified(data, document, *, stored_digest=None, sections=None):
 
 
 def native_enabled():
-    """共同互換性床を配備するまでは、明示した隔離データだけで有効化する。"""
-    return (
-        os.environ.get("FUMITSUGI_NATIVE_SPREADSHEETS") == "1"
-        and bool(os.environ.get("WIKI_DB"))
-        and bool(os.environ.get("WIKI_OBJECTS"))
-        and not any(os.environ.get(key) for key in ("DSQL_HOST", "BODY_BUCKET", "FUMITSUGI_SOURCE_SHA"))
+    """隔離データ、または共同床と登録後のG6を照合したAPI版に限り編集を許可する。"""
+    env = os.environ
+    if env.get("FUMITSUGI_NATIVE_SPREADSHEETS") != "1":
+        return False
+    local = (env.get("WIKI_DB"), env.get("WIKI_OBJECTS"))
+    remote = (env.get("DSQL_HOST"), env.get("BODY_BUCKET"), env.get("FUMITSUGI_SOURCE_SHA"))
+    if any(local):
+        return all(local) and not any(remote)
+    floor = env.get("FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN", "")
+    activation = env.get("FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN", "")
+    return bool(
+        all(remote)
+        and env.get("FUMITSUGI_NATIVE_SPREADSHEET_FORMAT") == "2"
+        and re.fullmatch("[a-f0-9]{40}", env["FUMITSUGI_SOURCE_SHA"])
+        and re.fullmatch("[a-f0-9]{64}", env.get("FUMITSUGI_SHARED_READER_SHA256", ""))
+        and re.fullmatch("[1-9][0-9]*", floor)
+        and re.fullmatch("[1-9][0-9]*", activation)
+        and floor != activation
     )
 
 

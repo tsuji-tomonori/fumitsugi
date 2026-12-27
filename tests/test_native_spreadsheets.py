@@ -501,13 +501,46 @@ def test_native_spreadsheet_draft_and_recovery(table_client, monkeypatch, tmp_pa
 
 
 def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
-    """共同床の実配備確認までは配備版でflagを指定しても活性化せず、旧クライアントの省略を拒否する。"""
+    """本番では配備元・共同床・登録後の検証を伴う対応版のみ編集でき、旧クライアントの省略を拒否する。"""
     client = table_client
     doc = create(client, approval=False)
     native = managed_workbook(doc["id"])
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
     from packages.backend.src.spreadsheet import native_enabled
 
+    with monkeypatch.context() as environment:
+        production = {
+            "FUMITSUGI_NATIVE_SPREADSHEETS": "1",
+            "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": "2",
+            "FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN": "17",
+            "FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN": "18",
+            "FUMITSUGI_SOURCE_SHA": "a" * 40,
+            "FUMITSUGI_SHARED_READER_SHA256": "1" * 64,
+            "DSQL_HOST": "synthetic.invalid",
+            "BODY_BUCKET": "synthetic-should-not-contact",
+        }
+        for key, value in production.items():
+            environment.setenv(key, value)
+        assert not native_enabled()
+        environment.delenv("WIKI_DB")
+        environment.delenv("WIKI_OBJECTS")
+        assert native_enabled()
+        for key, value in production.items():
+            environment.delenv(key)
+            assert not native_enabled()
+            environment.setenv(key, value)
+        for key, invalid in (
+            ("FUMITSUGI_NATIVE_SPREADSHEETS", "0"),
+            ("FUMITSUGI_NATIVE_SPREADSHEET_FORMAT", "1"),
+            ("FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN", "0"),
+            ("FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN", "17"),
+            ("FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN", "18.0"),
+            ("FUMITSUGI_SOURCE_SHA", "x" * 40),
+            ("FUMITSUGI_SHARED_READER_SHA256", "a" * 63),
+        ):
+            environment.setenv(key, invalid)
+            assert not native_enabled()
+            environment.setenv(key, production[key])
     with monkeypatch.context() as environment:
         environment.setenv("BODY_BUCKET", "synthetic-should-not-contact")
         assert not native_enabled()
@@ -540,8 +573,8 @@ def test_native_spreadsheet_production_flag_denied(table_client, monkeypatch):
     assert database() == before
 
 
-def test_native_managed_formula_authoritative_http(table_client, monkeypatch):
-    """同じ式正本で再計算し、虚偽結果・遅延結果・旧形式への降格をHTTPと確定行で拒否する。"""
+def test_native_managed_formula_authoritative_http(table_client, monkeypatch, tmp_path):
+    """同じ式正本で再計算し、虚偽結果・時間切れ・遅延結果・旧形式への降格をHTTPと確定行で拒否する。"""
     from packages.model.src.spreadsheet_formula import recalculate
 
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
@@ -582,6 +615,19 @@ def test_native_managed_formula_authoritative_http(table_client, monkeypatch):
     changed = valid["tables"][0]["sheets"][0]
     changed["cells"][1]["input"]["value"] = 3
     valid["tables"][0]["sheets"][0] = recalculate(changed)[0]
+    from packages.model.src import spreadsheet_formula as formula
+
+    objects = tmp_path / "objects"
+    old_files = {p.relative_to(objects): p.read_bytes() for p in objects.rglob("*") if p.is_file()}
+    old_database = database()
+    tick = iter((100.0, 105.0))
+    with monkeypatch.context() as m:
+        m.setattr(formula, "monotonic", lambda: next(tick, 105.0))
+        timed_out = submit(client, doc, payload(doc, valid))
+    assert timed_out.status_code == 422 and "計算時間" in timed_out.text
+    assert database() == old_database
+    assert {p.relative_to(objects): p.read_bytes() for p in objects.rglob("*") if p.is_file()} == old_files
+    assert view(client, doc).json()["spreadsheet"] == existing
     accepted = submit(client, doc, payload(doc, valid))
     assert accepted.status_code == 201, accepted.text
     latest = view(client, accepted.json()).json()["spreadsheet"]
@@ -655,7 +701,7 @@ def test_native_value_schema_contract():
     assert observed["time"]["pattern"] == TIME_PATTERN and observed["datetime"]["pattern"] == DATETIME_PATTERN
     assert observed["date"]["x-calendar-validation"] == "date.fromisoformat"
     assert Value.model_validate({"kind": "date", "value": "20240229"}).value == "20240229"
-    assert Workbook.model_json_schema()["x-normalized-max-bytes"] == MAX_BYTES == 100_000
+    assert Workbook.model_json_schema()["x-normalized-max-bytes"] == MAX_BYTES == 500_000
     from packages.backend.src.spreadsheet import Sheet
 
     clock = Sheet.model_json_schema()
@@ -1125,7 +1171,7 @@ def test_native_derivation_digest_fixed_and_tamper_rejected(table_client, monkey
         assert row["native_derivation"] == receipt
     assert view(client, doc).json()["spreadsheet"] == native
     with monkeypatch.context() as other:
-        other.setitem(native_review.DERIVATIONS, 1, lambda _: "f" * 64)
+        other.setitem(native_review.DERIVATIONS, receipt["version"], lambda _: "f" * 64)
         assert view(client, doc).status_code == 409
         assert client.get(f"/api/documents/{doc['id']}/versions/{revision}").status_code == 409
     for marker in ({"version": True, "digest": receipt["digest"]}, {"version": 1, "digest": "a" * 64}, None):
@@ -1136,7 +1182,7 @@ def test_native_derivation_digest_fixed_and_tamper_rejected(table_client, monkey
             modified["native_derivation"] = marker
         target.write_text(json.dumps(modified, ensure_ascii=False))
         assert view(client, doc).status_code == 409
-    unknown = {"version": 2, "digest": receipt["digest"]}
+    unknown = {"version": 999, "digest": receipt["digest"]}
     target.write_text(json.dumps(body | {"native_derivation": unknown}, ensure_ascii=False))
     with store.transaction() as db:
         altered = db.get("rev", revision)

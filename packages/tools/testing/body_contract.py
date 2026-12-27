@@ -333,7 +333,7 @@ SCHEMA_DIGESTS = {
     "ValidationRule": "9cabdadcdeae6ae2b694d5cbffb00b059bf7e7577e4de53fe63487cdc4b1baf4",
     "Value": "a6b48c4486f15ee1f445d8f3325fa19afeaeeca26a8dce47c839b0be026b9834",
     "Vote": "e473b814a2f59ff43328c1c8c7909df199ae2cd6899cf107a079bb1c1ccac5a5",
-    "Workbook": "69df39ee121faef3297a53d01b624bfefed5d620e17b16959270a768f3fa4f33",
+    "Workbook": "9d387d19934b15e03a0bb926a6ac374a9ddc89227f4fce30ad9895b237f6ce3b",
 }
 
 

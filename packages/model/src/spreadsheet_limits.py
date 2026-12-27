@@ -4,7 +4,8 @@ ROWS = 1000
 COLUMNS = 100
 CELLS = 5000
 CELL_TEXT = 8000
-WORKBOOK_BYTES = 100_000
+WORKBOOK_BYTES = 500_000
+PASTE_BYTES = 100_000
 TABLES = 20
 SHEETS = 10
 MERGES = 100
@@ -12,6 +13,8 @@ FORMULA_TEXT = 2000
 FORMULA_TOKENS = 512
 FORMULA_DEPTH = 48
 FORMULA_OPERATIONS = 100_000
+# 1秒の再計算p95目標と30秒のAPI実行制限とは別の、確定停止用の協調的な上限。
+FORMULA_SECONDS = 5
 FORMULA_REFERENCES = 5000
 FORMULAS = 1000
 PIVOT_OUTPUT = 5000
@@ -37,6 +40,7 @@ def capacity():
         "cells": CELLS,
         "cell_text": CELL_TEXT,
         "workbook_bytes": WORKBOOK_BYTES,
+        "paste_bytes": PASTE_BYTES,
         "tables": TABLES,
         "sheets": SHEETS,
         "merges": MERGES,
@@ -44,6 +48,7 @@ def capacity():
         "formula_tokens": FORMULA_TOKENS,
         "formula_depth": FORMULA_DEPTH,
         "formula_operations": FORMULA_OPERATIONS,
+        "formula_seconds": FORMULA_SECONDS,
         "formula_references": FORMULA_REFERENCES,
         "formulas": FORMULAS,
         "pivot_output": PIVOT_OUTPUT,

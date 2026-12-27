@@ -87,16 +87,21 @@
   },
   "UI-188": {
     "role": "執筆する人",
-    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。表を参照しているグラフがある場合は、先にグラフの削除を確定してください。対象の表を選び、削除を確定して本文を保存します。",
+    "guide": "表の位置とIDを確認して移動・複製・削除します。複製先と元表は別々に管理します。対象表を参照するグラフがある場合は「グラフを削除」から「グラフ削除を確定」を選びます。対象の表を選んで「表を削除」から「削除を確定」へ進みます。即時公開できる文書の場合は「公開へ」「即時公開する」と進み、保持対象の表が表示されることを確認します。",
     "images": [
       "native-placement-duplicate",
       "native-placement-move",
-      "native-placement-delete"
+      "native-placement-delete",
+      "native-managed-delete-blocked",
+      "native-managed-delete-graph",
+      "native-managed-delete-confirm",
+      "native-managed-delete-saved"
     ],
     "cases": [
-      "placement-duplicate-move-delete"
+      "placement-duplicate-move-delete",
+      "managed-table-removal-readback"
     ],
-    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。管理表の削除記録・参照中グラフ・旧版保全・再送・権限境界はQA-352の実HTTPで検証し、管理表削除画面の専用撮影は未確認。"
+    "gap": "隔離画面は複製先の別ID・移動・削除の取消と確定・公開版不変。公開済み管理表はグラフ参照中の拒否、グラフ確定削除、対象表の確定削除、公開後の保持表と旧版原本の実HTTP照合を専用画面で検査。再送・権限境界と原本バイト保持はQA-352の実HTTPで独立検証。"
   },
   "UI-189": {
     "role": "執筆する人",
@@ -303,7 +308,7 @@
       "formula-1280",
       "formula-320"
     ],
-    "gap": "隔離画面は2000文字超の拒否。演算数・参照数・依存・式数等の上限は独立受入試験で実測。"
+    "gap": "隔離画面は2000文字超の拒否。5秒の協調計算期限、演算数・参照数・依存・式数の上限は独立受入試験で確認し、時間切れ時は確定しない。"
   },
   "UI-204": {
     "role": "執筆する人・閲覧する人",
@@ -1003,7 +1008,7 @@
       "perf-1280",
       "perf-768"
     ],
-    "gap": "隔離した合法な240行×20列・保存セル720個の実操作。初期候補1000×20は現容量超過であり測定しない。各幅30回の入力/派生処理の生計測は別証跡で、閾値未達ならそのまま記録する。"
+    "gap": "空欄を含む1,000行×20列、実セル3,000個で測定。各幅30回の入力と集計・グラフ更新を別証跡に残す。タブレット相当幅はエミュレーション。"
   },
   "UI-272": {
     "role": "執筆する人",
@@ -1051,7 +1056,7 @@
   },
   "UI-280": {
     "role": "執筆する人・承認する人・閲覧する人",
-    "guide": "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。 閲覧権限のある最新版を検索し、AI回答の引用した版・セルを開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。",
+    "guide": "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。 閲覧権限のある最新版を検索し、AI回答の引用から明細E4を開きます。総計を検索し、検索結果とAI回答の両方から同じ公開版の総計D9を開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。",
     "images": [
       "travel-parent-initial-published",
       "travel-parent-pending-old",
@@ -1069,9 +1074,13 @@
       "travel-independent-old-archive",
       "travel-parent-search-current",
       "travel-parent-exact-citation",
+      "travel-parent-pivot-citation",
+      "travel-parent-pivot-search",
       "travel-parent-immediate-published",
       "travel-independent-search-current",
       "travel-independent-exact-citation",
+      "travel-independent-pivot-citation",
+      "travel-independent-pivot-search",
       "travel-independent-immediate-published"
     ],
     "cases": [
@@ -1079,5 +1088,20 @@
       "travel-independent"
     ],
     "gap": "実HTTPの保存版・旧版・差戻し中・承認済み新版と閲覧描画の値を独立期待式で照合。 検索・AI引用・即時公開・失効は実HTTPの版と対象セル、403/404で確認。"
+  },
+  "UI-281": {
+    "role": "執筆する人・読む人",
+    "guide": "整形編集中も公開後も、表の『次のページ』『末尾へ』で目的の行を開けます。矢印キーで選択を隣のページへ移し、先頭へ戻るときは『先頭へ』を押します。",
+    "images": [
+      "native-pages-editor",
+      "native-pages-reader",
+      "native-pages-editor-768",
+      "native-pages-reader-768"
+    ],
+    "cases": [
+      "perf-1280",
+      "perf-768"
+    ],
+    "gap": "1,000行×20列の先頭と末尾、キー移動、保存後の読者表示を確認。実機は未測定。"
   }
 }

@@ -270,7 +270,7 @@ def test_native_rules_http_reject_warn_and_explicit_unlock(table_client, monkeyp
     assert (tmp_path / "objects" / old).read_bytes() == old_bytes
 
 
-def test_native_rule_invalid_combinations_and_formula_fail_closed(expected_error):
+def test_native_rule_invalid_combinations_and_formula_fail_closed(expected_error, monkeypatch):
     """型の排他・境界、無効式と時刻依存、範囲・ID・結合の欠陥を明示拒否する。"""
     g = Grid(new_table(DOC, "規則境界", 5, 5))
     checks = [
@@ -340,6 +340,33 @@ def test_native_rule_invalid_combinations_and_formula_fail_closed(expected_error
     assert rules.warnings(g.sheet)
     with expected_error(ValueError, match="A1"):
         rules.require_valid(g.sheet)
+
+    from packages.model.src import spreadsheet_formula as formula
+
+    now = [100.0]
+    if hasattr(monkeypatch, "set_deadline_clock"):
+        monkeypatch.set_deadline_clock(formula, now)
+    else:
+        monkeypatch.setattr(formula, "monotonic", lambda: now[0])
+    for expression in ("=A1>0", "=A1/0>1"):
+        rule = g.sheet["validation_rules"][0] | {"formula": expression}
+        calc = rules.RuleCalculator(g.sheet)
+        original = calc.evaluate
+
+        def expire(tree, depth=0):
+            try:
+                return original(tree, depth)
+            finally:
+                now[0] = 105.0
+
+        with monkeypatch.context() as m:
+            if hasattr(m, "observe_rule_deadline_after"):
+                m.observe_rule_deadline_after(calc, now, 105.0)
+            else:
+                m.setattr(calc, "evaluate", expire)
+            with expected_error(formula.FormulaLimit, match="計算時間"):
+                rules.expression(calc, g.sheet, rule, (0, 0))
+        now[0] = 100.0
 
 
 def test_native_rule_scope_comparison_and_transition_boundaries(expected_error):

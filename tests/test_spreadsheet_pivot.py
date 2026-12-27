@@ -34,6 +34,21 @@ def test_pivot_typed_hierarchy_totals_and_ratios():
     cols = [c["id"] for c in g.sheet["columns"]]
     before = copy.deepcopy(g.sheet)
     result = p.compute(g.sheet, cfg)
+    assert [line[0]["value"] for line in result["matrix"]] == ["営業", "総務", "総計"]
+    for literal, typed in (
+        ("総計", ()),
+        ("空欄", (("blank", None),)),
+        ("真", (("boolean", True),)),
+        ("偽", (("boolean", False),)),
+        ("数値 1", (("number", 1),)),
+        ("年月 2024-01", (("month", "2024-01"),)),
+        ("エラー #REF!", (("error", "#REF!"),)),
+        ("営業 / A", (("text", "営業"), ("text", "A"))),
+    ):
+        assert p.label(typed) == literal
+        assert p.label((("text", literal),)) == f"「{literal}」"
+    assert p.label((("text", "営業 小計"),)) == "「営業 小計」"
+    assert p.label((("error", "#REF!"),), stored=True) == "エラー:#REF!"
     assert [v["value"] for v in result["matrix"][0][1:]] == [3500, 2, 1750]
     assert result["matrix"][0][1]["rows"] == [g.sheet["rows"][i]["id"] for i in (1, 3)]
     assert result["matrix"][-1][1]["value"] == 6500

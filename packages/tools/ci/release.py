@@ -8,6 +8,12 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
+def native_required():
+    return json.loads((Path(__file__).resolve().parents[3] / "deploy/native-spreadsheet.json").read_text())[
+        "enabled"
+    ]
+
+
 def marker(sha):
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("配備SHAが不正です。")

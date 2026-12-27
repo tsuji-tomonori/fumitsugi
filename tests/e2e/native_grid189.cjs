@@ -245,6 +245,37 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
       assert.equal(await input.isVisible(),true);
       await input.dispatchEvent("compositionend",{data:"日本語"});
     }
+    // Structural operations must not retarget the pending input to an inserted/moved cell.
+    const beforeAxes=await grid.locator('[role=gridcell]').evaluateAll(cells=>cells.map(c=>[
+      c.dataset.gridRow,c.dataset.gridColumn,c.textContent,c.style.width,c.style.height,c.style.position,c.getAttribute("tabindex")
+    ]));
+    const pendingBook=await page.locator("#native-book").inputValue();
+    const pendingDraft=await api("documents/"+doc.id+"/personal-draft");
+    const pendingWrites=[];
+    const observePending=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))pendingWrites.push(r.url())};
+    page.on("request",observePending);
+    for(const label of ["行","列"]){
+      await dialog.getByText(label+"の操作",{exact:true}).click();
+      for(const action of [label+"を挿入",label+"を前へ移動",label+"を後へ移動",label+"の寸法を設定",label+"を自動調整",label+"の固定を設定",label+"を非表示",label+"を再表示",label+"を削除"]){
+        await button(action).click();
+        assert.match(await page.locator("#grid-message").innerText(),/セルの確定または取消を先に実行/,"[grid189-pending-axis-refused] "+action);
+        assert.deepEqual(await grid.locator('[role=gridcell]').evaluateAll(cells=>cells.map(c=>[
+          c.dataset.gridRow,c.dataset.gridColumn,c.textContent,c.style.width,c.style.height,c.style.position,c.getAttribute("tabindex")
+        ])),beforeAxes,action);
+        assert.equal(await input.inputValue(),"日本語",action);
+      }
+      await dialog.getByText(label+"の操作",{exact:true}).click();
+    }
+    await button("行列・セルの操作を元に戻す").click();
+    assert.match(await page.locator("#grid-message").innerText(),/セルの確定または取消を先に実行/);
+    await button("表計算の操作をやり直す").click();
+    assert.match(await page.locator("#grid-message").innerText(),/セルの確定または取消を先に実行/);
+    assert.equal(await page.locator("#native-book").inputValue(),pendingBook);
+    assert.deepEqual(await api("documents/"+doc.id+"/personal-draft"),pendingDraft);
+    assert.deepEqual(pendingWrites,[]);
+    assert.equal(await cell(1,1).getAttribute("tabindex"),"0");
+    page.off("request",observePending);
+    await input.focus();
     await input.press("End");
     await input.press("ArrowLeft");
     assert.equal(await input.evaluate(el=>el.selectionStart),2);
@@ -724,7 +755,7 @@ module.exports.boundsSave=async function boundsSave(browser,origin,width,externa
     assert.equal(Array.from(sheet.cells.find(c=>c.row==="r2"&&c.column==="c1").input.value).length,8000);
     assert.equal(Array.from(read.spreadsheet.tables.at(-1).name).length,200);
 
-    // 行列の最大値は、64KBのセル入力と混在させず100KBの別制約と混同しない。
+    // 行列の最大値は、64KBのセル入力と混在させず500KBの別制約と混同しない。
     const huge=await api("documents","POST",{project:project.id});
     const loaded=page.waitForResponse(r=>r.request().method()==="GET"&&new URL(r.url()).pathname==="/api/documents/"+huge.id+"/personal-draft");
     await page.goto(origin+"#/workspace/"+huge.id);
@@ -768,7 +799,7 @@ module.exports.boundsSave=async function boundsSave(browser,origin,width,externa
   }finally{await context.close();}
 };
 
-// 実画面の変換候補・変換前拒否・100KB保存契約の拒否後保持は別々に観測する。
+// 実画面の変換候補・変換前拒否・500KB保存契約の拒否後保持は別々に観測する。
 module.exports.markdownBounds=async function markdownBounds(page,origin,api,project){
   const doc=await api("documents","POST",{project});
   const resource="documents/"+doc.id;
@@ -805,7 +836,7 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
       assert.equal(await book.inputValue(),before);
     }
     assert.deepEqual(writes,[],"[native-markdown-invalid-no-write]");
-    const oversized=source(1000,1);await body.fill(oversized);
+    const oversized=source(1000,5);await body.fill(oversized);
     await button("変換候補を更新").click();await page.locator("#native-candidate").selectOption("0");
     await button("表計算に変換").click();await button("変換を確定").click();
     const local=await book.inputValue(),localBody=await body.inputValue();
@@ -814,7 +845,7 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
     // error and zero browser writes, then independently submit the same impossible native data
     // as an older client, so the server's 422 and atomic persistence boundary remain tested.
     await button("下書きを保存").click();
-    await page.locator("#operation-status").filter({hasText:"100 KB以内"}).waitFor();
+    await page.locator("#operation-status").filter({hasText:"500 KB以内"}).waitFor();
     assert.deepEqual(writes,[]);
     assert.equal(await book.inputValue(),local);assert.equal(await body.inputValue(),localBody);
     const oversizedBook=JSON.parse(local);
@@ -824,7 +855,7 @@ module.exports.markdownBounds=async function markdownBounds(page,origin,api,proj
       data:{title:"Markdown変換の実境界",text:localBody,expected:doc.sequence,generation:oldDraft.draft?.generation||0,
         spreadsheet:oversizedBook,attachments:[]},
     });
-    assert.equal(failure.status(),422);assert.match(await failure.text(),/100 KB/);
+    assert.equal(failure.status(),422);assert.match(await failure.text(),/500 KB/);
     assert.deepEqual(writes,[]);
     assert.deepEqual(await api(resource+"/personal-draft"),oldDraft,"[native-markdown-oversize-no-persist]");
     await button("表計算の操作を元に戻す").click();
@@ -873,7 +904,7 @@ module.exports.pasteBounds=async function pasteBounds(page,origin,api,project){
     const rows=(r,c)=>Array(r).fill(Array(c).fill("x").join("\t")).join("\n");
     const hundredKB=("x".repeat(7999)+"\n").repeat(12)+"x".repeat(4000);
     assert.equal(Buffer.byteLength(hundredKB),100000);
-    for(const [raw,message] of [[rows(61,82),"行列数の上限"],[rows(50,100),"保存容量"],[hundredKB,"保存容量"],[hundredKB+"x","100KB以内"]]){
+    for(const [raw,message] of [[rows(61,82),"行列数の上限"],[rows(50,100),"保存容量"],[hundredKB+"x","100KB以内"]]){
       await input.fill(raw);await button("TSVを値として貼り付け").click();
       await page.locator("#grid-message").filter({hasText:message}).waitFor();
       assert.equal(await input.inputValue(),raw,"[grid-paste-invalid-input-kept]");
@@ -882,6 +913,9 @@ module.exports.pasteBounds=async function pasteBounds(page,origin,api,project){
       assert.equal(await first.innerText(),"先頭");
       assert.equal(await book.inputValue(),original);
     }
+    await input.fill(hundredKB);await button("TSVを値として貼り付け").click();
+    assert.equal((await first.innerText()).length,7999);
+    await button("行列・セルの操作を元に戻す").click();assert.equal(await first.innerText(),"先頭");
     assert.deepEqual(writes,[],"[grid-paste-before-save-no-write]");
     await button("本文へ反映して戻る").click();
     const local=JSON.parse(await book.inputValue()).tables[0].sheets[0];

@@ -316,3 +316,34 @@ def test_split_guide_range_evidence(tmp_path, monkeypatch, expected_error):
     (root / COMMANDS["guides"][0]).write_text("changed")
     with expected_error(ValueError, match="SHA"):
         ranges.check_report(full, source, root, 1, full_receipt)
+
+
+def test_managed_removal_guide_unit(expected_error):
+    """既存表の実削除に必要な案内・撮影・保存結果を削除や誤リンクから守る。"""
+    from copy import deepcopy
+    from pathlib import Path
+
+    from packages.tools.ci import native_guide_index as guide
+
+    rows, _ = guide.definitions()
+    source = Path("tests/e2e/native_guide_gaps100.cjs").read_text(encoding="utf-8")
+    guide.validate_managed_removal(rows, source)
+    for attr, value in (
+        ("images", guide.MANAGED_REMOVAL_SHOTS[0]),
+        ("cases", guide.MANAGED_REMOVAL_CASE),
+    ):
+        missing = deepcopy(rows)
+        missing["UI-188"][attr].remove(value)
+        with expected_error(ValueError, match="UI-188"):
+            guide.validate_managed_removal(missing, source)
+    wrong = deepcopy(rows)
+    wrong["UI-188"]["guide"] = wrong["UI-188"]["guide"].replace("グラフ削除を確定", "グラフを取消")
+    with expected_error(ValueError, match="UI-188"):
+        guide.validate_managed_removal(wrong, source)
+    for marker in (
+        '"native-managed-delete-saved"',
+        "assert.deepEqual(after.removed_tables,[target])",
+        "assert.deepEqual(archived.spreadsheet,initial.spreadsheet)",
+    ):
+        with expected_error(ValueError, match="UI-188"):
+            guide.validate_managed_removal(rows, source.replace(marker, '"unrelated"'))

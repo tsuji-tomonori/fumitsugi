@@ -1433,7 +1433,7 @@ def write(out, requirements, *, verify=False):
         status = "設計の生成のみ。実行結果と画像は未確認。"
     from packages.tools.ci.native_guide_index import write as write_native_guide
 
-    write_native_guide(out, user, source=source if verify else None)
+    write_native_guide(out, user, active=active, evidence=evidence, source=source if verify else None)
     missing_screens = sum(not row["screens"] for row in user.values())
     missing_guides = sum(not (row["guide"] or row.get("public_guide")) for row in user.values())
     public_guides = sum(bool(row.get("public_guide")) for row in user.values())
@@ -1451,7 +1451,7 @@ def write(out, requirements, *, verify=False):
         "画像のない条件を合格扱いせず、実行工程の成功と個別の画面・検査結果を区別します。",
         f"通常利用者向け{len(normal)}条件・隔離案内{isolated}条件。個別ブラウザー観測点：{len(normal) - len(missing_checks)}/{len(normal)}条件。",
         f"個別ブラウザー観測点未登録：{len(missing_checks)}条件。画像・受入試験だけでは条件ごとの表示・保存・権限境界の全実測を保証しません。",
-        "[本番OFFのネイティブ表・共同OFFの隔離操作索引](native-guide-traceability.md)（通常案内の件数に含めない）。",
+        "[表計算の操作と受入条件・証跡（#186）](native-guide-traceability.md)（通常案内の件数に含めない）。",
         f"案内・画面の登録網羅：{completeness}。",
         status,
         "",

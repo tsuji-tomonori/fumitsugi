@@ -181,6 +181,98 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     await coverage.checkpoint("guide-gaps-editor",page);
     await coverage.checkpoint("guide-gaps-reader",reading);
     await reading.close();
-    return ["placement-duplicate-move-delete","foreign-reference-before-save","formula-structure-protected","atomic-object-write-retry"];
+    await managedRemoval(context,api,origin,errors,capture);
+    return ["placement-duplicate-move-delete","foreign-reference-before-save","formula-structure-protected","atomic-object-write-retry","managed-table-removal-readback"];
   }finally{await context.close();}
 };
+
+// UI-188: 既に公開済みの管理表だけを削除する。未保存の複製表を削除する試験とは別条件。
+async function managedRemoval(context,api,origin,errors,capture){
+  const group=await api("groups",201,"POST",{name:"合成・管理表削除100",kind:"プロジェクト",leaders:["browser-user"]});
+  const doc=await api("documents",201,"POST",{project:group.id});
+  const path="documents/"+doc.id,target=doc.id+"/managed",other=doc.id+"/retained",chart=doc.id+"/chart";
+  const marker=id=>"<!--表計算:"+id+"-->",graph=id=>"<!--グラフ:"+id+"-->";
+  const table=(id,name,value)=>({id,name,sheets:[{id:"sheet",name:"明細",calculation_version:1,
+    rows:[{id:"r1"},{id:"r2"}],columns:[{id:"c1"},{id:"c2"}],cells:[
+      {row:"r1",column:"c1",input:{kind:"text",value:"項目"}},
+      {row:"r1",column:"c2",input:{kind:"text",value:"金額"}},
+      {row:"r2",column:"c1",input:{kind:"text",value:"合成値"}},
+      {row:"r2",column:"c2",input:{kind:"number",value}}
+    ]}]});
+  const sections=[{heading:"削除する管理表",text:"合成の前文\n"+marker(target)+"\n"+graph(chart)},
+    {heading:"保持する管理表",text:"合成の保持本文\n"+marker(other)}];
+  const spreadsheet={format_version:1,document:doc.id,tables:[table(target,"削除対象",100),table(other,"保持対象",200)],
+    placements:[{section:1,table:target},{section:2,table:other}],
+    chart_views:[{id:chart,table:target,sheet:"sheet",range:{first_row:"r1",last_row:"r2",first_column:"c1",last_column:"c2"},
+      kind:"bar",category:"c1",series:[{field:"c2",name:"金額",color:"#2458b8"}],title:"削除対象グラフ",alt:"合成金額",unit:"円"}],
+    chart_placements:[{chart,section:1}]};
+  const published=await api(path+"/revisions",201,"POST",{title:"管理表削除100",expected:doc.sequence,sections,spreadsheet});
+  const initial=await api(path,200),oldVersion=published.published;
+  const page=await context.newPage();
+  try{
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.addInitScript(()=>localStorage.setItem("access","browser-fixture"));
+    await page.goto(origin+"#/workspace/"+doc.id);
+    const body=page.locator("#body");await body.waitFor({timeout:60000});
+    const book=()=>page.locator("#native-book").inputValue().then(JSON.parse);
+    const button=name=>page.getByRole("button",{name,exact:true});
+    const before=await book(),text=await body.inputValue(),writes=[];
+    page.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/api/"+path)&&r.method()!=="GET")writes.push(r.method())});
+    assert.deepEqual(before,initial.spreadsheet);
+    await page.locator("#native-tools > summary").click();
+    await page.locator("#native-existing").selectOption(target);
+    const confirm=page.getByRole("dialog",{name:"表計算の削除確認"});
+    await button("表を削除").click();
+    await confirm.getByRole("button",{name:"削除を確定",exact:true}).click();
+    const status=page.locator("#native-status");
+    await status.filter({hasText:"この表を参照するグラフは先に削除してください。"}).waitFor({state:"attached"});
+    assert.deepEqual(await book(),before);assert.equal(await body.inputValue(),text);
+    await confirm.getByRole("button",{name:"削除を取消",exact:true}).click();
+    assert.deepEqual(writes,[]);
+    await capture(page,"native-managed-delete-blocked",status);
+    await page.setViewportSize({width:390,height:844});
+    await page.getByText("グラフの挿入・編集",{exact:true}).click();
+    await page.locator("#native-chart-existing").selectOption(chart);
+    await button("グラフを削除").click();
+    const graphConfirm=page.getByRole("dialog",{name:"グラフの削除確認"});
+    await capture(page,"native-managed-delete-graph",graphConfirm.getByRole("button",{name:"グラフ削除を確定",exact:true}));
+    await graphConfirm.getByRole("button",{name:"グラフ削除を確定",exact:true}).click();
+    assert.deepEqual((await book()).tables,before.tables);
+    assert.equal((await book()).chart_views.length,0);
+    assert.ok(!(await body.inputValue()).includes(graph(chart)));
+    await page.locator("#native-existing").selectOption(target);
+    await button("表を削除").click();
+    await capture(page,"native-managed-delete-confirm",confirm.getByRole("button",{name:"削除を確定",exact:true}));
+    await confirm.getByRole("button",{name:"削除を確定",exact:true}).click();
+    const retained=before.tables.find(t=>t.id===other),after=await book();
+    assert.deepEqual(after.tables,[retained]);assert.deepEqual(after.removed_tables,[target]);
+    assert.ok(!(await body.inputValue()).includes(marker(target)));
+    assert.ok((await body.inputValue()).includes(marker(other)));
+    assert.deepEqual(writes,[]);assert.deepEqual((await api(path,200)).spreadsheet,initial.spreadsheet);
+    await button("公開へ").click();
+    const changed=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+path+"/revisions");
+    await page.getByRole("dialog",{name:"公開内容を確認",exact:true}).getByRole("button",{name:"即時公開する",exact:true}).click();
+    const response=await changed;assert.equal(response.status(),201,await response.text());
+    const saved=await response.json(),current=await api(path,200),archived=await api(path+"/versions/"+oldVersion,200);
+    assert.deepEqual(writes,["POST"]);assert.equal(saved.sequence,published.sequence+1);
+    assert.equal(current.id,saved.published);assert.notEqual(current.id,oldVersion);
+    assert.deepEqual(current.spreadsheet.tables,[retained]);assert.deepEqual(current.spreadsheet.removed_tables,[target]);
+    assert.deepEqual(archived.spreadsheet,initial.spreadsheet);assert.deepEqual(archived.sections,initial.sections);
+    assert.ok(current.sections[1].text.includes("合成の保持本文"));
+    // A fresh reader page avoids the editor's post-publication route refresh and
+    // independently observes the published result under the separate reader role.
+    const reader=await context.newPage();
+    try{
+      reader.on("pageerror",error=>errors.push(error.message));
+      await reader.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+      await reader.setViewportSize({width:390,height:844});
+      await reader.goto(origin+"#/documents/"+doc.id);
+      const retainedView=reader.locator(".reader-section").filter({hasText:"合成の保持本文"}).locator(".native-table");
+      await retainedView.waitFor({timeout:60000});assert.match(await retainedView.innerText(),/200/);
+      assert.equal(await reader.locator(".native-table").count(),1);
+      await capture(reader,"native-managed-delete-saved",retainedView);
+      await coverage.checkpoint("guide-managed-delete-readback",reader);
+    }finally{await reader.close()}
+
+  }finally{await page.close()}
+}

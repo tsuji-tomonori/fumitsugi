@@ -27,6 +27,8 @@ STAGES = [
     "updated-published",
     "search-current",
     "exact-citation",
+    "pivot-citation",
+    "pivot-search",
     "old-archive",
     "immediate-published",
 ]
@@ -102,13 +104,13 @@ def drawn(receipt, values, version):
     require(matrix[0][0] == "行項目" and matrix[0][-1].startswith("総計 / 合計"), "集計見出しが一致しません。")
     months = []
     for text in matrix[0][1:-1]:
-        match = re.fullmatch(r"text:(\S+) / 合計 E 金額", text)
+        match = re.fullmatch(r"(\S+) / 合計 E 金額", text)
         require(match is not None, "月項目が一致しません。")
         months.append(match[1])
     require(set(months) == set(values["months"]) and len(months) == len(set(months)), "月の重複または欠落。")
     rows = dict((line[0], line[1:]) for line in matrix[1:])
     target = {
-        "text:" + dept: [
+        dept: [
             str(values["cross"][dept + "/" + month]) if dept + "/" + month in values["cross"] else "該当なし"
             for month in months
         ]
@@ -123,7 +125,7 @@ def drawn(receipt, values, version):
         and len(marks) == len(values["departments"]),
         "グラフ系列数が一致しません。",
     )
-    expected_marks = [f"部署金額 / text:{dep}: {amount} 円" for dep, amount in values["departments"].items()]
+    expected_marks = [f"部署金額 / {dep}: {amount} 円" for dep, amount in values["departments"].items()]
     require(sorted(marks) == sorted(expected_marks), "グラフの値が集計結果と一致しません。")
 
 
@@ -146,7 +148,8 @@ def check_measurements(measurements, checkout=Path("."), *, cases=None):
         fields(
             receipt,
             "case width document touchEmulated physicalDevice stages horizontal oldVersion newVersion old new "
-            "firstStored newStored archiveStored oldDraw pendingDraw rejectedDraw newDraw search citation immediate revoked",
+            "firstStored newStored archiveStored oldDraw pendingDraw rejectedDraw newDraw search citation "
+            "aggregateCitation aggregateSearch immediate revoked",
         )
         fields(receipt["horizontal"], "scroll content viewport")
         fields(receipt["search"], "document revision")
@@ -204,6 +207,20 @@ def check_measurements(measurements, checkout=Path("."), *, cases=None):
             ),
             "引用の版またはセル参照がずれています。",
         )
+        for key in ("aggregateCitation", "aggregateSearch"):
+            require(
+                exact(
+                    receipt[key],
+                    {
+                        "document": receipt["document"],
+                        "revision": new_version,
+                        "row": 8,
+                        "column": 3,
+                        "value": new["total"],
+                    },
+                ),
+                "検索・AI引用から開いた総計セルの版・位置・金額が一致しません。",
+            )
         require(
             exact(receipt["immediate"]["total"], new["total"])
             and exact(receipt["revoked"], {"reader": 404, "editor": 403}),

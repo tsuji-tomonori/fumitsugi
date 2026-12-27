@@ -177,8 +177,8 @@ def deployment_configuration(graph_file: Path, native_file: Path, pins):
         "approval_graph": json.loads(graph_file.read_text(encoding="utf-8")),
         "native_spreadsheet": json.loads(native_file.read_text(encoding="utf-8")),
     }
-    coordinated_configuration(config, pins)
-    if config["native_spreadsheet"]["enabled"]:
-        # 表計算の書込みは現在の実装では隔離試験環境だけに限定される。
-        raise ValueError("ネイティブ表計算の本番編集はまだ有効化できません。")
+    floor = coordinated_configuration(config, pins)
+    native = config["native_spreadsheet"]
+    if native["enabled"] and native["activation_run"] == floor["production_run"]:
+        raise ValueError("表計算の有効化には共同床を登録した後の本番検証が必要です。")
     return config

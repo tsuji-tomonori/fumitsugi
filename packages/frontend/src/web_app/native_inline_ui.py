@@ -82,6 +82,20 @@ def render(block, table, enabled, position=None):
                 "計算時点（UTC）: " + sheet["calculation_at"] + " / " + sheet["calculation_zone"],
                 data_formula_clock="true",
             )
+        merges = Merges(sheet)
+        row_positions = data_engine.visible_rows(sheet)
+        col_positions = shown(sheet["columns"])
+        if enabled:
+            selected_row = position[1][0] if index == selected else int(previous[0] or 0) if previous else 0
+            row_positions, pages = merges.pages(row_positions, col_positions, selected_row)
+            if pages:
+                bar = append(pane, "div", **{"class": "row"})
+                append(bar, "small", f"{row_positions[0] + 1}〜{row_positions[-1] + 1}行を表示", role="status")
+                for label, target in pages.items():
+                    button = append(
+                        bar, "button", label, type="button", data_inline_action="page", data_inline_target=target
+                    )
+                    button.disabled = target == row_positions[0]
         scroll = append(pane, "div", **{"class": "native-inline-scroll"})
         matrix = append(
             scroll,
@@ -93,15 +107,12 @@ def render(block, table, enabled, position=None):
         )
         header = append(append(matrix, "thead"), "tr", role="row")
         append(header, "th", "", role="columnheader")
-        for c in shown(sheet["columns"]):
+        for c in col_positions:
             append(header, "th", column_label(c), role="columnheader", scope="col", aria_colindex=c + 2)
-        merges = Merges(sheet)
         cells = merges.borders.cells
         pivot_cells = pivot_engine.observations(sheet, table)[1]
         overlay = rule_engine.appearance(sheet)
         locked = rule_engine.protected_cells(sheet)
-        row_positions = data_engine.visible_rows(sheet)
-        col_positions = shown(sheet["columns"])
         body = append(matrix, "tbody")
         for r in row_positions:
             row = append(body, "tr", role="row", aria_rowindex=r + 2)
@@ -137,7 +148,7 @@ def render(block, table, enabled, position=None):
                     colspan=len(cc),
                     aria_rowspan=rect[1] - rect[0] + 1,
                     aria_colspan=rect[3] - rect[2] + 1,
-                    aria_label=f"{sheet['name']} {label} {visual or '空欄'}",
+                    aria_label=f"{sheet['name']} {label} {pivot_engine.text(derived) if derived else visual or '空欄'}",
                 )
                 cell.style.cssText = (
                     merges.format(rect, rr, cc, row_positions, col_positions)
@@ -156,6 +167,8 @@ def render(block, table, enabled, position=None):
                     cell.textContent = text
                     cell.setAttribute("aria-readonly", "true")
                     cell.setAttribute("data-pivot-output", "true")
+                    if enabled:
+                        cell.tabIndex = 0 if position == (index, (ar, ac)) else -1
                 elif enabled:
                     button = append(
                         cell,
@@ -250,10 +263,13 @@ class InlineEditor:
     @staticmethod
     def select(cell, focus=True):
         block = cell.closest("[data-native-marker]")
-        for item in block.querySelectorAll("[data-inline-table]"):
-            item.setAttribute("aria-selected", str(item == cell).lower())
-            if button := item.querySelector('[data-inline-action="edit"]'):
-                button.tabIndex = 0 if item == cell else -1
+        for item in block.querySelectorAll('[data-inline-table][aria-selected="true"]'):
+            item.setAttribute("aria-selected", "false")
+            button = item.querySelector('[data-inline-action="edit"]') or item
+            button.tabIndex = -1
+        cell.setAttribute("aria-selected", "true")
+        active = cell.querySelector('[data-inline-action="edit"]') or cell
+        active.tabIndex = 0
         pane = cell.closest("[data-inline-pane]")
         if pane:
             pane.setAttribute("data-last-row", str(cell.dataset.inlineRow))
@@ -262,7 +278,7 @@ class InlineEditor:
             cell_label(int(cell.dataset.inlineRow), int(cell.dataset.inlineColumn)) + " 選択中"
         )
         if focus:
-            cell.querySelector('[data-inline-action="edit"]').focus()
+            active.focus()
 
     @staticmethod
     def grid(cell):
@@ -301,9 +317,9 @@ class InlineEditor:
         render(block, grid.table, True, (grid.sheet_index, grid.active))
         r, c = grid.active
         destination = block.querySelector(
-            f'[data-inline-sheet="{grid.sheet_index}"][data-inline-row="{r}"][data-inline-column="{c}"] button'
+            f'[data-inline-sheet="{grid.sheet_index}"][data-inline-row="{r}"][data-inline-column="{c}"]'
         )
-        destination.focus()
+        self.select(destination)
         self.announce(
             "表の入力を本文に反映しました。文書を保存してください。" + rule_engine.warnings(grid.sheet)
             if apply
@@ -317,13 +333,18 @@ class InlineEditor:
         try:
             cell = button.closest("[data-inline-table]")
             action = str(button.dataset.inlineAction)
-            if action == "expand":
+            if action in ("expand", "page"):
                 if pending():
                     raise ValueError("編集中のセルを確定または取り消してください。")
                 block = button.closest("[data-native-marker]")
                 selected = block.querySelector('[data-inline-table][aria-selected="true"]')
                 grid = self.grid(selected)
-                self.expand(grid.table, (grid.sheet_index, grid.active))
+                if action == "page":
+                    grid.select(int(button.dataset.inlineTarget), grid.active[1])
+                    render(block, grid.table, True, (grid.sheet_index, grid.active))
+                    self.select(block.querySelector('[data-inline-table][aria-selected="true"]'))
+                else:
+                    self.expand(grid.table, (grid.sheet_index, grid.active))
             elif action == "sheet":
                 if pending():
                     raise ValueError("編集中のセルを確定または取り消してください。")
@@ -370,7 +391,7 @@ class InlineEditor:
                     else:
                         step = -1 if event.shiftKey else 1
                         self.finish(cell, True, step if key == "Enter" else 0, step if key == "Tab" else 0)
-            elif event.target.matches('[data-inline-action="edit"]') and key in (
+            elif (event.target.matches('[data-inline-action="edit"]') or event.target == cell) and key in (
                 "F2",
                 "ArrowLeft",
                 "ArrowRight",
@@ -379,6 +400,8 @@ class InlineEditor:
             ):
                 event.preventDefault()
                 if key == "F2":
+                    if cell.hasAttribute("data-pivot-output"):
+                        raise ValueError("ピボットの集計結果は直接変更できません。")
                     self.start(cell)
                 else:
                     direction = {
@@ -392,11 +415,14 @@ class InlineEditor:
                     grid = self.grid(cell)
                     grid.move(*direction)
                     r, c = grid.active
-                    self.select(
-                        cell.closest("[data-native-marker]").querySelector(
-                            f'[data-inline-sheet="{grid.sheet_index}"][data-inline-row="{r}"][data-inline-column="{c}"]'
-                        )
+                    block = cell.closest("[data-native-marker]")
+                    target = block.querySelector(
+                        f'[data-inline-sheet="{grid.sheet_index}"][data-inline-row="{r}"][data-inline-column="{c}"]'
                     )
+                    if not target:
+                        render(block, grid.table, True, (grid.sheet_index, grid.active))
+                        target = block.querySelector('[data-inline-table][aria-selected="true"]')
+                    self.select(target)
         except (ValueError, KeyError, IndexError) as exc:
             self.announce(str(exc))
         return True

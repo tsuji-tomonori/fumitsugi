@@ -7,8 +7,21 @@ const assert = require("node:assert/strict");
 const {openPublication, submitPublication} = require("./flows/publication145.cjs");
 
 (async () => {
+  if(process.argv[2]==="--native-travel"){
+    assert.equal(process.env.FUMITSUGI_NATIVE_SPREADSHEETS,"1");
+    assert.ok(process.env.FUMITSUGI_NATIVE_TRAVEL_CASE);
+    return require("./native_travel_runner.cjs");
+  }
   const browser = await chromium.launch({ headless: true });
   try {
+    if(process.argv[2]==="--native-lifecycle"){
+      assert.equal(process.env.FUMITSUGI_NATIVE_SPREADSHEETS,"1");
+      const origin="http://127.0.0.1:"+process.env.FUMITSUGI_TEST_PORT;
+      const result=await require("./lifecycle.cjs").localLifecycle(browser,origin,{native:true});
+      assert.equal(result.revoked,"取消済み");
+      console.log(JSON.stringify({browser:"Chromium "+browser.version(),nativeLifecycle:"verified"}));
+      return;
+    }
     const {captureOn,captured,complete}=require("./guide_capture.cjs").createCapture("portal");
     await require("./privacy_control.cjs")(browser);
     const loginContext = await browser.newContext();

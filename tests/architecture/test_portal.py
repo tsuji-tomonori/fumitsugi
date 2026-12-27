@@ -1865,9 +1865,13 @@ def test_purpose_menu_matches_permissions_and_addresses():
     lifecycle = Path("tests/e2e/lifecycle.cjs").read_text(encoding="utf-8")
     assert 'await localLifecycle(browser,"http://127.0.0.1:"' in lifecycle
     assert (
-        'return await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint,guideCapture)'
+        'return await lifecycle(...users,name,native?null:require("./flows/revocation145.cjs"),checkpoint,guideCapture,native)'
         in lifecycle
     )
+    assert 'require("./lifecycle.cjs").localLifecycle(browser,origin,{native:true})' in script
+    assert 'require("./native_travel_runner.cjs")' in script
+    assert "await checkTravel(viewer,path,published.published)" in lifecycle
+    assert 'await api(viewer,path+"?revision="+published.published,404)' in lifecycle
 
     reader = {"admin": False, "auditor": False}
     choices = menu(reader, [], [], [])

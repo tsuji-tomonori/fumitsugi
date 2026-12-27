@@ -55,7 +55,7 @@ def test_native_grid_selection_and_values(expected_error):
     assert grid.cell()["input"]["value"] == "😀" * 8000
     grid.write("1000000000000000", True)
     assert grid.cell()["input"] == {"kind": "number", "value": 10**15}
-    # 5000セルは編集モデルの上限。ワークブック全体の100KB保存上限とは別。
+    # 5000セルは編集モデルの上限。ワークブック全体の500KB保存上限とは別。
     maximum = Grid(new_table(DOC, "セル上限", 51, 100))
     maximum.sheet["cells"] = [
         {"row": row["id"], "column": col["id"], "input": {"kind": "blank", "value": None}}
@@ -72,7 +72,7 @@ def test_native_grid_selection_and_values(expected_error):
 
 
 def test_native_grid189_keyboard_axis_acceptance():
-    """選択・キー・寸法・本文位置の実ブラウザー観測を登録し、軸と値の取消を独立に照合する。"""
+    """選択・キー・寸法・本文位置の実ブラウザー観測を登録し、軸と値の取消・未確定入力による行列操作の拒否を照合する。"""
     from packages.tools.ci.native_spreadsheet_browser import GRID_SCRIPT
 
     flow = GRID_SCRIPT.read_text()
@@ -84,6 +84,7 @@ def test_native_grid189_keyboard_axis_acceptance():
         "keyboard-cancel",
         "editor-caret-only",
         "delete-cancel-dimensions",
+        "pending-axis-refused",
         "row-move",
         "row-visibility",
         "freeze-release",
@@ -986,8 +987,10 @@ def test_native_grid_paste_limits(expected_error):
     assert len(source.encode()) == 100000
     limit = parse_tsv(source)
     assert sum(map(len, limit)) == 13
-    with expected_error(ValueError, match="保存容量"):
-        grid.paste_range(limit, "values")
+    grid.paste_range(limit, "values")
+    assert grid.cell(0, 0)["input"]["value"] == "x" * 7999
+    assert grid.cell(12, 0)["input"]["value"] == "x" * 4000
+    grid.undo()
     with expected_error(ValueError, match="100KB"):
         parse_tsv(source + "x")
     assert grid.table == before

@@ -2873,8 +2873,8 @@ def test_native_perf_receipt_boundaries(expected_error, tmp_path):
     assert contract["candidate"] == {
         "rows": 1000,
         "columns": 20,
-        "admissible": False,
-        "reason": "全候補セル数が保存上限を超えるため、合法な独立fixtureで測定。",
+        "admissible": True,
+        "reason": "空欄を含む1,000行×20列。実セル3,000個、明細999行の式、部署別集計と棒グラフを保存。",
     }
     assert (contract["samples"], contract["warmup"], contract["inputTarget"], contract["derivedTarget"]) == (
         30,
@@ -2882,8 +2882,8 @@ def test_native_perf_receipt_boundaries(expected_error, tmp_path):
         100,
         1000,
     )
-    assert (legal["rows"], legal["columns"], legal["storedCells"]) == (240, 20, 720)
-    assert 90_000 <= legal["normalizedBytes"] <= 100_000
+    assert (legal["rows"], legal["columns"], legal["storedCells"]) == (1000, 20, 3000)
+    assert legal["normalizedBytes"] == 402_986
 
     # 固定した合成時刻だけを使う単体検査。実ブラウザーの性能測定を名乗らない。
     # 29番目で合否が変わる値と最大値を入れ、順序・平均・最大値による誤判定を検出する。
@@ -2896,7 +2896,7 @@ def test_native_perf_receipt_boundaries(expected_error, tmp_path):
             "derived": derived_seconds,
             "inputP95": 100 if meets else 101,
             "derivedP95": 1000,
-            "candidateOriginalAdmissible": False,
+            "candidateOriginalAdmissible": True,
             "timeoutRecovery": {
                 "before": {"status": 504, "generation": None},
                 "after": {"status": 504, "generation": 1},
@@ -2930,7 +2930,12 @@ def test_native_perf_receipt_boundaries(expected_error, tmp_path):
     markdown = perf.markdown(report)
     assert "| 1280 | 100.0 | 1000.0 | 達成 (100ms) | 達成 (1000ms) |" in markdown
     assert "| 768 | 101.0 | 1000.0 | 未達 (100ms) | 達成 (1000ms) |" in markdown
-    assert any("達成判定なし" in row for row in markdown)
+    assert any("1,000行×20列" in row and "402,986" in row for row in markdown)
+    with expected_error(ValueError, match="基準を超過.*幅768"):
+        perf.require_targets(report)
+    perf.require_targets(
+        report | {"perfMeasurements": [receipt(w, input_good, derived, True) for w in perf.WIDTHS]}
+    )
     one = {
         key: value
         for key, value in report["perfMeasurements"][0].items()
@@ -3018,7 +3023,7 @@ def test_native_perf_receipt_boundaries(expected_error, tmp_path):
         ("derivedP95", 250),
         ("derivedP95", 4000),
         ("derivedP95", True),
-        ("candidateOriginalAdmissible", True),
+        ("candidateOriginalAdmissible", False),
         ("candidateOriginalAdmissible", 0),
         ("thresholdMetWithinLegalFixture", False),
         ("thresholdMetWithinLegalFixture", 1),
@@ -3102,7 +3107,7 @@ def test_native_perf_receipt_boundaries(expected_error, tmp_path):
         ("derivedTarget", 1001),
         ("scope", "trace-instrumented"),
         ("clock", "network"),
-        ("candidate", report["perfContract"]["candidate"] | {"admissible": True}),
+        ("candidate", report["perfContract"]["candidate"] | {"admissible": False}),
         ("legal_fixture", legal | {"storedCells": 1}),
     ):
         altered = deepcopy(report)
@@ -6484,8 +6489,9 @@ def test_native_distribution_guide_unit(tmp_path, monkeypatch, expected_error):
         with expected_error(ValueError, match="形式|寸法"):
             guide.hashes(target)
     original.write_bytes(marked_raw)
-    with expected_error(ValueError, match="重複"):
+    with expected_error(ValueError, match="重複") as duplicate:
         guide.hashes(target)
+    assert original.name in str(duplicate.value) and marked.name in str(duplicate.value)
     original.write_bytes(_png(12345, 10, 0))
     with expected_error(ValueError, match="寸法"):
         guide.hashes(target)
@@ -6527,15 +6533,48 @@ def test_native_distribution_guide_unit(tmp_path, monkeypatch, expected_error):
     report_root.mkdir()
     target.rename(report_root / guide.DIRECTORY.name)
     rows = {key: {"scope": "isolated"} for key in definitions}
-    guide.write(report_root, rows)
+    from packages.tools.ci.registry import catalog
+
+    active = {
+        cid: ("test.py::" + name, "期待値を確認する。")
+        for group in catalog().values()
+        for cid, name in group["conditions"].items()
+        if name
+    }
+    evidence = {cid: [f"items/{cid}.md"] for cid in active}
+    guide.write(report_root, rows, active=active)
     output = (report_root / guide.INDEX).read_text()
     assert "設計登録のみ" in output and "画像未確認" in output
     (report_root / native_spreadsheet_browser.REPORT.name).write_text(json.dumps(receipt))
-    guide.write(report_root, rows, source=source)
+    with expected_error(ValueError, match="実測"):
+        guide.write(report_root, rows, active=active, source=source)
+    guide.write(report_root, rows, active=active, source=source, evidence=evidence)
     output = (report_root / guide.INDEX).read_text()
     assert "隔離工程の記録と画像のバイトを照合" in output and "original.png" in output and "marked.png" in output
     with expected_error(ValueError, match="条件が一致"):
-        guide.write(report_root, {})
+        guide.write(report_root, {}, active=active)
+    assert output.count("| AC-") == 76
+    for issue in range(187, 207):
+        assert output.count(f"| [#{issue}]") == (3 if issue in (200, 201, 202, 203) else 4)
+    assert "[UI-266 合格](items/UI-266.md)" in output
+    for invalid in ({"UI-266": []}, {"QA-411": []}):
+        with expected_error(ValueError, match="実測"):
+            guide.issue_index(definitions, active, evidence | invalid)
+    with expected_error(ValueError, match="検査先"):
+        guide.issue_index(definitions, active | {"UI-266": active["UI-267"]}, evidence)
+    with expected_error(ValueError, match="操作・画像"):
+        guide.issue_index(definitions | {"UI-266": definitions["UI-266"] | {"images": []}}, active, evidence)
+    with expected_error(ValueError, match="未対応"):
+        guide.issue_index(definitions | {"UI-099": definitions["UI-266"]}, active, evidence)
+    for altered in ((), ("bad",) * 4, ("UI-266 UI-266",) * 4):
+        with monkeypatch.context() as patch:
+            patch.setitem(guide.ACCEPTANCE, 205, altered)
+            with expected_error(ValueError):
+                guide.issue_index(definitions, active, evidence)
+    with monkeypatch.context() as patch:
+        patch.delitem(guide.ACCEPTANCE, 205)
+        with expected_error(ValueError, match="子Issue"):
+            guide.issue_index(definitions, active, evidence)
 
     core = tmp_path / "core"
     native = tmp_path / "native"
@@ -6699,6 +6738,10 @@ def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, cap
 
     sha = "a" * 40
     checks = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
+    native_checks = [*checks, "表計算の公開値・集計・棒グラフ・版指定の失効"]
+    assert lifecycle.verify({"sha": sha, "checks": native_checks}, sha, native=True) == sha
+    with expected_error(ValueError):
+        lifecycle.verify({"sha": sha, "checks": checks}, sha, native=True)
     for invalid in (
         {"sha": "b" * 40, "checks": checks},
         {"sha": sha, "checks": checks[:-1]},
@@ -6767,7 +6810,10 @@ def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, cap
         assert kwargs["check"] and kwargs["text"] and kwargs["timeout"] == 360
         if mode in ("node_fail", "dual_fail"):
             raise subprocess.CalledProcessError(1, command)
-        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({"sha": sha, "checks": checks}))
+        assert config["native"] is lifecycle.native_required()
+        return subprocess.CompletedProcess(
+            command, 0, stdout=json.dumps({"sha": sha, "checks": native_checks if config["native"] else checks})
+        )
 
     monkeypatch.setattr(subprocess, "run", node)
     assert lifecycle.run(outputs, client, sha) == sha and not accounts
@@ -8282,7 +8328,7 @@ def test_native_coverage_collection_unit(tmp_path, monkeypatch, expected_error):
     monkeypatch.setattr(native, "observed_cases", observe)
     full = coverage.partition()
     assert full == set(coverage.PHASES)
-    assert len(full) == 33 and sum(map(len, coverage.PHASES.values())) == 191
+    assert len(full) == 33 and sum(map(len, coverage.PHASES.values())) == 196
     assert set(coverage.PARTS) == {"a", "b", "c"}
     partitions = [coverage.partition(part) for part in ("a", "b", "c")]
     assert [len(rows) for rows in partitions] == [12, 15, 6]
@@ -8364,6 +8410,9 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
         patch.setattr(native.subprocess, "run", child)
         assert native.observed_cases(Path("fixture.cjs"), env) == {"result": 200}
         assert calls[0][0] == ["node", "fixture.cjs"]
+        for script, option in [(native.PORTAL, "--native-lifecycle"), (native.TRAVEL_RUNNER, "--native-travel")]:
+            native.observed_cases(script, env)
+            assert calls[-1][0] == ["node", "tests/e2e/portal.cjs", option]
         assert calls[0][1]["timeout"] == 180 and calls[0][1]["env"]["FUMITSUGI_BROWSER_PYTHON"]
         patch.setattr(
             native.subprocess,
@@ -8506,6 +8555,9 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
                 "externalRequests": 1 if error == "perf" else 0,
                 "pageErrors": 0,
             }
+        if script == native.PORTAL:
+            observed.append("lifecycle")
+            return {"browser": chromium, "nativeLifecycle": "failed" if error == "lifecycle" else "verified"}
         if script == native.TRAVEL_RUNNER:
             case = "travel-" + env["FUMITSUGI_NATIVE_TRAVEL_CASE"]
             observed.append(case)
@@ -8544,6 +8596,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     monkeypatch.setattr(native, "inventory", lambda _path: files)
     monkeypatch.setattr(native, "check_guide", lambda *_args: None)
     monkeypatch.setattr(native.perf, "check", lambda *_args: None)
+    monkeypatch.setattr(native.perf, "require_targets", lambda report: report["perfMeasurements"])
     monkeypatch.setattr(native.perf, "check_perf_measurements", lambda *_args: None)
     monkeypatch.setattr(native.travel, "check_measurements", lambda *_args: None)
     check_report = native.check_report
@@ -8560,7 +8613,8 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     result = native.run(source, output)
     assert json.loads(output.read_text()) == result
     assert (
-        observed == [*stages, *native.EMPHASIS_CASES, *native.PERF_CASES, *native.TRAVEL_CASES, "joint"]
+        observed
+        == [*stages, *native.EMPHASIS_CASES, *native.PERF_CASES, "lifecycle", *native.TRAVEL_CASES, "joint"]
         and not active
     )
     assert result["source"] == source and result["scope"] == "isolated-synthetic-only"
@@ -8594,7 +8648,7 @@ def test_native_browser_runner_independent_unit(tmp_path, monkeypatch, expected_
     with expected_error(ValueError, match="グラフ表示"):
         native.run(source, tmp_path / "other.json")
     assert not active
-    for error in [*list(stages)[1:], "emphasis", "perf", "travel"]:
+    for error in [*list(stages)[1:], "emphasis", "perf", "lifecycle", "travel"]:
         with expected_error(ValueError, match="異なるブラウザー|配布元"):
             native.run(source, tmp_path / "other.json")
         assert not active

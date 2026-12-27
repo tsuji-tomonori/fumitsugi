@@ -157,6 +157,21 @@ def sheet_model(name, height, width):
 def normalized_book_bytes(book):
     """保存既定値を含めた既存表と取込表のUTF-8バイト見積。保存側も厳密に再検証する。"""
     normal = copy.deepcopy(book)
+    for chart in normal.get("chart_views", []):
+        for key in ("range", "named", "pivot", "x_min", "x_max", "y_min", "y_max"):
+            chart.setdefault(key, None)
+        for key, default in (
+            ("orientation", "columns"),
+            ("scope", "all"),
+            ("x_label", ""),
+            ("y_label", ""),
+            ("unit", ""),
+            ("legend", True),
+            ("labels", True),
+            ("width", 640),
+            ("height", 360),
+        ):
+            chart.setdefault(key, default)
     for table in normal["tables"]:
         for sheet in table["sheets"]:
             for axis in ("rows", "columns"):
@@ -194,9 +209,13 @@ def normalized_import_bytes(sheet):
 
 def candidate(sheet, issues, blocked=False):
     if normalized_import_bytes(sheet) > limits.WORKBOOK_BYTES:
-        issues.append("正規化した表計算データが保存上限100 KBを超えるため取込不可")
+        issues.append(f"正規化した表計算データが保存上限{limits.WORKBOOK_BYTES // 1000} KBを超えるため取込不可")
         blocked = True
     return {"sheet": sheet, "issues": issues, "blocked": blocked}
+
+
+class CsvEncodingError(ValueError):
+    """CSVの厳密デコード失敗。内容・構文の不正とは別に扱う。"""
 
 
 def csv_rows(raw, encoding, delimiter):
@@ -218,7 +237,9 @@ def csv_rows(raw, encoding, delimiter):
         if len(rows) * len(rows[0]) > MAX_CELLS:
             raise ValueError("CSVは5,000セル以内です。")
         return rows
-    except (UnicodeError, csv.Error) as exc:
+    except UnicodeError as exc:
+        raise CsvEncodingError("CSVの文字コードまたは引用符を確認してください。") from exc
+    except csv.Error as exc:
         raise ValueError("CSVの文字コードまたは引用符を確認してください。") from exc
 
 

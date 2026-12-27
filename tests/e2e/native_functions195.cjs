@@ -30,6 +30,36 @@ module.exports=async function nativeFunctions195(browser,origin,width,external,e
     await click(0,1);await dialog.getByText("数式バー",{exact:true}).click();
     const query=page.locator("#grid-function-query"),choice=page.locator("#grid-function-choice"),help=page.locator("#grid-function-help"),bar=page.locator("#grid-formula-text");
     assert.equal(await choice.locator("option").count(),41);
+    // Independently list every supported example; insertion is not a save.
+    const examples={"SUM":"=SUM(A1:A3)","AVERAGE":"=AVERAGE(A1:A3)","MIN":"=MIN(A1:A3)","MAX":"=MAX(A1:A3)","COUNT":"=COUNT(A1:A3)","COUNTA":"=COUNTA(A1:A3)","COUNTBLANK":"=COUNTBLANK(A1:A3)","ROUND":"=ROUND(1.25,1)","ROUNDUP":"=ROUNDUP(1.21,1)","ROUNDDOWN":"=ROUNDDOWN(1.29,1)","ABS":"=ABS(-12)","SUBTOTAL":"=SUBTOTAL(109,A1:A3)","IF":"=IF(A1>0,\"有\",\"無\")","IFS":"=IFS(A1>0,\"正\",TRUE,\"その他\")","IFERROR":"=IFERROR(1/0,0)","AND":"=AND(TRUE,A1>0)","OR":"=OR(FALSE,A1>0)","NOT":"=NOT(TRUE)","SUMIF":"=SUMIF(A2:A4,\"営業\",E2:E4)","SUMIFS":"=SUMIFS(E2:E4,A2:A4,\"営業\")","COUNTIF":"=COUNTIF(A2:A4,\"営業\")","COUNTIFS":"=COUNTIFS(A2:A4,\"営業\")","AVERAGEIF":"=AVERAGEIF(A2:A4,\"営業\",E2:E4)","AVERAGEIFS":"=AVERAGEIFS(E2:E4,A2:A4,\"営業\")","XLOOKUP":"=XLOOKUP(\"未登録\",A2:A4,E2:E4,\"なし\")","VLOOKUP":"=VLOOKUP(A1,A2:C4,3,FALSE)","INDEX":"=INDEX(A1:C3,2,3)","MATCH":"=MATCH(A1,A2:A4,0)","LEFT":"=LEFT(\"日本語\",2)","RIGHT":"=RIGHT(\"日本語\",2)","MID":"=MID(\"日本語\",2,1)","LEN":"=LEN(\"日本語\")","TRIM":"=TRIM(\" A  B \")","CONCAT":"=CONCAT(\"A\",\"B\")","TEXT":"=TEXT(0.125,\"0.0%\")","DATE":"=DATE(2024,2,29)","YEAR":"=YEAR(DATE(2024,2,29))","MONTH":"=MONTH(DATE(2024,2,29))","DAY":"=DAY(DATE(2024,2,29))","TODAY":"=TODAY()","NOW":"=NOW()"};
+    assert.deepEqual(await choice.locator("option").evaluateAll(options=>options.map(option=>option.value)),Object.keys(examples));
+    const beforeCatalog=await page.locator("#native-book").inputValue(),beforeDraft=await api(resource+"/personal-draft","GET",undefined,writer),catalogWrites=[];
+    const watchCatalog=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))catalogWrites.push(r.url())};
+    page.on("request",watchCatalog);
+    await query.fill("不存在");
+    await button("関数の入力例を挿入").click();
+    assert.equal(await choice.getAttribute("aria-invalid"),"true","[function-choice-invalid]");
+    assert.equal(await choice.evaluate(el=>document.activeElement===el),true,"[function-choice-focus]");
+    assert.equal(await query.inputValue(),"不存在");
+    assert.equal(await bar.inputValue(),"");
+    assert.equal(await page.locator('label[for="grid-function-choice"] .required').isVisible(),true,"[function-choice-required]");
+    assert.equal(await choice.getAttribute("aria-required"),"true");
+    assert.equal(await choice.getAttribute("required"),null);
+    await query.fill("");
+    for(const [name,example] of Object.entries(examples)){
+      await choice.selectOption(name);
+      assert.equal(await choice.getAttribute("aria-invalid"),null);
+      assert.ok((await help.innerText()).includes("入力例："+example+"。"),name);
+      await button("関数の入力例を挿入").click();
+      assert.equal(await bar.inputValue(),example,"[function-catalog-example] "+name);
+      await button("数式欄を取消").click();
+      assert.equal(await bar.inputValue(),"",name);
+    }
+    assert.equal(await page.locator("#native-book").inputValue(),beforeCatalog);
+    assert.deepEqual(await api(resource+"/personal-draft","GET",undefined,writer),beforeDraft);
+    assert.deepEqual(catalogWrites,[]);
+    page.off("request",watchCatalog);
+
     await query.fill("条件集計");assert.equal(await choice.locator("option").count(),6);
     await choice.selectOption("SUMIFS");assert.match(await help.innerText(),/合計範囲/);assert.match(await help.innerText(),/複数条件/);
     if(mobile)await capture(page,"native-functions-catalog-320",help);else await capture(page,"native-functions-catalog",help);

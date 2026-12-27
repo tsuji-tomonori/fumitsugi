@@ -381,11 +381,29 @@ def test_native_optional_tool_required_fields(expected_error):
 
 
 def test_native_conditional_action_inputs(expected_error):
-    """表計算の条件付き入力は選択中の条件だけ必須にし、正本が拒む値を保持して該当項目へ戻す。"""
+    """表計算の条件付き入力と関数候補は操作に必要な項目を明示し、正本が拒む値を保持して該当項目へ戻す。"""
     from types import SimpleNamespace
 
     from packages.backend.src.spreadsheet import PivotView, ValidationRule
     from packages.model.src import spreadsheet_import, spreadsheet_rules
+    from packages.model.src.spreadsheet_functions import FUNCTIONS
+
+    flow = Path("tests/e2e/native_functions195.cjs").read_text()
+    examples = json.loads(
+        next(
+            line.strip().removeprefix("const examples=").removesuffix(";")
+            for line in flow.splitlines()
+            if line.strip().startswith("const examples=")
+        )
+    )
+    assert examples == {name: "=" + spec[3] for name, spec in FUNCTIONS.items()}
+    for marker in (
+        "function-choice-required",
+        "function-choice-invalid",
+        "function-choice-focus",
+        "function-catalog-example",
+    ):
+        assert flow.count(f"[{marker}]") == 1
 
     class Node:
         def __init__(self, value=""):
@@ -529,6 +547,9 @@ def test_native_conditional_action_inputs(expected_error):
         ("native_sheets202.cjs", "[pivot-foreign-range-focus]"),
         ("native_chart198.cjs", "[chart-source-range-focus]"),
         ("native_import203.cjs", "[import-range-focus]"),
+        ("native_import203.cjs", "[import-csv-encoding-focus]"),
+        ("native_import203.cjs", "[import-csv-type-invalidate]"),
+        ("native_import203.cjs", "[import-csv-no-old-consent]"),
         ("native_export204.cjs", "[export-range-focus]"),
     ):
         assert (Path("tests/e2e") / name).read_text().count(marker) == 1

@@ -62,7 +62,7 @@ def test_native_review_publish_boundary_and_missing_cells(expected_error):
 
 
 def test_native_review_independent_boundaries(expected_error):
-    """版の派生証跡・承認差分と旧比較元の現在権限を独立単体で照合し、未公開・欠損・改変を拒む。"""
+    """旧版と新版それぞれの集計・グラフの証跡、承認差分と旧比較元の現在権限を照合し、未公開・欠損・改変を拒む。"""
     import hashlib
     from types import SimpleNamespace
 
@@ -76,8 +76,8 @@ def test_native_review_independent_boundaries(expected_error):
     document = "a" * 32
     empty = {"format_version": 1, "document": document, "tables": [], "placements": []}
     assert native_review.derivation_receipt(empty) == {
-        "version": 1,
-        "digest": hashlib.sha256(b'{"charts":[],"tables":[]}').hexdigest(),
+        "version": 2,
+        "digest": hashlib.sha256(b'{"charts":[],"tables":[],"version":2}').hexdigest(),
     }
     valid = Workbook.model_validate(managed_workbook(document, 2000)).model_dump()
     changed = Workbook.model_validate(managed_workbook(document, 4000)).model_dump()
@@ -85,7 +85,17 @@ def test_native_review_independent_boundaries(expected_error):
     assert native_review.require_publishable(valid) is None
     assert valid == before
     proof = native_review.derivation_receipt(valid)
-    assert proof["version"] == 1 and len(proof["digest"]) == 64
+    assert proof["version"] == 2 and len(proof["digest"]) == 64
+    # 旧版の型付き集計名で公開した原本は、その版の検証方式で照合する。
+    old = {"version": 1, "digest": "327a6823d9e22cef6eb4bd0d016cf8efbce647e00fec339526146d87399886e7"}
+    previous = {"native_derivation": old}
+    assert native_review.verify_derivation(valid, previous, previous, required=True) is None
+    assert native_review.derivation_v1(valid) != proof["digest"]
+    with expected_error(Problem, match="派生結果が一致"):
+        native_review.verify_derivation(changed, previous, previous, required=True)
+    relabeled = {"native_derivation": {**old, "version": 2}}
+    with expected_error(Problem, match="派生結果が一致"):
+        native_review.verify_derivation(valid, relabeled, relabeled, required=True)
     assert native_review.derivation_receipt(copy.deepcopy(valid)) == proof
     assert native_review.derivation_receipt(changed) != proof
     reordered = copy.deepcopy(valid)
@@ -98,8 +108,8 @@ def test_native_review_independent_boundaries(expected_error):
         (marker, {}, "版証跡が一致"),
         (marker, {"native_derivation": {**proof, "digest": "f" * 64}}, "版証跡が一致"),
         (
-            {"native_derivation": {**proof, "version": 2}},
-            {"native_derivation": {**proof, "version": 2}},
+            {"native_derivation": {**proof, "version": 999}},
+            {"native_derivation": {**proof, "version": 999}},
             "計算方式",
         ),
         (

@@ -60,14 +60,23 @@ def chart_fixture():
 
 
 def test_chart_pivot_filter_updates_exact_series_and_drawn_points():
-    """部署の3500/3000が明細式変更後4000/3000となり、同じ版の棒・値・ラベルが一致する。"""
+    """部署別の棒は3,500円・3,000円から4,000円・3,000円に更新される。部署名をそのまま表示し、保存済みの系列も開ける。"""
     grid, book, conf, cfg = chart_fixture()
     old = copy.deepcopy(book)
     first = charts.observation(book, conf)
     assert [r["values"] for r in first["items"]] == [[3500], [3000]]
+    by_product = copy.deepcopy(book)
+    sheet = by_product["tables"][0]["sheets"][0]
+    pivot_view = sheet["pivot_views"][0]
+    pivot_view["columns"] = [{"column": sheet["columns"][1]["id"], "group": "value", "direction": "asc"}]
+    pivot_view["column_depth"] = 1
+    field = "p:text:A / 合計 E 金額"
+    assert (field, "A / 合計 E 金額") in charts.fields(by_product, conf)
+    by_a = conf | {"series": [conf["series"][0] | {"field": field}]}
+    assert charts.compute(by_product, by_a)["items"][0]["values"] == [1000]
     assert [label for tag, _, label in first["geometry"]["shapes"] if tag == "rect"] == [
-        "部署別合計 / text:営業: 3500 円",
-        "部署別合計 / text:総務: 3000 円",
+        "部署別合計 / 営業: 3500 円",
+        "部署別合計 / 総務: 3000 円",
     ]
     grid.select(1, 3)
     grid.write("1500", kind="number")

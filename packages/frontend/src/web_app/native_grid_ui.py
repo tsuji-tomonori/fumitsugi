@@ -136,6 +136,7 @@ class Editor:
         self.refresh_sheets()
         for key in (
             "grid-formula-text",
+            "grid-function-choice",
             "grid-fill-count",
             "grid-search-query",
             "grid-cross-address",
@@ -674,9 +675,7 @@ class Editor:
         ):
             self.render()
             return
-        # Value-only updates in the current window retain DOM/layout; derived cells still come from
-        # the full same-table calculation. Complex layout/rule changes use the ordinary renderer.
-        values = data_engine.cells(current)
+        values = self.grid.indexed_cells()
         pivots = self.grid.pivot_cells()
         for pos, (element, old_item, old_derived) in list(self.rendered_values.items()):
             item = values.get(pos, {})
@@ -994,7 +993,7 @@ class Editor:
 
     def operation(self, axis, action):
         def run(_event):
-            self.ensure_formula_idle()
+            self.guard_table_controls()
             if action == "delete" and not window.confirm("選択した行列と値を削除しますか？"):
                 return
             self.grid.structure(axis, action)
@@ -1004,7 +1003,7 @@ class Editor:
 
     def axis_action(self, axis, action):
         def run(_event):
-            self.ensure_formula_idle()
+            self.guard_table_controls()
             if action == "resize":
                 size = self.action_number("grid-size-" + axis, 1, 2000, "寸法は1〜2000pxです。")
                 self.grid.resize(axis, size)
@@ -1026,7 +1025,7 @@ class Editor:
         return self.safe(run)
 
     def undo(self, _event):
-        self.ensure_formula_idle()
+        self.guard_table_controls()
         self.grid.undo()
         self.render()
 
@@ -1138,10 +1137,12 @@ class Editor:
         self.function_help(None)
 
     def function_help(self, _event):
-        name = str(node("grid-function-choice").value)
+        picker = node("grid-function-choice")
+        name = str(picker.value)
         if name not in engine.FUNCTIONS:
             node("grid-function-help").textContent = "該当する関数がありません。"
             return
+        picker.removeAttribute("aria-invalid")
         category, meaning, args, example, _, _ = engine.FUNCTIONS[name]
         node(
             "grid-function-help"
@@ -1151,9 +1152,11 @@ class Editor:
 
     def insert_function(self, _event):
         self.ensure_settled()
-        name = str(node("grid-function-choice").value)
+        picker = node("grid-function-choice")
+        name = str(picker.value)
         if name not in engine.FUNCTIONS:
-            raise ValueError("入力候補から関数を選択してください。")
+            input_error(picker, "入力候補から関数を選択してください。")
+        picker.removeAttribute("aria-invalid")
         box = node("grid-formula-text")
         example = engine.FUNCTIONS[name][3]
         if not self.formula_dirty or not str(box.value):
@@ -1564,7 +1567,7 @@ class Editor:
         self.render()
 
     def redo(self, _event):
-        self.ensure_formula_idle()
+        self.guard_table_controls()
         self.grid.redo()
         self.render()
 
@@ -1728,8 +1731,13 @@ class Editor:
                 t.p(id="grid-formula-clock", role="status")
                 t.label("用途・関数名で候補検索", for_="grid-function-query")
                 t.input(id="grid-function-query", type="text", on_input=self.safe(self.filter_functions))
-                t.label("関数候補", for_="grid-function-choice")
-                t.select(id="grid-function-choice", on_change=self.safe(self.function_help))
+                required_label("grid-function-choice", "挿入する関数候補")
+                t.select(
+                    id="grid-function-choice",
+                    aria_required="true",
+                    aria_describedby="grid-message",
+                    on_change=self.safe(self.function_help),
+                )
                 t.p(id="grid-function-help", role="status")
                 t.button("関数の入力例を挿入", type="button", on_click=self.safe(self.insert_function))
             with t.details(on_toggle=self.safe(self.refresh_chart)):

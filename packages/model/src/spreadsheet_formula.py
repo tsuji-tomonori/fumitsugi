@@ -12,6 +12,7 @@
 import copy
 import re
 from decimal import Decimal, DecimalException, localcontext
+from time import monotonic
 
 if __package__:
     from . import spreadsheet_limits as limits
@@ -26,6 +27,7 @@ MAX_FORMULA = limits.FORMULA_TEXT
 MAX_TOKENS = limits.FORMULA_TOKENS
 MAX_DEPTH = limits.FORMULA_DEPTH
 MAX_OPERATIONS = limits.FORMULA_OPERATIONS
+MAX_SECONDS = limits.FORMULA_SECONDS
 MAX_REFERENCE = limits.FORMULA_REFERENCES
 MAX_FORMULAS = limits.FORMULAS
 MAX_ABS = 10**15
@@ -63,6 +65,15 @@ class FormulaProblem(ValueError):
 
 class FormulaLimit(ValueError):
     """計算が完了しなかったことを示す。保存を拒否し中間結果を確定させない。"""
+
+
+def calculation_deadline():
+    return monotonic() + MAX_SECONDS
+
+
+def check_deadline(deadline):
+    if monotonic() >= deadline:
+        raise FormulaLimit("計算時間の上限です。変更を確定しません。")
 
 
 def fault(code, detail):
@@ -267,7 +278,8 @@ class Calculator:
     def limit(message):
         raise FormulaLimit(message)
 
-    def __init__(self, sheet, syntax_cache=None, value_cache=None):
+    def __init__(self, sheet, syntax_cache=None, value_cache=None, *, deadline=None):
+        self.deadline = calculation_deadline() if deadline is None else deadline
         self.sheet = sheet
         self.syntax_cache = syntax_cache
         self.value_cache = value_cache
@@ -295,6 +307,10 @@ class Calculator:
         self.depths = {}
         self.stack = []
         self.operations = 0
+        self.check_time()
+
+    def check_time(self):
+        check_deadline(self.deadline)
 
     def parse_formula(self, text):
         if self.syntax_cache is None:
@@ -382,6 +398,7 @@ class Calculator:
         self.value_cache[cache_id] = (signature, dict(result))
 
     def spend(self, count=1):
+        self.check_time()
         self.operations += count
         if self.operations > MAX_OPERATIONS:
             raise FormulaLimit("計算量の上限です。変更を確定しません。")
@@ -395,6 +412,7 @@ class Calculator:
         return r, c
 
     def lookup(self, pos):
+        self.check_time()
         pos = self.check(*pos)
         if self.stack:
             self.dependencies.setdefault(self.stack[-1], set()).add(pos)
@@ -431,6 +449,7 @@ class Calculator:
                         self.memo[pos] = cached
                     else:
                         kind, value = self.evaluate(tree)
+                        self.check_time()
                         if kind == "range":
                             fault("#VALUE!", "範囲そのものをセルの結果にはできません。")
                         result = result_value(kind, value)
@@ -452,6 +471,7 @@ class Calculator:
         )
         if self.depths[pos] > MAX_DEPTH:
             raise FormulaLimit("依存関係の深さが上限を超えました。")
+        self.check_time()
         if data["kind"] == "error":
             fault(data["value"], self.diagnostics[pos])
         return data
@@ -580,20 +600,30 @@ class Calculator:
                     fault("#VALUE!", "範囲そのものはセルの計算結果にできません。")
             except FormulaProblem:
                 pass
+        self.check_time()
         return self.memo, self.diagnostics, self.dependencies
 
 
 def recalculate(sheet):
-    return recalculate_owned(copy.deepcopy(sheet))
+    deadline = calculation_deadline()
+    return recalculate_owned(copy.deepcopy(sheet), deadline=deadline)
 
 
-def recalculate_owned(copy_sheet, syntax_cache=None, value_cache=None):
-    """独立した作業コピーのみ変更する。呼出元の元データは変更しない。"""
-    calculator = Calculator(copy_sheet, syntax_cache, value_cache)
+def recalculate_owned(copy_sheet, syntax_cache=None, value_cache=None, *, deadline=None):
+    """独立した作業コピーのみ変更する。計算完了前は元の結果とキャッシュを更新しない。"""
+    syntax = syntax_cache.copy() if syntax_cache is not None else None
+    values = value_cache.copy() if value_cache is not None else None
+    calculator = Calculator(copy_sheet, syntax, values, deadline=deadline)
     memo, diagnostics, dependencies = calculator.calculate()
+    calculator.check_time()
     for pos in calculator.formulas:
-        cell = calculator.cells[pos]
-        cell["result"] = memo[pos]
+        calculator.cells[pos]["result"] = memo[pos]
+    if syntax_cache is not None:
+        syntax_cache.clear()
+        syntax_cache.update(syntax)
+    if value_cache is not None:
+        value_cache.clear()
+        value_cache.update(values)
     return copy_sheet, diagnostics, dependencies
 
 

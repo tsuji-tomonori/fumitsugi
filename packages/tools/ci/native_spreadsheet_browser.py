@@ -40,6 +40,8 @@ REPORT = Path("build/evidence/native-spreadsheet-browser.json")
 SCRIPT = Path("tests/e2e/native_tables.cjs")
 CAPABILITY = "native-spreadsheet-187-206"
 GRID_SCRIPT = Path("tests/e2e/native_grid189.cjs")
+PORTAL = Path("tests/e2e/portal.cjs")
+LIFECYCLE = Path("tests/e2e/lifecycle.cjs")
 TRAVEL_SCRIPT = Path("tests/e2e/native_travel206.cjs")
 TRAVEL_RUNNER = Path("tests/e2e/native_travel_runner.cjs")
 TRAVEL_RECEIPT = Path("packages/tools/ci/native_travel_receipt.py")
@@ -63,7 +65,7 @@ PERF_SCRIPT = Path("tests/e2e/native_perf205.cjs")
 PERF_RUNNER = Path("tests/e2e/native_perf_runner.cjs")
 PERF_CASES = [f"perf-{width}" for width in perf.WIDTHS]
 PERF_OBSERVATIONS = {
-    "capacity": "240x20/720 stored cells/normalized near 100KB; 1000x20 candidate beyond current storage",
+    "capacity": "1000x20/3000 stored cells/999 formulas/1 pivot/1 chart/402986 normalized bytes",
     "recovery": "queue abort/current-input kept; changed queued input rejected; request abort/response loss/HTTP 504 before and after commit/idempotent retry; save concurrent edit retained",
 }
 EXPORT_SCRIPT = Path("tests/e2e/native_export204.cjs")
@@ -156,6 +158,7 @@ GUIDE_GAP_CASES = [
     "foreign-reference-before-save",
     "formula-structure-protected",
     "atomic-object-write-retry",
+    "managed-table-removal-readback",
 ]
 BATCH_SCRIPT = Path("tests/e2e/native_batch193.cjs")
 BATCH_CASES = ["batch-1280", "batch-320"]
@@ -343,6 +346,9 @@ def check_report(
         or report["distribution"] != fingerprint(files)
         or report["script"] != sha256((checkout / SCRIPT).read_bytes()).hexdigest()
         or report["capability"] != CAPABILITY
+        or report.get("nativeLifecycle") != "verified"
+        or report.get("portal") != sha256((checkout / PORTAL).read_bytes()).hexdigest()
+        or report.get("lifecycle") != sha256((checkout / LIFECYCLE).read_bytes()).hexdigest()
         or report["journeyCases"] != TRAVEL_CASES
         or report["journeyObservations"] != TRAVEL_OBSERVATIONS
         or report["journeyBrowser"] != report["browser"]
@@ -530,8 +536,11 @@ def check_base_capability(observations):
 
 
 def observed_cases(script, env):
+    command = ["node", str(script)]
+    if script in (PORTAL, TRAVEL_RUNNER):
+        command = ["node", str(PORTAL), "--native-lifecycle" if script == PORTAL else "--native-travel"]
     result = subprocess.run(
-        ["node", str(script)],
+        command,
         env=env | {"FUMITSUGI_BROWSER_PYTHON": sys.executable},
         capture_output=True,
         text=True,
@@ -655,6 +664,10 @@ def run(source, output=REPORT):
                 "perfContract": perf.contract(),
                 "perfMeasurements": measurements,
             }
+            lifecycle = observed_cases(PORTAL, env)
+            if lifecycle != {"browser": observed["browser"], "nativeLifecycle": "verified"}:
+                raise ValueError("本番と同じ表計算の公開・失効検査の配布元または結果が不一致です。")
+            observed |= lifecycle
             journey_measures, journey_cases = [], []
             for case in TRAVEL_CASES:
                 journey = observed_cases(
@@ -755,6 +768,8 @@ def run(source, output=REPORT):
         "import_runner": sha256(IMPORT_RUNNER.read_bytes()).hexdigest(),
         "import_fixture": sha256(IMPORT_FIXTURE.read_bytes()).hexdigest(),
         "import_model": sha256(SHARED_IMPORT.read_bytes()).hexdigest(),
+        "portal": sha256(PORTAL.read_bytes()).hexdigest(),
+        "lifecycle": sha256(LIFECYCLE.read_bytes()).hexdigest(),
         "journey_script": sha256(TRAVEL_SCRIPT.read_bytes()).hexdigest(),
         "journey_runner": sha256(TRAVEL_RUNNER.read_bytes()).hexdigest(),
         "journey_fixture": sha256(travel.FIXTURE.read_bytes()).hexdigest(),
@@ -780,6 +795,7 @@ def run(source, output=REPORT):
     check_report(report, source, before)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    perf.require_targets(report)
     return report
 
 
@@ -788,7 +804,7 @@ if __name__ == "__main__":
 
     result = run(identity())
     print(
-        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['emphasisCases']) + len(result['perfCases']) + len(result['journeyCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(EMPHASIS_CASES) + len(PERF_CASES) + len(TRAVEL_CASES)} 成功。本番有効化なし。"
+        f"ネイティブ表計算専用の隔離Chromium試験 {len(result['cases']) + len(result['guideGapCases']) + len(result['jointCases']) + len(result['gridCases']) + len(result['borderCases']) + len(result['mergeCases']) + len(result['formatCases']) + len(result['batchCases']) + len(result['formulaCases']) + len(result['functionCases']) + len(result['dataCases']) + len(result['pivotCases']) + len(result['chartCases']) + len(result['reviewCases']) + len(result['evidenceCases']) + len(result['rulesCases']) + len(result['sheetCases']) + len(result['importCases']) + len(result['exportCases']) + len(result['emphasisCases']) + len(result['perfCases']) + len(result['journeyCases'])}/{len(CASES) + len(GUIDE_GAP_CASES) + len(JOINT_CASES) + len(GRID_CASES) + len(BORDER_CASES) + len(MERGE_CASES) + len(FORMAT_CASES) + len(BATCH_CASES) + len(FORMULA_CASES) + len(FUNCTION_CASES) + len(DATA_CASES) + len(PIVOT_CASES) + len(CHART_CASES) + len(REVIEW_CASES) + len(EVIDENCE_CASES) + len(RULES_CASES) + len(SHEETS_CASES) + len(IMPORT_CASES) + len(EXPORT_CASES) + len(EMPHASIS_CASES) + len(PERF_CASES) + len(TRAVEL_CASES)} 成功。本番の状態は同一版の配備記録で照合。"
     )
     print("\n".join(perf.markdown(result)))
     print("\n### 独立した旅費業務の実測結果")

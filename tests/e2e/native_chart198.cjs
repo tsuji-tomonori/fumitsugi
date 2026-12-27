@@ -66,7 +66,7 @@ module.exports=async function nativeChart198(browser,origin,width,external,error
     }
     await button("グラフをプレビュー").click();
     for(const key of ["title","alt","name-0"])assert.equal(await c(key).getAttribute("aria-invalid"),null);
-    const preview=c("preview");assert.deepEqual(await preview.locator("svg rect[data-chart-mark]").allTextContents(),["部署の金額 / text:営業: 3500","部署の金額 / text:総務: 3000"]);
+    const preview=c("preview");assert.deepEqual(await preview.locator("svg rect[data-chart-mark]").allTextContents(),["部署の金額 / 営業: 3500","部署の金額 / 総務: 3000"]);
     assert.match(await preview.locator("table").innerText(),/3500/);
     const first=preview.locator("[data-chart-mark]").first();await first.focus();assert.equal(await first.evaluate(el=>document.activeElement===el),true);
     if(mobile)await capture(page,"native-chart-bar-320",preview.locator("svg"));else await capture(page,"native-chart-bar",preview.locator("svg"));

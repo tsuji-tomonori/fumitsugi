@@ -26,6 +26,7 @@ BASE = {
     "grid-permission-restore",
     "guide-gaps-editor",
     "guide-gaps-reader",
+    "guide-managed-delete-readback",
 }
 
 
@@ -351,6 +352,11 @@ TRAVEL_ANCHORS = {
     "exact-citation": {
         "実引用版へ遷移": ("reader_ai.py", "if not await visit(target, citation=True)"),
         "引用セルを強調": ("reader_ai.py", 'state["reader_native"] = ref'),
+    },
+    "pivot-citation": {"AIから総計を引用": ("reader_ai.py", 'state["reader_native"] = ref')},
+    "pivot-search": {
+        "検索結果を文書別に表示": ("ui.py", 'grouped.setdefault(hit["document"], hit)'),
+        "検索から総計を引用": ("reader_ai.py", 'state["reader_native"] = ref'),
     },
     "old-archive": {
         "固定旧版履歴を取得": (
@@ -756,7 +762,7 @@ def expected_anchors(phase):
             ),
             "SVG図形の描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
         }
-    if "-reader" in phase:
+    if "-reader" in phase or phase == "guide-managed-delete-readback":
         return {"公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW)}
     return {}
 

@@ -3,11 +3,12 @@
 import copy
 import csv
 import io
-import json
 from datetime import date, timedelta
 from decimal import Decimal
 
 if __package__:
+    from packages.model.src.spreadsheet_import import normalized_book_bytes
+
     from .native_borders import DIAGONALS, SIDES, Borders, owners
     from .native_data_model import data_engine, limit_engine
     from .native_format import InputValueError, display, raw_text, typed_special
@@ -21,10 +22,11 @@ else:
     from native_formula import calculated, engine, protected
     from native_merges import Merges, coordinates, overlaps, range_label
     from native_tables import typed_cell
+    from spreadsheet_import import normalized_book_bytes
 
 BLANK = {"kind": "blank", "value": None}
 LIMIT = limit_engine.CELLS
-BYTES = limit_engine.WORKBOOK_BYTES
+BYTES = limit_engine.PASTE_BYTES
 ALL_EDGES = SIDES + DIAGONALS
 
 
@@ -189,7 +191,8 @@ class Change:
 
     def finish(self):
         sheet = calculated(self.sheet)
-        if len(json.dumps(sheet, ensure_ascii=False, separators=(",", ":")).encode()) > BYTES:
+        book = {"tables": [{"sheets": [sheet]}]}
+        if normalized_book_bytes(book) > limit_engine.WORKBOOK_BYTES:
             raise ValueError("表の保存容量を超えます。")
         return sheet
 
