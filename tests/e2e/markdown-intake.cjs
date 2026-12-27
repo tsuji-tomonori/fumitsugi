@@ -179,11 +179,13 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   const previewLink = preview.locator(".attachment-link").filter({hasText:link});
   const importedPreview = async () => {
     try { await previewLink.waitFor({state:"visible",timeout:6000}); }
-    catch (cause) { throw new Error("[intake-preview-attachment] 保存前の表示に添付名を結び付ける", {cause}); }
-    assert.equal(await previewLink.getAttribute("title"), "添付：" + filename, "[intake-preview-attachment]");
+    catch (cause) { throw new Error("[intake-preview-attachment-missing] 保存前の表示に添付名を結び付ける", {cause}); }
+    const previewAttachmentTitle=await previewLink.getAttribute("title");
+    assert.equal(previewAttachmentTitle,"添付：" + filename,"[intake-preview-attachment]");
     assert.deepEqual(await preview.locator("th").allTextContents(), ["確認","担当"]);
   };
   const beforePreview = documentMutations.length;
+  const beforePreviewBody=await page.locator("#body").inputValue();
   await previewButton.click();
   await importedPreview();
   if (guideCapture) await guideCapture(page,"100-intake-preview",previewLink);
@@ -197,8 +199,10 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   }
   await selectedAttachment.uncheck();
   await previewLink.waitFor({state:"hidden",timeout:6000});
+  assert.equal(await previewLink.isVisible(),false,"[intake-preview-link-unselected]");
   assert.deepEqual(await preview.locator("th").allTextContents(), ["確認","担当"],
     "[intake-preview-unselected] 選択解除しても表と本文を保つ");
+  assert.equal(await page.locator("#body").inputValue(),beforePreviewBody,"[intake-preview-body-retained]");
   assert.equal(documentMutations.length,beforePreview,"[intake-preview-no-submit] プレビューでは文書を保存しない");
   await submitPublication(page);
   await page.getByText(missing,{exact:true}).waitFor();
