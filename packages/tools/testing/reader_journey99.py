@@ -31,7 +31,19 @@ ACTIONS = {
     "reader-favorite-list": REF_AUTO + Counter({("GET", SHELF_ROUTE, 200, SHELF): 1}),
     "reader-favorite-remove": REF_AUTO
     + Counter({("PUT", SHELF_WRITE, 200, ""): 1, ("GET", SHELF_ROUTE, 200, SHELF): 1}),
+    "global-question-invalid": Counter(),
+    "global-question-allowed": Counter({("POST", "/api/answers", 200, ""): 1}),
+    "global-question-revoked": Counter({("POST", "/api/answers", 200, ""): 1}),
 }
+QUESTION_ACTIONS = {
+    "global-question-invalid": (True, "validation"),
+    "global-question-allowed": (True, "citation"),
+    "global-question-revoked": (False, "not-found"),
+}
+
+
+def screen_for(action):
+    return "questions" if action in QUESTION_ACTIONS else "documents"
 
 
 def query_shape(query):
@@ -63,7 +75,12 @@ CORE_READS = {"SELECT doc", "SELECT governance", "SELECT group", "SELECT policy"
 
 def expected_writes(action, route):
     method, path, status, _ = route
-    if path == DOC and method == "GET" and status == 200 or path == "/api/answers":
+    if (
+        path == DOC
+        and method == "GET"
+        and status == 200
+        or (path == "/api/answers" and action != "global-question-revoked")
+    ):
         return AUDIT_WRITES
     if path == SHELF_WRITE:
         return FENCE | {"INSERT favorite" if action == "reader-favorite-add" else "DELETE favorite"}
@@ -92,10 +109,29 @@ def expected_delta(action):
 def checked_actions(events, checks):
     if Counter(row.get("action") for row in checks) != Counter(ACTIONS.keys()):
         raise ValueError("読者の操作区間が欠落または重複しています。")
+    subjects = set()
     for row in checks:
         action = row["action"]
+        fields = {"action", "requests", "storage_checked", "objects_unchanged", "delta", "revision_matched"}
+        if action in QUESTION_ACTIONS:
+            fields.add("question_scope")
+            scope = row.get("question_scope")
+            active, outcome = QUESTION_ACTIONS[action]
+            if (
+                not isinstance(scope, dict)
+                or set(scope) != {"actor", "document", "revision", "membership_active", "outcome"}
+                or scope["actor"] != "reader"
+                or not all(
+                    isinstance(scope[k], str) and re.fullmatch(r"[a-f0-9]{32}", scope[k])
+                    for k in ("document", "revision")
+                )
+                or scope["membership_active"] is not active
+                or scope["outcome"] != outcome
+            ):
+                raise ValueError("横断質問の本人・閲覧範囲・対象版の照合が不一致です。")
+            subjects.add((scope["actor"], scope["document"], scope["revision"]))
         if (
-            set(row) != {"action", "requests", "storage_checked", "objects_unchanged", "delta", "revision_matched"}
+            set(row) != fields
             or any(row[key] is not True for key in ("storage_checked", "objects_unchanged", "revision_matched"))
             or row["delta"] != expected_delta(action)
         ):
@@ -110,11 +146,13 @@ def checked_actions(events, checks):
             route = method, path, status, query
             writes = {statement for statement in statements if not statement.startswith("SELECT ")}
             if (
-                screen != "documents"
+                screen != screen_for(action)
                 or writes != expected_writes(action, route)
                 or not required_reads(route) <= set(statements)
             ):
                 raise ValueError(f"読者の画面・読取り・更新範囲が不一致です。{action}")
+    if len(subjects) != 1:
+        raise ValueError("横断質問の許可時と喪失後の対象を取り違えています。")
 
 
 def report_rows(events, checks):
@@ -132,12 +170,16 @@ def report_rows(events, checks):
         "reader-cite-new": "新版の同一節を強調表示",
         "reader-favorite-list": "本人の棚と現在の公開版を表示",
         "reader-favorite-remove": "本人の棚からお気に入りを解除",
+        "global-question-invalid": "質問画面の入力超過：送信なし",
+        "global-question-allowed": "質問画面の横断質問：本人の閲覧可能版を引用",
+        "global-question-revoked": "質問画面の横断質問：所属喪失後の同じ質問は根拠不足",
     }
     result = [
         "",
         "## 読者の検索・本文・引用・個人棚（QA-125）",
         "",
         "同じ合成文書を承認待ちから最終承認後まで操作し、HTTP全通信区間、同一版・節・本文、SQLiteの物理版・監査索引、棚の本人・対象IDと確定行を照合。原本オブジェクトは不変。実AWS・実モデルでの応答は未検証。",
+        "文書内質問とは異なる質問画面では文書IDを送信しない。合成の同じ本人・対象版・質問で所属の有無を実DBと照合し、権限喪失後はHTTP 200の根拠不足（引用なし、監査更新なし）を確認する。",
         "",
         "| 操作区間 | 全HTTP通信（手動・自動） | 確定行の差分 |",
         "|---|---|---|",

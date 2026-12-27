@@ -45,6 +45,9 @@ METHODS = {
     "rows": "R",
     "row": "R",
     "window": "R",
+    "catalog_counts": "R",
+    "catalog_keys": "R",
+    "catalog_reference_keys": "R",
     "prefetch": "R",
     "put": "C/U",
     "remove": "D",
@@ -91,6 +94,138 @@ SQL_CONSTANTS = {
         "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
         "ELSE TRUE END ORDER BY id LIMIT ?"
     ),
+    "CATALOG_SUMMARY_SQLITE": (
+        "SELECT id,version,json_object('id',json_extract(payload,'$.id'),"
+        "'project',json_extract(payload,'$.project'),'owner',json_extract(payload,'$.owner'),"
+        "'published',json_extract(payload,'$.published'),'draft',json_extract(payload,'$.draft'),"
+        "'paused',json_extract(payload,'$.paused'),'viewers',json_extract(payload,'$.viewers')) "
+        "FROM entries WHERE kind=? AND id>? AND "
+        "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+        "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+        "ELSE 1 END ORDER BY id LIMIT ?"
+    ),
+    "CATALOG_SUMMARY_DSQL": (
+        "SELECT id,version,jsonb_build_object('id',payload::jsonb->'id',"
+        "'project',payload::jsonb->'project','owner',payload::jsonb->'owner',"
+        "'published',payload::jsonb->'published','draft',payload::jsonb->'draft',"
+        "'paused',payload::jsonb->'paused','viewers',payload::jsonb->'viewers')::text "
+        "FROM entries WHERE kind=? AND id>? AND "
+        "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+        "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE TRUE END ORDER BY id LIMIT ?"
+    ),
+    "CATALOG_COUNTS_SQLITE": (
+        "SELECT json_extract(payload,'$.project'),"
+        "COUNT(CASE WHEN COALESCE(json_extract(payload,'$.paused'),0)=0 "
+        "AND json_extract(payload,'$.published')<>'' THEN 1 END),"
+        "COUNT(CASE WHEN COALESCE(json_extract(payload,'$.paused'),0)=0 "
+        "AND json_extract(payload,'$.published')<>'' AND json_extract(payload,'$.owner')=? THEN 1 END),"
+        "COUNT(CASE WHEN json_extract(payload,'$.draft')<>'' THEN 1 END),"
+        "SUM(CASE WHEN json_extract(payload,'$.id')=id "
+        "AND json_type(payload,'$.project')='text' AND json_type(payload,'$.owner')='text' "
+        "AND COALESCE(json_type(payload,'$.published'),'null') IN ('text','null') "
+        "AND COALESCE(json_type(payload,'$.draft'),'null') IN ('text','null') "
+        "AND COALESCE(json_type(payload,'$.paused'),'null') IN ('true','false','null') "
+        "AND json_type(payload,'$.viewers')='array' "
+        "AND NOT EXISTS (SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.type<>'text' OR viewer.value NOT IN (SELECT value FROM json_each(?))) "
+        "THEN 0 ELSE 1 END) FROM entries WHERE kind='doc' AND "
+        "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+        "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+        "ELSE 1 END GROUP BY 1 ORDER BY 1"
+    ),
+    "CATALOG_COUNTS_DSQL": (
+        "SELECT payload::jsonb->>'project',"
+        "COUNT(CASE WHEN COALESCE(payload::jsonb->>'paused','false')='false' "
+        "AND payload::jsonb->>'published'<>'' THEN 1 END),"
+        "COUNT(CASE WHEN COALESCE(payload::jsonb->>'paused','false')='false' "
+        "AND payload::jsonb->>'published'<>'' AND payload::jsonb->>'owner'=? THEN 1 END),"
+        "COUNT(CASE WHEN payload::jsonb->>'draft'<>'' THEN 1 END),"
+        "SUM(CASE WHEN payload::jsonb->>'id'=id "
+        "AND jsonb_typeof(payload::jsonb->'project')='string' AND jsonb_typeof(payload::jsonb->'owner')='string' "
+        "AND COALESCE(jsonb_typeof(payload::jsonb->'published'),'null') IN ('string','null') "
+        "AND COALESCE(jsonb_typeof(payload::jsonb->'draft'),'null') IN ('string','null') "
+        "AND COALESCE(jsonb_typeof(payload::jsonb->'paused'),'null') IN ('boolean','null') "
+        "AND CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN NOT EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE jsonb_typeof(viewer.value)<>'string' OR viewer.value #>> '{}' NOT IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE FALSE END THEN 0 ELSE 1 END) FROM entries WHERE kind='doc' AND "
+        "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+        "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE TRUE END GROUP BY 1 ORDER BY 1"
+    ),
+    "CATALOG_KEYS_SQLITE": (
+        "SELECT id,version FROM entries WHERE kind='doc' AND "
+        "json_extract(payload,'$.project') IN (SELECT value FROM json_each(?)) AND "
+        "(json_extract(payload,'$.owner')=? OR json_extract(payload,'$.project') IN (SELECT value FROM json_each(?))) AND "
+        "COALESCE(json_extract(payload,'$.paused'),0)=0 AND json_extract(payload,'$.published')<>'' AND "
+        "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+        "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+        "ELSE 1 END ORDER BY id LIMIT ? OFFSET ?"
+    ),
+    "CATALOG_KEYS_DSQL": (
+        "SELECT id,version FROM entries WHERE kind='doc' AND "
+        "payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+        "(payload::jsonb->>'owner'=? OR payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb))) AND "
+        "COALESCE(payload::jsonb->>'paused','false')='false' AND payload::jsonb->>'published'<>'' AND "
+        "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+        "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE TRUE END ORDER BY id LIMIT ? OFFSET ?"
+    ),
+    "CATALOG_REFERENCE_KEYS_SQLITE": (
+        "SELECT id,version FROM entries WHERE kind='doc' AND id IN (SELECT value FROM json_each(?)) AND "
+        "json_extract(payload,'$.project') IN (SELECT value FROM json_each(?)) AND "
+        "COALESCE(json_extract(payload,'$.paused'),0)=0 AND json_extract(payload,'$.published')<>'' AND "
+        "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+        "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+        "ELSE 1 END ORDER BY id LIMIT 200"
+    ),
+    "CATALOG_REFERENCE_KEYS_DSQL": (
+        "SELECT id,version FROM entries WHERE kind='doc' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+        "payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+        "COALESCE(payload::jsonb->>'paused','false')='false' AND payload::jsonb->>'published'<>'' AND "
+        "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+        "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE TRUE END ORDER BY id LIMIT 200"
+    ),
+    "CATALOG_REVERSE_KEYS_SQLITE": (
+        "SELECT id,version FROM entries WHERE kind='doc' AND "
+        "json_extract(payload,'$.project') IN (SELECT value FROM json_each(?)) AND "
+        "(json_extract(payload,'$.owner')=? OR json_extract(payload,'$.project') IN (SELECT value FROM json_each(?))) AND "
+        "COALESCE(json_extract(payload,'$.paused'),0)=0 AND json_extract(payload,'$.published')<>'' AND "
+        "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+        "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+        "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+        "ELSE 1 END ORDER BY id DESC LIMIT ? OFFSET ?"
+    ),
+    "CATALOG_REVERSE_KEYS_DSQL": (
+        "SELECT id,version FROM entries WHERE kind='doc' AND "
+        "payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+        "(payload::jsonb->>'owner'=? OR payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb))) AND "
+        "COALESCE(payload::jsonb->>'paused','false')='false' AND payload::jsonb->>'published'<>'' AND "
+        "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+        "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+        "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+        "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+        "ELSE TRUE END ORDER BY id DESC LIMIT ? OFFSET ?"
+    ),
     "AUDIT_RANGE": "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?",
     "LEGACY_AUDIT": "SELECT payload FROM entries WHERE kind='audit' AND id<?",
     "AUDIT_AFTER": "SELECT payload FROM entries WHERE kind='audit' AND id>=?",
@@ -102,9 +237,15 @@ STORE_SQL = {
     ("get", "SELECT id,version,payload FROM entries WHERE kind=? AND id=?"),
     ("prefetch", "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ({params})"),
     ("same_read_stamp", "SELECT id,version FROM entries WHERE kind=? AND id IN ({params})"),
+    ("same_read_stamp", "SELECT id,version FROM entries WHERE kind='group' ORDER BY id"),
+    ("catalog_counts", "CATALOG_COUNTS_SQLITE if self.sqlite else CATALOG_COUNTS_DSQL"),
+    ("catalog_keys", "CATALOG_KEYS_SQLITE if self.sqlite else CATALOG_KEYS_DSQL"),
+    ("catalog_keys", "CATALOG_REVERSE_KEYS_SQLITE if self.sqlite else CATALOG_REVERSE_KEYS_DSQL"),
+    ("catalog_reference_keys", "CATALOG_REFERENCE_KEYS_SQLITE if self.sqlite else CATALOG_REFERENCE_KEYS_DSQL"),
     ("rows", "SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id"),
     ("window", "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?"),
     ("window", "CATALOG_SQLITE if self.sqlite else CATALOG_DSQL"),
+    ("window", "CATALOG_SUMMARY_SQLITE if self.sqlite else CATALOG_SUMMARY_DSQL"),
     ("document_audit", "AUDIT_RANGE"),
     ("document_audit", "LEGACY_AUDIT"),
     ("document_audit", "AUDIT_BETWEEN"),

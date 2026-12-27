@@ -3,6 +3,7 @@
 import json
 import re
 
+from editor_contract import FORM_FIELDS
 from js import Event, Object, document
 from puepy import t
 
@@ -15,43 +16,88 @@ FIELDS = (
 )
 
 
+class GraphInputError(ValueError):
+    def __init__(self, index, field, message):
+        super().__init__(message)
+        self.index = index
+        self.field = field
+
+
+def graph_spec(name):
+    return FORM_FIELDS["graph-" + name]
+
+
+def graph_attrs(name):
+    spec = graph_spec(name)
+    required = spec["required"]
+    attrs = {"required": required, "aria_required": "true" if required else "false"}
+    if spec["maximum"] is not None:
+        # 文字数を切り詰めず、入力を保持して訂正できるようにする。
+        attrs["data_max_characters"] = spec["maximum"]
+    return attrs
+
+
+def graph_label(name, label, key=None):
+    with t.label(**({"for_": key} if key else {})):
+        if graph_spec(name)["required"]:
+            t.span("* ", classes="required", title="必須", aria_hidden="true")
+        t.span(label, data_graph_label="true")
+
+
 def layers(stages):
-    ids = {stage["id"] for stage in stages}
-    if len(ids) != len(stages):
-        raise ValueError("段階IDが重複しています。")
-    if any(not set(stage["after"]) <= ids for stage in stages):
-        raise ValueError("存在しない先行段階があります。")
+    ids = set()
+    for index, stage in enumerate(stages):
+        if stage["id"] in ids:
+            raise GraphInputError(index, "id", "段階IDが重複しています。")
+        ids.add(stage["id"])
+    for index, stage in enumerate(stages):
+        if not set(stage["after"]) <= ids:
+            raise GraphInputError(index, "after", "存在しない先行段階があります。")
     seen = set()
     result = []
     while len(seen) < len(stages):
         ready = [s for s in stages if s["id"] not in seen and set(s["after"]) <= seen]
         if not ready:
-            raise ValueError("循環しているか、到達できない段階があります。")
+            index = next(index for index, stage in enumerate(stages) if stage["id"] not in seen)
+            raise GraphInputError(index, "after", "循環しているか、到達できない段階があります。")
         result.append(ready)
         seen.update(s["id"] for s in ready)
     return result
 
 
 def explain(stages, roles, groups):
-    for stage in stages:
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", stage["id"]):
-            raise ValueError("段階IDは英数字・ハイフン・アンダースコア24文字以内で入力してください。")
+    maximum = FORM_FIELDS["step-order"]["maximum_items"]
+    if len(stages) > maximum:
+        raise GraphInputError(maximum, "id", f"{maximum}段階以内にしてください。")
+    for index, stage in enumerate(stages):
+        if not re.fullmatch(graph_spec("id")["pattern"], stage["id"]):
+            raise GraphInputError(
+                index, "id", "段階IDは英数字・ハイフン・アンダースコア24文字以内で入力してください。"
+            )
         actor = stage["assignee"]
+        maximum = graph_spec("assignee")["maximum"]
+        if len(actor) > maximum:
+            raise GraphInputError(index, "assignee", f"承認担当は{maximum}文字以内で指定してください。")
         if actor not in roles and not (actor.startswith("person/") and actor[7:].strip()):
-            raise ValueError("不明な承認担当があります。役割・組織IDまたは登録された利用者を指定してください。")
-        if len(actor) > 200:
-            raise ValueError("承認担当は200文字以内で指定してください。")
+            raise GraphInputError(
+                index,
+                "assignee",
+                "不明な承認担当があります。役割・組織IDまたは登録された利用者を指定してください。",
+            )
+        for field in ("after", "when_any", "unless_any"):
+            maximum = graph_spec(field)["maximum_items"]
+            if len(stage[field]) > maximum:
+                raise GraphInputError(
+                    index, field, f"先行段階・適用条件・省略条件はそれぞれ{maximum}個以内にしてください。"
+                )
         if len(stage["after"]) != len(set(stage["after"])):
-            raise ValueError("同じ先行段階を複数指定できません。")
+            raise GraphInputError(index, "after", "同じ先行段階を複数指定できません。")
+        for field in ("when_any", "unless_any"):
+            if not set(stage[field]) <= groups:
+                raise GraphInputError(index, field, "適用・省略条件に不明な所属・役職IDがあります。")
         when, unless = set(stage["when_any"]), set(stage["unless_any"])
-        if not when | unless <= groups:
-            raise ValueError("適用・省略条件に不明な所属・役職IDがあります。")
         if when and not when - unless:
-            raise ValueError("適用条件が成立しません。")
-        if any(len(stage[key]) > 32 for key in ("after", "when_any", "unless_any")):
-            raise ValueError("先行段階・適用条件・省略条件はそれぞれ32個以内にしてください。")
-    if len(stages) > 32:
-        raise ValueError("32段階以内にしてください。")
+            raise GraphInputError(index, "unless_any", "適用条件が成立しません。")
     return layers(stages)
 
 
@@ -177,15 +223,20 @@ def editor(key, title, entries, roles, groups, sequential, state):
         draft = graph_draft(key)
         target = document.getElementById(key + "-diagram")
         error = document.getElementById(key + "-graph-error")
+        rows = document.getElementById(key + "-graph-rows").querySelectorAll("fieldset:not([hidden])")
         mode.setCustomValidity("")
+        for row in rows:
+            for control in row.querySelectorAll("input"):
+                control.setCustomValidity("")
         error.textContent = ""
         if mode.value != "graph":
             return
         try:
             explain(draft, roles, set(groups))
             graph_cards(target, draft, roles, editable=True, group_names=groups)
-        except ValueError as exc:
-            mode.setCustomValidity(str(exc))
+        except GraphInputError as exc:
+            control = rows.item(exc.index).querySelector('[data-graph-field="' + exc.field + '"]')
+            control.setCustomValidity(str(exc))
             target.replaceChildren()
             error.textContent = str(exc)
 
@@ -203,7 +254,7 @@ def editor(key, title, entries, roles, groups, sequential, state):
             control.value = stage.get(name, "") if name in ("id", "assignee") else " ".join(stage.get(name, []))
             node = control.previousElementSibling
             node.setAttribute("for", control.id)
-            node.textContent = label + "（段階" + str(index + 1) + "）"
+            node.querySelector("[data-graph-label]").textContent = label + "（段階" + str(index + 1) + "）"
         row.querySelector("button").disabled = False
         panel.appendChild(row)
         return row
@@ -220,8 +271,9 @@ def editor(key, title, entries, roles, groups, sequential, state):
         target.dispatchEvent(Event.new("input", options))
 
     def add(_event):
-        if len(graph_draft(key)) >= 32:
-            document.getElementById(key + "-graph-error").textContent = "32段階以内にしてください。"
+        maximum = FORM_FIELDS["step-order"]["maximum_items"]
+        if len(graph_draft(key)) >= maximum:
+            document.getElementById(key + "-graph-error").textContent = f"{maximum}段階以内にしてください。"
             return
         known = {stage["id"] for stage in graph_draft(key)}
         stage_id = next(f"s{n}" for n in range(1, 65) if f"s{n}" not in known)
@@ -291,19 +343,20 @@ def editor(key, title, entries, roles, groups, sequential, state):
             t.p("条件のID：" + "、".join(name + " (" + identifier + ")" for identifier, name in groups.items()))
         with t.fieldset(id=key + "-graph-template", hidden=True):
             for name, label, _initial in FIELDS:
-                t.label(label)
-                t.input(data_graph_field=name, disabled=True)
+                graph_label(name, label)
+                t.input(data_graph_field=name, disabled=True, **graph_attrs(name))
             t.button("この段階を削除", type="button", data_remove_graph="true", disabled=True)
         with t.div(id=key + "-graph-rows", on_input=refresh, on_click=remove, data_next_row=str(len(stages))):
             for index, stage in enumerate(stages):
                 with t.fieldset():
                     for name, label, _initial in FIELDS:
                         k = f"{key}-{index}-{name}"
-                        t.label(label + f"（段階{index + 1}）", for_=k)
+                        graph_label(name, label + f"（段階{index + 1}）", k)
                         t.input(
                             id=k,
                             data_graph_field=name,
                             value=stage[name] if name in ("id", "assignee") else " ".join(stage[name]),
+                            **graph_attrs(name),
                         )
                     t.button("この段階を削除", type="button", data_remove_graph="true")
         t.button("承認段階を追加", id=key + "-add-stage", on_click=add, type="button")

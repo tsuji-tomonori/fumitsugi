@@ -15,74 +15,144 @@ class VersionCursor:
     def fetchall(self):
         found = self.cursor.fetchall()
         self.rows[self.kind] += len(found)
-        self.bytes[self.kind] += sum(len(key.encode()) + len(str(version).encode()) for key, version in found)
+        self.bytes[self.kind] += sum(len(str(v).encode()) for row in found for v in row)
         return found
 
+    def __iter__(self):
+        return iter(self.fetchall())
 
-def count_versions(cursor, statement, args, rows, bytes_):
+
+def count_versions(cursor, statement, args, rows, bytes_, query_rows=None, query_bytes=None):
     if statement.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN ("):
         return VersionCursor(cursor, rows, bytes_, args[0])
+    if query_rows is not None:
+        from packages.database.src import store
+
+        names = {
+            store.CATALOG_COUNTS_SQLITE: "aggregate",
+            store.CATALOG_KEYS_SQLITE: "page-key",
+            store.CATALOG_REVERSE_KEYS_SQLITE: "page-key",
+            store.CATALOG_REFERENCE_KEYS_SQLITE: "reference-key",
+            "SELECT id,version FROM entries WHERE kind='group' ORDER BY id": "group-key",
+        }
+        if statement in names:
+            return VersionCursor(cursor, query_rows, query_bytes, names[statement])
     return cursor
 
 
-def measure(app, reads, statements, visible, notices, group, subjects, version_reads, version_bytes):
+def measure(
+    app,
+    reads,
+    read_bytes,
+    statements,
+    visible,
+    notices,
+    group,
+    subjects,
+    version_reads,
+    version_bytes,
+    query_rows,
+    query_bytes,
+    monkeypatch,
+):
     samples = 20
     results = {}
     # 受入の通信証跡とは独立に、実FastAPIを同じ認証・DBで繰返す。
     with TestClient(app) as http:
 
-        def sample(label, path, params, pick, expected):
-            elapsed = []
-            counts = []
-            for _ in range(samples):
-                reads.clear()
-                statements.clear()
-                version_reads.clear()
-                version_bytes.clear()
-                start = perf_counter()
-                response = http.get(path, params=params)
-                elapsed.append((perf_counter() - start) * 1000)
-                assert response.status_code == 200 and pick(response.json()) == expected
-                assert all(statement.startswith("SELECT ") for statement, _ in statements)
-                version_keys = {}
-                for query, args in statements:
-                    if query.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN ("):
-                        kind = args[0]
-                        version_keys[kind] = version_keys.get(kind, 0) + len(args) - 1
-                identity_sql = sum(
-                    query == "SELECT id,version,payload FROM entries WHERE kind=? AND id=?"
-                    and tuple(args) == ("governance", "administrators")
-                    for query, args in statements
-                )
-                counts.append(
-                    (
-                        len(statements),
-                        dict(sorted(reads.items())),
-                        len(response.content),
-                        dict(sorted(version_reads.items())),
-                        dict(sorted(version_bytes.items())),
-                        sum(q.startswith("SELECT id,version FROM entries") for q, _ in statements),
-                        version_keys,
-                        identity_sql,
+        def sample(label, path, params, pick, expected, compare=False):
+            from packages.backend.src import catalog
+
+            elapsed = {"current": [], "before": []}
+            counts = {"current": [], "before": []}
+            for index in range(samples):
+                modes = ("before", "current") if index % 2 == 0 else ("current", "before")
+                for mode in modes if compare else ("current",):
+                    reads.clear()
+                    read_bytes.clear()
+                    statements.clear()
+                    version_reads.clear()
+                    version_bytes.clear()
+                    query_rows.clear()
+                    query_bytes.clear()
+                    with monkeypatch.context() as patch:
+                        if mode == "before":
+                            patch.setattr(
+                                catalog,
+                                "page",
+                                lambda *args, **kwargs: catalog.window_page(*args, **kwargs, projection=False),
+                            )
+                        start = perf_counter()
+                        response = http.get(path, params=params)
+                        elapsed[mode].append((perf_counter() - start) * 1000)
+                    assert response.status_code == 200 and pick(response.json()) == expected
+                    assert all(statement.startswith("SELECT ") for statement, _ in statements)
+                    version_keys = {}
+                    for query, args in statements:
+                        if query.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN ("):
+                            kind = args[0]
+                            version_keys[kind] = version_keys.get(kind, 0) + len(args) - 1
+                    identity_sql = sum(
+                        query == "SELECT id,version,payload FROM entries WHERE kind=? AND id=?"
+                        and tuple(args) == ("governance", "administrators")
+                        for query, args in statements
                     )
+                    counts[mode].append(
+                        (
+                            len(statements),
+                            dict(sorted(reads.items())),
+                            dict(sorted(read_bytes.items())),
+                            len(response.content),
+                            dict(sorted(version_reads.items())),
+                            dict(sorted(version_bytes.items())),
+                            sum(
+                                q.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN (")
+                                for q, _ in statements
+                            ),
+                            version_keys,
+                            identity_sql,
+                            dict(sorted(query_rows.items())),
+                            dict(sorted(query_bytes.items())),
+                        )
+                    )
+
+            def result(mode):
+                assert all(row == counts[mode][0] for row in counts[mode])
+                (
+                    count,
+                    decoded,
+                    decoded_bytes,
+                    size,
+                    checked_rows,
+                    checked_bytes,
+                    version_sql,
+                    version_keys,
+                    identity_sql,
+                    projected,
+                    projected_bytes,
+                ) = counts[mode][0]
+                assert version_sql == sum(ceil(n / 400) for n in version_keys.values()) and identity_sql == 2
+                assert checked_rows.get("doc", 0) == (decoded.get("doc-summary", 0) or decoded.get("doc", 0))
+                return dict(
+                    samples=samples,
+                    sql=count,
+                    rows=decoded,
+                    decoded_bytes=decoded_bytes,
+                    bytes=size,
+                    version_sql=version_sql,
+                    version_keys=version_keys,
+                    identity_sql=identity_sql,
+                    version_rows=checked_rows,
+                    version_logical_bytes=checked_bytes,
+                    query_rows=projected,
+                    query_bytes=projected_bytes,
+                    elapsed_ms=elapsed[mode],
+                    p95_ms=round(sorted(elapsed[mode])[ceil(samples * 0.95) - 1], 3),
                 )
-            assert all(row == counts[0] for row in counts)
-            count, decoded, size, checked_rows, checked_bytes, version_sql, version_keys, identity_sql = counts[0]
-            assert version_sql == sum(ceil(n / 400) for n in version_keys.values()) and identity_sql == 2
-            assert checked_rows.get("doc", 0) == decoded.get("doc", 0)
-            results[label] = dict(
-                samples=samples,
-                sql=count,
-                rows=decoded,
-                bytes=size,
-                version_sql=version_sql,
-                version_keys=version_keys,
-                identity_sql=identity_sql,
-                version_rows=checked_rows,
-                version_logical_bytes=checked_bytes,
-                elapsed_ms=elapsed,
-                p95_ms=round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
-            )
+
+            results[label] = result("current")
+            if compare:
+                results[label + "-before"] = result("before")
             return results[label]
 
         def docs(rows):
@@ -111,6 +181,7 @@ def measure(app, reads, statements, visible, notices, group, subjects, version_r
                         {"number": offset // 10 + 1},
                         lambda body: (body["total"], docs(body["rows"])),
                         (len(rows), expected),
+                        compare=True,
                     )
                 elif kind == "notice":
                     page = sample(
@@ -133,6 +204,7 @@ def measure(app, reads, statements, visible, notices, group, subjects, version_r
 
 
 def equivalent(app, principal, monkeypatch, targets, metadata, space, access):
+    from packages.backend.src import catalog
     from packages.database.src import store
 
     optimized = store.Store.window
@@ -155,6 +227,11 @@ def equivalent(app, principal, monkeypatch, targets, metadata, space, access):
                 current = http.get("/api/catalog", params=params)
                 with monkeypatch.context() as patch:
                     patch.setattr(
+                        catalog,
+                        "page",
+                        lambda *args, **kwargs: catalog.window_page(*args, **kwargs, projection=False),
+                    )
+                    patch.setattr(
                         store.Store,
                         "window",
                         lambda db, kind, after, limit, **options: optimized(db, kind, after, limit),
@@ -173,7 +250,15 @@ def sql_dialect():
     import json
     from unittest.mock import MagicMock
 
-    from packages.database.src.store import CATALOG_DSQL, Store
+    from packages.database.src.store import (
+        CATALOG_COUNTS_DSQL,
+        CATALOG_DSQL,
+        CATALOG_KEYS_DSQL,
+        CATALOG_REFERENCE_KEYS_DSQL,
+        CATALOG_REVERSE_KEYS_DSQL,
+        CATALOG_SUMMARY_DSQL,
+        Store,
+    )
 
     conn = MagicMock()
     board = Store(conn)
@@ -184,6 +269,39 @@ def sql_dialect():
     )
     assert "x' OR TRUE" not in conn.execute.call_args.args[0]
     assert "jsonb_array_elements_text" in CATALOG_DSQL
+    conn.reset_mock()
+    assert board.window("doc", "old", 100, memberships=membership, summary=True) == []
+    conn.execute.assert_called_once_with(
+        CATALOG_SUMMARY_DSQL.replace("?", "%s"), ("doc", "old", json.dumps(membership), 100)
+    )
+    assert "x' OR TRUE" not in conn.execute.call_args.args[0]
+    assert "jsonb_build_object" in CATALOG_SUMMARY_DSQL
+    conn.reset_mock()
+    assert board.catalog_counts("doc", "person", membership, membership, record=False) == ()
+    conn.execute.assert_called_once_with(
+        CATALOG_COUNTS_DSQL.replace("?", "%s"), ("person", json.dumps(membership), json.dumps(membership))
+    )
+    conn.reset_mock()
+    assert board.catalog_keys("doc", membership, "person", membership, membership, 10, 20, record=False) == ()
+    conn.execute.assert_called_once_with(
+        CATALOG_KEYS_DSQL.replace("?", "%s"),
+        (json.dumps(membership), "person", json.dumps(membership), json.dumps(membership), 10, 20),
+    )
+    conn.reset_mock()
+    assert (
+        board.catalog_keys("doc", membership, "person", membership, membership, 10, 20, True, record=False) == ()
+    )
+    conn.execute.assert_called_once_with(
+        CATALOG_REVERSE_KEYS_DSQL.replace("?", "%s"),
+        (json.dumps(membership), "person", json.dumps(membership), json.dumps(membership), 10, 20),
+    )
+    conn.reset_mock()
+    assert board.catalog_reference_keys("doc", membership, membership, membership, record=False) == ()
+    conn.execute.assert_called_once_with(
+        CATALOG_REFERENCE_KEYS_DSQL.replace("?", "%s"),
+        (json.dumps(membership), json.dumps(membership), json.dumps(membership)),
+    )
+    assert "x' OR TRUE" not in conn.execute.call_args.args[0]
     return True
 
 

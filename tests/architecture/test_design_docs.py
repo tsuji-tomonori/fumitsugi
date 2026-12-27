@@ -452,7 +452,12 @@ def test_paging_receipts_are_required(expected_error):
     """ページ取得の旧新比較と作業版・利用状況の同版証跡を必須化し、原標本・p95・計測漏れ・退行を拒否する。"""
     from copy import deepcopy
 
-    from packages.database.src.store import CATALOG_SQLITE
+    from packages.database.src.store import (
+        CATALOG_COUNTS_SQLITE,
+        CATALOG_KEYS_SQLITE,
+        CATALOG_REVERSE_KEYS_SQLITE,
+        CATALOG_SQLITE,
+    )
     from packages.tools.testing import paging_evidence as evidence
 
     # 合成の小さな証跡fixture。実性能とは別に、公開変換の受理・拒否を検証する。
@@ -509,8 +514,10 @@ def test_paging_receipts_are_required(expected_error):
         "dsql_execution": False,
     }
 
-    def work_cost(doc, rev, *, size, statements):
+    def work_cost(doc, rev, *, size, statements, aggregate=False, reverse=False):
         rows = {"doc": doc, "rev": rev}
+        versions = rows.copy()
+
         return {
             "samples": 11,
             "elapsed_ms": raw[:],
@@ -521,8 +528,17 @@ def test_paging_receipts_are_required(expected_error):
             "response_bytes": size,
             "doc_sql": statements,
             "doc_version_sql": ["SELECT id,version FROM entries WHERE kind=? AND id IN (?)"],
-            "version_rows": rows.copy(),
-            "version_logical_bytes": {k: n * 32 for k, n in rows.items()},
+            "version_rows": versions,
+            "version_logical_bytes": {k: n * 32 for k, n in versions.items()},
+            "query_rows": {"aggregate": 2, "page-key": 20, "group-key": 3} if aggregate else {},
+            "query_bytes": {"aggregate": 76, "page-key": 660, "group-key": 99} if aggregate else {},
+            "aggregation_sql": [
+                CATALOG_COUNTS_SQLITE,
+                CATALOG_REVERSE_KEYS_SQLITE if reverse else CATALOG_KEYS_SQLITE,
+            ]
+            * 2
+            if aggregate
+            else [],
         }
 
     workspace = {
@@ -539,7 +555,14 @@ def test_paging_receipts_are_required(expected_error):
                     {
                         "page": n,
                         **work_cost(
-                            43, 43 if view == "workspace" else 10, size=1000, statements=[CATALOG_SQLITE] * 2
+                            43 if view == "workspace" else 10,
+                            43 if view == "workspace" else 10,
+                            size=1000,
+                            statements=[CATALOG_SQLITE] * 2
+                            if view == "workspace"
+                            else ["SELECT id,version,payload FROM entries WHERE kind=? AND id IN (?)"],
+                            aggregate=view == "metrics",
+                            reverse=view == "metrics" and n == 3,
                         ),
                     }
                     for n in pages

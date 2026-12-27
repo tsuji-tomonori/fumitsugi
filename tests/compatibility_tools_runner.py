@@ -56,7 +56,7 @@ def collect(base):
     recorder.start()
     try:
         with patch.object(subprocess, "run", launch):
-            sys.argv = [paths[0]]
+            sys.argv = [paths[0], "--joint-base", base]
             runpy.run_path(paths[0], run_name="__main__")
             sys.argv = [paths[1], "--base", base]
             runpy.run_path(paths[1], run_name="__main__")
@@ -64,6 +64,8 @@ def collect(base):
         sys.argv = previous
         recorder.stop()
         recorder.save()
+    from packages.tools.testing.native_spreadsheet_compatibility import JOINT_STEPS
+
     assert calls == [
         *(
             (paths[0], name)
@@ -77,6 +79,7 @@ def collect(base):
                 "restore-on",
                 "legacy-hazard",
                 "legacy-reader",
+                *JOINT_STEPS,
             )
         ),
         *((paths[1], name) for name in ("seed", "old", "floor")),

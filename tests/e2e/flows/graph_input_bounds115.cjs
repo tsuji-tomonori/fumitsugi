@@ -16,15 +16,46 @@ module.exports = async function graphInputBounds(page, panel, key, commitButton,
       ["POST","PUT","PATCH","DELETE"].includes(request.method())) writes.push(request.method()+" "+request.url());
   };
   page.on("request",observe);
+  const assertNoWrites=label=>assert.deepEqual(writes,[],label+" 送信しない");
+  async function assertRequired(){
+    for(const name of fields){
+      const required=name==="id"||name==="assignee";
+      const observed=await controls[name].evaluate(el=>({required:el.required,aria:el.getAttribute("aria-required"),
+        marks:[...el.labels].flatMap(label=>[...label.querySelectorAll(".required[title='必須']")]).filter(mark=>getComputedStyle(mark).visibility!=="hidden"&&getComputedStyle(mark).display!=="none").length}));
+      assert.deepEqual(observed,{required,aria:String(required),marks:required?1:0},"[graph-required-markers] "+name);
+    }
+  }
   async function invalid(name, value, message, label){
     await controls[name].fill(value);
     await error.filter({hasText:message}).waitFor();
     await commitButton.press("Enter");
-    await page.locator("#validation").waitFor({state:"visible"});
+    const summary=page.locator("#validation");
+    await summary.waitFor({state:"visible"});
+    const id=await controls[name].getAttribute("id");
+    assert.equal(await controls[name].evaluate(el=>el===document.activeElement),true,"[graph-invalid-field-focus] "+label);
+    assert.equal(await controls[name].getAttribute("aria-invalid"),"true");
+    assert.equal(await summary.locator('button[data-field="'+id+'"]').count(),1);
     assert.equal(await controls[name].inputValue(),value,label+" 入力を切り詰めない");
-    assert.deepEqual(writes,[],label+" 送信しない");
+    assertNoWrites(label);
   }
   try {
+    await assertRequired();
+    // 必須印の欠落を実DOMで混ぜて、同じ照合が失敗することを確認してから戻す。
+    const label=panel.locator('label[for="'+await controls.id.getAttribute("id")+'"]');
+    const mark=label.locator(".required");
+    await mark.evaluate(node=>node.classList.remove("required"));
+    try { await assert.rejects(assertRequired,/graph-required-markers/,"[graph-marker-negative-control]"); }
+    finally { await label.locator('[title="必須"]').evaluate(node=>node.classList.add("required")); }
+    await assertRequired();
+    // 観測器へ不要な同一origin書込を注入すると拒否し、実通信は発生させない。
+    observe({url:()=>new URL("/api/approval-policy",page.url()).href,method:()=>"PUT"});
+    assert.throws(()=>assertNoWrites("[graph-write-negative-control]"),/graph-write-negative-control/);
+    writes.pop();
+    assertNoWrites("[graph-write-negative-control]");
+    await invalid("id","","24文字以内","[graph-id-required]");
+    await controls.id.fill(original.id);
+    await invalid("assignee","","不明な承認担当","[graph-assignee-required]");
+    await controls.assignee.fill(original.assignee);
     await invalid("id","a".repeat(25),"24文字以内","[graph-id-bound]");
     await controls.id.fill("a".repeat(24));
     assert.equal(await error.innerText(),"","[graph-id-bound] 24文字の有効な段階ID");
@@ -36,10 +67,25 @@ module.exports = async function graphInputBounds(page, panel, key, commitButton,
     await controls.assignee.fill(original.assignee);
 
     const firstId=await rows.first().locator('[data-graph-field="id"]').inputValue();
+    await invalid("id",firstId,"段階IDが重複","[graph-id-duplicate]");
+    await controls.id.fill(original.id);
     await invalid("after",firstId+" "+firstId,"同じ先行段階","[graph-predecessor-duplicate]");
     await controls.after.fill(original.after);
     await invalid("after","unregistered-stage","存在しない先行段階","[graph-predecessor-unknown]");
     await controls.after.fill(original.after);
+    await invalid("after",original.id,"循環","[graph-self-cycle]");
+    await controls.after.fill(original.after);
+    await controls.assignee.fill("");
+    const mode=panel.locator("#"+key+"-mode");
+    await mode.selectOption("serial");
+    assert.equal(await controls.assignee.isDisabled(),true,"[graph-hidden-mode-input]");
+    assert.equal(await error.innerText(),"");
+    assertNoWrites("[graph-hidden-mode-input]");
+    await mode.selectOption("graph");
+    assert.equal(await controls.assignee.isDisabled(),false);
+    assert.equal(await controls.assignee.inputValue(),"","[graph-hidden-mode-input] 非破壊の方式変更");
+    await controls.assignee.fill(original.assignee);
+    await assertRequired();
 
     // 33個の実在する合成組織IDを用い、未登録IDの拒否を上限制約の合格に置き換えない。
     await controls.when_any.fill("");

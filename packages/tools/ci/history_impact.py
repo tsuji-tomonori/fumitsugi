@@ -29,9 +29,31 @@ def qualified(node):
     return ".".join([node.id, *reversed(parts)]) if isinstance(node, ast.Name) else ""
 
 
+def package_statements(nodes):
+    """明示されたパッケージ用importを採り、同じ配布物の短名分岐と混同しない。"""
+    for node in nodes:
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "__package__":
+            yield from package_statements(node.body)
+        else:
+            yield node
+
+
+def package_children(node):
+    if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "__package__":
+        yield from node.body
+    else:
+        yield from ast.iter_child_nodes(node)
+
+
+def package_walk(node):
+    yield node
+    for child in package_children(node):
+        yield from package_walk(child)
+
+
 def import_bindings(nodes, package):
     values = {}
-    for node in nodes:
+    for node in package_statements(nodes):
         if isinstance(node, ast.ImportFrom):
             prefix = resolve_name("." * node.level + (node.module or ""), package)
             values.update((item.asname or item.name, prefix + "." + item.name) for item in node.names)
@@ -59,19 +81,33 @@ def fingerprint(node):
     return hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
 
 
-def static_path(node, bindings):
+def static_path(node, bindings, path=None):
     if isinstance(node, ast.Name):
         return bindings.get(node.id)
     if isinstance(node, ast.Call) and qualified(node.func).split(".")[-1] in {"Path", "PurePath"}:
         if len(node.args) == 1 and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
             return node.args[0].value
+        if len(node.args) == 1 and isinstance(node.args[0], ast.Name) and node.args[0].id == "__file__":
+            return path
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "resolve":
+        if not node.args and not node.keywords:
+            return static_path(node.func.value, bindings, path)
+    if isinstance(node, ast.Attribute) and node.attr == "parent":
+        if parent := static_path(node.value, bindings, path):
+            return str(PurePosixPath(parent).parent)
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and node.value.attr == "parents":
+        if isinstance(node.slice, ast.Constant) and type(node.slice.value) is int and node.slice.value >= 0:
+            if parent := static_path(node.value.value, bindings, path):
+                parents = PurePosixPath(parent).parents
+                if node.slice.value < len(parents):
+                    return str(parents[node.slice.value])
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and isinstance(node.right, ast.Constant):
-        if isinstance(node.right.value, str) and (parent := static_path(node.left, bindings)):
+        if isinstance(node.right.value, str) and (parent := static_path(node.left, bindings, path)):
             return str(PurePosixPath(parent) / node.right.value)
     return None
 
 
-def source_references(nodes, path_bindings):
+def source_references(nodes, path_bindings, source_path):
     """解決できるPathの読取と、同じ読取値への比較だけを扱う。"""
     paths = set()
     fragments, names = defaultdict(set), defaultdict(set)
@@ -84,7 +120,7 @@ def source_references(nodes, path_bindings):
             return sources.get(node.id)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             if node.func.attr in {"read_text", "read_bytes"}:
-                return static_path(node.func.value, bindings)
+                return static_path(node.func.value, bindings, source_path)
         return None
 
     for node in nodes:
@@ -93,7 +129,7 @@ def source_references(nodes, path_bindings):
             for target in targets:
                 if not isinstance(target, ast.Name):
                     continue
-                if source := static_path(node.value, bindings):
+                if source := static_path(node.value, bindings, source_path):
                     bindings[target.id] = source
                 if read := reading(node.value):
                     sources[target.id] = read
@@ -123,14 +159,203 @@ def source_references(nodes, path_bindings):
                         and isinstance(literal.value, str)
                     ):
                         names[next(iter(parsed))].add(literal.value)
+            for item in (left, right):
+                if (
+                    isinstance(item, ast.Call)
+                    and isinstance(item.func, ast.Attribute)
+                    and item.func.attr == "index"
+                    and len(item.args) == 1
+                    and isinstance(item.args[0], ast.Constant)
+                    and isinstance(item.args[0].value, str)
+                    and len(item.args[0].value.strip()) >= 3
+                    and (source := reading(item.func.value))
+                ):
+                    fragments[source].add(item.args[0].value)
             left = right
     return paths, fragments, names
+
+
+def literal_values(node, bindings):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value}
+    if isinstance(node, ast.Name):
+        return bindings.get(node.id, set())
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        rows = [
+            literal_values(item.value if isinstance(item, ast.Starred) else item, bindings) for item in node.elts
+        ]
+        return set().union(*rows) if all(rows) else set()
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = literal_values(node.left, bindings), literal_values(node.right, bindings)
+        return {a + b for a in left for b in right} if len(left) == len(right) == 1 else set()
+    return set()
+
+
+def literal_assignments(nodes, bindings=None):
+    found = dict(bindings or {})
+    assigned = set()
+    for node in nodes:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            value = literal_values(node.value, found)
+            found[name] = value if name not in assigned else set()
+            assigned.add(name)
+    return found
+
+
+def digest_argument(node, bindings, owner):
+    # SHA-256のhex値を実ファイルのread_bytesから生成する完全な形だけを認める。
+    if not isinstance(node, ast.Call) or node.args or node.keywords or not isinstance(node.func, ast.Attribute):
+        return None
+    digest = node.func.value
+    if node.func.attr != "hexdigest" or not isinstance(digest, ast.Call) or len(digest.args) != 1:
+        return None
+    if bind(qualified(digest.func), bindings, owner) != "hashlib.sha256":
+        return None
+    read = digest.args[0]
+    if (
+        isinstance(read, ast.Call)
+        and isinstance(read.func, ast.Attribute)
+        and read.func.attr == "read_bytes"
+        and not read.args
+    ):
+        return read.func.value
+    return None
+
+
+def source_identity_paths(nodes, constants, bindings, owner):
+    values = literal_assignments(nodes, constants)
+    digest_helpers = set()
+    for node in nodes:
+        if (
+            isinstance(node, ast.FunctionDef)
+            and len(node.args.args) == len(node.body) == 1
+            and isinstance(node.body[0], ast.Return)
+        ):
+            argument = digest_argument(node.body[0].value, bindings, owner)
+            if isinstance(argument, ast.Name) and argument.id == node.args.args[0].arg:
+                digest_helpers.add(node.name)
+
+    def source_key(node):
+        if isinstance(node, ast.Subscript):
+            key = node.slice
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get"
+            and node.args
+        ):
+            key = node.args[0]
+        else:
+            return False
+        return isinstance(key, ast.Constant) and key.value in {"sources", "source_hashes", "runner_sha256"}
+
+    result = set()
+    for node in nodes:
+        if (
+            not isinstance(node, ast.Compare)
+            or len(node.comparators) != 1
+            or not isinstance(node.ops[0], (ast.Eq, ast.NotEq))
+        ):
+            continue
+        other = (
+            node.comparators[0]
+            if source_key(node.left)
+            else node.left
+            if source_key(node.comparators[0])
+            else None
+        )
+        if other is None:
+            continue
+        scope = dict(values)
+        if isinstance(other, ast.DictComp) and len(other.generators) == 1:
+            loop = other.generators[0]
+            if loop.ifs or not isinstance(loop.target, ast.Name):
+                continue
+            scope[loop.target.id] = literal_values(loop.iter, values)
+            other = other.value
+        argument = digest_argument(other, bindings, owner)
+        if (
+            argument is None
+            and isinstance(other, ast.Call)
+            and isinstance(other.func, ast.Name)
+            and other.func.id in digest_helpers
+            and len(other.args) == 1
+        ):
+            argument = other.args[0]
+        if isinstance(argument, ast.BinOp) and isinstance(argument.op, ast.Div):
+            # 明示されたcheckout配下の相対パス。任意の実行時パスや動的列挙は推測しない。
+            if isinstance(argument.left, ast.Name) and argument.left.id == "checkout":
+                result.update(literal_values(argument.right, scope))
+    return result
+
+
+def runpy_modules(nodes, bindings, owner):
+    """runpyの固定モジュール/パスを __main__ として実行する明示呼出だけ。"""
+    modules = set()
+    for node in nodes:
+        if not isinstance(node, ast.Call) or not node.args or not isinstance(node.args[0], ast.Constant):
+            continue
+        entry = node.args[0].value
+        if not isinstance(entry, str) or not any(
+            key.arg == "run_name" and isinstance(key.value, ast.Constant) and key.value.value == "__main__"
+            for key in node.keywords
+        ):
+            continue
+        method = bind(qualified(node.func), bindings, owner)
+        if method == "runpy.run_module" and re.fullmatch(r"[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)+", entry):
+            modules.add(entry)
+        elif method == "runpy.run_path" and re.fullmatch(
+            r"(?:packages|tests)/(?:[a-zA-Z_]\w*/)*[a-zA-Z_]\w*\.py", entry
+        ):
+            modules.add(module_name(entry))
+    return modules
+
+
+def inline_python_refs(nodes, bindings, owner):
+    refs = set()
+    for node in nodes:
+        if (
+            not isinstance(node, ast.Call)
+            or bind(qualified(node.func), bindings, owner)
+            not in {"subprocess.run", "subprocess.check_call", "subprocess.check_output", "subprocess.Popen"}
+            or not node.args
+            or not isinstance(node.args[0], (ast.List, ast.Tuple))
+        ):
+            continue
+        args = node.args[0].elts
+        if not args or bind(qualified(args[0]), bindings, owner) != "sys.executable":
+            continue
+        for i, arg in enumerate(args[:-1]):
+            if not isinstance(arg, ast.Constant) or arg.value != "-c":
+                continue
+            code = args[i + 1]
+            if not isinstance(code, ast.Constant) or not isinstance(code.value, str):
+                continue
+            try:
+                statements = ast.parse(code.value).body
+            except SyntaxError:
+                continue
+            if any(
+                not isinstance(row, (ast.Import, ast.ImportFrom, ast.Expr))
+                or isinstance(row, ast.ImportFrom)
+                and row.level
+                for row in statements
+            ):
+                continue
+            imports = import_bindings(statements, "")
+            for row in statements:
+                if isinstance(row, ast.Expr) and isinstance(row.value, ast.Call):
+                    raw = qualified(row.value.func)
+                    if raw and raw.partition(".")[0] in imports:
+                        refs.add(bind(raw, imports, ""))
+    return refs
 
 
 def own_scope(node):
     """入れ子の関数・クラスの型候補を祖先の別関数へ持ち込まない。"""
     yield node
-    for child in ast.iter_child_nodes(node):
+    for child in package_children(node):
         if not isinstance(child, (*DEFS, ast.Lambda)):
             yield from own_scope(child)
 
@@ -146,18 +371,20 @@ def scan(path, source):
     for assignment in tree.body:
         if isinstance(assignment, (ast.Assign, ast.AnnAssign)):
             targets = assignment.targets if isinstance(assignment, ast.Assign) else [assignment.target]
-            if value := static_path(assignment.value, path_bindings):
+            if value := static_path(assignment.value, path_bindings, path):
                 for target in targets:
                     if isinstance(target, ast.Name):
                         path_bindings[target.id] = value
+    constants = literal_assignments(tree.body)
     result = {}
     classes = {}
     routes = {}
 
     def register(name, node, cls=None):
-        walked = list(ast.walk(node))
+        walked = list(package_walk(node))
         local_nodes = list(own_scope(node))
-        bindings = outer | import_bindings(walked, package)
+        imported = outer | import_bindings(walked, package)
+        bindings = dict(imported)
         if cls:
             bindings["self"] = owner + "." + cls
             bindings["cls"] = owner + "." + cls
@@ -177,7 +404,7 @@ def scan(path, source):
                     for target in targets:
                         if isinstance(target, ast.Name):
                             bindings[target.id] = bind(raw, bindings, owner)
-        refs, literals, dom_ids = set(), set(), set()
+        refs, literals, dom_ids, import_refs = set(), set(), set(), set()
         dom_params, dom_calls, call_arguments = set(), [], []
         # 文脈管理関数の明示的なyield型だけを使い、名前がdbという理由では型を推定しない。
         contexts = defaultdict(set)
@@ -250,8 +477,16 @@ def scan(path, source):
         for use in walked:
             if isinstance(use, (ast.Name, ast.Attribute)) and isinstance(use.ctx, ast.Load):
                 raw = qualified(use)
+                if not raw and isinstance(use, ast.Attribute) and isinstance(use.value, ast.Call):
+                    # Class(...).method の明示された受け手。lookupが既知の型/戻り型を確認する。
+                    if receiver := qualified(use.value.func):
+                        raw = receiver + "." + use.attr
                 if raw:
-                    refs.add(bind(raw, bindings, owner))
+                    ref = bind(raw, bindings, owner)
+                    refs.add(ref)
+                    head = raw.partition(".")[0]
+                    if head in imported and imported[head] == bindings.get(head):
+                        import_refs.add(ref)
             if isinstance(use, ast.Constant) and isinstance(use.value, str):
                 literals.add(use.value)
             if isinstance(use, ast.Call) and (target := bind(qualified(use.func), bindings, owner)).startswith(
@@ -312,12 +547,15 @@ def scan(path, source):
                             and isinstance(arg.value, str)
                         ):
                             routes[target[1].upper() + " " + arg.value] = owner + "." + name
-        reads, fragments, names = source_references(walked, path_bindings)
+        refs.update(inline_python_refs(walked, bindings, owner))
+        reads, fragments, names = source_references(walked, path_bindings, path)
         result[owner + "." + name] = dict(
             path=path,
             symbol=name,
             fingerprint=fingerprint(node),
             refs=refs,
+            import_refs=import_refs,
+            python_modules=runpy_modules(walked, bindings, owner),
             literals=literals,
             args=args,
             fixture=fixtures,
@@ -339,6 +577,7 @@ def scan(path, source):
             source_reads=reads,
             source_fragments=fragments,
             source_names=names,
+            source_hash_reads=source_identity_paths(walked, constants, bindings, owner),
             text="\n".join(lines[node.lineno - 1 : node.end_lineno]) if getattr(node, "lineno", None) else "",
         )
 
@@ -381,7 +620,23 @@ def scan(path, source):
             for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
                 if isinstance(target, ast.Name):
                     register(target.id, node)
-    return result, classes, routes
+    entrypoints = set()
+    for node in tree.body:
+        if (
+            isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.left, ast.Name)
+            and node.test.left.id == "__name__"
+            and len(node.test.ops) == 1
+            and isinstance(node.test.ops[0], ast.Eq)
+            and isinstance(node.test.comparators[0], ast.Constant)
+            and node.test.comparators[0].value == "__main__"
+        ):
+            for statement in node.body:
+                for use in ast.walk(statement):
+                    if isinstance(use, ast.Call) and (raw := qualified(use.func)):
+                        entrypoints.add(bind(raw, outer, owner))
+    return result, classes, routes, {owner + "." + name: ref for name, ref in outer.items()}, entrypoints
 
 
 def all_files(sha, git):
@@ -448,29 +703,58 @@ def catalog_blob(blob):
         return None
 
 
+def shared_browser_models(files):
+    blob = files.get("packages/tools/build_frontend.py")
+    if not blob:
+        return set()
+    try:
+        tree = ast.parse(blob_text(blob))
+    except SyntaxError, UnicodeError:
+        return set()
+    paths = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target = node.targets[0].id
+            if target == "SHARED_MODELS" and isinstance(node.value, (ast.Tuple, ast.List)):
+                return {
+                    paths[item.id]
+                    for item in node.value.elts
+                    if isinstance(item, ast.Name) and item.id in paths and paths[item.id] in files
+                }
+            if value := static_path(node.value, paths):
+                if value.startswith("packages/model/src/") and value.endswith(".py"):
+                    paths[target] = value
+    return set()
+
+
 @lru_cache(maxsize=3)
 def collect(sha):
     from packages.tools.ci.history import git
 
     files = all_files(sha, git)
-    nodes, classes, routes = {}, {}, {}
+    nodes, classes, routes, aliases, entrypoints = {}, {}, {}, {}, {}
     errors = []
     for path, blob in files.items():
         if not path.endswith(".py"):
             continue
         try:
-            definitions, parents, operations = scanned(path, blob)
+            definitions, parents, operations, imports, entry = scanned(path, blob)
         except (SyntaxError, UnicodeError, ValueError) as exc:
             errors.append(f"{path}: {type(exc).__name__}")
             continue
         nodes.update(definitions)
         classes.update(parents)
         routes.update(operations)
-    short = {
-        module_name(path).rsplit(".", 1)[-1]: module_name(path)
-        for path in files
-        if path.startswith(BROWSER) and path.endswith(".py")
-    }
+        aliases.update(imports)
+        entrypoints[module_name(path)] = entry
+    short_candidates = defaultdict(set)
+    # ブラウザー向け配布コピーが明示された正本だけを短名で参照する。
+    # 同じ短名が複数あるときは曖昧なままとする。
+    shared = shared_browser_models(files)
+    for path in files:
+        if (path.startswith(BROWSER) and path.endswith(".py")) or path in shared:
+            short_candidates[module_name(path).rsplit(".", 1)[-1]].add(module_name(path))
+    short = {name: next(iter(values)) for name, values in short_candidates.items() if len(values) == 1}
     assets = {
         path: blob
         for path, blob in files.items()
@@ -485,6 +769,15 @@ def collect(sha):
         ref = short.get(head, head) + (dot + tail if dot else "")
         if ref in nodes:
             return ref
+        # 明示importで再公開された名前だけを辿る。関数名の一致だけでは辿らない。
+        if ref in trail:
+            return None
+        parts = ref.split(".")
+        for end in range(len(parts), 0, -1):
+            prefix = ".".join(parts[:end])
+            if prefix in aliases:
+                replacement = ".".join([aliases[prefix], *parts[end:]])
+                return lookup(replacement, (*trail, ref))
         owner, _dot, method = ref.rpartition(".")
         if owner and owner not in trail:
             if owner in field_types:
@@ -545,6 +838,16 @@ def collect(sha):
             owner + "." + parameter: kind for parameter, kind in zip(entry["args"], calls[0]) if kind in classes
         }
 
+    def visitor_dispatch(ref):
+        owner, _, method = ref.rpartition(".")
+        # NodeVisitorの明示的なvisit呼出だけがvisit_*を動的に選ぶ。
+        if method not in {"visit", "generic_visit"} or not set(classes.get(owner, ())) & {
+            "ast.NodeVisitor",
+            "ast.NodeTransformer",
+        }:
+            return set()
+        return {node for node in nodes if node.startswith(owner + ".visit_") and node.count(".") == ref.count(".")}
+
     for key, entry in nodes.items():
         bindings = parameter_types.get(key, {}) | context_bindings(entry)
         owner = module_name(entry["path"])
@@ -577,7 +880,10 @@ def collect(sha):
                     break
             if found := lookup(ref):
                 edges[key].add(found)
+            edges[key].update(visitor_dispatch(ref))
         edges[key].update(asset_targets(entry["literals"], entry["path"], assets.keys()))
+        for module in entry["python_modules"]:
+            edges[key].update(target for ref in entrypoints.get(module, ()) if (target := lookup(ref)))
     definitions_by_path = defaultdict(dict)
     for key, entry in nodes.items():
         definitions_by_path[entry["path"]][key] = entry
@@ -586,11 +892,23 @@ def collect(sha):
         for path in entry["source_reads"]:
             if path in assets:
                 edges[key].add(path)
-            for target, definition in definitions_by_path.get(path, {}).items():
-                if definition["symbol"].rsplit(".", 1)[-1] in entry["source_names"].get(path, ()) or any(
-                    fragment in definition["text"] for fragment in entry["source_fragments"]
-                ):
-                    source_edges[key].add(target)
+            definitions = definitions_by_path.get(path, {})
+            for name in entry["source_names"].get(path, ()):
+                matches = [
+                    target
+                    for target, definition in definitions.items()
+                    if definition["symbol"].rsplit(".", 1)[-1] == name
+                ]
+                if len(matches) == 1:
+                    source_edges[key].update(matches)
+            for fragment in entry["source_fragments"].get(path, ()):
+                matches = [target for target, definition in definitions.items() if fragment in definition["text"]]
+                if len(matches) == 1:
+                    source_edges[key].update(matches)
+        for path in entry["source_hash_reads"]:
+            source_edges[key].update(definitions_by_path.get(path, {}))
+            if path in assets:
+                source_edges[key].add(path)
     known = assets.keys()
     for path, blob in assets.items():
         if PurePosixPath(path).suffix not in ASSETS:
@@ -600,9 +918,21 @@ def collect(sha):
         except UnicodeError:
             continue
         edges[path].update(asset_targets((source,), path, known))
+        if path.startswith("tests/e2e/") and path.endswith(".cjs"):
+            for module in cjs_python_modules(blob):
+                edges[path].update(target for ref in entrypoints.get(module, ()) if (target := lookup(ref)))
     catalog_path = files.get("packages/tools/ci/registry.py") or files.get("packages/tools/ci/conditions.json")
     catalog = catalog_blob(catalog_path) if catalog_path else None
-    hashes = {key: entry["fingerprint"] for key, entry in nodes.items()} | assets
+    # ASTが同じでも、その定義が実際に参照する明示import先の変更は取り落とさない。
+    hashes = {
+        key: hashlib.sha256(
+            (
+                entry["fingerprint"]
+                + json.dumps([(ref, lookup(ref)) for ref in sorted(entry["import_refs"])], ensure_ascii=False)
+            ).encode()
+        ).hexdigest()
+        for key, entry in nodes.items()
+    } | assets
     browser_edges = registered_captures(assets, definitions_by_path)
     browser_sources = browser_operation_sources(assets, definitions_by_path)
     return nodes, edges, routes, catalog, hashes, errors, source_edges, browser_edges, browser_sources
@@ -696,6 +1026,115 @@ BROWSER_ACTIONS = {
 
 
 @lru_cache(maxsize=512)
+def cjs_python_modules(blob):
+    tokens = [(m.lastgroup, m.group()) for m in JS_TOKEN.finditer(blob_text(blob)) if m.lastgroup != "comment"]
+    raw = [value for _, value in tokens]
+    # node:child_process の明示requireから、実argvの固定 -m モジュールだけを扱う。
+    binding = ["const", "{", "execFileSync", "}", "=", "require", "(", "node:child_process", ")"]
+
+    def normalized(start, stop):
+        return [
+            value[1:-1] if kind == "string" and value[0] in {"'", '"'} else value
+            for kind, value in tokens[start:stop]
+        ]
+
+    bindings = [i for i in range(len(tokens)) if normalized(i, i + len(binding)) == binding]
+    if len(bindings) != 1:
+        return set()
+    declared = bindings[0] + 2
+    if any(
+        kind == "word"
+        and value == "execFileSync"
+        and i != declared
+        and (raw[i + 1 : i + 2] != ["("] or raw[i - 1 : i] == ["function"])
+        for i, (kind, value) in enumerate(tokens)
+    ):
+        return set()
+    # -mだけで実行プログラムをPythonと決めない。固定Python名、または実テストの
+    # 明示的なPython実行パス設定（node:pathの固定fallback）だけを認識する。
+    python_names = set()
+    for i in range(len(tokens) - 4):
+        if raw[i] != "const" or tokens[i + 1][0] != "word" or raw[i + 2] != "=":
+            continue
+        name = raw[i + 1]
+        fixed = normalized(i + 3, i + 4)[0]
+        if (
+            tokens[i + 3][0] == "string"
+            and fixed in {"python", "python3", "python.exe", "bin/python"}
+            and raw[i + 4] == ";"
+        ):
+            python_names.add(name)
+        if (
+            normalized(i + 3, i + 10) == ["process", ".", "env", ".", "FUMITSUGI_BROWSER_PYTHON", "|", "|"]
+            and i + 11 < len(tokens)
+            and tokens[i + 10][0] == "string"
+            and normalized(i + 10, i + 12) in [[".venv/bin/python", ";"], ["python", ";"], ["python3", ";"]]
+        ):
+            python_names.add(name)
+        fallback = [
+            "process",
+            ".",
+            "env",
+            ".",
+            "FUMITSUGI_BROWSER_PYTHON",
+            "|",
+            "|",
+            "path",
+            ".",
+            "resolve",
+            "(",
+            "process",
+            ".",
+            "env",
+            ".",
+            "VIRTUAL_ENV",
+            "|",
+            "|",
+            ".venv",
+            ",",
+            "bin/python",
+            ")",
+            ";",
+        ]
+        if normalized(i + 3, i + 3 + len(fallback)) == fallback and any(
+            normalized(j, j + 8) == ["const", "path", "=", "require", "(", "node:path", ")", ";"]
+            for j in range(len(tokens))
+        ):
+            python_names.add(name)
+    # 同じ名前の宣言や再代入、引数を持つ別スコープは曖昧として除く。
+    python_names = {
+        name
+        for name in python_names
+        if sum(
+            kind == "word" and word == name and raw[i + 1 : i + 2] == ["="]
+            for i, (kind, word) in enumerate(tokens)
+        )
+        == 1
+        and not any(
+            kind == "word"
+            and word == name
+            and raw[i + 1 : i + 2] in [[")"], [","]]
+            and raw[i - 2 : i] != ["execFileSync", "("]
+            for i, (kind, word) in enumerate(tokens)
+        )
+    }
+    modules = set()
+    for i in range(declared + 1, len(tokens) - 8):
+        if raw[i : i + 2] != ["execFileSync", "("] or raw[i + 3 : i + 5] != [",", "["]:
+            continue
+        if raw[i + 2] not in python_names or tokens[i + 5][0] != "string" or tokens[i + 7][0] != "string":
+            continue
+        args = normalized(i + 5, i + 8)
+        if (
+            args[:2] == ["-m", ","]
+            and raw[i + 8] in {",", "]"}
+            and re.fullmatch(r"[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)+", args[2])
+        ):
+            modules.add(args[2])
+    return modules
+
+
+@lru_cache(maxsize=512)
 def cjs_operations(blob):
     """固定IDのlocatorが明示操作・観測に使われる場合だけを返す。"""
     tokens = [(m.lastgroup, m.group()) for m in JS_TOKEN.finditer(blob_text(blob)) if m.lastgroup != "comment"]
@@ -753,6 +1192,45 @@ def cjs_operations(blob):
             identifier, declared_at = next(iter(aliases[alias]))
             if i > declared_at:
                 out.add(identifier)
+    # 1引数の固定arrow helperから、明示文字列を使った直接操作だけを展開する。
+    # 例: const button=n=>page.getByRole("button",{name:n,exact:true}); button("保存").click()
+    helpers = defaultdict(set)
+    for i in range(len(tokens) - 20):
+        name, parameter = values(i + 1, i + 2)[0], values(i + 3, i + 4)[0]
+        if (
+            values(i, i + 1) != ["const"]
+            or values(i + 2, i + 3) != ["="]
+            or not parameter.isidentifier()
+            or values(i + 4, i + 6) != ["=", ">"]
+            or values(i + 7, i + 10) != [".", "getByRole", "("]
+        ):
+            continue
+        role = literal(i + 10)
+        if (
+            role not in {"button", "link"}
+            or values(i + 11, i + 21) != [",", "{", "name", ":", parameter, ",", "exact", ":", "true", "}"]
+            or values(i + 21, i + 22) != [")"]
+        ):
+            continue
+        helpers[name].add(("role:" + role + ":", i))
+    for i in range(len(tokens) - 4):
+        name = values(i, i + 1)[0]
+        if declarations[name] != 1 or len(helpers.get(name, ())) != 1:
+            continue
+        # 別の代入・引数宣言があるhelperは展開しない。
+        prefix, declared = next(iter(helpers[name]))
+        if i <= declared or values(i + 1, i + 2) != ["("] or values(i + 3, i + 4) != [")"]:
+            continue
+        if any(
+            kind == "word"
+            and value == name
+            and j != declared + 1
+            and (values(j + 1, j + 2) != ["("] or values(j - 1, j) == ["function"])
+            for j, (kind, value) in enumerate(tokens)
+        ) or values(i - 1, i) == ["."]:
+            continue
+        if (label := literal(i + 2)) and action(i + 4):
+            out.add(prefix + label)
     return out
 
 
@@ -830,25 +1308,33 @@ def trace_links(collected, changed):
     source_reverse = defaultdict(set)
     for test, refs in source_edges.items():
         for ref in refs:
-            source_reverse[ref].add(test)
+            path = nodes.get(ref, {}).get("path", ref)
+            how = (
+                "当時のソース原本SHA照合"
+                if path in nodes.get(test, {}).get("source_hash_reads", ())
+                else "当時のソース検査の明示比較"
+            )
+            source_reverse[ref].add((test, how))
     links = defaultdict(lambda: {"test": set(), "symbols": set(), "operations": set(), "via": set()})
     operations = defaultdict(set)
     traced = set()
     for symbol in sorted(changed):
-        pending = deque([(symbol, False)])
+        pending = deque([(symbol, False, "")])
         seen = set()
         while pending:
-            target, browser = pending.popleft()
-            if (target, browser) in seen:
+            target, browser, source_how = pending.popleft()
+            if (target, browser, source_how) in seen:
                 continue
-            seen.add((target, browser))
-            pending.extend((path, True) for path in browser_sources.get(target, ()))
+            seen.add((target, browser, source_how))
+            pending.extend((path, True, source_how) for path in browser_sources.get(target, ()))
             for cid, point in condition_by_test.get(target, {}).items():
                 links[cid]["test"].add(point)
                 links[cid]["symbols"].add(symbol)
                 links[cid]["via"].add("当時のテスト静的依存")
                 if browser:
                     links[cid]["via"].add("当時のCJS明示操作要素")
+                if source_how:
+                    links[cid]["via"].add(source_how)
                 traced.add(symbol)
             for cid, how in browser_edges.get(target, ()):
                 if cid in condition_tests:
@@ -856,14 +1342,9 @@ def trace_links(collected, changed):
                     links[cid]["symbols"].add(symbol)
                     links[cid]["via"].add(how)
                     traced.add(symbol)
-            for reader in source_reverse.get(target, ()):
-                for cid, point in condition_by_test.get(reader, {}).items():
-                    links[cid]["test"].add(point)
-                    links[cid]["symbols"].add(symbol)
-                    links[cid]["via"].add("当時のソース検査の明示比較")
-                    traced.add(symbol)
-                # helper内でソースを検査する場合、呼出元のテストへも到達する。
-                pending.append((reader, browser))
+            for reader, how in source_reverse.get(target, ()):
+                # helper内の原本比較でも、同じ根拠種別のまま呼出元へ到達する。
+                pending.append((reader, browser, source_how or how))
             for operation in operations_by_node.get(target, ()):
                 operations[operation].add(symbol)
                 for cid, point in by_operation.get(operation, {}).items():
@@ -872,7 +1353,7 @@ def trace_links(collected, changed):
                     links[cid]["operations"].add(operation)
                     links[cid]["via"].add("当時の公開操作と要件登録")
                     traced.add(symbol)
-            pending.extend((item, browser) for item in reverse[target])
+            pending.extend((item, browser, source_how) for item in reverse[target])
     return links, operations, traced
 
 
