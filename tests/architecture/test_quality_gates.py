@@ -4078,31 +4078,80 @@ def test_browser_dependency_preflight(tmp_path, expected_error):
     present = [f"{p}:amd64\tamd64\tii \t1:2.3-4" for p in packages]
     present[-1] = f"{packages[-1]}\tall\tii \t1.0"
     full = "\n".join(present) + "\n"
-    miss = f"dpkg-query: no packages found matching {packages[-1]}\n"
-    assert tool.missing_dependency_packages(completed(full), packages) == []
-    assert tool.missing_dependency_packages(completed("\n".join(present[:-1]), 1, miss), packages) == [
+    alternatives = [f"dpkg-query: no packages found matching {p}:all" for p in packages[:-1]]
+    alternatives.append(f"dpkg-query: no packages found matching {packages[-1]}:amd64")
+    absent = "\n".join(alternatives) + "\n"
+    miss = f"dpkg-query: no packages found matching {packages[-1]}:all\n"
+    ready_result = completed(full, 1, absent)
+    assert tool.missing_dependency_packages(ready_result, packages) == []
+    assert tool.missing_dependency_packages(completed("\n".join(present[:-1]), 1, absent + miss), packages) == [
         packages[-1]
     ]
-    assert tool.missing_dependency_packages(completed(full.replace("ii ", "rc ", 1)), packages) == [packages[0]]
-    for invalid in (
-        completed(full, 2),
-        completed(full + "bad"),
-        completed(full + present[0]),
-        completed(full.replace(packages[0], "extra", 1)),
-        completed(full.replace("amd64", "i386", 1)),
-        completed(full.replace("\tamd64\t", "\ti386\t", 1)),
-        completed(full.replace("ii ", "unknown", 1)),
-        completed(full.replace("1:2.3-4", "unknown", 1)),
-        completed(full, 1, "unexpected"),
-        completed(full, 1, miss),
-        completed("\n".join(present[:-1]), 1, miss + miss),
-        completed("\n".join(present[:-1])),
-        completed("\n".join(present[:-1]), 0, miss),
-    ):
-        with expected_error(ValueError, match="事前確認"):
+    for status in ("rc ", "hi ", "iU ", "iiR", "un "):
+        assert tool.missing_dependency_packages(
+            completed(full.replace("ii ", status, 1), 1, absent), packages
+        ) == [packages[0]]
+    both = f"{packages[0]}\tall\tii \t1.0\n"
+    invalids = (
+        (completed(full, 2, absent), "query-exit"),
+        (completed(full + "bad", 1, absent), "query-columns"),
+        (completed(full + present[0], 1, absent), "query-duplicate"),
+        (completed(full + both, 1, absent), "query-duplicate"),
+        (completed(full.replace(packages[0], "extra", 1), 1, absent), "query-name"),
+        (completed(full.replace("amd64", "i386", 1), 1, absent), "query-architecture"),
+        (completed(full.replace("\tamd64\t", "\ti386\t", 1), 1, absent), "query-architecture"),
+        (completed(full.replace("\tamd64\t", "\t\t", 1), 1, absent), "query-architecture"),
+        (completed(full.replace("ii ", "unknown", 1), 1, absent), "query-status"),
+        (completed(full.replace("1:2.3-4", "unknown", 1), 1, absent), "query-version"),
+        (completed(full.replace("1:2.3-4", "", 1), 1, absent), "query-version"),
+        (completed(full, 1, "unexpected"), "query-stderr"),
+        (completed(full, 1, absent + miss), "query-stderr"),
+        (completed(full, 1, absent + alternatives[0]), "query-stderr"),
+        (completed(full, 1, absent.replace(":all", ":i386", 1)), "query-stderr"),
+        (completed("\n".join(present[:-1]), 1, absent), "query-inventory"),
+        (completed(full, 0, absent), "query-inventory"),
+    )
+    for invalid, reason in invalids:
+        with expected_error(ValueError, match=rf"事前確認.*\[{reason}\]"):
             tool.missing_dependency_packages(invalid, packages)
 
-    run = Mock(side_effect=[completed("amd64\n"), completed(plan), completed(full)])
+    # 実dpkg-queryの隔離台帳で無修飾名の外国arch混入と明示archによる分離を再現する。
+    db = tmp_path / "dpkg"
+    db.mkdir()
+    (db / "arch").write_text("amd64\ni386\n")
+
+    def stanza(name, arch, *, status="install ok installed", multi=True):
+        return (
+            f"Package: {name}\nStatus: {status}\nArchitecture: {arch}\n"
+            + ("Multi-Arch: same\n" if multi else "")
+            + "Version: 1.0\nDescription: fixture\nMaintainer: Test <test@example.invalid>\n\n"
+        )
+
+    (db / "status").write_text(
+        stanza(packages[0], "amd64")
+        + stanza(packages[0], "i386")
+        + stanza(packages[1], "i386")
+        + stanza(packages[2], "amd64", status="hold ok installed")
+        + stanza(packages[3], "amd64", status="purge ok not-installed")
+        + stanza(packages[-1], "all", multi=False)
+    )
+    actual = [
+        "dpkg-query",
+        f"--admindir={db}",
+        "--show",
+        "--showformat=${binary:Package}\\t${Architecture}\\t${db:Status-Abbrev}\\t${Version}\\n",
+        "--",
+    ]
+    options = dict(capture_output=True, text=True, timeout=tool.PROBE_TIMEOUT, env={**os.environ, "LC_ALL": "C"})
+    unqualified = subprocess.run([*actual, *packages], **options)
+    assert f"{packages[0]}:i386\ti386\tii " in unqualified.stdout
+    observed = subprocess.run([*actual, *tool.dependency_selectors(packages)], **options)
+    assert observed.returncode == 1 and "i386" not in observed.stdout
+    assert tool.missing_dependency_packages(observed, packages) == sorted(
+        set(packages) - {packages[0], packages[-1]}
+    )
+
+    run = Mock(side_effect=[completed("amd64\n"), completed(plan), ready_result])
     assert tool.dependency_preflight(str(exe), run, release=ubuntu, machine="x86_64") == {
         "platform": "ubuntu24.04-x64",
         "required": 33,
@@ -4110,7 +4159,8 @@ def test_browser_dependency_preflight(tmp_path, expected_error):
     }
     assert run.call_args_list[0].args[0] == ["dpkg", "--print-architecture"]
     assert run.call_args_list[1].args[0] == [str(exe), "install-deps", "chromium", "--dry-run"]
-    assert run.call_args_list[2].args[0][-len(packages) :] == packages
+    selectors = [f"{p}:{arch}" for p in packages for arch in ("amd64", "all")]
+    assert run.call_args_list[2].args[0][-len(selectors) :] == selectors
     assert all(call.kwargs["timeout"] == tool.PROBE_TIMEOUT for call in run.call_args_list)
     for invalid in (completed("amd64", 1), completed("i386"), completed("amd64", err="warning")):
         run = Mock(return_value=invalid)

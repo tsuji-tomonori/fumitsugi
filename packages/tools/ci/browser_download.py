@@ -177,36 +177,50 @@ def check_dependency_plan(result, packages):
     # dry-runで出力された文字列は決して実行しない。
 
 
+def dependency_selectors(packages):
+    # 無修飾のdpkg-queryはMulti-Archの外国archも返す。nativeとallだけを明示する。
+    return [f"{name}:{arch}" for name in packages for arch in ("amd64", "all")]
+
+
+def probe_error(reason):
+    # 固定理由だけを残す。dpkgの任意出力、パス・環境情報は記録しない。
+    return ValueError(f"{PROBE_ERROR} [{reason}]")
+
+
 def missing_dependency_packages(result, packages):
     names = set(packages)
-    found, installed, absent = set(), set(), set()
+    selectors = set(dependency_selectors(packages))
+    found, present, installed, absent = set(), set(), set(), set()
     if result.returncode not in (0, 1):
-        raise ValueError(PROBE_ERROR)
+        raise probe_error("query-exit")
     for line in result.stdout.splitlines():
         parts = line.split("\t")
         if len(parts) != 4:
-            raise ValueError(PROBE_ERROR)
+            raise probe_error("query-columns")
         raw, arch, status, version = parts
-        name = raw.removesuffix(":amd64")
-        if (
-            name not in names
-            or name in found
-            or arch not in {"amd64", "all"}
-            or not re.fullmatch(r"[uhirp][ncHUFWti][ R]", status)
-        ):
-            raise ValueError(PROBE_ERROR)
-        found.add(name)
+        name = raw.partition(":")[0]
+        if name not in names:
+            raise probe_error("query-name")
+        if arch not in {"amd64", "all"} or raw not in {name, f"{name}:{arch}"}:
+            raise probe_error("query-architecture")
+        selector = f"{name}:{arch}"
+        if selector in found or name in present:
+            raise probe_error("query-duplicate")
+        if not re.fullmatch(r"[uhirp][ncHUFWti][ R]", status):
+            raise probe_error("query-status")
+        found.add(selector)
+        present.add(name)
         if status == "ii ":
             if not re.fullmatch(r"[0-9][0-9A-Za-z.+:~_-]*", version):
-                raise ValueError(PROBE_ERROR)
+                raise probe_error("query-version")
             installed.add(name)
     for line in result.stderr.splitlines():
-        match = re.fullmatch(r"dpkg-query: no packages found matching ([a-z0-9][a-z0-9+.-]*)", line)
-        if not match or match[1] not in names or match[1] in found or match[1] in absent:
-            raise ValueError(PROBE_ERROR)
+        match = re.fullmatch(r"dpkg-query: no packages found matching ([a-z0-9][a-z0-9+.-]*:(?:amd64|all))", line)
+        if not match or match[1] not in selectors or match[1] in found or match[1] in absent:
+            raise probe_error("query-stderr")
         absent.add(match[1])
-    if found | absent != names or bool(result.returncode) != bool(absent):
-        raise ValueError(PROBE_ERROR)
+    if found | absent != selectors or bool(result.returncode) != bool(absent):
+        raise probe_error("query-inventory")
     return sorted(names - installed)
 
 
@@ -227,7 +241,7 @@ def dependency_preflight(executable, run=subprocess.run, *, release=None, machin
             "--show",
             "--showformat=${binary:Package}\t${Architecture}\t${db:Status-Abbrev}\t${Version}\n",
             "--",
-            *packages,
+            *dependency_selectors(packages),
         ],
         **options,
     )
