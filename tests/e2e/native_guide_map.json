@@ -1051,7 +1051,7 @@
   },
   "UI-280": {
     "role": "執筆する人・承認する人・閲覧する人",
-    "guide": "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。 閲覧権限のある最新版を検索し、AI回答の引用した版・セルを開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。",
+    "guide": "申請した旅費明細を承認して公開し、数量を変更して再申請します。承認前および差戻し後は旧版を維持します。再申請の差分で金額・集計・グラフを確認して承認し、旧版を履歴から確認します。 閲覧権限のある最新版を検索し、AI回答の引用から明細E4を開きます。総計を検索し、検索結果とAI回答の両方から同じ公開版の総計D9を開いて金額を確認します。別の文書では即時公開も行えます。閲覧権限を失うと、元の表と引用の取得はできません。",
     "images": [
       "travel-parent-initial-published",
       "travel-parent-pending-old",
@@ -1069,9 +1069,13 @@
       "travel-independent-old-archive",
       "travel-parent-search-current",
       "travel-parent-exact-citation",
+      "travel-parent-pivot-citation",
+      "travel-parent-pivot-search",
       "travel-parent-immediate-published",
       "travel-independent-search-current",
       "travel-independent-exact-citation",
+      "travel-independent-pivot-citation",
+      "travel-independent-pivot-search",
       "travel-independent-immediate-published"
     ],
     "cases": [

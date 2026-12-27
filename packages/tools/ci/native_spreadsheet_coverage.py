@@ -352,6 +352,11 @@ TRAVEL_ANCHORS = {
         "実引用版へ遷移": ("reader_ai.py", "if not await visit(target, citation=True)"),
         "引用セルを強調": ("reader_ai.py", 'state["reader_native"] = ref'),
     },
+    "pivot-citation": {"AIから総計を引用": ("reader_ai.py", 'state["reader_native"] = ref')},
+    "pivot-search": {
+        "検索結果を文書別に表示": ("ui.py", 'grouped.setdefault(hit["document"], hit)'),
+        "検索から総計を引用": ("reader_ai.py", 'state["reader_native"] = ref'),
+    },
     "old-archive": {
         "固定旧版履歴を取得": (
             "workspace.py",

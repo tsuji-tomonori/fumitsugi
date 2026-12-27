@@ -272,6 +272,8 @@ def write(out, rows, *, active, evidence=None, source=None):
     if source is not None:
         from packages.tools.ci.native_spreadsheet_browser import REPORT
 
+        if not evidence:
+            raise ValueError("表計算の実測結果がありません。")
         receipt = json.loads((out / REPORT.name).read_text(encoding="utf-8"))
         check(receipt, source, out / DIRECTORY.name)
     lines = [

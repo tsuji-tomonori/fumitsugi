@@ -6545,6 +6545,8 @@ def test_native_distribution_guide_unit(tmp_path, monkeypatch, expected_error):
     output = (report_root / guide.INDEX).read_text()
     assert "設計登録のみ" in output and "画像未確認" in output
     (report_root / native_spreadsheet_browser.REPORT.name).write_text(json.dumps(receipt))
+    with expected_error(ValueError, match="実測"):
+        guide.write(report_root, rows, active=active, source=source)
     guide.write(report_root, rows, active=active, source=source, evidence=evidence)
     output = (report_root / guide.INDEX).read_text()
     assert "隔離工程の記録と画像のバイトを照合" in output and "original.png" in output and "marked.png" in output

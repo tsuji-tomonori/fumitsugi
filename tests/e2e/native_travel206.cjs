@@ -191,9 +191,18 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     const newDraw=await readerView(after,newVersion,"updated-published");
     // Search result comes from the current published object, then AI citation opens exact version and cell.
     const searchResponse=page.waitForResponse(r=>r.url().endsWith("/api/search")&&r.request().method()==="POST"&&r.request().postDataJSON().query===title);await page.locator("#screen-search").fill(title);const search=await (await searchResponse).json();const searchHit=search.find(x=>x.document===doc.id&&x.revision===newVersion);assert.ok(searchHit,JSON.stringify(search));await page.locator("#suggestions").getByRole("option").filter({hasText:title}).waitFor();await take("search-current","#suggestions");await page.locator("#screen-search").press("Escape");
-    const panel=page.locator("#reader-panel-ai");if(mobile){if(!await page.locator("#reader-drawer").isVisible())await button("AIを開く").tap()}else if(!await panel.evaluate(el=>el.open))await panel.locator("summary").click();
-    const ai=page.waitForResponse(r=>r.url().endsWith("/api/answers")&&r.request().method()==="POST");
-    await panel.getByRole("textbox",{name:"質問を入力"}).fill("旅費明細 E4 金額");await panel.getByRole("button",{name:"質問する",exact:true}).click();const answer=await (await ai).json();
+    const panel=page.locator("#reader-panel-ai");
+    async function ask(query){
+      if(mobile){if(!await page.locator("#reader-drawer").isVisible())await button("AIを開く").tap()}
+      else if(!await panel.evaluate(el=>el.open))await panel.locator("summary").click();
+      const ai=page.waitForResponse(r=>r.url().endsWith("/api/answers")&&r.request().method()==="POST");
+      await panel.getByRole("textbox",{name:"質問を入力"}).fill(query);
+      await panel.getByRole("button",{name:"質問する",exact:true}).click();
+      const answer=await (await ai).json();
+      await panel.locator(".reader-turn").last().getByText(query,{exact:true}).waitFor();
+      return answer;
+    }
+    const answer=await ask("旅費明細 E4 金額");
     const citation=answer.citations.find(c=>c.revision===newVersion&&c.native?.table===tableId&&c.native?.kind==="cell"&&c.native?.row===3&&c.native?.column===4);assert.ok(citation,JSON.stringify(answer));
     await panel.locator(".reader-turn").last().getByRole("button",{name:"引用した版と節を開く",exact:true}).nth(answer.citations.indexOf(citation)).click();const mark=page.locator("[data-native-citation]");await mark.waitFor();assert.equal(await mark.getAttribute("data-native-row"),"3");assert.equal(await mark.getAttribute("data-native-column"),"4");assert.equal(await mark.innerText(),String(after.amounts[2]));assert.equal(await mark.getAttribute("data-native-number-nowrap"),"true");
     const selected=await mark.evaluate(el=>{
@@ -204,7 +213,33 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     });
     assert.deepEqual(selected,{value:String(after.amounts[2]),lines:1});
     console.log("QA192-citation",JSON.stringify({case:input.id,width,...selected}));
-    await take("exact-citation","[data-native-citation]");await page.close();
+    await take("exact-citation","[data-native-citation]");
+    const totalQuery="ピボット 行総計 列総計 D9 金額 "+after.total;
+    async function openTotal(hit,link){
+      assert.equal(hit.document,doc.id);assert.equal(hit.revision,newVersion);
+      assert.equal(hit.native.table,tableId);assert.equal(hit.native.kind,"pivot");
+      assert.equal(hit.native.range,"D9");assert.equal(hit.native.source_range,"A1:E4");
+      assert.equal(hit.native.row,8);assert.equal(hit.native.column,3);
+      await link.click();
+      const totalCell=page.locator('[data-native-citation][data-native-row="8"][data-native-column="3"]');
+      await totalCell.waitFor();await page.waitForFunction(()=>document.activeElement?.hasAttribute("data-native-citation"));
+      assert.equal(await totalCell.evaluate(el=>el===document.activeElement),true);
+      assert.equal(await mark.count(),1);
+      assert.equal(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("revision"),newVersion);
+      const value=await totalCell.innerText();assert.equal(value,String(after.total));
+      return {document:hit.document,revision:hit.revision,row:hit.native.row,column:hit.native.column,value:Number(value)};
+    }
+    const totals=await ask(totalQuery);
+    const aggregateCitation=await openTotal(totals.citations[0],panel.locator(".reader-turn").last().getByRole("button",{name:"引用した版と節を開く",exact:true}).first());
+    await take("pivot-citation","[data-native-citation]");
+    await page.goto(origin+"#/documents");
+    await page.locator("#search").fill(totalQuery);
+    const results=page.waitForResponse(r=>r.url().endsWith("/api/search")&&r.request().method()==="POST"&&r.request().postDataJSON().query===totalQuery);
+    await button("検索").click();
+    const totalHit=(await (await results).json()).find(x=>x.document===doc.id);
+    const item=page.locator("div.panel").filter({has:page.getByText(title,{exact:true})}).filter({has:page.locator(".quote")});
+    const aggregateSearch=await openTotal(totalHit,item.locator("xpath=following-sibling::button[1]").filter({hasText:"引用箇所を開く"}));
+    await take("pivot-search","[data-native-citation]");await page.close();
     page=await actor("editor-fixture","#/workspace/"+doc.id);await button("公開履歴を確認").waitFor({timeout:60000});await button("公開履歴を確認").click();const histories=button("この公開版の内容を確認");await histories.last().click();
     const archive=page.locator('[data-archive-revision="'+oldVersion+'"]');await archive.waitFor();assert.equal(await archive.locator('[data-native-row="3"][data-native-column="4"]').innerText(),String(before.amounts[2]));assert.match(await archive.innerText(),new RegExp(String(before.total)));
     const archived=await api(resource+"/versions/"+oldVersion,"GET",undefined,writer);assert.deepEqual(archived.spreadsheet,original.spreadsheet);const archiveStored=sheetValues(archived.spreadsheet,before);await take("old-archive",'[data-archive-revision="'+oldVersion+'"]');await page.close();
@@ -224,7 +259,7 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     assert.equal((await api("answers","POST",{query:"旅費明細 E4 金額",document:doc.id},reader)).status,"根拠不足");
     const revokedReader=(await req(resource+"?revision="+newVersion,"GET",undefined,reader)).status();assert.equal(revokedReader,404);
     await api("groups/"+group.id,"PUT",{...groupData,members:[],expected:group.generation});const revokedEditor=(await req(resource+"/versions/"+oldVersion,"GET",undefined,writer)).status();assert.equal(revokedEditor,403);
-    return {case:"travel-"+input.id,width,document:doc.id,touchEmulated:mobile,physicalDevice:false,stages,horizontal,oldVersion,newVersion,old:before,new:after,firstStored,newStored,archiveStored,oldDraw,pendingDraw,rejectedDraw,newDraw,search:{document:searchHit.document,revision:searchHit.revision},citation:{document:citation.document,revision:citation.revision,row:citation.native.row,column:citation.native.column},immediate:{revision:immediate.published,total:directValue},revoked:{reader:revokedReader,editor:revokedEditor}};
+    return {case:"travel-"+input.id,width,document:doc.id,touchEmulated:mobile,physicalDevice:false,stages,horizontal,oldVersion,newVersion,old:before,new:after,firstStored,newStored,archiveStored,oldDraw,pendingDraw,rejectedDraw,newDraw,search:{document:searchHit.document,revision:searchHit.revision},citation:{document:citation.document,revision:citation.revision,row:citation.native.row,column:citation.native.column},aggregateCitation,aggregateSearch,immediate:{revision:immediate.published,total:directValue},revoked:{reader:revokedReader,editor:revokedEditor}};
   }finally{await context.close()}
 };
 module.exports.fixtures=fixtures;

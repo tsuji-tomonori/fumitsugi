@@ -27,6 +27,8 @@ STAGES = [
     "updated-published",
     "search-current",
     "exact-citation",
+    "pivot-citation",
+    "pivot-search",
     "old-archive",
     "immediate-published",
 ]
@@ -146,7 +148,8 @@ def check_measurements(measurements, checkout=Path("."), *, cases=None):
         fields(
             receipt,
             "case width document touchEmulated physicalDevice stages horizontal oldVersion newVersion old new "
-            "firstStored newStored archiveStored oldDraw pendingDraw rejectedDraw newDraw search citation immediate revoked",
+            "firstStored newStored archiveStored oldDraw pendingDraw rejectedDraw newDraw search citation "
+            "aggregateCitation aggregateSearch immediate revoked",
         )
         fields(receipt["horizontal"], "scroll content viewport")
         fields(receipt["search"], "document revision")
@@ -204,6 +207,20 @@ def check_measurements(measurements, checkout=Path("."), *, cases=None):
             ),
             "引用の版またはセル参照がずれています。",
         )
+        for key in ("aggregateCitation", "aggregateSearch"):
+            require(
+                exact(
+                    receipt[key],
+                    {
+                        "document": receipt["document"],
+                        "revision": new_version,
+                        "row": 8,
+                        "column": 3,
+                        "value": new["total"],
+                    },
+                ),
+                "検索・AI引用から開いた総計セルの版・位置・金額が一致しません。",
+            )
         require(
             exact(receipt["immediate"]["total"], new["total"])
             and exact(receipt["revoked"], {"reader": 404, "editor": 403}),

@@ -53,6 +53,7 @@ def fixture_receipt():
             }
 
         mobile = fixture["width"] != 1280
+        aggregate = {"document": document, "revision": latest, "row": 8, "column": 3, "value": new["total"]}
         result.append(
             {
                 "case": CASES[i],
@@ -77,6 +78,8 @@ def fixture_receipt():
                 "newDraw": drawn(new, latest),
                 "search": {"document": document, "revision": latest},
                 "citation": {"document": document, "revision": latest, "row": 3, "column": 4},
+                "aggregateCitation": aggregate.copy(),
+                "aggregateSearch": aggregate.copy(),
                 "immediate": {"revision": immediate, "total": new["total"]},
                 "revoked": {"reader": 404, "editor": 403},
             }
@@ -99,7 +102,7 @@ def test_native_travel_independent_expectations():
 
 
 def test_native_travel_receipt_mutants(expected_error):
-    """式参照のずれ、古い集計、失われた罫線、誤った版の四欠陥を、それぞれ証跡検査で拒否する。"""
+    """式参照のずれ、古い集計、失われた罫線、誤った版と総計の参照ずれを、それぞれ証跡検査で拒否する。"""
     honest = fixture_receipt()
     assert check_measurements(honest) is None
     for path, value, message in (
@@ -107,6 +110,9 @@ def test_native_travel_receipt_mutants(expected_error):
         (("newDraw", "pivotMatrix", 1, 3), "3500", "古い集計"),
         (("newDraw", "drawnBorders", "gray"), ["none", "0px", "rgb(0, 0, 0)"], "罫線"),
         (("citation", "revision"), honest[0]["oldVersion"], "引用の版"),
+        (("aggregateCitation", "row"), 7, "総計セル"),
+        (("aggregateSearch", "revision"), honest[0]["oldVersion"], "総計セル"),
+        (("aggregateSearch", "value"), honest[0]["old"]["total"], "総計セル"),
     ):
         altered = copy.deepcopy(honest)
         obj = altered[0]
@@ -311,7 +317,7 @@ def test_native_travel_actual_defect_observation(expected_error):
 
 
 def test_native_travel_http_version_and_citation(table_client, monkeypatch, tmp_path):
-    """確定旅費の実HTTP・DB原本を承認前後で照合し、旧版・引用・添付・誤った計算の拒否を検証する。"""
+    """確定旅費の実HTTP・DB原本を承認前後で照合し、旧版・総計の検索と引用・添付・誤った計算の拒否を検証する。"""
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
     c = table_client
     fixture = json.loads(FIXTURE.read_text())[1]
@@ -397,6 +403,16 @@ def test_native_travel_http_version_and_citation(table_client, monkeypatch, tmp_
         and hit["native"]["column"] == 4
         for hit in answer["citations"]
     ), answer
+    total = expected(fixture, True)["total"]
+    query = f"ピボット 行総計 列総計 D9 金額 {total}"
+    hits = c.post("/api/search", json={"query": query}).json()
+    answers = c.post("/api/answers", json={"query": query, "document": doc["id"]}).json()
+    for hit in (hits[0], answers["citations"][0]):
+        assert hit["document"] == doc["id"] and hit["revision"] == new["published"]
+        ref = hit["native"]
+        assert ref["kind"] == "pivot" and ref["table"] == grid.table["id"], hit
+        assert ref["row"] == 8 and ref["column"] == 3 and ref["range"] == "D9", hit
+        assert ref["source_range"] == "A1:E4" and str(total) in hit["text"]
     assert c.get(path + "/attachments/旅費添付.txt", params={"revision": new["published"]}).content == content
     login("editor")
     archived = c.get(path + "/versions/" + old_id)
