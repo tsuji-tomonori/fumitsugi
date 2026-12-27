@@ -1920,6 +1920,147 @@ def test_catalog_independent_unit88(expected_error):
         board.catalog_discard()
         assert board.read_stamp() == {}
 
+    catalog_aggregate_boundaries(expected_error)
+
+
+def catalog_aggregate_boundaries(expected_error):
+    from packages.backend.src import catalog
+    from packages.backend.src.errors import Problem
+
+    groups = [
+        {"id": "p", "parent": None, "viewers": [], "kind": "プロジェクト", "name": "公開", "is_member": False},
+        {"id": "q", "parent": None, "viewers": [], "kind": "プロジェクト", "name": "非公開", "is_member": False},
+        {
+            "id": "hidden",
+            "parent": None,
+            "viewers": [],
+            "kind": "プロジェクト",
+            "name": "非表示",
+            "is_member": False,
+        },
+        {"id": "tag", "parent": None, "viewers": [], "kind": "分類", "name": "分類", "is_member": False},
+    ]
+    docs = {
+        key: {
+            "id": key,
+            "project": project,
+            "owner": owner,
+            "published": "r-" + key,
+            "paused": False,
+            "viewers": [],
+            "visible": visible,
+        }
+        for key, project, owner, visible in (
+            ("a", "p", "reader", True),
+            ("b", "p", "other", False),
+            ("c", "q", "other", True),
+            ("d", "hidden", "reader", True),
+        )
+    }
+    counts = (("p", 2, 1, 0, 0), ("q", 1, 0, 0, 0), ("hidden", 1, 1, 0, 0), ("tag", 0, 0, 0, 0))
+
+    class DB:
+        def __init__(self, reported=counts, keys=(), references=()):
+            self.reported, self.keys, self.references = reported, keys, references
+            self.discarded = False
+            self.requests = []
+
+        def rows(self, kind):
+            assert kind == "group"
+            return groups
+
+        def catalog_counts(self, kind, actor, known, memberships):
+            assert (kind, actor, known, memberships) == ("doc", "reader", ["hidden", "p", "q", "tag"], [])
+            return self.reported
+
+        def catalog_discard(self):
+            self.discarded = True
+
+        def catalog_keys(self, kind, eligible, actor, managed, memberships, size, offset, reverse):
+            assert kind == "doc" and actor == "reader" and memberships == []
+            self.requests.append((eligible, managed, size, offset, reverse))
+            return [(key, 1) for key in self.keys]
+
+        def catalog_reference_keys(self, kind, keys, allowed, memberships):
+            assert kind == "doc" and keys == sorted(set(keys)) and "hidden" not in allowed and memberships == []
+            return [(key, 1) for key in self.references]
+
+        def prefetch(self, kind, keys):
+            assert kind == "doc"
+            tuple(keys)
+
+        def get(self, kind, key):
+            assert kind == "doc"
+            return docs.get(key)
+
+    class Wiki:
+        me = "reader"
+        admin = False
+        auditor = False
+
+        def __init__(self, db):
+            self.db = db
+
+        def groups(self, source):
+            return [row for row in source if row["id"] in {"p", "tag"}]
+
+        def audience(self, doc):
+            return doc["project"] != "hidden"
+
+        def visible(self, doc):
+            return doc["visible"]
+
+        def publication_record(self, doc):
+            return {"metadata": ["tag", "private-tag"]}
+
+        def listing(self, *, source, labels):
+            return [{"id": doc["id"]} for doc in source]
+
+    # 閲覧申請候補の一覧表示は許可しても、直接閲覧と未開示の所属・分類の表示は許可しない。
+    db = DB(keys=("a", "b", "c"), references=("a", "b", "c"))
+    actual = catalog.page(Wiki(db), 1, "", "", ["c", "b", "a", "a"])
+    assert actual["total"] == 3 and actual["rows"] == [{"id": "a"}, {"id": "b"}, {"id": "c"}]
+    assert actual["spaces"] == ["p"] and actual["work"] is False and actual["metrics"] is True
+    assert actual["permitted"] == [
+        {"id": "a", "revision": "r-a", "project": "p", "metadata": ["tag"]},
+        {"id": "c", "revision": "r-c", "project": None, "metadata": ["tag"]},
+    ]
+    assert db.requests == [(["p", "q"], ["p", "q"], 3, 0, False)]
+
+    # 一般利用者の実績は本人分のみ。
+    db = DB(keys=("a",))
+    assert catalog.page(Wiki(db), 1, "", "", [], view="metrics")["rows"] == [{"id": "a"}]
+    assert db.requests == [(["p", "q"], [], 1, 0, False)]
+    assert catalog.page(Wiki(DB()), 1, "", "unknown", [])["rows"] == []
+    assert catalog.page(Wiki(DB()), 0, "", "", [])["number"] == 0
+
+    # 不正な集約・審査資格が未確定の下書きは集約結果を破棄する。
+    for reported in (
+        (("unknown", 1, 0, 0, 0),),
+        (("p", 1, 0, 0, 1),),
+        (("p", 1, 0, 1, 0),),
+    ):
+        db = DB(reported=reported)
+        assert catalog.aggregate_page(Wiki(db), 1, "", [], "public") is None
+        assert db.discarded and not db.requests
+
+    # 件数結果と異なる候補、認可されない候補、消失した候補を拒否する。
+    for keys in ((), ("a", "b", "d"), ("a", "b", "missing")):
+        with expected_error(Problem, match="一覧の内容が変わりました"):
+            catalog.page(Wiki(DB(keys=keys)), 1, "", "", [])
+    with expected_error(Problem, match="一覧の内容が変わりました"):
+        catalog.page(Wiki(DB(keys=("b",))), 1, "", "", [], view="metrics")
+
+    # 公開済み12文書の最後の2件を選択。ページを越える要求は最終ページに丸める。
+    for i in range(10):
+        key = f"p{i:02}"
+        docs[key] = docs["a"] | {"id": key, "published": f"r-{key}"}
+    db = DB(reported=(("p", 12, 11, 0, 0),), keys=("p08", "p09"))
+    result = catalog.page(Wiki(db), 9, "", "p", [])
+    assert result["number"] == 2 and result["total"] == 12
+    assert result["rows"] == [{"id": "p08"}, {"id": "p09"}]
+    assert db.requests == [(["p"], ["p"], 2, 0, True)]
+
 
 def test_native_evidence_and_input_unit(expected_error):
     """表示用の表根拠と保存入力を、固定原本・非表示・破損・上限・型の独立単体で検証する。"""
