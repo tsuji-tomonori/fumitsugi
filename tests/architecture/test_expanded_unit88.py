@@ -8644,7 +8644,7 @@ def test_native_coverage_collection_unit(tmp_path, monkeypatch, expected_error):
     monkeypatch.setattr(native, "observed_cases", observe)
     full = coverage.partition()
     assert full == set(coverage.PHASES)
-    assert len(full) == 33 and sum(map(len, coverage.PHASES.values())) == 191
+    assert len(full) == 33 and sum(map(len, coverage.PHASES.values())) == 192
     assert set(coverage.PARTS) == {"a", "b", "c"}
     partitions = [coverage.partition(part) for part in ("a", "b", "c")]
     assert [len(rows) for rows in partitions] == [12, 15, 6]

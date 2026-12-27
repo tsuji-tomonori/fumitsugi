@@ -62,7 +62,7 @@ async function checkpoint(phase,page){
   else if(phase.startsWith("pivot-")&&phase.endsWith("-source-restore"))steps={"native_grid_ui.py":[["self.grid.undo()","操作の復元"]]};
   else if(phase.startsWith("pivot-")&&phase.endsWith("-reader"))steps={"spreadsheet_data_table.py":[['item["filters"] = []',"閲覧時のみ絞り込み解除"]],"spreadsheet_pivot.py":[['included.append(sheet["rows"][r]["id"])',"根拠明細の集計"]]};
   else if(phase.startsWith("chart-")&&phase.endsWith("-reader"))steps={"native_data_ui.py":[['self.current_grid().filter_named(item["id"], cond, temporary=self.temporary)',"閲覧時のみ絞り込み"]],"native_chart_ui.py":[['svg_node(node, "title", {}, label)',"SVG図形の描画"]]};
-  else if(phase.includes("-reader"))steps={"native_table_ui.py":[[publicCellDraw,"公開表の描画"]]};
+  else if(phase.includes("-reader")||phase==="guide-managed-delete-readback")steps={"native_table_ui.py":[[publicCellDraw,"公開表の描画"]]};
   if(family==="review"){
     if(phase.endsWith("-submitted"))steps={"native_grid_ui.py":[[formulaCommit,"数式の確定"]],"workspace.py":[['notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',"公開申請の実行"]]};
     else if(phase.endsWith("-rejected")||phase.endsWith("-approved"))steps={"publication_review.py":[['with t.details(data_native_change=change["kind"]):',"表計算差分を確認"]],"workspace.py":[['reason = None if accept else value("vote-reason").strip()',"承認・差戻し操作"]]};
