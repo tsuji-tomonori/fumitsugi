@@ -125,6 +125,7 @@ def test_implementation_requirement_reverse_history(tmp_path, monkeypatch):
     assert {unrelated, formatting}.isdisjoint(record["sha"] for record in inverse["conditions"]["PUB-001"])
     assert latest in {record["sha"] for record in inverse["conditions"]["QA-001"]}
     check_browser_source_history(out)
+    check_precise_registered_references(tmp_path, monkeypatch)
 
 
 def check_browser_source_history(out):
@@ -187,6 +188,219 @@ def check_browser_source_history(out):
     assert rows[unrelated]["implementation_impact"]["untraced"] == ["packages.frontend.src.web_app.page.unused"]
     assert "UI-001" not in rows[cjs]["implementation_impact"]["links"]
     assert "当時のCJS固定撮影ID" in rows[cjs]["implementation_impact"]["links"]["UI-002"]["via"]
+
+
+def check_precise_registered_references(tmp_path, monkeypatch):
+    from packages.tools.ci.history_impact import impact
+
+    root = tmp_path / "reference-repo"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    command("init", "-qb", "main")
+    command("config", "user.name", "Synthetic")
+    command("config", "user.email", "synthetic@example.test")
+    tests = ("import", "comparison", "identity", "inline", "browser", "visitor")
+    put(
+        "packages/tools/ci/conditions.json",
+        json.dumps(
+            {
+                "QA": {
+                    "operations": [],
+                    "conditions": {f"QA-{i:03}": f"test_{name}" for i, name in enumerate(tests, 1)},
+                }
+            }
+        ),
+    )
+    shared = "packages/model/src/shared.py"
+    put(shared, "def actual(): return 1\ndef unreferenced(): return 1\n")
+    put("packages/model/src/other.py", "def actual(): return 9\n")
+    bridge = "packages/frontend/src/web_app/bridge.py"
+    bridge_source = (
+        "if __package__:\n    from packages.model.src.shared import actual as harvest\n"
+        "else:\n    from shared import actual as harvest\n"
+    )
+    put(bridge, bridge_source)
+    put(
+        "packages/frontend/src/web_app/panel.py",
+        (
+            "from puepy import t\n"
+            'def selected(): t.button("Save action", id="save"); return 1\n'
+            'def other(): t.button("Unused action", id="unused"); return 1\n'
+        ),
+    )
+    put(
+        "packages/tools/build_frontend.py",
+        (
+            'from pathlib import Path\nSHARED_FILE = Path("packages/model/src/shared.py")\nSHARED_MODELS = (SHARED_FILE,)\n'
+        ),
+    )
+    first = "packages/tools/first.py"
+    second = "packages/tools/second.py"
+    fragments = (
+        "def selected():\n    return marker() + 1\n"
+        "def finish():\n    return after() + 1\n"
+        "def ambiguous_a(): return duplicated() + 1\n"
+        "def ambiguous_b(): return duplicated() + 1\n"
+    )
+    put(first, fragments)
+    put(second, fragments)
+    source = "tests/runner.py"
+    put(source, "def real(): return 1\ndef internal(): return 2\n")
+    put("tests/lookalike.py", "def unrelated(): return 1\n")
+    put(
+        "packages/tools/receipt.py",
+        (
+            "import hashlib\n"
+            'SOURCES=("tests/runner.py",)\n'
+            "def verify(checkout, report):\n"
+            '    if report["sources"] != {name: hashlib.sha256((checkout / name).read_bytes()).hexdigest() for name in SOURCES}:\n'
+            '        raise ValueError("identity")\n'
+            '    unused = "tests/lookalike.py"\n'
+        ),
+    )
+    put("packages/tools/inline.py", "def selected(): return 1\ndef unused(): return 1\n")
+    for name in ("direct_module", "direct_path", "other_name"):
+        put(
+            f"tests/{name}.py",
+            'def selected(): return 1\ndef unused(): return 1\nif __name__ == "__main__":\n    selected()\n',
+        )
+    put(
+        "tests/e2e/snapshot.py",
+        ('def selected(): return 1\ndef unused(): return 1\nif __name__ == "__main__":\n    print(selected())\n'),
+    )
+    put("tests/e2e/unrelated.py", 'def selected(): return 1\nif __name__ == "__main__":\n    selected()\n')
+    put("tests/e2e/snapshot_fallback.py", 'def selected(): return 1\nif __name__ == "__main__":\n    selected()\n')
+    put(
+        "tests/e2e/flow.cjs",
+        (
+            'const {execFileSync}=require("node:child_process");\n'
+            'const python="python";\n'
+            'const fallbackPython=process.env.FUMITSUGI_BROWSER_PYTHON||".venv/bin/python";\n'
+            'const node="node";\n'
+            'execFileSync(python,["-m","tests.e2e.snapshot"]);\n'
+            'execFileSync(fallbackPython,["-m","tests.e2e.snapshot_fallback"]);\n'
+            'execFileSync(node,["-m","tests.e2e.unrelated"]);\n'
+            'const button=n=>page.getByRole("button",{name:n,exact:true});\n'
+            'await button("Save action").click();\n'
+            "const ignored = 'button(\"Unused action\").click()';\n"
+        ),
+    )
+    put(
+        "packages/tools/visitor.py",
+        (
+            "import ast\nclass Calls(ast.NodeVisitor):\n"
+            "    def visit_Call(self, node): return 1\n"
+            "    def unrelated(self): return 1\n"
+            "class Other(ast.NodeVisitor):\n"
+            "    def visit_Call(self, node): return 1\n"
+            "def inspect():\n    Calls().visit(ast.parse('x()'))\n"
+        ),
+    )
+    put(
+        "tests/test_registered.py",
+        (
+            "import subprocess, sys, runpy\nfrom pathlib import Path\n"
+            "from packages.frontend.src.web_app.bridge import harvest\n"
+            "from packages.tools.receipt import verify\nfrom packages.tools.visitor import inspect\n"
+            "ROOT=Path(__file__).resolve().parents[1]\n"
+            "def test_import(): assert harvest()==1\n"
+            "def test_comparison():\n"
+            '    first=(ROOT / "packages/tools/first.py").read_text()\n'
+            '    other=(ROOT / "packages/tools/second.py").read_text()\n'
+            '    assert first.index("marker(") < first.index("after(")\n'
+            '    assert "duplicated(" in first\n'
+            "def test_identity(): verify(ROOT, {})\n"
+            'def test_inline():\n    subprocess.run([sys.executable, "-c", "from packages.tools.inline import selected; selected()"], check=True)\n'
+            '    runpy.run_module("tests.direct_module", run_name="__main__")\n'
+            '    runpy.run_path("tests/direct_path.py", run_name="__main__")\n'
+            '    runpy.run_module("tests.other_name", run_name="shadow")\n'
+            'def test_browser(): return (ROOT / "tests/e2e/flow.cjs").read_text()\n'
+            "def test_visitor(): inspect()\n"
+        ),
+    )
+    before = commit("Register precise references")
+    for path in (
+        shared,
+        first,
+        second,
+        source,
+        "tests/lookalike.py",
+        "packages/tools/inline.py",
+        "tests/direct_module.py",
+        "tests/direct_path.py",
+        "tests/other_name.py",
+        "tests/e2e/snapshot.py",
+        "tests/e2e/snapshot_fallback.py",
+        "tests/e2e/unrelated.py",
+        "packages/frontend/src/web_app/panel.py",
+        "packages/tools/visitor.py",
+    ):
+        content = (
+            Path(path)
+            .read_text()
+            .replace("return 1", "return 3")
+            .replace("return 2", "return 4")
+            .replace("+ 1", "+ 3")
+        )
+        put(path, content)
+    changed = commit("Modify exact and unrelated sources")
+    result = impact(before, changed)
+    linked = {cid: set(row["symbols"]) for cid, row in result["links"].items()}
+    assert linked["QA-001"] == {"packages.model.src.shared.actual"}
+    assert linked["QA-002"] == {"packages.tools.first.selected", "packages.tools.first.finish"}
+    assert linked["QA-003"] == {"tests.runner.real", "tests.runner.internal"}
+    assert "当時のソース原本SHA照合" in result["links"]["QA-003"]["via"]
+    assert linked["QA-004"] == {
+        "packages.tools.inline.selected",
+        "tests.direct_module.selected",
+        "tests.direct_path.selected",
+    }
+    assert linked["QA-005"] == {
+        "packages.frontend.src.web_app.panel.selected",
+        "tests.e2e.snapshot.selected",
+        "tests.e2e.snapshot_fallback.selected",
+    }
+    assert linked["QA-006"] == {"packages.tools.visitor.Calls.visit_Call"}
+    assert {
+        "packages.model.src.shared.unreferenced",
+        "packages.tools.first.ambiguous_a",
+        "packages.tools.first.ambiguous_b",
+        "packages.tools.second.selected",
+        "tests.lookalike.unrelated",
+        "packages.tools.inline.unused",
+        "tests.direct_module.unused",
+        "tests.direct_path.unused",
+        "tests.other_name.selected",
+        "packages.frontend.src.web_app.panel.other",
+        "tests.e2e.snapshot.unused",
+        "tests.e2e.unrelated.selected",
+        "packages.tools.visitor.Calls.unrelated",
+        "packages.tools.visitor.Other.visit_Call",
+    } <= set(result["untraced"])
+    # importのみの差分（関数ASTは同じ）も、実参照先変更として検出する。
+    put(bridge, bridge_source.replace("packages.model.src.shared", "packages.model.src.other"))
+    retargeted = commit("Change package import target")
+    result = impact(changed, retargeted)
+    assert result["changes"]["tests.test_registered.test_import"] == "変更"
+    assert result["links"]["QA-001"]["symbols"] == ["tests.test_registered.test_import"]
+    # Pathの文言だけで同名候補を付けず、helperの変数衝突も展開しない。
+    put(
+        "tests/e2e/flow.cjs",
+        Path("tests/e2e/flow.cjs").read_text()
+        + '\nfunction another(button){ button("Unused action").click(); }\n',
+    )
+    shadowed = commit("Add ambiguous browser helper")
+    put(
+        "packages/frontend/src/web_app/panel.py",
+        Path("packages/frontend/src/web_app/panel.py").read_text().replace("return 3", "return 5"),
+    )
+    last = commit("Change browser sources with shadowed helper")
+    result = impact(shadowed, last)
+    assert "QA-005" not in result["links"]
+    assert set(result["untraced"]) == {
+        "packages.frontend.src.web_app.panel.selected",
+        "packages.frontend.src.web_app.panel.other",
+    }
 
 
 def test_pr_impact_declaration(expected_error):
@@ -260,10 +474,27 @@ def test_pr_impact_declaration(expected_error):
     ):
         with expected_error(ValueError):
             validate_impact_declaration(body, current, tests, previous, old_tests)
-    assert (
-        "edited"
-        in Path(".github/workflows/check.yml").read_text().split("pull_request:", 1)[1].split("branches:", 1)[0]
+    import ast
+
+    import yaml
+
+    workflow = Path(".github/workflows/check.yml").read_text()
+    assert "edited" in workflow.split("pull_request:", 1)[1].split("branches:", 1)[0]
+    # 本文編集で起動する実CLIと、同一関数内の3検査の接続を静的に照合する。
+    # CLI実行結果とは別であり、単にワークフローに文字列があるだけでは足りない。
+    jobs = yaml.safe_load(workflow)["jobs"]
+    assert any(
+        step.get("run") == "uv run --locked python -m packages.tools.ci.gates references"
+        for step in jobs["references"]["steps"]
     )
+    source = Path("packages/tools/ci/gates.py").read_text()
+    [entry] = [
+        node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef) and node.name == "references"
+    ]
+    calls = {
+        node.func.id for node in ast.walk(entry) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert {"reason_changed", "dependency_reason_changed", "validate_impact_declaration"} <= calls
     assert "要件対応：" in Path(".github/pull_request_template.md").read_text()
 
 

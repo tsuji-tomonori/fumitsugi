@@ -57,6 +57,7 @@ def editor_contract():
         AccessVote,
         AnswerQuery,
         ApprovalPreview,
+        ApprovalStage,
         Bulletin,
         Fact,
         Group,
@@ -76,6 +77,7 @@ def editor_contract():
     for model, bindings in (
         (Invitation, {"invite-email": "email", "invite-name": "name", "invite-display_name": "display_name"}),
         (ApprovalPreview, {"approval-preview-applicant": "applicant"}),
+        (ApprovalStage, {"graph-" + name: name for name in ("id", "assignee", "after", "when_any", "unless_any")}),
         (
             Group,
             {

@@ -53,6 +53,11 @@ def base_report(report):
         "measurements",
         "plans",
         "candidate_plan",
+        "summary_plan",
+        "aggregate_plan",
+        "key_plan",
+        "reverse_key_plan",
+        "original_candidate_bytes",
         "version_plan",
         "equivalent",
         "dsql_sql_contract",
@@ -60,39 +65,62 @@ def base_report(report):
         raise ValueError("ページ計測の観測項目が欠落しています。")
     data, plans = report["measurements"], report["plans"]
     candidate_plan = report["candidate_plan"]
+    summary_plan = report["summary_plan"]
+    aggregate_plan, key_plan = report["aggregate_plan"], report["key_plan"]
+    reverse_key_plan = report["reverse_key_plan"]
+    original_candidate_bytes = report["original_candidate_bytes"]
     version_plan = report["version_plan"]
     if report["equivalent"] != [36, 36] or report["dsql_sql_contract"] is not True:
         raise ValueError("旧読取経路との互換またはDSQL SQL契約の実測が不足しています。")
-    if set(data) != {f"{kind}-{pos}" for kind in KINDS for pos in POS} or plans != [
+    if set(data) != (
+        {f"{kind}-{pos}" for kind in KINDS for pos in POS} | {f"catalog-{pos}-before" for pos in POS[1:]}
+    ) or plans != [
         "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)",
         "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)",
     ]:
         raise ValueError("ページ計測・索引実行計画に不足があります。")
-    if not any(
-        "SEARCH entries USING INDEX" in line and "kind=? AND id>?" in line for line in candidate_plan
-    ) or any("TEMP B-TREE FOR ORDER BY" in line for line in candidate_plan):
+    if (
+        any(
+            not any("SEARCH entries USING INDEX" in line and "kind=? AND id>?" in line for line in plan)
+            or any("TEMP B-TREE FOR ORDER BY" in line for line in plan)
+            for plan in (candidate_plan, summary_plan)
+        )
+        or type(original_candidate_bytes) is not int
+        or original_candidate_bytes <= 0
+    ):
         raise ValueError("候補絞込みの索引実行計画が不正です。")
+    if not all(
+        any("SEARCH entries USING INDEX" in line and "(kind=?)" in line for line in plan)
+        for plan in (aggregate_plan, key_plan, reverse_key_plan)
+    ) or any("TEMP B-TREE FOR ORDER BY" in line for plan in (key_plan, reverse_key_plan) for line in plan):
+        raise ValueError("集約・ページ順序の索引計画が不足しています。")
     if version_plan != ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"]:
         raise ValueError("最新の物理世代を主キーで照合する実行計画が不正です。")
     result = [
         "#### 805文書・807名簿の実HTTPページ計測（PUB-052）",
         "SQLiteとFastAPIの合成データ。各操作20回。p95はローカル実測で、実DSQL・ネットワーク遅延、SLOの保証ではない。",
-        "SQLはStoreのSELECT発行数、業務行数はDBから取得・復号した行数。版照合行数は本文なしのID・物理世代のみの実返却行数。論理bytesはIDと世代表示の合計で、物理走査数・RPU・DB転送量ではない。転送はHTTP応答本文（UTF-8）のバイト数。",
-        "認可・版の変更を最新読取境界で確認する。通常の業務SELECT上限は維持し、版照合SELECTと本人状態の再確認の1SELECTを別計測する。",
-        "カタログは現在の所属で文書viewerの候補をSQLで絞り、親組織・閲覧申請・停止・版の権限をPythonで再判定する。総件数等のため候補は全件評価する。DB内部の物理全走査がなくなった保証はない。",
+        "SQLはStoreのSELECT発行数。原本行・投影行とJSON論理bytesを別計測する。版照合行数は本文なしのID・物理世代のみの実返却行数、論理bytesはIDと世代表示の合計。物理走査数・RPU・DB転送量ではない。HTTP bytesは応答本文（UTF-8）のバイト数。",
+        "認可・版の変更を最新読取境界で確認する。カタログの集約・頁キーの再照合を含む業務SELECT上限は11回、版照合SELECTと本人状態の再確認の1SELECTは別計測する。",
+        "通常公開一覧と利用状況は所属候補をSQLで絞り、プロジェクト別件数と頁のID/物理世代だけを取得する。原本は選択ページと必要な直接参照だけ。更新後snapshotでは集約、頁キー、group集合と取得原本の物理世代を照合し、権限はPythonで再判定する。メタデータ・作業・外部審査の複雑条件は既存経路を維持する。末尾に近い頁は総件数から短い逆順OFFSETを選び返却順は昇順を維持する。DB内部のGROUP BY・OFFSETは走査を伴い、物理全走査排除とは異なる。",
         "旧SELECTとの実HTTP応答一致：旧writer相当の変更前36条件・変更後36条件（4主体×9照会）。同じ原本を参照し、掲載停止・所属/文書の変更・閲覧承認を再評価した。",
         "DSQLはSQL文字列とバインドの契約のみ実測。[公式対応データ型・JSON関数](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/working-with-postgresql-compatibility-supported-data-types.html)を根拠とし、実クラスタの実行計画・実測は未確認。",
-        "| 操作 | SELECT数 | 文書行 | 版行 | 通知行 | 名簿行 | HTTP bytes | p95 ms | 版照合SELECT | 版照合返却行 | 論理bytes |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        f"旧候補原本407件の論理bytes: {original_candidate_bytes}。新経路は集約結果・頁キー・原本を別計測。旧新交互20組（組ごとに実行順を反転）でp95も比較する。",
+        "| 操作 | SELECT数 | 文書原本行 | 集約行 | 頁キー行 | 所属キー行 | 文書原本+集約/キー bytes | 版行 | 通知行 | 名簿行 | HTTP bytes | p95 ms | 版照合SELECT | 版照合返却行 | 論理bytes |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for kind, selected in KINDS.items():
         full = data[f"{kind}-legacy"]
-        for pos in POS:
+        positions = (*POS, *(f"{pos}-before" for pos in POS[1:])) if kind == "catalog" else POS
+        for pos in positions:
             row = data[f"{kind}-{pos}"]
+            before = pos.endswith("-before")
+            page = pos.removesuffix("-before")
+            aggregate = kind == "catalog" and pos != "legacy" and not before
             if not isinstance(row, dict) or set(row) != {
                 "samples",
                 "sql",
                 "rows",
+                "decoded_bytes",
                 "bytes",
                 "p95_ms",
                 "elapsed_ms",
@@ -101,10 +129,19 @@ def base_report(report):
                 "identity_sql",
                 "version_rows",
                 "version_logical_bytes",
+                "query_rows",
+                "query_bytes",
             }:
                 raise ValueError("ページ計測の観測項目が欠落しています。")
             check_timing(row, 20)
             reads = row["rows"]
+            decoded_bytes = row["decoded_bytes"]
+            positive_counts(reads, decoded_bytes)
+            query_rows, query_bytes = row["query_rows"], row["query_bytes"]
+            if query_rows or query_bytes:
+                positive_counts(query_rows, query_bytes)
+            elif query_rows != {} or query_bytes != {}:
+                raise ValueError("集約計測の行とbytesが不正です。")
             keys, version_rows, version_bytes = (
                 row["version_keys"],
                 row["version_rows"],
@@ -141,11 +178,31 @@ def base_report(report):
                 or any(type(n) is not int or n < 1 for n in reads.values())
                 or (pos != "legacy" and (not 1 <= reads[selected] <= 10 or row["bytes"] * 5 >= full["bytes"]))
                 or (kind == "notice" and pos != "legacy" and (reads["doc"] > 100 or row["sql"] >= full["sql"]))
-                or (kind == "catalog" and pos != "legacy" and (reads["doc"] != 407 or ordinary_sql > 11))
+                or (
+                    aggregate
+                    and (
+                        reads.get("doc") != (5 if page == "last" else 10)
+                        or query_rows != {"aggregate": 2, "page-key": 2 * reads["doc"], "group-key": 4}
+                        or decoded_bytes.get("doc", 0) + sum(query_bytes.values()) >= original_candidate_bytes
+                        or ordinary_sql > 11
+                        or row["bytes"] != data[f"catalog-{page}-before"]["bytes"]
+                        or row["sql"] > data[f"catalog-{page}-before"]["sql"]
+                    )
+                )
+                or (
+                    before
+                    and (
+                        reads.get("doc") != 407
+                        or reads.get("rev") != (5 if page == "last" else 10)
+                        or decoded_bytes.get("doc") != original_candidate_bytes
+                    )
+                )
+                or (not aggregate and (query_rows or query_bytes))
+                or "doc-summary" in reads
             ):
                 raise ValueError("ページ計測値が不足、不正、または全件読取へ退行しています。")
             result.append(
-                f"|{kind}-{pos}|{row['sql']}|{reads.get('doc', 0)}|{reads.get('rev', 0)}|{reads.get('notice', 0)}|{reads.get('profile', 0)}|{row['bytes']}|{row['p95_ms']}|{row['version_sql']}|{sum(version_rows.values())}|{sum(version_bytes.values())}|"
+                f"|{kind}-{pos}|{row['sql']}|{reads.get('doc', 0)}|{query_rows.get('aggregate', 0)}|{query_rows.get('page-key', 0)}|{query_rows.get('group-key', 0)}|{decoded_bytes.get('doc', 0) + sum(query_bytes.values())}|{reads.get('rev', 0)}|{reads.get('notice', 0)}|{reads.get('profile', 0)}|{row['bytes']}|{row['p95_ms']}|{row['version_sql']}|{sum(version_rows.values())}|{sum(version_bytes.values())}|"
             )
     result.extend(
         [
@@ -153,6 +210,14 @@ def base_report(report):
             *[f"- `{plan}`" for plan in plans],
             "候補絞込みの実行計画（SQLite）:",
             *[f"- `{plan}`" for plan in candidate_plan],
+            "必要項目だけの投影計画（SQLite）:",
+            *[f"- `{plan}`" for plan in summary_plan],
+            "件数集約計画（SQLite）:",
+            *[f"- `{plan}`" for plan in aggregate_plan],
+            "頁キー順序計画（SQLite）:",
+            *[f"- `{plan}`" for plan in key_plan],
+            "逆順頁キー計画（SQLite）:",
+            *[f"- `{plan}`" for plan in reverse_key_plan],
             "物理世代の主キー照合（SQLite）:",
             *[f"- `{plan}`" for plan in version_plan],
         ]
@@ -212,6 +277,9 @@ def measured_cost(row, *, workspace=False):
             "doc_version_sql",
             "version_rows",
             "version_logical_bytes",
+            "query_rows",
+            "query_bytes",
+            "aggregation_sql",
         }
         sql, data, size, statements = "sql_count", "decoded_rows", "response_bytes", "doc_sql"
     else:
@@ -229,12 +297,19 @@ def measured_cost(row, *, workspace=False):
         raise ValueError("ページ計測のSQL発行数・応答量が不正です。")
     if workspace:
         rows, bytes_read = row["version_rows"], row["version_logical_bytes"]
+        query_rows, query_bytes = row["query_rows"], row["query_bytes"]
+        if query_rows or query_bytes:
+            positive_counts(query_rows, query_bytes)
+        elif query_rows != {} or query_bytes != {}:
+            raise ValueError("集約計測の行とbytesが不正です。")
         if (
             not isinstance(rows, dict)
             or not isinstance(bytes_read, dict)
             or set(rows) != set(bytes_read)
             or any(type(n) is not int or n < 0 for n in rows.values())
             or any(type(n) is not int or n < rows[key] for key, n in bytes_read.items())
+            or not isinstance(row["aggregation_sql"], list)
+            or any(not isinstance(item, str) or not item.startswith("SELECT ") for item in row["aggregation_sql"])
             or not isinstance(row["doc_version_sql"], list)
             or any(
                 not isinstance(item, str)
@@ -330,7 +405,12 @@ def remaining_report(report):
 
 
 def workspace_report(report):
-    from packages.database.src.store import CATALOG_SQLITE
+    from packages.database.src.store import (
+        CATALOG_COUNTS_SQLITE,
+        CATALOG_KEYS_SQLITE,
+        CATALOG_REVERSE_KEYS_SQLITE,
+        CATALOG_SQLITE,
+    )
 
     if (
         not isinstance(report, dict)
@@ -345,8 +425,8 @@ def workspace_report(report):
         raise ValueError("執筆・審査と利用状況のページ計測が欠落しています。")
     lines = [
         "#### 執筆・審査と利用状況のページ計測（QA-165）",
-        "205文書・許可候補43文書、各11回の合成SQLite実HTTP。執筆・審査は承認優先順と総件数のため許可候補すべての版を取得する。利用状況はページ分の版だけを取得する。実DSQLは未実行。",
-        "|操作|ページ|SELECT数|文書行|版行|文書論理bytes|HTTP bytes|p95 ms|物理版照合文書行|",
+        "205文書・許可候補43文書、各11回の合成SQLite実HTTP。執筆・審査は承認優先順と総件数のため許可候補すべての版を取得する。利用状況はプロジェクト別集約と頁キーを照合し、ページ分の原本と版だけを取得する。実DSQLは未実行。",
+        "|操作|ページ|SELECT数|文書原本行|集約/頁/所属キー行|版行|文書原本+集約/キー論理bytes|HTTP bytes|p95 ms|物理版照合文書行|",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     measured = []
@@ -371,19 +451,37 @@ def workspace_report(report):
         ]:
             measured_cost(row, workspace=True)
             if page != "旧" and (
-                row["decoded_rows"].get("doc") != 43
-                or row["decoded_bytes"].get("doc", 0) >= old["decoded_bytes"].get("doc", 0)
+                row["decoded_rows"].get("doc") != (43 if view == "workspace" else 10)
+                or "doc-summary" in row["decoded_rows"]
+                or row["query_rows"]
+                != ({} if view == "workspace" else {"aggregate": 2, "page-key": 20, "group-key": 3})
+                or row["aggregation_sql"]
+                != (
+                    []
+                    if view == "workspace"
+                    else [CATALOG_COUNTS_SQLITE, CATALOG_REVERSE_KEYS_SQLITE if page == 3 else CATALOG_KEYS_SQLITE]
+                    * 2
+                )
+                or row["decoded_bytes"].get("doc", 0) + sum(row["query_bytes"].values())
+                >= old["decoded_bytes"].get("doc", 0)
                 or row["response_bytes"] >= old["response_bytes"]
-                or row["doc_sql"] != [CATALOG_SQLITE, CATALOG_SQLITE]
+                or (
+                    row["doc_sql"] != [CATALOG_SQLITE] * 2
+                    if view == "workspace"
+                    else len(row["doc_sql"]) != 1
+                    or not row["doc_sql"][-1].startswith(
+                        "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ("
+                    )
+                )
                 or len(row["doc_version_sql"]) != 1
-                or row["version_rows"].get("doc") != 43
+                or row["version_rows"].get("doc") != (43 if view == "workspace" else 10)
                 or row["decoded_rows"].get("rev") != (43 if view == "workspace" else 10)
             ):
                 raise ValueError("執筆・審査と利用状況のページ取得が退行しています。")
             measured.append((f"{view}/{page}", row))
             lines.append(
-                f"|{view}|{page}|{row['sql_count']}|{row['decoded_rows']['doc']}|"
-                f"{row['decoded_rows'].get('rev', 0)}|{row['decoded_bytes']['doc']}|{row['response_bytes']}|"
+                f"|{view}|{page}|{row['sql_count']}|{row['decoded_rows']['doc']}|{sum(row['query_rows'].values())}|"
+                f"{row['decoded_rows'].get('rev', 0)}|{row['decoded_bytes']['doc'] + sum(row['query_bytes'].values())}|{row['response_bytes']}|"
                 f"{row['p95_ms']}|{row['version_rows']['doc']}|"
             )
     return lines + plan_lines(report["plan"]) + sample_lines(measured)

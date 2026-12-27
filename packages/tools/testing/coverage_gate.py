@@ -486,7 +486,12 @@ COMPATIBILITY_RECEIPTS = ("native-spreadsheet-compatibility.json", "approval-gra
 def verify_compatibility_tools(checkout, evidence_dir, report, source, attempt, base):
     """同じ旧版・OFF・新版で実行した互換性証跡の原本と、検査器の位置別下限を再照合する。"""
     from packages.infra.approval_graph_floor import NATIVE_READER_FORMAT, reader_contract
-    from packages.tools.testing.native_spreadsheet_compatibility import LEGACY, LEGACY_READER
+    from packages.tools.testing.native_spreadsheet_compatibility import (
+        JOINT_STEPS,
+        LEGACY,
+        LEGACY_READER,
+        archived_reader_contract,
+    )
 
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -526,6 +531,40 @@ def verify_compatibility_tools(checkout, evidence_dir, report, source, attempt, 
         or native["verified_immutable_versions"] < 3
     ):
         raise ValueError("表計算互換の旧版・OFF・原本保全の実測が一致しません。")
+    # 互換床を同一とするのは過去Gitの実読取り資材と現正本が一致し、別SHAの実再生が完了した場合だけ。
+    previous_contract = archived_reader_contract(checkout, base)
+    current_contract = reader_contract(checkout)
+    joint = native.get("joint")
+    matched = base != source["sha"] and previous_contract == current_contract
+    expected_joint = {
+        "previous": base,
+        "candidate": source["sha"],
+        "replay_previous": base if matched else source["sha"],
+        "replay_kind": "cross-source" if matched else "self-replay",
+        "previous_reader_contract": previous_contract,
+        "reader_contract": current_contract,
+        "scope": "synthetic-only",
+        "production_activation": False,
+        "status": "verified"
+        if matched
+        else "same-source"
+        if base == source["sha"]
+        else "reader-contract-mismatch",
+        "cases": list(JOINT_STEPS),
+        "immutable_versions": 2,
+        "audited_reads": 3,
+        "rejected_operations": 7,
+    }
+    if (
+        joint != expected_joint
+        or joint["production_activation"] is not False
+        or any(
+            type(joint.get(key)) is not int
+            for key in ("immutable_versions", "audited_reads", "rejected_operations")
+            if key in expected_joint
+        )
+    ):
+        raise ValueError("共同床の前後Git版・停止時の原本・監査索引の実測が一致しません。")
     required = {
         "feature": "OFF",
         "pending_routes": "preserved",

@@ -61,9 +61,26 @@ def native_operation(statement):
         select = r"SELECT id,version,payload FROM entries WHERE kind=" + literal
         in_list = r" AND id IN \(" + quoted + r"(?:," + quoted + r")*\)"
         range_clause = r" AND id>=" + quoted + r" AND id<" + quoted
-        catalog = re.escape(SQL_CONSTANTS["CATALOG_SQLITE"]).replace(r"\?", literal, 1)
-        catalog = catalog.replace(r"\?", quoted, 2).replace(r"\?", r"[0-9]+")
+        catalogs = [
+            re.escape(SQL_CONSTANTS[name])
+            .replace(r"\?", literal, 1)
+            .replace(r"\?", quoted, 2)
+            .replace(r"\?", r"[0-9]+")
+            for name in ("CATALOG_SQLITE", "CATALOG_SUMMARY_SQLITE")
+        ]
+        counts = re.escape(SQL_CONSTANTS["CATALOG_COUNTS_SQLITE"]).replace(r"\?", quoted, 3)
+        counts = counts.replace(re.escape("kind='doc'"), "kind='(doc)'")
+        page_keys = re.escape(SQL_CONSTANTS["CATALOG_KEYS_SQLITE"]).replace(r"\?", quoted, 4)
+        page_keys = page_keys.replace(r"\?", r"[0-9]+")
+        page_keys = page_keys.replace(re.escape("kind='doc'"), "kind='(doc)'")
+        reference_keys = re.escape(SQL_CONSTANTS["CATALOG_REFERENCE_KEYS_SQLITE"]).replace(r"\?", quoted, 3)
+        reference_keys = reference_keys.replace(re.escape("kind='doc'"), "kind='(doc)'")
         patterns = (
+            reference_keys,
+            counts,
+            page_keys,
+            page_keys.replace(re.escape("ORDER BY id LIMIT"), re.escape("ORDER BY id DESC LIMIT")),
+            r"SELECT id,version FROM entries WHERE kind='(group)' ORDER BY id",
             select + r" AND id=" + quoted,
             select + in_list,
             select + r" ORDER BY id",
@@ -72,7 +89,7 @@ def native_operation(statement):
             r"SELECT payload FROM entries WHERE kind='(audit)'" + range_clause,
             r"SELECT payload FROM entries WHERE kind='(audit)' AND id(?:<|>=)" + quoted,
             r"SELECT id,payload FROM entries WHERE kind='(audit-trace)'" + range_clause,
-            catalog,
+            *catalogs,
         )
     else:
         patterns = (
@@ -155,7 +172,17 @@ class Observer:
 
                 return read
 
-            for method in ("get", "rows", "window", "prefetch", "document_audit", "indexed_audit"):
+            for method in (
+                "get",
+                "rows",
+                "window",
+                "catalog_counts",
+                "catalog_keys",
+                "catalog_reference_keys",
+                "prefetch",
+                "document_audit",
+                "indexed_audit",
+            ):
                 if hasattr(store.Store, method):
                     monkeypatch.setattr(store.Store, method, wrapped(method, getattr(store.Store, method)))
 

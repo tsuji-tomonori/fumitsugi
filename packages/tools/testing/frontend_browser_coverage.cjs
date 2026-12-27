@@ -217,7 +217,7 @@ const usageSteps={
 const extendedSteps = {
   "approval-graph": {
     "graph-settings":{"approval_ui.py":[
-      ["mode.setCustomValidity(str(exc))","不正な並列経路を拒否する"],
+      ["control.setCustomValidity(str(exc))","不正な並列経路を拒否する"],
       ["control.focus()","並列図から段階へフォーカスする", "def editor(key, title, entries, roles, groups, sequential, state):"],
       ["pane.dataset.converted = \"yes\"","順次経路を並列入力に移す"],
     ]},
@@ -230,7 +230,7 @@ const extendedSteps = {
       "governance_ui.py":[['await request(',stage+"の閲覧判断を実送信する","async def vote_access(row, accept):"]],
     }])),
     "policy-graph":{"approval_ui.py":[['graph_cards(target, draft, roles, editable=True, group_names=groups)',"全体設定の並列図を生成する"]],"ui.py":[['elif maximum := exceeded_line_length(item):',"旧順次経路の行長を検査する"]]},
-    "group-graph":{"approval_ui.py":[['mode.setCustomValidity(str(exc))',"組織の循環経路を拒否する"]]},
+    "group-graph":{"approval_ui.py":[['control.setCustomValidity(str(exc))',"組織の循環経路を拒否する"]]},
     "layer-trial":{"workspace.py":[['result = await request(',"継承する全経路を試行する","async def try_approval_route():"]]},
   },
   "input-validation":{
