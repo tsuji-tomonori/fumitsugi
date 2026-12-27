@@ -1,0 +1,69 @@
+{
+  "attempt": 1,
+  "jobs": {
+    "acceptance": {
+      "artifact": "17963453196",
+      "attempt": "1",
+      "digest": "4ba701c3a1f6fb6d50517834d68e62119edc18da1e1120be976c944c5bb8c298"
+    },
+    "distribution": {
+      "artifact": "17964502249",
+      "attempt": "1",
+      "digest": "40d9597ed444c761d6a2c18b09eda6c4c367a61401a129249ba767e21c7f4f9d"
+    },
+    "scale": {
+      "artifact": "17963081411",
+      "attempt": "1",
+      "digest": "49ead21190be448d3b07c91c484f93f8b7b157b8fd3a69d83584db649ef6ed5c"
+    }
+  },
+  "native_coverage": {
+    "artifact": "17965826947",
+    "attempt": "1",
+    "digest": "381d8c17c348eac127c8ad62e6e4f889aff13e194ec712a0f53b8a9f56d18026"
+  },
+  "native_coverage_parts": {
+    "a": {
+      "artifact": "17965028781",
+      "attempt": "1",
+      "digest": "8737d2ec8fd867af26ad2ac5e0528d50523939d566760ce2f5818415940d9ed3"
+    },
+    "b": {
+      "artifact": "17965636824",
+      "attempt": "1",
+      "digest": "21dec06929b5473afcd2e03083e2587a5cdc6d20d2f952c548995db3c4daad05"
+    },
+    "c": {
+      "artifact": "17965011552",
+      "attempt": "1",
+      "digest": "9f02419dccbf0ae8b32e2f529a26305351b76f4f9c6507f799bd548a4ea4f8f1"
+    }
+  },
+  "native_pure_unit": {
+    "artifact": "17964348542",
+    "attempt": "1",
+    "digest": "4d2e560099939a9867251b7bad2576a094bb5508e09664224a4a8ee85a20a5fc"
+  },
+  "provenance_coverage": {
+    "artifact": "17962859784",
+    "attempt": "1",
+    "digest": "931ef1579bb017483a3b473553360a1b16438f7f34a35028883dad6a6a513000"
+  },
+  "reachability": {
+    "artifact": "17963655540",
+    "attempt": "1",
+    "digest": "f4c948f36418935fb259d0157674ce213e4b03468e2903e6829df23fd87c766e"
+  },
+  "source": {
+    "event": "push",
+    "pr": "",
+    "repository": "tsuji-tomonori/fumitsugi",
+    "run": "52077497769",
+    "sha": "79cc4b9d8d591675e6b80cabc6fabf83898923ce"
+  },
+  "tools_cli_coverage": {
+    "artifact": "17963211794",
+    "attempt": "1",
+    "digest": "cad2c4eb7f22d936f50083e09fccd458ac15c5480006eefffa22fcb5496266fe"
+  }
+}
