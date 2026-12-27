@@ -183,6 +183,30 @@ CATALOG_REFERENCE_KEYS_DSQL = (
     "ELSE TRUE END ORDER BY id LIMIT 200"
 )
 
+CATALOG_METADATA_SQLITE = (
+    "SELECT id,version,CASE WHEN json_valid(payload)=0 THEN json_object('candidate',1) "
+    "ELSE json_object('id',json_extract(payload,'$.id'),"
+    "'document',json_extract(payload,'$.document'),'status',"
+    "CASE WHEN json_type(payload,'$.status') IS NULL THEN '公開済み' ELSE json_extract(payload,'$.status') END,"
+    "'candidate',CASE WHEN EXISTS (SELECT 1 FROM json_each(payload) "
+    "WHERE key IN ('id','document','status','metadata') GROUP BY key HAVING COUNT(*)>1) THEN 1 "
+    "WHEN json_type(payload,'$.metadata') IS NULL THEN 0 "
+    "WHEN json_type(payload,'$.metadata')='array' THEN EXISTS (SELECT 1 FROM json_each(payload,'$.metadata') AS tag "
+    "WHERE tag.type<>'text' OR tag.value=?) ELSE 1 END) END "
+    "FROM entries WHERE kind='rev' AND id IN (SELECT value FROM json_each(?)) ORDER BY id"
+)
+CATALOG_METADATA_DSQL = (
+    "SELECT id,version,jsonb_build_object('id',payload::jsonb->'id','document',payload::jsonb->'document',"
+    "'status',CASE WHEN jsonb_typeof(payload::jsonb->'status') IS NULL THEN to_jsonb('公開済み'::text) "
+    "ELSE payload::jsonb->'status' END,"
+    "'candidate',CASE WHEN jsonb_typeof(payload::jsonb->'metadata') IS NULL THEN FALSE "
+    "WHEN jsonb_typeof(payload::jsonb->'metadata')='array' THEN EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements(payload::jsonb->'metadata') AS tag(value) "
+    "WHERE jsonb_typeof(tag.value)<>'string' OR tag.value #>> '{}' = ?) ELSE TRUE END)::text "
+    "FROM entries WHERE kind='rev' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY id"
+)
+
+
 AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
 AUDIT_AFTER = "SELECT payload FROM entries WHERE kind='audit' AND id>=?"
@@ -232,6 +256,7 @@ class Store:
         self.versions = {}
         self.lookup = {}
         self.catalog_receipt = {}
+        self.metadata_versions = {}
 
     def sql(self, query, args=()):
         return self.conn.execute(query if self.sqlite else query.replace("?", "%s"), args)
@@ -241,12 +266,14 @@ class Store:
         self.lookup.clear()
         self.versions.clear()
         self.catalog_receipt.clear()
+        self.metadata_versions.clear()
         if self.sqlite:
             self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
 
     def read_stamp(self):
         observed = dict(self.versions)
         observed.update((key, None) for key, payload in self.lookup.items() if payload is None)
+        observed.update(self.metadata_versions)
         if self.catalog_receipt:
             observed["catalog-read", "query"] = self.catalog_receipt.copy()
         return observed
@@ -348,6 +375,31 @@ class Store:
                 raise ValueError("文書件数の照合なしに直接参照できません。")
             self.catalog_receipt["references"] = (arguments, rows)
         return rows
+
+    def catalog_metadata(self, kind, revisions, tag):
+        """公開版候補の世代・最低限の版形状だけを、最大1文書窓分取得する。認可は呼出側で行う。"""
+        keys = tuple(dict.fromkeys(revisions))
+        if kind != "rev" or len(keys) > 100:
+            raise ValueError("公開版の分類候補は100件以内です。")
+        if not keys:
+            return {}
+        rows = self.sql(
+            CATALOG_METADATA_SQLITE if self.sqlite else CATALOG_METADATA_DSQL,
+            (tag, json.dumps(keys)),
+        )
+        result = {}
+        for key, version, value in rows:
+            result[key] = (version, json.loads(value))
+        for key in keys:
+            entry = kind, key
+            version = result[key][0] if key in result else None
+            prior = (
+                None if entry in self.lookup and self.lookup[entry] is None else self.versions.get(entry, version)
+            )
+            self.metadata_versions.setdefault(entry, prior)
+            if key not in result:
+                self.lookup.setdefault(entry, None)
+        return {key: value for key, (_, value) in result.items()}
 
     def decode(self, kind, row):
         key, version, data = row
