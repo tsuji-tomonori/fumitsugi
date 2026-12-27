@@ -1,0 +1,47 @@
+{
+  "chunk_bytes": 50331648,
+  "format": "fumitsugi-evidence-parts-v1",
+  "logical_path": "native-spreadsheet-coverage.json",
+  "notice": "このファイルは原本ではなく、検証原本を復元するための記録です。",
+  "parts": [
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000000.part",
+      "raw_size": 50331648,
+      "sha256": "d9c6b2abeede0ad9553971315fb9ecb06bb0abfc6655556bbb14941e4fdc3f7e",
+      "size": 3760586
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000001.part",
+      "raw_size": 50331648,
+      "sha256": "ea8a2de665bb8dc97e9a08be8d30a3f574b63c8524bca5b6b0c86aee0d415799",
+      "size": 3750000
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000002.part",
+      "raw_size": 50331648,
+      "sha256": "c76155d3eafec61e824fab22896818899947d6022d433805b33b32a4c06fc943",
+      "size": 3761237
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000003.part",
+      "raw_size": 50331648,
+      "sha256": "b4889429035d96c540fef206774f69a44586c62480cf9669b3434125b46ecc71",
+      "size": 3761124
+    },
+    {
+      "encoding": "gzip",
+      "file": "archive-parts/035e64355a4fa814379afaec027d91b72467fd19c14c12672be432312807e17d/000004.part",
+      "raw_size": 17977,
+      "sha256": "7a37b8a34366e92890b1e4346a62645609da0116d3b0e79519588d12fe68c0a4",
+      "size": 4201
+    }
+  ],
+  "raw_sha256": "e233f10bf6fe79fafec0386adb0f2ad430e34ce2b55308f8b5863393229ffbda",
+  "raw_size": 201344569,
+  "restore": "python packages/tools/ci/archive_storage.py extract <証跡ディレクトリ> <logical_path> <出力先>",
+  "verification_sha256": "5be5be819e63d33b95a583f7fa47d92c81ebfd2eacd534c49cd0f684beb676e7"
+}

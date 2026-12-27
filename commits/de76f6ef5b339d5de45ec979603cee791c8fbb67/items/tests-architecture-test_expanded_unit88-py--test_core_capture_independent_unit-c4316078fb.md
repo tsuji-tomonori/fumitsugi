@@ -1,0 +1,73 @@
+# 通常撮影の全バイト・実行試行・生成元を照合し、実OCRの未完了や配布原本の変更を拒否する。
+
+検査項目 `tests/architecture/test_expanded_unit88.py::test_core_capture_independent_unit`
+
+[要求と受入条件](../objectives.md) ・ [追試一覧](../assurance.md) ・ [操作ガイド](../quickstart.md)
+
+#### 実行コマンド
+
+```sh
+python -m pytest --cov=packages --cov-branch --cov-report=json:build/coverage.json --junitxml=build/evidence/tests.xml
+```
+
+#### 実行した検査式・期待値と観測結果
+
+```text
+L9219 record["source"] == source and record["attempt"] == current → ({'event': 'pu...un': '1', ...} == {'sha': 'aaaa...: 'push', ...}
+L9220 set(record["files"]) == set(raw) → {'build/evide...ge.json', ...} == {'build/evide...ge.json', ...}
+期待した例外 ValueError → 通常撮影の配布版が異なります。
+期待した例外 ValueError → 通常撮影の復旧実測生成元が異なります。
+期待した例外 ValueError → 通常撮影の配布再生成の試行が異なります。
+期待した例外 ValueError → 通常撮影の原本をリンクから取得しません。
+期待した例外 ValueError → 通常撮影の実原本がありません: missing.png
+期待した例外 ValueError → 通常撮影の実原本がありません: linked.png
+期待した例外 ValueError → 通常撮影の原本を上書きしません: distribution-capture.json
+期待した例外 ValueError → 通常撮影の原本をリンクから取得しません。
+期待した例外 ValueError → 通常撮影の中間成果物に欠落・余剰があります。
+期待した例外 ValueError → 通常撮影の原本・SHA・試行が異なります。
+期待した例外 ValueError → 通常撮影の展開元とcheckoutを分離してください。
+L9272 inventory(checkout / DIST) == {"app.py": inventory(root / c.SITE)["app.py"]} → {'app.py': 'a...845012cedf2b'} == {'app.py': 'a...845012cedf2b'}
+期待した例外 ValueError → 案内検査で配布原本が変化しました。
+期待した例外 ValueError → 案内の成果物は実ファイルが必要です。
+期待した例外 ValueError → 案内と通常撮影の版・生成元・原本が異なります。
+期待した例外 ValueError → 案内と通常撮影の版・生成元・原本が異なります。
+期待した例外 ValueError → 案内と通常撮影の版・生成元・原本が異なります。
+L9321 json.loads(imported_bytes) == c.import_record(record, origin_normalized) → {'attempt': 1...n': '1', ...}} == {'source': {'...19df33366ebd'}
+期待した例外 ValueError → 通常撮影の取得時と検査時の生成元・原本が異なります。
+期待した例外 ValueError → 通常撮影の取得時と検査時の生成元・原本が異なります。
+期待した例外 ValueError → 通常撮影の取得時と検査時の生成元・原本が異なります。
+期待した例外 ValueError → 通常撮影の取得時と検査時の生成元・原本が異なります。
+期待した例外 ValueError → 通常撮影の取得時と検査時の生成元・原本が異なります。
+期待した例外 ValueError → 通常撮影の原本を上書きしません: distribution-capture.json
+期待した例外 ValueError → 通常製品の合成後の資材が撮影元と異なります。
+期待した例外 ValueError → OCR refused
+L9349 not (checkout / c.PROOF).exists() → not False
+L9353 [call.args for call in ocr.call_args_list] == [
+        (checkout / folder, checkout / c.CONTROL) for folder in c.IMAGE_DIRS
+    ] → [(PosixPath('...ontrol.png'))] == [(PosixPath('...ontrol.png'))]
+L9356 inventory(checkout / DIST) == inventory(root / c.SITE) → {'app.py': 'a...ff98489b0807'} == {'app.py': 'a...ff98489b0807'}
+L9360 proof["producer"] == origin_normalized and proof["capture"] == record → ({'artifact': ...bbbbbbbbbbbb'} == {'artifact': ... 'attempt': 1}
+L9361 proof["imported"] == json.loads(imported_bytes) → {'attempt': 1...n': '1', ...}} == {'attempt': 1...n': '1', ...}}
+L9362 set(proof["privacy"]["images"]) == {f"{folder}/example.png" for folder in c.IMAGE_DIRS} → {'build/evide.../example.png'} == {'build/evide.../example.png'}
+期待した例外 ValueError → 通常撮影と全画像OCRの結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 配布生成元の成果物ID・digest・試行が不正です。
+期待した例外 ValueError → 通常撮影と全画像OCRの結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 案内の結合証跡が異なります。
+期待した例外 ValueError → 通常撮影と全画像OCRの結合証跡が異なります。
+期待した例外 ValueError → 通常撮影の結合証跡をリンクから取得しません。
+期待した例外 ValueError → 通常撮影の取得後の原本が異なります。
+期待した例外 ValueError → 通常製品の合成入力を上書きしません。
+期待した例外 ValueError → 通常製品の合成入力が撮影元と異なります。
+期待した例外 ValueError → 通常撮影の原本manifestのバイトが異なります。
+期待した例外 ValueError → 通常撮影のOCR後の原本が異なります。
+L9429 not (consumer / c.PROOF).exists() → not False
+期待した例外 ValueError → 独立ブラウザー計測の配布資材が撮影元と異なります。
+L9429 not (consumer / c.PROOF).exists() → not False
+```
