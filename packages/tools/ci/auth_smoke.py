@@ -26,7 +26,9 @@ def identity(outputs, client):
     try:
         yield account
     finally:
-        invoke(client, function, {"action": "remove", "run": run, "id": account["id"]})
+        removed = invoke(client, function, {"action": "remove", "run": run, "id": account["id"]})
+        if removed.get("removed") is not True:
+            raise RuntimeError("検証用の利用者を削除できませんでした。")
 
 
 def check(outputs, client):

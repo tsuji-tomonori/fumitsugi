@@ -462,7 +462,7 @@ jobs:
           uv run --locked python -m packages.tools.testing.lambda_build_coverage --install-build >> "$GITHUB_STEP_SUMMARY"
           uv run --locked python -m packages.tools.build_encoder
           uv run --locked python tests/encoder_tools_runner.py >> "$GITHUB_STEP_SUMMARY"
-          npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py"
+          npx --yes aws-cdk@2.1149.0 synth --quiet --app "uv run --locked --all-groups python packages/infra/app.py --verify-only"
           uv run --locked python -m packages.tools.ci.capacity >> "$GITHUB_STEP_SUMMARY"
       - name: 全画面OCRと同一の配布原本を検査
         env:

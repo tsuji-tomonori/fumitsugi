@@ -196,10 +196,7 @@ def verify_after(config, pins, current):
 
 
 def native_gate_record(config, pins, previous, proof):
-    """直前OFF G6を確認した共同床から、同一配布へ引き渡す証跡を組み立てる。
-
-    本番機能probe・片付け準備が未完了のため、現行runはこの証跡をまだ発行しない。
-    """
+    """直前OFF G6を確認した共同床から、同一配布へ引き渡す証跡を組み立てる。"""
     from packages.tools.ci.native_spreadsheet_floor import api_marker, gate, stored_floor
 
     identity = deployment_identity()
@@ -230,6 +227,48 @@ def native_gate_record(config, pins, previous, proof):
         "previous_api": api,
         "proof": proof_id,
     }
+
+
+def authorized_native_release(config, pins, previous, activation, repository):
+    from packages.tools.ci.lifecycle import verify_delivery
+    from packages.tools.ci.native_spreadsheet_floor import api_marker, proof_matches
+
+    api = api_marker(previous)
+    identity = deployment_identity()
+    active = api["native_spreadsheet_enabled"]
+    if pins or api["source_sha"] != previous["release_sha"] or identity["repository"] != repository:
+        raise ValueError("表計算の配備元と切戻し指定を確認してください。")
+    if active:
+        run_id = api.get("native_release_run")
+        if type(run_id) is not int or run_id <= 0:
+            raise ValueError("有効化したAPIの直前の実行が不明です。")
+        proof = get_proof(
+            repository,
+            {"source_sha": previous["release_sha"], "production_run": run_id},
+            joint=True,
+            include_identity=True,
+        )
+    else:
+        run_id = config["native_spreadsheet"]["activation_run"]
+        proof = activation["native_spreadsheet"]
+    if not proof_matches(proof, run_id, previous):
+        raise ValueError("公開版と直前のG6本番証跡が一致しません。")
+    receipt = proof["proof_identity"]
+    expected = {
+        "repository": repository,
+        "sha": previous["release_sha"],
+        "run": run_id,
+        "attempt": receipt["attempt"],
+    }
+    verify_delivery(proof, expected)
+    if not active:
+        return native_gate_record(config, pins, previous, proof)
+
+    # 直前のON版を再検証し、初回のOFF版G6に結び付いた許可だけを引き継ぐ。
+    grant = proof["native_grant"]
+    if grant.get("features") != config or receipt["run"] != run_id or identity["run"] == run_id:
+        raise ValueError("有効化済みの設定と直前の本番検証が異なります。")
+    return grant | {"deployment": identity}
 
 
 def run(before, output, repository):
@@ -268,13 +307,11 @@ def run(before, output, repository):
             )
     result = joint_gate(config, pins, previous, registration=registration, activation=activation)
     if config["native_spreadsheet"]["enabled"]:
-        native_gate_record(config, pins, previous, activation.get("native_spreadsheet"))
-        # 実G6ではまだ表計算の書込み実測、原本・利用者等の安全な片付け、および
-        # 継続ONの前版G6を検証できない。合成証跡から本番ONの証跡を発行しない。
-        raise ValueError("表計算の本番編集はG6実測と片付け・継続配備の検証後に有効化します。")
-    result["previous_release"] = previous.get("release_sha")
-    result["previous_api"] = previous.get("functions", {}).get("Api")
-    result["target_sha"] = os.environ["GITHUB_SHA"]
+        result = authorized_native_release(config, pins, previous, activation, repository)
+    else:
+        result["previous_release"] = previous.get("release_sha")
+        result["previous_api"] = previous.get("functions", {}).get("Api")
+        result["target_sha"] = os.environ["GITHUB_SHA"]
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
 
 

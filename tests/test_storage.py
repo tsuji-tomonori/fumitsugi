@@ -755,6 +755,78 @@ def test_cleanup_preflight_and_restart(tmp_path, monkeypatch, expected_error, re
     assert len(deletes) == 4 and objects == {neighbor: b"neighbor", keep: b"normal"}
     with store.transaction() as db:
         assert not db.get("group", "audience") and db.get("doc", "keep") == external
+    # 承認後に旧版への直接参照が外れても、比較元と監査を確認した二版だけを消す。
+    seed()
+    key = "doc-1"
+    native = event | {"native": True}
+    access = hashlib.sha256((key + "/reader").encode()).hexdigest()
+    with store.transaction(write=True) as db:
+        db.remove("doc", "doc-0")
+        db.remove("access", hashlib.sha256(b"doc-0/reader").hexdigest())
+        for index, revision in enumerate(revisions):
+            db.remove("audit", f"y/doc-{index}/audit")
+            db.put(
+                "rev",
+                db.get("rev", revision)
+                | {
+                    "document": key,
+                    "status": "公開済み",
+                    "spreadsheet_digest": revision,
+                    "comparison_base": revisions[0] if index else None,
+                },
+            )
+            db.record_audit(
+                {
+                    "id": f"y/{key}/publication-{index}",
+                    "kind": "公開",
+                    "revision": revision,
+                    "trace": f"{index + 10:032x}",
+                    "actor": "lead",
+                    "document": key,
+                }
+            )
+        db.put("access", db.get("access", access) | {"author": "reader", "document": key, "status": "取消済み"})
+    deletes.clear()
+    for kind, identifier, fields, message in (
+        ("rev", revisions[1], {"comparison_base": revisions[1]}, "検証監査"),
+        ("rev", revisions[0], {"document": "keep"}, "検証版"),
+        ("rev", revisions[0], {"spreadsheet_digest": revisions[1]}, "改訂"),
+        ("audit", f"y/{key}/publication-0", {"kind": "保存"}, "比較元"),
+        ("access", access, {"status": "承認済み"}, "閲覧取消"),
+    ):
+        with store.transaction(write=True) as db:
+            original = db.get(kind, identifier)
+            db.put(kind, original | fields)
+        with expected_error(ValueError, match=message):
+            cleanup.handler(native, None)
+        assert not deletes
+        with store.transaction(write=True) as db:
+            db.get(kind, identifier)
+            db.put(kind, original)
+    retained = deepcopy(objects)
+    for target in list(objects):
+        if target[0] == "revisions/" + revisions[1]:
+            del objects[target]
+    with expected_error(ValueError, match="検証原本"):
+        cleanup.handler(native, None)
+    assert not deletes
+    objects.update(retained)
+    with monkeypatch.context() as stale:
+        stale.setattr(bucket, "delete_object", lambda **_: None)
+        with expected_error(ValueError, match="削除を確認"):
+            cleanup.handler(native, None)
+    token = hashlib.sha256("/".join([marker, *actors, key, *revisions, access]).encode()).hexdigest()
+    assert cleanup.handler(native, None) == {"removed": True, "native_revisions": token}
+    assert len(deletes) == 4 and objects == {neighbor: b"neighbor", keep: b"normal"}
+    with store.transaction() as db:
+        assert not db.get("doc", key) and not db.get("access", access)
+        assert not list(db.document_audit(key)) and not db.rows("audit-trace")
+        assert all(
+            not db.get(kind, revision) for revision in revisions for kind in ("rev", "notice", "index", "outbox")
+        )
+        assert db.get("doc", "keep") == external
+    with expected_error(ValueError, match="一意"):
+        cleanup.handler(native, None)
     request.node.user_properties.append(
         ("cleanup_scope", "synthetic SQLite + fake object versions; not real DSQL/S3 atomicity")
     )

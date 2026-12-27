@@ -91,6 +91,7 @@ jobs:
       deployed: ${{ steps.stack.outputs.deployed }}
       deployed_sha: ${{ steps.stack.outputs.deployed_sha }}
       lifecycle_sha: ${{ steps.smoke.outputs.lifecycle_sha }}
+      versions: ${{ steps.versions.outputs.artifact-id }}
     environment: main
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -260,7 +261,7 @@ jobs:
           mkdir -p "$DIAGNOSTICS"
           portal=$(jq -er .Fumitsugi.PortalUrl "$RUNNER_TEMP/outputs.json")
           node tests/e2e/deployed.cjs "$portal"
-          uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json"
+          uv run --all-groups --locked python -m packages.tools.ci.lifecycle "$RUNNER_TEMP/outputs.json" "$RUNNER_TEMP/aliases/lifecycle.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always() && steps.current.outputs.deploy == 'true'
@@ -275,7 +276,7 @@ jobs:
 
       - name: 本番検証済みの関数版と配備元を照合
         if: steps.current.outputs.deploy == 'true' && steps.smoke.outputs.lifecycle_sha == github.sha
-        run: uv run --all-groups --locked python -m packages.tools.ci.alias_history after "$RUNNER_TEMP/aliases"
+        run: uv run --all-groups --locked python -m packages.tools.ci.alias_history after "$RUNNER_TEMP/aliases" --lifecycle "$RUNNER_TEMP/aliases/lifecycle.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.current.outputs.deploy == 'true'
         with:
@@ -283,6 +284,7 @@ jobs:
           path: ${{ runner.temp }}/aliases/graph-gate.json
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: versions
         if: steps.current.outputs.deploy == 'true'
         with:
           name: live-versions-${{ github.sha }}-${{ github.run_attempt }}
@@ -302,7 +304,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: verified-source
-          sparse-checkout: packages/tools/ci
+          sparse-checkout: |
+            packages/tools/ci
+            deploy
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -310,6 +314,13 @@ jobs:
           ref: evidence
           sparse-checkout: commits/${{ github.sha }}
           persist-credentials: false
+      - name: 配備元と本番検証を関数版の原本から照合
+        if: needs.deploy.result == 'success' && needs.deploy.outputs.deployed == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.deploy.outputs.versions }}
+          path: ${{ runner.temp }}/live-versions
+          digest-mismatch: error
       - name: 同じ版の配備と証跡公開を照合
         env:
           RESULTS: ${{ toJSON(needs) }}
@@ -323,6 +334,22 @@ jobs:
           test "$DEPLOYED" = true
           test "$DEPLOYED_SHA" = "$GITHUB_SHA"
           test "$LIFECYCLE_SHA" = "$GITHUB_SHA"
+          jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --slurpfile settings verified-source/deploy/native-spreadsheet.json '
+            .verified.functions.Api as $api | .lifecycle as $obs |
+            .production_run == $run and .verified.release_sha == $sha and
+            $obs.deployment == {repository:$repo,sha:$sha,run:($run|tonumber),attempt:($attempt|tonumber)} and
+            $obs.sha == $sha and $obs.users_removed == 3 and $obs.data_removed == true and
+            $api.native_spreadsheet_enabled == $settings[0].enabled and
+            (if $settings[0].enabled then
+              $api.source_sha == $sha and $api.native_release_run == ($run|tonumber) and
+              $api.native_release_attempt == ($attempt|tonumber) and
+              .native_grant.deployment == $obs.deployment and
+              .native_grant.features.native_spreadsheet == $settings[0] and
+              .native_grant.proof.run == $api.native_spreadsheet_activation_run and
+              ($obs.native_revisions|test("^[0-9a-f]{64}$")) and ($obs.checks|length) == 7
+            else .native_grant == null and $obs.native_revisions == null and ($obs.checks|length) == 6 end)
+          ' "$RUNNER_TEMP/live-versions/verified.json" >/dev/null
           helper="$PWD/verified-source/packages/tools/ci/archive_storage.py"
           cd archive
           bash ../verified-source/packages/tools/ci/readback.sh

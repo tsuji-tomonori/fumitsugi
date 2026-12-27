@@ -48,7 +48,7 @@ def synthesize(work, pins=None):
         )
         (work / "deploy/rollback.json").write_text(json.dumps(pins), encoding="utf-8")
         script = copied
-    subprocess.run([sys.executable, str(script)], cwd=work, env=env, check=True)
+    subprocess.run([sys.executable, str(script), "--verify-only"], cwd=work, env=env, check=True)
     output = work / "cdk.out/Fumitsugi.template.json"
     return Template.from_json(json.loads(output.read_text(encoding="utf-8")))
 
@@ -119,6 +119,22 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     graph_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
     with expected_error(ValueError, match="本番編集"):
         stack("native-not-ready", graph_file=graph_file, native_file=native_file)
+    preview = Template.from_stack(
+        stack("check-only", graph_file=graph_file, native_file=native_file, verify_only=True)
+    )
+    [dormant] = [
+        r["Properties"]["Environment"]["Variables"]
+        for r in preview.find_resources("AWS::Lambda::Function").values()
+        if r["Properties"]["Handler"] == "packages.backend.src.api.handler"
+    ]
+    assert (
+        dormant["FUMITSUGI_NATIVE_SPREADSHEETS"] == dormant["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "0"
+    )
+    assert "FUMITSUGI_NATIVE_RELEASE_RUN" not in dormant
+    with monkeypatch.context() as protected:
+        protected.setenv("FUMITSUGI_NATIVE_DEPLOYMENT_GATE", "forbidden")
+        with expected_error(ValueError, match="隔離アカウント"):
+            stack("no-check-only", graph_file=graph_file, native_file=native_file, verify_only=True)
     # 同じ資材を実CDKへ引き渡す場合だけ合成可能。実配備は行わない。
     from packages.infra.approval_graph_floor import NATIVE_ACTIVATION_ASSET, stamp_native_activation
     from tests.test_native_spreadsheet_floor import activation_fixture
@@ -148,6 +164,8 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
                 if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
             ]
             assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
+            assert api_enabled["FUMITSUGI_NATIVE_RELEASE_RUN"] == str(asset["deployment"]["run"])
+            assert api_enabled["FUMITSUGI_NATIVE_RELEASE_ATTEMPT"] == str(asset["deployment"]["attempt"])
             assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "13"
             assert api_enabled["FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"] == ("12" if graph_active else "0")
             assert api_enabled["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == ("1" if graph_active else "0")
@@ -182,7 +200,9 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
         stack("graph-pin-too-old", graph_file=graph_file, native_file=native_file, pins_file=graph_pins)
     source = "a" * 40
     monkeypatch.setenv("VERIFIED_COMMIT", source)
-    template = Template.from_stack(stack("pinned", pins_file=pins))
+    template = Template.from_stack(
+        stack("pinned", pins_file=pins, graph_file=graph_default, native_file=native_default)
+    )
     aliases = template.find_resources("AWS::Lambda::Alias")
     pinned = [alias for name, alias in aliases.items() if name.startswith("WorkerLive")]
     assert len(pinned) == 1 and pinned[0]["Properties"]["FunctionVersion"] == "3"

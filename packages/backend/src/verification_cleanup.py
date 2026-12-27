@@ -10,7 +10,35 @@ from botocore.config import Config
 from packages.database.src.store import transaction
 
 
-def cleanup(db, marker, actors, delete_body, *, strict_ids=False, prepare_bodies=None):
+def native_receipt(db, marker, actors, doc, refs, events):
+    key, current = doc["id"], doc.get("published")
+    access = hashlib.sha256((key + "/" + actors[2]).encode()).hexdigest()
+    request = db.get("access", access)
+    if (
+        len(refs) != 2
+        or current not in refs
+        or doc.get("latest") != current
+        or doc.get("draft")
+        or not request
+        or request.get("document") != key
+        or request.get("author") != actors[2]
+        or request.get("status") != "取消済み"
+        or {row["revision"] for row in events if row["kind"] == "公開"} != refs
+    ):
+        raise ValueError("検証文書の二版の公開と閲覧取消を確認できません。")
+    [old] = refs - {current}
+    previous, latest = (db.get("rev", revision) for revision in (old, current))
+    if (
+        previous.get("comparison_base") is not None
+        or latest.get("comparison_base") != old
+        or any(row.get("status") != "公開済み" or not row.get("spreadsheet_digest") for row in (previous, latest))
+        or previous["spreadsheet_digest"] == latest["spreadsheet_digest"]
+    ):
+        raise ValueError("検証文書の表計算の改訂が一致しません。")
+    return hashlib.sha256("/".join([marker, *actors, key, old, current, access]).encode()).hexdigest()
+
+
+def cleanup(db, marker, actors, delete_body, *, strict_ids=False, prepare_bodies=None, native=False):
     """従来の3人・版集合の全件を検証してから、DB操作と原本削除を行う。
 
     外部原本の削除とDBcommitには共通トランザクションがない。
@@ -50,6 +78,7 @@ def cleanup(db, marker, actors, delete_body, *, strict_ids=False, prepare_bodies
         raise ValueError("検証グループを別の組織が参照しています。")
     docs = db.rows("doc")
     targets, revisions, audits = [], set(), set()
+    receipt = None
     if project:
         for doc in docs:
             if doc["project"] != project["id"]:
@@ -57,6 +86,11 @@ def cleanup(db, marker, actors, delete_body, *, strict_ids=False, prepare_bodies
             if doc["owner"] != owner or doc["viewers"] != [audience["id"]]:
                 raise ValueError("検証文書の所有者または閲覧範囲が異なります。")
             refs = {doc.get("latest"), doc.get("draft"), doc.get("published")} - {None}
+            # 新版の承認後は文書から旧版への直接参照が外れる。
+            latest = doc.get("latest")
+            base = (db.get("rev", latest) or {}).get("comparison_base") if latest else None
+            if base:
+                refs.add(base)
             if refs & revisions:
                 raise ValueError("検証版を別の文書も参照しています。")
             for rev in sorted(refs):
@@ -84,9 +118,17 @@ def cleanup(db, marker, actors, delete_body, *, strict_ids=False, prepare_bodies
                 )
             ):
                 raise ValueError("検証監査の主体・版・参照が異なります。")
+            if base and (
+                base == latest or not any(e.get("kind") == "公開" and e["revision"] == base for e in events)
+            ):
+                raise ValueError("検証文書の比較元が公開済みの旧版ではありません。")
+            if native:
+                receipt = native_receipt(db, marker, actors, doc, refs, events)
             targets.append((doc["id"], sorted(refs), sorted(event_ids)))
             revisions.update(refs)
             audits.update(event_ids)
+    if native and (len(targets) != 1 or receipt is None):
+        raise ValueError("表計算の検証文書が一意ではありません。")
     target_ids = {target[0] for target in targets}
     if any(
         doc["id"] not in target_ids
@@ -113,6 +155,7 @@ def cleanup(db, marker, actors, delete_body, *, strict_ids=False, prepare_bodies
         db.remove("group", group["id"])
     for rev in sorted(revisions):
         delete_body(rev)
+    return receipt
 
 
 def handler(event, context):
@@ -146,6 +189,7 @@ def handler(event, context):
     bucket = os.environ["BODY_BUCKET"]
 
     planned = {}
+    native = event.get("native") is True
 
     def prepare_bodies(revisions):
         # すべてのexact keyと全ページの版一覧を確認する。隣接prefixは削除しない。
@@ -160,13 +204,21 @@ def handler(event, context):
                     if not isinstance(version, str) or not version or version in versions:
                         raise ValueError("検証原本の版一覧が不正です。")
                     versions.append(version)
+            if native and not versions:
+                raise ValueError("検証原本が見つかりません。")
             planned[revision] = versions
 
     def delete_body(revision):
         key = "revisions/" + revision
         for version in planned[revision]:
             client.delete_object(Bucket=bucket, Key=key, VersionId=version)
+        if native:
+            for page in client.get_paginator("list_object_versions").paginate(Bucket=bucket, Prefix=key):
+                if any(obj["Key"] == key for obj in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]):
+                    raise ValueError("検証原本の削除を確認できません。")
 
     with transaction(write=True) as db:
-        cleanup(db, marker, actors, delete_body, strict_ids=True, prepare_bodies=prepare_bodies)
-    return {"removed": True}
+        receipt = cleanup(
+            db, marker, actors, delete_body, strict_ids=True, prepare_bodies=prepare_bodies, native=native
+        )
+    return {"removed": True, "native_revisions": receipt} if native else {"removed": True}

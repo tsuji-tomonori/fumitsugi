@@ -246,7 +246,7 @@ def test_joint_native_floor_stages(expected_error, tmp_path, monkeypatch):
         stamp_native_activation(root, config_dir)
         assert not asset_file.exists()
         (config_dir / "native-spreadsheet.json").write_text(json.dumps(settings["native_spreadsheet"]))
-        # The protected workflow itself cannot emit native permission before its real G6 probe/cleanup is integrated.
+        # 版情報だけでは本番操作と片付けを証明できない。
         from packages.tools.ci import approval_graph_rollout as rollout
 
         scenario = tmp_path / "deployment-scenario"
@@ -606,3 +606,155 @@ def activation_fixture(root, monkeypatch, *, graph_active=False):
         "FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN": "12" if graph_active else "0",
     }
     return settings, output, asset, env, previous, verified_proof
+
+
+def test_native_release_and_continuation(tmp_path, expected_error, monkeypatch):
+    """表計算の有効化・継続配備で、直前の関数版、同一試行の本番操作と片付け、登録後の初回許可を照合し、証跡の取り違えを拒否する。"""
+    import os
+    import subprocess
+
+    import yaml
+
+    from packages.backend.src.native_activation import enabled
+    from packages.infra.approval_graph_floor import deployment_identity, stamp_native_activation
+    from packages.tools.ci import approval_graph_rollout as rollout
+    from packages.tools.ci.lifecycle import verify_delivery
+
+    root = tmp_path / "lambda"
+    settings, output, _, env, old, off = activation_fixture(root, monkeypatch)
+    old_id = {"repository": REPOSITORY, "sha": old["release_sha"], "run": 13, "attempt": 2}
+    base = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
+    off["lifecycle"] = {
+        "sha": old["release_sha"],
+        "deployment": old_id,
+        "checks": base,
+        "native_revisions": None,
+        "users_removed": 3,
+        "data_removed": True,
+    }
+    verify_delivery(off, old_id)
+    with expected_error(ValueError, match="無効"):
+        verify_delivery(off | {"native_grant": {}}, old_id)
+
+    def observed(repository, target, *, joint, include_identity):
+        assert joint and include_identity and repository == REPOSITORY
+        assert target == {
+            "source_sha": last["verified"]["release_sha"],
+            "production_run": int(last["production_run"]),
+        }
+        return copy.deepcopy(last)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(rollout, "get_proof", observed)
+    deploy = tmp_path / "deploy"
+    deploy.mkdir()
+    (deploy / "rollback.json").write_text("{}")
+    for name, config_row in settings.items():
+        (deploy / (name.replace("_", "-") + ".json")).write_text(json.dumps(config_row))
+    before = output.with_name("previous.json")
+    before.write_text(json.dumps(old))
+    last = off
+    output.unlink()
+    rollout.run(before, output, REPOSITORY)
+    grant = json.loads(output.read_text())
+    first = deployment_identity()
+    assert grant["deployment"] == first and grant["proof"] == off["proof_identity"]
+    assert grant["previous_api"] == old["functions"]["Api"]
+
+    current = snapshot(4, first["sha"], FLOOR, native_spreadsheet=13)
+    api = current["functions"]["Api"]
+    api.update(native_release_run=14, native_release_attempt=3)
+    live = {
+        "verified": current,
+        "production_run": "14",
+        "native_grant": grant,
+        "lifecycle": off["lifecycle"]
+        | {
+            "deployment": first,
+            "sha": first["sha"],
+            "native_revisions": "1" * 64,
+            "checks": [*base, "表計算の公開値・集計・棒グラフ・版指定の失効"],
+        },
+        "proof_identity": off["proof_identity"]
+        | {"run": 14, "attempt": 3, "source_sha": first["sha"], "artifact_id": 100},
+    }
+    verify_delivery(live, first)
+    for change in (
+        {"users_removed": 2},
+        {"data_removed": False},
+        {"checks": base},
+        {"native_revisions": None},
+        {"deployment": first | {"attempt": 1}},
+        {"sha": old["release_sha"]},
+    ):
+        with expected_error(ValueError):
+            verify_delivery(live | {"lifecycle": live["lifecycle"] | change}, first)
+    for field, value in (("native_release_run", 15), ("native_release_attempt", 1), ("source_sha", "f" * 40)):
+        broken = copy.deepcopy(live)
+        broken["verified"]["functions"]["Api"][field] = value
+        with expected_error(ValueError):
+            verify_delivery(broken, first)
+    with expected_error(ValueError):
+        verify_delivery(live | {"native_grant": grant | {"proof": grant["proof"] | {"run": 14}}}, first)
+
+    actions = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())["jobs"]
+    release = actions["release"]["steps"]
+    assert any(
+        step.get("with", {}).get("artifact-ids") == "${{ needs.deploy.outputs.versions }}" for step in release
+    )
+    script = next(s["run"] for s in release if s.get("name", "").startswith("同じ版"))
+    check = script.split('test "$LIFECYCLE_SHA" = "$GITHUB_SHA"')[1].split("helper=")[0]
+    (tmp_path / "verified-source").mkdir()
+    (tmp_path / "verified-source" / "deploy").symlink_to(deploy, target_is_directory=True)
+    published = tmp_path / "live-versions" / "verified.json"
+    published.parent.mkdir()
+
+    def g6(record):
+        published.write_text(json.dumps(record))
+        return subprocess.run(
+            ["bash", "-e", "-c", check], env=os.environ | {"RUNNER_TEMP": str(tmp_path)}, check=False
+        ).returncode
+
+    assert g6(live) == 0
+    for invalid in (
+        off,
+        live | {"production_run": "13"},
+        live | {"lifecycle": live["lifecycle"] | {"users_removed": 0}},
+        live | {"lifecycle": live["lifecycle"] | {"native_revisions": None}},
+    ):
+        assert g6(invalid) != 0
+
+    before.write_text(json.dumps(current))
+    monkeypatch.setenv("GITHUB_RUN_ID", "15")
+    monkeypatch.setenv("GITHUB_SHA", "d" * 40)
+    monkeypatch.setenv("VERIFIED_COMMIT", "d" * 40)
+    output.unlink()
+    for invalid in (
+        live | {"lifecycle": live["lifecycle"] | {"checks": base}},
+        live | {"native_grant": grant | {"features": config(FLOOR)}},
+        live | {"verified": snapshot(5, first["sha"], FLOOR, native_spreadsheet=13)},
+    ):
+        last = invalid
+        with expected_error(ValueError):
+            rollout.run(before, output, REPOSITORY)
+        assert not output.exists()
+    last = live
+    with expected_error(ValueError):
+        rollout.authorized_native_release(settings, {"Worker": 1}, current, {}, REPOSITORY)
+    with expected_error(ValueError):
+        rollout.authorized_native_release(
+            settings, {}, snapshot(4, first["sha"], FLOOR, native_spreadsheet=13), {}, REPOSITORY
+        )
+    rollout.run(before, output, REPOSITORY)
+    assert json.loads(output.read_text()) == grant | {"deployment": deployment_identity()}
+    stamp_native_activation(root, deploy)
+    continued = env | {"FUMITSUGI_SOURCE_SHA": "d" * 40, "AWS_LAMBDA_FUNCTION_VERSION": "5"}
+    assert enabled(continued, root=root) and not enabled(env, root=root)
+
+    (deploy / "native-spreadsheet.json").write_text(json.dumps(config(FLOOR)["native_spreadsheet"]))
+    with monkeypatch.context() as reset:
+        reset.setenv("GITHUB_SHA", old["release_sha"])
+        reset.setenv("GITHUB_RUN_ID", "13")
+        reset.setenv("GITHUB_RUN_ATTEMPT", "2")
+        assert g6(off) == 0
+        assert g6(off | {"native_grant": grant}) != 0

@@ -5649,6 +5649,84 @@ def test_alias_auth_lifecycle_unit(tmp_path, monkeypatch, expected_error):
     runpy.run_module("packages.tools.ci.alias_history", run_name="__main__")
     assert "初回" in (tmp_path / "summary").read_text()
 
+    with monkeypatch.context() as deployed:
+        from packages.infra.approval_graph_floor import deployment_identity
+
+        repository = "fixture/fumitsugi"
+        for k, v in {
+            "GITHUB_ACTIONS": "true",
+            "GITHUB_REPOSITORY": repository,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_WORKFLOW_REF": repository + "/.github/workflows/deploy.yml@refs/heads/main",
+            "GITHUB_EVENT_NAME": "push",
+            "VERIFIED_COMMIT": source,
+        }.items():
+            deployed.setenv(k, v)
+        first = deployment_identity()
+        checks = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
+        receipt = {
+            "sha": source,
+            "deployment": first,
+            "checks": checks,
+            "data_removed": True,
+            "users_removed": 3,
+            "native_revisions": None,
+        }
+        lifecycle = storage / "lifecycle.json"
+        lifecycle.write_text(json.dumps(receipt))
+        cmd = ["alias_history", "after", str(storage)]
+        deployed.setattr(sys, "argv", [*cmd, "--lifecycle", str(lifecycle)])
+        runpy.run_module("packages.tools.ci.alias_history", run_name="__main__")
+        assert json.loads((storage / "verified.json").read_text())["lifecycle"] == receipt
+        floor = {"version": 7, "production_run": 10, "source_sha": "d" * 40, "reader_contract": contract}
+        settings = {
+            "approval_graph": {"enabled": False, "floor": floor, "activation_run": None},
+            "native_spreadsheet": {"enabled": True, "floor": floor, "activation_run": 11},
+        }
+        for key, data in settings.items():
+            Path("deploy/" + key.replace("_", "-") + ".json").write_text(json.dumps(data))
+            outputs.append({"OutputKey": key.title().replace("_", "") + "Floor", "OutputValue": json.dumps(floor)})
+        variables.update(
+            FUMITSUGI_NATIVE_SPREADSHEETS="1",
+            FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN="11",
+            FUMITSUGI_NATIVE_RELEASE_RUN="12",
+            FUMITSUGI_NATIVE_RELEASE_ATTEMPT="3",
+        )
+        deployed.setattr(sys, "argv", cmd)
+        with expected_error(ValueError, match="本番検証"):
+            runpy.run_module("packages.tools.ci.alias_history", run_name="__main__")
+        deployed.setattr(sys, "argv", [*cmd, "--lifecycle", str(lifecycle)])
+        previous_api = current["functions"]["Api"] | {"version": "8", "source_sha": old_source}
+        gate = {
+            "deployment": first,
+            "features": settings,
+            "previous_floor": floor,
+            "floor": floor,
+            "previous_api": previous_api,
+            "previous_release": old_source,
+            "proof": {
+                "repository": repository,
+                "source_sha": old_source,
+                "run": 11,
+                "attempt": 1,
+                "artifact_id": 42,
+                "archive_sha256": "a" * 64,
+            },
+        }
+        gatefile = storage / "graph-gate.json"
+        gatefile.write_text(json.dumps(gate | {"features": {}}))
+        with expected_error(ValueError, match="有効化設定"):
+            runpy.run_module("packages.tools.ci.alias_history", run_name="__main__")
+        gatefile.write_text(json.dumps(gate))
+        with expected_error(ValueError, match="検査集合"):
+            runpy.run_module("packages.tools.ci.alias_history", run_name="__main__")
+        receipt.update(checks=[*checks, "表計算の公開値・集計・棒グラフ・版指定の失効"], native_revisions="1" * 64)
+        lifecycle.write_text(json.dumps(receipt))
+        runpy.run_module("packages.tools.ci.alias_history", run_name="__main__")
+        proof = json.loads((storage / "verified.json").read_text())
+        assert proof["native_grant"] == gate and proof["lifecycle"] == receipt
+        assert proof["verified"]["functions"]["Api"]["native_release_run"] == 12
+
     # Auth smoke keeps credentials inside the request process; SDK failure and browser failure are not ignored.
     identity = {"username": "fixture@example.invalid", "password": "not-real", "id": "fixture-id"}
     payloads = []
@@ -7142,7 +7220,10 @@ def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, cap
             assert payload["marker"].startswith("FT-")
             if mode in ("cleanup_fail", "dual_fail"):
                 return {"FunctionError": "Unhandled"}
-            return {"Payload": io.StringIO("{}")}
+            result = {"removed": mode != "cleanup_empty"}
+            if payload.get("native"):
+                result["native_revisions"] = ("b" if mode == "cleanup_wrong" else "a") * 64
+            return {"Payload": io.StringIO(json.dumps(result))}
         run = payload["run"]
         if payload["action"] == "create":
             if mode == "create_fail" and counter % 2 == 1:
@@ -7156,7 +7237,7 @@ def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, cap
             accounts[run] = account
             return {"Payload": io.StringIO(json.dumps(account))}
         assert payload["id"] == accounts.pop(run)["id"]
-        return {"Payload": io.StringIO("{}")}
+        return {"Payload": io.StringIO(json.dumps({"removed": mode != "user_empty"}))}
 
     client.invoke.side_effect = invoke
 
@@ -7173,9 +7254,10 @@ def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, cap
         if mode in ("node_fail", "dual_fail"):
             raise subprocess.CalledProcessError(1, command)
         assert config["native"] is lifecycle.native_required()
-        return subprocess.CompletedProcess(
-            command, 0, stdout=json.dumps({"sha": sha, "checks": native_checks if config["native"] else checks})
-        )
+        observed = {"sha": sha, "checks": native_checks if config["native"] else checks}
+        if config["native"] and mode != "missing_revisions":
+            observed["native_revisions"] = "a" * 64
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(observed))
 
     monkeypatch.setattr(subprocess, "run", node)
     assert lifecycle.run(outputs, client, sha) == sha and not accounts
@@ -7200,6 +7282,29 @@ def test_lifecycle_rollout_types_unit(tmp_path, monkeypatch, expected_error, cap
         assert json.loads((diagnostic / "利用者準備.json").read_text())["status"] == (
             "失敗" if mode == "create_fail" else "成功"
         )
+    with monkeypatch.context() as live:
+        live.setattr(lifecycle, "native_required", lambda: True)
+        live.setattr("packages.infra.approval_graph_floor.deployment_identity", lambda: {"sha": sha})
+        saved = tmp_path / "lifecycle.json"
+        for mode, error in (
+            ("missing_revisions", ValueError),
+            ("cleanup_wrong", RuntimeError),
+            ("cleanup_empty", RuntimeError),
+            ("user_empty", RuntimeError),
+        ):
+            with expected_error(error):
+                lifecycle.run(outputs, client, sha, receipt=saved)
+            assert not saved.exists() and not accounts
+        mode = "normal"
+        assert lifecycle.run(outputs, client, sha, receipt=saved) == sha
+        assert json.loads(saved.read_text()) == {
+            "deployment": {"sha": sha},
+            "sha": sha,
+            "checks": native_checks,
+            "native_revisions": "a" * 64,
+            "users_removed": 3,
+            "data_removed": True,
+        }
     mode = "normal"
     counter = 0
     file = tmp_path / "outputs.json"
