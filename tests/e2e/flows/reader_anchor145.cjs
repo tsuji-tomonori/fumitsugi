@@ -329,6 +329,9 @@ async function checkLongQuestion(page, doc, width, guideCapture) {
   const mobile = width===390;
   const panel = page.locator("#reader-panel-ai");
   if (mobile) {
+    await page.getByRole("button",{name:"目次を開く",exact:true}).tap();
+    await page.locator("#reader-drawer").getByRole("button",{name:sectionTitle,exact:true}).tap();
+    await page.locator("#reader-drawer").waitFor({state:"hidden"});
     await page.getByRole("button",{name:"AIを開く",exact:true}).tap();
     await page.locator("#reader-drawer").waitFor();
   } else if (!(await panel.evaluate(node=>node.open))) {
@@ -373,7 +376,12 @@ async function checkLongQuestion(page, doc, width, guideCapture) {
     assert.equal(await focus.getAttribute("aria-invalid"),null);
     assert.equal(page.url(),location);
     await capture(page,width+"-reader-question-corrected");
-    if(guideCapture && mobile) await guideCapture(page,"145-followup-mobile",turns.last().getByText(quote,{exact:true}));
+    if(mobile) {
+      const reply=turns.last().locator("h3 + p");
+      await clickable(reply,"再質問の回答が会話内に見える");
+      await clickable(ask,"次の質問を送信できる");
+      if(guideCapture) await guideCapture(page,"145-followup-mobile",reply);
+    }
   } finally {
     page.off("request",observe);
   }

@@ -87,6 +87,12 @@ def draw_failures(problems):
     return chooser if first is None and additions else first
 
 
+def update_destination(event):
+    if event.target.id == "project":
+        selected = event.target.selectedOptions.item(0)
+        document.getElementById("import-destination").textContent = selected.textContent if selected else "未選択"
+
+
 def import_form(start, parse_sections, pending):
     files = []
 
@@ -199,14 +205,17 @@ def import_form(start, parse_sections, pending):
         aria_label="Markdownと添付の取り込み",
     ):
         t.h3("文書の取り込み")
-        t.p(
-            "上で選んだプロジェクトに、Markdownと添付をまとめてドロップできます。取り込んだ内容は保存前に編集できます。"
-        )
-        t.label("ファイルを選択", for_="import-files")
-        t.input(type="file", id="import-files", multiple=True, on_change=choose)
+        with t.p(classes="import-path"):
+            t.span("保存先　")
+            t.strong(state["projects"][0]["name"], id="import-destination", aria_live="polite")
+        t.p("Markdownと添付をまとめてドロップ", classes="drop-prompt")
+        with t.div(classes="import-picker"):
+            t.label("ファイルを選択", for_="import-files")
+            t.input(type="file", id="import-files", multiple=True, on_change=choose)
+        t.small("保存前に文書名・本文・添付を確認できます。")
         t.ul(id="import-queue", on_click=remove, aria_label="選択中のファイル")
         t.div(id="import-errors", role="alert", tabindex="-1")
-        button("取り込んで編集", apply, validate="details.create")
+        button("取り込んで編集", apply, style="primary", validate="details.create")
 
 
 def imported_files(doc):

@@ -22,7 +22,7 @@ from editor_contract import (
     TITLE_MAX,
     TITLE_REQUIRED,
 )
-from intake_ui import draw_imported_files, file_list, import_form, imported_files
+from intake_ui import draw_imported_files, file_list, import_form, imported_files, update_destination
 from js import Event, Uint8Array, document, window
 from markdown_import import (
     attachment_spans,
@@ -1164,7 +1164,7 @@ def edit_page():
         return
     if state["projects"]:
         pending_create = {}
-        with t.details(classes="panel create", data_edit="true"):
+        with t.details(classes="panel create", data_edit="true", on_change=update_destination):
             t.summary("文書を作成")
             choices("project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True)
             with t.details(on_input=update_summary):

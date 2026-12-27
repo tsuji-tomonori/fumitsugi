@@ -16,7 +16,7 @@ from packages.tools.build_frontend import editor_contract
 
 
 def test_markdown_intake():
-    """文書名・節・同梱した添付を編集中に確認でき、同名を含む選択対象ごとにエラーが分かる。"""
+    """取り込み先を確認してMarkdownと添付を選び、保存前に文書名・節・同梱した添付とファイルごとのエラーを確認できる。"""
     limits = editor_contract()["IMPORT_LIMITS"]
     source = (
         "\ufeff\r\n# 国内出張ガイド\r\n\r\n旅費の精算は5営業日以内。\r\n"

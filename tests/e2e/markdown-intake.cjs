@@ -55,7 +55,11 @@ async function markdownIntake(page, portal, screenshots, scenario = travel, {nar
   await page.goto(new URL("#/workspace", portal).href);
   await page.locator(".workspace").waitFor();
   await page.locator("details.create > summary").click();
-  await page.locator("#project").selectOption(group.id);
+  const destination = page.locator("#import-destination");
+  const projects = page.locator("#project");
+  assert.equal(await destination.innerText(),await projects.locator("option:checked").innerText());
+  await projects.selectOption(group.id);
+  assert.equal(await destination.innerText(),groupName,"[intake-target] 取り込み欄に実際の保存先を表示");
 
   const attachment = `[${link}](./${filename})`;
   const markdown = {name: title + ".md", mimeType: "text/markdown", buffer: Buffer.from(

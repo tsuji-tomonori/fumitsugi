@@ -9,6 +9,7 @@
   --edge: light-dark(#718c87, #86a29a);
   --hover: light-dark(#edf4f2, #233935);
   --focus: light-dark(#5750ae, #c4beff);
+  --removed: light-dark(#fff2ef, #402321);
   --error: light-dark(#a02b27, #ffaaa2);
   --brand-fill: light-dark(#12685e, #a3e5d2);
   --brand-on: light-dark(#fff, #103831);
@@ -71,7 +72,11 @@ button:disabled[aria-busy="true"] { opacity: 1; }
 .publication-comparison h2 { margin-block-start: 0; }
 .publication-change { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap); }
 .publication-change > div { padding: 0 .75rem; border-inline-start: 4px solid var(--edge); background: var(--hover); }
-.publication-change > div:first-child { border-inline-start-color: var(--error); }
+.publication-change > div:first-child { border-inline-start-color: var(--error); background: var(--removed); }
+.publication-change > div + div { border-inline-start-color: var(--brand-ink); background: var(--brand-wash); }
+#publication-submit ol { padding-inline-start: 1.6rem; }
+#publication-submit li { padding: .6rem; border-bottom: 1px solid var(--line); }
+#publication-submit li::marker { color: var(--brand-ink); font-weight: 700; }
 .publication-change p { white-space: pre-wrap; }
 .publication-change del { color: var(--error); text-decoration-line: line-through; }
 .publication-change ins { color: var(--brand-ink); text-decoration-line: underline; text-underline-offset: .15em; }
@@ -144,9 +149,31 @@ details details { margin: .75rem 0; }
 .create > summary { display: inline-block; }
 .create[open] { text-align: left; }
 .create[open] > summary { display: table; margin-left: auto; }
-.import-zone { border-style: dashed; overflow-wrap: anywhere; }
+.import-zone { border: 2px dashed var(--edge); border-radius: 12px; overflow-wrap: anywhere; text-align: center; }
+.import-zone h3, .import-path { margin: 0; text-align: start; }
+.import-path { color: var(--muted); font-size: .9rem; }
+.import-path strong { color: var(--brand-ink); }
+.drop-prompt { margin-top: 1rem; font-weight: 700; }
+.drop-prompt::before {
+  content: "↑"; display: grid; place-items: center; width: 3rem; height: 3rem; margin: 0 auto .5rem;
+  border-radius: 50%; background: var(--brand-wash); color: var(--brand-ink); font-size: 1.6rem;
+}
+.import-picker { display: grid; margin: 0 auto .5rem; width: min(100%, 12rem); }
+.import-picker label, .import-picker input { grid-area: 1 / 1; border-radius: 8px; margin: 0; min-height: 44px; }
+.import-picker label { padding: .6rem; color: var(--brand-ink); font-weight: 700; }
+.import-picker input { cursor: pointer; background: var(--surface-clear); color: var(--surface-clear); }
+.import-picker input::file-selector-button { display: none; }
+.import-picker:hover { background: var(--hover); }
+.import-zone > small { display: block; }
+#import-errors { text-align: start; }
+#import-queue li {
+  display: flex; align-items: center; gap: var(--gap-small); padding: .5rem .75rem;
+  text-align: start; border-bottom: 1px solid var(--line);
+}
+#import-queue button { margin: 0 0 0 auto; flex: none; min-height: 44px; }
+#import-queue [data-import-warning] { flex: none; }
 .import-zone[data-drop-active="true"] { border-color: var(--focus); background: var(--hover); }
-#import-queue { padding-inline-start: 1.4rem; }
+#import-queue { padding: 0; max-width: 42rem; margin: .75rem auto; }
 #import-errors, #import-queue [data-import-warning] { color: var(--error); }
 #import-queue [data-import-warning] { margin-inline-end: .4rem; }
 .imported-attachments input[type="checkbox"] { width: auto; }
@@ -295,7 +322,14 @@ button.danger:focus-visible { outline-color: var(--error); }
   overflow-wrap: anywhere;
 }
 .rich-tools[hidden], .rich-body[hidden], label[hidden], textarea[hidden] {display: none;}
-.rich-tools {flex-wrap: wrap}
+.rich-tools { flex-wrap: wrap; gap: var(--gap-tight); padding: .4rem; background: var(--hover); border-radius: 8px; }
+.rich-tools button { margin: 0; min-height: 44px; border-color: var(--line); }
+.rich-tools button:hover { color: var(--brand-ink); border-color: currentColor; }
+#rich-selection { margin-top: .5rem; background: var(--ink); color: var(--surface); }
+#rich-selection small { color: inherit; }
+#rich-selection button { color: var(--ink); }
+#rich-selection button:last-of-type { background: var(--highlight); }
+.rich-body th { background: var(--hover); }
 .rich-body [contenteditable] {min-height: 1.4em; cursor: text;}
 .rich-body [contenteditable]:focus-visible {outline: 2px solid currentColor; outline-offset: 2px;}
 .rich-body [data-rich-link] {text-decoration: underline; text-underline-offset: .15em;}
