@@ -120,8 +120,7 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     with expected_error(ValueError, match="本番編集"):
         stack("native-not-ready", graph_file=graph_file, native_file=native_file)
     # 同じ資材を実CDKへ引き渡す場合だけ合成可能。実配備は行わない。
-    from packages.infra.approval_graph_floor import NATIVE_ACTIVATION_ASSET
-    from packages.tools.build_lambda import stamp_native_activation
+    from packages.infra.approval_graph_floor import NATIVE_ACTIVATION_ASSET, stamp_native_activation
     from tests.test_native_spreadsheet_floor import activation_fixture
 
     for graph_active in (False, True):

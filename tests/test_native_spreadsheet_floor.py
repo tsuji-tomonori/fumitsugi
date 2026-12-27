@@ -119,17 +119,22 @@ def test_joint_native_floor_stages(expected_error, tmp_path, monkeypatch):
     verify_after(config(FLOOR), {"Api": 2}, rolled)
 
     # The new authorization asset is produced only for a G6-bound, distinct release.
-    from packages.backend.src.native_activation import enabled as runtime_enabled
-    from packages.infra.approval_graph_floor import NATIVE_ACTIVATION_ASSET, native_activation_payload
-    from packages.tools.build_lambda import stamp_native_activation
+    import runpy
 
-    root = tmp_path / "lambda"
+    from packages.backend.src.native_activation import enabled as runtime_enabled
+    from packages.infra.approval_graph_floor import (
+        NATIVE_ACTIVATION_ASSET,
+        native_activation_payload,
+        stamp_native_activation,
+    )
+
+    root = tmp_path / "build/lambda"
     for graph_active in (False, True):
         settings, output, asset, environ, previous, verified = activation_fixture(
             root, monkeypatch, graph_active=graph_active
         )
         gate_record = json.loads(output.read_text())
-        config_dir = tmp_path / "config"
+        config_dir = tmp_path / "deploy"
         config_dir.mkdir(exist_ok=True)
         for name, filename in (
             ("approval_graph", "approval-graph.json"),
@@ -137,8 +142,13 @@ def test_joint_native_floor_stages(expected_error, tmp_path, monkeypatch):
         ):
             (config_dir / filename).write_text(json.dumps(settings[name]), encoding="utf-8")
         (config_dir / "rollback.json").write_text("{}")
-        stamp_native_activation(root, config_dir)
+        with monkeypatch.context() as cli:
+            cli.chdir(tmp_path)
+            runpy.run_module("packages.infra.approval_graph_floor", run_name="__main__")
         asset_file = root / NATIVE_ACTIVATION_ASSET
+        assert json.loads(asset_file.read_text()) == asset
+        with expected_error(ValueError, match="上書き"):
+            stamp_native_activation(root, config_dir)
         assert json.loads(asset_file.read_text()) == asset
         assert runtime_enabled(environ, root=root)
         assert native_activation_payload(settings, {}, root) == asset
@@ -201,6 +211,10 @@ def test_joint_native_floor_stages(expected_error, tmp_path, monkeypatch):
         asset_file.unlink()
         asset_copy.unlink()
         assert not runtime_enabled(environ, root=root)
+        asset_file.symlink_to(root / "absent-receipt.json")
+        with expected_error(ValueError, match="上書き"):
+            stamp_native_activation(root, config_dir)
+        asset_file.unlink()
         for key, invalid in (
             ("deployment", gate_record["deployment"] | {"sha": "d" * 40}),
             ("deployment", gate_record["deployment"] | {"attempt": 99}),
@@ -223,6 +237,15 @@ def test_joint_native_floor_stages(expected_error, tmp_path, monkeypatch):
             with expected_error(ValueError, match="配備実行"):
                 native_activation_payload(settings, {}, root)
         assert native_activation_payload(config(FLOOR), {}, root) is None
+        with monkeypatch.context() as broken:
+            broken.delenv("FUMITSUGI_NATIVE_DEPLOYMENT_GATE")
+            with expected_error(ValueError, match="G6配備証跡"):
+                stamp_native_activation(root, config_dir)
+        assert not asset_file.exists()
+        (config_dir / "native-spreadsheet.json").write_text(json.dumps(config(FLOOR)["native_spreadsheet"]))
+        stamp_native_activation(root, config_dir)
+        assert not asset_file.exists()
+        (config_dir / "native-spreadsheet.json").write_text(json.dumps(settings["native_spreadsheet"]))
         # The protected workflow itself cannot emit native permission before its real G6 probe/cleanup is integrated.
         from packages.tools.ci import approval_graph_rollout as rollout
 

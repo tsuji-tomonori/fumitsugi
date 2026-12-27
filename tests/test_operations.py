@@ -676,16 +676,33 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     deploy = Path(".github/workflows/deploy.yml").read_text()
     assert deploy.index("-m packages.tools.ci.approval_graph_rollout") < deploy.index("deploy --parameters")
     assert "approval-graph-gate-" in deploy
+    assert (
+        deploy.index("-m packages.tools.build_lambda")
+        < deploy.index("-m packages.infra.approval_graph_floor")
+        < deploy.index("deploy --parameters")
+    )
     source = json.loads(Path("deploy/approval-graph.json").read_text())
     assert graph_configuration(source, json.loads(Path("deploy/rollback.json").read_text())) == source
     # 実際にdeploy.ymlが呼ぶ入口でも、共同床と表計算の本番ON拒否を使う。
+    from packages.tools.ci.approval_graph_rollout import native_gate_record
     from packages.tools.ci.approval_graph_rollout import run as rollout
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "deploy").mkdir()
     before = tmp_path / "previous.json"
     output = tmp_path / "gate.json"
-    monkeypatch.setenv("GITHUB_SHA", "e" * 40)
+    for key, value in {
+        "GITHUB_ACTIONS": "true",
+        "GITHUB_REPOSITORY": repository,
+        "GITHUB_SHA": "e" * 40,
+        "VERIFIED_COMMIT": "e" * 40,
+        "GITHUB_RUN_ID": "72",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_WORKFLOW_REF": repository + "/.github/workflows/deploy.yml@refs/heads/main",
+        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_EVENT_NAME": "push",
+    }.items():
+        monkeypatch.setenv(key, value)
     (tmp_path / "deploy/rollback.json").write_text("{}")
 
     def save_config(graph, native):
@@ -717,13 +734,23 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     }
     fetched = []
 
-    def receipt(repo, requested, *, joint=False):
+    def receipt(repo, requested, *, joint=False, include_identity=False):
         assert repo == repository and joint is True
         fetched.append(requested)
-        return {
+        result = {
             "verified": joint_before if requested["production_run"] == 70 else joint_registered,
             "production_run": str(requested["production_run"]),
         }
+        if include_identity:
+            result["proof_identity"] = {
+                "repository": repo,
+                "source_sha": requested["source_sha"],
+                "run": requested["production_run"],
+                "attempt": 1,
+                "artifact_id": 5,
+                "archive_sha256": "f" * 64,
+            }
+        return result
 
     monkeypatch.setattr("packages.tools.ci.approval_graph_rollout.get_proof", receipt)
     save_config(registered, registered)
@@ -738,8 +765,17 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     assert json.loads(output.read_text())["enabled"] == {"approval_graph": True, "native_spreadsheet": False}
     assert fetched[-1] == {"source_sha": "b" * 40, "production_run": 71}
     save_config(registered, active)
-    rollout(before, output, repository)
-    assert json.loads(output.read_text())["enabled"] == {"approval_graph": False, "native_spreadsheet": True}
+    native_config = {"approval_graph": registered, "native_spreadsheet": active}
+    native_proof = receipt(
+        repository, {"source_sha": "b" * 40, "production_run": 71}, joint=True, include_identity=True
+    )
+    record = native_gate_record(native_config, {}, joint_registered, native_proof)
+    assert record["features"] == native_config and record["proof"] == native_proof["proof_identity"]
+    assert record["previous_floor"] == floor and record["deployment"]["run"] == 72
+    output.unlink()
+    with expected_error(ValueError, match="G6実測と片付け"):
+        rollout(before, output, repository)
+    assert not output.exists()
     assert fetched[-1] == {"source_sha": "b" * 40, "production_run": 71}
     save_config(registered, active | {"activation_run": 70})
     with expected_error(ValueError, match="登録した後"):

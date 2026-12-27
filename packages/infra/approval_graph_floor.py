@@ -293,3 +293,21 @@ def native_activation_payload(config, pins, root):
     if any((root / name).resolve() != root / name for name in sources):
         raise ValueError("本番編集の読取り資材に別配置への参照は許可しません。")
     return {"format": 1, **gate, "reader_sources": sources}
+
+
+def stamp_native_activation(staging: Path = Path("build/lambda"), config_dir: Path = Path("deploy")):
+    """保護配備の業務ビルド後にだけ、同じ読取り資材へG6許可証を追加する。"""
+    path = staging / NATIVE_ACTIVATION_ASSET
+    if path.exists() or path.is_symlink():
+        raise ValueError("既存の本番編集証跡を上書きできません。")
+    pins = json.loads((config_dir / "rollback.json").read_text(encoding="utf-8"))
+    config = deployment_configuration(
+        config_dir / "approval-graph.json", config_dir / "native-spreadsheet.json", pins
+    )
+    if activation := native_activation_payload(config, pins, staging):
+        with path.open("x", encoding="utf-8") as output:
+            json.dump(activation, output, sort_keys=True, separators=(",", ":"))
+
+
+if __name__ == "__main__":
+    stamp_native_activation()

@@ -221,6 +221,7 @@ jobs:
           test ! -e packages/frontend/dist
           cp -R "$RUNNER_TEMP/verified-distribution/build/verified-site" packages/frontend/dist
           uv run --locked python -m packages.tools.build_lambda
+          uv run --locked python -m packages.infra.approval_graph_floor
           uv run --locked python -m packages.tools.build_encoder
           npx --yes aws-cdk@2.1149.0 deploy --parameters "E2EInvoker=$INVOKER" --app "uv run --all-groups --locked python packages/infra/app.py" --require-approval never --outputs-file "$RUNNER_TEMP/outputs.json"
           jq -e '.Fumitsugi.PortalUrl | strings | startswith("https://")' "$RUNNER_TEMP/outputs.json" > /dev/null
