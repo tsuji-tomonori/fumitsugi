@@ -45,8 +45,8 @@ class Governance:
         row = {k: v for k, v in values.items() if k != "expected"}
         return self.db.put(kind, {**row, "id": key, "generation": current["generation"] + 1})
 
-    def groups(self):
-        groups = self.db.rows("group")
+    def groups(self, source=None):
+        groups = self.db.rows("group") if source is None else source
         fields = self.fields()
         by_id = {g["id"]: g for g in groups}
         leads = {g["id"] for g in groups if self.me in g["leaders"]}

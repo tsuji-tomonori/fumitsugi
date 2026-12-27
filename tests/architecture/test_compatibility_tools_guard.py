@@ -13,7 +13,7 @@ from packages.tools.testing.coverage_gate import (
     COMPATIBILITY_TOOLS_RUNNER,
     verify_compatibility_tools,
 )
-from packages.tools.testing.native_spreadsheet_compatibility import LEGACY, LEGACY_READER
+from packages.tools.testing.native_spreadsheet_compatibility import JOINT_STEPS, LEGACY, LEGACY_READER
 
 
 def synthetic_compatibility_report(root, source, base):
@@ -60,6 +60,9 @@ def test_compatibility_tools_receipt_guard(tmp_path, expected_error, monkeypatch
     source, base = {"sha": "a" * 40, "run": "1"}, "b" * 40
     reader = "c" * 64
     monkeypatch.setattr("packages.infra.approval_graph_floor.reader_contract", lambda _: reader)
+    monkeypatch.setattr(
+        "packages.tools.testing.native_spreadsheet_compatibility.archived_reader_contract", lambda *_: reader
+    )
     for name in (*COMPATIBILITY_TOOLS, COMPATIBILITY_TOOLS_RUNNER):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +81,21 @@ def test_compatibility_tools_receipt_guard(tmp_path, expected_error, monkeypatch
         "legacy_reader_http_statuses": [409, 409, 409],
         "cases": ["legacy", "off", "on", "old-client", "pending", "rollback-off", "restore-on"],
         "verified_immutable_versions": 3,
+        "joint": {
+            "previous": base,
+            "candidate": source["sha"],
+            "replay_previous": base,
+            "replay_kind": "cross-source",
+            "previous_reader_contract": reader,
+            "reader_contract": reader,
+            "scope": "synthetic-only",
+            "production_activation": False,
+            "status": "verified",
+            "cases": list(JOINT_STEPS),
+            "immutable_versions": 2,
+            "audited_reads": 3,
+            "rejected_operations": 7,
+        },
     }
     graph = {
         "current": source["sha"],
@@ -152,6 +170,40 @@ def test_compatibility_tools_receipt_guard(tmp_path, expected_error, monkeypatch
     ):
         with expected_error(ValueError, match="表計算互換"):
             check(build(native | bad))
+    for bad in (
+        None,
+        native["joint"] | {"previous": "d" * 40},
+        native["joint"] | {"candidate": base},
+        native["joint"] | {"replay_previous": source["sha"]},
+        native["joint"] | {"replay_kind": "self-replay"},
+        native["joint"] | {"status": "reader-contract-mismatch"},
+        native["joint"] | {"cases": ["joint-seed"]},
+        native["joint"] | {"immutable_versions": 1},
+        native["joint"] | {"audited_reads": 2},
+        native["joint"] | {"rejected_operations": 6},
+        native["joint"] | {"production_activation": True},
+        native["joint"] | {"production_activation": 0},
+        native["joint"] | {"previous_reader_contract": "d" * 64},
+    ):
+        with expected_error(ValueError, match="共同床"):
+            check(build(native | {"joint": bad}))
+    with monkeypatch.context() as isolated:
+        isolated.setattr(
+            "packages.tools.testing.native_spreadsheet_compatibility.archived_reader_contract", lambda *_: "d" * 64
+        )
+        mismatch = native["joint"] | {
+            "previous_reader_contract": "d" * 64,
+            "replay_previous": source["sha"],
+            "replay_kind": "self-replay",
+            "status": "reader-contract-mismatch",
+        }
+        assert check(build(native | {"joint": mismatch}))
+        with expected_error(ValueError, match="共同床"):
+            check(build(native | {"joint": mismatch | {"replay_previous": base}}))
+        with expected_error(ValueError, match="共同床"):
+            check(build(native | {"joint": mismatch | {"replay_kind": "cross-source", "status": "verified"}}))
+        with expected_error(ValueError, match="共同床"):
+            check(build(native))
     for bad in ({"feature": "ON"}, {"publication": "pending"}):
         with expected_error(ValueError, match="並列承認互換"):
             check(build(graph_value=graph | {"floor": graph["floor"] | bad}))

@@ -102,9 +102,28 @@ module.exports = async function graphLayers105(browser, portal, captureOn, {widt
           await rejectUnknown(page,panel,key,savePolicy,"/api/approval-policy",()=>api("approval-policy"),writes);
         }
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/approval-policy");
-        await panel.getByRole("button",{name:"全体の経路を保存",exact:true}).press("Enter");
-        const response=await saved;
-        assert.equal(response.status(),200);
+        const policyPath=url=>url.pathname==="/api/approval-policy";
+        let release, seen;
+        const held=new Promise(resolve=>{release=resolve;});
+        const entered=new Promise(resolve=>{seen=resolve;});
+        const gate=async route=>{seen();await held;await route.continue();};
+        if(width===1280) await page.route(policyPath,gate,{times:1});
+        let response;
+        try{
+          const trigger=await savePolicy.elementHandle();
+          assert.ok(trigger);
+          await savePolicy.press("Enter");
+          if(width===1280){
+            await entered;
+            assert.deepEqual(await trigger.evaluate(el=>[el.disabled,el.getAttribute("aria-busy")]),[true,"true"]);
+            await trigger.evaluate(el=>{el.click();el.click();});
+            assert.equal(writes.length,3,"[graph-policy-single-in-flight]");
+          }
+          release();
+          response=await saved;
+          assert.equal(response.status(),200);
+          await trigger.dispose();
+        }finally{release();if(width===1280) await page.unroute(policyPath,gate);}
         const persisted=await response.json();
         assert.equal(writes.length,3); // 422を2回確認した後、正しい入力を1回だけ保存する。
         assert.deepEqual(route(persisted.steps).map(s=>[s.id,s.assignee,s.when_any]),[
@@ -121,6 +140,33 @@ module.exports = async function graphLayers105(browser, portal, captureOn, {widt
         assert.match(await diagram.innerText(),/並列：2段階/);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
         if(captureOn) await captureOn(page,"105-graph-policy-"+width,diagram);
+        const beforeCancel=await api("approval-policy");
+        const changed=field(panel,"read-order",1,"assignee");
+        const beforeValue=await changed.inputValue();
+        const canceledWrites=[];
+        const watchCancel=request=>{
+          if(new URL(request.url()).pathname.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(request.method()))
+            canceledWrites.push(request.method()+" "+request.url());
+        };
+        page.on("request",watchCancel);
+        try{
+          await changed.fill("");
+          const cancel=panel.getByRole("link",{name:"入力を中止",exact:true});
+          page.once("dialog",dialog=>dialog.dismiss());
+          await cancel.click();
+          await page.getByText("入力内容を保持しました。編集を続けられます。",{exact:true}).waitFor();
+          assert.equal(await changed.inputValue(),"","[graph-policy-cancel-kept]");
+          page.once("dialog",dialog=>dialog.accept());
+          const reread=page.waitForResponse(r=>r.request().method()==="GET"&&new URL(r.url()).pathname==="/api/approval-policy");
+          await cancel.click();
+          assert.equal((await reread).status(),200);
+          await cancel.waitFor({state:"hidden"});
+          await summary.press("Enter");
+          assert.equal(await changed.inputValue(),beforeValue,"[graph-policy-cancel-readback]");
+          assert.deepEqual(await api("approval-policy"),beforeCancel);
+          assert.deepEqual(canceledWrites,[],"[graph-policy-cancel-no-write]");
+        }finally{page.off("request",watchCancel);}
+
       }finally{await policyPage.ctx.close();}
 
       const groupPage=await ownerPage("#/organization",width);

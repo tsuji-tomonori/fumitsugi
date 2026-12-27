@@ -279,12 +279,14 @@ def test_reader_journey_receipt(expected_error):
     """検索・本文・質問引用・個人棚の全通信と版・確定行を照合し、古い引用の取得や別対象の更新を拒否する。"""
     from packages.tools.testing.reader_journey99 import (
         ACTIONS,
+        QUESTION_ACTIONS,
         checked_actions,
         expected_delta,
         expected_writes,
         query_shape,
         report_rows,
         required_reads,
+        screen_for,
     )
 
     assert query_shape("references=" + "a" * 32) == "references=<document>"
@@ -315,12 +317,25 @@ def test_reader_journey_receipt(expected_error):
                 revision_matched=True,
             )
         )
+        if action in QUESTION_ACTIONS:
+            active, outcome = QUESTION_ACTIONS[action]
+            checks[-1]["question_scope"] = dict(
+                actor="reader", document="a" * 32, revision="b" * 32, membership_active=active, outcome=outcome
+            )
         for row in requests.elements():
             events.append(
-                ["documents", *row[:3], sorted(required_reads(row) | expected_writes(action, row)), action, row[3]]
+                [
+                    screen_for(action),
+                    *row[:3],
+                    sorted(required_reads(row) | expected_writes(action, row)),
+                    action,
+                    row[3],
+                ]
             )
     checked_actions(events, checks)
-    assert "最終承認後に旧引用を拒否" in "\n".join(report_rows(events, checks))
+    output = "\n".join(report_rows(events, checks))
+    assert "最終承認後に旧引用を拒否" in output
+    assert "質問画面の横断質問：所属喪失後の同じ質問は根拠不足" in output
     for change in (
         lambda rows: rows.pop(),
         lambda rows: rows.append(rows[0]),
@@ -353,6 +368,25 @@ def test_reader_journey_receipt(expected_error):
     ):
         altered = copy.deepcopy(events)
         change(altered)
+        with expected_error(ValueError):
+            checked_actions(altered, checks)
+    for field, value in (
+        ("actor", "writer"),
+        ("membership_active", True),
+        ("outcome", "citation"),
+        ("revision", "c" * 32),
+        ("document", "bad"),
+    ):
+        altered = copy.deepcopy(checks)
+        next(row for row in altered if row["action"] == "global-question-revoked")["question_scope"][field] = value
+        with expected_error(ValueError):
+            checked_actions(events, altered)
+    for mutate in (
+        lambda row: row.__setitem__(0, "documents"),
+        lambda row: row[4].extend(("INSERT audit", "INSERT audit-trace")),
+    ):
+        altered = copy.deepcopy(events)
+        mutate(next(row for row in altered if row[5] == "global-question-revoked"))
         with expected_error(ValueError):
             checked_actions(altered, checks)
     for field, value in (
@@ -684,8 +718,53 @@ def test_browser_matrix_receipt_contract(tmp_path, monkeypatch, expected_error):
     from fastapi.testclient import TestClient
 
     from packages.backend.src.api import principal
+    from packages.database.src import store
     from packages.database.src.store import Store, transaction
-    from packages.tools.testing.browser_contract import matrix, observe
+    from packages.tools.testing.browser_contract import matrix, observe, sql_kind
+
+    # Catalogue count/key queries use actor and JSON binds before or after a
+    # literal kind. Their bind order is not a storage kind.
+    for name in (
+        "CATALOG_COUNTS_SQLITE",
+        "CATALOG_COUNTS_DSQL",
+        "CATALOG_KEYS_SQLITE",
+        "CATALOG_KEYS_DSQL",
+        "CATALOG_REVERSE_KEYS_SQLITE",
+        "CATALOG_REVERSE_KEYS_DSQL",
+        "CATALOG_REFERENCE_KEYS_SQLITE",
+        "CATALOG_REFERENCE_KEYS_DSQL",
+    ):
+        sql = getattr(store, name)
+        assert sql_kind(sql, ("writer",) * sql.count("?")) == "SELECT doc"
+    assert sql_kind("SELECT id,version FROM entries WHERE kind='group' ORDER BY id", ()) == "SELECT group"
+    assert sql_kind("SELECT id FROM entries WHERE kind=? AND id=?", ("doc", "reader")) == "SELECT doc"
+    assert sql_kind("UPDATE entries SET payload=? WHERE kind=?", ("doc", "group")) == "UPDATE group"
+    for sql, args in (
+        ("SELECT 'kind=''doc'' ?' FROM entries WHERE kind=?", ("group",)),
+        ("SELECT '?' FROM entries WHERE kind='doc'", ()),
+    ):
+        assert sql_kind(sql, args) == ("SELECT group" if args else "SELECT doc")
+    for sql, args in (
+        ("SELECT * FROM entries WHERE kind='unknown'", ()),
+        ("SELECT * FROM entries WHERE kind='doc' OR id=?", ("x",)),
+        ("SELECT * FROM entries WHERE kind=? OR kind=?", ("doc", "group")),
+        ("SELECT * FROM entries e WHERE e.kind='doc'", ()),
+        ("SELECT * FROM entries e WHERE kind='doc'", ()),
+        ("SELECT * FROM entries WHERE kind=(SELECT kind FROM entries)", ()),
+        ("SELECT * FROM entries WHERE kind='doc' AND id IN (SELECT id FROM other)", ()),
+        ("SELECT * FROM entries WHERE kind='doc' AND id IN (SELECT value FROM json_each(?),other)", ("[]",)),
+        ("SELECT * FROM entries WHERE kind='doc' AND id IN (SELECT value FROM json_each AS viewer)", ()),
+        ("SELECT * FROM entries WHERE kind='doc' AND id IN (SELECT value FROM json_each(?) AS 1)", ("[]",)),
+        ("SELECT * FROM entries WHERE kind='doc' AND id IN (SELECT value FROM json_each(?", ("[]",)),
+        ("SELECT * FROM entries WHERE kind IN ('doc','group')", ()),
+        ("SELECT * FROM entries WHERE kind=?1", ("doc",)),
+        ("SELECT * FROM entries WHERE kind=?", ()),
+        ("SELECT * FROM entries WHERE kind=?", (["doc"],)),
+        ("SELECT * FROM entries WHERE kind='doc';", ()),
+        ("SELECT * FROM entries WHERE kind='doc' -- kind='group'", ()),
+    ):
+        with expected_error(ValueError):
+            sql_kind(sql, args)
 
     spec = app.openapi()
     monkeypatch.setenv("ORIGIN_SECRET", "synthetic-matrix-origin")
@@ -696,7 +775,8 @@ def test_browser_matrix_receipt_contract(tmp_path, monkeypatch, expected_error):
     monkeypatch.delenv("QUEUE_URL", raising=False)
     monkeypatch.chdir(tmp_path)
     Path("build/evidence").mkdir(parents=True)
-    monkeypatch.setattr(Store, "sql", Store.sql)
+    original_sql = Store.sql
+    monkeypatch.setattr(Store, "sql", original_sql)
     monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("writer", True))
 
     def snapshot():
@@ -731,9 +811,13 @@ def test_browser_matrix_receipt_contract(tmp_path, monkeypatch, expected_error):
         )
         assert answer.status_code == 200 and answer.json()["citations"][0]["revision"] == body.json()["id"]
         # 同じ一覧要求の反復は正当な通信。SQL種別集合内の重複とは別。
+        list_before = snapshot()
         for _ in range(2):
-            listed = client.get("/api/catalog", headers={"x-test-screen": "documents"})
+            listed = client.get("/api/catalog?number=1", headers={"x-test-screen": "documents"})
             assert listed.status_code == 200
+            assert listed.json()["total"] == 1
+            assert listed.json()["rows"][0]["id"] == doc.json()["id"]
+            assert snapshot() == list_before
         monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("writer", False, True))
         legacy = client.get("/api/inquiries", headers=fixture)
         assert legacy.status_code == 200
@@ -751,7 +835,19 @@ def test_browser_matrix_receipt_contract(tmp_path, monkeypatch, expected_error):
     assert ("画面での成功未観測", "GET", "/api/inquiries", 0, "HTTP受入を参照") in rows
     assert ("画面での成功未観測", "POST", "/api/groups", 0, "HTTP受入を参照") in rows
     assert ("画面での成功未観測", "GET", "/api/documents/{key}", 0, "HTTP受入を参照") not in rows
-    assert len([row for row in events if row[1:4] == ["GET", "/api/catalog", 200]]) == 2
+    list_events = [row for row in events if row[1:4] == ["GET", "/api/catalog", 200]]
+    assert len(list_events) == 2
+    assert all({"SELECT doc", "SELECT group"} <= set(row[4]) for row in list_events)
+    assert all(all(q.startswith("SELECT ") for q in row[4]) for row in list_events)
+    # 製品の実APIは観測器を使用しない。同じDB・本人の結果が一致し、
+    # 検証側のSQL記録を外しても保存先に変化がないことを確認する。
+    monkeypatch.setattr(Store, "sql", original_sql)
+    monkeypatch.setitem(app.dependency_overrides, principal, lambda: ("writer", True))
+    with TestClient(app) as direct:
+        before_direct = snapshot()
+        direct_list = direct.get("/api/catalog?number=1")
+        assert direct_list.status_code == 200 and direct_list.json() == listed.json()
+        assert snapshot() == before_direct
     for queries in (
         ["DROP audit"],
         ["INSERT doc extra"],

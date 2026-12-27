@@ -65,13 +65,84 @@ current = ContextVar("queries", default=None)
 lock = Lock()
 
 
+def table_function_end(words, start):
+    # entries に対する補助JSON展開だけを許可する。別の表を暗黙JOINしない。
+    depth = 0
+    for index in range(start, len(words)):
+        depth += (words[index] == "(") - (words[index] == ")")
+        if depth == 0:
+            return index + 1
+    raise ValueError("SQLの引数が閉じていません。")
+
+
 def sql_kind(sql, params):
-    op = sql.strip().split()[0].upper()
-    if op not in ("SELECT", "INSERT", "UPDATE", "DELETE") or not re.search(r"\bentries\b", sql):
-        raise ValueError("未登録のSQL操作です。")
-    literal = re.search(r"kind='(audit|audit-trace)'", sql)
-    kind = literal.group(1) if literal else params[1 if op == "UPDATE" else 0]
-    if kind not in KINDS:
+    # SQLの文字列リテラルを一つのトークンとして保持し、値中の ? や kind を
+    # SQLの列・bindと誤認しない。未知のSQL形式は観測成功にしない。
+    tokens = re.findall(r"'(?:''|[^'])*'|[a-zA-Z_][a-zA-Z_0-9]*|--|/\*|[^\s]", sql)
+    words = [part.lower() for part in tokens]
+    if (
+        not words
+        or words[0] not in ("select", "insert", "update", "delete")
+        or words.count("entries") != 1
+        or words.count("kind") != 1
+        or words.count("?") != len(params)
+        or any(part in {"--", "/*", ";", '"', "join", "union", "intersect", "except"} for part in words)
+    ):
+        raise ValueError("未登録または曖昧なSQL操作です。")
+    op = words[0].upper()
+    if op == "INSERT":
+        if words != "insert into entries ( kind , id , version , payload ) values ( ? , ? , 1 , ? )".split():
+            raise ValueError("未登録の追加SQLです。")
+        kind = params[0]
+    else:
+        # 別名、複数表・複数種別、条件なしを単一保存先として認定しない。
+        where = words.index("kind")
+        if words[where - 1 : where + 2] != ["where", "kind", "="] or where + 2 >= len(words):
+            raise ValueError("データ種別条件を特定できません。")
+        if op in {"SELECT", "DELETE"}:
+            if words[where - 3 : where] != ["from", "entries", "where"]:
+                raise ValueError("未登録のSQLの表または別名です。")
+        elif words[:3] != ["update", "entries", "set"]:
+            raise ValueError("未登録の更新SQLです。")
+        depth = cases = 0
+        for index, word in enumerate(words):
+            depth += (word == "(") - (word == ")")
+            cases += (word == "case") - (word == "end")
+            if (
+                depth < 0
+                or cases < 0
+                or word == "or"
+                and not depth
+                and not cases
+                or word == "from"
+                and words[index + 1 : index + 2]
+                not in (["entries"], ["json_each"], ["jsonb_array_elements"], ["jsonb_array_elements_text"])
+            ):
+                raise ValueError("複数保存先または条件の曖昧なSQLです。")
+            if word == "from" and words[index + 1] != "entries":
+                if words[index + 2 : index + 3] != ["("]:
+                    raise ValueError("JSON展開関数が不正です。")
+                end = table_function_end(words, index + 2)
+                if words[end : end + 1] == ["as"]:
+                    if end + 1 >= len(words) or not re.fullmatch(r"[a-z_][a-z_0-9]*", words[end + 1]):
+                        raise ValueError("JSON展開の別名が不正です。")
+                    end += 2
+                    if words[end : end + 1] == ["("]:
+                        end = table_function_end(words, end)
+                if words[end : end + 1] not in ([], [")"], ["where"]):
+                    raise ValueError("JSON展開から別保存先へ接続できません。")
+        if depth or cases:
+            raise ValueError("SQLの条件構造が不正です。")
+        if where + 3 < len(words) and words[where + 3] not in {"and", "order", "group", "limit"}:
+            raise ValueError("データ種別条件の演算が未登録です。")
+        value = tokens[where + 2]
+        if value == "?":
+            kind = params[words[: where + 2].count("?")]
+        elif re.fullmatch(r"'[a-z-]+'", value):
+            kind = value[1:-1]
+        else:
+            raise ValueError("データ種別条件が未登録です。")
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError("未登録のデータ種別です。")
     return op + " " + kind
 

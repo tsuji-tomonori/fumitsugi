@@ -43,7 +43,7 @@ jobs:
     needs: verify-merge
     if: needs.verify-merge.outputs.merged == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     outputs:
       run_id: ${{ steps.verified.outputs.run_id }}
     permissions:
@@ -55,9 +55,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Verify includes producer jobs, reports, final verdict and evidence publication.
-          # The three distribution stages and independent coverage stages can exceed 45 minutes.
-          # Poll at most 360 times (90 minutes of sleep), leaving 10 minutes for API overhead.
-          for attempt in {1..360}; do
+          # The 90-minute limit expired after 92 minutes before Verify had completed.
+          # Allow 135 minutes of polling (including runner waits) and 15 minutes for API overhead.
+          for attempt in {1..540}; do
             result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA")
             state=$(jq -ers --arg sha "$GITHUB_SHA" '
               if length != 1 or (.[0].workflow_runs | type) != "array" then error("Invalid Verify response")
