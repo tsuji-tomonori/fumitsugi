@@ -116,22 +116,58 @@ module.exports=async function draftRetry99(browser,origin){
       active=null;await page.evaluate(()=>sessionStorage.removeItem("trace99-retry"));
     }
     await begin("draft-response-lost99");
+    // The busy CSS ::after appends an ellipsis to the accessible name.
+    // Keep the actual pre-click controls as well as the public role locators.
+    const heldSave=await save.elementHandle(),heldBody=await body.elementHandle(),heldTitle=await title.elementHandle();
+    assert.ok(heldSave&&heldBody&&heldTitle);
+    const busySave=page.getByRole("button",{name:/^下書きを保存\s*…$/});
+    async function sameControl(locator,held){
+      assert.equal(await locator.count(),1);
+      assert.equal(await locator.evaluate((node,original)=>node.isConnected&&node===original,held),true);
+      assert.equal(await locator.isVisible(),true);
+    }
     try{
-      await save.click();
+      await heldSave.click();
       let timer;
       try { await Promise.race([commit,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("実サーバー確定の観測がありません。")),30000)})]); }
       finally { clearTimeout(timer); }
-      assert.equal(await save.isDisabled(),true);assert.equal(await save.getAttribute("aria-busy"),"true");
+      await sameControl(busySave,heldSave);
+      assert.equal(await busySave.isDisabled(),true);assert.equal(await busySave.getAttribute("aria-busy"),"true");
+      assert.deepEqual(await heldSave.evaluate(node=>({
+        connected:node.isConnected,disabled:node.disabled,label:node.textContent.trim(),
+        indicator:getComputedStyle(node,"::after").content,
+      })),{connected:true,disabled:true,label:"下書きを保存",indicator:'"…"'});
+      await sameControl(body,heldBody);await sameControl(title,heldTitle);
+      assert.equal(await body.inputValue(),first);assert.equal(await title.inputValue(),"再試行下書き");
+      assert.equal(calls.length,1);assert.equal(handlers.size,1);assert.equal(handlers.get(calls[0].req),null);
+      // Click the actual disabled control, without Playwright waiting for it to become enabled.
+      await heldSave.scrollIntoViewIfNeeded();const box=await heldSave.boundingBox();
+      assert.ok(box);
+      assert.equal(await heldSave.evaluate(node=>{
+        const r=node.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        return node.isConnected&&node.disabled&&(hit===node||node.contains(hit));
+      }),true);
+      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(calls.length,1);assert.equal(handlers.size,1);assert.equal(handlers.get(calls[0].req),null);
       await body.fill(later);
+      await sameControl(busySave,heldSave);await sameControl(body,heldBody);await sameControl(title,heldTitle);
+      assert.equal(await busySave.isDisabled(),true);assert.equal(await body.inputValue(),later);
     }finally{release()}
     await page.getByRole("alert").getByText(/下書きの保存を確認できませんでした。/).waitFor();
-    assert.equal(await body.inputValue(),later);assert.equal(await save.isEnabled(),true);
+    await sameControl(save,heldSave);await sameControl(body,heldBody);await sameControl(title,heldTitle);
+    assert.equal(await busySave.count(),0);assert.equal(await save.getAttribute("aria-busy"),null);
+    assert.equal(await body.inputValue(),later);assert.equal(await title.inputValue(),"再試行下書き");
+    assert.equal(await save.isEnabled(),true);
+    assert.deepEqual(await page.locator("#files").evaluate(node=>Array.from(node.files,file=>file.name)),["retry99.txt"]);
     assert.equal(calls[0].sent.text,first);assert.equal(calls[0].sent.generation,0);
     await finish("draft-response-lost99",0,1,["failed"],"failure-new-input-retained");
     await begin("draft-response-replay99");
     await save.click();
     await page.getByText("下書きを保存しました。",{exact:true}).waitFor();
-    assert.equal(await body.inputValue(),later);assert.equal(await save.isEnabled(),true);
+    assert.equal(await body.inputValue(),later);assert.equal(await title.inputValue(),"再試行下書き");
+    assert.equal(await save.isEnabled(),true);assert.equal(await save.getAttribute("aria-busy"),null);
+    assert.equal(await busySave.count(),0);
     assert.equal(calls.length,3);assert.equal(calls[1].raw,calls[0].raw);
     assert.deepEqual(calls[1].reply,calls[0].reply);
     assert.notEqual(calls[2].sent.retry_id,calls[0].sent.retry_id);
