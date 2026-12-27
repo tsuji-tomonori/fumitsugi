@@ -949,10 +949,22 @@ def http_storage(client, monkeypatch, properties):
         "notice": {"id": "cleanup-rev"},
         "index": {"id": "cleanup-rev"},
     }
+    native_cleanup = "audit-trace" in INVARIANTS
+    rows = list(cleanup_rows.items())
+    if native_cleanup:
+        cleanup_rows["access"].update(document="cleanup-doc", author="reader", status="取消済み")
+        cleanup_rows["doc"]["latest"] = "cleanup-rev"
+        cleanup_audit.update(kind="公開", revision="cleanup-rev")
+        cleanup_rows["rev"].update(status="公開済み", spreadsheet_digest=digest("7000"))
+        old = cleanup_rows["rev"] | {"id": "cleanup-old", "spreadsheet_digest": digest("6500")}
+        cleanup_rows["rev"]["comparison_base"] = old["id"]
+        prior = cleanup_audit | {"id": "y/cleanup-doc/prior", "revision": old["id"], "trace": "b" * 32}
+        rows.extend([("audit", prior), ("rev", old)])
+        rows.extend((kind, {"id": old["id"]}) for kind in ("outbox", "notice", "index"))
     removed = []
     with store.transaction(write=True) as db:
-        for kind, row in cleanup_rows.items():
-            if kind == "audit" and "audit-trace" in INVARIANTS:
+        for kind, row in rows:
+            if kind == "audit" and native_cleanup:
                 db.record_audit(row)
             else:
                 db.put(kind, row)
@@ -976,16 +988,26 @@ def http_storage(client, monkeypatch, properties):
             },
         )
     before, objects = snapshot(), object_snapshot()
-    targets = {(kind, row["id"]) for kind, row in cleanup_rows.items()} | {
+    targets = {(kind, row["id"]) for kind, row in rows} | {
         ("group", "cleanup-audience"),
         ("group", "cleanup-project"),
     }
-    if "audit-trace" in INVARIANTS:
+    if native_cleanup:
         targets.add(("audit-trace", "a" * 32 + "/cleanup-doc/cleanup-audit"))
+        targets.add(("audit-trace", "b" * 32 + "/cleanup-doc/prior"))
     with observer.capture():
         with store.transaction(write=True) as db:
-            cleanup(db, marker, ["owner", "lead", "reader"], removed.append)
-    assert removed == ["cleanup-rev"] and objects == object_snapshot()
+            args = (db, marker, ["owner", "lead", "reader"], removed.append)
+            if native_cleanup:
+                assert cleanup(*args, native=True) == digest(
+                    marker
+                    + "/owner/lead/reader/cleanup-doc/cleanup-old/cleanup-rev/"
+                    + digest("cleanup-doc/reader")
+                )
+            else:
+                cleanup(*args)
+    assert removed == (["cleanup-old", "cleanup-rev"] if native_cleanup else ["cleanup-rev"])
+    assert objects == object_snapshot()
     receipts["cleanup"] = {"route": ["WORKER", "cleanup", 200], **observer.receipt(before, snapshot(), targets)}
     sites.update(observer.sites)
     calls.update(observer.calls)

@@ -1754,7 +1754,9 @@ def test_capacity_asset_bucket_scope(tmp_path, expected_error, request):
         "CDK_DEFAULT_REGION": "ap-northeast-1",
     }
     script = Path(__file__).resolve().parents[2] / "packages/infra/app.py"
-    subprocess.run([sys.executable, str(script)], cwd=tmp_path, env=os.environ | scope, check=True)
+    subprocess.run(
+        [sys.executable, str(script), "--verify-only"], cwd=tmp_path, env=os.environ | scope, check=True
+    )
     template_path = directory / "Fumitsugi.template.json"
     template = json.loads(template_path.read_text())
     assets = capacity.asset_index(directory)

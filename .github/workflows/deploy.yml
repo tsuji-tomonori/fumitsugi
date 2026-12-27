@@ -319,6 +319,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.deploy.outputs.versions }}
+          merge-multiple: true
           path: ${{ runner.temp }}/live-versions
           digest-mismatch: error
       - name: 同じ版の配備と証跡公開を照合
