@@ -625,6 +625,8 @@ REGISTRY = (
             ["QA-247", "test_guide_associations_independent_unit"],
             ["QA-256", "test_full_guide_operation_and_result_binding"],
             ["QA-304", "test_split_guide_range_evidence"],
+            ["QA-413", "test_feature_receipt_contract"],
+            ["QA-416", "test_cleanup_preflight_and_restart"],
             ["QA-409", "test_managed_removal_guide_unit"],
             ["QA-249", "test_compatibility_tools_receipt_guard"],
             ["QA-251", "test_http_trace_independent_scope"],

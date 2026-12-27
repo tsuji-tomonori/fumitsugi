@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 from packages.backend.src.errors import Problem, require
+from packages.backend.src.native_activation import enabled as deployed_native_enabled
 from packages.model.src import spreadsheet_layout as layout
 from packages.model.src import spreadsheet_limits as limits
 from packages.model.src import spreadsheet_rules as rules
@@ -926,25 +927,16 @@ def verified(data, document, *, stored_digest=None, sections=None):
 
 
 def native_enabled():
-    """隔離データ、または共同床と登録後のG6を照合したAPI版に限り編集を許可する。"""
-    env = os.environ
-    if env.get("FUMITSUGI_NATIVE_SPREADSHEETS") != "1":
+    """隔離試験か、不変配布資材と共同床・直前G6を照合した公開版だけで有効化する。"""
+    if os.environ.get("FUMITSUGI_NATIVE_SPREADSHEETS") != "1":
         return False
-    local = (env.get("WIKI_DB"), env.get("WIKI_OBJECTS"))
-    remote = (env.get("DSQL_HOST"), env.get("BODY_BUCKET"), env.get("FUMITSUGI_SOURCE_SHA"))
-    if any(local):
-        return all(local) and not any(remote)
-    floor = env.get("FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN", "")
-    activation = env.get("FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN", "")
-    return bool(
-        all(remote)
-        and env.get("FUMITSUGI_NATIVE_SPREADSHEET_FORMAT") == "2"
-        and re.fullmatch("[a-f0-9]{40}", env["FUMITSUGI_SOURCE_SHA"])
-        and re.fullmatch("[a-f0-9]{64}", env.get("FUMITSUGI_SHARED_READER_SHA256", ""))
-        and re.fullmatch("[1-9][0-9]*", floor)
-        and re.fullmatch("[1-9][0-9]*", activation)
-        and floor != activation
-    )
+    if any(key in os.environ for key in ("WIKI_DB", "WIKI_OBJECTS")):
+        return (
+            bool(os.environ.get("WIKI_DB"))
+            and bool(os.environ.get("WIKI_OBJECTS"))
+            and not any(key in os.environ for key in ("DSQL_HOST", "BODY_BUCKET", "FUMITSUGI_SOURCE_SHA"))
+        )
+    return deployed_native_enabled(os.environ)
 
 
 def new_data(document, proposed, previous, *, sections=None):

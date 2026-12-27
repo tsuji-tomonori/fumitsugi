@@ -115,6 +115,10 @@ SUITES = {
         "実検索モデル検査器の独立証跡",
         ("agent", "model", "tools"),
     ),
+    "tests/architecture/test_feature_receipt_contract.py": (
+        "並列承認・表計算の合成機能別証跡契約",
+        ("backend", "tools"),
+    ),
     "tests/architecture/test_guide_associations_unit.py": (
         "操作案内・画像と受入条件の独立対応",
         ("frontend", "tools"),

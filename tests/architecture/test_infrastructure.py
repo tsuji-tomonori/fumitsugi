@@ -117,17 +117,48 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     assert api_active["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"
     native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 18}))
     graph_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
-    native = Template.from_stack(stack("native", graph_file=graph_file, native_file=native_file))
-    [api_native] = [
-        row["Properties"]["Environment"]["Variables"]
-        for row in native.find_resources("AWS::Lambda::Function").values()
-        if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
-    ]
-    assert api_native["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "0"
-    assert api_native["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
-    assert api_native["FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN"] == "17"
-    assert api_native["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "18"
-    assert api_native["FUMITSUGI_SHARED_READER_SHA256"] == floor["reader_contract"]
+    with expected_error(ValueError, match="本番編集"):
+        stack("native-not-ready", graph_file=graph_file, native_file=native_file)
+    # 同じ資材を実CDKへ引き渡す場合だけ合成可能。実配備は行わない。
+    from packages.infra.approval_graph_floor import NATIVE_ACTIVATION_ASSET, stamp_native_activation
+    from tests.test_native_spreadsheet_floor import activation_fixture
+
+    for graph_active in (False, True):
+        with monkeypatch.context() as fixture:
+            settings, _, asset, _, _, _ = activation_fixture(
+                tmp_path / "build/lambda", fixture, graph_active=graph_active
+            )
+            configs = tmp_path / "native-activated-config"
+            configs.mkdir(exist_ok=True)
+            gfile, nfile = configs / "approval-graph.json", configs / "native-spreadsheet.json"
+            gfile.write_text(json.dumps(settings["approval_graph"]))
+            nfile.write_text(json.dumps(settings["native_spreadsheet"]))
+            (configs / "rollback.json").write_text("{}")
+            path = tmp_path / "build/lambda" / NATIVE_ACTIVATION_ASSET
+            with expected_error(ValueError, match="同一配布資材"):
+                stack(f"native-asset-missing-{graph_active}", graph_file=gfile, native_file=nfile)
+            stamp_native_activation(tmp_path / "build/lambda", configs)
+            assert json.loads(path.read_text()) == asset
+            enabled = Template.from_stack(
+                stack(f"native-proof-{graph_active}", graph_file=gfile, native_file=nfile)
+            )
+            [api_enabled] = [
+                row["Properties"]["Environment"]["Variables"]
+                for row in enabled.find_resources("AWS::Lambda::Function").values()
+                if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
+            ]
+            assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
+            assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "13"
+            assert api_enabled["FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN"] == ("12" if graph_active else "0")
+            assert api_enabled["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == ("1" if graph_active else "0")
+            assert api_enabled["FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN"] == str(asset["floor"]["production_run"])
+            assert api_enabled["FUMITSUGI_SOURCE_SHA"] == "c" * 40
+            assert api_enabled["FUMITSUGI_SHARED_READER_SHA256"] == asset["floor"]["reader_contract"]
+            assert json.loads(enabled.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"]) == asset["floor"]
+            path.write_text(json.dumps(asset | {"format": 2}))
+            with expected_error(ValueError, match="同一配布資材"):
+                stack(f"native-asset-mismatch-{graph_active}", graph_file=gfile, native_file=nfile)
+            path.unlink()
     native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 17}))
     with expected_error(ValueError, match="登録した後"):
         stack("native-early", graph_file=graph_file, native_file=native_file)
