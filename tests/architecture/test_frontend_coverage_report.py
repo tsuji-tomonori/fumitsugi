@@ -1122,6 +1122,25 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     assert len(measure.stage_receipts(base_row, source, files, tmp_path, None, {"base"})) == len(
         measure.PHASES["base"]
     )
+    managed_phase = "guide-managed-delete-readback"
+    guide_script = native.GUIDE_GAP_SCRIPT.read_text()
+    assert f'coverage.checkpoint("{managed_phase}",reader)' in guide_script
+    assert f'phase==="{managed_phase}"' in script
+    assert measure.expected_anchors(managed_phase) == {
+        "公開表の描画": ("native_table_ui.py", measure.PUBLIC_CELL_DRAW),
+    }
+    missing = deepcopy(base_row)
+    del missing["base"]["receipts"][managed_phase]
+    with expected_error(ValueError, match="工程・通常版との実操作比較が不一致"):
+        measure.stage_receipts(missing, source, files, tmp_path, None, {"base"})
+    extra = deepcopy(base_row)
+    extra["base"]["receipts"]["unregistered"] = extra["base"]["receipts"][managed_phase]
+    with expected_error(ValueError, match="工程・通常版との実操作比較が不一致"):
+        measure.stage_receipts(extra, source, files, tmp_path, None, {"base"})
+    unobserved = deepcopy(base_row)
+    unobserved["base"]["receipts"][managed_phase]["flow_trace"] = {}
+    with expected_error(ValueError, match="操作位置が不足"):
+        measure.stage_receipts(unobserved, source, files, tmp_path, None, {"base"})
     stale = deepcopy(base_row)
     stale["base"]["observations"]["capability"] = "native-spreadsheet-187-204"
     with expected_error(ValueError, match="能力世代"):
@@ -1145,7 +1164,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     report = measure.summarize(stages, source, files, tmp_path, baseline, normal)
     bundle = {"source": source, "stages": stages, "report": report}
     assert measure.check_report(bundle, source, files, tmp_path, baseline, normal) == report
-    assert len(report["native"]["stages"]) == 191
+    assert len(report["native"]["stages"]) == 196
     assert (
         stages["sheets-1280"]["observations"]["sheetCases"] + stages["sheets-320"]["observations"]["sheetCases"]
         == native.SHEETS_CASES
@@ -1395,9 +1414,9 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
     final = measure.finalize_raw(raw, source, tmp_path, combined_root, combined_root, producer, 3)
     assert final["baseline_matched"] is True and final["measurements"]["report"] == report
     assert final["baseline_inputs_sha256"]["core"] == raw["inputs_sha256"]["distribution"]
-    # 3つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全33stage/191局面へ統合する。
+    # 3つの独立runnerの原本は同一SHA・同一配布・現在試行に限って全33stage/196局面へ統合する。
     assert len(measure.partition()) == 33
-    assert sum(len(phases) for phases in measure.PHASES.values()) == 191
+    assert sum(len(phases) for phases in measure.PHASES.values()) == 196
     assert not (measure.partition("a") & measure.partition("b"))
     assert not (measure.partition("a") & measure.partition("c"))
     assert not (measure.partition("b") & measure.partition("c"))

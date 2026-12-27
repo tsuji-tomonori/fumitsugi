@@ -57,13 +57,12 @@ async function checkpoint(phase,page){
   else if(phase.startsWith("grid-input-bounds"))steps={"native_grid_ui.py":[["self.grid.structure(axis, action)","行列の境界操作"]]};
   else if(phase==="grid-paste-bounds-1280")steps={"native_grid_ui.py":[['self.grid.paste_range(data, "values")',"TSVの値貼付"]],"native_batch.py":[['raise ValueError("貼り付けるデータは100KB以内です。")',"容量超過を拒否"],['raise ValueError("貼り付ける行列数の上限です。")',"入力範囲超過を拒否"]]};
   else if(phase.startsWith("grid-"))steps={"native_grid_ui.py":[['self.grid.write(text, kind=kind)',"セル入力の確定"]]};
-  else if(phase==="guide-managed-delete-readback")steps={"native_table_ui.py":[[publicCellDraw,"削除後の公開表を描画"]]};
   else if(phase==="guide-gaps-editor")steps={"native_table_ui.py":[['save_state(*change_table(source(), current, str(element("native-existing").value), "delete"))',"表配置の削除"]]};
   else if(phase.startsWith("data-")&&phase.endsWith("-reader"))steps={"native_data_ui.py":[['self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)',"閲覧時のみ並べ替え"]],"native_table_ui.py":[['body = append(target, "tbody")',"一時表示の再描画"]]};
   else if(phase.startsWith("pivot-")&&phase.endsWith("-source-restore"))steps={"native_grid_ui.py":[["self.grid.undo()","操作の復元"]]};
   else if(phase.startsWith("pivot-")&&phase.endsWith("-reader"))steps={"spreadsheet_data_table.py":[['item["filters"] = []',"閲覧時のみ絞り込み解除"]],"spreadsheet_pivot.py":[['included.append(sheet["rows"][r]["id"])',"根拠明細の集計"]]};
   else if(phase.startsWith("chart-")&&phase.endsWith("-reader"))steps={"native_data_ui.py":[['self.current_grid().filter_named(item["id"], cond, temporary=self.temporary)',"閲覧時のみ絞り込み"]],"native_chart_ui.py":[['svg_node(node, "title", {}, label)',"SVG図形の描画"]]};
-  else if(phase.includes("-reader"))steps={"native_table_ui.py":[[publicCellDraw,"公開表の描画"]]};
+  else if(phase.includes("-reader")||phase==="guide-managed-delete-readback")steps={"native_table_ui.py":[[publicCellDraw,"公開表の描画"]]};
   if(family==="review"){
     if(phase.endsWith("-submitted"))steps={"native_grid_ui.py":[[formulaCommit,"数式の確定"]],"workspace.py":[['notify("公開申請中…" if state["view"].get("publication_plan") else "即時公開中…")',"公開申請の実行"]]};
     else if(phase.endsWith("-rejected")||phase.endsWith("-approved"))steps={"publication_review.py":[['with t.details(data_native_change=change["kind"]):',"表計算差分を確認"]],"workspace.py":[['reason = None if accept else value("vote-reason").strip()',"承認・差戻し操作"]]};
