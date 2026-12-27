@@ -7076,7 +7076,7 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
     ):
         with expected_error(ValueError):
             browser_actions.checked_actions(actions, invalid)
-    # For orchestration only replace the nine separately tested receipt producers, not matrix/writer/static source checks.
+    # For orchestration only replace the ten separately tested receipt producers, not matrix/writer/static source checks.
     visited = []
     other_families = (
         ("reader_rows", browser_contract.READER_ACTIONS),
@@ -7088,6 +7088,7 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
         ("review_rows", browser_contract.REVIEW_ACTIONS),
         ("inquiry_rows", browser_contract.INQUIRY_ACTIONS),
         ("dashboard_rows", browser_contract.DASHBOARD_ACTIONS),
+        ("draft_retry_rows", browser_contract.DRAFT_RETRY_ACTIONS),
     )
     other_events = [
         ["workspace", m, p, status, [], name, query]
@@ -7113,7 +7114,7 @@ def test_browser_observer_release_independent_unit(tmp_path, monkeypatch, expect
     (out / "browser.jsonl").write_text("\n".join(json.dumps(r) for r in all_events + all_checks))
     browser_contract.report(out, spec)
     output = (out / "browser-contract.md").read_text()
-    assert len(visited) == 9 and all("receipt-section " + name in output for name in visited)
+    assert len(visited) == 10 and all("receipt-section " + name in output for name in visited)
     assert "APIから画面を探す" in output and "権限条件から画面を探す" in output and "物理表 `entries`" in output
     assert "画面での成功未観測" in output and "公開確認の取消" in output
     assert "画面操作区間・API応答項目・保存先の全経路索引" in output

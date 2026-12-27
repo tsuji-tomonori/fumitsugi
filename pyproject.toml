@@ -97,6 +97,7 @@ modules = ["packages.agent.src.embeddings", "packages.agent.src.candidates", "pa
     "packages.tools.testing.reader_journey99",
     "packages.tools.testing.access_actions99",
     "packages.tools.testing.writer_journey99",
+    "packages.tools.testing.draft_retry99",
     "packages.tools.testing.settings_actions99",
     "packages.tools.testing.review_actions99",
     "packages.tools.testing.inquiry_actions99",
