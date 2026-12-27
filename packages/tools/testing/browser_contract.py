@@ -16,13 +16,22 @@ from packages.tools.testing.admin_actions99 import ACTIONS as ADMIN_ACTIONS
 from packages.tools.testing.admin_actions99 import query_shape as admin_query
 from packages.tools.testing.admin_actions99 import report_rows as admin_rows
 from packages.tools.testing.browser_actions import ACTIONS, describe_actions
+from packages.tools.testing.dashboard_actions99 import ACTIONS as DASHBOARD_ACTIONS
+from packages.tools.testing.dashboard_actions99 import query_shape as dashboard_query
+from packages.tools.testing.dashboard_actions99 import report_rows as dashboard_rows
+from packages.tools.testing.inquiry_actions99 import ACTIONS as INQUIRY_ACTIONS
+from packages.tools.testing.inquiry_actions99 import query_shape as inquiry_query
+from packages.tools.testing.inquiry_actions99 import report_rows as inquiry_rows
 from packages.tools.testing.reader_actions99 import ACTIONS as READER_ACTIONS
 from packages.tools.testing.reader_actions99 import query_shape
 from packages.tools.testing.reader_actions99 import report_rows as reader_rows
 from packages.tools.testing.reader_journey99 import ACTIONS as JOURNEY_ACTIONS
 from packages.tools.testing.reader_journey99 import query_shape as journey_query
 from packages.tools.testing.reader_journey99 import report_rows as journey_rows
-from packages.tools.testing.screen_routes import NON_SCREEN
+from packages.tools.testing.review_actions99 import ACTIONS as REVIEW_ACTIONS
+from packages.tools.testing.review_actions99 import query_shape as review_query
+from packages.tools.testing.review_actions99 import report_rows as review_rows
+from packages.tools.testing.screen_routes import NON_SCREEN, route_coverage_rows
 from packages.tools.testing.screen_routes import report_rows as screen_route_rows
 from packages.tools.testing.screen_source import source_rows
 from packages.tools.testing.settings_actions99 import ACTIONS as SETTINGS_ACTIONS
@@ -47,6 +56,9 @@ ACTION_IDS = frozenset(
         *ACCESS_ACTIONS,
         *WRITER_JOURNEY_ACTIONS,
         *SETTINGS_ACTIONS,
+        *REVIEW_ACTIONS,
+        *INQUIRY_ACTIONS,
+        *DASHBOARD_ACTIONS,
     )
 )
 current = ContextVar("queries", default=None)
@@ -102,6 +114,9 @@ def observe(app):
                         *ACCESS_ACTIONS,
                         *WRITER_JOURNEY_ACTIONS,
                         *SETTINGS_ACTIONS,
+                        *REVIEW_ACTIONS,
+                        *INQUIRY_ACTIONS,
+                        *DASHBOARD_ACTIONS,
                     ):
                         raise ValueError("未登録の画面操作です。")
                     query = scope["query_string"].decode("ascii")
@@ -117,6 +132,12 @@ def observe(app):
                         query = writer_journey_query(query)
                     elif action in SETTINGS_ACTIONS:
                         query = settings_query(query)
+                    elif action in REVIEW_ACTIONS:
+                        query = review_query(query)
+                    elif action in INQUIRY_ACTIONS:
+                        query = inquiry_query(query)
+                    elif action in DASHBOARD_ACTIONS:
+                        query = dashboard_query(query)
                     elif (
                         re.fullmatch(r"workspace=true&document=[0-9a-f]{32}", query)
                         and route.path_format == "/api/documents"
@@ -253,9 +274,14 @@ def report(out, spec):
     access_checks = [row for row in checks if row.get("action") in ACCESS_ACTIONS]
     writer_journey_checks = [row for row in checks if row.get("action") in WRITER_JOURNEY_ACTIONS]
     settings_checks = [row for row in checks if row.get("action") in SETTINGS_ACTIONS]
+    review_checks = [row for row in checks if row.get("action") in REVIEW_ACTIONS]
+    inquiry_checks = [row for row in checks if row.get("action") in INQUIRY_ACTIONS]
+    dashboard_checks = [row for row in checks if row.get("action") in DASHBOARD_ACTIONS]
     if len(writer_checks) + len(reader_checks) + len(admin_checks) + len(journey_checks) + len(
         access_checks
-    ) + len(writer_journey_checks) + len(settings_checks) != len(checks) or any(
+    ) + len(writer_journey_checks) + len(settings_checks) + len(review_checks) + len(inquiry_checks) + len(
+        dashboard_checks
+    ) != len(checks) or any(
         len(row) == 7
         and row[5]
         not in (
@@ -266,6 +292,9 @@ def report(out, spec):
             *ACCESS_ACTIONS,
             *WRITER_JOURNEY_ACTIONS,
             *SETTINGS_ACTIONS,
+            *REVIEW_ACTIONS,
+            *INQUIRY_ACTIONS,
+            *DASHBOARD_ACTIONS,
         )
         for row in events
     ):
@@ -279,6 +308,28 @@ def report(out, spec):
     rows.extend(access_rows(events, access_checks))
     rows.extend(writer_journey_rows(events, writer_journey_checks))
     rows.extend(settings_rows(events, settings_checks))
+    rows.extend(review_rows(events, review_checks))
+    rows.extend(inquiry_rows(events, inquiry_checks))
+    rows.extend(dashboard_rows(events, dashboard_checks))
     rows.extend(screen_route_rows(spec, events))
+    rows.extend(
+        route_coverage_rows(
+            spec,
+            events,
+            checks,
+            (
+                ("執筆基礎（QA-046）", ACTIONS),
+                ("添付取得（QA-111）", READER_ACTIONS),
+                ("管理・通知（QA-112）", ADMIN_ACTIONS),
+                ("読者（QA-125）", JOURNEY_ACTIONS),
+                ("閲覧申請（QA-124）", ACCESS_ACTIONS),
+                ("執筆審査（QA-129）", WRITER_JOURNEY_ACTIONS),
+                ("構成管理・本人（QA-131）", SETTINGS_ACTIONS),
+                ("レビュー（QA-318）", REVIEW_ACTIONS),
+                ("履歴・問い合わせ（QA-332）", INQUIRY_ACTIONS),
+                ("組織・集計・通知（QA-334）", DASHBOARD_ACTIONS),
+            ),
+        )
+    )
     rows.extend(source_rows())
     save(out / "browser-contract.md", rows)

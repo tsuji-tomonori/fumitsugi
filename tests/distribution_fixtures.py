@@ -283,3 +283,37 @@ def native_emphasis_fixture(print_artifacts=None, widths=(1280, 320)):
         for width in widths
         for index in ((1280, 320).index(width),)
     ]
+
+
+def guide_range_fixture(source, checkout, receipt, *, attempt=1, part=None, expected=None):
+    """合成配布fixture用の範囲データ。実ブラウザー観測として公表しない。"""
+    from packages.tools.ci.browser_runs import COMMANDS
+    from packages.tools.ci.guide_stage_ranges import PARTS, part_report, plan, report
+
+    expected = plan(checkout) if expected is None else expected
+    stages = {
+        stage: {
+            "command": ["node", *COMMANDS[stage]],
+            "coverage_files": 1,
+            "ranges": {
+                name: [[[0, expected["lengths"][stage][name], 1, True]]] for name in expected["files"][stage]
+            },
+        }
+        for stage in (COMMANDS if part is None else PARTS[part])
+    }
+    if part is None:
+        return report(source, attempt, expected, stages, official=True, browser_receipt=receipt)
+    return part_report(source, attempt, expected, stages, part, receipt)
+
+
+def synthetic_guide_range_plan():
+    """独立単体の最小範囲正本。実際のNode試験は別のfixtureで検査する。"""
+    from packages.tools.ci.browser_runs import COMMANDS
+
+    return {
+        "map_sha256": "a" * 64,
+        "files": {stage: {entry: "b" * 64} for stage, (entry, *_) in COMMANDS.items()},
+        "lengths": {stage: {entry: 10} for stage, (entry, *_) in COMMANDS.items()},
+        "conditions": ["UI-001"],
+        "observations": [("UI-001", stage, entry, "fixture", [(1, 2)]) for stage, (entry, *_) in COMMANDS.items()],
+    }

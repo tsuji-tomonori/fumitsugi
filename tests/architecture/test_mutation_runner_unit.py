@@ -70,3 +70,55 @@ def test_mutation_runner_independent_unit(tmp_path, monkeypatch, expected_error,
         hidden.rename(shared.parent)
     assert json.loads(report.read_text()) == [receipt]
     assert shared.read_text() == "EXPECTED = 2\n"
+
+
+def test_mutation_anchor_preflight(tmp_path, monkeypatch, expected_error):
+    """全変異の原本位置は実ソースで一意とし、複数の欠測や重複を全件報告して実行前に拒否する。"""
+    from packages.tools.testing import mutation
+
+    # G1 と同じ実チェックアウトの全登録変異から直接検査する。
+    mutation.preflight()
+    root = tmp_path / "source"
+    packages = root / "packages"
+    packages.mkdir(parents=True)
+    source = packages / "one.py"
+    source.write_text("A = 1\nB = 2\n", encoding="utf-8")
+    report = root / "build/evidence/mutations.json"
+    report.parent.mkdir(parents=True)
+    report.write_bytes(b"previous evidence")
+    valid = ("QA-1", "one.py", "A = 1", "A = 3", "demo", "valid")
+    second = ("QA-1", "one.py", "B = 2", "B = 4", "demo", "second")
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(mutation, "CASES", [valid, second])
+    mutation.preflight()
+
+    def unexpected(*args):
+        raise AssertionError("アンカー不一致時は隔離も実pytestも開始しない")
+
+    monkeypatch.setattr(mutation, "copy_package_inputs", unexpected)
+    monkeypatch.setattr(mutation, "check", unexpected)
+    unreadable = packages / "bad.py"
+    unreadable.write_bytes(b"\xff")
+    source.write_text("A = 1\nB = 2\nB = 2\n", encoding="utf-8")
+    cases = [
+        valid,
+        second,
+        ("QA-2", "one.py", "C = 3", "C = 4", "demo", "missing anchor"),
+        ("QA-3", "absent.py", "X", "Y", "demo", "missing source"),
+        ("QA-4", "bad.py", "X", "Y", "demo", "invalid encoding"),
+        ("QA-5", "one.py", "", "X", "demo", "empty anchor"),
+    ]
+    monkeypatch.setattr(mutation, "CASES", cases)
+    with expected_error(ValueError, match="一意") as failure:
+        mutation.main()
+    message = str(failure.value)
+    assert "QA-1 one.py second: 原本の一致数 2" in message
+    assert "QA-2 one.py missing anchor: 原本の一致数 0" in message
+    assert "QA-3 absent.py missing source: 原本を読めません (FileNotFoundError)" in message
+    assert "QA-4 bad.py invalid encoding: 原本を読めません (UnicodeDecodeError)" in message
+    assert "QA-5 one.py empty anchor:" in message
+    assert len(message.splitlines()) == len(cases)
+    assert "QA-1 one.py valid:" not in message
+    assert source.read_bytes() == b"A = 1\nB = 2\nB = 2\n"
+    assert unreadable.read_bytes() == b"\xff"
+    assert report.read_bytes() == b"previous evidence"

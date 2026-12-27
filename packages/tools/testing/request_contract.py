@@ -209,6 +209,40 @@ def archive_response_contract(spec):
             raise ValueError(f"公開履歴・審査差分の応答形状が変更されています: {name}")
 
 
+ATTACHMENT_PATH = "/api/documents/{key}/attachments/{name}"
+ATTACHMENT_HEADER_RECEIPTS = {
+    "unicode-download": ("GET", ATTACHMENT_PATH, 200),
+    "unicode-name-missing": ("GET", ATTACHMENT_PATH, 404),
+    "unicode-stale-revision": ("GET", ATTACHMENT_PATH, 404),
+    "unicode-access-revoked": ("GET", ATTACHMENT_PATH, 404),
+}
+
+
+def attachment_response_contract(spec):
+    """添付の媒体・UTF-8ファイル名・キャッシュ禁止を実応答と別に固定する。"""
+    responses = spec["paths"][ATTACHMENT_PATH]["get"]["responses"]
+    success = responses["200"]
+    if (
+        success.get("content") != {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}
+        or success.get("headers")
+        != {
+            "Cache-Control": {"required": True, "schema": {"const": "private, no-store"}},
+            "Content-Disposition": {
+                "required": True,
+                "schema": {
+                    "type": "string",
+                    "pattern": r"^attachment; filename\*=UTF-8''(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+$(?![\s\S])",
+                },
+            },
+        }
+        or any(
+            any(name.lower() == "content-disposition" for name in responses[str(status)].get("headers", {}))
+            for status in (401, 403, 404, 409, 500, 503)
+        )
+    ):
+        raise ValueError("添付応答のバイナリ・キャッシュ禁止・ファイル名ヘッダーの契約が変更されています。")
+
+
 def route_inventory(spec):
     actual = {}
     for path, methods in spec["paths"].items():
@@ -261,6 +295,7 @@ def route_inventory(spec):
     archive_response_contract(spec)
     citation_response_contract(spec)
     profile_contact_contract(spec)
+    attachment_response_contract(spec)
     return expected
 
 
@@ -308,6 +343,15 @@ ARCHIVE_RECEIPTS = {
     "archive-digest-changed": ("GET", ARCHIVE, 409),
     "archive-access-lost": ("GET", ARCHIVE, 403),
 }
+
+INCOMPLETE_REVISION_RECEIPTS = {
+    "current": ("GET", "/api/documents/{key}", 409),
+    "attachment": ("GET", "/api/documents/{key}/attachments/{name}", 409),
+    "archive": ("GET", ARCHIVE, 409),
+    "workspace": ("GET", "/api/documents/{key}", 409),
+}
+INCOMPLETE_REVISION_FAULTS = ("missing-sections", "missing-heading")
+
 
 POSITIVE_RECEIPTS = {
     "profile-padded-max": ("PUT", "/api/profile", 200),
@@ -531,7 +575,11 @@ PAGE_FRESHNESS_BOUNDARIES = {
     "documents-recheck": ("GET", "/api/documents", 409),
     "notices-recheck": ("GET", "/api/notices", 409),
     "messages-recheck": ("GET", "/api/messages", 409),
+    "shelf-recheck": ("GET", "/api/shelf", 409),
+    "access-tasks-recheck": ("GET", "/api/access-requests", 409),
+    "groups-recheck": ("GET", "/api/groups", 409),
     "roster-recheck": ("GET", "/api/groups/{key}/members", 409),
+    "profile-recheck": ("GET", "/api/profile", 409),
 }
 
 SCOPE_BOUNDARIES = {

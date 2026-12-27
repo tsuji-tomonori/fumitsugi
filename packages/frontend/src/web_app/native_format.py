@@ -23,6 +23,7 @@ __all__ = [
     "validate_style",
     "edit_kind",
     "typed_special",
+    "InputValueError",
     "css_style",
     "reader_number_no_wrap",
 ]
@@ -47,6 +48,10 @@ FIELDS = {
 }
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 FONTS = {"sans": "sans-serif", "serif": "serif", "mono": "monospace"}
+
+
+class InputValueError(ValueError):
+    """入力値そのものの属性が正本契約に反する。"""
 
 
 def validate_style(patch):

@@ -517,6 +517,9 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
         "packages/tools/testing/access_actions99.py",
         "packages/tools/testing/writer_journey99.py",
         "packages/tools/testing/settings_actions99.py",
+        "packages/tools/testing/review_actions99.py",
+        "packages/tools/testing/inquiry_actions99.py",
+        "packages/tools/testing/dashboard_actions99.py",
         "packages/tools/testing/operations_policy96.py",
         "packages/tools/testing/lifecycle_policy96.py",
         "packages/tools/testing/remaining_policy96.py",
@@ -659,8 +662,8 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "branch": (765, 900),
         }
         assert result["網羅率の通過数と総数"]["unit-coverage.json"]["tools"] == {
-            "line": (9540, 10600),
-            "branch": (9010, 10600),
+            "line": (9810, 10900),
+            "branch": (9265, 10900),
         }
         import runpy
         import sys
@@ -688,7 +691,7 @@ def test_acceptance_verdict(tmp_path, monkeypatch, scenario, expected_error, cov
             "単体の分岐詳細重複": r"^unit-coverage.json: .*executed_branches",
             "単体個別分岐不足": r"^unit-coverage.json: .*src/reviews\.py branch: 84/100",
             "画面単体分岐不足": r"^unit-coverage.json: frontend branch: 764/900",
-            "検査器単体行不足": r"^unit-coverage.json: tools line: 9539/10600",
+            "検査器単体行不足": r"^unit-coverage.json: tools line: 9809/10900",
             "画面単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*markdown_import.py",
             "検査器単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*coverage_gate.py",
             "新規単体欠測": r"^unit-coverage.json: 網羅率ファイル欠落: .*reader_state.py",
@@ -1170,7 +1173,7 @@ def test_quint_shard_plan(tmp_path, expected_error):
         implementation_bindings(junit, sha, sha)
 
 
-def test_browser_run_inventory(tmp_path, expected_error):
+def test_browser_run_inventory(tmp_path, expected_error, capsys):
     """ブラウザー試験は分割しても全工程を一度ずつ行い、画像の親工程を待ち、欠落・重複・別の実行を拒否する。"""
     from threading import Event
 
@@ -1211,6 +1214,11 @@ def test_browser_run_inventory(tmp_path, expected_error):
         check_receipt(receipt, source)
     assert inventories[0] == inventories[1]
     assert tuple(row["id"] for row in inventories[0]) == tuple(COMMANDS)
+    logs = capsys.readouterr().out.splitlines()
+    for stage in COMMANDS:
+        assert (
+            logs.count(f"Browser stage {stage} start") == logs.count(f"Browser stage {stage} complete (0 ms)") == 2
+        )
 
     captured, rebuilt = tmp_path / "captured", tmp_path / "rebuilt"
     captured.mkdir()
@@ -1244,6 +1252,25 @@ def test_browser_run_inventory(tmp_path, expected_error):
         with expected_error(RuntimeError, match="撮影失敗"):
             run(source, 2, report, failed)
         assert not report.exists()
+        log = capsys.readouterr().out
+        assert f"Browser stage {failed_stage} start" in log
+        assert f"Browser stage {failed_stage} complete" not in log and "Browser stage demo start" not in log
+
+    # 工程の時間切れも通常の失敗と同様に、前回の成功原本で置き換えられない。
+    report.write_text(json.dumps(receipt))
+
+    def timed_out(name):
+        if name == "portal":
+            raise subprocess.TimeoutExpired(["node", "portal.cjs"], 32 * 60)
+        assert name != "demo", "撮影時間切れ後にデモ比較を実行した"
+        return 0
+
+    with expected_error(subprocess.TimeoutExpired):
+        run(source, 2, report, timed_out)
+    assert not report.exists()
+    log = capsys.readouterr().out
+    assert "Browser stage portal start" in log and "Browser stage portal complete" not in log
+    assert "Browser stage demo start" not in log
 
 
 def test_guide_range_probe(tmp_path, expected_error):
@@ -1713,7 +1740,18 @@ def test_audit_outcomes(tmp_path, monkeypatch, expected_error):
 def check_browser_retries(tmp_path, expected_error):
     from unittest.mock import Mock, call
 
-    from packages.tools.ci.dependencies import browser
+    from packages.tools.ci.dependencies import browser as actual_browser
+
+    def browser(*args, **kwargs):
+        states = iter(
+            [
+                {"platform": "fixture", "required": 1, "missing": ["fixture"]},
+                {"platform": "fixture", "required": 1, "missing": []},
+            ]
+        )
+        return actual_browser(
+            *args, **kwargs, dependency_check=lambda _: next(states), launch_check=lambda _: {"version": "fixture"}
+        )
 
     expected = (
         'python -m packages.tools.ci.dependencies "$RUNNER_TEMP/fumitsugi-browser/node_modules/.bin/playwright"'
@@ -1780,8 +1818,16 @@ def check_browser_retries(tmp_path, expected_error):
         + stack
         + recap
     )
-    setup = call([tool, "install-deps", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    get = call([tool, "install", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    setup = call(
+        [tool, "install-deps", "chromium"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=180,
+    )
+    get = call(
+        [tool, "install", "chromium"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120
+    )
 
     def result(code=0, text=""):
         return subprocess.CompletedProcess([], code, text)
@@ -3395,11 +3441,23 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
             assert "Skipping the older deployment." in result.stdout
 
 
-def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
-    """成功・限定再試行・OS依存・恒久障害・終了コード不一致を診断に保存し、失敗を成功と扱わない。"""
+def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error, capsys):
+    """成功・限定再試行・OS依存・恒久障害・終了コード不一致・時間切れを診断に保存し、失敗を成功と扱わない。"""
     from unittest.mock import Mock
 
-    from packages.tools.ci.browser_download import browser
+    from packages.tools.ci.browser_download import DOWNLOAD_TIMEOUT, OS_TIMEOUT, safe_partial_output
+    from packages.tools.ci.browser_download import browser as actual_browser
+
+    def browser(*args, **kwargs):
+        states = iter(
+            [
+                {"platform": "fixture", "required": 1, "missing": ["fixture"]},
+                {"platform": "fixture", "required": 1, "missing": []},
+            ]
+        )
+        return actual_browser(
+            *args, **kwargs, dependency_check=lambda _: next(states), launch_check=lambda _: {"version": "fixture"}
+        )
 
     source = {
         "repository": "fixture/repo",
@@ -3451,10 +3509,88 @@ def test_browser_download_diagnostics(tmp_path, monkeypatch, expected_error):
         assert [row["exit"] for row in observed["attempts"]] == [reply.returncode for reply in replies]
         assert all(row["elapsed_ms"] >= 0 for row in observed["attempts"])
         assert all("stdout" not in row for row in observed["attempts"])
+        assert [row["timeout_seconds"] for row in observed["attempts"]] == [
+            OS_TIMEOUT,
+            *([DOWNLOAD_TIMEOUT] * (len(observed["attempts"]) - 1)),
+        ]
+        assert [call.kwargs["timeout"] for call in run.call_args_list] == [
+            row["timeout_seconds"] for row in observed["attempts"]
+        ]
         before = report.read_bytes()
         with expected_error(ValueError, match="上書き"):
             browser(command, Mock(), waits.append, report=report)
         assert report.read_bytes() == before
+    assert (OS_TIMEOUT, DOWNLOAD_TIMEOUT) == (180, 120)
+    capsys.readouterr()
+    # 確認できないハングは、固定取得先の進捗があっても再試行しない。
+    start = f"Downloading {label} from {url}"
+    progress = "| ■ | 50% of 1 MiB"
+    private = "credential-fixture@example.invalid"
+    log = "\n".join(
+        (start, progress, private, f"{label} downloaded to /tmp/private-fixture", start + "?key=fixture")
+    )
+    for name, replies, stage, limits, expected_waits, safe in (
+        (
+            "os",
+            [subprocess.TimeoutExpired(command, OS_TIMEOUT)],
+            "OS依存",
+            [OS_TIMEOUT],
+            [],
+            {"lines": [], "omitted": 0},
+        ),
+        (
+            "archive",
+            [good, subprocess.TimeoutExpired(command, DOWNLOAD_TIMEOUT, output=log.encode())],
+            "配布資材",
+            [OS_TIMEOUT, DOWNLOAD_TIMEOUT],
+            [],
+            {"lines": [start, progress], "omitted": 3},
+        ),
+        (
+            "after-transient",
+            [good, failed, subprocess.TimeoutExpired(command, DOWNLOAD_TIMEOUT, output=log)],
+            "配布資材",
+            [OS_TIMEOUT, DOWNLOAD_TIMEOUT, DOWNLOAD_TIMEOUT],
+            [1],
+            {"lines": [start, progress], "omitted": 3},
+        ),
+    ):
+        report = tmp_path / f"timeout-{name}.json"
+        waits = []
+        run = Mock(side_effect=replies)
+        with expected_error(subprocess.TimeoutExpired):
+            browser(command, run, waits.append, report=report)
+        observed = json.loads(report.read_text())
+        assert observed["source"] == source and observed["status"] == "取得失敗"
+        assert (observed["stage"], observed["error"]) == (stage, "TimeoutExpired")
+        last = observed["attempts"][-1]
+        assert last["result"] == "時間切れ" and last["exit"] is None
+        assert not last["retry"] and last["delay_seconds"] is None and last["elapsed_ms"] >= 0
+        assert last["partial_output"] == safe
+        assert [call.kwargs["timeout"] for call in run.call_args_list] == limits and waits == expected_waits
+        assert all(value not in report.read_text() for value in (private, "/tmp/private-fixture", "?key=fixture"))
+        printed = capsys.readouterr().out
+        assert "開始（上限" in printed and "終了（" in printed
+        assert all(value not in printed for value in (private, "/tmp/private-fixture", "?key=fixture"))
+
+    # 診断量を固定し、実際に停止した子プロセスでも終了状態と原本を残す。
+    assert safe_partial_output("\n".join([start, *([progress] * 25)])) == {"lines": [progress] * 20, "omitted": 6}
+    executable = Path(command[0])
+    executable.parent.mkdir(parents=True)
+    executable.write_text(f"#!{sys.executable}\nimport time\nprint({private!r}, flush=True)\ntime.sleep(30)\n")
+    executable.chmod(0o755)
+    report = tmp_path / "actual-timeout.json"
+
+    def limited(args, **kwargs):
+        assert kwargs["timeout"] == OS_TIMEOUT
+        return subprocess.run(args, **(kwargs | {"timeout": 0.2}))
+
+    with expected_error(subprocess.TimeoutExpired):
+        browser(command, limited, report=report)
+    recorded = json.loads(report.read_text())
+    assert recorded["status"] == "取得失敗" and recorded["error"] == "TimeoutExpired"
+    assert recorded["attempts"][0]["result"] == "時間切れ" and recorded["attempts"][0]["elapsed_ms"] >= 100
+    assert private not in report.read_text() and private not in capsys.readouterr().out
     workflow = yaml.safe_load(Path(".github/workflows/check.yml").read_text())
     for job, report in (
         ("distribution-capture", "build/browser-download.json"),
@@ -3552,7 +3688,7 @@ def test_browser_fixed_asset_cache(tmp_path, monkeypatch, expected_error):
     assert any("core_capture guide-input" in step.get("run", "") for step in guide_steps)
     assert any("core_capture seal-guides" in step.get("run", "") for step in guide_steps)
     (guide_run,) = [step["run"] for step in guide_steps if "--part guides" in step.get("run", "")]
-    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --part guides" in guide_run
+    assert "FUMITSUGI_GUIDE_ISOLATED=1 " in guide_run and "--trace --guide-ranges --part guides" in guide_run
     assert 'WIKI_DB="$RUNNER_TEMP/guide.sqlite"' in guide_run
     assert 'WIKI_OBJECTS="$RUNNER_TEMP/guide-objects"' in guide_run
     assert all(
@@ -3889,3 +4025,232 @@ def test_registered_exception_observation_inventory(tmp_path, monkeypatch, expec
         "    assert 2 > 1\n"
     )
     assert check_inventory("recorded.py::test_raw", {}) == {"assertions": {6}, "expected_errors": {4}}
+
+
+def test_browser_dependency_preflight(tmp_path, expected_error):
+    """固定版の全OS依存を独立照合し、未導入の署名済み導入と実Chromium起動を必須にする。未知・欠落は成功にしない。"""
+    from unittest.mock import Mock
+
+    from packages.tools.ci import browser_download as tool
+
+    root = tmp_path / "node_modules"
+    exe = root / ".bin/playwright"
+    exe.parent.mkdir(parents=True)
+    for name in ("playwright", "playwright-core"):
+        directory = root / name
+        directory.mkdir()
+        (directory / "package.json").write_text(json.dumps({"name": name, "version": "1.56.1"}))
+    cli = root / "playwright/cli.js"
+    cli.write_text("// fixture")
+    exe.symlink_to(cli)
+    metadata_path = root / "playwright-core/browsers.json"
+    rows = [
+        dict(name=name, revision="1194", browserVersion="141.0.7390.37", installByDefault=True)
+        for name in ("chromium", "chromium-headless-shell")
+    ]
+    metadata_path.write_text(json.dumps({"browsers": rows}))
+    tool.pinned_browser(str(exe))
+    for bad in (
+        rows[:1],
+        [rows[0], rows[0]],
+        [rows[0], rows[1] | {"revision": "wrong"}],
+        [rows[0], rows[1] | {"browserVersion": "wrong"}],
+        [rows[0], rows[1] | {"installByDefault": False}],
+    ):
+        metadata_path.write_text(json.dumps({"browsers": bad}))
+        with expected_error(ValueError, match="事前確認"):
+            tool.pinned_browser(str(exe))
+    metadata_path.write_text(json.dumps({"browsers": rows}))
+    bad_pkg = root / "playwright-core/package.json"
+    bad_pkg.write_text(json.dumps({"name": "playwright-core", "version": "wrong"}))
+    with expected_error(ValueError, match="事前確認"):
+        tool.pinned_browser(str(exe))
+    bad_pkg.write_text(json.dumps({"name": "playwright-core", "version": "1.56.1"}))
+    exe.unlink()
+    exe.symlink_to(bad_pkg)
+    with expected_error(ValueError, match="事前確認"):
+        tool.pinned_browser(str(exe))
+    exe.unlink()
+    exe.symlink_to(cli)
+
+    ubuntu = {"ID": "ubuntu", "VERSION_ID": "24.04"}
+    debian = {"ID": "debian", "VERSION_ID": "13"}
+    platform_name, packages = tool.platform_packages(ubuntu, "x86_64")
+    assert platform_name == "ubuntu24.04-x64" and len(packages) == len(set(packages)) == 33
+    assert tool.platform_packages(debian, "x86_64")[1] == [p for p in packages if p != "xfonts-cyrillic"]
+    for release, machine in ((ubuntu, "arm64"), ({"ID": "ubuntu", "VERSION_ID": "99"}, "x86_64")):
+        with expected_error(ValueError, match="事前確認"):
+            tool.platform_packages(release, machine)
+
+    def completed(out="", code=0, err=""):
+        return subprocess.CompletedProcess([], code, out, err)
+
+    command = "apt-get update&& apt-get install -y --no-install-recommends " + " ".join(packages)
+    plan = f'sudo -- sh -c "{command}"\n'
+    for wrapper in ("sh -c", "sudo -- sh -c", "su root -c"):
+        tool.check_dependency_plan(completed(f'{wrapper} "{command}"'), packages)
+    for invalid in (
+        completed(plan, 1),
+        completed(plan, err="warning"),
+        completed(command),
+        completed(plan.replace(packages[0], "wrong-package")),
+        completed(plan + "apt-get install extra"),
+    ):
+        with expected_error(ValueError, match="事前確認"):
+            tool.check_dependency_plan(invalid, packages)
+
+    present = [f"{p}:amd64\tamd64\tii \t1:2.3-4" for p in packages]
+    present[-1] = f"{packages[-1]}\tall\tii \t1.0"
+    full = "\n".join(present) + "\n"
+    alternatives = [f"dpkg-query: no packages found matching {p}:all" for p in packages[:-1]]
+    alternatives.append(f"dpkg-query: no packages found matching {packages[-1]}:amd64")
+    absent = "\n".join(alternatives) + "\n"
+    miss = f"dpkg-query: no packages found matching {packages[-1]}:all\n"
+    ready_result = completed(full, 1, absent)
+    assert tool.missing_dependency_packages(ready_result, packages) == []
+    assert tool.missing_dependency_packages(completed("\n".join(present[:-1]), 1, absent + miss), packages) == [
+        packages[-1]
+    ]
+    for status in ("rc ", "hi ", "iU ", "iiR", "un "):
+        assert tool.missing_dependency_packages(
+            completed(full.replace("ii ", status, 1), 1, absent), packages
+        ) == [packages[0]]
+    both = f"{packages[0]}\tall\tii \t1.0\n"
+    invalids = (
+        (completed(full, 2, absent), "query-exit"),
+        (completed(full + "bad", 1, absent), "query-columns"),
+        (completed(full + present[0], 1, absent), "query-duplicate"),
+        (completed(full + both, 1, absent), "query-duplicate"),
+        (completed(full.replace(packages[0], "extra", 1), 1, absent), "query-name"),
+        (completed(full.replace("amd64", "i386", 1), 1, absent), "query-architecture"),
+        (completed(full.replace("\tamd64\t", "\ti386\t", 1), 1, absent), "query-architecture"),
+        (completed(full.replace("\tamd64\t", "\t\t", 1), 1, absent), "query-architecture"),
+        (completed(full.replace("ii ", "unknown", 1), 1, absent), "query-status"),
+        (completed(full.replace("1:2.3-4", "unknown", 1), 1, absent), "query-version"),
+        (completed(full.replace("1:2.3-4", "", 1), 1, absent), "query-version"),
+        (completed(full, 1, "unexpected"), "query-stderr"),
+        (completed(full, 1, absent + miss), "query-stderr"),
+        (completed(full, 1, absent + alternatives[0]), "query-stderr"),
+        (completed(full, 1, absent.replace(":all", ":i386", 1)), "query-stderr"),
+        (completed("\n".join(present[:-1]), 1, absent), "query-inventory"),
+        (completed(full, 0, absent), "query-inventory"),
+    )
+    for invalid, reason in invalids:
+        with expected_error(ValueError, match=rf"事前確認.*\[{reason}\]"):
+            tool.missing_dependency_packages(invalid, packages)
+
+    # 実dpkg-queryの隔離台帳で無修飾名の外国arch混入と明示archによる分離を再現する。
+    db = tmp_path / "dpkg"
+    db.mkdir()
+    (db / "arch").write_text("amd64\ni386\n")
+
+    def stanza(name, arch, *, status="install ok installed", multi=True):
+        return (
+            f"Package: {name}\nStatus: {status}\nArchitecture: {arch}\n"
+            + ("Multi-Arch: same\n" if multi else "")
+            + "Version: 1.0\nDescription: fixture\nMaintainer: Test <test@example.invalid>\n\n"
+        )
+
+    (db / "status").write_text(
+        stanza(packages[0], "amd64")
+        + stanza(packages[0], "i386")
+        + stanza(packages[1], "i386")
+        + stanza(packages[2], "amd64", status="hold ok installed")
+        + stanza(packages[3], "amd64", status="purge ok not-installed")
+        + stanza(packages[-1], "all", multi=False)
+    )
+    actual = [
+        "dpkg-query",
+        f"--admindir={db}",
+        "--show",
+        "--showformat=${binary:Package}\\t${Architecture}\\t${db:Status-Abbrev}\\t${Version}\\n",
+        "--",
+    ]
+    options = dict(capture_output=True, text=True, timeout=tool.PROBE_TIMEOUT, env={**os.environ, "LC_ALL": "C"})
+    unqualified = subprocess.run([*actual, *packages], **options)
+    assert f"{packages[0]}:i386\ti386\tii " in unqualified.stdout
+    observed = subprocess.run([*actual, *tool.dependency_selectors(packages)], **options)
+    assert observed.returncode == 1 and "i386" not in observed.stdout
+    assert tool.missing_dependency_packages(observed, packages) == sorted(
+        set(packages) - {packages[0], packages[-1]}
+    )
+
+    run = Mock(side_effect=[completed("amd64\n"), completed(plan), ready_result])
+    assert tool.dependency_preflight(str(exe), run, release=ubuntu, machine="x86_64") == {
+        "platform": "ubuntu24.04-x64",
+        "required": 33,
+        "missing": [],
+    }
+    assert run.call_args_list[0].args[0] == ["dpkg", "--print-architecture"]
+    assert run.call_args_list[1].args[0] == [str(exe), "install-deps", "chromium", "--dry-run"]
+    selectors = [f"{p}:{arch}" for p in packages for arch in ("amd64", "all")]
+    assert run.call_args_list[2].args[0][-len(selectors) :] == selectors
+    assert all(call.kwargs["timeout"] == tool.PROBE_TIMEOUT for call in run.call_args_list)
+    for invalid in (completed("amd64", 1), completed("i386"), completed("amd64", err="warning")):
+        run = Mock(return_value=invalid)
+        with expected_error(ValueError, match="事前確認"):
+            tool.dependency_preflight(str(exe), run, release=ubuntu, machine="x86_64")
+        assert run.call_count == 1
+
+    launch_run = Mock(return_value=completed("chromium-smoke-ok\n"))
+    assert tool.chromium_ready(str(exe), launch_run) == {
+        "version": "141.0.7390.37",
+        "revision": "1194",
+        "default_and_channel": True,
+    }
+    script = launch_run.call_args.args[0][2]
+    assert "chromium.launch(options)" in script and "browser.close()" in script and "channel:'chromium'" in script
+    assert "文継の起動確認" in script and "browser.version()" in script and "page.route" in script
+    for invalid in (
+        completed("chromium-smoke-ok", 1),
+        completed("wrong"),
+        completed("chromium-smoke-ok", err="warning"),
+    ):
+        with expected_error(RuntimeError, match="実際に起動"):
+            tool.chromium_ready(str(exe), Mock(return_value=invalid))
+
+    command = [str(exe), "install", "chromium", "--with-deps"]
+    ready = {"platform": platform_name, "required": 33, "missing": []}
+    missing = ready | {"missing": [packages[-1]]}
+    for checks, expected_stages in (((ready,), ["install"]), ((missing, ready), ["install-deps", "install"])):
+        report = tmp_path / ("ready-" + str(len(checks)) + ".json")
+        runner = Mock(return_value=completed())
+        checker, launch = Mock(side_effect=checks), Mock(return_value={"version": "fixture"})
+        tool.browser(command, runner, report=report, dependency_check=checker, launch_check=launch)
+        assert [call.args[0][1] for call in runner.call_args_list] == expected_stages
+        assert checker.call_count == len(checks) and launch.call_count == 1
+        observed = json.loads(report.read_text())
+        assert observed["status"] == "成功" and observed["stage"] == "起動確認"
+        assert observed["dependency_checks"] == list(checks) and observed["browser_launch"] == {
+            "version": "fixture"
+        }
+    for checks in (
+        (missing, missing),
+        (missing, ready | {"required": 32}),
+        (missing, ready | {"platform": "other"}),
+    ):
+        runner, launch = Mock(return_value=completed()), Mock()
+        with expected_error(RuntimeError, match="再確認"):
+            tool.browser(command, runner, dependency_check=Mock(side_effect=checks), launch_check=launch)
+        assert [call.args[0][1] for call in runner.call_args_list] == ["install-deps"]
+        launch.assert_not_called()
+    runner, launch = Mock(), Mock()
+    with expected_error(ValueError, match="unknown"):
+        tool.browser(
+            command, runner, dependency_check=Mock(side_effect=ValueError("unknown")), launch_check=launch
+        )
+    runner.assert_not_called()
+    launch.assert_not_called()
+    report = tmp_path / "launch-failure.json"
+    with expected_error(RuntimeError, match="launch"):
+        tool.browser(
+            command,
+            Mock(return_value=completed()),
+            report=report,
+            dependency_check=Mock(return_value=ready),
+            launch_check=Mock(side_effect=RuntimeError("launch")),
+        )
+    observed = json.loads(report.read_text())
+    assert (
+        observed["status"] == "取得失敗" and observed["stage"] == "起動確認" and "browser_launch" not in observed
+    )

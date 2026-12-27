@@ -222,3 +222,56 @@ def test_capacity_construct_reference_and_quota_binding(tmp_path, expected_error
     published = "\n".join(capacity.inventory(template, report["limits"], report["observations"]))
     assert "|同時実行|未取得|アカウント|未取得|未判定|" in published
     assert capacity.validate_report(template, report, source, sha) == report
+
+
+def test_capacity_tag_shape(tmp_path, expected_error):
+    """実資源種別ごとのタグ構造・項目を区別し、不正な形状やタグ非対応資源を管理済みとしない。"""
+    from packages.tools.ci.capacity import management
+
+    source = {"sha": "a" * 40}
+    report = capacity_evidence(tmp_path, source)
+    template = json.loads((tmp_path / "cdk.out/Fumitsugi.template.json").read_text())
+    resources = template["Resources"]
+    # 固定用途・正規タグを持つ既存資源は引き続き受け付ける。
+    assert capacity_report(template, report["measurements"], source, report["template_sha256"]) == report
+    assert (
+        management(resources["Documents7E5B2978"], strict=True)
+        == "Application=Fumitsugi、FumitsugiPurpose=revisions"
+    )
+    for identifier, field, wrong in (
+        ("Documents7E5B2978", "Tags", {"Application": "Fumitsugi", "FumitsugiPurpose": "revisions"}),
+        ("Users0A0EEA89", "UserPoolTags", [{"Key": "Application", "Value": "Fumitsugi"}]),
+    ):
+        wrong_template = deepcopy(template)
+        wrong_template["Resources"][identifier]["Properties"][field] = wrong
+        with expected_error(ValueError, match="管理タグの形式"):
+            capacity_report(wrong_template, report["measurements"], source, report["template_sha256"])
+
+    tags = {"Application": "Fumitsugi", "Private": "非掲載の合成値"}
+    for kind in ("AWS::ApiGatewayV2::Api", "AWS::ApiGatewayV2::Stage"):
+        obj = {"Type": kind, "Properties": {"Tags": tags}}
+        observed = management(obj, strict=True)
+        assert observed == "Application=Fumitsugi、その他1件（値は非掲載）"
+        assert "非掲載の合成値" not in observed
+        obj["Properties"]["Tags"] = [{"Key": key, "Value": value} for key, value in tags.items()]
+        with expected_error(ValueError, match="管理タグの形式"):
+            management(obj, strict=True)
+
+    invalid = [
+        {
+            "Type": "AWS::S3::Bucket",
+            "Properties": {"Tags": [{"Key": "Application", "Value": "Fumitsugi", "unexpected": 1}]},
+        },
+        {
+            "Type": "AWS::Cognito::UserPool",
+            "Properties": {"UserPoolTags": tags, "Tags": [{"Key": "Application", "Value": "Fumitsugi"}]},
+        },
+        {"Type": "AWS::Lambda::Alias", "Properties": {"Tags": tags}},
+        {"Type": "AWS::CDK::Metadata", "Properties": {"UserPoolTags": tags}},
+    ]
+    for obj in invalid:
+        with expected_error(ValueError, match="管理タグの形式"):
+            management(obj, strict=True)
+        assert management(obj) == "管理タグ形式不明"
+    assert management({"Type": "AWS::Lambda::Alias"}, strict=True) == "タグ非対応"
+    assert management({"Type": "AWS::S3::Bucket"}) == "タグ対応・管理タグ未設定"

@@ -1163,6 +1163,13 @@ def test_log_writer_runbook(template, tmp_path, expected_error):
     backend = fixture / "packages/backend/src"
     copytree(root / "packages/backend/src", backend, ignore=lambda *_: ["__pycache__"])
     assert writer_sites(fixture) == sites
+    # 同じ型付き出力の数を保っても、直接ログで別の出力が増えたら台帳を生成しない。
+    untyped = backend / "synthetic_untyped.py"
+    untyped.write_text("def untyped(value):\n    print(value)\n")
+    with expected_error(ValueError, match="型付きEvent以外のLambda直接ログ出力"):
+        write_log_inventory(output, source, spec, source_root=fixture)
+    assert (output / "log-inventory.md").read_text(encoding="utf-8") == report
+    untyped.unlink()
     worker = backend / "worker.py"
     original = worker.read_text(encoding="utf-8")
     for edit in (
@@ -1174,7 +1181,40 @@ def test_log_writer_runbook(template, tmp_path, expected_error):
         with expected_error(ValueError, match="実出力箇所"):
             write_log_inventory(output, source, spec, source_root=fixture)
         assert (output / "log-inventory.md").read_text(encoding="utf-8") == report
+    # 同じemit式と個数だけでは条件が変わったことを見落とす。前後の制御・共通出力も照合する。
+    worker.write_text(original.replace("except Exception:", "except TimeoutError:"), encoding="utf-8")
+    with expected_error(ValueError, match="実出力条件"):
+        write_log_inventory(output, source, spec, source_root=fixture)
+    assert (output / "log-inventory.md").read_text(encoding="utf-8") == report
     worker.write_text(original, encoding="utf-8")
+    for filename, before, after in (
+        ("api.py", "@app.exception_handler(Exception)", "@app.exception_handler(TimeoutError)"),
+        ("operations.py", "if active.get() is not None:", "if active.get() is None:"),
+        ("event_log.py", "logging.ERROR if status >= 500 else logging.INFO", "logging.INFO"),
+        ("outbox.py", 'if not (url := os.environ.get("QUEUE_URL")):', 'if (url := os.environ.get("QUEUE_URL")):'),
+    ):
+        path = backend / filename
+        original_source = path.read_text(encoding="utf-8")
+        changed = original_source.replace(before, after, 1)
+        assert changed != original_source
+        path.write_text(changed, encoding="utf-8")
+        with expected_error(ValueError, match="実出力条件"):
+            write_log_inventory(output, source, spec, source_root=fixture)
+        assert (output / "log-inventory.md").read_text(encoding="utf-8") == report
+        path.write_text(original_source, encoding="utf-8")
+
+    for name, row in source["Resources"].items():
+        if row.get("Properties", {}).get("Handler") in (
+            "handler.handler",
+            "packages.backend.src.worker.migrate",
+            "packages.backend.src.directory.provision",
+        ):
+            changed = deepcopy(source)
+            changed["Resources"][name]["Properties"].pop("LoggingConfig")
+            with expected_error(ValueError, match="AWS実行ログ専用"):
+                write_log_inventory(output, changed, spec)
+            assert (output / "log-inventory.md").read_text(encoding="utf-8") == report
+
     write_log_inventory(output, source, spec, source_root=fixture)
     assert (output / "log-inventory.md").read_text(encoding="utf-8") == report, (
         "[log-runbook] 未変更の生成結果は一致"
@@ -1237,6 +1277,26 @@ def test_incident_delivery_binding(template, tmp_path, monkeypatch, expected_err
         (flow, "StateMachineType", "EXPRESS"),
         (flow, "RoleArn", reporter["Role"]),
     ]
+    reporter_trust = deepcopy(resources[roles[0]]["Properties"]["AssumeRolePolicyDocument"])
+    reporter_trust["Statement"][0]["Principal"] = "*"
+    delivery_trust = deepcopy(resources[roles[1]]["Properties"]["AssumeRolePolicyDocument"])
+    delivery_trust["Statement"][0].pop("Condition")
+    other_account = deepcopy(resources[roles[1]]["Properties"]["AssumeRolePolicyDocument"])
+    other_account["Statement"][0]["Condition"]["StringEquals"]["aws:SourceAccount"] = "222222222222"
+    mutations.extend(
+        [
+            (roles[0], "AssumeRolePolicyDocument", reporter_trust),
+            (roles[1], "AssumeRolePolicyDocument", delivery_trust),
+            (roles[1], "AssumeRolePolicyDocument", other_account),
+            (
+                roles[0],
+                "ManagedPolicyArns",
+                resources[roles[0]]["Properties"]["ManagedPolicyArns"]
+                + ["arn:aws:iam::aws:policy/AdministratorAccess"],
+            ),
+            (roles[1], "ManagedPolicyArns", ["arn:aws:iam::aws:policy/AdministratorAccess"]),
+        ]
+    )
     for name in policy_names:
         policy = deepcopy(resources[name]["Properties"]["PolicyDocument"])
         policy["Statement"][0]["Resource"] = "*"
@@ -1458,6 +1518,9 @@ def test_resource_ownership_inventory(template, tmp_path, expected_error):
         actual = json.loads((output / "Fumitsugi.template.json").read_text())
         paths = verify_assembly_ownership(actual, output)
         assert set(paths) == set(actual["Resources"])
+        for resource in actual["Resources"].values():
+            tags = management(resource, strict=True)
+            assert "Application=Fumitsugi" in tags or tags == "タグ非対応"
         assembled[enabled] = paths
         if enabled:
             assert "Metadata" not in actual["Resources"]["CDKMetadata"]
@@ -1910,3 +1973,177 @@ def test_synthetic_entry_worker_binding(template, tmp_path, expected_error):
     path.write_text(json.dumps(distribution_tree))
     assert verify(receipt, original, source, 1, path) == receipt
     assert receipt["scope"] == "synthetic only; production G6 not evaluated"
+
+
+def test_synthetic_origin_secret_binding(template, tmp_path, monkeypatch, expected_error, request):
+    """入口の生成秘密値への参照と、設定不良時も認証入口で拒否する実HTTP境界を独立照合する。"""
+    from copy import deepcopy
+
+    from packages.backend.src import browser_session
+    from packages.backend.src.api import handler
+    from packages.tools.testing.synthetic_lifecycle import expected, handler_event, plan, verify
+    from tests.test_http_contracts import db_snapshot
+
+    source = {"sha": "a" * 40, "repository": "fixture/fumitsugi", "run": "1", "pr": "", "event": "test"}
+    tree = template.to_json()
+    resources = tree["Resources"]
+    for row in resources.values():
+        if row["Type"] == "AWS::Lambda::Function" and row["Properties"]["Handler"] in (
+            "packages.backend.src.api.handler",
+            "packages.backend.src.worker.consume",
+        ):
+            row["Properties"]["Environment"]["Variables"]["FUMITSUGI_SOURCE_SHA"] = source["sha"]
+    config = plan(tree, source["sha"])
+    api, login, secret = (config[key] for key in ("backend", "login", "origin_secret"))
+    assert resources[secret]["Type"] == "AWS::SecretsManager::Secret"
+    assert resources[secret]["Properties"]["GenerateSecretString"] == {"ExcludePunctuation": True}
+    [distribution] = [name for name, row in resources.items() if row["Type"] == "AWS::CloudFront::Distribution"]
+
+    def env(entries, function):
+        return entries[function]["Properties"]["Environment"]["Variables"]
+
+    def header(entries):
+        [origin] = [
+            o
+            for o in entries[distribution]["Properties"]["DistributionConfig"]["Origins"]
+            if any(h["HeaderName"].lower() == "x-fumitsugi-origin" for h in o.get("OriginCustomHeaders", []))
+        ]
+        [field] = [h for h in origin["OriginCustomHeaders"] if h["HeaderName"].lower() == "x-fumitsugi-origin"]
+        return field
+
+    def assign(entries, value):
+        env(entries, api)["ORIGIN_SECRET"] = deepcopy(value)
+        env(entries, login)["ORIGIN_SECRET"] = deepcopy(value)
+        header(entries)["HeaderValue"] = deepcopy(value)
+
+    canonical = {"Fn::Join": ["", ["{{resolve:secretsmanager:", {"Ref": secret}, ":SecretString:::}}"]]}
+    assert env(resources, api)["ORIGIN_SECRET"] == env(resources, login)["ORIGIN_SECRET"] == canonical
+    assert header(resources)["HeaderValue"] == canonical
+    original = tmp_path / "template.json"
+    original.write_text(json.dumps(tree))
+    known = expected(original, source, 1)
+    assert verify(known, original, source, 1, original) == known
+    changed = tmp_path / "changed.json"
+    rejected = []
+    for name in (
+        "empty",
+        "fixed-value",
+        "bad-dynamic",
+        "malformed-reference",
+        "missing-resource",
+        "wrong-resource",
+        "fixed-secret",
+        "missing-generate",
+        "login-mismatch",
+        "origin-mismatch",
+    ):
+        bad = deepcopy(tree)
+        entries = bad["Resources"]
+        if name in ("empty", "fixed-value"):
+            assign(entries, "" if name == "empty" else "synthetic-fixed")
+        elif name in ("bad-dynamic", "malformed-reference"):
+            broken = deepcopy(canonical)
+            broken["Fn::Join"][1][1] = {"Ref": "MissingSecret" if name == "bad-dynamic" else []}
+            assign(entries, broken)
+        elif name == "missing-resource":
+            del entries[secret]
+        elif name == "wrong-resource":
+            entries[secret]["Type"] = "AWS::S3::Bucket"
+        elif name == "fixed-secret":
+            entries[secret]["Properties"]["SecretString"] = "synthetic-fixed"
+        elif name == "missing-generate":
+            entries[secret]["Properties"].pop("GenerateSecretString")
+        elif name == "login-mismatch":
+            env(entries, login)["ORIGIN_SECRET"] = "synthetic-other"
+        else:
+            header(entries)["HeaderValue"] = "synthetic-other"
+        with expected_error(ValueError, match="入口|SecretsManager"):
+            plan(bad, source["sha"])
+        changed.write_text(json.dumps(bad))
+        with expected_error(ValueError, match="入口|SecretsManager"):
+            verify(known, original, source, 1, changed)
+        rejected.append(name)
+    # 生成設定が正しくても、異なる資源参照を合成と実配布で同一とは扱わない。
+    other = deepcopy(tree)
+    entries = other["Resources"]
+    entries["OtherGeneratedSecret"] = deepcopy(entries[secret])
+    different = deepcopy(canonical)
+    different["Fn::Join"][1][1] = {"Ref": "OtherGeneratedSecret"}
+    assign(entries, different)
+    assert plan(other, source["sha"])["origin_secret"] == "OtherGeneratedSecret"
+    changed.write_text(json.dumps(other))
+    with expected_error(ValueError, match="合成試験と配布構成の参照が不一致"):
+        verify(known, original, source, 1, changed)
+    assert known["scope"] == "synthetic only; production G6 not evaluated"
+    assert "IAM・Secrets Manager" in known["not_executed"]
+
+    # 外部SDK・認証サービスへの接続は許さず、実Lambda入口から合成HTTPを処理する。
+    def offline(*args, **kwargs):
+        raise AssertionError("合成入口検査から外部へ接続しない")
+
+    monkeypatch.setattr("botocore.httpsession.URLLib3Session.send", offline)
+    monkeypatch.setattr(browser_session, "urlopen", offline)
+    for key in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    monkeypatch.setenv("WIKI_DB", str(tmp_path / "wiki.db"))
+    monkeypatch.setenv("WIKI_OBJECTS", str(tmp_path / "objects"))
+    monkeypatch.setenv("PORTAL_URL", "https://synthetic.invalid/")
+    monkeypatch.setenv("ORIGIN_SECRET", "synthetic-normal")
+    baseline = db_snapshot()
+    assert handler_event("actor", "/api/me")["statusCode"] == 200
+    assert handler_event("actor", "/api/me", entry=False)["statusCode"] == 403
+    assert db_snapshot() == baseline
+    observed = []
+    for invalid in ("", " "):
+        monkeypatch.setenv("ORIGIN_SECRET", invalid)
+        for supplied in (False, True):
+            api_result = handler_event("actor", "/api/me", entry=supplied)
+            writing = handler_event(
+                "actor",
+                "/api/groups",
+                "POST",
+                {"kind": "部署", "name": "許可されない合成更新", "leaders": ["actor"]},
+                entry=supplied,
+            )
+            assert api_result == writing == {"statusCode": 403, "body": ""}
+            headers = {"origin": "https://synthetic.invalid"}
+            if supplied:
+                headers["x-fumitsugi-origin"] = invalid
+            for method in ("POST", "DELETE"):
+                reply = browser_session.handler(
+                    {
+                        "headers": headers,
+                        "requestContext": {"http": {"method": method}},
+                        "body": json.dumps({"code": "synthetic-code", "verifier": "a" * 43}),
+                    },
+                    None,
+                )
+                assert reply["statusCode"] == 403 and "cookies" not in reply
+            assert db_snapshot() == baseline
+            observed.append({"empty": not invalid, "supplied": supplied, "api": 403, "writing": 403, "login": 403})
+    monkeypatch.delenv("ORIGIN_SECRET")
+    assert handler({"headers": {}}, None) == {"statusCode": 403, "body": ""}
+    reply = browser_session.handler({"headers": {"origin": "https://synthetic.invalid"}}, None)
+    assert reply["statusCode"] == 403 and "cookies" not in reply
+    monkeypatch.setenv("ORIGIN_SECRET", "synthetic-normal")
+    assert handler({"headers": {"x-fumitsugi-origin": None}}, None) == {"statusCode": 403, "body": ""}
+    assert handler_event("actor", "/api/me")["statusCode"] == 200
+    assert db_snapshot() == baseline
+    request.node.user_properties.append(
+        (
+            "synthetic_origin376",
+            json.dumps(
+                {
+                    "static_rejected": rejected,
+                    "different_distribution_rejected": True,
+                    "runtime_rejected": observed,
+                    "missing": [403, 403],
+                    "normal": 200,
+                    "unchanged": True,
+                    "scope": known["scope"],
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )

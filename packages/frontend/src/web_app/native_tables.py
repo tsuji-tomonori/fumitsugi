@@ -313,7 +313,12 @@ def change_table(source, book, identifier, action, position=None):
         result["tables"].append(clone)
         return line_insert(source, end if position is None else position, clone["id"]), result
     if action == "delete":
+        if any(chart["table"] == identifier for chart in result.get("chart_views", [])):
+            raise ValueError("この表を参照するグラフは先に削除してください。")
         result["tables"].remove(table)
+        result.setdefault("removed_tables", []).append(identifier)
+        if len(result["removed_tables"]) > 100:
+            raise ValueError("表の削除記録の上限です。管理者へ確認してください。")
         return source[:start] + source[end:], result
     if action != "move" or position is None or start <= position <= end:
         raise ValueError("移動先を選択してください。")

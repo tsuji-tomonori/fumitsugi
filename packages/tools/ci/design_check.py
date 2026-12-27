@@ -33,6 +33,7 @@ INPUTS = (
     "browser.jsonl",
     RUN_RECEIPT.name,
     BROWSER_TRACE.name,
+    "guide-node-ranges.json",
     BROWSER_COVERAGE.name,
     NATIVE_BROWSER.name,
     "native-browser-inputs.json",

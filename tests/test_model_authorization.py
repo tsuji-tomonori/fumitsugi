@@ -267,25 +267,14 @@ def test_model_case_coverage(tmp_path, expected_error):
     from packages.tools.testing.operations_policy96 import (
         OPERATIONS,
         expected_cases,
-        expected_status,
         extract_operations96,
     )
 
     assert {value[2] for value in OPERATIONS.values()} <= ids
     expected = expected_cases()
-    rows = [
-        {
-            "actor": actor,
-            "operation": operation,
-            "expected": allowed,
-            "allowed": allowed,
-            "status": expected_status(actor, operation),
-            "screen": OPERATIONS[operation][0],
-            "route": OPERATIONS[operation][1],
-            "condition": OPERATIONS[operation][2],
-        }
-        for (actor, operation), allowed in expected.items()
-    ]
+    from tests.operations_policy96 import synthetic_receipt
+
+    rows = [synthetic_receipt(actor, operation) for actor, operation in expected]
     path = tmp_path / "synthetic-96.xml"
 
     def record(values):
@@ -1161,3 +1150,190 @@ def test_native_cedar96(client, monkeypatch, request, expected_error):
     with expected_error(ValueError, match="確定属性"):
         validate(wrong)
     request.node.user_properties.append(("native_observations96", json.dumps(rows, ensure_ascii=False)))
+
+
+@pytest.mark.parametrize("projection", ["shelf", "access-tasks"])
+def test_approval_and_shelf_current_authority_handoff(client, monkeypatch, request, projection):
+    """お気に入りと承認タスクの取得後に別要求で権限が失われた場合も旧主体への投影を返さない。"""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from fastapi import Request
+
+    from packages.backend.src import activity
+    from packages.database.src import store
+    from tests.test_http_contracts import db_snapshot
+
+    def identity(req: Request):
+        subject = req.headers["X-Test-Actor"]
+        return subject, False, False
+
+    app.dependency_overrides[principal] = identity
+
+    def call(actor, method, path, status=200, **kwargs):
+        response = client.request(method, path, headers={"X-Test-Actor": actor}, **kwargs)
+        assert response.status_code == status, response.text
+        return response.json()
+
+    with store.connect() as conn:
+        assert conn.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    # close the actual test connection after the journal setting commits
+    conn.close()
+    project = call(
+        "owner",
+        "POST",
+        "/api/groups",
+        201,
+        json={
+            "kind": "プロジェクト",
+            "name": "独立認可試験",
+            "leaders": ["owner", "reviewer"],
+            "members": [],
+        },
+    )
+    doc = call(
+        "owner",
+        "POST",
+        "/api/documents",
+        201,
+        json={
+            "project": project["id"],
+            "steps": [],
+            "request_access": True,
+            "access_steps": ["project_leader"],
+        },
+    )
+    url = "/api/documents/" + doc["id"]
+    published = call(
+        "owner",
+        "POST",
+        url + "/revisions",
+        201,
+        json={
+            "expected": doc["sequence"],
+            "title": "限定された原本題名",
+            "sections": [{"heading": "手順", "text": "限定された原本本文"}],
+        },
+    )
+    grant = call("reader", "POST", url + "/access-requests", 201)
+    approved = call(
+        "reviewer",
+        "POST",
+        "/api/access-requests/" + grant["id"] + "/votes",
+        json={"expected": grant["generation"], "accept": True},
+    )
+    assert approved["status"] == "承認済み"
+    assert call(
+        "reader", "PUT", "/api/shelf/" + doc["id"], json={"action": "追加", "revision": published["published"]}
+    ) == {"favorite": True}
+    pending = call("applicant", "POST", url + "/access-requests", 201)
+    assert pending["status"] == "承認待ち"
+
+    if projection == "shelf":
+        subject, route, params = "reader", "/api/shelf", {"kind": "お気に入り"}
+        target, expected_field = doc["id"], "id"
+        original = activity.shelf
+        owner, member = activity, "shelf"
+
+        def change():
+            return call(
+                "owner",
+                "POST",
+                "/api/access-requests/" + approved["id"] + "/revocation",
+                json={"expected": approved["generation"]},
+            )
+    else:
+        subject, route, params = "reviewer", "/api/access-requests", {}
+        target, expected_field = pending["id"], "id"
+        original = Wiki.access_requests
+        owner, member = Wiki, "access_requests"
+
+        def change():
+            return call(
+                "owner",
+                "PUT",
+                "/api/groups/" + project["id"],
+                json={
+                    "kind": project["kind"],
+                    "name": project["name"],
+                    "leaders": ["owner"],
+                    "members": [],
+                    "expected": project["generation"],
+                },
+            )
+
+    def facts():
+        with store.transaction() as db:
+            current = db.get("doc", doc["id"])
+            group = db.get("group", project["id"])
+            access = db.get("access", approved["id"] if projection == "shelf" else pending["id"])
+            # 独立期待は固定した試験の単段project_leader経路に限定し、製品の認可関数を使わない。
+            assert current["access_steps"] == access["steps"] == ["project_leader"]
+            assert access["document"] == doc["id"]
+            if projection == "shelf":
+                permitted = (
+                    access["author"] == subject
+                    and access["status"] == "承認済み"
+                    and access["epoch"] == current.get("access_epoch", 0)
+                    and access["votes"] == ["reviewer"]
+                    and "reviewer" in group["leaders"]
+                )
+            else:
+                permitted = (
+                    subject != access["author"]
+                    and access["status"] == "承認待ち"
+                    and subject in group["leaders"]
+                    and access["votes"] == []
+                )
+            return {
+                "subject": subject,
+                "leaders": group["leaders"],
+                "grant": access["status"],
+                "generation": access["generation"],
+                "epoch": access["epoch"],
+                "allowed": permitted,
+            }
+
+    before_facts = facts()
+    assert before_facts["allowed"] is True
+    visible = call(subject, "GET", route, params=params)
+    assert any(row[expected_field] == target for row in visible)
+    if projection == "access-tasks":
+        assert next(row for row in visible if row["id"] == target)["can_vote"] is True
+    entered, committed = Event(), Event()
+    passes = []
+    writer_snapshot = []
+    receipt = {"projection": projection, "before": before_facts}
+
+    def paused(*args, **kwargs):
+        result = original(*args, **kwargs)
+        passes.append([r[expected_field] for r in result])
+        if len(passes) == 1:
+            assert target in passes[0]
+            entered.set()
+            assert committed.wait(5)
+        return result
+
+    def writer():
+        assert entered.wait(5)
+        try:
+            change()
+            writer_snapshot.append(db_snapshot())
+        finally:
+            committed.set()
+
+    before_rows = db_snapshot()
+    with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=1) as pool:
+        patch.setattr(owner, member, paused)
+        future = pool.submit(writer)
+        final = call(subject, "GET", route, params=params)
+        future.result(timeout=10)
+    after_facts = facts()
+    assert after_facts["allowed"] is False and writer_snapshot[0] != before_rows
+    assert all(row[expected_field] != target for row in final), (projection, final)
+    assert len(passes) == 2 and target not in passes[-1]
+    assert db_snapshot() == writer_snapshot[0]
+    assert "限定された原本題名" not in json.dumps(final, ensure_ascii=False)
+    assert call(subject, "GET", route, params=params) == final
+    receipt.update(after=after_facts, rechecks=len(passes), status=200, reader_writes=0)
+    request.node.user_properties.append(("authority_handoff308", json.dumps(receipt, ensure_ascii=False)))

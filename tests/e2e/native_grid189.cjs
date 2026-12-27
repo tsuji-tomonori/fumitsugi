@@ -90,6 +90,17 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     assert.equal(await page.locator('[data-inline-row="1"][data-inline-column="1"] button').evaluate(el=>document.activeElement===el),true);
     assert.equal(await page.locator('[data-inline-row="1"][data-inline-column="1"]').getAttribute("aria-selected"),"true");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const beforeDirty=await page.locator("#native-book").inputValue(),dirtyWrites=[];
+    const observeDirty=r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))dirtyWrites.push(r.url())};
+    page.on("request",observeDirty);
+    await button("表を拡大表示").click();await button("セルを編集").click();
+    const uncommitted=page.locator("#grid-value");await uncommitted.fill("未確定の入力");
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.dismiss()});
+    await button("表の編集を取消").click();assert.equal(await uncommitted.isVisible(),true);assert.equal(await uncommitted.inputValue(),"未確定の入力","[grid-cell-discard-kept]");
+    page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.accept()});
+    await button("表の編集を取消").click();assert.equal(await page.locator("#native-grid-dialog").isVisible(),false);
+    assert.equal(await page.locator("#native-book").inputValue(),beforeDirty);assert.deepEqual(dirtyWrites,[]);page.off("request",observeDirty);
+    assert.equal(await page.locator('[data-inline-row="1"][data-inline-column="1"] button').evaluate(el=>document.activeElement===el),true);
     await button("Markdown原文").click();
     await body.evaluate(el=>el.setSelectionRange(4,7));
     await page.locator("#native-tools summary").click();
@@ -156,6 +167,19 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     assert.equal(await cell(1,1).locator("..").getAttribute("aria-rowindex"),"3");
     assert.equal(await grid.getByRole("columnheader").filter({hasText:/^B/}).count(),1);
     assert.equal(await grid.getByRole("rowheader").filter({hasText:/^2/}).count(),1,"[grid189-aria-position]");
+    // DOM属性だけでなく、Chromiumが支援技術へ渡すAXツリー自体を照合する。
+    const accessibility=await context.newCDPSession(page);
+    try{
+      const {nodes}=await accessibility.send("Accessibility.getFullAXTree");
+      const active=nodes.filter(n=>!n.ignored&&n.role?.value==="gridcell"&&n.name?.value==="B2 旧入力");
+      assert.equal(active.length,1);
+      assert.equal(active[0].properties?.find(p=>p.name==="selected")?.value.value,true);
+      const other=nodes.filter(n=>!n.ignored&&n.role?.value==="gridcell"&&n.name?.value==="C2 空欄");
+      assert.equal(other.length,1);
+      assert.equal(other[0].properties?.find(p=>p.name==="selected")?.value.value,false);
+      for(const [role,initial] of [["rowheader","2"],["columnheader","B"]])
+        assert.ok(nodes.some(n=>!n.ignored&&n.role?.value===role&&new RegExp("^"+initial+"(?: |$)").test(n.name?.value||"")),"[grid189-ax-tree]");
+    }finally{await accessibility.detach();}
     if(!mobile){
       await page.keyboard.press("Shift+ArrowRight");
       assert.match(await page.locator("#grid-message").innerText(),/B2:C2/);
@@ -173,6 +197,14 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
       await page.locator("#grid-value").press("Escape");
       assert.equal(await cell(1,1).innerText(),"旧入力","[grid189-keyboard-cancel]");
       assert.equal(await dialog.evaluate(el=>el.open),true);
+      await page.keyboard.press("F2");
+      await page.locator("#grid-value").fill("Tabで確定した一時入力");
+      await page.locator("#grid-value").press("Tab");
+      assert.equal(await cell(1,1).innerText(),"Tabで確定した一時入力");
+      assert.equal(await cell(1,2).getAttribute("tabindex"),"0");
+      await button("行列・セルの操作を元に戻す").click();
+      assert.equal(await cell(1,1).innerText(),"旧入力","[grid189-edit-tab]");
+      await select(1,1);
       await page.keyboard.press("F2");
     }else{
       await button("タッチ範囲の終点を選択").tap();
@@ -284,6 +316,14 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     assert.equal(await cell(2,2).count(),0);
     await button("列を再表示").click();
     assert.equal(await cell(2,2).innerText(),"日本語\n=1+2");
+    // 値がある選択列の削除取消は、列位置・寸法・値の維持を要求する。
+    const columnBefore=await cell(2,2).evaluate(el=>[el.style.width,el.style.height]);
+    const countBefore=await grid.getByRole("columnheader").count();
+    page.once("dialog",prompt=>prompt.dismiss());
+    await button("列を削除").click();
+    assert.equal(await grid.getByRole("columnheader").count(),countBefore);
+    assert.equal(await cell(2,2).innerText(),"日本語\n=1+2");
+    assert.deepEqual(await cell(2,2).evaluate(el=>[el.style.width,el.style.height]),columnBefore,"[grid189-column-delete-cancel]");
     if(!mobile){
       const handle=grid.getByRole("button",{name:"C列の幅を調整"});
       await handle.scrollIntoViewIfNeeded();
@@ -318,7 +358,24 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
     assert.equal(await dialog.evaluate(e=>e.classList.contains("native-grid-expanded")),true);
     assert.ok(await dialog.evaluate(e=>e.getBoundingClientRect().width <= innerWidth));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    if(mobile) assert.ok(await grid.evaluate(e=>e.scrollWidth>e.clientWidth));
+    if(mobile){
+      assert.ok(await grid.evaluate(e=>e.scrollWidth>e.clientWidth));
+      // 実際に表内がスクロールする一方、本文・viewportは横に移動しない。
+      const horizontal=await grid.evaluate(async el=>{
+        const initial=el.scrollLeft, outer=[window.scrollX,document.documentElement.scrollLeft,document.body.scrollLeft];
+        el.scrollLeft=0;
+        await new Promise(requestAnimationFrame);
+        const start=el.scrollLeft;
+        el.scrollLeft=el.scrollWidth-el.clientWidth;
+        await new Promise(requestAnimationFrame);
+        const end=el.scrollLeft, actualOuter=[window.scrollX,document.documentElement.scrollLeft,document.body.scrollLeft];
+        el.scrollLeft=initial;
+        return {start,end,outer,actualOuter};
+      });
+      assert.ok(horizontal.end>horizontal.start,"[grid189-horizontal-scroll]");
+      assert.deepEqual(horizontal.actualOuter,horizontal.outer);
+      assert.deepEqual(horizontal.outer,[0,0,0]);
+    }
     if(width===1280){
       await select(0,0);
       await page.keyboard.press("Control+ArrowDown");
@@ -365,6 +422,7 @@ module.exports=async function nativeGrid189(browser, origin, width, external, er
       await dialog.getByText("列の操作",{exact:true}).click();
       await button("列を再表示").tap();
       assert.equal(await cell(2,2).innerText(),"日本語\n=1+2");
+      page.once("dialog",prompt=>{assert.match(prompt.message(),/未保存の表編集/);return prompt.accept()});
       await button("表の編集を取消").tap();
       const latest=(await api("documents/"+doc.id+"/personal-draft")).draft;
       assert.equal(latest.spreadsheet.tables[0].sheets[0].columns[2].hidden,true);
@@ -481,11 +539,18 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
     const name=page.locator("#native-name"), rows=page.locator("#native-rows"), cols=page.locator("#native-columns");
     const create=button("カーソル位置に表計算を挿入");
     const badName="😀".repeat(201), validName="😀".repeat(200);
+    assert.equal(await page.locator('label[for="native-name"] .required').isVisible(),true,"[native-name-action-required]");
+    assert.equal(await name.getAttribute("aria-required"),"true");assert.equal(await name.getAttribute("required"),null);
+    await name.fill("　");await create.click();
+    await page.locator("#native-status").filter({hasText:"表名を入力"}).waitFor();
+    assert.equal(await name.inputValue(),"　");assert.equal(await name.getAttribute("aria-invalid"),"true");
+    assert.equal(await name.evaluate(e=>document.activeElement===e),true);assert.deepEqual(await book(),initialBook);assert.deepEqual(writes,[]);
     await name.fill(badName);
     assert.equal(await name.inputValue(),badName,"[native-name-codepoint-retained]");
     await create.click();
     await page.locator("#native-status").filter({hasText:"表名は200文字以内"}).waitFor();
     assert.equal(await name.inputValue(),badName);
+    assert.equal(await name.evaluate(e=>document.activeElement===e),true);assert.equal(await name.getAttribute("aria-invalid"),"true");
     await capture(page,"native-grid-input-name",name);
     assert.deepEqual(await book(),initialBook);
     assert.equal(await body.inputValue(),initialBody);
@@ -505,6 +570,7 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
     const created=await book();
     assert.equal(created.tables.length,initialBook.tables.length+1);
     assert.equal(created.tables.at(-1).name,validName,"[native-name-codepoint-boundary]");
+    assert.equal(await name.getAttribute("aria-invalid"),null);assert.deepEqual(writes,[]);
     assert.equal(created.tables.at(-1).sheets[0].rows.length,1);
     assert.equal(created.tables.at(-1).sheets[0].columns.length,1);
     await tools.locator("summary").click();
@@ -519,14 +585,20 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
     await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
     await page.locator("#rich-status").filter({hasText:"8,000文字以内"}).waitFor();
     assert.equal(await input.inputValue(),over);
+    assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true,"[native-inline-value-focus]");
     assert.deepEqual(await book(),beforeInline);
     await inline.locator("select").selectOption("number");
     await input.fill("1000000000000001");
     await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
     await page.locator("#rich-status").filter({hasText:"数値として入力できません"}).waitFor();
     assert.equal(await input.inputValue(),"1000000000000001");
+    assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true);
     assert.deepEqual(await book(),beforeInline);
-    await input.fill("1000000000000000");
+    for(const [kind,value] of [["date","2026-02-30"],["time","24:00"],["boolean","yes"]]){
+      await inline.locator("select").selectOption(kind);await input.fill(value);await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
+      assert.equal(await input.inputValue(),value);assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true);assert.deepEqual(await book(),beforeInline);assert.deepEqual(writes,[]);
+    }
+    await inline.locator("select").selectOption("number");await input.fill("1000000000000000");
     await inline.getByRole("button",{name:"A1 セル入力を確定"}).click();
     assert.equal((await book()).tables.find(table=>table.id===originalId).sheets[0].cells.find(cell=>cell.row==="r1"&&cell.column==="c1").input.value,1000000000000000,"[native-inline-number-boundary]");
     await inline.getByRole("button").click();
@@ -548,6 +620,7 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
     await button("セル入力を確定").click();
     await page.locator("#grid-message").filter({hasText:"8,000文字以内"}).waitFor();
     assert.equal(await input.inputValue(),over,"[native-grid-codepoint-retained]");
+    assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true,"[native-grid-value-focus]");
     await capture(page,"native-grid-input-cell",input);
     await input.fill(exact);
     await button("セル入力を確定").click();
@@ -558,8 +631,13 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
     await button("セル入力を確定").click();
     await page.locator("#grid-message").filter({hasText:"数値として入力できません"}).waitFor();
     assert.equal(await input.inputValue(),"1000000000000001");
+    assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true);
     await capture(page,"native-grid-input-number",input);
-    await input.fill("1000000000000000");
+    for(const [kind,value] of [["date","2026-02-30"],["time","24:00"],["boolean","yes"]]){
+      await page.locator("#grid-value-kind").selectOption(kind);await input.fill(value);await button("セル入力を確定").click();
+      assert.equal(await input.inputValue(),value);assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true);assert.deepEqual(writes,[]);
+    }
+    await page.locator("#grid-value-kind").selectOption("number");await input.fill("1000000000000000");
     await button("セル入力を確定").click();
     assert.equal(await cell(1,1).innerText(),"1000000000000000","[native-grid-number-boundary]");
     for(const [axis,label,length] of [
@@ -568,19 +646,25 @@ module.exports.inputBounds=async function nativeInputBounds(page,capture=async()
     ]){
       await dialog.getByText(label+"の操作",{exact:true}).click();
       const dimension=page.locator("#grid-size-"+axis), freeze=page.locator("#grid-frozen-"+axis);
-      for(const bad of ["0","2001"]){
+      for(const field of [dimension,freeze]){
+        const id=await field.getAttribute("id");assert.equal(await dialog.locator('label[for="'+id+'"] .required').isVisible(),true);
+        assert.equal(await field.getAttribute("aria-required"),"true");assert.equal(await field.getAttribute("required"),null);
+      }
+      for(const bad of ["","0","2001"]){
         await dimension.fill(bad);await button(label+"の寸法を設定").click();
         await page.locator("#grid-message").filter({hasText:"寸法は1〜2000px"}).waitFor();
         assert.equal(await dimension.inputValue(),bad);
+        assert.equal(await dimension.getAttribute("aria-invalid"),"true");assert.equal(await dimension.evaluate(e=>document.activeElement===e),true,"[grid-dimension-action-focus]");
         if(axis==="row"&&bad==="0") await capture(page,"native-grid-input-dimension",dimension);
       }
-      await dimension.fill(axis==="row"?"1":"2000");await button(label+"の寸法を設定").click();
-      for(const bad of ["-1",String(length+1)]){
+      await dimension.fill(axis==="row"?"1":"2000");await button(label+"の寸法を設定").click();assert.equal(await dimension.getAttribute("aria-invalid"),null);
+      for(const bad of ["","-1",String(length+1)]){
         await freeze.fill(bad);await button(label+"の固定を設定").click();
         await page.locator("#grid-message").filter({hasText:"固定する行列数を確認"}).waitFor();
         assert.equal(await freeze.inputValue(),bad,"[native-grid-freeze-retained]");
+        assert.equal(await freeze.getAttribute("aria-invalid"),"true");assert.equal(await freeze.evaluate(e=>document.activeElement===e),true,"[grid-freeze-action-focus]");
       }
-      await freeze.fill(String(length));await button(label+"の固定を設定").click();
+      await freeze.fill(String(length));await button(label+"の固定を設定").click();assert.equal(await freeze.getAttribute("aria-invalid"),null);
       await freeze.fill("1");await button(label+"の固定を設定").click();
     }
     await button("本文へ反映して戻る").click();
@@ -793,6 +877,8 @@ module.exports.pasteBounds=async function pasteBounds(page,origin,api,project){
       await input.fill(raw);await button("TSVを値として貼り付け").click();
       await page.locator("#grid-message").filter({hasText:message}).waitFor();
       assert.equal(await input.inputValue(),raw,"[grid-paste-invalid-input-kept]");
+      if(message!=="保存容量"){assert.equal(await input.getAttribute("aria-invalid"),"true");assert.equal(await input.evaluate(e=>document.activeElement===e),true,"[grid-tsv-parser-focus]")}
+      else assert.equal(await input.getAttribute("aria-invalid"),null,"正本の表容量超過とTSV構文エラーを区別する");
       assert.equal(await first.innerText(),"先頭");
       assert.equal(await book.inputValue(),original);
     }

@@ -1778,7 +1778,7 @@ def test_native_rule_http_boundaries(client, checked_response, monkeypatch, tmp_
             assert all(rule["range"] == area(1, 50, 1, 100) for rule in sheet["protections"])
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 403
+    assert len(body_inventory(specification)) == 519
     altered = deepcopy(specification)
     altered["components"]["schemas"]["ValidationRule"]["allOf"].pop()
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2326,7 +2326,7 @@ def test_native_layout_http_boundaries(client, checked_response, monkeypatch, tm
     login("owner")
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 403
+    assert len(body_inventory(specification)) == 519
     altered = deepcopy(specification)
     altered["components"]["schemas"]["Table"]["properties"]["removed_sheets"]["maxItems"] += 1
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -2685,7 +2685,7 @@ def test_personal_draft_retry_http(client, checked_response, monkeypatch, tmp_pa
         assert snapshot() == before
 
     specification = app.openapi()
-    assert len(body_inventory(specification)) == 403
+    assert len(body_inventory(specification)) == 519
     altered = deepcopy(specification)
     altered["components"]["schemas"]["PersonalDraft"]["properties"]["retry_id"]["anyOf"][0]["pattern"] = ".*"
     with expected_error(ValueError, match="本文入力スキーマの境界"):
@@ -3394,3 +3394,586 @@ def test_directory_dependency_boundary(client, checked_response, monkeypatch, tm
         )
         with expected_error(ValueError, match="依存先の異常返答"):
             negative_operations(spec)
+
+
+@pytest.mark.parametrize("operation", ["publication", "access"])
+@pytest.mark.parametrize("accept", [True, False], ids=["approve", "return"])
+def test_decision_boolean_input_contract(client, monkeypatch, tmp_path, request, operation, accept):
+    """公開・閲覧の確定判断にはJSON真偽値だけを許し、型外の値で旧公開版・申請・監査を変更しない。"""
+    import json
+    from pathlib import Path
+
+    from packages.tools.testing.request_contract import validation_body
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, False)
+
+    def call(method, path, status, body=None):
+        response = client.request(method, path, json=body)
+        assert response.status_code == status, (method, path, response.status_code, response.text)
+        return response.json()
+
+    def snapshot():
+        return {(row[0], row[1]): (row[2], row[3]) for row in db_snapshot()}, {
+            file.name: file.read_bytes() for file in Path(tmp_path, "objects").glob("*") if file.is_file()
+        }
+
+    login("owner")
+    project = call(
+        "POST",
+        "/api/groups",
+        201,
+        {"name": "真偽型検証", "kind": "プロジェクト", "leaders": ["owner", "approver"]},
+    )["id"]
+    settings = {"project": project}
+    if operation == "access":
+        settings["access_steps"] = ["project_leader"]
+    document = call("POST", "/api/documents", 201, settings)
+    path = "/api/documents/" + document["id"]
+    old = call(
+        "POST",
+        path + "/revisions",
+        201,
+        {
+            "title": "旧公開版",
+            "expected": document["sequence"],
+            "sections": [{"heading": "手順", "text": "確定した旧本文"}],
+            "attachments": [{"name": "manual.txt", "data": "YWJj"}],
+        },
+    )
+    assert old["published"] and old["draft"] is None
+    if operation == "publication":
+        configured = call(
+            "PUT",
+            path + "/settings",
+            200,
+            {"project": project, "steps": ["project_leader"], "expected": old["sequence"]},
+        )
+        pending = call(
+            "POST",
+            path + "/revisions",
+            201,
+            {
+                "title": "審査版",
+                "expected": configured["sequence"],
+                "sections": [{"heading": "手順", "text": "未承認本文"}],
+            },
+        )
+        assert pending["draft"] and pending["published"] == old["published"]
+        route = path + "/votes"
+        body = {"revision": pending["draft"], "expected": pending["sequence"]}
+        model = "Vote"
+        schema_path = "/api/documents/{key}/votes"
+    else:
+        login("reader")
+        assert client.get(path).status_code == 404
+        pending = call("POST", path + "/access-requests", 201)
+        assert pending["status"] == "承認待ち" and pending["votes"] == []
+        route = "/api/access-requests/" + pending["id"] + "/votes"
+        body = {"expected": pending["generation"]}
+        model = "AccessVote"
+        schema_path = "/api/access-requests/{key}/votes"
+
+    spec = app.openapi()
+    contract = spec["components"]["schemas"][model]
+    assert contract["properties"]["accept"]["type"] == "boolean" and "accept" in contract["required"]
+    assert spec["paths"][schema_path]["post"]["requestBody"]["required"] is True
+    login("approver")
+    before = snapshot()
+    records = []
+    for value in (("yes" if accept else "false"), 1, 0, "true", "no", 1.0, None, [], {}):
+        response = client.post(route, json=body | {"accept": value})
+        result = response.json()
+        after = snapshot()
+        changed = sorted(
+            key for key in before[0].keys() | after[0].keys() if before[0].get(key) != after[0].get(key)
+        )
+        record = {
+            "operation": operation,
+            "submitted": value,
+            "status": response.status_code,
+            "changed": changed,
+            "objects_unchanged": before[1] == after[1],
+        }
+        request.node.user_properties.append(("decision_boolean320", json.dumps(record, ensure_ascii=False)))
+        records.append(record)
+        assert response.status_code == 422, record
+        assert response.headers["content-type"] == "application/json"
+        assert validation_body(result)
+        assert [(item["loc"], item["type"]) for item in result["detail"]] == [(["body", "accept"], "bool_type")]
+        assert not {"location", "set-cookie", "content-disposition"} & set(response.headers)
+        assert after == before and not changed
+    assert len(records) == 9
+
+    decided = call("POST", route, 200, body | {"accept": accept})
+    after = snapshot()
+    assert after[1] == before[1]
+    login("reader")
+    if operation == "publication":
+        assert decided["published"] == (pending["draft"] if accept else old["published"])
+        assert decided["draft"] is None and decided["sequence"] == pending["sequence"] + 1
+        current = call("GET", path, 200)
+        assert current["id"] == decided["published"]
+        assert current["title"] == ("審査版" if accept else "旧公開版")
+        expected_kind = "承認" if accept else "差戻し"
+    else:
+        assert decided["status"] == ("承認済み" if accept else "差戻し")
+        assert decided["generation"] == pending["generation"] + 1
+        assert client.get(path).status_code == (200 if accept else 404)
+        expected_kind = "閲覧承認" if accept else "閲覧差戻し"
+    audits = [
+        json.loads(value[1]) for key, value in after[0].items() if key[0] == "audit" and key not in before[0]
+    ]
+    matching = [row for row in audits if row["kind"] == expected_kind]
+    assert len(matching) == 1 and matching[0]["actor"] == "approver" and matching[0]["document"] == document["id"]
+
+
+@pytest.mark.parametrize("operation", ["create", "settings", "preview", "review"])
+def test_reading_policy_and_fact_boolean_contract(client, monkeypatch, tmp_path, request, operation):
+    """閲覧方式と規程への適合判定をJSON真偽値に限定し、誤入力で公開範囲や検査結果を変更しない。"""
+    import json
+
+    from packages.tools.testing.request_contract import validation_body
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+
+    def login(subject):
+        app.dependency_overrides[principal] = lambda: (subject, False, subject == "owner")
+
+    def call(method, path, status, body=None):
+        response = client.request(method, path, json=body)
+        assert response.status_code == status, (method, path, response.status_code, response.text)
+        return response.json()
+
+    def snapshot():
+        return {(row[0], row[1]): (row[2], row[3]) for row in db_snapshot()}, {
+            file.name: file.read_bytes() for file in (tmp_path / "objects").glob("*") if file.is_file()
+        }
+
+    login("owner")
+    project = call(
+        "POST",
+        "/api/groups",
+        201,
+        {"name": "閲覧と適合", "kind": "プロジェクト", "leaders": ["owner", "approver"]},
+    )["id"]
+    call(
+        "POST",
+        "/api/groups",
+        201,
+        {"name": "閲覧候補", "kind": "部署", "leaders": ["owner"], "members": ["reader"]},
+    )
+    doc = call("POST", "/api/documents", 201, {"project": project, "request_access": True})
+    path = "/api/documents/" + doc["id"]
+    published = call(
+        "POST",
+        path + "/revisions",
+        201,
+        {
+            "title": "申請制の原本",
+            "expected": doc["sequence"],
+            "sections": [{"heading": "節", "text": "証拠になる確定本文"}],
+            "attachments": [{"name": "manual.txt", "data": "YWJj"}],
+        },
+    )
+    assert published["published"] and published["draft"] is None
+    login("reader")
+    assert client.get(path).status_code == 404
+    login("owner")
+    settings = {"project": project, "expected": published["sequence"]}
+    if operation == "create":
+        method, route = "POST", "/api/documents"
+        field = ["body", "request_access"]
+    elif operation == "settings":
+        method, route = "PUT", path + "/settings"
+        field = ["body", "request_access"]
+    elif operation == "preview":
+        method, route = "POST", path + "/approval-preview"
+        field = ["body", "settings", "request_access"]
+    else:
+        rule = call("POST", "/api/rules", 201, {"project": project, "title": "規程", "checks": ["観点"]})
+        login("approver")
+        call("POST", "/api/rules/" + rule["id"] + "/approve", 200)
+        method, route = "POST", "/api/rules/" + rule["id"] + "/reviews"
+        field = ["body", "facts", 0, "holds"]
+        fact = {
+            "check": "観点",
+            "document": doc["id"],
+            "revision": published["published"],
+            "section": 1,
+            "quote": "証拠になる確定本文",
+        }
+
+    def body(value):
+        if operation == "create":
+            return {"project": project, "request_access": value}
+        if operation == "settings":
+            return settings | {"request_access": value}
+        if operation == "preview":
+            return {"applicant": "reader", "settings": settings | {"request_access": value}}
+        return {"facts": [fact | {"holds": value}]}
+
+    schema = app.openapi()["components"]["schemas"]
+    assert schema["Document"]["properties"]["request_access"]["type"] == "boolean"
+    assert schema["Document"]["properties"]["request_access"]["default"] is False
+    assert schema["Fact"]["properties"]["holds"]["type"] == "boolean" and "holds" in schema["Fact"]["required"]
+    before = snapshot()
+    values = (
+        ("yes", "false", 0, 1, 1.0, None, [], {})
+        if operation == "review"
+        else ("false", "yes", 0, 1, 1.0, None, [], {})
+    )
+    for value in values:
+        response = client.request(method, route, json=body(value))
+        result = response.json()
+        after = snapshot()
+        changed = sorted(
+            key for key in before[0].keys() | after[0].keys() if before[0].get(key) != after[0].get(key)
+        )
+        record = {
+            "operation": operation,
+            "submitted": value,
+            "status": response.status_code,
+            "changed": changed,
+            "objects_unchanged": after[1] == before[1],
+        }
+        if operation == "settings":
+            login("reader")
+            record["reader_status"] = client.get(path).status_code
+            login("owner")
+        if operation == "preview" and response.status_code == 200:
+            record["preview_requires_access"] = result["candidate"]["requires_access"]
+        if operation == "review" and response.status_code == 201:
+            record["verdict"] = result["verdict"]
+        request.node.user_properties.append(("boolean_policy322", json.dumps(record, ensure_ascii=False)))
+        assert response.status_code == 422, record
+        assert response.headers["content-type"] == "application/json" and validation_body(result)
+        assert [(item["loc"], item["type"]) for item in result["detail"]] == [(field, "bool_type")]
+        assert not {"location", "set-cookie", "content-disposition"} & set(response.headers)
+        assert snapshot() == after == before
+        if operation == "settings":
+            assert record["reader_status"] == 404
+
+    if operation == "create":
+        for flag in (None, False, True):
+            candidate = {"project": project} if flag is None else body(flag)
+            created = call(method, route, 201, candidate)
+            target = "/api/documents/" + created["id"]
+            saved = call(
+                "POST",
+                target + "/revisions",
+                201,
+                {
+                    "title": "正常文書",
+                    "expected": created["sequence"],
+                    "sections": [{"heading": "節", "text": "正常入力"}],
+                },
+            )
+            login("reader")
+            result = client.get(target)
+            assert result.status_code == (404 if flag is True else 200)
+            if result.status_code == 200:
+                assert result.json()["id"] == saved["published"]
+            login("owner")
+    elif operation == "settings":
+        # 旧版で省略した場合は現在の設定を維持し、実明示の真偽値だけを変更とする。
+        for flag in (None, False, True):
+            candidate = settings if flag is None else body(flag)
+            saved = call(method, route, 200, candidate)
+            settings["expected"] = saved["sequence"]
+            assert saved["published"] == published["published"]
+            login("reader")
+            result = client.get(path)
+            assert result.status_code == (200 if flag is False else 404)
+            if flag is False:
+                assert result.json()["id"] == published["published"]
+            login("owner")
+    elif operation == "preview":
+        for flag in (None, False, True):
+            candidate = {"applicant": "reader", "settings": settings} if flag is None else body(flag)
+            trial = call(method, route, 200, candidate)
+            assert trial["saved"]["requires_access"] is True
+            assert trial["candidate"]["requires_access"] is (flag is not False)
+            assert snapshot() == before
+    else:
+        for flag in (False, True):
+            normal = call(method, route, 201, body(flag))
+            assert normal["verdict"] == ("OK" if flag else "NG")
+            assert normal["trace"][0]["evidence"]["holds"] is flag
+            assert normal["trace"][0]["evidence"]["revision"] == published["published"]
+            assert call("GET", "/api/reviews/" + normal["id"], 200) == normal
+
+    final = snapshot()
+    assert final[0][("rev", published["published"])] == before[0][("rev", published["published"])]
+    assert all(final[1][key] == value for key, value in before[1].items())
+
+
+def test_integer_body_contract(client, monkeypatch, tmp_path, request):
+    """JSON数値の整数だけで世代・版・引用節を指定でき、型違いの指定で確定行と原本を変えない。"""
+    import json
+
+    from packages.tools.testing.request_contract import validation_body
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+    app.dependency_overrides[principal] = lambda: ("owner", False, True)
+
+    def snapshot():
+        return db_snapshot(), {
+            file.name: file.read_bytes() for file in (tmp_path / "objects").glob("*") if file.is_file()
+        }
+
+    def call(method, path, status, body=None):
+        response = client.request(method, path, json=body)
+        assert response.status_code == status, (method, path, response.status_code, response.text)
+        return response.json()
+
+    def invalid(method, path, body, field):
+        before = snapshot()
+        response = client.request(method, path, json=body)
+        current = snapshot()
+        receipt = {
+            "method": method,
+            "field": field,
+            "status": response.status_code,
+            "unchanged": current == before,
+        }
+        request.node.user_properties.append(("json_integer366", json.dumps(receipt, ensure_ascii=False)))
+        assert response.status_code == 422, receipt
+        data = response.json()
+        assert validation_body(data) and response.headers["content-type"] == "application/json"
+        assert len(data["detail"]) == 1 and data["detail"][0]["loc"] == ["body", *field]
+        assert not {"location", "set-cookie", "content-disposition"} & set(response.headers)
+        assert current == before
+
+    schema = app.openapi()["components"]["schemas"]
+    assert schema["ProfileUpdate"]["properties"]["expected"]["type"] == "integer"
+    assert schema["PersonalDraft"]["properties"]["generation"]["type"] == "integer"
+    assert schema["Fact"]["properties"]["section"]["type"] == "integer"
+    assert schema["Fact"]["properties"]["section"]["minimum"] == 1
+    profile = "/api/profile"
+    body = {"name": "本人", "display_name": "本人表示"}
+    assert call("GET", profile, 200)["generation"] == 0
+    for raw in (False, "0", "-0", 0.5, None, {}, []):
+        invalid("PUT", profile, body | {"expected": raw}, ["expected"])
+    assert call("PUT", profile, 200, body | {"expected": 0})["generation"] == 1
+    # 積分値の小数表現・指数表現もOpenAPI integerとして受け付ける。
+    assert call("PUT", profile, 200, body | {"expected": 1.0})["generation"] == 2
+    encoded = json.dumps(body, ensure_ascii=False)[:-1] + ', "expected": 2e0}'
+    response = client.put(profile, content=encoded.encode(), headers={"content-type": "application/json"})
+    assert response.status_code == 200 and response.json()["generation"] == 3
+    before = snapshot()
+    for stale in (-1, 0, 2**53 - 1, 2**63 - 1):
+        response = client.put(profile, json=body | {"expected": stale})
+        assert response.status_code == 409 and set(response.json()) == {"detail"}
+        assert snapshot() == before
+
+    project = call("POST", "/api/groups", 201, {"name": "整数検証", "kind": "プロジェクト", "leaders": ["owner"]})[
+        "id"
+    ]
+    doc = call("POST", "/api/documents", 201, {"project": project})
+    path = "/api/documents/" + doc["id"]
+    published = call(
+        "POST",
+        path + "/revisions",
+        201,
+        {
+            "title": "公開版",
+            "expected": doc["sequence"],
+            "sections": [{"heading": "節", "text": "確定本文"}],
+            "attachments": [{"name": "manual.txt", "data": "YWJj"}],
+        },
+    )
+    draft = {"title": "個人作業", "text": "個人下書き", "expected": published["sequence"], "generation": 0}
+    draft_path = path + "/personal-draft"
+    for field in ("expected", "generation"):
+        for raw in (False, True, str(draft[field]), draft[field] + 0.5):
+            invalid("PUT", draft_path, draft | {field: raw}, [field])
+    assert call("PUT", draft_path, 200, draft)["generation"] == 1
+    invalid("PUT", draft_path, draft | {"generation": True}, ["generation"])
+    assert call("PUT", draft_path, 200, draft | {"generation": 1.0})["generation"] == 2
+    assert call("GET", path, 200)["id"] == published["published"]
+    rule = call("POST", "/api/rules", 201, {"project": project, "title": "規程", "checks": ["項目"]})
+    # 自己承認は禁止されるため別の適格リーダーへ切替えて承認する。
+    group = next(item for item in call("GET", "/api/groups", 200) if item["id"] == project)
+    call(
+        "PUT",
+        "/api/groups/" + project,
+        200,
+        {
+            "name": group["name"],
+            "kind": group["kind"],
+            "leaders": ["owner", "reviewer"],
+            "expected": group["generation"],
+        },
+    )
+    app.dependency_overrides[principal] = lambda: ("reviewer", False, False)
+    rule_path = "/api/rules/" + rule["id"]
+    call("POST", rule_path + "/approve", 200)
+    fact = {
+        "check": "項目",
+        "document": doc["id"],
+        "revision": published["published"],
+        "quote": "確定本文",
+        "holds": True,
+    }
+    for section in (True, "1", 1.5, 0, -1, None, {}):
+        invalid("POST", rule_path + "/reviews", {"facts": [fact | {"section": section}]}, ["facts", 0, "section"])
+    result = call("POST", rule_path + "/reviews", 201, {"facts": [fact | {"section": 1.0}]})
+    assert result["verdict"] == "OK" and result["trace"][0]["evidence"]["section"] == 1
+
+
+def test_openapi_attachment_header_contract(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """旧添付とUnicode名の実取得・必須ヘッダー、版指定・閲覧失効時の原本不変を照合する。"""
+    import json
+    import re
+    from copy import deepcopy
+    from urllib.parse import quote
+
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import ATTACHMENT_HEADER_CONTRACT, CASE_OPERATIONS
+    from packages.tools.testing.request_contract import ATTACHMENT_PATH, attachment_response_contract
+
+    for env in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(env, raising=False)
+    specification = app.openapi()
+    attachment_response_contract(specification)
+    headers = specification["paths"][ATTACHMENT_PATH]["get"]["responses"]["200"]["headers"]
+    pattern = headers["Content-Disposition"]["schema"]["pattern"]
+    encoded_header = "attachment; filename*=UTF-8''%E6%89%8B%E9%A0%86%20%27100%25%22.txt"
+    assert re.search(pattern, "attachment; filename*=UTF-8''file.txt")
+    assert re.search(pattern, encoded_header)
+    for invalid in (
+        "attachment;",
+        "inline; filename=manual.txt",
+        "attachment; filename=manual.txt",
+        "attachment; filename*=UTF-8''",
+        "attachment; filename*=UTF-8''%g1",
+        "attachment; filename*=UTF-8''file name",
+        encoded_header + "; filename=other.txt",
+        encoded_header + "\r\n",
+        encoded_header + "\n",
+    ):
+        assert re.search(pattern, invalid) is None
+
+    # OpenAPIの任意化・媒体やパターンの誤設定を見逃さない。実APIの契約は変更しない。
+    for mode in ("prefix", "required", "cache", "binary", "leaked-error"):
+        broken = deepcopy(specification)
+        responses = broken["paths"][ATTACHMENT_PATH]["get"]["responses"]
+        success = responses["200"]
+        if mode == "prefix":
+            success["headers"]["Content-Disposition"]["schema"]["pattern"] = "^attachment;"
+        elif mode == "required":
+            success["headers"]["Content-Disposition"]["required"] = False
+        elif mode == "cache":
+            success["headers"].pop("Cache-Control")
+        elif mode == "binary":
+            success["content"] = {"application/json": {"schema": {"type": "string"}}}
+        else:
+            responses["404"]["headers"] = deepcopy(headers)
+        with expected_error(ValueError, match="添付応答の"):
+            attachment_response_contract(broken)
+
+    def snapshot():
+        return db_snapshot(), {
+            item.name: item.read_bytes() for item in (tmp_path / "objects").glob("*") if item.is_file()
+        }
+
+    project, url, original = contract_fixture(client)
+    name = "手順 '100%\".txt"
+    publish = client.post(
+        url + "/revisions",
+        json={
+            "title": "Unicode添付の確定版",
+            "expected": original["sequence"],
+            "sections": [{"heading": "節", "text": "本文"}],
+            "attachments": [{"name": name, "data": "YWJj"}],
+        },
+    )
+    assert publish.status_code == 201, publish.text
+    revised = publish.json()
+    revision_id = revised["published"]
+    assert original["published"] != revision_id
+    app.dependency_overrides[principal] = lambda: ("reader", False, False)
+
+    def adds_one_download(before, current, revision_id):
+        old, new = ({(row[0], row[1]): row for row in state[0]} for state in (before, current))
+        added = new.keys() - old.keys()
+        if (
+            before[1] != current[1]
+            or any(new.get(key) != previous for key, previous in old.items())
+            or sorted(kind for kind, _ in added) != ["audit", "audit-trace"]
+        ):
+            return False
+        event_key = next(key for key in added if key[0] == "audit")
+        event = json.loads(new[event_key][3])
+        index = json.loads(new[next(key for key in added if key[0] == "audit-trace")][3])
+        return (
+            event["id"] == event_key[1]
+            and event["document"] == revised["id"]
+            and event["revision"] == revision_id
+            and event["actor"] == "reader"
+            and event["kind"] == "添付取得"
+            and index["event"] == event["id"]
+        )
+
+    path = url + "/attachments/" + quote(name, safe="")
+    before = snapshot()
+    expected = b"abc", "application/octet-stream", "private, no-store", encoded_header
+    with checked_response("unicode-download", path, params={"revision": revision_id}) as response:
+        seen = (
+            response.content,
+            response.headers["content-type"],
+            response.headers["cache-control"],
+            response.headers["content-disposition"],
+        )
+        assert seen == expected
+        assert adds_one_download(before, snapshot(), revision_id)
+
+    def denied(key, target, options, reason):
+        before = snapshot()
+        expected = "application/json", True, {"detail": reason}
+        with checked_response(key, target, **options) as response:
+            seen = (
+                response.headers["content-type"],
+                not {"content-disposition", "location", "set-cookie"} & set(response.headers),
+                response.json(),
+            )
+            assert seen == expected
+            assert snapshot() == before
+
+    denied(
+        "unicode-name-missing",
+        url + "/attachments/" + quote(name + "なし", safe=""),
+        {"params": {"revision": revision_id}},
+        "添付が見つかりません。",
+    )
+    denied(
+        "unicode-stale-revision",
+        path,
+        {"params": {"revision": original["published"]}},
+        "この版を参照できません。",
+    )
+    app.dependency_overrides[principal] = lambda: ("manager", False, True)
+    changed = client.put(
+        url + "/settings",
+        json={"project": project, "viewers": [project], "expected": revised["sequence"]},
+    )
+    assert changed.status_code == 200 and changed.json()["published"] == revision_id
+    app.dependency_overrides[principal] = lambda: ("reader", False, False)
+    denied("unicode-access-revoked", path, {"params": {"revision": revision_id}}, "文書が見つかりません。")
+
+    # 同じ経路の既存ASCII成功や一般拒否があっても、個別の実測を省略できない。
+    with monkeypatch.context() as local:
+        registered = CASE_OPERATIONS[ATTACHMENT_HEADER_CONTRACT]
+        local.setitem(
+            CASE_OPERATIONS,
+            ATTACHMENT_HEADER_CONTRACT,
+            {key: value for key, value in registered.items() if key != "unicode-download"},
+        )
+        with expected_error(ValueError, match="添付応答ヘッダーと秘匿"):
+            negative_operations(specification)

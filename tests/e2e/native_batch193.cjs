@@ -55,11 +55,13 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     await click(6,0);const beforeFill=await values(),count=page.locator("#grid-fill-count");
     const direction=page.locator("#grid-fill-direction"),fill=button("選択範囲から連続入力");
     await direction.selectOption("right");await page.locator("#grid-fill-series").uncheck();
-    for(const [n,error] of [["0",/方向とセル数/],["1001",/方向とセル数/],["1000",/範囲外/]]){
+    assert.equal(await dialog.locator('label[for="grid-fill-count"] .required').isVisible(),true);assert.equal(await count.getAttribute("aria-required"),"true");assert.equal(await count.getAttribute("required"),null);
+    for(const [n,error] of [["",/方向とセル数/],["0",/方向とセル数/],["1001",/方向とセル数/],["1000",/範囲外/]]){
       await count.fill(n);await fill.click();assert.match(await page.locator("#grid-message").innerText(),error);
       assert.equal(await count.inputValue(),n);assert.deepEqual(await values(),beforeFill);assert.equal(edits.length,0);
+      assert.equal(await count.getAttribute("aria-invalid"),"true");assert.equal(await count.evaluate(e=>document.activeElement===e),true,"[fill-count-focus]");
     }
-    await count.fill("1");await fill.click();assert.equal(await cell(6,1).innerText(),"1");
+    await count.fill("1");await fill.click();assert.equal(await cell(6,1).innerText(),"1");assert.equal(await count.getAttribute("aria-invalid"),null);
     await button("行列・セルの操作を元に戻す").click();assert.deepEqual(await values(),beforeFill);
     await direction.selectOption("down");
     await select(6,0,7,0);await page.locator("#grid-fill-series").check();
@@ -72,7 +74,11 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     else await capture(page,"native-batch-fill-320",cell(8,0));
     const query=page.locator("#grid-search-query"),whole=page.locator("#grid-search-whole"),mode=page.locator("#grid-search-mode"),results=page.locator("#grid-search-results"),replacement=page.locator("#grid-replace-text");
     const search=button("セルを検索"),replaceAll=button("検索結果を一括置換"),replaceOne=button("選択した一件を置換"),confirm=button("対象を置換する"),cancel=button("置換を取消");
-    await query.fill("青");await search.click();assert.equal(await results.locator("option").count(),4);
+    assert.equal(await dialog.locator('label[for="grid-search-query"] .required').isVisible(),true);assert.equal(await query.getAttribute("aria-required"),"true");assert.equal(await query.getAttribute("required"),null);
+    const beforeSearch=await values();await query.fill("");await search.click();assert.match(await page.locator("#grid-message").innerText(),/検索語と対象/);
+    assert.equal(await query.inputValue(),"");assert.equal(await query.getAttribute("aria-invalid"),"true");assert.equal(await query.evaluate(e=>document.activeElement===e),true,"[search-query-focus]");
+    assert.equal(await results.locator("option").count(),0);assert.deepEqual(await values(),beforeSearch);assert.deepEqual(edits,[]);
+    await query.fill("青");await search.click();assert.equal(await results.locator("option").count(),4);assert.equal(await query.getAttribute("aria-invalid"),null);
     const preReplace=await values();await replacement.fill("赤");
     await whole.uncheck();await replaceAll.click();assert.match(await page.locator("#grid-message").innerText(),/検索条件が変化/);
     assert.equal(await page.locator("#grid-replace-confirm").isVisible(),false);assert.deepEqual(await values(),preReplace);
@@ -89,6 +95,7 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     await query.fill("青");await search.click();assert.equal(await results.locator("option").count(),4);
     await replacement.fill("あ".repeat(8001));await replaceAll.click();await confirm.click();
     assert.match(await page.locator("#grid-message").innerText(),/8,000/);assert.equal(await replacement.inputValue(),"あ".repeat(8001));
+    assert.equal(await replacement.getAttribute("aria-invalid"),"true");assert.equal(await replacement.evaluate(e=>document.activeElement===e),true,"[native-replace-value-focus]");
     assert.equal(await page.locator("#grid-replace-confirm").isVisible(),true);assert.deepEqual(await values(),preReplace);assert.equal(edits.length,0);
     await cancel.click();assert.equal(await page.locator("#grid-replace-confirm").isVisible(),false);
     assert.deepEqual((await api(resource,"GET",undefined,writer)).spreadsheet,initial.spreadsheet);
@@ -97,7 +104,7 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     if(width===1280) await capture(page,"native-replace-confirm",page.locator("#grid-replace-list"));
     else await capture(page,"native-replace-confirm-320",page.locator("#grid-replace-list"));
     await button("置換を取消").click();
-    assert.equal(await cell(1,0).innerText(),"青商品");await button("検索結果を一括置換").click();await button("対象を置換する").click();assert.equal(await cell(1,0).innerText(),"赤商品");
+    assert.equal(await cell(1,0).innerText(),"青商品");await button("検索結果を一括置換").click();await button("対象を置換する").click();assert.equal(await cell(1,0).innerText(),"赤商品");assert.equal(await replacement.getAttribute("aria-invalid"),null);
     await click(5,0);await page.locator("#grid-clear-mode").selectOption("formats");await button("選択範囲を消去").click();assert.equal(await cell(5,0).innerText(),"赤商品");
     await page.locator("#grid-clear-mode").selectOption("values");await button("選択範囲を消去").click();assert.equal(await cell(5,0).innerText(),"");
     await button("行列・セルの操作を元に戻す").click();assert.equal(await cell(5,0).innerText(),"赤商品");
@@ -106,6 +113,8 @@ module.exports=async function nativeBatch193(browser,origin,width,external,error
     else await capture(page,"native-clear-undo-320",cell(5,0));
     await click(8,4);await page.locator("#grid-paste-text").fill("A\tB");await button("TSVを値として貼り付け").click();assert.match(await page.locator("#grid-message").innerText(),/範囲外/);assert.equal(await cell(8,4).innerText(),"");
     await page.locator("#grid-paste-text").fill("あ".repeat(8001));await button("TSVを値として貼り付け").click();assert.match(await page.locator("#grid-message").innerText(),/8,000/);
+    const pasted=page.locator("#grid-paste-text");assert.equal(await pasted.getAttribute("aria-invalid"),"true");assert.equal(await pasted.evaluate(e=>document.activeElement===e),true,"[native-tsv-value-focus]");
+    assert.equal(await pasted.inputValue(),"あ".repeat(8001));assert.equal(await cell(8,4).innerText(),"");assert.deepEqual(edits,[]);
     assert.equal(await page.locator("#grid-cell-editor").isVisible(),false);await button("本文へ反映して戻る").click();assert.equal(await dialog.isVisible(),false,await page.locator("#grid-message").innerText());assert.equal(await body.inputValue(),original);
     const pending=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");
     await button("下書きを保存").click();assert.equal((await pending).status(),200);

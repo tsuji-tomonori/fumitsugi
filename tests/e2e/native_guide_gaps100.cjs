@@ -82,7 +82,8 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     assert.equal(await body.inputValue(),moved);
     await button("表を削除").click();
     await confirm.getByRole("button",{name:"削除を確定",exact:true}).click();
-    assert.deepEqual(await book(),originalBook);
+    const afterRemoval={...originalBook,removed_tables:[...(originalBook.removed_tables||[]),clone.id]};
+    assert.deepEqual(await book(),afterRemoval);
     assert.ok(!(await body.inputValue()).includes(marker(clone.id)));
     assert.ok((await body.inputValue()).includes(marker(id)));
     assert.deepEqual(writes,[]);
@@ -95,7 +96,7 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     const invalid=page.getByRole("alert").filter({hasText:"表の位置が不足・重複しています。"});
     await invalid.waitFor();
     assert.equal(await body.inputValue(),foreign);
-    assert.deepEqual(await book(),originalBook);
+    assert.deepEqual(await book(),afterRemoval);
     assert.deepEqual(writes,[]);
     await capture(page,"native-foreign-reference",invalid);
     assert.deepEqual((await api(path,200)).spreadsheet,initial.spreadsheet);
@@ -156,7 +157,7 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     assert.deepEqual(await stopped.json(),{detail:"処理中に障害が発生しました。"});
     const failure=page.getByRole("alert").filter({hasText:"処理中に障害が発生しました。"});
     await failure.waitFor();
-    assert.equal(await body.inputValue(),revisedBody);assert.deepEqual(await book(),originalBook);
+    assert.equal(await body.inputValue(),revisedBody);assert.deepEqual(await book(),afterRemoval);
     const old=await api(path,200);assert.equal(old.id,initial.id);assert.deepEqual(old.spreadsheet,initial.spreadsheet);
     assert.deepEqual((await api(path+"/versions",200)).map(row=>row.id),[initial.id]);
     await capture(page,"native-atomic-failure",failure);
@@ -165,7 +166,7 @@ module.exports=async function nativeGuideGaps100(browser,origin,external,errors,
     assert.equal(current.sequence,saved.sequence+1);
     assert.notEqual(current.published,initial.id);
     const published=await api(path,200);assert.equal(published.id,current.published);
-    assert.deepEqual(published.spreadsheet,initial.spreadsheet);
+    assert.deepEqual(published.spreadsheet,{...initial.spreadsheet,removed_tables:afterRemoval.removed_tables});
     assert.match(published.sections[0].text,/障害対象の版/);
     assert.deepEqual((await api(path+"/versions",200)).map(row=>row.id),[current.published,initial.id]);
     await api(path+"/revisions",409,"POST",stopped.request().postDataJSON());

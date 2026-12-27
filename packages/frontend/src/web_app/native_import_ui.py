@@ -4,10 +4,19 @@ import asyncio
 from uuid import uuid4
 
 from js import Uint8Array, document
-from native_state import element
+from native_state import action_text, checked_input, element, input_error, required_label
 from puepy import t
 from pyodide.ffi import JsException
-from spreadsheet_import import MAX_FILE, TYPE_CHOICES, Xlsx, accepted, csv_preview, csv_rows, normalized_book_bytes
+from spreadsheet_import import (
+    MAX_FILE,
+    TYPE_CHOICES,
+    Xlsx,
+    accepted,
+    csv_preview,
+    csv_rows,
+    normalized_book_bytes,
+    rect,
+)
 from spreadsheet_limits import TABLES, WORKBOOK_BYTES
 
 
@@ -51,13 +60,27 @@ class FileImport:
         self.node("preview").textContent = ""
         self.node("issues").textContent = ""
         self.node("loss").checked = False
+        self.loss_required(False)
         self.node("apply").disabled = True
+
+    def loss_required(self, required):
+        checkbox = self.node("loss")
+        self.node("loss-required").hidden = not required
+        if required:
+            checkbox.setAttribute("aria-required", "true")
+        else:
+            checkbox.removeAttribute("aria-required")
+            checkbox.removeAttribute("aria-invalid")
 
     def reset(self, _=None):
         self.generation += 1
         self.raw = self.excel = self.kind = None
         self.filename = ""
         self.invalidate()
+        self.node("file").removeAttribute("aria-invalid")
+        self.node("name").removeAttribute("aria-invalid")
+        self.node("range").removeAttribute("aria-invalid")
+        self.node("sheet").removeAttribute("aria-invalid")
         self.node("types").replaceChildren()
         self.node("sheet").replaceChildren()
         self.node("csv").hidden = True
@@ -76,13 +99,13 @@ class FileImport:
             generation = self.generation
             chooser = self.node("file")
             if chooser.files.length != 1:
-                raise ValueError("ExcelまたはCSVを一つ選択してください。")
+                input_error(chooser, "ExcelまたはCSVを一つ選択してください。")
             file = chooser.files.item(0)
             name = str(file.name)
             size = int(file.size)
             suffix = name.rsplit(".", 1)[-1].casefold()
             if suffix not in ("xlsx", "csv") or not 1 <= size <= MAX_FILE:
-                raise ValueError("xlsxまたはcsvの1〜5,000,000バイトを選択してください。")
+                input_error(chooser, "xlsxまたはcsvの1〜5,000,000バイトを選択してください。")
             self.reading = True
             self.node("read").disabled = True
             self.status("ファイルを解析しています。")
@@ -120,6 +143,7 @@ class FileImport:
     def switch_sheet(self, _=None):
         self.invalidate()
         self.node("range").value = self.excel.suggested(str(self.node("sheet").value))
+        self.node("range").removeAttribute("aria-invalid")
 
     def delimiter(self):
         return {"comma": ",", "tab": "\t", "semicolon": ";"}[str(self.node("delimiter").value)]
@@ -163,7 +187,14 @@ class FileImport:
     def show(self, _):
         self.invalidate()
         config = self.settings()
-        result = self.excel.preview(*config[2:]) if self.kind == "xlsx" else csv_preview(self.raw, *config[2:])
+        if self.kind == "xlsx":
+            if not config[2]:
+                input_error(self.node("sheet"), "対象シートを選択してください。")
+            self.node("sheet").removeAttribute("aria-invalid")
+            checked_input(self.node("range"), lambda: rect(config[3]))
+            result = self.excel.preview(*config[2:])
+        else:
+            result = csv_preview(self.raw, *config[2:])
         sheet = result["sheet"]
         values = {(v["row"], v["column"]): v for v in sheet["cells"]}
         # 全セルの型・値・式・表示形式と、結合・列幅情報を確認できる。
@@ -185,6 +216,7 @@ class FileImport:
         self.node("preview").textContent = "\n".join(lines)
         self.node("issues").textContent = "\n".join(result["issues"]) or "未対応項目なし"
         self.preview, self.config = result, config
+        self.loss_required(bool(result["issues"]) and not result["blocked"])
         self.node("apply").disabled = result["blocked"]
         self.status(
             "確定できない項目があります。範囲を変更するか中止してください。"
@@ -195,10 +227,12 @@ class FileImport:
     def apply(self, _):
         if self.preview is None or self.settings() != self.config:
             raise ValueError("取込条件が変わりました。プレビューを作り直してください。")
-        name = str(self.node("name").value).strip()
-        if not 1 <= len(name) <= 200:
-            raise ValueError("表名は1〜200文字にしてください。")
-        sheet = accepted(self.preview, bool(self.node("loss").checked))
+        name = action_text(self.node("name"), "表名", 200, trim=True)
+        loss = self.node("loss")
+        if self.preview["issues"] and not self.preview["blocked"]:
+            sheet = checked_input(loss, lambda: accepted(self.preview, bool(loss.checked)))
+        else:
+            sheet = accepted(self.preview, bool(loss.checked))
         table = {"id": self.doc + "/" + uuid4().hex, "name": name, "sheets": [sheet]}
         self.insert(table)
         self.invalidate()
@@ -213,16 +247,36 @@ class FileImport:
         with t.details(classes="panel", id="native-import-tools"):
             t.summary("Excel・CSVの内容を表へ取り込む")
             t.p("ファイルを添付する操作とは別です。元のファイルや添付は変更しません。")
-            t.label("Excel・CSV", for_="native-import-file")
-            t.input(id="native-import-file", type="file", accept=".xlsx,.csv", on_change=self.reset)
+            required_label("native-import-file", "Excel・CSV（1ファイル）")
+            t.input(
+                id="native-import-file",
+                type="file",
+                accept=".xlsx,.csv",
+                on_change=self.reset,
+                aria_required="true",
+                aria_describedby="native-import-status",
+            )
             t.button("ファイル内容を確認", id="native-import-read", type="button", on_click=self.read)
-            t.label("新しい表名", for_="native-import-name")
-            t.input(id="native-import-name", type="text")
+            required_label("native-import-name", "新しい表名（200文字まで）")
+            t.input(
+                id="native-import-name", type="text", aria_required="true", aria_describedby="native-import-status"
+            )
             with t.div(id="native-import-xlsx", hidden=True):
-                t.label("対象シート", for_="native-import-sheet")
-                t.select(id="native-import-sheet", on_change=self.safe(self.switch_sheet))
-                t.label("対象範囲 (A1:B2)", for_="native-import-range")
-                t.input(id="native-import-range", type="text", on_input=self.invalidate)
+                required_label("native-import-sheet", "対象シート")
+                t.select(
+                    id="native-import-sheet",
+                    on_change=self.safe(self.switch_sheet),
+                    aria_required="true",
+                    aria_describedby="native-import-status",
+                )
+                required_label("native-import-range", "対象範囲 (A1:B2)")
+                t.input(
+                    id="native-import-range",
+                    type="text",
+                    on_input=self.invalidate,
+                    aria_required="true",
+                    aria_describedby="native-import-status",
+                )
             with t.div(id="native-import-csv", hidden=True):
                 t.label("文字コード", for_="native-import-encoding")
                 with t.select(id="native-import-encoding", on_change=self.safe(self.columns)):
@@ -243,7 +297,15 @@ class FileImport:
             t.pre(id="native-import-preview", tabindex="0", aria_label="取込結果")
             t.pre(id="native-import-issues", tabindex="0", aria_label="未対応と変換への影響")
             with t.label():
-                t.input(id="native-import-loss", type="checkbox")
+                t.input(id="native-import-loss", type="checkbox", aria_describedby="native-import-status")
+                t.span(
+                    "* ",
+                    id="native-import-loss-required",
+                    classes="required",
+                    title="必須",
+                    aria_hidden="true",
+                    hidden=True,
+                )
                 t.span("上記の未対応箇所は保持可能な値に変換することに同意する")
             t.button(
                 "新規表として取り込む",
