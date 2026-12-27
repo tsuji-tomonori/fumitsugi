@@ -144,7 +144,9 @@ def test_spreadsheet_import_security_bounds_and_no_unknown_cache(expected_error)
     assert preview["blocked"] and "確定値不明" in str(preview["issues"])
     with expected_error(ValueError):
         imp.accepted(preview, True)
-    over = imp.csv_preview(("a\n" + "長" * 8000 + "\n").encode() * 5, "utf-8-sig", ",", False, ["text"])
+    block = ("a\n" + "長" * 8000 + "\n").encode()
+    assert not imp.csv_preview(block * 20, "utf-8-sig", ",", False, ["text"])["blocked"]
+    over = imp.csv_preview(block * 21, "utf-8-sig", ",", False, ["text"])
     assert over["blocked"]
     with expected_error(ValueError):
         imp.accepted(over, True)
