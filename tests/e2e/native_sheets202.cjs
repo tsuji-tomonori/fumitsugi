@@ -113,7 +113,7 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     await c("category").selectOption("p:label");const pivotSeries=await c("series-0").locator('option[value^="p:"]').last().getAttribute("value");
     assert.ok(pivotSeries);await c("series-0").selectOption(pivotSeries);await c("name-0").fill("別シートの集計");await c("title").fill("別シートピボット");await c("alt").fill("営業22・総務20の集計");
     await button("グラフをプレビュー").click();
-    assert.deepEqual(await c("preview").locator("svg rect[data-chart-mark]").allTextContents(),["別シートの集計 / text:営業: 22","別シートの集計 / text:総務: 20"]);
+    assert.deepEqual(await c("preview").locator("svg rect[data-chart-mark]").allTextContents(),["別シートの集計 / 営業: 22","別シートの集計 / 総務: 20"]);
     if(mobile)await capture(page,"native-sheets-pivot-chart-320",c("preview").locator("svg"));else await capture(page,"native-sheets-pivot-chart",c("preview").locator("svg"));
     await button("グラフを本文へ反映").click();const firstChart=await c("existing").inputValue();assert.ok(firstChart,await c("status").innerText());
     await body.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));await c("existing").selectOption("");await c("sheet").selectOption("source");await c("source").selectOption("named:details");await button("参照する項目を更新").click();await c("category").selectOption("c1");await c("series-0").selectOption("c2");await c("name-0").fill("元の明細");await c("title").fill("別シート明細");await c("alt").fill("名前付き明細を読む");

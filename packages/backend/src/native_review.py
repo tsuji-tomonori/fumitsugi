@@ -171,9 +171,12 @@ def require_publishable(book):
         require(False, 422, "表計算を修正してから申請・公開してください: " + detail)
 
 
-def derivation_v1(book):
+def derivation_digest(book, *, version):
     """版に保存した値、時刻、集計・図の派生結果を順序固定で指紋化する。"""
+    legacy = version == 1
     payload = {"tables": [], "charts": []}
+    if not legacy:
+        payload["version"] = version
     for table in book["tables"]:
         for sheet in table["sheets"]:
             cells = [
@@ -189,18 +192,28 @@ def derivation_v1(book):
                     "calculation_at": sheet.get("calculation_at"),
                     "calculation_zone": sheet.get("calculation_zone"),
                     "results": sorted(cells, key=lambda c: (c["row"], c["column"])),
-                    "pivots": pivots.observations(sheet, table)[0],
+                    "pivots": pivots.observations(sheet, table, legacy_labels=legacy)[0],
                 }
             )
     for chart in book.get("chart_views", []):
-        payload["charts"].append({"chart": chart["id"], "result": charts.observation(book, chart)})
+        payload["charts"].append(
+            {"chart": chart["id"], "result": charts.observation(book, chart, legacy_labels=legacy)}
+        )
     return hashlib.sha256(
         json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
 
 
-DERIVATIONS = {1: derivation_v1}
-CURRENT_DERIVATION = 1
+def derivation_v1(book):
+    return derivation_digest(book, version=1)
+
+
+def derivation_v2(book):
+    return derivation_digest(book, version=2)
+
+
+DERIVATIONS = {1: derivation_v1, 2: derivation_v2}
+CURRENT_DERIVATION = 2
 
 
 def derivation_receipt(book):

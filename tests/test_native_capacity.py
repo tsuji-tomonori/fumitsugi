@@ -959,14 +959,12 @@ def test_native_data_model_business_routes(expected_error):
     config = current["pivot_views"][0]
     results = adapter.pivot_engine.compute(current, config, calculated)
     wanted = {"営業": 16, "総務": 20, "人事": 24, "開発": 10}
-    assert {r[0]["value"]: r[1]["value"] for r in results["matrix"][:-1]} == {
-        "text:" + k: v for k, v in wanted.items()
-    }
+    assert {r[0]["value"]: r[1]["value"] for r in results["matrix"][:-1]} == wanted
     assert results["matrix"][-1][1]["value"] == 70
     chart = original["chart_views"][0]
     published = original | {"tables": [calculated]}
     observed = adapter.chart_engine.compute(published, chart)
-    assert {r["label"]: r["values"][0] for r in observed["items"]} == {"text:" + k: v for k, v in wanted.items()}
+    assert {r["label"]: r["values"][0] for r in observed["items"]} == wanted
     grid.filter_named(
         named,
         {"column": sheet["columns"][0]["id"], "mode": "values", "values": [{"kind": "text", "value": "営業"}]},
@@ -976,5 +974,5 @@ def test_native_data_model_business_routes(expected_error):
     visible = adapter.pivot_engine.compute(grid.sheet, config | {"scope": "visible"}, grid.table)
     assert visible["matrix"][-1][1]["value"] == 16
     shown = adapter.chart_engine.compute(original | {"tables": [grid.table]}, chart | {"scope": "visible"})
-    assert [(r["label"], r["values"]) for r in shown["items"]] == [("text:営業", [16])]
+    assert [(r["label"], r["values"]) for r in shown["items"]] == [("営業", [16])]
     assert original == pristine and before["sheets"][0] == sheet

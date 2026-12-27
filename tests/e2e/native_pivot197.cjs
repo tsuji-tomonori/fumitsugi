@@ -53,7 +53,7 @@ module.exports=async function nativePivot197(browser,origin,width,external,error
     }
     await p("destination").fill("A9");await button("集計を更新・プレビュー").click();const preview=p("preview");
     assert.equal(await p("destination").getAttribute("aria-invalid"),null);assert.equal(await p("value-0").getAttribute("aria-invalid"),null);
-    assert.match(await preview.innerText(),/集計 3 \/ 全 3件/);const sales=preview.locator("tr").filter({hasText:"text:営業"});
+    assert.match(await preview.innerText(),/集計 3 \/ 全 3件/);const sales=preview.locator("tbody tr").filter({has:page.getByRole("cell",{name:"営業",exact:true})});
     assert.deepEqual(await sales.locator("summary").allTextContents(),["3500","2","1750"]);
     await sales.locator("summary").first().click();assert.match(await sales.innerText(),/根拠明細 2件/);
     if(mobile)await capture(page,"native-pivot-basis-320",sales.getByText("根拠明細 2件",{exact:true}).first());else await capture(page,"native-pivot-basis",sales.getByText("根拠明細 2件",{exact:true}).first());

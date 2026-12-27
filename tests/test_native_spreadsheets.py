@@ -1171,7 +1171,7 @@ def test_native_derivation_digest_fixed_and_tamper_rejected(table_client, monkey
         assert row["native_derivation"] == receipt
     assert view(client, doc).json()["spreadsheet"] == native
     with monkeypatch.context() as other:
-        other.setitem(native_review.DERIVATIONS, 1, lambda _: "f" * 64)
+        other.setitem(native_review.DERIVATIONS, receipt["version"], lambda _: "f" * 64)
         assert view(client, doc).status_code == 409
         assert client.get(f"/api/documents/{doc['id']}/versions/{revision}").status_code == 409
     for marker in ({"version": True, "digest": receipt["digest"]}, {"version": 1, "digest": "a" * 64}, None):
@@ -1182,7 +1182,7 @@ def test_native_derivation_digest_fixed_and_tamper_rejected(table_client, monkey
             modified["native_derivation"] = marker
         target.write_text(json.dumps(modified, ensure_ascii=False))
         assert view(client, doc).status_code == 409
-    unknown = {"version": 2, "digest": receipt["digest"]}
+    unknown = {"version": 999, "digest": receipt["digest"]}
     target.write_text(json.dumps(body | {"native_derivation": unknown}, ensure_ascii=False))
     with store.transaction() as db:
         altered = db.get("rev", revision)

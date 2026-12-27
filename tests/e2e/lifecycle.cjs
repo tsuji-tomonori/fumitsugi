@@ -75,8 +75,7 @@ async function checkTravel(viewer, path, revision) {
   for(const [i,total] of [2000,3000,1500].entries()) assert.equal(await cell(i+1,4).innerText(),String(total));
   assert.equal(await cell(7,1).innerText(),"6500");
   const bars=await viewer.locator(".reader-section [data-chart-mark]").evaluateAll(els=>els.map(el=>el.getAttribute("aria-label")));
-  assert.equal(bars.length,2);
-  for(const total of [3500,3000]) assert.ok(bars.some(label=>label.endsWith(": "+total+" 円")));
+  assert.deepEqual(bars.sort(),["金額 / 営業: 3500 円","金額 / 開発: 3000 円"]);
 }
 
 async function openListedDocument(article, name, id) {

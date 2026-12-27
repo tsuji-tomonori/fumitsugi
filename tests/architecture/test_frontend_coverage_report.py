@@ -658,7 +658,9 @@ def actual_cross_sheet_chart_trace():
     source_lines, start = inspect.getsourcelines(charts.raw_grid)
     [row] = [start + i for i, line in enumerate(source_lines) if measure.PIVOT_CHART_ROWS in line]
     [recompute] = [
-        start + i for i, line in enumerate(source_lines) if "result = pivot.compute(sheet, p, table)" in line
+        start + i
+        for i, line in enumerate(source_lines)
+        if "result = pivot.compute(sheet, p, table, legacy_labels=legacy_labels)" in line
     ]
     select_sheet(g, source)
     g.select(1, 1)

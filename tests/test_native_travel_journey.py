@@ -35,11 +35,11 @@ def fixture_receipt():
 
         def drawn(values, revision):
             months = sorted(values["months"])
-            matrix = [["行項目", *[f"text:{month} / 合計 E 金額" for month in months], "総計 / 合計 E 金額"]]
+            matrix = [["行項目", *[f"{month} / 合計 E 金額" for month in months], "総計 / 合計 E 金額"]]
             for dept, amount in values["departments"].items():
                 matrix.append(
                     [
-                        "text:" + dept,
+                        dept,
                         *[str(values["cross"].get(dept + "/" + month, "該当なし")) for month in months],
                         str(amount),
                     ]
@@ -49,7 +49,7 @@ def fixture_receipt():
                 "revision": revision,
                 "drawnBorders": {"navy": list(NAVY), "gray": list(GRAY), "caption": dict(CAPTION)},
                 "pivotMatrix": matrix,
-                "marks": [f"部署金額 / text:{dept}: {amt} 円" for dept, amt in values["departments"].items()],
+                "marks": [f"部署金額 / {dept}: {amt} 円" for dept, amt in values["departments"].items()],
             }
 
         mobile = fixture["width"] != 1280
@@ -245,23 +245,23 @@ def actual_calculation(book, values):
     assert edges.line(10, 0, "bottom")["color"] == "#223366"
     pivot = spreadsheet_pivot.compute(sheet, sheet["pivot_views"][0])
     assert pivot["matrix"][-1][-1]["value"] == values["total"]
-    observed = {row[0]["value"].removeprefix("text:"): row[-1]["value"] for row in pivot["matrix"][:-1]}
+    observed = {row[0]["value"]: row[-1]["value"] for row in pivot["matrix"][:-1]}
     assert observed == values["departments"]
     chart = spreadsheet_chart.compute(book, book["chart_views"][0])
-    assert {x["label"].removeprefix("text:"): x["values"][0] for x in chart["items"]} == values["departments"]
-    months = [header.removeprefix("text:").partition(" / ")[0] for header in pivot["headers"][1:-1]]
+    assert {x["label"]: x["values"][0] for x in chart["items"]} == values["departments"]
+    months = [header.partition(" / ")[0] for header in pivot["headers"][1:-1]]
     return {
         "amounts": [cells[(r, 4)]["result"]["value"] for r in (1, 2, 3)],
         "departments": observed,
         "months": {month: cell["value"] for month, cell in zip(months, pivot["matrix"][-1][1:-1], strict=True)},
         "cross": {
-            row[0]["value"].removeprefix("text:") + "/" + month: cell["value"]
+            row[0]["value"] + "/" + month: cell["value"]
             for row in pivot["matrix"][:-1]
             for month, cell in zip(months, row[1:-1], strict=True)
             if cell["rows"]
         },
         "total": pivot["matrix"][-1][-1]["value"],
-        "chart": {x["label"].removeprefix("text:"): x["values"][0] for x in chart["items"]},
+        "chart": {x["label"]: x["values"][0] for x in chart["items"]},
     }
 
 
@@ -317,7 +317,7 @@ def test_native_travel_actual_defect_observation(expected_error):
 
 
 def test_native_travel_http_version_and_citation(table_client, monkeypatch, tmp_path):
-    """確定旅費の実HTTP・DB原本を承認前後で照合し、旧版・総計の検索と引用・添付・誤った計算の拒否を検証する。"""
+    """確定旅費の旧版と新版を区別し、営業の部署計と総計を検索・引用できる。添付と誤った計算の拒否も検証する。"""
     monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
     c = table_client
     fixture = json.loads(FIXTURE.read_text())[1]
@@ -403,6 +403,15 @@ def test_native_travel_http_version_and_citation(table_client, monkeypatch, tmp_
         and hit["native"]["column"] == 4
         for hit in answer["citations"]
     ), answer
+    sales = expected(fixture, True)["departments"]["営業"]
+    query = f"ピボット 行営業 列総計 D7 金額 {sales}"
+    results = c.post("/api/search", json={"query": query}).json()
+    response = c.post("/api/answers", json={"query": query, "document": doc["id"]}).json()
+    for hit in (results[0], response["citations"][0]):
+        assert hit["document"] == doc["id"] and hit["revision"] == new["published"]
+        assert hit["native"]["range"] == "D7" and hit["native"]["kind"] == "pivot"
+        assert "行営業 / 列総計" in hit["text"] and str(sales) in hit["text"]
+        assert "text:" not in hit["text"]
     total = expected(fixture, True)["total"]
     query = f"ピボット 行総計 列総計 D9 金額 {total}"
     hits = c.post("/api/search", json={"query": query}).json()

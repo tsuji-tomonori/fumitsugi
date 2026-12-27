@@ -43,7 +43,7 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     const dialog=()=>page.locator("#native-grid-dialog"),grid=()=>page.locator("#grid-scroll"),cell=(r,c)=>grid().locator('[data-grid-row="'+r+'"][data-grid-column="'+c+'"]');
     const click=async(r,c)=>mobile?cell(r,c).tap():cell(r,c).click();
     async function select(r,c,tr,tc){await click(r,c);if(mobile){await button("タッチ範囲の終点を選択").tap();await click(tr,tc)}else await cell(tr,tc).click({modifiers:["Shift"]})}
-    const capturedBeforeAction=new Set(["markdown-convert","pivot-preview","chart-preview","reject-diff","approve-diff"]);
+    const capturedBeforeAction=new Set(["markdown-convert","pivot-preview","chart-preview","reject-diff","approve-diff","pivot-search"]);
     const checkpoint=name=>{
       if(traceSegment!==null&&FIRST_TRACE.has(name)!==(traceSegment==="before"))return;
       return coverage.checkpoint("travel-"+input.id+"-"+name,page);
@@ -101,8 +101,8 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     function checkMatrix(matrix,exp){
       assert.equal(matrix.length,4);const headers=matrix[0],rows=matrix.slice(1);assert.equal(headers.length,Object.keys(exp.months).length+2);
       assert.equal(headers[0],"行項目");assert.match(headers.at(-1),/^総計 \/ 合計/);
-      const months=headers.slice(1,-1).map(text=>{const m=/^text:([^ ]+) \/ 合計/.exec(text);assert.ok(m,text);return m[1]});assert.deepEqual([...months].sort(),Object.keys(exp.months).sort());
-      for(const [dep,amount] of Object.entries(exp.departments)){const row=rows.find(line=>line[0]==="text:"+dep);assert.ok(row);assert.deepEqual(row.slice(1,-1),months.map(m=>Object.hasOwn(exp.cross,dep+"/"+m)?String(exp.cross[dep+"/"+m]):"該当なし"));assert.equal(row.at(-1),String(amount))}
+      const months=headers.slice(1,-1).map(text=>{const m=/^([^ ]+) \/ 合計/.exec(text);assert.ok(m,text);return m[1]});assert.deepEqual([...months].sort(),Object.keys(exp.months).sort());
+      for(const [dep,amount] of Object.entries(exp.departments)){const row=rows.find(line=>line[0]===dep);assert.ok(row);assert.deepEqual(row.slice(1,-1),months.map(m=>Object.hasOwn(exp.cross,dep+"/"+m)?String(exp.cross[dep+"/"+m]):"該当なし"));assert.equal(row.at(-1),String(amount))}
       const total=rows.find(line=>line[0]==="総計");assert.deepEqual(total.slice(1,-1),months.map(m=>String(exp.months[m])));assert.equal(total.at(-1),String(exp.total));
     }
     async function checkPivot(exp,scope=preview){
@@ -237,9 +237,13 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     const results=page.waitForResponse(r=>r.url().endsWith("/api/search")&&r.request().method()==="POST"&&r.request().postDataJSON().query===totalQuery);
     await button("検索").click();
     const totalHit=(await (await results).json()).find(x=>x.document===doc.id);
-    const item=page.locator("div.panel").filter({has:page.getByText(title,{exact:true})}).filter({has:page.locator(".quote")});
+    const resultPanel='div.panel:has(strong:text-is("'+title+'")):has(.quote)';
+    const item=page.locator(resultPanel);
+    const excerpt=await item.locator(".quote").innerText();
+    assert.equal(excerpt,totalHit.text);assert.ok(excerpt.includes(String(after.total)));assert.doesNotMatch(excerpt,/text:/);
+    await take("pivot-search",resultPanel+" .quote");
     const aggregateSearch=await openTotal(totalHit,item.locator("xpath=following-sibling::button[1]").filter({hasText:"引用箇所を開く"}));
-    await take("pivot-search","[data-native-citation]");await page.close();
+    await checkpoint("pivot-search");await page.close();
     page=await actor("editor-fixture","#/workspace/"+doc.id);await button("公開履歴を確認").waitFor({timeout:60000});await button("公開履歴を確認").click();const histories=button("この公開版の内容を確認");await histories.last().click();
     const archive=page.locator('[data-archive-revision="'+oldVersion+'"]');await archive.waitFor();assert.equal(await archive.locator('[data-native-row="3"][data-native-column="4"]').innerText(),String(before.amounts[2]));assert.match(await archive.innerText(),new RegExp(String(before.total)));
     const archived=await api(resource+"/versions/"+oldVersion,"GET",undefined,writer);assert.deepEqual(archived.spreadsheet,original.spreadsheet);const archiveStored=sheetValues(archived.spreadsheet,before);await take("old-archive",'[data-archive-revision="'+oldVersion+'"]');await page.close();

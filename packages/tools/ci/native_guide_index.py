@@ -142,7 +142,7 @@ def hashes(directory, checkout=Path(".")):
         or {p.name for p in directory.iterdir()} != names(checkout)
     ):
         raise ValueError("隔離操作案内の画像が不足しているか、余分な画像があります。")
-    digests, dimensions = {}, {}
+    digests, dimensions, seen = {}, {}, {}
     for filename in sorted(names(checkout)):
         path = directory / filename
         if not path.is_file() or path.is_symlink():
@@ -150,12 +150,14 @@ def hashes(directory, checkout=Path(".")):
         data = path.read_bytes()
         if len(data) <= 32 or not data.startswith(b"\x89PNG\r\n\x1a\n") or data[12:16] != b"IHDR":
             raise ValueError("隔離操作案内の画像形式が不正です。")
-        digests[filename] = sha256(data).hexdigest()
+        digest = sha256(data).hexdigest()
+        if digest in seen:
+            raise ValueError(f"隔離操作案内のテーマや赤枠が重複しています。{seen[digest]} と {filename}")
+        seen[digest] = filename
+        digests[filename] = digest
         dimensions[filename] = struct.unpack(">II", data[16:24])
         if not all(dimensions[filename]):
             raise ValueError("隔離操作案内の画像寸法が不正です。")
-    if len(set(digests.values())) != len(digests):
-        raise ValueError("隔離操作案内のテーマや赤枠が重複しています。")
     for name, dims in dimensions.items():
         if name.endswith("-original.png") and dims != dimensions[name.replace("-original.png", "-marked.png")]:
             raise ValueError("隔離操作案内の原画と赤枠の画像寸法が一致しません。")

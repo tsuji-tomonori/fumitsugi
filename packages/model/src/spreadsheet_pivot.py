@@ -112,13 +112,40 @@ def key(value, mode):
     return kind, raw
 
 
-def label(group):
+AXIS_TYPES = {
+    "number": "数値",
+    "date": "日付",
+    "time": "時刻",
+    "datetime": "日時",
+    "month": "年月",
+    "error": "エラー",
+}
+
+
+def axis_label(kind, value, stored):
+    if kind == "blank":
+        return "空欄"
+    if stored:
+        return f"エラー:{value}" if kind == "error" else f"{kind}:{value}"
+    if kind == "boolean":
+        return "真" if value else "偽"
+    if kind != "text":
+        return f"{AXIS_TYPES[kind]} {value}"
+    if (
+        value in ("", "空欄", "総計", "真", "偽")
+        or value.startswith("「")
+        or value.endswith(" 小計")
+        or " / " in value
+        or value.partition(" ")[0] in AXIS_TYPES.values()
+    ):
+        return f"「{value}」"
+    return value
+
+
+def label(group, *, stored=False):
     if not group:
         return "総計"
-    return " / ".join(
-        "空欄" if kind == "blank" else f"エラー:{value}" if kind == "error" else f"{kind}:{value}"
-        for kind, value in group
-    )
+    return " / ".join(axis_label(kind, value, stored) for kind, value in group)
 
 
 def order_key(item):
@@ -179,7 +206,7 @@ def ratio(value, total):
     }
 
 
-def compute(sheet, pivot, table=None):
+def compute(sheet, pivot, table=None, *, legacy_labels=False):
     destination = sheet
     sheet = source_sheet(sheet, pivot, table)
     validate(sheet, pivot)
@@ -232,19 +259,27 @@ def compute(sheet, pivot, table=None):
         return result_cache[token]
 
     labels = dict(column_labels(sheet, (r1, r2, c1, c2), index))
-    headers = ["行項目"] + [
-        label(c)
-        + " / "
-        + AGG_LABELS[m["aggregate"]]
-        + " "
-        + labels[m["column"]]
-        + ("（比率）" if m["ratio"] != "none" else "")
-        for c in cs
-        for m in metrics
-    ]
+
+    def headers(*, stored):
+        return ["行項目"] + [
+            label(c, stored=stored)
+            + " / "
+            + AGG_LABELS[m["aggregate"]]
+            + " "
+            + labels[m["column"]]
+            + ("（比率）" if m["ratio"] != "none" else "")
+            for c in cs
+            for m in metrics
+        ]
+
     matrix = []
     for r in rs:
-        line = [{"kind": "text", "value": label(r) + (" 小計" if r and len(r) < pivot["row_depth"] else "")}]
+        line = [
+            {
+                "kind": "text",
+                "value": label(r, stored=legacy_labels) + (" 小計" if r and len(r) < pivot["row_depth"] else ""),
+            }
+        ]
         for c in cs:
             for i, m in enumerate(metrics):
                 value = result(r, c, i)
@@ -255,7 +290,8 @@ def compute(sheet, pivot, table=None):
                 line.append(value | {"rows": [identifier for identifier, _ in grouped.get((r, c, i), [])]})
         matrix.append(line)
     return {
-        "headers": headers,
+        "headers": headers(stored=legacy_labels),
+        **({} if legacy_labels else {"field_headers": headers(stored=True)}),
         "matrix": matrix,
         "included": included,
         "total": r2 - r1,
@@ -358,11 +394,11 @@ def reject_pivot_source(sheet, pivot, table):
             raise ValueError("別のピボット出力は直接集計できません。明細セルを集計元に指定してください。")
 
 
-def observations(sheet, table=None, token_cache=None):
+def observations(sheet, table=None, token_cache=None, *, legacy_labels=False):
     results, overlay = {}, {}
     for pivot in sheet.get("pivot_views", []):
         try:
-            result = compute(sheet, pivot, table)
+            result = compute(sheet, pivot, table, legacy_labels=legacy_labels)
             if table and table.get("layout_version"):
                 reject_pivot_source(sheet, pivot, table)
             cells = output(sheet, pivot, result, set(overlay), table, token_cache)

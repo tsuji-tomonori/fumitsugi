@@ -6489,8 +6489,9 @@ def test_native_distribution_guide_unit(tmp_path, monkeypatch, expected_error):
         with expected_error(ValueError, match="形式|寸法"):
             guide.hashes(target)
     original.write_bytes(marked_raw)
-    with expected_error(ValueError, match="重複"):
+    with expected_error(ValueError, match="重複") as duplicate:
         guide.hashes(target)
+    assert original.name in str(duplicate.value) and marked.name in str(duplicate.value)
     original.write_bytes(_png(12345, 10, 0))
     with expected_error(ValueError, match="寸法"):
         guide.hashes(target)
