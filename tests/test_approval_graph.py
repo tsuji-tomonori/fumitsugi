@@ -1617,3 +1617,151 @@ def test_graph_partial_settings_preview_matches_save(client, monkeypatch, tmp_pa
     assert object_snapshot() == bodies
     assert Counter(row["status"] for row in receipts) == {200: 12, 409: 1, 422: 1}
     (tmp_path / "qa254-preview-receipt.json").write_text(json.dumps(receipts, ensure_ascii=False, sort_keys=True))
+
+
+@pytest.mark.parametrize("layer", ["policy", "department", "project"])
+@pytest.mark.parametrize("route", ["steps", "access_steps"])
+def test_layered_unknown_assignee_preserves_pending(client, monkeypatch, tmp_path, layer, route):
+    """全体・部署・プロジェクトの未知担当設定を公開・閲覧の両経路で拒否し、既存の進行中申請と原本を保持する。"""
+    from packages.tools.testing.storage_trace import Observer, object_snapshot
+    from packages.tools.testing.storage_trace import snapshot as row_snapshot
+
+    _, _, condition = seed(client, monkeypatch)
+    login("owner", True)
+    department_input = {"kind": "部署", "name": "合成・未知担当を拒否する部署", "leaders": ["owner"]}
+    department = request(client, "POST", "/api/groups", department_input, 201)
+    project_input = {
+        "kind": "プロジェクト",
+        "name": "合成・未知担当を拒否するプロジェクト",
+        "parent": department["id"],
+        "leaders": ["owner"],
+        "members": ["author2"],
+    }
+    project = request(client, "POST", "/api/groups", project_input, 201)
+    url, published = new_published(client, project["id"], "公開承認と閲覧承認が進行する文書")
+    other_url, other = new_published(client, project["id"], "変更対象外の文書")
+    monkeypatch.setenv("FUMITSUGI_APPROVAL_GRAPH_ENABLED", "1")
+
+    publication = [
+        {"id": "a", "assignee": "person/review-a"},
+        {"id": "b", "assignee": "person/review-b"},
+        {"id": "join", "assignee": "person/lead", "after": ["a", "b"]},
+    ]
+    access = [
+        {"id": "ra", "assignee": "person/review-a"},
+        {"id": "rb", "assignee": "person/review-b"},
+        {"id": "rjoin", "assignee": "person/lead", "after": ["ra", "rb"]},
+    ]
+    if layer == "policy":
+        path, namespace, base, old = "/api/approval-policy", "workflow", {}, {"generation": 0}
+    else:
+        old, base = (department, department_input) if layer == "department" else (project, project_input)
+        path, namespace = "/api/groups/" + old["id"], old["id"]
+    settings = {**base, "steps": publication, "access_steps": access, "expected": old["generation"]}
+    valid = request(client, "PUT", path, settings)
+    assert valid["generation"] == old["generation"] + 1
+    assert len(valid["steps"]) == len(valid["access_steps"]) == 3
+    configured = request(
+        client,
+        "PUT",
+        url + "/settings",
+        {"project": project["id"], "expected": published["sequence"], "request_access": True},
+    )
+    login("owner")
+    draft = request(
+        client,
+        "POST",
+        url + "/revisions",
+        {
+            "title": "進行中新版",
+            "sections": [{"heading": "節", "text": "未公開"}],
+            "expected": configured["sequence"],
+        },
+        201,
+    )
+    login("reader1")
+    pending = request(client, "POST", url + "/access-requests", {}, 201)
+    expected_pub = [
+        {"id": namespace + "/a", "assignee": "person/review-a", "after": []},
+        {"id": namespace + "/b", "assignee": "person/review-b", "after": []},
+        {"id": namespace + "/join", "assignee": "person/lead", "after": [namespace + "/a", namespace + "/b"]},
+    ]
+    expected_access = [
+        {"id": namespace + "/ra", "assignee": "person/review-a", "after": []},
+        {"id": namespace + "/rb", "assignee": "person/review-b", "after": []},
+        {"id": namespace + "/rjoin", "assignee": "person/lead", "after": [namespace + "/ra", namespace + "/rb"]},
+    ]
+    assert encoded_plan(pending["steps"]) == expected_access
+    with transaction() as db:
+        assert encoded_plan(db.get("rev", draft["draft"])["steps"]) == expected_pub
+
+    def vote_public(current, actor, stage):
+        login(actor)
+        return request(
+            client,
+            "POST",
+            url + "/votes",
+            {
+                "revision": draft["draft"],
+                "expected": current["sequence"],
+                "stage_id": namespace + "/" + stage,
+                "accept": True,
+            },
+        )
+
+    def vote_access(current, actor, stage):
+        login(actor)
+        return request(
+            client,
+            "POST",
+            "/api/access-requests/" + pending["id"] + "/votes",
+            {"expected": current["generation"], "stage_id": namespace + "/" + stage, "accept": True},
+        )
+
+    partial_pub = vote_public(draft, "review-a", "a")
+    partial_access = vote_access(pending, "review-a", "ra")
+    assert partial_pub["published"] == published["published"] and partial_access["status"] == "承認待ち"
+    before, bodies = row_snapshot(), object_snapshot()
+    assert before[("rev", draft["draft"])][1]["vote_stages"] == [namespace + "/a"]
+    assert before[("access", pending["id"])][1]["vote_stages"] == [namespace + "/ra"]
+
+    # 全体の設定者は管理者、組織の設定者は対象組織のリーダー。
+    # 未知担当の確認前に実在グループをロックする更新SQLまで進んでも、拒否時には確定しない。
+    login("owner", layer == "policy")
+    observer = Observer(monkeypatch)
+    invalid_route = [
+        {"id": "first", "assignee": "person/review-a", "when_any": [condition]},
+        {"id": "missing", "assignee": "person/unregistered-qa348", "after": ["first"]},
+    ]
+    invalid = {**settings, "expected": valid["generation"], "auto_values": [condition], route: invalid_route}
+    with observer.capture():
+        rejected = request(client, "PUT", path, invalid, 422)
+    assert "所属先に登録されている利用者" in rejected["detail"]
+    receipt = observer.receipt(before, row_snapshot(), set(), rollback=True, attempted={("group", condition)})
+    assert receipt == {"commit": False, "changed": 0, "mutations": {"UPDATE group": 2}}
+    assert object_snapshot() == bodies
+    assert row_snapshot() == before
+
+    # 既存設定の正本・公開版・閲覧権・先行票は、拒否後も元の経路で処理できる。
+    second = vote_access(partial_access, "review-b", "rb")
+    assert second["status"] == "承認待ち"
+    finalized_access = vote_access(second, "lead", "rjoin")
+    assert finalized_access["status"] == "承認済み"
+    login("reader1")
+    assert request(client, "GET", url)["id"] == published["published"]
+    two_public = vote_public(partial_pub, "review-b", "b")
+    assert two_public["published"] == published["published"]
+    finalized = vote_public(two_public, "lead", "join")
+    assert finalized["published"] == draft["draft"]
+    assert finalized["draft"] is None
+    after = row_snapshot()
+    settings_key = ("policy", "workflow") if layer == "policy" else ("group", old["id"])
+    assert after[settings_key][1] == before[settings_key][1]
+    assert after[("doc", other["id"])] == before[("doc", other["id"])]
+    login("reader1")
+    request(client, "GET", other_url, status=404)
+    login("owner")
+    assert request(client, "GET", other_url)["id"] == other["published"]
+    (tmp_path / "qa348-layered-assignee-rejection.json").write_text(
+        json.dumps({"layer": layer, "route": route, "status": 422, **receipt}, ensure_ascii=False, sort_keys=True)
+    )

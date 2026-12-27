@@ -202,3 +202,117 @@ def test_full_guide_operation_and_result_binding(tmp_path, monkeypatch, expected
     altered[cid]["cases"].append({"node": extra, "result": "合格", "item": extra_key})
     save(rows=altered, planned=[*plan, extra], xml=modified)
     assert guide.condition_items(tmp_path, active, source)[cid] == [key, extra_key]
+
+
+def test_split_guide_range_evidence(tmp_path, monkeypatch, expected_error):
+    """全案内の登録観測点を実Nodeの分割工程で計測し、未実行範囲・別版・欠測・改変を区別する。"""
+    import json
+    import subprocess
+    from copy import deepcopy
+
+    from packages.tools.ci import guide_stage_ranges as ranges
+    from packages.tools.ci.browser_runs import COMMANDS, execute, run
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    user = {}
+    for index, (stage, (filename, *_)) in enumerate(COMMANDS.items(), 1):
+        file = root / filename
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(
+            f'const assert = require("node:assert/strict");\n'
+            f'assert.equal(1,1,"LIVE-{stage}");\n'
+            'function never(){assert.equal(1,1,"UNEXECUTED");}\n'
+        )
+        user[f"UI-{index:03d}"] = {"followups": [[stage, filename, f"LIVE-{stage}"]]}
+    user["UI-006"] = {"followups": [["guides", COMMANDS["guides"][0], "UNEXECUTED"]]}
+    (root / "tests/e2e/condition_guide_map.json").write_text(json.dumps({"user": user}))
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "-c",
+            "user.email=synthetic@example.invalid",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-qm",
+            "guide ranges fixture",
+        ],
+        check=True,
+    )
+    sha = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    source = {"sha": sha, "run": "fixture-304"}
+    monkeypatch.chdir(root)
+    measured, receipts = {}, {}
+    for part, stages in ranges.PARTS.items():
+        work = tmp_path / part
+        work.mkdir()
+        report_path, receipt_path = work / "ranges.json", work / "receipt.json"
+        collector = ranges.GuideStageRanges(work, source, 1, root)
+        run(source, 1, receipt_path, lambda stage: execute(stage, guide_ranges=collector), stages=stages)
+        collector.write(report_path, receipt_path, part=part)
+        receipts[part] = receipt_path.read_bytes()
+        measured[part] = json.loads(report_path.read_text())
+        assert set(ranges.check_part(measured[part], source, root, 1, receipts[part], part)) == set(stages)
+        assert measured[part]["map_sha256"] == ranges.plan(root)["map_sha256"]
+
+    a, b = json.loads(receipts["capture"]), json.loads(receipts["guides"])
+    combined = a | {"stages": a["stages"] + b["stages"]}
+    full_receipt = json.dumps(combined).encode()
+    full = ranges.join_parts(
+        measured["capture"],
+        measured["guides"],
+        source,
+        root,
+        1,
+        receipts["capture"],
+        receipts["guides"],
+        full_receipt,
+    )
+    summary = ranges.check_report(full, source, root, 1, full_receipt)
+    assert summary["conditions"] == {
+        **dict.fromkeys([f"UI-{n:03d}" for n in range(1, 6)], ranges.ALL),
+        "UI-006": ranges.NONE,
+    }
+    assert len(summary["rows"]) == 6
+    assert f"{ranges.NONE} 1件" in "\n".join(ranges.markdown(summary))
+    for mutation in ("missing", "swapped", "attempt", "sha", "map", "fake-summary", "unobserved-entry", "receipt"):
+        first, second = deepcopy(measured["capture"]), deepcopy(measured["guides"])
+        current_receipt = full_receipt
+        if mutation == "missing":
+            first["stage_samples"].pop("demo")
+        elif mutation == "swapped":
+            first, second = second, first
+        elif mutation == "attempt":
+            second["attempt"] = 2
+        elif mutation == "sha":
+            second["source"] = source | {"sha": "a" * 40}
+        elif mutation == "map":
+            first["map_sha256"] = "0" * 64
+        elif mutation == "fake-summary":
+            second["summary"] = {"conditions": {"UI-006": ranges.ALL}}
+        elif mutation == "unobserved-entry":
+            second["stage_samples"]["guides"]["ranges"][COMMANDS["guides"][0]] = []
+        else:
+            changed = deepcopy(combined)
+            changed["stages"][0]["elapsed_ms"] += 1
+            current_receipt = json.dumps(changed).encode()
+        with expected_error(ValueError):
+            ranges.join_parts(
+                first, second, source, root, 1, receipts["capture"], receipts["guides"], current_receipt
+            )
+    with expected_error(ValueError, match="試行"):
+        ranges.part_report(
+            source, 0, ranges.plan(root), measured["guides"]["stage_samples"], "guides", receipts["guides"]
+        )
+    with expected_error(ValueError, match="工程"):
+        ranges.part_report(source, 1, ranges.plan(root), {}, "unknown", receipts["guides"])
+    (root / COMMANDS["guides"][0]).write_text("changed")
+    with expected_error(ValueError, match="SHA"):
+        ranges.check_report(full, source, root, 1, full_receipt)

@@ -356,7 +356,7 @@ RECENT_PRODUCT_STEPS = (
         "workspace",
         "editor_external_link166.cjs",
         "[guide-166-writer-link-reloaded-pc]",
-        ("リンク", "下書きを保存", "自分の作業を読み込む"),
+        ("リンク", "既存リンクの中で", "別のリンクや本文をまたぐ", "下書きを保存", "自分の作業を読み込む"),
     ),
     (
         "166-writer-link-reloaded-mobile",
@@ -365,7 +365,7 @@ RECENT_PRODUCT_STEPS = (
         "workspace",
         "editor_external_link166.cjs",
         "[guide-166-writer-link-reloaded-mobile]",
-        ("リンク", "下書きを保存", "自分の作業を読み込む"),
+        ("リンク", "既存リンクの中で", "別のリンクや本文をまたぐ", "下書きを保存", "自分の作業を読み込む"),
     ),
 )
 
@@ -557,6 +557,16 @@ def workflow_refs(*groups):
 
 WORKFLOW_CHECKPOINTS.update(
     {
+        "UI-053": workflow_refs(
+            (
+                "editor_external_link166",
+                "[writer-existing-link-updated]",
+                "[writer-existing-link-boundary]",
+                "[writer-existing-link-two]",
+                "[writer-existing-link-history]",
+                "[writer-existing-link-no-write]",
+            ),
+        ),
         "ACCESS-004": workflow_refs(
             (
                 "portal",
@@ -1404,11 +1414,19 @@ def write(out, requirements, *, verify=False):
     active, manifest, screens, guides, linked, routes = validate(requirements)
     user, outside = manifest["user"], manifest["outside"]
     evidence = {}
+    observation_summary = None
     if verify:
         from packages.tools.ci.provenance import identity
 
         source = identity()
         verify_browser(out, screens, source)
+        from packages.tools.ci.guide_stage_ranges import REPORT as RANGE_REPORT
+        from packages.tools.ci.guide_stage_ranges import check_report
+        from packages.tools.ci.native_distribution import attempt
+
+        observation_summary = check_report(
+            load(out / RANGE_REPORT.name), source, Path("."), attempt(), (out / RUN_RECEIPT.name).read_bytes()
+        )
         evidence = condition_items(out, active, source)
         status = f"検証元: `{source['sha']}`／実行ID: `{source['run']}`。全ブラウザー工程成功。"
     else:
@@ -1437,8 +1455,14 @@ def write(out, requirements, *, verify=False):
         f"案内・画面の登録網羅：{completeness}。",
         status,
         "",
-        "## 役割別の全画面索引",
     ]
+    if observation_summary is not None:
+        from packages.tools.ci.guide_stage_ranges import markdown
+
+        lines.extend(["", "## 同一実行の条件別案内観測点", "", *markdown(observation_summary), ""])
+        pending = sum(value != "全実行範囲あり" for value in observation_summary["conditions"].values())
+        lines.append(f"実行範囲に未確認を含む通常条件：{pending}件（実行範囲だけで合否・業務保証を判定しない）。")
+    lines.extend(["", "## 役割別の全画面索引"])
     for role, name in ROLES.items():
         lines.extend(["", f"### {name}", "", "| 入口 | 受入条件 |", "| --- | --- |"])
         for slug, page in sorted(routes[role].items()):
@@ -1492,7 +1516,17 @@ def write(out, requirements, *, verify=False):
         if cid in missing_checks:
             lines.append("- 未完了：条件固有の表示・保存結果のブラウザー観測点は未登録。")
         for stage, file, marker in row.get("followups", []):
-            lines.append(f"- 追試観測点：工程 `{stage}`、`{file}`、`{marker}`（条件単独の実行結果なし）")
+            if observation_summary is not None and not row.get("scope"):
+                measured = next(
+                    entry
+                    for entry in observation_summary["rows"]
+                    if (entry["condition"], entry["stage"], entry["file"], entry["marker"])
+                    == (cid, stage, file, marker)
+                )
+                detail = measured["status"] + "・" + measured["measurement"] + "（実行範囲。検査式の結果ではない）"
+            else:
+                detail = "条件単独の実行結果なし"
+            lines.append(f"- 追試観測点：工程 `{stage}`、`{file}`、`{marker}`（{detail}）")
         if row.get("scope"):
             lines.append(
                 "- 隔離範囲：" + row["scope"] + f" [専用索引](native-guide-traceability.md#{cid.lower()})"

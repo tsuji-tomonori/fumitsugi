@@ -5,11 +5,10 @@ from uuid import uuid4
 
 from js import document
 from native_data_model import data_engine, layout_engine, pivot_engine
-from native_data_ui import append
-from native_format import typed_special
+from native_data_ui import append, filter_inputs, filter_required
 from native_formula import engine
 from native_grid import cell_label
-from native_tables import typed_cell
+from native_state import checked_input, input_error, required_label
 from puepy import t
 
 
@@ -160,6 +159,15 @@ class PivotControls:
             self.node("source-sheet").value = grid.sheet["id"]
         source = layout_engine.require_sheet(grid.table, str(self.node("source-sheet").value))
         self.options("named", [("", "選択範囲"), *((p["id"], p["name"]) for p in source.get("data_tables", []))])
+        self.source_visibility()
+
+    def source_visibility(self, _=None):
+        node = self.node("source-range")
+        if str(self.node("source-sheet").value) != self.grid().sheet["id"] and not str(self.node("named").value):
+            node.setAttribute("aria-required", "true")
+        else:
+            node.removeAttribute("aria-required")
+            node.removeAttribute("aria-invalid")
 
     def populate_columns(self, grid, source):
         choices = [("", "指定しない"), *pivot_engine.columns(grid.sheet, source, grid.table)]
@@ -168,6 +176,7 @@ class PivotControls:
                 self.options(f"{axis}-{i}", choices)
         for i in range(3):
             self.options(f"filter-col-{i}", choices)
+        self.filter_visibility(None)
         rect = pivot_engine.source_bounds(grid.sheet, source, grid.table)
         basis = pivot_engine.source_sheet(grid.sheet, source, grid.table)
         self.node("source-label").textContent = (
@@ -188,32 +197,61 @@ class PivotControls:
             if source["id"] == grid.sheet["id"]:
                 selected = grid.bounds
             else:
-                refs = str(self.node("source-range").value).strip().upper().split(":")
-                if len(refs) != 2:
-                    raise ValueError("別シートの範囲はA1:B10の形式で指定してください。")
-                a, b = map(engine.reference, refs)
-                selected = (a[0], b[0], a[1], b[1])
-                if not (0 <= a[0] < b[0] < len(source["rows"]) and 0 <= a[1] <= b[1] < len(source["columns"])):
-                    raise ValueError("集計元シートの範囲を確認してください。")
+
+                def selected_range():
+                    refs = str(self.node("source-range").value).strip().upper().split(":")
+                    if len(refs) != 2:
+                        raise ValueError("別シートの範囲はA1:B10の形式で指定してください。")
+                    a, b = map(engine.reference, refs)
+                    if not (0 <= a[0] < b[0] < len(source["rows"]) and 0 <= a[1] <= b[1] < len(source["columns"])):
+                        raise ValueError("集計元シートの範囲を確認してください。")
+                    return a[0], b[0], a[1], b[1]
+
+                selected = checked_input(self.node("source-range"), selected_range)
             self.source = {"source": pivot_engine.address_range(source, selected), "table": None}
         if source["id"] != grid.sheet["id"]:
             self.source["source_sheet"] = source["id"]
         self.populate_columns(grid, self.source)
+        self.node("named").removeAttribute("aria-invalid")
 
     def use_selection(self, _=None):
         grid = self.grid()
         self.node("destination").value = cell_label(*grid.active)
 
+    def filter_visibility(self, _=None):
+        for i in range(3):
+            low = self.node(f"filter-low-{i}")
+            filter_required(
+                str(self.node(f"filter-mode-{i}").value),
+                low,
+                low,
+                self.node(f"filter-high-{i}"),
+                self.node(f"filter-text-required-{i}"),
+                self.node(f"filter-bounds-required-{i}"),
+                active=bool(self.node(f"filter-col-{i}").value),
+            )
+
     def config(self):
         if self.source is None:
-            raise ValueError("集計元を指定してください。")
+            input_error(self.node("named"), "集計元を指定してください。")
         grid = self.grid()
         rows, cols, values = [], [], []
+        used_axes, used_metrics = set(), set()
         for axis, items, limit in (("row", rows, 3), ("column", cols, 3), ("value", values, 6)):
             for i in range(limit):
-                column = str(self.node(f"{axis}-{i}").value)
+                box = self.node(f"{axis}-{i}")
+                box.removeAttribute("aria-invalid")
+                column = str(box.value)
                 if column:
                     if axis == "value":
+                        metric = (
+                            column,
+                            str(self.node(f"aggregate-{i}").value),
+                            str(self.node(f"ratio-{i}").value),
+                        )
+                        if metric in used_metrics:
+                            input_error(box, "集計値・方法・比率が不正または重複です。")
+                        used_metrics.add(metric)
                         items.append(
                             {
                                 "column": column,
@@ -222,6 +260,9 @@ class PivotControls:
                             }
                         )
                     else:
+                        if column in used_axes:
+                            input_error(box, "集計軸の列が重複しています。")
+                        used_axes.add(column)
                         items.append(
                             {
                                 "column": column,
@@ -229,31 +270,38 @@ class PivotControls:
                                 "direction": str(self.node(f"{axis}-dir-{i}").value),
                             }
                         )
-        # Destination is an A1 position, converted into stable axis IDs before saving.
-        try:
-            r, c, *_ = engine.reference(str(self.node("destination").value).upper())
-        except engine.FormulaProblem as error:
-            raise ValueError("出力開始セルをA1形式で入力してください。") from error
-        if not 0 <= r < len(grid.sheet["rows"]) or not 0 <= c < len(grid.sheet["columns"]):
-            raise ValueError("出力開始セルが存在しません。")
-        row, column = grid.coordinates(r, c)
-        filters = []
+        if not values:
+            input_error(self.node("value-0"), "集計値を1件以上指定してください。")
+        self.node("value-0").removeAttribute("aria-invalid")
+
+        def destination():
+            try:
+                r, c, *_ = engine.reference(str(self.node("destination").value).upper())
+            except engine.FormulaProblem as error:
+                raise ValueError("出力開始セルをA1形式で入力してください。") from error
+            if not 0 <= r < len(grid.sheet["rows"]) or not 0 <= c < len(grid.sheet["columns"]):
+                raise ValueError("出力開始セルが存在しません。")
+            return grid.coordinates(r, c)
+
+        row, column = checked_input(self.node("destination"), destination)
+        filters, filter_columns = [], set()
+        self.filter_visibility(None)
         for i in range(3):
-            col = str(self.node(f"filter-col-{i}").value)
+            column_box = self.node(f"filter-col-{i}")
+            col = str(column_box.value)
+            column_box.removeAttribute("aria-invalid")
             if not col:
                 continue
+            if col in filter_columns:
+                input_error(column_box, "絞り込む列が重複しています。")
+            filter_columns.add(col)
             mode = str(self.node(f"filter-mode-{i}").value)
-            condition = {"column": col, "mode": mode}
-            lower, upper = str(self.node(f"filter-low-{i}").value), str(self.node(f"filter-high-{i}").value)
-            if mode == "contains":
-                condition["text"] = lower
-            elif mode in ("date", "number"):
-                for bound, raw in (("lower", lower), ("upper", upper)):
-                    if raw:
-                        condition[bound] = (
-                            typed_cell(raw, True) if mode == "number" else typed_special(raw, "date")
-                        )
-            filters.append(condition)
+            low = self.node(f"filter-low-{i}")
+            filters.append(
+                filter_inputs(
+                    col, mode, low, low, self.node(f"filter-high-{i}"), strip_bounds=False, omit_empty=True
+                )
+            )
 
         def depth(key, axes):
             return min(len(axes), int(str(self.node(key + "-depth").value)))
@@ -314,6 +362,7 @@ class PivotControls:
                 (cond.get("lower") or {}).get("value", "")
             )
             self.node(f"filter-high-{i}").value = str((cond.get("upper") or {}).get("value", ""))
+        self.filter_visibility(None)
         row, col = (
             next((i for i, a in enumerate(grid.sheet["rows"]) if a["id"] == item["destination"]["row"]), None),
             next(
@@ -325,6 +374,9 @@ class PivotControls:
             self.node(key.replace("_", "-")).value = str(item[key])
         rect = pivot_engine.source_bounds(grid.sheet, item, grid.table)
         self.node("source-range").value = cell_label(rect[0], rect[2]) + ":" + cell_label(rect[1], rect[3])
+        self.source_visibility()
+        for key in ("named", "source-range", "destination", "value-0"):
+            self.node(key).removeAttribute("aria-invalid")
 
     def preview(self, _=None):
         config = self.config()
@@ -354,9 +406,10 @@ class PivotControls:
         def key(item):
             return "grid-pivot-" + item
 
-        def select(item, label, options=()):
+        def select(item, label, options=(), on_change=None):
             t.label(label, for_=key(item))
-            with t.select(id=key(item)):
+            attrs = {"on_change": on_change} if on_change else {}
+            with t.select(id=key(item), **attrs):
                 for value, title in options:
                     t.option(title, value=value)
 
@@ -367,13 +420,13 @@ class PivotControls:
             t.select(id=key("existing"), on_change=self.safe(self.load))
             t.label("集計元シート", for_=key("source-sheet"))
             t.select(id=key("source-sheet"), on_change=self.safe(self.refresh_source_options))
-            select("named", "集計元")
-            t.label("別シートの範囲(A1:B10)", for_=key("source-range"))
-            t.input(id=key("source-range"), type="text")
+            select("named", "集計元（指定必須）", on_change=self.safe(self.source_visibility))
+            t.label("別シートの範囲（名前付き表を指定しない場合は必須、A1:B10）", for_=key("source-range"))
+            t.input(id=key("source-range"), type="text", aria_describedby=key("status"))
             t.button("集計元を指定", type="button", on_click=self.safe(self.source_selected))
             t.p(id=key("source-label"))
-            t.label("出力開始セル", for_=key("destination"))
-            t.input(id=key("destination"), type="text")
+            required_label(key("destination"), "出力開始セル")
+            t.input(id=key("destination"), type="text", aria_required="true", aria_describedby=key("status"))
             t.button("選択セルを出力先にする", type="button", on_click=self.safe(self.use_selection))
             for axis, label in (("row", "行"), ("column", "列")):
                 for i in range(3):
@@ -385,6 +438,7 @@ class PivotControls:
                     label + "の展開階層",
                     (("3", "全展開"), ("2", "2階層"), ("1", "1階層"), ("0", "総計のみ")),
                 )
+            t.p("集計値は1〜6件の指定が必須です。")
             for i in range(6):
                 select(f"value-{i}", f"集計値{i + 1}")
                 select(f"aggregate-{i}", f"集計方法{i + 1}", pivot_engine.AGG_LABELS.items())
@@ -393,7 +447,7 @@ class PivotControls:
                 )
             select("scope", "明細の抽出範囲", (("all", "全件"), ("visible", "表示行のみ")))
             for i in range(3):
-                select(f"filter-col-{i}", f"集計内絞り込み列{i + 1}")
+                select(f"filter-col-{i}", f"集計内絞り込み列{i + 1}", on_change=self.safe(self.filter_visibility))
                 select(
                     f"filter-mode-{i}",
                     f"集計内絞り込み方式{i + 1}",
@@ -404,10 +458,28 @@ class PivotControls:
                         ("blank", "空欄"),
                         ("nonblank", "空欄以外"),
                     ),
+                    on_change=self.safe(self.filter_visibility),
                 )
+                with t.p(id=key(f"filter-bounds-required-{i}"), hidden=True):
+                    t.span("* ", classes="required", title="必須", aria_hidden="true")
+                    t.span("下限または上限のどちらかが必須です。")
                 for item, label in (("filter-low", "検索語または下限"), ("filter-high", "上限")):
-                    t.label(f"{label}{i + 1}", for_=key(f"{item}-{i}"))
-                    t.input(id=key(f"{item}-{i}"), type="text")
+                    with t.label(for_=key(f"{item}-{i}")):
+                        if item == "filter-low":
+                            t.span(
+                                "* ",
+                                id=key(f"filter-text-required-{i}"),
+                                classes="required",
+                                title="必須",
+                                aria_hidden="true",
+                                hidden=True,
+                            )
+                        t.span(f"{label}{i + 1}")
+                    t.input(
+                        id=key(f"{item}-{i}"),
+                        type="text",
+                        aria_describedby=key(f"filter-bounds-required-{i}") + " " + key("status"),
+                    )
             t.button("集計を更新・プレビュー", type="button", on_click=self.safe(self.preview))
             t.button("集計を反映", type="button", on_click=self.safe(self.save))
             t.p(id=key("status"), role="status")

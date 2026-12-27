@@ -47,8 +47,8 @@ ROUTE_FIELDS = {
     "access_steps": "stages",
     "expected": "integer",
 }
-DOC_FIELDS = ROUTE_FIELDS | {"project": "text", "request_access": "boolean", "viewers": "keys"}
-VOTE_FIELDS = {"expected": "integer", "stage_id": "text", "accept": "boolean", "reason": "text"}
+DOC_FIELDS = ROUTE_FIELDS | {"project": "text", "request_access": "strict_boolean", "viewers": "keys"}
+VOTE_FIELDS = {"expected": "integer", "stage_id": "text", "accept": "strict_boolean", "reason": "text"}
 FORM_FIELDS = {
     "ProfileUpdate": {"expected": "integer", "name": "text", "display_name": "text"},
     "MetadataField": {"label": "text", "visibility": "enum", "expected": "integer"},
@@ -71,7 +71,7 @@ FORM_FIELDS = {
     "ConfirmChange": {"change": "object", "receipt": "hex"},
     "Invitation": {"email": "email", "name": "text", "display_name": "text"},
     "Document": DOC_FIELDS,
-    "ApprovalPreview-Input": {"applicant": "text", "settings": "object"},
+    "ApprovalPreview-Input": {"applicant": "text", "settings": "document-settings"},
     "ShelfChange": {"action": "enum", "revision": "text"},
     "Revision": {
         "title": "text",
@@ -135,13 +135,29 @@ def nested(label, value, error, *suffix):
     return Invalid(label, value, error, suffix)
 
 
+INTEGER_ERRORS = (
+    Invalid("non-integer", "invalid", "value_error"),
+    Invalid("numeric-string", "0", "value_error"),
+    Invalid("boolean-true", True, "value_error"),
+    Invalid("boolean-false", False, "value_error"),
+    Invalid("fraction", 0.5, "int_from_float"),
+    Invalid("object-integer", {}, "value_error"),
+    Invalid("array-integer", [], "value_error"),
+)
+
+
 ERRORS = {
     "text": string_errors(200),
     "drafttext": string_errors(50000, strip=False),
-    "integer": (Invalid("non-integer", "invalid", "int_parsing"),),
-    "boolean": (Invalid("non-boolean", "invalid", "bool_parsing"),),
+    "integer": INTEGER_ERRORS,
+    "strict_boolean": (Invalid("non-boolean", "invalid", "bool_type"),),
     "enum": (Invalid("unknown-choice", "invalid", "literal_error"),),
     "object": (Invalid("non-object", "invalid", "model_attributes_type"),),
+    "document-settings": (Invalid("non-object", "invalid", "model_attributes_type"),)
+    + tuple(
+        nested("expected-" + item.label, DOC | {"expected": item.value}, item.error, "expected")
+        for item in INTEGER_ERRORS
+    ),
     "hex": (Invalid("malformed", "invalid", "string_pattern_mismatch"),),
     "retryhex": (
         Invalid("empty", "", "string_pattern_mismatch"),
@@ -192,7 +208,11 @@ ERRORS = {
     + (
         nested("section-min", [FACT | {"section": 0}], "greater_than_equal", 0, "section"),
         nested("quote-over", [FACT | {"quote": "字" * 1501}], "string_too_long", 0, "quote"),
-        nested("holds-type", [FACT | {"holds": "invalid"}], "bool_parsing", 0, "holds"),
+        nested("holds-type", [FACT | {"holds": "invalid"}], "bool_type", 0, "holds"),
+        *(
+            nested("section-" + item.label, [FACT | {"section": item.value}], item.error, 0, "section")
+            for item in INTEGER_ERRORS
+        ),
     ),
 }
 
@@ -313,7 +333,7 @@ SCHEMA_DIGESTS = {
     "ValidationRule": "9cabdadcdeae6ae2b694d5cbffb00b059bf7e7577e4de53fe63487cdc4b1baf4",
     "Value": "a6b48c4486f15ee1f445d8f3325fa19afeaeeca26a8dce47c839b0be026b9834",
     "Vote": "e473b814a2f59ff43328c1c8c7909df199ae2cd6899cf107a079bb1c1ccac5a5",
-    "Workbook": "a4e1b83e901b989e77746fdc4bf9c0cb60f88b90dfecf29462dfd60b4268c46f",
+    "Workbook": "69df39ee121faef3297a53d01b624bfefed5d620e17b16959270a768f3fa4f33",
 }
 
 

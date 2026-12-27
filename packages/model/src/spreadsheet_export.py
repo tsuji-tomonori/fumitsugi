@@ -54,6 +54,10 @@ def positions(bounds):
     return {(r, col) for r in range(a, b + 1) for col in range(c, d + 1)}
 
 
+class ExportColumnsError(ValueError):
+    pass
+
+
 def visible_coords(sheet, bounds, columns=None):
     a, b, c, d = bounds
     if b >= len(sheet["rows"]) or d >= len(sheet["columns"]):
@@ -65,7 +69,7 @@ def visible_coords(sheet, bounds, columns=None):
         or chosen != sorted(chosen)
         or any(type(v) is not int or v < c or v > d for v in chosen)
     ):
-        raise ValueError("出力対象列を範囲内から指定してください。")
+        raise ExportColumnsError("出力対象列を範囲内から指定してください。")
     rows = [r for r in data.visible_rows(sheet) if a <= r <= b]
     cols = [v for v in chosen if not sheet["columns"][v].get("hidden")]
     if not rows or not cols:
@@ -660,28 +664,32 @@ def text_at(projected, r, c):
     return display(item) if item else ""
 
 
+class PrintInputError(ValueError):
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.field = field
+
+
 def print_pages(projected, paper, orientation, margin, fit, breaks, repeat):
     sizes = {"A4": (210, 297), "A3": (297, 420), "Letter": (216, 279)}
     if (
         paper not in sizes
         or orientation not in ("portrait", "landscape")
-        or type(margin) is not int
-        or not 5 <= margin <= 30
         or type(fit) is not bool
         or type(repeat) is not bool
     ):
         raise ValueError("用紙・向き・余白5〜30mm・横幅・見出しを確認してください。")
+    if type(margin) is not int or not 5 <= margin <= 30:
+        raise PrintInputError("margin", "用紙・向き・余白5〜30mm・横幅・見出しを確認してください。")
     width, height = sizes[paper][:: 1 if orientation == "portrait" else -1]
     width, height = width - margin * 2, height - margin * 2
     rows = len(projected["rows"])
-    if (
-        rows < 1
-        or any(type(r) is not int or not 1 <= r < rows for r in breaks)
-        or sorted(set(breaks)) != list(breaks)
-    ):
+    if rows < 1:
         raise ValueError("改ページは出力順の2行目以降を重複なく指定してください。")
+    if any(type(r) is not int or not 1 <= r < rows for r in breaks) or sorted(set(breaks)) != list(breaks):
+        raise PrintInputError("breaks", "改ページは出力順の2行目以降を重複なく指定してください。")
     if any(a < cut <= b for a, b, _, _ in projected["merges"] for cut in breaks):
-        raise ValueError("結合セルを横切る改ページは指定できません。")
+        raise PrintInputError("breaks", "結合セルを横切る改ページは指定できません。")
     if repeat and any(a == 0 and b > 0 for a, b, _, _ in projected["merges"]):
         raise ValueError("見出し行をまたぐ結合は繰り返し対象にできません。")
     px = sum(v or 96 for v in projected["column_sizes"])

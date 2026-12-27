@@ -3,6 +3,7 @@
 from js import document
 from native_data_model import data_engine
 from native_format import raw_text, typed_special
+from native_state import checked_input, input_error
 from native_tables import typed_cell
 from puepy import t
 
@@ -14,6 +15,54 @@ def append(parent, tag, text="", **attrs):
         node.setAttribute(name.replace("_", "-"), str(value))
     parent.appendChild(node)
     return node
+
+
+def filter_boundary(text, mode):
+    if not text:
+        return None
+    if mode == "date":
+        return typed_special(text, "date")
+    value = typed_cell(text, True)
+    if value["kind"] != "number":
+        raise ValueError("数値範囲を入力してください。")
+    return value
+
+
+def filter_inputs(column, mode, text, lower, upper, *, strip_bounds=True, omit_empty=False):
+    """著者・読者・集計の同じ抽出正本。誤値を特定できる入力欄だけへ戻す。"""
+    condition = {"column": column, "mode": mode}
+    if mode == "contains":
+        condition["text"] = str(text.value)
+        checked_input(text, lambda: data_engine.validate_filter(condition))
+    elif mode in ("number", "date"):
+        for key, box in (("lower", lower), ("upper", upper)):
+            raw = str(box.value)
+            value = checked_input(box, lambda: filter_boundary(raw.strip() if strip_bounds else raw, mode))
+            if value is not None or not omit_empty:
+                condition[key] = value
+        # 空の両端は下限、矛盾する上下限は上限へ戻す。片側だけの値は正当。
+        target = upper if condition.get("upper") is not None else lower
+        checked_input(target, lambda: data_engine.validate_filter(condition))
+    else:
+        data_engine.validate_filter(condition)
+    return condition
+
+
+def filter_required(mode, text, lower, upper, marker, bounds_note, *, active=True):
+    contains = active and mode == "contains"
+    bounded = active and mode in ("number", "date")
+    marker.hidden = not contains
+    bounds_note.hidden = not bounded
+    if contains:
+        text.setAttribute("aria-required", "true")
+    else:
+        text.removeAttribute("aria-required")
+    if not contains and (text is not lower or not bounded):
+        text.removeAttribute("aria-invalid")
+    if not bounded:
+        for box in (lower, upper):
+            if box is not text or not contains:
+                box.removeAttribute("aria-invalid")
 
 
 class Controls:
@@ -72,6 +121,7 @@ class Controls:
             self.options(self.node("filter-column"), [])
             for i in range(1, 4):
                 self.options(self.node(f"sort-col-{i}"), [("", "指定しない")])
+            self.filter_visibility(None)
             return
         item = self.selected()
         values = data_engine.column_labels(sheet, item)
@@ -140,6 +190,18 @@ class Controls:
         self.node("filter-high").value = raw_text({"input": active.get("upper") or {}})
         self.choice_key = None
         self.filter_choices()
+        self.filter_visibility(None)
+
+    def filter_visibility(self, _event):
+        filter_required(
+            str(self.node("filter-mode").value),
+            self.node("filter-text"),
+            self.node("filter-low"),
+            self.node("filter-high"),
+            self.node("filter-text-required"),
+            self.node("filter-bounds-required"),
+            active=bool(self.node("filter-column").value),
+        )
 
     def changed_table(self, _event):
         self.refresh()
@@ -179,10 +241,15 @@ class Controls:
         self.refresh()
 
     def sort(self, _event):
-        keys = []
+        keys, positions = [], {}
         for i in range(1, 4):
+            for field in ("col", "kind", "dir"):
+                self.node(f"sort-{field}-{i}").removeAttribute("aria-invalid")
             col = str(self.node(f"sort-col-{i}").value)
             if col:
+                if col in positions:
+                    input_error(self.node(f"sort-col-{i}"), "並べ替え列を1〜3個、重複せず指定してください。")
+                positions[col] = i
                 keys.append(
                     {
                         "column": col,
@@ -190,36 +257,28 @@ class Controls:
                         "direction": str(self.node(f"sort-dir-{i}").value),
                     }
                 )
-        self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)
+        if not keys:
+            input_error(self.node("sort-col-1"), "並べ替え列を1〜3個、重複せず指定してください。")
+        try:
+            self.current_grid().sort_named(self.selected()["id"], keys, temporary=self.temporary)
+        except data_engine.SortInputError as error:
+            input_error(self.node(f"sort-{error.field}-{positions[error.column]}"), str(error))
         self.redraw()
         self.refresh()
-
-    @staticmethod
-    def boundary(text, mode):
-        if not text:
-            return None
-        if mode == "date":
-            return typed_special(text, "date")
-        value = typed_cell(text, True)
-        if value["kind"] != "number":
-            raise ValueError("数値範囲を入力してください。")
-        return value
 
     def filter(self, _event):
         item = self.selected()
         col = str(self.node("filter-column").value)
         mode = str(self.node("filter-mode").value)
-        cond = {"column": col, "mode": mode}
+        self.filter_visibility(None)
+        cond = filter_inputs(
+            col, mode, self.node("filter-text"), self.node("filter-low"), self.node("filter-high")
+        )
         if mode == "values":
             cond["values"] = [
                 self.choices[int(box.value)]
                 for box in self.node("filter-values").querySelectorAll("input:checked")
             ]
-        elif mode == "contains":
-            cond["text"] = str(self.node("filter-text").value)
-        elif mode in ("number", "date"):
-            cond["lower"] = self.boundary(str(self.node("filter-low").value).strip(), mode)
-            cond["upper"] = self.boundary(str(self.node("filter-high").value).strip(), mode)
         self.current_grid().filter_named(item["id"], cond, temporary=self.temporary)
         self.choice_key = None
         self.redraw()
@@ -273,11 +332,14 @@ class Controls:
                 t.button("明細行を追記", type="button", on_click=self.safe(self.append_row))
             t.p(id=key("status"), role="status")
             t.p(id=key("counts"), role="status")
+            with t.p(id=key("sort-required")):
+                t.span("* ", classes="required", title="必須", aria_hidden="true")
+                t.span("並べ替え時は重複しないキーを1〜3件指定してください。")
             for i in range(1, 4):
                 t.label(f"第{i}並べ替えキー", for_=key(f"sort-col-{i}"))
-                t.select(id=key(f"sort-col-{i}"))
+                t.select(id=key(f"sort-col-{i}"), aria_describedby=key("sort-required") + " " + key("status"))
                 t.label(f"第{i}並べ替えの型", for_=key(f"sort-kind-{i}"))
-                with t.select(id=key(f"sort-kind-{i}")):
+                with t.select(id=key(f"sort-kind-{i}"), aria_describedby=key("status")):
                     for kind, label in (
                         ("text", "文字列"),
                         ("number", "数値"),
@@ -288,14 +350,14 @@ class Controls:
                     ):
                         t.option(label, value=kind)
                 t.label(f"第{i}並べ替え方向", for_=key(f"sort-dir-{i}"))
-                with t.select(id=key(f"sort-dir-{i}")):
+                with t.select(id=key(f"sort-dir-{i}"), aria_describedby=key("status")):
                     t.option("昇順", value="asc")
                     t.option("降順", value="desc")
             t.button("並べ替えを適用", type="button", on_click=self.safe(self.sort))
             t.label("絞り込む列", for_=key("filter-column"))
             t.select(id=key("filter-column"), on_change=self.safe(self.load_filter))
             t.label("絞り込み方式", for_=key("filter-mode"))
-            with t.select(id=key("filter-mode")):
+            with t.select(id=key("filter-mode"), on_change=self.safe(self.filter_visibility)):
                 for mode, label in (
                     ("values", "値をチェック"),
                     ("contains", "部分一致"),
@@ -306,12 +368,32 @@ class Controls:
                 ):
                     t.option(label, value=mode)
             t.div(id=key("filter-values"))
-            t.label("部分一致文字列", for_=key("filter-text"))
-            t.input(id=key("filter-text"), type="text")
+            with t.label(for_=key("filter-text")):
+                t.span(
+                    "* ",
+                    id=key("filter-text-required"),
+                    classes="required",
+                    title="必須",
+                    aria_hidden="true",
+                    hidden=True,
+                )
+                t.span("部分一致文字列")
+            t.input(id=key("filter-text"), type="text", aria_describedby=key("status"))
+            with t.p(id=key("filter-bounds-required"), hidden=True):
+                t.span("* ", classes="required", title="必須", aria_hidden="true")
+                t.span("下限または上限のどちらかが必須です。")
             t.label("数値/日付の下限（空欄は制限なし）", for_=key("filter-low"))
-            t.input(id=key("filter-low"), type="text")
+            t.input(
+                id=key("filter-low"),
+                type="text",
+                aria_describedby=key("filter-bounds-required") + " " + key("status"),
+            )
             t.label("数値/日付の上限（空欄は制限なし）", for_=key("filter-high"))
-            t.input(id=key("filter-high"), type="text")
+            t.input(
+                id=key("filter-high"),
+                type="text",
+                aria_describedby=key("filter-bounds-required") + " " + key("status"),
+            )
             t.button("絞り込みを適用", type="button", on_click=self.safe(self.filter))
             t.button("この列の絞り込みを解除", type="button", on_click=self.safe(lambda _: self.clear(False)))
             t.button("すべての絞り込みを解除", type="button", on_click=self.safe(lambda _: self.clear(True)))

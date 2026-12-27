@@ -198,11 +198,30 @@ class Wiki(Governance):
             local = datetime.fromisoformat(event["time"]).astimezone(timezone(timedelta(hours=9)))
             doc["current_release"] = {"revision": doc["published"], "day": local.date().isoformat()}
 
+    def previous_edition(self, key, identifier):
+        """直前版の表の有無を物理原本と版の所属から確認し、欠損を旧形式と見なさない。"""
+        try:
+            revision = self.row("rev", identifier)
+        except Problem as exc:
+            raise Problem(409, "直前版を復元できません。公開版を保持したまま再取得してください。") from exc
+        require(
+            revision.get("id") == identifier and revision.get("document") == key,
+            409,
+            "直前版の所属が一致しません。公開版を保持したまま再取得してください。",
+        )
+        body = spreadsheet.load_body(self.objects, identifier)
+        native = spreadsheet.read_revision_data(body, key, revision.get("spreadsheet_digest"))
+        try:
+            native_review.verify_derivation(native, body, revision)
+        except Problem as exc:
+            raise Problem(409, str(exc) + " 公開版を保持したまま再取得してください。") from exc
+        return revision, native
+
     def check_submission(self, doc, rev):
         require(rev.get("document") == doc["id"], 409, "申請版を再取得してください。")
         # 版行の表計算証跡が欠けていても、原本を読んで表なしの旧形式と区別する。
         body = spreadsheet.load_body(self.objects, rev["id"])
-        native = spreadsheet.read_data(body, doc["id"], rev.get("spreadsheet_digest"))
+        native = spreadsheet.read_revision_data(body, doc["id"], rev.get("spreadsheet_digest"))
         if native is None:
             try:
                 spreadsheet.validate_sections(body.get("sections"), None)
@@ -285,7 +304,7 @@ class Wiki(Governance):
             else self.objects.read(revision)
         )
         stored_digest = rev.get("spreadsheet_digest")
-        native = spreadsheet.read_data(body, key, stored_digest)
+        native = spreadsheet.read_revision_data(body, key, stored_digest)
         native_review.verify_derivation(native, body, rev)
         derivation = rev.get("native_derivation")
         if self.refresh:
@@ -350,10 +369,8 @@ class Wiki(Governance):
             # 表を省略した作業内容で暗黙に上書きさせない。
             if previous_table is None:
                 latest = doc["draft"] or doc.get("latest") or doc["published"]
-                revision = self.row("rev", latest) if latest else {}
-                if revision.get("spreadsheet_digest") is not None:
-                    previous_body = spreadsheet.load_body(self.objects, latest)
-                    previous_table = spreadsheet.read_data(previous_body, key, revision["spreadsheet_digest"])
+                if latest:
+                    _, previous_table = self.previous_edition(key, latest)
             require(
                 doc["sequence"] == body.expected and body.generation == (old["generation"] if old else 0),
                 409,
@@ -434,11 +451,7 @@ class Wiki(Governance):
         )
         body = cover_image.revision_object(values)
         previous = doc["draft"] or doc.get("latest") or doc["published"]
-        previous_rev = self.row("rev", previous) if previous else {}
-        previous_table = None
-        if previous_rev.get("spreadsheet_digest") is not None:
-            previous_body = spreadsheet.load_body(self.objects, previous)
-            previous_table = spreadsheet.read_data(previous_body, key, previous_rev["spreadsheet_digest"])
+        previous_rev, previous_table = self.previous_edition(key, previous) if previous else ({}, None)
         native = spreadsheet.new_data(key, values.get("spreadsheet"), previous_table, sections=body["sections"])
         native_review.require_publishable(native)
         if native is not None:
@@ -669,7 +682,7 @@ class Wiki(Governance):
             if rev.get("spreadsheet_digest")
             else self.objects.read(rev_id)
         )
-        native = spreadsheet.read_data(body, key, rev.get("spreadsheet_digest"))
+        native = spreadsheet.read_revision_data(body, key, rev.get("spreadsheet_digest"))
         native_review.verify_derivation(native, body, rev)
         native_stamp = (rev.get("spreadsheet_digest"), rev.get("native_derivation"))
         review = (

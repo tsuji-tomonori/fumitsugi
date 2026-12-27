@@ -6,6 +6,7 @@ from datetime import date, datetime, time
 from js import document
 from native_data_model import rule_engine
 from native_format import css_style, typed_special
+from native_state import checked_input, input_error, required_label
 from native_tables import typed_cell
 from puepy import t
 
@@ -135,6 +136,25 @@ class RuleControls:
         element("validation-formula-field").hidden = vk != "formula"
         element("compare-fields").hidden = fk != "value"
         element("format-formula-field").hidden = fk != "formula"
+        validation = self.group() == "validation_rules"
+        formatting = self.group() == "format_rules"
+        if not formatting:
+            for key in ("foreground", "background", "format-style"):
+                element(key).removeAttribute("aria-invalid")
+        for key, active in (
+            ("choices", validation and vk == "list"),
+            ("minimum", validation and vk in ("integer", "number", "date", "length")),
+            ("maximum", validation and vk in ("integer", "number", "date", "length")),
+            ("validation-formula", validation and vk == "formula"),
+            ("value", formatting and fk == "value"),
+            ("format-formula", formatting and fk == "formula"),
+        ):
+            node = element(key)
+            if active:
+                node.setAttribute("aria-required", "true")
+            else:
+                node.removeAttribute("aria-required")
+                node.removeAttribute("aria-invalid")
 
     def switch(self, _=None):
         self.cancel_remove(None)
@@ -173,6 +193,40 @@ class RuleControls:
                 element(key).value = item.get(key) or ""
             element("bar").checked = item.get("bar", False)
         self.visibility()
+        for key in ("choices", "minimum", "maximum", "validation-formula", "value", "format-formula"):
+            element(key).removeAttribute("aria-invalid")
+
+    def read_choices(self):
+        if text("choice-kind") == "mixed":
+            choices = json.loads(text("choices"))
+            if not isinstance(choices, list):
+                raise ValueError("型付き選択肢は配列で入力してください。")
+            for item in choices:
+                if not isinstance(item, dict) or set(item) != {"kind", "value"}:
+                    raise ValueError("型付き選択肢の項目を確認してください。")
+                value = item["value"]
+                kind = item["kind"]
+                if kind == "number" and type(value) in (int, float):
+                    if not -(10**15) <= value <= 10**15:
+                        raise ValueError("数値の保存範囲を確認してください。")
+                elif kind == "boolean" and type(value) is bool:
+                    pass
+                elif (
+                    kind in ("text", "date", "time", "datetime") and isinstance(value, str) and len(value) <= 8000
+                ):
+                    if kind == "date":
+                        date.fromisoformat(value)
+                    if kind == "time":
+                        time.fromisoformat(value)
+                    if kind == "datetime":
+                        datetime.fromisoformat(value)
+                else:
+                    raise ValueError("選択肢の型を確認してください。")
+        else:
+            choices = [parsed_value(raw, text("choice-kind")) for raw in text("choices").splitlines()]
+        if len(choices) > 100:
+            raise ValueError("選択肢は100件以内です。")
+        return choices
 
     def save(self, _):
         self.guard()
@@ -191,60 +245,49 @@ class RuleControls:
                 "mode": text("mode"),
             }
             if kind == "list":
-                if text("choice-kind") == "mixed":
-                    config["choices"] = json.loads(text("choices"))
-                    if not isinstance(config["choices"], list):
-                        raise ValueError("型付き選択肢は配列で入力してください。")
-                    for item in config["choices"]:
-                        if not isinstance(item, dict) or set(item) != {"kind", "value"}:
-                            raise ValueError("型付き選択肢の項目を確認してください。")
-                        value = item["value"]
-                        kind = item["kind"]
-                        if kind == "number" and type(value) in (int, float):
-                            if not -(10**15) <= value <= 10**15:
-                                raise ValueError("数値の保存範囲を確認してください。")
-                        elif kind == "boolean" and type(value) is bool:
-                            pass
-                        elif (
-                            kind in ("text", "date", "time", "datetime")
-                            and isinstance(value, str)
-                            and len(value) <= 8000
-                        ):
-                            if kind == "date":
-                                date.fromisoformat(value)
-                            if kind == "time":
-                                time.fromisoformat(value)
-                            if kind == "datetime":
-                                datetime.fromisoformat(value)
-                        else:
-                            raise ValueError("選択肢の型を確認してください。")
-                else:
-                    config["choices"] = [
-                        parsed_value(raw, text("choice-kind")) for raw in text("choices").splitlines()
-                    ]
-                if len(config["choices"]) > 100:
-                    raise ValueError("選択肢は100件以内です。")
+                config["choices"] = checked_input(element("choices"), self.read_choices)
+                checked_input(element("choices"), lambda: rule_engine.valid_config(config, group))
             elif kind == "formula":
                 config["formula"] = text("validation-formula")
+                checked_input(element("validation-formula"), lambda: rule_engine.valid_config(config, group))
             else:
                 field = "date" if kind == "date" else "number"
-                config["minimum"] = parsed_value(text("minimum"), field)
-                config["maximum"] = parsed_value(text("maximum"), field)
+                for key in ("minimum", "maximum"):
+                    config[key] = checked_input(element(key), lambda: parsed_value(text(key), field))
+                checked_input(element("maximum"), lambda: rule_engine.valid_config(config, group))
         elif group == "format_rules":
             kind = text("format-kind")
             config = {
                 "kind": kind,
                 "operator": text("operator"),
-                "value": parsed_value(text("value"), text("value-kind")) if kind == "value" else None,
+                "value": checked_input(element("value"), lambda: parsed_value(text("value"), text("value-kind")))
+                if kind == "value"
+                else None,
                 "formula": text("format-formula") if kind == "formula" else None,
                 "foreground": text("foreground") or None,
                 "background": text("background") or None,
                 "icon": text("icon") or None,
                 "bar": bool(element("bar").checked),
             }
+            if kind == "formula":
+                # 述語だけを先に検査する。実際の書式を含む完全な設定は従来どおりrule_setで検査する。
+                checked_input(
+                    element("format-formula"),
+                    lambda: rule_engine.valid_config(
+                        config | {"foreground": "#000000", "background": None, "icon": None, "bar": False}, group
+                    ),
+                )
         else:
             config = {}
-        saved = self.grid().rule_set(group, config, current)
+        if group == "format_rules":
+            for key in ("foreground", "background", "format-style"):
+                element(key).removeAttribute("aria-invalid")
+        try:
+            saved = self.grid().rule_set(group, config, current)
+        except rule_engine.RuleColorError as exc:
+            input_error(element(exc.field), str(exc))
+        except rule_engine.RuleFormatSelectionError as exc:
+            input_error(element("format-style"), str(exc))
         self.render()
         self.refresh()
         element("existing").value = saved
@@ -297,12 +340,18 @@ class RuleControls:
             for value, name in choices:
                 t.option(name, value=value)
 
-    def input(self, key, label, multi=False):
-        t.label(label, for_="grid-rule-" + key)
-        if multi:
-            t.textarea(id="grid-rule-" + key, rows=3)
+    def input(self, key, label, multi=False, *, required=False):
+        identifier = "grid-rule-" + key
+        attrs = {}
+        if required:
+            required_label(identifier, label)
+            attrs["aria_describedby"] = "grid-message"
         else:
-            t.input(id="grid-rule-" + key, type="text")
+            t.label(label, for_=identifier)
+        if multi:
+            t.textarea(id="grid-rule-" + key, rows=3, **attrs)
+        else:
+            t.input(id="grid-rule-" + key, type="text", **attrs)
 
     def controls(self):
         with t.details(on_toggle=lambda e: self.refresh() if e.target.open and self.grid() else None):
@@ -330,12 +379,12 @@ class RuleControls:
                             ("mixed", "型付き配列(JSON)"),
                         ),
                     )
-                    self.input("choices", "選択肢（1行に1件、型付き配列はJSON）", True)
+                    self.input("choices", "選択肢（1行に1件、型付き配列はJSON）", True, required=True)
                 with t.div(id="grid-rule-bound-fields"):
-                    self.input("minimum", "下限（数値・日付・文字数）")
-                    self.input("maximum", "上限（数値・日付・文字数）")
+                    self.input("minimum", "下限（数値・日付・文字数）", required=True)
+                    self.input("maximum", "上限（数値・日付・文字数）", required=True)
                 with t.div(id="grid-rule-validation-formula-field"):
-                    self.input("validation-formula", "数式条件（=で開始、選択範囲の左上基準）")
+                    self.input("validation-formula", "数式条件（=で開始、選択範囲の左上基準）", required=True)
                 t.label("空欄を許可", for_="grid-rule-allow-blank")
                 t.input(id="grid-rule-allow-blank", type="checkbox", checked=True)
                 self.select("mode", "違反時", (("reject", "拒否"), ("warn", "警告のみ")))
@@ -359,16 +408,26 @@ class RuleControls:
                         "比較する値の型",
                         (("number", "数値"), ("text", "文字列"), ("date", "日付"), ("boolean", "真偽値")),
                     )
-                    self.input("value", "比較する値")
+                    self.input("value", "比較する値", required=True)
                 with t.div(id="grid-rule-format-formula-field"):
-                    self.input("format-formula", "条件数式（=で開始、選択範囲の左上基準）")
-                self.input("foreground", "文字色（#RRGGBB）")
-                self.input("background", "背景色（#RRGGBB）")
-                self.select(
-                    "icon", "アイコン", (("", "なし"), ("check", "チェック"), ("warning", "注意"), ("dot", "丸"))
-                )
-                t.label("データバー（範囲内の最大絶対値を100%）", for_="grid-rule-bar")
-                t.input(id="grid-rule-bar", type="checkbox")
+                    self.input("format-formula", "条件数式（=で開始、選択範囲の左上基準）", required=True)
+                with t.div(
+                    id="grid-rule-format-style",
+                    role="group",
+                    tabindex="-1",
+                    aria_label="適用する書式（いずれか一つ以上必須）",
+                    aria_describedby="grid-message",
+                ):
+                    t.p("文字色・背景色・アイコン・データバーのいずれか一つ以上を指定してください（必須）。")
+                    self.input("foreground", "文字色（#RRGGBB）")
+                    self.input("background", "背景色（#RRGGBB）")
+                    self.select(
+                        "icon",
+                        "アイコン",
+                        (("", "なし"), ("check", "チェック"), ("warning", "注意"), ("dot", "丸")),
+                    )
+                    t.label("データバー（範囲内の最大絶対値を100%）", for_="grid-rule-bar")
+                    t.input(id="grid-rule-bar", type="checkbox")
             t.p("後の規則による色・アイコンを優先し、元の書式は変更しません。")
             t.button("選択範囲に規則を設定", type="button", on_click=self.safe(self.save))
             t.button("選択した規則を解除", type="button", on_click=self.safe(self.remove))

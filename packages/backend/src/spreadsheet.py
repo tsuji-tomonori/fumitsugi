@@ -786,6 +786,7 @@ class Workbook(Data):
         default_factory=list, max_length=20, exclude_if=lambda value: not value
     )
     removed_charts: list[TableID] = Field(default_factory=list, max_length=100, exclude_if=lambda value: not value)
+    removed_tables: list[TableID] = Field(default_factory=list, max_length=100, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def integrated(self):
@@ -800,6 +801,11 @@ class Workbook(Data):
         unique(chart_ids + ids)
         unique(chart_placed)
         unique(self.removed_charts)
+        unique(self.removed_tables)
+        if set(self.removed_tables) & set(ids + chart_ids + self.removed_charts) or any(
+            not ident.startswith(self.document + "/") for ident in self.removed_tables
+        ):
+            raise ValueError("削除済みの表IDは再利用できません。")
         if (
             set(chart_ids) != set(chart_placed)
             or set(chart_ids) & set(self.removed_charts)
@@ -815,8 +821,10 @@ class Workbook(Data):
 
 
 def validate_sections(sections, workbook):
-    if not isinstance(sections, list) or any(
-        not isinstance(section, dict) or not isinstance(section.get("text"), str) for section in sections
+    if (
+        not isinstance(sections, list)
+        or not sections
+        or any(not isinstance(section, dict) or not isinstance(section.get("text"), str) for section in sections)
     ):
         raise ValueError("節の形式を確認してください。")
     placed = {item["section"] for item in workbook["placements"]} if workbook is not None else set()
@@ -902,6 +910,8 @@ def verified(data, document, *, stored_digest=None, sections=None):
         if data is None:
             if stored_digest is not None:
                 raise ValueError("missing")
+            if sections is not None:
+                validate_sections(sections, None)
             return None
         workbook = Workbook.model_validate(data).model_dump()
         if workbook["document"] != document or (stored_digest is not None and digest(workbook) != stored_digest):
@@ -936,8 +946,30 @@ def new_data(document, proposed, previous, *, sections=None):
     result = verified(proposed, document, sections=sections)
     old_tables = {table["id"]: table for table in (previous or {}).get("tables", [])}
     new_tables = {table["id"]: table for table in result["tables"]}
+    require(
+        all(chart["table"] in new_tables for chart in result.get("chart_views", [])),
+        422,
+        "グラフの元の表がありません。",
+    )
+    removed_tables = set(result.get("removed_tables", []))
+    require(
+        set((previous or {}).get("removed_tables", [])) <= removed_tables,
+        409,
+        "表の削除記録がなくなりました。最新版を再取得してください。",
+    )
     try:
         for identifier, old in old_tables.items():
+            if identifier not in new_tables:
+                if identifier in removed_tables:
+                    continue
+                if any(
+                    sheet.get("calculation_version") == 1
+                    or sheet.get("table_formula")
+                    or sheet.get("data_tables")
+                    or sheet.get("pivot_views")
+                    for sheet in old["sheets"]
+                ):
+                    raise ValueError("管理表は明示的に削除してください。最新版を再取得してください。")
             layout.transition(old, new_tables.get(identifier))
     except ValueError as exc:
         raise Problem(409, str(exc)) from exc
@@ -949,7 +981,11 @@ def new_data(document, proposed, previous, *, sections=None):
     try:
         current = {(table["id"], sheet["id"]): sheet for table in result["tables"] for sheet in table["sheets"]}
         for ref, old in old_rule_sheets.items():
-            if ref not in current and any(old.get(g) for g in rules.GROUPS):
+            if (
+                ref not in current
+                and ref[0] not in removed_tables
+                and (any(old.get(g) for g in rules.GROUPS) or old.get("removed_rules"))
+            ):
                 raise ValueError("規則付きの表・シートを暗黙に削除できません。")
         for ref, sheet in current.items():
             old = old_rule_sheets.get(ref)
@@ -1052,7 +1088,30 @@ def read_data(body, document, marker=None):
         409,
         "表計算データが不足しています。公開版を保持したまま再取得してください。",
     )
-    return verified(data, document, stored_digest=stored, sections=body.get("sections"))
+    native = verified(data, document, stored_digest=stored, sections=body.get("sections"))
+    if native is not None:
+        tables = {table["id"] for table in native["tables"]}
+        require(
+            all(chart["table"] in tables for chart in native.get("chart_views", [])),
+            409,
+            "グラフの元の表を復元できません。公開版を保持したまま再取得してください。",
+        )
+    return native
+
+
+def read_revision_data(body, document, marker=None):
+    """版は個人下書きと異なり、節・見出し・本文を必ず備える。欠損した版は部分返却しない。"""
+    require(
+        isinstance(body, dict)
+        and isinstance(body.get("sections"), list)
+        and bool(body["sections"])
+        and all(
+            isinstance(section, dict) and isinstance(section.get("heading"), str) for section in body["sections"]
+        ),
+        409,
+        "版の本文を復元できません。公開版を保持したまま再取得してください。",
+    )
+    return read_data(body, document, marker)
 
 
 def load_body(objects, revision):

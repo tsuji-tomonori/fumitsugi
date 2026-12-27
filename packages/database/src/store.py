@@ -140,7 +140,7 @@ class Store:
         row = self.sql("SELECT id,version,payload FROM entries WHERE kind=? AND id=?", (kind, key)).fetchone()
         if row:
             return self.decode(kind, row)
-        if kind in {"policy", "access", "governance"}:
+        if kind in {"policy", "access", "governance", "profile"}:
             self.lookup[kind, key] = None
         return None
 

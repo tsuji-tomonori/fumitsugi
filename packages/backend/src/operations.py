@@ -50,12 +50,24 @@ def incidents(rows):
             events[row_id] = event, None
 
     groups = {}
-    for row_id, ((category, request_id, trace, key), stamp) in events.items():
+    for row_id, ((category, request_id, trace, key, trace_recorded), stamp) in events.items():
         group = groups.setdefault(
-            tuple(key), {"request": request_id, "trace": trace, "categories": set(), "ids": set(), "stamps": []}
+            tuple(key),
+            {
+                "request": request_id,
+                "trace": trace,
+                "trace_recorded": False,
+                "categories": set(),
+                "ids": set(),
+                "stamps": [],
+            },
         )
         if group["trace"] != trace:
             continue
+        # 同じ配送識別子・相関の行に正しい実行IDが記録されていれば、先着欠測で隠さない。
+        if group["request"] is None and request_id is not None:
+            group["request"] = request_id
+        group["trace_recorded"] |= trace_recorded
         group["ids"].add(row_id)
         group["categories"].add(category)
         if stamp is not None:
@@ -64,15 +76,19 @@ def incidents(rows):
 
 
 def incident_message(batch, incident, region):
-    req, trace = incident["request"], incident["trace"]
+    req = incident["request"]
+    trace = incident["trace"] if incident["trace_recorded"] else None
     categories = "、".join(sorted(incident["categories"]))
-    text = f"障害分類：{categories}\n要求ID：{req}\n相関ID：{trace}\n"
+    text = f"障害分類：{categories}\n要求ID：{req or '未記録'}\n相関ID：{trace or '未記録'}\n"
     text += f"障害ログ件数：{len(incident['ids'])}（今回の購読配信内・重複行を除く）\n"
-    if identifier(req):
-        terms = " ".join(f'"{value}"' for value in dict.fromkeys((req, trace)))
+    if not req:
+        text += "要求ID未記録。"
+        text += "記録された相関IDから調査してください。\n" if trace else "ストリームと時間帯で調査してください。\n"
+    terms = " ".join(
+        f'"{value}"' for value in dict.fromkeys((req, trace)) if value is not None and identifier(value)
+    )
+    if terms:
         text += f"ログ内の絞り込み条件：{terms}\n"
-    else:
-        text += "要求ID未記録。ストリームと時間帯で調査してください。\n"
     stamps = incident["stamps"]
     if stamps:
         start, end = max(0, min(stamps) - CONTEXT_MS), max(stamps) + CONTEXT_MS
@@ -175,14 +191,15 @@ def failure_event(row):
         execution = typed.requestId or typed.trace
         if outer_id is not None and execution != outer_id:
             return None
-        req = str(execution)
+        req = str(typed.requestId or outer_id) if typed.requestId or outer_id else None
         trace = str(typed.trace)
         # API・公開は入口の実行IDを相関IDにする。異なる相関を持つのはキュー索引だけ。
         # 先着した不正な相関で同じ実行の正規ログを上書き・遮断させない。
-        if typed.operation != Operation.INDEX and req != trace:
+        if typed.operation != Operation.INDEX and str(execution) != trace:
             return None
-        key = [req, trace] if typed.operation == Operation.INDEX else [req]
-        return typed.failure or Failure.APPLICATION, req, trace, key
+        # 旧配送識別子は欠測時の相関IDへのフォールバックも維持する。表示上は実行IDにしない。
+        key = [str(execution), trace] if typed.operation == Operation.INDEX else [str(execution)]
+        return typed.failure or Failure.APPLICATION, req, trace, key, True
     runtime = data.get("record")
     runtime = runtime if isinstance(runtime, dict) else {}
     status = runtime.get("status")
@@ -196,4 +213,5 @@ def failure_event(row):
     event_id = str(row["id"])
     safe = str(req) if req else hashlib.sha256(event_id.encode()).hexdigest()
     category = Failure.TIMEOUT if status == "timeout" else Failure.APPLICATION
-    return category, safe, safe, [safe]
+    # AWS実行ログからは業務相関IDを推定しない。旧グループ化のキーだけを保持する。
+    return category, str(req) if req else None, str(req) if req else None, [safe], False

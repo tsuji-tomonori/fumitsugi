@@ -94,6 +94,10 @@ def validate_table_name(name):
         raise ValueError(f"明細テーブル名は空白でない1〜{NAME_MAX_CHARACTERS}文字で指定してください。")
 
 
+class ColumnHeaderError(ValueError):
+    """明細入力が列名契約に反する。"""
+
+
 def validate_tables(sheet):
     tables = sheet.get("data_tables") or []
     if not tables:
@@ -124,7 +128,7 @@ def validate_tables(sheet):
             value = literal(cell)
             label = value["value"].strip().casefold() if value["kind"] == "text" else ""
             if cell.get("formula") or not label or label in labels:
-                raise ValueError(cell_address(r1, c) + " の列名が空欄・数式または重複です。")
+                raise ColumnHeaderError(cell_address(r1, c) + " の列名が空欄・数式または重複です。")
             labels.add(label)
         for merged in sheet.get("merges", []):
             mr1, mr2 = row_map[merged["first_row"]], row_map[merged["last_row"]]
@@ -268,6 +272,14 @@ def filter_table(sheet, identifier, condition=None, clear_column=None, clear_all
     return result
 
 
+class SortInputError(ValueError):
+    """並べ替え入力の列と型・順方向の不一致。"""
+
+    def __init__(self, column, field, message):
+        super().__init__(message)
+        self.column, self.field = column, field
+
+
 def sort_table(sheet, identifier, keys):
     validate_tables(sheet)
     if sheet.get("merges") or sheet.get("pivots") or sheet.get("charts"):
@@ -282,15 +294,22 @@ def sort_table(sheet, identifier, keys):
     # 後順位から安定ソート。空欄は各キーで末尾に保ち、同順位の元の順序を維持。
     for key in reversed(keys):
         c = cols.get(key["column"], -1)
-        if not c1 <= c <= c2 or key["kind"] not in SORT_TYPES or key["direction"] not in ("asc", "desc"):
-            raise ValueError("並べ替えの列・型・方向を確認してください。")
+        for field, valid in (
+            ("col", c1 <= c <= c2),
+            ("kind", key["kind"] in SORT_TYPES),
+            ("dir", key["direction"] in ("asc", "desc")),
+        ):
+            if not valid:
+                raise SortInputError(key["column"], field, "並べ替えの列・型・方向を確認してください。")
         nonblank, blank = [], []
         for r in order:
             value = visible_value(index.get((r, c), {}))
             if value["kind"] == "blank":
                 blank.append(r)
             elif value["kind"] != key["kind"]:
-                raise ValueError(cell_address(r, c) + " の型が並べ替え指定と異なります。")
+                raise SortInputError(
+                    key["column"], "kind", cell_address(r, c) + " の型が並べ替え指定と異なります。"
+                )
             else:
                 nonblank.append((r, comparable(value)))
         order = [

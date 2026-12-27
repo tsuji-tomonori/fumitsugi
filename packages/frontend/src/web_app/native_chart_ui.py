@@ -7,6 +7,7 @@ from js import document
 from native_data_model import chart_engine, pivot_engine
 from native_data_ui import append
 from native_formula import engine
+from native_state import action_text, checked_input, input_error, required_label
 from native_tables import change_chart, line_insert
 from puepy import t
 
@@ -245,6 +246,15 @@ class ChartControls:
                 *[("pivot:" + p["id"], "ピボット " + p["id"][-6:]) for p in sheet.get("pivot_views", [])],
             ],
         )
+        self.source_visibility()
+
+    def source_visibility(self, _=None):
+        node = self.node("range")
+        if str(self.node("source").value) == "range":
+            node.setAttribute("aria-required", "true")
+        else:
+            node.removeAttribute("aria-required")
+            node.removeAttribute("aria-invalid")
 
     def selected_range(self, table, sheet, bounds):
         self.node("controls").open = True
@@ -254,6 +264,7 @@ class ChartControls:
         self.node("sheet").value = sheet
         self.refresh_sources()
         self.node("source").value = "range"
+        self.source_visibility()
         r1, r2, c1, c2 = bounds
         self.node("range").value = engine.address(r1, c1) + ":" + engine.address(r2, c2)
         self.fields()
@@ -269,22 +280,43 @@ class ChartControls:
             "orientation": str(self.node("orientation").value),
             "scope": str(self.node("scope").value),
         }
+        for key, label in (("table", "元の表"), ("sheet", "元シート")):
+            if not cfg[key]:
+                input_error(self.node(key), f"{label}を指定してください。")
+            self.node(key).removeAttribute("aria-invalid")
         sheet = chart_engine.sheet_for(self.book(), cfg)
         selected = str(self.node("source").value)
+        self.source_visibility()
         if selected == "range":
-            first, last = str(self.node("range").value).upper().split(":")
-            try:
-                r1, c1, *_ = engine.reference(first)
-                r2, c2, *_ = engine.reference(last)
-            except engine.FormulaProblem as error:
-                raise ValueError("範囲をA1:B2形式で指定してください。") from error
-            if not (0 <= r1 < r2 < len(sheet["rows"]) and 0 <= c1 <= c2 < len(sheet["columns"])):
-                raise ValueError("明細を含む範囲を指定してください。")
-            cfg["range"] = pivot_engine.address_range(sheet, (r1, r2, c1, c2))
+
+            def selected_range():
+                try:
+                    first, last = str(self.node("range").value).upper().split(":")
+                    r1, c1, *_ = engine.reference(first)
+                    r2, c2, *_ = engine.reference(last)
+                except ValueError as error:
+                    raise ValueError("範囲をA1:B2形式で指定してください。") from error
+                if not (0 <= r1 < r2 < len(sheet["rows"]) and 0 <= c1 <= c2 < len(sheet["columns"])):
+                    raise ValueError("明細を含む範囲を指定してください。")
+                return pivot_engine.address_range(sheet, (r1, r2, c1, c2))
+
+            cfg["range"] = checked_input(self.node("range"), selected_range)
         else:
             key, identifier = selected.split(":", 1)
             cfg[key] = identifier
         return cfg
+
+    def series_visibility(self, _=None):
+        for i in range(6):
+            active = bool(self.node(f"series-{i}").value)
+            marker = self.node(f"name-{i}-required")
+            marker.hidden = not active
+            name = self.node(f"name-{i}")
+            if active:
+                name.setAttribute("aria-required", "true")
+            else:
+                name.removeAttribute("aria-required")
+                name.removeAttribute("aria-invalid")
 
     def fields(self, _=None):
         cfg = self.source_config()
@@ -292,46 +324,81 @@ class ChartControls:
         self.options("category", choices)
         for i in range(6):
             self.options(f"series-{i}", choices)
+        self.series_visibility()
 
     def config(self):
         cfg = self.source_config()
+        self.series_visibility()
 
-        def optional(key):
-            text = str(self.node(key).value).strip()
-            return float(text) if text else None
+        def number(key, *, optional=False):
+            box = self.node(key)
+
+            def read():
+                raw = str(box.value).strip()
+                try:
+                    if box.validity.badInput:
+                        raise ValueError
+                    return (float(raw) if raw else None) if optional else int(raw)
+                except ValueError:
+                    raise ValueError(
+                        "軸範囲の下限・上限を確認してください。"
+                        if optional
+                        else "グラフの寸法を確認してください。"
+                    ) from None
+
+            return checked_input(box, read)
+
+        for key in ("unit", "x-label", "y-label", *(f"series-{i}" for i in range(6))):
+            self.node(key).removeAttribute("aria-invalid")
+        series_positions = []
 
         cfg.update(
             id=self.id or self.doc + "/chart" + uuid4().hex,
             kind=str(self.node("kind").value),
             category=str(self.node("category").value),
             series=[],
-            title=str(self.node("title").value),
-            alt=str(self.node("alt").value),
+            title=action_text(self.node("title"), "タイトル", 200),
+            alt=action_text(self.node("alt"), "代替説明", 500),
             unit=str(self.node("unit").value),
             x_label=str(self.node("x-label").value),
             y_label=str(self.node("y-label").value),
-            x_min=optional("x-min"),
-            x_max=optional("x-max"),
-            y_min=optional("y-min"),
-            y_max=optional("y-max"),
+            x_min=number("x-min", optional=True),
+            x_max=number("x-max", optional=True),
+            y_min=number("y-min", optional=True),
+            y_max=number("y-max", optional=True),
             legend=bool(self.node("legend").checked),
             labels=bool(self.node("labels").checked),
-            width=int(str(self.node("width").value)),
-            height=int(str(self.node("height").value)),
+            width=number("width"),
+            height=number("height"),
         )
         for i in range(6):
             field = str(self.node(f"series-{i}").value)
             if field:
+                series_positions.append(i)
                 cfg["series"].append(
                     {
                         "field": field,
-                        "name": str(self.node(f"name-{i}").value),
+                        "name": action_text(self.node(f"name-{i}"), f"系列名{i + 1}", 200),
                         "color": str(self.node(f"color-{i}").value),
                         "stroke": str(self.node(f"stroke-{i}").value),
                         "marker": str(self.node(f"marker-{i}").value),
                     }
                 )
-        chart_engine.validate(cfg)
+            else:
+                self.node(f"name-{i}").removeAttribute("aria-invalid")
+        if not cfg["series"]:
+            input_error(self.node("series-0"), "系列は1〜6件です。")
+        self.node("series-0").removeAttribute("aria-invalid")
+        if not cfg["category"]:
+            input_error(self.node("category"), "項目またはX軸を指定してください。")
+        self.node("category").removeAttribute("aria-invalid")
+        try:
+            chart_engine.validate(cfg)
+        except chart_engine.ChartInputError as exc:
+            key = exc.field.replace("_", "-")
+            if key.startswith("series-"):
+                key = f"series-{series_positions[int(key.split('-')[1])]}"
+            input_error(self.node(key), str(exc))
         return cfg
 
     def preview(self, _=None):
@@ -378,6 +445,26 @@ class ChartControls:
             if cfg.get("pivot")
             else "range"
         )
+        self.source_visibility()
+        for key in (
+            "table",
+            "sheet",
+            "range",
+            "category",
+            "title",
+            "alt",
+            "unit",
+            "x-label",
+            "y-label",
+            "x-min",
+            "x-max",
+            "y-min",
+            "y-max",
+            "width",
+            "height",
+            *(f"series-{i}" for i in range(6)),
+        ):
+            self.node(key).removeAttribute("aria-invalid")
         if cfg.get("range"):
             sheet = chart_engine.sheet_for(self.book(), cfg)
             r1, r2, c1, c2 = pivot_engine.source_bounds(sheet, {"source": cfg["range"]})
@@ -405,6 +492,7 @@ class ChartControls:
         self.fields()
         self.node("category").value = cfg["category"]
         for i in range(6):
+            self.node(f"name-{i}").removeAttribute("aria-invalid")
             item = cfg["series"][i] if i < len(cfg["series"]) else {}
             for key, field, default in (
                 ("series", "field", ""),
@@ -414,6 +502,7 @@ class ChartControls:
                 ("marker", "marker", "circle"),
             ):
                 self.node(f"{key}-{i}").value = item.get(field, default)
+        self.series_visibility()
 
     def change(self, action):
         def apply(_=None):
@@ -435,45 +524,76 @@ class ChartControls:
         def key(item):
             return "native-chart-" + item
 
-        def select(item, label, values=(), on_change=None):
-            t.label(label, for_=key(item))
+        def select(item, label, values=(), on_change=None, *, required=False):
             opts = {"on_change": self.safe(on_change)} if on_change else {}
+            if required:
+                required_label(key(item), label)
+                opts.update(aria_required="true", aria_describedby=key("status"))
+            else:
+                t.label(label, for_=key(item))
             with t.select(id=key(item), **opts):
                 for value, name in values:
                     t.option(name, value=value)
 
-        def field(item, label, **attrs):
-            t.label(label, for_=key(item))
+        def field(item, label, *, required=False, conditional=False, **attrs):
+            if required:
+                required_label(key(item), label)
+                attrs.update(aria_required="true", aria_describedby=key("status"))
+            elif conditional:
+                with t.label(for_=key(item)):
+                    t.span(
+                        "* ",
+                        id=key(item + "-required"),
+                        classes="required",
+                        title="必須",
+                        aria_hidden="true",
+                        hidden=True,
+                    )
+                    t.span(label)
+            else:
+                t.label(label, for_=key(item))
             t.input(id=key(item), **attrs)
 
         with t.details(id=key("controls"), on_toggle=self.safe(self.refresh)):
             t.summary("グラフの挿入・編集")
             t.p("元の表は変更せず、グラフをMarkdownのカーソル位置に配置します。")
             select("existing", "既存グラフ", on_change=self.load)
-            select("table", "元の表", on_change=self.refresh_sheets)
-            select("sheet", "元シート", on_change=self.refresh_sources)
-            select("source", "元データ")
-            field("range", "セル範囲（A1:B5）", value="A1:B5")
+            select("table", "元の表", on_change=self.refresh_sheets, required=True)
+            select("sheet", "元シート", on_change=self.refresh_sources, required=True)
+            select("source", "元データ", on_change=self.source_visibility, required=True)
+            field(
+                "range",
+                "セル範囲（元データがセル範囲の場合は必須、A1:B5）",
+                value="A1:B5",
+                aria_describedby=key("status"),
+            )
             select("orientation", "系列の向き", (("columns", "列ごと"), ("rows", "行ごと")))
             select("scope", "対象行", (("all", "全件"), ("visible", "表示行のみ")))
             t.button("参照する項目を更新", type="button", on_click=self.safe(self.fields))
-            select("category", "項目名・X軸")
+            select("category", "項目名・X軸", required=True)
+            t.p("系列は1〜6件の指定が必須です。")
             for i in range(6):
-                select(f"series-{i}", f"系列{i + 1}")
-                field(f"name-{i}", f"系列名{i + 1}", value=f"系列{i + 1}")
+                select(f"series-{i}", f"系列{i + 1}", on_change=self.series_visibility)
+                field(
+                    f"name-{i}",
+                    f"系列名{i + 1}（系列選択時必須、200文字まで）",
+                    value=f"系列{i + 1}",
+                    conditional=True,
+                    aria_describedby=key("status"),
+                )
                 field(f"color-{i}", f"系列色{i + 1}", type="color", value=chart_engine.PALETTE[i])
                 select(f"stroke-{i}", f"線種{i + 1}", (("solid", "実線"), ("dash", "破線"), ("dot", "点線")))
                 select(f"marker-{i}", f"マーカー{i + 1}", (("circle", "丸"), ("square", "四角"), ("none", "なし")))
             select("kind", "グラフ種別", TYPE_NAMES.items())
-            field("title", "タイトル", value="集計")
-            field("alt", "代替説明", value="集計の数値・推移を表すグラフ")
-            field("x-label", "X軸名", value="")
-            field("y-label", "Y軸名", value="")
-            field("unit", "単位", value="")
+            field("title", "タイトル（200文字まで）", value="集計", required=True)
+            field("alt", "代替説明（500文字まで）", value="集計の数値・推移を表すグラフ", required=True)
+            field("x-label", "X軸名（任意、200文字まで）", value="", aria_describedby=key("status"))
+            field("y-label", "Y軸名（任意、200文字まで）", value="", aria_describedby=key("status"))
+            field("unit", "単位（任意、50文字まで）", value="", aria_describedby=key("status"))
             for item in ("x-min", "x-max", "y-min", "y-max"):
-                field(item, item + "（任意）", type="number", step="any")
-            field("width", "幅", type="number", min=240, max=1200, value=640)
-            field("height", "高さ", type="number", min=180, max=900, value=360)
+                field(item, item + "（任意）", type="number", step="any", aria_describedby=key("status"))
+            field("width", "幅（240〜1200px）", type="number", min=240, max=1200, value=640, required=True)
+            field("height", "高さ（180〜900px）", type="number", min=180, max=900, value=360, required=True)
             for item, label in (("legend", "凡例"), ("labels", "値ラベル")):
                 field(item, label, type="checkbox", checked=True)
             t.button("グラフをプレビュー", type="button", on_click=self.safe(self.preview))

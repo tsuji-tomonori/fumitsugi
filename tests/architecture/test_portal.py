@@ -1291,6 +1291,13 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     check_isolated(native_receipt, source, native_dir)
     with expected_error(ValueError, match="隔離操作案内の版"):
         check_isolated(native_receipt, {"sha": "old"}, native_dir)
+    from packages.tools.ci import guide_stage_ranges as ranges
+    from tests.distribution_fixtures import guide_range_fixture
+
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+    monkeypatch.setattr(ranges, "source_guard", lambda *_: None)  # 合成sourceのみ
+    raw_ranges = tmp_path / ranges.REPORT.name
+    raw_ranges.write_text(json.dumps(guide_range_fixture(source, Path("."), path.read_bytes())))
     write(tmp_path, requirements, verify=True)
     report = (tmp_path / "guide-traceability.md").read_text(encoding="utf-8")
     assert "全ブラウザー工程成功" in report
@@ -1300,6 +1307,7 @@ def test_guide_followups_match_registered_steps_and_conditions(tmp_path, monkeyp
     assert "screenshots/guide-images/search-light-original.png" in report
     assert "screenshots/guide-images/search-dark-marked.png" in report
     assert "個別ブラウザー観測点未登録" in report
+    assert "同一実行の条件別案内観測点" in report and "実行範囲に未確認を含む通常条件：0件" in report
     conditions["UI-084"]["cases"][0]["item"] = conditions["UI-085"]["cases"][0]["item"]
     results_path.write_text(json.dumps({"source": source, "conditions": conditions}))
     with expected_error(ValueError, match="対応"):
@@ -1393,13 +1401,14 @@ const assert=require("node:assert/strict"),fs=require("node:fs");
 const {capturePair}=require("./tests/e2e/guide_capture.cjs");
 const images=process.argv.slice(1).map(p=>fs.readFileSync(p));
 async function run(continuous,movement="none"){
-  let height=900,calls=0,frames=0,outline="1px solid blue",priority="important";
-  const element={getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
+  let height=900,calls=0,frames=0,pixelChecks=0,outline="1px solid blue",priority="important";
+  const element={isConnected:true,matches:()=>false,getBoundingClientRect:()=>({x:1-global.scrollX,y:2-global.scrollY,width:10,height:15}),style:{
     getPropertyValue:()=>outline,getPropertyPriority:()=>priority,
     setProperty:(_,value,next="")=>{outline=value;priority=next;}
   }};
   const geometry={scrollWidth:1280,get scrollHeight(){return height;}};
   global.document={fonts:{ready:Promise.resolve()},documentElement:geometry,body:geometry};
+  global.getComputedStyle=()=>({outlineColor:"rgb(180, 35, 24)",outlineWidth:"3px",outlineStyle:"solid",outlineOffset:"0px",opacity:"1"});
   Object.assign(global,{scrollX:0,scrollY:0,innerWidth:1280,innerHeight:720,requestAnimationFrame:f=>{
     frames++;
     if(movement==="never"||(movement==="settles"&&frames<=8))global.scrollY++;
@@ -1408,8 +1417,20 @@ async function run(continuous,movement="none"){
     assert.equal(position.behavior,"instant");
     if(movement!=="no-restore"){global.scrollX=position.left;global.scrollY=position.top;}
   }}});
-  const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(element,...args)};
-  const page={screenshot:async options=>{
+  let current=element;
+  let handles=0,disposed=0;
+  const target={waitFor:async()=>{},evaluate:async(fn,...args)=>fn(current,...args),elementHandle:async()=>{
+    const anchor=current;handles++;
+    // The mock represents the same element as the handle used in the browser argument.
+    return Object.assign(anchor,{evaluate:async(fn,...args)=>fn(anchor,...args),dispose:async()=>{disposed++;}});
+  }};
+  const page={evaluate:async(_fn,pair)=>{
+    // この合成試験は位置と寸法の再撮影に限定。画素の検査式はQA-368で独立検証する。
+    assert.deepEqual([pair.box.x,pair.box.y,pair.box.width,pair.box.height,pair.offset],[1,2,10,15,0]);
+    assert.notEqual(pair.original,pair.marked);
+    pixelChecks++;
+    return {red:movement==="no-red"||(movement==="late-red"&&pixelChecks===1)?0:1};
+  },screenshot:async options=>{
     assert.deepEqual(options,{fullPage:true,animations:"disabled"});
     const marked=outline==="3px solid #b42318";
     assert.equal(marked,calls%2===1);
@@ -1418,26 +1439,37 @@ async function run(continuous,movement="none"){
     const result=images[(height===900?0:2)+Number(marked)];
     calls++;
     if(continuous||(movement==="none"&&calls===1))height=height===900?901:900;
+    if(movement==="replacement"&&calls===2)current={...element};
     if(movement==="capture-scroll"||movement==="no-restore")global.scrollY+=40;
     return result;
   }};
   if(movement==="never"){
     await assert.rejects(()=>capturePair(page,target,"moving","dark"),/moving.*dark.*frames.*120/);
-    assert.equal(calls,0);
+    assert.equal(calls,0);assert.equal(pixelChecks,0);
+  } else if(movement==="no-red"){
+    await assert.rejects(()=>capturePair(page,target,"no-red","light"),/対象の位置/);
+    assert.equal(calls,6);assert.equal(pixelChecks,3);
+  } else if(movement==="late-red"){
+    assert.deepEqual(await capturePair(page,target,"late-red","light"),images.slice(0,2));
+    assert.equal(calls,4);assert.equal(pixelChecks,2);
+  } else if(movement==="replacement"){
+    assert.deepEqual(await capturePair(page,target,"replacement","light"),images.slice(0,2));
+    assert.equal(calls,4);assert.equal(pixelChecks,1);
   } else if(movement==="settles"||movement==="capture-scroll"){
     assert.deepEqual(await capturePair(page,target,"settled","light"),images.slice(0,2));
-    assert.equal(calls,2);
+    assert.equal(calls,2);assert.equal(pixelChecks,1);
   } else if(continuous||movement==="no-restore"){
     await assert.rejects(()=>capturePair(page,target,"unstable","dark"),/unstable.*dark.*attempt.*3/);
-    assert.equal(calls,6);
+    assert.equal(calls,6);assert.equal(pixelChecks,0);
   } else {
     assert.deepEqual(await capturePair(page,target,"delayed","light"),images.slice(2));
-    assert.equal(calls,4);
+    assert.equal(calls,4);assert.equal(pixelChecks,1);
   }
-  assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");
+  assert.equal(outline,"1px solid blue"); assert.equal(priority,"important");assert.equal(handles,disposed);
 }
 (async()=>{await run(false);await run(true);await run(false,"settles");await run(false,"never");
-  await run(false,"capture-scroll");await run(false,"no-restore")})()
+  await run(false,"capture-scroll");await run(false,"no-restore");await run(false,"no-red");
+  await run(false,"late-red");await run(false,"replacement")})()
   .catch(e=>{console.error(e);process.exitCode=1});
 """,
             str(valid_png),
@@ -2389,6 +2421,111 @@ def test_structured_quote_projection():
     assert "[structured-quote-exact]" in flow and "[structured-quote-ambiguous]" in flow
     assert "[structured-quote-attachment]" in flow and "[1280,390]" in flow
 
+    # POSTの到着後も前回答DOMが残る競合・再確認失敗・別版/別節の遷移を決定的な局所モデルで検査する。
+    # 実Browser試験とは別であり、実通信・実DOMの合格をこのモデルだけで代替しない。
+    import subprocess
+
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict");
+const {openCurrentQuote}=require("./tests/e2e/flows/reader_structured_quote157.cjs");
+const doc={id:"doc",revision:"new"};
+const previous="#/documents/doc?revision=new&section=3";
+const current="#/documents/doc?revision=new&section=4";
+const test={query:"コードの確認値",text:"原文",answer:"引用"};
+const hit={document:doc.id,revision:doc.revision,section:4,text:test.text,title:"合成",number:2,heading:"コード確認値"};
+function model({status=200,rows=[{id:doc.id,revision:doc.revision,requires_request:false}],
+  query=test.query,target=current,post={query:test.query,document:doc.id}}={}){
+  let url=new URL(previous,"http://127.0.0.1/").href,busy=true,rendered=false,clicks=0;
+  const response=(path,method,code,body,data)=>({
+    url:()=>new URL(path,url).href,request:()=>({method:()=>method,postDataJSON:()=>data}),
+    status:()=>code,json:async()=>body
+  });
+  const answer=response("/api/answers","POST",200,{status:"引用",citations:[hit],answer:test.answer},post);
+  const permission=response("/api/catalog?references=doc","GET",status,{permitted:rows});
+  const ref=response("/api/catalog?references=other","GET",200,{permitted:[]});
+  const stage=(value)=>({waitFor:async()=>{assert.equal(value,true);}});
+  const turn={
+    locator:selector=>{
+      assert.equal(selector,".reader-question");
+      return {getByText:(expected,opts)=>({waitFor:async()=>{
+        assert.equal(opts.exact,true);assert.equal(query,expected);
+        // 前回答のDOMが残ったままPOST/GETが到着した後に描画が完了する。
+        busy=false;rendered=true;
+      }})};
+    },
+    getByText:(expected,opts)=>{
+      assert.equal(expected,"参照元：合成 · 第2版 · §4 コード確認値");
+      assert.equal(opts.exact,true);return stage(rendered);
+    },
+    getByRole:(role,opts)=>{
+      assert.equal(role,"button");assert.deepEqual(opts,{name:"引用した版と節を開く",exact:true});
+      return {kind:"citation",waitFor:async()=>{}}; // 前回答ボタンは処理中にも表示される。
+    }
+  };
+  const page={
+    url:()=>url,bringToFront:async()=>{},waitForFunction:async()=>{},
+    waitForResponse:async predicate=>{
+      assert.equal(predicate(ref),false);
+      const matches=[answer,permission].filter(predicate);assert.equal(matches.length,1);
+      return matches[0];
+    },
+    waitForURL:async(predicate,options)=>{
+      assert.equal(options.waitUntil,"commit");assert.ok(predicate(new URL(url)),"期待した引用先ではない");
+    }
+  };
+  const panel={
+    locator:selector=>{
+      if(selector===".reader-turn")return {last:()=>turn};
+      assert.equal(selector,".reader-ask:not([aria-busy='true']):enabled");return stage(!busy);
+    },
+    getByRole:(role,opts)=>{
+      assert.equal(opts.exact,true);
+      if(role==="textbox"){assert.equal(opts.name,"質問を入力");return {fill:async value=>assert.equal(value,test.query)};}
+      assert.equal(role,"button");assert.equal(opts.name,"質問する");return {kind:"ask"};
+    }
+  };
+  const activate=async button=>{
+    if(button.kind==="ask")return;
+    assert.equal(button.kind,"citation");clicks++;
+    if(!busy&&rendered)url=new URL(target,url).href;
+  };
+  return {page,panel,turn,activate,clicks:()=>clicks};
+}
+(async()=>{
+  // 旧同期: POSTだけで既存末尾の引用ボタンを押すと処理中のため移動しない。
+  const old=model();
+  const button=old.turn.getByRole("button",{name:"引用した版と節を開く",exact:true});
+  await button.waitFor();await old.activate(button);
+  assert.equal(new URL(old.page.url()).hash,previous);
+  assert.equal(old.clicks(),1);
+  const good=model();
+  await openCurrentQuote(good.page,good.panel,doc,test,4,good.activate);
+  assert.equal(new URL(good.page.url()).hash,current);assert.equal(good.clicks(),1);
+  for(const setup of [
+    {status:503},{rows:[]},{rows:[{id:doc.id,revision:"old",requires_request:false}]},
+    {rows:[{id:doc.id,revision:doc.revision,requires_request:true}]},
+    {query:"前回質問"},{post:{query:"前回質問",document:doc.id}}
+  ]){
+    const bad=model(setup);
+    await assert.rejects(openCurrentQuote(bad.page,bad.panel,doc,test,4,bad.activate));
+    assert.equal(bad.clicks(),0);
+  }
+  for(const target of ["#/documents/doc?revision=old&section=4",previous,"#/documents/other?revision=new&section=4"]){
+    const bad=model({target});
+    await assert.rejects(openCurrentQuote(bad.page,bad.panel,doc,test,4,bad.activate),/期待した引用先ではない/);
+    assert.equal(bad.clicks(),1);
+  }
+  console.log("旧競合モデル1/1、修復候補1/1、負例9/9");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""",
+        ],
+        check=True,
+    )
+
 
 def test_reader_external_link_contract():
     """編集時の安全なHTTPリンクだけを原文と対応づけて表示し、認証情報・危険形式・コード・画像は文字として保つ。"""
@@ -2644,6 +2781,46 @@ def test_writer_external_link_guide_contract(expected_error):
             validate_recent_guides(manifest, guides, followups, broken)
 
 
+def test_existing_writer_link_edit_contract(expected_error):
+    """既存リンクは入れ子にせず、変更・拒否・取消・履歴・保存と公開同一性を実際の編集導線で照合する。"""
+    from copy import deepcopy
+
+    from packages.frontend.src.web_app.guide import GUIDES
+    from packages.tools.ci.guide_traceability import MAP, browser_sources, load, validate_workflow_checkpoints
+
+    manifest = load(MAP)
+    sources = browser_sources()
+    guides = {key: (role, page, instruction) for role, steps in GUIDES.items() for page, key, instruction in steps}
+    path = Path("tests/e2e/flows/editor_external_link166.cjs")
+    source = sources["portal"][path]
+    for marker in (
+        "writer-existing-link-updated",
+        "writer-existing-link-boundary",
+        "writer-existing-link-two",
+        "writer-existing-link-history",
+        "writer-existing-link-no-write",
+    ):
+        anchor = f"[{marker}]"
+        assert source.count(anchor) == 1
+        assert ["portal", str(path), anchor] in manifest["user"]["UI-053"]["followups"]
+        broken = deepcopy(sources)
+        broken["portal"][path] = source.replace(anchor, "missing-observation")
+        with expected_error(ValueError, match="UI-053"):
+            validate_workflow_checkpoints(manifest, broken)
+        removed = deepcopy(manifest)
+        removed["user"]["UI-053"]["followups"].remove(["portal", str(path), anchor])
+        with expected_error(ValueError, match="UI-053"):
+            validate_workflow_checkpoints(removed, sources)
+    assert source.count("[writer-existing-link-single]") == 1
+    assert "await link(null)" in source and 'await link("javascript:alert")' in source
+    assert 'await activate(button("元に戻す"))' in source and 'await activate(button("やり直す"))' in source
+    assert "assert.equal(savedResponse.request().postDataJSON().text,revised)" in source
+    assert 'assert.deepEqual(view.sections,expected,"[writer-link-publication]")' in source
+    assert 'assert.equal(await linkView.getAttribute("href"),revisedHref)' in source
+    assert "既存リンクの中で" in guides["166-writer-link-reloaded-pc"][2]
+    assert "別のリンクや本文をまたぐ" in guides["166-writer-link-reloaded-mobile"][2]
+
+
 def test_guide_report_image_and_role_entry_contract(tmp_path, expected_error):
     """条件固有の観測点と指定役割の入口を維持し、原画・赤枠・実画面の欠測や形式・寸法不一致を拒否する。"""
     from copy import deepcopy
@@ -2726,3 +2903,80 @@ def test_guide_report_image_and_role_entry_contract(tmp_path, expected_error):
     assert "await destination.click()" in script
     assert "[guide-role-routes-all]" in script
     assert "assert.deepEqual([...checkedRoutes].sort(),[...guideIds].sort()" in script
+
+
+def test_guide_target_red_pixels():
+    """全明暗の案内原画・赤枠は対象の外周に新たな不透明赤画素がある場合だけ採用し、別部位の変化・既存赤色・透明色・寸法不一致を拒否する。管理数式結合の4操作も両幅の実画像定義に結ぶ。"""
+    import subprocess
+
+    subprocess.run(
+        [
+            "node",
+            "-e",
+            """
+const assert=require("node:assert/strict");
+const {verifyAnchorPixels}=require("./tests/e2e/guide_capture.cjs");
+const photos=[];
+const red=[180,35,24,255],faded=[180,35,24,127],other=[180,35,25,255];
+const box={x:12,y:12,width:20,height:20},W=48,H=48;
+const image=(spots=[],w=W,h=H)=>{
+  const pixels=new Uint8ClampedArray(w*h*4);
+  for(const [x,y,color] of spots)pixels.set(color,(y*w+x)*4);
+  const id=photos.push({width:w,height:h,pixels,close(){}})-1;
+  return Buffer.from([id]);
+};
+global.devicePixelRatio=1;
+global.createImageBitmap=async blob=>photos[new Uint8Array(await blob.arrayBuffer())[0]];
+global.document={createElement:tag=>{
+  assert.equal(tag,"canvas");
+  const canvas={};let sampled;
+  canvas.getContext=()=>({
+    clearRect(){},
+    drawImage(bitmap,l,t,w,h,dx,dy,dw,dh){
+      assert.deepEqual([dx,dy,dw,dh],[0,0,w,h]);
+      sampled=new Uint8ClampedArray(w*h*4);
+      for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+        const start=((t+yy)*bitmap.width+l+xx)*4;
+        sampled.set(bitmap.pixels.subarray(start,start+4),(yy*w+xx)*4);
+      }
+    },
+    getImageData(x,y,w,h){assert.deepEqual([x,y,w,h],[0,0,canvas.width,canvas.height]);return {data:sampled};}
+  });
+  return canvas;
+}};
+const page={evaluate:async(fn,args)=>fn(args)};
+(async()=>{
+  const original=image();
+  await verifyAnchorPixels(page,original,image([[10,20,red]]),box,"correct");
+  await verifyAnchorPixels(page,original,image([[16,16,red]]),box,"inside-offset",-3);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[2,2,red]]),box,"far"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[22,22,red]]),box,"interior"),/対象の位置/);
+  const existing=image([[10,20,red]]);
+  await assert.rejects(()=>verifyAnchorPixels(page,existing,image([[10,20,red],[22,22,other]]),box,"existing"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[10,20,faded]]),box,"faded"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[10,20,other]]),box,"other"),/対象の位置/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([],W,H+1),box,"dimension"),/dimensions/);
+  await assert.rejects(()=>verifyAnchorPixels(page,original,image([[10,20,red]]),{...box,x:1000},"bounds"),/bounds/);
+  global.devicePixelRatio=2;
+  await verifyAnchorPixels(page,image([],96,96),image([[20,40,red]],96,96),box,"dpr");
+})().catch(error=>{console.error(error);process.exitCode=1});
+""",
+        ],
+        check=True,
+    )
+    from packages.tools.ci.native_guide_index import definitions, names
+
+    rows, _ = definitions()
+    row = rows["UI-197"]
+    ids = {
+        f"native-merge-formula-{action}{width}"
+        for action in ("confirm", "cancel", "recalculated", "undo")
+        for width in ("", "-320")
+    }
+    assert ids <= set(row["images"])
+    assert {
+        f"{image}-{mode}-{kind}.png"
+        for image in ids
+        for mode in ("light", "dark")
+        for kind in ("original", "marked")
+    } <= names()

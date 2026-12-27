@@ -22,17 +22,17 @@ def comparison(wiki, doc, revision, body):
             if old.get("spreadsheet_digest")
             else wiki.objects.read(old_id)
         )
+        native_before = spreadsheet.read_revision_data(old_body, doc["id"], old.get("spreadsheet_digest"))
         before = lines(old["title"], old_body["sections"])
-        native_before = spreadsheet.read_data(old_body, doc["id"], old.get("spreadsheet_digest"))
         native_review.verify_derivation(native_before, old_body, old)
     else:
         before = []
         native_before = None
+    native_after = spreadsheet.read_revision_data(body, doc["id"], revision.get("spreadsheet_digest"))
     after = lines(revision["title"], body["sections"])
     for kind, old_start, old_end, new_start, new_end in SequenceMatcher(a=before, b=after).get_opcodes():
         if kind != "equal":
             result["changes"].append({"removed": before[old_start:old_end], "added": after[new_start:new_end]})
-    native_after = spreadsheet.read_data(body, doc["id"], revision.get("spreadsheet_digest"))
     native_review.verify_derivation(native_after, body, revision)
     result["spreadsheet_changes"] = native_review.compare(native_before, native_after)
     return result

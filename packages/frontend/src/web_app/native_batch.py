@@ -10,14 +10,14 @@ from decimal import Decimal
 if __package__:
     from .native_borders import DIAGONALS, SIDES, Borders, owners
     from .native_data_model import data_engine, limit_engine
-    from .native_format import display, raw_text, typed_special
+    from .native_format import InputValueError, display, raw_text, typed_special
     from .native_formula import calculated, engine, protected
     from .native_merges import Merges, coordinates, overlaps, range_label
     from .native_tables import typed_cell
 else:
     from native_borders import DIAGONALS, SIDES, Borders, owners
     from native_data_model import data_engine, limit_engine
-    from native_format import display, raw_text, typed_special
+    from native_format import InputValueError, display, raw_text, typed_special
     from native_formula import calculated, engine, protected
     from native_merges import Merges, coordinates, overlaps, range_label
     from native_tables import typed_cell
@@ -334,10 +334,13 @@ def replace(sheet, matches, query, replacement, mode):
             raise ValueError("対象が変わったか、表示形式が内部値と異なります。内部値を確認してください。")
         text = observed.replace(query, replacement)
         if len(text) > limit_engine.CELL_TEXT:
-            raise ValueError("一セルの入力は8,000文字以内です。")
+            raise InputValueError("一セルの入力は8,000文字以内です。")
         kind = original["input"]["kind"]
-        item = typed_cell(text, kind == "number") if kind in ("number", "text") else typed_special(text, kind)
+        try:
+            item = typed_cell(text, kind == "number") if kind in ("number", "text") else typed_special(text, kind)
+        except ValueError as error:
+            raise InputValueError(str(error)) from error
         if item["kind"] not in (kind, "blank"):
-            raise ValueError("置換後の値を同じ入力型として保存できません。")
+            raise InputValueError("置換後の値を同じ入力型として保存できません。")
         change.cell(r, c, True)["input"] = item
     return change.finish()

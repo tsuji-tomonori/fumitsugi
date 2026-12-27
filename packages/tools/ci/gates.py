@@ -131,6 +131,14 @@ def reason_changed(old, new, body):
         raise ValueError("PR本文に「受入変更理由：」と変更内容の根拠を記載してください。")
 
 
+def dependency_reason_changed(body, changed_tests):
+    """機能変更で検査の静的依存が変わった場合も、変更理由をPRに求める。"""
+    if changed_tests and any(
+        re.fullmatch(r"要件への影響[：:][ \t]*機能(?:追加|変更)[ \t]*", line) for line in body.splitlines()
+    ):
+        reason_changed((), tuple(sorted(changed_tests)), body)
+
+
 def validate_impact_declaration(body, records, tests, previous=None, previous_tests=None, changed_tests=()):
     """PR本文の機能変更・影響なし宣言と、登録された要件・検査先を照合する。"""
     declarations = []
@@ -242,12 +250,17 @@ def references():
         attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
     check(base, git, out / "reachability.json", producer=producer, attempt=attempt)
     if base:
+        from packages.tools.ci.history import dependency_changed_tests
+
         originals = git("ls-tree", "-r", "--name-only", base, "--", "tests").splitlines()
+        old_sources = {}
         for path in originals:
-            if Path(path).match("test_*.py"):
+            if path.endswith(".py"):
                 source = git("show", f"{base}:{path}")
-                old.update(acceptance(source, path))
-                old_bodies.update(acceptance_bodies(source, path))
+                old_sources[path] = source
+                if Path(path).match("test_*.py"):
+                    old.update(acceptance(source, path))
+                    old_bodies.update(acceptance_bodies(source, path))
         if git("ls-tree", base, "--", str(CATALOG.relative_to(Path.cwd()))):
             from packages.tools.ci.registry import read_catalog
 
@@ -258,6 +271,10 @@ def references():
         body = event["pull_request"]["body"] or ""
         reason_changed((old, previous), (current, catalog()), body)
         modified = {node for node, syntax in current_bodies.items() if old_bodies.get(node) != syntax}
+        current_sources = {str(path): path.read_text() for path in Path("tests").rglob("*.py")}
+        dependency_changes = dependency_changed_tests(old_sources, current_sources)
+        dependency_reason_changed(body, dependency_changes)
+        modified |= dependency_changes
         validate_impact_declaration(body, catalog(), current, previous, old, modified)
     validate_registry(catalog(), public_operations(app.routes), previous)
     paths = git("diff", "--name-only", f"{base}...HEAD").splitlines() if base else ["*"]

@@ -2,12 +2,19 @@
 
 from js import Object, document
 from native_data_model import data_engine, pivot_engine, rule_engine
-from native_format import MARKDOWN_EMPHASIS, append_marked_runs, edit_kind, marked_text_runs, raw_text
-from native_formula import protected
+from native_format import (
+    MARKDOWN_EMPHASIS,
+    InputValueError,
+    append_marked_runs,
+    edit_kind,
+    marked_text_runs,
+    raw_text,
+)
+from native_formula import engine, protected
 from native_grid import Grid, cell_label, column_label, displayed, shown
 from native_merges import Merges
 from native_rule_ui import append_decorations, rule_style
-from native_state import lookup, pending
+from native_state import input_error, lookup, pending
 
 
 def append(parent, tag, text="", **attrs):
@@ -206,7 +213,7 @@ class InlineEditor:
         cell.setAttribute("data-native-editing", "true")
         cell.replaceChildren()
         label = cell_label(*grid.active)
-        textarea = append(cell, "textarea", aria_label=f"{label} セル入力", rows=2)
+        textarea = append(cell, "textarea", aria_label=f"{label} セル入力", aria_describedby="rich-status", rows=2)
         textarea.value = item.get("formula") or raw_text(item)
         kind = append(cell, "select", aria_label=f"{label} 入力の型")
         append(kind, "option", "文字列", value="text")
@@ -272,7 +279,16 @@ class InlineEditor:
             return
         grid = self.grid(cell)
         if apply:
-            grid.write(str(cell.querySelector("textarea").value), kind=str(cell.querySelector("select").value))
+            entry = cell.querySelector("textarea")
+            try:
+                grid.write(str(entry.value), kind=str(cell.querySelector("select").value))
+            except (
+                InputValueError,
+                engine.FormulaLimit,
+                rule_engine.EditViolation,
+                data_engine.ColumnHeaderError,
+            ) as error:
+                input_error(entry, str(error))
         block = cell.closest("[data-native-marker]")
         # 未確定状態を解除してから既存の文書保存データへ反映する。
         cell.removeAttribute("data-native-editing")

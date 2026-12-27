@@ -56,6 +56,7 @@ const editClone=require("./native_clone188.cjs");
     const exported=await page.locator("#native-export").inputValue();
     assert.ok(exported.includes(display)&&exported.includes("複製だけ001")&&!exported.includes("=1234"));
     assert.match(await page.locator("#native-export-dialog").innerText(),/数式・結合・罫線・集計・グラフ・他シートは失われます/);
+    assert.match(await page.locator("#native-export-dialog").innerText(),/セル内の改行は空白に置き換えます/);
     await capture(page,"markdown-export");
     await page.locator("#native-export-dialog").getByRole("button",{name:"閉じる"}).click();
     assert.deepEqual(await current(),result.after);assert.equal(await body.inputValue(),result.text);

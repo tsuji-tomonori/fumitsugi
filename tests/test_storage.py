@@ -2645,6 +2645,7 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
         assert all(item == results[0] for item in results) and all(body == bodies[0] for body in bodies)
         return bodies[0], results[0] | {
             "samples": samples,
+            "elapsed_ms": elapsed,
             "p95_ms": round(sorted(elapsed)[ceil(samples * 0.95) - 1], 3),
         }
 
@@ -2858,6 +2859,7 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
         return actor, False, actor == "owner"
 
     app.dependency_overrides[principal] = identity
+    profile_generation = 0
     allowed = next(item for item in visible if not item[3] and item[0] != stopped[0])
     sequence = allowed[2]
     group_version = project["generation"]
@@ -2867,7 +2869,11 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
         ("documents-recheck", "/api/documents", {"limit": 10}),
         ("notices-recheck", "/api/notices", {"limit": 10}),
         ("messages-recheck", "/api/messages", {}),
+        ("shelf-recheck", "/api/shelf", {"kind": "お気に入り"}),
+        ("access-tasks-recheck", "/api/access-requests", {}),
+        ("groups-recheck", "/api/groups", {}),
         ("roster-recheck", "/api/groups/" + project["id"] + "/members", {"limit": 10}),
+        ("profile-recheck", "/api/profile", {}),
     ):
         events = [Event(), Event()]
         finished = [Event(), Event()]
@@ -2887,11 +2893,11 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
             return observed
 
         def writer():
-            nonlocal sequence, group_version
+            nonlocal sequence, group_version, profile_generation
             for index in range(2):
                 assert events[index].wait(5)
                 try:
-                    if name == "roster-recheck":
+                    if name in ("groups-recheck", "roster-recheck"):
                         status, changed, _ = session111(
                             "owner",
                             "/api/groups/" + project["id"],
@@ -2907,6 +2913,15 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
                         )
                         assert status == 200
                         group_version = changed["generation"]
+                    elif name == "profile-recheck":
+                        status, changed, _ = session111(
+                            "reader",
+                            "/api/profile",
+                            method="PUT",
+                            body={"name": "本人", "display_name": f"訂正{index}", "expected": profile_generation},
+                        )
+                        assert status == 200
+                        profile_generation = changed["generation"]
                     else:
                         status, changed, _ = session111(
                             "owner",
@@ -2944,7 +2959,10 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
     # 認可主体自体が読取中に停止した場合も旧セッションに一覧を返さない。
     app.dependency_overrides.pop(principal, None)
     status, _, _ = session111(
-        "reader", "/api/profile", method="PUT", body={"name": "本人", "display_name": "本人", "expected": 0}
+        "reader",
+        "/api/profile",
+        method="PUT",
+        body={"name": "本人", "display_name": "本人", "expected": profile_generation},
     )
     assert status == 200
     route = "/api/organization-changes"
@@ -3842,3 +3860,220 @@ def test_public_reference_and_indexed_citation_binding(client, monkeypatch, tmp_
         assert all("_indexed_text" not in row for row in hits)
         receipt["same_revision_reads"] = len(reads)
     record_property("public_reference296", json.dumps(receipt, ensure_ascii=False, sort_keys=True))
+
+
+@pytest.mark.parametrize("mode", ["membership", "administrator", "visibility", "disabled"])
+def test_group_menu_read_current_authorization(client, monkeypatch, tmp_path, request, mode):
+    """メニュー取得中の所属・管理権限・利用資格の取消を確定した後に旧属性を返さない。"""
+    import asyncio
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from packages.backend.src.governance import Governance
+    from packages.backend.src.wiki import Wiki
+    from tests.test_governance import session111
+    from tests.test_http_contracts import db_snapshot
+    from tests.test_publication import group
+
+    with store.transaction(True) as db:
+        wiki = Wiki(db, store.Objects(), "owner", admin=True)
+        db.put("profile", {"id": "reader", "name": "合成利用者", "display_name": "合成利用者"})
+        # 機密のプロジェクトは参加者と管理者以外に見せず、公開部署は残す。
+        kind = "プロジェクト"
+        if mode == "visibility":
+            kind = "qa374tag"
+            wiki.configure("field", kind, {"label": "合成分類", "visibility": "全員", "expected": 0})
+        private = group(
+            wiki,
+            kind,
+            name="合成の限定プロジェクト",
+            leaders=["owner"] if mode in ("administrator", "visibility") else ["owner", "reader"],
+            members=["other"],
+        )
+        public = group(wiki, "部署", name="合成の公開部署")
+    with store.connect() as db:
+        assert db.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    db.close()
+
+    def read():
+        return session111("reader", "/api/groups", admin=mode == "administrator")
+
+    code, initial, _ = read()
+    assert code == 200
+    initial_private = next(row for row in initial if row["id"] == private["id"])
+    assert initial_private["name"] == "合成の限定プロジェクト"
+    if mode == "visibility":
+        assert initial_private.get("members") is None
+    else:
+        assert "other" in initial_private["members"]
+    assert next(row for row in initial if row["id"] == public["id"])
+
+    if mode in ("administrator", "disabled"):
+        command = {"action": "剥奪" if mode == "administrator" else "利用停止", "target": "reader"}
+        status, preview, _ = session111(
+            "owner", "/api/organization-changes/preview", method="POST", body=command, admin=True
+        )
+        assert status == 200, preview
+
+    entered, committed = Event(), Event()
+    groups = Governance.groups
+    sql = store.Store.sql
+    read_conn = []
+    read_calls = []
+    writer_state = []
+
+    def after_fetch(wiki):
+        result = groups(wiki)
+        if wiki.me == "reader" and not entered.is_set():
+            assert any(row["id"] == private["id"] for row in result)
+            read_conn.append(wiki.db.conn)
+            entered.set()
+            assert committed.wait(5)
+        return result
+
+    all_sql = []
+
+    def observe(db, statement, args=()):
+        all_sql.append((db.conn, statement, args))
+        return sql(db, statement, args)
+
+    def run(fn):
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return fn()
+        finally:
+            loop.close()
+            asyncio.set_event_loop(None)
+
+    def remove():
+        assert entered.wait(5)
+        try:
+            if mode == "membership":
+                status, changed, _ = session111(
+                    "owner",
+                    "/api/groups/" + private["id"],
+                    method="PUT",
+                    body={
+                        "name": private["name"],
+                        "kind": "プロジェクト",
+                        "leaders": ["owner"],
+                        "members": ["other"],
+                        "expected": private["generation"],
+                    },
+                    admin=True,
+                )
+                assert status == 200 and "reader" not in changed["leaders"], changed
+            elif mode == "visibility":
+                status, changed, _ = session111(
+                    "owner",
+                    "/api/metadata/qa374tag",
+                    method="PUT",
+                    body={"label": "合成分類", "visibility": "所属者", "expected": 1},
+                    admin=True,
+                )
+                assert status == 200 and changed["visibility"] == "所属者", changed
+            else:
+                status, changed, _ = session111(
+                    "owner",
+                    "/api/organization-changes",
+                    method="POST",
+                    body={"change": command, "receipt": preview["receipt"]},
+                    admin=True,
+                )
+                assert status == 200, changed
+            writer_state.append(db_snapshot())
+        finally:
+            committed.set()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Governance, "groups", after_fetch)
+        patch.setattr(store.Store, "sql", observe)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            reader = executor.submit(run, read)
+            writer = executor.submit(run, remove)
+            writer.result()
+            status, body, _ = reader.result()
+    read_calls = [(query, args) for conn, query, args in all_sql if conn is read_conn[0]]
+    assert read_calls and all(query.startswith("SELECT ") for query, _ in read_calls)
+    assert db_snapshot() == writer_state[0]
+    all_sql.clear()
+    with monkeypatch.context() as patch:
+        patch.setattr(store.Store, "sql", observe)
+        normal_status, normal_body, _ = read()
+    normal_calls = [(query, args) for _, query, args in all_sql]
+    assert db_snapshot() == writer_state[0]
+    assert normal_calls and all(query.startswith("SELECT ") for query, _ in normal_calls)
+    # 通常の成功時にはメニュー用本文を二度読まず、変更確認は物理世代だけを主キーで取得。
+    payload_group_reads = [
+        query for query, args in normal_calls if args and args[0] == "group" and "payload" in query
+    ]
+    version_checks = [
+        (query, args) for query, args in normal_calls if query.startswith("SELECT id,version FROM entries")
+    ]
+    plans = []
+    with store.transaction() as db:
+        for query, args in version_checks:
+            plans.extend(row[-1] for row in db.sql("EXPLAIN QUERY PLAN " + query, args).fetchall())
+    if mode != "disabled":
+        assert len(payload_group_reads) == 1 and version_checks
+        assert all("INDEX" in plan and "kind=? AND id=?" in plan for plan in plans), plans
+    else:
+        assert not payload_group_reads and not version_checks
+    evidence = {
+        "mode": mode,
+        "status": status,
+        "private_returned": isinstance(body, list) and any(row["id"] == private["id"] for row in body),
+        "fresh_status": normal_status,
+        "reader_writes": 0,
+        "sql": len(read_calls),
+        "normal_sql": len(normal_calls),
+        "normal_group_payload_reads": len(payload_group_reads),
+        "normal_version_checks": len(version_checks),
+        "normal_version_plans": plans,
+    }
+    request.node.user_properties.append(("menu_freshness374", json.dumps(evidence, ensure_ascii=False)))
+    assert (status, body) == (normal_status, normal_body), evidence
+    if mode == "disabled":
+        assert (status, body) == (403, {"detail": "このアカウントの利用は停止されています。"})
+    else:
+        assert status == 200 and private["id"] not in {row["id"] for row in body}
+        assert next(row for row in body if row["id"] == public["id"])["name"] == "合成の公開部署"
+
+
+def test_storage_duplicate_call_sites(tmp_path, expected_error):
+    """同一行の二重更新と同じSQL文の追加実行を、既存登録への重複吸収として見逃さない。"""
+    import shutil
+
+    from packages.tools.testing.storage_inventory import sources
+    from packages.tools.testing.storage_routes import check_writers, static_summary
+
+    for base in ("packages/backend/src", "packages/database/src"):
+        shutil.copytree(base, tmp_path / base, ignore=shutil.ignore_patterns("__pycache__"))
+    baseline = sources()
+    writes = check_writers()
+    summary = static_summary()
+    assert sources(tmp_path) == baseline and check_writers(tmp_path) == writes
+    assert static_summary(tmp_path) == summary
+    directory = tmp_path / "packages/backend/src/directory.py"
+    original = directory.read_text()
+    write = 'w.db.put("profile", {**old, **current})'
+    assert original.count(write) == 1
+    directory.write_text(original.replace(write, write + "; " + write))
+    with expected_error(ValueError, match="重複"):
+        check_writers(tmp_path)
+    directory.write_text(original)
+    store = tmp_path / "packages/database/src/store.py"
+    original = store.read_text()
+    for statement in (
+        "conn.execute(SCHEMA)",
+        'self.sql("DELETE FROM entries WHERE kind=? AND id=?", (kind, key))',
+    ):
+        assert original.count(statement) == 1
+        store.write_text(original.replace(statement, statement + "; " + statement))
+        with expected_error(ValueError, match="重複"):
+            sources(tmp_path)
+    store.write_text(original)
+    assert sources(tmp_path) == baseline and check_writers(tmp_path) == writes
+    assert static_summary(tmp_path) == summary
