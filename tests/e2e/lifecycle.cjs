@@ -79,6 +79,22 @@ async function checkTravel(viewer, path, revision) {
   for(const total of [3500,3000]) assert.ok(bars.some(label=>label.endsWith(": "+total+" 円")));
 }
 
+async function openListedDocument(article, name, id) {
+  await article.getByRole("navigation",{name:"文書の表示範囲"}).waitFor();
+  const link=article.getByRole("link",{name,exact:true}).and(article.locator('a[href="#document/'+id+'"]'));
+  const pager=article.getByRole("navigation",{name:"ページ送り"});
+  const next=pager.getByRole("link",{name:"次へ",exact:true});
+  const count=article.locator("p.count").filter({hasText:/^\d+件/});
+  await count.waitFor();
+  while(!await link.count() && await next.count()){
+    const current=await count.innerText();
+    await next.click();
+    await count.filter({hasNotText:current}).waitFor();
+  }
+  assert.equal(await link.count(),1,"承認した文書が一覧に見つかりません。");
+  await link.click();
+}
+
 async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, guideCapture, native=false) {
   advance("本人確認");
   const actors = await Promise.all([owner,approver,viewer].map(p => api(p,"me",200)));
@@ -122,7 +138,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   advance("文書一覧への移動");
   await guide.getByRole("link",{name:"文書",exact:true}).click();
   advance("文書リンクの選択");
-  await article.getByRole("link",{name,exact:true}).click();
+  await openListedDocument(article,name,doc.id);
   advance("文書表示");
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor();
   assert.equal((await api(viewer,path,200)).document,doc.id);
