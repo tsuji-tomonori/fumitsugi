@@ -1,1 +1,10 @@
-{"enabled": false, "floor": null, "activation_run": null}
+{
+  "enabled": false,
+  "floor": {
+    "version": 230,
+    "production_run": 52138920551,
+    "source_sha": "f9499412025758e6ef3f1d4407e13d0e7fe0c4f7",
+    "reader_contract": "5cf645003eb54487c2220030bb1a43c2df30d46c64a36c3aa1ee7f685c5ca7c3"
+  },
+  "activation_run": null
+}
