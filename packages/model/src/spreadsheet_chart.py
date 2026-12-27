@@ -91,12 +91,13 @@ def sheet_for(book, chart):
     return sheet
 
 
-def raw_grid(sheet, chart, table=None):
+def raw_grid(sheet, chart, table=None, *, preview=None):
     if chart.get("pivot"):
         p = next((item for item in sheet.get("pivot_views", []) if item["id"] == chart["pivot"]), None)
         if not p:
             raise ValueError("元のピボットを確認してください。")
-        original = pivot.observations(sheet, table)[0][p["id"]]
+        cached = preview[1] if preview is not None and preview[0] is sheet else pivot.observations(sheet, table)[0]
+        original = cached[p["id"]]
         if original.get("error"):
             raise ValueError("集計を更新してください: " + original["error"])
         if chart["scope"] != p["scope"]:
@@ -152,11 +153,11 @@ def fields(book, chart):
     return list(zip(ids, labels, strict=True))
 
 
-def compute(book, chart):
+def compute(book, chart, *, preview=None):
     validate(chart)
     sheet = sheet_for(book, chart)
     table = next(t for t in book["tables"] if t["id"] == chart["table"])
-    ids, _, rows = raw_grid(sheet, chart, table)
+    ids, _, rows = raw_grid(sheet, chart, table, preview=preview)
     selected = [chart["category"], *(s["field"] for s in chart["series"])]
     if any(field not in ids for field in selected):
         raise ValueError("参照列・行・集計系列が見つかりません。")
@@ -446,9 +447,9 @@ def geometry(chart, result):
     return {"width": width, "height": height, "shapes": shapes}
 
 
-def observation(book, chart):
+def observation(book, chart, *, preview=None):
     try:
-        data_ = compute(book, chart)
+        data_ = compute(book, chart, preview=preview)
         return data_ | {"geometry": geometry(chart, data_), "error": None}
     except (ValueError, KeyError) as error:
         return {"error": str(error)}

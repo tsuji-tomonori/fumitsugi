@@ -986,7 +986,7 @@ def test_native_coverage_requires_distinct_on_measurements(tmp_path, expected_er
             "derived": [elapsed] * perf_contract["samples"],
             "inputP95": elapsed,
             "derivedP95": elapsed,
-            "candidateOriginalAdmissible": False,
+            "candidateOriginalAdmissible": True,
             "timeoutRecovery": {
                 "before": {"status": 504, "generation": None},
                 "after": {"status": 504, "generation": 1},

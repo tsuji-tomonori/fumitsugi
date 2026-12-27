@@ -674,9 +674,7 @@ class Editor:
         ):
             self.render()
             return
-        # Value-only updates in the current window retain DOM/layout; derived cells still come from
-        # the full same-table calculation. Complex layout/rule changes use the ordinary renderer.
-        values = data_engine.cells(current)
+        values = self.grid.indexed_cells()
         pivots = self.grid.pivot_cells()
         for pos, (element, old_item, old_derived) in list(self.rendered_values.items()):
             item = values.get(pos, {})

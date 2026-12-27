@@ -16,7 +16,7 @@ function expectedCaptures(scope="native"){
   const sheets=new Set(["UI-244","UI-245","UI-247","UI-248"]);
   const imported=new Set(["UI-253","UI-254","UI-255"]);
   const exported=new Set(["UI-259","UI-260","UI-261","UI-262"]);
-  const perf=new Set(["UI-266","UI-272"]);
+  const perf=new Set(["UI-266","UI-272","UI-281"]);
   const travel=new Set(["UI-278","UI-280"]);
   const included=id=>scope.startsWith("emphasis-")?["UI-187","UI-262"].includes(id):
     scope==="joint"?id==="ACCESS-048":

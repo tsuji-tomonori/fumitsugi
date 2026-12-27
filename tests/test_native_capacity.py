@@ -16,7 +16,7 @@ from tests.test_native_spreadsheets import create, database, login
 from tests.test_native_spreadsheets import table_client as table_client
 
 DOC = "a" * 32
-FIXTURE_ROWS = 240
+FIXTURE_ROWS = 1000
 FIXTURE_COLUMNS = 20
 
 
@@ -101,7 +101,7 @@ def performance_book(document=DOC, rows=FIXTURE_ROWS, columns=FIXTURE_COLUMNS):
 
 
 def test_native_capacity_shared_contract_and_candidate():
-    """式・集計・グラフ・取込・UIの同一定数と、初期性能案が保存上限を超える事実を明示する。"""
+    """式・集計・グラフ・取込・UIの同一定数と、1,000行×20列に行ごとの式を置けることを確かめる。"""
     c = limits.capacity()
     assert LIMITS == {"row": c["rows"], "column": c["columns"]}
     assert formulas.MAX_FORMULA == c["formula_text"] and formulas.MAX_TOKENS == c["formula_tokens"]
@@ -119,8 +119,10 @@ def test_native_capacity_shared_contract_and_candidate():
     )
     large = performance_book(rows=limits.CANDIDATE_ROWS, columns=limits.CANDIDATE_COLUMNS)
     assert limits.CANDIDATE_ROWS * limits.CANDIDATE_COLUMNS > c["cells"]
-    # Even the sparse formula-per-row version exceeds the current normalized 100 KB storage limit.
-    assert len(json.dumps(large, ensure_ascii=False, separators=(",", ":")).encode()) > c["workbook_bytes"]
+    data = large["tables"][0]["sheets"][0]
+    assert len(data["cells"]) == 3000 <= c["cells"]
+    assert sum(bool(cell.get("formula")) for cell in data["cells"]) == 999
+    assert limits.normalized_book_bytes(large) == 402986 <= c["workbook_bytes"]
     assert (
         limits.PERF_SAMPLES == 30
         and limits.CANDIDATE_INPUT_P95_MS == 100
@@ -129,12 +131,17 @@ def test_native_capacity_shared_contract_and_candidate():
 
 
 def test_native_capacity_backend_schema_and_storage(expected_error):
-    """APIスキーマと正規化保存上限は同一正本を使い、初期候補を拒否する。"""
+    """1,000行の表と集計・グラフは保存でき、追加の入力で正規化後500 KBを超えれば拒否する。"""
     c = limits.capacity()
     large = performance_book(rows=limits.CANDIDATE_ROWS, columns=limits.CANDIDATE_COLUMNS)
     assert Sheet.model_json_schema()["properties"]["cells"]["maxItems"] == c["cells"]
     assert Workbook.model_json_schema()["x-normalized-max-bytes"] == c["workbook_bytes"]
-    with expected_error(ValueError, match="100 KB"):
+    assert Workbook.model_validate(large).tables[0].sheets[0].rows[-1].id == "r1000"
+    for n in range(13):
+        large["tables"][0]["sheets"][0]["cells"].append(
+            {"row": f"r{n + 1}", "column": "c20", "input": {"kind": "text", "value": "x" * 8000}}
+        )
+    with expected_error(ValueError, match="500 KB"):
         Workbook.model_validate(large)
     legal = Workbook.model_validate(performance_book())
     assert (
@@ -276,7 +283,7 @@ def test_native_capacity_browser_fixture_exact():
         "rows": len(sheet["rows"]),
         "columns": len(sheet["columns"]),
         "storedCells": len(sheet["cells"]),
-        "normalizedBytes": 97718,
+        "normalizedBytes": 402986,
     }
 
 
@@ -528,7 +535,7 @@ def test_native_capacity_syntax_cache_equivalence(expected_error):
     syntax, arithmetic = {}, {}
     first = formulas.Calculator(copy.deepcopy(sheet), syntax, arithmetic)
     full = first.calculate()
-    assert len(arithmetic) == 239
+    assert len(arithmetic) == 999
     unchanged = formulas.Calculator(copy.deepcopy(sheet), syntax, arithmetic)
     assert unchanged.calculate() == full
     assert unchanged.operations == first.operations and unchanged.depths == first.depths
@@ -600,6 +607,126 @@ def test_native_capacity_syntax_cache_equivalence(expected_error):
             assert calc.calculate() == fresh.calculate()
             assert calc.operations == fresh.operations and len(limited) == 1
             assert next(iter(limited))[0] == identifier
+
+
+def test_native_capacity_page_selection():
+    """表の先頭・前後・末尾へ移動し、非表示行を除き結合範囲を同じページで読める。"""
+    from packages.frontend.src.web_app.native_merges import Merges
+
+    sheet = performance_book()["tables"][0]["sheets"][0]
+    sheet["merges"] = [{"first_row": "r30", "last_row": "r35", "first_column": "c7", "last_column": "c8"}]
+    view = Merges(sheet)
+    rows, cols = list(range(1000)), list(range(20))
+    assert view.pages(rows[:60], cols, 59) == (rows[:60], {})
+    first, links = view.pages(rows, cols, 31)
+    assert first == rows[:35]
+    assert links == {"先頭へ": 0, "前のページ": 0, "次のページ": 35, "末尾へ": 995}
+    assert view.layout(29, 6, first, cols) == ((29, 34, 6, 7), list(range(29, 35)), [6, 7])
+    assert view.layout(30, 7, first, cols) is None
+    assert view.layout(42, 5, first, cols) is None
+    last, buttons = view.pages(rows, cols, links["末尾へ"])
+    assert last == rows[995:]
+    assert buttons == {"先頭へ": 0, "前のページ": 965, "次のページ": 995, "末尾へ": 995}
+    visible = [r for r in rows if r not in (0, 1, 29, 95, 301, 999)]
+    seen = []
+    start = visible[0]
+    while True:
+        page, actions = view.pages(visible, cols, start)
+        if 30 in page:
+            assert view.layout(30, 6, page, cols) == ((29, 34, 6, 7), list(range(30, 35)), [6, 7])
+        assert page[0] == start and actions["先頭へ"] == 2
+        seen.extend(page)
+        if actions["次のページ"] == start:
+            break
+        assert actions["次のページ"] > start
+        start = actions["次のページ"]
+    assert seen == visible
+
+
+def test_native_capacity_incremental_edits(expected_error):
+    """数値の連続変更と取り消しで、式・参照先・集計・グラフが全件計算に一致し、保護と計算上限を守る。"""
+    from unittest.mock import patch
+
+    from packages.frontend.src.web_app.native_grid import Grid
+
+    book = performance_book(rows=80)
+    chart = book["chart_views"][0]
+    grid = Grid(book["tables"][0])
+    assert grid.indexed_cells()[(79, 2)]["result"]["value"] == 160
+    grid.select(1, 1)
+    grid.write("37", kind="number")
+    assert grid._numeric is not None
+    assert grid._numeric.cost == 4 * 79
+    untouched = copy.deepcopy(grid.table)
+    with patch.object(formulas, "MAX_OPERATIONS", 4 * 79 - 1), expected_error(formulas.FormulaLimit):
+        grid.write("38", kind="number")
+    assert grid.table == untouched
+    with patch.object(formulas.Calculator, "calculate", side_effect=AssertionError("不要な全件計算")):
+        grid.write("38", kind="number")
+    assert grid.cell(1, 2)["result"]["value"] == 76
+    assert grid.pivot_results() == pivots.observations(grid.sheet, grid.table)
+    grid.undo()
+    assert grid.table == untouched
+    grid.redo()
+    assert grid.cell(1, 2)["result"]["value"] == 76
+
+    for row, number in ((79, "-4"), (1, "1.125"), (66, "0"), (1, "71"), (2, "18"), (9, "18")):
+        grid.select(row, 1)
+        old = copy.deepcopy(grid.table)
+        grid.write(number, kind="number")
+        expected, errors, links = formulas.recalculate(grid.sheet)
+        assert grid.sheet == expected and grid.render_diagnostics[1] == (errors, links)
+        assert grid.pivot_results() == pivots.observations(expected, grid.table)
+        active = {**book, "tables": [grid.table]}
+        preview = grid.sheet, grid.pivot_results()[0]
+        assert charts.observation(active, chart, preview=preview) == charts.observation(active, chart)
+        assert charts.observation(book, chart, preview=preview) == charts.observation(book, chart)
+        assert old != grid.table
+    grid.select(1, 1)
+    grid.write("0", kind="number")
+    prior = copy.deepcopy(grid.table)
+    grid.write("120", kind="number")
+    grid.resize("row", 71)
+    grid.undo()
+    grid.undo()
+    assert grid.table == prior
+    grid.redo()
+    grid.redo()
+    assert grid.cell(1, 2)["result"]["value"] == 240 and grid.sheet["rows"][1]["size"] == 71
+    # 見出し・集計軸・比率、通常の式依存、分母ゼロによるエラーは完全再計算と照合する。
+    for change in ("axis", "ratio", "reference", "division", "overflow"):
+        table = copy.deepcopy(book["tables"][0])
+        sheet = table["sheets"][0]
+        pivot = sheet["pivot_views"][0]
+        if change == "axis":
+            pivot["rows"][0]["column"] = "c2"
+            sheet["rows"].extend({"id": f"r{n}"} for n in range(81, 84))
+        if change == "ratio":
+            pivot["values"][0]["ratio"] = "column"
+        if change == "reference":
+            sheet["cells"][5]["formula"] = "=C3*2"
+        if change == "division":
+            sheet["cells"][5]["formula"] = "=4/B2"
+        grid = Grid(table)
+        grid.select(1, 1)
+        grid.write("4", kind="number")
+        assert (grid._numeric is None) == (change == "reference")
+        grid.write("500000000000000" if change == "overflow" else "0", kind="number")
+        assert grid.pivot_results() == pivots.observations(grid.sheet, grid.table)
+        assert grid.sheet == formulas.recalculate(grid.sheet)[0]
+        if change == "division":
+            assert grid.cell(1, 2)["result"]["value"] == "#DIV/0!"
+        if change == "overflow":
+            assert grid.pivot_results()[0]["p205"]["matrix"][-1][1]["value"] == "#NUM!"
+    grid = Grid(book["tables"][0])
+    grid.select(1, 1)
+    grid.write("9", kind="number")
+    grid.select(1, 2)
+    grid.write("7", kind="number")
+    assert grid.cell()["input"]["value"] == 7 and "formula" not in grid.cell()
+    grid.select(1, 4)
+    with expected_error(ValueError, match="集計結果"):
+        grid.write("4", kind="number")
 
 
 def pyodide_personal_draft_response_consistency():
@@ -804,7 +931,7 @@ def test_native_data_model_business_routes(expected_error):
         1000,
         100,
         5000,
-        100000,
+        500000,
     )
     # 上限はlayout入口の実拒否にも使用され、元シートを変えない。
     with expected_error(ValueError, match="行列数"):

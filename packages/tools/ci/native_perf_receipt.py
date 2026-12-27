@@ -49,14 +49,23 @@ def contract(checkout=Path(".")):
         or legal["normalizedBytes"] > caps["workbook_bytes"]
     ):
         raise ValueError("表計算性能試験の固定表が保存上限を超えています。")
+    formulas = {(cell["row"], cell["column"]): cell["formula"] for cell in sheet["cells"] if cell.get("formula")}
+    if (
+        (legal["rows"], legal["columns"]) != (limits.CANDIDATE_ROWS, limits.CANDIDATE_COLUMNS)
+        or formulas != {(f"r{n}", "c3"): f"=B{n}*2" for n in range(2, limits.CANDIDATE_ROWS + 1)}
+        or len(sheet.get("pivot_views", [])) != 1
+        or len(fixture.get("chart_views", [])) != 1
+        or fixture["chart_views"][0]["pivot"] != sheet["pivot_views"][0]["id"]
+    ):
+        raise ValueError("表計算性能試験の行列・式・集計・グラフが不一致です。")
     expected = {
         "scope": SCOPE,
         "clock": CLOCK,
         "candidate": {
             "rows": limits.CANDIDATE_ROWS,
             "columns": limits.CANDIDATE_COLUMNS,
-            "admissible": limits.CANDIDATE_ROWS * limits.CANDIDATE_COLUMNS <= caps["cells"],
-            "reason": "全候補セル数が保存上限を超えるため、合法な独立fixtureで測定。",
+            "admissible": True,
+            "reason": "空欄を含む1,000行×20列。実セル3,000個、明細999行の式、部署別集計と棒グラフを保存。",
         },
         "legal_fixture": legal,
         "samples": limits.PERF_SAMPLES,
@@ -187,15 +196,24 @@ def check(report, checkout=Path(".")):
     )
 
 
+def require_targets(report, checkout=Path(".")):
+    """計測器なしの試験で両幅の応答時間を検査する。"""
+    for row in check(report, checkout):
+        if not row["thresholdMetWithinLegalFixture"]:
+            raise ValueError(
+                f"表計算の応答時間が基準を超過しました。幅{row['width']}、"
+                f"入力{row['inputP95']:.1f}ms、集計とグラフ{row['derivedP95']:.1f}ms"
+            )
+
+
 def markdown(report, checkout=Path(".")):
     """合法な表の実測値と候補未適格・目標未達を別々に表示する。"""
     measured = check(report, checkout)
     expected = contract(checkout)
     lines = [
         "",
-        "### 表計算の性能候補（隔離Chromium・計測器なし）",
-        "初期候補1000×20は現保存容量を超えるため対象外（達成判定なし）。"
-        "合法な240×20・保存セル720個・97,718バイトの合成表を使用。",
+        "### 表計算の応答時間（隔離Chromium・計測器なし）",
+        expected["candidate"]["reason"] + f"正規化後{expected['legal_fixture']['normalizedBytes']:,}バイト。",
         "",
         "| 幅 | 入力p95(ms) | 派生p95(ms) | 入力目標 | 派生目標 |",
         "| --- | ---: | ---: | --- | --- |",
@@ -211,7 +229,7 @@ def markdown(report, checkout=Path(".")):
         [
             "",
             "3回の準備後、各幅・各処理30回の実時間からnearest-rank p95を算出。"
-            "全操作の成功は性能候補を達成したことを意味しない。",
+            "PC幅とタッチ操作のタブレット相当幅を同じChromiumで測定。実機は未測定。",
         ]
     )
     return lines

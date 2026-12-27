@@ -18,7 +18,7 @@ if __package__:
         workbook_engine,
     )
     from .native_format import FIELDS, InputValueError, display, typed_special, validate_style
-    from .native_formula import calculated, calculated_details, engine, protected
+    from .native_formula import NumericDependencies, calculated, calculated_details, engine, protected
     from .native_merges import Merges, contains, merge, merge_plan, overlaps, range_label, unmerge
     from .native_tables import typed_cell
 else:
@@ -33,7 +33,7 @@ else:
         workbook_engine,
     )
     from native_format import FIELDS, InputValueError, display, typed_special, validate_style
-    from native_formula import calculated, calculated_details, engine, protected
+    from native_formula import NumericDependencies, calculated, calculated_details, engine, protected
     from native_merges import Merges, contains, merge, merge_plan, overlaps, range_label, unmerge
     from native_tables import typed_cell
 
@@ -98,6 +98,7 @@ class Grid:
         self._syntax_cache = {}
         self._arithmetic_cache = {}
         self._pivot_tokens = {}
+        self._numeric = None
         self.reset_selection()
 
     @property
@@ -129,23 +130,33 @@ class Grid:
             except ValueError:
                 self.reset_selection()
 
-    def snapshot(self):
+    def snapshot(self, replaced=None):
         return (
-            json.dumps(self.table, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+            replaced
+            if replaced is not None
+            else json.dumps(self.table, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
             self.sheet_index,
             self.active,
             self.anchor,
             copy.deepcopy(self.sheet_positions),
         )
 
-    def remember(self):
-        self.undo_state.append(self.snapshot())
+    def remember(self, replaced=None):
+        self._numeric = None
+        self.undo_state.append(self.snapshot(replaced))
         self.undo_state = self.undo_state[-32:]
         self.redo_state = []
 
     def restore(self, snapshot):
         encoded, self.sheet_index, self.active, self.anchor, self.sheet_positions = snapshot
-        self.table = json.loads(encoded)
+        self._numeric = None
+        if isinstance(encoded, dict):
+            cells = self.sheet["cells"].copy()
+            for i, cell in encoded.items():
+                cells[i] = cell
+            self.table = self.table_with_sheet({**self.sheet, "cells": cells})
+        else:
+            self.table = json.loads(encoded)
         self.render_diagnostics = None
         self._pivot_cache = None
 
@@ -393,6 +404,32 @@ class Grid:
         key = self.coordinates(*position)
         return next((item for item in self.sheet["cells"] if (item["row"], item["column"]) == key), {})
 
+    def indexed_cells(self):
+        if self._numeric is not None and self._numeric.calc.sheet is self.sheet:
+            return self._numeric.calc.cells
+        return data_engine.cells(self.sheet)
+
+    def edit_number(self, value):
+        state = self._numeric
+        if state is None or state.calc.sheet is not self.sheet:
+            return False
+        updated = state.edit(self.active, value)
+        if updated is None:
+            return False
+        calc, replaced = updated
+        integral = self._integral and pivot_engine.exact_sums(calc.sheet["cells"][i] for i in replaced)
+        pivots = pivot_engine.update_values(calc, replaced, self.pivot_results(), integral)
+        self.save_batch(
+            calc.sheet, attempted=[self.active], diagnostic=self.render_diagnostics[1], replaced=replaced
+        )
+        if self.sheet is calc.sheet:
+            self._integral = integral
+            state.calc = calc
+            self._numeric = state
+            if pivots is not None:
+                self._pivot_cache = (self.table, self.sheet_index, pivots)
+        return True
+
     def write(self, text, numeric=False, kind=None):
         if len(text) > limit_engine.CELL_TEXT:
             raise InputValueError("セルの入力は8,000文字以内です。")
@@ -400,6 +437,19 @@ class Grid:
             raise ValueError("結合の起点を表示してから変更してください。")
         if protected(self.sheet):
             raise ValueError("旧数式・集計・グラフの参照を保持するため、現在は変更しません。")
+        if kind != "formula":
+            try:
+                value = (
+                    typed_special(text, kind)
+                    if kind and kind not in ("text", "number")
+                    else typed_cell(text, numeric or kind == "number")
+                )
+            except ValueError as error:
+                raise InputValueError(str(error)) from error
+            if (numeric or kind == "number") and value["kind"] == "text":
+                raise InputValueError("数値として入力できません。文字列を選んでください。")
+            if value["kind"] == "number" and self.edit_number(value):
+                return
         target = copy_value_tree(self.sheet)
         position = Merges(self.sheet).anchor(*self.active) if self.sheet.get("merges") else self.active
         row, column = self.coordinates(*position)
@@ -417,16 +467,6 @@ class Grid:
             target["calculation_version"] = 1
             item.update(input={"kind": "blank", "value": None}, formula=text)
         else:
-            try:
-                value = (
-                    typed_special(text, kind)
-                    if kind and kind not in ("text", "number")
-                    else typed_cell(text, numeric or kind == "number")
-                )
-            except ValueError as error:
-                raise InputValueError(str(error)) from error
-            if (numeric or kind == "number") and value["kind"] == "text":
-                raise InputValueError("数値として入力できません。文字列を選んでください。")
             item["input"] = value
             item.pop("formula", None)
             item.pop("result", None)
@@ -438,6 +478,10 @@ class Grid:
             value_cache=self._arithmetic_cache,
         )
         self.save_batch(changed, attempted=[self.active], diagnostic=(problems, links))
+        if self.sheet is changed and not problems:
+            self._numeric = NumericDependencies.prepare(self.table, self._syntax_cache, self._arithmetic_cache)
+            if self._numeric is not None:
+                self._integral = pivot_engine.exact_sums(changed["cells"])
 
     def tab(self, direction):
         view = Merges(self.sheet)
@@ -564,6 +608,7 @@ class Grid:
         moved=None,
         diagnostic=None,
         reject_new_merge_errors=False,
+        replaced=None,
     ):
         if len(sheet["cells"]) > limit_engine.CELLS:
             raise ValueError("保存できるセルの上限です。")
@@ -571,7 +616,7 @@ class Grid:
         candidate = self.table_with_sheet(sheet)
         if candidate.get("layout_version"):
             candidate = copy.deepcopy(candidate)
-        if engine.has_qualified_formula(sheet) and candidate.get("layout_version") is None:
+        if replaced is None and engine.has_qualified_formula(sheet) and candidate.get("layout_version") is None:
             candidate = layout_engine.active(candidate)
         if candidate.get("layout_version"):
             if any(
@@ -622,7 +667,12 @@ class Grid:
                 if i != self.sheet_index:
                     rule_engine.check_transition(self.table["sheets"][i], other)
                     rule_engine.check_edit(self.table["sheets"][i], other)
-        if self.sheet.get("pivot_views"):
+        if replaced is not None:
+            self.guard_pivot(
+                (self._numeric.calc.rows[c["row"]], self._numeric.calc.cols[c["column"]])
+                for c in replaced.values()
+            )
+        elif self.sheet.get("pivot_views"):
             # Stable row/column keys are needed when insertion/sort moves physical positions.
             # The cells already carry exactly those keys; no intermediate position map is needed.
             old_index = {self.coordinates(*p) for p in self.pivot_cells()}
@@ -634,7 +684,7 @@ class Grid:
         if not visible:
             raise ValueError("表示する行を一つ以上残してください。")
         if candidate != self.table:
-            self.remember()
+            self.remember(replaced)
             self.table = candidate
             self.render_diagnostics = (sheet, diagnostic, cross) if diagnostic is not None else None
             if reselect and (self.active[0] not in visible or self.anchor[0] not in visible):

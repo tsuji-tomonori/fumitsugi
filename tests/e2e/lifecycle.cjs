@@ -44,9 +44,45 @@ async function api(page, path, status, method = "GET", body) {
   return result.body;
 }
 
-async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, guideCapture) {
+function travelRevision(document, name) {
+  const table=document+"/travel",chart=document+"/departments";
+  const data=[["部署","月","数量","単価","金額"],["営業","4月",2,1000,2000],["開発","4月",1,3000,3000],["営業","5月",3,500,1500]];
+  const cells=data.flatMap((line,i)=>line.map((value,j)=>{
+    const row="r"+(i+1),column="c"+(j+1);
+    if(i&&j===4)return {row,column,input:{kind:"blank",value:null},formula:"=C"+(i+1)+"*D"+(i+1),result:{kind:"number",value}};
+    return {row,column,input:{kind:typeof value==="number"?"number":"text",value}};
+  }));
+  const sheet={id:"travel",name:"旅費",calculation_version:1,cells,
+    rows:Array.from({length:8},(_,i)=>({id:"r"+(i+1)})),columns:data[0].map((_,i)=>({id:"c"+(i+1)})),
+    pivot_views:[{id:"total",source:{first_row:"r1",last_row:"r4",first_column:"c1",last_column:"c5"},
+      destination:{row:"r5",column:"c1"},scope:"all",row_depth:1,column_depth:0,
+      rows:[{column:"c1"}],columns:[],values:[{column:"c5",aggregate:"sum"}]}]};
+  return {sections:[{heading:"検証",text:name+"\n<!--表計算:"+table+"-->\n<!--グラフ:"+chart+"-->"}],
+    spreadsheet:{format_version:1,document,tables:[{id:table,name:"旅費",sheets:[sheet]}],placements:[{section:1,table}],
+      chart_views:[{id:chart,table,sheet:sheet.id,pivot:"total",kind:"bar",category:"p:label",title:"部署別旅費",alt:"旅費の合計",unit:"円",
+        series:[{field:"p:総計 / 合計 E 金額",name:"金額",color:"#2458b8",stroke:"solid",marker:"circle"}]}],
+      chart_placements:[{section:1,chart}]}};
+}
+
+async function checkTravel(viewer, path, revision) {
+  const saved=await api(viewer,path+"?revision="+revision,200);
+  assert.equal(saved.id,revision);
+  const sheet=saved.spreadsheet.tables[0].sheets[0];
+  const amounts=sheet.cells.filter(c=>c.formula).map(c=>[c.formula,c.result.value]);
+  assert.deepEqual(amounts,[["=C2*D2",2000],["=C3*D3",3000],["=C4*D4",1500]]);
+  const table=viewer.locator(".reader-section .native-table");
+  const cell=(row,column)=>table.locator('[data-native-row="'+row+'"][data-native-column="'+column+'"]');
+  for(const [i,total] of [2000,3000,1500].entries()) assert.equal(await cell(i+1,4).innerText(),String(total));
+  assert.equal(await cell(7,1).innerText(),"6500");
+  const bars=await viewer.locator(".reader-section [data-chart-mark]").evaluateAll(els=>els.map(el=>el.getAttribute("aria-label")));
+  assert.equal(bars.length,2);
+  for(const total of [3500,3000]) assert.ok(bars.some(label=>label.endsWith(": "+total+" 円")));
+}
+
+async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, guideCapture, native=false) {
   advance("本人確認");
   const actors = await Promise.all([owner,approver,viewer].map(p => api(p,"me",200)));
+  for (const actor of actors) assert.equal(actor.native_spreadsheets,native?true:undefined);
   const [author, lead, reader] = actors.map(a => a.subject);
   assert.equal(new Set([author,lead,reader]).size,3);
   const create = (path,body) => api(owner,path,201,"POST",body);
@@ -60,7 +96,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   const path = "documents/" + doc.id;
   advance("下書き作成");
   const draft = await create(path+"/revisions", {title:name, expected:doc.sequence,
-    sections:[{heading:"検証",text:name}],...localProbe?.revisionData});
+    sections:[{heading:"検証",text:name}],...(native?travelRevision(doc.id,name):localProbe?.revisionData)});
   await api(viewer,path,404);
   if (localProbe) await localProbe.ungrounded(api,viewer,doc.id);
   advance("公開承認");
@@ -90,6 +126,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
   advance("文書表示");
   await article.getByRole("heading",{name,exact:true,level:1}).waitFor();
   assert.equal((await api(viewer,path,200)).document,doc.id);
+  if(native) await checkTravel(viewer,path,published.published);
   const observeRevocation = localProbe && await localProbe.observeReader({
     api, owner, viewer, title:name, document:doc.id, revision:published.published, guideCapture,
   });
@@ -101,6 +138,7 @@ async function lifecycle(owner, approver, viewer, name, localProbe, checkpoint, 
     await observeRevocation();
   }
   await api(viewer,path,404);
+  if(native) await api(viewer,path+"?revision="+published.published,404);
   await checkpoint?.("revocation-owner", owner);
   await checkpoint?.("revocation-viewer", viewer);
   await viewer.reload();
@@ -127,7 +165,8 @@ async function main(config) {
     const token = await viewer.evaluate(()=>localStorage.getItem("access"));
     const direct = await marker.request.get(endpoint.href,{headers:{Authorization:"Bearer "+token},maxRedirects:0});
     assert.equal(direct.status(),403);
-    await lifecycle(owner,approver,viewer,config.marker);
+    assert.equal(typeof config.native,"boolean");
+    await lifecycle(owner,approver,viewer,config.marker,null,null,null,config.native);
     advance("別タブの本人確認");
     const tab = await viewer.context().newPage();
     await tab.goto(config.portal);
@@ -137,10 +176,12 @@ async function main(config) {
     await viewer.getByRole("button",{name:"ログアウト"}).click();
     await tab.getByRole("heading",{name:"文継にログイン"}).waitFor();
     assert.ok((await api(approver,"me",200)).subject);
-    process.stdout.write(JSON.stringify({sha:config.sha, checks:["入口","公開承認","閲覧承認","実ナビ","失効","別タブ"]}));
+    const checks=["入口","公開承認","閲覧承認","実ナビ","失効","別タブ"];
+    if(config.native)checks.push("表計算の公開値・集計・棒グラフ・版指定の失効");
+    process.stdout.write(JSON.stringify({sha:config.sha, checks}));
   } finally { await browser.close(); }
 }
-async function localLifecycle(browser, origin, {name="FT-ローカル検証",prepare,checkpoint,guideCapture} = {}) {
+async function localLifecycle(browser, origin, {name="FT-ローカル検証",prepare,checkpoint,guideCapture,native=false} = {}) {
   assert.match(origin,/^http:\/\/127\.0\.0\.1:[0-9]+$/);
   const contexts = [];
   try {
@@ -154,7 +195,7 @@ async function localLifecycle(browser, origin, {name="FT-ローカル検証",pre
       await page.locator(".workspace").waitFor();
       return page;
     }));
-    return await lifecycle(...users,name,require("./flows/revocation145.cjs"),checkpoint,guideCapture);
+    return await lifecycle(...users,name,native?null:require("./flows/revocation145.cjs"),checkpoint,guideCapture,native);
   } finally { await Promise.all(contexts.map(context=>context.close())); }
 }
 

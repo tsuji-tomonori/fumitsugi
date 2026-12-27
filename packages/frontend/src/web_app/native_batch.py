@@ -3,7 +3,6 @@
 import copy
 import csv
 import io
-import json
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -24,7 +23,7 @@ else:
 
 BLANK = {"kind": "blank", "value": None}
 LIMIT = limit_engine.CELLS
-BYTES = limit_engine.WORKBOOK_BYTES
+BYTES = limit_engine.PASTE_BYTES
 ALL_EDGES = SIDES + DIAGONALS
 
 
@@ -189,7 +188,8 @@ class Change:
 
     def finish(self):
         sheet = calculated(self.sheet)
-        if len(json.dumps(sheet, ensure_ascii=False, separators=(",", ":")).encode()) > BYTES:
+        book = {"tables": [{"sheets": [sheet]}]}
+        if limit_engine.normalized_book_bytes(book) > limit_engine.WORKBOOK_BYTES:
             raise ValueError("表の保存容量を超えます。")
         return sheet
 

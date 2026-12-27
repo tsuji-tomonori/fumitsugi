@@ -1,6 +1,6 @@
 """明細からの集計は保存セルを変更せず、版ごとに同じ入力・式結果から再構成する。"""
 
-from decimal import Decimal
+from decimal import Decimal, getcontext
 from unicodedata import normalize
 
 try:
@@ -370,6 +370,64 @@ def observations(sheet, table=None, token_cache=None):
             results[pivot["id"]] = result | {"error": None}
         except (ValueError, KeyError) as error:
             results[pivot["id"]] = {"error": str(error)}
+    return results, overlay
+
+
+def exact_sums(cells):
+    """最大1,000行・各値10の15乗以内の整数は、通常の十進精度で丸めが生じない。"""
+    context = getcontext()
+    return (
+        context.prec >= 20
+        and context.Emax >= 20
+        and all(
+            value["kind"] != "number" or type(value["value"]) is int and abs(value["value"]) <= 10**15
+            for value in map(data.visible_value, cells)
+        )
+    )
+
+
+def update_values(calc, replaced, observations, integral):
+    """集計軸と対象行が変わらないとき、変更行を含む結果だけを同じ集計関数で求める。"""
+    sheet = calc.sheet
+    results, overlay = (part.copy() for part in observations)
+    changes = {(cell["row"], cell["column"]): i for i, cell in replaced.items()}
+    for pivot in sheet.get("pivot_views", []):
+        key = pivot["id"]
+        previous = results[key]
+        if previous["error"] or not pivot.get("source") or pivot.get("source_sheet"):
+            return None
+        fixed = {item["column"] for part in ("rows", "columns", "filters") for item in pivot.get(part, [])}
+        if any(column in fixed or row == pivot["source"]["first_row"] for row, column in changes):
+            return None
+        metrics = pivot["values"]
+        if any(metric["ratio"] != "none" for metric in metrics):
+            return None
+        destination = pivot["destination"]
+        top, left = calc.rows[destination["row"]], calc.cols[destination["column"]]
+        matrix = [line.copy() for line in previous["matrix"]]
+        for i, line in enumerate(matrix, 1):
+            for j, cell in enumerate(line[1:], 1):
+                metric = metrics[(j - 1) % len(metrics)]
+                column = metric["column"]
+                touched = [index for (row, c), index in changes.items() if c == column and row in cell["rows"]]
+                if not touched:
+                    continue
+                if integral and metric["aggregate"] == "sum" and cell["kind"] == "number":
+                    total = cell["value"] + sum(
+                        data.visible_value(sheet["cells"][k])["value"] - data.visible_value(replaced[k])["value"]
+                        for k in touched
+                    )
+                    if abs(total) > 10**15:
+                        return None
+                    value = {**cell, "value": total}
+                else:
+                    records = [
+                        data.visible_value(calc.cells.get((calc.rows[row], calc.cols[column]), {}))
+                        for row in cell["rows"]
+                    ]
+                    value = aggregate(records, metric["aggregate"]) | {"rows": cell["rows"]}
+                line[j] = overlay[top + i, left + j] = value
+        results[key] = {**previous, "matrix": matrix}
     return results, overlay
 
 

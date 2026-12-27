@@ -82,11 +82,31 @@ class Merges:
 
     def layout(self, row, col, rows, cols):
         rect = self.rect(row, col)
+        if rect == (row, row, col, col):
+            return (rect, [row], [col]) if row in rows and col in cols else None
         rr = [r for r in rows if rect[0] <= r <= rect[1]]
         cc = [c for c in cols if rect[2] <= c <= rect[3]]
         if not rr or not cc or (row, col) != (rr[0], cc[0]):
             return None
         return rect, rr, cc
+
+    def pages(self, rows, cols, selected):
+        """非表示行を飛ばし、結合範囲を分割せずに選択行を含むページを返す。"""
+        if len(rows) * len(cols) <= 1200:
+            return rows, {}
+        limit = max(1, 600 // len(cols))
+        starts = [0]
+        for i, row in enumerate(rows):
+            if i - starts[-1] >= limit and not any(a < row <= b for a, b, _, _ in self.rects):
+                starts.append(i)
+        page = max(i for i, start in enumerate(starts) if i == 0 or rows[start] <= selected)
+        visible = rows[starts[page] : starts[page + 1] if page + 1 < len(starts) else None]
+        return visible, {
+            "先頭へ": rows[0],
+            "前のページ": rows[starts[max(0, page - 1)]],
+            "次のページ": rows[starts[min(page + 1, len(starts) - 1)]],
+            "末尾へ": rows[starts[-1]],
+        }
 
     def cells_once(self, rect):
         # 将来の集計・参照機能は表示位置ではなくこの一意な位置を使う。

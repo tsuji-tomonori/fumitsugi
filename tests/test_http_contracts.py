@@ -1019,26 +1019,26 @@ def test_native_workbook_http_boundaries(client, checked_response, monkeypatch):
     normal["tables"][0]["sheets"][0]["cells"][1]["style"] = {"font_size": 8, "orientation": "horizontal"}
     normal["tables"][0]["sheets"][0]["cells"][2]["style"] = {"font_size": 40, "orientation": "vertical"}
 
-    # 独立したJSONバイト計算で正規化後ちょうど100,000バイトを構成する。
+    # 独立したJSONバイト計算で正規化後ちょうど500,000バイトを構成する。
     # 素のJSONでなく、全既定値を含む現在の正常形から算出する。
-    maximum = Workbook.model_validate(book([{"kind": "text", "value": ""}] * 16)).model_dump()
+    maximum = Workbook.model_validate(book([{"kind": "text", "value": ""}] * 64)).model_dump()
 
     def size(data):
         return len(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
     cells = maximum["tables"][0]["sheets"][0]["cells"]
-    remainder = 100000 - size(maximum)
+    remainder = 500000 - size(maximum)
     for cell in cells:
         count = min(8000, remainder)
         cell["input"]["value"] = "a" * count
         remainder -= count
-    assert remainder == 0 and size(maximum) == 100000
+    assert remainder == 0 and size(maximum) == 500000
     oversized = deepcopy(maximum)
     available = next(
         cell for cell in oversized["tables"][0]["sheets"][0]["cells"] if len(cell["input"]["value"]) < 8000
     )
     available["input"]["value"] += "x"
-    assert size(oversized) == 100001
+    assert size(oversized) == 500001
 
     def payload(data, sequence, mode, generation=0):
         item = {"title": "表計算のHTTP境界", "expected": sequence, "spreadsheet": data}
@@ -1075,7 +1075,7 @@ def test_native_workbook_http_boundaries(client, checked_response, monkeypatch):
                     matched = any(item["loc"][: len(prefix)] == prefix for item in errors)
                 else:
                     matched = any(
-                        item["loc"] == ["body", "spreadsheet"] and "100 KB" in item["msg"] for item in errors
+                        item["loc"] == ["body", "spreadsheet"] and "500 KB" in item["msg"] for item in errors
                     )
                 seen = response.headers["content-type"], set(body), validation_body(body) and matched
                 assert seen == expected
@@ -1132,7 +1132,7 @@ def test_native_workbook_http_boundaries(client, checked_response, monkeypatch):
         draft = response.json()
         seen = draft["title"], draft["generation"]
         assert seen == expected
-    expected = (100000, maximum)
+    expected = (500000, maximum)
     with checked_response("max-personal-draft-read", url + "/personal-draft") as response:
         saved = response.json()["draft"]["spreadsheet"]
         seen = size(saved), saved
@@ -1144,7 +1144,7 @@ def test_native_workbook_http_boundaries(client, checked_response, monkeypatch):
         recorded = response.json()
         seen = recorded["id"], recorded["sequence"], bool(recorded["published"])
         assert seen == expected
-    expected = (100000, maximum)
+    expected = (500000, maximum)
     with checked_response("max-publication-read", url) as response:
         saved = response.json()["spreadsheet"]
         seen = size(saved), saved
@@ -2646,7 +2646,7 @@ def test_personal_draft_retry_http(client, checked_response, monkeypatch, tmp_pa
         assert snapshot() == before
     assert all(response.status_code != 200 or response.json() == expected for response in duplicates)
 
-    # 初期案1000×20は疎な1行1式でも100 KBを越える。実入口は拒否し、
+    # 1,000行×20列に各行の式と長文を加え、容量を超えた要求を拒否し、
     # 直前の正常下書き、認可フェンス、物体を一切変えない。
     capacity_doc = create(client, approval=False)
     capacity_url = "/api/documents/" + capacity_doc["id"] + "/personal-draft"
@@ -2671,7 +2671,10 @@ def test_personal_draft_retry_http(client, checked_response, monkeypatch, tmp_pa
     ]
     assert len(sheet["rows"]) * len(sheet["columns"]) == 20_000
     assert len(sheet["cells"]) == 1000
-    assert len(json.dumps(oversized, ensure_ascii=False, separators=(",", ":")).encode()) > 100_000
+    sheet["cells"].extend(
+        {"row": f"r{n}", "column": "c2", "input": {"kind": "text", "value": "x" * 8000}} for n in range(1, 51)
+    )
+    assert len(json.dumps(oversized, ensure_ascii=False, separators=(",", ":")).encode()) > 500_000
     before = snapshot()
     expected = (["body", "spreadsheet"], "value_error", True)
     with checked_response(
@@ -2680,7 +2683,7 @@ def test_personal_draft_retry_http(client, checked_response, monkeypatch, tmp_pa
         json=initial | {"generation": 1, "retry_id": "0" * 32, "spreadsheet": oversized},
     ) as response:
         issue = response.json()["detail"][0]
-        seen = issue["loc"], issue["type"], "100 KB" in issue["msg"]
+        seen = issue["loc"], issue["type"], "500 KB" in issue["msg"]
         assert seen == expected
         assert snapshot() == before
 

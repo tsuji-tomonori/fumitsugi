@@ -31,10 +31,10 @@ def svg_node(parent, tag, attrs, text=None):
     return child
 
 
-def raw_chart(parent, book, chart):
+def raw_chart(parent, book, chart, *, preview=None):
     parent.replaceChildren()
     append(parent, "h4", chart["title"])
-    observed = chart_engine.observation(book, chart)
+    observed = chart_engine.observation(book, chart, preview=preview)
     append(parent, "p", chart["alt"])
     if observed["error"]:
         append(parent, "p", observed["error"], role="alert")

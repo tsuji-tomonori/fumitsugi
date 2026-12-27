@@ -27,7 +27,9 @@ def submission_data(source, doc):
         raise ValueError("編集中のセルを確定または取り消してください。")
     result = collect(source, form_book(), doc) if element("native-book") else None
     if result and normalized_book_bytes(result[1]) > WORKBOOK_BYTES:
-        raise ValueError("表計算データは100 KB以内にしてください。未保存の入力は保持しています。")
+        raise ValueError(
+            f"表計算データは{WORKBOOK_BYTES // 1000} KB以内にしてください。未保存の入力は保持しています。"
+        )
     return result
 
 

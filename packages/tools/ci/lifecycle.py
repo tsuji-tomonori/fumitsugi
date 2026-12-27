@@ -11,11 +11,13 @@ from pathlib import Path
 import boto3
 
 from packages.tools.ci.auth_smoke import identity, invoke
-from packages.tools.ci.release import marker
+from packages.tools.ci.release import marker, native_required
 
 
-def verify(observed, sha):
+def verify(observed, sha, *, native=False):
     required = ["入口", "公開承認", "閲覧承認", "実ナビ", "失効", "別タブ"]
+    if native:
+        required += ["表計算の公開値・集計・棒グラフ・版指定の失効"]
     if observed != {**marker(sha), "checks": required}:
         raise ValueError("本番検証のSHAまたは検査集合が一致しません。")
     return sha
@@ -78,6 +80,7 @@ def exercise(outputs, client, sha, stack, started):
         diagnostic("利用者準備", "成功", started)
         config = {
             "marker": label,
+            "native": native_required(),
             "sha": sha,
             "portal": outputs["PortalUrl"],
             "origin": outputs["OriginUrl"],
@@ -97,12 +100,14 @@ def exercise(outputs, client, sha, stack, started):
             check=True,
             timeout=360,
         )
-        return verify(json.loads(result.stdout), sha)
+        return verify(json.loads(result.stdout), sha, native=config["native"])
 
 
 if __name__ == "__main__":
     sha = run(
         json.loads(Path(sys.argv[1]).read_text())["Fumitsugi"], boto3.client("lambda"), os.environ["GITHUB_SHA"]
     )
+    if native_required():
+        print(f"本番E2E {sha} 表計算の公開値・集計・棒グラフ・版指定の失効を確認")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write(f"lifecycle_sha={sha}\n")

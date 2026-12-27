@@ -4,13 +4,16 @@ import json
 import sys
 from pathlib import Path
 
-from packages.tools.ci.release import marker
+from packages.tools.ci.release import marker, native_required
 
 
 def persist(client, bucket, sha):
     from botocore.exceptions import ClientError
 
-    body = json.dumps(marker(sha) | {"lifecycle": "success"}, sort_keys=True).encode()
+    receipt = marker(sha) | {"lifecycle": "success"}
+    if native_required():
+        receipt["native_spreadsheets"] = "success"
+    body = json.dumps(receipt, sort_keys=True).encode()
     key = f"commits/{sha}/production.json"
     try:
         client.put_object(Bucket=bucket, Key=key, Body=body, IfNoneMatch="*", ContentType="application/json")

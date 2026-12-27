@@ -5,8 +5,8 @@
   "derivedTarget": 1000,
   "originalRows": 1000,
   "originalColumns": 20,
-  "rows": 240,
+  "rows": 1000,
   "columns": 20,
-  "storedCells": 720,
-  "normalizedBytes": 97718
+  "storedCells": 3000,
+  "normalizedBytes": 402986
 }

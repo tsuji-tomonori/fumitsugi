@@ -254,8 +254,11 @@ class PortalStack(Stack):
                 "FUMITSUGI_APPROVAL_GRAPH_ACTIVATION_RUN": str(approval_graph["activation_run"] or 0),
                 "FUMITSUGI_NATIVE_SPREADSHEET_FORMAT": str(NATIVE_READER_FORMAT),
                 "FUMITSUGI_SHARED_READER_SHA256": contract,
-                "FUMITSUGI_NATIVE_SPREADSHEETS": "0",
-                "FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN": "0",
+                "FUMITSUGI_NATIVE_SPREADSHEETS": "1" if native["enabled"] else "0",
+                "FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN": str(
+                    native["floor"]["production_run"] if native["floor"] else 0
+                ),
+                "FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN": str(native["activation_run"] or 0),
             },
         )
         worker = function(

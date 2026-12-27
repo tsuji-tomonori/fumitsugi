@@ -210,29 +210,29 @@ def test_tabular_import_contract(client, monkeypatch, tmp_path, expected_error):
             ).model_dump()
             return len(json.dumps(model, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
-        values = ["x"] * 15
-        baseline = intake.csv_preview(",".join(values).encode(), "utf-8-sig", ",", False, ["text"] * 15)
-        remaining = 100000 - canonical_size(baseline["sheet"])
+        values = ["x"] * 65
+        baseline = intake.csv_preview(",".join(values).encode(), "utf-8-sig", ",", False, ["text"] * 65)
+        remaining = 500000 - canonical_size(baseline["sheet"])
         for index in range(len(values)):
             added = min(7999, remaining)
             values[index] += "x" * added
             remaining -= added
         assert remaining == 0
-        at_limit = intake.csv_preview(",".join(values).encode(), "utf-8-sig", ",", False, ["text"] * 15)
-        assert canonical_size(intake.accepted(at_limit, False)) == 100000
+        at_limit = intake.csv_preview(",".join(values).encode(), "utf-8-sig", ",", False, ["text"] * 65)
+        assert canonical_size(intake.accepted(at_limit, False)) == 500000
         index = next(i for i, value in enumerate(values) if len(value) < 8000)
         values[index] += "x"
-        over_limit = intake.csv_preview(",".join(values).encode(), "utf-8-sig", ",", False, ["text"] * 15)
-        with expected_error(ValueError, match="100 KB"):
+        over_limit = intake.csv_preview(",".join(values).encode(), "utf-8-sig", ",", False, ["text"] * 65)
+        with expected_error(ValueError, match="500 KB"):
             canonical_size(over_limit["sheet"])
-        assert over_limit["blocked"] and any("100 KB" in why for why in over_limit["issues"])
+        assert over_limit["blocked"] and any("500 KB" in why for why in over_limit["issues"])
         with expected_error(ValueError):
             intake.accepted(over_limit, True)
 
         # 既存表と追加表が個別に収まっても、保存既定値を含む全ブックで拒否する。
         def combined(n, document):
             imported = intake.accepted(
-                intake.csv_preview(",".join(["x" * n] * 7).encode(), "utf-8-sig", ",", False, ["text"] * 7),
+                intake.csv_preview(",".join(["x" * n] * 35).encode(), "utf-8-sig", ",", False, ["text"] * 35),
                 False,
             )
             ids = [document + "/one", document + "/two"]
@@ -252,11 +252,11 @@ def test_tabular_import_contract(client, monkeypatch, tmp_path, expected_error):
         assert (
             intake.normalized_book_bytes(fits)
             == len(Workbook.model_validate(fits).model_dump_json().encode())
-            == 99924
+            == 497236
         )
-        assert len(json.dumps(exceeds, ensure_ascii=False, separators=(",", ":")).encode()) == 99532
-        assert intake.normalized_book_bytes(exceeds) == 100624
-        with expected_error(ValueError, match="100 KB"):
+        assert len(json.dumps(exceeds, ensure_ascii=False, separators=(",", ":")).encode()) == 495780
+        assert intake.normalized_book_bytes(exceeds) == 500736
+        with expected_error(ValueError, match="500 KB"):
             Workbook.model_validate(exceeds)
         assert exceeds == copy_before
 
@@ -601,7 +601,7 @@ def test_tabular_import_contract(client, monkeypatch, tmp_path, expected_error):
             "spreadsheet": exceeds,
         },
     )
-    assert rejected.status_code == 422 and "100 KB" in rejected.text
+    assert rejected.status_code == 422 and "500 KB" in rejected.text
     assert db_snapshot() == before_rows
     assert {
         p.name: digest(p.read_bytes()) for p in (tmp_path / "objects").glob("*") if p.is_file()

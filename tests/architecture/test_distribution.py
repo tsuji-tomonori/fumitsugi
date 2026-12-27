@@ -750,6 +750,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         IMPORT_SCRIPT,
         JOINT_CASES,
         JOINT_SCRIPT,
+        LIFECYCLE,
         MERGE_CASES,
         MERGE_OBSERVATIONS,
         MERGE_SCRIPT,
@@ -760,6 +761,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         PIVOT_CASES,
         PIVOT_OBSERVATIONS,
         PIVOT_SCRIPT,
+        PORTAL,
         REVIEW_CASES,
         REVIEW_MODEL,
         REVIEW_OBSERVATIONS,
@@ -848,6 +850,8 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
         EMPHASIS_SCRIPT,
         EMPHASIS_RUNNER,
         TRAVEL_SCRIPT,
+        PORTAL,
+        LIFECYCLE,
         TRAVEL_RUNNER,
         TRAVEL_RECEIPT,
         travel.FIXTURE,
@@ -1011,6 +1015,9 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
             "journeyMeasurements": travel_test_receipts,
             "journeyObservations": TRAVEL_OBSERVATIONS,
             "journeyBrowser": "Chromium 141.0.0.0",
+            "nativeLifecycle": "verified",
+            "portal": sha256((checkout / PORTAL).read_bytes()).hexdigest(),
+            "lifecycle": sha256((checkout / LIFECYCLE).read_bytes()).hexdigest(),
             "journey_script": sha256((checkout / TRAVEL_SCRIPT).read_bytes()).hexdigest(),
             "journey_runner": sha256((checkout / TRAVEL_RUNNER).read_bytes()).hexdigest(),
             "journey_fixture": sha256((checkout / travel.FIXTURE).read_bytes()).hexdigest(),
@@ -1028,7 +1035,7 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
                     "derived": [200.0] * 30,
                     "inputP95": float(sample),
                     "derivedP95": 200.0,
-                    "candidateOriginalAdmissible": False,
+                    "candidateOriginalAdmissible": True,
                     "timeoutRecovery": {
                         "before": {"status": 504, "generation": None},
                         "after": {"status": 504, "generation": 1},
@@ -1657,7 +1664,15 @@ def check_extracted_distribution(tmp_path, report, probe, report_steps, expected
     native.write_text(json.dumps(json.loads(native_original) | {"cases": CASES[:-1]}))
     run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")
     native.write_bytes(native_original)
-    for asset in ("journey_script", "journey_runner", "journey_fixture", "journey_receipt"):
+    for asset in (
+        "portal",
+        "lifecycle",
+        "nativeLifecycle",
+        "journey_script",
+        "journey_runner",
+        "journey_fixture",
+        "journey_receipt",
+    ):
         altered = json.loads(native_original) | {asset: "0" * 64}
         native.write_text(json.dumps(altered))
         run_reports(message="ネイティブ表計算の検証元・能力・ブラウザー実測が一致しません")

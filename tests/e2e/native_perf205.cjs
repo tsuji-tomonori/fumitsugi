@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fixture=require("./native_perf_fixture.json");
 const fs=require("node:fs");
 const os=require("node:os");
-const {samples:count,warmup,inputTarget,derivedTarget}=require("./native_perf_contract.json");
+const {samples:count,warmup,inputTarget,derivedTarget,originalRows,originalColumns}=require("./native_perf_contract.json");
 function p95(values){return [...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]}
 module.exports=async function nativePerf205(browser,origin,width,external,errors,capture=async()=>{},phase=null){
   const mobile=width!==1280,context=await browser.newContext({locale:"ja-JP",viewport:{width,height:mobile?1024:1000},isMobile:mobile,hasTouch:mobile});
@@ -22,10 +22,29 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     await page.addInitScript(()=>localStorage.setItem("access","editor-fixture"));await page.goto(origin+"#/workspace/"+doc.id);
     const button=n=>page.getByRole("button",{name:n,exact:true}),body=page.locator("#body");await body.waitFor({timeout:60000});
     assert.ok(phase===null||["input","derived","recovery"].includes(phase));
-    const metadata={case:"perf-"+width,width,height:mobile?1024:1000,candidateOriginalAdmissible:false,rows:book.tables[0].sheets[0].rows.length,columns:book.tables[0].sheets[0].columns.length,storedCells:book.tables[0].sheets[0].cells.length,normalizedBytes:Buffer.byteLength(JSON.stringify(old.spreadsheet)),browser:browser.version(),cpu:os.cpus()[0]?.model||"unknown",parallelism:os.availableParallelism()};
-    const original=await body.inputValue();await button("整形編集").click();await button("表を拡大表示").click();
+    const measuredSheet=old.spreadsheet.tables[0].sheets[0];
+    const candidateOriginalAdmissible=measuredSheet.rows.length===originalRows&&measuredSheet.columns.length===originalColumns&&
+      measuredSheet.cells.filter(c=>c.formula).length===originalRows-1&&measuredSheet.pivot_views.length===1&&old.spreadsheet.chart_views.length===1;
+    assert.ok(candidateOriginalAdmissible);
+    const metadata={case:"perf-"+width,width,height:mobile?1024:1000,candidateOriginalAdmissible,rows:book.tables[0].sheets[0].rows.length,columns:book.tables[0].sheets[0].columns.length,storedCells:book.tables[0].sheets[0].cells.length,normalizedBytes:Buffer.byteLength(JSON.stringify(old.spreadsheet)),browser:browser.version(),cpu:os.cpus()[0]?.model||"unknown",parallelism:os.availableParallelism()};
+    const original=await body.inputValue();await button("整形編集").click();
+    if(phase===null){
+      const pane=page.locator("[data-inline-pane]").first(),nav=label=>pane.getByRole("button",{name:label,exact:true});
+      const selected=pane.locator('[data-inline-table][aria-selected="true"]');
+      await nav("次のページ").click();
+      assert.equal(await selected.getAttribute("data-inline-row"),"30");
+      await selected.locator("button").press("ArrowUp");
+      assert.equal(await selected.getAttribute("data-inline-row"),"29");
+      assert.ok(await selected.locator("button").evaluate(el=>document.activeElement===el));
+      await nav("末尾へ").click();
+      assert.equal(await pane.locator('[data-inline-row="999"][data-inline-column="2"]').innerText(),"2000");
+      if(mobile)await capture(page,"native-pages-editor-768",nav("先頭へ"));else await capture(page,"native-pages-editor",nav("先頭へ"));
+      await nav("先頭へ").click();
+      assert.equal(await selected.getAttribute("data-inline-row"),"0");
+    }
+    await button("表を拡大表示").click();
     const dialog=page.locator("#native-grid-dialog"),grid=page.locator("#grid-scroll"),cell=(r,c)=>grid.locator('[data-grid-row="'+r+'"][data-grid-column="'+c+'"]'),msg=page.locator("#grid-message");
-    assert.match(await msg.innerText(),/240行 × 20列/);assert.equal(await grid.locator("table").getAttribute("aria-rowcount"),"241");
+    assert.match(await msg.innerText(),/1000行 × 20列/);assert.equal(await grid.locator("table").getAttribute("aria-rowcount"),"1001");
     if(mobile)await capture(page,"native-perf-capacity-768",msg);else await capture(page,"native-perf-capacity",msg);
     async function select(r,c){if(mobile)await cell(r,c).tap();else await cell(r,c).click()}
     async function prepare(value){await button("セルを編集").click();await page.locator("#grid-value-kind").selectOption("number");await page.locator("#grid-value").fill(String(value))}
@@ -58,7 +77,7 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     }
     // Real scroll and keyboard movement reach the last large-table window and return.
     await select(1,1);await grid.evaluate(e=>{e.scrollTop=600;e.scrollLeft=350});await cell(1,1).press("Control+ArrowDown");
-    const visible=await grid.locator("[data-grid-row]").evaluateAll(v=>Math.max(...v.map(e=>Number(e.dataset.gridRow))));assert.ok(visible>=200,visible);
+    const visible=await grid.locator("[data-grid-row]").evaluateAll(v=>Math.max(...v.map(e=>Number(e.dataset.gridRow))));assert.ok(visible===999,visible);
     await grid.locator('[role="gridcell"][tabindex="0"]').press("Control+ArrowUp");await select(1,1);
     const input=[],derived=[];
     if(phase===null||phase==="input"){
@@ -96,7 +115,7 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     }
     if(phase!=="recovery"){
     await dialog.getByText("関連グラフの更新プレビュー",{exact:true}).click();await page.locator("#grid-live-charts [data-chart-mark]").first().waitFor();
-    let unchanged=0;for(let n=6;n<=240;n+=4)unchanged+=n*2;
+    let unchanged=0;for(let n=6;n<=originalRows;n+=4)unchanged+=n*2;
     for(let i=0;i<warmup+count;i++){const value=200+i,elapsed=await measure(value,unchanged+2*value);if(i>=warmup)derived.push(elapsed)}
     await coverage.checkpoint("perf-"+width+"-derived",page);
     if(mobile)await capture(page,"native-perf-derived-768",page.locator("#grid-live-charts"));else await capture(page,"native-perf-derived",page.locator("#grid-live-charts"));
@@ -204,6 +223,17 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
     await page.close();
     if(phase==="recovery")return {...metadata,operation:phase,timeoutRecovery};
     assert.equal(phase,null);
+    const published=await context.newPage();
+    published.on("pageerror",error=>errors.push(error.message));
+    await published.addInitScript(()=>localStorage.setItem("access","reader-fixture"));
+    await published.goto(origin+"#/documents/"+doc.id);
+    const table=published.locator(".reader-section .native-table").first(),nav=label=>table.getByRole("button",{name:label,exact:true});
+    await nav("末尾へ").click({timeout:60000});
+    assert.equal(await table.locator('[data-native-row="999"][data-native-column="2"]').innerText(),"2000");
+    if(mobile)await capture(published,"native-pages-reader-768",nav("前のページ"));else await capture(published,"native-pages-reader",nav("前のページ"));
+    await nav("先頭へ").click();
+    assert.equal(await table.locator('[data-native-row="1"][data-native-column="2"]').innerText(),"4");
+    await published.close();
     const input95=p95(input),derived95=p95(derived);
     return {...metadata,input,derived,timeoutRecovery,inputP95:input95,derivedP95:derived95,thresholdMetWithinLegalFixture:input95<=inputTarget&&derived95<=derivedTarget};
   }finally{await context.close()}

@@ -40,17 +40,30 @@ def cell_text(cell):
     return "" if value is None else str(value)
 
 
-def redraw_reader_table(sheet, identifier, book=None, table_id=None, table_context=None):
-    update_reader_charts(book, table_id, sheet, table_context)
+def redraw_reader_table(
+    sheet, identifier, book=None, table_id=None, table_context=None, *, selected=None, reference=None
+):
+    if selected is None:
+        update_reader_charts(book, table_id, sheet, table_context)
     target = document.getElementById(identifier)
     target.replaceChildren()
     rows = data_engine.visible_rows(sheet)
     cols = [c for c, item in enumerate(sheet["columns"]) if not item.get("hidden")]
     merges = Merges(sheet)
+    bar = document.getElementById(identifier + "-pages")
+    if bar:
+        rows, pages = merges.pages(rows, cols, selected or 0)
+        bar.hidden = not pages
+        if pages:
+            bar.querySelector("small").textContent = f"{rows[0] + 1}〜{rows[-1] + 1}行を表示"
+            for button in bar.querySelectorAll("button"):
+                row = pages[str(button.textContent)]
+                button.setAttribute("data-page-row", row)
+                button.disabled = row == rows[0]
     results, pivots = pivot_engine.observations(sheet, table_context)
     overlay = rule_engine.appearance(sheet)
     panel = document.getElementById(identifier + "-pivots")
-    if panel is not None:
+    if panel is not None and selected is None:
         panel.replaceChildren()
         for config in sheet.get("pivot_views", []):
             result = results[config["id"]]
@@ -92,6 +105,10 @@ def redraw_reader_table(sheet, identifier, book=None, table_id=None, table_conte
             td.style.cssText = (
                 merges.format(rect, rr, cc, rows, cols) + ";" + rule_style(item, overlay.get((ar, ac), {}))
             )
+            if reference == (ar, ac):
+                td.setAttribute("data-reader-quote", "true")
+                td.setAttribute("data-native-citation", "true")
+                td.tabIndex = -1
             if runs:
                 append_marked_runs(td, runs, append)
             append_decorations(td, overlay.get((ar, ac), {}), append)
@@ -101,6 +118,20 @@ def reader_grid(grid, index):
     if grid.sheet_index != index:
         grid.choose_sheet(index)
     return grid
+
+
+def reader_pages(identifier, table, grid, index, pages, rows, reference):
+    def navigate(event):
+        selected = int(event.currentTarget.getAttribute("data-page-row"))
+        current = grid.table if grid else table
+        redraw_reader_table(
+            current["sheets"][index], identifier, table_context=current, selected=selected, reference=reference
+        )
+
+    with t.div(id=identifier + "-pages", classes="row"):
+        t.small(f"{rows[0] + 1}〜{rows[-1] + 1}行を表示", role="status")
+        for label, row in pages.items():
+            t.button(label, type="button", data_page_row=row, disabled=row == rows[0], on_click=navigate)
 
 
 def redraw_reader_workbook(grid, book, scope):
@@ -188,6 +219,17 @@ def draw_table(table, book=None, scope="reader", *, reference=None):
                 if sheet.get("pivot_views"):
                     with t.div(id=identifier + "-pivots"):
                         render_results(sheet, table)
+                cited = None
+                if (
+                    reference
+                    and reference["kind"] != "chart"
+                    and reference["table"] == table["id"]
+                    and reference["sheet"] == sheet["id"]
+                ):
+                    cited = (reference["row"], reference["column"])
+                rows, pages = merges.pages(rows, cols, cited[0] if cited else 0)
+                if pages:
+                    reader_pages(identifier, table, temporary, index, pages, rows, cited)
                 with t.table(id=identifier):
                     for r in rows:
                         with t.tr():
@@ -225,16 +267,9 @@ def draw_table(table, book=None, scope="reader", *, reference=None):
                                 label = cell_label(ar, ac)
                                 if rect[0] != rect[1] or rect[2] != rect[3]:
                                     label += ":" + cell_label(rect[1], rect[3]) + " 結合範囲"
-                                marked = (
-                                    reference
-                                    and reference["kind"] != "chart"
-                                    and reference["table"] == table["id"]
-                                    and reference["sheet"] == sheet["id"]
-                                    and (reference["row"], reference["column"]) == (ar, ac)
-                                )
                                 quote = (
                                     {"data_reader_quote": True, "data_native_citation": True, "tabindex": "-1"}
-                                    if marked
+                                    if cited == (ar, ac)
                                     else {}
                                 )
                                 with t.td(
@@ -417,7 +452,11 @@ def controls(doc, book, editor, latest_href, enabled):
         preview_book = {**current, "tables": [table if t["id"] == table["id"] else t for t in current["tables"]]}
         for chart in current.get("chart_views", []):
             if chart["table"] == table["id"]:
-                raw_chart(append(target, "div"), preview_book, chart)
+                grid = grid_editor.grid
+                preview = (
+                    (grid.sheet, grid.pivot_results()[0]) if chart.get("pivot") and grid.table is table else None
+                )
+                raw_chart(append(target, "div"), preview_book, chart, preview=preview)
 
     grid_editor = GridEditor(
         update_table,

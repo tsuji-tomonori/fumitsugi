@@ -22,7 +22,7 @@ from spreadsheet_limits import TABLES, WORKBOOK_BYTES
 
 def check_workbook_size(book):
     if len(book["tables"]) > TABLES or normalized_book_bytes(book) > WORKBOOK_BYTES:
-        raise ValueError("表数20件・表計算データ100 KB以内で取り込んでください。")
+        raise ValueError(f"表数{TABLES}件・表計算データ{WORKBOOK_BYTES // 1000} KB以内で取り込んでください。")
 
 
 class FileImport:

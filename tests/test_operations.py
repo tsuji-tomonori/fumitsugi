@@ -384,7 +384,10 @@ def test_production_receipt(expected_error, monkeypatch, tmp_path):
 
     client = Mock()
     sha = "a" * 40
-    data = json.dumps({"sha": sha, "lifecycle": "success"}, sort_keys=True).encode()
+    expected = {"sha": sha, "lifecycle": "success"}
+    if json.loads(Path("deploy/native-spreadsheet.json").read_text())["enabled"]:
+        expected["native_spreadsheets"] = "success"
+    data = json.dumps(expected, sort_keys=True).encode()
     client.get_object.side_effect = [{"Body": BytesIO(data)}, {"Body": BytesIO(data)}, {"Body": BytesIO(b"{}")}]
     persist(client, "private", sha)
     assert client.put_object.call_args.kwargs == {
@@ -735,7 +738,11 @@ def test_approval_graph_rollout_floor(tmp_path, expected_error, monkeypatch):
     assert json.loads(output.read_text())["enabled"] == {"approval_graph": True, "native_spreadsheet": False}
     assert fetched[-1] == {"source_sha": "b" * 40, "production_run": 71}
     save_config(registered, active)
-    with expected_error(ValueError, match="本番編集"):
+    rollout(before, output, repository)
+    assert json.loads(output.read_text())["enabled"] == {"approval_graph": False, "native_spreadsheet": True}
+    assert fetched[-1] == {"source_sha": "b" * 40, "production_run": 71}
+    save_config(registered, active | {"activation_run": 70})
+    with expected_error(ValueError, match="登録した後"):
         rollout(before, output, repository)
     save_config(registered, default)
     with expected_error(ValueError, match="同一"):

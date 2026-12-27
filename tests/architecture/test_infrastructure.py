@@ -116,8 +116,21 @@ def test_infra_in_process(tmp_path, monkeypatch, expected_error):
     assert json.loads(active.to_json()["Outputs"]["NativeSpreadsheetFloor"]["Value"]) == floor
     assert api_active["FUMITSUGI_NATIVE_SPREADSHEETS"] == "0"
     native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 18}))
-    with expected_error(ValueError, match="本番編集"):
-        stack("native-not-ready", graph_file=graph_file, native_file=native_file)
+    graph_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
+    native = Template.from_stack(stack("native", graph_file=graph_file, native_file=native_file))
+    [api_native] = [
+        row["Properties"]["Environment"]["Variables"]
+        for row in native.find_resources("AWS::Lambda::Function").values()
+        if row["Properties"]["Handler"] == "packages.backend.src.api.handler"
+    ]
+    assert api_native["FUMITSUGI_APPROVAL_GRAPH_ENABLED"] == "0"
+    assert api_native["FUMITSUGI_NATIVE_SPREADSHEETS"] == "1"
+    assert api_native["FUMITSUGI_NATIVE_SPREADSHEET_FLOOR_RUN"] == "17"
+    assert api_native["FUMITSUGI_NATIVE_SPREADSHEET_ACTIVATION_RUN"] == "18"
+    assert api_native["FUMITSUGI_SHARED_READER_SHA256"] == floor["reader_contract"]
+    native_file.write_text(json.dumps({"floor": floor, "enabled": True, "activation_run": 17}))
+    with expected_error(ValueError, match="登録した後"):
+        stack("native-early", graph_file=graph_file, native_file=native_file)
     native_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
     graph_file.write_text(json.dumps({"floor": floor, "enabled": False, "activation_run": None}))
     graph_pins = tmp_path / "graph-pins.json"
