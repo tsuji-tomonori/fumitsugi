@@ -353,14 +353,15 @@ class Xlsx:
                 raise ValueError("対象Excelシートを確認してください。")
             self.shared = []
             self.rich_indices = set()
-            if "xl/sharedStrings.xml" in self.names:
-                for item in self.xml("xl/sharedStrings.xml").findall(NS + "si"):
+            shared = self.workbook_part(ordered_links, content, "sharedStrings", "sst")
+            if shared is not None:
+                for item in shared.findall(NS + "si"):
                     if any(v.tag in (NS + "rPr", NS + "rPh") for v in item.iter()):
                         self.rich_indices.add(len(self.shared))
                     self.shared.append(self.rich(item))
                     if len(self.shared) > 100000:
                         raise ValueError("共有文字列の上限を超えています。")
-            self.styles = self.xml("xl/styles.xml") if "xl/styles.xml" in self.names else None
+            self.styles = self.workbook_part(ordered_links, content, "styles", "styleSheet")
             prop = self.workbook.find(NS + "workbookPr")
             self.date1904 = prop is not None and prop.get("date1904") in ("1", "true")
             self.warnings = (
@@ -372,6 +373,38 @@ class Xlsx:
             # どの部品も解釈しない。実データと同じ場所にある不明なオブジェクトを明示する。
         except (zipfile.BadZipFile, KeyError, RuntimeError, ET.ParseError) as exc:
             raise ValueError("破損・暗号化または未対応のExcelです。") from exc
+
+    def workbook_part(self, links, content, kind, root):
+        # 旧来の最小形式にだけ既定名を使う。関係が存在する場合は必ず宣言を優先する。
+        related = [item for item in links if item.get("Type", "").endswith("/" + kind)]
+        if len(related) > 1:
+            raise ValueError("Excelの部品参照が重複しています。")
+        path = "xl/" + kind + ".xml"
+        if related:
+            link = related[0]
+            target = link.get("Target", "")
+            path = posixpath.normpath(
+                target.lstrip("/") if target.startswith("/") else posixpath.join("xl", target)
+            )
+            if (
+                link.get("Type") != REL[1:-1] + "/" + kind
+                or link.get("TargetMode", "Internal") != "Internal"
+                or not path.startswith("xl/")
+                or not path.endswith(".xml")
+                or path not in self.names
+                or any(char in target for char in ("\\", "?", "#", "%"))
+            ):
+                raise ValueError("Excelの部品参照が不正です。")
+        elif path not in self.names:
+            return None
+        declarations = [item.get("ContentType") for item in content if item.get("PartName") == "/" + path]
+        expected = "application/vnd.openxmlformats-officedocument.spreadsheetml." + kind + "+xml"
+        if declarations and declarations != [expected]:
+            raise ValueError("Excelの部品形式が不正です。")
+        result = self.xml(path)
+        if result.tag != NS + root:
+            raise ValueError("Excelの部品形式が不正です。")
+        return result
 
     def xml(self, path):
         info = self.file.getinfo(path)

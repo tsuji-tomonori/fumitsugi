@@ -44,7 +44,7 @@ def report(w, start, end):
             set(),
             dict(
                 document=key,
-                title=w.row("rev", d["published"])["title"],
+                title=w.publication_record(d)["title"],
                 audience=len(eligible),
                 views=0,
                 citations=0,
@@ -77,12 +77,17 @@ def audit_decision_key(row):
 
 
 def audit_decision(row, decision):
-    if not decision or decision["actor"] != row["actor"]:
+    if not decision or decision["actor"] != row["actor"] or decision["id"] != audit_decision_key(row):
         return None
     if row["kind"] in ("閲覧承認", "閲覧差戻し") and decision["author"] != row.get("applicant"):
         return None
-    if "event" not in decision and row["kind"] in ("承認", "閲覧承認"):
-        return None
+    if "event" not in decision:
+        if row["kind"] in ("承認", "閲覧承認"):
+            return None
+        if row["kind"] == "差戻し" and (
+            not row.get("revision") or decision["id"] != "publication/" + row["revision"]
+        ):
+            return None
     if "event" in decision and (
         decision["event"] != row["id"]
         or decision.get("document") != row["document"]

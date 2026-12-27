@@ -30,7 +30,16 @@ from tests.operations_policy96 import _snapshot
 CATALOG_DOC = "d" * 32
 CATALOG_REV = "e" * 32
 CATALOG_TAG = "region-secret"
-CATALOG_OPERATIONS = {"catalog_audience", "catalog_reference", "catalog_metadata", "catalog_paused"}
+CATALOG_OPERATIONS = {
+    "catalog_audience",
+    "catalog_reference",
+    "catalog_metadata",
+    "catalog_paused",
+    "catalog_workspace",
+    "catalog_workspace_paused",
+    "catalog_metrics",
+    "catalog_metrics_paused",
+}
 SNAPSHOT_OPERATIONS = {"audit_snapshot", "audit_snapshot_revoked", "audit_export_snapshot_revoked"}
 AUDIT_OPERATIONS = SNAPSHOT_OPERATIONS | {"audit_records"}
 AUDIT_ID = "y/doc/indexed96"
@@ -99,7 +108,7 @@ def seed_extra(op, objects):
                     "id": CATALOG_DOC,
                     "published": CATALOG_REV,
                     "latest": CATALOG_REV,
-                    "paused": op == "catalog_paused",
+                    "paused": op.endswith("_paused"),
                 },
             )
             db.put(
@@ -265,6 +274,10 @@ def request(actor, op, snapshot=None):
         "catalog_reference": ("GET", "/api/catalog?references=" + CATALOG_DOC, None),
         "catalog_metadata": ("GET", "/api/catalog?number=1&metadata=" + CATALOG_TAG, None),
         "catalog_paused": ("GET", "/api/catalog?number=1&references=" + CATALOG_DOC, None),
+        "catalog_workspace": ("GET", "/api/catalog?number=1&view=workspace", None),
+        "catalog_workspace_paused": ("GET", "/api/catalog?number=1&view=workspace", None),
+        "catalog_metrics": ("GET", "/api/catalog?number=1&view=metrics", None),
+        "catalog_metrics_paused": ("GET", "/api/catalog?number=1&view=metrics", None),
         "audit_records": ("GET", "/api/audit-records?" + urlencode({**AUDIT_QUERY, "limit": 10}), None),
     }
     method, url, body = routes[op]
@@ -280,6 +293,13 @@ def observe(actor, op, status, body):
             return any(row["id"] == CATALOG_DOC and row["revision"] == CATALOG_REV for row in body["permitted"])
         rows = [row for row in body["rows"] if row["id"] == CATALOG_DOC]
         assert len(rows) <= 1
+        if op in {"catalog_workspace", "catalog_workspace_paused"}:
+            assert body["pending_total"] == 0
+            assert all(row["revision"] == CATALOG_REV for row in rows)
+            return bool(rows)
+        if op in {"catalog_metrics", "catalog_metrics_paused"}:
+            assert "pending_total" not in body
+            return bool(rows)
         if op == "catalog_paused":
             assert not any(row["id"] == CATALOG_DOC for row in body["permitted"])
             return bool(rows)

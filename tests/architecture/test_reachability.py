@@ -2,8 +2,6 @@
 
 import json
 
-import pytest
-
 from packages.tools.ci.reachability import analyze, asset_analysis, check, evidence, regression, verify_saved
 
 
@@ -114,7 +112,7 @@ def test_asset_entry_references():
     }
 
 
-def test_reachability_same_source_report(tmp_path):
+def test_reachability_same_source_report(tmp_path, expected_error):
     """同一SHAの比較結果と失敗根拠を保存し、未比較の棚卸しを差分合格と混同しない。"""
     base = {
         "packages/frontend/src/web_app/app.py": "from panel import show\nshow()",
@@ -139,7 +137,7 @@ def test_reachability_same_source_report(tmp_path):
         return commits[revision][path]
 
     path = tmp_path / "reachability.json"
-    with pytest.raises(ValueError, match="未解決登録"):
+    with expected_error(ValueError, match="未解決登録"):
         check("old-sha", git, path)
     report = json.loads(path.read_text())
     assert (report["source"], report["base"], report["comparison"]) == ("new-sha", "old-sha", "PR差分")
@@ -165,13 +163,13 @@ def test_reachability_same_source_report(tmp_path):
         original | {"checks": original["checks"] | {"孤立定義": {"base": [], "current": [], "new": None}}},
     ):
         path.write_text(json.dumps(edited))
-        with pytest.raises(ValueError, match="独立再計算"):
+        with expected_error(ValueError, match="独立再計算"):
             verify_saved(path, git, "old-sha", producer, 1)
     path.write_text(json.dumps(original))
-    with pytest.raises(ValueError, match="独立再計算"):
+    with expected_error(ValueError, match="独立再計算"):
         verify_saved(path, git, "old-sha", producer, 2)
     extra = tmp_path / "unexpected.json"
     extra.write_text("{}")
-    with pytest.raises(ValueError, match="余剰"):
+    with expected_error(ValueError, match="余剰"):
         verify_saved(path, git, "old-sha", producer, 1)
     extra.unlink()

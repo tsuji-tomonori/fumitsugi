@@ -90,6 +90,15 @@ module.exports=async function nativeChart198(browser,origin,width,external,error
     await c("width").fill("100");await button("グラフを本文へ反映").click();assert.match(await c("status").innerText(),/グラフの寸法/);
     assert.equal(await page.locator("#native-book").inputValue(),preservedBook);assert.equal(await body.inputValue(),preservedBody);
     if(mobile)await capture(page,"native-chart-width-error-320",c("status"));else await capture(page,"native-chart-width-error",c("status"));
+    const writes=[];page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))writes.push(r.url())});
+    const oldHeight=await c("height").inputValue();
+    for(const [field,correct,values] of [[c("width"),"480",["239","1201"]],[c("height"),oldHeight,["179","901"]]]){
+      for(const value of values){await field.fill(value);await button("グラフを本文へ反映").click();assert.match(await c("status").innerText(),/グラフの寸法/);assert.equal(await field.inputValue(),value);assert.equal(await page.locator("#native-book").inputValue(),preservedBook);assert.equal(await body.inputValue(),preservedBody);assert.equal(writes.length,0)}
+      await field.fill(correct);
+    }
+    await c("width").fill("240");await c("height").fill("180");await button("グラフをプレビュー").click();assert.equal(await c("preview").locator("svg").getAttribute("width"),"240");assert.equal(await c("preview").locator("svg").getAttribute("height"),"180");
+    assert.equal(await page.locator("#native-book").inputValue(),preservedBook);assert.equal(await body.inputValue(),preservedBody);
+    await c("height").fill(oldHeight);
     await c("width").fill("480");await button("グラフを本文へ反映").click();
     await button("整形編集").click();const rich=page.locator("#rich-body [data-chart-editor]");await rich.locator("svg").waitFor();
     assert.equal(await rich.locator("svg").getAttribute("width"),"480");

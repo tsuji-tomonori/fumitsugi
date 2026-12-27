@@ -105,6 +105,45 @@ def catalog_view_compatibility(spec):
             raise ValueError(f"一覧能力の任意・真値限定の応答契約が変更されています: {capability}")
 
 
+def profile_contact_contract(spec):
+    """本人連絡先を確認済み状態に限定し、従来の連絡先なし応答も保持する。"""
+    operation = spec["paths"]["/api/profile"]["get"]["responses"]["200"]
+    schema = spec["components"]["schemas"]["OwnProfileContact"]
+    expected = [
+        {"not": {"anyOf": [{"required": ["contact_status"]}, {"required": ["verified_contact"]}]}},
+        {
+            "required": ["contact_status"],
+            "properties": {"contact_status": {"const": "未確認"}},
+            "not": {"required": ["verified_contact"]},
+        },
+        {
+            "required": ["contact_status", "verified_contact"],
+            "properties": {"contact_status": {"const": "確認済み"}, "verified_contact": {"type": "string"}},
+        },
+    ]
+    if (
+        operation["content"]
+        != {"application/json": {"schema": {"$ref": "#/components/schemas/OwnProfileContact"}}}
+        or operation.get("headers") != {"Cache-Control": {"schema": {"const": "private, no-store"}}}
+        or schema.get("oneOf") != expected
+        or schema.get("additionalProperties") is not False
+        or schema.get("type") != "object"
+        or set(schema.get("required", ())) != {"id", "name", "display_name", "generation"}
+        or set(schema["properties"])
+        != {"id", "name", "display_name", "generation", "contact_status", "verified_contact"}
+        or {key: value for key, value in schema["properties"]["verified_contact"].items() if key != "title"}
+        != {
+            "anyOf": [
+                {"type": "string", "maxLength": 254, "pattern": r"^[^@\s]+@[^@\s]+\.[^@\s]+$"},
+                {"type": "null"},
+            ]
+        }
+        or {key: value for key, value in schema["properties"]["contact_status"].items() if key != "title"}
+        != {"anyOf": [{"type": "string", "enum": ["確認済み", "未確認"]}, {"type": "null"}]}
+    ):
+        raise ValueError("本人連絡先の確認状態・応答形状・キャッシュ禁止契約が変更されています。")
+
+
 ARCHIVE = "/api/documents/{key}/versions/{revision}"
 ARCHIVE_RESPONSE_DIGESTS = {
     "ArchivedVersion": "4f96cd8da0ed64496c53fae6873f1f6a5a51519f860269eaefc32ca1114dc51c",
@@ -221,6 +260,7 @@ def route_inventory(spec):
     catalog_view_compatibility(spec)
     archive_response_contract(spec)
     citation_response_contract(spec)
+    profile_contact_contract(spec)
     return expected
 
 
@@ -456,6 +496,42 @@ NO_DIRECT_FORBIDDEN = {
     ("PUT", "/api/messages/{key}/read"): "messages.feed：本人に表示されない通知を404。",
     ("GET", "/api/notices"): "wiki.page：閲覧可能な周知文書だけの一覧。",
     ("GET", "/api/rules"): "Reviews.rules：本人が所属するプロジェクトだけの規程一覧。",
+}
+
+DIRECTORY_COMMON_FAILURES = (
+    "invalid-conflict-number",
+    "invalid-conflict-null",
+    "invalid-conflict-string",
+    "malformed-json",
+    "invalid-json-array",
+    "function-error",
+    "missing-payload",
+    "invalid-payload",
+    "cloud-failure",
+)
+DIRECTORY_BOUNDARIES = {
+    **{f"invite-{key}": ("POST", "/api/invitations", 503) for key in DIRECTORY_COMMON_FAILURES},
+    "invite-invalid-subject": ("POST", "/api/invitations", 503),
+    "invite-missing-subject": ("POST", "/api/invitations", 503),
+    **{f"contact-{key}": ("GET", "/api/profile", 503) for key in DIRECTORY_COMMON_FAILURES},
+    "contact-invalid-contact": ("GET", "/api/profile", 503),
+    "contact-wrong-subject": ("GET", "/api/profile", 503),
+    "contact-missing-contact": ("GET", "/api/profile", 503),
+    "contact-plain": ("GET", "/api/profile", 200),
+    "contact-unverified": ("GET", "/api/profile", 200),
+    "contact-verified-max": ("GET", "/api/profile", 200),
+    "invite-conflict": ("POST", "/api/invitations", 409),
+    "invite-normal": ("POST", "/api/invitations", 201),
+    "invite-repeat": ("POST", "/api/invitations", 201),
+}
+
+
+PAGE_FRESHNESS_BOUNDARIES = {
+    "catalog-recheck": ("GET", "/api/catalog", 409),
+    "documents-recheck": ("GET", "/api/documents", 409),
+    "notices-recheck": ("GET", "/api/notices", 409),
+    "messages-recheck": ("GET", "/api/messages", 409),
+    "roster-recheck": ("GET", "/api/groups/{key}/members", 409),
 }
 
 SCOPE_BOUNDARIES = {

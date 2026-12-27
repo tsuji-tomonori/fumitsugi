@@ -61,6 +61,7 @@ def test_contract_evidence(tmp_path, expected_error):
         outputs={"invite": invited, "repeat-invite": invited, "invited-member": [invited, invited]},
     )
     add_case(suite, valid)
+    add_case(suite, directory_boundary_sample())
     failed = ElementTree.SubElement(case, "failure")
     junit = tmp_path / "tests.xml"
     ElementTree.ElementTree(suite).write(junit)
@@ -359,6 +360,24 @@ def add_case(suite, values):
 
 USAGE_CASE = "tests/test_governance.py::test_usage_and_audit_export"
 MOVE_CASE = "tests/test_governance.py::test_usage_after_membership_move"
+
+
+def directory_boundary_sample():
+    from packages.tools.testing.http_trace import DIRECTORY_BOUNDARY_CONTRACT
+
+    invited = {"id": "synthetic-ref", "name": "synthetic-name", "display_name": "synthetic-display"}
+    profile = invited | {"generation": 1}
+    return operation_sample(
+        DIRECTORY_BOUNDARY_CONTRACT,
+        outputs={
+            "invite-normal": invited,
+            "invite-repeat": invited,
+            "contact-plain": profile,
+            "contact-unverified": profile | {"contact_status": "未確認"},
+            "contact-verified-max": profile
+            | {"contact_status": "確認済み", "verified_contact": "synthetic@example.invalid"},
+        },
+    )
 
 
 def usage_sample(node, *, missing=None, remove_period=None, substitute=None):
@@ -794,6 +813,8 @@ def test_package_coverage_gate(tmp_path, monkeypatch, expected_error, coverage_s
         assert f"| `{valid_frontend}` | 1 / 1 | 分岐なし |" in rows
         assert any("ブラウザー実測を含まない" in row for row in rows)
         assert f"| `{tool}` | 検査・生成処理の全体観測のみ・独立単体未登録 |" in rows
+        with expected_error(ValueError, match="未登録の正本.*packages/tools/unexecuted.py"):
+            coverage_report(require_registered=True)
         assert f"| `{valid_frontend}` | ブラウザー配布版の専用計測・CPython単体未登録 |" in rows
         for file, scope in (
             ("packages/frontend/src/web_app/reader.py", "ブラウザー配布版の専用計測・CPython単体未登録"),
@@ -1145,6 +1166,10 @@ def check_business_posts(expected_error, junit):
     with expected_error(ValueError, match="201: 操作別"):
         response_matrix(spec, junit)
     add_case(suite, sample)
+    ElementTree.ElementTree(suite).write(junit)
+    with expected_error(ValueError, match="invite-normal"):
+        response_matrix(spec, junit)
+    add_case(suite, directory_boundary_sample())
     ElementTree.ElementTree(suite).write(junit)
     assert node in response_matrix(spec, junit)[0][3]["201"]
     for path, field, value in (
@@ -1694,3 +1719,57 @@ def test_catalog_view_compatibility_contract(expected_error, monkeypatch):
         changed["components"]["schemas"]["Identity"]["properties"][capability]["anyOf"][0].pop("const")
         with expected_error(ValueError, match="一覧能力の任意・真値限定"):
             route_inventory(changed)
+
+
+def test_http_trace_independent_scope(expected_error):
+    """HTTP証跡の掲載範囲と業務観測の型を、実アプリから独立した入力で検査する。"""
+    from packages.tools.testing import http_trace as h
+
+    assert h.payload(b"not json") == "非JSON"
+    assert h.payload(b"\xff") == "非JSON"
+    assert h.payload(b"") == "空"
+    assert h.payload(b'{"body":"private-text","generation":true,"password":"secret","count":100000000}') == {
+        "generation": True,
+        "count": "非表示",
+    }
+    target = ("GET", "/api/usage", 200)
+    assert h.period_query(target, b"start=2026-12-01&end=2026-12-31&query=secret") == {
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+    }
+    for raw in (b"\xff", b"&".join(b"x=1" for _ in range(65)), b"start=2026-02-30", b""):
+        assert h.period_query(target, raw) == {}
+    assert h.period_query(("GET", "/api/usage", 403), b"start=2026-12-01") == {}
+    assert h.period_query(("GET", "/api/search", 200), b"start=2026-12-01") == {}
+    audit = h.Operation("監査", ("GET", h.DOCUMENT + "/audit", 200), "rows == 6", readout=("件数", 6))
+    assert h.check_readout(audit, {"output": [{}, {}, {}, {}], "measurement": 6}) == "- 件数：期待 6 ／ 実測 6"
+    for data, reason in (
+        ({"output": {"items": []}}, "形式"),
+        ({"output": [{}, {}], "measurement": True}, "件数"),
+        ({"output": [{}, {}], "measurement": 6}, "件数"),
+        ({"output": [{}, {}, {}, {}], "measurement": 5}, "期待値"),
+    ):
+        with expected_error(ValueError, match=reason):
+            h.check_readout(audit, data)
+    raw = h.trace(1, ("GET", h.DOCUMENT + "/versions", 200), b"", b"[]", False)
+    assert json.loads(raw) == {
+        "number": 1,
+        "route": ["GET", h.DOCUMENT + "/versions", 200],
+        "input": "空",
+        "output": [],
+    }
+    publication = h.Operation("公開", ("POST", h.DOCUMENT + "/publication", 200), "sequence == 2")
+    assert h.check_post_summary(
+        "publish", publication, {"input": {"expected": 1}, "output": {"sequence": 2, "published": "非表示"}}
+    ) == ["- 更新番号：期待 2 ／ 実測 2"]
+    for invalid in (
+        {"sequence": True, "published": "非表示"},
+        {"sequence": 3, "published": "非表示"},
+        {"sequence": 2, "published": None},
+    ):
+        with expected_error(ValueError, match="版と更新番号"):
+            h.check_post_summary("publish", publication, {"input": {"expected": 1}, "output": invalid})
+    with expected_error(ValueError, match="応答が不正"):
+        h.check_post_summary("publish", publication, {"input": {"expected": 1}, "output": []})
+    with expected_error(ValueError, match="操作数"):
+        h.check_contract_receipts({"publish": publication}, [])

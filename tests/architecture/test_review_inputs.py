@@ -4,14 +4,13 @@ import ast
 import json
 from pathlib import Path
 
-import pytest
 from pydantic import ValidationError
 
 from packages.backend.src.schemas import Evaluation, Fact
 from packages.tools.build_frontend import editor_contract
 
 
-def test_review_fact_conditional_contract():
+def test_review_fact_conditional_contract(expected_error):
     """適合・不適合を選んだ観点だけ出典と引用を必須にし、未入力や1500文字超過の引用を送信しない。"""
     schema = Fact.model_json_schema()
     fields = editor_contract()["FORM_FIELDS"]
@@ -31,7 +30,7 @@ def test_review_fact_conditional_contract():
     fact = dict(check="復旧", document="doc", revision="rev", section=1, holds=True)
     assert Fact(quote="字" * 1500, **fact).quote == "字" * 1500
     for invalid in ("", " ", "字" * 1501):
-        with pytest.raises(ValidationError):
+        with expected_error(ValidationError):
             Fact(quote=invalid, **fact)
     path = Path("packages/frontend/src/web_app/review_ui.py")
     (confirm,) = [

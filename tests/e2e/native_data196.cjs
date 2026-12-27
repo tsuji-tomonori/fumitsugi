@@ -17,6 +17,16 @@ module.exports=async function nativeData196(browser,origin,width,external,errors
       cells.push({row:"r"+i,column:"c5",input:{kind:"blank",value:null},formula:"=D"+i+"*1",result:{kind:"number",value:price}});
     }
     for(const [c,formula] of [[4,"=SUM(E2:E4)"],[5,"=SUBTOTAL(9,E2:E4)"],[6,"=SUBTOTAL(109,E2:E4)"]])cells.push({row:"r6",column:"c"+c,input:{kind:"blank",value:null},formula,result:{kind:"number",value:6500}});
+    // 型と既存明示書式の境界を明細範囲外の合成セルに置く。明細の集計値は不変。
+    for(const [col,kind,value,style] of [
+      [1,"number",999999999999,{wrap:true}],
+      [2,"number",888888888888,{orientation:"vertical"}],
+      [3,"number",777777777777,{orientation:"rotated"}],
+      [4,"text","12345678901234567890",{}],
+      [5,"number",4567890123456,{}],
+      [6,"number",1234567890123,{}],
+    ])cells.push({row:"r7",column:"c"+col,input:{kind,value},style});
+    cells.push({row:"r8",column:"c1",input:{kind:"number",value:666666666666},style:{wrap:false}});
     const book={format_version:1,document:doc.id,placements:[{section:1,table:id}],tables:[{id,name:"帳票",sheets:[{
       id:"sheet",name:"明細",rows:Array.from({length:8},(_,i)=>({id:"r"+(i+1)})),columns:Array.from({length:6},(_,i)=>({id:"c"+(i+1)})),calculation_version:1,cells
     }]}]};
@@ -107,11 +117,45 @@ module.exports=async function nativeData196(browser,origin,width,external,errors
       const publicBook=(await api(resource,"GET",undefined,writer)).spreadsheet;assert.deepEqual(publicBook,draft.spreadsheet);
       const reader=await context.newPage(),writes=[];reader.on("request",r=>{if(r.url().includes("/api/documents/")&&r.method()!=="GET")writes.push(r.url())});
       await reader.goto(origin+"#/documents/"+doc.id);const shown=reader.locator('.native-table [data-native-row="6"][data-native-column="4"]');
+      async function numericReader(){
+        const wrap=reader.locator(".native-table td").filter({hasText:/^999999999999$/});
+        const explicitNoWrap=reader.locator(".native-table td").filter({hasText:/^666666666666$/});
+        const vertical=reader.locator(".native-table td").filter({hasText:/^888888888888$/});
+        const rotated=reader.locator(".native-table td").filter({hasText:/^777777777777$/});
+        const literal=reader.locator(".native-table td").filter({hasText:/^12345678901234567890$/});
+        const wide=reader.locator(".native-table td").filter({hasText:/^1234567890123$/});
+        for(const target of [wrap,explicitNoWrap,vertical,rotated,literal])assert.equal(await target.getAttribute("data-native-number-nowrap"),"false");
+        assert.equal(await wrap.evaluate(el=>getComputedStyle(el).whiteSpace),"pre-wrap");
+        assert.equal(await explicitNoWrap.evaluate(el=>getComputedStyle(el).whiteSpace),"pre");
+        assert.equal(await vertical.evaluate(el=>getComputedStyle(el).writingMode),"vertical-rl");
+        assert.equal(await rotated.evaluate(el=>getComputedStyle(el).textOrientation),"sideways");
+        assert.equal(await wide.getAttribute("data-native-number-nowrap"),"true");
+        await wide.scrollIntoViewIfNeeded();
+        const result=await wide.evaluate(el=>{
+          const wrapper=el.closest(".native-table"),style=getComputedStyle(el);
+          wrapper.scrollLeft=wrapper.scrollWidth;
+          const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),text=walker.nextNode(),range=document.createRange();
+          range.selectNodeContents(text);
+          const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);
+          const lines=new Set(rects.map(r=>Math.round(r.top))).size;
+          const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+          const selected=selection.toString();selection.removeAllRanges();
+          const clip=wrapper.getBoundingClientRect(),visible=rects.length>0&&rects.every(r=>r.left>=clip.left-1&&r.right<=clip.right+1&&r.top>=-1&&r.bottom<=innerHeight+1);
+          const receipt={lines,selected,whiteSpace:style.whiteSpace,wrap:style.overflowWrap,userSelect:style.userSelect,scroll:wrapper.scrollLeft,content:wrapper.scrollWidth,viewport:wrapper.clientWidth,visible,pageWidth:document.documentElement.scrollWidth,windowWidth:innerWidth};
+          wrapper.scrollLeft=0;return receipt;
+        });
+        assert.equal(result.lines,1);assert.equal(result.selected,"1234567890123");
+        assert.equal(result.whiteSpace,"nowrap");assert.equal(result.wrap,"normal");assert.notEqual(result.userSelect,"none");
+        assert.ok(result.visible);assert.ok(result.pageWidth<=result.windowWidth+1);
+        if(mobile){assert.ok(result.content>result.viewport);assert.ok(result.scroll>0);}
+        console.log("QA192-reader",JSON.stringify({width,...result}));
+      }
       await shown.waitFor({timeout:60000});assert.equal(await shown.innerText(),"3500");
-      await reader.getByText("明細テーブル・並べ替え・絞り込み",{exact:true}).click();await reader.getByRole("button",{name:"すべての絞り込みを解除",exact:true}).click();assert.equal(await shown.innerText(),"6500");
+      await numericReader();
+      await reader.getByText("明細テーブル・並べ替え・絞り込み",{exact:true}).click();await reader.getByRole("button",{name:"すべての絞り込みを解除",exact:true}).click();assert.equal(await shown.innerText(),"6500");await numericReader();
       if(mobile)await capture(reader,"native-data-reader-clear-filter-320",shown);else await capture(reader,"native-data-reader-clear-filter",shown);
       const readerControls=reader.locator('[id$="-view-sort-col-1"]');await readerControls.selectOption("c5");await reader.locator('[id$="-view-sort-kind-1"]').selectOption("number");await reader.locator('[id$="-view-sort-dir-1"]').selectOption("desc");await reader.getByRole("button",{name:"並べ替えを適用",exact:true}).click();
-      assert.equal(await reader.locator('.native-table [data-native-row="1"][data-native-column="4"]').innerText(),"4000");
+      assert.equal(await reader.locator('.native-table [data-native-row="1"][data-native-column="4"]').innerText(),"4000");await numericReader();
       if(mobile)await capture(reader,"native-data-reader-sort-320",reader.locator('.native-table [data-native-row="1"][data-native-column="4"]'));else await capture(reader,"native-data-reader-sort",reader.locator('.native-table [data-native-row="1"][data-native-column="4"]'));
       assert.deepEqual(writes,[]);assert.deepEqual((await api(resource)).spreadsheet,publicBook);await coverage.checkpoint("data-"+width+"-reader",reader);await reader.reload();await shown.waitFor({timeout:60000});await reader.waitForLoadState("networkidle",{timeout:15000});assert.equal(await shown.innerText(),"3500");
       if(mobile)await capture(reader,"native-data-reader-restored-320",shown);else await capture(reader,"native-data-reader-restored",shown);

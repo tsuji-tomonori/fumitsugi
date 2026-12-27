@@ -285,3 +285,165 @@ def test_native_evidence_named_merge_missing_and_legacy(table_client, monkeypatc
         rev = db.get("rev", rid)
         db.put("rev", {**rev, "spreadsheet_digest": "0" * 64})
     assert c.post("/api/answers", json={"query": "支給額 B2", "document": doc["id"]}).json()["citations"] == []
+
+
+def test_native_citation_publication_binding(table_client, monkeypatch, tmp_path, record_property):
+    """現在の公開ポインタと版の所属・公開状態を照合し、異版と未承認の根拠を検索・回答・索引に混ぜない。"""
+    import copy
+    import hashlib
+
+    from tests.test_http_contracts import db_snapshot
+
+    c = table_client
+    monkeypatch.setenv("FUMITSUGI_NATIVE_SPREADSHEETS", "1")
+    calls = []
+    monkeypatch.setattr(worker, "vectors", lambda texts, prefix: calls.append(texts) or [])
+    first = approve(c, submit_native(c, create(c), 3500, "閲覧可能な旅費"))
+    pending = submit_native(c, first, 4500, "未承認の旅費")
+    secret = submit_native(c, create(c, approval=False, restricted=True), 9876, "別文書限定旅費")
+    first_id, rid, future, other = first["id"], first["published"], pending["draft"], secret["published"]
+    worker.process(rid)
+    old = (tmp_path / "objects" / rid).read_bytes()
+    secret_bytes = (tmp_path / "objects" / other).read_bytes()
+    login("reader")
+    query = {"query": "支給額 B2", "document": first_id}
+    expected = c.post("/api/answers", json=query)
+    assert expected.status_code == 200 and "¥3,500" in expected.json()["answer"]
+    assert c.get("/api/documents/" + secret["id"], params={"revision": other}).status_code == 404
+    with store.transaction() as db:
+        first_row = db.get("doc", first_id)
+        revision_row = db.get("rev", rid)
+        other_job = db.get("outbox", other)
+    receipt = {"old": rid, "pending": future, "private": other, "refusals": []}
+
+    def snapshot():
+        return db_snapshot(), {
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in (tmp_path / "objects").iterdir()
+            if p.is_file()
+        }
+
+    def read_rejected(ref, direct_status=404):
+        answer = c.post("/api/answers", json=query)
+        search = c.post("/api/search", json={"query": "支給額 B2"})
+        direct = c.get("/api/documents/" + first_id, params={"revision": ref})
+        assert answer.status_code == search.status_code == 200
+        assert answer.json()["status"] == "根拠不足" and answer.json()["citations"] == [], answer.json()
+        assert all(hit["document"] != first_id and hit["revision"] != other for hit in search.json())
+        assert not any(value in answer.text + search.text for value in ("4,500", "9,876"))
+        assert direct.status_code == direct_status
+        return [search.status_code, answer.status_code, direct.status_code]
+
+    for name, ref in (("cross-document", other), ("pending", future), ("missing-revision", "0" * 32)):
+        with store.transaction(write=True) as db:
+            db.get("doc", first_id)
+            db.put("doc", {**first_row, "published": ref})
+            db.get("outbox", ref)
+            job = db.put("outbox", {"id": ref, "document": first_id, "retry_at": 0})
+        before = snapshot()
+        read_status = read_rejected(ref)
+        assert snapshot() == before
+        before_calls = len(calls)
+        consumed = worker.consume({"Records": [{"messageId": name, "body": ref}]}, None)
+        assert consumed == {"batchItemFailures": [{"itemIdentifier": name}]}
+        assert snapshot() == before and len(calls) == before_calls
+        with store.transaction(write=True) as db:
+            assert db.get("outbox", ref) == job and not db.get("notice", ref) and not db.get("index", ref)
+            db.get("doc", first_id)
+            db.put("doc", first_row)
+            if ref == other:
+                db.put("outbox", other_job)
+            else:
+                db.remove("outbox", ref)
+        receipt["refusals"].append([name, read_status, consumed["batchItemFailures"][0]["itemIdentifier"]])
+
+    # 版行の表計算証跡が欠けても既存のnative索引を旧本文の索引として信頼しない。
+    with store.transaction(write=True) as db:
+        marker_lost = db.get("rev", rid)
+        marker_lost.pop("spreadsheet_digest")
+        marker_lost.pop("native_derivation")
+        db.put("rev", marker_lost)
+        db.get("outbox", rid)
+        db.put("outbox", {"id": rid, "document": first_id, "retry_at": 0})
+    before = snapshot()
+    assert read_rejected(rid, 409) == [200, 200, 409]
+    consumed = worker.consume({"Records": [{"messageId": "marker-loss", "body": rid}]}, None)
+    assert consumed == {"batchItemFailures": [{"itemIdentifier": "marker-loss"}]} and snapshot() == before
+    receipt["refusals"].append(["marker-loss", [200, 200, 409], "marker-loss"])
+    with store.transaction(write=True) as db:
+        db.get("rev", rid)
+        db.put("rev", revision_row)
+        db.get("outbox", rid)
+        db.remove("outbox", rid)
+
+    # 承認待ち版をstatus欠測の旧形式に見せても、同時にdraftを指す矛盾は許容しない。
+    with store.transaction(write=True) as db:
+        waiting = db.get("rev", future)
+        status = waiting.pop("status")
+        db.put("rev", waiting)
+        db.get("doc", first_id)
+        db.put("doc", {**first_row, "published": future})
+    before = snapshot()
+    assert read_rejected(future) == [200, 200, 404] and snapshot() == before
+    receipt["refusals"].append(["pending-legacy-shape", [200, 200, 404]])
+    with store.transaction(write=True) as db:
+        db.get("rev", future)
+        db.put("rev", {**waiting, "status": status})
+        db.get("doc", first_id)
+        db.put("doc", first_row)
+
+    # 版キーとpayload IDの不一致がある索引からは候補を採らず、実原本と一致する値だけ返す。
+    import sqlite3
+
+    with store.transaction() as db:
+        source_index = db.get("index", rid)
+    changed_index = {**source_index, "id": other, "native_projection": {"digest": "bad"}}
+    with sqlite3.connect(tmp_path / "wiki.db") as db:
+        db.execute("UPDATE entries SET payload=? WHERE kind=? AND id=?", (json.dumps(changed_index), "index", rid))
+    assert "¥3,500" in c.post("/api/answers", json=query).json()["answer"]
+    with sqlite3.connect(tmp_path / "wiki.db") as db:
+        db.execute("UPDATE entries SET payload=? WHERE kind=? AND id=?", (json.dumps(source_index), "index", rid))
+    receipt["mismatched_index_ignored"] = True
+
+    # 読取時点で版の出自が正しくても、返却直前に別接続で所属または公開状態が破損したら返さない。
+    conn = store.connect()
+    assert conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+    conn.close()
+    renew = store.Store.renew_read
+    for change, value in (("document", secret["id"]), ("status", "承認待ち")):
+        for route in ("search", "answers"):
+            changes = []
+
+            def corrupt(db):
+                with store.transaction(write=True) as other_db:
+                    original = other_db.get("rev", rid)
+                    changed = copy.deepcopy(original)
+                    changed[change] = value
+                    assert changed["spreadsheet_digest"] == original["spreadsheet_digest"]
+                    assert changed["native_derivation"] == original["native_derivation"]
+                    other_db.put("rev", changed)
+                changes.append(change)
+                renew(db)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(store.Store, "renew_read", corrupt)
+                result = c.post("/api/" + route, json=query if route == "answers" else {"query": query["query"]})
+            assert result.status_code == 200 and changes == [change]
+            hits = result.json()["citations"] if route == "answers" else result.json()
+            assert hits == [] and "3,500" not in result.text
+            receipt["refusals"].append([change, route, 200])
+            with store.transaction(write=True) as db:
+                db.get("rev", rid)
+                db.put("rev", revision_row)
+    assert (tmp_path / "objects" / rid).read_bytes() == old
+    assert (tmp_path / "objects" / other).read_bytes() == secret_bytes
+    assert "¥3,500" in c.post("/api/answers", json=query).json()["answer"]
+    # 旧公開形式でstatus項目が未登録だった場合は、対応する同一文書版のみ互換を維持する。
+    with store.transaction(write=True) as db:
+        db.get("rev", rid)
+        legacy = copy.deepcopy(revision_row)
+        legacy.pop("status")
+        db.put("rev", legacy)
+    assert "¥3,500" in c.post("/api/answers", json=query).json()["answer"]
+    receipt["legacy_same_version"] = True
+    record_property("citation_binding294", json.dumps(receipt, ensure_ascii=False, sort_keys=True))

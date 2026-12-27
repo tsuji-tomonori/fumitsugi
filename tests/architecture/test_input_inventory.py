@@ -8,8 +8,6 @@ import json
 from collections import Counter
 from pathlib import Path
 
-import pytest
-
 from packages.backend.src.api import app
 from packages.tools.build_frontend import editor_contract
 
@@ -21,7 +19,7 @@ def names(node):
     return {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
 
 
-def inputs(module, source):
+def inputs(module, source, locations=None):
     tree = ast.parse(source)
     constants = {
         node.targets[0].id: node.value
@@ -155,6 +153,9 @@ def inputs(module, source):
                 if contexts:
                     signature += " | " + "; ".join(contexts)
                 self.found[signature] += 1
+                if locations is not None:
+                    location = f"{module.replace('.', '/')}.py:{node.lineno}"
+                    locations[location, ".".join(self.scope) or "module", node.col_offset] += 1
             self.generic_visit(node)
 
     finder = Finder()
@@ -169,7 +170,7 @@ def require_inventory(actual, declared):
         )
 
 
-def test_input_inventory_matches_declarations():
+def test_input_inventory_matches_declarations(expected_error):
     """入力宣言と台帳を双方向に照合し、実試験の根拠と未検証事項を区別する。"""
     entries = json.loads(INVENTORY.read_text())["entries"]
     actual = Counter()
@@ -199,9 +200,9 @@ def test_input_inventory_matches_declarations():
     # 負例: 宣言の追加・削除・動的候補の拡張を見逃さない。
     baseline = inputs("sample", 'def show():\n    field("example", "入力")\n')
     added = inputs("sample", 'def show():\n    field("example", "入力")\n    field("another", "追加")\n')
-    with pytest.raises(ValueError, match="未登録入力.*another"):
+    with expected_error(ValueError, match="未登録入力.*another"):
         require_inventory(added, baseline)
-    with pytest.raises(ValueError, match="余分な登録.*example"):
+    with expected_error(ValueError, match="余分な登録.*example"):
         require_inventory(Counter(), baseline)
     first = inputs(
         "sample", 'def show():\n    for key in ("start", "end"):\n        t.input(id="period-" + key)\n'
@@ -209,7 +210,7 @@ def test_input_inventory_matches_declarations():
     updated = inputs(
         "sample", 'def show():\n    for key in ("start", "end", "extra"):\n        t.input(id="period-" + key)\n'
     )
-    with pytest.raises(ValueError, match="未登録入力.*extra"):
+    with expected_error(ValueError, match="未登録入力.*extra"):
         require_inventory(updated, first)
     direct = inputs(
         "sample",
@@ -225,7 +226,7 @@ def test_input_inventory_matches_declarations():
         'def controls():\n    for i in range(4):\n        select(f"value-{i}", "項目")\n',
     )
     assert sum(pivot.values()) == 1
-    with pytest.raises(ValueError, match="未登録入力.*range"):
+    with expected_error(ValueError, match="未登録入力.*range"):
         require_inventory(expanded_pivot, pivot)
     chart = inputs(
         "native_chart_ui",
@@ -236,12 +237,12 @@ def test_input_inventory_matches_declarations():
         'def controls():\n    for i in range(7):\n        select(f"series-{i}", "系列")\n        field(f"name-{i}", "系列名")\n',
     )
     assert sum(chart.values()) == 2
-    with pytest.raises(ValueError, match="未登録入力.*range"):
+    with expected_error(ValueError, match="未登録入力.*range"):
         require_inventory(changed_chart, chart)
     rule = inputs("native_rule_ui", 'def controls(self):\n    self.input("choices", "候補", True)\n')
     changed_rule = inputs("native_rule_ui", 'def controls(self):\n    self.input("choices", "候補")\n')
     assert sum(rule.values()) == 1
-    with pytest.raises(ValueError, match="未登録入力.*choices"):
+    with expected_error(ValueError, match="未登録入力.*choices"):
         require_inventory(changed_rule, rule)
     imported = inputs(
         "native_import_ui",
@@ -254,8 +255,8 @@ def test_input_inventory_matches_declarations():
         '        key = f"another-column-{i + 1}"\n        document.createElement("select")\n',
     )
     assert sum(imported.values()) == 1
-    with pytest.raises(ValueError, match="未登録入力.*column"):
+    with expected_error(ValueError, match="未登録入力.*column"):
         require_inventory(changed_import, imported)
     assert sum(direct.values()) == 3
-    with pytest.raises(ValueError, match="未登録入力.*contenteditable"):
+    with expected_error(ValueError, match="未登録入力.*contenteditable"):
         require_inventory(direct, Counter())

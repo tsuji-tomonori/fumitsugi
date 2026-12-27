@@ -16,7 +16,7 @@ def protected(sheet):
     )
 
 
-def calculated_details(sheet, *, defer=False, owned=False, syntax_cache=None):
+def calculated_details(sheet, *, defer=False, owned=False, syntax_cache=None, value_cache=None):
     if not engine.managed(sheet):
         return sheet, {}, {}
     if engine.has_clock_formula(sheet):
@@ -26,7 +26,7 @@ def calculated_details(sheet, *, defer=False, owned=False, syntax_cache=None):
         sheet["calculation_zone"] = "Asia/Tokyo"
     if defer or sheet.get("table_formula") or engine.has_qualified_formula(sheet):
         return sheet, {}, {}
-    return engine.recalculate_owned(sheet, syntax_cache) if owned else engine.recalculate(sheet)
+    return engine.recalculate_owned(sheet, syntax_cache, value_cache) if owned else engine.recalculate(sheet)
 
 
 def calculated(sheet):

@@ -578,7 +578,9 @@
         "tests/e2e/flows/editor_limits115.cjs#[editor-cover-before-request]",
         "tests/e2e/cover_reader.cjs#cover_attachment",
         "tests/e2e/flows/cover_input115.cjs#[cover-server-",
-        "tests/e2e/flows/cover_input115.cjs#[cover-server-rejected-no-change]"
+        "tests/e2e/flows/cover_input115.cjs#[cover-server-rejected-no-change]",
+        "tests/test_native_capacity.py#test_personal_draft_response_consistency",
+        "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
       "remaining": [],
       "operations": [
@@ -687,7 +689,9 @@
         "tests/e2e/flows/metadata_publication115.cjs#[metadata-publication-readback]",
         "tests/e2e/flows/publication_retry115.cjs#[publication-503-all-input-retained]",
         "tests/e2e/flows/publication_retry115.cjs#[publication-503-no-business-change]",
-        "tests/e2e/flows/editor_limits115.cjs#[publication-503-corrected-same-request]"
+        "tests/e2e/flows/editor_limits115.cjs#[publication-503-corrected-same-request]",
+        "tests/test_native_capacity.py#test_personal_draft_response_consistency",
+        "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
       "remaining": [],
       "operations": [
@@ -1043,7 +1047,9 @@
         "tests/e2e/native_grid189.cjs#[native-markdown-invalid-no-write]",
         "tests/e2e/native_grid189.cjs#[native-markdown-oversize-no-persist]",
         "tests/e2e/native_grid189.cjs#[native-markdown-oversize-undo]",
-        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]"
+        "tests/e2e/native_grid189.cjs#[native-markdown-corrected-http-readback]",
+        "tests/test_native_capacity.py#test_personal_draft_response_consistency",
+        "tests/architecture/test_editor_limits.py#check_draft_response_matcher"
       ],
       "remaining": [
         "公式CI同一版の全体実行・本番有効化は未確認。"
@@ -1249,10 +1255,12 @@
         "tests/e2e/native_grid189.cjs#[grid-paste-invalid-input-kept]",
         "tests/e2e/native_grid189.cjs#[grid-paste-before-save-no-write]",
         "tests/e2e/native_grid189.cjs#[grid-paste-invalid-atomic]",
-        "tests/e2e/native_grid189.cjs#[grid-paste-http-readback]"
+        "tests/e2e/native_grid189.cjs#[grid-paste-http-readback]",
+        "tests/e2e/native_batch193.cjs#[QA-190]",
+        "tests/e2e/native_batch193.cjs#1000\",/範囲外/"
       ],
       "remaining": [
-        "実OSのクリップボード/IME、連続入力最大値のブラウザ実入力と保存の全境界、公式CI同一版・本番有効化は未確認。"
+        "実Chrome1280/320で入力0/1001・1000の幾何学域外を拒否して全セル保持し、右1へ訂正と明示保存を確認。合法な追加件数の幾何学最大値と全型の組合せ、実OSのクリップボード/IME、公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1276,16 +1284,20 @@
         "grid-replace-text"
       ],
       "form_fields": [],
-      "contract": "空でない検索語、検索範囲の列挙値、完全一致指定、現在の検索結果の選択。置換後のセル値は最大8,000コードポイント。確認前は変更しない。",
+      "contract": "空でない検索語、表示値／数式の選択、シート全体／選択範囲での部分一致、現在の検索結果の選択。置換後のセル値は最大8,000コードポイント。検索条件変更時は再検索し、確認前は変更しない。",
       "non_form_reason": "検索はローカル読み取り・候補選択。同一検索結果を確認してから置換したWorkbookを保存。",
       "evidence": [
         "tests/e2e/native_batch193.cjs#grid-search-query",
         "tests/e2e/native_batch193.cjs#grid-search-results",
         "tests/e2e/native_batch193.cjs#grid-replace-cancel",
-        "tests/test_native_grid.py#test_native_batch_search_replace_clear_history"
+        "tests/test_native_grid.py#test_native_batch_search_replace_clear_history",
+        "tests/e2e/native_batch193.cjs#検索条件が変化",
+        "tests/e2e/native_batch193.cjs#preReplace",
+        "tests/e2e/native_batch193.cjs#id===\"other\"",
+        "tests/test_native_grid.py#\"あ\" * 7999"
       ],
       "remaining": [
-        "検索範囲・完全一致・結果選択の全実画面組合せ、置換後8,001コードポイントと最大検索結果の実UI異常、公式CI同一版・本番有効化は未確認。"
+        "実Chrome1280/320で検索範囲の両方向変更による旧条件拒否、一件置換と取消、数式と文字列の区別、8,001文字の置換入力拒否と他シート保持を確認。確定セルちょうど8,000/8,001は純モデルで確認、実UIのその確定境界・最大検索結果・全組合せ・公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1720,10 +1732,13 @@
         "tests/e2e/native_chart198.cjs#chart_views[0].width,480",
         "tests/test_spreadsheet_chart.py#test_chart_settings_and_invalid_resources",
         "tests/test_spreadsheet_chart.py#test_chart_sparse_axis_and_invalid_pivot_output",
-        "tests/test_native_spreadsheets.py#test_native_chart_version_and_placement_http"
+        "tests/test_native_spreadsheets.py#test_native_chart_version_and_placement_http",
+        "tests/e2e/native_chart198.cjs#\"239\",\"1201\"",
+        "tests/e2e/native_chart198.cjs#\"179\",\"901\"",
+        "tests/e2e/native_chart198.cjs#c(\"width\").fill(\"240\")"
       ],
       "remaining": [
-        "最小/最大・直外値・空欄・非有限を個別の実UIで追試、公式CI同一版・本番有効化未確認。"
+        "実Chrome1280/320で幅239/1201・高さ179/901を拒否して入力と本文/原本を維持し、最小240×180プレビューと正常480反映を確認。最大正当寸法・空欄・非有限・全軸範囲の実UI追試、公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1793,10 +1808,14 @@
         "tests/e2e/native_rules201.cjs#rule(\"minimum\").fill",
         "tests/e2e/native_rules201.cjs#rule(\"mode\").selectOption(\"warn\")",
         "tests/test_native_rules.py#test_native_validation_boundaries_and_atomicity",
-        "tests/test_native_rules.py#test_native_rule_invalid_combinations_and_formula_fail_closed"
+        "tests/test_native_rules.py#test_native_rule_invalid_combinations_and_formula_fail_closed",
+        "tests/e2e/native_rules201.cjs#\"1\".repeat(2000)",
+        "tests/e2e/native_rules201.cjs#length:101",
+        "tests/e2e/native_rules201.cjs#choices.length,100",
+        "tests/test_native_rules.py#exact + \" \""
       ],
       "remaining": [
-        "全選択肢型・100/101・式2,000/2,001等の実UI個別追試、実OS IME、公式CI同一版・本番有効化は未確認。"
+        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。全選択肢型・2,000文字式の実UI正例・実OS IME・公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1862,15 +1881,18 @@
       "contract": "同一表のシート1〜10件・名前はtrim/NFC/casefold後空でなく一意かつ1〜200文字・行1〜1000・列1〜100。初期表示は存在する可視シート、最後の可視シートの非表示/削除は禁止。安定ID、明示削除済みID100件、旧形式への降格・履歴の消失を拒否。非表示は閲覧権限に代用せず許可済み原本を保持。",
       "non_form_reason": "表計算ローカル状態を編集し、Table/Sheetの型・安定IDと配置版を含むWorkbookで保存。操作中の入力と確定版は区別する。",
       "evidence": [
-        "tests/e2e/native_sheets202.cjs#grid-sheet-name\").fill(\"集計 2\")",
-        "tests/e2e/native_sheets202.cjs#grid-sheet-rows\").fill(\"8\")",
-        "tests/e2e/native_sheets202.cjs#grid-sheet-columns\").fill(\"4\")",
+        "tests/e2e/native_sheets202.cjs#sheetName.fill(\"集計 2\")",
+        "tests/e2e/native_sheets202.cjs#rowCount.fill(\"8\")",
+        "tests/e2e/native_sheets202.cjs#colCount.fill(\"4\")",
         "tests/e2e/native_sheets202.cjs#シートの削除を確定",
         "tests/test_native_sheets.py#test_native_sheet_layout_stable_selection",
-        "tests/test_native_sheets.py#test_native_sheet_http_version_and_refusal"
+        "tests/test_native_sheets.py#test_native_sheet_http_version_and_refusal",
+        "tests/e2e/native_sheets202.cjs#\"あ\".repeat(201)",
+        "tests/e2e/native_sheets202.cjs#\"0\",\"1001\"",
+        "tests/e2e/native_sheets202.cjs#maxSheetName"
       ],
       "remaining": [
-        "各境界の全実機・実OS IME・公式同一版CIと本番有効化は未確認。"
+        "実Chrome1280/320で名前空/201/重複、行0/1001・列0/101の拒否と入力保持/無送信、200文字名で追加後に改名・同版保存/再読込を確認。合法最大行列・シート10/11の最大個数・各境界の全実機・実OS IME・公式同一版CIと本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",

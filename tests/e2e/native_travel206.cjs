@@ -126,7 +126,19 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     const original=await api(resource,"GET",undefined,reader);assert.equal(original.id,oldVersion);assert.deepEqual(original.spreadsheet,firstDraft.spreadsheet);
     async function readerView(exp,revision,shot){
       page=await actor("reader-fixture","#/documents/"+doc.id);const table=page.locator(".reader-section .native-table").first(),chart=page.locator('[data-chart-id="'+chartId+'"]');await table.waitFor({timeout:60000});
-      for(let i=0;i<3;i++)assert.equal(await table.locator('[data-native-row="'+(i+1)+'"][data-native-column="4"]').innerText(),String(exp.amounts[i]));
+      async function numeric(target,expected){
+        assert.equal(await target.innerText(),String(expected));
+        assert.equal(await target.getAttribute("data-native-number-nowrap"),"true");
+        const observed=await target.evaluate(el=>{
+          const text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode(),range=document.createRange();
+          range.selectNodeContents(text);
+          return {lines:new Set([...range.getClientRects()].filter(r=>r.width&&r.height).map(r=>Math.round(r.top))).size,wrap:getComputedStyle(el).whiteSpace,label:el.getAttribute("aria-label")};
+        });
+        assert.equal(observed.lines,1);assert.equal(observed.wrap,"nowrap");assert.ok(observed.label.endsWith(" "+expected));
+        console.log("QA192-travel",JSON.stringify({case:input.id,width,shot,expected,...observed}));
+      }
+      for(let i=0;i<3;i++)await numeric(table.locator('[data-native-row="'+(i+1)+'"][data-native-column="4"]'),exp.amounts[i]);
+      await numeric(table.locator('[data-native-row="8"][data-native-column="3"]'),exp.total);
       const top=table.locator('[data-native-row="0"][data-native-column="0"]'),inside=table.locator('[data-native-row="1"][data-native-column="0"]');
       const caption=table.locator('[data-native-row="10"][data-native-column="0"]'),drawnBorders={navy:await border(0,0,"top",top),gray:await border(1,0,"right",inside),caption:await captionBorder(caption)};assert.deepEqual(drawnBorders,{navy,gray,caption:captionNavy});
       assert.equal(await caption.getAttribute("colspan"),"5");
@@ -183,7 +195,16 @@ module.exports=async function nativeTravel206(browser,origin,input,external,erro
     const ai=page.waitForResponse(r=>r.url().endsWith("/api/answers")&&r.request().method()==="POST");
     await panel.getByRole("textbox",{name:"質問を入力"}).fill("旅費明細 E4 金額");await panel.getByRole("button",{name:"質問する",exact:true}).click();const answer=await (await ai).json();
     const citation=answer.citations.find(c=>c.revision===newVersion&&c.native?.table===tableId&&c.native?.kind==="cell"&&c.native?.row===3&&c.native?.column===4);assert.ok(citation,JSON.stringify(answer));
-    await panel.locator(".reader-turn").last().getByRole("button",{name:"引用した版と節を開く",exact:true}).nth(answer.citations.indexOf(citation)).click();const mark=page.locator("[data-native-citation]");await mark.waitFor();assert.equal(await mark.getAttribute("data-native-row"),"3");assert.equal(await mark.getAttribute("data-native-column"),"4");assert.equal(await mark.innerText(),String(after.amounts[2]));await take("exact-citation","[data-native-citation]");await page.close();
+    await panel.locator(".reader-turn").last().getByRole("button",{name:"引用した版と節を開く",exact:true}).nth(answer.citations.indexOf(citation)).click();const mark=page.locator("[data-native-citation]");await mark.waitFor();assert.equal(await mark.getAttribute("data-native-row"),"3");assert.equal(await mark.getAttribute("data-native-column"),"4");assert.equal(await mark.innerText(),String(after.amounts[2]));assert.equal(await mark.getAttribute("data-native-number-nowrap"),"true");
+    const selected=await mark.evaluate(el=>{
+      const range=document.createRange(),text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode();
+      range.selectNodeContents(text);const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);
+      const s=getSelection();s.removeAllRanges();s.addRange(range);const value=s.toString();s.removeAllRanges();
+      return {value,lines:new Set(rects.map(r=>Math.round(r.top))).size};
+    });
+    assert.deepEqual(selected,{value:String(after.amounts[2]),lines:1});
+    console.log("QA192-citation",JSON.stringify({case:input.id,width,...selected}));
+    await take("exact-citation","[data-native-citation]");await page.close();
     page=await actor("editor-fixture","#/workspace/"+doc.id);await button("公開履歴を確認").waitFor({timeout:60000});await button("公開履歴を確認").click();const histories=button("この公開版の内容を確認");await histories.last().click();
     const archive=page.locator('[data-archive-revision="'+oldVersion+'"]');await archive.waitFor();assert.equal(await archive.locator('[data-native-row="3"][data-native-column="4"]').innerText(),String(before.amounts[2]));assert.match(await archive.innerText(),new RegExp(String(before.total)));
     const archived=await api(resource+"/versions/"+oldVersion,"GET",undefined,writer);assert.deepEqual(archived.spreadsheet,original.spreadsheet);const archiveStored=sheetValues(archived.spreadsheet,before);await take("old-archive",'[data-archive-revision="'+oldVersion+'"]');await page.close();

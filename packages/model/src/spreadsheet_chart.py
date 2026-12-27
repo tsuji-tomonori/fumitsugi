@@ -89,7 +89,10 @@ def raw_grid(sheet, chart, table=None):
             raise ValueError("集計を更新してください: " + original["error"])
         if chart["scope"] != p["scope"]:
             p = {**p, "scope": chart["scope"]}
-        result = pivot.compute(sheet, p, table)
+            result = pivot.compute(sheet, p, table)
+        else:
+            # The validated observation already contains the identical matrix for this scope.
+            result = original
         # 行小計・総計を二重に合算しない。軸なしは唯一の総計を使う。
         matrix = result["matrix"]
         if p["row_depth"]:

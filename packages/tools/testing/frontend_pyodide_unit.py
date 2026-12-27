@@ -15,6 +15,8 @@ from pathlib import Path
 EXCLUDED = {
     "test_spreadsheet_data_table.test_native_named_table_name_contract": "バックエンドSheetの明細名保存契約を含む結合試験。純Grid境界は test_native_named_table_name_pure_contract で実行。",
     "test_native_grid.test_native_grid_protects_references_and_format": "バックエンドWorkbookの正規化を含む結合試験",
+    "test_native_grid.test_native_border190_complete_edge_acceptance": "実ブラウザーの辺描画・承認画面の資材を照合する結合検査。純Grid本文は pyodide_native_border190_complete_edge_acceptance で独立Wasm実行。",
+    "test_native_grid.test_native_merge191_managed_formula": "実ブラウザーの管理数式結合・承認・原本復元の資材を照合する結合検査。純本文・期待拒否は pyodide_native_merge191_managed_formula で独立Wasm実行。",
     "test_native_grid.test_native_borders_render_and_rollback": "バックエンドWorkbookの正規化を含む結合試験",
     "test_native_grid.test_native_format_preserves_typed_values": "バックエンドStyle/Valueの正規化を含む結合試験",
     "test_native_rules.test_native_rules_http_reject_warn_and_explicit_unlock": "実HTTPとDB・添付資材の結合試験",
@@ -24,6 +26,8 @@ EXCLUDED = {
     "test_native_capacity.test_native_capacity_backend_schema_and_storage": "バックエンドSheet/WorkbookのJSON schema・正規化byte上限の結合試験",
     "test_native_capacity.test_native_capacity_backend_cells_unicode_limit": "バックエンドSheet/Valueの型・セル数・Unicode境界の結合試験",
     "test_native_capacity.test_native_capacity_idempotent_personal_retry": "HTTP要求再送とDB・世代・認可の結合試験",
+    "test_native_grid.test_native_grid189_keyboard_axis_acceptance": "実ブラウザー資材・3画面幅の照合を含む結合検査。純Grid本文を pyodide_native_grid189_keyboard_axis_acceptance で同じ実処理として実行。",
+    "test_native_capacity.test_personal_draft_response_consistency": "実HTTP・DB・添付原本・Workbook正規化・再送の結合試験。純応答照合は pyodide_personal_draft_response_consistency で独立実行。",
     "test_native_travel_journey.test_native_travel_independent_expectations": "製品を実行しない独立証跡検査器の試験",
     "test_native_travel_journey.test_native_travel_receipt_mutants": "製品を実行しない証跡検査器の欠陥注入試験",
     "test_native_travel_journey.test_native_travel_receipt_missing_and_device": "製品を実行しない証跡検査器と端末分類の検査",
@@ -53,6 +57,7 @@ FIXTURE_ASSETS = (
     "packages/tools/ci/native_travel_receipt.py",
 )
 PURE = (
+    "editor.py",
     "native_batch.py",
     "native_borders.py",
     "native_data_model.py",

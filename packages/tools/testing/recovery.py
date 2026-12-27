@@ -86,6 +86,21 @@ LOCAL_TARGET = "isolated-local"
 LOCAL_POINT = "synthetic-checkpoint"
 
 
+UNAVAILABLE = ["AWS IAM実行", "DSQL実機", "S3実機", "SQS実機", "実災害時の独立した失効台帳・RPO/RTO"]
+RPO_SCOPE = "合成DBの確定した未復元操作と復元点の時点差"
+RTO_SCOPE = "合成復元の開始から本文・認可・索引・通知確認まで（中断・破損の再試行を含む）"
+REVOCATION_SCOPE = "合成の復元点外で確認した取消世代。実災害時に独立した台帳がなければ再開不可。"
+MEASUREMENTS = {
+    "decision_records": 2,
+    "retained_revocations": 1,
+    "lost_revisions": 1,
+    "attachment_bytes": 3,
+    "failed_restore_attempts": 2,
+    "published_index_and_notice": 1,
+    "checkpoint_unchanged": True,
+    "isolated_deleted": True,
+}
+
 OBSERVATIONS = [
     "復元先既存・異時点・本文欠落・異なるDBを拒否",
     "DBと本文のハッシュ一致",
@@ -95,6 +110,8 @@ OBSERVATIONS = [
     "索引・通知再構築と二重配送",
     "復元点後の新規申請1件は未復元",
     "隔離先の削除確認",
+    "同じ業務復元点から中断・破損を片付けて再試行",
+    "公開判断と閲覧判断の理由・監査行との対応を維持",
 ]
 
 
@@ -111,11 +128,14 @@ def validate_plan(account, budget, target, point):
 
 
 def inventory(path):
-    if not path.is_dir() or path.is_symlink() or any(item.is_symlink() for item in path.rglob("*")):
+    if not path.is_dir() or path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+        raise ValueError("隔離復元点の実体を確認できません。")
+    entries = sorted(path.rglob("*"))
+    if any(item.is_symlink() or not (item.is_dir() or item.is_file()) for item in entries):
         raise ValueError("隔離復元点の実体を確認できません。")
     return {
         item.relative_to(path).as_posix(): sha256(item.read_bytes()).hexdigest()
-        for item in sorted(path.rglob("*"))
+        for item in entries
         if item.is_file()
     }
 
@@ -124,6 +144,8 @@ def restore_point(source, destination, expected):
     # 既存のディレクトリ（空でも）や異なる復元点を上書きしない。
     if destination.exists() or destination.is_symlink():
         raise ValueError("復元先が既にあります。")
+    if any(parent.is_symlink() for parent in destination.parents):
+        raise ValueError("隔離復元先の親にリンクがあります。")
     if not expected or inventory(source) != expected:
         raise ValueError("DBまたは本文の復元点が一致しません。")
     if destination.resolve().is_relative_to(source.resolve()):
@@ -208,6 +230,7 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
             return patch.dict(os.environ, WIKI_DB=str(path / "db"), WIKI_OBJECTS=str(path / bucket))
 
         begin = time_ns()
+        begin_tick = monotonic_ns()
         with local(live), transaction(True) as db:
             w = Wiki(db, Objects(), "owner")
             readers = group(w, "部署", members=["reader", "lead"])
@@ -218,11 +241,11 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
             key = item["id"]
             version = item["draft"]
             w.me = "lead"
-            w.vote(key, version, True)
+            w.vote(key, version, True, reason="合成公開判断")
             w.me = "reader"
             requested = w.request_access(key)
             w.me = "lead"
-            granted = w.access_vote(requested["id"], requested["generation"], True)
+            granted = w.access_vote(requested["id"], requested["generation"], True, reason="合成閲覧判断")
             assert granted["status"] == "承認済み"
             w.me = "reader"
             assert w.read(key)["id"] == version
@@ -238,6 +261,22 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
             assert audit
             document = db.get("doc", key)
             revision = db.get("rev", version)
+            decisions = db.rows("decision")
+            assert len(decisions) == 2
+            assert {(row["result"], row["reason"]) for row in decisions} == {
+                ("承認", "合成公開判断"),
+                ("閲覧承認", "合成閲覧判断"),
+            }
+            by_event = {row["id"]: row for row in audit}
+            for decision in decisions:
+                event = by_event[decision["event"]]
+                assert decision["document"] == key and decision["revision"] == version
+                assert (decision["actor"], decision["result"], decision["id"]) == (
+                    event["actor"],
+                    event["kind"],
+                    event["decision_key"],
+                )
+                assert decision["reason_recorded"] is True
             original = Objects().read(version)
             assert revision["votes"] == ["lead"]
             assert db.get("index", version) is None
@@ -293,14 +332,40 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
         latest_tick = monotonic_ns()
         incident = time_ns()
         incident_tick = monotonic_ns()
+        # 中断・破損時も同じ業務checkpointからの完全再試行を行う。RTOはこの失敗時間を除外しない。
+        copytree = shutil.copytree
+        failures = 0
+
+        def interrupted(src, dst, **_):
+            shutil.copyfile(src / "db", dst / "db")
+            raise OSError("合成の転送中断")
+
+        def corrupted(src, dst, *args, **kwargs):
+            result = copytree(src, dst, *args, **kwargs)
+            if dst == restored:
+                (dst / bucket / version).write_bytes(b"synthetic-corrupted-body")
+            return result
+
+        for transfer, error in ((interrupted, OSError), (corrupted, ValueError)):
+            with patch.object(shutil, "copytree", transfer):
+                try:
+                    restore_point(checkpoint, restored, manifest)
+                except error:
+                    failures += 1
+                else:
+                    raise ValueError("不完全な復元を拒否できません。")
+            assert not restored.exists() and inventory(checkpoint) == manifest
         restore_point(checkpoint, restored, manifest)
+        checkpoint_unchanged = inventory(checkpoint) == inventory(restored) == manifest
+        assert checkpoint_unchanged
         with local(restored):
             with transaction() as db:
                 assert db.rows("audit") == audit
                 assert db.get("doc", key) == document
-                assert db.get("rev", version) == revision
+                assert db.get("rev", version) == revision and db.rows("decision") == decisions
                 assert db.get("access", revoked["id"]) == revoked
-                assert db.get("rev", lost) is None and not (restored / bucket / lost).exists()
+                lost_count = int(db.get("rev", lost) is None and not (restored / bucket / lost).exists())
+                assert lost_count == 1
                 assert db.get("index", version) is None and not db.rows("notice")
                 assert Objects().read(version) == original
                 check_revocation(
@@ -323,14 +388,35 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
                 assert db.get("index", version)["sections"] == original["sections"]
                 w = Wiki(db, Objects(), "owner")
                 assert w.read(key)["sections"] == original["sections"]
-                assert check_revocation(db, key, revoked["id"], revoked["generation"])
+                revocation_count = int(check_revocation(db, key, revoked["id"], revoked["generation"]))
+                assert revocation_count == 1 and db.rows("decision") == decisions
                 assert db.get("rev", version) == revision
                 assert db.get("access", revoked["id"]) == revoked
                 assert set(r["id"] for r in audit) <= set(r["id"] for r in db.rows("audit"))
+                notice_index_count = len(db.rows("notice"))
+                assert notice_index_count == len(db.rows("index")) == 1
+                decision_count = len(db.rows("decision"))
             verify_reopened_http(key, version, original["sections"])
+        checkpoint_unchanged = checkpoint_unchanged and inventory(checkpoint) == manifest
+        assert checkpoint_unchanged
         resumed = time_ns()
         resumed_tick = monotonic_ns()
+    from base64 import b64decode
+
+    deleted = time_ns()
+    deleted_tick = monotonic_ns()
     assert not root.exists()
+    measurements = {
+        "decision_records": decision_count,
+        "retained_revocations": revocation_count,
+        "lost_revisions": lost_count,
+        "attachment_bytes": len(b64decode(original["attachments"][0]["data"])),
+        "failed_restore_attempts": failures,
+        "published_index_and_notice": notice_index_count,
+        "checkpoint_unchanged": checkpoint_unchanged,
+        "isolated_deleted": not root.exists(),
+    }
+    assert measurements == MEASUREMENTS
     return dict(
         mode="合成・ローカル",
         account=account,
@@ -338,50 +424,78 @@ def drill(template, account=LOCAL_ACCOUNT, budget=0, target=LOCAL_TARGET, restor
         restore_point=restore,
         budget_yen=budget,
         production=False,
-        unavailable=["AWS IAM実行", "DSQL実機", "S3実機", "SQS実機", "実災害時の独立した失効台帳・RPO/RTO"],
+        unavailable=UNAVAILABLE.copy(),
+        measurements=measurements,
         observations=OBSERVATIONS.copy(),
         checkpoint_fingerprint=fingerprint(manifest),
+        checkpoint_manifest=manifest,
         template_fingerprint=fingerprint(template),
         configuration_fingerprint=fingerprint(config),
         monotonic_ticks={
+            "begin": begin_tick,
             "point": point_tick,
             "latest": latest_tick,
             "start": incident_tick,
             "resumed": resumed_tick,
+            "deleted": deleted_tick,
         },
         begin=begin,
         point=point,
         latest_acknowledged=latest_acknowledged,
         start=incident,
         resumed=resumed,
-        deleted=time_ns(),
+        deleted=deleted,
         rpo_ns=latest_tick - point_tick,
         rto_ns=resumed_tick - incident_tick,
-        rpo_scope="合成DBの確定した未復元操作と復元点の時点差",
-        rto_scope="合成復元の開始から本文・認可・索引・通知確認まで",
+        cleanup_ns=deleted_tick - resumed_tick,
+        rpo_scope=RPO_SCOPE,
+        rto_scope=RTO_SCOPE,
         real_rpo_ns=None,
         real_rto_ns=None,
-        revocation_guard_scope="合成の復元点外で確認した取消世代。実災害時に独立した台帳がなければ再開不可。",
+        revocation_guard_scope=REVOCATION_SCOPE,
     )
 
 
 def validate_receipt(report, source, template=None):
     times = [report.get(key) for key in ("begin", "point", "latest_acknowledged", "start", "resumed", "deleted")]
     ticks = report.get("monotonic_ticks", {})
-    ordered_ticks = [ticks.get(name) for name in ("point", "latest", "start", "resumed")]
+    if not isinstance(ticks, dict):
+        raise ValueError("復旧の単調時計とRPO/RTOが不一致です。")
+    ordered_ticks = [ticks.get(name) for name in ("begin", "point", "latest", "start", "resumed", "deleted")]
     if (
-        set(ticks) != {"point", "latest", "start", "resumed"}
+        set(ticks) != {"begin", "point", "latest", "start", "resumed", "deleted"}
         or any(type(t) is not int or t <= 0 for t in ordered_ticks)
         or ordered_ticks != sorted(ordered_ticks)
         or report.get("rpo_ns") != ticks["latest"] - ticks["point"]
         or report.get("rto_ns") != ticks["resumed"] - ticks["start"]
+        or report.get("cleanup_ns") != ticks["deleted"] - ticks["resumed"]
     ):
         raise ValueError("復旧の単調時計とRPO/RTOが不一致です。")
+    config = configuration(template) if template is not None else None
     if template is not None and (
         report.get("template_fingerprint") != fingerprint(template)
-        or report.get("configuration_fingerprint") != fingerprint(configuration(template))
+        or report.get("configuration_fingerprint") != fingerprint(config)
     ):
         raise ValueError("合成復旧構成の証跡が不一致です。")
+    manifest = report.get("checkpoint_manifest")
+    if (
+        not isinstance(manifest, dict)
+        or len(manifest) != 2
+        or "db" not in manifest
+        or any(
+            not isinstance(name, str)
+            or Path(name).is_absolute()
+            or ".." in Path(name).parts
+            or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            for name, digest in manifest.items()
+        )
+        or fingerprint(manifest) != report.get("checkpoint_fingerprint")
+    ):
+        raise ValueError("隔離復旧の復元点明細と指紋が不一致です。")
+    [original] = [name for name in manifest if name != "db"]
+    if not re.fullmatch((re.escape(config["body"]) if config else r"[A-Za-z0-9]+") + r"/[0-9a-f]{32}", original):
+        raise ValueError("隔離復旧の本文復元点と合成構成が不一致です。")
     if (
         report.get("source") != source
         or report.get("mode") != "合成・ローカル"
@@ -398,8 +512,12 @@ def validate_receipt(report, source, template=None):
         )
         or any(type(item) is not int or item <= 0 for item in times)
         or times != sorted(times)
-        or any(type(report.get(key)) is not int or report[key] <= 0 for key in ("rpo_ns", "rto_ns"))
-        or "実災害時の独立した失効台帳・RPO/RTO" not in report.get("unavailable", [])
+        or any(type(report.get(key)) is not int or report[key] <= 0 for key in ("rpo_ns", "rto_ns", "cleanup_ns"))
+        or report.get("unavailable") != UNAVAILABLE
+        or report.get("rpo_scope") != RPO_SCOPE
+        or report.get("rto_scope") != RTO_SCOPE
+        or report.get("revocation_guard_scope") != REVOCATION_SCOPE
+        or json.dumps(report.get("measurements"), sort_keys=True) != json.dumps(MEASUREMENTS, sort_keys=True)
         or "real_rpo_ns" not in report
         or report["real_rpo_ns"] is not None
         or "real_rto_ns" not in report

@@ -1,6 +1,23 @@
 """現在の閲覧範囲で一覧の総件数と指定ページを返す。"""
 
 from packages.backend.src.activity import organizational
+from packages.backend.src.errors import require
+
+
+def stable_read(wiki, fetch):
+    result = fetch()
+    if wiki.refresh is None:
+        return result
+    observed = wiki.db.read_stamp()
+    wiki.refresh()
+    if wiki.db.same_read_stamp(observed):
+        return result
+    # 取消が確定した最新snapshotで件数・ページ・紐付けを再構成する。無制限に繰り返さない。
+    result = fetch()
+    observed = wiki.db.read_stamp()
+    wiki.refresh()
+    require(wiki.db.same_read_stamp(observed), 409, "一覧の内容が変わりました。再取得してください。")
+    return result
 
 
 def spaces_for(group_id, groups):
@@ -39,7 +56,7 @@ def page(wiki, number, metadata, space, references, *, view="public"):
             active_spaces.update(scopes)
             can_metrics = can_metrics or wiki.me == doc["owner"] or organizational(wiki, doc)
             if doc["id"] in reference_ids and wiki.visible(doc):
-                rev = wiki.row("rev", doc["published"])
+                rev = wiki.publication_record(doc)
                 permits.append(
                     {
                         "id": doc["id"],
@@ -64,7 +81,7 @@ def page(wiki, number, metadata, space, references, *, view="public"):
                 for doc in filtered
                 if wiki.visible(doc)
                 and metadata in labels
-                and metadata in wiki.row("rev", doc["published"]).get("metadata", [])
+                and metadata in wiki.publication_record(doc).get("metadata", [])
             ]
         for doc in filtered:
             if total % 10 == 0:

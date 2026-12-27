@@ -3214,3 +3214,183 @@ def test_scope_and_visibility_contract(client, checked_response, monkeypatch, tm
         local.delitem(NO_DIRECT_FORBIDDEN, ("GET", "/api/metadata"))
         with expected_error(ValueError, match="操作別403の実測と不要理由の差分"):
             role_scope_rows(specification)
+
+
+def test_directory_dependency_boundary(client, checked_response, monkeypatch, tmp_path, expected_error):
+    """外部確認の不正形と実障害を503と区別し、本人の確認済み連絡先だけを公開し招待の誤確定を防ぐ。"""
+    import io
+    import json
+    from importlib import import_module
+    from unittest.mock import Mock
+
+    import boto3
+    from botocore.exceptions import ClientError
+
+    from packages.tools.testing.storage_trace import object_snapshot, snapshot
+
+    module = import_module("packages.backend.src.api")
+    app.dependency_overrides[principal] = lambda: ("manager", False, True)
+    monkeypatch.setattr(module, "jwt_claims", lambda request: {"username": "synthetic-manager"})
+    monkeypatch.setenv("INVITE_FUNCTION", "synthetic-only")
+    for name in ("DSQL_HOST", "BODY_BUCKET", "QUEUE_URL", "ENCODER"):
+        monkeypatch.delenv(name, raising=False)
+    function = Mock()
+    monkeypatch.setattr(boto3, "client", lambda service, **kwargs: function)
+    invite = {"email": "synthetic@example.invalid", "name": "合成", "display_name": "表示"}
+    body = {"name": "管理者", "display_name": "管理", "expected": 0}
+    saved = client.put("/api/profile", json=body)
+    assert saved.status_code == 200
+    initial = snapshot(), object_snapshot()
+    unavailable = {
+        "invite": "招待の結果を取得できません。同じ内容で再度お試しください。",
+        "contact": "確認済みの連絡先を取得できません。",
+    }
+    address = "manager@example.invalid"
+    for role, endpoint, request_body, expected_payload, result in (
+        ("invite", "/api/invitations", invite, invite, {"subject": "new-synthetic"}),
+        (
+            "contact",
+            "/api/profile",
+            None,
+            {"operation": "verified_contact", "username": "synthetic-manager", "subject": "manager"},
+            {"subject": "manager", "contact": address},
+        ),
+    ):
+        command = {"json": request_body} if role == "invite" else {"params": {"contact": True}}
+
+        def stream(value):
+            return {"Payload": io.BytesIO(json.dumps(value).encode())}
+
+        failures = {
+            "invalid-conflict-number": stream(result | {"conflict": 0}),
+            "invalid-conflict-null": stream(result | {"conflict": None}),
+            "invalid-conflict-string": stream(result | {"conflict": "false"}),
+            "malformed-json": {"Payload": io.BytesIO(b'{"private-marker":')},
+            "invalid-json-array": stream([result]),
+            "function-error": {"FunctionError": "Unhandled", "Payload": io.BytesIO(b"private-marker")},
+            "missing-payload": {},
+            "invalid-payload": {"Payload": None},
+            "cloud-failure": ClientError(
+                {"Error": {"Code": "ThrottlingException", "Message": "private-marker"}}, "Invoke"
+            ),
+        }
+        if role == "contact":
+            failures |= {
+                "invalid-contact": stream(result | {"contact": "invalid"}),
+                "wrong-subject": stream(result | {"subject": "different"}),
+                "missing-contact": stream({"subject": "manager"}),
+            }
+        else:
+            failures |= {
+                "invalid-subject": stream({"subject": "a/b"}),
+                "missing-subject": stream({}),
+            }
+        for key, outcome in failures.items():
+            function.invoke.reset_mock()
+            function.invoke.side_effect = outcome if isinstance(outcome, Exception) else None
+            function.invoke.return_value = None if isinstance(outcome, Exception) else outcome
+            expected = ("application/json", {"detail": unavailable[role]}, True, True, expected_payload)
+            with checked_response(role + "-" + key, endpoint, **command) as response:
+                seen = (
+                    response.headers["content-type"],
+                    response.json(),
+                    not any(
+                        name in response.headers for name in ("set-cookie", "location", "content-disposition")
+                    ),
+                    address not in response.text and "private-marker" not in response.text,
+                    json.loads(function.invoke.call_args.kwargs["Payload"]),
+                )
+                assert seen == expected
+                assert (snapshot(), object_snapshot()) == initial
+                function.invoke.assert_called_once()
+    function.invoke.side_effect = None
+    function.invoke.reset_mock()
+    profile = saved.json()
+    expected = (profile, "private, no-store", 0)
+    with checked_response("contact-plain", "/api/profile") as response:
+        seen = response.json(), response.headers["cache-control"], function.invoke.call_count
+        assert seen == expected
+        assert (snapshot(), object_snapshot()) == initial
+
+    address = "a" * 64 + "@" + "b" * 63 + "." + "c" * 63 + "." + "d" * 53 + ".invalid"
+    assert len(address) == 254
+    for key, external, profile_extra in (
+        ("contact-unverified", {"subject": "manager", "contact": None}, {"contact_status": "未確認"}),
+        (
+            "contact-verified-max",
+            {"subject": "manager", "contact": address, "conflict": False},
+            {"contact_status": "確認済み", "verified_contact": address},
+        ),
+    ):
+        function.invoke.return_value = stream(external)
+        expected = (
+            profile | profile_extra,
+            "private, no-store",
+            {
+                "operation": "verified_contact",
+                "username": "synthetic-manager",
+                "subject": "manager",
+            },
+        )
+        with checked_response(key, "/api/profile", params={"contact": True}) as response:
+            seen = (
+                response.json(),
+                response.headers["cache-control"],
+                json.loads(function.invoke.call_args.kwargs["Payload"]),
+            )
+            assert seen == expected
+            assert (snapshot(), object_snapshot()) == initial
+
+    function.invoke.return_value = stream({"conflict": True})
+    expected = "application/json", {"detail": "登録済みの利用者情報と一致しません。"}
+    with checked_response("invite-conflict", "/api/invitations", json=invite) as response:
+        seen = response.headers["content-type"], response.json()
+        assert seen == expected
+        assert (snapshot(), object_snapshot()) == initial
+
+    profile_row = {"id": "new-synthetic", "name": invite["name"], "display_name": invite["display_name"]}
+    expected = profile_row, (1, profile_row)
+    function.invoke.return_value = stream({"subject": "new-synthetic", "conflict": False})
+    with checked_response("invite-normal", "/api/invitations", json=invite) as response:
+        after = snapshot()
+        seen = response.json(), after["profile", "new-synthetic"]
+        assert seen == expected
+        unchanged = (
+            {pair: row for pair, row in after.items() if pair != ("profile", "new-synthetic")},
+            object_snapshot(),
+        )
+        assert unchanged == initial
+    initial = snapshot(), object_snapshot()
+    expected = profile_row
+    function.invoke.return_value = stream({"subject": "new-synthetic"})
+    with checked_response("invite-repeat", "/api/invitations", json=invite) as response:
+        seen = response.json()
+        assert seen == expected
+        assert (snapshot(), object_snapshot()) == initial
+
+    from copy import deepcopy
+
+    from packages.tools.testing.http_contracts import negative_operations
+    from packages.tools.testing.http_trace import CASE_OPERATIONS, DIRECTORY_BOUNDARY_CONTRACT
+    from packages.tools.testing.request_contract import profile_contact_contract
+
+    spec = app.openapi()
+    profile_contact_contract(spec)
+    negative_operations(spec)
+    for key in ("oneOf", "additionalProperties"):
+        altered = deepcopy(spec)
+        altered["components"]["schemas"]["OwnProfileContact"].pop(key)
+        with expected_error(ValueError, match="本人連絡先"):
+            profile_contact_contract(altered)
+    with monkeypatch.context() as local:
+        local.setitem(
+            CASE_OPERATIONS,
+            DIRECTORY_BOUNDARY_CONTRACT,
+            {
+                key: item
+                for key, item in CASE_OPERATIONS[DIRECTORY_BOUNDARY_CONTRACT].items()
+                if key != "invite-invalid-conflict-number"
+            },
+        )
+        with expected_error(ValueError, match="依存先の異常返答"):
+            negative_operations(spec)

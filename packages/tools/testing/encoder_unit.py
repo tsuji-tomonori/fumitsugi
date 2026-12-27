@@ -172,7 +172,7 @@ def run_cases(handler, np):
     return dict.fromkeys(CASES, "合格")
 
 
-def main():
+def main(recorder=None):
     from coverage import Coverage
 
     from packages.tools.ci.provenance import identity
@@ -180,7 +180,9 @@ def main():
     source = identity()
     root = Path.cwd()
     dist = (root / "build/encoder").resolve()
-    coverage = Coverage(branch=True, include=[str(dist / "handler.py")], config_file=False, data_file=None)
+    coverage = recorder or Coverage(
+        branch=True, include=[str(dist / "handler.py")], config_file=False, data_file=None
+    )
     original_path = sys.path[:]
     sys.path[:] = [
         str(dist),
@@ -190,7 +192,8 @@ def main():
             if path and "site-packages" not in Path(path).parts and Path(path).resolve() != root
         ),
     ]
-    coverage.start()
+    if recorder is None:
+        coverage.start()
     try:
         import handler
         import numpy as np
@@ -202,11 +205,12 @@ def main():
             raise ValueError("配布物以外のコードが読み込まれました。")
         cases = run_cases(handler, np)
     finally:
-        coverage.stop()
+        if recorder is None:
+            coverage.stop()
         sys.path[:] = original_path
     with TemporaryDirectory() as tmp:
         raw = Path(tmp) / "coverage.json"
-        coverage.json_report(outfile=str(raw))
+        coverage.json_report(morfs=[str(dist / "handler.py")], outfile=str(raw))
         observed = json.loads(raw.read_text(encoding="utf-8"))
     observed["files"] = {
         Path(name).resolve().relative_to(dist).as_posix(): row for name, row in observed["files"].items()

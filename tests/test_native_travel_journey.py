@@ -243,6 +243,26 @@ def actual_calculation(book, values):
     assert observed == values["departments"]
     chart = spreadsheet_chart.compute(book, book["chart_views"][0])
     assert {x["label"].removeprefix("text:"): x["values"][0] for x in chart["items"]} == values["departments"]
+    months = [header.removeprefix("text:").partition(" / ")[0] for header in pivot["headers"][1:-1]]
+    return {
+        "amounts": [cells[(r, 4)]["result"]["value"] for r in (1, 2, 3)],
+        "departments": observed,
+        "months": {month: cell["value"] for month, cell in zip(months, pivot["matrix"][-1][1:-1], strict=True)},
+        "cross": {
+            row[0]["value"].removeprefix("text:") + "/" + month: cell["value"]
+            for row in pivot["matrix"][:-1]
+            for month, cell in zip(months, row[1:-1], strict=True)
+            if cell["rows"]
+        },
+        "total": pivot["matrix"][-1][-1]["value"],
+        "chart": {x["label"].removeprefix("text:"): x["values"][0] for x in chart["items"]},
+    }
+
+
+def derived_expectations(values):
+    return {key: values[key] for key in ("amounts", "departments", "months", "cross", "total")} | {
+        "chart": values["departments"]
+    }
 
 
 def test_native_travel_real_grid_and_derived():
@@ -250,16 +270,17 @@ def test_native_travel_real_grid_and_derived():
     for fixture in json.loads(FIXTURE.read_text()):
         grid, book = travel_book("a" * 32, fixture)
         old = copy.deepcopy(book)
-        actual_calculation(book, expected(fixture))
+        before, after = expected(fixture), expected(fixture, True)
+        assert actual_calculation(book, before) == derived_expectations(before)
         grid.select(3, 2)
         grid.write(str(fixture["revisedQuantity"]), kind="number")
         updated = {**book, "tables": [grid.table]}
-        actual_calculation(updated, expected(fixture, True))
-        actual_calculation(old, expected(fixture))
+        assert actual_calculation(updated, after) == derived_expectations(after)
+        assert actual_calculation(old, before) == derived_expectations(before)
         grid.undo()
-        actual_calculation({**book, "tables": [grid.table]}, expected(fixture))
+        assert actual_calculation({**book, "tables": [grid.table]}, before) == derived_expectations(before)
         grid.redo()
-        actual_calculation({**book, "tables": [grid.table]}, expected(fixture, True))
+        assert actual_calculation({**book, "tables": [grid.table]}, after) == derived_expectations(after)
 
 
 def test_native_travel_actual_defect_observation(expected_error):
@@ -384,3 +405,35 @@ def test_native_travel_http_version_and_citation(table_client, monkeypatch, tmp_
     assert (tmp_path / "objects" / old_id).read_bytes() == old_bytes
     login("reader")
     assert c.get(path + "/versions/" + old_id).status_code == 403
+
+
+def test_reader_numeric_default_wrap_is_typed_and_nonmutating():
+    """既定数値だけ一行にし、元の書式・値・明示折返し・縦書きは変更しない。"""
+    from packages.frontend.src.web_app.native_format import reader_number_no_wrap
+
+    numeric = {"kind": "number", "value": 1234567890123}
+    zero = {"kind": "number", "value": 0}
+    literal = {"kind": "text", "value": "1234567890123"}
+    blank = {"kind": "blank", "value": None}
+    cases = [
+        ({"input": numeric}, None, True),
+        ({"input": blank, "result": numeric}, None, True),
+        ({"input": literal}, None, False),
+        ({"input": numeric, "result": literal}, None, False),
+        ({"input": blank}, zero, True),
+        ({"input": blank}, {"kind": "number", "value": 0, "empty": True}, False),
+        ({"input": blank}, {"kind": "number", "value": 0, "ratio": True}, True),
+        ({"input": {"kind": "number", "value": None}}, None, False),
+        ({"input": numeric, "style": {"wrap": True}}, None, False),
+        ({"input": numeric, "style": {"wrap": False}}, None, False),
+        ({"input": numeric, "style": {"orientation": "vertical"}}, None, False),
+        ({"input": numeric, "style": {"orientation": "rotated"}}, None, False),
+        ({"input": numeric, "style": {"orientation": "horizontal"}}, None, True),
+        ({"input": numeric, "style": {"orientation": None, "wrap": None}}, None, True),
+        ({"input": blank, "style": {"wrap": True}}, numeric, False),
+        ({}, None, False),
+    ]
+    for cell, derived, nowrap in cases:
+        before = copy.deepcopy((cell, derived))
+        assert reader_number_no_wrap(cell, derived) is nowrap
+        assert (cell, derived) == before

@@ -274,6 +274,11 @@ ANCHORS = {
 }
 
 
+# draw_tableの通常セル値を実際に描画する分岐。装飾文字列用helperのspanは別の観測位置。
+PUBLIC_CELL_DRAW = "                                        t.span(text)"
+# 集計scopeが同じ場合も異なる場合も、確定したピボット行列をグラフへ渡す位置。
+PIVOT_CHART_ROWS = 'return field_ids, result["headers"], matrix'
+
 TRAVEL_ANCHORS = {
     "markdown-convert": {
         "Markdown候補を作成": ("native_table_ui.py", "table = from_markdown(doc, name, candidate, numbers)"),
@@ -307,7 +312,7 @@ TRAVEL_ANCHORS = {
         "個人下書きを実保存": ("workspace.py", 'saved = await personal_request(settings["id"], body)')
     },
     "initial-published": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "pc-focus": {
@@ -319,7 +324,7 @@ TRAVEL_ANCHORS = {
         "IME変換中の確定を回避": ("native_grid_ui.py", "if self.composing or event.isComposing:"),
     },
     "pending-old": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "reject-diff": {
@@ -327,7 +332,7 @@ TRAVEL_ANCHORS = {
         "差し戻し確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
     },
     "rejected-old": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "approve-diff": {
@@ -335,7 +340,7 @@ TRAVEL_ANCHORS = {
         "承認確定": ("workspace.py", 'reason = None if accept else value("vote-reason").strip()'),
     },
     "updated-published": {
-        "公開表の描画": ("native_table_ui.py", "t.span("),
+        "公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
         "実グラフの描画": ("native_chart_ui.py", "t.title(label, xmlns=SVG)"),
     },
     "search-current": {"公開版検索結果を実表示": ("shell.py", "show_options(items + found, message)")},
@@ -349,7 +354,7 @@ TRAVEL_ANCHORS = {
             'state["history_detail"] = await request("documents/" + key + "/versions/" + revision)',
         )
     },
-    "immediate-published": {"公開表の描画": ("native_table_ui.py", "t.span(")},
+    "immediate-published": {"公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW)},
 }
 
 
@@ -555,7 +560,7 @@ def expected_anchors(phase):
             return {
                 "異なるシートのピボットを描画": (
                     "spreadsheet_chart.py",
-                    "result = pivot.compute(sheet, p, table)",
+                    PIVOT_CHART_ROWS,
                 ),
                 "名前付き明細をグラフへ接続": (
                     "spreadsheet_chart.py",
@@ -651,7 +656,7 @@ def expected_anchors(phase):
                     "spreadsheet_display.py",
                     'result = {"JPY": "¥", "USD": "$", "EUR": "€", "GBP": "£"}[parts[1]] + result',
                 ),
-                "セルの描画": ("native_table_ui.py", "t.span("),
+                "セルの描画": ("native_table_ui.py", PUBLIC_CELL_DRAW),
             }
         if phase.endswith("-chart"):
             return {
@@ -748,7 +753,7 @@ def expected_anchors(phase):
             "SVG図形の描画": ("native_chart_ui.py", 'svg_node(node, "title", {}, label)'),
         }
     if "-reader" in phase:
-        return {"公開表の描画": ("native_table_ui.py", "t.span(")}
+        return {"公開表の描画": ("native_table_ui.py", PUBLIC_CELL_DRAW)}
     return {}
 
 

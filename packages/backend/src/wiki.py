@@ -198,12 +198,21 @@ class Wiki(Governance):
             local = datetime.fromisoformat(event["time"]).astimezone(timezone(timedelta(hours=9)))
             doc["current_release"] = {"revision": doc["published"], "day": local.date().isoformat()}
 
+    def check_submission(self, doc, rev):
+        require(rev.get("document") == doc["id"], 409, "申請版を再取得してください。")
+        # 版行の表計算証跡が欠けていても、原本を読んで表なしの旧形式と区別する。
+        body = spreadsheet.load_body(self.objects, rev["id"])
+        native = spreadsheet.read_data(body, doc["id"], rev.get("spreadsheet_digest"))
+        if native is None:
+            try:
+                spreadsheet.validate_sections(body.get("sections"), None)
+            except ValueError as exc:
+                raise Problem(409, "申請版の本文と表計算参照を再取得してください。") from exc
+        native_review.require_publishable(native)
+        native_review.verify_derivation(native, body, rev, required=True)
+
     def publish(self, doc, rev):
-        if rev.get("spreadsheet_digest") is not None:
-            body = spreadsheet.load_body(self.objects, rev["id"])
-            native = spreadsheet.read_data(body, doc["id"], rev["spreadsheet_digest"])
-            native_review.require_publishable(native)
-            native_review.verify_derivation(native, body, rev, required=True)
+        # check_submissionまたは同じ要求内での本文保存と公開前検証を終えた版だけを確定する。
         doc["published"], doc["draft"] = rev["id"], None
         trace = str(emit(Operation.PUBLICATION, 200).trace)
         self.db.put(
@@ -308,6 +317,14 @@ class Wiki(Governance):
         old = self.db.get("personal-draft", identity)
         slots = old.get("attachment_slots", []) if old else []
         previous_table = spreadsheet.read_data(old or {}, key, (old or {}).get("spreadsheet_digest"))
+        previous_refs = False
+        if old:
+            try:
+                previous_refs = spreadsheet.validate_draft_references(old["text"], previous_table)
+            except ValueError as exc:
+                raise Problem(
+                    409, "表付き下書きを復元できません。公開版を保持したまま再取得してください。"
+                ) from exc
         retry_digest = None
         if body and body.retry_id:
             import json
@@ -347,6 +364,17 @@ class Wiki(Governance):
                 changes.update(retry_id=body.retry_id, retry_digest=retry_digest)
             native = spreadsheet.new_data(
                 key, body.spreadsheet.model_dump() if body.spreadsheet is not None else None, previous_table
+            )
+            try:
+                explicit = spreadsheet.validate_draft_references(body.text, native)
+            except ValueError as exc:
+                raise Problem(422, str(exc)) from exc
+            require(
+                not previous_refs
+                or explicit
+                or not ((native or {}).get("tables") or (native or {}).get("chart_views")),
+                422,
+                "下書きの表計算・グラフ参照がなくなりました。編集画面で再取得してください。",
             )
             if native is not None:
                 changes.update(spreadsheet=native, spreadsheet_digest=spreadsheet.digest(native))
@@ -449,6 +477,8 @@ class Wiki(Governance):
         doc["draft"] = doc["latest"] = revision["id"]
         self.event("保存", doc, revision["id"])
         if not revision["steps"]:
+            if native is not None:
+                self.check_submission(doc, revision)
             self.publish(doc, revision)
         return self.db.put("doc", doc)
 
@@ -482,6 +512,8 @@ class Wiki(Governance):
         )
         current = self.active_stage(rev, stage_id, expected)
         require(self.me != rev["author"] and self.route_assigned(current, doc, self.me))
+        if accept:
+            self.check_submission(doc, rev)
         decision_key = "publication/" + revision + ("/" + str(doc["sequence"] + 1) if accept else "")
         recorded = not accept or bool(reason)
         event = self.event(
@@ -511,6 +543,9 @@ class Wiki(Governance):
         latest = doc.get("latest") or doc["draft"] or doc["published"]
         if latest:
             rev = self.row("rev", latest)
+            require(
+                rev.get("id") == latest and rev.get("document") == doc["id"], 404, "対象の作業版がありません。"
+            )
             rev.setdefault("status", "承認待ち" if doc["draft"] else "公開済み")
             if self.editor(doc) or (doc["draft"] and self.reviews_route(doc, rev, "steps")):
                 return rev
@@ -581,7 +616,7 @@ class Wiki(Governance):
                 if not rev and not self.editor(doc):
                     continue
             else:
-                rev = self.row("rev", doc["published"])
+                rev = self.publication_record(doc)
             rev = rev or {}
             labels = {key: groups[key] for key in rev.get("metadata", []) if key in groups}
             locked = not workspace and not self.visible(doc)
@@ -622,7 +657,7 @@ class Wiki(Governance):
         else:
             require(self.visible(doc), 404, "文書が見つかりません。")
             require(doc["published"], 404, "対象の版がありません。")
-            rev = self.row("rev", doc["published"])
+            rev = self.publication_record(doc)
         return doc, rev
 
     def read(self, key, workspace=False, attachment=None, *, revision=None, source=None, purpose="download"):
@@ -733,10 +768,16 @@ class Wiki(Governance):
         for kind in ("rev", "index"):
             self.db.prefetch(kind, (doc["published"] for doc in visible))
         for doc in visible:
-            rev = self.row("rev", doc["published"])
+            rev = self.db.get("rev", doc["published"])
+            if not native_evidence.fixed_publication(doc, rev):
+                continue
             index = self.db.get("index", rev["id"])
+            if index and index.get("id") != rev["id"]:
+                index = None
             native = None
-            if rev.get("spreadsheet_digest"):
+            indexed_text = False
+            indexed_native = index and ("native_source" in index or "native_projection" in index)
+            if rev.get("spreadsheet_digest") or rev.get("native_derivation") or indexed_native:
                 body, native = native_evidence.available(self.objects, rev)
                 if body is None:
                     continue
@@ -745,7 +786,14 @@ class Wiki(Governance):
                 if index and index.get("native_source") != rev.get("native_derivation"):
                     index = None
             else:
-                raw = index["sections"] if index else self.objects.read(rev["id"])["sections"]
+                if index:
+                    indexed_text = True
+                    raw = index["sections"]
+                else:
+                    body, _ = native_evidence.available(self.objects, rev)
+                    if body is None:
+                        continue
+                    raw = body["sections"]
                 sections = native_evidence.public_text(raw)
                 if sections != raw:
                     index = None
@@ -753,6 +801,8 @@ class Wiki(Governance):
                 scores is not None
                 and index
                 and index.get("encoder")
+                and isinstance(index.get("model_embeddings"), list)
+                and len(index["model_embeddings"]) == len(sections)
                 and (not rev.get("spreadsheet_digest") or rev.get("native_derivation"))
             ):
                 scores.update(
@@ -762,6 +812,8 @@ class Wiki(Governance):
                     }
                 )
             base = {"document": doc["id"], "revision": rev["id"], "number": rev["number"], "title": rev["title"]}
+            if indexed_text:
+                base["_indexed_text"] = True
             if rev.get("spreadsheet_digest"):
                 base["_native_stamp"] = (rev["spreadsheet_digest"], rev.get("native_derivation"))
             for i, section in enumerate(sections, 1):

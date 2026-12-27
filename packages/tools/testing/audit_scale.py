@@ -14,18 +14,18 @@ from packages.database.src.store import AUDIT_RANGE, LEGACY_AUDIT, SCHEMA, Store
 def measure(count):
     with tempfile.TemporaryDirectory() as work, closing(sqlite3.connect(Path(work) / "scale.db")) as conn:
         conn.execute(SCHEMA)
-        payload = '{"document":"other"}'
         insert = """WITH RECURSIVE seq(n) AS (
           VALUES(?) UNION ALL SELECT n+1 FROM seq WHERE n+1 < ?
-        ) INSERT INTO entries SELECT 'audit', 'z/other/' || printf('%09d', n), 1, ? FROM seq"""
+        ) INSERT INTO entries SELECT 'audit', 'z/other/' || printf('%09d', n), 1,
+          json_object('id', 'z/other/' || printf('%09d', n), 'document', 'other') FROM seq"""
         for start in range(0, count, 100000):
-            conn.execute(insert, (start, min(start + 100000, count), payload))
+            conn.execute(insert, (start, min(start + 100000, count)))
         conn.executemany(
             "INSERT INTO entries VALUES ('audit', ?, 1, ?)",
             [
-                ("a" * 32, '{"document":"target","kind":"旧形式"}'),
-                ("b" * 32, '{"document":"other","kind":"旧形式"}'),
-                ("z/target/1", '{"document":"target","kind":"現形式"}'),
+                ("a" * 32, json.dumps({"id": "a" * 32, "document": "target", "kind": "旧形式"})),
+                ("b" * 32, json.dumps({"id": "b" * 32, "document": "other", "kind": "旧形式"})),
+                ("z/target/1", json.dumps({"id": "z/target/1", "document": "target", "kind": "現形式"})),
             ],
         )
         conn.commit()

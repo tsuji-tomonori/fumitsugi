@@ -37,6 +37,7 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
       await page.evaluate(({value,aggregate})=>{
         const commit=[...document.querySelectorAll("#grid-cell-editor button")].find(b=>b.textContent==="セル入力を確定");
         window.perfReceipt=null;
+        window.perfHandles=Array.from(document.querySelectorAll("#grid-scroll [data-range-handle]"));
         commit.addEventListener("click",()=>{
           const start=performance.now(),check=()=>{
             const target=document.querySelector('#grid-scroll [data-grid-row="1"][data-grid-column="1"]');
@@ -51,7 +52,9 @@ module.exports=async function nativePerf205(browser,origin,width,external,errors
       },{value,aggregate});
       await button("セル入力を確定").click();
       await page.waitForFunction(()=>typeof window.perfReceipt==="number",null,{timeout:10000});
-      const elapsed=await page.evaluate(()=>window.perfReceipt);assert.ok(Number.isFinite(elapsed)&&elapsed>=0);return elapsed;
+      const elapsed=await page.evaluate(()=>window.perfReceipt);assert.ok(Number.isFinite(elapsed)&&elapsed>=0);
+      assert.equal(await page.evaluate(()=>window.perfHandles.length===2&&window.perfHandles.every(handle=>handle.isConnected)&&document.querySelectorAll("#grid-scroll [data-range-handle]").length===2),true);
+      return elapsed;
     }
     // Real scroll and keyboard movement reach the last large-table window and return.
     await select(1,1);await grid.evaluate(e=>{e.scrollTop=600;e.scrollLeft=350});await cell(1,1).press("Control+ArrowDown");

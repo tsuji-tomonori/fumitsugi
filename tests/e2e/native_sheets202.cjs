@@ -25,7 +25,24 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     const click=async(r,c)=>mobile?cell(r,c).tap():cell(r,c).click();
     const tab=async(n)=>mobile?tabs.getByRole("button",{name:n,exact:true}).tap():tabs.getByRole("button",{name:n,exact:true}).click();
     await dialog.getByText("シートの管理",{exact:true}).click();await click(2,1);
-    await page.locator("#grid-sheet-name").fill("集計 2");await page.locator("#grid-sheet-rows").fill("8");await page.locator("#grid-sheet-columns").fill("4");await button("シートを追加").click();
+    const edits=[];page.on("request",r=>{if(r.url().startsWith(origin+"api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))edits.push(r.url())});
+    const sheetName=page.locator("#grid-sheet-name"),rowCount=page.locator("#grid-sheet-rows"),colCount=page.locator("#grid-sheet-columns"),addSheet=button("シートを追加");
+    await rowCount.fill("8");await colCount.fill("4");const oldTabs=await tabs.getByRole("button").allTextContents();
+    for(const name of ["","あ".repeat(201)," 明細 1 "]){
+      await sheetName.fill(name);await addSheet.click();assert.match(await msg.innerText(),/1〜200文字/);
+      assert.equal(await sheetName.inputValue(),name);assert.deepEqual(await tabs.getByRole("button").allTextContents(),oldTabs);assert.equal(edits.length,0);
+    }
+    await sheetName.fill("集計 2");
+    for(const [field,correct,values] of [[rowCount,"8",["0","1001"]],[colCount,"4",["0","101"]]]){
+      for(const value of values){await field.fill(value);await addSheet.click();assert.match(await msg.innerText(),/行列数/);assert.equal(await field.inputValue(),value);assert.equal(await sheetName.inputValue(),"集計 2");assert.deepEqual(await tabs.getByRole("button").allTextContents(),oldTabs);assert.equal(edits.length,0)}
+      await field.fill(correct);
+    }
+    assert.equal(await cell(2,1).getAttribute("aria-selected"),"true");
+    assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,old.spreadsheet);
+    const maxSheetName="あ".repeat(200);await sheetName.fill(maxSheetName);await rowCount.fill("8");await colCount.fill("4");await addSheet.click();
+    assert.equal(await tabs.getByRole("button",{name:maxSheetName,exact:true}).count(),1);
+    await sheetName.fill("集計 2");await button("シート名を変更").click();
+    assert.equal(await tabs.getByRole("button",{name:maxSheetName,exact:true}).count(),0);
     assert.equal(await tabs.getByRole("button").count(),2);await tab("明細 1");assert.equal(await cell(2,1).getAttribute("aria-selected"),"true");await tab("集計 2");
     await coverage.checkpoint("sheets-"+width+"-add",page);
     if(mobile)await capture(page,"native-sheets-add-320",tabs);else await capture(page,"native-sheets-add",tabs);
