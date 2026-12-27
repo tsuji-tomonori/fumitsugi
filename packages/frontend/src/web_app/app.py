@@ -16,7 +16,7 @@ from pyodide.ffi import create_proxy
 from pyodide.http import pyfetch
 from reader import reader, resume_reader
 from reader_ai import reader_panel, select_citation
-from reader_state import clear_reader_chat
+from reader_state import clear_reader_chat, refresh_visible_results
 from review_ui import reviews
 from session import (
     ResourceUnavailable,
@@ -625,7 +625,6 @@ def reader_side(doc):
     if doc.get("attachments"):
         with t.div(classes="panel", aria_label="文書の添付"):
             attachment_list(doc)
-    reader_panel(doc)
 
 
 async def open_messages():
@@ -697,7 +696,13 @@ def documents(page):
             link("一覧に戻る", state.get("list_url") or address(page))
             button("お気に入りに追加", shelf_change, view["document"], view["id"], "追加")
             button("文書名とリンクをコピー", copy_link, view["title"], "文書", view["document"])
-        reader(view, lambda data: content(data, show_attachments=False, show_revision=False), reader_side, state)
+        reader(
+            view,
+            lambda data: content(data, show_attachments=False, show_revision=False),
+            reader_side,
+            reader_panel,
+            state,
+        )
         return
     if page == "文書":
         if key := state.get("space"):
@@ -902,7 +907,7 @@ def session_changed(event):
 def visibility_changed(_):
     if document.hidden:
         close_search()
-        keep = bool(state.get("reader_turns") or state.get("reader_question"))
+        keep = bool(state.get("reader_turns") or state.get("reader_question") or state.get("reader_request"))
         clear_reader_chat(state)
 
         if state.get("feed"):
@@ -918,8 +923,12 @@ def visibility_changed(_):
             render()
     elif state.pop("refresh_feed", False) and state.get("page") == "公開通知":
         asyncio.ensure_future(perform(open_messages, ()))
-    elif (href := state.pop("refresh_results", None)) and href == state.get("url"):
-        asyncio.ensure_future(perform(visit, (href, True)))
+    elif href := state.get("refresh_results"):
+        asyncio.ensure_future(
+            refresh_visible_results(
+                state, href, lambda: bool(document.hidden), lambda target: perform(visit, (target, True))
+            )
+        )
 
 
 document.addEventListener("visibilitychange", create_proxy(visibility_changed))

@@ -250,8 +250,12 @@ async def perform(fn, args, trigger=None, *, keep_view=False, preserve_on_error=
     if trigger and trigger.id == "profile-open" and state.get("profile") and prior_url == current_url():
         keep_focus_id = "my-name" if focused in (trigger, document.body) else str(focused.id)
     render()
-    if state.pop("reader_latest", None) and (conversation := document.querySelector(".reader-conversation")):
-        conversation.scrollTop = conversation.scrollHeight
+    if conversation := document.querySelector(".reader-conversation"):
+        if state.pop("reader_latest", None):
+            conversation.scrollTop = conversation.scrollHeight
+        elif (index := state.pop("reader_selected_turn", None)) is not None:
+            if turn := conversation.children.item(index):
+                conversation.scrollTop = turn.offsetTop + turn.offsetHeight - conversation.clientHeight
     if state.get("url") != prior_url and (heading := document.querySelector("article h1")):
         heading.setAttribute("tabindex", "-1")
         heading.focus()

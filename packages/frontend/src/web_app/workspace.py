@@ -22,7 +22,7 @@ from editor_contract import (
     TITLE_MAX,
     TITLE_REQUIRED,
 )
-from intake_ui import draw_imported_files, file_list, import_form, imported_files
+from intake_ui import draw_imported_files, file_list, import_form, imported_files, update_destination
 from js import Event, Uint8Array, document, window
 from markdown_import import (
     attachment_spans,
@@ -810,6 +810,13 @@ def reader_attachment_button(name, doc, *, inline_label=None, quoted=False):
                     else:
                         alias.removeAttribute("aria-busy")
 
+            if not inline_label and (side := trigger.closest(".reading-side")):
+                bounds = trigger.getBoundingClientRect()
+                limit = min(window.innerHeight, side.getBoundingClientRect().bottom)
+                status = trigger.nextElementSibling
+                if bounds.bottom > 0 and bounds.top < limit and status.getBoundingClientRect().bottom > limit:
+                    status.scrollIntoView(False)
+
         show("loading", "取得中…")
         try:
             await download(doc["document"], name, False, doc["id"])
@@ -1157,7 +1164,7 @@ def edit_page():
         return
     if state["projects"]:
         pending_create = {}
-        with t.details(classes="panel create", data_edit="true"):
+        with t.details(classes="panel create", data_edit="true", on_change=update_destination):
             t.summary("文書を作成")
             choices("project", "プロジェクト", [(g["id"], g["name"]) for g in state["projects"]], required=True)
             with t.details(on_input=update_summary):

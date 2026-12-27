@@ -21,6 +21,14 @@ def test_screen_route_inventory(tmp_path, expected_error):
     assert {(row[4], row[5]) for row in rows}.isdisjoint(NON_SCREEN)
     assert all(row[7] == spec["paths"][row[5]][row[4].lower()]["x-fumitsugi-permission"] for row in rows)
     assert any(row[4:6] == ("GET", "/api/catalog") and row[1] == "画面遷移時の自動読込" for row in rows)
+    assert {
+        row[5]
+        for row in rows
+        if row[0] == "文書"
+        and "会話の引用版を再認可" in row[1]
+        and row[3] == "recheck_reader_citations"
+        and row[4] == "GET"
+    } == {"/api/catalog", "/api/documents"}
     assert any(row[4:6] == ("GET", "/api/audit-records") and "手動検索" in row[1] for row in rows)
     assert any(
         row[0] == "編集・承認"
@@ -325,6 +333,12 @@ def test_reader_journey_receipt(expected_error):
             4
         ].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[5] == "reader-question-new")[4].remove("SELECT rev"),
+        lambda rows: rows.remove(
+            next(row for row in rows if row[5] == "reader-question-old" and row[2] == "/api/catalog")
+        ),
+        lambda rows: next(row for row in rows if row[5] == "reader-question-new" and row[2] == "/api/catalog")[
+            4
+        ].append("UPDATE doc"),
         lambda rows: next(row for row in rows if row[5] == "reader-favorite-remove" and row[1] == "PUT")[4].append(
             "DELETE doc"
         ),

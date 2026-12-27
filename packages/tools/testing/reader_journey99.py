@@ -18,7 +18,7 @@ ACTIONS = {
     "reader-search": REF_AUTO + Counter({("POST", "/api/search", 200, ""): 1}),
     "reader-search-open": AUTO + Counter({("GET", DOC, 200, SEARCH): 1}),
     "reader-favorite-add": Counter({("PUT", SHELF_WRITE, 200, ""): 1}),
-    "reader-question-old": Counter({("POST", "/api/answers", 200, ""): 1}),
+    "reader-question-old": Counter({("POST", "/api/answers", 200, ""): 1, ("GET", "/api/catalog", 200, REF): 1}),
     "reader-cite-old": REF_AUTO + Counter({("GET", DOC, 200, REV): 1}),
     "reader-cite-stale": REF_AUTO
     + Counter({("GET", DOC, 404, REV): 1, ("GET", "/api/catalog", 200, "number=1"): 1}),
@@ -26,7 +26,7 @@ ACTIONS = {
     - Counter({("GET", "/api/catalog", 200, ""): 1})
     + Counter({("GET", "/api/catalog", 200, SPACE): 1}),
     "reader-open-new": AUTO + Counter({("GET", DOC, 200, ""): 1}),
-    "reader-question-new": Counter({("POST", "/api/answers", 200, ""): 1}),
+    "reader-question-new": Counter({("POST", "/api/answers", 200, ""): 1, ("GET", "/api/catalog", 200, REF): 1}),
     "reader-cite-new": REF_AUTO + Counter({("GET", DOC, 200, REV): 1}),
     "reader-favorite-list": REF_AUTO + Counter({("GET", SHELF_ROUTE, 200, SHELF): 1}),
     "reader-favorite-remove": REF_AUTO
@@ -72,7 +72,7 @@ def expected_writes(action, route):
 
 def required_reads(route):
     _, path, _, query = route
-    if path == "/api/catalog" and query == SPACE:
+    if path == "/api/catalog" and query in (SPACE, REF):
         return CORE_READS
     if path in ("/api/search", "/api/answers"):
         return CORE_READS | {"SELECT index"}

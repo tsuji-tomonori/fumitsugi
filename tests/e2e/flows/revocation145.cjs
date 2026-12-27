@@ -73,6 +73,12 @@ async function observeReader({api, owner, viewer, title, document, revision, gui
   await attachmentFlow(viewer,{name,contents,revision});
   const pinnedLocation = viewer.url();
   await snapshot(viewer,"authorized-same-revision");
+  // 再質問する画面と、失効前の未再確認引用を押す別画面を分離する。
+  const staleViewer=await viewer.context().newPage();
+  await staleViewer.goto(pinnedLocation);
+  await questionFlow(staleViewer,{question,answer,title,version:revision,section:1,document});
+  const stalePanel=staleViewer.locator(".reader-ai");
+  assert.equal(await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).count(),1);
 
   // Keep the same reader page open across the real grant cancellation.
   return async () => {
@@ -98,33 +104,38 @@ async function observeReader({api, owner, viewer, title, document, revision, gui
       if (guideCapture) await guideCapture(viewer,"100-revoked-midread",alert);
       await snapshot(viewer,"denied-same-attachment");
 
+      await viewer.getByRole("button",{name:"原文",exact:true}).click();
       await panel.getByRole("textbox",{name:"質問を入力"}).fill(question);
       noGrounding(await submitFromScreen(
         viewer,panel.getByRole("button",{name:"質問する",exact:true}),"answers",200,
       ));
       await panel.locator(".reader-turn").last().getByRole("heading",{name:"根拠不足",exact:true}).waitFor();
+      assert.equal(await viewer.getByRole("button",{name:"原文",exact:true}).getAttribute("aria-pressed"),"true","[reader-revoked-position]");
+      assert.equal(await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).count(),0,"[reader-revoked-old-answer-hidden]");
+      assert.equal(await panel.getByText(answer,{exact:true}).count(),0);
+      assert.equal(await panel.getByText("引用した版を参照できません。",{exact:true}).count(),1);
       const quoteReads = [];
       const record = request => {
         const url = new URL(request.url());
         if (url.pathname===resource) quoteReads.push(url.searchParams.get("revision"));
       };
-      viewer.on("request",record);
+      staleViewer.on("request",record);
       try {
-        const deniedCitation = viewer.waitForResponse(value=>new URL(value.url()).pathname===resource);
-        await panel.getByRole("button",{name:"引用した版と節を開く",exact:true}).click();
+        const deniedCitation = staleViewer.waitForResponse(value=>new URL(value.url()).pathname===resource);
+        await stalePanel.getByRole("button",{name:"引用した版と節を開く",exact:true}).click();
         const denied = await deniedCitation;
         assert.equal(denied.status(),404);
         pin(denied);
-        await viewer.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}).waitFor();
-        await viewer.waitForURL(/#\/documents$/);
+        await staleViewer.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}).waitFor();
+        await staleViewer.waitForURL(/#\/documents$/);
         assert.deepEqual(quoteReads,[revision]);
-        assert.equal(await viewer.getByText(answer,{exact:true}).count(),0);
-        assert.equal(await viewer.getByRole("button",{name:"添付 · "+name,exact:true}).count(),0);
+        assert.equal(await staleViewer.getByText(answer,{exact:true}).count(),0);
+        assert.equal(await staleViewer.getByRole("button",{name:"添付 · "+name,exact:true}).count(),0);
         assert.equal(downloads,0);
-        if (guideCapture) await guideCapture(viewer,"100-revoked-citation",viewer.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}));
-        await snapshot(viewer,"denied-same-citation");
+        if (guideCapture) await guideCapture(staleViewer,"100-revoked-citation",staleViewer.getByText("引用した版を参照できません。別の版への切り替えは行いません。",{exact:true}));
+        await snapshot(staleViewer,"denied-same-citation");
       } finally {
-        viewer.off("request",record);
+        staleViewer.off("request",record);
       }
 
       // Revocation affects the reader, not the published revision or other eligible users.
@@ -137,6 +148,7 @@ async function observeReader({api, owner, viewer, title, document, revision, gui
     } finally {
       viewer.off("download",count);
       await shelfPage.close();
+      await staleViewer.close();
     }
   };
 }
