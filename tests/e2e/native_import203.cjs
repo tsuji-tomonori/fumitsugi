@@ -27,11 +27,55 @@ module.exports=async function nativeImport203(browser,origin,width,external,erro
     assert.equal(await n("file").getAttribute("aria-invalid"),"true");assert.equal(await n("file").evaluate(e=>document.activeElement===e),true);
     assert.equal(await body.inputValue(),original);assert.equal(await book(),null);assert.deepEqual(writes,[]);
     if(await page.locator("#keep-files").count())await page.locator("#keep-files").selectOption(["原本.xlsx"]);
-    const read=async(name,key,mimeType)=>{await n("file").setInputFiles({name,mimeType,buffer:Buffer.from(fixtures[key],"base64")});await button("ファイル内容を確認").click();await page.waitForFunction(()=>{const text=document.querySelector("#native-import-status").textContent;return !document.querySelector("#native-import-read").disabled && text!=="" && !text.startsWith("選択したファイルを確認") && !text.startsWith("ファイルを解析しています")});};
+    const readBytes=async(name,buffer,mimeType)=>{await n("file").setInputFiles({name,mimeType,buffer});await button("ファイル内容を確認").click();await page.waitForFunction(()=>{const text=document.querySelector("#native-import-status").textContent;return !document.querySelector("#native-import-read").disabled && text!=="" && !text.startsWith("選択したファイルを確認") && !text.startsWith("ファイルを解析しています")});};
+    const read=(name,key,mimeType)=>readBytes(name,Buffer.from(fixtures[key],"base64"),mimeType);
     await read("破損.xlsx","broken","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");assert.match(await n("status").innerText(),/破損|暗号化|未対応/);
     if(mobile)await capture(page,"native-import-damaged-320",n("status"));else await capture(page,"native-import-damaged",n("status"));
     assert.equal(await body.inputValue(),original);assert.equal(await book(),null);
     await coverage.checkpoint("import-"+width+"-corrupt",page);
+    const securityDraft=await api(resource+"/personal-draft","GET",undefined,writer),securityBook=await book(),securityExternal=external.length;
+    const xlsxMime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    async function unchanged(){
+      assert.equal(await body.inputValue(),original);assert.deepEqual(await book(),securityBook);
+      assert.deepEqual(await api(resource+"/personal-draft","GET",undefined,writer),securityDraft);
+      const view=await api(resource,"GET",undefined,reader);
+      assert.equal(view.id,old.id);assert.deepEqual(view.sections,old.sections);assert.deepEqual(view.spreadsheet,old.spreadsheet);
+      assert.deepEqual(view.attachments,old.attachments);
+      assert.deepEqual(await (await request(resource+"/attachments/"+encodeURIComponent("原本.xlsx"),"GET",undefined,reader)).body(),Buffer.from(fixtures.xlsx,"base64"));
+      assert.deepEqual(writes,[],"[import-security-no-write]");assert.equal(external.length,securityExternal,"[import-security-no-external]");
+    }
+    async function cancelSecurity(){
+      await button("ファイル取込を取消").click();
+      assert.match(await n("status").innerText(),/取り込みを取り消しました/);
+      assert.equal(await n("file").evaluate(el=>el.files.length),0);assert.equal(await n("preview").innerText(),"");
+      assert.equal(await n("apply").isDisabled(),true);await unchanged();
+    }
+    // Real file chooser and parser refusal; no external endpoint is contacted.
+    for(const [key,message] of [
+      ["external",/文書参照が不正/],["macro",/マクロ付き/],["traversal",/安全に展開できない/],
+      ["expanded",/展開容量または構成が上限/],["crc",/圧縮データが破損/]
+    ]){
+      const raw=Buffer.from(fixtures.security[key],"base64");
+      await readBytes(key+".xlsx",raw,xlsxMime);
+      assert.match(await n("status").innerText(),message,"[import-security-refused] "+key);
+      assert.equal(await n("xlsx").isVisible(),false);assert.equal(await n("preview").innerText(),"");
+      assert.equal(await n("apply").isDisabled(),true);assert.equal(await n("loss").isChecked(),false);
+      assert.deepEqual(Buffer.from(await n("file").evaluate(async el=>Array.from(new Uint8Array(await el.files[0].arrayBuffer())))),raw);
+      await unchanged();await cancelSecurity();
+    }
+    const unknown=Buffer.from(fixtures.security.unknown,"base64");
+    await readBytes("unknown.xlsx",unknown,xlsxMime);await n("sheet").selectOption("明細 1");
+    await n("range").fill("A1:B1");await button("取込プレビューを作成").click();
+    assert.match(await n("status").innerText(),/確定できない項目/,"[import-unknown-blocked]");
+    assert.match(await n("issues").innerText(),/A1.*確定値不明.*取込不可/);
+    const unknownPreview=await n("preview").innerText();
+    assert.match(unknownPreview,/r1\/c1: blank(?: |\n|$)/);
+    assert.doesNotMatch(unknownPreview,/r1\/c1: number 0/);
+    assert.match(unknownPreview,/r1\/c2: number 7/);
+    assert.equal(await n("apply").isDisabled(),true);
+    assert.equal(await n("loss").isChecked(),false);assert.equal(await n("loss").getAttribute("aria-required"),null);
+    assert.deepEqual(Buffer.from(await n("file").evaluate(async el=>Array.from(new Uint8Array(await el.files[0].arrayBuffer())))),unknown);
+    await unchanged();await cancelSecurity();
     await read("原本.xlsx","xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     assert.equal(await n("sheet").locator("option").count(),2,await n("status").innerText());await n("sheet").selectOption("別シート");assert.equal(await n("range").inputValue(),"A1");await button("取込プレビューを作成").click();assert.match(await n("preview").innerText(),/number 99/);
     if(mobile)await capture(page,"native-import-other-sheet-320",n("preview"));else await capture(page,"native-import-other-sheet",n("preview"));
@@ -120,9 +164,11 @@ module.exports=async function nativeImport203(browser,origin,width,external,erro
     if(mobile)await capture(page,"native-import-cancelled-320",n("status"));else await capture(page,"native-import-cancelled",n("status"));
     assert.deepEqual((await api(resource,"GET",undefined,reader)).attachments,old.attachments);assert.deepEqual(await (await request(resource+"/attachments/"+encodeURIComponent("原本.xlsx"),"GET",undefined,reader)).body(),Buffer.from(fixtures.xlsx,"base64"));
     const saving=page.waitForResponse(r=>r.url().endsWith("/personal-draft")&&r.request().method()==="PUT");await button("下書きを保存").click();let response=await saving;assert.equal(response.status(),200,await response.text());
+    assert.equal(writes.length,1,"[import-security-explicit-draft-only]");assert.ok(writes[0].endsWith("/personal-draft"));
     const draft=(await api(resource+"/personal-draft","GET",undefined,writer)).draft;assert.equal(draft.spreadsheet.tables.length,3);
     assert.deepEqual(draft.attachments,attachments);assert.equal((await api(resource,"GET",undefined,reader)).id,initial.published);
     await button("公開申請へ").click();const submitted=page.waitForResponse(r=>r.url().endsWith("/revisions")&&r.request().method()==="POST");await button("申請する").click();response=await submitted;assert.equal(response.status(),201,await response.text());const pending=await response.json();
+    assert.equal(writes.length,2,"[import-security-explicit-publication-only]");assert.ok(writes[1].endsWith("/revisions"));
     assert.equal((await api(resource,"GET",undefined,reader)).id,initial.published);
     const approved=await api(resource+"/votes","POST",{revision:pending.draft,expected:pending.sequence,accept:true},reviewer),view=await api(resource,"GET",undefined,reader);assert.deepEqual(view.spreadsheet,draft.spreadsheet);assert.deepEqual(view.attachments,old.attachments);assert.deepEqual(await (await request(resource+"/attachments/"+encodeURIComponent("原本.xlsx"),"GET",undefined,reader)).body(),Buffer.from(fixtures.xlsx,"base64"));
     await coverage.checkpoint("import-"+width+"-submitted",page);

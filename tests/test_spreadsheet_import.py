@@ -43,6 +43,41 @@ def package(sheet=None, additions=None, omit=()):
     return stream.getvalue()
 
 
+def security_packages():
+    """Small, synthetic real ZIPs; a declared expansion limit needs no huge decompressed payload."""
+    import struct
+
+    result = {
+        "external": package(
+            additions={
+                "_rels/.rels": f'<Relationships xmlns="{PKG}"><Relationship Id="r" Type="{REL}/officeDocument" Target="https://example.invalid/x" TargetMode="External"/></Relationships>'
+            }
+        ),
+        "macro": package(
+            additions={
+                "[Content_Types].xml": f'<Types xmlns="{CTS}"><Override PartName="/xl/workbook.xml" ContentType="macroEnabled"/></Types>'
+            }
+        ),
+        "traversal": package(additions={"../escape": "x"}),
+        "unknown": package(
+            f'<worksheet xmlns="{NS}"><dimension ref="A1:B1"/><sheetData><row r="1">'
+            '<c r="A1"><f>UNKNOWN()</f></c><c r="B1"><v>7</v></c></row></sheetData></worksheet>'
+        ),
+    }
+    # Modify only the central directory's stated uncompressed size, never allocate that size.
+    raw = bytearray(package())
+    central = raw.find(b"PK\x01\x02")
+    struct.pack_into("<I", raw, central + 24, imp.MAX_EXPANDED + 1)
+    result["expanded"] = bytes(raw)
+    # Keep ZIP headers/CRC intact and change one byte of the stored first member.
+    raw = bytearray(package())
+    local = raw.find(b"PK\x03\x04")
+    name_length, extra_length = struct.unpack_from("<HH", raw, local + 26)
+    raw[local + 30 + name_length + extra_length] ^= 1
+    result["crc"] = bytes(raw)
+    return result
+
+
 def lookup(sheet, r, c):
     return next(v for v in sheet["cells"] if v["row"] == f"r{r}" and v["column"] == f"c{c}")
 
@@ -164,6 +199,22 @@ def test_spreadsheet_import_security_bounds_and_no_unknown_cache(expected_error)
     for raw in invalids:
         with expected_error(ValueError):
             imp.Xlsx(raw)
+    cases = security_packages()
+    for key, message in (
+        ("external", "文書参照が不正"),
+        ("macro", "マクロ付き"),
+        ("traversal", "安全に展開できない"),
+        ("expanded", "展開容量または構成が上限"),
+        ("crc", "圧縮データが破損"),
+    ):
+        with expected_error(ValueError, match=message):
+            imp.Xlsx(cases[key])
+    blocked = imp.Xlsx(cases["unknown"]).preview("明細 1", "A1:B1")
+    assert blocked["blocked"] and "確定値不明" in str(blocked["issues"])
+    assert lookup(blocked["sheet"], 1, 1)["input"] == {"kind": "blank", "value": None}
+    assert lookup(blocked["sheet"], 1, 2)["input"] == {"kind": "number", "value": 7}
+    with expected_error(ValueError, match="取込不可"):
+        imp.accepted(blocked, True)
     parsed = imp.Xlsx(package())
     for bounds in ("A1:Z9999999", "A1:Z1000", "B2:A1", "A0", "A1:B2:C3"):
         with expected_error(ValueError):
@@ -366,6 +417,7 @@ def test_spreadsheet_import_fixture_exact():
 
     data = json.loads(Path("tests/e2e/native_import_fixture.json").read_text())
     assert base64.b64decode(data["xlsx"]) == package()
+    assert {key: base64.b64decode(raw) for key, raw in data["security"].items()} == security_packages()
     csv = imp.csv_rows(base64.b64decode(data["utf8"]), "utf-8-sig", ",")
     assert imp.csv_rows(base64.b64decode(data["cp932"]), "cp932", ",") == csv
     assert csv[1][0] == "001" and csv[2][1] == "=1+2"
