@@ -156,6 +156,7 @@ GUIDE_GAP_CASES = [
     "foreign-reference-before-save",
     "formula-structure-protected",
     "atomic-object-write-retry",
+    "managed-table-removal-readback",
 ]
 BATCH_SCRIPT = Path("tests/e2e/native_batch193.cjs")
 BATCH_CASES = ["batch-1280", "batch-320"]

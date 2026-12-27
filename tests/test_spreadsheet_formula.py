@@ -212,7 +212,7 @@ def test_formula_dependencies_and_reference_operations(expected_error):
 
 
 def test_formula_resource_and_boundary_limits(expected_error, monkeypatch):
-    """時間を測るのでなく演算・参照・依存・式数を実際の上限で確定停止する。"""
+    """時間・演算・参照・依存・式数の上限で確定停止し、計算前の結果と入力を保持する。"""
     from packages.model.src import spreadsheet_formula as model
 
     g = grid()
@@ -238,3 +238,88 @@ def test_formula_resource_and_boundary_limits(expected_error, monkeypatch):
     with expected_error(FormulaLimit):
         g.write("=A2", kind="formula")
     assert g.sheet == before
+
+    from packages.model.src import spreadsheet_workbook as book
+
+    monkeypatch.setattr(model, "MAX_DEPTH", 48)
+    monkeypatch.setattr(model, "MAX_OPERATIONS", 100_000)
+    assert model.MAX_SECONDS == 5
+    tick = [100.0]
+    if hasattr(monkeypatch, "set_deadline_clock"):
+        monkeypatch.set_deadline_clock(model, tick)
+    else:
+        monkeypatch.setattr(model, "monotonic", lambda: tick[0])
+    calc = Calculator(g.sheet)
+    tick[0] = 104.999
+    calc.spend()
+    tick[0] = 105.0
+    with expected_error(FormulaLimit, match="計算時間"):
+        calc.spend()
+    with expected_error(FormulaLimit, match="計算時間"):
+        calc.lookup((0, 0))
+    with expected_error(FormulaLimit, match="計算時間"):
+        calc.calculate()
+
+    # 一つ目の式を計算済みでも後続の期限超過時は、元セル・構文/値キャッシュを確定しない。
+    tick[0] = 100.0
+    candidate = copy.deepcopy(g.sheet)
+    source = copy.deepcopy(candidate)
+    syntax, values = {}, {}
+
+    def expire_after(patch, target, name):
+        if hasattr(patch, "observe_deadline_after"):
+            patch.observe_deadline_after(target, name, tick, 105.0)
+            return
+        original = getattr(target, name)
+
+        def observe(instance, *args, **kwargs):
+            result = original(instance, *args, **kwargs)
+            assert instance.memo
+            tick[0] = 105.0
+            return result
+
+        patch.setattr(target, name, observe)
+
+    with monkeypatch.context() as m:
+        expire_after(m, Calculator, "remember_simple")
+        with expected_error(FormulaLimit, match="計算時間"):
+            model.recalculate_owned(candidate, syntax, values)
+    assert candidate == source and syntax == {} and values == {}
+    tick[0] = 100.0
+    recalculated, _, _ = model.recalculate_owned(candidate, syntax, values)
+    assert model.equivalent(recalculated) and syntax
+    assert source == g.sheet
+
+    # UIの実書込入口でも保存する表の内容とキャッシュを失わず、同じ入力で訂正できる。
+    original_table = copy.deepcopy(g.table)
+    original_syntax = copy.deepcopy(g._syntax_cache)
+    original_values = copy.deepcopy(g._arithmetic_cache)
+    g.select(2, 0)
+    with monkeypatch.context() as m:
+        expire_after(m, Calculator, "remember_simple")
+        with expected_error(FormulaLimit, match="計算時間"):
+            g.write("=A2+1", kind="formula")
+    assert (
+        g.table == original_table and g._syntax_cache == original_syntax and g._arithmetic_cache == original_values
+    )
+    tick[0] = 100.0
+    g.write("=A2+1", kind="formula")
+    assert g.cell(2, 0)["result"]["value"] == 3
+
+    # 二つのシートは新しい5秒を取り直さない。1枚目だけ完了しても表全体の確定を拒否する。
+    cross = grid()
+    cross.sheet_rename("元")
+    cross.select(0, 0)
+    cross.write("=2", kind="formula")
+    cross.sheet_add("先", 4, 4)
+    cross.select(0, 0)
+    cross.write("='元'!A1+1", kind="formula")
+    full = copy.deepcopy(cross.table)
+    with monkeypatch.context() as m:
+        expire_after(m, book.SheetCalculator, "calculate")
+        with expected_error(FormulaLimit, match="計算時間"):
+            book.recalculate(cross.table)
+    assert cross.table == full
+    tick[0] = 100.0
+    restored, _, _ = book.recalculate(cross.table)
+    assert book.equivalent(restored) and restored == full

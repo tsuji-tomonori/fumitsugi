@@ -199,6 +199,10 @@ def candidate(sheet, issues, blocked=False):
     return {"sheet": sheet, "issues": issues, "blocked": blocked}
 
 
+class CsvEncodingError(ValueError):
+    """CSVの厳密デコード失敗。内容・構文の不正とは別に扱う。"""
+
+
 def csv_rows(raw, encoding, delimiter):
     check_raw(raw)
     if encoding not in ("utf-8-sig", "cp932") or delimiter not in (",", "\t", ";"):
@@ -218,7 +222,9 @@ def csv_rows(raw, encoding, delimiter):
         if len(rows) * len(rows[0]) > MAX_CELLS:
             raise ValueError("CSVは5,000セル以内です。")
         return rows
-    except (UnicodeError, csv.Error) as exc:
+    except UnicodeError as exc:
+        raise CsvEncodingError("CSVの文字コードまたは引用符を確認してください。") from exc
+    except csv.Error as exc:
         raise ValueError("CSVの文字コードまたは引用符を確認してください。") from exc
 
 

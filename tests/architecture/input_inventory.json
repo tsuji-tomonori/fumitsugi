@@ -950,9 +950,15 @@
         "unless_any",
         "無効化時の既存経路（隠し欄）"
       ],
-      "form_fields": [],
-      "contract": "順次／構造化PlanStageを別々に検証。段階最大32、段階ID一意・担当・先行・適用/除外条件それぞれを検証し循環・未知担当を拒否。無効化時は既存経路を変更しない。",
-      "non_form_reason": "構造化経路をフォームから生成し、グラフ行の検査をapproval_uiとAPIで共有。テンプレートの5入力名も静的列挙。",
+      "form_fields": [
+        "graph-id",
+        "graph-assignee",
+        "graph-after",
+        "graph-when_any",
+        "graph-unless_any"
+      ],
+      "contract": "順次／構造化ApprovalStageを別々に検証。段階最大32、段階ID・担当だけ必須、先行・適用/除外条件は任意。API定義の長さ・件数・形式・既定値を生成し、不正入力は該当行/欄へ戻す。循環・未知担当を拒否し、無効化時は既存経路を変更しない。",
+      "non_form_reason": "方式と無効化時の既存経路は送信形状の選択／保持用。グラフ行の5入力は生成契約へ対応。",
       "evidence": [
         "tests/e2e/flows/approval_graph105.cjs#data-graph-field",
         "tests/e2e/flows/approval_graph_layers105.cjs#data-graph-field",
@@ -971,7 +977,17 @@
         "tests/e2e/flows/approval_graph_layers105.cjs#page,panel,\"access-order\"",
         "tests/e2e/flows/graph_input_bounds115.cjs#[graph-disabled-retains-stored]",
         "tests/e2e/flows/approval_graph105.cjs#[graph-disabled-no-write]",
-        "tests/test_approval_graph.py#test_joint_graph_native_off_transition"
+        "tests/test_approval_graph.py#test_joint_graph_native_off_transition",
+        "tests/architecture/test_input_inventory.py#verify_graph_stage_input_contract",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-required-markers]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-invalid-field-focus]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-hidden-mode-input]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-marker-negative-control]",
+        "tests/e2e/flows/graph_input_bounds115.cjs#[graph-write-negative-control]",
+        "tests/e2e/flows/approval_graph_layers105.cjs#[graph-policy-single-in-flight]",
+        "tests/e2e/flows/approval_graph_layers105.cjs#[graph-policy-cancel-kept]",
+        "tests/e2e/flows/approval_graph_layers105.cjs#[graph-policy-cancel-readback]",
+        "tests/e2e/flows/approval_graph_layers105.cjs#[graph-policy-cancel-no-write]"
       ],
       "remaining": [
         "公式CI同一版の全体実行・本番有効化は未確認。"
@@ -1384,11 +1400,14 @@
         "tests/e2e/native_functions195.cjs#query.fill(\"条件集計\")",
         "tests/e2e/native_functions195.cjs#choice.selectOption(\"XLOOKUP\")",
         "tests/e2e/native_functions195.cjs#query.fill(\"不存在\")",
+        "tests/e2e/native_functions195.cjs#[function-choice-focus]",
+        "tests/e2e/native_functions195.cjs#[function-choice-required]",
+        "tests/e2e/native_functions195.cjs#[function-catalog-example]",
         "tests/test_native_spreadsheets.py#test_native_clock_formula_revision_snapshot_http",
         "tests/test_native_spreadsheets.py#test_native_value_schema_contract"
       ],
       "remaining": [
-        "全41関数候補を個別に実UIで選択／挿入する試験、実OSのIME、公式CI同一版・本番有効化は未確認。"
+        "実Chrome1280/320で41候補それぞれを選択・独立の期待式と挿入例を照合・取消し、0件時の必須表示・候補欄復帰・検索語保持・無送信を検証。実OSのIME、公式CI同一版・本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",
@@ -1880,7 +1899,7 @@
         "tests/e2e/native_rules201.cjs#[rule-formula-valid-limit]"
       ],
       "remaining": [
-        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。全選択肢型・2,000文字式の実UI正例・実OS IME・公式CI同一版・本番有効化は未確認。",
+        "実Chrome1280/320で式2,001文字/選択肢101の拒否・入力保持/無送信、100選択肢への訂正と保存を確認。正しい2,000文字式・2,001拒否は純モデルでも確認。整数下限・上限の小数、文字数の負値・8,001をそれぞれ該当欄に返す回帰を追加。全選択肢型・実OS IME・公式CI同一版・本番有効化は未確認。",
         "QA336実Chrome1280/320で実入力規則拒否を当該セル入力へ返し、値保持/無送信/正常訂正と保護の業務拒否を区別。 公式同版CI・本番有効化は未確認。",
         "QA358実Chrome1280/320で既存2,001拒否後、正当2,000文字の条件式を実入力/適用・セル判定・下書き値読取まで確認。実OS IME・公式同版CI・本番有効化は未確認。"
       ],
@@ -2124,10 +2143,13 @@
         "tests/e2e/native_import203.cjs#n(\"header\").uncheck()",
         "tests/e2e/native_import203.cjs#n(\"delimiter\").selectOption(\"semicolon\")",
         "tests/e2e/native_import203.cjs#native-import-column-2\").selectOption(\"number\")",
-        "tests/test_spreadsheet_import.py#test_spreadsheet_import_csv_encodings_typed_literals"
+        "tests/test_spreadsheet_import.py#test_spreadsheet_import_csv_encodings_typed_literals",
+        "tests/e2e/native_import203.cjs#[import-csv-encoding-focus]",
+        "tests/e2e/native_import203.cjs#[import-csv-type-invalidate]",
+        "tests/e2e/native_import203.cjs#[import-csv-no-old-consent]"
       ],
       "remaining": [
-        "全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
+        "実Chrome1280/320でデコード不一致を文字コード欄へ復帰し、型条件変更・元へ戻す操作でも旧プレビューと同意を失効、再確認後のみ取込・同一原本・無送信を確認。全組合せ・最大値の実UI、実ファイルピッカー・OS差、公式同一版CIと本番有効化は未確認。"
       ],
       "operations": [
         "POST /api/documents/{key}/revisions",

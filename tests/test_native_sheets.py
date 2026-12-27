@@ -198,6 +198,20 @@ def test_native_sheet_formula_cross_references():
 
     g, source, target, _ = fixture_book()
     assert result(g) == 30 and result(g, 0, 1) == 20
+    # 範囲の両端が同じシートのセルである場合だけ計算する。
+    for expression, expected in (
+        ("=SUM('明細 1'!B2:'明細 1'!B3)", 30),
+        ("=SUM('明細 1'!B2:B3)", 30),
+        ("=SUM('明細 1'!B2:'集計 2'!B3)", "#PARSE!"),
+        ("=SUM('明細 1'!B2:'明細 1'!'明細 範囲')", "#PARSE!"),
+        ("=SUM('明細 1'!B2:2)", "#PARSE!"),
+        ("=SUM('不存在'!B2:B3)", "#REF!"),
+        ("=SUM('明細 1'!'未登録明細')", "#REF!"),
+    ):
+        g.select(6, 3)
+        g.write(expression, kind="formula")
+        assert result(g, 6, 3) == expected, expression
+    g.write("", kind="text")
     g.select(0, 1)
     copied = g.copy_range()
     g.select(1, 1)

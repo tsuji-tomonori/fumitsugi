@@ -197,6 +197,8 @@ def test_input_inventory_matches_declarations(expected_error):
             assert path.startswith("tests/"), evidence
             assert observation in Path(path).read_text(), f"観測根拠の変更・削除: {evidence}"
 
+    verify_graph_stage_input_contract(expected_error)
+
     # 負例: 宣言の追加・削除・動的候補の拡張を見逃さない。
     baseline = inputs("sample", 'def show():\n    field("example", "入力")\n')
     added = inputs("sample", 'def show():\n    field("example", "入力")\n    field("another", "追加")\n')
@@ -260,6 +262,86 @@ def test_input_inventory_matches_declarations(expected_error):
     assert sum(direct.values()) == 3
     with expected_error(ValueError, match="未登録入力.*contenteditable"):
         require_inventory(direct, Counter())
+
+
+def verify_graph_stage_input_contract(expected_error):
+    import re
+    from copy import deepcopy
+
+    from packages.backend.src.schemas import ApprovalStage, RouteSettings
+
+    fields = editor_contract()["FORM_FIELDS"]
+    schema = ApprovalStage.model_json_schema()
+    names = ("id", "assignee", "after", "when_any", "unless_any")
+    for name in names:
+        definition = fields["graph-" + name]
+        prop = schema["properties"][name]
+        assert definition["model"] == ApprovalStage.__name__ and definition["attribute"] == name
+        assert definition["required"] == (name in schema["required"])
+        assert definition["pattern"] == prop.get("pattern")
+        assert definition["maximum"] == prop.get("maxLength")
+        assert definition["maximum_items"] == prop.get("maxItems")
+        assert definition["maximum_item_length"] == prop.get("items", {}).get("maxLength")
+        assert definition["default"] == prop.get("default")
+    routes = RouteSettings.model_json_schema()["properties"]
+    assert (
+        fields["step-order"]["maximum_items"] == routes["steps"]["maxItems"] == routes["access_steps"]["maxItems"]
+    )
+
+    # ブラウザーが使う正本の関数をCPythonで実行し、UIの必須性とエラー位置を照合する。
+    source = FRONT / "approval_ui.py"
+    declarations = {
+        "GraphInputError",
+        "graph_spec",
+        "graph_attrs",
+        "layers",
+        "explain",
+    }
+    tree = ast.parse(source.read_text())
+    selected = [node for node in tree.body if getattr(node, "name", None) in declarations]
+    scope = {"re": re, "FORM_FIELDS": fields}
+    exec(compile(ast.Module(body=selected, type_ignores=[]), str(source), "exec"), scope)
+    for name in names:
+        attrs = scope["graph_attrs"](name)
+        assert attrs["required"] == (name in schema["required"])
+        assert attrs["aria_required"] == ("true" if name in schema["required"] else "false")
+        assert attrs.get("data_max_characters") == schema["properties"][name].get("maxLength")
+    role = {"admin": "管理者"}
+    groups = {f"g{i}" for i in range(33)}
+    first = ApprovalStage(id="s1", assignee="admin").model_dump()
+    second = ApprovalStage(id="s2", assignee="person/reader", after=["s1"]).model_dump()
+    stages = [first, second]
+    assert scope["explain"](stages, role, groups) == [[first], [second]]
+    for index, field, value in (
+        (1, "id", ""),
+        (1, "id", "a" * 25),
+        (1, "id", "s1"),
+        (1, "assignee", ""),
+        (1, "assignee", "unknown"),
+        (1, "assignee", "person/" + "字" * 194),
+        (1, "after", ["s1", "s1"]),
+        (1, "after", ["unregistered"]),
+        (0, "after", ["s2"]),
+        (1, "when_any", ["unknown"]),
+        (1, "unless_any", ["unknown"]),
+        (1, "when_any", sorted(groups)),
+        (1, "unless_any", sorted(groups)),
+    ):
+        invalid = deepcopy(stages)
+        invalid[index][field] = value
+        with expected_error(scope["GraphInputError"]) as error:
+            scope["explain"](invalid, role, groups)
+        assert (error.value.index, error.value.field) == (index, field)
+    invalid = deepcopy(stages)
+    invalid[1].update(when_any=["g1"], unless_any=["g1"])
+    with expected_error(scope["GraphInputError"]) as error:
+        scope["explain"](invalid, role, groups)
+    assert (error.value.index, error.value.field) == (1, "unless_any")
+    too_many = [first | {"id": f"s{i}"} for i in range(33)]
+    with expected_error(scope["GraphInputError"]) as error:
+        scope["explain"](too_many, role, groups)
+    assert (error.value.index, error.value.field) == (32, "id")
+    assert stages == [first, second]
 
 
 def test_native_optional_tool_required_fields(expected_error):
@@ -381,11 +463,29 @@ def test_native_optional_tool_required_fields(expected_error):
 
 
 def test_native_conditional_action_inputs(expected_error):
-    """表計算の条件付き入力は選択中の条件だけ必須にし、正本が拒む値を保持して該当項目へ戻す。"""
+    """表計算の条件付き入力と関数候補は操作に必要な項目を明示し、正本が拒む値を保持して該当項目へ戻す。"""
     from types import SimpleNamespace
 
     from packages.backend.src.spreadsheet import PivotView, ValidationRule
     from packages.model.src import spreadsheet_import, spreadsheet_rules
+    from packages.model.src.spreadsheet_functions import FUNCTIONS
+
+    flow = Path("tests/e2e/native_functions195.cjs").read_text()
+    examples = json.loads(
+        next(
+            line.strip().removeprefix("const examples=").removesuffix(";")
+            for line in flow.splitlines()
+            if line.strip().startswith("const examples=")
+        )
+    )
+    assert examples == {name: "=" + spec[3] for name, spec in FUNCTIONS.items()}
+    for marker in (
+        "function-choice-required",
+        "function-choice-invalid",
+        "function-choice-focus",
+        "function-catalog-example",
+    ):
+        assert flow.count(f"[{marker}]") == 1
 
     class Node:
         def __init__(self, value=""):
@@ -529,6 +629,9 @@ def test_native_conditional_action_inputs(expected_error):
         ("native_sheets202.cjs", "[pivot-foreign-range-focus]"),
         ("native_chart198.cjs", "[chart-source-range-focus]"),
         ("native_import203.cjs", "[import-range-focus]"),
+        ("native_import203.cjs", "[import-csv-encoding-focus]"),
+        ("native_import203.cjs", "[import-csv-type-invalidate]"),
+        ("native_import203.cjs", "[import-csv-no-old-consent]"),
         ("native_export204.cjs", "[export-range-focus]"),
     ):
         assert (Path("tests/e2e") / name).read_text().count(marker) == 1

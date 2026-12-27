@@ -10,6 +10,7 @@ from pyodide.ffi import JsException
 from spreadsheet_import import (
     MAX_FILE,
     TYPE_CHOICES,
+    CsvEncodingError,
     Xlsx,
     accepted,
     csv_preview,
@@ -56,12 +57,15 @@ class FileImport:
         return run
 
     def invalidate(self, _=None):
+        had_preview = self.preview is not None
         self.preview = self.config = None
         self.node("preview").textContent = ""
         self.node("issues").textContent = ""
         self.node("loss").checked = False
         self.loss_required(False)
         self.node("apply").disabled = True
+        if had_preview:
+            self.status("取込条件が変わりました。プレビューを作り直してください。")
 
     def loss_required(self, required):
         checkbox = self.node("loss")
@@ -78,6 +82,7 @@ class FileImport:
         self.filename = ""
         self.invalidate()
         self.node("file").removeAttribute("aria-invalid")
+        self.node("encoding").removeAttribute("aria-invalid")
         self.node("name").removeAttribute("aria-invalid")
         self.node("range").removeAttribute("aria-invalid")
         self.node("sheet").removeAttribute("aria-invalid")
@@ -148,10 +153,18 @@ class FileImport:
     def delimiter(self):
         return {"comma": ",", "tab": "\t", "semicolon": ";"}[str(self.node("delimiter").value)]
 
+    def csv_input(self, parse):
+        encoding = self.node("encoding")
+        encoding.removeAttribute("aria-invalid")
+        try:
+            return parse()
+        except CsvEncodingError as exc:
+            input_error(encoding, str(exc))
+
     def columns(self, _=None):
         self.invalidate()
         self.node("types").replaceChildren()
-        rows = csv_rows(self.raw, str(self.node("encoding").value), self.delimiter())
+        rows = self.csv_input(lambda: csv_rows(self.raw, str(self.node("encoding").value), self.delimiter()))
         for i, name in enumerate(rows[0]):
             holder = document.createElement("div")
             label = document.createElement("label")
@@ -194,7 +207,7 @@ class FileImport:
             checked_input(self.node("range"), lambda: rect(config[3]))
             result = self.excel.preview(*config[2:])
         else:
-            result = csv_preview(self.raw, *config[2:])
+            result = self.csv_input(lambda: csv_preview(self.raw, *config[2:]))
         sheet = result["sheet"]
         values = {(v["row"], v["column"]): v for v in sheet["cells"]}
         # 全セルの型・値・式・表示形式と、結合・列幅情報を確認できる。
@@ -279,7 +292,11 @@ class FileImport:
                 )
             with t.div(id="native-import-csv", hidden=True):
                 t.label("文字コード", for_="native-import-encoding")
-                with t.select(id="native-import-encoding", on_change=self.safe(self.columns)):
+                with t.select(
+                    id="native-import-encoding",
+                    aria_describedby="native-import-status",
+                    on_change=self.safe(self.columns),
+                ):
                     t.option("UTF-8（BOM対応）", value="utf-8-sig")
                     t.option("CP932（Windows日本語）", value="cp932")
                 t.label("区切り", for_="native-import-delimiter")
@@ -292,7 +309,7 @@ class FileImport:
                         id="native-import-header", type="checkbox", checked=True, on_change=self.safe(self.columns)
                     )
                     t.span("1行目は見出し")
-                t.div(id="native-import-types")
+                t.div(id="native-import-types", on_change=self.safe(self.invalidate))
             t.button("取込プレビューを作成", type="button", on_click=self.safe(self.show))
             t.pre(id="native-import-preview", tabindex="0", aria_label="取込結果")
             t.pre(id="native-import-issues", tabindex="0", aria_label="未対応と変換への影響")

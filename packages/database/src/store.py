@@ -44,6 +44,145 @@ CATALOG_DSQL = (
 )
 
 
+CATALOG_SUMMARY_SQLITE = (
+    "SELECT id,version,json_object('id',json_extract(payload,'$.id'),"
+    "'project',json_extract(payload,'$.project'),'owner',json_extract(payload,'$.owner'),"
+    "'published',json_extract(payload,'$.published'),'draft',json_extract(payload,'$.draft'),"
+    "'paused',json_extract(payload,'$.paused'),'viewers',json_extract(payload,'$.viewers')) "
+    "FROM entries WHERE kind=? AND id>? AND "
+    "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+    "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+    "ELSE 1 END ORDER BY id LIMIT ?"
+)
+CATALOG_SUMMARY_DSQL = (
+    "SELECT id,version,jsonb_build_object('id',payload::jsonb->'id',"
+    "'project',payload::jsonb->'project','owner',payload::jsonb->'owner',"
+    "'published',payload::jsonb->'published','draft',payload::jsonb->'draft',"
+    "'paused',payload::jsonb->'paused','viewers',payload::jsonb->'viewers')::text "
+    "FROM entries WHERE kind=? AND id>? AND "
+    "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+    "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE TRUE END ORDER BY id LIMIT ?"
+)
+
+
+CATALOG_COUNTS_SQLITE = (
+    "SELECT json_extract(payload,'$.project'),"
+    "COUNT(CASE WHEN COALESCE(json_extract(payload,'$.paused'),0)=0 "
+    "AND json_extract(payload,'$.published')<>'' THEN 1 END),"
+    "COUNT(CASE WHEN COALESCE(json_extract(payload,'$.paused'),0)=0 "
+    "AND json_extract(payload,'$.published')<>'' AND json_extract(payload,'$.owner')=? THEN 1 END),"
+    "COUNT(CASE WHEN json_extract(payload,'$.draft')<>'' THEN 1 END),"
+    "SUM(CASE WHEN json_extract(payload,'$.id')=id "
+    "AND json_type(payload,'$.project')='text' AND json_type(payload,'$.owner')='text' "
+    "AND COALESCE(json_type(payload,'$.published'),'null') IN ('text','null') "
+    "AND COALESCE(json_type(payload,'$.draft'),'null') IN ('text','null') "
+    "AND COALESCE(json_type(payload,'$.paused'),'null') IN ('true','false','null') "
+    "AND json_type(payload,'$.viewers')='array' "
+    "AND NOT EXISTS (SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.type<>'text' OR viewer.value NOT IN (SELECT value FROM json_each(?))) "
+    "THEN 0 ELSE 1 END) FROM entries WHERE kind='doc' AND "
+    "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+    "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+    "ELSE 1 END GROUP BY 1 ORDER BY 1"
+)
+CATALOG_COUNTS_DSQL = (
+    "SELECT payload::jsonb->>'project',"
+    "COUNT(CASE WHEN COALESCE(payload::jsonb->>'paused','false')='false' "
+    "AND payload::jsonb->>'published'<>'' THEN 1 END),"
+    "COUNT(CASE WHEN COALESCE(payload::jsonb->>'paused','false')='false' "
+    "AND payload::jsonb->>'published'<>'' AND payload::jsonb->>'owner'=? THEN 1 END),"
+    "COUNT(CASE WHEN payload::jsonb->>'draft'<>'' THEN 1 END),"
+    "SUM(CASE WHEN payload::jsonb->>'id'=id "
+    "AND jsonb_typeof(payload::jsonb->'project')='string' AND jsonb_typeof(payload::jsonb->'owner')='string' "
+    "AND COALESCE(jsonb_typeof(payload::jsonb->'published'),'null') IN ('string','null') "
+    "AND COALESCE(jsonb_typeof(payload::jsonb->'draft'),'null') IN ('string','null') "
+    "AND COALESCE(jsonb_typeof(payload::jsonb->'paused'),'null') IN ('boolean','null') "
+    "AND CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN NOT EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE jsonb_typeof(viewer.value)<>'string' OR viewer.value #>> '{}' NOT IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE FALSE END THEN 0 ELSE 1 END) FROM entries WHERE kind='doc' AND "
+    "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+    "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE TRUE END GROUP BY 1 ORDER BY 1"
+)
+CATALOG_KEYS_SQLITE = (
+    "SELECT id,version FROM entries WHERE kind='doc' AND "
+    "json_extract(payload,'$.project') IN (SELECT value FROM json_each(?)) AND "
+    "(json_extract(payload,'$.owner')=? OR json_extract(payload,'$.project') IN (SELECT value FROM json_each(?))) AND "
+    "COALESCE(json_extract(payload,'$.paused'),0)=0 AND json_extract(payload,'$.published')<>'' AND "
+    "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+    "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+    "ELSE 1 END ORDER BY id LIMIT ? OFFSET ?"
+)
+CATALOG_KEYS_DSQL = (
+    "SELECT id,version FROM entries WHERE kind='doc' AND "
+    "payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+    "(payload::jsonb->>'owner'=? OR payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb))) AND "
+    "COALESCE(payload::jsonb->>'paused','false')='false' AND payload::jsonb->>'published'<>'' AND "
+    "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+    "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE TRUE END ORDER BY id LIMIT ? OFFSET ?"
+)
+
+
+CATALOG_REVERSE_KEYS_SQLITE = (
+    "SELECT id,version FROM entries WHERE kind='doc' AND "
+    "json_extract(payload,'$.project') IN (SELECT value FROM json_each(?)) AND "
+    "(json_extract(payload,'$.owner')=? OR json_extract(payload,'$.project') IN (SELECT value FROM json_each(?))) AND "
+    "COALESCE(json_extract(payload,'$.paused'),0)=0 AND json_extract(payload,'$.published')<>'' AND "
+    "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+    "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+    "ELSE 1 END ORDER BY id DESC LIMIT ? OFFSET ?"
+)
+
+CATALOG_REVERSE_KEYS_DSQL = (
+    "SELECT id,version FROM entries WHERE kind='doc' AND "
+    "payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+    "(payload::jsonb->>'owner'=? OR payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb))) AND "
+    "COALESCE(payload::jsonb->>'paused','false')='false' AND payload::jsonb->>'published'<>'' AND "
+    "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+    "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE TRUE END ORDER BY id DESC LIMIT ? OFFSET ?"
+)
+
+CATALOG_REFERENCE_KEYS_SQLITE = (
+    "SELECT id,version FROM entries WHERE kind='doc' AND id IN (SELECT value FROM json_each(?)) AND "
+    "json_extract(payload,'$.project') IN (SELECT value FROM json_each(?)) AND "
+    "COALESCE(json_extract(payload,'$.paused'),0)=0 AND json_extract(payload,'$.published')<>'' AND "
+    "CASE WHEN json_type(payload,'$.viewers')='array' THEN "
+    "json_array_length(payload,'$.viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM json_each(payload,'$.viewers') AS viewer "
+    "WHERE viewer.value IN (SELECT value FROM json_each(?))) "
+    "ELSE 1 END ORDER BY id LIMIT 200"
+)
+CATALOG_REFERENCE_KEYS_DSQL = (
+    "SELECT id,version FROM entries WHERE kind='doc' AND id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+    "payload::jsonb->>'project' IN (SELECT jsonb_array_elements_text(?::jsonb)) AND "
+    "COALESCE(payload::jsonb->>'paused','false')='false' AND payload::jsonb->>'published'<>'' AND "
+    "CASE WHEN jsonb_typeof(payload::jsonb->'viewers')='array' THEN "
+    "jsonb_array_length(payload::jsonb->'viewers')=0 OR EXISTS ("
+    "SELECT 1 FROM jsonb_array_elements_text(payload::jsonb->'viewers') AS viewer(value) "
+    "WHERE viewer.value IN (SELECT jsonb_array_elements_text(?::jsonb))) "
+    "ELSE TRUE END ORDER BY id LIMIT 200"
+)
+
 AUDIT_RANGE = "SELECT payload FROM entries WHERE kind='audit' AND id>=? AND id<?"
 LEGACY_AUDIT = "SELECT payload FROM entries WHERE kind='audit' AND id<?"
 AUDIT_AFTER = "SELECT payload FROM entries WHERE kind='audit' AND id>=?"
@@ -92,6 +231,7 @@ class Store:
         self.sqlite = isinstance(conn, sqlite3.Connection)
         self.versions = {}
         self.lookup = {}
+        self.catalog_receipt = {}
 
     def sql(self, query, args=()):
         return self.conn.execute(query if self.sqlite else query.replace("?", "%s"), args)
@@ -100,19 +240,24 @@ class Store:
         self.conn.rollback()
         self.lookup.clear()
         self.versions.clear()
+        self.catalog_receipt.clear()
         if self.sqlite:
             self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
 
     def read_stamp(self):
         observed = dict(self.versions)
         observed.update((key, None) for key, payload in self.lookup.items() if payload is None)
+        if self.catalog_receipt:
+            observed["catalog-read", "query"] = self.catalog_receipt.copy()
         return observed
 
     def same_read_stamp(self, observed):
         # 認可済み候補・参照・認可設定に限り、本文を再取得せず物理世代を主キーで照合する。
         kinds = {}
+        receipt = observed.get(("catalog-read", "query"))
         for (kind, identifier), version in observed.items():
-            kinds.setdefault(kind, {})[identifier] = version
+            if kind != "catalog-read":
+                kinds.setdefault(kind, {})[identifier] = version
         for kind, versions in sorted(kinds.items()):
             keys = sorted(versions)
             for start in range(0, len(keys), 400):
@@ -124,7 +269,85 @@ class Store:
                 current = dict(rows.fetchall())
                 if any(current.get(key) != versions[key] for key in batch):
                     return False
+        if receipt:
+            groups = tuple(self.sql("SELECT id,version FROM entries WHERE kind='group' ORDER BY id"))
+            if groups != receipt["groups"]:
+                return False
+            arguments, rows = receipt["counts"]
+            if self.catalog_counts("doc", *arguments, record=False) != rows:
+                return False
+            if "keys" in receipt:
+                arguments, rows = receipt["keys"]
+                if self.catalog_keys("doc", *arguments, record=False) != rows:
+                    return False
+            if "references" in receipt:
+                arguments, rows = receipt["references"]
+                if self.catalog_reference_keys("doc", *arguments, record=False) != rows:
+                    return False
         return True
+
+    def catalog_discard(self):
+        self.catalog_receipt.clear()
+
+    def catalog_counts(self, kind, actor, known, memberships, *, record=True):
+        if kind != "doc":
+            raise ValueError("文書一覧以外の集約はできません。")
+        arguments = (actor, tuple(known), tuple(memberships))
+        rows = tuple(
+            self.sql(
+                CATALOG_COUNTS_SQLITE if self.sqlite else CATALOG_COUNTS_DSQL,
+                (actor, json.dumps(known), json.dumps(memberships)),
+            )
+        )
+        if record:
+            self.catalog_receipt["groups"] = tuple(
+                sorted(
+                    (identifier, version)
+                    for (row_kind, identifier), version in self.versions.items()
+                    if row_kind == "group"
+                )
+            )
+            self.catalog_receipt["counts"] = (arguments, rows)
+        return rows
+
+    def catalog_keys(
+        self, kind, projects, actor, organizations, memberships, limit, offset, reverse=False, *, record=True
+    ):
+        if kind != "doc":
+            raise ValueError("文書一覧以外のページ取得はできません。")
+        arguments = (tuple(projects), actor, tuple(organizations), tuple(memberships), limit, offset, reverse)
+        args = (json.dumps(projects), actor, json.dumps(organizations), json.dumps(memberships), limit, offset)
+        if reverse:
+            rows = tuple(
+                reversed(
+                    tuple(
+                        self.sql(CATALOG_REVERSE_KEYS_SQLITE if self.sqlite else CATALOG_REVERSE_KEYS_DSQL, args)
+                    )
+                )
+            )
+        else:
+            rows = tuple(self.sql(CATALOG_KEYS_SQLITE if self.sqlite else CATALOG_KEYS_DSQL, args))
+        if record:
+            if "counts" not in self.catalog_receipt:
+                raise ValueError("文書件数の照合なしにページを取得できません。")
+            self.catalog_receipt["keys"] = (arguments, rows)
+        return rows
+
+    def catalog_reference_keys(self, kind, references, projects, memberships, *, record=True):
+        if kind != "doc":
+            raise ValueError("文書一覧以外の直接参照はできません。")
+        arguments = (tuple(references), tuple(projects), tuple(memberships))
+        rows = tuple(
+            self.sql(
+                CATALOG_REFERENCE_KEYS_SQLITE if self.sqlite else CATALOG_REFERENCE_KEYS_DSQL,
+                (json.dumps(references), json.dumps(projects), json.dumps(memberships)),
+            )
+        )
+        if record:
+            if "counts" not in self.catalog_receipt:
+                raise ValueError("文書件数の照合なしに直接参照できません。")
+            self.catalog_receipt["references"] = (arguments, rows)
+        return rows
 
     def decode(self, kind, row):
         key, version, data = row
@@ -163,7 +386,23 @@ class Store:
         rows = self.sql("SELECT id,version,payload FROM entries WHERE kind=? ORDER BY id", (kind,))
         return [self.decode(kind, row) for row in rows]
 
-    def window(self, kind, after, limit, *, memberships=None):
+    def decode_summary(self, kind, row):
+        key, version, data = row
+        value = json.loads(data)
+        if value["id"] != key or not isinstance(value["viewers"], list) or not value["project"]:
+            raise ValueError("文書の一覧投影が不正です。")
+        self.versions[kind, key] = version
+        return value
+
+    def window(self, kind, after, limit, *, memberships=None, summary=False):
+        if summary:
+            if kind != "doc" or memberships is None:
+                raise ValueError("文書一覧以外の投影はできません。")
+            rows = self.sql(
+                CATALOG_SUMMARY_SQLITE if self.sqlite else CATALOG_SUMMARY_DSQL,
+                (kind, after, json.dumps(memberships), limit),
+            )
+            return [self.decode_summary(kind, row) for row in rows]
         if memberships is None:
             rows = self.sql(
                 "SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",

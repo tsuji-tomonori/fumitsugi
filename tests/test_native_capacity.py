@@ -110,6 +110,7 @@ def test_native_capacity_shared_contract_and_candidate():
         and formulas.MAX_DEPTH == c["formula_depth"]
         and formulas.MAX_FORMULAS == c["formulas"]
         and formulas.MAX_OPERATIONS == c["formula_operations"]
+        and formulas.MAX_SECONDS == c["formula_seconds"] == 5
     )
     assert pivots.MAX_OUTPUT == c["pivot_output"] and charts.POINTS == c["chart_points"]
     assert (

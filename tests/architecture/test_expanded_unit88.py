@@ -1687,9 +1687,10 @@ def test_expanded_http_contract_unit_boundaries(tmp_path, monkeypatch, expected_
         runpy.run_path(str(script), run_name="__main__")
 
 
-def test_catalog_independent_unit88():
+def test_catalog_independent_unit88(expected_error):
     """認可済み候補・版別メタデータ・作業と監査のページを独立した権限境界の単体で照合する。"""
-    from packages.backend.src.catalog import page, spaces_for
+    from packages.backend.src.catalog import spaces_for
+    from packages.backend.src.catalog import window_page as page
     from packages.backend.src.governance import Governance
 
     groups = [
@@ -1747,7 +1748,7 @@ def test_catalog_independent_unit88():
             self.lookups = []
             self.memberships = ["dept", "p"] if project_member else ["dept"]
 
-        def window(self, kind, cursor, limit, *, memberships):
+        def window(self, kind, cursor, limit, *, memberships, summary=False):
             assert (kind, limit, memberships) == ("doc", 100, self.memberships)
             self.windows.append(cursor)
             return [doc for doc in documents if doc["id"] > cursor][:7]
@@ -1756,6 +1757,8 @@ def test_catalog_independent_unit88():
             self.prefetches.append((kind, tuple(keys)))
 
         def get(self, kind, key):
+            if kind == "doc":
+                return next((doc for doc in documents if doc["id"] == key), None)
             assert kind == "rev"
             self.lookups.append(key)
             return records.get(key)
@@ -1855,6 +1858,67 @@ def test_catalog_independent_unit88():
     managed = page(Wiki(admin=True), 2, "", "", [], view="metrics")
     assert managed["total"] == 14 and ids(managed) == ["p10", "p11", "p12", "q04"]
     assert page(Wiki(auditor=True), 0, "", "", ["q00"])["metrics"] is True
+
+    from packages.backend.src.catalog import allowed_projects, full_documents
+    from packages.backend.src.errors import Problem
+
+    with expected_error(Problem, match="一覧の内容が変わりました"):
+        full_documents(Wiki(), [{"id": "missing"}])
+    with expected_error(Problem, match="一覧の内容が変わりました"):
+        full_documents(Wiki(), [{"id": "p00", "published": "stale"}])
+
+    import json
+    import sqlite3
+
+    from packages.database.src.store import Store
+
+    board = Store(sqlite3.connect(":memory:"))
+    candidate = {"id": "one", "project": "p", "viewers": []}
+    assert board.decode_summary("doc", ("one", 4, json.dumps(candidate))) == candidate
+    assert board.read_stamp() == {("doc", "one"): 4}
+    for malformed in (
+        candidate | {"id": "different"},
+        candidate | {"project": None},
+        candidate | {"viewers": "p"},
+    ):
+        with expected_error(ValueError, match="文書の一覧投影"):
+            board.decode_summary("doc", ("one", 5, json.dumps(malformed)))
+        assert board.read_stamp() == {("doc", "one"): 4}
+    for kind, memberships in (("rev", []), ("doc", None)):
+        with expected_error(ValueError, match="文書一覧以外の投影"):
+            board.window(kind, "", 100, memberships=memberships, summary=True)
+    board.conn.close()
+
+    for groups_with_error in (
+        [{"id": "p", "parent": "p", "viewers": []}],
+        [{"id": "p", "parent": "missing", "viewers": []}],
+        [{"id": "p", "parent": None, "viewers": ["missing"]}],
+    ):
+        with expected_error(Problem, match="一覧の所属設定が不正"):
+            allowed_projects(Wiki(), groups_with_error)
+
+    from packages.database.src.store import SCHEMA
+
+    with sqlite3.connect(":memory:") as conn:
+        conn.execute(SCHEMA)
+        board = Store(conn)
+        with expected_error(ValueError, match="文書一覧以外の集約"):
+            board.catalog_counts("rev", "a", [], [])
+        with expected_error(ValueError, match="文書一覧以外のページ取得"):
+            board.catalog_keys("rev", [], "a", [], [], 10, 0)
+        with expected_error(ValueError, match="文書一覧以外の直接参照"):
+            board.catalog_reference_keys("rev", [], [], [])
+        with expected_error(ValueError, match="文書件数の照合なし"):
+            board.catalog_keys("doc", [], "a", [], [], 10, 0)
+        with expected_error(ValueError, match="文書件数の照合なし"):
+            board.catalog_reference_keys("doc", [], [], [])
+        assert board.catalog_counts("doc", "a", [], []) == ()
+        assert board.catalog_keys("doc", [], "a", [], [], 10, 0) == ()
+        assert board.catalog_reference_keys("doc", [], [], []) == ()
+        receipt = board.read_stamp()
+        assert board.same_read_stamp(receipt)
+        board.catalog_discard()
+        assert board.read_stamp() == {}
 
 
 def test_native_evidence_and_input_unit(expected_error):
@@ -3334,6 +3398,72 @@ def test_spreadsheet_storage_contract_unit(expected_error, monkeypatch):
     future["tables"][0]["sheets"][0] = recalculate(future["tables"][0]["sheets"][0])[0]
     with expected_error(Problem, match="未来"):
         storage.new_data(doc, future, None)
+    # 下書きと公開版の参照検証は異なる。コード例の識別子は実参照にしない。
+    source = f"## 根拠\n<!--表計算:{tid}-->\n<!--グラフ:{cid}-->\n"
+    assert storage.validate_draft_references(source, normalized) is True
+    fake = f"~~~python\n## 例\n<!--表計算:{doc}/fake-->\n~~~ not closing\n<!--グラフ:{doc}/fake-->\n~~~\n"
+    assert storage.validate_draft_references(fake, normalized) is False
+    assert storage.validate_draft_references("旧版本文だけ\n", normalized) is False
+    assert (
+        storage.validate_draft_references(
+            "前置き\n<!--表計算:" + tid + "-->\n<!--グラフ:" + cid + "-->", normalized
+        )
+        is True
+    )
+    for broken, message in (
+        (f"<!--表計算:{tid}-->\n## 根拠", "節の本文"),
+        (f"<!--グラフ:{cid}-->\n## 根拠", "節の本文"),
+        (source.replace(tid, doc + "/missing"), "配置"),
+        (source.replace(cid, doc + "/missing"), "配置"),
+        (source.replace("<!--グラフ:", "## 別節\n<!--グラフ:"), "配置"),
+        (source + f"<!--表計算:{tid}-->", "配置"),
+    ):
+        with expected_error(ValueError, match=message):
+            storage.validate_draft_references(broken, normalized)
+    assert storage.read_revision_data({"spreadsheet": normalized, "sections": sections}, doc, marker) == normalized
+    for body in (
+        {"spreadsheet": normalized},
+        {"sections": []},
+        {"sections": [{"heading": None, "text": "本文"}]},
+        {"sections": [None]},
+    ):
+        with expected_error(Problem, match="版の本文"):
+            storage.read_revision_data(body, doc, marker)
+    storage.validate_sections([{"text": fake + "本文"}], None)
+
+    # 削除記録は単調で、旧版管理表への降格やID再利用を許さない。
+    removed = {
+        "format_version": 1,
+        "document": doc,
+        "tables": [],
+        "placements": [],
+        "removed_tables": [tid],
+        "removed_charts": [cid],
+    }
+    assert storage.new_data(doc, removed, normalized)["removed_tables"] == [tid]
+    with expected_error(Problem, match="削除記録"):
+        storage.new_data(doc, dict(removed, removed_tables=[]), removed)
+    for invalid in (
+        normalized | {"removed_tables": [tid]},
+        normalized | {"removed_tables": ["b" * 32 + "/other"]},
+        normalized | {"removed_charts": [cid]},
+        normalized | {"placements": []},
+    ):
+        with expected_error(ValidationError):
+            storage.Workbook.model_validate(invalid)
+    # 保存済みの壊れたグラフ元は、正しいダイジェストでも公開できない。
+    orphan = deepcopy(normalized)
+    orphan["chart_views"][0]["table"] = doc + "/absent"
+    orphan = storage.Workbook.model_validate(orphan).model_dump()
+    with expected_error(Problem, match="グラフの元の表"):
+        storage.read_data({"spreadsheet": orphan, "sections": sections}, doc, storage.digest(orphan))
+    for query, expected in (
+        ({"column": "c1", "mode": "contains", "text": "営業"}, "営業"),
+        ({"column": "c1", "mode": "values", "values": [{"kind": "text", "value": "営業"}]}, None),
+    ):
+        assert storage.DataFilter.model_validate(query).text == expected
+    with expected_error(ValidationError):
+        storage.DataFilter.model_validate({"column": "c1", "mode": "contains"})
     _approval_decision_unit(expected_error, monkeypatch)
 
 
@@ -3654,9 +3784,53 @@ def test_api_wiki_independent_lifecycle(expected_error, monkeypatch):
         def same_read_stamp(self, observed):
             return self.data == observed
 
-        def window(self, kind, after, limit, *, memberships=None):
+        def catalog_counts(self, kind, actor, known, memberships):
+            assert kind == "doc"
+            counts = {}
+            for row in self.rows(kind):
+                if row["viewers"] and not set(row["viewers"]).intersection(memberships):
+                    continue
+                project = row["project"]
+                total, own, drafts = counts.get(project, (0, 0, 0))
+                public = bool(row["published"] and not row.get("paused"))
+                counts[project] = (
+                    total + public,
+                    own + (public and row["owner"] == actor),
+                    drafts + bool(row["draft"]),
+                )
+            return tuple((project, *counts[project], 0) for project in sorted(counts))
+
+        def catalog_keys(self, kind, projects, actor, organizations, memberships, limit, offset, reverse=False):
+            assert kind == "doc"
+            selected = sorted(
+                row["id"]
+                for row in self.rows(kind)
+                if row["project"] in projects
+                and (row["owner"] == actor or row["project"] in organizations)
+                and row["published"]
+                and not row.get("paused")
+                and (not row["viewers"] or set(row["viewers"]).intersection(memberships))
+            )
+            source = selected[::-1] if reverse else selected
+            page = source[offset : offset + limit]
+            return tuple((key, 1) for key in (page[::-1] if reverse else page))
+
+        def catalog_discard(self):
+            pass
+
+        def window(self, kind, after, limit, *, memberships=None, summary=False):
             self.windows.append((kind, after, limit, memberships))
-            return [r for r in sorted(self.rows(kind), key=lambda r: r["id"]) if r["id"] > after][:limit]
+            records = [r for r in sorted(self.rows(kind), key=lambda r: r["id"]) if r["id"] > after][:limit]
+            if summary:
+                assert kind == "doc" and memberships is not None
+                return [
+                    {
+                        key: record.get(key)
+                        for key in ("id", "project", "owner", "published", "draft", "paused", "viewers")
+                    }
+                    for record in records
+                ]
+            return records
 
     class Objects:
         def __init__(self):
@@ -6009,18 +6183,38 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         assert len(fetched) == len(refreshed) == calls and outcomes == []
     assert stable_read(SimpleNamespace(refresh=None), lambda: 7) == 7
 
+    # SQLite cursorの実返却と論理bytesは、payloadの復号結果とは独立して照合する。
+    import sqlite3
+    from collections import Counter
+
+    from tests.paging125 import VersionCursor
+
+    cursor_rows, cursor_bytes = Counter(), Counter()
+    with sqlite3.connect(":memory:") as actual:
+        cursor = VersionCursor(actual.execute("SELECT 'one', 4"), cursor_rows, cursor_bytes, "doc")
+        assert cursor.fetchall() == [("one", 4)]
+        assert cursor_rows == {"doc": 1} and cursor_bytes == {"doc": 4}
+        cursor = VersionCursor(
+            actual.execute("SELECT 'a', 22 UNION ALL SELECT 'b', 3"), cursor_rows, cursor_bytes, "key"
+        )
+        assert tuple(cursor) == (("a", 22), ("b", 3))
+        assert cursor_rows == {"doc": 1, "key": 2} and cursor_bytes == {"doc": 4, "key": 5}
+
     # A tiny synthetic timing receipt proves only acceptance/rejection of the reporting contract.
     measures = {}
     for kind, selected in paging_evidence.KINDS.items():
         for pos in paging_evidence.POS:
             legacy = pos == "legacy"
             reads = {selected: 805 if legacy else 10}
+            aggregate = kind == "catalog" and not legacy
             if kind == "catalog":
-                reads["doc"] = 805 if legacy else 407
+                reads["doc"] = 805 if legacy else 5 if pos == "last" else 10
+                if aggregate:
+                    reads[selected] = reads["doc"]
             if kind == "notice":
                 reads["doc"] = 805 if legacy else 50
             versions = reads | {"governance": 0}
-            keys = reads | {"governance": 1}
+            keys = versions | {"governance": 1}
             version_sql = sum((n + 399) // 400 for n in keys.values())
             measures[f"{kind}-{pos}"] = {
                 "samples": 20,
@@ -6029,12 +6223,27 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
                 "p95_ms": 2.1,
                 "elapsed_ms": [2.1] * 20,
                 "rows": reads,
+                "decoded_bytes": {key: n * 32 for key, n in reads.items()},
                 "version_sql": version_sql,
                 "version_keys": keys,
                 "identity_sql": 2,
                 "version_rows": versions,
                 "version_logical_bytes": {key: count * 32 for key, count in versions.items()},
+                "query_rows": {"aggregate": 2, "page-key": reads["doc"] * 2, "group-key": 4} if aggregate else {},
+                "query_bytes": {"aggregate": 76, "page-key": reads["doc"] * 66, "group-key": 132}
+                if aggregate
+                else {},
             }
+    for pos in paging_evidence.POS[1:]:
+        old = deepcopy(measures[f"catalog-{pos}"])
+        old["rows"]["doc"] = 407
+        old["decoded_bytes"]["doc"] = 18000
+        old["version_keys"]["doc"] = old["version_rows"]["doc"] = 407
+        old["version_logical_bytes"]["doc"] = 407 * 32
+        old["version_sql"] = sum((n + 399) // 400 for n in old["version_keys"].values())
+        old["sql"] = old["version_sql"] + 6
+        old["query_rows"] = old["query_bytes"] = {}
+        measures[f"catalog-{pos}-before"] = old
     proof = {
         "measurements": measures,
         "plans": [
@@ -6042,6 +6251,11 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
             "SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)",
         ],
         "candidate_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)"],
+        "summary_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id>?)"],
+        "aggregate_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=?)"],
+        "key_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=?)"],
+        "reverse_key_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=?)"],
+        "original_candidate_bytes": 18000,
         "version_plan": ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"],
         "equivalent": [36, 36],
         "dsql_sql_contract": True,
@@ -6049,7 +6263,7 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
     key, node = paging_evidence.KEY, paging_evidence.NODE
     values = {key: [json.dumps(proof)]}
     rendered = "\n".join(paging_evidence.render(values, node))
-    assert f"|catalog-middle|{measures['catalog-middle']['sql']}|407|10|" in rendered
+    assert f"|catalog-middle|{measures['catalog-middle']['sql']}|10|2|20|4|" in rendered
     assert "実クラスタの実行計画・実測は未確認" in rendered
     assert paging_evidence.render({}, "other") == []
     for invalid, where in ((values, "other"), ({}, node), (values | {key: values[key] * 2}, node)):
@@ -6069,6 +6283,8 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         {"plans": []},
         {"measurements": {}},
         {"candidate_plan": []},
+        {"reverse_key_plan": []},
+        {"reverse_key_plan": proof["reverse_key_plan"] + ["TEMP B-TREE FOR ORDER BY"]},
         {"version_plan": []},
         {"candidate_plan": proof["candidate_plan"] + ["TEMP B-TREE FOR ORDER BY"]},
     ):
@@ -6089,6 +6305,11 @@ def test_storage_and_paging_receipt_unit(tmp_path, monkeypatch, expected_error):
         ("catalog-first", {"rows": {"doc": 400, "rev": 10}}),
         ("catalog-first", {"rows": {"doc": 407, "rev": 0}}),
         ("catalog-first", {"rows": {"doc": 407, "rev": 11}}),
+        ("catalog-first", {"rows": {"doc": 407, "doc-summary": 407, "rev": 10}}),
+        ("catalog-first", {"query_rows": {"aggregate": 407, "page-key": 20, "group-key": 4}}),
+        ("catalog-first", {"query_rows": {"aggregate": 2, "page-key": 814, "group-key": 4}}),
+        ("catalog-first", {"query_rows": {}, "query_bytes": {}}),
+        ("catalog-first", {"decoded_bytes": {"doc": 18000, "doc-summary": 13000, "rev": 320}}),
         ("catalog-first", {"bytes": 2000}),
         ("catalog-first", {"sql": 12 + measures["catalog-first"]["version_sql"] + 1}),
         ("notice-first", {"sql": measures["notice-legacy"]["sql"]}),

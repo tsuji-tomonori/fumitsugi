@@ -13,7 +13,8 @@ else:
 
 
 class Context:
-    def __init__(self, table):
+    def __init__(self, table, *, deadline=None):
+        self.deadline = formula.calculation_deadline() if deadline is None else deadline
         self.stack = []
         self.links = {}
         self.depths = {}
@@ -34,14 +35,16 @@ class SheetCalculator(formula.Calculator):
         self.context = context
         self.identifier = sheet["id"]
         self.name = sheet["name"]
-        super().__init__(sheet)
+        super().__init__(sheet, deadline=context.deadline)
 
     def spend(self, count=1):
+        self.check_time()
         self.context.operations += count
         if self.context.operations > formula.MAX_OPERATIONS:
             raise formula.FormulaLimit("表全体の計算量が上限です。")
 
     def lookup(self, pos):
+        self.check_time()
         pos = self.check(*pos)
         key = (self.identifier, *pos)
         ctx = self.context
@@ -96,18 +99,23 @@ class SheetCalculator(formula.Calculator):
 
 
 def recalculate(table):
+    deadline = formula.calculation_deadline()
     copied = copy.deepcopy(table)
     layout.validate(copied)
     if copied.get("layout_version") is None:
         raise ValueError("表の管理計算にはシート配置を設定してください。")
-    ctx = Context(copied)
+    ctx = Context(copied, deadline=deadline)
     problems = {}
+    completed = []
     for calc in ctx.sheets.values():
         if formula.managed(calc.sheet):
             results, diagnostics, _ = calc.calculate()
-            for pos in calc.formulas:
-                calc.cells[pos]["result"] = results[pos]
+            completed.append((calc, results))
             problems[calc.identifier] = diagnostics
+    formula.check_deadline(deadline)
+    for calc, results in completed:
+        for pos in calc.formulas:
+            calc.cells[pos]["result"] = results[pos]
     return copied, problems, ctx.links
 
 

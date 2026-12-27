@@ -83,10 +83,10 @@ module.exports=async function readerJourney99(browser,origin){
       return [req.method(),route,res.status(),query];
     }
     const same=(before,after,delta)=>{assert.deepEqual(delta,[]);assert.deepEqual(after.favorites,before.favorites)};
-    function audit(revision,kind,extra={}){return (before,after,delta)=>{
+    function audit(revision,kind,extra={},target=doc.id){return (before,after,delta)=>{
       assert.deepEqual(delta.map(r=>r.op+" "+r.kind).sort(),["C audit","C audit-trace"]);
       const record=delta.find(r=>r.kind==="audit").after[1];
-      assert.deepEqual([record.actor,record.document,record.revision,record.kind],["reader",doc.id,revision,kind]);
+      assert.deepEqual([record.actor,record.document,record.revision,record.kind],["reader",target,revision,kind]);
       for(const [key,value] of Object.entries(extra))assert.equal(record[key],value);
       const index=delta.find(r=>r.kind==="audit-trace").after[1];
       assert.deepEqual(index,{id:record.trace.replaceAll("-","")+"/"+record.id.slice(2),event:record.id});
@@ -109,13 +109,13 @@ module.exports=async function readerJourney99(browser,origin){
       page.on("request",start);page.on("response",finish);
       try{
         await perform();await page.waitForLoadState("networkidle");
-        const actual=[...requests].map(([req,res])=>{assert.ok(res,name+" 応答なし");assert.equal(req.headers()["x-test-action"],name);return canonical(req,res)});
+        const actual=[...requests].map(([req,res])=>{assert.ok(res,name+" 応答なし");assert.equal(req.headers()["x-test-action"],name);assert.equal(req.headers()["authorization"],"Bearer reader-fixture");return canonical(req,res)});
         assert.deepEqual(sortRows(actual),sortRows(expected[name]),name+" 通信区間");
         const after=snapshot(),delta=difference(before,after);
         assert.deepEqual(after.objects,before.objects);assert.deepEqual(after.invocations,before.invocations);
-        await verify(before,after,delta);
+        const extra=await verify(before,after,delta);
         fs.appendFileSync(report,JSON.stringify({action:name,requests:actual,storage_checked:true,objects_unchanged:true,
-          delta:delta.map(row=>row.op+" "+row.kind).sort(),revision_matched:true})+"\n");
+          delta:delta.map(row=>row.op+" "+row.kind).sort(),revision_matched:true,...extra})+"\n");
         const evidenceDir=process.env.FUMITSUGI_READER99_SCREENSHOTS;
         if(evidenceDir){fs.mkdirSync(evidenceDir,{recursive:true});await page.screenshot({path:path.join(evidenceDir,name+".png"),fullPage:true,animations:"disabled"})}
         console.log(name+" "+JSON.stringify(actual)+" "+JSON.stringify(delta.map(r=>r.op+" "+r.kind)));
@@ -248,6 +248,75 @@ module.exports=async function readerJourney99(browser,origin){
       assert.deepEqual(reply.request().postDataJSON(),{revision:newer,action:"解除"});assert.deepEqual(await reply.json(),{favorite:false});
       await page.getByText("お気に入りを解除しました。",{exact:true}).waitFor();assert.equal(await page.getByRole("link",{name:newTitle,exact:true}).count(),0);
     },favorite(false));
+    // The dedicated question screen sends no document id, unlike the in-document
+    // panel. Its authorization comes from the current audience, not the screen.
+    const questionGroupData={kind:"プロジェクト",name:"照合99横断質問限定",leaders:["writer"],members:["reader"]};
+    const questionGroup=await post(writer,"groups",questionGroupData);
+    const questionDoc=await post(writer,"documents",{project:questionGroup.id,viewers:[questionGroup.id]});
+    const questionPhrase="横断質問九十九専用鍵";
+    const questionTitle="照合99横断質問原本",questionText=questionPhrase+"の答えは専用公開値です。";
+    const questionResource="documents/"+questionDoc.id;
+    const questionPublished=await post(writer,questionResource+"/revisions",{expected:questionDoc.sequence,title:questionTitle,sections:[{heading:questionPhrase,text:questionText}]});
+    assert.ok(questionPublished.published);
+    const subjectResponse=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/me"&&r.status()===200);
+    await page.goto(origin+"#/questions");
+    const actor=(await (await subjectResponse).json()).subject;
+    assert.equal(actor,"reader");
+    const questionInput=page.locator("#question");
+    await questionInput.waitFor({timeout:60000});
+    const groupKey="group/"+questionGroup.id,docKey="doc/"+questionDoc.id;
+    function scopedCheck(active,outcome,verify){
+      return async(before,after,delta)=>{
+        for(const state of [before,after]){
+          assert.equal(state.rows[groupKey][1].members.includes(actor),active);
+          assert.deepEqual(state.rows[docKey][1].viewers,[questionGroup.id]);
+          assert.equal(state.rows[docKey][1].published,questionPublished.published);
+        }
+        await verify(before,after,delta);
+        return {question_scope:{actor,document:questionDoc.id,revision:questionPublished.published,membership_active:active,outcome}};
+      };
+    }
+    await action("global-question-invalid",async()=>{
+      await questionInput.fill("問".repeat(201));await button("根拠を調べる").click();
+      await page.getByText("200文字以内で入力してください。",{exact:true}).waitFor();
+      assert.equal(await questionInput.inputValue(),"問".repeat(201));
+    },scopedCheck(true,"validation",same));
+    async function globalQuestion(allowed){
+      await questionInput.fill(questionPhrase);
+      const pending=page.waitForResponse(r=>new URL(r.url()).pathname==="/api/answers");
+      await button("根拠を調べる").click();
+      const response=await pending;
+      assert.equal(response.status(),200);
+      assert.deepEqual(response.request().postDataJSON(),{query:questionPhrase});
+      const result=await response.json();
+      if(allowed){
+        assert.equal(result.status,"引用");assert.equal(result.answer,questionText);
+        assert.deepEqual(result.citations.map(c=>[c.document,c.revision,c.section,c.title,c.text]),[[questionDoc.id,questionPublished.published,1,questionTitle,questionText]]);
+        await page.getByRole("heading",{name:"回答",exact:true}).waitFor();
+        await page.getByText(questionText,{exact:true}).first().waitFor();
+        const citation=page.getByRole("link",{name:"引用した版と節を開く",exact:true});
+        assert.equal(await citation.count(),1);
+        assert.equal(await citation.getAttribute("href"),"#/documents/"+questionDoc.id+"?revision="+questionPublished.published+"&section=1");
+      }else{
+        assert.equal(result.answer,"閲覧できる公開文書から回答の根拠を確認できませんでした。");
+        assert.deepEqual(result.citations,[]);
+        await page.getByRole("heading",{name:"根拠不足",exact:true}).waitFor();
+        assert.equal(await page.getByRole("link",{name:"引用した版と節を開く",exact:true}).count(),0);
+        const visible=await page.locator("article").textContent();
+        assert.ok(!visible.includes(questionText)&&!visible.includes(questionTitle));
+        assert.ok(!JSON.stringify(result).includes(questionDoc.id)&&!JSON.stringify(result).includes(questionPublished.published));
+      }
+    }
+    await action("global-question-allowed",()=>globalQuestion(true),
+      scopedCheck(true,"citation",audit(questionPublished.published,"回答参照",{section:1},questionDoc.id)));
+    // Membership is revoked through the real API outside the operation interval.
+    const groupList=await fixture.request.get(origin+"api/groups",{headers:{Authorization:"Bearer "+writer,"X-Test-Screen":"fixture"}});
+    assert.equal(groupList.status(),200);
+    const liveGroup=(await groupList.json()).find(row=>row.id===questionGroup.id);
+    const revoked=await fixture.request.put(origin+"api/groups/"+questionGroup.id,{headers:{Authorization:"Bearer "+writer,"X-Test-Screen":"fixture"},data:{...questionGroupData,members:[],expected:liveGroup.generation}});
+    assert.equal(revoked.status(),200,await revoked.text());
+    assert.deepEqual((await revoked.json()).members,[]);
+    await action("global-question-revoked",()=>globalQuestion(false),scopedCheck(false,"not-found",same));
     return Object.keys(expected).length;
   }finally{await fixture.close();await context.close()}
 };

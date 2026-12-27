@@ -3360,8 +3360,8 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
     """検査の未掲載は待ち、同じmainの検査成功だけを配備に引き渡す。"""
     deploy = yaml.safe_load(Path(".github/workflows/deploy.yml").read_text(encoding="utf-8"))
     script = next(step["run"] for step in deploy["jobs"]["verify-main"]["steps"] if step.get("id") == "verified")
-    assert deploy["jobs"]["verify-main"]["timeout-minutes"] == 100
-    assert "for attempt in {1..360}; do" in script
+    assert deploy["jobs"]["verify-main"]["timeout-minutes"] == 150
+    assert "for attempt in {1..540}; do" in script
     assert deploy["jobs"]["verify-main"]["permissions"] == {"actions": "read"}
     assert set(deploy["jobs"]["deploy"]["needs"]) == {"verify-merge", "verify-main"}
     tools = tmp_path / "tools"
@@ -3396,10 +3396,17 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
     for body, fail_at, expected_calls, accepted in (
         ([runs(), runs(success | {"status": "queued"}), runs(success)], -1, 3, True),
         ([runs(success | {"status": "in_progress"})] * 100 + [runs(success)], -1, 101, True),
-        # 旧45分を超える正常終了と最終照会の正常終了を、早期成功・上限拒否と区別する。
+        # 旧45分・90分を超える正常終了と最終照会の正常終了を、早期成功・上限拒否と区別する。
         ([runs(success | {"status": "in_progress"})] * 180 + [runs(success)], -1, 181, True),
-        ([runs(success | {"status": "waiting"})] * 359 + [runs(success)], -1, 360, True),
-        ([runs()] * 360 + [runs(success)], -1, 360, False),
+        ([runs(success | {"status": "pending"})] * 360 + [runs(success)], -1, 361, True),
+        ([runs(success | {"status": "waiting"})] * 539 + [runs(success)], -1, 540, True),
+        ([runs()] * 540 + [runs(success)], -1, 540, False),
+        (
+            [runs(success | {"status": "queued", "id": 43}, success), runs(success | {"id": 43}, success)],
+            -1,
+            2,
+            True,
+        ),
         ([runs(success | {"status": "in_progress"}), runs(success | {"head_sha": "different"})], -1, 2, False),
         ([runs(success | {"status": "waiting"}), runs(success | {"conclusion": "cancelled"})], -1, 2, False),
         ([runs(success | {"head_sha": "different"}, success)], -1, 1, False),
@@ -3419,8 +3426,9 @@ def check_deploy_waits_only_for_exact_verify(tmp_path, monkeypatch):
         result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], capture_output=True, text=True)
         assert (result.returncode == 0) == accepted, result.stderr
         assert int(calls.read_text(encoding="utf-8")) == expected_calls
-        assert output.read_text(encoding="utf-8") == ("run_id=42\n" if accepted else "")
-        if expected_calls == 360 and not accepted:
+        expected_run_id = json.loads(body[-1])["workflow_runs"][0]["id"] if accepted else None
+        assert output.read_text(encoding="utf-8") == (f"run_id={expected_run_id}\n" if accepted else "")
+        if expected_calls == 540 and not accepted:
             assert "Verify did not succeed within the wait limit." in result.stderr
 
     # 検査待ちの間に別版がmainへ進んだ場合は、成功した旧検査であっても配備を始めない。

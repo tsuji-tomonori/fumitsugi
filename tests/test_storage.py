@@ -1486,6 +1486,46 @@ def test_catalog_pages(checked_response, monkeypatch, request):
             "EXPLAIN QUERY PLAN SELECT id,version,payload FROM entries WHERE kind=? AND id>? ORDER BY id LIMIT ?",
             ("doc", visible[90][0], 100),
         ).fetchall()
+        original_candidates = db.conn.execute(
+            store.CATALOG_SQLITE,
+            ("doc", "", json.dumps([scope["id"], project["id"], roster_group["id"]]), 805),
+        ).fetchall()
+        original_candidate_bytes = sum(len(row[2].encode()) for row in original_candidates)
+        assert len(original_candidates) == 407
+        aggregate_plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN " + store.CATALOG_COUNTS_SQLITE,
+            (
+                "reader",
+                json.dumps([g["id"] for g in db.rows("group")]),
+                json.dumps([scope["id"], project["id"], roster_group["id"]]),
+            ),
+        ).fetchall()
+        key_plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN " + store.CATALOG_KEYS_SQLITE,
+            (
+                json.dumps([project["id"]]),
+                "reader",
+                json.dumps([project["id"]]),
+                json.dumps([scope["id"], project["id"], roster_group["id"]]),
+                10,
+                100,
+            ),
+        ).fetchall()
+        reverse_key_plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN " + store.CATALOG_REVERSE_KEYS_SQLITE,
+            (
+                json.dumps([project["id"]]),
+                "reader",
+                json.dumps([project["id"]]),
+                json.dumps([scope["id"], project["id"], roster_group["id"]]),
+                5,
+                0,
+            ),
+        ).fetchall()
+        summary_plan = db.conn.execute(
+            "EXPLAIN QUERY PLAN " + store.CATALOG_SUMMARY_SQLITE,
+            ("doc", visible[90][0], json.dumps([scope["id"], project["id"], roster_group["id"]]), 100),
+        ).fetchall()
         candidate_plan = db.conn.execute(
             "EXPLAIN QUERY PLAN " + store.CATALOG_SQLITE,
             ("doc", visible[90][0], json.dumps([scope["id"], project["id"], roster_group["id"]]), 100),
@@ -1501,21 +1541,31 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     assert any("INDEX" in row[-1] and "kind=? AND id>?" in row[-1] for row in plan)
     assert len(visible) == 405
     assert any("INDEX" in row[-1] and "kind=? AND id=?" in row[-1] for row in lookup_plan)
-    reads, version_reads, version_bytes = Counter(), Counter(), Counter()
+    reads, read_bytes, version_reads, version_bytes = Counter(), Counter(), Counter(), Counter()
+    query_rows, query_bytes = Counter(), Counter()
     statements = []
     from tests.paging125 import count_versions, measure
 
-    decode, sql = store.Store.decode, store.Store.sql
+    decode, decode_summary, sql = store.Store.decode, store.Store.decode_summary, store.Store.sql
 
     def count_decode(db, kind, row):
         reads[kind] += 1
+        read_bytes[kind] += len(row[2].encode())
         return decode(db, kind, row)
+
+    def count_summary(db, kind, row):
+        reads["doc-summary"] += 1
+        read_bytes["doc-summary"] += len(row[2].encode())
+        return decode_summary(db, kind, row)
 
     def count_sql(db, statement, args=()):
         statements.append((statement, args))
-        return count_versions(sql(db, statement, args), statement, args, version_reads, version_bytes)
+        return count_versions(
+            sql(db, statement, args), statement, args, version_reads, version_bytes, query_rows, query_bytes
+        )
 
     monkeypatch.setattr(store.Store, "decode", count_decode)
+    monkeypatch.setattr(store.Store, "decode_summary", count_summary)
     monkeypatch.setattr(store.Store, "sql", count_sql)
     app.dependency_overrides[principal] = lambda: ("reader", False, False)
     expected_capability = {
@@ -1528,6 +1578,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     with checked_response("capability", "/api/me", params={"catalog": True}) as response:
         assert response.json() == expected_capability
     reads.clear()
+    read_bytes.clear()
     statements.clear()
     with checked_response("legacy", "/api/documents") as response:
         assert [(row["id"], row["revision"]) for row in response.json()] == visible
@@ -1535,13 +1586,19 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     assert reads["rev"] == len(visible) + 2  # Legacy listing reads paused revisions before excluding them.
     for name, requested in (("first", 1), ("middle", 21), ("last", 41), ("clamp", 99)):
         reads.clear()
+        read_bytes.clear()
+        query_rows.clear()
+        query_bytes.clear()
         statements.clear()
         actual = min(requested, 41)
         with checked_response(name, "/api/catalog", params={"number": requested}) as response:
             body = response.json()
             seen = body["number"], body["total"], [(row["id"], row["revision"]) for row in body["rows"]]
             assert seen == (actual, len(visible), visible[(actual - 1) * 10 : actual * 10])
-        assert reads["rev"] == len(visible[(actual - 1) * 10 : actual * 10]) and reads["doc"] == len(visible) + 2
+        assert reads["rev"] == reads["doc"] == len(visible[(actual - 1) * 10 : actual * 10])
+        assert "doc-summary" not in reads
+        assert query_rows == {"aggregate": 2, "page-key": 2 * reads["doc"], "group-key": 4}
+        assert read_bytes["doc"] + sum(query_bytes.values()) < original_candidate_bytes
         assert len(response.content) * 5 < legacy_size
         payload_sql = [
             statement for statement, args in statements if args and args[0] == "doc" and "payload" in statement
@@ -1549,7 +1606,18 @@ def test_catalog_pages(checked_response, monkeypatch, request):
         version_sql = [
             statement for statement, args in statements if args and args[0] == "doc" and "payload" not in statement
         ]
-        assert payload_sql and all(statement == store.CATALOG_SQLITE for statement in payload_sql)
+        assert [q for q, _ in statements].count(store.CATALOG_COUNTS_SQLITE) == 2
+        offset = (actual - 1) * 10
+        size = len(visible[offset : offset + 10])
+        tail_offset = len(visible) - offset - size
+        expected_query = store.CATALOG_REVERSE_KEYS_SQLITE if tail_offset < offset else store.CATALOG_KEYS_SQLITE
+        assert [args[-2:] for q, args in statements if q == expected_query] == [
+            (size, min(offset, tail_offset))
+        ] * 2
+        hydrated = payload_sql
+        assert len(hydrated) == 1 and hydrated[0].startswith(
+            "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ("
+        )
         assert version_sql and all(
             statement.startswith("SELECT id,version FROM entries WHERE kind=? AND id IN (")
             for statement in version_sql
@@ -1558,6 +1626,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
     receipt = measure(
         app,
         reads,
+        read_bytes,
         statements,
         visible,
         notice_rows,
@@ -1565,9 +1634,17 @@ def test_catalog_pages(checked_response, monkeypatch, request):
         sorted(subjects + ["reader", "owner"]),
         version_reads,
         version_bytes,
+        query_rows,
+        query_bytes,
+        monkeypatch,
     )
+    receipt["original_candidate_bytes"] = original_candidate_bytes
     receipt["plans"] = [row[-1] for row in plan + lookup_plan]
     receipt["candidate_plan"] = [row[-1] for row in candidate_plan]
+    receipt["summary_plan"] = [row[-1] for row in summary_plan]
+    receipt["aggregate_plan"] = [row[-1] for row in aggregate_plan]
+    receipt["key_plan"] = [row[-1] for row in key_plan]
+    receipt["reverse_key_plan"] = [row[-1] for row in reverse_key_plan]
     receipt["version_plan"] = [row[-1] for row in version_plan]
     assert receipt["version_plan"] == ["SEARCH entries USING INDEX sqlite_autoindex_entries_1 (kind=? AND id=?)"]
     assert any(
@@ -1588,6 +1665,9 @@ def test_catalog_pages(checked_response, monkeypatch, request):
         body = response.json()
         assert (body["number"], body["total"], body["rows"]) == (1, 0, [])
     chosen = scoped[0][0]
+    reads.clear()
+    query_rows.clear()
+    query_bytes.clear()
     with checked_response(
         "reference", "/api/catalog", params=[("references", chosen), ("references", f"{214:032x}")]
     ) as response:
@@ -1599,6 +1679,7 @@ def test_catalog_pages(checked_response, monkeypatch, request):
             project["id"] in body["spaces"],
         )
         assert seen == ([scoped[0]], [], True, True)
+    assert reads["doc"] == 1 and query_rows["reference-key"] == 2
     with store.transaction(True) as db:
         record = db.get("group", scope["id"])
         db.put("group", {**record, "members": []})
@@ -2597,8 +2678,9 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
     assert all("TEMP B-TREE FOR ORDER BY" not in line[-1] for line in plan)
     app.dependency_overrides[principal] = lambda: (actor, True, False)
     before = db_snapshot()
-    decode, sql = store.Store.decode, store.Store.sql
+    decode, decode_summary, sql = store.Store.decode, store.Store.decode_summary, store.Store.sql
     reads, decoded, version_reads, version_bytes = Counter(), Counter(), Counter(), Counter()
+    query_rows, query_bytes = Counter(), Counter()
     statements = []
     from tests.paging125 import count_versions
 
@@ -2607,11 +2689,19 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
         decoded[kind] += len(row[2].encode())
         return decode(db, kind, row)
 
+    def note_summary(db, kind, row):
+        reads["doc-summary"] += 1
+        decoded["doc-summary"] += len(row[2].encode())
+        return decode_summary(db, kind, row)
+
     def note_sql(db, query, args=()):
         statements.append((query, args))
-        return count_versions(sql(db, query, args), query, args, version_reads, version_bytes)
+        return count_versions(
+            sql(db, query, args), query, args, version_reads, version_bytes, query_rows, query_bytes
+        )
 
     monkeypatch.setattr(store.Store, "decode", note_decode)
+    monkeypatch.setattr(store.Store, "decode_summary", note_summary)
     monkeypatch.setattr(store.Store, "sql", note_sql)
 
     def sample(path, params):
@@ -2622,6 +2712,8 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
             statements.clear()
             version_reads.clear()
             version_bytes.clear()
+            query_rows.clear()
+            query_bytes.clear()
             start = perf_counter()
             response = client.get(path, params=params)
             elapsed.append((perf_counter() - start) * 1000)
@@ -2636,6 +2728,18 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
                     "doc_sql": [q for q, args in statements if args and args[0] == "doc" and "payload" in q],
                     "doc_version_sql": [
                         q for q, args in statements if args and args[0] == "doc" and "payload" not in q
+                    ],
+                    "query_rows": dict(query_rows),
+                    "query_bytes": dict(query_bytes),
+                    "aggregation_sql": [
+                        q
+                        for q, _ in statements
+                        if q
+                        in (
+                            store.CATALOG_COUNTS_SQLITE,
+                            store.CATALOG_KEYS_SQLITE,
+                            store.CATALOG_REVERSE_KEYS_SQLITE,
+                        )
                     ],
                     "version_rows": dict(version_reads),
                     "version_logical_bytes": dict(version_bytes),
@@ -2666,13 +2770,29 @@ def test_workspace_metrics_sql_boundaries(client, monkeypatch, request):
             body, cost = sample("/api/catalog", {"view": view, "number": wanted})
             page = expected[(wanted - 1) * 10 : wanted * 10]
             assert (body["number"], body["total"], body["rows"]) == (wanted, len(expected), page)
-            assert cost["decoded_rows"]["doc"] == len(visible) < old_cost["decoded_rows"]["doc"]
-            assert cost["decoded_bytes"]["doc"] < old_cost["decoded_bytes"]["doc"]
-            assert cost["doc_sql"] == [store.CATALOG_SQLITE, store.CATALOG_SQLITE]
+            if view == "metrics":
+                assert cost["decoded_rows"]["doc"] == len(page)
+                assert "doc-summary" not in cost["decoded_rows"]
+                assert cost["query_rows"] == {"aggregate": 2, "page-key": 20, "group-key": 3}
+                expected_key = (
+                    store.CATALOG_REVERSE_KEYS_SQLITE if wanted == page_count else store.CATALOG_KEYS_SQLITE
+                )
+                assert cost["aggregation_sql"] == [store.CATALOG_COUNTS_SQLITE, expected_key] * 2
+                assert len(cost["doc_sql"]) == 1 and cost["doc_sql"][-1].startswith(
+                    "SELECT id,version,payload FROM entries WHERE kind=? AND id IN ("
+                )
+            else:
+                assert cost["decoded_rows"]["doc"] == len(visible)
+                assert "doc-summary" not in cost["decoded_rows"]
+                assert cost["doc_sql"] == [store.CATALOG_SQLITE] * 2
+            assert (
+                cost["decoded_bytes"]["doc"] + cost["decoded_bytes"].get("doc-summary", 0)
+                < old_cost["decoded_bytes"]["doc"]
+            )
             assert len(cost["doc_version_sql"]) == 1 and cost["doc_version_sql"][0].startswith(
                 "SELECT id,version FROM entries WHERE kind=? AND id IN ("
             )
-            assert cost["version_rows"]["doc"] == len(visible)
+            assert cost["version_rows"]["doc"] == (len(visible) if view == "workspace" else len(page))
             assert old_cost["version_rows"]["doc"] == 205
             assert cost["response_bytes"] < old_cost["response_bytes"]
             if view == "metrics":
@@ -2772,10 +2892,10 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
     restricted = next(item for item in visible if item[3])
     query = "/api/catalog?" + urlencode([("number", 1), ("references", stopped[0]), ("references", restricted[0])])
     begin, committed = Event(), Event()
-    normal_window = store.Store.window
+    normal_counts = store.Store.catalog_counts
 
-    def paused_window(db, kind, after, limit, **options):
-        result = normal_window(db, kind, after, limit, **options)
+    def paused_counts(db, kind, *args, **options):
+        result = normal_counts(db, kind, *args, **options)
         if kind == "doc" and not begin.is_set():
             begin.set()
             assert committed.wait(5)
@@ -2819,7 +2939,7 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
             committed.set()
 
     with monkeypatch.context() as patch:
-        patch.setattr(store.Store, "window", paused_window)
+        patch.setattr(store.Store, "catalog_counts", paused_counts)
         with ThreadPoolExecutor(max_workers=2) as workers:
             reader = workers.submit(threaded, lambda: session111("reader", query))
             writer = workers.submit(threaded, change)
@@ -2850,6 +2970,89 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
     assert restricted[0] not in {row["id"] for row in work["rows"]}
     status, metrics, _ = session111("reader", "/api/catalog?view=metrics&number=1")
     assert status == 200 and metrics["total"] == 15
+
+    # 集約件数が同じでも、ページ外の停止と新しい先頭文書の追加を同時に確定すると頁キーが変わる。
+    # 既取得の原本・group世代は変わらないため、集約/頁キーの再実行自体を必要条件にする。
+    offpage = remaining[-1][0]
+    injected, injected_rev = "0" * 31 + "1", "0" * 31 + "2"
+    assert injected < remaining[0][0]
+    read_stamp = store.Store.read_stamp
+
+    def race(mutate, expected, reason):
+        started, finished = Event(), Event()
+        stamps = []
+        snapshots = []
+
+        def after_fetch(db):
+            stamp = read_stamp(db)
+            if not started.is_set():
+                assert ("catalog-read", "query") in stamp
+                assert ("doc", offpage) not in stamp
+                stamps.append(stamp["catalog-read", "query"])
+                started.set()
+                assert finished.wait(5)
+            return stamp
+
+        def writer():
+            assert started.wait(5)
+            try:
+                mutate()
+                snapshots.append(db_snapshot())
+            finally:
+                finished.set()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store.Store, "read_stamp", after_fetch)
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                reader = workers.submit(threaded, lambda: session111("reader", "/api/catalog?number=1"))
+                changed = workers.submit(threaded, writer)
+                changed.result()
+                status, body, _ = reader.result()
+        assert status == 200 and len(stamps) == len(snapshots) == 1
+        assert (
+            body["total"] == len(expected)
+            and [(row["id"], row["revision"]) for row in body["rows"]] == expected[:10]
+        )
+        assert db_snapshot() == snapshots[0]
+        assert session111("reader", "/api/catalog?number=1")[:2] == (200, body)
+        if reason == "page-key":
+            assert body["total"] == len(remaining)
+            assert {row[0] for row in stamps[0]["keys"][1]} != {row["id"] for row in body["rows"]}
+
+    def replace_outside():
+        with store.transaction(True) as db:
+            original = db.get("doc", offpage)
+            old_revision = db.get("rev", original["published"])
+            db.put("doc", {**original, "paused": True})
+            db.put("doc", {**original, "id": injected, "published": injected_rev})
+            db.put("rev", {**old_revision, "id": injected_rev, "document": injected})
+
+    race(replace_outside, [(injected, injected_rev), *remaining[:-1]], "page-key")
+    with store.transaction(True) as db:
+        db.remove("doc", injected)
+        db.remove("rev", injected_rev)
+        original = db.get("doc", offpage)
+        db.put("doc", {**original, "paused": False})
+
+    # 新しい所属は旧membership引数と旧個別group版にない。所属集合の新旧照合で新公開候補を読み落とさない。
+    created_group = []
+
+    def add_membership():
+        with store.transaction(True) as db:
+            owner = Wiki(db, store.Objects(), "owner", admin=True)
+            new_group = group(owner, "部署", name="新規範囲", members=["reader"])
+            created_group.append(new_group["id"])
+            original = db.get("doc", offpage)
+            old_revision = db.get("rev", original["published"])
+            db.put("doc", {**original, "id": injected, "published": injected_rev, "viewers": [new_group["id"]]})
+            db.put("rev", {**old_revision, "id": injected_rev, "document": injected})
+
+    race(add_membership, [(injected, injected_rev), *remaining], "group-set")
+    with store.transaction(True) as db:
+        db.remove("doc", injected)
+        db.remove("rev", injected_rev)
+        db.remove("group", created_group[0])
+    assert session111("reader", "/api/catalog?number=1")[1]["total"] == len(remaining)
 
     # 再構成の直後にも別トランザクションで対象の物理世代を変更した場合。
     # テスト用の認証主体は要求自身で固定し、処理を並行させても別主体に変わらない。
@@ -2989,7 +3192,7 @@ def test_catalog_concurrent_snapshot_probe(client, checked_response, monkeypatch
             committed.set()
 
     with monkeypatch.context() as patch:
-        patch.setattr(store.Store, "window", paused_window)
+        patch.setattr(store.Store, "catalog_counts", paused_counts)
         with ThreadPoolExecutor(max_workers=2) as workers:
             reader = workers.submit(threaded, lambda: session111("reader", query))
             writer = workers.submit(threaded, suspend)
