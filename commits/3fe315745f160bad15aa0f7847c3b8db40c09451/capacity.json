@@ -1,0 +1,517 @@
+{
+  "source": {
+    "repository": "tsuji-tomonori/fumitsugi",
+    "sha": "3fe315745f160bad15aa0f7847c3b8db40c09451",
+    "run": "52397340643",
+    "pr": "",
+    "event": "push"
+  },
+  "template_sha256": "5fcdddff0646b6e69fe072c5767616e3c9c528da651c73db76af6d683081021a",
+  "retained": [
+    "Database",
+    "Documents7E5B2978",
+    "Evidence4CC26D68",
+    "SiteE53D7754",
+    "Users0A0EEA89"
+  ],
+  "limits": [
+    {
+      "name": "スタック資源数",
+      "scope": "公式",
+      "value": 500,
+      "source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html",
+      "at": "2026-12-24T16:50:31+00:00",
+      "kind": "固定上限"
+    },
+    {
+      "name": "最大関数サイズ（バイト）",
+      "scope": "公式",
+      "value": 262144000,
+      "source": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+      "at": "2026-12-24T16:50:31+00:00",
+      "kind": "展開後・レイヤー込み・固定上限"
+    },
+    {
+      "name": "最大付属レイヤー数",
+      "scope": "公式",
+      "value": 5,
+      "source": "https://docs.aws.amazon.com/general/latest/gr/lambda-service.html",
+      "at": "2026-12-24T18:58:30+00:00",
+      "kind": "関数当たりの固定上限"
+    },
+    {
+      "name": "同時実行",
+      "scope": "公式",
+      "value": 1000,
+      "source": "https://docs.aws.amazon.com/general/latest/gr/lambda-service.html",
+      "at": "2026-12-24T16:50:31+00:00",
+      "kind": "リージョン既定割当・調整可能（アカウント実値ではない）"
+    }
+  ],
+  "measurements": {
+    "layers": {
+      "DatabaseDependencies5004E53B": 11790944,
+      "PublishSiteAwsCliLayerD4FFE3DF": 136694876
+    },
+    "functions": {
+      "ErrorReporterB18E7FA2": {
+        "code": 10627839,
+        "layers": [],
+        "total": 10627839,
+        "reserved": null
+      },
+      "JapaneseEncoder65A25017": {
+        "code": 211890127,
+        "layers": [],
+        "total": 211890127,
+        "reserved": null
+      },
+      "ApiHandler5E7490E8": {
+        "code": 10627839,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22418783,
+        "reserved": null
+      },
+      "IndexHandler384A1098": {
+        "code": 10627839,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22418783,
+        "reserved": null
+      },
+      "MigrateD5E6BFF0": {
+        "code": 10627839,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22418783,
+        "reserved": null
+      },
+      "DirectoryInvite3E028A08": {
+        "code": 10627839,
+        "layers": [],
+        "total": 10627839,
+        "reserved": null
+      },
+      "TestIdentity748DD340": {
+        "code": 1295,
+        "layers": [],
+        "total": 1295,
+        "reserved": null
+      },
+      "TestDataCleanup345DE0C7": {
+        "code": 10627839,
+        "layers": [
+          "DatabaseDependencies5004E53B"
+        ],
+        "total": 22418783,
+        "reserved": null
+      },
+      "BrowserSession5D438D5E": {
+        "code": 10627839,
+        "layers": [],
+        "total": 10627839,
+        "reserved": null
+      },
+      "CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536": {
+        "code": 20278,
+        "layers": [
+          "PublishSiteAwsCliLayerD4FFE3DF"
+        ],
+        "total": 136715154,
+        "reserved": null
+      }
+    }
+  },
+  "service_quota_scope": [
+    {
+      "service": "ApiGatewayV2",
+      "resource_types": {
+        "AWS::ApiGatewayV2::Api": 1,
+        "AWS::ApiGatewayV2::Authorizer": 1,
+        "AWS::ApiGatewayV2::Integration": 2,
+        "AWS::ApiGatewayV2::Route": 3,
+        "AWS::ApiGatewayV2::Stage": 1
+      },
+      "explicit_iam_permission": false,
+      "official": [
+        {
+          "name": "HTTP APIルート数",
+          "scope": "公式",
+          "value": 300,
+          "unit": "個/HTTP API",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/apigateway.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": null
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "CloudFormation",
+      "resource_types": {
+        "AWS::CDK::Metadata": 1,
+        "Custom::CDKBucketDeployment": 1
+      },
+      "explicit_iam_permission": false,
+      "official": [
+        {
+          "name": "スタック資源数",
+          "scope": "公式",
+          "value": 500,
+          "source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html",
+          "at": "2026-12-24T16:50:31+00:00",
+          "kind": "固定上限"
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "CloudFront",
+      "resource_types": {
+        "AWS::CloudFront::Distribution": 1,
+        "AWS::CloudFront::OriginAccessControl": 1
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "キャッシュ動作数",
+          "scope": "公式",
+          "value": 75,
+          "unit": "個/ディストリビューション",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/cf_region.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": null
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "Cognito",
+      "resource_types": {
+        "AWS::Cognito::UserPool": 1,
+        "AWS::Cognito::UserPoolClient": 1,
+        "AWS::Cognito::UserPoolDomain": 1,
+        "AWS::Cognito::UserPoolGroup": 2
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "東京のユーザープール数",
+          "scope": "公式",
+          "value": 1000,
+          "unit": "個/アカウント・東京リージョン",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/cognito.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": 1
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "DSQL",
+      "resource_types": {
+        "AWS::DSQL::Cluster": 1
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "接続数",
+          "scope": "公式",
+          "value": 10000,
+          "unit": "接続/クラスタ",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/dsql.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": null
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "IAM",
+      "resource_types": {
+        "AWS::IAM::Policy": 8,
+        "AWS::IAM::Role": 10
+      },
+      "explicit_iam_permission": false,
+      "official": [
+        {
+          "name": "ロール数",
+          "scope": "公式",
+          "value": 1000,
+          "unit": "個/アカウント",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/iam-service.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": 10
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "Lambda",
+      "resource_types": {
+        "AWS::Lambda::Alias": 3,
+        "AWS::Lambda::EventSourceMapping": 1,
+        "AWS::Lambda::Function": 10,
+        "AWS::Lambda::LayerVersion": 2,
+        "AWS::Lambda::Permission": 6,
+        "AWS::Lambda::Version": 3
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "最大関数サイズ（バイト）",
+          "scope": "公式",
+          "value": 262144000,
+          "source": "https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html",
+          "at": "2026-12-24T16:50:31+00:00",
+          "kind": "展開後・レイヤー込み・固定上限"
+        },
+        {
+          "name": "最大付属レイヤー数",
+          "scope": "公式",
+          "value": 5,
+          "source": "https://docs.aws.amazon.com/general/latest/gr/lambda-service.html",
+          "at": "2026-12-24T18:58:30+00:00",
+          "kind": "関数当たりの固定上限"
+        },
+        {
+          "name": "同時実行",
+          "scope": "公式",
+          "value": 1000,
+          "source": "https://docs.aws.amazon.com/general/latest/gr/lambda-service.html",
+          "at": "2026-12-24T16:50:31+00:00",
+          "kind": "リージョン既定割当・調整可能（アカウント実値ではない）"
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "Logs",
+      "resource_types": {
+        "AWS::Logs::LogGroup": 1,
+        "AWS::Logs::SubscriptionFilter": 1
+      },
+      "explicit_iam_permission": false,
+      "official": [
+        {
+          "name": "サブスクリプションフィルター数",
+          "scope": "公式",
+          "value": 5,
+          "unit": "個/ロググループ",
+          "kind": "固定上限",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/cwl_region.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": null
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "S3",
+      "resource_types": {
+        "AWS::S3::Bucket": 3,
+        "AWS::S3::BucketPolicy": 3
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "汎用バケット数",
+          "scope": "公式",
+          "value": 10000,
+          "unit": "個/アカウント",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/s3.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": 3
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "SNS",
+      "resource_types": {
+        "AWS::SNS::Topic": 1
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "標準トピック数",
+          "scope": "公式",
+          "value": 100000,
+          "unit": "個/アカウント",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/sns.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": null
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "SQS",
+      "resource_types": {
+        "AWS::SQS::Queue": 2,
+        "AWS::SQS::QueuePolicy": 2
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "キューポリシーサイズ",
+          "scope": "公式",
+          "value": 8192,
+          "unit": "バイト/キュー",
+          "kind": "固定上限",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/sqs-service.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": null
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "SecretsManager",
+      "resource_types": {
+        "AWS::SecretsManager::Secret": 1
+      },
+      "explicit_iam_permission": false,
+      "official": [
+        {
+          "name": "シークレット数",
+          "scope": "公式",
+          "value": 500000,
+          "unit": "個/アカウント・リージョン",
+          "kind": "固定上限",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/asm.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": 1
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    },
+    {
+      "service": "StepFunctions",
+      "resource_types": {
+        "AWS::StepFunctions::StateMachine": 1
+      },
+      "explicit_iam_permission": true,
+      "official": [
+        {
+          "name": "ステートマシン数",
+          "scope": "公式",
+          "value": 100000,
+          "unit": "個/アカウント・リージョン",
+          "kind": "既定割当・調整可能",
+          "source": "https://docs.aws.amazon.com/general/latest/gr/step-functions.html",
+          "at": "2026-12-28T04:21:45+00:00",
+          "stack_configured": 1
+        }
+      ],
+      "official_status": "代表項目確認済み",
+      "account": {
+        "status": "未取得",
+        "quota": null,
+        "usage": null,
+        "remaining": null
+      }
+    }
+  ],
+  "observations": {
+    "スタック資源数": 76,
+    "最大関数サイズ（バイト）": 211890127,
+    "最大付属レイヤー数": 1,
+    "同時実行": null
+  },
+  "account": {
+    "status": "未取得",
+    "reason": "CIは隔離合成。アカウント固有の割当と使用中の同時実行は未観測。",
+    "account": null,
+    "region": null,
+    "source": null,
+    "at": null,
+    "quota": null,
+    "usage": null,
+    "remaining": null
+  },
+  "reserved_concurrency": 0
+}
