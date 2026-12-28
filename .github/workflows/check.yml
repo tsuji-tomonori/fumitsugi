@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
     branches: [main]
 concurrency:
   group: verify-${{ github.event.pull_request.number || github.run_id }}
@@ -17,11 +17,17 @@ env:
   VERIFIED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 jobs:
   references:
+    permissions:
+      contents: read
+      actions: read
     outputs:
       artifact: ${{ steps.reachability_upload.outputs.artifact-id }}
       digest: ${{ steps.reachability_upload.outputs.artifact-digest }}
       impact_artifact: ${{ steps.impact_upload.outputs.artifact-id }}
       impact_digest: ${{ steps.impact_upload.outputs.artifact-digest }}
+      matrix: ${{ steps.difference.outputs.matrix }}
+      plan: ${{ steps.difference.outputs.plan }}
+      plan_artifact: ${{ steps.plan_upload.outputs.artifact-id }}
       attempt: ${{ github.run_attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -38,6 +44,18 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: uv run --locked python -m packages.tools.ci.gates references
+      - name: 比較元の実測と変更・依存から実行順を決定
+        id: difference
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: uv run --locked python -m packages.tools.ci.difference
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: plan_upload
+        with:
+          name: difference-${{ github.run_attempt }}
+          path: build/difference.json
+          if-no-files-found: error
       - name: PR影響候補の全量・比較版・宣言照合を保存
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -54,7 +72,47 @@ jobs:
           name: reachability-${{ github.run_attempt }}
           if-no-files-found: error
           path: build/evidence/reachability.json
+  architecture-tests:
+    needs: [references]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.references.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.VERIFIED_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: ロック済み依存を取得
+        run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.references.outputs.plan_artifact }}
+          path: build
+          digest-mismatch: error
+      - name: 差分計画の担当ファイルと実行結果を照合
+        env:
+          PART: ${{ matrix.part }}
+          PLAN: ${{ needs.references.outputs.plan }}
+        run: |
+          mkdir "$RUNNER_TEMP/shard"
+          uv run --locked python -m packages.tools.ci.architecture_matrix select "$RUNNER_TEMP"
+          mapfile -t ignore < "$RUNNER_TEMP/arguments"
+          export COVERAGE_FILE="$RUNNER_TEMP/shard/coverage"
+          coverage_config=packages/tools/ci/provenance_coverage.ini
+          uv run --locked coverage run --rcfile="$coverage_config" -m pytest -q tests/architecture "${ignore[@]}" --basetemp="$RUNNER_TEMP/architecture" --junitxml=build/architecture.xml
+          uv run --locked coverage combine --rcfile="$coverage_config"
+          uv run --locked python -m packages.tools.ci.architecture_matrix measure "$RUNNER_TEMP/shard"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: architecture-${{ github.run_attempt }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/shard
+          if-no-files-found: error
   architecture:
+    needs: [references, architecture-tests]
     outputs:
       artifact: ${{ steps.coverage_upload.outputs.artifact-id }}
       digest: ${{ steps.coverage_upload.outputs.artifact-digest }}
@@ -70,15 +128,27 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: ロック済み依存を取得
         run: uv sync --locked --all-groups
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.references.outputs.plan_artifact }}
+          path: build
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: architecture-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/architecture-parts
+          digest-mismatch: error
       - name: 全パッケージの配置・依存・生成規約を検査
+        env:
+          PLAN: ${{ needs.references.outputs.plan }}
         run: |
-          mkdir -p build
+          uv run --locked python -m pytest -q tests/architecture --collect-only --write-test-plan=build/architecture.json
+          uv run --locked python -m packages.tools.ci.architecture_matrix combine "$RUNNER_TEMP/architecture-parts"
           export COVERAGE_FILE="$RUNNER_TEMP/provenance-coverage"
           coverage_config=packages/tools/ci/provenance_coverage.ini
-          uv run --locked coverage run --rcfile="$coverage_config" -m pytest -q tests/architecture --basetemp="$RUNNER_TEMP/architecture"
+          uv run --locked coverage combine --rcfile="$coverage_config" build
           uv run --locked coverage json --rcfile="$coverage_config" --include="*/packages/tools/ci/provenance.py" -o build/provenance-coverage-raw.json
           uv run --locked python -m packages.tools.testing.provenance_coverage build/provenance-coverage-raw.json build/provenance-coverage.json >> "$GITHUB_STEP_SUMMARY"
-          cp -- "$RUNNER_TEMP/architecture/synth0/cdk.out/Fumitsugi.template.json" build/synthetic-lifecycle-template.json
           failure_measure="$RUNNER_TEMP/failure-tool-measurement"
           uv run --locked python tests/failure_tools_runner.py --prepare "$failure_measure"
           PYTHONPATH="$PWD:$failure_measure/bootstrap" COVERAGE_PROCESS_START="$failure_measure/coverage.ini" COVERAGE_FILE="$failure_measure/.coverage" uv run --locked packages/tools/testing/failure_delivery.py build/synthetic-lifecycle-template.json build/failure-delivery.json
@@ -95,6 +165,7 @@ jobs:
           if-no-files-found: error
           path: |
             build/provenance-coverage-raw.json
+            build/architecture-matrix.json
             build/provenance-coverage.json
             build/synthetic-lifecycle-template.json
             build/synthetic-lifecycle.json
@@ -1048,8 +1119,11 @@ jobs:
       - name: 独立した網羅率の計測元と記録を照合して証跡に追加
         env:
           PRODUCER_ATTEMPT: ${{ needs.architecture.outputs.attempt }}
+          PLAN: ${{ needs.references.outputs.plan }}
         run: |
           source="$RUNNER_TEMP/verified-provenance-coverage"
+          uv run --locked python -m packages.tools.ci.architecture_matrix check "$source"
+          cp -- "$source/architecture-matrix.json" build/evidence/
           python -m packages.tools.testing.provenance_coverage \
             "$source/provenance-coverage-raw.json" "$source/provenance-coverage.json" \
             --check-attempt "$PRODUCER_ATTEMPT"
