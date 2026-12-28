@@ -144,6 +144,7 @@ SUITES = {
     "tests/architecture/test_history_impact.py": ("要件・実装変更履歴", ("tools",)),
     "tests/architecture/test_quality_gates.py": ("品質ゲート", ("tools",)),
     "tests/architecture/test_portal_shards.py": ("分割撮影の全量照合", ("tools",)),
+    "tests/architecture/test_guide_pages.py": ("閲覧専用の実画面と掲載元", ("tools",)),
     "tests/architecture/test_manual_catalog.py": ("操作案内の生成と配布版の同一性", ("tools",)),
     "tests/architecture/test_ui_controls.py": ("共通部品の操作目的とデザイン制約", ("tools",)),
     "packages/frontend/tests/test_reader_state.py": ("閲覧資格の変更と回答の表示状態", ("frontend",)),

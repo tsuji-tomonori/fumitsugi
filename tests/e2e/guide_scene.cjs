@@ -39,17 +39,20 @@ function components(target,{mode,width,height,colors,labels}) {
     if(bounds&&(node===target||control||fill||line)){
       rows.push([node===target?1:0,control?1:0,...bounds,fill,line,radius,ink,font,bold,0]);
     }
-    if(node.matches("input,textarea,select,[contenteditable]"))return;
+    if(node.matches("input,textarea,select"))return;
     const inner=[...clip];
     if(style.overflowX!=="visible"&&bounds){inner[0]=bounds[0];inner[2]=bounds[0]+bounds[2];}
     if(style.overflowY!=="visible"&&bounds){inner[1]=bounds[1];inner[3]=bounds[1]+bounds[3];}
     for(const child of node.childNodes){
+      if(node.matches("details:not([open])")&&child!==node.querySelector(":scope > summary"))continue;
       if(child.nodeType===Node.ELEMENT_NODE)walk(child,inner);
       if(child.nodeType!==Node.TEXT_NODE||!child.data.trim())continue;
       const range=document.createRange();
       range.selectNodeContents(child);
       const rects=Array.from(range.getClientRects());
-      const label=rects.length===1?dictionary.get(child.data.trim())||0:0;
+      const fixed=node.matches("button,a,label,summary,h1,h2,h3,h4,h5,h6,legend,th,strong,small,[role=button]")||
+        node.closest("button,a,label,summary,h1,h2,h3,h4,h5,h6,legend,th,[role=button]");
+      const label=fixed&&!node.closest("[contenteditable]")&&rects.length===1?dictionary.get(child.data.trim())||0:0;
       for(const rect of rects){
         const area=box(rect,inner);
         if(area)rows.push([0,2,...area,0,0,0,ink,font,bold,label]);

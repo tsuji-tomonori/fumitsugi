@@ -155,7 +155,7 @@ if(require.main===module) (async()=>{
       page.setDefaultTimeout(30000);
       page.on("pageerror", error => console.log(error.message));
       page.on("console", msg => { if (msg.type() === "error") console.log(msg.text()); });
-      await page.addInitScript(value => localStorage.setItem("access",value), token);
+      await page.addInitScript(value => {if(window===window.top)localStorage.setItem("access",value);}, token);
       await page.goto(url);
       await page.locator(".workspace").waitFor();
     }
@@ -178,10 +178,21 @@ if(require.main===module) (async()=>{
     const docLink = name => page.locator("article").getByRole("link",{name,exact:true});
     const button = name => page.getByRole("button", {name, exact:true});
     fs.cpSync(guideDir,"packages/frontend/dist/guide-images",{recursive:true});
+    await require("./guide_pages.cjs").verify(browser,[...guideIds,...Object.keys(require("./condition_guide_map.json").public_steps)],guideDir);
     const guest = await browser.newPage({locale:"ja-JP"});
     try {
       await guest.goto(portal+"#/workspace");
       await guest.getByRole("heading",{name:"文継にログイン",exact:true}).waitFor();
+      await guest.locator(".login-guide summary").click();
+      for(const scheme of ["light","dark"]){
+        await guest.emulateMedia({colorScheme:scheme});
+        const cards=guest.locator('.login-guide a[href$=".html"]:visible');
+        const spots=guest.locator('.login-guide a[href$="#preview"]:visible');
+        await cards.first().waitFor();
+        assert.deepEqual(await spots.evaluateAll(links=>links.map(a=>a.pathname)),await cards.evaluateAll(links=>links.map(a=>a.pathname)));
+        assert.deepEqual((await cards.evaluateAll(links=>links.map(link=>link.pathname))).sort(),
+          Object.keys(require("./condition_guide_map.json").public_steps).map(id=>"/guide-pages/"+id+"-"+scheme+".html").sort());
+      }
       for (const id of Object.keys(require("./condition_guide_map.json").public_steps)) {
         for (const mode of ["light","dark"]) {
           for (const kind of ["original","marked"]) {

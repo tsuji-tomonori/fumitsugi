@@ -43,8 +43,11 @@ def login_help(t):
                 t.p(text)
                 t.small(cid)
                 for mode in ("light", "dark"):
+                    path = f"/guide-pages/{key}-{mode}.html"
                     with t.div(classes="guide-" + mode):
-                        preview(t, "ログイン", key, mode)
+                        t.a("操作箇所を見る", href=path + "#preview", target="_blank", rel="noopener noreferrer")
+                        t.span("　")
+                        t.a("画面全体を見る", href=path, target="_blank", rel="noopener noreferrer")
 
 
 def originals(t, page, key, *, example=False):
