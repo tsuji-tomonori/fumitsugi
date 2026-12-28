@@ -161,6 +161,118 @@ module.exports=async function nativeSheets202(browser,origin,width,external,erro
     assert.equal(await sourcePane.locator('[data-native-row="1"][data-native-column="1"]').innerText(),"22");
     if(mobile)await capture(reading,"native-sheets-reader-source-320",sourcePane.locator('[data-native-row="1"][data-native-column="1"]'));else await capture(reading,"native-sheets-reader-source",sourcePane.locator('[data-native-row="1"][data-native-column="1"]'));
     const published=await api(resource,"GET",undefined,reader);const sameSections=published.sections.map(({heading,text})=>({heading,text}));
+    // Independent 9→10→11-sheet boundary; the existing multi-sheet journey is not modified.
+    const boundary=await api("documents","POST",{project:group.id,steps:["project_leader"]},writer);
+    const path="documents/"+boundary.id,boundaryTable=boundary.id+"/limit",boundaryTitle="シート数境界 "+width;
+    const boundarySheets=Array.from({length:9},(_,i)=>({id:"limit"+(i+1),name:"境界 "+(i+1),
+      rows:[{id:"r1"},{id:"r2"}],columns:[{id:"c1"},{id:"c2"}],
+      cells:[{row:"r1",column:"c1",input:{kind:"number",value:i+1}}]}));
+    const nineBook={format_version:1,document:boundary.id,placements:[{section:1,table:boundaryTable}],
+      tables:[{id:boundaryTable,name:"シート数境界",layout_version:1,initial_sheet:"limit1",sheets:boundarySheets}]};
+    const nineProposal=await api(path+"/revisions","POST",{expected:boundary.sequence,title:boundaryTitle,
+      sections:[{heading:"境界",text:"<!--表計算:"+boundaryTable+"-->"}],spreadsheet:nineBook},writer);
+    const ninePublished=await api(path+"/votes","POST",{revision:nineProposal.draft,expected:nineProposal.sequence,accept:true},reviewer);
+    const publicBefore=await api(path,"GET",undefined,reader);
+    assert.equal(publicBefore.id,ninePublished.published);
+    assert.equal(publicBefore.spreadsheet.tables[0].sheets.length,9);
+    const draftBefore=await api(path+"/personal-draft","GET",undefined,writer);
+    const notices=async(headers)=>(await api("messages","GET",undefined,headers)).items.filter(item=>item.target===boundary.id||item.title.includes(boundaryTitle));
+    const noticeBefore=[await notices(reviewer),await notices(reader)];
+    const limitPage=await context.newPage();
+    try{
+      limitPage.on("pageerror",e=>errors.push(e.message));
+      await limitPage.addInitScript(()=>localStorage.setItem("access","editor-fixture"));
+      await limitPage.goto(origin+"#/workspace/"+boundary.id);
+      const action=name=>limitPage.getByRole("button",{name,exact:true}),limitBody=limitPage.locator("#body");
+      await limitBody.waitFor({timeout:60000});
+      const bodyBefore=await limitBody.inputValue(),bookField=limitPage.locator("#native-book");
+      const localBefore=JSON.parse(await bookField.inputValue());
+      const mutations=[];
+      limitPage.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method()))mutations.push(r)});
+      await action("整形編集").click();await action("表を拡大表示").click();
+      const limitDialog=limitPage.locator("#native-grid-dialog"),limitTabs=limitPage.locator("#grid-sheet-tabs"),
+        name=limitPage.locator("#grid-sheet-name"),limitMessage=limitPage.locator("#grid-message");
+      await limitDialog.getByText("シートの管理",{exact:true}).click();
+      const tabNames=()=>limitTabs.getByRole("button").allTextContents();
+      const expectedNine=boundarySheets.map(sheet=>sheet.name);
+      assert.deepEqual(await tabNames(),expectedNine);
+      await name.fill("境界 10");await limitPage.locator("#grid-sheet-rows").fill("2");await limitPage.locator("#grid-sheet-columns").fill("2");
+      await action("シートを追加").click();
+      const ten=await tabNames();assert.deepEqual(ten,[...expectedNine,"境界 10"],"[sheet-cap-ten-add]");
+      const active=await limitPage.locator("#grid-sheet").inputValue();
+      for(const verb of ["シートを追加","シートを複製"]){
+        await name.fill("境界 11");await action(verb).click();
+        assert.match(await limitMessage.innerText(),/シート数は1〜10件/,"[sheet-cap-eleven-refused]");
+        assert.equal(await name.inputValue(),"境界 11");
+        assert.equal(await limitPage.locator("#grid-sheet").inputValue(),active);
+        assert.deepEqual(await tabNames(),ten,"[sheet-cap-refusal-keeps-tabs]");
+        assert.equal(mutations.length,0,"[sheet-cap-refusal-no-write]");
+      }
+      const afterRefusal=await api(path,"GET",undefined,reader);
+      assert.deepEqual([afterRefusal.id,afterRefusal.spreadsheet],[publicBefore.id,publicBefore.spreadsheet]);
+      assert.deepEqual(await api(path+"/personal-draft","GET",undefined,writer),draftBefore);
+      assert.deepEqual([await notices(reviewer),await notices(reader)],noticeBefore);
+      const decide=async accept=>{
+        const confirmation=limitPage.waitForEvent("dialog");
+        const clicked=action("表の編集を取消").click();
+        const prompt=await confirmation;
+        assert.equal(prompt.type(),"confirm");
+        assert.match(prompt.message(),/未保存の表編集を取り消しますか/);
+        if(accept)await prompt.accept();else await prompt.dismiss();
+        await clicked;
+      };
+      await decide(false);assert.equal(await limitDialog.isVisible(),true);
+      assert.deepEqual(await tabNames(),ten,"[sheet-cap-cancel-dismiss-keeps-edit]");
+      await decide(true);assert.equal(await limitDialog.isVisible(),false);
+      assert.deepEqual(JSON.parse(await bookField.inputValue()),localBefore,"[sheet-cap-cancel-keeps-original]");
+      assert.equal(await limitBody.inputValue(),bodyBefore);
+      assert.deepEqual(await api(path+"/personal-draft","GET",undefined,writer),draftBefore);
+      assert.deepEqual([await notices(reviewer),await notices(reader)],noticeBefore,"[sheet-cap-no-notice]");
+      assert.equal(mutations.length,0);
+      await action("表を拡大表示").click();
+      if(!await name.isVisible())await limitDialog.getByText("シートの管理",{exact:true}).click();
+      assert.deepEqual(await tabNames(),expectedNine);
+      await limitTabs.getByRole("button",{name:"境界 1",exact:true}).click();
+      await name.fill("境界 10");await action("シートを複製").click();
+      assert.deepEqual(await tabNames(),["境界 1","境界 10",...expectedNine.slice(1)],"[sheet-cap-ten-duplicate]");
+      await action("本文へ反映して戻る").click();
+      const localTen=JSON.parse(await bookField.inputValue()).tables[0].sheets;
+      assert.equal(localTen.length,10);assert.equal(await limitBody.inputValue(),bodyBefore);
+      assert.equal(mutations.length,0);
+      const endpoint="**/api/"+path+"/personal-draft";
+      let release,intercepted;
+      const gate=new Promise(resolve=>{release=resolve}),entered=new Promise(resolve=>{intercepted=resolve});
+      const hold=async route=>{
+        if(route.request().method()!=="PUT")return route.fallback();
+        intercepted();await gate;await route.fallback();
+      };
+      await limitPage.route(endpoint,hold);
+      const save=action("下書きを保存"),saveElement=await save.elementHandle();
+      const reply=limitPage.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/"+path+"/personal-draft");
+      try{
+        await save.click();await Promise.race([entered,reply.then(()=>{throw new Error("保存を保留できませんでした。");})]);
+        assert.deepEqual(await saveElement.evaluate(el=>[el.isConnected,el.disabled]),[true,true]);
+        await saveElement.evaluate(el=>{el.click();el.click()});
+        assert.equal(mutations.length,1,"[sheet-cap-saving-rejects-repeat]");
+      }finally{release();}
+      const responseAtCap=await reply;assert.equal(responseAtCap.status(),200);
+      await limitPage.getByText("下書きを保存しました。",{exact:true}).waitFor();
+      await limitPage.unroute(endpoint,hold);
+      assert.equal(mutations.length,1,"[sheet-cap-single-draft]");
+      const command=responseAtCap.request().postDataJSON();
+      assert.deepEqual([command.expected,command.title,command.text],[ninePublished.sequence,boundaryTitle,bodyBefore]);
+      assert.deepEqual(command.spreadsheet.tables[0].sheets.map(sheet=>[sheet.id,sheet.name]),localTen.map(sheet=>[sheet.id,sheet.name]));
+      const persisted=(await api(path+"/personal-draft","GET",undefined,writer)).draft;
+      assert.deepEqual([persisted.expected,persisted.title,persisted.text],[command.expected,command.title,command.text]);
+      const stored=persisted.spreadsheet.tables[0].sheets;
+      assert.deepEqual(stored.map(sheet=>[sheet.id,sheet.name]),localTen.map(sheet=>[sheet.id,sheet.name]),"[sheet-cap-http-readback]");
+      const originalInputs=boundarySheets.map(sheet=>[sheet.id,sheet.name,sheet.cells[0].input]);
+      assert.deepEqual(stored.filter(sheet=>sheet.name!=="境界 10").map(sheet=>[sheet.id,sheet.name,sheet.cells[0].input]),originalInputs);
+      assert.deepEqual(stored.find(sheet=>sheet.name==="境界 10").cells[0].input,boundarySheets[0].cells[0].input);
+      const publicAfter=await api(path,"GET",undefined,reader);
+      assert.deepEqual([publicAfter.id,publicAfter.spreadsheet],[publicBefore.id,publicBefore.spreadsheet],"[sheet-cap-public-unchanged]");
+      assert.deepEqual([await notices(reviewer),await notices(reader)],noticeBefore,"[sheet-cap-draft-no-notice]");
+    }finally{await limitPage.close();}
     await api("groups/"+group.id,"PUT",{...groupData,members:[],expected:group.generation});const revoked=await request(resource+"/revisions","POST",{expected:approved.sequence,title,sections:sameSections,spreadsheet:draft.spreadsheet},writer);assert.equal(revoked.status(),403,await revoked.text());
     assert.deepEqual((await api(resource,"GET",undefined,reader)).spreadsheet,draft.spreadsheet);
     await coverage.checkpoint("sheets-"+width+"-reader",reading);
