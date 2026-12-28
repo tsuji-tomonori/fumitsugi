@@ -278,6 +278,7 @@ def check(folder, node, reason=""):
 
 def copy_package_inputs(folder):
     """実装と実画面で共有する純粋処理を含めて隔離先へ複製する。"""
+    shutil.copyfile("conftest.py", folder / "conftest.py")
     for package in ("backend", "model", "agent", "database", "frontend"):
         shutil.copytree(
             Path("packages") / package / "src",

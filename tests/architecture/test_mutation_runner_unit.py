@@ -20,13 +20,16 @@ def test_mutation_runner_independent_unit(tmp_path, monkeypatch, expected_error,
     original.write_text("VALUE = 2\n")
     tests = root / "tests"
     tests.mkdir()
+    (root / "conftest.py").write_text(
+        "import pytest\n@pytest.fixture(autouse=True)\ndef identify(request,record_property):\n"
+        '    record_property("nodeid",request.node.nodeid)\n'
+    )
     actual = tests / "test_demo.py"
     actual.write_text(
         "from pathlib import Path\n"
         "from packages.frontend.src.fixture_shared import EXPECTED\n"
         "from packages.tools.source import X\n"
-        "def test_counter(record_property):\n"
-        '    record_property("nodeid", "tests/test_demo.py::test_counter")\n'
+        "def test_counter():\n"
         '    assert EXPECTED == 2 and X == 1, "隔離先の画面・検査器依存を保持する"\n'
         '    assert Path("packages/backend/src/counter.py").read_text() == "VALUE = 2\\n", "値は2"\n'
     )
