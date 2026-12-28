@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from packages.frontend.src.web_app.routing.navigation import PATHS
+from packages.tools.testing import manual_actions
 from packages.tools.testing.screen_source import Calls
 
 ROOT = Path("packages/frontend/src/web_app")
@@ -949,6 +950,12 @@ def manual_operations(links):
 
 
 def manual_status(key):
+    if key in manual_actions.BINDINGS:
+        return "segment"
+    if key == manual_actions.PRECHECK:
+        return "precheck"
+    if key == manual_actions.ISOLATED:
+        return "isolated"
     if key.split(" ", 1)[0] in AUTO_OWNERS:
         return "automatic"
     if key in SUPPORT_OPERATIONS:
@@ -1043,6 +1050,9 @@ def validate_manual_operations(links, declared=None):
     guide_steps = load(Path("tests/e2e/guide_followups.json"))
     source_files = browser_sources()["portal"]
     roles = role_screens()
+    manual_actions.sources(
+        operations, mapping, guide_steps, source_files, load(Path("tests/e2e/native_guide_map.json")), js_tokens
+    )
     for key, calls in operations.items():
         expected = {"status": manual_status(key), "calls": calls}
         if declared[key] != expected:
@@ -1118,7 +1128,7 @@ def manual_report_rows(links):
         "",
         "### 通信を伴う操作の案内在庫（静的照合）",
         "",
-        f"実ソースから導出した手動・手動操作に伴う通信起点：{manual}種類。専用案内 {counts['dedicated']}、共通案内 {counts['shared']}、補助通信 {counts['support']}、未確認 {counts['pending']}。別に自動読込 {counts['automatic']}種類。",
+        f"実ソースから導出した手動・手動操作に伴う通信起点：{manual}種類。専用案内 {counts['dedicated']}、共通案内 {counts['shared']}、区間別案内 {counts['segment']}、保存前の確認 {counts['precheck']}、隔離版 {counts['isolated']}、補助通信 {counts['support']}、未確認 {counts['pending']}。別に自動読込 {counts['automatic']}種類。",
         "この分母は同じAPIでも別の起点を別種類とし、同一起点の複数呼出箇所、完全なrequest引数式・直接ローカル代入候補、明示制御文脈、直接button/performの明示起点を保存する。案内との静的な関連であり、全役割・全分岐・実行合格を意味しない。補助通信・自動読込は独立した手動手順の対象外であって検査対象外ではない。変数の全データフロー、間接UI起点、全動的なquery・役割分岐・無通信操作は別途未確認である。固定基準を変更する場合はPRベースとの差分と受入の変更理由を独立レビューする。",
         "",
         "|実ソースの操作|呼出箇所数|区分|案内・未確認事項|",
@@ -1130,6 +1140,13 @@ def manual_report_rows(links):
             cid, role, guide, marker, _, _, shared = MANUAL_GUIDE_LINKS[key]
             reason = f"{cid} / {role} / {guide} / {marker}" + (f"（共通元：{shared}）" if shared else "")
             reason += "。リンクした代表操作以外の役割・分岐・実行は未確認。"
+        elif status == "segment":
+            case, guide, _, control = manual_actions.BINDINGS[key]
+            reason = f"「{control}」 / {guide} / {case}。実測は下記の手動操作の案内と通信区間を参照。"
+        elif status == "precheck":
+            reason = "PUB-051 / 105-graph-edit-1280。条件を更新する直前の確認。試行とは別のPOSTと保存内容を照合。"
+        elif status == "isolated":
+            reason = "[UI-259 / 表の出力・印刷](native-guide-traceability.md)。隔離版で版固定・再認可と失効時の拒否を確認。"
         elif status == "support":
             reason = SUPPORT_OPERATIONS[key]
         elif status == "automatic":
@@ -1139,6 +1156,9 @@ def manual_report_rows(links):
         label = {
             "dedicated": "専用案内",
             "shared": "共通案内",
+            "segment": "区間別案内",
+            "precheck": "保存前の確認",
+            "isolated": "隔離版の案内",
             "support": "独立手順対象外（補助通信）",
             "automatic": "独立手順対象外（自動読込）",
             "pending": "未確認",

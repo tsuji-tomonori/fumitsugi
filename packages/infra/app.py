@@ -134,51 +134,7 @@ class PortalStack(Stack):
             self, "OriginSecret", generate_secret_string=sm.SecretStringGenerator(exclude_punctuation=True)
         )
         origin_key = secret.secret_value.unsafe_unwrap()
-        dead = sqs.Queue(self, "FailedIndex", enforce_ssl=True, retention_period=Duration.days(14))
-        queue = sqs.Queue(
-            self,
-            "Publication",
-            enforce_ssl=True,
-            visibility_timeout=Duration.minutes(3),
-            dead_letter_queue=sqs.DeadLetterQueue(queue=dead, max_receive_count=5),
-        )
-        operations = logs.LogGroup(self, "Operations", retention=logs.RetentionDays.ONE_MONTH)
-        topic = sns.Topic(self, "Failures")
-        delivery = sfn.StateMachine(
-            self,
-            "FailureDelivery",
-            definition_body=sfn.DefinitionBody.from_chainable(
-                tasks.SnsPublish(
-                    self,
-                    "SendFailure",
-                    topic=topic,
-                    subject="文継の処理で障害が発生しました",
-                    message=sfn.TaskInput.from_json_path_at("$.message"),
-                ).add_retry(errors=["SNS.InternalError", "SNS.Throttled"], max_attempts=3)
-            ),
-        )
-        reporter = fn.Function(
-            self,
-            "ErrorReporter",
-            code=code,
-            runtime=fn.Runtime.PYTHON_3_14,
-            handler="packages.backend.src.operations.notify",
-            environment={
-                "DELIVERY_ARN": delivery.state_machine_arn,
-                "FAILURE_LOG_GROUP": operations.log_group_name,
-            },
-            timeout=Duration.seconds(20),
-        )
-        delivery.grant_start_execution(reporter)
-        operations.add_subscription_filter(
-            "Errors",
-            destination=destinations.LambdaDestination(reporter),
-            filter_pattern=logs.FilterPattern.any(
-                logs.FilterPattern.string_value("$.level", "=", "ERROR"),
-                logs.FilterPattern.string_value("$.record.status", "=", "error"),
-                logs.FilterPattern.string_value("$.record.status", "=", "timeout"),
-            ),
-        )
+        queue, operations, topic = self.notifications(code)
 
         def release(function, key):
             if source := os.environ.get("VERIFIED_COMMIT") or os.environ.get("GITHUB_SHA"):
@@ -382,71 +338,7 @@ class PortalStack(Stack):
         )
         invitation.grant_invoke(role)
         backend.add_environment("INVITE_FUNCTION", invitation.function_name)
-        invoker = CfnParameter(
-            self, "E2EInvoker", type="String", allowed_pattern=r"arn:[^:]+:iam::[0-9]{12}:role/.+"
-        )
-        evidence.add_to_resource_policy(
-            iam.PolicyStatement(
-                principals=[iam.ArnPrincipal(invoker.value_as_string)],
-                actions=["s3:GetObject", "s3:PutObject"],
-                resources=[evidence.arn_for_objects("commits/*/production.json")],
-            )
-        )
-        CfnOutput(self, "VerificationBucket", value=evidence.bucket_name)
-        fixture = fn.Function(
-            self,
-            "TestIdentity",
-            code=fn.Code.from_asset(
-                str(Path(__file__).resolve().parents[1] / "tools/ci/cognito"), exclude=["__pycache__", "*.pyc"]
-            ),
-            runtime=fn.Runtime.PYTHON_3_14,
-            handler="index.handler",
-            environment={"POOL": pool.user_pool_id},
-            timeout=Duration.seconds(15),
-        )
-        fixture.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"],
-                resources=[pool.user_pool_arn],
-            )
-        )
-        fixture.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
-        CfnOutput(self, "TestIdentityFunction", value=fixture.function_name)
-        cleanup = fn.Function(
-            self,
-            "TestDataCleanup",
-            code=code,
-            layers=[database_layer],
-            runtime=fn.Runtime.PYTHON_3_14,
-            handler="packages.backend.src.verification_cleanup.handler",
-            environment={
-                "POOL": pool.user_pool_id,
-                "BODY_BUCKET": body.bucket_name,
-                "DSQL_HOST": cluster.attr_endpoint,
-            },
-            timeout=Duration.seconds(60),
-        )
-        cleanup.add_to_role_policy(
-            iam.PolicyStatement(actions=["dsql:DbConnect"], resources=[cluster.attr_resource_arn])
-        )
-        cleanup.add_to_role_policy(
-            iam.PolicyStatement(actions=["cognito-idp:AdminGetUser"], resources=[pool.user_pool_arn])
-        )
-        cleanup.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["s3:ListBucketVersions"],
-                resources=[body.bucket_arn],
-                conditions={"StringLike": {"s3:prefix": "revisions/*"}},
-            )
-        )
-        cleanup.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["s3:DeleteObjectVersion"], resources=[body.arn_for_objects("revisions/*")]
-            )
-        )
-        cleanup.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
-        migration.add_environment("CLEANUP_ROLE", cleanup.role.role_arn)
-        CfnOutput(self, "TestDataCleanupFunction", value=cleanup.function_name)
+        self.verification(evidence, pool, code, database_layer, body, cluster, migration)
         domain = pool.add_domain(
             "Login",
             cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"fumitsugi-{self.account}-{self.region}"),
@@ -512,6 +404,121 @@ class PortalStack(Stack):
         for resource in self.node.find_all():
             if isinstance(resource, CfnResource):
                 resource.add_metadata("FumitsugiConstruct", resource.node.path)
+
+    def notifications(self, code):
+        dead = sqs.Queue(self, "FailedIndex", enforce_ssl=True, retention_period=Duration.days(14))
+        queue = sqs.Queue(
+            self,
+            "Publication",
+            enforce_ssl=True,
+            visibility_timeout=Duration.minutes(3),
+            dead_letter_queue=sqs.DeadLetterQueue(queue=dead, max_receive_count=5),
+        )
+        operations = logs.LogGroup(self, "Operations", retention=logs.RetentionDays.ONE_MONTH)
+        topic = sns.Topic(self, "Failures")
+        delivery = sfn.StateMachine(
+            self,
+            "FailureDelivery",
+            definition_body=sfn.DefinitionBody.from_chainable(
+                tasks.SnsPublish(
+                    self,
+                    "SendFailure",
+                    topic=topic,
+                    subject="文継の処理で障害が発生しました",
+                    message=sfn.TaskInput.from_json_path_at("$.message"),
+                ).add_retry(errors=["SNS.InternalError", "SNS.Throttled"], max_attempts=3)
+            ),
+        )
+        reporter = fn.Function(
+            self,
+            "ErrorReporter",
+            code=code,
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="packages.backend.src.operations.notify",
+            environment={
+                "DELIVERY_ARN": delivery.state_machine_arn,
+                "FAILURE_LOG_GROUP": operations.log_group_name,
+            },
+            timeout=Duration.seconds(20),
+        )
+        delivery.grant_start_execution(reporter)
+        operations.add_subscription_filter(
+            "Errors",
+            destination=destinations.LambdaDestination(reporter),
+            filter_pattern=logs.FilterPattern.any(
+                logs.FilterPattern.string_value("$.level", "=", "ERROR"),
+                logs.FilterPattern.string_value("$.record.status", "=", "error"),
+                logs.FilterPattern.string_value("$.record.status", "=", "timeout"),
+            ),
+        )
+        return queue, operations, topic
+
+    def verification(self, evidence, pool, code, database_layer, body, cluster, migration):
+        invoker = CfnParameter(
+            self, "E2EInvoker", type="String", allowed_pattern=r"arn:[^:]+:iam::[0-9]{12}:role/.+"
+        )
+        evidence.add_to_resource_policy(
+            iam.PolicyStatement(
+                principals=[iam.ArnPrincipal(invoker.value_as_string)],
+                actions=["s3:GetObject", "s3:PutObject"],
+                resources=[evidence.arn_for_objects("commits/*/production.json")],
+            )
+        )
+        CfnOutput(self, "VerificationBucket", value=evidence.bucket_name)
+        fixture = fn.Function(
+            self,
+            "TestIdentity",
+            code=fn.Code.from_asset(
+                str(Path(__file__).resolve().parents[1] / "tools/ci/cognito"), exclude=["__pycache__", "*.pyc"]
+            ),
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="index.handler",
+            environment={"POOL": pool.user_pool_id},
+            timeout=Duration.seconds(15),
+        )
+        fixture.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"],
+                resources=[pool.user_pool_arn],
+            )
+        )
+        fixture.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
+        CfnOutput(self, "TestIdentityFunction", value=fixture.function_name)
+        cleanup = fn.Function(
+            self,
+            "TestDataCleanup",
+            code=code,
+            layers=[database_layer],
+            runtime=fn.Runtime.PYTHON_3_14,
+            handler="packages.backend.src.verification_cleanup.handler",
+            environment={
+                "POOL": pool.user_pool_id,
+                "BODY_BUCKET": body.bucket_name,
+                "DSQL_HOST": cluster.attr_endpoint,
+            },
+            timeout=Duration.seconds(60),
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(actions=["dsql:DbConnect"], resources=[cluster.attr_resource_arn])
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(actions=["cognito-idp:AdminGetUser"], resources=[pool.user_pool_arn])
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:ListBucketVersions"],
+                resources=[body.bucket_arn],
+                conditions={"StringLike": {"s3:prefix": "revisions/*"}},
+            )
+        )
+        cleanup.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["s3:DeleteObjectVersion"], resources=[body.arn_for_objects("revisions/*")]
+            )
+        )
+        cleanup.add_permission("MainDeployment", principal=iam.ArnPrincipal(invoker.value_as_string))
+        migration.add_environment("CLEANUP_ROLE", cleanup.role.role_arn)
+        CfnOutput(self, "TestDataCleanupFunction", value=cleanup.function_name)
 
 
 if __name__ == "__main__":

@@ -102,9 +102,13 @@ module.exports = async function approvalGraph(browser, portal, captureOn, {width
         assert.deepEqual(writes,[]);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
         if(captureOn) { if(width===1280) await captureOn(page,"105-graph-edit-1280",diagram); else await captureOn(page,"105-graph-edit-390",diagram); }
+        const preflight=page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/api/"+path+"/approval-preview");
         const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname==="/api/"+path+"/settings");
         await settings.getByRole("button",{name:"条件を更新"}).press("Enter");
         const savedResponse=await saved;
+        const checked=await preflight;
+        assert.equal(checked.status(),200);
+        assert.deepEqual(checked.request().postDataJSON().settings,savedResponse.request().postDataJSON(),"[approval-preflight-settings]");
         assert.equal(savedResponse.status(),200);
         configured=await savedResponse.json();
         assert.equal(writes.length,1);

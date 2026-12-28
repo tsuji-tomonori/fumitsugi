@@ -148,6 +148,13 @@ module.exports=async function dashboardTrace99(browser,origin){
       const current=snapshot();assert.ok(result.length<=11);for(const item of result){assert.equal(current.rows["doc/"+item.id][1].published,item.revision);assert.equal(current.rows["notice/"+item.revision][1].document,item.id);assert.equal(current.rows["rev/"+item.revision][1].title,item.title);assert.equal(item.requires_request,false)}
       for(const item of result.slice(0,10)){const links=auditor.locator("article .entry a").filter({hasText:item.title});assert.ok(await links.evaluateAll((nodes,id)=>nodes.some(node=>node.getAttribute("href")==="#document/"+id),item.id));}
     });
+    await action(auditor,"notice-refresh334",async()=>{
+      const response=wait(auditor,"GET","messages",200);
+      await button(auditor,"未読と要対応を確認").press("Enter");
+      const feed=await (await response).json();
+      assert.ok(Number.isInteger(feed.unread)&&Number.isInteger(feed.pending));
+      assert.equal(await auditor.locator("#notice-count").textContent(),"未読 "+feed.unread+"件　要対応 "+feed.pending+"件");
+    });
     assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
   }finally{for(const context of contexts)await context.close().catch(()=>{});await fixture.close()}
 };

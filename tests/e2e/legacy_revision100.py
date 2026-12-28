@@ -7,7 +7,8 @@ import re
 import sys
 from pathlib import Path
 
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 
 
 def legacy(action, document, revision):

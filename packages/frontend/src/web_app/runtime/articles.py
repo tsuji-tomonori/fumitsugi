@@ -45,7 +45,10 @@ def articles(catalog, visible):
             if key not in by_key:
                 continue
             role, page, text = by_key[key]
-            steps.append(dict(key=key, role=role, page=page, instruction=text, title="・".join(titles)))
+            operation = " ".join(" ".join(row) for row in catalog["procedures"].get(key, ()))
+            steps.append(
+                dict(key=key, role=role, page=page, instruction=text, title="・".join(titles), operation=operation)
+            )
         if steps:
             rows[cid] = dict(steps=steps, result=item["result"])
     return rows

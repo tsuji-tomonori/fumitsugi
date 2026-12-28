@@ -529,7 +529,7 @@ def test_revocation_during_read(client, monkeypatch, kind, change, capsys, caplo
 
     def revoke(db):
         with transaction(write=True) as other:
-            from packages.database.src.store import Objects
+            from packages.database.src.objects import Objects
             from tests.test_publication import update
 
             if change == "revoke":

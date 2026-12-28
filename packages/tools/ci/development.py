@@ -48,7 +48,7 @@ POLICIES = (
     "rules/security/policy.toml",
     "rules/testing/policy.toml",
 )
-RULE_DIGEST = "2b4976967cde14393e0c1697e47df3683ce16229eb133882f02f661545af5a53"
+RULE_DIGEST = "955835878dfd183f11efc1ba7891f08ccec2801331a808ee998e53f6985ef887"
 REFERENCE_DIGEST = "c4f7e78a643ac595e8dbbe3d98c9d66a007945ff9b63690a70ecad95aae8db96"
 
 

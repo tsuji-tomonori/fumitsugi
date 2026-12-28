@@ -5,6 +5,8 @@ from time import perf_counter
 
 from fastapi.testclient import TestClient
 
+from packages.database.src.objects import Objects as RevisionObjects
+
 
 class VersionCursor:
     """世代だけの実SQL返却行を、本文decodeとは別に計上する。"""
@@ -268,7 +270,7 @@ def metadata_pages(
         return found
 
     with monkeypatch.context() as guard, TestClient(app) as http:
-        guard.setattr(store.Objects, "read", no_object)
+        guard.setattr(RevisionObjects, "read", no_object)
         for label, page in zip(("first", "middle", "last"), pages, strict=True):
             expected = tags[(page - 1) * 10 : page * 10]
             elapsed = {"before": [], "after": []}

@@ -10,7 +10,8 @@ from packages.backend.src import native_review, organization_changes
 from packages.backend.src.errors import Problem
 from packages.backend.src.schemas import OrganizationChange
 from packages.backend.src.wiki import Wiki
-from packages.database.src.store import Objects, transaction
+from packages.database.src.objects import Objects
+from packages.database.src.store import transaction
 from packages.tools.ci import decision_space as space
 from packages.tools.testing.storage_trace import changed, object_snapshot, snapshot
 
