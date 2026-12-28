@@ -10,7 +10,7 @@ from packages.tools.ci import obligation_scope as scope
 from packages.tools.ci.provenance import identity
 from packages.tools.ci.registry import catalog
 from packages.tools.design_docs import save
-from packages.tools.testing import condition_results
+from packages.tools.testing import condition_results, sql_mutations
 from packages.tools.testing.evidence import item_name
 
 OMIT = {
@@ -45,6 +45,7 @@ def evidence(junit, source, attempt):
             "item": "items/" + item_name(node),
             "decision_cases": props["decision_cases"],
             "operation_contract": props["operation_contract"],
+            "sql_execution": props["sql_execution"],
             **{key: data[key] for key in ("calls", "sites", "sql", "entry_sql")},
             "http": [json.loads(value) for value in props["http_response"]],
             "checked": {
@@ -228,6 +229,13 @@ def markdown(graph):
     yield ""
     yield "[全件と逆引き](obligations.json) ・ [形式対応](assurance.md) ・ [実行した変異](mutations.json)"
     yield ""
+    yield "## SQL・移行の単独欠陥"
+    yield ""
+    yield "同じ入力の正常版、単独欠陥、検査式削除後を順番に実行。将来形式の補填はローカル実験で、実DSQLの復元や移行ではない。"
+    for item in graph["mutations"]:
+        if proof := item["comparison"].get("database"):
+            yield f"- {item['condition']} {proof['scope']}　{item['observation']}　{proof['status']}　{item['node']} 行{proof['assertion']}"
+    yield ""
     yield f"実登録HTTP {len(data['routes'])}、非HTTP・配備入口 {len(data['handlers'])}、物理表 {len(data['tables'])}、論理種別 {len(data['kinds'])}、保存呼出 {len(data['sites'])}、SQL定義 {len(data['sql'])}。"
     yield ""
     yield "非HTTP入口は責任条件と実呼出を分け、保存箇所の静的検査とSQL発行の観測を分けて集計する。"
@@ -286,6 +294,7 @@ def write(out, infrastructure):
     if any(not (out / row["item"]).is_file() for row in events.values()):
         raise ValueError("検証義務から参照するケースの証跡がありません。")
     graph = connect(data, events, scope.load(out / "mutations.json"), source, attempt)
+    sql_mutations.validate(graph["mutations"], events, source, attempt)
     (out / "obligations.json").write_text(
         json.dumps(graph, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
     )

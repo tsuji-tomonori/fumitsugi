@@ -1,6 +1,7 @@
 """変更前の成功と、変異が壊した受入条件の検査式を照合する。"""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -8,7 +9,10 @@ import tempfile
 from pathlib import Path
 from xml.etree import ElementTree
 
+from packages.tools.testing import sql_mutations
+
 CASES = [
+    *sql_mutations.INJECTIONS,
     (
         "QA-151",
         "tools/ci/capacity.py",
@@ -241,7 +245,7 @@ def validate(root, node, code, reason):
         or len(failures) != 1
         or failures[0].get("message", "").split("\n")[0] != "AssertionError: " + reason
     ):
-        raise ValueError("期待した検査式の失敗ではない")
+        raise ValueError(sql_mutations.verdict(False, code, False) + "・期待した検査式の失敗ではない")
 
 
 def check(folder, node, reason=""):
@@ -360,7 +364,20 @@ def main():
                 "OPS-061": 119,
                 "OPS-063": 119,
             }.get(cid, 87)
-            proof = fixed(issue, node, reason, broken, clean)
+            proof = fixed(416 if suite == "sql_defects" else issue, node, reason, broken, clean)
+            if suite == "sql_defects":
+                from packages.tools.testing.recovery import source_identity
+
+                proof["database"] = sql_mutations.replay(
+                    folder,
+                    cid,
+                    node,
+                    clean,
+                    broken,
+                    check,
+                    source_identity(),
+                    int(os.getenv("GITHUB_RUN_ATTEMPT", "1")),
+                )
             results.append(
                 dict(
                     condition=cid,

@@ -321,6 +321,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
     records = {"PUB": {"conditions": {cid: "test_item"}}}
     monkeypatch.setattr(scope, "discover", lambda plan, template: data)
     monkeypatch.setattr(graph, "identity", lambda: source)
+    monkeypatch.setattr(graph.sql_mutations, "validate", Mock())
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "3")
     monkeypatch.setattr(graph, "catalog", lambda: records)
     scope.LOCK.write_text(json.dumps(scope.contract(data)))
@@ -343,6 +344,7 @@ def test_obligation_graph(tmp_path, monkeypatch, expected_error):
     item.write_text("観測済み")
     graph.write(out, {})
     assert scope.load(out / "obligations.json") == result
+    graph.sql_mutations.validate.assert_called_once_with([mutation], events, source, 3)
     assert "未接続 0" in (out / "obligations.md").read_text()
     statement["models"] = []
     assert any("形式証明の対象外" in line for line in graph.markdown(build(events)))
